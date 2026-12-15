@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import type { AccountState, LinkedTucano, TucanoPlatform } from '../shared/account'
 import { L } from '../shared/lang'
+import { cleanLinks, type SocialLinks } from '../shared/social'
 import type { StoreAccount, StoreLang } from '../shared/store-data'
 import type { Db } from './db'
 import type { Cipher } from './secrets'
@@ -26,7 +27,8 @@ export const signInAgain = (): Error => new Error(L('core.account.signInToYourTu
 
 export function accountOf(a: StoreAccount): StoreAccount {
   if (typeof a?.email !== 'string' || (a.name !== null && typeof a.name !== 'string')) throw unavailable()
-  return { email: a.email, name: a.name, admin: a.admin === true }
+  const links = cleanLinks(a.links)
+  return { email: a.email, name: a.name, admin: a.admin === true, ...(Object.keys(links).length ? { links } : {}) }
 }
 
 function tucanoOf(t: Record<string, unknown>, here: unknown): LinkedTucano {
@@ -74,10 +76,18 @@ export class Account {
     const key = person && sessionKey(person)
     const sealed = key && db.meta(key)
     if (person && !sealed) throw signInAgain()
+    // A session this computer can no longer open (the keychain changed, or a copy made elsewhere) is a
+    // sign-out, not a network problem.
+    let token: string | undefined
+    try {
+      token = sealed ? await cipher.decrypt(sealed) : undefined
+    } catch {
+      if (key && db.meta(key) === sealed) db.setMeta(key, '')
+      throw signInAgain()
+    }
     let response: Response
     let result
     try {
-      const token = sealed && await cipher.decrypt(sealed)
       response = await fetch(API + path, {
         method: body === undefined ? 'GET' : 'POST',
         headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
@@ -142,6 +152,12 @@ export class Account {
     const remote = this.ask('conta/sair', {}, person)
     this.deps.db.setMeta(sessionKey(person), '')
     await remote.catch(() => {})
+  }
+
+  // The name and the handles shown on what they publish: only known networks' handles are kept.
+  async profile(person: string, name: string | undefined, links: SocialLinks): Promise<StoreAccount> {
+    const r = await this.ask('conta/perfil', { ...(name?.trim() ? { name: name.trim() } : {}), links: cleanLinks(links) }, person)
+    return accountOf(r['account'] as StoreAccount)
   }
 
   // Takes a Tucano out of the account: it is signed out there. This one, too, when it's the one taken out.

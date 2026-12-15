@@ -259,8 +259,8 @@ function Needs({ item }: { item: StoreItem }): ReactNode {
             <Icon name="laptop" size={18} />
           </span>
           <div className="lj-svc__text">
-            <b>{L('ui.store.item.computerOfItsOwn')}</b>
-            <small>{L('ui.store.item.turnsOnByItselfALinuxIsolated')}</small>
+            <b>{item.official ? L('ui.store.item.yourComputer') : L('ui.store.item.computerOfItsOwn')}</b>
+            <small>{item.official ? L('ui.store.item.runsItsCommandsOnYourComputer') : L('ui.store.item.turnsOnByItselfALinuxIsolated')}</small>
           </div>
         </div>
       )}

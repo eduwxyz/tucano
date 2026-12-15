@@ -1,5 +1,6 @@
 // The Loja: approved agents and teams, with bundled items available even on the first offline start.
 // Adding always goes through a review. The agents, routines and channels become ordinary local ones.
+import type { SocialLinks } from './social'
 import { L } from './lang'
 import type { AgentColor, GrantLevel, Schedule } from './types'
 import { otto } from './store-items/otto'
@@ -71,6 +72,7 @@ export interface StoreItem {
   channel?: { name: string; topic: () => string } // a team's channel, with everyone in it
   team?: string // an agent's: the id of a team it also comes in
   author?: string
+  authorLinks?: SocialLinks // where a community author can be found (handles only: src/shared/social.ts)
   official?: boolean // bundled items are official
   verified?: boolean
   installs?: number

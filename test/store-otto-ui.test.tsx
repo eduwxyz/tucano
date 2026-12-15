@@ -30,7 +30,9 @@ Object.assign(window, { tucano: {}, innerWidth: 1000, innerHeight: 700 })
 vi.mock('open-bot-avatar/dom', () => ({ mountAvatar: () => new Proxy({}, { get: () => () => {} }) }))
 
 const rpc = vi.hoisted(() => vi.fn())
-vi.mock('../src/renderer/src/rpc', async (original) => ({ ...(await original<typeof import('../src/renderer/src/rpc')>()), call: rpc }))
+// Whether someone is signed in here is asked apart (the Loja's "Minhas"), so the other calls keep their order.
+const signedIn = vi.hoisted(() => ({ now: false }))
+vi.mock('../src/renderer/src/rpc', async (original) => ({ ...(await original<typeof import('../src/renderer/src/rpc')>()), call: (method: string, ...a: unknown[]) => (method === 'accountSignedIn' ? Promise.resolve(signedIn.now) : rpc(method, ...a)) }))
 
 let fake: State
 const navigate = vi.fn()
@@ -38,7 +40,7 @@ const toast = vi.fn()
 const NO_DOCKER = 'O Docker não está instalado neste computador. Instale o Docker (docs.docker.com/get-docker).'
 // The core's word on what Otto would become here: GitHub to connect, cve.now brought, the computer on.
 let seen: Partial<StoreReview> = {}
-const reviewFromStore = vi.fn(async (): Promise<StoreReview> => ({ handles: { otto: 'otto' }, refused: {}, missing: ['code'], brings: [{ service: 'vulnerabilities', name: 'cve.now' }], computer: { runs: true }, ...seen }))
+const reviewFromStore = vi.fn(async (): Promise<StoreReview> => ({ handles: { otto: 'otto' }, refused: {}, missing: ['code'], brings: [{ service: 'vulnerabilities', name: 'cve.now' }], computer: { runs: true, own: true }, ...seen }))
 let answer: Partial<StoreAdded> = {}
 const addFromStore = vi.fn(async (): Promise<StoreAdded> => ({ agents: ['o1'], conversation: 'dm-o1', conversations: ['dm-o1'], routines: ['r1', 'r2'], on: [], handles: {}, missing: ['code'], brought: ['cve.now'], computers: ['o1'], ...answer }))
 vi.mock('../src/renderer/src/store', async (original) => {
@@ -112,7 +114,7 @@ describe('the Loja the app ships', () => {
     expect(side).toEqual([
       ['GitHub ou GitLab', 'falta ligar', 'Onde estão os repositórios: ler o código e abrir os pull requests'],
       ['Falhas de segurança', 'sem login', 'A base pública de falhas do cve.now'],
-      ['Computador próprio', '', 'Liga sozinho: um Linux isolado do seu computador. Na primeira vez, baixa o sistema.']
+      ['O seu computador', '', 'Roda os comandos no seu computador, como você, com os programas e os logins que você já tem.']
     ])
   })
 })
@@ -124,7 +126,7 @@ describe('Otto’s review', () => {
     expect(needRows()).toEqual([
       ['GitHub ou GitLab', 'Falta ligar. Quando você ligar, o acesso entra sozinho.', 'Ligar agora'],
       ['Falhas de segurança', 'Adiciona o cve.now: não precisa de login.', 'sem login'],
-      ['Computador', 'Liga sozinho. Na primeira vez, baixa o sistema.', 'liga sozinho']
+      ['Computador', 'Usa o seu computador, como você: os comandos rodam aqui, com os programas e os logins que você já tem.', 'o seu']
     ])
     // GitHub isn't connected: its routines can't be on, so there's no switch.
     expect(toggle()).toBeNull()
@@ -165,7 +167,7 @@ describe('Otto’s review', () => {
     expect(needRows()).toEqual([
       ['GitHub or GitLab', 'Not connected yet. When you connect it, the access comes in by itself.', 'Connect now'],
       ['Security vulnerabilities', 'Adds cve.now: it needs no sign-in.', 'no sign-in'],
-      ['Computer', 'Turns on by itself. The first time, it downloads the system.', 'turns on']
+      ['Computer', 'Uses your computer, as you: its commands run here, with the programs and sign-ins you already have.', 'yours']
     ])
   })
 })
@@ -188,17 +190,18 @@ const typeIn = async (input: HTMLInputElement | HTMLTextAreaElement, text: strin
   })
 }
 const submit = (): Promise<void> => act(async () => void document.querySelector('form')!.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
-const options = (): Promise<void> => click(document.querySelector('.lj-heading button')!)
+const options = (): Promise<void> => click(document.querySelector('.lj-head-actions .icon-btn')!)
 
 describe('the community Loja', () => {
   it('names the author on both pages, and turns the initially off routines on in one click', async () => {
     setStore([fromData(community)])
     seen = { missing: [], handles: { bia: 'bia' } }
     await draw(<StorePage />)
-    expect(document.querySelector('.lj-card .lj-badges')?.textContent).toContain('ComunidadePor Mari VerificadoDestaque17 instalações')
+    expect(document.querySelector('.lj-card .lj-badges')?.textContent).toContain('Comunidade VerificadoDestaque17 instalações')
+    expect(document.querySelector('.lj-card .lj-byline')?.textContent).toBe('Por Mari') // the author on a line of their own
     await draw(<StorePage item="agenda" />)
     expect(document.querySelector('.lj-hero')!.textContent).not.toContain('feito pelo Tucano')
-    expect(document.querySelector('.lj-hero .lj-badges')?.textContent).toContain('Por Mari')
+    expect(document.querySelector('.lj-hero .lj-byline')?.textContent).toContain('Por Mari')
     await click(button('Adicionar Bia'))
     expect(toggle()?.getAttribute('aria-checked')).toBe('false')
     await click(toggle()!)
@@ -206,6 +209,14 @@ describe('the community Loja', () => {
     await click(button('Adicionar Bia', document.querySelector('.lj-review__foot')!))
     expect(addFromStore).toHaveBeenCalledWith('agenda', undefined, true)
     expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('shows the author’s networks on the item’s page only, by handle', async () => {
+    setStore([fromData({ ...community, authorLinks: { instagram: 'mari.faz', github: 'mari' } })])
+    await draw(<StorePage />)
+    expect(document.querySelector('.lj-card .lj-social')).toBeNull() // the card opens the item: no links inside it
+    await draw(<StorePage item="agenda" />)
+    expect(all('.lj-hero .lj-social').map((b) => b.getAttribute('aria-label'))).toEqual(['Mari no Instagram', 'Mari no GitHub'])
   })
 
   it('reports an item without signing in', async () => {
@@ -225,8 +236,8 @@ describe('the community Loja', () => {
     await draw(<StorePage />)
     const a = { id: 'local', handle: 'bia', name: 'Bia', color: 'sky', role: 'Agenda', instructions: 'password=123456789', grants: {}, archived: false, owner: 'ana' } as State['agents'][number]
     fake.agents = [a, { ...a, id: 'other', owner: 'other' }, { ...a, id: 'archived', archived: true }]
-    await options()
-    await click(button('Publicar agente'))
+    // Publishing is in sight, by the title: no menu to open.
+    await click(button('Publicar na Loja'))
     const boxes = all('input[type=checkbox]') as HTMLInputElement[]
     expect(boxes).toHaveLength(1)
     boxes[0]!.checked = true
@@ -242,8 +253,9 @@ describe('the community Loja', () => {
     await fill('O que faz', 'Lembra compromissos.')
     await click(document.querySelector('.lj-swatches .lj-t-rose')!)
     expect(document.querySelector('.lj-live .lj-card .lj-t-rose')).toBeTruthy()
-    expect(document.querySelector('.lj-live .lj-card h3')?.textContent).toBe('Organize o dia')
-    expect(document.querySelector('.lj-live .lj-badges')?.textContent).toContain('Por Ana')
+    expect(document.querySelector('.lj-live .lj-card h3')?.textContent).toBe('Bia') // an agent's card is named by the agent
+    expect(document.querySelector('.lj-live .lj-card p')?.textContent).toBeTruthy()
+    expect(document.querySelector('.lj-live .lj-byline')?.textContent).toContain('Por Ana')
     expect(document.querySelector('.lj-live .lj-hero .lj-cover__text')?.textContent).toBe('Reúne compromissos.')
     expect(document.querySelector('.lj-live button')).toBeNull()
     await submit()
@@ -252,15 +264,11 @@ describe('the community Loja', () => {
     expect(rpc).toHaveBeenCalledTimes(1)
   })
 
-  it('signs in with a leading zero, shows the rejection, previews and sends a replacement under the same slug', async () => {
-    const { slug, data, category, lang, kind } = community
-    const previous = { slug, data, category, lang, kind }
+  it('signs in with a leading zero before publishing', async () => {
+    signedIn.now = false
     rpc.mockResolvedValueOnce(null).mockResolvedValueOnce(undefined).mockResolvedValueOnce({ email: 'ana@example.org', name: 'Ana', admin: false })
-      .mockResolvedValueOnce([{ slug, kind, previous, versions: [{ version: 1, title: 'Agenda', id: 'v1', status: 'rejected', note: 'Detalhe a rotina.' }] }])
-      .mockResolvedValueOnce({ slug, status: 'pending', version: 2 })
     await draw(<StorePage />)
-    await options()
-    await click(button('Minhas publicações'))
+    await click(button('Publicar na Loja'))
     await typeIn(document.querySelector('input')!, 'ana@example.org')
     await submit()
     expect(rpc).toHaveBeenCalledWith('accountCode', { email: 'ana@example.org', lang: 'pt' })
@@ -269,14 +277,38 @@ describe('the community Loja', () => {
     await typeIn(document.querySelectorAll('input')[1]!, 'Ana')
     await submit()
     expect(rpc).toHaveBeenCalledWith('accountEnter', { email: 'ana@example.org', code: '001234', name: 'Ana', lang: 'pt' })
+    expect(document.querySelector('.lj-publish')).not.toBeNull()
+  })
+
+  it('shows "Minhas" as the Loja itself: the rejection, then a replacement under the same slug, agreed to the rules', async () => {
+    const { slug, data, category, lang, kind } = community
+    const previous = { slug, data, category, lang, kind }
+    const mine = [{ slug, kind, installs: 0, removed_at: null, approved_version: null, previous, versions: [{ version: 1, title: 'Agenda', id: 'v1', status: 'rejected', note: 'Detalhe a rotina.' }] }]
+    signedIn.now = true
+    rpc.mockResolvedValueOnce(mine)
+    await draw(<StorePage tab="mine" />)
+    expect(all('[role="tab"]').map((t) => t.textContent)).toContain('Minhas1')
     expect(document.body.textContent).toContain('RecusadoDetalhe a rotina.')
+    rpc.mockResolvedValueOnce({ account: { email: 'ana@example.org', name: 'Ana', admin: false }, tucanos: [], linked: true })
+      .mockResolvedValueOnce({ slug, status: 'pending', version: 2 })
+      .mockResolvedValueOnce(mine)
     await click(button('Enviar nova versão'))
     expect(document.querySelector('input')!.value).toBe('Agenda')
     await submit()
     expect(document.querySelector('.lj-preview')!.textContent).toContain('Confira a agenda inteira.')
     expect(document.querySelector('.lj-preview')!.textContent).toContain('Liste os compromissos de hoje.')
+    // Nothing goes before the rules are agreed to; they open right there.
+    expect(button('Enviar pra revisão').disabled).toBe(true)
+    await click(button('Ler as regras'))
+    expect(document.querySelector('.lj-agree .lj-rules')!.textContent).toContain('O agente faz o que a página dele diz.')
+    const agree = document.querySelector<HTMLInputElement>('.lj-agree input[type=checkbox]')!
+    agree.checked = true
+    await click(agree)
     await click(button('Enviar pra revisão'))
     expect(rpc).toHaveBeenCalledWith('storePublish', { submission: previous })
     expect(document.body.textContent).toContain('A versão 2 foi pra revisão.')
+    await click(button('Minhas publicações'))
+    expect(navigate).toHaveBeenLastCalledWith({ kind: 'store', tab: 'mine' })
+    expect(rpc).toHaveBeenLastCalledWith('storeMine') // the shelf asks again, with the new version in review
   })
 })

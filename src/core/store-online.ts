@@ -2,6 +2,7 @@
 // with the person's Tucano account (account.ts), whose session stays encrypted in the core.
 import { L } from '../shared/lang'
 import { setStore } from '../shared/store'
+import { cleanLinks } from '../shared/social'
 import { checkItem } from '../shared/store-check'
 import { fromData, publicData, STORE_CATEGORIES, type StoreEntry, type StoreLang, type StorePublication, type StoreSubmission } from '../shared/store-data'
 import type { Account } from './account'
@@ -14,12 +15,13 @@ const slugOk = (s: string): boolean => typeof s === 'string' && /^[a-z0-9][a-z0-
 
 function catalog(items: StoreEntry[]): StoreEntry[] {
   const slugs = new Set<string>()
-  return items.map(({ slug, kind, official, verified, featured, installs, author, version, lang, category, data }) => {
+  return items.map(({ slug, kind, official, verified, featured, installs, author, authorLinks, version, lang, category, data }) => {
     if (!slugOk(slug) || slugs.has(slug) || data.kind !== kind || !Number.isInteger(version) || version < 1 || !Number.isFinite(installs)
       || (author !== null && typeof author !== 'string') || typeof official !== 'boolean' || typeof featured !== 'boolean' || typeof verified !== 'boolean'
       || !STORE_CATEGORIES.includes(category) || (lang !== 'pt' && lang !== 'en')) throw unavailable()
     slugs.add(slug)
-    return { slug, kind, official, verified, featured, installs, author, version, lang, category, data: publicData(data) }
+    const links = official ? {} : cleanLinks(authorLinks)
+    return { slug, kind, official, verified, featured, installs, author, ...(Object.keys(links).length ? { authorLinks: links } : {}), version, lang, category, data: publicData(data) }
   })
 }
 

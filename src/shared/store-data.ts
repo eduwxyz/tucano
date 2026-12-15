@@ -1,5 +1,6 @@
 // The Loja's wire format (site/loja.js, cleanItem). A submission is a copy in one language.
 // Only these fields travel, even when an agent, routine or channel has more in this Tucano.
+import type { SocialLinks } from './social'
 import { STORE_SERVICES, type StoreItem, type StoreService, type StoreTint } from './store'
 import { servedBy, type StoreConnector } from './store-plan'
 import { isoDay, MAX_TIMES, nextRun, validDate, validTime, type Agent, type AgentColor, type Conversation, type Routine, type Schedule } from './types'
@@ -53,6 +54,7 @@ export interface StoreEntry extends StoreSubmission {
   verified: boolean
   installs: number
   author: string | null
+  authorLinks?: SocialLinks // a community author's handles (src/shared/social.ts)
   version: number
 }
 
@@ -60,6 +62,7 @@ export interface StoreAccount {
   email: string
   name: string | null
   admin: boolean
+  links?: SocialLinks // shown by their name on what they publish
 }
 
 export interface StorePublication {
@@ -75,9 +78,10 @@ export interface StorePublication {
 const text = (s: string) => () => s
 
 export function fromData(entry: StoreEntry): StoreItem {
-  const { slug, data: d, author, official, verified, featured, installs, lang, version } = entry
+  const { slug, data: d, author, authorLinks, official, verified, featured, installs, lang, version } = entry
   return {
     id: slug, official, verified, featured, installs, lang, version, author: author ?? undefined,
+    ...(authorLinks && Object.keys(authorLinks).length ? { authorLinks } : {}),
     kind: d.kind, tint: d.tint, title: text(d.title), headline: text(d.headline), pitch: text(d.pitch), about: text(d.about),
     agents: d.agents.map((a) => ({
       ...a,
@@ -163,5 +167,22 @@ export function publicData(d: StoreItemData): StoreItemData {
     steps: d.steps.slice(0, 12).filter((s) => handles.has(s.agent)).map((s) => ({ agent: s.agent, title: str(s.title, 80, true), text: str(s.text, 400, true), ...(s.when ? { when: str(s.when, 30) } : {}) })),
     ...(d.rhythm === 'week' || d.rhythm === 'month' ? { rhythm: d.rhythm } : {}),
     ...(d.kind === 'team' && d.channel ? { channel: { name: str(d.channel.name, 40), topic: str(d.channel.topic, 200, true) } } : {})
+  }
+}
+
+// What the agents are now (their instructions, routines, needs) over what the last version said on its page:
+// its cover and texts, each agent's own lines when it is still there, and the steps of the agents that stay.
+export function updatedFrom(was: StoreItemData, now: StoreItemData): StoreItemData {
+  const before = new Map(was.agents.map((a) => [a.handle, a]))
+  return {
+    ...now,
+    tint: was.tint, title: was.title, headline: was.headline, pitch: was.pitch, about: was.about,
+    ...(was.rhythm ? { rhythm: was.rhythm } : {}),
+    ...(now.channel && was.channel ? { channel: { name: now.channel.name, topic: was.channel.topic } } : {}),
+    agents: now.agents.map((a) => {
+      const old = before.get(a.handle)
+      return old ? { ...a, does: old.does, keeps: old.keeps, tasks: old.tasks } : a
+    }),
+    steps: was.steps.filter((st) => now.agents.some((a) => a.handle === st.agent))
   }
 }

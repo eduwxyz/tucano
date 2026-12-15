@@ -77,4 +77,15 @@ describe('the Tucano account', () => {
     await expect(open().enter('ana', account.email, '000000', 'pt')).rejects.toThrow('Código errado ou vencido. Peça outro.')
     await expect(open().code(account.email, 'pt')).rejects.toThrow(/Espere um minuto/)
   })
+
+  it('treats a session this computer can no longer open as signed out', async () => {
+    const { fetch, open, notes } = setup()
+    notes.set('accountSession:ana', 'sealed-elsewhere')
+    const broken = { ...plainCipher, decrypt: async () => { throw new Error('not encrypted') } }
+    const me = new Account({ db: { meta: (k: string) => notes.get(k), setMeta: (k: string, v: string) => void notes.set(k, v), ownerId: () => 'ana' }, cipher: broken, fetch, server: false, version: '0.5.1', workspace: () => '' })
+    expect(await me.state('ana')).toBeNull()
+    expect(me.signedIn('ana')).toBe(false)
+    expect(fetch).not.toHaveBeenCalled()
+    expect(open().signedIn('ana')).toBe(false)
+  })
 })

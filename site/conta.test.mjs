@@ -85,3 +85,12 @@ test('the old Loja sign-in routes are gone', async () => {
   const r = await worker.fetch(new Request('https://tucano.sh/api/loja/codigo', { method: 'POST', body: '{"email":"ana@exemplo.com"}' }), env, {})
   assert.equal(r.status, 404)
 })
+
+test('the profile keeps handles on known networks only', async () => {
+  const ana = await signIn('ana@exemplo.com', MAC)
+  const r = await (await call('perfil', { name: 'Ana Lima', links: { x: 'analima', instagram: 'ana.lima', github: 'not a handle!', site: 'https://evil.example', youtube: 'javascript:alert(1)' } }, ana)).json()
+  assert.deepEqual(r.account.links, { x: 'analima', instagram: 'ana.lima' })
+  assert.equal(r.account.name, 'Ana Lima')
+  assert.deepEqual((await (await call('eu', null, ana)).json()).account.links, { x: 'analima', instagram: 'ana.lima' })
+  assert.equal((await call('perfil', { links: {} })).status, 401)
+})

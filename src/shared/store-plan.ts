@@ -74,7 +74,7 @@ export interface StoreReview {
   channel?: string // the #name the team's channel would get
   missing: StoreService[] // what the item's agents need that no connector here serves yet, and that the store can't add by itself
   brings: { service: StoreService; name: string }[] // what no connector serves yet and the store adds itself (no sign-in): the catalog's name
-  computer?: { runs: boolean; why?: string } // when one of its agents comes with its computer on: whether this machine can run one, and why not
+  computer?: { runs: boolean; why?: string; own?: boolean } // when one of its agents comes with its computer on: whether this machine can run one, and why not; own: the person's own computer, as them
 }
 
 // What the core answers once it's made (the `addFromStore` call).

@@ -29,7 +29,7 @@ export function viewToHash(view: View): string | undefined {
       if (view.folder && view.doc) return `#/documents/${part(view.folder)}/${part(view.doc)}`
       return view.folder ? `#/documents/${part(view.folder)}` : '#/documents'
     case 'store':
-      return view.item ? `#/store/item/${part(view.item)}` : view.tab === 'teams' ? '#/store/teams' : '#/store'
+      return view.item ? `#/store/item/${part(view.item)}` : view.tab === 'teams' ? '#/store/teams' : view.tab === 'mine' ? '#/store/mine' : '#/store'
     case 'tuca':
     case 'decide':
     case 'espera':
@@ -69,7 +69,7 @@ export function hashToView(hash: string): View | undefined {
   }
   if (kind === 'store') {
     if (a === 'item' && rest[0]) return { kind: 'store', item: rest[0] }
-    return a === 'teams' ? { kind: 'store', tab: 'teams' } : { kind: 'store' }
+    return a === 'teams' ? { kind: 'store', tab: 'teams' } : a === 'mine' ? { kind: 'store', tab: 'mine' } : { kind: 'store' }
   }
   if ((SIMPLE as readonly string[]).includes(kind ?? '') && !tail) return { kind: kind as Simple }
   return undefined

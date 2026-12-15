@@ -86,30 +86,34 @@ describe('a connector with no sign-in', () => {
 })
 
 describe('an agent that comes with its computer', () => {
-  it('arrives with it on, a Linux one, when this machine can run it', () => {
-    const db = fresh()
-    connect(db, 'gh', 'github')
-    connect(db, 'cv', 'cve-now')
-    const r = addFromStore(db, { item: OTTO, ...start, routinesOn: true })
-    const otto = db.agent(r.agents[0]!)!
-    expect(otto).toMatchObject({ computer: true, computerKind: 'linux' })
-    expect(r.computers).toEqual([otto.id])
-    expect(r.noComputer).toBeUndefined()
-    expect(r.ready).toHaveLength(2) // everything it works with is here: its routines may be on
-    expect(reviewFromStore(db, { item: OTTO }).computer).toEqual({ runs: true })
+  it('an official item’s uses the person’s own computer, Docker or not', () => {
+    for (const computerProblem of [undefined, NO_DOCKER]) {
+      const db = fresh()
+      connect(db, 'gh', 'github')
+      connect(db, 'cv', 'cve-now')
+      expect(reviewFromStore(db, { item: OTTO, ...(computerProblem ? { computerProblem } : {}) }).computer).toEqual({ runs: true, own: true })
+      const r = addFromStore(db, { item: OTTO, ...start, routinesOn: true, ...(computerProblem ? { computerProblem } : {}) })
+      const otto = db.agent(r.agents[0]!)!
+      expect(otto).toMatchObject({ computer: true, computerKind: 'mac' })
+      expect(r.computers).toEqual([otto.id])
+      expect(r.noComputer).toBeUndefined()
+      expect(r.ready).toHaveLength(2) // everything it works with is here: its routines may be on
+    }
   })
 
-  it('arrives with it off when this machine can’t run one, says why, and its routines stay off', () => {
+  it('anyone else’s gets an isolated Linux one, or arrives with it off when this machine can’t run one, says why, and its routines stay off', () => {
     const db = fresh()
-    connect(db, 'gh', 'github')
-    connect(db, 'cv', 'cve-now')
-    expect(reviewFromStore(db, { item: OTTO, computerProblem: NO_DOCKER }).computer).toEqual({ runs: false, why: NO_DOCKER })
-    const r = addFromStore(db, { item: OTTO, ...start, routinesOn: true, computerProblem: NO_DOCKER })
-    expect(db.agent(r.agents[0]!)!.computer).toBe(false)
+    for (const [id, e] of [['gm', 'gmail'], ['dr', 'google-drive'], ['sh', 'google-sheets']] as const) connect(db, id, e)
+    expect(reviewFromStore(db, { item: TEAM }).computer).toEqual({ runs: true })
+    addFromStore(db, { item: TEAM, ...start })
+    expect(db.agents().find((a) => a.handle === 'bia')).toMatchObject({ computer: true, computerKind: 'linux' })
+    const other = fresh()
+    const r = addFromStore(other, { item: TEAM, handles: ['bia'], ...start, routinesOn: true, computerProblem: NO_DOCKER })
+    expect(other.agent(r.agents[0]!)!.computer).toBe(false)
     expect(r.computers).toEqual([])
     expect(r.noComputer).toBe(NO_DOCKER)
     expect(r.ready).toEqual([]) // as an agent waiting for a service
-    expect(db.agent(r.agents[0]!)!.awaits).toBeUndefined() // the computer isn't a service: nothing turns it on later by itself
+    expect(other.agent(r.agents[0]!)!.awaits?.some((x) => (x as { service?: string }).service === 'computer')).toBeFalsy() // the computer isn't a service: nothing turns it on later by itself
   })
 
   it('goes by the agent in a team: only the one that comes with it, and only its routines wait', () => {
@@ -163,12 +167,13 @@ describe('over the API', () => {
     try { rmSync(core.dataDir, { recursive: true, force: true }) } catch {} // Windows: still open
   })
 
-  it('tells the review what it brings and why the computer stays off, and the add does exactly that', async () => {
+  it('tells the review what it brings and that it uses this computer, and the add does exactly that, Docker or not', async () => {
     const review = await noDocker(() => ana.call<StoreReview>('reviewFromStore', { item: OTTO }))
-    expect(review).toMatchObject({ brings: [{ service: 'vulnerabilities', name: 'cve.now' }], missing: ['code'], computer: { runs: false, why: NO_DOCKER } })
+    expect(review).toMatchObject({ brings: [{ service: 'vulnerabilities', name: 'cve.now' }], missing: ['code'], computer: { runs: true, own: true } })
     const before = (await ana.call<Snap>('snapshot')).connectors.length
     const r = await noDocker(() => ana.call<StoreAdded>('addFromStore', { item: OTTO, routinesOn: true }))
-    expect(r).toMatchObject({ brought: ['cve.now'], computers: [], noComputer: NO_DOCKER, on: [], missing: ['code'] })
+    expect(r).toMatchObject({ brought: ['cve.now'], computers: [r.agents[0]], on: [], missing: ['code'] })
+    expect(r.noComputer).toBeUndefined()
     const snap = await ana.call<Snap>('snapshot')
     // An ordinary connector, as if added from the catalog by hand: the team's, no sign-in.
     expect(snap.connectors).toHaveLength(before + 1)
@@ -176,7 +181,7 @@ describe('over the API', () => {
     expect(cve).toMatchObject({ kind: 'remote', url: 'https://mcp.cve.now/mcp', auth: 'none' })
     expect(cve.scope ?? 'team').toBe('team')
     const otto = snap.agents.find((a) => a.id === r.agents[0])!
-    expect(otto).toMatchObject({ computer: false, grants: { [cve.id]: 'read' }, awaits: [{ service: 'code', level: 'read_write' }] })
+    expect(otto).toMatchObject({ computer: true, computerKind: 'mac', grants: { [cve.id]: 'read' }, awaits: [{ service: 'code', level: 'read_write' }] })
     expect(snap.routines.filter((x) => x.agentId === otto.id).every((x) => !x.enabled)).toBe(true)
     const log = await ana.call<ActivityEntry[]>('activity', {})
     expect(log.some((e) => e.kind === 'connector.created' && e.target === cve.id && e.personId)).toBe(true)

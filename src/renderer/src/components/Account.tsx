@@ -5,6 +5,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { AccountState, LinkedTucano } from '../../../shared/account'
 import { L, lang } from '../../../shared/lang'
 import type { StoreAccount, StoreLang } from '../../../shared/store-data'
+import { handleOf, NETWORK_NAMES, NETWORKS, type Network } from '../../../shared/social'
+import { SocialMark } from './store/Social'
 import { call } from '../rpc'
 import { amOwner, toast, useStore } from '../store'
 import { confirmDialog } from './Dialogs'
@@ -224,6 +226,53 @@ export function AccountCard(): ReactNode {
           </ul>
         </>
       )}
+      <Profile account={account} saved={(next) => setState({ ...state, account: next })} />
     </Card>
+  )
+}
+
+// How they show on what they publish in the Loja: their name, and where people can find them. Only a
+// handle per known network: the address is made from it (shared/social.ts).
+function Profile({ account, saved }: { account: StoreAccount; saved: (account: StoreAccount) => void }): ReactNode {
+  const [name, setName] = useState(account.name ?? '')
+  const [typed, setTyped] = useState<Record<Network, string>>(() => Object.fromEntries(NETWORKS.map((n) => [n, account.links?.[n] ?? ''])) as Record<Network, string>)
+  const [busy, setBusy] = useState(false)
+  const wrong = NETWORKS.filter((n) => typed[n].trim() && !handleOf(n, typed[n]))
+  const save = async (): Promise<void> => {
+    if (wrong.length) return
+    setBusy(true)
+    try {
+      const links = Object.fromEntries(NETWORKS.flatMap((n) => { const h = handleOf(n, typed[n]); return h ? [[n, h]] : [] }))
+      const next = await call('accountProfile', { name: name.trim() || undefined, links })
+      saved(next)
+      setTyped(Object.fromEntries(NETWORKS.map((n) => [n, next.links?.[n] ?? ''])) as Record<Network, string>)
+      toast(L('ui.account.profileSaved'))
+    } catch (e) {
+      toast(message(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <form className="account-profile" onSubmit={(e) => { e.preventDefault(); void save() }}>
+      <h4 className="account-list__head">{L('ui.account.yourProfileInTheStore')}</h4>
+      <p className="muted small">{L('ui.account.showsOnWhatYouPublishYour')}</p>
+      <label className="field">
+        <span className="field__label">{L('ui.account.name')}</span>
+        <input type="text" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <div className="account-profile__links">
+        {NETWORKS.map((n) => (
+          <label key={n} className={`account-profile__link ${wrong.includes(n) ? 'is-invalid' : ''}`}>
+            <SocialMark network={n} />
+            <span className="sr-only">{NETWORK_NAMES[n]}</span>
+            <input type="text" placeholder={`${NETWORK_NAMES[n]} · @`} value={typed[n]} maxLength={120} spellCheck={false} autoCapitalize="off"
+              aria-invalid={wrong.includes(n)} onChange={(e) => setTyped({ ...typed, [n]: e.target.value })} />
+          </label>
+        ))}
+      </div>
+      {wrong.length > 0 && <p className="field__error">{L('ui.account.checkTheOnWrong', { wrong: wrong.map((n) => NETWORK_NAMES[n]).join(', ') })}</p>}
+      <div><button type="submit" className="btn" disabled={busy || wrong.length > 0}>{L('ui.account.saveProfile')}</button></div>
+    </form>
   )
 }

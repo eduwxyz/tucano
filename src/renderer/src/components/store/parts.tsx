@@ -5,6 +5,9 @@ import { L } from '../../../../shared/lang'
 import type { StoreAgent, StoreItem, StoreService } from '../../../../shared/store'
 import { agentsCount, routinesCount, routinesOf, worksWith } from './words'
 import { AgentAvatar, Icon, type IconName } from '../ui'
+import { NETWORK_NAMES, NETWORKS, linkOf } from '../../../../shared/social'
+import { openExternal } from '../../store'
+import { SocialMark } from './Social'
 
 // The app's own face (ui.tsx), so a store agent looks like the agent it becomes. `--lj-s` lets the
 // shade under it grow with the face: the app's is drawn for small ones.
@@ -61,11 +64,29 @@ export function Badges({ item }: { item: StoreItem }): ReactNode {
   return (
     <div className="lj-badges">
       <b>{item.official === false ? L('ui.store.community.community') : L('ui.store.community.official')}</b>
-      {item.author && <span className="lj-by">{L('ui.store.community.by', { name: item.author })}</span>}
       {item.verified && <span><Icon name="check" size={13} /> {L('ui.store.community.verified')}</span>}
       {item.featured && <span>{L('ui.store.community.featured')}</span>}
-      {item.installs !== undefined && <span>{L('ui.store.community.installs', { n: item.installs })}</span>}
+      {!!item.installs && <span>{L('ui.store.community.installs', { n: item.installs })}</span>}
     </div>
+  )
+}
+
+// Who made it, on a line of its own. `social`: with the author's networks, each opening their profile (the
+// card itself opens the item, so only the item's page has them).
+export function Byline({ item, social }: { item: StoreItem; social?: boolean }): ReactNode {
+  if (!item.author) return null
+  const links = social ? NETWORKS.filter((n) => item.authorLinks?.[n]) : []
+  return (
+    <p className="lj-byline">
+      <span>{L('ui.store.community.by', { name: item.author })}</span>
+      {links.map((n) => (
+        <button key={n} type="button" className="lj-social" title={`${NETWORK_NAMES[n]} · ${item.authorLinks![n]}`}
+          aria-label={L('ui.store.parts.authorOnNetworknames', { author: item.author, networkNames: NETWORK_NAMES[n] })}
+          onClick={() => openExternal(linkOf(n, item.authorLinks![n]!))}>
+          <SocialMark network={n} size={15} />
+        </button>
+      ))}
+    </p>
   )
 }
 
@@ -74,7 +95,8 @@ export const accessLabel = (level: 'read' | 'read_write'): string => level === '
 export function Card({ item, onOpen }: { item: StoreItem; onOpen?: () => void }): ReactNode {
   const team = item.kind === 'team'
   const solo = item.agents[0]
-  const heading = team || item.official === false ? item.headline() : (solo?.name ?? item.title())
+  // An agent is named by its name, a team by what it delivers: the same for Tucano's items and the community's.
+  const heading = team ? item.headline() : (solo?.name ?? item.title())
   const routines = routinesOf(item.agents)
   const meta = team ? [agentsCount(item.agents.length), ...(routines ? [routinesCount(routines)] : [])] : [[routines ? routinesCount(routines) : '', solo ? worksWith(solo) : ''].filter(Boolean).join(' · ')].filter(Boolean)
   return (
@@ -88,6 +110,7 @@ export function Card({ item, onOpen }: { item: StoreItem; onOpen?: () => void })
           {onOpen ? <button type="button" className="lj-stretch" onClick={onOpen}>{heading}</button> : heading}
         </h3>
         <p key={item.pitch()}>{item.pitch()}</p>
+        <Byline item={item} />
         <Badges item={item} />
         {/* The price keeps its place at the end of the first line: what comes before it wraps under itself. */}
         <div className="lj-card__meta">
@@ -113,6 +136,7 @@ export function ItemCover({ item, children }: { item: StoreItem; children?: Reac
           : (team ? L('ui.store.item.titleOfficialTucanoTeam', { title: item.title() }) : L('ui.store.item.agentMadeByTucano'))}</span>
         <h1 className="lj-cover__title">{item.headline()}</h1>
         <p className="lj-cover__text">{item.about()}</p>
+        <Byline item={item} social />
         <Badges item={item} />
         {children}
       </div>

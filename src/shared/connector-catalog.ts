@@ -168,8 +168,9 @@ export const CATALOG: CatalogEntry[] = [
   e('netlify', 'Netlify', 'https://netlify-mcp.netlify.app/mcp', 'dev', 'shared.connectorCatalog.about.netlify'),
   e('railway', 'Railway', 'https://mcp.railway.com', 'dev', 'shared.connectorCatalog.about.railway'),
   e('jam', 'Jam', 'https://mcp.jam.dev/mcp', 'dev', 'shared.connectorCatalog.about.jam'),
-  // A public database of known vulnerabilities, by package and by CVE: no account, no key.
-  e('cve-now', 'cve.now', 'https://mcp.cve.now/mcp', 'dev', 'shared.connectorCatalog.about.cve-now', 'none'),
+  // A public database of known vulnerabilities, by package and by CVE: no account, no key. Its two tools
+  // only read: execute runs one of its lookups (a CVE, a package, a lockfile checked), never a change.
+  e('cve-now', 'cve.now', 'https://mcp.cve.now/mcp', 'dev', 'shared.connectorCatalog.about.cve-now', 'none', { readTools: ['search', 'execute'] }),
   e('github', 'GitHub', 'https://api.githubcopilot.com/mcp/', 'dev', 'shared.connectorCatalog.about.github', 'token', {
     fields: [
       tokenField(

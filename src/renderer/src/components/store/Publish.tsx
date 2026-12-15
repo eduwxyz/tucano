@@ -1,10 +1,11 @@
 // Start with a copy, edit it here, then review exactly what will leave this Tucano. Editing a
 // publication never changes the original agents, their routines or the team's channel.
 import { useState, type ReactNode } from 'react'
-import { L, lang, langName } from '../../../../shared/lang'
+import { RulesList } from './Rules'
+import { L, lang, langName, locale } from '../../../../shared/lang'
 import { STORE_SERVICES, type StoreTint } from '../../../../shared/store'
 import { checkItem } from '../../../../shared/store-check'
-import { fromData, publicData, STORE_CATEGORIES, STORE_TINTS, toData, type StoreAgentData, type StoreCategory, type StoreItemData, type StoreLang, type StorePublication, type StoreSubmission } from '../../../../shared/store-data'
+import { fromData, publicData, STORE_CATEGORIES, STORE_TINTS, toData, updatedFrom, type StoreAgentData, type StoreCategory, type StoreItemData, type StoreLang, type StorePublication, type StoreSubmission } from '../../../../shared/store-data'
 import { describeSchedule, isTeam } from '../../../../shared/types'
 import { call } from '../../rpc'
 import { useStore } from '../../store'
@@ -32,6 +33,8 @@ export function Publish({ item, author = null, onClose, onMine }: { author?: str
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [showCard, setShowCard] = useState(false)
+  // A new version brought up to date from the agents here: the page's texts stay as they were written.
+  const [keep, setKeep] = useState<StoreItemData>()
   const step = sent ? 3 : preview ? 2 : data ? 1 : 0
   const steps = [L('ui.store.publish.choose'), L('ui.store.publish.write'), L('ui.store.publish.review'), L('ui.store.publish.send')]
   // Only the preview gets placeholders. Validation and publishing always use the copy.
@@ -42,11 +45,18 @@ export function Publish({ item, author = null, onClose, onMine }: { author?: str
     slug: item?.slug ?? '', kind: draft.kind, lang: language, category, author, official: false,
     verified: false, featured: false, installs: item?.installs ?? 0, version: sent ?? 0
   })
-  const title = sent ? L('ui.store.community.pending') : preview ? L('ui.store.publish.preview') : item ? L('ui.store.community.newVersion') : L('ui.store.community.publish')
+  const team = (data ?? item?.previous?.data)?.kind === 'team' || item?.kind === 'team'
+  const title = sent ? L('ui.store.community.pending') : preview ? L('ui.store.publish.checkBeforeSending') : item ? L('ui.store.community.newVersion')
+    : team ? L('ui.store.publish.publishATeam') : L('ui.store.community.publish')
   const review = (): void => {
     if (!data) return
     setError('')
     setShowCard(false)
+    const problems = problemsOf(data)
+    if (problems.length) {
+      setError(`${L('ui.store.publish.checkBeforeThePreview')} ${problems.join(' · ')}`)
+      return
+    }
     try {
       setPreview({ slug: item?.slug, kind: data.kind, lang: language, category, data: publicData(data) })
     } catch {
@@ -90,10 +100,16 @@ export function Publish({ item, author = null, onClose, onMine }: { author?: str
           ) : preview ? (
             <Preview submission={preview} busy={busy} back={() => { setError(''); setPreview(undefined) }} send={() => void send()} />
           ) : !data ? (
-            <Picker item={item} choose={(copy) => { setError(''); setData(copy) }} />
+            <Picker item={item} updating={!!keep} back={keep ? () => { setData(keep); setKeep(undefined) } : undefined}
+              choose={(copy) => { setError(''); setData(keep ? updatedFrom(keep, copy) : copy); setKeep(undefined) }} />
           ) : (
             <form className="lj-form" onSubmit={(e) => { e.preventDefault(); review() }}>
               <p>{L('ui.store.publish.copy')}</p>
+              {item && (
+                <button type="button" className="lj-link lj-update-link" onClick={() => { setError(''); setShowCard(false); setKeep(data); setData(undefined) }}>
+                  {L('ui.store.publish.changedTheAgentInYourTucano')}
+                </button>
+              )}
               <Field label={L('ui.store.publish.title')} value={data.title} max={60} change={(title) => setData({ ...data, title })} />
               <Field label={L('ui.store.publish.headline')} value={data.headline} max={90} change={(headline) => setData({ ...data, headline })} />
               <Field label={L('ui.store.publish.pitch')} value={data.pitch} rows={2} max={240} change={(pitch) => setData({ ...data, pitch })} />
@@ -120,7 +136,9 @@ export function Publish({ item, author = null, onClose, onMine }: { author?: str
                 <AgentFields key={a.handle} agent={a} update={(patch) => setData({ ...data, agents: data.agents.map((other, j) => i === j ? { ...a, ...patch } : other) })} />
               ))}
               <footer className="modal__foot">
-                <button type="button" className="btn" onClick={() => { setError(''); setShowCard(false); setData(undefined) }}>{L('ui.store.publish.chooseAgain')}</button>
+                {item
+                  ? <button type="button" className="btn" onClick={() => { setError(''); setShowCard(false); setKeep(data); setData(undefined) }}>{L('ui.store.publish.updateFromMyAgent')}</button>
+                  : <button type="button" className="btn" onClick={() => { setError(''); setShowCard(false); setData(undefined) }}>{L('ui.store.publish.chooseAgain')}</button>}
                 <button type="submit" className="btn btn--primary">{L('ui.store.publish.preview')}</button>
               </footer>
             </form>
@@ -140,7 +158,7 @@ export function Publish({ item, author = null, onClose, onMine }: { author?: str
   )
 }
 
-function Picker({ item, choose }: { item?: StorePublication; choose: (data: StoreItemData) => void }): ReactNode {
+function Picker({ item, updating, back, choose }: { item?: StorePublication; updating?: boolean; back?: () => void; choose: (data: StoreItemData) => void }): ReactNode {
   const you = useStore((s) => s.you)
   const owner = useStore((s) => s.people.find((p) => p.role === 'owner')?.id ?? s.you)
   const agents = useStore((s) => s.agents.filter((a) => isTeam(a) && (a.owner ?? owner) === you))
@@ -164,6 +182,7 @@ function Picker({ item, choose }: { item?: StorePublication; choose: (data: Stor
   return (
     <div className="lj-form">
       {item && !item.previous && <p>{L('ui.store.publish.noCopy', { title: item.versions[0]?.title ?? item.slug })}</p>}
+      {updating && <p>{L('ui.store.publish.pickTheAgentHereInYourTucano')}</p>}
       <p>{!agents.length ? L('ui.store.publish.noAgents') : item?.kind === 'agent' ? L('ui.store.publish.pickOne') : item?.kind === 'team' ? L('ui.store.publish.pickTeam') : L('ui.store.publish.pick')}</p>
       <div className="lj-picks">
         {agents.map((a) => (
@@ -185,20 +204,43 @@ function Picker({ item, choose }: { item?: StorePublication; choose: (data: Stor
       )}
       <p className="lj-quiet">{L('ui.store.publish.privacy')}</p>
       {error && <p role="alert" className="field__error">{error}</p>}
-      <footer className="modal__foot"><button className="btn btn--primary" disabled={!ready} onClick={next}>{L('ui.store.publish.next')}</button></footer>
+      <footer className="modal__foot">
+        {back && <button type="button" className="btn" onClick={back}>{L('ui.store.publish.backWithoutChanges')}</button>}
+        <button className="btn btn--primary" disabled={!ready} onClick={next}>{L('ui.store.publish.next')}</button>
+      </footer>
     </div>
   )
 }
 
-function Field({ label, value, max, rows, optional, change }: { label: string; value: string; max: number; rows?: number; optional?: boolean; change: (s: string) => void }): ReactNode {
+// A text with a limit shows how much is left: always on the short ones, near the end on the long ones.
+function Field({ label, value, max, rows, optional, problem, change }: { label: string; value: string; max: number; rows?: number; optional?: boolean; problem?: string; change: (s: string) => void }): ReactNode {
   const props = { required: !optional, maxLength: max, value, onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => change(e.target.value) }
+  const count = max <= 1200 || value.length >= max * 0.8
   return (
-    <label className="field">
-      <span className="field__label">{label}</span>
-      {rows ? <textarea {...props} rows={rows} /> : <input type="text" {...props} />}
-      {value.length > max && <span className="field__error">{L('ui.store.publish.max', { max })}</span>}
+    <label className={`field ${problem ? 'is-invalid' : ''}`}>
+      <span className="field__label lj-field-head">
+        <span>{label}</span>
+        {count && <small className={`lj-count ${value.length >= max ? 'is-full' : ''}`}>{value.length.toLocaleString(locale())}/{max.toLocaleString(locale())}</small>}
+      </span>
+      {rows ? <textarea {...props} rows={rows} aria-invalid={!!problem} /> : <input type="text" {...props} aria-invalid={!!problem} />}
+      {(problem || value.length > max) && <span className="field__error">{problem ?? L('ui.store.publish.max', { max })}</span>}
     </label>
   )
+}
+
+// What the browser's own checks don't catch: the test requests (at most 6, a line each, up to 300
+// characters) and the routines (at most 10). Said by name, before the preview.
+export function taskProblem(tasks: string[]): string | undefined {
+  const lines = tasks.map((t) => t.trim()).filter(Boolean)
+  if (lines.length > 6) return L('ui.store.publish.atMost6RequestsOnePerLine', { linesCount: lines.length })
+  if (lines.some((t) => t.length > 300)) return L('ui.store.publish.eachRequestFitsIn300Characters')
+  return undefined
+}
+function problemsOf(d: StoreItemData): string[] {
+  return d.agents.flatMap((a) => [
+    ...(taskProblem(a.tasks) ? [`${a.name}: ${taskProblem(a.tasks)}`] : []),
+    ...(a.routines.length > 10 ? [`${a.name}: ${L('ui.store.publish.tooMany')}`] : [])
+  ])
 }
 
 function AgentFields({ agent: a, update }: { agent: StoreAgentData; update: (patch: Partial<StoreAgentData>) => void }): ReactNode {
@@ -208,7 +250,7 @@ function AgentFields({ agent: a, update }: { agent: StoreAgentData; update: (pat
       <Field label={L('ui.store.publish.role')} value={a.role} max={60} change={(role) => update({ role })} />
       <Field label={L('ui.store.publish.does')} value={a.does} max={300} rows={2} change={(does) => update({ does })} />
       <Field label={L('ui.store.publish.keeps')} value={a.keeps} max={80} optional change={(keeps) => update({ keeps })} />
-      <Field label={L('ui.store.publish.tasks')} value={a.tasks.join('\n')} rows={3} max={1805} optional change={(text) => update({ tasks: text.split('\n') })} />
+      <Field label={L('ui.store.publish.tasks')} value={a.tasks.join('\n')} rows={3} max={1805} optional problem={taskProblem(a.tasks)} change={(text) => update({ tasks: text.split('\n') })} />
       <Field label={L('ui.store.item.instructions')} value={a.instructions} max={20000} rows={6} change={(instructions) => update({ instructions })} />
       {a.routines.length > 10 && <p className="field__error">{L('ui.store.publish.tooMany')}</p>}
       {a.routines.map((r, i) => (
@@ -226,6 +268,8 @@ function Preview({ submission, busy, back, send }: { submission: StoreSubmission
   const { data: d, category, lang } = submission
   const flags = checkItem(d)
   const secret = flags.some((f) => f.kind === 'secret')
+  const [agreed, setAgreed] = useState(false)
+  const [rulesOpen, setRulesOpen] = useState(false)
   return (
     <div className="lj-form lj-preview">
       <p>{L('ui.store.publish.check')}</p>
@@ -247,9 +291,19 @@ function Preview({ submission, busy, back, send }: { submission: StoreSubmission
         </section>
       ))}
       {secret && <p className="field__error">{L('ui.store.publish.removeSecrets')}</p>}
+      <div className="lj-agree">
+        <label>
+          <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+          <span>{L('ui.store.publish.iveReadAndAgreeToTheStore')}</span>
+        </label>
+        <button type="button" className="lj-link" aria-expanded={rulesOpen} onClick={() => setRulesOpen(!rulesOpen)}>
+          {rulesOpen ? L('ui.store.publish.hideTheRules') : L('ui.store.publish.readTheRules')}
+        </button>
+        {rulesOpen && <RulesList />}
+      </div>
       <footer className="modal__foot">
         <button className="btn" disabled={busy} onClick={back}>{L('ui.store.publish.edit')}</button>
-        <button className="btn btn--primary" disabled={busy || secret} onClick={send}>{L('ui.store.publish.submit')}</button>
+        <button className="btn btn--primary" disabled={busy || secret || !agreed} onClick={send}>{L('ui.store.publish.submit')}</button>
       </footer>
     </div>
   )

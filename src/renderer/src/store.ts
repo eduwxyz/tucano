@@ -104,7 +104,7 @@ export type View =
   | { kind: 'board' } // every agent's work as cards (components/Board.tsx)
   | { kind: 'settings' }
   | { kind: 'missions' } // what to try next, each bringing a part of the sidebar on a new install
-  | { kind: 'store'; item?: string; tab?: 'agents' | 'teams' } // the Loja (components/store): its home on one kind (agents when unset), or an item's page
+  | { kind: 'store'; item?: string; tab?: 'agents' | 'teams' | 'mine' } // the Loja (components/store): its home on one kind (agents when unset), the person's own publications, or an item's page
   | { kind: 'app'; id: string } // a mini-app on its own (components/MiniApp.tsx)
   | { kind: 'apps' } // every mini-app this person sees
   // Leve (settings.viewMode 'leve'), the simple face over the same data (components/leve):

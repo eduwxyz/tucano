@@ -11,6 +11,7 @@
 //   POST /api/conta/sair         (signed in)                            signs out; a linked Tucano leaves the account
 //   GET  /api/conta/eu           (signed in)                            → { account, tucanos, here }
 //   POST /api/conta/desvincular  (signed in) { id }                     takes a Tucano out of the account (signs it out)
+//   POST /api/conta/perfil       (signed in) { name?, links? }          the name and the handles shown on what they publish
 //
 // Secrets: SUPABASE_SECRET_KEY, RESEND_API_KEY (sends as contato@tucano.sh), LOJA_ADMINS (the emails
 // that review the Loja, comma-separated).
@@ -27,6 +28,21 @@ const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const INSTALL = /^[A-Za-z0-9_-]{16,64}$/
 const PLATFORMS = ['mac', 'windows', 'linux', 'server']
+// Handles on known networks only (src/shared/social.ts checks the same): the address is made from them.
+const HANDLES = {
+  x: /^[A-Za-z0-9_]{1,15}$/,
+  linkedin: /^[A-Za-z0-9-]{3,100}$/,
+  instagram: /^[A-Za-z0-9._]{1,30}$/,
+  youtube: /^[A-Za-z0-9._-]{3,30}$/,
+  github: /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/,
+  tiktok: /^[A-Za-z0-9._]{2,24}$/,
+}
+export function cleanLinks(v) {
+  const out = {}
+  if (!v || typeof v !== 'object') return out
+  for (const [n, re] of Object.entries(HANDLES)) if (typeof v[n] === 'string' && re.test(v[n])) out[n] = v[n]
+  return out
+}
 
 // ---------- Supabase ----------
 
@@ -101,7 +117,7 @@ export async function signedIn(request, env) {
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : ''
   if (!token || token.length > 100) return null
   const hash = await sha256(token)
-  const found = await rows(env, `account_sessions?token_hash=eq.${hash}&select=account,tucano,expires_at,accounts(id,email,name,banned)`)
+  const found = await rows(env, `account_sessions?token_hash=eq.${hash}&select=account,tucano,expires_at,accounts(id,email,name,banned,links)`)
   const s = found?.[0]
   if (!s || new Date(s.expires_at) < new Date() || s.accounts?.banned) return null
   if (s.tucano) {
@@ -110,7 +126,7 @@ export async function signedIn(request, env) {
   }
   return { ...s.accounts, admin: admins(env).includes(s.accounts.email), hash, tucano: s.tucano || null }
 }
-export const pub = (a) => ({ name: a.name || null, email: a.email, admin: !!a.admin })
+export const pub = (a) => ({ name: a.name || null, email: a.email, admin: !!a.admin, links: cleanLinks(a.links) })
 
 // The Tucano signing in, as the app describes it; null when it's absent or doesn't look right.
 export function tucanoOf(t) {
@@ -203,7 +219,19 @@ async function unlink(request, env) {
   return json(200, { ok: true })
 }
 
-const ROUTES = { codigo: code, entrar: enter, sair: leave, eu: whoami, desvincular: unlink }
+async function profile(request, env) {
+  if (request.method !== 'POST') return json(405, { error: 'POST' })
+  const me = await signedIn(request, env)
+  if (!me) return json(401, { error: 'sign in' })
+  const b = (await body(request, 2048)).value
+  const patch = { links: cleanLinks(b?.links) }
+  const name = clip(b?.name, 60)
+  if (name) patch.name = name
+  const saved = (await update(env, `accounts?id=eq.${me.id}`, patch))?.[0] || { ...me, ...patch }
+  return json(200, { account: pub({ ...saved, admin: me.admin }) })
+}
+
+const ROUTES = { codigo: code, entrar: enter, sair: leave, eu: whoami, desvincular: unlink, perfil: profile }
 
 export async function conta(request, env) {
   const name = new URL(request.url).pathname.slice('/api/conta/'.length)

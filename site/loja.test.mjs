@@ -46,7 +46,7 @@ test('a code by email signs in, makes the account once, and the code works only 
   const r2 = await call('entrar', { email: 'ana@exemplo.com', code, name: 'Ana' })
   assert.equal(r2.status, 200)
   const { token, account } = await r2.json()
-  assert.deepEqual(account, { name: 'Ana', email: 'ana@exemplo.com', admin: false })
+  assert.deepEqual(account, { name: 'Ana', email: 'ana@exemplo.com', admin: false, links: {} })
   assert.equal(tables.account_sessions[0].token_hash, await sha256(token))
   assert.equal((await call('entrar', { email: 'ana@exemplo.com', code })).status, 400) // used up
   assert.equal((await (await call('eu', null, token)).json()).account.email, 'ana@exemplo.com')

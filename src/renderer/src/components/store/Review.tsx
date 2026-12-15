@@ -238,12 +238,14 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
             <div className="lj-svc__text">
               <b>{L('ui.store.review.computer')}</b>
               <small>
-                {plan.computer.runs
+                {plan.computer.own
+                  ? L('ui.store.review.usesYourComputerAsYouIts')
+                  : plan.computer.runs
                   ? L('ui.store.review.turnsOnByItselfTheFirstTime')
                   : `${plan.computer.why ?? ''} ${L('ui.store.review.itArrivesOffItCanBeTurned')}`.trim()}
               </small>
             </div>
-            <span className={`tag ${plan.computer.runs ? 'tag--ok' : 'tag--warn'}`}>{plan.computer.runs ? L('ui.store.review.turnsOn') : L('ui.store.review.staysOff')}</span>
+            <span className={`tag ${plan.computer.runs ? 'tag--ok' : 'tag--warn'}`}>{plan.computer.own ? L('ui.store.review.yours') : plan.computer.runs ? L('ui.store.review.turnsOn') : L('ui.store.review.staysOff')}</span>
           </div>
         )}
 

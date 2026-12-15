@@ -24,6 +24,13 @@
   min-height: 0;
   overflow-y: auto;
 }
+/* The Loja's sheets (StoreModal) look the same wherever they open: in the Loja, in Leve, in Settings. */
+.lj-dialog {
+  --lj-display: 'Bricolage Grotesque Variable', 'Inter Variable', system-ui, sans-serif;
+  --lj-beak: #ff8c24;
+  --lj-font: var(--font);
+}
+.lv .lj-dialog { --lj-font: var(--lv-font); }
 /* In Leve the frame scrolls, the window is dragged by its sidebar, and the text is in Leve's own face. */
 .lv .lj {
   --lj-font: var(--lv-font);
@@ -37,7 +44,11 @@
 .lj h1,
 .lj h2,
 .lj h3,
-.lj p {
+.lj p,
+.lj-dialog h1,
+.lj-dialog h2,
+.lj-dialog h3,
+.lj-dialog p {
   margin: 0;
 }
 
@@ -129,7 +140,7 @@
 .lj-seg {
   position: relative;
   display: inline-grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(var(--n, 2), 1fr);
   padding: 4px;
   border-radius: 13px;
   background: var(--active);
@@ -154,12 +165,12 @@
   color: var(--text);
 }
 .lj-seg__b.is-on { color: var(--text); }
-.lj-seg:has(:last-child.is-on)::before { transform: translateX(100%); }
+.lj-seg::before { transform: translateX(calc(var(--i, 0) * 100%)); }
 .lj-seg::before {
   content: '';
   position: absolute;
   inset: 4px auto 4px 4px;
-  width: calc(50% - 4px);
+  width: calc((100% - 8px) / var(--n, 2));
   border-radius: 10px;
   transition: transform var(--dur-enter) var(--ease-out);
   background: var(--panel);
@@ -958,7 +969,7 @@ label.lj-line {
 .lj-badges .lj-by { max-width: 100%; }
 
 /* The spotlight and the shelf */
-.lj-heading > .icon-btn {
+.lj-head-actions > .icon-btn {
   border: 1px solid var(--border);
   border-radius: 50%;
   width: 36px;
@@ -995,17 +1006,17 @@ label.lj-line {
 .lj-review label.lj-line:hover { background: var(--hover); }
 
 /* Community sheets */
-.lj .modal { backdrop-filter: blur(5px); }
-.lj .modal__card {
+.lj-dialog .modal { backdrop-filter: blur(5px); }
+.lj-dialog .modal__card {
   border-radius: 22px;
   padding: 26px;
   font: 14px/1.5 var(--lj-font);
 }
-.lj .modal__head { font: 720 23px/1.2 var(--lj-display); letter-spacing: -.025em; margin-bottom: 16px; }
-.lj .modal__foot { flex-wrap: wrap; justify-content: flex-end; margin-top: 6px; }
-.lj .modal__foot .btn, .lj-empty .btn { min-height: 38px; padding-inline: 16px; }
-.lj .modal__foot .btn--primary { margin-left: auto; }
-.lj .modal__card > * { flex-shrink: 0; }
+.lj-dialog .modal__head { font: 720 23px/1.2 var(--lj-display); letter-spacing: -.025em; margin-bottom: 16px; }
+.lj-dialog .modal__foot { flex-wrap: wrap; justify-content: flex-end; margin-top: 6px; }
+.lj-dialog .modal__foot .btn, .lj-empty .btn { min-height: 38px; padding-inline: 16px; }
+.lj-dialog .modal__foot .btn--primary { margin-left: auto; }
+.lj-dialog .modal__card > * { flex-shrink: 0; }
 .lj-form, .lj-publication, .lj-selects, .lj-history, .lj-empty, .lj-success {
   display: flex;
   flex-direction: column;
@@ -1015,7 +1026,7 @@ label.lj-line {
 }
 .lj-form .field { margin: 0; min-width: 0; }
 .lj-form > p:first-child { color: var(--text-2); }
-.lj .lj-login { width: min(404px, calc(100vw - 28px)); padding: 28px; }
+.lj-dialog .lj-login { width: min(404px, calc(100vw - 28px)); padding: 28px; }
 .lj-login .modal__head { justify-content: center; position: relative; margin: 0; }
 .lj-login .modal__actions { position: absolute; right: -10px; top: -10px; }
 .lj-login .lj-form > p { text-align: center; text-wrap: balance; }
@@ -1044,7 +1055,7 @@ label.lj-line {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
-.lj .lj-mine { width: min(820px, 94vw); }
+.lj-dialog .lj-mine { width: min(820px, 94vw); }
 .lj-listing {
   display: grid;
   grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
@@ -1071,8 +1082,8 @@ label.lj-line {
 .lj-empty .lj-welcome { width: 100%; padding: 32px; border-radius: 16px; background-color: var(--bg); }
 
 /* Publishing */
-.lj .lj-publish { width: min(680px, 95vw); max-height: min(94dvh, 980px); overflow: hidden; }
-.lj .lj-wide { width: min(1080px, 95vw); height: min(92dvh, 980px); }
+.lj-dialog .lj-publish { width: min(680px, 95vw); max-height: min(94dvh, 980px); overflow: hidden; }
+.lj-dialog .lj-wide { width: min(1080px, 95vw); height: min(92dvh, 980px); }
 .lj-progress, .lj-progress li, .lj-author, .lj-warnings p { display: flex; align-items: center; gap: 8px; }
 .lj-progress { margin: 0; padding: 0 0 20px; font-size: 12px; color: var(--text-3); }
 .lj-progress li { flex: 1; }
@@ -1173,3 +1184,45 @@ label.lj-line {
   .lj .modal > [role=dialog], .lj-work { animation: lj-fade 150ms ease-out; }
   .lj-cta:active:not(:disabled) { transform: none; }
 }
+
+/* The Loja's rules for whoever publishes (Rules.tsx): in the menu, and agreed to before sending (Publish.tsx). */
+.lj-rules { display: flex; flex-direction: column; gap: 16px; }
+.lj-dialog .lj-rules__lead { color: var(--text-2); margin: 0 0 16px; }
+.lj-rules__group h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
+.lj-rules__group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lj-rules__group li { display: grid; grid-template-columns: 16px 1fr; gap: 8px; font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
+.lj-rules__group li svg { margin-top: 3px; color: var(--accent); }
+.lj-agree { border-top: 1px solid var(--border); padding-top: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.lj-agree label { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 550; cursor: pointer; }
+.lj-agree .lj-link { font-size: 13px; color: var(--text-2); }
+.lj-agree .lj-rules { margin-top: 6px; padding: 14px 16px; border-radius: 12px; background: var(--hover); width: 100%; box-sizing: border-box; }
+
+/* Publishing in sight (Community.tsx, Home.tsx): a button by the title and a block at the end of the shelf. */
+.lj-head-actions { display: flex; align-items: center; gap: 8px; }
+.lj-publish-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--border); font-size: 13.5px; font-weight: 550; background: var(--surface, transparent); }
+.lj-publish-btn:hover { background: var(--hover); }
+.lj-share { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; padding: 22px 24px; border-radius: 18px; border: 1px dashed var(--border); margin-top: 28px; }
+.lj-share h2 { font: 700 18px/1.25 var(--lj-display); margin: 0 0 6px; }
+.lj-share p { margin: 0; color: var(--text-2); font-size: 14px; max-width: 560px; }
+.lj-share__do { display: flex; align-items: center; gap: 14px; }
+.lj-share__do .lj-link { font-size: 13.5px; color: var(--text-2); }
+
+/* The Loja's "Minhas" (Community.tsx, MineShelf): the person's publications on the page itself. */
+.lj-mine-shelf { display: flex; flex-direction: column; gap: 8px; }
+.lj-empty.lj-mine-shelf { align-items: center; text-align: center; padding: 32px 0; }
+.lj-rules__group--never li svg { color: var(--danger); }
+
+/* Publishing's form (Publish.tsx): what each text has left, and its buttons always in reach. */
+.lj-field-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.lj-count { font-size: 11.5px; font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.lj-count.is-full { color: var(--warn, var(--accent)); }
+.lj-form .field.is-invalid textarea, .lj-form .field.is-invalid input { border-color: var(--danger); }
+.lj-step > .lj-form > .modal__foot { position: sticky; bottom: -26px; margin: 6px -26px -26px; padding: 14px 26px 18px; background: var(--panel); border-top: 1px solid var(--border); z-index: 2; }
+.lj-update-link { align-self: flex-start; font-size: 13.5px; }
+
+/* Who made an item, on its own line, with their networks on its page (parts.tsx, Byline). */
+.lj-byline { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 12.5px; color: var(--k2, var(--text-2)); }
+.lj-byline > span { margin-right: 4px; }
+.lj-social { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; color: inherit; opacity: .8; }
+.lj-social:hover { opacity: 1; background: color-mix(in srgb, currentColor 12%, transparent); }
+.lj-card .lj-byline { margin-top: -2px; }

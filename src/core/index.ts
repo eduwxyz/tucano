@@ -92,7 +92,7 @@ import { Browser, BROWSER_OWNER, browserTools, CHAT_ONLY_BROWSER_TOOLS, laneOf, 
 import { downloadsFolder } from './downloads'
 import { findOnPath, isWin, loginShell, onPath, openWindowsConsole, osOf, shellCommand, terminalCommand } from './platform'
 import { ChromeBrowsers, hasChrome } from './chrome'
-import { checkFolder, Computers, dockerMissing, folderName, lentWhereTheyAre, type Shooter } from './computer'
+import { checkFolder, Computers, dockerMissing, folderName, lentWhereTheyAre, noDocker, type Shooter } from './computer'
 import { Memories } from './memory'
 import { Titles } from './titles'
 import { shortTitle } from '../shared/titles'
@@ -2000,6 +2000,12 @@ const storeGuard = (): StoreGuard => ({
 // Why a Linux computer can't run here now, or nothing: a server without Docker never offers one (the agent
 // page leaves it out, see isolatedComputers); elsewhere, what Docker says about itself.
 const linuxProblem = async (): Promise<string | undefined> => (serverMode && !onPath('docker') ? dockerMissing(true) : computers.linuxProblem())
+// For a store item whose agent comes with a computer: Docker installed but closed doesn't keep it off. The
+// computer arrives on and starts the first time it's used with Docker open; until then its card says to open it.
+const storeComputerProblem = async (): Promise<string | undefined> => {
+  const problem = await linuxProblem()
+  return problem === noDocker() ? undefined : problem
+}
 
 // The store's agents that were waiting for a service get its access now that a connector for it is here
 // (src/core/store.ts). No one did it: the activity says so with no person, as the app's own doing.
@@ -3665,16 +3671,18 @@ const api: Handlers = {
   // exactly that: the item's agents, their channel and their routines (off).
   // The Tucano account (account.ts): optional, and the owner's sign-in links this Tucano to it.
   accountState: (_, ctx) => tucanoAccount.state(ctx.person.id),
+  accountSignedIn: (_, ctx) => tucanoAccount.signedIn(ctx.person.id),
   accountCode: ({ email, lang }) => tucanoAccount.code(email, lang),
   accountEnter: ({ email, code, lang, name }, ctx) => tucanoAccount.enter(ctx.person.id, email, code, lang, name),
   accountLeave: (_, ctx) => tucanoAccount.leave(ctx.person.id),
+  accountProfile: ({ name, links }, ctx) => tucanoAccount.profile(ctx.person.id, name, links),
   accountUnlink: ({ id }, ctx) => tucanoAccount.unlink(ctx.person.id, id),
   storeMine: (_, ctx) => onlineStore.mine(ctx.person.id),
   storePublish: ({ submission }, ctx) => onlineStore.publish(ctx.person.id, submission),
   storeWithdraw: ({ slug }, ctx) => onlineStore.withdraw(ctx.person.id, slug),
   storeReport: ({ slug, reason }) => onlineStore.report(slug, reason),
   reviewFromStore: async ({ item, version }) => {
-    const computerProblem = storeItem(item)?.agents.some((a) => a.computer) ? await linuxProblem() : undefined
+    const computerProblem = storeItem(item)?.agents.some((a) => a.computer) ? await storeComputerProblem() : undefined
     checkStoreVersion(item, version)
     return reviewFromStore(db, { item, ...storeGuard(), computerProblem })
   },
@@ -3693,7 +3701,7 @@ const api: Handlers = {
       brought.push(entry.name)
     }
     const coming = storeItem(item)?.agents.filter((a) => !handles || storeItem(item)?.kind !== 'team' || handles.includes(a.handle)) ?? []
-    const computerProblem = coming.some((a) => a.computer) ? await linuxProblem() : undefined
+    const computerProblem = coming.some((a) => a.computer) ? await storeComputerProblem() : undefined
     checkStoreVersion(item, version)
     const { ready, ...made } = addFromStore(db, { item, ...picked, by: ctx.person.id, ...newAgentDefaults(), ...guard, routinesOn: routinesOn === true, ...(computerProblem ? { computerProblem } : {}) })
     const added = { ...made, brought }

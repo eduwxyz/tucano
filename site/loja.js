@@ -17,7 +17,7 @@
 // Secrets: SUPABASE_SECRET_KEY, RESEND_API_KEY (sends as contato@tucano.sh), LOJA_ADMINS (the emails
 // that review, comma-separated), LEADS_TO (who hears of a new submission or report).
 
-import { allowed, body as readBody, clip, db, insert, json, rows, send, signedIn, update, words } from './conta.js'
+import { allowed, body as readBody, cleanLinks, clip, db, insert, json, rows, send, signedIn, update, words } from './conta.js'
 import { PAINEL } from './loja-painel.js'
 
 export { sha256 } from './conta.js'
@@ -141,8 +141,8 @@ export const slugOf = (title) =>
 // The approved catalog, the same for everyone: cached at the edge for a few minutes, so the apps
 // opening the Loja don't each reach Supabase.
 export async function catalog(env) {
-  const items = await rows(env, 'loja_items?approved_version=not.is.null&removed_at=is.null&select=slug,kind,official,verified,featured,installs,updated_at,owner:accounts(name),version:loja_versions!loja_items_approved_version_fk(version,lang,category,data)&order=official.desc,featured.desc,installs.desc')
-  return (items || []).map((i) => ({ slug: i.slug, kind: i.kind, official: i.official, verified: i.verified, featured: i.featured, installs: i.installs, author: i.official ? 'Tucano' : i.owner?.name || null, version: i.version?.version, lang: i.version?.lang, category: i.version?.category, data: i.version?.data }))
+  const items = await rows(env, 'loja_items?approved_version=not.is.null&removed_at=is.null&select=slug,kind,official,verified,featured,installs,updated_at,owner:accounts(name,links),version:loja_versions!loja_items_approved_version_fk(version,lang,category,data)&order=official.desc,featured.desc,installs.desc')
+  return (items || []).map((i) => ({ slug: i.slug, kind: i.kind, official: i.official, verified: i.verified, featured: i.featured, installs: i.installs, author: i.official ? 'Tucano' : i.owner?.name || null, ...(i.official ? {} : { authorLinks: cleanLinks(i.owner?.links) }), version: i.version?.version, lang: i.version?.lang, category: i.version?.category, data: i.version?.data }))
 }
 async function catalogRoute(request, env, ctx) {
   if (request.method !== 'GET') return json(405, { error: 'GET' })

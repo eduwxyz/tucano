@@ -13,7 +13,7 @@ Adicionar é grátis e dispensa conta na Loja. **Oficial** é do Tucano. Nos ite
 
 ## Como chega
 - Nenhuma conta vem conectada. O agente recebe acesso aos conectores que servem pro trabalho dele. Os que dispensam login podem entrar sozinhos. O agente ganha o acesso que faltar quando o serviço for conectado, uma vez só. Confira em **Ferramentas** na página do agente.
-- Alguns agentes chegam com um computador Linux isolado. Se a máquina não puder rodá-lo, ele e as rotinas chegam desligados.
+- Alguns agentes chegam com computador. Os oficiais usam o computador da própria pessoa, como ela. Os da comunidade ganham um Linux isolado; se a máquina não puder rodá-lo, ele e as rotinas chegam desligados.
 - Só ligam as rotinas que você escolheu ligar e cujo agente já tem tudo conectado. Rodam no próximo horário. As outras ficam desligadas até você ligar em **Rotinas**.
 - Abre o canal ou a conversa com o agente, com o primeiro pedido sugerido, sem enviar. Você pode editar tudo. Adicionar de novo cria outra cópia.
 

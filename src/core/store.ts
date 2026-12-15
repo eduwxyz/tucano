@@ -6,8 +6,10 @@
 // itself the day a connector for it does.
 // A service no connector serves yet, and that a catalog entry serves with no sign-in, gets that connector
 // added by the core before the add, the way the person adds one (toBring). An agent that comes with its
-// computer has it turned on as by hand, unless this machine can't run one (`computerProblem`): then it
-// arrives with it off and its routines off, as an agent waiting for a service.
+// computer has it turned on as by hand. An official item's agent uses the person's own computer, as them
+// (computerKind 'mac': this machine, whatever it is), so it needs no Docker. Anyone else's gets an isolated
+// Linux one, unless this machine can't run one (`computerProblem`): then it arrives with it off and its
+// routines off, as an agent waiting for a service.
 // Routines are made off. The review may ask for them on (`routinesOn`): then the routines of an agent
 // that waits for no service are turned on the way a person turns one on (turnRoutinesOn); those of an
 // agent still waiting stay off, then and when its access arrives.
@@ -85,7 +87,7 @@ export function reviewFromStore(db: Db, o: { item: string; computerProblem?: str
       const entry = freeEntry(service)
       return entry ? [{ service, name: entry.name }] : []
     }),
-    ...(item.agents.some((a) => a.computer) ? { computer: o.computerProblem ? { runs: false, why: o.computerProblem } : { runs: true } } : {})
+    ...(item.agents.some((a) => a.computer) ? { computer: item.official ? { runs: true, own: true } : o.computerProblem ? { runs: false, why: o.computerProblem } : { runs: true } } : {})
   }
 }
 
@@ -93,6 +95,7 @@ export function reviewFromStore(db: Db, o: { item: string; computerProblem?: str
 // `ready`: the routines to turn on next (turnRoutinesOn), none unless `routinesOn`; `on` is filled by that.
 export function addFromStore(db: Db, o: StoreAdd): StoreAdded & { ready: string[] } {
   const item = found(o.item)
+  const own = item.official === true // an official item's computer is the person's own
   const by = o.by ?? db.ownerId()
   const plan = planFor(db, item, o.handles, o)
   const connectors = db.connectors()
@@ -131,17 +134,18 @@ export function addFromStore(db: Db, o: StoreAdd): StoreAdded & { ready: string[
         used: 0,
         grants,
         memory: 'auto',
-        // Its Linux computer, when it comes with one and this machine can run it: the caller starts it, as saving
-        // an agent does when it is turned on by hand (the first time downloads the system).
-        computer: !!a.computer && !o.computerProblem,
-        ...(a.computer && !o.computerProblem ? { computerKind: 'linux' as const } : {}),
+        // Its computer, when it comes with one: an official item's is the person's own; anyone else's an isolated
+        // Linux one when this machine can run it, which the caller starts as saving an agent does when it is
+        // turned on by hand (the first time downloads the system).
+        computer: !!a.computer && (own || !o.computerProblem),
+        ...(a.computer && (own || !o.computerProblem) ? { computerKind: own ? ('mac' as const) : ('linux' as const) } : {}),
         web: a.web !== false,
         archived: false,
         owner: by
       }
       db.saveAgent(agent)
       db.setAwaited(agent.id, awaits)
-      if (awaits.length || (a.computer && o.computerProblem)) waiting.add(agent.id)
+      if (awaits.length || (a.computer && !own && o.computerProblem)) waiting.add(agent.id)
       if (agent.computer) computers.push(agent.id)
       ids.set(a.handle, agent.id)
     }
@@ -184,7 +188,7 @@ export function addFromStore(db: Db, o: StoreAdd): StoreAdded & { ready: string[
       missing: plan.needs.flatMap(({ need, connectors: serving }) => (serving.length ? [] : [need.service])),
       brought: [],
       computers,
-      ...(o.computerProblem && plan.agents.some(({ agent }) => agent.computer) ? { noComputer: o.computerProblem } : {}),
+      ...(!own && o.computerProblem && plan.agents.some(({ agent }) => agent.computer) ? { noComputer: o.computerProblem } : {}),
       ...(plan.channel ? { channel: plan.channel.name } : {})
     }
   })
