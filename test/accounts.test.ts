@@ -9,6 +9,7 @@ import { claudeEngine } from '../src/core/engines/claude'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
 import { Runner } from '../src/core/runs'
+import { bootCore } from './helpers/core'
 
 const ready = { installed: true, loggedIn: true }
 const agent = (extra: Partial<Agent> = {}): Agent => ({ id: 'a1', name: 'lia', handle: 'lia', role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'auto', computer: false, archived: false, ...extra })
@@ -109,5 +110,20 @@ describe('accounts', () => {
     const texts: string[] = []
     for await (const ev of claudeEngine(() => bin, async () => ({ env: {} })).run(turn)) if (ev.type === 'done') texts.push(ev.text)
     expect(texts).toEqual(['/contas/w1'])
+  })
+
+  it('renames a connected account through the core and ignores blank names', async () => {
+    const core = await bootCore()
+    const client = core.connect()
+    const added = (await client.call('addAccount', { engine: 'claude', name: '' })) as Account
+    expect(added.name).toBe('Claude Code')
+
+    await client.call('renameAccount', { id: added.id, name: '  Trabalho  ' })
+    let snap = (await client.call('snapshot')) as { settings: Settings }
+    expect(snap.settings.accounts?.find((a) => a.id === added.id)?.name).toBe('Trabalho')
+
+    await client.call('renameAccount', { id: added.id, name: '   ' })
+    snap = (await client.call('snapshot')) as { settings: Settings }
+    expect(snap.settings.accounts?.find((a) => a.id === added.id)?.name).toBe('Trabalho')
   })
 })

@@ -11,6 +11,7 @@ import {
   ENGINES,
   ENGINE_IDS,
   loginAccount,
+  renameAccount,
   removeAccount,
   MODELS,
   startsPicked,
@@ -610,6 +611,7 @@ export function HarnessMcps({ onAdded }: { onAdded: (id: string) => void }): Rea
 // an agent picks one on its page.
 export function AccountsCard(): ReactNode {
   const accounts = useStore((s) => s.settings.accounts ?? [])
+  const agents = useStore((s) => s.agents)
   const engines = useStore((s) => s.settings.engines)
   const settings = useStore((s) => s.settings)
   const os = useStore((s) => s.platform)
@@ -624,57 +626,110 @@ export function AccountsCard(): ReactNode {
   const [name, setName] = useState('')
   const [manual, setManual] = useState<Record<string, string>>({})
   const [removing, setRemoving] = useState<string | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
+  const [editName, setEditName] = useState('')
+  const startRename = (a: Account): void => {
+    setRemoving(null)
+    setEditing(a.id)
+    setEditName(a.name)
+  }
+  const saveRename = async (a: Account): Promise<void> => {
+    const next = editName.trim()
+    if (!next) return
+    if (next !== a.name) await renameAccount(a.id, next)
+    setEditing(null)
+  }
   const add = async (): Promise<void> => {
     const a = await addAccount(engine, name)
     setName('')
     const r = await loginAccount(a.id)
     if (!r.opened) setManual((m) => ({ ...m, [a.id]: r.command }))
   }
+  const pinnedTo = (id: string): string[] =>
+    agents
+      .filter((ag) => !ag.archived && (ag.accountId === id || ag.fallbackAccountId === id || ag.moreReserves?.some((r) => r.accountId === id)))
+      .map((ag) => ag.name)
   return (
     <div className="accounts">
-      {accounts.map((a: Account) => (
-        <div key={a.id} className="key-row">
-          <Icon name="user" />
-          <div className="grow">
-            <strong>{a.name}</strong>
-            <p className="muted small">
-              {ENGINES[a.engine].label} · {a.loggedIn ? (a.detail ?? L('ui.harness.ready2')) : L('ui.harness.notSignedIn')}
-            </p>
-            {manual[a.id] && !a.loggedIn && (
+      {accounts.map((a: Account) => {
+        const pinned = pinnedTo(a.id)
+        const isEditing = editing === a.id
+        return (
+          <div key={a.id} className="key-row">
+            <Icon name="user" />
+            <div className="grow">
+              {isEditing ? (
+                <input
+                  type="text"
+                  className="accounts__rename-input"
+                  value={editName}
+                  autoFocus
+                  aria-label={L('ui.harness.rename')}
+                  onChange={(e) => setEditName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void saveRename(a)
+                    if (e.key === 'Escape') setEditing(null)
+                  }}
+                />
+              ) : (
+                <strong>{a.name}</strong>
+              )}
+              <p className="muted small">
+                {ENGINES[a.engine].label} · {a.loggedIn ? (a.detail ?? L('ui.harness.ready2')) : L('ui.harness.notSignedIn')}
+                {pinned.length > 0 && ` · ${L('ui.harness.usedByNames', { names: pinned.join(', ') })}`}
+              </p>
+              {manual[a.id] && !a.loggedIn && (
+                <>
+                  <span className="hint">{L('ui.harness.terminalCouldntBeOpenedFrom')}</span>
+                  <code className="harness__cmd">{manual[a.id]}</code>
+                </>
+              )}
+            </div>
+            {isEditing ? (
               <>
-                <span className="hint">{L('ui.harness.terminalCouldntBeOpenedFrom')}</span>
-                <code className="harness__cmd">{manual[a.id]}</code>
+                <button className="btn btn--sm btn--primary" disabled={!editName.trim()} onClick={() => void saveRename(a)}>
+                  {L('ui.harness.save')}
+                </button>
+                <button className="btn btn--ghost btn--sm" onClick={() => setEditing(null)}>
+                  {L('ui.harness.cancel')}
+                </button>
+              </>
+            ) : (
+              <>
+                {!a.loggedIn && (
+                  <button className="btn btn--sm btn--primary" onClick={() => void loginAccount(a.id).then((r) => setManual((m) => ({ ...m, [a.id]: r.opened ? '' : r.command })))}>
+                    {L('ui.harness.signIn')}
+                  </button>
+                )}
+                {primaryAccountOf(settings, a.engine) === a.id ? (
+                  <>
+                    <span className="muted small">{L('ui.harness.primary')}</span>
+                    <button className="btn btn--ghost btn--sm" onClick={() => setPrimary(a.engine, '')}>
+                      {L('ui.harness.unsetAsPrimary')}
+                    </button>
+                  </>
+                ) : (
+                  <button className="btn btn--ghost btn--sm" disabled={!a.loggedIn} onClick={() => setPrimary(a.engine, a.id)}>
+                    {L('ui.harness.setAsPrimary')}
+                  </button>
+                )}
+                <button className="btn btn--ghost btn--sm" onClick={() => startRename(a)}>
+                  {L('ui.harness.rename')}
+                </button>
+                {removing === a.id ? (
+                  <button className="btn btn--sm btn--danger" onClick={() => void removeAccount(a.id).then(() => setRemoving(null))}>
+                    {L('ui.harness.removeIt')}
+                  </button>
+                ) : (
+                  <button className="btn btn--ghost btn--sm" onClick={() => { setEditing(null); setRemoving(a.id) }}>
+                    {L('ui.harness.remove')}
+                  </button>
+                )}
               </>
             )}
           </div>
-          {!a.loggedIn && (
-            <button className="btn btn--sm btn--primary" onClick={() => void loginAccount(a.id).then((r) => setManual((m) => ({ ...m, [a.id]: r.opened ? '' : r.command })))}>
-              {L('ui.harness.signIn')}
-            </button>
-          )}
-          {primaryAccountOf(settings, a.engine) === a.id ? (
-            <>
-              <span className="muted small">{L('ui.harness.primary')}</span>
-              <button className="btn btn--ghost btn--sm" onClick={() => setPrimary(a.engine, '')}>
-                {L('ui.harness.unsetAsPrimary')}
-              </button>
-            </>
-          ) : (
-            <button className="btn btn--ghost btn--sm" disabled={!a.loggedIn} onClick={() => setPrimary(a.engine, a.id)}>
-              {L('ui.harness.setAsPrimary')}
-            </button>
-          )}
-          {removing === a.id ? (
-            <button className="btn btn--sm btn--danger" onClick={() => void removeAccount(a.id).then(() => setRemoving(null))}>
-              {L('ui.harness.removeIt')}
-            </button>
-          ) : (
-            <button className="btn btn--ghost btn--sm" onClick={() => setRemoving(a.id)}>
-              {L('ui.harness.remove')}
-            </button>
-          )}
-        </div>
-      ))}
+        )
+      })}
       <div className="row row--center accounts__add">
         <Select
           value={engine}
