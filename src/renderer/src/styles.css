@@ -20951,3 +20951,30 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
   color: var(--lv-ink-3, var(--text-2));
   font-size: 13px;
 }
+
+/* Configurações › Geral › Conta do Tucano (Account.tsx): the account's Tucanos. */
+.account-list__head {
+  margin: 14px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.account-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.account-list__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.account-list__here {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  padding: 0 7px;
+  border-radius: 9px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}

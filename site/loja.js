@@ -2,13 +2,8 @@
 // from the app, the owner reviews each version before it shows, and every Tucano reads the approved
 // catalog from here. Only this worker holds Supabase's secret key; the app never talks to Supabase.
 //
-// Signing in is a code sent by email, no password: an account exists only to publish (adding an item
-// needs none). The app keeps the session's token; only its hash is stored.
+// Publishing needs a Tucano account (conta.js: a code by email, no password); adding an item needs none.
 //
-//   POST /api/loja/codigo       { email, lang }                       sends a code
-//   POST /api/loja/entrar       { email, code, name? }                → { token, account }
-//   POST /api/loja/sair         (signed in)
-//   GET  /api/loja/eu           (signed in)                           → { account }
 //   GET  /api/loja/catalogo                                           the approved items (cached at the edge)
 //   GET  /api/loja/minhas       (signed in)                           this account's items and versions
 //   POST /api/loja/publicar     (signed in) { slug?, kind, lang, category, data }
@@ -22,100 +17,17 @@
 // Secrets: SUPABASE_SECRET_KEY, RESEND_API_KEY (sends as contato@tucano.sh), LOJA_ADMINS (the emails
 // that review, comma-separated), LEADS_TO (who hears of a new submission or report).
 
+import { allowed, body as readBody, clip, db, insert, json, rows, send, signedIn, update, words } from './conta.js'
 import { PAINEL } from './loja-painel.js'
 
-const BODY = 260_000
-const CODE_MINUTES = 10
-const CODE_ATTEMPTS = 5
-const SESSION_DAYS = 180
-const CATALOG_SECONDS = 300
+export { sha256 } from './conta.js'
 
-const json = (status, value, extra = {}) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra } })
-const clip = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, max) : '')
-const words = (lang, pt, en) => (lang === 'en' ? en : pt)
-const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/
+const BODY = 260_000
+const CATALOG_SECONDS = 300
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const INSTALL = /^[A-Za-z0-9_-]{8,64}$/
-
-// ---------- Supabase ----------
-
-function headers(env, extra = {}) {
-  const key = env.SUPABASE_SECRET_KEY
-  if (!key || !env.SUPABASE_URL) throw new Error('no SUPABASE_SECRET_KEY or SUPABASE_URL')
-  return { apikey: key, ...(key.startsWith('eyJ') ? { authorization: `Bearer ${key}` } : {}), 'content-type': 'application/json', ...extra }
-}
-
-async function db(env, path, init = {}) {
-  const r = await fetch(`${env.SUPABASE_URL}/rest/v1/${path}`, { ...init, headers: headers(env, init.headers) })
-  if (!r.ok) throw new Error(`supabase ${r.status}: ${(await r.text()).slice(0, 200)}`)
-  const text = await r.text()
-  return text ? JSON.parse(text) : null
-}
-const rows = (env, path) => db(env, path)
-const insert = (env, table, row) => db(env, table, { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify(row) }).then((r) => r[0])
-const update = (env, path, patch) => db(env, path, { method: 'PATCH', headers: { prefer: 'return=representation' }, body: JSON.stringify(patch) })
-const remove = (env, path) => db(env, path, { method: 'DELETE' })
-const q = encodeURIComponent
-
-// ---------- small helpers ----------
-
-async function allowed(limiter, request, key = '') {
-  if (!limiter) return true
-  const ip = request.headers.get('cf-connecting-ip') || 'none'
-  return (await limiter.limit({ key: ip + key })).success
-}
-
-async function body(request, max = BODY) {
-  const length = Number(request.headers.get('content-length') || 0)
-  if (length > max) return { status: 413 }
-  const text = await request.text()
-  if (text.length > max) return { status: 413 }
-  try {
-    return { value: JSON.parse(text) }
-  } catch {
-    return { status: 400 }
-  }
-}
-
-export async function sha256(text) {
-  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
-  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
-}
-const randomCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0')
-const randomToken = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-
-async function send(env, { to, subject, text }) {
-  if (!env.RESEND_API_KEY || !to) return false
-  try {
-    const r = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      signal: AbortSignal.timeout(10_000),
-      headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ from: 'Tucano <contato@tucano.sh>', to: [to], subject, text }),
-    })
-    if (!r.ok) console.error('loja email:', r.status, (await r.text()).slice(0, 200))
-    return r.ok
-  } catch (e) {
-    console.error('loja email:', e instanceof Error ? e.message : e)
-    return false
-  }
-}
-
-const admins = (env) => (env.LOJA_ADMINS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean)
-
-// The account behind "authorization: Bearer <token>", or null.
-async function signedIn(request, env) {
-  const auth = request.headers.get('authorization') || ''
-  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : ''
-  if (!token || token.length > 100) return null
-  const hash = await sha256(token)
-  const found = await rows(env, `loja_sessions?token_hash=eq.${hash}&select=account,expires_at,loja_accounts(id,email,name,banned)`)
-  const s = found?.[0]
-  if (!s || new Date(s.expires_at) < new Date() || s.loja_accounts?.banned) return null
-  return { ...s.loja_accounts, admin: admins(env).includes(s.loja_accounts.email), hash }
-}
-const pub = (a) => ({ name: a.name || null, email: a.email, admin: !!a.admin })
+const body = (request, max = BODY) => readBody(request, max)
 
 // ---------- what a published item may hold ----------
 
@@ -226,67 +138,10 @@ export const slugOf = (title) =>
 
 // ---------- the routes ----------
 
-async function code(request, env) {
-  if (request.method !== 'POST') return json(405, { error: 'POST' })
-  const b = (await body(request, 2048)).value
-  const lang = b?.lang === 'en' ? 'en' : 'pt'
-  const email = clip(b?.email, 254).toLowerCase()
-  if (!EMAIL.test(email)) return json(400, { error: words(lang, 'Esse e-mail não parece certo.', "That email doesn't look right.") })
-  if (!(await allowed(env.LOJA_LIMIT, request, ':code')) || !(await allowed(env.LOJA_LIMIT, new Request('https://x', { headers: { 'cf-connecting-ip': email } }), ':code')))
-    return json(429, { error: words(lang, 'Muitos pedidos de código. Espere um minuto.', 'Too many code requests. Wait a minute.') })
-  const banned = await rows(env, `loja_accounts?email=eq.${q(email)}&select=banned`)
-  if (banned?.[0]?.banned) return json(200, { ok: true }) // says nothing about who is banned
-  const c = randomCode()
-  await db(env, 'loja_codes?on_conflict=email', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ email, code_hash: await sha256(email + ':' + c), attempts: 0, expires_at: new Date(Date.now() + CODE_MINUTES * 60_000).toISOString() }) })
-  const sent = await send(env, {
-    to: email,
-    subject: words(lang, `Seu código da Loja do Tucano: ${c}`, `Your Tucano Store code: ${c}`),
-    text: words(lang, `Seu código pra entrar na Loja do Tucano é ${c}.\n\nEle vale por ${CODE_MINUTES} minutos. Se não foi você que pediu, é só ignorar este e-mail.`, `Your code to sign in to the Tucano Store is ${c}.\n\nIt works for ${CODE_MINUTES} minutes. If you didn't ask for it, just ignore this email.`),
-  })
-  if (!sent) return json(502, { error: words(lang, 'Não deu pra mandar o e-mail agora. Tente de novo.', "Couldn't send the email just now. Try again.") })
-  return json(200, { ok: true })
-}
-
-async function enter(request, env) {
-  if (request.method !== 'POST') return json(405, { error: 'POST' })
-  const b = (await body(request, 2048)).value
-  const lang = b?.lang === 'en' ? 'en' : 'pt'
-  const email = clip(b?.email, 254).toLowerCase()
-  const typed = clip(b?.code, 12).replace(/\D/g, '')
-  const wrong = json(400, { error: words(lang, 'Código errado ou vencido. Peça outro.', 'Wrong or expired code. Ask for another.') })
-  if (!EMAIL.test(email) || typed.length !== 6) return wrong
-  const found = (await rows(env, `loja_codes?email=eq.${q(email)}&select=*`))?.[0]
-  if (!found || new Date(found.expires_at) < new Date() || found.attempts >= CODE_ATTEMPTS) return wrong
-  if ((await sha256(email + ':' + typed)) !== found.code_hash) {
-    await update(env, `loja_codes?email=eq.${q(email)}`, { attempts: found.attempts + 1 })
-    return wrong
-  }
-  await remove(env, `loja_codes?email=eq.${q(email)}`)
-  let account = (await rows(env, `loja_accounts?email=eq.${q(email)}&select=*`))?.[0]
-  const name = clip(b?.name, 60)
-  if (!account) account = await insert(env, 'loja_accounts', { email, ...(name ? { name } : {}) })
-  else if (name && name !== account.name) account = (await update(env, `loja_accounts?id=eq.${account.id}`, { name }))[0]
-  if (account.banned) return wrong
-  const token = randomToken()
-  await insert(env, 'loja_sessions', { token_hash: await sha256(token), account: account.id, expires_at: new Date(Date.now() + SESSION_DAYS * 86_400_000).toISOString() })
-  return json(200, { token, account: pub({ ...account, admin: admins(env).includes(email) }) })
-}
-
-async function leave(request, env) {
-  const me = await signedIn(request, env)
-  if (me) await remove(env, `loja_sessions?token_hash=eq.${me.hash}`)
-  return json(200, { ok: true })
-}
-
-async function whoami(request, env) {
-  const me = await signedIn(request, env)
-  return me ? json(200, { account: pub(me) }) : json(401, { error: 'sign in' })
-}
-
 // The approved catalog, the same for everyone: cached at the edge for a few minutes, so the apps
 // opening the Loja don't each reach Supabase.
 export async function catalog(env) {
-  const items = await rows(env, 'loja_items?approved_version=not.is.null&removed_at=is.null&select=slug,kind,official,verified,featured,installs,updated_at,owner:loja_accounts(name),version:loja_versions!loja_items_approved_version_fk(version,lang,category,data)&order=official.desc,featured.desc,installs.desc')
+  const items = await rows(env, 'loja_items?approved_version=not.is.null&removed_at=is.null&select=slug,kind,official,verified,featured,installs,updated_at,owner:accounts(name),version:loja_versions!loja_items_approved_version_fk(version,lang,category,data)&order=official.desc,featured.desc,installs.desc')
   return (items || []).map((i) => ({ slug: i.slug, kind: i.kind, official: i.official, verified: i.verified, featured: i.featured, installs: i.installs, author: i.official ? 'Tucano' : i.owner?.name || null, version: i.version?.version, lang: i.version?.lang, category: i.version?.category, data: i.version?.data }))
 }
 async function catalogRoute(request, env, ctx) {
@@ -383,7 +238,7 @@ async function report(request, env) {
 async function queue(request, env) {
   const me = await signedIn(request, env)
   if (!me?.admin) return json(404, { error: 'not found' })
-  const versions = await rows(env, 'loja_versions?status=eq.pending&select=id,version,lang,category,flags,data,created_at,item:loja_items!loja_versions_item_fkey(slug,kind,official,owner:loja_accounts(name,email))&order=created_at.asc')
+  const versions = await rows(env, 'loja_versions?status=eq.pending&select=id,version,lang,category,flags,data,created_at,item:loja_items!loja_versions_item_fkey(slug,kind,official,owner:accounts(name,email))&order=created_at.asc')
   const reports = await rows(env, 'loja_reports?status=eq.new&select=id,reason,created_at,item:loja_items(slug)&order=created_at.asc')
   return json(200, { versions: versions || [], reports: reports || [] })
 }
@@ -394,7 +249,7 @@ async function review(request, env) {
   if (!me?.admin) return json(404, { error: 'not found' })
   const b = (await body(request, 8192)).value
   if (!UUID.test(b?.version || '')) return json(400, { error: 'version' })
-  const v = (await rows(env, `loja_versions?id=eq.${b.version}&select=id,item,version,status,lang,data->>title,item_row:loja_items!loja_versions_item_fkey(slug,owner:loja_accounts(email,name))`))?.[0]
+  const v = (await rows(env, `loja_versions?id=eq.${b.version}&select=id,item,version,status,lang,data->>title,item_row:loja_items!loja_versions_item_fkey(slug,owner:accounts(email,name))`))?.[0]
   if (!v || v.status !== 'pending') return json(404, { error: 'not pending' })
   const note = clip(b?.note, 2000)
   const approve = b?.approve === true
@@ -418,7 +273,7 @@ async function review(request, env) {
 
 const painel = async () => new Response(PAINEL, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" } })
 
-const ROUTES = { painel, codigo: code, entrar: enter, sair: leave, eu: whoami, catalogo: catalogRoute, minhas: mine, publicar: publish, retirar: withdraw, instalou: installed, denunciar: report, fila: queue, revisar: review }
+const ROUTES = { painel, catalogo: catalogRoute, minhas: mine, publicar: publish, retirar: withdraw, instalou: installed, denunciar: report, fila: queue, revisar: review }
 
 export async function loja(request, env, ctx) {
   const name = new URL(request.url).pathname.slice('/api/loja/'.length)

@@ -29,6 +29,7 @@ type Section = {
 export function settingsStructure({ admin, owner, team, servers }: SettingsAccess) {
   return [
     { id: 'workspace-context', page: 'geral', label: L('ui.settingsStructure.general'), icon: 'gear', color: 'var(--c-graphite)', keys: ['workspaceLabel', 'workspaceName', 'context', 'onboarding'], scope: 'workspace', visible: admin },
+    { id: 'app-account', page: 'geral', label: L('ui.settingsStructure.tucanoAccount'), icon: 'user', color: 'var(--c-indigo)', keys: [], scope: 'personal', visible: admin },
     { id: 'app-appearance', page: 'geral', label: L('ui.settingsStructure.appearance'), icon: 'sun', color: 'var(--c-amber)', keys: ['theme', 'holidayDecor', 'language', 'viewMode', 'menuBarOnly', 'sidebarHidden'], scope: 'mixed', visible: true },
     { id: 'app-notifications', page: 'geral', label: L('ui.settingsStructure.notifications'), icon: 'bell', color: 'var(--c-rose)', keys: ['sounds'], scope: 'personal', visible: true },
     { id: 'app-dictation', page: 'geral', label: L('ui.settingsStructure.dictation'), icon: 'mic', color: 'var(--c-sky)', keys: ['voice'], scope: 'mixed', visible: admin },
@@ -65,7 +66,7 @@ export type SettingsPageId = SettingsSection['page']
 // The groups in the order they sit at the top of the page, with their subjects in reading order:
 // what most people change first, what can't be undone last.
 const tabSections: Readonly<Record<string, readonly SettingsSectionId[]>> = {
-  geral: ['workspace-context', 'app-appearance', 'app-notifications', 'app-dictation', 'app-conversation'],
+  geral: ['workspace-context', 'app-account', 'app-appearance', 'app-notifications', 'app-dictation', 'app-conversation'],
   agentes: ['agents-permissions', 'agents-replies', 'agents-limits', 'agents-routines', 'agents-tuca', 'agents-browser'],
   modelos: ['models-agents', 'models-runtimes', 'models-accounts', 'models-classifiers', 'models-router', 'knowledge-memory'],
   conexoes: ['connections-phone', 'connections-servers', 'connections-traces', 'harnesses-keys'],
@@ -103,6 +104,7 @@ function settingsTerms(): Readonly<Record<SettingsSectionId, readonly string[]>>
   return {
     'workspace-context': [L('ui.settingsStructure.workspaceName'), L('ui.settingsStructure.whatTheAgentsCallYou'), L('ui.settingsStructure.language'), L('ui.settingsStructure.context'), L('ui.settingsStructure.seeTheIntroductionAgain'), L('ui.settingsStructure.showTheMissions'), L('ui.settingsStructure.showTheWholeSidebar')],
     'app-appearance': [L('ui.settingsStructure.lightOrDarkTheme'), L('ui.desktop.density'), L('ui.settingsStructure.christmasDecoration'), L('ui.settingsStructure.language'), L('ui.settingsStructure.howItLooksSimpleOrComplete'), L('ui.settingsStructure.simpleMode'), L('ui.settingsStructure.menuBar'), 'Dock', L('ui.settingsStructure.inTheSidebar'), L('ui.settingsStructure.takeOutOfTheSidebar'), L('ui.settingsStructure.hiddenItems')],
+    'app-account': [L('ui.settingsStructure.signIn2'), L('ui.settingsStructure.signOut'), L('ui.settingsStructure.email'), L('ui.settingsStructure.yourTucanos'), L('ui.settingsStructure.store'), L('ui.settingsStructure.publish')],
     'app-notifications': [L('ui.settingsStructure.sounds'), L('ui.settingsStructure.testANotification')],
     'app-dictation': [L('ui.settingsStructure.dictationModel'), L('ui.settingsStructure.microphone'), L('ui.settingsStructure.detectTheLanguage'), 'whisper'],
     'app-conversation': [L('ui.settingsStructure.showTheAgentsSteps'), L('ui.settingsStructure.showReasoning'), L('ui.settingsStructure.reasoning'), L('ui.settingsStructure.surveys'), L('ui.settingsStructure.sendFeedback'), L('ui.settingsStructure.helpImproveTucano'), L('ui.settingsStructure.usageData')],

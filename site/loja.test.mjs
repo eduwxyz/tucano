@@ -2,64 +2,21 @@
 //   node --test site/
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
+import { fakeSupabase } from './fake-supabase.mjs'
 import worker from './worker.js'
 import { checkItem, cleanItem, sha256, slugOf } from './loja.js'
 
 const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SECRET_KEY: 'sb_secret_test', RESEND_API_KEY: 're_test', LOJA_ADMINS: 'dono@tucano.sh', LEADS_TO: 'dono@tucano.sh', ASSETS: { fetch: async () => new Response('page') } }
 
-// A small PostgREST: eq filters, insert, patch, delete, and the one embed the sign-in reads.
-let tables, mails, ids
-const realFetch = globalThis.fetch
-function fakeFetch(url, init = {}) {
-  const u = new URL(url)
-  if (u.host === 'api.resend.com') {
-    mails.push(JSON.parse(init.body))
-    return Promise.resolve(new Response('{}'))
-  }
-  const [, , , table] = u.pathname.split('/')
-  if (table === 'rpc') {
-    const { p_slug } = JSON.parse(init.body)
-    for (const i of tables.loja_items) if (i.slug === p_slug && i.approved_version && !i.removed_at) i.installs++
-    return Promise.resolve(new Response(''))
-  }
-  const list = (tables[table] ??= [])
-  const filters = [...u.searchParams].filter(([k]) => !['select', 'order', 'limit', 'on_conflict'].includes(k))
-  const match = (row) => filters.every(([k, v]) => (v.startsWith('eq.') ? String(row[k]) === decodeURIComponent(v.slice(3)) : v === 'is.null' ? row[k] == null : v === 'not.is.null' ? row[k] != null : true))
-  const method = init.method || 'GET'
-  const out = (value) => Promise.resolve(new Response(JSON.stringify(value)))
-  if (method === 'POST') {
-    const row = JSON.parse(init.body)
-    const key = u.searchParams.get('on_conflict')
-    const old = key && list.find((r) => r[key] === row[key])
-    if (old) Object.assign(old, row)
-    else list.push({ id: `id-${++ids}`, created_at: new Date().toISOString(), ...(table === 'loja_accounts' ? { banned: false, name: null } : {}), ...(table === 'loja_items' ? { installs: 0, owner: null, removed_at: null, approved_version: null } : {}), ...(table === 'loja_versions' ? { status: 'pending', flags: [] } : {}), ...row })
-    return out([old || list[list.length - 1]])
-  }
-  if (method === 'PATCH') {
-    const hit = list.filter(match)
-    for (const r of hit) Object.assign(r, JSON.parse(init.body))
-    return out(hit)
-  }
-  if (method === 'DELETE') {
-    tables[table] = list.filter((r) => !match(r))
-    return out([])
-  }
-  let found = list.filter(match).map((r) => ({ ...r }))
-  if (table === 'loja_sessions') found = found.map((s) => ({ ...s, loja_accounts: tables.loja_accounts.find((a) => a.id === s.account) }))
-  if (u.searchParams.get('order')?.startsWith('version.desc')) found.sort((a, b) => b.version - a.version)
-  return out(found)
-}
+// A small PostgREST (fake-supabase.mjs) and a fake Resend: nothing leaves the machine.
+const db = fakeSupabase()
+let tables, mails
+beforeEach(() => ({ tables, mails } = db.reset()))
+test.after(() => db.restore())
 
-beforeEach(() => {
-  tables = { loja_accounts: [], loja_codes: [], loja_sessions: [], loja_items: [], loja_versions: [], loja_reports: [] }
-  mails = []
-  ids = 0
-  globalThis.fetch = fakeFetch
-})
-test.after(() => (globalThis.fetch = realFetch))
-
+const ACCOUNT = ['codigo', 'entrar', 'sair', 'eu', 'desvincular']
 const call = (path, body, token) =>
-  worker.fetch(new Request(`https://tucano.sh/api/loja/${path}`, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }), env, {})
+  worker.fetch(new Request(`https://tucano.sh/api/${ACCOUNT.includes(path) ? 'conta' : 'loja'}/${path}`, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }), env, {})
 
 async function signIn(email, name) {
   await call('codigo', { email })
@@ -84,17 +41,17 @@ test('a code by email signs in, makes the account once, and the code works only 
   assert.equal(mails.length, 1)
   assert.deepEqual(mails[0].to, ['ana@exemplo.com'])
   const code = mails[0].subject.match(/\d{6}/)[0]
-  assert.notEqual(tables.loja_codes[0].code_hash, code) // kept as a hash
+  assert.notEqual(tables.account_codes[0].code_hash, code) // kept as a hash
   assert.equal((await call('entrar', { email: 'ana@exemplo.com', code: '000000' === code ? '111111' : '000000' })).status, 400)
   const r2 = await call('entrar', { email: 'ana@exemplo.com', code, name: 'Ana' })
   assert.equal(r2.status, 200)
   const { token, account } = await r2.json()
   assert.deepEqual(account, { name: 'Ana', email: 'ana@exemplo.com', admin: false })
-  assert.equal(tables.loja_sessions[0].token_hash, await sha256(token))
+  assert.equal(tables.account_sessions[0].token_hash, await sha256(token))
   assert.equal((await call('entrar', { email: 'ana@exemplo.com', code })).status, 400) // used up
   assert.equal((await (await call('eu', null, token)).json()).account.email, 'ana@exemplo.com')
   await signIn('ana@exemplo.com')
-  assert.equal(tables.loja_accounts.length, 1)
+  assert.equal(tables.accounts.length, 1)
 })
 
 test('five wrong codes and the code stops working', async () => {

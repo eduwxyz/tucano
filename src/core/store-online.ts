@@ -1,19 +1,15 @@
-// The Loja's only network boundary. Only the public catalog goes to every window. A publisher's
-// session belongs to one person in this workspace and stays encrypted in the core.
+// The Loja's only network boundary. Only the public catalog goes to every window. Publishing signs in
+// with the person's Tucano account (account.ts), whose session stays encrypted in the core.
 import { L } from '../shared/lang'
 import { setStore } from '../shared/store'
 import { checkItem } from '../shared/store-check'
-import { fromData, publicData, STORE_CATEGORIES, type StoreAccount, type StoreEntry, type StoreLang, type StorePublication, type StoreSubmission } from '../shared/store-data'
+import { fromData, publicData, STORE_CATEGORIES, type StoreEntry, type StoreLang, type StorePublication, type StoreSubmission } from '../shared/store-data'
+import type { Account } from './account'
 import type { Db } from './db'
-import type { Cipher } from './secrets'
 
-// TUCANO_STORE_URL points the Loja at another server (a local one, for screenshots and manual tests).
-const ENDPOINT = process.env['TUCANO_STORE_URL'] || 'https://tucano.sh/api/loja/'
 const CATALOG = 'storeCatalog'
-const sessionKey = (person: string): string => `storeSession:${person}`
 const copyKey = (person: string, slug: string): string => `storeSubmission:${person}:${slug}`
 const unavailable = (): Error => new Error(L('core.store.unavailable'))
-const signIn = (): Error => new Error(L('core.store.signIn'))
 const slugOk = (s: string): boolean => typeof s === 'string' && /^[a-z0-9][a-z0-9-]{0,59}$/.test(s)
 
 function catalog(items: StoreEntry[]): StoreEntry[] {
@@ -27,20 +23,15 @@ function catalog(items: StoreEntry[]): StoreEntry[] {
   })
 }
 
-function accountOf(a: StoreAccount): StoreAccount {
-  if (typeof a?.email !== 'string' || (a.name !== null && typeof a.name !== 'string')) throw unavailable()
-  return { email: a.email, name: a.name, admin: a.admin === true }
-}
-
 export class OnlineStore {
   items: StoreEntry[] = []
 
   constructor(private deps: {
     db: Pick<Db, 'meta' | 'setMeta'>
-    cipher: Cipher
+    account: Account
     changed: (items: StoreEntry[]) => void
     install: () => string | undefined
-    fetch?: typeof fetch // absent with fake engines
+    online: boolean // false with fake engines: no catalog to fetch
   }) {
     try {
       this.items = catalog(JSON.parse(deps.db.meta(CATALOG) ?? '[]'))
@@ -51,7 +42,7 @@ export class OnlineStore {
   }
 
   start(): void {
-    if (!this.deps.fetch) return
+    if (!this.deps.online) return
     void this.refresh()
     setInterval(() => void this.refresh(), 4 * 60 * 60_000).unref()
   }
@@ -75,67 +66,12 @@ export class OnlineStore {
   }
 
   private async request<T>(route: string, body?: unknown, person?: string): Promise<T> {
-    const { db, cipher, fetch } = this.deps
-    if (!fetch) throw unavailable()
-    const key = person && sessionKey(person)
-    const sealed = key && db.meta(key)
-    if (person && !sealed) throw signIn()
-    let response: Response
-    let result
-    try {
-      const token = sealed && await cipher.decrypt(sealed)
-      response = await fetch(ENDPOINT + route, {
-        method: body === undefined ? 'GET' : 'POST',
-        headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-        signal: AbortSignal.timeout(20_000),
-        redirect: 'error'
-      })
-      result = await response.json()
-    } catch {
-      throw unavailable()
-    }
-    if (response.status === 401 && key) {
-      if (db.meta(key) === sealed) db.setMeta(key, '')
-      throw signIn()
-    }
-    if (response.status === 429) throw new Error(L('core.store.wait'))
-    if (response.status === 413) throw new Error(L('core.store.tooLarge'))
-    if (response.status === 400 && (route === 'entrar' || route === 'codigo') && typeof result?.error === 'string') throw new Error(result.error)
-    if (response.status === 400 && route === 'publicar') throw new Error(L('core.store.invalid'))
-    if (response.status === 404) throw new Error(L('core.store.thatItemIsntInTheStoreAny'))
-    if (!response.ok || !result || typeof result !== 'object') throw unavailable()
+    const { status, result } = await this.deps.account.request('loja/' + route, body, person, unavailable)
+    if (status === 413) throw new Error(L('core.store.tooLarge'))
+    if (status === 400 && route === 'publicar') throw new Error(L('core.store.invalid'))
+    if (status === 404) throw new Error(L('core.store.thatItemIsntInTheStoreAny'))
+    if (status < 200 || status > 299 || !result) throw unavailable()
     return result as T
-  }
-
-  async code(email: string, lang: StoreLang): Promise<void> {
-    await this.request('codigo', { email, lang })
-  }
-
-  async enter(person: string, email: string, code: string, lang: StoreLang, name?: string): Promise<StoreAccount> {
-    const r = await this.request<{ token: string; account: StoreAccount }>('entrar', { email, code, lang, name })
-    const account = accountOf(r.account)
-    if (typeof r.token !== 'string' || !r.token) throw unavailable()
-    const sealed = await this.deps.cipher.encrypt(r.token)
-    this.deps.db.setMeta(sessionKey(person), sealed)
-    return account
-  }
-
-  async account(person: string): Promise<StoreAccount | null> {
-    if (!this.deps.db.meta(sessionKey(person))) return null
-    try {
-      return accountOf((await this.request<{ account: StoreAccount }>('eu', undefined, person)).account)
-    } catch (e) {
-      if (!this.deps.db.meta(sessionKey(person))) return null
-      throw e
-    }
-  }
-
-  async leave(person: string): Promise<void> {
-    // Sign out locally even if the server is unreachable.
-    const remote = this.request('sair', {}, person)
-    this.deps.db.setMeta(sessionKey(person), '')
-    await remote.catch(() => {})
   }
 
   async mine(person: string): Promise<StorePublication[]> {

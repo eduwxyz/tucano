@@ -221,7 +221,7 @@ describe('the community Loja', () => {
   })
 
   it('starts with only my own agents and catches secrets before a new submission leaves', async () => {
-    rpc.mockResolvedValueOnce({ email: 'ana@example.org', name: 'Ana', admin: false })
+    rpc.mockResolvedValueOnce({ account: { email: 'ana@example.org', name: 'Ana', admin: false }, tucanos: [], linked: true })
     await draw(<StorePage />)
     const a = { id: 'local', handle: 'bia', name: 'Bia', color: 'sky', role: 'Agenda', instructions: 'password=123456789', grants: {}, archived: false, owner: 'ana' } as State['agents'][number]
     fake.agents = [a, { ...a, id: 'other', owner: 'other' }, { ...a, id: 'archived', archived: true }]
@@ -263,12 +263,12 @@ describe('the community Loja', () => {
     await click(button('Minhas publicações'))
     await typeIn(document.querySelector('input')!, 'ana@example.org')
     await submit()
-    expect(rpc).toHaveBeenCalledWith('storeCode', { email: 'ana@example.org', lang: 'pt' })
+    expect(rpc).toHaveBeenCalledWith('accountCode', { email: 'ana@example.org', lang: 'pt' })
     await typeIn(document.querySelector('input')!, '001234')
     expect(all('.lj-code span').map((box) => box.textContent)).toEqual(['0', '0', '1', '2', '3', '4'])
     await typeIn(document.querySelectorAll('input')[1]!, 'Ana')
     await submit()
-    expect(rpc).toHaveBeenCalledWith('storeEnter', { email: 'ana@example.org', code: '001234', name: 'Ana', lang: 'pt' })
+    expect(rpc).toHaveBeenCalledWith('accountEnter', { email: 'ana@example.org', code: '001234', name: 'Ana', lang: 'pt' })
     expect(document.body.textContent).toContain('RecusadoDetalhe a rotina.')
     await click(button('Enviar nova versão'))
     expect(document.querySelector('input')!.value).toBe('Agenda')

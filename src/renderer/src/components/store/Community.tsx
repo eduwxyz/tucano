@@ -1,7 +1,8 @@
-// Publishing is the only part of the Loja with a sign-in. The window never sees a session token.
+// Publishing is the only part of the Loja that asks for the Tucano account (Account.tsx). The window
+// never sees a session token.
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
-import { L, lang } from '../../../../shared/lang'
-import { fromData, type StoreAccount, type StoreLang, type StorePublication } from '../../../../shared/store-data'
+import { L } from '../../../../shared/lang'
+import { fromData, type StoreAccount, type StorePublication } from '../../../../shared/store-data'
 import { call } from '../../rpc'
 import { amAdmin, toast, useStore } from '../../store'
 import { ContextMenu, type MenuState } from '../Dialogs'
@@ -9,6 +10,7 @@ import { StoreModal } from './StoreModal'
 import { Icon } from '../ui'
 import { Card, Face } from './parts'
 import { Publish } from './Publish'
+import { SignIn, Welcome } from '../Account'
 
 const message = (e: unknown): string => e instanceof Error ? e.message : L('ui.store.tryAgain')
 type Page = 'mine' | 'publish' | StorePublication
@@ -24,7 +26,7 @@ export function StoreMenu(): ReactNode {
   const leave = async (): Promise<void> => {
     setBusy(true)
     try {
-      await call('storeLeave')
+      await call('accountLeave')
       setAccount(null)
       toast(L('ui.store.community.signedOut'))
     } catch (e) {
@@ -37,7 +39,7 @@ export function StoreMenu(): ReactNode {
     const { right, bottom } = e.currentTarget.getBoundingClientRect()
     setBusy(true)
     try {
-      const me = await call('storeAccount')
+      const me = (await call('accountState'))?.account ?? null
       setAccount(me)
       const items: NonNullable<MenuState>['items'] = [
         { label: L('ui.store.community.publish'), icon: 'plus', onClick: () => setPage('publish') },
@@ -60,93 +62,10 @@ export function StoreMenu(): ReactNode {
         <Icon name="more" size={20} />
       </button>
       <ContextMenu menu={menu} onClose={() => setMenu(null)} />
-      {page && (!account ? <SignIn onEnter={setAccount} onClose={close} />
+      {page && (!account ? <SignIn lead={L('ui.store.community.toPublishInTheStoreSignIn')} onEnter={setAccount} onClose={close} />
         : page === 'mine' ? <Mine author={account.name} publish={() => setPage('publish')} onEdit={setPage} onClose={close} />
         : <Publish author={account.name} item={page === 'publish' ? undefined : page} onClose={close} onMine={() => setPage('mine')} />)}
     </>
-  )
-}
-
-function SignIn({ onEnter, onClose }: { onEnter: (me: StoreAccount) => void; onClose: () => void }): ReactNode {
-  const [email, setEmail] = useState('')
-  const [code, setCode] = useState('')
-  const [name, setName] = useState('')
-  const [sent, setSent] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const submit = async (resend = false): Promise<void> => {
-    if (busy) return
-    setBusy(true)
-    setError('')
-    try {
-      const language: StoreLang = lang() === 'pt' ? 'pt' : 'en'
-      const address = { email: email.trim(), lang: language }
-      if (sent && !resend) onEnter(await call('storeEnter', { ...address, code, name: name.trim() || undefined }))
-      else {
-        await call('storeCode', address)
-        setSent(true)
-        if (resend) {
-          setCode('')
-          toast(L('ui.store.community.resent'))
-          document.getElementById('lj-code')?.focus()
-        }
-      }
-    } catch (e) {
-      setError(message(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <StoreModal className="lj-login" title={L('ui.store.community.enter')} onClose={onClose}>
-      <Welcome />
-      <form key={String(sent)} className="lj-form" onSubmit={(e) => { e.preventDefault(); void submit() }}>
-        {sent ? (
-          <>
-            <p>{L('ui.store.community.sent', { email })}</p>
-            <label className="field"><span className="field__label">{L('ui.store.community.code')}</span>
-              <span className="lj-code">
-                <input id="lj-code" type="text" autoFocus required autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" value={code}
-                  onPaste={(e) => {
-                    const digits = e.clipboardData.getData('text').replace(/\D/g, '')
-                    if (digits.length === 6) { e.preventDefault(); setCode(digits) }
-                  }}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
-                {Array.from({ length: 6 }, (_, i) => <span key={i} aria-hidden="true" className={i === code.length ? 'is-next' : ''}>{code[i]}</span>)}
-              </span>
-            </label>
-            <label className="field"><span className="field__label">{L('ui.store.community.name')}</span>
-              <input type="text" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
-            </label>
-            <div className="lj-actions">
-              <button className="lj-link" type="button" disabled={busy} onClick={() => void submit(true)}>{L('ui.store.community.resend')}</button>
-              <button className="lj-link" type="button" disabled={busy} onClick={() => { setSent(false); setCode(''); setError('') }}>{L('ui.store.community.another')}</button>
-            </div>
-          </>
-        ) : (
-          <>
-            <p>{L('ui.store.community.onlyPublish')}</p>
-            <label className="field"><span className="field__label">{L('ui.store.community.email')}</span>
-              <input key="email" autoFocus required type="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
-            </label>
-          </>
-        )}
-        {error && <p role="alert" className="field__error">{error}</p>}
-        <footer className="modal__foot">
-          <button className="btn btn--primary" type="submit" disabled={busy || (sent ? code.length !== 6 : !email.trim())}>{sent ? L('ui.store.community.enter') : L('ui.store.community.sendCode')}</button>
-        </footer>
-      </form>
-    </StoreModal>
-  )
-}
-
-function Welcome(): ReactNode {
-  return (
-    <div className="lj-welcome" aria-hidden="true">
-      <Face agent={{ name: '', color: 'teal' }} size={46} still />
-      <Face agent={{ name: '', color: 'amber' }} size={62} still />
-      <Face agent={{ name: '', color: 'violet' }} size={46} still />
-    </div>
   )
 }
 

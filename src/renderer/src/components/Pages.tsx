@@ -133,6 +133,7 @@ import type { NotifyState } from '../rpc'
 import { hasServers, NodeCard, ServersCard } from './Servers'
 import { HomePhoneCard } from './HomePhone'
 import { useWorkspaceList } from './Workspaces'
+import { AccountCard } from './Account'
 import { SettingsGroups, SettingsJumps, SettingsResults, SettingsSubject, SettingsSubjectTitle, glideTo } from './SettingsLayout'
 import { searchSettings, settingsGroups, settingsGroupLabel, settingsStructure, settingsTabAliases, settingsTabStructure, type SettingsPageId, type SettingsSection, type SettingsSectionId } from '../settings-structure'
 import { workspaceLabel } from '../../../shared/workspaces'
@@ -4094,6 +4095,7 @@ export function SettingsPage(): ReactNode {
           </SectionAnchor>
         )}
 
+        {on('geral') && admin && <SectionAnchor id="app-account" sections={structure}><AccountCard /></SectionAnchor>}
         {on('geral') && (
           <SectionAnchor id="app-appearance" sections={structure}>
             <Card title={L('ui.pages.appearance')} section="app-appearance" lead={L('ui.pages.tucanosAppearanceForYouOnly')}>

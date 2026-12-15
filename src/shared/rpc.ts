@@ -16,6 +16,7 @@ import type { AppProvider, CatalogCategory, CatalogView, OwnAppGuide } from './c
 import type { WhatsAppAccess, WhatsAppChat, WhatsAppNumber, WhatsAppNumberInput, WhatsAppSettings, WhatsAppState, WhatsAppTemplate } from './whatsapp'
 import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } from './harness-keys'
 import type { TucaLeave, Task, TaskInput, Os, Account, AccountEngine, ActivityEntry, Delegation, Device, Inbox, Agent, BrowserInput, BrowserSessions, Approval, Artifact, ImageUpload, FileUpload, BrowserView, ComputerInfo, Connector, ConnectorInput, ConnectorScope, ConnectorTool, HarnessMcp, Conversation, EngineId, Invite, Memory, Person, PersonAccess, Role, MemoryScope, Message, Step, Routine, RoutineInput, Report, Settings, SetupState, LoginKey, LoginScreen, LocalSkill, Skill, SkillInput, SkillVersion, Trigger, UsageReport, LocalInfo, VoiceModelId, VoiceStatus, ProposalsResult, AgentApp } from './types'
+import type { AccountState } from './account'
 import type { StoreAccount, StoreEntry, StoreLang, StorePublication, StoreSubmission } from './store-data'
 import type { StoreAdded, StoreReview } from './store-plan'
 import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from './vault'
@@ -245,10 +246,12 @@ export interface Api {
   whatsappReplaceKeys(p: { id: string; token?: string; appSecret?: string }): Promise<WhatsAppNumber> // a cloud number's new access token and/or app secret, checked with Meta first
   exportTeam(): string // the team as Markdown
   importTeam(p: { text: string }): string // what was added; throws if it isn't a team file
-  storeAccount(): Promise<StoreAccount | null>
-  storeCode(p: { email: string; lang: StoreLang }): Promise<void>
-  storeEnter(p: { email: string; code: string; lang: StoreLang; name?: string }): Promise<StoreAccount>
-  storeLeave(): Promise<void>
+  // The Tucano account (core/account.ts): optional; the owner's sign-in links this Tucano to it.
+  accountState(): Promise<AccountState | null>
+  accountCode(p: { email: string; lang: StoreLang }): Promise<void>
+  accountEnter(p: { email: string; code: string; lang: StoreLang; name?: string }): Promise<StoreAccount>
+  accountLeave(): Promise<void>
+  accountUnlink(p: { id: string }): Promise<AccountState | null> // takes a Tucano out of the account (signs it out there)
   storeMine(): Promise<StorePublication[]>
   storePublish(p: { submission: StoreSubmission }): Promise<{ slug: string; version: number; status: 'pending' }>
   storeWithdraw(p: { slug: string }): Promise<void>

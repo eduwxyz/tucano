@@ -10,6 +10,7 @@
 // The same email twice is saved once, and both answers are the same "you're on the list": the
 // form never tells anyone whether an address was already there.
 
+import { conta } from './conta.js'
 import { loja } from './loja.js'
 import { answer as surveyAnswer, feedback, surveys, sweep } from './feedback.js'
 import { register as pushRegister, send as pushSend } from './push.js'
@@ -178,7 +179,9 @@ export default {
     if (url.pathname === '/api/surveys/answer') return surveyAnswer(request, env)
     // A routine's address from outside, and the app's line to it (hook-relay.js).
     if (url.pathname.startsWith('/api/gatilho/')) return hookRelay(request, env)
-    // The Loja's community side: sign-in by email code, publishing, the review and the catalog (loja.js).
+    // The Tucano account, optional: sign-in by email code and the Tucanos linked to it (conta.js).
+    if (url.pathname.startsWith('/api/conta/')) return conta(request, env)
+    // The Loja's community side: publishing, the review and the catalog (loja.js).
     if (url.pathname.startsWith('/api/loja/')) return loja(request, env, ctx)
     return env.ASSETS.fetch(request)
   },

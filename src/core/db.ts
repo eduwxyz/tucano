@@ -1097,7 +1097,7 @@ export class Db {
           DELETE FROM kept_sessions;
           DELETE FROM telemetry_people;
           DELETE FROM meta WHERE key LIKE 'telemetry.%';
-          DELETE FROM meta WHERE key LIKE 'storeSession:%' OR key LIKE 'storeSubmission:%';
+          DELETE FROM meta WHERE key LIKE 'accountSession:%' OR key = 'accountInstall' OR key LIKE 'storeSubmission:%';
         `)
         target.keepOnly(parts)
         if (!parts.wiki) target.db.prepare("DELETE FROM settings WHERE key = 'wikiDir'").run() // its own, empty
@@ -1239,7 +1239,7 @@ export class Db {
           UPDATE routines SET enabled = 0;
           DELETE FROM telemetry_people;
           DELETE FROM meta WHERE key LIKE 'telemetry.%';
-          DELETE FROM meta WHERE key LIKE 'storeSession:%' OR key LIKE 'storeSubmission:%';
+          DELETE FROM meta WHERE key LIKE 'accountSession:%' OR key = 'accountInstall' OR key LIKE 'storeSubmission:%';
         `)
         if (previous) {
           const owner = this.ownerId()
@@ -3140,7 +3140,7 @@ export class Db {
       this.db.prepare('DELETE FROM harness_keys WHERE person_id = ?').run(id) // their harnesses stop at once too
       this.db.prepare('DELETE FROM tasks WHERE owner = ?').run(id) // their to-dos: never started, only theirs
       this.db.prepare('DELETE FROM tuca_leaves WHERE person = ?').run(id) // what they let the Tuca do himself
-      if (id !== this.ownerId()) this.db.prepare('DELETE FROM meta WHERE key = ? OR instr(key, ?) = 1').run(`storeSession:${id}`, `storeSubmission:${id}:`)
+      if (id !== this.ownerId()) this.db.prepare('DELETE FROM meta WHERE key = ? OR instr(key, ?) = 1').run(`accountSession:${id}`, `storeSubmission:${id}:`)
       if (id !== this.ownerId()) this.removeConnectorAccountsOf(id) // the accounts they connected, and their credentials, never outlast their access
       if (id !== this.ownerId()) this.removeBrowserSites({ personId: id }) // nor does the list of where they signed in (the profiles themselves: Browser.forgetPerson)
     })

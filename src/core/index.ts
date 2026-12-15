@@ -76,6 +76,7 @@ import { DocsBrain } from './docs-brain'
 import { mayApprove } from '../shared/doc-access'
 import { backup, backupIfDue, exportTeam, importTeam } from './team'
 import { addFromStore, giveAwaited, reviewFromStore, toBring, turnRoutinesOn, type StoreGuard } from './store'
+import { Account as TucanoAccount } from './account'
 import { OnlineStore } from './store-online'
 import { storeItem } from '../shared/store'
 import { cancelRestore, finishRestore, markRestoreReady, stageRestore, writeBackup } from './restore'
@@ -1187,8 +1188,14 @@ function localReach(messageId: string): LocalReach | undefined {
 
 const cipher = fake ? plainCipher : mainCipher(process.parentPort)
 const secrets = new Secrets(db, cipher)
+const online = !fake || !!process.env['TUCANO_STORE_URL']
+// The Tucano account, optional (account.ts): publishing in the Loja, and the owner's sign-in links this Tucano.
+const tucanoAccount = new TucanoAccount({
+  db, cipher, fetch: online ? fetch : undefined, server: serverMode, version: appVersion,
+  workspace: () => (serverMode || !defaultWorkspace ? workspaceLabel(db.getSettings(DEFAULTS)) : '')
+})
 const onlineStore = new OnlineStore({
-  db, cipher, fetch: fake && !process.env['TUCANO_STORE_URL'] ? undefined : fetch,
+  db, account: tucanoAccount, online,
   install: () => feedback.existingInstallId(),
   changed: (items) => emit({ type: 'store_catalog', items })
 })
@@ -3656,10 +3663,12 @@ const api: Handlers = {
   },
   // The store (src/shared/store.ts). Its review asks what an item would become here, and the add makes
   // exactly that: the item's agents, their channel and their routines (off).
-  storeAccount: (_, ctx) => onlineStore.account(ctx.person.id),
-  storeCode: ({ email, lang }) => onlineStore.code(email, lang),
-  storeEnter: ({ email, code, lang, name }, ctx) => onlineStore.enter(ctx.person.id, email, code, lang, name),
-  storeLeave: (_, ctx) => onlineStore.leave(ctx.person.id),
+  // The Tucano account (account.ts): optional, and the owner's sign-in links this Tucano to it.
+  accountState: (_, ctx) => tucanoAccount.state(ctx.person.id),
+  accountCode: ({ email, lang }) => tucanoAccount.code(email, lang),
+  accountEnter: ({ email, code, lang, name }, ctx) => tucanoAccount.enter(ctx.person.id, email, code, lang, name),
+  accountLeave: (_, ctx) => tucanoAccount.leave(ctx.person.id),
+  accountUnlink: ({ id }, ctx) => tucanoAccount.unlink(ctx.person.id, id),
   storeMine: (_, ctx) => onlineStore.mine(ctx.person.id),
   storePublish: ({ submission }, ctx) => onlineStore.publish(ctx.person.id, submission),
   storeWithdraw: ({ slug }, ctx) => onlineStore.withdraw(ctx.person.id, slug),

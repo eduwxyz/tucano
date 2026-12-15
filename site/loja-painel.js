@@ -114,7 +114,7 @@ let token = localStorage.getItem('loja-token') || ''
 let me = null, queue = { versions: [], reports: [] }, tab = 'fila', current = null, step = 'email', email = ''
 const toast = (t) => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2600) }
 async function api(path, body) {
-  const r = await fetch('/api/loja/' + path, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+  const r = await fetch((['codigo', 'entrar', 'sair', 'eu'].includes(path) ? '/api/conta/' : '/api/loja/') + path, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
   const j = await r.json().catch(() => ({}))
   if (!r.ok) throw Object.assign(new Error(j.error || 'Algo deu errado (' + r.status + ').'), { status: r.status })
   return j
