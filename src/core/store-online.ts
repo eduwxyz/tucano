@@ -7,7 +7,8 @@ import { fromData, publicData, STORE_CATEGORIES, type StoreAccount, type StoreEn
 import type { Db } from './db'
 import type { Cipher } from './secrets'
 
-const ENDPOINT = 'https://tucano.sh/api/loja/'
+// TUCANO_STORE_URL points the Loja at another server (a local one, for screenshots and manual tests).
+const ENDPOINT = process.env['TUCANO_STORE_URL'] || 'https://tucano.sh/api/loja/'
 const CATALOG = 'storeCatalog'
 const sessionKey = (person: string): string => `storeSession:${person}`
 const copyKey = (person: string, slug: string): string => `storeSubmission:${person}:${slug}`

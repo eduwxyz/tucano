@@ -1188,7 +1188,7 @@ function localReach(messageId: string): LocalReach | undefined {
 const cipher = fake ? plainCipher : mainCipher(process.parentPort)
 const secrets = new Secrets(db, cipher)
 const onlineStore = new OnlineStore({
-  db, cipher, fetch: fake ? undefined : fetch,
+  db, cipher, fetch: fake && !process.env['TUCANO_STORE_URL'] ? undefined : fetch,
   install: () => feedback.existingInstallId(),
   changed: (items) => emit({ type: 'store_catalog', items })
 })
