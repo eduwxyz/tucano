@@ -48,6 +48,38 @@ describe('pi', () => {
     expect(p.end(0, '')).toEqual([{ type: 'error', message: 'No API key for provider: anthropic' }])
   })
 
+  it('ends successfully after Pi recovers from a retryable error', () => {
+    const p = piParser()
+    const events = [
+      '{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"Request timed out"}}',
+      '{"type":"auto_retry_start","attempt":1,"maxAttempts":3,"delayMs":1000,"errorMessage":"Request timed out"}',
+      '{"type":"message_start","message":{"role":"assistant"}}',
+      '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"Recovered."}}',
+      '{"type":"message_end","message":{"role":"assistant","stopReason":"stop","usage":{"input":12,"output":3}}}',
+      '{"type":"auto_retry_end","success":true,"attempt":1}'
+    ].flatMap((line) => p.line(line))
+    expect(events).toContainEqual({ type: 'text', delta: 'Recovered.' })
+    expect(p.end(0, '')).toEqual([
+      { type: 'done', text: 'Recovered.', usage: { inputTokens: 12, cacheReadTokens: 0, outputTokens: 3 } }
+    ])
+  })
+
+  it('reports the final error when Pi exhausts its retries', () => {
+    const p = piParser()
+    p.line('{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"Request timed out"}}')
+    p.line('{"type":"auto_retry_start","attempt":1,"maxAttempts":1,"delayMs":1000,"errorMessage":"Request timed out"}')
+    p.line('{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"Provider overloaded"}}')
+    p.line('{"type":"auto_retry_end","success":false,"attempt":1,"finalError":"Provider overloaded"}')
+    expect(p.end(1, '')).toEqual([{ type: 'error', message: 'Provider overloaded' }])
+  })
+
+  it('keeps the error if Pi exits before the retry completes', () => {
+    const p = piParser()
+    p.line('{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"Request timed out"}}')
+    p.line('{"type":"auto_retry_start","attempt":1,"maxAttempts":3,"delayMs":1000,"errorMessage":"Request timed out"}')
+    expect(p.end(1, '')).toEqual([{ type: 'error', message: 'Request timed out' }])
+  })
+
   it("runs it with only the app's extension and none of the user's setup", () => {
     const args = piArgs({ model: 'openai-codex/gpt-5.6-luna', effort: 'high', system: 'Você é a Iris.' }, '/x/tucano-tools.mjs')
     for (const flag of ['--no-session', '--no-extensions', '--no-builtin-tools', '--no-skills', '--no-context-files', '--no-approve']) expect(args).toContain(flag)
