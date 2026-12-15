@@ -810,6 +810,14 @@ export class Browser {
     if (user === undefined && pass === undefined) return { result: textResult(L('core.browser.giveTheNumberOfTheUsername'), true) }
     const els = page.elements ?? []
     for (const ref of [user, pass]) if (ref !== undefined && !els.some((e) => e.ref === ref)) return { result: textResult(L('core.browser.theresNoElementRefOnThePage', { ref }), true) }
+    // Before the login is even read: a lane with extensions comes back without them, and the numbers the
+    // agent gave were for the page that closed, so it reads this one and asks again.
+    const ready = await this.deps.host(id, 'prepare_login')
+    if (ready.reopened) {
+      const page = await this.after(id, ready, { label: L('core.browser.reopened-without-extensions-934e69'), detail: origin })
+      const note = L('core.browser.i-reopened-the-browser-without-its-1febdd')
+      return { result: { ...page, content: [{ type: 'text', text: note }, ...page.content] }, detail: origin }
+    }
     const login = await this.deps.logins?.loginFor(agentId, origin, { conversationId: ctx.conversationId, messageId: ctx.messageId, ...(ctx.personId ? { personId: ctx.personId } : {}) }, { person: own })
     if (!login) return { result: textResult(L('core.browser.loginForOriginDidntOpenAsk', { origin, me: this.deps.me() }), true) }
     this.update(id, { doing: { label: doing()[LOGIN]!, detail: origin } })
