@@ -11,7 +11,7 @@ import { storeNeeds, type StoreAdded, type StoreReview as Here } from '../../../
 import { describeSchedule } from '../../../../shared/types'
 import { addFromStore, isLeve, navigate, reviewFromStore, toast, useStore, windowless } from '../../store'
 import { composerDraft, setComposerDraft } from '../Conversation'
-import { Modal } from '../Modal'
+import { StoreModal } from './StoreModal'
 import { Toggle } from '../Pages'
 import { Icon } from '../ui'
 import { accessLabel, Face, ServiceIcon } from './parts'
@@ -87,7 +87,7 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
     toast(madeText(item, coming.map((a) => a.agent.name), made, turnOn ? plan.routines.filter((r) => r.waits.length).length : 0), missing.length ? { label: where, run: () => navigate({ kind: 'connectors' }) } : undefined)
   }
   return (
-    <Modal title={title} variant="form" className="lj-review" onClose={onClose}>
+    <StoreModal title={title} variant="form" className="lj-review" onClose={onClose}>
       <header className={`lj-cover lj-t-${item.tint} lj-review__head`}>
         <div className="lj-review__faces" aria-hidden="true">
           {(n ? coming.map((a) => a.agent) : item.agents).map((a) => (
@@ -267,7 +267,7 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
           {go}
         </button>
       </footer>
-    </Modal>
+    </StoreModal>
   )
 }
 

@@ -1,12 +1,13 @@
 // Publishing is the only part of the Loja with a sign-in. The window never sees a session token.
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import { L, lang } from '../../../../shared/lang'
-import type { StoreAccount, StoreLang, StorePublication } from '../../../../shared/store-data'
+import { fromData, type StoreAccount, type StoreLang, type StorePublication } from '../../../../shared/store-data'
 import { call } from '../../rpc'
 import { amAdmin, toast, useStore } from '../../store'
 import { ContextMenu, type MenuState } from '../Dialogs'
-import { Modal } from '../Modal'
+import { StoreModal } from './StoreModal'
 import { Icon } from '../ui'
+import { Card, Face } from './parts'
 import { Publish } from './Publish'
 
 const message = (e: unknown): string => e instanceof Error ? e.message : L('ui.store.tryAgain')
@@ -60,8 +61,8 @@ export function StoreMenu(): ReactNode {
       </button>
       <ContextMenu menu={menu} onClose={() => setMenu(null)} />
       {page && (!account ? <SignIn onEnter={setAccount} onClose={close} />
-        : page === 'mine' ? <Mine onEdit={setPage} onClose={close} />
-        : <Publish item={page === 'publish' ? undefined : page} onClose={close} onMine={() => setPage('mine')} />)}
+        : page === 'mine' ? <Mine author={account.name} publish={() => setPage('publish')} onEdit={setPage} onClose={close} />
+        : <Publish author={account.name} item={page === 'publish' ? undefined : page} onClose={close} onMine={() => setPage('mine')} />)}
     </>
   )
 }
@@ -73,17 +74,22 @@ function SignIn({ onEnter, onClose }: { onEnter: (me: StoreAccount) => void; onC
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const submit = async (): Promise<void> => {
+  const submit = async (resend = false): Promise<void> => {
     if (busy) return
     setBusy(true)
     setError('')
     try {
       const language: StoreLang = lang() === 'pt' ? 'pt' : 'en'
       const address = { email: email.trim(), lang: language }
-      if (sent) onEnter(await call('storeEnter', { ...address, code, name: name.trim() || undefined }))
+      if (sent && !resend) onEnter(await call('storeEnter', { ...address, code, name: name.trim() || undefined }))
       else {
         await call('storeCode', address)
         setSent(true)
+        if (resend) {
+          setCode('')
+          toast(L('ui.store.community.resent'))
+          document.getElementById('lj-code')?.focus()
+        }
       }
     } catch (e) {
       setError(message(e))
@@ -92,18 +98,30 @@ function SignIn({ onEnter, onClose }: { onEnter: (me: StoreAccount) => void; onC
     }
   }
   return (
-    <Modal title={L('ui.store.community.enter')} onClose={onClose}>
-      <form className="lj-form" onSubmit={(e) => { e.preventDefault(); void submit() }}>
+    <StoreModal className="lj-login" title={L('ui.store.community.enter')} onClose={onClose}>
+      <Welcome />
+      <form key={String(sent)} className="lj-form" onSubmit={(e) => { e.preventDefault(); void submit() }}>
         {sent ? (
           <>
             <p>{L('ui.store.community.sent', { email })}</p>
             <label className="field"><span className="field__label">{L('ui.store.community.code')}</span>
-              <input type="text" key="code" autoFocus required autoComplete="one-time-code" inputMode="numeric" maxLength={6} pattern="[0-9]{6}" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
+              <span className="lj-code">
+                <input id="lj-code" type="text" autoFocus required autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" value={code}
+                  onPaste={(e) => {
+                    const digits = e.clipboardData.getData('text').replace(/\D/g, '')
+                    if (digits.length === 6) { e.preventDefault(); setCode(digits) }
+                  }}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+                {Array.from({ length: 6 }, (_, i) => <span key={i} aria-hidden="true" className={i === code.length ? 'is-next' : ''}>{code[i]}</span>)}
+              </span>
             </label>
             <label className="field"><span className="field__label">{L('ui.store.community.name')}</span>
               <input type="text" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
             </label>
-            <button className="lj-link" type="button" disabled={busy} onClick={() => { setSent(false); setCode(''); setError('') }}>{L('ui.store.community.another')}</button>
+            <div className="lj-actions">
+              <button className="lj-link" type="button" disabled={busy} onClick={() => void submit(true)}>{L('ui.store.community.resend')}</button>
+              <button className="lj-link" type="button" disabled={busy} onClick={() => { setSent(false); setCode(''); setError('') }}>{L('ui.store.community.another')}</button>
+            </div>
           </>
         ) : (
           <>
@@ -118,11 +136,21 @@ function SignIn({ onEnter, onClose }: { onEnter: (me: StoreAccount) => void; onC
           <button className="btn btn--primary" type="submit" disabled={busy || (sent ? code.length !== 6 : !email.trim())}>{sent ? L('ui.store.community.enter') : L('ui.store.community.sendCode')}</button>
         </footer>
       </form>
-    </Modal>
+    </StoreModal>
   )
 }
 
-function Mine({ onEdit, onClose }: { onEdit: (item: StorePublication) => void; onClose: () => void }): ReactNode {
+function Welcome(): ReactNode {
+  return (
+    <div className="lj-welcome" aria-hidden="true">
+      <Face agent={{ name: '', color: 'teal' }} size={46} still />
+      <Face agent={{ name: '', color: 'amber' }} size={62} still />
+      <Face agent={{ name: '', color: 'violet' }} size={46} still />
+    </div>
+  )
+}
+
+function Mine({ author, publish, onEdit, onClose }: { author: string | null; publish: () => void; onEdit: (item: StorePublication) => void; onClose: () => void }): ReactNode {
   const [items, setItems] = useState<StorePublication[]>()
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
@@ -147,39 +175,52 @@ function Mine({ onEdit, onClose }: { onEdit: (item: StorePublication) => void; o
   }
   const status = { pending: L('ui.store.community.pending'), approved: L('ui.store.community.approved'), rejected: L('ui.store.community.rejected'), withdrawn: L('ui.store.community.withdrawn') }
   return (
-    <Modal title={L('ui.store.community.mine')} className="lj-publish" onClose={onClose}>
+    <StoreModal title={L('ui.store.community.mine')} className="lj-mine" onClose={onClose}>
       {!items && !error && <p>{L('ui.store.community.loading')}</p>}
-      {items?.length === 0 && <p>{L('ui.store.community.empty')}</p>}
-      {items?.map((item) => (
-        <section key={item.slug} className="lj-publication">
-          <strong>{item.versions[0]?.title || item.slug}</strong>
-          {item.removed_at && <span className="tag">{status.withdrawn}</span>}
-          {item.versions.map((v) => (
-            <div className="lj-line" key={v.id}>
-              <div className="lj-line__text">
-                <b>v{v.version}</b> · {item.removed_at && item.approved_version === v.id ? status.withdrawn : status[v.status]}
-                {v.note && <small>{v.note}</small>}
+      {items?.length === 0 && <div className="lj-empty">
+        <Welcome />
+        <p>{L('ui.store.community.empty')}</p>
+        <button className="btn btn--primary" onClick={publish}>{L('ui.store.community.publish')}</button>
+      </div>}
+      {items?.map((item) => {
+        const latest = item.versions[0]
+        const state = item.removed_at ? 'withdrawn' : latest?.status
+        const card = item.previous && fromData({ ...item.previous, slug: item.slug, author,
+          official: false, verified: false, featured: false, installs: item.installs, version: latest?.version ?? 0 })
+        return (
+          <section key={item.slug} className="lj-listing">
+            {card ? <Card item={card} /> : <Welcome />}
+            <div className="lj-history">
+              <h3>{latest?.title || item.slug}</h3>
+              {state && <span className={`lj-status is-${state}`}>{status[state]}</span>}
+              <ol>
+                {item.versions.map((v) => (
+                  <li key={v.id}>
+                    <b>v{v.version}</b> · {item.removed_at && item.approved_version === v.id ? status.withdrawn : status[v.status]}
+                    {v.note && <p className="lj-warnings">{v.note}</p>}
+                  </li>
+                ))}
+              </ol>
+              <div className="lj-actions">
+                {confirm === item.slug ? (
+                  <>
+                    <p>{L('ui.store.community.confirm')}</p>
+                    <button className="btn" disabled={busy} onClick={() => setConfirm('')}>{L('ui.store.review.cancel')}</button>
+                    <button className="btn btn--danger" disabled={busy} onClick={() => void withdraw(item.slug)}>{L('ui.store.community.withdraw')}</button>
+                  </>
+                ) : (
+                  <>
+                    <button className="btn" disabled={busy} onClick={() => onEdit(item)}>{L('ui.store.community.newVersion')}</button>
+                    {!item.removed_at && <button className="lj-link" disabled={busy} onClick={() => setConfirm(item.slug)}>{L('ui.store.community.withdraw')}</button>}
+                  </>
+                )}
               </div>
             </div>
-          ))}
-          <div className="lj-actions">
-            {confirm === item.slug ? (
-              <>
-                <p>{L('ui.store.community.confirm')}</p>
-                <button className="btn" disabled={busy} onClick={() => setConfirm('')}>{L('ui.store.review.cancel')}</button>
-                <button className="btn btn--danger" disabled={busy} onClick={() => void withdraw(item.slug)}>{L('ui.store.community.withdraw')}</button>
-              </>
-            ) : (
-              <>
-                <button className="btn" disabled={busy} onClick={() => onEdit(item)}>{L('ui.store.community.newVersion')}</button>
-                {!item.removed_at && <button className="lj-link" disabled={busy} onClick={() => setConfirm(item.slug)}>{L('ui.store.community.withdraw')}</button>}
-              </>
-            )}
-          </div>
-        </section>
-      ))}
+          </section>
+        )
+      })}
       {error && <p role="alert" className="field__error">{error}</p>}
-    </Modal>
+    </StoreModal>
   )
 }
 
@@ -205,7 +246,7 @@ export function Report({ slug }: { slug: string }): ReactNode {
     <>
       <button type="button" className="lj-link lj-report" onClick={() => { setOpen(true); setError('') }}>{L('ui.store.community.report')}</button>
       {open && (
-        <Modal title={L('ui.store.community.report')} onClose={() => setOpen(false)}>
+        <StoreModal className="lj-report-dialog" title={L('ui.store.community.report')} onClose={() => setOpen(false)}>
           <label className="field"><span className="field__label">{L('ui.store.community.reason')}</span>
             <textarea autoFocus rows={4} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
           </label>
@@ -213,7 +254,7 @@ export function Report({ slug }: { slug: string }): ReactNode {
           <footer className="modal__foot">
             <button className="btn btn--primary" disabled={busy || !reason.trim()} onClick={() => void send()}>{L('ui.store.community.sendReport')}</button>
           </footer>
-        </Modal>
+        </StoreModal>
       )}
     </>
   )

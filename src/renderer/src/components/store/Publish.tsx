@@ -4,12 +4,15 @@ import { useState, type ReactNode } from 'react'
 import { L, lang, langName } from '../../../../shared/lang'
 import { STORE_SERVICES, type StoreTint } from '../../../../shared/store'
 import { checkItem } from '../../../../shared/store-check'
-import { publicData, STORE_CATEGORIES, STORE_TINTS, toData, type StoreAgentData, type StoreCategory, type StoreItemData, type StoreLang, type StorePublication, type StoreSubmission } from '../../../../shared/store-data'
+import { fromData, publicData, STORE_CATEGORIES, STORE_TINTS, toData, type StoreAgentData, type StoreCategory, type StoreItemData, type StoreLang, type StorePublication, type StoreSubmission } from '../../../../shared/store-data'
 import { describeSchedule, isTeam } from '../../../../shared/types'
 import { call } from '../../rpc'
 import { useStore } from '../../store'
-import { Modal } from '../Modal'
-import { accessLabel } from './parts'
+import { StoreModal } from './StoreModal'
+import { Icon } from '../ui'
+import { accessLabel, Card, Face, ItemCover } from './parts'
+
+const focusStep = (el: HTMLDivElement | null): void => el?.focus()
 
 const categories: Record<StoreCategory, string> = {
   geral: 'ui.store.publish.general', contabilidade: 'ui.store.publish.accounting', advocacia: 'ui.store.publish.law', loja: 'ui.store.publish.retail',
@@ -20,7 +23,7 @@ const tints: Record<StoreTint, string> = {
   green: 'ui.pages.green', indigo: 'ui.pages.indigo', rose: 'ui.pages.rose', teal: 'ui.pages.teal', violet: 'ui.pages.violet', amber: 'ui.pages.amber', sky: 'ui.pages.blue', graphite: 'ui.pages.graphite'
 }
 
-export function Publish({ item, onClose, onMine }: { item?: StorePublication; onClose: () => void; onMine: () => void }): ReactNode {
+export function Publish({ item, author = null, onClose, onMine }: { author?: string | null; item?: StorePublication; onClose: () => void; onMine: () => void }): ReactNode {
   const [data, setData] = useState(item?.previous?.data)
   const [category, setCategory] = useState<StoreCategory>(item?.previous?.category ?? 'geral')
   const [language, setLanguage] = useState<StoreLang>(item?.previous?.lang ?? (lang() === 'pt' ? 'pt' : 'en'))
@@ -28,10 +31,22 @@ export function Publish({ item, onClose, onMine }: { item?: StorePublication; on
   const [sent, setSent] = useState<number>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [showCard, setShowCard] = useState(false)
+  const step = sent ? 3 : preview ? 2 : data ? 1 : 0
+  const steps = [L('ui.store.publish.choose'), L('ui.store.publish.write'), L('ui.store.publish.review'), L('ui.store.publish.send')]
+  // Only the preview gets placeholders. Validation and publishing always use the copy.
+  const draft = preview?.data ?? data
+  const card = draft && fromData({
+    data: { ...draft, title: draft.title || L('ui.store.publish.title'), headline: draft.headline || L('ui.store.publish.headline'),
+      pitch: draft.pitch || L('ui.store.publish.pitch'), about: draft.about || L('ui.store.publish.about') },
+    slug: item?.slug ?? '', kind: draft.kind, lang: language, category, author, official: false,
+    verified: false, featured: false, installs: item?.installs ?? 0, version: sent ?? 0
+  })
   const title = sent ? L('ui.store.community.pending') : preview ? L('ui.store.publish.preview') : item ? L('ui.store.community.newVersion') : L('ui.store.community.publish')
   const review = (): void => {
     if (!data) return
     setError('')
+    setShowCard(false)
     try {
       setPreview({ slug: item?.slug, kind: data.kind, lang: language, category, data: publicData(data) })
     } catch {
@@ -52,54 +67,76 @@ export function Publish({ item, onClose, onMine }: { item?: StorePublication; on
     }
   }
   return (
-    <Modal key={data ? title : 'picker'} title={title} onClose={onClose} className="lj-publish">
-      {sent ? (
-        <>
-          <p>{L('ui.store.publish.sent', { version: sent })}</p>
-          <footer className="modal__foot"><button className="btn btn--primary" onClick={onMine}>{L('ui.store.community.mine')}</button></footer>
-        </>
-      ) : preview ? (
-        <Preview submission={preview} busy={busy} back={() => { setError(''); setPreview(undefined) }} send={() => void send()} />
-      ) : !data ? (
-        <Picker item={item} choose={(copy) => { setError(''); setData(copy) }} />
-      ) : (
-        <form className="lj-form" onSubmit={(e) => { e.preventDefault(); review() }}>
-          <p>{L('ui.store.publish.copy')}</p>
-          <Field label={L('ui.store.publish.title')} value={data.title} max={60} change={(title) => setData({ ...data, title })} />
-          <Field label={L('ui.store.publish.headline')} value={data.headline} max={90} change={(headline) => setData({ ...data, headline })} />
-          <Field label={L('ui.store.publish.pitch')} value={data.pitch} rows={2} max={240} change={(pitch) => setData({ ...data, pitch })} />
-          <Field label={L('ui.store.publish.about')} value={data.about} rows={4} max={1200} change={(about) => setData({ ...data, about })} />
-          <div className="lj-selects">
-            <label className="field"><span className="field__label">{L('ui.store.publish.category')}</span>
-              <select value={category} onChange={(e) => setCategory(e.target.value as StoreCategory)}>
-                {STORE_CATEGORIES.map((c) => <option key={c} value={c}>{L(categories[c])}</option>)}
-              </select>
-            </label>
-            <label className="field"><span className="field__label">{L('ui.store.publish.tint')}</span>
-              <select value={data.tint} onChange={(e) => setData({ ...data, tint: e.target.value as StoreTint })}>
-                {STORE_TINTS.map((t) => <option key={t} value={t}>{L(tints[t])}</option>)}
-              </select>
-            </label>
-            <label className="field"><span className="field__label">{L('ui.store.publish.language')}</span>
-              <select value={language} onChange={(e) => setLanguage(e.target.value as StoreLang)}>
-                {['pt', 'en'].map((l) => <option key={l} value={l}>{langName(l)}</option>)}
-              </select>
-            </label>
-          </div>
-          {data.channel && (
-            <Field label={L('ui.store.publish.topic', { name: data.channel.name })} value={data.channel.topic} max={200} optional change={(topic) => setData({ ...data, channel: { name: data.channel!.name, topic } })} />
-          )}
-          {data.agents.map((a, i) => (
-            <AgentFields key={a.handle} agent={a} update={(patch) => setData({ ...data, agents: data.agents.map((other, j) => i === j ? { ...a, ...patch } : other) })} />
-          ))}
-          <footer className="modal__foot">
-            <button type="button" className="btn" onClick={() => { setError(''); setData(undefined) }}>{L('ui.store.publish.chooseAgain')}</button>
-            <button type="submit" className="btn btn--primary">{L('ui.store.publish.preview')}</button>
-          </footer>
-        </form>
+    <StoreModal title={title} onClose={onClose} className={`lj-publish ${card && !sent ? 'lj-wide' : ''}`}>
+      <ol className="lj-progress">
+        {steps.map((label, i) => <li key={label} aria-current={step === i ? 'step' : undefined} className={step >= i ? 'is-done' : ''}>
+          <span>{i < step || sent ? <Icon name="check" size={14} /> : i + 1}</span>{label}
+        </li>)}
+      </ol>
+      {card && !sent && (
+        <button className="lj-toggle lj-link" type="button" aria-expanded={showCard} onClick={() => setShowCard(!showCard)}>
+          {showCard ? steps[step] : L('ui.store.publish.card')}
+        </button>
       )}
-      {error && <p role="alert" className="field__error">{error}</p>}
-    </Modal>
+      <div className={`lj-work ${showCard ? 'is-preview' : ''}`} key={step}>
+        <div className="lj-step" tabIndex={-1} ref={focusStep}>
+          {sent ? (
+            <div className="lj-success">
+              <div className="lj-check"><Icon name="check" size={30} /></div>
+              {card && <Card item={card} />}
+              <p role="status">{L('ui.store.publish.sent', { version: sent })}</p>
+              <footer className="modal__foot"><button className="btn btn--primary" onClick={onMine}>{L('ui.store.community.mine')}</button></footer>
+            </div>
+          ) : preview ? (
+            <Preview submission={preview} busy={busy} back={() => { setError(''); setPreview(undefined) }} send={() => void send()} />
+          ) : !data ? (
+            <Picker item={item} choose={(copy) => { setError(''); setData(copy) }} />
+          ) : (
+            <form className="lj-form" onSubmit={(e) => { e.preventDefault(); review() }}>
+              <p>{L('ui.store.publish.copy')}</p>
+              <Field label={L('ui.store.publish.title')} value={data.title} max={60} change={(title) => setData({ ...data, title })} />
+              <Field label={L('ui.store.publish.headline')} value={data.headline} max={90} change={(headline) => setData({ ...data, headline })} />
+              <Field label={L('ui.store.publish.pitch')} value={data.pitch} rows={2} max={240} change={(pitch) => setData({ ...data, pitch })} />
+              <Field label={L('ui.store.publish.about')} value={data.about} rows={4} max={1200} change={(about) => setData({ ...data, about })} />
+              <div className="lj-selects">
+                <fieldset className="lj-chips"><legend>{L('ui.store.publish.category')}</legend>
+                  {STORE_CATEGORIES.map((c) => <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}>{L(categories[c])}</button>)}
+                </fieldset>
+                <fieldset className="lj-swatches"><legend>{L('ui.store.publish.tint')}</legend>
+                  {STORE_TINTS.map((t) => <button key={t} type="button" className={`lj-t-${t}`} title={L(tints[t])} aria-label={L(tints[t])} aria-pressed={data.tint === t} onClick={() => setData({ ...data, tint: t })}>
+                    {data.tint === t && <Icon name="check" size={16} />}
+                  </button>)}
+                </fieldset>
+                <label className="field"><span className="field__label">{L('ui.store.publish.language')}</span>
+                  <select value={language} onChange={(e) => setLanguage(e.target.value as StoreLang)}>
+                    {['pt', 'en'].map((l) => <option key={l} value={l}>{langName(l)}</option>)}
+                  </select>
+                </label>
+              </div>
+              {data.channel && (
+                <Field label={L('ui.store.publish.topic', { name: data.channel.name })} value={data.channel.topic} max={200} optional change={(topic) => setData({ ...data, channel: { name: data.channel!.name, topic } })} />
+              )}
+              {data.agents.map((a, i) => (
+                <AgentFields key={a.handle} agent={a} update={(patch) => setData({ ...data, agents: data.agents.map((other, j) => i === j ? { ...a, ...patch } : other) })} />
+              ))}
+              <footer className="modal__foot">
+                <button type="button" className="btn" onClick={() => { setError(''); setShowCard(false); setData(undefined) }}>{L('ui.store.publish.chooseAgain')}</button>
+                <button type="submit" className="btn btn--primary">{L('ui.store.publish.preview')}</button>
+              </footer>
+            </form>
+          )}
+          {error && <p role="alert" className="field__error">{error}</p>}
+        </div>
+        {card && !sent && (
+          <aside className="lj-live">
+            <strong>{L('ui.store.publish.card')}</strong>
+            <Card item={card} />
+            <strong>{L('ui.store.publish.page')}</strong>
+            <ItemCover item={card} />
+          </aside>
+        )}
+      </div>
+    </StoreModal>
   )
 }
 
@@ -128,11 +165,12 @@ function Picker({ item, choose }: { item?: StorePublication; choose: (data: Stor
     <div className="lj-form">
       {item && !item.previous && <p>{L('ui.store.publish.noCopy', { title: item.versions[0]?.title ?? item.slug })}</p>}
       <p>{!agents.length ? L('ui.store.publish.noAgents') : item?.kind === 'agent' ? L('ui.store.publish.pickOne') : item?.kind === 'team' ? L('ui.store.publish.pickTeam') : L('ui.store.publish.pick')}</p>
-      <div>
+      <div className="lj-picks">
         {agents.map((a) => (
           <label key={a.id} className="lj-line">
             <input type="checkbox" checked={picked.includes(a.id)} disabled={!picked.includes(a.id) && picked.length >= (item?.kind === 'agent' ? 1 : 8)}
               onChange={(e) => setPicked(e.target.checked ? [...picked, a.id] : picked.filter((id) => id !== a.id))} />
+            <Face agent={a} size={38} still />
             <span className="lj-line__text"><b>{a.name}</b> · @{a.handle}<small>{a.role}</small></span>
           </label>
         ))}
@@ -166,7 +204,7 @@ function Field({ label, value, max, rows, optional, change }: { label: string; v
 function AgentFields({ agent: a, update }: { agent: StoreAgentData; update: (patch: Partial<StoreAgentData>) => void }): ReactNode {
   return (
     <section className="lj-publication">
-      <strong>{a.name} · @{a.handle}</strong>
+      <strong className="lj-author">{a.name} · @{a.handle}</strong>
       <Field label={L('ui.store.publish.role')} value={a.role} max={60} change={(role) => update({ role })} />
       <Field label={L('ui.store.publish.does')} value={a.does} max={300} rows={2} change={(does) => update({ does })} />
       <Field label={L('ui.store.publish.keeps')} value={a.keeps} max={80} optional change={(keeps) => update({ keeps })} />
@@ -191,18 +229,13 @@ function Preview({ submission, busy, back, send }: { submission: StoreSubmission
   return (
     <div className="lj-form lj-preview">
       <p>{L('ui.store.publish.check')}</p>
-      {!!flags.length && <div className="lj-warnings" role="alert">{flags.map((f, i) => <p key={i}>{f.text}</p>)}</div>}
-      <div className={`lj-cover lj-t-${d.tint}`}>
-        <b>{d.title} · {L(categories[category])} · {langName(lang)}</b>
-        <h2>{d.headline}</h2>
-        <p>{d.pitch}</p>
-        <p>{d.about}</p>
-      </div>
+      {!!flags.length && <div className="lj-warnings" role="alert">{flags.map((f, i) => <p key={i}><Icon name="shield" size={17} />{f.text}</p>)}</div>}
+      <strong>{d.title} · {L(categories[category])} · {langName(lang)}</strong>
       {d.channel && <p>#{d.channel.name} · {d.channel.topic}</p>}
       {d.steps.map((s, i) => <p key={i}>{s.when} @{s.agent} · {s.title} · {s.text}</p>)}
       {d.agents.map((a) => (
         <section className="lj-publication" key={a.handle}>
-          <strong>{a.name} · @{a.handle} · {a.role}</strong>
+          <strong className="lj-author">{a.name} · @{a.handle} · {a.role}</strong>
           <p>{a.does}</p>
           {a.keeps && <p>{a.keeps}</p>}
           {a.web !== false && <p>Web</p>}
