@@ -24,7 +24,8 @@ const tints: Record<StoreTint, string> = {
   green: 'ui.pages.green', indigo: 'ui.pages.indigo', rose: 'ui.pages.rose', teal: 'ui.pages.teal', violet: 'ui.pages.violet', amber: 'ui.pages.amber', sky: 'ui.pages.blue', graphite: 'ui.pages.graphite'
 }
 
-export function Publish({ item, author = null, onClose, onMine }: { author?: string | null; item?: StorePublication; onClose: () => void; onMine: () => void }): ReactNode {
+// admin: a reviewer of the Loja, who may publish as Tucano (official).
+export function Publish({ item, author = null, admin = false, onClose, onMine }: { author?: string | null; admin?: boolean; item?: StorePublication; onClose: () => void; onMine: () => void }): ReactNode {
   const [data, setData] = useState(item?.previous?.data)
   const [category, setCategory] = useState<StoreCategory>(item?.previous?.category ?? 'geral')
   const [language, setLanguage] = useState<StoreLang>(item?.previous?.lang ?? (lang() === 'pt' ? 'pt' : 'en'))
@@ -33,6 +34,7 @@ export function Publish({ item, author = null, onClose, onMine }: { author?: str
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [showCard, setShowCard] = useState(false)
+  const [official, setOfficial] = useState(admin && item?.official === true)
   // A new version brought up to date from the agents here: the page's texts stay as they were written.
   const [keep, setKeep] = useState<StoreItemData>()
   const step = sent ? 3 : preview ? 2 : data ? 1 : 0
@@ -42,7 +44,7 @@ export function Publish({ item, author = null, onClose, onMine }: { author?: str
   const card = draft && fromData({
     data: { ...draft, title: draft.title || L('ui.store.publish.title'), headline: draft.headline || L('ui.store.publish.headline'),
       pitch: draft.pitch || L('ui.store.publish.pitch'), about: draft.about || L('ui.store.publish.about') },
-    slug: item?.slug ?? '', kind: draft.kind, lang: language, category, author, official: false,
+    slug: item?.slug ?? '', kind: draft.kind, lang: language, category, author: official ? 'Tucano' : author, official,
     verified: false, featured: false, installs: item?.installs ?? 0, version: sent ?? 0
   })
   const team = (data ?? item?.previous?.data)?.kind === 'team' || item?.kind === 'team'
@@ -58,7 +60,7 @@ export function Publish({ item, author = null, onClose, onMine }: { author?: str
       return
     }
     try {
-      setPreview({ slug: item?.slug, kind: data.kind, lang: language, category, data: publicData(data) })
+      setPreview({ slug: item?.slug, kind: data.kind, lang: language, category, data: publicData(data), ...(admin ? { official } : {}) })
     } catch {
       setError(L('ui.store.publish.invalid'))
     }
@@ -98,7 +100,7 @@ export function Publish({ item, author = null, onClose, onMine }: { author?: str
               <footer className="modal__foot"><button className="btn btn--primary" onClick={onMine}>{L('ui.store.community.mine')}</button></footer>
             </div>
           ) : preview ? (
-            <Preview submission={preview} busy={busy} back={() => { setError(''); setPreview(undefined) }} send={() => void send()} />
+            <Preview submission={preview} admin={admin} official={official} setOfficial={(on) => { setOfficial(on); setPreview({ ...preview, official: on }) }} busy={busy} back={() => { setError(''); setPreview(undefined) }} send={() => void send()} />
           ) : !data ? (
             <Picker item={item} updating={!!keep} back={keep ? () => { setData(keep); setKeep(undefined) } : undefined}
               choose={(copy) => { setError(''); setData(keep ? updatedFrom(keep, copy) : copy); setKeep(undefined) }} />
@@ -264,7 +266,7 @@ function AgentFields({ agent: a, update }: { agent: StoreAgentData; update: (pat
   )
 }
 
-function Preview({ submission, busy, back, send }: { submission: StoreSubmission; busy: boolean; back: () => void; send: () => void }): ReactNode {
+function Preview({ submission, admin, official, setOfficial, busy, back, send }: { submission: StoreSubmission; admin: boolean; official: boolean; setOfficial: (on: boolean) => void; busy: boolean; back: () => void; send: () => void }): ReactNode {
   const { data: d, category, lang } = submission
   const flags = checkItem(d)
   const secret = flags.some((f) => f.kind === 'secret')
@@ -291,6 +293,15 @@ function Preview({ submission, busy, back, send }: { submission: StoreSubmission
         </section>
       ))}
       {secret && <p className="field__error">{L('ui.store.publish.removeSecrets')}</p>}
+      {admin && (
+        <div className={`lj-official ${official ? 'is-on' : ''}`}>
+          <label>
+            <input type="checkbox" checked={official} onChange={(e) => setOfficial(e.target.checked)} />
+            <span>{L('ui.store.publish.publishAsAnOfficialTucano')}</span>
+          </label>
+          <p>{L('ui.store.publish.onlyStoreReviewersSeeThis')}</p>
+        </div>
+      )}
       <div className="lj-agree">
         <label>
           <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />

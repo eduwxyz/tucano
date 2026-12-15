@@ -142,7 +142,7 @@ export function StoreMenu(): ReactNode {
       {signingIn && <SignIn lead={L('ui.store.community.signInToYourTucanoAccount2')}
         onEnter={(me) => { setAccount(me); setSigningIn(false); mineChanged() }} onClose={() => setSigningIn(false)} />}
       {page && (!account ? <SignIn lead={L('ui.store.community.toPublishInTheStoreSignIn')} onEnter={setAccount} onClose={close} />
-        : <Publish author={account.name} item={page === 'publish' ? undefined : page} onClose={close} onMine={toMine} />)}
+        : <Publish author={account.name} admin={account.admin} item={page === 'publish' ? undefined : page} onClose={close} onMine={toMine} />)}
     </div>
   )
 }
@@ -195,6 +195,7 @@ export function MineShelf({ items, error, reload }: { items: StorePublication[] 
             {card ? <Card item={card} /> : <Welcome />}
             <div className="lj-history">
               <h3>{latest?.title || item.slug}</h3>
+              {item.official && <span className="lj-status is-official">{L('ui.store.community.official')}</span>}
               {state && <span className={`lj-status is-${state}`}>{status[state]}</span>}
               <p className="lj-quiet">{L('ui.store.community.installs', { n: item.installs })}</p>
               <ol>

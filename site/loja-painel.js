@@ -56,7 +56,7 @@ h1{font:750 34px/1.1 var(--display);letter-spacing:-.035em;margin:8px 0 6px}
 .lineup{display:flex;gap:12px;align-self:flex-end;align-items:flex-end}.lineup figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:5px}.lineup figcaption{font:650 10.5px/1 var(--ui);color:var(--k2)}
 .card-body{padding:16px 20px 18px}.card-body b{display:block;font:700 16px/1.3 var(--display);letter-spacing:-.01em}.card-body p{margin:6px 0 12px;color:var(--t2)}
 .meta{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--t3)}
-.badge{font:650 11.5px/1 var(--ui);border-radius:6px;padding:4px 7px;background:var(--soft);color:var(--t2)}.badge.comm{background:#EAE6F9;color:#4B3FA8}
+.badge{font:650 11.5px/1 var(--ui);border-radius:6px;padding:4px 7px;background:var(--soft);color:var(--t2)}.badge.comm{background:#EAE6F9;color:#4B3FA8}.badge.off{background:#FDE3CF;color:#9A3D06}
 .note-side{color:var(--t2);font-size:13.5px;padding-top:6px}.note-side p{margin:0 0 10px}
 .t-green{--g:#dceedd;--k:#0f3d22;--k2:#2b5a3c}.t-indigo{--g:#e1e4fb;--k:#1f2a6b;--k2:#3b4687}.t-rose{--g:#fbe0e7;--k:#6b1730;--k2:#8a3550}.t-teal{--g:#d5eeee;--k:#0b4a4a;--k2:#2a6464}
 .t-violet{--g:#e9e0fd;--k:#3b1f86;--k2:#57409a}.t-amber{--g:#faebc8;--k:#5a3d00;--k2:#76561a}.t-sky{--g:#dcebfa;--k:#123e66;--k2:#2f5980}.t-graphite{--g:#e6e8eb;--k:#2a2f38;--k2:#4a505b}
@@ -133,7 +133,7 @@ function when(s) {
 }
 const face = (color, size) => '<span class="face c-' + esc(color || 'teal') + '" style="width:' + size + 'px;height:' + size + 'px"><i></i></span>'
 const ago = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 60 ? 'há ' + Math.max(1, m) + ' min' : m < 1440 ? 'há ' + Math.round(m / 60) + ' h' : 'há ' + Math.round(m / 1440) + ' d' }
-const severe = (v) => (v.flags || []).filter((f) => ['secret', 'hidden', 'risky'].includes(f.kind))
+const severe = (v) => (v.flags || []).filter((f) => ['secret', 'hidden', 'risky', 'official'].includes(f.kind))
 
 function gate() {
   return '<div class="gate"><div class="gate-card">' + TUCA.replace('<svg', '<svg class="tuca"') + '<h1>Revisão da Loja</h1>'
@@ -151,14 +151,14 @@ function topbar() {
 function listItem(v) {
   const d = v.data || {}, bad = severe(v).length, warn = (v.flags || []).length
   return '<button class="li" data-pick="' + v.id + '" aria-current="' + (current === v.id) + '"><span class="chip-sq t-' + esc(d.tint || 'graphite') + '" style="background:var(--g)">' + face(d.agents?.[0]?.color, 26) + '</span>'
-    + '<span style="min-width:0"><b>' + esc(d.title) + '</b><small>' + esc(v.item?.owner?.name || 'sem nome') + ' · ' + (v.item?.kind === 'team' ? 'time' : 'agente') + ' · ' + ago(v.created_at) + '</small></span>'
+    + '<span style="min-width:0"><b>' + (v.item?.official ? '<span class="badge off">Oficial</span> ' : '') + esc(d.title) + '</b><small>' + esc(v.item?.owner?.name || 'sem nome') + ' · ' + (v.item?.kind === 'team' ? 'time' : 'agente') + ' · ' + ago(v.created_at) + '</small></span>'
     + (bad ? '<span class="dot" title="Avisos graves"></span>' : warn ? '<span class="dot warn" title="Avisos"></span>' : '<span></span>') + '</button>'
 }
 function card(v) {
   const d = v.data || {}, agents = d.agents || []
   return '<div class="lj-card t-' + esc(d.tint || 'graphite') + '"><div class="cover"><div><div class="eb">' + esc(CATEGORY[v.category] || v.category) + '</div><div class="tt">' + esc(d.title) + '</div></div>'
     + '<div class="lineup">' + agents.slice(0, 5).map((a, i) => '<figure style="margin-bottom:' + (i % 2 ? 10 : 0) + 'px">' + face(a.color, agents.length > 2 ? 40 : 52) + '<figcaption>' + esc(a.name) + '</figcaption></figure>').join('') + '</div></div>'
-    + '<div class="card-body"><b>' + esc(d.headline) + '</b><p>' + esc(d.pitch) + '</p><div class="meta"><span class="badge comm">Comunidade</span>por ' + esc(v.item?.owner?.name || '—') + ' · Gratuito</div></div></div>'
+    + '<div class="card-body"><b>' + esc(d.headline) + '</b><p>' + esc(d.pitch) + '</p><div class="meta">' + (v.item?.official ? '<span class="badge off">Oficial</span>por Tucano' : '<span class="badge comm">Comunidade</span>por ' + esc(v.item?.owner?.name || '—')) + ' · Gratuito</div></div></div>'
 }
 function attention(v) {
   const bad = severe(v), info = (v.flags || []).filter((f) => !bad.includes(f))
@@ -181,7 +181,9 @@ function detail(v) {
   const d = v.data || {}
   return '<article class="detail"><div class="eyebrow">' + (v.item?.kind === 'team' ? 'Time' : 'Agente') + ' · versão ' + v.version + ' · ' + (v.lang === 'en' ? 'inglês' : 'português') + ' · ' + esc(CATEGORY[v.category] || v.category) + '</div>'
     + '<h1>' + esc(d.title) + '</h1><p class="by">Por <b>' + esc(v.item?.owner?.name || 'sem nome') + '</b> · ' + esc(v.item?.owner?.email || '') + ' · enviado ' + ago(v.created_at) + ' · tucano.sh/loja/' + esc(v.item?.slug) + '</p>'
-    + '<div class="sec"><h2>Como vai aparecer na Loja</h2><div class="preview">' + card(v) + '<div class="note-side"><p>Itens da comunidade aparecem com o selo <b>Comunidade</b> e o nome do autor. As rotinas chegam desligadas pra quem adiciona, com um clique pra ligar.</p></div></div></div>'
+    + '<div class="sec"><h2>Como vai aparecer na Loja</h2><div class="preview">' + card(v) + '<div class="note-side"><p>' + (v.item?.official
+      ? 'Item <b>oficial</b>: aparece como do Tucano, as rotinas podem chegar ligadas e os agentes usam o <b>computador de quem adicionar</b>, como a pessoa. Aprove só o que você mesmo fez e leu.'
+      : 'Itens da comunidade aparecem com o selo <b>Comunidade</b> e o nome do autor. As rotinas chegam desligadas pra quem adiciona, com um clique pra ligar.') + '</p></div></div></div>'
     + '<div class="sec"><h2>Conferência</h2>' + attention(v) + '</div>'
     + '<div class="sec"><h2>Sobre</h2><p class="about">' + esc(d.about) + '</p></div>'
     + '<div class="sec"><h2>' + ((d.agents || []).length > 1 ? 'Os agentes' : 'O agente') + '</h2>' + (d.agents || []).map(agent).join('') + '</div>'

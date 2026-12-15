@@ -45,6 +45,7 @@ export interface StoreSubmission {
   lang: StoreLang
   category: StoreCategory
   data: StoreItemData
+  official?: boolean // asked by a reviewer of the Loja only (site/loja.js ignores it from anyone else)
 }
 
 export interface StoreEntry extends StoreSubmission {
@@ -68,6 +69,7 @@ export interface StoreAccount {
 export interface StorePublication {
   slug: string
   kind: StoreItem['kind']
+  official?: boolean
   installs: number
   removed_at: string | null
   approved_version: string | null

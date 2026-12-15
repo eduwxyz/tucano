@@ -297,6 +297,7 @@ describe('the community Loja', () => {
     await submit()
     expect(document.querySelector('.lj-preview')!.textContent).toContain('Confira a agenda inteira.')
     expect(document.querySelector('.lj-preview')!.textContent).toContain('Liste os compromissos de hoje.')
+    expect(document.querySelector('.lj-official')).toBeNull() // only a reviewer may publish as Tucano
     // Nothing goes before the rules are agreed to; they open right there.
     expect(button('Enviar pra revisão').disabled).toBe(true)
     await click(button('Ler as regras'))

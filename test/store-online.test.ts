@@ -33,9 +33,19 @@ function setup() {
 afterEach(() => setStore([]))
 
 describe('the online Loja', () => {
+  it('leaves out only what this version doesn’t understand: a newer item never empties the Loja', async () => {
+    const { store, fetch } = setup()
+    const newer = { ...entry, slug: 'mais-novo', data: { ...entry.data, agents: [{ ...entry.data.agents[0]!, needs: [{ service: 'servico-novo', level: 'read', why: 'x' }] }] } }
+    const other = { ...entry, slug: 'categoria-nova', category: 'astronomia' }
+    fetch.mockResolvedValueOnce(reply({ items: [newer, entry, other, { ...entry }] }))
+    await store.refresh()
+    expect(store.items.map((i) => i.slug)).toEqual([entry.slug]) // the repeated slug is left out too
+    expect(STORE.map((i) => i.title())).toEqual(['Agenda'])
+  })
+
   it('prefers a remote slug, keeps the last complete catalog offline and restores the bundle on removal', async () => {
     const { store, open, changed, fetch } = setup()
-    fetch.mockResolvedValueOnce(reply({ items: [entry] })).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(reply({ items: [{ ...entry, data: {} }] }))
+    fetch.mockResolvedValueOnce(reply({ items: [entry] })).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(reply({ items: 'not a catalog' }))
     await store.refresh()
     expect(STORE.map((i) => i.title())).toEqual(['Agenda'])
     expect(changed).toHaveBeenCalledWith([entry])
@@ -89,7 +99,8 @@ describe('the online Loja', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
     Object.assign(submission.data, { memories: ['private'] })
     fetch.mockResolvedValueOnce(reply({ slug: 'agenda', status: 'pending', version: 1 }))
-    await store.publish('ana', submission)
+    await store.publish('ana', { ...submission, official: true })
+    expect(JSON.parse(String(fetch.mock.calls[1]![1]?.body)).official).toBe(true) // asked; tucano.sh decides who may
     expect(fetch.mock.calls[1]![1]?.body).not.toContain('private')
     fetch.mockResolvedValueOnce(reply({ items: [{ slug: 'agenda', versions: [{ version: 1, status: 'rejected', note: 'Confira' }] }] }))
     expect((await store.mine('ana'))[0]?.previous).toMatchObject({ slug: 'agenda', data: entry.data })

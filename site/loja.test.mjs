@@ -128,3 +128,21 @@ test('the review page is served, closed to framing and search engines', async ()
   assert.equal(r.headers.get('x-robots-tag'), 'noindex')
   assert.match(await r.text(), /Revisão da Loja/)
 })
+
+test('only a reviewer publishes as official, and the review sees it first, in red', async () => {
+  const ana = await signIn('ana@exemplo.com', 'Ana')
+  await call('publicar', { kind: 'agent', lang: 'pt', data: ITEM, official: true }, ana)
+  assert.equal(tables.loja_items[0].official, false) // not a reviewer: ignored
+  assert.ok(!tables.loja_versions[0].flags.some((f) => f.kind === 'official'))
+  const dono = await signIn('dono@tucano.sh')
+  const r = await (await call('publicar', { kind: 'agent', lang: 'pt', data: { ...ITEM, title: 'Do Tucano' }, official: true }, dono)).json()
+  const item = tables.loja_items.find((i) => i.slug === r.slug)
+  assert.equal(item.official, true)
+  assert.equal(r.flags[0].kind, 'official')
+  assert.ok(mails.some((m) => m.subject.includes('[OFICIAL] Do Tucano')))
+  // A new version keeps it official unless the reviewer says otherwise.
+  await call('publicar', { slug: r.slug, kind: 'agent', lang: 'pt', data: { ...ITEM, title: 'Do Tucano' } }, dono)
+  assert.equal(item.official, true)
+  await call('publicar', { slug: r.slug, kind: 'agent', lang: 'pt', data: { ...ITEM, title: 'Do Tucano' }, official: false }, dono)
+  assert.equal(item.official, false)
+})

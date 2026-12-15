@@ -13,15 +13,25 @@ const copyKey = (person: string, slug: string): string => `storeSubmission:${per
 const unavailable = (): Error => new Error(L('core.store.unavailable'))
 const slugOk = (s: string): boolean => typeof s === 'string' && /^[a-z0-9][a-z0-9-]{0,59}$/.test(s)
 
+// The catalog as this version of the app can show it. An item it doesn't understand (a service, a category
+// or a field from a newer version) is left out on its own: the others still show, so publishing something new
+// never empties the Loja of someone who hasn't updated. Only a reply that isn't a catalog at all is refused.
 function catalog(items: StoreEntry[]): StoreEntry[] {
+  if (!Array.isArray(items)) throw unavailable()
   const slugs = new Set<string>()
-  return items.map(({ slug, kind, official, verified, featured, installs, author, authorLinks, version, lang, category, data }) => {
-    if (!slugOk(slug) || slugs.has(slug) || data.kind !== kind || !Number.isInteger(version) || version < 1 || !Number.isFinite(installs)
-      || (author !== null && typeof author !== 'string') || typeof official !== 'boolean' || typeof featured !== 'boolean' || typeof verified !== 'boolean'
-      || !STORE_CATEGORIES.includes(category) || (lang !== 'pt' && lang !== 'en')) throw unavailable()
-    slugs.add(slug)
-    const links = official ? {} : cleanLinks(authorLinks)
-    return { slug, kind, official, verified, featured, installs, author, ...(Object.keys(links).length ? { authorLinks: links } : {}), version, lang, category, data: publicData(data) }
+  return items.flatMap((entry) => {
+    try {
+      const { slug, kind, official, verified, featured, installs, author, authorLinks, version, lang, category, data } = entry
+      if (!slugOk(slug) || slugs.has(slug) || data.kind !== kind || !Number.isInteger(version) || version < 1 || !Number.isFinite(installs)
+        || (author !== null && typeof author !== 'string') || typeof official !== 'boolean' || typeof featured !== 'boolean' || typeof verified !== 'boolean'
+        || !STORE_CATEGORIES.includes(category) || (lang !== 'pt' && lang !== 'en')) return []
+      const clean = publicData(data)
+      slugs.add(slug)
+      const links = official ? {} : cleanLinks(authorLinks)
+      return [{ slug, kind, official, verified, featured, installs, author, ...(Object.keys(links).length ? { authorLinks: links } : {}), version, lang, category, data: clean }]
+    } catch {
+      return []
+    }
   })
 }
 
@@ -104,7 +114,7 @@ export class OnlineStore {
     let submission: StoreSubmission
     try {
       if ((slug !== undefined && !slugOk(slug)) || kind !== input.data.kind || !STORE_CATEGORIES.includes(category) || (lang !== 'pt' && lang !== 'en')) throw new Error()
-      submission = { slug, kind, lang, category, data: publicData(input.data) }
+      submission = { slug, kind, lang, category, data: publicData(input.data), ...(typeof input.official === 'boolean' ? { official: input.official } : {}) }
     } catch {
       throw new Error(L('core.store.invalid'))
     }

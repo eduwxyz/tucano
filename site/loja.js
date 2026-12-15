@@ -6,7 +6,9 @@
 //
 //   GET  /api/loja/catalogo                                           the approved items (cached at the edge)
 //   GET  /api/loja/minhas       (signed in)                           this account's items and versions
-//   POST /api/loja/publicar     (signed in) { slug?, kind, lang, category, data }
+//   POST /api/loja/publicar     (signed in) { slug?, kind, lang, category, data, official? }
+//        official: only from an email in LOJA_ADMINS. An official item shows as Tucano's and its agents use
+//        the computer of whoever adds it, as them: the review page says so in red before it is approved.
 //   POST /api/loja/retirar      (signed in) { slug }                  takes an item out of the Loja
 //   POST /api/loja/instalou     { slug }                              one more install
 //   POST /api/loja/denunciar    { slug, reason, install? }
@@ -158,7 +160,7 @@ async function catalogRoute(request, env, ctx) {
 async function mine(request, env) {
   const me = await signedIn(request, env)
   if (!me) return json(401, { error: 'sign in' })
-  const items = await rows(env, `loja_items?owner=eq.${me.id}&select=slug,kind,installs,approved_version,removed_at,created_at,versions:loja_versions!loja_versions_item_fkey(id,version,status,note,flags,created_at,reviewed_at,data->>title)&order=updated_at.desc`)
+  const items = await rows(env, `loja_items?owner=eq.${me.id}&select=slug,kind,official,installs,approved_version,removed_at,created_at,versions:loja_versions!loja_versions_item_fkey(id,version,status,note,flags,created_at,reviewed_at,data->>title)&order=updated_at.desc`)
   return json(200, { items: (items || []).map((i) => ({ ...i, versions: (i.versions || []).sort((a, b) => b.version - a.version) })) })
 }
 
@@ -177,25 +179,28 @@ async function publish(request, env) {
   const { item, errors } = cleanItem(b?.data, kind)
   if (errors.length) return json(400, { error: words(lang, 'Faltou ou passou do tamanho:', 'Missing or too long:'), fields: errors })
   const flags = checkItem(item)
+  const asked = me.admin && typeof b?.official === 'boolean' ? b.official : undefined
   let target
   if (b?.slug) {
     if (!SLUG.test(b.slug)) return json(400, { error: 'slug' })
-    target = (await rows(env, `loja_items?slug=eq.${b.slug}&select=id,owner,kind,removed_at`))?.[0]
+    target = (await rows(env, `loja_items?slug=eq.${b.slug}&select=id,owner,kind,official,removed_at`))?.[0]
     if (!target || target.owner !== me.id) return json(404, { error: words(lang, 'Esse item não é seu.', "That item isn't yours.") })
     if (target.kind !== kind) return json(400, { error: 'kind' })
   } else {
     const base = slugOf(item.title)
     let slug = base
     for (let n = 2; (await rows(env, `loja_items?slug=eq.${slug}&select=id`))?.length; n++) slug = `${base}-${n}`
-    target = await insert(env, 'loja_items', { slug, kind, owner: me.id })
+    target = await insert(env, 'loja_items', { slug, kind, owner: me.id, official: asked === true })
   }
+  const official = asked ?? !!target.official
+  if (official) flags.unshift({ kind: 'official', text: 'Oficial: aparece como do Tucano e os agentes usam o computador de quem adicionar, como a pessoa.' })
   const last = (await rows(env, `loja_versions?item=eq.${target.id}&select=version&order=version.desc&limit=1`))?.[0]
   // A version still waiting is replaced by the new one: the review sees only the latest.
   await update(env, `loja_versions?item=eq.${target.id}&status=eq.pending`, { status: 'withdrawn' })
   const version = await insert(env, 'loja_versions', { item: target.id, version: (last?.version || 0) + 1, data: item, lang, category, flags })
-  await update(env, `loja_items?id=eq.${target.id}`, { updated_at: new Date().toISOString(), removed_at: null })
+  await update(env, `loja_items?id=eq.${target.id}`, { updated_at: new Date().toISOString(), removed_at: null, ...(asked !== undefined ? { official: asked } : {}) })
   const slug = b?.slug || (await rows(env, `loja_items?id=eq.${target.id}&select=slug`))[0].slug
-  if (env.LEADS_TO) await send(env, { to: env.LEADS_TO, subject: `Loja: ${item.title} (v${version.version}) espera revisão`, text: `${me.name || me.email} mandou "${item.title}" (${kind}, ${lang}).\n\nAvisos da conferência:\n${flags.map((f) => '- ' + f.text).join('\n') || '- nenhum'}\n\nA fila: https://tucano.sh/api/loja/painel` })
+  if (env.LEADS_TO) await send(env, { to: env.LEADS_TO, subject: `Loja: ${official ? '[OFICIAL] ' : ''}${item.title} (v${version.version}) espera revisão`, text: `${me.name || me.email} mandou "${item.title}" (${kind}, ${lang}).\n\nAvisos da conferência:\n${flags.map((f) => '- ' + f.text).join('\n') || '- nenhum'}\n\nA fila: https://tucano.sh/api/loja/painel` })
   return json(200, { slug, version: version.version, status: 'pending', flags })
 }
 

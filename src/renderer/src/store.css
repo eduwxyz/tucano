@@ -1226,3 +1226,10 @@ label.lj-line {
 .lj-social { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; color: inherit; opacity: .8; }
 .lj-social:hover { opacity: 1; background: color-mix(in srgb, currentColor 12%, transparent); }
 .lj-card .lj-byline { margin-top: -2px; }
+
+/* Publishing as Tucano (Publish.tsx): only a reviewer sees it, and it says what it changes for everyone. */
+.lj-official { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.lj-official.is-on { border-color: var(--lj-beak); background: color-mix(in srgb, var(--lj-beak) 8%, transparent); }
+.lj-official label { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; cursor: pointer; }
+.lj-official p { font-size: 13px; color: var(--text-2); margin: 0; }
+.lj-status.is-official { background: color-mix(in srgb, var(--lj-beak) 16%, transparent); color: #9a3d06; }
