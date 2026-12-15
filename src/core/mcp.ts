@@ -322,7 +322,7 @@ export class McpDoor {
       `This is ${who.person.name}'s Tucano: a team of AI agents that work in channels and DMs, on routines, with skills, connectors and memories.`,
       'Call tucano_guide first if you are unsure what something is, and get_state to see the team as it is now.',
       levelAllows(who.key.level, 'configure') ? 'To set the team up, create or update one thing at a time and check get_state after. Creating something whose name already exists returns the existing one unchanged: use the update_* tools to change it.' : '',
-      levelAllows(who.key.level, 'talk') ? 'send_message talks to an agent (its DM) or a channel; it can wait for the answer, and wait_for_reply waits more.' : '',
+      levelAllows(who.key.level, 'talk') ? 'send_message talks to an agent (its DM) or a channel; it can wait for the answer, and wait_for_reply waits more. When an agent asks something (status waiting_input, or pending_questions in get_state), answer_question answers its card.' : '',
       'Nothing here deletes anything, decides approvals, or changes people, logins or secrets: those stay in the Tucano app.'
     ]
       .filter(Boolean)
