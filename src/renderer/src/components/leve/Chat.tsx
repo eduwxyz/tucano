@@ -3,9 +3,10 @@
 // agent's, where a card pointed) opens the same way.
 import { useEffect, useState, type ReactNode } from 'react'
 import { newestDraft } from '../../tuca-screen'
+import { STORE } from '../../../../shared/store'
 import { L } from '../../../../shared/lang'
 import { isTeam, type Agent, type Conversation } from '../../../../shared/types'
-import { ensureTuca, getState, loadOlder, markRead, messagesIn, navigate, sendMessage, useStore } from '../../store'
+import { amAdmin, ensureTuca, getState, loadOlder, markRead, messagesIn, navigate, sendMessage, useStore } from '../../store'
 import { lastSaid, tucaConversations, tucaOf, tucaTitle } from '../../tuca-conversations'
 import { Composer, MessageList } from '../Conversation'
 import { AgentAvatar, Icon, TucaMark } from '../ui'
@@ -176,6 +177,8 @@ export function NewColleague(): ReactNode {
   const [error, setError] = useState('')
   const [text, setText] = useState('')
   const tuca = useStore(tucaOf)
+  const admin = useStore(amAdmin)
+  const hasStore = useStore(() => STORE.length > 0)
   const messages = useStore((s) => (id ? messagesIn(s, id) : []))
   const asked = messages.some((m) => m.author.kind === 'person')
   useEffect(() => {
@@ -233,6 +236,15 @@ export function NewColleague(): ReactNode {
                 </button>
               ))}
             </div>
+            {/* Or someone ready-made: the Loja (components/store), for whoever may add to the team, once it has something in it. */}
+            {admin && hasStore && (
+              <p className="lv-new__store">
+                {L('ui.leve.chat.orPickSomeoneReadyMade')}
+                <button type="button" className="lv-link" onClick={() => navigate({ kind: 'store' })}>
+                  {L('ui.leve.chat.seeTheStore')}
+                </button>
+              </p>
+            )}
           </div>
         ) : (
           id && <MessageList messages={messages.length > 1 && messages[0]?.author.kind === 'agent' && !messages[0].run ? messages.slice(1) : messages} conversationId={id} />

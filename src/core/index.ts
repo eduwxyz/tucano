@@ -19,7 +19,7 @@ import { errorFor, errorKind, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
 import { ACCOUNT_ENGINES, ENGINE_IDS, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, type Account, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
-import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, routineDetail, stripInvisible, type Purged } from './people'
+import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, personHandles, routineDetail, stripInvisible, type Purged } from './people'
 import { restricted, seesAgent } from '../shared/access'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
 import { adminError, admit, admitComputer, can, isAdmin, must, ownerError } from './policy-people'
@@ -75,6 +75,10 @@ import { Docs } from './docs'
 import { DocsBrain } from './docs-brain'
 import { mayApprove } from '../shared/doc-access'
 import { backup, backupIfDue, exportTeam, importTeam } from './team'
+import { addFromStore, giveAwaited, reviewFromStore, toBring, turnRoutinesOn, type StoreGuard } from './store'
+import { Account as TucanoAccount } from './account'
+import { OnlineStore } from './store-online'
+import { storeItem } from '../shared/store'
 import { cancelRestore, finishRestore, markRestoreReady, stageRestore, writeBackup } from './restore'
 import { applyForeignTeam, readForeignZip } from './agent-import'
 import { hermesPreview, hermesRoot, hermesTeam, readHermes } from './hermes-import'
@@ -88,7 +92,7 @@ import { Browser, BROWSER_OWNER, browserTools, CHAT_ONLY_BROWSER_TOOLS, laneOf, 
 import { downloadsFolder } from './downloads'
 import { findOnPath, isWin, loginShell, onPath, openWindowsConsole, osOf, shellCommand, terminalCommand } from './platform'
 import { ChromeBrowsers, hasChrome } from './chrome'
-import { checkFolder, Computers, folderName, lentWhereTheyAre, type Shooter } from './computer'
+import { checkFolder, Computers, dockerMissing, folderName, lentWhereTheyAre, noDocker, type Shooter } from './computer'
 import { Memories } from './memory'
 import { Titles } from './titles'
 import { shortTitle } from '../shared/titles'
@@ -103,6 +107,7 @@ import { cleanHeaders } from './hook-checks'
 import { relayBase } from './hook-relay'
 import { Runner } from './runs'
 import { agentFromDraft, availableModels, freeHandle, tucaAgent, tucaHello, tucaUpToDate, tucaWelcome } from './tuca'
+import { freeChannelName as freeName } from '../shared/free-names'
 import { guideIndex, readGuide } from './guide'
 import { McpDoor, type McpCaller, type McpHttpOut, type RunLine } from './mcp'
 import { startMcpHttp } from './mcp-http'
@@ -1183,6 +1188,23 @@ function localReach(messageId: string): LocalReach | undefined {
 
 const cipher = fake ? plainCipher : mainCipher(process.parentPort)
 const secrets = new Secrets(db, cipher)
+const online = !fake || !!process.env['TUCANO_STORE_URL']
+// The Tucano account, optional (account.ts): publishing in the Loja, and the owner's sign-in links this Tucano.
+const tucanoAccount = new TucanoAccount({
+  db, cipher, fetch: online ? fetch : undefined, server: serverMode, version: appVersion,
+  workspace: () => (serverMode || !defaultWorkspace ? workspaceLabel(db.getSettings(DEFAULTS)) : '')
+})
+const onlineStore = new OnlineStore({
+  db, account: tucanoAccount, online,
+  install: () => feedback.existingInstallId(),
+  changed: (items) => emit({ type: 'store_catalog', items })
+})
+onlineStore.start()
+
+// A refresh during a review must never swap in a different set of instructions or permissions.
+function checkStoreVersion(item: string, version?: number): void {
+  if (version !== undefined && version !== (storeItem(item)?.version ?? 0)) throw new Error(L('core.store.changed'))
+}
 // The person's own apps, through agent-desktop (none on a server: no screen there).
 // Off a Mac it needs the installed apps to know each one's program.
 const desktopApps = new DesktopApps(undefined, {
@@ -1238,6 +1260,8 @@ const connectors = new ConnectorManager({
   builtinRoot: join(dataDir, 'connectors'),
   runtime: process.env['TUCANO_RUNTIME'] || process.execPath
 })
+// A connector comes to exist: the store's agents that were waiting for one like it get its access.
+connectors.onAdded(() => giveAwaitedAccess())
 const oauthCallback = async (url: URL): Promise<string> => {
   const code = url.searchParams.get('code')
   const state = url.searchParams.get('state') ?? ''
@@ -1856,6 +1880,7 @@ void ready.then(async () => {
   // Connectors and computers start programs: they're found on the login shell's PATH.
   await pathReady
   connectors.connectAll()
+  giveAwaitedAccess() // a connector that came while the app was closed (a restored copy)
   returnChannelFolders()
   for (const a of db.agents()) if (a.computer && !a.archived) void computers.refresh(a)
   await enginesReady
@@ -1911,15 +1936,10 @@ function emitConversations(ids?: string[]): void {
   for (const c of db.conversations()) if (!ids || ids.includes(c.id)) emit({ type: 'conversation', conversation: c })
 }
 
-// Whether a channel has this #name already (another one than `except`).
-const takenBy = (name: string, except?: string): boolean => db.conversations().some((c) => c.kind === 'channel' && c.name === name && c.id !== except)
+// The #names the channels have (but `except`'s own).
+const channelNames = (except?: string): string[] => db.conversations().filter((c) => c.kind === 'channel' && c.id !== except).map((c) => c.name)
 // A #name no channel has: the one asked, or it with a number.
-function freeChannelName(name: string, except?: string): string {
-  if (!name) return name
-  let free = name
-  for (let n = 2; takenBy(free, except); n++) free = `${name.slice(0, 56)}-${n}`
-  return free
-}
+const freeChannelName = (name: string, except?: string): string => freeName(name, channelNames(except))
 // The #name a person asked for by hand. Taken by a channel they see: that is said. Taken only by closed channels
 // they aren't in: it gets a number without a word (that those exist is not theirs to know).
 function askedChannelName(ctx: Ctx, name: string, except?: string): string {
@@ -1966,6 +1986,34 @@ function worksWith(s: Settings): (id: string) => boolean {
 function readyModel(s: Settings, first?: string): string | undefined {
   const works = worksWith(s)
   return [first, 'sonnet', 'gpt-5.6-luna', s.routerModel, s.memoryModel, availableModels(s, allListed())[0]?.id].find((id): id is string => !!id && id !== 'jev' && works(id))
+}
+
+// What an agent made without anyone picking starts with: a model that runs here, and the install's limit.
+const newAgentDefaults = (): { modelId: string; limit: number } => ({ modelId: readyModel(settings()) ?? 'sonnet', limit: settings().defaultLimit })
+
+// In a Tucano with people an agent's @ may not read as a person's, nor its name, as in saveAgent: what the
+// store's review and its add both go by.
+const storeGuard = (): StoreGuard => ({
+  taken: db.teamMode() ? [...db.people(), ...db.removedPeople()].flatMap((p) => Object.values(personHandles(p))).filter(Boolean) : [],
+  refuse: (a) => people.agentNameError(a)
+})
+// Why a Linux computer can't run here now, or nothing: a server without Docker never offers one (the agent
+// page leaves it out, see isolatedComputers); elsewhere, what Docker says about itself.
+const linuxProblem = async (): Promise<string | undefined> => (serverMode && !onPath('docker') ? dockerMissing(true) : computers.linuxProblem())
+// For a store item whose agent comes with a computer: Docker installed but closed doesn't keep it off. The
+// computer arrives on and starts the first time it's used with Docker open; until then its card says to open it.
+const storeComputerProblem = async (): Promise<string | undefined> => {
+  const problem = await linuxProblem()
+  return problem === noDocker() ? undefined : problem
+}
+
+// The store's agents that were waiting for a service get its access now that a connector for it is here
+// (src/core/store.ts). No one did it: the activity says so with no person, as the app's own doing.
+function giveAwaitedAccess(): void {
+  for (const g of giveAwaited(db)) {
+    emit({ type: 'agent', agent: db.agent(g.agent)! })
+    record(undefined, 'agent.updated', g.agent, { name: g.name, access: g.connectors.join(', ') })
+  }
 }
 
 // `person`: whose builder screen it is: each person has their own DM with him. `hello`: his first message in a
@@ -2956,6 +3004,7 @@ const api: Handlers = {
   // from the whole messages first, and runSteps brings the details when someone opens them.
   snapshot: (_, ctx) => {
     const snap = people.snapshotFor(ctx.person, {
+      storeCatalog: onlineStore.items,
       webhookPort: runtimePorts.webhook,
       defaultWorkspace,
       settings: settings(),
@@ -3144,6 +3193,7 @@ const api: Handlers = {
     refreshRestricted()
     emit({ type: 'agent', agent: db.agent(id)! })
     emitConversations()
+    if (!archived) giveAwaitedAccess() // a connector that came while it was put away
   },
   suggestSpecialtyTopics: ({ area, role, instructions }) => specializer.suggest(area, role ?? '', instructions ?? ''),
   draftAgentFromJob: ({ job }) => specializer.draft(job, db.agents().filter((a) => !a.deleted).map((a) => a.name)),
@@ -3616,6 +3666,62 @@ const api: Handlers = {
     for (const k of db.skills()) emit({ type: 'skill', skill: k })
     for (const r2 of db.routines()) emit({ type: 'routine', routine: r2 })
     return r
+  },
+  // The store (src/shared/store.ts). Its review asks what an item would become here, and the add makes
+  // exactly that: the item's agents, their channel and their routines (off).
+  // The Tucano account (account.ts): optional, and the owner's sign-in links this Tucano to it.
+  accountState: (_, ctx) => tucanoAccount.state(ctx.person.id),
+  accountSignedIn: (_, ctx) => tucanoAccount.signedIn(ctx.person.id),
+  accountCode: ({ email, lang }) => tucanoAccount.code(email, lang),
+  accountEnter: ({ email, code, lang, name }, ctx) => tucanoAccount.enter(ctx.person.id, email, code, lang, name),
+  accountLeave: (_, ctx) => tucanoAccount.leave(ctx.person.id),
+  accountProfile: ({ name, links }, ctx) => tucanoAccount.profile(ctx.person.id, name, links),
+  accountUnlink: ({ id }, ctx) => tucanoAccount.unlink(ctx.person.id, id),
+  storeMine: (_, ctx) => onlineStore.mine(ctx.person.id),
+  storeFreshen: () => onlineStore.freshen(),
+  storePublish: ({ submission }, ctx) => onlineStore.publish(ctx.person.id, submission),
+  storeWithdraw: ({ slug }, ctx) => onlineStore.withdraw(ctx.person.id, slug),
+  storeReport: ({ slug, reason }) => onlineStore.report(slug, reason),
+  reviewFromStore: async ({ item, version }) => {
+    const computerProblem = storeItem(item)?.agents.some((a) => a.computer) ? await storeComputerProblem() : undefined
+    checkStoreVersion(item, version)
+    return reviewFromStore(db, { item, ...storeGuard(), computerProblem })
+  },
+  // With the review's switch (`routinesOn`), the routines of the agents that wait for nothing are then turned
+  // on the way the person would on the Routines page: by saveRoutine itself, with all it checks.
+  // A service that a no-sign-in connector serves gets that connector first, added the way the person adds one
+  // (addCatalogConnector), so it is an ordinary connector afterwards. A computer the item's agent comes with is
+  // started as saveAgent starts one turned on by hand, when this machine can run it.
+  addFromStore: async ({ item, version, handles, routinesOn }, ctx) => {
+    checkStoreVersion(item, version)
+    const guard = storeGuard()
+    const picked = handles ? { handles } : {}
+    const brought: string[] = []
+    for (const entry of toBring(db, { item, ...picked, ...guard })) {
+      await api.addCatalogConnector({ id: entry.id }, ctx)
+      brought.push(entry.name)
+    }
+    const coming = storeItem(item)?.agents.filter((a) => !handles || storeItem(item)?.kind !== 'team' || handles.includes(a.handle)) ?? []
+    const computerProblem = coming.some((a) => a.computer) ? await storeComputerProblem() : undefined
+    checkStoreVersion(item, version)
+    const { ready, ...made } = addFromStore(db, { item, ...picked, by: ctx.person.id, ...newAgentDefaults(), ...guard, routinesOn: routinesOn === true, ...(computerProblem ? { computerProblem } : {}) })
+    const added = { ...made, brought }
+    for (const id of added.agents) {
+      const agent = db.agent(id)!
+      emit({ type: 'agent', agent })
+      record(ctx, 'agent.created', id, { name: agent.name })
+    }
+    emitConversations(added.conversations)
+    if (added.channel) record(ctx, 'channel.created', added.conversation, { name: added.channel })
+    for (const id of added.routines) {
+      const routine = db.routine(id)!
+      emit({ type: 'routine', routine })
+      record(ctx, 'routine.created', id, routineDetail(db, routine))
+    }
+    for (const id of added.computers) void computers.ensure(id).catch(() => {}) // as saveAgent does: the card says how it goes
+    const on = turnRoutinesOn(db, ready, (r) => void api.saveRoutine({ routine: { id: r.id, name: r.name, agentId: r.agentId, conversationId: r.conversationId, prompt: r.prompt, schedule: r.schedule, enabled: true } }, ctx))
+    onlineStore.installed(item)
+    return { ...added, on }
   },
   importAgents: ({ path, data }, ctx) => {
     record(ctx, 'team.imported')
@@ -4933,7 +5039,7 @@ const mcpDoor = new McpDoor({
     memory.suggest(agentId, text)
     record(ctx, 'memory.proposed', agentId)
   },
-  newAgent: () => ({ modelId: readyModel(settings()) ?? 'sonnet', limit: settings().defaultLimit }),
+  newAgent: newAgentDefaults,
   models: () => availableModels(settings(), allListed()),
   freeHandle,
   creation: (keyId, idem) => db.mcpCreation(keyId, idem),

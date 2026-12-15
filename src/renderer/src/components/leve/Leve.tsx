@@ -16,6 +16,7 @@ import { WhatsNew } from '../Update'
 import { UsageAsk } from '../UsageSetting'
 import { MiniAppPage, MiniAppsPage } from '../MiniApp'
 import { UsagePage } from '../Usage'
+import { StorePage } from '../store/Store'
 import { ServicesPage } from './Accounts'
 import { LeveLogins } from './Logins'
 import { SignedIn } from './SignedIn'
@@ -132,6 +133,10 @@ function LevePage({ view }: { view: View }): ReactNode {
       )
     case 'connectors':
       return <ServicesPage mine={view.mine} />
+    case 'store':
+      // The Loja as it is, in Leve's frame. The sidebar here has no row for it: it opens from the
+      // page that adds someone new, and its way back goes there.
+      return <StorePage item={view.item} tab={view.tab} back={{ to: { kind: 'new-agent' }, label: L('ui.leve.leve.someoneNew') }} />
     case 'apps':
       return <MiniAppsPage leve />
     case 'app':
@@ -246,7 +251,7 @@ function LeveSidebar(): ReactNode {
         ))}
       </div>
       {team ? (
-        <button className={`lv-nav lv-nav--add ${at(['time', 'new-agent']) ? 'is-on' : ''}`} aria-current={at(['time']) ? 'page' : undefined} onClick={() => navigate({ kind: 'time' })}>
+        <button className={`lv-nav lv-nav--add ${at(['time', 'new-agent', 'store']) ? 'is-on' : ''}`} aria-current={at(['time']) ? 'page' : undefined} onClick={() => navigate({ kind: 'time' })}>
           <span className="lv-add lv-add--all" aria-hidden>
             <Icon name="plus" size={13} />
           </span>
@@ -254,7 +259,7 @@ function LeveSidebar(): ReactNode {
           <span className="lv-nav__n">{all.length}</span>
         </button>
       ) : (
-        <button className={`lv-nav lv-nav--add ${at(['new-agent']) ? 'is-on' : ''}`} onClick={() => navigate({ kind: 'new-agent' })}>
+        <button className={`lv-nav lv-nav--add ${at(['new-agent', 'store']) ? 'is-on' : ''}`} onClick={() => navigate({ kind: 'new-agent' })}>
           <span className="lv-add" aria-hidden>
             <Icon name="plus" size={13} />
           </span>

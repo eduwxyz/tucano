@@ -15,6 +15,7 @@ import {
   nextRun,
   routineCap,
   type Agent,
+  type AwaitedAccess,
   type AvatarFinish,
   type TucaLeave,
   type AgentApp,
@@ -71,6 +72,7 @@ import { isHarnessLevel, type HarnessKey, type HarnessLevel } from '../shared/ha
 
 const JEV_KEY = 'typesafe:key' // jev.ts's JEV_SECRET: the router's key goes with the general settings
 const CLASSIFIER_KEYS = 'classifier:%:key' // classifiers.ts's classifierSecret: each row's key, the same way
+const AWAITED = 'storeAwaited' // the note (meta) with what the store's agents still wait for
 
 // Each entry runs once, in order; PRAGMA user_version records how far we got.
 export const MIGRATIONS = [
@@ -1095,6 +1097,7 @@ export class Db {
           DELETE FROM kept_sessions;
           DELETE FROM telemetry_people;
           DELETE FROM meta WHERE key LIKE 'telemetry.%';
+          DELETE FROM meta WHERE key LIKE 'accountSession:%' OR key = 'accountInstall' OR key LIKE 'storeSubmission:%';
         `)
         target.keepOnly(parts)
         if (!parts.wiki) target.db.prepare("DELETE FROM settings WHERE key = 'wikiDir'").run() // its own, empty
@@ -1236,6 +1239,7 @@ export class Db {
           UPDATE routines SET enabled = 0;
           DELETE FROM telemetry_people;
           DELETE FROM meta WHERE key LIKE 'telemetry.%';
+          DELETE FROM meta WHERE key LIKE 'accountSession:%' OR key = 'accountInstall' OR key LIKE 'storeSubmission:%';
         `)
         if (previous) {
           const owner = this.ownerId()
@@ -1313,7 +1317,34 @@ export class Db {
 
   // ---------- agents ----------
 
-  private toAgent(r: Row): Agent {
+  // What the store's agents still wait for (Agent.awaits), by agent. Among the core's own notes and
+  // not on the agents' rows: it is the core's to keep, no column was needed for it, and a team file
+  // (which is written from the rows) never carries it.
+  awaited(): Record<string, AwaitedAccess[]> {
+    let kept: unknown
+    try {
+      kept = JSON.parse(this.meta(AWAITED) ?? '{}')
+    } catch {
+      return {}
+    }
+    const out: Record<string, AwaitedAccess[]> = {}
+    for (const [id, list] of Object.entries(kept && typeof kept === 'object' ? kept : {})) {
+      const needs = (Array.isArray(list) ? list : []).flatMap((n: unknown): AwaitedAccess[] => {
+        const o = (n ?? {}) as Record<string, unknown>
+        return typeof o['service'] === 'string' && (o['level'] === 'read' || o['level'] === 'read_write') ? [{ service: o['service'], level: o['level'] }] : []
+      })
+      if (needs.length) out[id] = needs
+    }
+    return out
+  }
+
+  // An agent's, as they are now; none left: it waits for nothing.
+  setAwaited(agentId: string, needs: AwaitedAccess[]): void {
+    const { [agentId]: _was, ...others } = this.awaited()
+    this.setMeta(AWAITED, JSON.stringify(needs.length ? { ...others, [agentId]: needs } : others))
+  }
+
+  private toAgent(r: Row, awaited = this.awaited()): Agent {
     return {
       id: str(r['id']),
       name: str(r['name']),
@@ -1359,6 +1390,7 @@ export class Db {
       ...(r['entry'] ? { entry: true as const } : {}),
       ...(r['proactive'] === 0 ? { proactive: false } : {}),
       ...(r['one_at_a_time'] === 1 ? { oneAtATime: true as const } : {}),
+      ...(awaited[str(r['id'])] ? { awaits: awaited[str(r['id'])] } : {}),
       ...(() => {
         const sp = specialtyOf(r['specialty'])
         return sp ? { specialty: sp } : {}
@@ -1367,7 +1399,8 @@ export class Db {
   }
 
   agents(): Agent[] {
-    return (this.db.prepare('SELECT * FROM agents ORDER BY created_at').all() as Row[]).map((r) => this.toAgent(r))
+    const awaited = this.awaited()
+    return (this.db.prepare('SELECT * FROM agents ORDER BY created_at').all() as Row[]).map((r) => this.toAgent(r, awaited))
   }
 
   agent(id: string): Agent | undefined {
@@ -1683,6 +1716,7 @@ export class Db {
       this.db.prepare('DELETE FROM memories WHERE scope = ?').run(id)
       this.db.prepare('DELETE FROM services WHERE agent_id = ?').run(id)
       this.db.prepare('DELETE FROM browser_sites WHERE agent_id = ?').run(id)
+      this.setAwaited(id, []) // and it waits for no connector any more
       // Off the Cofre's keys it was given; the log of what it used stays.
       this.db
         .prepare("UPDATE vault_keys SET agents = (SELECT json_group_array(value) FROM json_each(vault_keys.agents) WHERE value <> ?) WHERE EXISTS (SELECT 1 FROM json_each(vault_keys.agents) WHERE value = ?)")
@@ -3106,6 +3140,7 @@ export class Db {
       this.db.prepare('DELETE FROM harness_keys WHERE person_id = ?').run(id) // their harnesses stop at once too
       this.db.prepare('DELETE FROM tasks WHERE owner = ?').run(id) // their to-dos: never started, only theirs
       this.db.prepare('DELETE FROM tuca_leaves WHERE person = ?').run(id) // what they let the Tuca do himself
+      if (id !== this.ownerId()) this.db.prepare('DELETE FROM meta WHERE key = ? OR instr(key, ?) = 1').run(`accountSession:${id}`, `storeSubmission:${id}:`)
       if (id !== this.ownerId()) this.removeConnectorAccountsOf(id) // the accounts they connected, and their credentials, never outlast their access
       if (id !== this.ownerId()) this.removeBrowserSites({ personId: id }) // nor does the list of where they signed in (the profiles themselves: Browser.forgetPerson)
     })

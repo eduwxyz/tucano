@@ -484,6 +484,14 @@ export class Computers {
     return info?.state === 'no_docker' ? info.detail : undefined
   }
 
+  // Whether a Linux computer can run here now, asked before one is turned on for someone (the store's
+  // agents): what the person has to do about Docker when it can't, as the computer's card would say it once
+  // it failed; nothing when it can, or when Docker answers with something that isn't about itself.
+  async linuxProblem(timeoutMs = 4_000): Promise<string | undefined> {
+    const r = await docker(['version', '--format', '{{.Server.Version}}'], { timeoutMs })
+    return r.code === 0 ? undefined : dockerProblem(r.stderr, r.late)
+  }
+
   // Reads the container's real state, for the agent page.
   async refresh(agent: Agent, timeoutMs = 10_000): Promise<void> {
     if (agent.computerKind === 'mac') return this.mac.refresh(agent)

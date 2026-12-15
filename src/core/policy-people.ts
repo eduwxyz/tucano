@@ -280,6 +280,20 @@ export const NEEDS: Record<Method, Need> = {
   skillVersions: 'admin',
   exportTeam: 'admin',
   importTeam: 'admin',
+  accountState: 'admin',
+  accountSignedIn: 'admin',
+  accountCode: 'admin',
+  accountEnter: 'admin',
+  accountLeave: 'admin',
+  accountProfile: 'admin',
+  accountUnlink: 'admin',
+  storeMine: 'admin',
+  storeFreshen: 'anyone',
+  storePublish: 'admin',
+  storeWithdraw: 'admin',
+  storeReport: 'anyone',
+  reviewFromStore: 'admin', // what adding would do: for whoever may add
+  addFromStore: 'admin', // it makes agents, as saveAgent does
   importAgents: 'admin',
   // Owner: with no path, these read the server's own ~/.hermes (the owner's SOUL.md and USER.md).
   hermesPreview: 'owner',

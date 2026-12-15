@@ -20956,3 +20956,40 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
   color: var(--lv-ink-3, var(--text-2));
   font-size: 13px;
 }
+
+/* Configurações › Geral › Conta do Tucano (Account.tsx): the account's Tucanos. */
+.account-list__head {
+  margin: 14px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.account-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.account-list__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.account-list__here {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  padding: 0 7px;
+  border-radius: 9px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* Conta do Tucano › Seu perfil na Loja (Account.tsx): a name and a handle per network. */
+.account-profile { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.account-profile .field { margin: 0; }
+.account-profile__links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.account-profile__link { display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; color: var(--text-2); }
+.account-profile__link:focus-within { border-color: var(--accent); }
+.account-profile__link.is-invalid { border-color: var(--danger); }
+.account-profile__link input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 9px 0; outline: none; color: var(--text); font: inherit; }
+@media (max-width: 640px) { .account-profile__links { grid-template-columns: 1fr; } }

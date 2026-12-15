@@ -72,6 +72,9 @@ import {
   type FeedbackDraft
 } from '../../shared/types'
 import { covers } from '../../shared/access'
+import { setStore, storeItem } from '../../shared/store'
+import { fromData } from '../../shared/store-data'
+import type { StoreAdded, StoreReview } from '../../shared/store-plan'
 import { laneSuffix, TEAM_LANE } from '../../shared/lane'
 import { requesterDecides } from '../../shared/actions'
 import { call, connect, disconnect } from './rpc'
@@ -101,6 +104,7 @@ export type View =
   | { kind: 'board' } // every agent's work as cards (components/Board.tsx)
   | { kind: 'settings' }
   | { kind: 'missions' } // what to try next, each bringing a part of the sidebar on a new install
+  | { kind: 'store'; item?: string; tab?: 'agents' | 'teams' | 'mine' } // the Loja (components/store): its home on one kind (agents when unset), the person's own publications, or an item's page
   | { kind: 'app'; id: string } // a mini-app on its own (components/MiniApp.tsx)
   | { kind: 'apps' } // every mini-app this person sees
   // Leve (settings.viewMode 'leve'), the simple face over the same data (components/leve):
@@ -767,6 +771,9 @@ function apply(e: CoreEvent): void {
       case 'conversation': {
         return { ...s, conversations: upsert(s.conversations, e.conversation) }
       }
+      case 'store_catalog':
+        setStore(e.items.map(fromData))
+        return { ...s }
       case 'settings':
         return withSettings(s, e.settings)
       case 'connector':
@@ -897,6 +904,7 @@ export async function start(): Promise<void> {
   const workspace = !web && window.tucano.workspaces?.list().then((w) => w.selected, () => undefined)
   await connect(apply)
   const snap = await call('snapshot')
+  setStore((snap.storeCatalog ?? []).map(fromData))
   scopeSession(workspace ? await workspace : undefined, snap.you)
   const resume = !web && !state.view && stillThere(hashToView(readSession('route')), snap)
   let route = ''
@@ -1651,6 +1659,10 @@ export const setTelegramToken = (token: string | null): Promise<void> => call('s
 export const unpairTelegram = (): void => void fire(L('ui.store.iCouldntDisconnectTelegram'), 'unpairTelegram')
 export const exportTeam = (): Promise<string> => call('exportTeam')
 export const importTeam = (text: string): Promise<string> => call('importTeam', { text })
+// What a store item would become here, as the core works it out: its review shows that, and nothing is made.
+export const reviewFromStore = (item: string): Promise<StoreReview> => call('reviewFromStore', { item, version: storeItem(item)?.version ?? 0 })
+// A store item, made here after its review (handles: a team's, the agents to bring; routinesOn: its switch).
+export const addFromStore = (item: string, handles?: string[], routinesOn = false): Promise<StoreAdded> => call('addFromStore', { item, version: storeItem(item)?.version ?? 0, ...(handles ? { handles } : {}), ...(routinesOn ? { routinesOn } : {}) })
 export const exportBackup = (): Promise<{ path: string } & BackupSummary> => call('exportBackup')
 export const restoreCheck = (path: string): Promise<RestorePreview> => call('restoreCheck', { path })
 export const restoreApply = (restoreId: string): Promise<void> => call('restoreApply', { restoreId })

@@ -42,7 +42,10 @@ describe('the address', () => {
 
 describe('the install', () => {
   it('made once: a new install starts on its version, one from before on 0.0.0; the id stays', () => {
+    expect(client().existingInstallId()).toBeUndefined()
     const fresh = readInstall(dir, '0.2.37', true)
+    expect(client().existingInstallId()).toBe(fresh.id)
+    expect(client({ url: null }).existingInstallId()).toBeUndefined()
     expect(fresh.id).toMatch(/^[0-9a-f-]{36}$/)
     expect(fresh.firstVersion).toBe('0.2.37')
     expect(readInstall(dir, '0.3.0', false)).toEqual(fresh)

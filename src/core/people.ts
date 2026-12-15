@@ -467,6 +467,7 @@ export class People {
         return person.role === 'owner' ? event : undefined
       // An agent taken back right after it was made: its id alone, so whoever had it drops it.
       case 'agent_removed':
+      case 'store_catalog':
       case 'voice':
       case 'connector_removed':
       case 'skill':

@@ -133,6 +133,9 @@ it('duplicates configuration and credentials without copying history or mutating
   source.setSecret('telegram:token', 'default-only-token')
   source.setSecret('github:proxy-key', 'old-proxy-key')
   source.setSecret('connector:oauth_verifier', 'pending-oauth')
+  source.setMeta('accountSession:ana', 'sealed')
+  source.setMeta('accountInstall', 'this-tucano-only')
+  source.setMeta('storeSubmission:ana:agenda', 'private')
   const message: Message = { id: 'message', conversationId: 'channel', author: { kind: 'agent', id: 'agent' }, text: 'PRIVATE_MESSAGE_NOT_FOR_COPY', at: 1 }
   source.saveMessage(message)
   source.recordActivity(message, null)
@@ -149,6 +152,10 @@ it('duplicates configuration and credentials without copying history or mutating
   const file = join(dir, 'copy.db')
   source.duplicateTo(file, 'Company (copy)')
   const copy = open(file)
+  expect(copy.meta('accountSession:ana')).toBeUndefined()
+  expect(copy.meta('accountInstall')).toBeUndefined() // a copy is another Tucano: it never takes the original's place in an account
+  expect(copy.meta('storeSubmission:ana:agenda')).toBeUndefined()
+  expect(source.meta('accountSession:ana')).toBe('sealed')
   expect(copy.getSettings(defaults)).toMatchObject({ workspaceName: 'Company', workspaceLabel: 'Company (copy)', context: 'Workspace instructions', routerModel: 'sonnet', onboarding: { done: true } })
   expect(copy.getSettings(defaults).onboarding?.workspaceManagerSeen).toBeUndefined()
   expect(copy.getSettings(defaults).onboarding?.checklistHidden).toBe(true)

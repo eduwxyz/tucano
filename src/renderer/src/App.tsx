@@ -14,6 +14,7 @@ import { AgentPage, ApprovalsPage, ConnectorsPage, SettingsPage } from './compon
 import { VaultPage } from './components/Vault'
 import { UsagePage } from './components/Usage'
 import { MissionsPage } from './components/Missions'
+import { StorePage } from './components/store/Store'
 import { RoutinesPage } from './components/Routines'
 import { WikiView } from './components/Wiki'
 import { Onboarding } from './components/Onboarding'
@@ -210,6 +211,7 @@ export function App(): ReactNode {
           {view.kind === 'missions' && <MissionsPage />}
           {view.kind === 'app' && <MiniAppPage key={view.id} id={view.id} />}
           {view.kind === 'apps' && <MiniAppsPage />}
+          {view.kind === 'store' && <StorePage item={view.item} tab={view.tab} />}
         </Suspense>
       </main>
       <CoachLayer />
