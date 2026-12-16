@@ -9,6 +9,7 @@ struct ChatScreen: View {
     let conversationId: String
     var threadRootId: String? = nil // a thread: its first message on top, its replies below
     @Environment(Store.self) private var store
+    @State private var dictation = Dictation()
     @State private var channelSettings = false
     @State private var summary = false
     @Environment(\.dismiss) private var dismiss
@@ -20,6 +21,15 @@ struct ChatScreen: View {
     @State private var loadingOlder = false
 
     /// The thread's first message as it is now (its run goes on while the thread is open).
+    private func insertReaction(_ text: String) {
+        let draft = store.draft(conversationId, thread: threadRootId)
+        guard !draft.busy, !dictation.listening else {
+            store.notice = String(localized: "Aguarde o campo de mensagem ficar disponível.")
+            return
+        }
+        draft.text = text + "\n\n" + draft.text
+    }
+
     private var threadRoot: Message? { threadRootId.flatMap { store.messageById($0) } }
 
     var body: some View {
@@ -32,7 +42,7 @@ struct ChatScreen: View {
                     Button("Parar leitura", systemImage: "stop.circle.fill") { ReplyReader.shared.stop() }
                         .font(.subheadline.bold()).padding(8).background(Theme.panel, in: Capsule())
                 }
-                Composer(conversationId: conversationId, thread: threadRootId, draft: store.draft(conversationId, thread: threadRootId))
+                Composer(conversationId: conversationId, thread: threadRootId, draft: store.draft(conversationId, thread: threadRootId), dictation: dictation)
             }
         }
         .navigationTitle(threadRootId == nil ? title : String(localized: "Thread"))
@@ -97,7 +107,7 @@ struct ChatScreen: View {
                     ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
                         let grouped = i > 0 && Self.together(messages[i - 1], m)
                         let tail = i + 1 >= messages.count || !Self.together(m, messages[i + 1])
-                        MessageRow(message: m, shownText: typed[m.id], grouped: grouped, tail: tail, inThread: threadRootId != nil) { store.go(.thread(conversationId, m.id)) }
+                        MessageRow(message: m, shownText: typed[m.id], grouped: grouped, tail: tail, inThread: threadRootId != nil, onReaction: insertReaction) { store.go(.thread(conversationId, m.id)) }
                             .equatable()
                             .background(highlight == m.id ? Theme.accentSoft : .clear)
                             .id(m.id)
@@ -258,6 +268,7 @@ struct MessageRow: View, Equatable {
     var grouped = false // not the first of its group: no name over it
     var tail = true // the last of its group: the tighter corner by the speaker
     var inThread = false
+    var onReaction: (String) -> Void
     var openThread: () -> Void = {}
     @Environment(Store.self) private var store
     @Environment(\.openURL) private var openURL
@@ -305,6 +316,11 @@ struct MessageRow: View, Equatable {
         .contextMenu {
             if !text.isEmpty {
                 Button("Ouvir mensagem", systemImage: "speaker.wave.2") { ReplyReader.shared.read(text) }
+                Menu("Reagir com emoji", systemImage: "face.smiling") {
+                    ForEach(["👍", "❤️", "😂", "🎉", "👀"], id: \.self) { emoji in
+                        Button { onReaction(reaction(emoji, message: text)) } label: { Text(verbatim: emoji) }
+                    }
+                }
                 Button("Copiar", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
                 Button("Guardar na wiki", systemImage: "books.vertical") { Self.keep(message, store) }
             }
@@ -639,7 +655,7 @@ struct Composer: View {
     @Environment(Store.self) private var store
     @Bindable var draft: ChatDraft
     @State private var photos: [PhotosPickerItem] = []
-    @State private var dictation = Dictation()
+    let dictation: Dictation
     @FocusState private var focused: Bool
     @State private var pickPhotos = false
     @State private var pickFiles = false
