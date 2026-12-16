@@ -152,6 +152,9 @@ struct ChatsScreen: View {
                             .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.actionText).lineLimit(1)
                             .contentTransition(.opacity)
                     } else {
+                        if store.hasMainDraft(c.id) {
+                            Text("Rascunho").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.actionText).lineLimit(1)
+                        }
                         preview(last, author).font(.system(size: 15)).foregroundStyle(c.unread > 0 ? Theme.text : Theme.text2).lineLimit(1)
                     }
                     Spacer(minLength: 0)
