@@ -524,7 +524,6 @@ export function Sidebar(): ReactNode {
   ]
   const dmMenu = (dm: Conversation, agentName: string): MenuItem[] => [
     { label: L('ui.sidebar.markAsRead'), icon: 'check', onClick: () => markRead(dm.id) },
-    { label: L('ui.sidebar.conversationSettings'), icon: 'gear', onClick: () => openDialog({ kind: 'settings', id: dm.id }) },
     wikiItem(dm.id, dm.wikiCapture !== false),
     'separator',
     {

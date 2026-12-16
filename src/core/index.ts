@@ -4107,7 +4107,7 @@ const api: Handlers = {
     record(ctx, 'computer.shared', connectorId, { agents: agentIds.length })
   },
   // The agent's person, admins, and whoever covers for that person now.
-  decideApproval: ({ id, decision, reason, always }, ctx) => {
+  decideApproval: ({ id, decision, reason, always, askEach }, ctx) => {
     const a = db.approval(id)
     if (!a) return
     if (!people.canSeeApproval(ctx.person, a)) throw new Error(L('core.index.thatRequestNoLongerExists'))
@@ -4121,7 +4121,7 @@ const api: Handlers = {
     if (a.connectorId === COFRE && decision === 'approved') throw new UserError(L('core.index.pasteTheKeyInTheCardOrGive'))
     // Asked to connect their account: saying yes connects nothing. The card connects it, and that settles the request.
     if (a.tool === CONNECT_ACCOUNT && decision === 'approved') throw new UserError(L('core.index.connectYourAccountInTheCard'))
-    bg(runner.decide(id, decision, reason?.trim() || undefined, always && keeps, ctx.person.id), 'decideApproval')
+    bg(runner.decide(id, decision, reason?.trim() || undefined, always && keeps, ctx.person.id, askEach === true), 'decideApproval')
     usageAction(ctx.person.id, 'approval', a.conversationId ? placeOf(a.conversationId) : 'other')
   },
 

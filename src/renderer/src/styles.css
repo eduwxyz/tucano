@@ -8104,6 +8104,16 @@ kbd {
 .exec-status {
   font-size: 12px;
 }
+.exec-asked {
+  margin: 0 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 550;
+  white-space: nowrap;
+}
 .exec-status.is-ok {
   color: var(--ok);
 }
@@ -10855,6 +10865,168 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   background: var(--danger);
 }
 /* ---------- a level as a colored pill, its choices in a short menu (AccessPill) ---------- */
+/* ---------- a reply's activity, and an agent asking for a connector ---------- */
+/* What a reply did to get there, one click under the answer (Conversation.tsx Activity). */
+.activity {
+  margin-top: 6px;
+}
+.activity__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 7px;
+  margin-left: -7px;
+  border-radius: 8px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  transition: var(--transition-ui);
+}
+.activity__toggle:hover {
+  background: var(--hover);
+  color: var(--text-2);
+}
+.activity__toggle > svg {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.activity.is-open .activity__toggle > svg {
+  transform: rotate(90deg);
+}
+.activity__toggle > span:first-of-type {
+  font-weight: 550;
+  color: var(--text-2);
+}
+.activity__body {
+  list-style: none;
+  margin: 6px 0 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  display: grid;
+  gap: 12px;
+}
+.activity__turn {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+.activity__time {
+  color: var(--text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  padding-top: 4px;
+}
+.activity__what {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.activity__what .steps {
+  margin: 0;
+}
+.activity__said {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.activity__said p {
+  margin: 0 0 6px;
+}
+.activity__took {
+  color: var(--text-3);
+}
+
+/* In an agent's DM, while it works on another agent's request: one line over the message box (TeamWorkStrip). */
+.team-work {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.team-work__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--accent);
+  animation: fade-pulse 1.6s ease-in-out infinite;
+}
+.team-work.is-waiting .team-work__dot {
+  background: var(--warn);
+  animation: none;
+}
+.team-work__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-work__since {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.team-work .link {
+  font-weight: 600;
+}
+
+/* An agent asking for a connector (AccessRequestCard): who, for what, what giving it lets it do. */
+.access-ask {
+  margin: 10px 0 4px;
+  max-width: 540px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 16px 18px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.access-ask__title {
+  margin: 0 0 4px;
+  font-size: 14.5px;
+  font-weight: 650;
+}
+.access-ask__why,
+.access-ask__level {
+  margin: 0 0 8px;
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+.access-ask__warn {
+  margin: 8px 0 12px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: var(--warn-soft);
+  color: var(--text);
+  font-size: 13px;
+}
+.access-ask__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+}
+.access-ask__run {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--hover);
+  font: 12px/1.45 var(--mono, ui-monospace, Menlo, monospace);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow: auto;
+}
+.access-ask--compact {
+  padding: 12px 14px;
+}
+
 .pill-pick {
   position: relative;
   display: inline-flex;
@@ -15005,6 +15177,13 @@ button.agent-card__now:hover {
 }
 .request-note__state.is-done i {
   background: var(--ok);
+}
+.request-note__state.is-bad {
+  background: rgba(210, 59, 59, 0.09);
+  color: var(--danger, #b42318);
+}
+.request-note__state.is-bad i {
+  background: var(--danger, #b42318);
 }
 .request-note__state.is-warn {
   background: var(--warn-soft);
@@ -21627,3 +21806,441 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
 .account-profile__link.is-invalid { border-color: var(--danger); }
 .account-profile__link input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 9px 0; outline: none; color: var(--text); font: inherit; }
 @media (max-width: 640px) { .account-profile__links { grid-template-columns: 1fr; } }
+
+/* ---------- the conversation, refined (Dec 2026) ----------
+   One calm system over everything a reply carries, last so it wins: the answer is the strongest thing on
+   screen; what's around it (cards, chips, strips, its activity) recedes. One accent per screen, on the one
+   action that moves things forward. One width for what hangs under a reply (600px), three radii (--radius
+   for rows and buttons, --radius-lg for cards and strips, 20px for bubbles and the field), and one rhythm:
+   12px from a reply to what hangs under it, 16px into a reply, 24px into my next message. */
+.conversation {
+  --hang: 600px;
+  --hang-gap: 12px;
+}
+
+/* Rhythm */
+.conversation .msg--me {
+  margin-top: 14px;
+}
+.conversation .msg--me + .msg--agent {
+  margin-top: 16px;
+}
+.conversation .msg--me .md {
+  border-radius: 20px 20px 6px 20px;
+}
+.conversation .msg__head {
+  margin-bottom: 3px;
+}
+
+/* What hangs under a reply: one width, one gap. */
+.conversation :is(.ask, .access-ask, .approval, .memory-chip, .activity, .steps, .delegation-chip, .result-card) {
+  max-width: var(--hang);
+}
+.conversation .msg__body > :is(.ask, .access-ask, .approval, .activity, .memory-chip, .delegation-chip, .asked-here) {
+  margin-top: var(--hang-gap);
+}
+
+/* Chips (memory, wiki, the request to a colleague): a footnote, not a bar. */
+.conversation .memory-chip {
+  border: 0;
+  background: none;
+  padding: 0;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.conversation .memory-chip__label {
+  font-weight: 500;
+  color: var(--text-3);
+}
+.conversation .memory-chip :is(a, .link, .wiki-link) {
+  color: var(--text-2);
+  text-decoration: none;
+}
+.conversation .memory-chip :is(a, .link, .wiki-link):hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Its undo shows only on the reply under the pointer. */
+.conversation .msg .memory-chip .link:last-child {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.conversation .msg:hover .memory-chip .link:last-child,
+.conversation .memory-chip .link:last-child:focus-visible {
+  opacity: 1;
+}
+/* A request's state: a dot and words, no pill. */
+.conversation .request-note__state {
+  height: auto;
+  padding: 0;
+  background: none;
+  font-weight: 500;
+}
+.conversation .request-note__state.is-live,
+.conversation .request-note__state.is-done {
+  color: var(--text-2);
+}
+.conversation .request-note__state.is-bad {
+  background: none;
+}
+.conversation .request-note__state.is-warn {
+  background: none;
+}
+
+/* The footer of a finished reply (copy, keep, tokens) only where the pointer is. */
+.conversation .msg--agent .msg__meta {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.conversation .msg--agent:hover .msg__meta,
+.conversation .msg--agent .msg__meta:focus-within {
+  opacity: 1;
+}
+/* It takes little room while hidden: no gap under every reply. */
+.conversation .msg--agent .msg__meta {
+  margin-top: 0;
+  min-height: 0;
+}
+.conversation .msg__copy {
+  min-width: 26px;
+  min-height: 26px;
+}
+
+/* A reply's activity: an indented trail under a hairline, no box around boxes. */
+.conversation .activity__toggle {
+  margin-left: -7px;
+}
+.conversation .activity__body {
+  margin: 6px 0 2px 5px;
+  padding: 2px 0 2px 14px;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  gap: 10px;
+}
+.conversation .activity__turn {
+  grid-template-columns: 40px minmax(0, 1fr);
+}
+.conversation .activity__said {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.conversation .activity .delegation-chip {
+  margin: 0;
+}
+.conversation .activity .steps__toggle {
+  margin-left: -7px;
+}
+
+/* The live line: what it's doing, how long, Stop. Steering shows under the pointer. */
+/* Steer and Stop wait under the pointer: at rest the line is what it's doing and for how long. */
+.conversation :is(.steps__steer-pill, .steps__stop) {
+  border-color: transparent;
+  background: none;
+  display: none;
+}
+.conversation .msg:hover :is(.steps__steer-pill, .steps__stop),
+.conversation .steps__steer-pill[aria-expanded='true'] {
+  display: inline-flex;
+}
+.conversation .steps__trail code {
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.conversation .steps__said {
+  font-style: normal;
+  color: var(--text-3);
+}
+
+/* The question card: one quiet frame, rows without boxes, the accent only on what answers. */
+.conversation .ask {
+  border: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  box-shadow: none;
+  padding: 16px;
+}
+.conversation .ask--done,
+.conversation .ask--view {
+  border-left-color: var(--border);
+}
+.conversation .ask__badge {
+  color: var(--text-2);
+}
+.conversation .ask-option {
+  border-color: transparent;
+  background: none;
+  border-radius: var(--radius);
+}
+.conversation .ask-option:hover {
+  background: var(--hover);
+}
+.conversation .ask-option__key {
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.conversation .ask-option__tag {
+  background: none;
+  color: var(--text-3);
+  padding: 0;
+}
+
+/* Asking for a connector, or for one use of it: no shadow, the warning as a line, buttons a size down. */
+.conversation .access-ask {
+  border: 1px solid var(--border);
+  box-shadow: none;
+  padding: 16px;
+}
+.conversation .access-ask__warn {
+  margin: 4px 0 0;
+  padding: 0 0 0 18px;
+  background: none;
+  color: var(--text-2);
+  font-size: 13px;
+  position: relative;
+}
+.conversation .access-ask__warn::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.55em;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.conversation .access-ask__actions .btn {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.conversation .access-ask__actions .link {
+  color: var(--text-3);
+  font-weight: 500;
+}
+.conversation .access-ask__actions .link:hover {
+  color: var(--text);
+}
+.conversation .access-ask--compact {
+  border-color: transparent;
+  background: var(--bubble);
+}
+
+/* Over the field: one strip at a time (Composer), attached to it, borderless. */
+.composer-wrap :is(.ask-strip, .approval-reminder, .team-work) {
+  min-height: 0;
+  margin: 0 14px -1px;
+  padding: 7px 14px 8px;
+  border: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--bubble);
+  font-size: 12.5px;
+  box-shadow: none;
+}
+.composer-wrap .approval-reminder .icon {
+  color: var(--warn);
+}
+.composer-wrap .ask-strip .icon {
+  color: var(--text-3);
+}
+.composer-wrap .work-drawer {
+  margin: 0 14px -1px;
+  border: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--bubble);
+  box-shadow: none;
+}
+/* The field at rest is quiet; in focus, its border firms up, with no glow. */
+.composer-wrap .composer {
+  box-shadow: 0 1px 2px rgba(60, 40, 20, 0.05);
+}
+.composer-wrap .composer:focus-within {
+  box-shadow: 0 1px 2px rgba(60, 40, 20, 0.05);
+  border-color: var(--border-strong);
+}
+
+/* Back to the end: small, at the column's right, never over the words. */
+.conversation .messages__jump {
+  justify-content: flex-end;
+  padding-right: max(28px, calc((100% - var(--chat-w)) / 2 + 28px));
+}
+.conversation .messages__jump-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+
+/* Steps read as plain lines: a quiet check, the words, what it touched in the text's own type. */
+.conversation .step--done .step__icon {
+  background: none;
+  color: var(--text-3);
+}
+.conversation .step__detail {
+  font-family: inherit;
+  font-size: 12px;
+}
+.conversation .step__decision {
+  padding: 0;
+  background: none;
+  font-size: 12px;
+}
+.conversation .step__decision.is-pending {
+  color: var(--warn);
+  background: none;
+}
+.conversation .steps__rail:hover + .steps__list,
+.conversation .steps__rail:focus-visible + .steps__list {
+  border-left-color: var(--border-strong);
+}
+/* Inside a reply's activity each turn's steps show as they are: no second toggle, no second line. */
+.conversation .activity .steps__toggle,
+.conversation .activity .steps__rail {
+  display: none;
+}
+.conversation .activity .steps__list {
+  margin: 0;
+  padding: 0;
+  border-left: 0;
+}
+.conversation .activity .step {
+  padding: 2px 0;
+}
+/* The question card's progress: ink, not the accent. */
+.conversation .ask__segment.is-done {
+  background: var(--border-strong);
+}
+.conversation .ask__segment.is-current {
+  background: var(--text-2);
+}
+/* An answered question: a quiet record, no frame. */
+.conversation .ask--done {
+  border: 0;
+  padding: 0;
+  background: none;
+}
+.conversation .ask--done .ask__head {
+  min-height: 0;
+  margin-bottom: 4px;
+}
+.conversation .ask--done .ask-summary__row {
+  padding-left: 0;
+  border-left: 0;
+}
+/* A DM with nothing yet: whose it is. */
+.empty--agent {
+  gap: 10px;
+}
+.empty__who {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.empty__who b {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.empty__who span {
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+/* ---------- round 5: truth on the live line, one card skin, one right edge, motion ---------- */
+.conversation {
+  --hang: 640px;
+}
+.conversation .messages {
+  scrollbar-gutter: stable;
+}
+.conversation .msg--me .msg__body {
+  max-width: min(70%, 520px);
+}
+/* The live line: the dot is ink while it works, a still amber while it waits on me. */
+.conversation .steps__pulse {
+  width: 6px;
+  height: 6px;
+  color: var(--text-3);
+  background: var(--text-3);
+}
+.conversation .steps__live.is-blocked .steps__pulse {
+  background: var(--warn);
+  animation: none;
+}
+.conversation .steps__live.is-blocked .steps__now {
+  color: var(--text-2);
+}
+/* Steer and Stop: their room kept, faded in under the pointer or the keyboard, so nothing moves. */
+.conversation :is(.steps__steer-pill, .steps__stop) {
+  display: inline-flex;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 120ms var(--ease-out), visibility 120ms;
+}
+.conversation .msg:hover :is(.steps__steer-pill, .steps__stop),
+.conversation .steps__live:focus-within :is(.steps__steer-pill, .steps__stop),
+.conversation .steps__steer-pill[aria-expanded='true'] {
+  opacity: 1;
+  visibility: visible;
+}
+/* "Trabalhou por 34s": a quiet line, its chevron only when pointed at. */
+.conversation .activity__toggle {
+  font-size: 12.5px;
+}
+.conversation .activity__toggle > span:first-of-type {
+  font-weight: 400;
+  color: var(--text-3);
+}
+.conversation .activity__toggle > svg {
+  opacity: 0;
+  transition: opacity 120ms var(--ease-out), transform var(--dur-base) var(--ease-out);
+}
+.conversation .activity__toggle:hover > svg,
+.conversation .activity__toggle:focus-visible > svg,
+.conversation .activity.is-open .activity__toggle > svg {
+  opacity: 1;
+}
+/* One card skin, the colleague's too: only its padding is smaller. */
+.conversation .access-ask--compact {
+  border-color: var(--border);
+  background: var(--panel);
+  padding: 12px 14px;
+}
+/* Cards arrive; buttons give under the finger. */
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.conversation :is(.access-ask, .ask, .approval) {
+  animation: card-in 180ms var(--ease-out) both;
+}
+.conversation :is(.access-ask, .ask) .btn:active,
+.composer-wrap .btn:active {
+  transform: scale(0.98);
+}
+@media (prefers-reduced-motion: reduce) {
+  .conversation :is(.access-ask, .ask, .approval) {
+    animation: none;
+  }
+}
+/* The strip over the field is the field's own top: full width, one border with it, no tab. */
+.composer-wrap :is(.ask-strip, .approval-reminder, .team-work) {
+  margin: 0;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--panel);
+}
+.composer-wrap:has(> :is(.ask-strip, .approval-reminder, .team-work)) .composer {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-top-color: color-mix(in srgb, var(--border) 60%, transparent);
+}

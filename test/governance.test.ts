@@ -468,6 +468,43 @@ describe('always allow and asking for access', () => {
     expect(seen.turns.at(-1)!.prompt).toContain('Edu liberou o seu acesso ao Tarefas (ler)')
     expect(seen.tools.at(-1)).toContain('tarefas__list_tasks')
   })
+
+  // PostHog's MCP is one `exec`, classed write: a read access there was approved and gave the agent nothing.
+  const writeOnly = (): void => {
+    for (const t of ['list_tasks', 'create_task', 'complete_task', 'delete_task']) connectors.updateTool(connectorId, t, { cls: 'write' })
+  }
+
+  it('reading a connector whose every tool changes things is refused before anyone is asked: it would give nothing', async () => {
+    writeOnly()
+    const r = runner((turn, tools) => (tools.includes('request_access') && !seen.results.length ? { tool: 'request_access', args: { connector: 'Tarefas', level: 'read', reason: 'pra ver as tarefas' } } : null))
+    await r.send('d1', 'quais tarefas estão abertas?')
+    await r.idle()
+    expect(db.approvals()).toHaveLength(0)
+    expect(seen.results[0]).toMatchObject({ isError: true })
+    expect(textOf(seen.results[0])).toContain('Ler não dá nada no Tarefas')
+  })
+
+  it('"asking before each use": the use it asked for goes on its own, the next change waits for a yes, and the reply after the yes goes on from the one that asked', async () => {
+    writeOnly()
+    const r = runner((turn, tools) =>
+      tools.includes('tarefas__list_tasks') ? { tool: 'tarefas__list_tasks', args: {} } : tools.includes('request_access') ? { tool: 'request_access', args: { connector: 'Tarefas', level: 'read_write', reason: 'pra ver as tarefas' } } : null
+    )
+    await r.send('d1', 'quais tarefas estão abertas?')
+    await r.idle()
+    const [ap] = db.approvals()
+    expect(ap).toMatchObject({ tool: 'request_access', args: { level: 'read_write', noReadOnly: true } })
+    await r.decide(ap!.id, 'approved', undefined, false, undefined, true)
+    await r.idle()
+    expect(db.agent('a1')).toMatchObject({ grants: { [connectorId]: 'read_write' }, askFirst: [connectorId] })
+    expect(db.approvals()).toHaveLength(1) // the use it was approved for ran without a second card
+    expect(textOf(seen.results.at(-1))).not.toContain('não permitida')
+    const [asked, after] = agentMessages()
+    expect(after!.run?.continues).toBe(asked!.id)
+
+    await r.send('d1', 'e agora?')
+    await r.idle()
+    expect(db.approvals().filter((a) => a.state === 'pending')).toMatchObject([{ tool: 'list_tasks', connectorId }])
+  })
 })
 
 describe('pausing and attributing work', () => {

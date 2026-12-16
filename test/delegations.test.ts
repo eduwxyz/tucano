@@ -561,6 +561,21 @@ describe('work handed down the tree', () => {
     expect(by('orion', 'dm').at(-1)?.text).toBe('Não deu certo: o pedido não terminou.')
   })
 
+  it('a request the one asked could not do goes back as not done, with why, instead of a "done" with nothing', async () => {
+    const r = runner()
+    await r.send('dm', 'delegue a clara: não consiga: sem acesso ao PostHog')
+    await r.idle()
+    const [root] = by('orion', dmOf('clara'))
+    const [answer] = by('clara', dmOf('clara'))
+    expect(answer?.run).toMatchObject({ status: 'done', blocked: 'sem acesso ao PostHog' })
+    expect(answer?.run?.steps.map((s) => [s.label, s.detail])).toContainEqual(['Não conseguiu', 'sem acesso ao PostHog'])
+    expect(db.delegationAt(root!.id)).toMatchObject({ state: 'failed', blocked: 'sem acesso ao PostHog', told: true })
+    expect(codex.turns.at(-1)?.prompt).toMatch(/Clara, DM: não terminou \(sem acesso ao PostHog\)/)
+    // The reply that comes back goes on from the one that asked: the DM shows them as one.
+    const [asked, back] = by('orion', 'dm')
+    expect(back?.run?.continues).toBe(asked!.id)
+  })
+
   it('tells whoever asked right away when the one asked cannot even start', async () => {
     settings.engines.claude = { installed: true, loggedIn: false }
     const r = runner()

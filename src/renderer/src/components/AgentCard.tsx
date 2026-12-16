@@ -246,6 +246,10 @@ function AgentCard({ open }: { open: Open }): ReactNode {
         <button type="button" className={`btn btn--sm ${inItsDm || agent.archived ? 'btn--primary' : ''}`} onClick={() => go(() => navigate({ kind: 'agent', id: agent.id }))}>
           <Icon name="user" size={13} /> {L('ui.agentCard.viewFullProfile')}
         </button>
+        {/* What it did, whoever asked (a person, a routine, another agent): Execuções, filtered to it. */}
+        <button type="button" className="btn btn--sm btn--ghost" onClick={() => go(() => navigate({ kind: 'usage', executions: { agentId: agent.id, days: 7 } }))}>
+          <Icon name="clock" size={13} /> {L('ui.agentCard.whatNameDid', { name: agent.name })}
+        </button>
         {open.settingsOf && (
           <button type="button" className="icon-btn agent-card__settings" title={L('ui.agentCard.conversationSettings')} aria-label={L('ui.agentCard.conversationSettings')} onClick={() => go(() => openDialog({ kind: 'settings', id: open.settingsOf! }))}>
             <Icon name="gear" size={15} />
