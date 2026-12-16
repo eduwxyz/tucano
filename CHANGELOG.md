@@ -6,7 +6,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ### Changed
 
-- **Coming back to a Tucano on a server is much lighter**, in a browser and in the desktop app. Every return after a sleep, a network change or a server update reloads the page, and it used to download the app's 4.2 MB script and styles again and the whole workspace (11.7 MB on a large team), all uncompressed: minutes of a black window on a slow connection. The built files are now kept by the browser for good (their names change with each version), the rest answer "unchanged", text goes compressed (brotli or gzip), and the event stream that carries the workspace goes gzip to pages (the phone apps read it as before). The page says "Carregando seu Tucano…" while it waits.
+- **Coming back to a Tucano on a server is much lighter**, in a browser and in the desktop app. Every return after a sleep, a network change or a server update reloads the page, and it used to download the app's 4.2 MB script and styles again and the whole workspace (11.7 MB on a large team), all uncompressed: minutes of a black window on a slow connection. The built files are now kept by the browser for good (their names change with each version), the rest answer "unchanged", text goes compressed (brotli or gzip), and the event stream that carries the workspace goes gzip to pages (the phone apps read it as before). While it waits, the page shows an opening screen in place of the blank window: the Tuca at work, a progress bar and "Carregando seu Tucano", and after 8 s a word that it's taking longer than usual. The server's page has it before the app's script arrives, and the app keeps the same screen until the workspace comes, so nothing flashes between the two.
 
 ### Fixed
 

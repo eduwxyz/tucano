@@ -33,6 +33,7 @@ import { pairingLink } from '../shared/servers'
 import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM, RELOAD_SHIM } from './web-shim'
 import { appFile } from './app-files'
 import { openEventStream } from './event-stream'
+import { BOOT_SLOW_MS, bootScreen } from '../shared/boot-screen'
 import { Grants, invitePage, joinFields, NO_ACCESS_PAGE, notifyNote, personNotice, Signins, Streams, UNAUTHORIZED_TEXT, Viewers, type Stream, type Who } from './people'
 import type { InviteInfo, Person } from '../shared/types'
 import { inLang, isLang, L, lang, langOf, type Lang } from '../shared/lang'
@@ -277,12 +278,10 @@ function index(): string {
   return readFileSync(join(page, 'index.html'), 'utf8')
     .replace('frame-src tucano:', `frame-src 'self' tucano:${privateHost ? ` http://${host}:*` : ''}${publicHost ? ` https://*.${publicHost.split('.').slice(1).join('.')}` : ''}`)
     .replace('<title>', '<meta name="viewport" content="width=device-width, initial-scale=1" />\n    <script src="./tucano-web.js"></script>\n    <title>')
-    // Said while the app's script and the workspace come down (seconds, more on a slow connection):
-    // the app draws over it as soon as it starts.
-    .replace('<div id="root"></div>', `<div id="root"><p class="boot-wait">${escapeText(L('server.index.loadingYourTucano'))}</p></div>`)
+    // Shown while the app's script and the workspace come down (seconds, more on a slow connection):
+    // the app draws the same screen over it as soon as it starts (src/shared/boot-screen.ts).
+    .replace('<div id="root"></div>', `<div id="root">${bootScreen({ title: L('server.index.loadingYourTucano'), slow: L('server.index.takingLongerThanUsual') })}</div>`)
 }
-
-const escapeText = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 
 // One MCP request, answered by the core's door (the desktop's is the same door, on 127.0.0.1). A wait for an
@@ -668,6 +667,11 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
 // the requests go up by POST; what only the desktop does is left out quietly.
 const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   window.__TUCANO_WEB__ = true
+  // The opening screen, still the server's own before the app's script runs: past a while, it says so.
+  setTimeout(() => {
+    const wait = document.querySelector('.boot-wait')
+    if (wait) wait.classList.add('is-slow')
+  }, ${BOOT_SLOW_MS})
   ${ACCESS_SHIM}
   ${RELOAD_SHIM}
   let client = null

@@ -27,6 +27,7 @@ import { AgentCardLayer } from './components/AgentCard'
 import { WhatsNew } from './components/Update'
 import { UsageAsk } from './components/UsageSetting'
 import { CoreDown, Toasts } from './components/Toast'
+import { BOOT_SLOW_MS, bootScreen } from '../../shared/boot-screen'
 import { Icon } from './components/ui'
 import { NameModal } from './components/People'
 import { InviteDialogs, JoinedNotice } from './components/InviteFlow'
@@ -233,13 +234,24 @@ export function App(): ReactNode {
   )
 }
 
-// Until the workspace arrives: nothing for the first moment (on this computer it's there at once),
-// then a line saying it's coming, never a blank window (a server on a slow connection takes a while).
+// Until the workspace arrives, the opening screen (src/shared/boot-screen.ts), never a blank window.
+// On a server the page already shows it before the app starts, so it stays, at once and without fading
+// in again; on this computer the workspace is there at once, so it waits a moment before showing.
+// Past BOOT_SLOW_MS from the page's start, it says it's taking longer than usual.
 function BootWait(): ReactNode {
-  const [shown, setShown] = useState(false)
+  const web = !!(window as { __TUCANO_WEB__?: boolean }).__TUCANO_WEB__
+  const [shown, setShown] = useState(web)
+  const [slow, setSlow] = useState(() => performance.now() >= BOOT_SLOW_MS)
   useEffect(() => {
+    if (shown) return
     const t = setTimeout(() => setShown(true), 600)
     return () => clearTimeout(t)
-  }, [])
-  return shown ? <p className="boot-wait">{L('ui.app.loadingYourTucano')}</p> : null
+  }, [shown])
+  useEffect(() => {
+    if (slow) return
+    const t = setTimeout(() => setSlow(true), Math.max(0, BOOT_SLOW_MS - performance.now()))
+    return () => clearTimeout(t)
+  }, [slow])
+  if (!shown) return null
+  return <div dangerouslySetInnerHTML={{ __html: bootScreen({ title: L('ui.app.loadingYourTucano'), slow: L('ui.app.takingLongerThanUsual'), isSlow: slow, fade: !web }) }} />
 }
