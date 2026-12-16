@@ -4,6 +4,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- **Linear can start a routine.** "Quando um serviço chamar" has Linear next to GitHub and Stripe: create a webhook in Linear's Settings › API with the routine's address, paste its signing secret, and each issue, comment or project change Linear sends runs the routine, shown as "Linear · Issue create". Linear signs its calls its own way (`Linear-Signature`, the body's `webhookTimestamp`), which none of the existing choices took: every call was refused, and "Outro serviço" turned its secret down when saving.
+
 ## [0.6.1] - 2026-12-16
 
 > **Em português:**

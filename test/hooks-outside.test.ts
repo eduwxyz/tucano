@@ -9,7 +9,7 @@ import type { Agent, EngineId, HookOutside, Routine, Settings } from '../src/sha
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
-import { bearerOk, deliveryOf, githubOk, serviceOf, signatureOk, sourceOf, standardOk, stripeOk } from '../src/core/hook-checks'
+import { bearerOk, deliveryOf, githubOk, linearOk, serviceOf, signatureOk, sourceOf, standardOk, stripeOk } from '../src/core/hook-checks'
 import { newCreds, openSealed, RelayLink, type RelayLinkOptions } from '../src/core/hook-relay'
 import { FLOOD, OutsideHooks, PER_MINUTE } from '../src/core/hooks-outside'
 import { Routines } from '../src/core/routines'
@@ -48,6 +48,28 @@ describe('signatures, with the services’ own examples', () => {
     expect(stripeOk(secret, body, `v1=${v1}`, NOW)).toBe(false)
   })
 
+  it('Linear: the hex HMAC of the raw body in Linear-Signature, and the body’s webhookTimestamp within 5 minutes', () => {
+    const secret = 'lin_wh_test_secret_0123456789'
+    const raw = Buffer.from(JSON.stringify({ action: 'create', type: 'Issue', data: { id: 'i1', title: 'Bug no login' }, webhookTimestamp: NOW - 30_000 }))
+    const sig = createHmac('sha256', secret).update(raw).digest('hex')
+    expect(linearOk(secret, raw, sig, NOW)).toBe(true)
+    expect(linearOk(secret, raw, sig.toUpperCase(), NOW)).toBe(true)
+    expect(signatureOk('linear', secret, raw, { 'linear-signature': sig }, NOW)).toBe(true)
+    expect(linearOk('lin_wh_other', raw, sig, NOW)).toBe(false)
+    expect(linearOk(secret, Buffer.from(raw.toString().replace('Bug', 'Bag')), sig, NOW)).toBe(false)
+    expect(linearOk(secret, raw, `sha256=${sig}`, NOW)).toBe(false) // GitHub's way isn't Linear's
+    expect(linearOk(secret, raw, undefined, NOW)).toBe(false)
+    // Recorded and sent again later: the signed time is too old (or from the future).
+    expect(linearOk(secret, raw, sig, NOW + 6 * 60_000)).toBe(false)
+    expect(linearOk(secret, raw, sig, NOW - 6 * 60_000)).toBe(false)
+    // No signed time: the unsigned Linear-Timestamp header doesn't stand in for it.
+    const bare = Buffer.from(JSON.stringify({ action: 'create', type: 'Issue' }))
+    const bareSig = createHmac('sha256', secret).update(bare).digest('hex')
+    expect(signatureOk('linear', secret, bare, { 'linear-signature': bareSig, 'linear-timestamp': String(NOW) }, NOW)).toBe(false)
+    // Linear's call against the other kinds: none of them takes it (the bug this fixes).
+    for (const other of ['github', 'stripe', 'standard', 'bearer'] as const) expect(signatureOk(other, secret, raw, { 'linear-signature': sig }, NOW)).toBe(false)
+  })
+
   it('Standard Webhooks: the spec’s example, svix- names too, within 5 minutes', () => {
     // From the Standard Webhooks specification's test vectors: a published example, not a live secret.
     // Put together here so secret scanners don't take its whsec_ prefix for a Stripe key.
@@ -71,9 +93,12 @@ describe('signatures, with the services’ own examples', () => {
     expect(serviceOf({ 'x-hub-signature-256': 'sha256=…' })).toBe('github')
     expect(serviceOf({ 'stripe-signature': 't=1' })).toBe('stripe')
     expect(serviceOf({ 'svix-signature': 'v1,x' })).toBe('standard')
+    expect(serviceOf({ 'linear-signature': 'ab', 'linear-event': 'Issue', 'user-agent': 'Linear-Webhook' })).toBe('linear')
     expect(serviceOf({ 'content-type': 'application/json' })).toBeUndefined()
     expect(sourceOf({ 'x-github-event': 'push' }, Buffer.from('{}'))).toBe('GitHub · push')
     expect(sourceOf({ 'stripe-signature': 't=1' }, Buffer.from('{"id":"evt_9","type":"invoice.paid"}'))).toBe('Stripe · invoice.paid')
+    expect(sourceOf({ 'linear-signature': 'ab', 'linear-event': 'Issue' }, Buffer.from('{"type":"Issue","action":"create"}'))).toBe('Linear · Issue create')
+    expect(sourceOf({ 'linear-signature': 'ab', 'linear-event': 'Comment' }, Buffer.from('not json'))).toBe('Linear · Comment')
   })
 
   it('finds each service’s delivery id', () => {
@@ -83,6 +108,7 @@ describe('signatures, with the services’ own examples', () => {
     expect(deliveryOf({ 'webhook-id': 'msg_1' }, Buffer.from(''))).toBe('standard:msg_1')
     expect(deliveryOf({ 'svix-id': 'msg_2' }, Buffer.from(''))).toBe('standard:msg_2')
     expect(deliveryOf({ 'idempotency-key': 'k-1' }, Buffer.from(''))).toBe('key:k-1')
+    expect(deliveryOf({ 'linear-delivery': '234d1a4e-b617-4388-90fe-adc3633d6b72' }, Buffer.from(''))).toBe('linear:234d1a4e-b617-4388-90fe-adc3633d6b72')
   })
 })
 
@@ -200,6 +226,28 @@ describe('a routine’s address from outside', () => {
     expect((await hooks.receive(o.id, 'server', { headers: auth, body: body('x') })).status).toBe(401)
     await settle()
     expect(asked()).toHaveLength(1)
+  })
+
+  it('Linear: its signing secret pasted, its calls run the routine once each, and a wrong one is refused', async () => {
+    const r = create()
+    const o = outside((await hooks.turn(r.id, true, 'linear')).id)!
+    expect(o.service).toBe('linear')
+    await expect(hooks.setSecret(r.id, 'linear', 'short')).rejects.toThrow()
+    await expect(hooks.setSecret(r.id, 'linear', '')).rejects.toThrow()
+    const secret = 'lin_wh_k9Qy3m0Zx7dW2pR5tV8bN1cL4fH6jS0a'
+    await hooks.setSecret(r.id, 'linear', `  ${secret} `)
+    const raw = body(JSON.stringify({ action: 'create', type: 'Issue', data: { title: 'Bug no login' }, url: 'https://linear.app/x/issue/X-1', webhookTimestamp: NOW - 2_000 }))
+    const headers = { 'content-type': 'application/json; charset=utf-8', 'linear-delivery': '234d1a4e-b617-4388-90fe-adc3633d6b72', 'linear-event': 'Issue', 'linear-signature': createHmac('sha256', secret).update(raw).digest('hex'), 'user-agent': 'Linear-Webhook' }
+    expect((await hooks.receive(o.id, 'server', { headers, body: raw })).status).toBe(202)
+    expect((await hooks.receive(o.id, 'server', { headers, body: raw })).status).toBe(200) // Linear sending it again: once
+    expect((await hooks.receive(o.id, 'server', { headers: { ...headers, 'linear-delivery': 'other', 'linear-signature': '0'.repeat(64) }, body: raw })).status).toBe(401)
+    await settle()
+    expect(asked()).toHaveLength(1)
+    expect(hooks.calls(r.id).calls.map((c) => [c.result, c.from])).toEqual([
+      ['refused', 'Linear · Issue create'],
+      ['duplicate', 'Linear · Issue create'],
+      ['fired', 'Linear · Issue create']
+    ])
   })
 
   it('keeps where its person said the calls come from, before the secret that service gives', async () => {
