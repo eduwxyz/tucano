@@ -32,7 +32,7 @@ describe("the app's own files", () => {
     const path = join(root, 'assets', 'index-AbC123.js')
     const br = appFile(path, root, JS, { acceptEncoding: 'gzip, br' })
     expect(br.status).toBe(200)
-    expect(br.headers['cache-control']).toBe('public, max-age=31536000, immutable')
+    expect(br.headers['cache-control']).toBe('private, max-age=31536000, immutable')
     expect(br.headers['content-encoding']).toBe('br')
     expect(br.headers.vary).toBe('accept-encoding')
     expect(br.body!.length).toBeLessThan(script.length / 10)
@@ -49,7 +49,7 @@ describe("the app's own files", () => {
   it('asks again for the others, and answers "unchanged" when the browser already has them', () => {
     const path = join(root, 'favicon.png')
     const first = appFile(path, root, 'image/png', { acceptEncoding: 'br' })
-    expect(first.headers['cache-control']).toBe('no-cache')
+    expect(first.headers['cache-control']).toBe('private, no-cache')
     expect(first.headers['content-encoding']).toBeUndefined() // a picture is already compressed
     const again = appFile(path, root, 'image/png', { ifNoneMatch: first.headers.etag })
     expect(again.status).toBe(304)
@@ -61,6 +61,16 @@ describe("the app's own files", () => {
     expect(changed.status).toBe(200)
     expect(changed.headers.etag).not.toBe(first.headers.etag)
     expect(changed.body!.length).toBe(4097)
+  })
+
+  it('tags each encoding apart, so "unchanged" is only said for the same bytes', () => {
+    const path = join(root, 'assets', 'index-AbC123.js')
+    const br = appFile(path, root, JS, { acceptEncoding: 'br' })
+    const gz = appFile(path, root, JS, { acceptEncoding: 'gzip' })
+    const plain = appFile(path, root, JS, {})
+    expect(new Set([br.headers.etag, gz.headers.etag, plain.headers.etag]).size).toBe(3)
+    expect(appFile(path, root, JS, { acceptEncoding: 'br', ifNoneMatch: gz.headers.etag }).status).toBe(200)
+    expect(appFile(path, root, JS, { acceptEncoding: 'gzip', ifNoneMatch: `W/${gz.headers.etag}` }).status).toBe(304)
   })
 
   it('leaves a small text as is, and answers 404 for a file that is not there', () => {

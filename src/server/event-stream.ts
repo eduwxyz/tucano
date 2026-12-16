@@ -14,6 +14,8 @@ export type EventStream = { write: (text: string) => void; end: () => void; comp
 export const isPage = (userAgent: string | undefined): boolean => /\bMozilla\//.test(userAgent ?? '')
 
 export function openEventStream(res: ServerResponse, req: { acceptEncoding?: string; userAgent?: string }, headers: Record<string, string>): EventStream {
+  // Gone while signing in was being checked: nothing to open, and no compressor left behind.
+  if (res.destroyed || res.closed) return { compressed: false, write: () => {}, end: () => {} }
   const gzip = isPage(req.userAgent) && accepts(req.acceptEncoding, 'gzip')
   if (!gzip) {
     res.writeHead(200, headers).flushHeaders()

@@ -27,6 +27,9 @@ export const isHashed = (path: string, root: string): boolean => path.startsWith
 
 type Kept = { mtimeMs: number; size: number; raw: Buffer; br?: Buffer; gzip?: Buffer }
 const kept = new Map<string, Kept>()
+// The build has a few dozen files; a bound all the same, since a path that differs only in case is
+// another key on a case-insensitive disk (a server on a Mac). The oldest kept goes first.
+const MAX_KEPT = 200
 
 function read(path: string): Kept | undefined {
   let st
@@ -39,7 +42,9 @@ function read(path: string): Kept | undefined {
   const was = kept.get(path)
   if (was && was.mtimeMs === st.mtimeMs && was.size === st.size) return was
   const now: Kept = { mtimeMs: st.mtimeMs, size: st.size, raw: readFileSync(path) }
+  kept.delete(path)
   kept.set(path, now)
+  if (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value!)
   return now
 }
 
@@ -53,11 +58,14 @@ function encoded(file: Kept, encoding: Encoding): Buffer {
 export function appFile(path: string, root: string, type: string, req: { acceptEncoding?: string; ifNoneMatch?: string }): AppFile {
   const file = read(path)
   if (!file) return { status: 404, headers: {} }
-  const tag = `"${file.size.toString(36)}-${Math.trunc(file.mtimeMs).toString(36)}"`
-  const caching = isHashed(path, root) ? 'public, max-age=31536000, immutable' : 'no-cache'
+  const encoding = COMPRESSIBLE.test(path) && file.size >= SMALL ? pickEncoding(req.acceptEncoding) : 'identity'
+  // One tag per encoding: the gzip and the brotli bytes are different representations (RFC 9110 8.8.3).
+  const tag = `"${file.size.toString(36)}-${Math.trunc(file.mtimeMs).toString(36)}${encoding === 'identity' ? '' : `-${encoding}`}"`
+  // private: the files come only after signing in, so no cache shared between people keeps them;
+  // the browser (and the desktop app's server window) still keeps them for good.
+  const caching = isHashed(path, root) ? 'private, max-age=31536000, immutable' : 'private, no-cache'
   const base = { etag: tag, 'cache-control': caching, vary: 'accept-encoding' }
   if (req.ifNoneMatch && req.ifNoneMatch.split(',').some((t) => t.trim().replace(/^W\//, '') === tag)) return { status: 304, headers: base }
-  const encoding = COMPRESSIBLE.test(path) && file.size >= SMALL ? pickEncoding(req.acceptEncoding) : 'identity'
   const body = encoded(file, encoding)
   return {
     status: 200,

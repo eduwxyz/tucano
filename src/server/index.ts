@@ -733,20 +733,23 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
       if (firstAsk === null && m.data && m.data.method === 'snapshot') firstAsk = m.data.id
       const { id } = m.data
       // The first state: the app has nothing to show until it comes. Its request is small and taken at
-      // once, so one that hangs (a dead connection after a sleep) or fails starts the page over, rather
-      // than leaving it blank until someone reloads it by hand.
+      // once, so one that hangs (a dead connection after a sleep) or fails for a moment (the server
+      // restarting: 5xx, 408, 429) starts the page over, rather than leaving it blank until someone
+      // reloads it by hand. A refusal that reloading can't change (400, 403: a proxy that blocks the
+      // request) doesn't: starting over would only loop.
       const first = !loaded && id === firstAsk
+      const passing = (status) => status === 0 || status === 408 || status === 429 || status >= 500
       const fail = (status) => ch.port2.postMessage({ id, transport: status })
       const body = JSON.stringify(m.data)
       if (body.length > 64 * 1024 * 1024 || new Blob([body]).size > 64 * 1024 * 1024) return fail(413)
       fetch('./rpc?c=' + encodeURIComponent(client), { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(first ? 20000 : 120000) }).then((r) => {
         if (!r.ok) fail(r.status)
         if (access.answer(r.status)) return es.close()
-        if (r.status === 410 || (first && !r.ok)) restart()
-        else if (first) (firstTaken = true), (beatsSince = 0)
+        if (r.status === 410 || (first && !loaded && !r.ok && passing(r.status))) restart()
+        else if (first && r.ok) (firstTaken = true), (beatsSince = 0)
       }, () => {
         fail(0)
-        if (first) restart()
+        if (first && !loaded) restart()
       })
     }
   }

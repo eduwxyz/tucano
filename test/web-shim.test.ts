@@ -155,7 +155,7 @@ describe('the bridge script the server sends', () => {
   }
 
   it('starts the page over when the request for the first state fails, instead of a blank page', async () => {
-    for (const fails of [async () => { throw new Error('offline') }, async () => ({ status: 502, ok: false })]) {
+    for (const fails of [async () => { throw new Error('offline') }, async () => ({ status: 502, ok: false }), async () => ({ status: 429, ok: false })]) {
       const page = firstState()(vi.fn(fails))
       page.port2.onmessage({ data: { id: 1, method: 'snapshot' } })
       await new Promise((r) => setTimeout(r, 0))
@@ -183,6 +183,16 @@ describe('the bridge script the server sends', () => {
     expect(page.restart).not.toHaveBeenCalled()
   })
 
+  it('does not start over on a refusal reloading cannot change (a proxy blocking the request): no reload loop', async () => {
+    for (const status of [400, 403]) {
+      const page = firstState()(vi.fn(async () => ({ status, ok: false })))
+      page.port2.onmessage({ data: { id: 1, method: 'snapshot' } })
+      await new Promise((r) => setTimeout(r, 0))
+      expect(page.restart).not.toHaveBeenCalled()
+      expect(page.postMessage).toHaveBeenCalledWith({ id: 1, transport: status })
+    }
+  })
+
   it('starts over when three beats come after the first state was asked and it never did', () => {
     const server = readFileSync(join(import.meta.dirname, '..', 'src', 'server', 'index.ts'), 'utf8')
     const start = server.indexOf("    es.addEventListener('ping'")
@@ -190,15 +200,15 @@ describe('the bridge script the server sends', () => {
     const restart = vi.fn()
     const handlers: Record<string, () => void> = {}
     const es = { addEventListener: (name: string, fn: () => void) => (handlers[name] = fn) }
-    const run = (loaded: boolean, firstTaken: boolean): number => {
+    // How many restarts after each beat.
+    const run = (loaded: boolean, firstTaken: boolean): number[] => {
       restart.mockClear()
       new Function('es', 'restart', `let heard = 0, loaded = ${loaded}, firstTaken = ${firstTaken}, beatsSince = 0;` + listener)(es, restart)
-      for (let i = 0; i < 3; i++) handlers['ping']!()
-      return restart.mock.calls.length
+      return [1, 2, 3].map(() => (handlers['ping']!(), restart.mock.calls.length))
     }
-    expect(run(false, true)).toBeGreaterThan(0)
-    expect(run(true, true)).toBe(0) // it came
-    expect(run(false, false)).toBe(0) // not asked yet
+    expect(run(false, true)).toEqual([0, 0, 1]) // the first two can have left before it: only the third says it was lost
+    expect(run(true, true)).toEqual([0, 0, 0]) // it came
+    expect(run(false, false)).toEqual([0, 0, 0]) // not asked yet
   })
 
   // The four update functions of the bridge, as the page gets them, with the desktop app's bridge

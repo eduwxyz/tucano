@@ -81,11 +81,25 @@ describe("a page's event stream", () => {
   })
 
   it('writes nothing after it ended, and ending twice is fine', async () => {
-    const l = await line({ 'user-agent': BROWSER, 'accept-encoding': 'gzip' })
-    l.stream.write('data: 1\n\n')
-    await l.until('data: 1')
-    l.stream.end()
-    l.stream.end()
-    expect(() => l.stream.write('data: 2\n\n')).not.toThrow()
+    for (const headers of [{ 'user-agent': BROWSER, 'accept-encoding': 'gzip' }, { 'user-agent': 'okhttp/4.12.0', 'accept-encoding': 'gzip' }]) {
+      const l = await line(headers)
+      l.stream.write('data: 1\n\n')
+      await l.until('data: 1')
+      l.stream.end()
+      l.stream.end()
+      expect(() => l.stream.write('data: 2\n\n')).not.toThrow()
+      await new Promise((r) => setTimeout(r, 100))
+      expect(l.text()).toBe('data: 1\n\n')
+      server!.closeAllConnections()
+      await new Promise<void>((r) => server!.close(() => r()))
+      server = undefined
+    }
+  })
+
+  it('opens nothing for a page that left while it was being signed in', () => {
+    const res = { destroyed: true, closed: true, writeHead: () => { throw new Error('no headers for a closed line') } } as unknown as import('node:http').ServerResponse
+    const s = openEventStream(res, { userAgent: BROWSER, acceptEncoding: 'gzip' }, {})
+    expect(s.compressed).toBe(false)
+    expect(() => (s.write('data: x\n\n'), s.end())).not.toThrow()
   })
 })
