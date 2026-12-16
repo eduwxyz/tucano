@@ -3,7 +3,8 @@ import { ByWeight } from './test/helpers/shards.ts'
 
 // On Windows, tests that write a lot to SQLite run several times slower (the summary
 // tests took 6 s on GitHub's runner), so they get more time there than vitest's 5 s.
-// site/ has its own node:test files (`node --test site/`), which vitest can't run.
+// site/ has its own node:test files (`node --test site/`), which vitest can't run; mobile/
+// has its own apps, each with its own tests (mobile/README.md).
 // 60 s, not 30: the whole of team-round3 takes 99 s on GitHub's Windows runner, and one
 // of its wiki tests crossed 30 s while a Chrome test in the same shard held the CPU — the
 // worker was starved, not stuck. A real hang now costs 30 s more before it's called.
@@ -11,7 +12,7 @@ export default defineConfig({
   test: {
     globalSetup: ['./test/helpers/run-temp.ts'],
     setupFiles: ['./test/helpers/worker-temp.ts'],
-    exclude: [...configDefaults.exclude, 'site/**'],
+    exclude: [...configDefaults.exclude, 'site/**', 'mobile/**'],
     // Split across CI's machines by how long each file takes, not by how many there are.
     sequence: { sequencer: ByWeight },
     // No waiting for the disk on each write to a database the test throws away (src/core/db.ts).

@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["sh.tucano.pin.TucanoPinModule"]
+  }
+}
