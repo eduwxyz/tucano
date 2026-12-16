@@ -31,6 +31,9 @@ import { applyRestore } from '../core/restore'
 import { openSigned, signedFor, verifyLocal } from '../core/local-paths'
 import { pairingLink } from '../shared/servers'
 import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM, RELOAD_SHIM } from './web-shim'
+import { appFile } from './app-files'
+import { openEventStream } from './event-stream'
+import { BOOT_SLOW_MS, bootScreen } from '../shared/boot-screen'
 import { Grants, invitePage, joinFields, NO_ACCESS_PAGE, notifyNote, personNotice, Signins, Streams, UNAUTHORIZED_TEXT, Viewers, type Stream, type Who } from './people'
 import type { InviteInfo, Person } from '../shared/types'
 import { inLang, isLang, L, lang, langOf, type Lang } from '../shared/lang'
@@ -275,6 +278,9 @@ function index(): string {
   return readFileSync(join(page, 'index.html'), 'utf8')
     .replace('frame-src tucano:', `frame-src 'self' tucano:${privateHost ? ` http://${host}:*` : ''}${publicHost ? ` https://*.${publicHost.split('.').slice(1).join('.')}` : ''}`)
     .replace('<title>', '<meta name="viewport" content="width=device-width, initial-scale=1" />\n    <script src="./tucano-web.js"></script>\n    <title>')
+    // Shown while the app's script and the workspace come down (seconds, more on a slow connection):
+    // the app draws the same screen over it as soon as it starts (src/shared/boot-screen.ts).
+    .replace('<div id="root"></div>', `<div id="root">${bootScreen({ title: L('server.index.loadingYourTucano'), slow: L('server.index.takingLongerThanUsual') })}</div>`)
 }
 
 
@@ -494,20 +500,23 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
   if (nodeLinks.handles(url)) return nodeLinks.handle(req, res, url, who, BASE_HEADERS)
 
   if (url.pathname === '/events') {
+    // Gone while signing in was being checked: its close has passed, so nothing below would ever be undone.
+    if (req.destroyed || res.destroyed || res.closed) return
     // Once the line is closed (the person removed, a device disconnected), a late answer goes nowhere.
-    const port = new Port((msg) => void (!res.writableEnded && res.write(`data: ${JSON.stringify(msg)}\n\n`)))
+    // Compressed for a page that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
+    const line = openEventStream(res, { acceptEncoding: req.headers['accept-encoding'], userAgent: req.headers['user-agent'] }, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
+    const port = new Port((msg) => line.write(`data: ${JSON.stringify(msg)}\n\n`))
     const id = randomUUID()
     // Ended by the server (the person was removed) or by the core (it closed the port): the page loses the line.
     const end = (): void => {
       streams.delete(id)
-      if (!res.writableEnded) res.end()
+      line.end()
     }
     streams.add(id, { who, port, send: (msg) => port.postMessage(msg), end })
     port.once('close', end)
-    res.writeHead(200, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
-    res.write(`event: hello\ndata: ${id}\n\n`)
+    line.write(`event: hello\ndata: ${id}\n\n`)
     // A beat the page can hear (a comment line it couldn't): it tells a dead line from a quiet one.
-    const beat = setInterval(() => res.write('event: ping\ndata: \n\n'), 25_000)
+    const beat = setInterval(() => line.write('event: ping\ndata: \n\n'), 25_000)
     // The core learns whose port this is: nothing named is the owner, as on a desktop. A person's
     // page also says which of their keys (by its hash): the one Settings › Pessoas marks as this device.
     const cookie = cookieToken(req)
@@ -648,13 +657,21 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
   const name = decodedPath(url.pathname)
   const path = name === undefined ? '' : normalize(join(page, name))
   if (!path.startsWith(page + sep)) return void res.writeHead(404, BASE_HEADERS).end()
-  file(res, path)
+  // The app's own files: kept by the browser (for good, the hashed ones) and sent compressed (src/server/app-files.ts).
+  const out = appFile(path, page, TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream', { acceptEncoding: req.headers['accept-encoding'], ifNoneMatch: req.headers['if-none-match'] })
+  if (out.status === 404) return void res.writeHead(404, BASE_HEADERS).end('not found')
+  res.writeHead(out.status, { ...BASE_HEADERS, ...out.headers }).end(req.method === 'HEAD' ? undefined : out.body)
 }
 
 // window.tucano for a browser: the core's port comes from the event stream and
 // the requests go up by POST; what only the desktop does is left out quietly.
 const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   window.__TUCANO_WEB__ = true
+  // The opening screen, still the server's own before the app's script runs: past a while, it says so.
+  setTimeout(() => {
+    const wait = document.querySelector('.boot-wait')
+    if (wait) wait.classList.add('is-slow')
+  }, ${BOOT_SLOW_MS})
   ${ACCESS_SHIM}
   ${RELOAD_SHIM}
   let client = null
@@ -684,6 +701,26 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   let heard = Date.now()
   let firstAsk = null
   let loaded = false
+  // The first state's request was taken, and the beats heard since. The beats leave after it on the same
+  // line, so the third one (50 s later on the server's clock) arriving first means it was lost: start over.
+  let firstTaken = false
+  // Starting over because the first state didn't come: a little later each time in a row (1 s, 2 s, 4 s…
+  // up to 30 s), counted across the reloads, so a proxy that keeps refusing the request (a 429, a 502
+  // only there) doesn't reload the page in a tight loop. Forgotten once a state arrives.
+  // Once per page, and not at all if the state arrives during the wait: the page is fine then.
+  const TRIES = 'tucano:first-state-tries'
+  let startingOver = false
+  const startOver = () => {
+    if (startingOver) return
+    startingOver = true
+    let n = 0
+    try {
+      n = Number(sessionStorage.getItem(TRIES)) || 0
+      sessionStorage.setItem(TRIES, String(n + 1))
+    } catch {}
+    setTimeout(() => !loaded && restart(), Math.min(1000 * 2 ** n, 30000))
+  }
+  let beatsSince = 0
   const stale = () => client && Date.now() - heard > (loaded ? 60_000 : 300_000)
   setInterval(() => stale() && restart(), 10_000)
   window.addEventListener('online', () => (reloader.nudge(), stale() && restart()))
@@ -693,7 +730,10 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     const es = new EventSource('./events')
     stream = es
     let opened = false
-    es.addEventListener('ping', () => (heard = Date.now()))
+    es.addEventListener('ping', () => {
+      heard = Date.now()
+      if (firstTaken && !loaded && ++beatsSince >= 3) startOver()
+    })
     es.addEventListener('hello', (e) => {
       heard = Date.now()
       if (opened) return restart() // a new connection after a drop: start fresh
@@ -708,20 +748,37 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
       heard = Date.now()
       const m = JSON.parse(e.data)
       if (m && m.notify) return notify(m.notify)
-      if (!loaded && m && firstAsk !== null && m.id === firstAsk) loaded = true
+      if (!loaded && m && firstAsk !== null && m.id === firstAsk) {
+        loaded = true
+        try {
+          sessionStorage.removeItem(TRIES)
+        } catch {}
+      }
       ch.port2.postMessage(m)
     }
     ch.port2.onmessage = (m) => {
       if (firstAsk === null && m.data && m.data.method === 'snapshot') firstAsk = m.data.id
       const { id } = m.data
+      // The first state: the app has nothing to show until it comes. Its request is small and taken at
+      // once, so one that hangs (a dead connection after a sleep) or fails for a moment (the server
+      // restarting: 5xx, 408, 429) starts the page over, rather than leaving it blank until someone
+      // reloads it by hand. A refusal that reloading can't change (400, 403: a proxy that blocks the
+      // request) doesn't: starting over would only loop.
+      const first = !loaded && id === firstAsk
+      const passing = (status) => status === 0 || status === 408 || status === 429 || status >= 500
       const fail = (status) => ch.port2.postMessage({ id, transport: status })
       const body = JSON.stringify(m.data)
       if (body.length > 64 * 1024 * 1024 || new Blob([body]).size > 64 * 1024 * 1024) return fail(413)
-      fetch('./rpc?c=' + encodeURIComponent(client), { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(120000) }).then((r) => {
+      fetch('./rpc?c=' + encodeURIComponent(client), { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(first ? 20000 : 120000) }).then((r) => {
         if (!r.ok) fail(r.status)
         if (access.answer(r.status)) return es.close()
         if (r.status === 410) restart()
-      }, () => fail(0))
+        else if (first && !loaded && !r.ok && passing(r.status)) startOver()
+        else if (first && r.ok) (firstTaken = true), (beatsSince = 0)
+      }, () => {
+        fail(0)
+        if (first && !loaded) startOver()
+      })
     }
   }
   // A notification of the system, as the desktop app shows, unless the person is reading that

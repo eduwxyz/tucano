@@ -3143,6 +3143,92 @@ p.group-start__title {
   background: var(--bg);
 }
 
+/* The opening screen while the workspace comes (src/shared/boot-screen.ts): the server's page shows it
+   before the app's script runs, and the app keeps it until the workspace arrives. */
+.boot-wait {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px;
+  background: var(--bg);
+  color: var(--text-2);
+  font-family: var(--font);
+  text-align: center;
+  animation: boot-in var(--dur-slow) var(--ease-out) both;
+}
+.boot-wait--now {
+  animation: none;
+}
+.boot-wait__bird {
+  margin-bottom: 4px;
+  /* A hairline too: on the light theme his cream is the page's own. */
+  box-shadow: 0 0 0 1px var(--border), 0 10px 28px rgba(0, 0, 0, 0.14);
+  animation: boot-bob 2.6s var(--ease-in-out) infinite;
+}
+.boot-wait__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text);
+}
+.boot-wait__bar {
+  position: relative;
+  width: 132px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border);
+}
+.boot-wait__bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--accent);
+  animation: boot-slide 1.3s var(--ease-in-out) infinite;
+}
+.boot-wait__slow {
+  max-width: 300px;
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-3);
+  opacity: 0;
+  transition: opacity var(--dur-slow) var(--ease-out);
+}
+.boot-wait.is-slow .boot-wait__slow {
+  opacity: 1;
+}
+@keyframes boot-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes boot-bob {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes boot-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Nothing moves: the bar sits still, half full. */
+  .boot-wait__bar i {
+    animation: none;
+    width: 50%;
+    opacity: 0.6;
+  }
+}
+
 .system-line.is-pending p {
   --pulse-min: 0.45;
   animation: fade-pulse var(--dur-loop) var(--ease-in-out) infinite;

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { L, tagOf } from '../../shared/lang'
 import { HolidayLights, Snowfall, useHoliday } from './components/Holiday'
 import { completoStart, getState, goBack, goForward, isLeve, LEVE_KINDS, navigate, openDialog, setNav, useStore } from './store'
@@ -27,6 +27,7 @@ import { AgentCardLayer } from './components/AgentCard'
 import { WhatsNew } from './components/Update'
 import { UsageAsk } from './components/UsageSetting'
 import { CoreDown, Toasts } from './components/Toast'
+import { BOOT_SLOW_MS, bootScreen } from '../../shared/boot-screen'
 import { Icon } from './components/ui'
 import { NameModal } from './components/People'
 import { InviteDialogs, JoinedNotice } from './components/InviteFlow'
@@ -139,6 +140,7 @@ export function App(): ReactNode {
   if (!view)
     return (
       <div className="boot">
+        <BootWait />
         <CoreDown />
       </div>
     )
@@ -230,4 +232,26 @@ export function App(): ReactNode {
     </div>
     </DesktopLayoutProvider>
   )
+}
+
+// Until the workspace arrives, the opening screen (src/shared/boot-screen.ts), never a blank window.
+// On a server the page already shows it before the app starts, so it stays, at once and without fading
+// in again; on this computer the workspace is there at once, so it waits a moment before showing.
+// Past BOOT_SLOW_MS from the page's start, it says it's taking longer than usual.
+function BootWait(): ReactNode {
+  const web = !!(window as { __TUCANO_WEB__?: boolean }).__TUCANO_WEB__
+  const [shown, setShown] = useState(web)
+  const [slow, setSlow] = useState(() => performance.now() >= BOOT_SLOW_MS)
+  useEffect(() => {
+    if (shown) return
+    const t = setTimeout(() => setShown(true), 600)
+    return () => clearTimeout(t)
+  }, [shown])
+  useEffect(() => {
+    if (slow) return
+    const t = setTimeout(() => setSlow(true), Math.max(0, BOOT_SLOW_MS - performance.now()))
+    return () => clearTimeout(t)
+  }, [slow])
+  if (!shown) return null
+  return <div dangerouslySetInnerHTML={{ __html: bootScreen({ title: L('ui.app.loadingYourTucano'), slow: L('ui.app.takingLongerThanUsual'), isSlow: slow, fade: !web }) }} />
 }
