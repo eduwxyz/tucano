@@ -93,7 +93,12 @@ describe('the Connectors page, for an admin', () => {
     expect(text(group('De cada pessoa'))).toContain('Cada pessoa conecta a sua.')
     expect(text(group('De cada pessoa'))).toContain('nunca o que está na conta de cada uma')
     expect(text(group('De cada pessoa'))).not.toContain('Tarefas')
+    // Adding is in the Marketplace, a click away: the whole store, a custom server and the harnesses' ones.
+    await click(button('Conectar'))
+    expect(getState().tabs['connectors']).toBe('market')
+    await show(<ConnectorsPage />, { tabs: { connectors: 'market' } })
     expect(button('Adicionar personalizado')).toBeTruthy()
+    expect(button('Importar MCP')).toBeTruthy()
   })
 
   it('one that is each person’s says how many connected and how my own is, and never reads as broken', async () => {
@@ -140,7 +145,8 @@ describe('the Connectors page, for an admin', () => {
 
   it('with one person nothing changes: one list, no groups', async () => {
     await show(<ConnectorsPage />, { people: [renata], connectors: [tasks] })
-    expect(group('Conectados').querySelector('h3')!.textContent).toBe('Conectados 1')
+    expect(document.querySelectorAll('.catalog__group h3')).toHaveLength(0)
+    expect(card('Tarefas')).toBeTruthy()
     expect(group('Do time')).toBeUndefined()
     expect(group('De cada pessoa')).toBeUndefined()
     expect(text()).not.toMatch(/Conectar a minha|A minha:/)
@@ -150,7 +156,7 @@ describe('the Connectors page, for an admin', () => {
 
   it('a service that will be each person’s is added, not signed in to: it says so, and only adds', async () => {
     answers['addConnector'] = () => 'new1'
-    await show(<ConnectorsPage />, { connectors: [tasks] })
+    await show(<ConnectorsPage />, { connectors: [tasks], tabs: { connectors: 'market' } })
     const composio = [...document.querySelectorAll('.catalog__card')].find((c) => c.querySelector('strong')?.textContent === 'Composio')!
     expect(button('Adicionar', composio)).toBeTruthy()
     await click(button('Adicionar', composio))
@@ -162,7 +168,7 @@ describe('the Connectors page, for an admin', () => {
     expect(asked('addConnector')).toHaveLength(1)
     expect(call.mock.calls.map((c) => c[0]).filter((m) => /authorize|connectMy/i.test(m))).toEqual([])
     // Alone, the same service connects as always.
-    await show(<ConnectorsPage />, { people: [renata], connectors: [tasks] })
+    await show(<ConnectorsPage />, { people: [renata], connectors: [tasks], tabs: { connectors: 'market' } })
     expect(button('Conectar', [...document.querySelectorAll('.catalog__card')].find((c) => c.querySelector('strong')?.textContent === 'Composio')!)).toBeTruthy()
   })
 })
@@ -293,7 +299,7 @@ describe('an agent’s Ferramentas', () => {
     expect(row('Gmail').querySelector('.tag')!.textContent).toBe('de cada pessoa')
     expect(row('Gmail').querySelector('.lrow__sub')!.textContent).toBe('A conta de quem pediu · 2 de 3 pessoas conectaram')
     // The level is still picked per connector, whoever's account it is.
-    expect([...row('Gmail').querySelectorAll('[role="radio"]')].map((b) => b.textContent)).toEqual(['Sem acesso', 'Ler', 'Ler e escrever'])
+    expect([...row('Gmail').querySelectorAll('[role="radio"] strong')].map((b) => b.textContent)).toEqual(['Sem acesso', 'Ler', 'Ler e escrever'])
     expect(text()).toContain('Num conector de cada pessoa, Ana usa a conta de quem pediu, e só numa conversa só dessa pessoa. Num canal, usa o que é do time.')
   })
 

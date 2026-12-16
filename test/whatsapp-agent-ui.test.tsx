@@ -121,7 +121,7 @@ describe("where an agent answers on WhatsApp, on its page", () => {
     await click(button('Adicionar contato', section()!))
     const dialog = document.querySelector('[role="dialog"]')!
     // Picked to answer: Ana is taken by Bob, Bia is free.
-    expect(button('Me pergunta antes', dialog).getAttribute('aria-checked')).toBe('true')
+    expect(dialog.querySelector('[role="radio"][aria-checked="true"] strong')!.textContent).toBe('Me pergunta antes')
     expect(contact('Ana').hasAttribute('disabled')).toBe(true)
     expect(contact('Ana').textContent).toContain('Responde: Bob')
     expect(contact('Bia').hasAttribute('disabled')).toBe(false)
@@ -141,7 +141,7 @@ describe("where an agent answers on WhatsApp, on its page", () => {
     expect(row.textContent).toContain('Quem responde: Bob')
     expect(button('Manda sozinho', row).hasAttribute('disabled')).toBe(true)
     expect(button('Me pergunta antes', row).hasAttribute('disabled')).toBe(true)
-    expect(button('Só ler', row).getAttribute('aria-checked')).toBe('true')
+    expect(row.querySelector('[role="radio"][aria-checked="true"] strong')!.textContent).toBe('Só ler')
   })
 
   it('adds a contact by phone number on a number on Meta\'s official API, which has no contacts list', async () => {

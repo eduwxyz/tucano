@@ -34,7 +34,7 @@ describe('the decisions card', () => {
   it("shows the agent's options (3 at most) and always Something else after them, one decision at a time", () => {
     const html = renderToStaticMarkup(<AskCard id="m1" questions={decisions} mode="answer" badge="Esperando você" />)
     expect(html.match(/class="ask-option[ "]/g)).toHaveLength(4)
-    expect(html).toContain('Outra coisa…')
+    expect(html).toContain('Outra resposta…')
     expect(html).toContain('1 de 2')
     expect(html).not.toContain('Pra quando?') // the next decision comes after this one
   })
@@ -45,14 +45,14 @@ describe('the decisions card', () => {
       { question: 'Onde?', kind: 'single', options: [{ label: 'Menu' }, { label: 'Topo', recommended: true }] }
     ]
     const html = renderToStaticMarkup(<AskCard id="m1" questions={picks} mode="answer" badge="Esperando você" />)
-    expect(html.match(/recomendada/g)).toHaveLength(1) // one decision at a time
-    expect(html).toContain('Pode seguir com a recomendação')
+    expect(html.match(/>recomendada</g)).toHaveLength(1) // one decision at a time (the tag, not the button that uses it)
+    expect(html).toContain('Usar a recomendada')
     // A free-text decision has no recommendation: the card asks as usual.
-    expect(renderToStaticMarkup(<AskCard id="m1" questions={[picks[0]!, decisions[1]!]} mode="answer" badge="Esperando você" />)).not.toContain('Pode seguir com a recomendação')
+    expect(renderToStaticMarkup(<AskCard id="m1" questions={[picks[0]!, decisions[1]!]} mode="answer" badge="Esperando você" />)).not.toContain('Usar a recomendada')
     // Someone else's to answer: they see what's recommended, not the button.
     const view = renderToStaticMarkup(<AskCard id="m1" questions={picks} mode="view" badge="Esperando Bia" />)
     expect(view.match(/recomendada/g)).toHaveLength(2)
-    expect(view).not.toContain('Pode seguir com a recomendação')
+    expect(view).not.toContain('Usar a recomendada')
   })
 
   it('answered, keeps each decision with what was chosen', () => {

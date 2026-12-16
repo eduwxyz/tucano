@@ -15,6 +15,8 @@ export function requestState(d: Delegation | undefined): { tone: string; text: s
   if (d.state === 'open') return d.asking ? { tone: 'is-warn', text: L('ui.requestRows.waitingForAnAnswer') } : { tone: 'is-live', text: L('ui.requestRows.underWay') }
   if (d.state === 'done') return { tone: 'is-done', text: L('ui.requestRows.done') }
   if (d.state === 'cancelled') return { tone: '', text: L('ui.requestRows.cancelled') }
+  // It said why it couldn't (cant_do): that, not a bare "didn't finish".
+  if (d.blocked) return { tone: 'is-bad', text: `${L('ui.requestRows.couldntDoIt')} · ${d.blocked}` }
   return { tone: 'is-warn', text: L('ui.requestRows.didNotFinish') }
 }
 
@@ -118,3 +120,4 @@ export const RequestRow = memo(function RequestRow({ message, replies }: { messa
     </div>
   )
 })
+

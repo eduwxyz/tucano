@@ -145,8 +145,12 @@ describe('work handed down the tree', () => {
     const start = codex.turns.length
     await r.send('flat', 'delegue a clara: desenhe o mapa MAPA-NOVO')
     await r.idle()
-    const mapTurn = codex.turns[start]!
-    expect(`${mapTurn.system}\n${mapTurn.prompt}`).not.toContain(item!.id.slice(0, 8))
+    const mapTurn = `${codex.turns[start]!.system}\n${codex.turns[start]!.prompt}`
+    // The old request isn't one of this message's open requests (what made it go out again)…
+    const going = mapTurn.split('Pedidos seus em aberto')[1]?.split('\n\n')[0] ?? ''
+    expect(going).not.toContain(item!.id.slice(0, 8))
+    // …only listed apart, for when the person brings it up (to cancel it, say).
+    expect(mapTurn).toContain('Outros pedidos seus ainda abertos nesta conversa, de outro assunto')
     expect(db.liveDelegations(0).filter((d) => d.originConversationId === 'flat')).toHaveLength(2)
     expect(db.openDelegationsFrom('orion', 'flat', mine('flat')[0]!.id)).toEqual([expect.objectContaining({ id: item!.id })])
     expect(db.openDelegationsFrom('orion', 'flat', mine('flat')[1]!.id)).toEqual([])
@@ -581,6 +585,21 @@ describe('work handed down the tree', () => {
     expect(by('orion', 'dm').at(-1)?.text).toBe('Não deu certo: o pedido não terminou.')
   })
 
+  it('a request the one asked could not do goes back as not done, with why, instead of a "done" with nothing', async () => {
+    const r = runner()
+    await r.send('dm', 'delegue a clara: não consiga: sem acesso ao PostHog')
+    await r.idle()
+    const [root] = by('orion', dmOf('clara'))
+    const [answer] = by('clara', dmOf('clara'))
+    expect(answer?.run).toMatchObject({ status: 'done', blocked: 'sem acesso ao PostHog' })
+    expect(answer?.run?.steps.map((s) => [s.label, s.detail])).toContainEqual(['Não conseguiu', 'sem acesso ao PostHog'])
+    expect(db.delegationAt(root!.id)).toMatchObject({ state: 'failed', blocked: 'sem acesso ao PostHog', told: true })
+    expect(codex.turns.at(-1)?.prompt).toMatch(/Clara, DM: não terminou \(sem acesso ao PostHog\)/)
+    // The reply that comes back goes on from the one that asked: the DM shows them as one.
+    const [asked, back] = by('orion', 'dm')
+    expect(back?.run?.continues).toBe(asked!.id)
+  })
+
   it('tells whoever asked right away when the one asked cannot even start', async () => {
     settings.engines.claude = { installed: true, loggedIn: false }
     const r = runner()
@@ -881,10 +900,9 @@ describe('work handed down the tree', () => {
     await r.send('dm', 'delegue a clara: demore 1 s e desenhe o mapa')
     await until(() => db.openDelegations().length === 1 && by('clara', dmOf('clara')).some((m) => m.run?.status === 'working'))
     const [d] = db.openDelegations()
-    expect(() => r.closeDelegation(d!.id, 'cancelled', { ...owner, id: 'other', role: 'member' })).toThrow()
-    expect(() => r.closeDelegation(d!.id, 'done', owner)).toThrow()
+    expect(() => r.cancelRequest(d!.id, { ...owner, id: 'other', role: 'member' })).toThrow()
     expect(db.delegation(d!.id)?.state).toBe('open')
-    r.closeDelegation(d!.id, 'cancelled', { ...owner, role: 'member' })
+    r.cancelRequest(d!.id, { ...owner, role: 'member' })
     await r.idle()
     expect(db.delegation(d!.id)?.state).toBe('cancelled')
     expect(by('clara', dmOf('clara')).at(-1)?.run?.status).toBe('stopped')
@@ -901,22 +919,10 @@ describe('work handed down the tree', () => {
     expect(db.delegation(d.id)?.state).toBe('open')
     expect(db.approval('pending-approval')?.state).toBe('pending')
     const owner = db.person(db.ownerId())!
-    expect(() => r.closeDelegation(d.id, 'done', owner)).toThrow()
-    r.closeDelegation(d.id, 'cancelled', owner)
+    r.cancelRequest(d.id, owner)
     await r.idle()
     expect(db.approval('pending-approval')).toMatchObject({ state: 'expired', result: 'not_run' })
     expect(db.message('approval-held')?.run?.status).toBe('stopped')
-  })
-
-  it('records acceptance when an admin marks delivered work done', async () => {
-    const r = runner()
-    const rootId = askedButSilent()
-    const d = db.delegation('pedido-mudo')!
-    db.saveMessage({ id: 'delivered-map', conversationId: 'clientes', threadId: rootId, at: Date.now(), author: { kind: 'agent', id: 'clara' }, text: 'Mapa desenhado.', run: { status: 'done', steps: [], handed: d.id } })
-    r.closeDelegation(d.id, 'done', { ...db.person(db.ownerId())!, id: 'admin', role: 'admin' })
-    await r.idle()
-    expect(db.delegation(d.id)).toMatchObject({ state: 'done', told: true, result: 'delivered-map' })
-    expect(db.messages().some((m) => m.threadId === rootId && m.author.kind === 'system')).toBe(true)
   })
 
   it('does not start an old silent request out of the blue: it ends, and whoever asked hears it', async () => {
@@ -956,7 +962,7 @@ describe('work handed down the tree', () => {
     await r.send('dm', 'cancele o pedido')
     await r.idle()
     expect(db.delegation(d!.id)?.state).toBe('cancelled')
-    expect(db.message(q!.id)?.run?.status).toBe('done')
+    expect(db.message(q!.id)?.run?.status).toBe('stopped') // the work it was part of was stopped
     expect(db.question(q!.id)?.state).toBe('closed')
     expect(new People(db).inbox(bia).questions).toEqual([])
     expect(events.some((e) => e.type === 'inbox')).toBe(true)
@@ -973,7 +979,8 @@ describe('work handed down the tree', () => {
     const [q] = db.openQuestions()
     expect(db.message(q!.id)?.run?.handed).toBeUndefined()
     expect(db.message(q!.id)?.run?.status).toBe('waiting_input')
-    await r.send('dm', 'cancele o pedido')
+    // Cancelled by hand (Cancelar pedido): from another conversation, the agent no longer reaches it.
+    r.cancelRequest('abcdef12', db.owner())
     await r.idle()
     expect(db.delegation('abcdef12')?.state).toBe('cancelled')
     expect(db.question(q!.id)?.state).toBe('open')
