@@ -3124,6 +3124,8 @@
         }
       }
     },
+    "Mídias e arquivos": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Media and files"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Mídias e arquivos"}}}},
+    "Nenhum arquivo nesta conversa.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No files in this chat."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Nenhum arquivo nesta conversa."}}}},
     "Arquivo": {
       "localizations": {
         "en": {
