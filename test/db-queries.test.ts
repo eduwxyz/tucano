@@ -29,7 +29,8 @@ describe('reading just what is asked', () => {
     const db = seeded()
     for (const c of db.conversations()) expect(db.conversation(c.id)).toEqual(c)
     expect(db.conversation('c1')).toMatchObject({ members: ['a3', 'a1'], unread: 1 }) // members in the order they joined
-    expect(db.conversation('c2')).toMatchObject({ threads: true, unread: 1 })
+    expect(db.conversation('c2')).toMatchObject({ unread: 1 })
+    expect(db.conversation('c2')?.threads).toBeUndefined() // a DM is a chat, whatever it was set to before
     expect(db.conversation('nope')).toBeUndefined()
     db.markRead('c1')
     expect(db.conversation('c1')?.unread).toBe(0)

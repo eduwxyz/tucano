@@ -22,7 +22,7 @@ import { youtubeIds } from '../../../shared/video-preview'
 import { YouTubePreviewCard } from './VideoPreview'
 import { remarkLocalPaths } from '../../../shared/path-text'
 import { remarkMentions, splitMentions } from '../../../shared/mention-text'
-import { MAX_IMAGES_PER_MESSAGE, saidAt, type Run } from '../../../shared/types'
+import { MAX_IMAGES_PER_MESSAGE, asSaid, saidAt, type Run } from '../../../shared/types'
 import { CUT, WORKLESS_LABELS, canContinue } from '../../../shared/run-progress'
 import { countedOutput, doingNow, failedRows, lastSaid, recentRows, stepsSummary, stepViews, type StepRowView } from '../../../shared/step-view'
 import { localLinkFor } from './LocalLink'
@@ -204,9 +204,18 @@ export function ConversationView({ id }: { id: string }): ReactNode {
     const all = conv.members.map((m) => agentById(s, m)).filter((a): a is Agent => !!a)
     return conv.kind === 'dm' ? all : all.filter(isTeam)
   })
-  const timeline = useStore((s) => timelineOf(s, id))
+  const all = useStore((s) => timelineOf(s, id))
+  // In a DM, what other agents asked this one is not the conversation with it: it lives with whoever asked
+  // (their reply, its activity), in Execuções, and here only as a strip while it's being worked on (TeamWorkStrip).
+  const askedKey = useStore((s) => (conv?.kind === 'dm' ? all.filter((m) => isRequestRow(s, m)).map((m) => m.id).join(',') : ''))
+  const asked = useMemo(() => new Set(askedKey ? askedKey.split(',') : []), [askedKey])
+  const ownTimeline = useMemo(() => (asked.size ? all.filter((m) => !asked.has(m.id)) : all), [all, asked])
   // The index, not its Map: useStore's shallow compare finds no keys in a Map and would keep the first one.
   const { replies } = useStore((s) => conversationIndex(s, id))
+  // A DM reads as one chat: what went into a thread (a reply that handed work on, what came back, an old thread)
+  // shows in it, in the order it was said, and no thread opens there.
+  const chat = conv?.kind === 'dm'
+  const timeline = useMemo(() => (chat ? asSaid([...ownTimeline, ...ownTimeline.flatMap((m) => replies.get(m.id) ?? [])]) : ownTimeline), [chat, ownTimeline, replies])
   const older = useStore((s) => !!s.history[id])
   const focus = useStore((s) => (s.view?.kind === 'conversation' && s.view.id === id ? s.view.message : undefined))
   // Opened on a message from before what's here (a routine's run, a report): it comes first.
@@ -221,8 +230,10 @@ export function ConversationView({ id }: { id: string }): ReactNode {
   // The count is what makes pressing the same one again move again.
   const [jump, setJump] = useState<{ id: string; rootId?: string; n: number } | null>(null)
   const onJump = (messageId: string, threadId?: string): void => {
-    if (threadId) openThread(threadId)
-    setJump((j) => ({ id: messageId, ...(threadId ? { rootId: threadId } : {}), n: (j?.n ?? 0) + 1 }))
+    // In a DM what went into a thread reads in the chat: the jump goes there, not into a thread.
+    const into = chat ? undefined : threadId
+    if (into) openThread(into)
+    setJump((j) => ({ id: messageId, ...(into ? { rootId: into } : {}), n: (j?.n ?? 0) + 1 }))
   }
   // Opened on a message from elsewhere (a notification, the inbox): that's the newest place to be.
   useEffect(() => {
@@ -289,7 +300,7 @@ export function ConversationView({ id }: { id: string }): ReactNode {
             )}
             {/* A channel's name opens its settings; a DM's, like Slack, the agent's card. In a DM the gear on the right opens the agent's page. */}
             {dmAgent ? (
-              <AgentCardButton agentId={dmAgent.id} settingsOf={id} below className="topbar__name" title={L('ui.conversation.nameSProfile', { name: dmAgent.name })}>
+              <AgentCardButton agentId={dmAgent.id} below className="topbar__name" title={L('ui.conversation.nameSProfile', { name: dmAgent.name })}>
                 <AgentAvatar agent={dmAgent} size={22} />
                 <h1>{title}</h1>
               </AgentCardButton>
@@ -379,7 +390,7 @@ export function ConversationView({ id }: { id: string }): ReactNode {
 
         {showSummary && <SummaryPanel conv={conv} messages={timeline} onClose={() => setShowSummary(false)} />}
 
-        <MessageList messages={timeline} replies={replies} older={older} conversationId={id} empty={conv.kind === 'channel' && !conv.pair && members.length === 0} focus={jump ? (jump.rootId ? undefined : jump.id) : focus} focusKey={jump && !jump.rootId ? jump.n : undefined} />
+        <MessageList messages={timeline} replies={chat ? undefined : replies} older={older} conversationId={id} empty={conv.kind === 'channel' && !conv.pair && members.length === 0} focus={jump ? (jump.rootId ? undefined : jump.id) : focus} focusKey={jump && !jump.rootId ? jump.n : undefined} />
         {dmAgent?.kind === 'tuca' && <GuestStart conversationId={id} />}
         {gone ? (
           <p className="composer-off muted small">{L('ui.conversation.nameWasDeletedTheConversation', { name: gone.name })}</p>
@@ -394,7 +405,12 @@ export function ConversationView({ id }: { id: string }): ReactNode {
             {studyOpen && createPortal(<StudyScreen agentId={dmAgent.id} onClose={() => setStudyOpen(false)} />, document.body)}
           </div>
         ) : (
-          <Composer conversationId={id} members={members} onJump={onJump} placeholder={dmAgent ? L('ui.conversation.messageName', { name: dmAgent.name }) : conv.pair ? L('ui.conversation.messageName', { name: title }) : calledOnly ? L('ui.conversation.messageTitleAnAgentActsOnly', { title }) : L('ui.conversation.messageTitle', { title })} notice={dmAgent && <ComputerOff agent={dmAgent} />} />
+          <Composer conversationId={id} members={members} onJump={onJump} placeholder={dmAgent ? L('ui.conversation.messageName', { name: dmAgent.name }) : conv.pair ? L('ui.conversation.messageName', { name: title }) : calledOnly ? L('ui.conversation.messageTitleAnAgentActsOnly', { title }) : L('ui.conversation.messageTitle', { title })} notice={dmAgent && (
+            <>
+              <TeamWorkStrip agent={dmAgent} />
+              <ComputerOff agent={dmAgent} />
+            </>
+          )} />
         )}
       </section>
       {thread ? <ThreadPanel rootId={thread} focusId={target?.focus} focusKey={target?.token} conv={conv} title={conv.kind === 'channel' ? `#${title}` : title} members={members} onJump={onJump} {...(jump && jump.rootId === thread ? { focusId: jump.id, focusKey: jump.n } : {})} /> : <SidePanel />}
@@ -454,6 +470,8 @@ export function ComputerOff({ agent }: { agent: Agent }): ReactNode {
 }
 
 const NO_REPLIES: Message[] = []
+const isDmOf = (s: State, conversationId: string): boolean => s.conversations.find((c) => c.id === conversationId)?.kind === 'dm'
+const NO_CHAIN = { hidden: new Set<string>(), earlier: new Map<string, Message[]>() }
 const NO_DELEGATIONS: Delegation[] = []
 
 // `replies`: a timeline with threads, where each message can start one (its replies by its id).
@@ -524,6 +542,10 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     }
     return undefined
   }, [shown])
+  // Replies that go on from one before (an approval decided, handed work back) read as one message: the last
+  // says it, the ones before it go into its activity (continuations).
+  const leveRows = useStore(isLeve) // Leve draws its own replies: nothing folds there
+  const chain = useMemo(() => (leveRows ? NO_CHAIN : continuations(shown)), [shown, leveRows])
   // The router's note when its pick was the obvious one (the agent already answering here, or the only one
   // in the conversation): the face that starts working says who it is. A change of agent keeps its line.
   const agents = useStore((s) => s.agents)
@@ -570,10 +592,11 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
   const [loading, setLoading] = useState(false)
   const before = useRef<{ height: number; top: number; row?: HTMLElement; y?: number } | null>(null) // the list as it was, while older messages come
   // In a DM, whose it is (for the empty state).
-  const dmName = useStore((s) => {
+  const dmAgent = useStore((s) => {
     const c = s.conversations.find((x) => x.id === conversationId)
-    return c?.kind === 'dm' && c.members[0] ? agentById(s, c.members[0])?.name : undefined
+    return c?.kind === 'dm' && c.members[0] ? agentById(s, c.members[0]) : undefined
   })
+  const dmName = dmAgent?.name
 
   // Opened on a message (a routine's run, say): scroll to it and flash it once. It may come a moment
   // later, from further back. Folded into a routine's line, the line opens on it and is what flashes.
@@ -720,10 +743,18 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
   if (messages.length === 0 && !lead) {
     return (
       <div className="messages messages--empty">
-        <div className="empty">
-          <Icon name="spark" size={22} />
-          <p>{L('ui.conversation.nothingHereYet')}</p>
-          <p className="muted">{dmName ? L('ui.conversation.writeWhatYouNeedDmnameAlways', { dmName }) : L('ui.conversation.writeAndWhoeverIsInTheChannel')}</p>
+        <div className={`empty ${dmAgent ? 'empty--agent' : ''}`}>
+          {/* A DM starts with whose it is: their face and what they do, not a glyph that reads as loading. */}
+          {dmAgent ? <AgentAvatar agent={dmAgent} size={48} still /> : <Icon name="spark" size={22} />}
+          {dmAgent ? (
+            <p className="empty__who">
+              <b>{dmAgent.name}</b>
+              {dmAgent.role && <span>{dmAgent.role}</span>}
+            </p>
+          ) : (
+            <p>{L('ui.conversation.nothingHereYet')}</p>
+          )}
+          <p className="muted">{dmName ? L('ui.conversation.whatDoYouNeed') : L('ui.conversation.writeAndWhoeverIsInTheChannel')}</p>
         </div>
       </div>
     )
@@ -748,7 +779,7 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
       {visible.map((item, i) => {
         if (item.kind === 'no-news') return <NoNewsLine key={item.key} line={item} focus={holder === item ? focus : undefined} replies={replies} />
         const m = item.message
-        if (obvious.has(m.id)) return null
+        if (obvious.has(m.id) || chain.hidden.has(m.id)) return null
         const above = shown[windowed.from + i - 1]
         const prev = above?.kind === 'message' ? above.message : undefined
         const grouped =
@@ -760,7 +791,7 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
           !m.run &&
           m.author.kind !== 'system' &&
           m.author.kind !== 'routine'
-        return <MessageRow key={m.id} message={m} grouped={grouped} replies={replies && (replies.get(m.id) ?? NO_REPLIES)} ask={item.ask} askReplies={item.ask && replies?.get(item.ask.id)} fold={m.id !== latestReply} />
+        return <MessageRow key={m.id} message={m} grouped={grouped} replies={replies && (replies.get(m.id) ?? NO_REPLIES)} ask={item.ask} askReplies={item.ask && replies?.get(item.ask.id)} fold={m.id !== latestReply} earlier={chain.earlier.get(m.id)} />
       })}
       {windowed.bottom > 0 && <div aria-hidden="true" className="row-space" style={{ height: windowed.bottom }} />}
       {farFromBottom && (
@@ -869,7 +900,8 @@ function ReadingText({ fold, children }: { fold: boolean; children: ReactNode })
 
 // `fold`: a long reply shows its start and "Read all" (every reply in the timeline but the newest one).
 // `plain`: as a thread's own heading, where a request reads whole.
-export const MessageRow = memo(function MessageRow({ message, grouped, replies, plain, ask, askReplies, fold = false }: { message: Message; grouped: boolean; replies?: Message[]; plain?: boolean; ask?: Message; askReplies?: Message[]; fold?: boolean }): ReactNode {
+// `earlier`: the replies this one goes on from (continuations), shown in its activity instead of on their own.
+export const MessageRow = memo(function MessageRow({ message, grouped, replies, plain, ask, askReplies, fold = false, earlier = NO_REPLIES }: { message: Message; grouped: boolean; replies?: Message[]; plain?: boolean; ask?: Message; askReplies?: Message[]; fold?: boolean; earlier?: Message[] }): ReactNode {
   const { me, team, leve, agent, approval, folded, other, liveBrowser, threadOpen } = useStore((s) => ({
     me: s.me, team: teamMode(s), leve: isLeve(s),
     agent: message.author.kind === 'agent' ? agentById(s, message.author.id) : undefined,
@@ -880,6 +912,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
     threadOpen: !!replies && s.panel?.kind === 'thread' && s.panel.id === message.id
   }))
   const attached = useStore((s) => (message.author.kind === 'person' ? attachedTo(s, message.id) : NO_ATTACHED))
+  const inDm = useStore((s) => s.conversations.find((c) => c.id === message.conversationId)?.kind === 'dm')
   const askedHere = useStore((s) =>
     !message.threadId && message.author.kind === 'person'
       ? s.delegations.filter((d) => d.originConversationId === message.conversationId && d.originThreadId === message.id)
@@ -898,13 +931,20 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
   // A request written before what counts as finished left the conversation still carries that line: not shown.
   const text = message.run?.delegation?.rootId === message.id ? said.replace(/\n\n\*\*(Pronto quando|Done when):\*\* [^\n]*/, '') : said
   // A reply that only handed work on says what's going on in the line under it, not in words: whatever it
-  // wrote anyway waits behind a link, and the agent speaks when the work comes back.
-  const [showSaid, setShowSaid] = useState(false)
+  // wrote anyway is in its activity, and the agent speaks when the work comes back.
   const [showAsk, setShowAsk] = useState(false)
   // (One that carried on in its DM with whoever asked speaks: no answer of its comes back here to say it instead.)
-  const quiet = message.author.kind === 'agent' && !!message.run?.delegations?.some((d) => !d.private) && message.run.status === 'done' && questionsOf(message.run).length === 0
+  const handing = message.author.kind === 'agent' && !!message.run?.delegations?.some((d) => !d.private) && message.run.status === 'done' && questionsOf(message.run).length === 0
   // Each request once: a reply saved before follow-ups stopped being listed again may hold one twice.
   const handedTo = (message.run?.delegations ?? []).filter((d, i, all) => all.findIndex((x) => x.id === d.id) === i)
+  // Work still out with someone stays under the reply, live; once it's back, it's part of the activity.
+  const endedKey = useStore((s) => handedTo.filter((d) => s.delegations.some((x) => x.id === d.id && x.state !== 'open')).map((d) => d.id).join(','))
+  const ended = useMemo(() => (endedKey ? endedKey.split(',') : []), [endedKey])
+  // (One carried on in someone's DM stays: that line is all the others ever get of it.)
+  const stillOut = handedTo.filter((d) => d.private || !ended.includes(d.id))
+  // While the work it handed on is out, the line under it says what's going on and its words wait in its activity;
+  // once it's all back, a reply that wasn't followed by another speaks again (never an empty message).
+  const quiet = handing && stillOut.some((d) => !d.private)
   const copyable = canCopyMarkdown(message)
   const stoppedAnswer = message.author.kind === 'agent' && message.run?.status === 'stopped' && !!message.text.trim() && answered(message.run)
   const hasFooter = stoppedAnswer || !!message.run?.receipt || (message.run?.status === 'done' && message.text.trim() && !message.run.wikiChanges?.length && !message.run.delegation)
@@ -1096,7 +1136,9 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
         {/* A run is taller than the screen, so the way into the thread can't sit at its start: it rides the
             top of the run here, in the same block, and leaves with the run's last line. Without threads, or
             without a run, it stays where it was, at the corner of the message (ThreadLink). */}
-        {message.run ? (
+        {/* While it works, what it's doing now, live, where the answer will be. Once it's done, the steps (and the
+            replies it went on from) are its activity, under the answer. */}
+        {message.run?.status === 'working' ? (
           replies ? (
             <div className="msg__anchor">
               <div className="msg__anchor-pin">
@@ -1107,12 +1149,15 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           ) : (
             <RunBlock message={message} />
           )
+        ) : message.run && replies ? (
+          <div className="msg__anchor">
+            <div className="msg__anchor-pin">
+              <ThreadButton message={message} />
+            </div>
+          </div>
         ) : null}
-        {text && quiet && !showSaid ? (
-          <button className="link small msg__said" onClick={() => setShowSaid(true)}>
-            {L('ui.conversation.seeWhatItWrote')}
-          </button>
-        ) : text ? (
+        {/* A reply that only handed work on doesn't speak: the line under it says what's going on, and what it wrote is in its activity. */}
+        {text && quiet ? null : text ? (
           <ReadingText fold={fold && message.author.kind === 'agent' && message.run?.status !== 'working'}>
             {agent && message.run?.status !== 'working' ? (
               <MessageMarkdown source={message} urlTransform={safeUrl} remarkPlugins={AGENT_PLUGINS} components={agentMarkdown}>{wikiLinks(readable(text))}</MessageMarkdown>
@@ -1159,7 +1204,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
         {message.run?.feedbackDraft && <FeedbackDraftCard message={message} />}
         {message.run?.memoryIds?.map((mid) => <MemoryChip key={mid} id={mid} />)}
         {message.run?.routineIds?.map((rid) => <RoutineChip key={rid} id={rid} />)}
-        {handedTo.map((d) => <DelegationChip key={d.id} at={d} from={agent?.id} asked />)}
+        {stillOut.map((d) => <DelegationChip key={d.id} at={d} from={agent?.id} asked />)}
         {message.run?.delegation && message.conversationId !== message.run.delegation.conversationId && <DelegationChip at={message.run.delegation} from={agent?.id} />}
         {message.run?.delegation && message.id === message.run.delegation.rootId && <RequestNote at={message.run.delegation} from={agent?.name} />}
         {message.run?.wikiChanges?.map((cid) => <WikiChip key={cid} id={cid} />)}
@@ -1191,6 +1236,8 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
             {L('ui.conversation.raiseNameSLimit', { name: agent.name })}
           </button>
         )}
+        {/* (Not while what it handed on is still out: the line above says that, and the work isn't over.) */}
+        {message.run && !quiet && <Activity message={message} earlier={earlier} quiet={quiet} ended={ended} />}
         {(hasFooter || resumable || retryable) && (
           <div className="msg__meta">
             {resumable && (
@@ -1209,7 +1256,8 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
             )}
           </div>
         )}
-        {!plain && !hasTeamReply && message.author.kind === 'person' && !message.threadId && <AskedFromHere message={message} />}
+        {/* In a DM the reply that asked carries the line: under my message it would say it twice. */}
+        {!plain && !hasTeamReply && !inDm && message.author.kind === 'person' && !message.threadId && <AskedFromHere message={message} />}
         {hasTeamReply ? (
           replies && !message.run ? <ThreadButton message={message} /> : null
         ) : (
@@ -1404,12 +1452,14 @@ function DelegationTag({ d }: { d: Delegation }): ReactNode {
         ? { tone: 'is-warn', text: L('ui.conversation.hasAQuestion') }
         : approval
           ? { tone: 'is-warn', text: L('ui.conversation.waitingForApproval') }
-          : { tone: 'is-live', text: step ? `${L('ui.conversation.working')} · ${lowerFirst(step)}` : L('ui.conversation.working') }
+          : { tone: 'is-live', text: step ? capital(step) : L('ui.conversation.working') }
       : d.state === 'done'
         ? { tone: 'is-done', text: d.endedAt ? L('ui.conversation.doneInRoughly', { roughly: roughly(Math.max(1000, d.endedAt - d.createdAt)) }) : L('ui.conversation.done') }
         : d.state === 'cancelled'
           ? { tone: 'is-muted', text: L('ui.conversation.cancelled') }
-          : { tone: 'is-warn', text: L('ui.conversation.didNotFinish') }
+          : d.blocked
+            ? { tone: 'is-bad', text: `${L('ui.conversation.couldntDoIt')} · ${d.blocked}` }
+            : { tone: 'is-warn', text: L('ui.conversation.didNotFinish') }
 
   return (
     <button
@@ -1675,6 +1725,128 @@ function NoNewsRun({ pair, open, onToggle, replies }: { pair: RoutineRunPair; op
 
 // An approval already decided, in the conversation: one line saying how it went. The whole card (what
 // was asked, the exact call, who decided and why) opens on a click.
+// In an agent's DM, while it works on something another agent asked: one line over the message box, so the person
+// who opens the DM knows why it's busy, and a way in. Gone once it's done: the work lives with whoever asked, and in
+// Execuções. An approval it waits on is the person's to give, so that one says so.
+function TeamWorkStrip({ agent }: { agent: Agent }): ReactNode {
+  const open = useStore((s) => s.delegations.filter((d) => d.to === agent.id && d.state === 'open' && !d.private))
+  const askers = useStore((s) => s.agents)
+  const waiting = useStore((s) => open.find((d) => d.approval && s.approvals.some((a) => a.id === d.approval && a.state === 'pending')))
+  const now = useNow(open.length > 0)
+  if (!open.length) return null
+  const first = waiting ?? open[0]!
+  const from = askers.find((a) => a.id === first.from)?.name ?? L('ui.conversation.agent2')
+  const go = (): void => openThread(first.threadId ?? first.rootId)
+  const text = waiting
+    ? L('ui.conversation.nameWaitsForYou', { name: agent.name })
+    : open.length > 1
+      ? L('ui.conversation.nameIsHelpingCount', { name: agent.name, count: open.length })
+      : L('ui.conversation.nameIsHelpingFrom', { name: agent.name, from })
+  return (
+    <div className={`team-work ${waiting ? 'is-waiting' : ''}`} role="status">
+      <i className="team-work__dot" />
+      <span className="team-work__text">{text}</span>
+      {!waiting && <span className="team-work__since">{duration(Math.max(0, now - first.createdAt))}</span>}
+      <button className="link" onClick={go}>
+        {L('ui.conversation.see')}
+      </button>
+    </div>
+  )
+}
+
+// Replies that go on from one before it (`run.continues`: an approval decided, handed work back) fold into the
+// last of them: `hidden` are the ones folded, `earlier` what each shown reply carries in its activity. Only a
+// reply with nothing of its own left to show folds (no card, no question, no files), only by the same agent in
+// the same place, and never across a message of a person's: what was said between them keeps its order.
+function continuations(shown: Shown[]): { hidden: Set<string>; earlier: Map<string, Message[]> } {
+  const hidden = new Set<string>()
+  const earlier = new Map<string, Message[]>()
+  const latest = new Map<string, Message>() // a chain's first reply → its newest
+  const chainOf = new Map<string, string>() // a reply → its chain's first reply
+  let personSince = new Set<string>() // chains a person's message came after
+  for (const item of shown) {
+    if (item.kind !== 'message') continue
+    const m = item.message
+    if (m.author.kind === 'person') {
+      personSince = new Set(latest.keys())
+      continue
+    }
+    if (m.author.kind !== 'agent' || !m.run) continue
+    const head = m.run.continues ? (chainOf.get(m.run.continues) ?? m.run.continues) : undefined
+    const prev = head ? latest.get(head) : undefined
+    if (head && prev && !personSince.has(head) && prev.author.kind === 'agent' && prev.author.id === m.author.id && prev.threadId === m.threadId && foldsAway(prev)) {
+      hidden.add(prev.id)
+      earlier.set(m.id, [...(earlier.get(prev.id) ?? []), prev])
+      earlier.delete(prev.id)
+      latest.set(head, m)
+      chainOf.set(m.id, head)
+      continue
+    }
+    latest.set(m.id, m)
+    chainOf.set(m.id, m.id)
+  }
+  return { hidden, earlier }
+}
+const foldsAway = (m: Message): boolean => {
+  const run = m.run
+  return !!run && run.status === 'done' && !run.result && !run.appId && !run.agentDraft && !run.feedbackDraft && !proposalsOf(run).length && !questionsOf(run).length && !run.artifactIds?.length && !run.services?.length && !run.memoryIds?.length && !run.routineIds?.length
+}
+
+// What a reply did to get there, one click under it: its steps, and the replies it went on from with what they
+// wrote on the way and the work they handed on. Folded by default: the answer is what's read.
+function Activity({ message, earlier, quiet, ended }: { message: Message; earlier: Message[]; quiet: boolean; ended: string[] }): ReactNode {
+  const [open, setOpen] = useState(false)
+  const run = message.run!
+  const working = run.status === 'working'
+  const turns = working ? earlier : [...earlier, message]
+  const steps = turns.reduce((n, m) => n + stepViews(m.run?.steps ?? []).filter((v) => v.kind === 'step').length, 0)
+  const failed = turns.reduce((n, m) => n + failedRows(stepViews(m.run?.steps ?? [])), 0)
+  // While it works, the live line above is all there is to see; the record comes once it's done.
+  if (working) return null
+  if (!turns.length || (!steps && !earlier.length && !(quiet && message.text.trim()) && !ended.length)) return <Thought message={message} working={false} />
+  const start = (earlier[0] ?? message).at
+  const took = !working && run.endedAt ? run.endedAt - start : 0
+  return (
+    <div className={`activity ${open ? 'is-open' : ''}`}>
+      <button type="button" className="activity__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>{took > 0 ? L('ui.conversation.workedForTime', { time: roughly(took) }) : L('ui.conversation.seeActivity')}</span>
+        <Icon name="chevron" size={11} />
+        {failed > 0 && <span className="steps__failed">{failed} {L('ui.conversation.failed2')}</span>}
+      </button>
+      {open && (
+        <ol className="activity__body">
+          {turns.map((m) => (
+            <ActivityTurn key={m.id} message={m} said={m !== message || quiet} ended={m === message ? ended : undefined} />
+          ))}
+        </ol>
+      )}
+      {!working && <Thought message={message} working={false} />}
+    </div>
+  )
+}
+
+function ActivityTurn({ message, said, ended }: { message: Message; said: boolean; ended?: string[] }): ReactNode {
+  const agentId = message.author.kind === 'agent' ? message.author.id : undefined
+  const handed = (message.run?.delegations ?? []).filter((d, i, all) => all.findIndex((x) => x.id === d.id) === i && !d.private && (!ended || ended.includes(d.id)))
+  const components = useMemo(() => ({ pre: CodeBlock, a: localLinkFor(message.id), span: MentionSpan }), [message.id])
+  const hasSteps = stepViews(message.run?.steps ?? []).some((v) => v.kind === 'step')
+  if (!hasSteps && !(said && message.text.trim()) && !handed.length) return null
+  return (
+    <li className="activity__turn">
+      <span className="activity__time">{time(message.at)}</span>
+      <div className="activity__what">
+        {hasSteps && <RunSteps message={message} initiallyOpen />}
+        {said && message.text.trim() && (
+          <div className="md activity__said">
+            <MessageMarkdown source={message} urlTransform={safeUrl} remarkPlugins={AGENT_PLUGINS} components={components}>{wikiLinks(readable(message.text))}</MessageMarkdown>
+          </div>
+        )}
+        {handed.map((d) => <DelegationChip key={d.id} at={d} from={agentId} asked />)}
+      </div>
+    </li>
+  )
+}
+
 function DecidedApproval({ approval }: { approval: Approval }): ReactNode {
   const [open, setOpen] = useState(false)
   const by = useStore((s) => (approval.decidedBy ? personName(s, approval.decidedBy) : undefined))
@@ -2327,7 +2499,9 @@ function PrivateHandoff({ at }: { at: DelegationRef }): ReactNode {
         ? { tone: 'is-done', text: L('ui.conversation.doneInTheDm') }
         : d.state === 'cancelled'
           ? { tone: '', text: L('ui.conversation.cancelled') }
-          : { tone: 'is-warn', text: L('ui.conversation.didNotFinish') }
+          : d.blocked
+            ? { tone: 'is-bad', text: `${L('ui.conversation.couldntDoIt')} · ${d.blocked}` }
+            : { tone: 'is-warn', text: L('ui.conversation.didNotFinish') }
   return (
     <div className="memory-chip delegation-chip delegation-chip--private">
       <Icon name="lock" size={13} />
@@ -2380,13 +2554,15 @@ function HandedChip({ at, asked, from }: { at: DelegationRef; asked?: boolean; f
       ? d.asking
         ? { tone: 'is-warn', text: L('ui.conversation.hasAQuestion') }
         : approval
-          ? { tone: 'is-warn', text: L('ui.conversation.waitingForYourApproval') }
-          : { tone: 'is-live', text: step ? `${L('ui.conversation.working')} · ${lowerFirst(step)}` : L('ui.conversation.working') }
+          ? { tone: 'is-warn', text: L('ui.conversation.waitsForYou') }
+          : { tone: 'is-live', text: step ? capital(step) : L('ui.conversation.working') }
       : d.state === 'done'
         ? { tone: 'is-done', text: d.endedAt ? L('ui.conversation.doneInRoughly', { roughly: roughly(Math.max(1000, d.endedAt - d.createdAt)) }) : L('ui.conversation.done') }
         : d.state === 'cancelled'
           ? { tone: '', text: L('ui.conversation.cancelled') }
-          : { tone: 'is-warn', text: L('ui.conversation.didNotFinish') }
+          : d.blocked
+            ? { tone: 'is-bad', text: `${L('ui.conversation.couldntDoIt')} · ${d.blocked}` }
+            : { tone: 'is-warn', text: L('ui.conversation.didNotFinish') }
   const answer = d && d.state !== 'open' && d.originThreadId ? d.originThreadId : undefined
   return (
     <>
@@ -2417,13 +2593,8 @@ function HandedChip({ at, asked, from }: { at: DelegationRef; asked?: boolean; f
             openThread(at.threadId ?? at.rootId)
           }}
         >
-          {d && d.state !== 'open' ? L('ui.conversation.seeWhatItDid') : L('ui.conversation.followAlong2')}
+          {d && d.state !== 'open' ? L('ui.conversation.seeTheConversation') : L('ui.conversation.followAlong2')}
         </button>
-        {answer && (
-          <button className="link" onClick={() => openThread(answer)}>
-            {L('ui.conversation.seeTheAnswer2')}
-          </button>
-        )}
       </div>
       {approval && <ApprovalCard approval={approval} compact />}
     </>
@@ -2640,7 +2811,8 @@ export function StepsLoading({ failed, retry }: { failed: boolean; retry: () => 
 // said about its work and the last few things it did; once it's over, one line with what it touched.
 // Every step opens on a click. What the run records that isn't something it did (each time the model
 // thought, the reply itself, what already has a card) stays out (src/shared/step-view.ts).
-export function RunSteps({ message }: { message: Message }): ReactNode {
+// `initiallyOpen`: the whole list from the start (a reply's activity, opened by hand).
+export function RunSteps({ message, initiallyOpen = false }: { message: Message; initiallyOpen?: boolean }): ReactNode {
   const run = message.run!
   // The whole list open while it works: off unless the person turned it on in Settings (several agents at
   // once filled the screen); the line, what it said and the last few steps show either way.
@@ -2659,7 +2831,9 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
     setSteerNote('')
   }
   const views = useMemo(() => stepViews(run.steps), [run.steps])
-  const open = toggled ?? (working && stepsOpen)
+  // Held on an approval of mine: it isn't thinking, it's waiting. The card under it says what for.
+  const blocked = useStore((s) => working && !!run.approvalId && s.approvals.some((a) => a.id === run.approvalId && a.state === 'pending'))
+  const open = toggled ?? (initiallyOpen || (working && stepsOpen))
   const whole = useWholeSteps([message.id], open && !!run.brief)
   const now = useNow(working)
   // Just finished: the pulse turns into a green check for a moment, then the chevron is back.
@@ -2680,8 +2854,8 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
   const total = run.endedAt ? run.endedAt - message.at : run.steps.reduce((acc, st) => acc + (st.ms ?? 0), 0)
   const failed = failedRows(views)
   const current = working ? doingNow(run.steps) : undefined
-  const said = working ? lastSaid(views) : undefined
-  const recent = working && !open ? recentRows(views) : []
+  const said = working && !blocked ? lastSaid(views) : undefined
+  const recent = working && !open && !blocked ? recentRows(views) : []
   const summary = stepsSummary(views)
 
   const list = (
@@ -2721,10 +2895,12 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
       <div ref={box} className={`steps ${open ? 'is-open' : ''} ${working ? 'is-working' : ''}`}>
         {working ? (
           // One line: what it is doing now, for how long, and the two ways to act on it.
-          <div className="steps__live">
+          <div className={`steps__live ${blocked ? 'is-blocked' : ''}`}>
             <span className="steps__pulse" />
-            <span className="shimmer steps__now">
-              {current ? (
+            <span className={`steps__now ${blocked ? '' : 'shimmer'}`}>
+              {blocked ? (
+                L('ui.conversation.waitingForYou')
+              ) : current ? (
                 <>
                   {current.label}
                   {current.tag && current.step.tool === 'bash' && !current.step.what && <code className="steps__now-tag">{current.tag}</code>}
@@ -2733,7 +2909,7 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
                 L('ui.conversation.thinking')
               )}
             </span>
-            <span className="steps__elapsed">{duration(Math.max(0, now - message.at))}</span>
+            {!blocked && <span className="steps__elapsed">{duration(Math.max(0, now - message.at))}</span>}
             <button
               type="button"
               className="steps__steer-pill"
@@ -2778,7 +2954,7 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
             ))}
           </ol>
         )}
-        {working && !open && finished > recent.length && (
+        {working && !open && !blocked && finished > recent.length && (
           <button type="button" className="link steps__all" onClick={() => setOpen(true)}>
             {L('ui.conversation.seeAllFinishedSteps', { finished })}
           </button>
@@ -3147,7 +3323,109 @@ export function ApprovalCard({ approval, compact }: { approval: Approval; compac
   if (approval.connectorId === COFRE) return <KeyRequestCard approval={approval} {...(compact ? { compact } : {})} />
   // A person asked to connect their own account (request_account): connected in its own card, never approved by hand.
   if (isConnectRequest(approval)) return <ConnectAccountCard approval={approval} {...(compact ? { compact } : {})} />
+  if (approval.tool === ACCESS_REQUEST && approval.state === 'pending') return <AccessRequestCard approval={approval} {...(compact ? { compact } : {})} />
+  if (approval.state === 'pending' && !approval.highRisk && !approval.account) return <UseRequestCard approval={approval} {...(compact ? { compact } : {})} />
   return <CallApprovalCard approval={approval} {...(compact ? { compact } : {})} />
+}
+
+// One use of a connector given "asking before each use" (Agent.askFirst): in words, like the access it came
+// from. Who wants it, for what, what exactly would run one click away, and a way to stop being asked.
+function UseRequestCard({ approval, compact }: { approval: Approval; compact?: boolean }): ReactNode {
+  const agent = useStore((s) => agentById(s, approval.agentId))
+  const asksFirst = !!agent?.askFirst?.includes(approval.connectorId)
+  const mayDecide = useStore((s) => canDecide(s, approval))
+  const team = useStore(teamMode)
+  const [asking, setAsking] = useState(false)
+  const [unconfirmed, setUnconfirmed] = useState(false)
+  if (!asksFirst || !mayDecide || team) return <CallApprovalCard approval={approval} {...(compact ? { compact } : {})} />
+  const name = agent?.name ?? L('ui.conversation.agent')
+  const decide = (how: 'approved' | 'refused', always?: boolean): void => {
+    if (asking) return
+    setAsking(true)
+    setUnconfirmed(false)
+    void decideApproval(approval.id, how, undefined, always).then((ok) => {
+      setAsking(false)
+      setUnconfirmed(!ok)
+    })
+  }
+  const command = typeof approval.args['command'] === 'string' ? approval.args['command'] : JSON.stringify(approval.args, null, 2)
+  return (
+    <div className={`access-ask ${compact ? 'access-ask--compact' : ''}`} data-approval={approval.id}>
+      <h3 className="access-ask__title" tabIndex={-1}>{L('ui.conversation.nameWantsToUseConnector', { name, connector: approval.connectorName })}</h3>
+      {approval.why && <p className="access-ask__why">{approval.why}</p>}
+      <Details label={L('ui.conversation.seeDetails')}>
+        <pre className="access-ask__run">{command}</pre>
+      </Details>
+      <div className="access-ask__actions">
+        <button className="btn btn--primary" disabled={asking} onClick={() => decide('approved')}>
+          {L('ui.conversation.allowThisOnce')}
+        </button>
+        <button className="btn btn--ghost" disabled={asking} onClick={() => decide('refused')}>
+          {L('ui.conversation.notNow')}
+        </button>
+        <span className="approval__grow" />
+        <button className="link small" disabled={asking} title={L('ui.conversation.nameUsesItWithoutAsking', { name, connector: approval.connectorName })} onClick={() => decide('approved', true)}>
+          {L('ui.conversation.allowAlways')}
+        </button>
+        {unconfirmed && <span className="approval__unconfirmed">{L('ui.conversation.couldntConfirmTheDecision')}</span>}
+      </div>
+    </div>
+  )
+}
+
+// An agent asking for a connector, in words: who wants it, for what, and what giving it lets it do. A connector
+// that can't only read (PostHog's one `exec`) says reading and changing come together there, and offers it
+// "asking before each use". Whoever may not decide here sees the full card, with who does.
+function AccessRequestCard({ approval, compact }: { approval: Approval; compact?: boolean }): ReactNode {
+  const agent = useStore((s) => agentById(s, approval.agentId))
+  const mayDecide = useStore((s) => canDecide(s, approval))
+  const team = useStore(teamMode)
+  const [asking, setAsking] = useState(false)
+  const [unconfirmed, setUnconfirmed] = useState(false)
+  if (!mayDecide || team) return <CallApprovalCard approval={approval} {...(compact ? { compact } : {})} />
+  const name = agent?.name ?? L('ui.conversation.agent')
+  const rw = approval.args['level'] === 'read_write'
+  const both = rw && approval.args['noReadOnly'] === true
+  const decide = (how: 'approved' | 'refused', askEach?: boolean): void => {
+    if (asking) return
+    setAsking(true)
+    setUnconfirmed(false)
+    void decideApproval(approval.id, how, undefined, false, askEach).then((ok) => {
+      setAsking(false)
+      setUnconfirmed(!ok)
+    })
+  }
+  return (
+    <div className={`access-ask ${compact ? 'access-ask--compact' : ''}`} data-approval={approval.id}>
+      <h3 className="access-ask__title" tabIndex={-1}>{L('ui.conversation.nameWantsToUseConnector', { name, connector: approval.connectorName })}</h3>
+      {approval.why && <p className="access-ask__why">{approval.why}</p>}
+      {both ? (
+        <p className="access-ask__warn">{L('ui.conversation.connectorHasNoReadOnlyMode', { name, connector: approval.connectorName })}</p>
+      ) : (
+        <p className="access-ask__level">{rw ? L('ui.conversation.toLookAndToChangeThere', { connector: approval.connectorName }) : L('ui.conversation.onlyToLookChangesNothing')}</p>
+      )}
+      <div className="access-ask__actions">
+        {rw ? (
+          <>
+            <button className="btn btn--primary" disabled={asking} onClick={() => decide('approved', true)}>
+              {L('ui.conversation.askEachUse')}
+            </button>
+            <button className="btn" disabled={asking} onClick={() => decide('approved')}>
+              {L('ui.conversation.allowAlways')}
+            </button>
+          </>
+        ) : (
+          <button className="btn btn--primary" disabled={asking} onClick={() => decide('approved')}>
+            {L('ui.conversation.allowReading')}
+          </button>
+        )}
+        <button className="btn btn--ghost" disabled={asking} onClick={() => decide('refused')}>
+          {L('ui.conversation.notNow')}
+        </button>
+        {unconfirmed && <span className="approval__unconfirmed">{L('ui.conversation.couldntConfirmTheDecision')}</span>}
+      </div>
+    </div>
+  )
 }
 
 function CallApprovalCard({ approval, compact }: { approval: Approval; compact?: boolean }): ReactNode {
@@ -3808,6 +4086,10 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
   // Requests still waiting on me in this conversation (or thread), oldest first: what the reminder
   // over the field counts, and where Review goes back to.
   const waiting = useStore((s) => approvalsIn(s, conversationId, threadId))
+  // In a DM whose last word is the agent's, the card is right there at the end: no strip saying it again.
+  const cardInView = useStore((s) => isDmOf(s, conversationId) && !threadId && messagesIn(s, conversationId).at(-1)?.author.kind === 'agent')
+  const reminding = waiting.length > 0 && !plain && !cardInView
+  const waitingName = useStore((s) => (waiting[0] ? agentById(s, waiting[0].agentId)?.name : undefined))
   // With a team, only a question my message would answer (mine, or one I may answer) asks me here.
   // The message itself, not just the name: the strip above the field needs what was asked.
   const mayAnswer = (s: State, q: Message): boolean => !(teamMode(s) && q.run?.askedTo && !s.inbox.questions.some((x) => x.id === q.id && x.confirm !== 'pending'))
@@ -3996,7 +4278,10 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
     <div className="composer-wrap">
       {/* The work this conversation is carrying, attached to the field it belongs to. A thread has
           no drawer of its own: what runs inside one is a row of its conversation's. */}
-      {!threadId && !plain && (
+      {/* One strip over the field at a time, the most pressing: an approval of mine, then a question, then the
+          work this conversation carries. Three stacked bars read as a wall, and each says less. */}
+      {/* (In a DM the chat itself is the list: what runs shows live where it'll answer.) */}
+      {!threadId && !plain && !isDm && !reminding && !(strip && onJump) && (
         <WorkDrawer
           key={conversationId}
           conversationId={conversationId}
@@ -4004,10 +4289,10 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
           onThread={(rootId) => openThread(rootId)}
         />
       )}
-      {waiting.length > 0 && !plain && (
+      {reminding && (
         <div className="approval-reminder">
           <Icon name="shield" size={13} />
-          <span>{waiting.length === 1 ? L('ui.conversation.n1ApprovalNeedsYourDecision') : L('ui.conversation.waitingcountApprovalsNeed', { waitingCount: waiting.length })}</span>
+          <span>{waiting.length === 1 && waitingName ? L('ui.conversation.nameWaitsForYourApproval', { name: waitingName }) : waiting.length === 1 ? L('ui.conversation.n1ApprovalNeedsYourDecision') : L('ui.conversation.waitingcountApprovalsNeed', { waitingCount: waiting.length })}</span>
           <button className="link" onClick={() => review(waiting[0]!)}>
             {L('ui.conversation.review')}
           </button>
@@ -4057,7 +4342,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
       )}
       {notice}
       {/* Only where it can take you to the card: the intro's short chats have it in plain sight. */}
-      {strip && onJump && <AskStrip asked={strip.q} who={strip.who} inThread={!asked} more={strip.n - 1} onOpen={() => onJump(strip.q.id, strip.q.threadId)} />}
+      {strip && onJump && !reminding && !cardInView && <AskStrip asked={strip.q} who={strip.who} inThread={!asked && !isDm} more={strip.n - 1} onOpen={() => onJump(strip.q.id, strip.q.threadId)} />}
       <div className={`composer ${plain ? 'composer--plain' : ''}`}>
         <AttachedList items={images} onRemove={(i) => setImages(images.filter((_, j) => j !== i))} />
         <div className="composer__field">
@@ -4107,7 +4392,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
           <AttachButton add={(files) => void addFiles(files)} />
           {tools}
           <span className={`composer__hint ${note ? 'composer__hint--warn' : ''}`}>
-            {note || (plain || tools ? '' : members[0]?.kind === 'tuca' ? L('ui.conversation.tucaPassesItToWhoeverOnThe') : threadId ? L('ui.conversation.staysInThisThreadCallsSomeone') : isDm ? L('ui.conversation.agentAlwaysRepliesHere', { name: members[0]?.name, hasName: members[0]?.name != null }) : calledOnly ? (pair ? L('ui.conversation.agentRepliesOnlyWhenYouIt') : L('ui.conversation.agentRepliesOnlyWhenYouIt2')) : L('ui.conversation.whoeverIsInTheChannelReplies'))}
+            {note || (plain || tools ? '' : members[0]?.kind === 'tuca' ? L('ui.conversation.tucaPassesItToWhoeverOnThe') : threadId ? L('ui.conversation.staysInThisThreadCallsSomeone') : isDm ? '' : calledOnly ? (pair ? L('ui.conversation.agentRepliesOnlyWhenYouIt') : L('ui.conversation.agentRepliesOnlyWhenYouIt2')) : L('ui.conversation.whoeverIsInTheChannelReplies'))}
           </span>
           {working.length > 0 ? (
             <button className="btn btn--sm" onClick={() => working.forEach((id) => stopRun(id))}>

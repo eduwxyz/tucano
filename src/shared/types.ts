@@ -111,6 +111,7 @@ export interface Agent {
   apps?: AgentApp[] // the person's own apps it may use (Notes, Mail…), each to read or to read and change
   askRequester?: ActionKind[] // kinds of action whose ok the person who asked gives themselves; the rest (and paying, always) waits for whoever looks after the agent
   autoApprove?: string[] // "connectorId:tool" sensitive tools approved for good ("sempre permitir"), never high-risk ones
+  askFirst?: string[] // connector ids whose every call that changes something waits for an approval, whatever its class: a connector with no read-only tool given "asking before each use"
   actionRules?: ActionRules // what it does about a commit, a push, a PR…: over settings.actionRules, kind by kind; unset kinds follow them
   autonomy?: Autonomy // how far it goes on its own (src/shared/actions.ts); unset: Settings' level
   outsideGuard?: boolean // false: what goes out (a send, a post, a payment) runs on its rules even after reading something from outside; unset: Settings'
@@ -355,6 +356,8 @@ export interface Run {
   delegation?: DelegationRef // on the message that opens a piece of handed work in its agent's channel, on an answer given there in the asker's name, and on what brings its answer or its question back
   delegations?: DelegationRef[] // the work this reply handed to the agents below its author
   routineAsk?: string // a routine's run: the message the routine posted, which this reply answers
+  blocked?: string // on handed work: why it couldn't do what was asked, in its own words (cant_do). The request goes back as not done
+  continues?: string // the reply this one goes on from: woken by an approval it asked for, or by work it handed on coming back. The conversation shows them as one
   noNews?: true // a routine's run that found nothing new (it answered only noNewsPhrase): the conversation folds these into one line
 }
 
@@ -416,6 +419,7 @@ export interface Delegation {
   // The agent going on, by itself, in its DM with whoever asked (continue_in_dm), for what needs that person's own
   // account: nothing it writes there goes back to where it was asked, only a fixed line that it ended.
   private?: true
+  blocked?: string // why the one asked couldn't do it (cant_do): it ended without what was asked
   createdAt: number
   endedAt?: number
 }
@@ -1723,6 +1727,8 @@ export interface ExecutionRow {
   tools: number
   routine?: true // a routine's run: what the team did alone (Leve counts it apart)
   noWork?: true // it stopped to ask (an ok, a question) or had nothing new: Leve doesn't count it as work done
+  askedBy?: string // work another agent handed it: that agent's id
+  blocked?: string // it said it couldn't do that work, and why (cant_do)
 }
 
 // A step as Execuções shows it: what ran, how long and how it ended, without what the agent said or got back.
