@@ -8,10 +8,6 @@
     "icon": "./assets/app-icon.png",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#F4EFE6",
-    "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "sh.tucano.android"
-    },
     "android": {
       "package": "sh.tucano.android",
       "versionCode": 7,

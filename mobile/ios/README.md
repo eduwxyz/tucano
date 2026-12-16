@@ -52,7 +52,7 @@ Vera e Lia; não envia nem muda nada nele. O teste do microfone precisa do micro
 - Cada conversa e thread guarda seu texto no aparelho. Fotos e arquivos ficam na memória enquanto o app mantém a conexão com aquele Tucano aberta. Fechar o app pode descartar esses anexos.
 - Durante o envio, o campo fica bloqueado até a confirmação ou o aviso de erro. Em caso de erro, dá para tentar de novo.
 - No iPhone, as notificações com o app fechado usam o relay de tucano.sh e o serviço da Apple. Em **Você → Este iPhone → Notificações**, confira a permissão e use **Renovar registro**. Para testar a entrega de ponta a ponta, use um iPhone físico.
-- No Android, o relay envia pelo Firebase Cloud Messaging. A configuração do cliente é compartilhada entre Kotlin e React Native. Veja [Android](../android/README.md#notificações).
+- No Android, o relay envia pelo Firebase Cloud Messaging. Veja [Android](../android/README.md#notificações).
 
 ## Ainda não
 

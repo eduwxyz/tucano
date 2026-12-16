@@ -1,10 +1,10 @@
-// The app's words and the drawn characters, from the iPhone's files (as the Android app reads them
-// from its assets): `npm run strings` writes src/generated/strings.json and src/generated/avatar.ts.
+// The app's words and the drawn characters, from the iPhone's files: `npm run strings` writes
+// src/generated/strings.json and src/generated/avatar.ts.
 //
-// strings.json: { en: { key: { one?, other } }, ptPlurals: { key: { one, other } } }, the same
-// extraction as L10n.load in the Kotlin (ui/L10n.kt): the English of the catalog (Localizable.xcstrings),
-// the Portuguese plurals (only those with a "one" form), then what only Android says
-// (android-strings.json, and one file per part of the app in strings/), which wins over the catalog.
+// strings.json: { en: { key: { one?, other } }, ptPlurals: { key: { one, other } } }: the English of
+// the catalog (Localizable.xcstrings), the Portuguese plurals (only those with a "one" form), then
+// what only Android says (strings/android-strings.json, and one file per part of the app in
+// strings/parts/), which wins over the catalog.
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 const rn = join(dirname(fileURLToPath(import.meta.url)), '..');
 const root = join(rn, '..');
 const catalogPath = join(root, 'ios', 'Tucano', 'Localizable.xcstrings');
-const assets = join(root, 'android', 'app', 'src', 'main', 'assets');
+const extrasDir = join(rn, 'strings');
 const out = join(rn, 'src', 'generated');
 
 const readJSON = (p) => JSON.parse(readFileSync(p, 'utf8'));
@@ -46,8 +46,8 @@ try {
   console.warn(`strings: couldn't read ${catalogPath}: ${e.message}`);
 }
 
-const extras = [join(assets, 'android-strings.json')];
-const stringsDir = join(assets, 'strings');
+const extras = [join(extrasDir, 'android-strings.json')];
+const stringsDir = join(extrasDir, 'parts');
 if (existsSync(stringsDir)) {
   for (const f of readdirSync(stringsDir).sort()) if (f.endsWith('.json')) extras.push(join(stringsDir, f));
 }

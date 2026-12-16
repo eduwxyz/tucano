@@ -1,1 +1,0 @@
-../../../../../Tucano/Resources/avatar.js

@@ -1,10 +1,11 @@
-# Tucano — React Native
+# Tucano for Android (React Native)
 
-This is the React Native port of the Android app in `../android/`. **Read `PORTING.md` first**: it
-maps every Kotlin construct to its counterpart here and is the contract all files follow.
+The Android app. It has the same screens, texts and behavior as the iPhone app in `../ios/` (SwiftUI):
+a feature that lands there lands here too, and the other way round. It was ported file by file from
+a Kotlin app that no longer exists; comments that mention "the Kotlin" or "Compose" describe the
+behavior it had, which still holds.
 
-Not Expo Router: the navigation is the Kotlin app's own (`src/app/Nav.ts`, four tabs with a stack
-each), so the screens port one to one.
+Not Expo Router: the navigation is its own (`src/app/Nav.ts`, four tabs with a stack each).
 
 ## Expo has changed — do not trust your training data
 
@@ -16,7 +17,7 @@ Native API, read the major version of `expo` in `package.json` and check the mat
 
 ```bash
 npx expo install <package>  # ALWAYS instead of npm add for native packages
-npm run strings             # regenerate src/generated/* from ../ios/Tucano and ../android assets
+npm run strings             # regenerate src/generated/* from ../ios/Tucano and strings/
 npx tsc --noEmit            # typecheck
 npm test                    # the core's tests (vitest)
 npx expo run:android        # build and run on the emulator / a phone
