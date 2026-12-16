@@ -43,7 +43,7 @@ import { Followups, replyKey } from './followups'
 import { sessionConfig, Sessions, type SessionPlan, type Shown } from './sessions'
 import { formatAnswers, MAX_DESCRIPTION_LENGTH, MAX_LABEL_LENGTH, MAX_OPTIONS, MAX_QUESTION_LENGTH, MAX_QUESTIONS, MAX_STEPS, MIN_OPTIONS, hasOpenSteps, isNextSteps, parseNextSteps, parseQuestions, questionHeadline, questionsAsText, questionsOf, type Answer, type Decision } from '../shared/questions'
 import { classifierFor, providerSpec, type ClassifierJob, type ClassifierConfig } from '../shared/classifiers'
-import { delegationCompleted, JEV_MODEL, routeJev } from './jev'
+import { JEV_MODEL, routeJev } from './jev'
 import { chimeIn, ROUTER_HISTORY, route, routerTurn, screenHandoff } from './router'
 import { allowed, approvalHash, callClass, canonical, neverAllowedForGood, permits, runnerAllowed, runnerRules } from './policy'
 import { checksLinks, forReaders, innerActions, linksAccounts, perCallTool } from '../shared/composio'
@@ -524,7 +524,6 @@ export class Runner {
   private active = 0
   private soloRunning = new Set<string>() // agents that go one at a time, with a reply running now
   private routing = 0
-  private completionChecks = new Set<string>()
   private spent = new Spent() // logins that ran out lately, by harness: see shared/primary-login
   private controllers = new Map<string, Control>()
   private held = new Map<string, Promise<void>>() // by agent: its replies on an engine that keeps the MCP connection
@@ -4138,7 +4137,7 @@ ${note}`,
           // It handed parts of it on and they haven't all come back: it isn't done. It gets the turn again
           // when they do, and the reply it ends with then is the request's end.
           if (mine && db.delegationsFrom(agent.id, conv.id, msg.threadId).some((x) => x.state === 'open')) return
-          if (mine) return this.finishDelegation(mine, msg)
+          if (mine) return this.settle(mine, 'done', msg)
           // A reply that only handed work on isn't done: whoever asked hears when the work comes back. One
           // that only answered its team's question, saying nothing, has nothing for the person either.
           if (delegated.length || (answeredUp && !msg.text.trim())) return
@@ -4160,7 +4159,7 @@ ${note}`,
         const turn = this.jobReply(job, agent, msg, requester, ending, answers, handedOn)
         if (turn === 'stop') {
           const mine = this.handedIn(msg)
-          if (mine) this.finishDelegation(mine, msg)
+          if (mine) this.settle(mine, 'done', msg)
         } else if (next.length) void this.handOff(conv, msg, agent, next, opts.depth, finished, job.id)
         else if (handedNow || delegated.length || answeredUp || opts.routine || turn === 'end') finished()
         else {
@@ -5192,52 +5191,6 @@ ${note}`,
   }
 
   // How a request ended: `last` is the reply it ended with (the answer, or the one that failed or was stopped).
-  private finishDelegation(d: Delegation, reply: Message): void {
-    const endedAt = reply.run?.endedAt ?? reply.at
-    if (reply.run?.completionReviewedAt === endedAt || this.completionChecks.has(d.id)) return
-    const { db, jev } = this.deps
-    const target = d.private ? undefined : jev?.target?.('completion')
-    if (!jev || !target) return this.settle(d, 'done', reply)
-
-    const ready = (): { current: Delegation; latest: Message & { run: Run } } | undefined => {
-      const current = db.delegation(d.id)
-      if (!current || current.state !== 'open' || current.asking || this.paused || this.hasOpenParts(current)) return undefined
-      const latest = this.lastOf(current)
-      if (!latest || latest.id !== reply.id || latest.run?.status !== 'done' || latest.run.approvalId
-        || (latest.run.endedAt ?? latest.at) !== endedAt || this.delegationBusy(current, latest)) return undefined
-      const selected = jev.target?.('completion')
-      if (selected?.id !== target.id || selected.provider !== target.provider || selected.model !== target.model) return undefined
-      return { current, latest: { ...latest, run: latest.run } }
-    }
-
-    this.completionChecks.add(d.id)
-    this.routing++
-    // Let the worker release the run before checking whether the reply has settled.
-    void new Promise<void>((resolve) => setImmediate(resolve)).then(async () => {
-      if (!ready()) return
-      const key = await jev.key('completion')
-      const input = ready()
-      if (!input) return
-      const confirmed = key && await during({ operation: 'classifier', sessionId: reply.id, conversationId: d.conversationId }, () => delegationCompleted({
-        key,
-        target,
-        request: input.current.text,
-        criteria: input.current.done,
-        reply: input.latest.text,
-        files: db.artifactsOf(reply.id).map((file) => file.name),
-        fetch: jev.fetch
-      }))
-      const result = ready()
-      if (!result) return
-      if (confirmed) this.settle(result.current, 'done', result.latest)
-      else this.update(result.latest, { run: { ...result.latest.run, completionReviewedAt: endedAt } })
-    }).catch((error) => console.error('[runner] Jev completion check failed', error)).finally(() => {
-      this.completionChecks.delete(d.id)
-      this.routing--
-      this.checkIdle()
-    })
-  }
-
   private settle(d: Delegation, state: 'done' | 'failed' | 'cancelled', last?: Message): void {
     if (d.private) return this.settlePrivate(d, state, last)
     // Nothing is posted where it was asked: whoever asked hears how it ended (its task carries the answer)
@@ -5496,9 +5449,7 @@ ${note}`,
         const ended = asked && last && last.id !== asked.id && last.at >= asked.at && !last.run?.approvalId ? this.endedWell(d, now) : undefined
         if (asked && ended) {
           if (d.askingTold) this.closeRelay(d, asked)
-          const ready = { ...d, asking: undefined, askingTold: undefined }
-          this.keep(ready)
-          this.finishDelegation(ready, ended)
+          this.settle(d, 'done', ended)
         } else if (!this.delegationBusy(d, last) && now - (asked?.at ?? d.createdAt) >= ASKING_GIVE_UP_MS) {
           this.failWaitingDelegation(d, L('core.runs.delegationAnswerTimedOut'))
         }
@@ -5523,7 +5474,7 @@ ${note}`,
       // ends with the last reply that did, and whoever asked hears of it.
       const ended = this.endedWell(d, now)
       if (ended) {
-        this.finishDelegation(d, ended)
+        this.settle(d, 'done', ended)
         continue
       }
       if (last.author.kind !== 'agent' || !last.run || !SHORT.includes(last.run.status) || this.controllers.has(last.id)) continue

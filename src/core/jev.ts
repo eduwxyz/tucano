@@ -87,31 +87,6 @@ export async function routeJev(opts: {
   return { agents: picked, reason: `${target.name}, ${picked.map((a) => pct(a.handle)).join(L('core.jev.and'))}`, ms: ms() }
 }
 
-const COMPLETION_CONFIDENCE = 0.9
-
-export async function delegationCompleted(opts: {
-  key: string
-  target: ClassifierConfig
-  request: string
-  criteria?: string
-  reply: string
-  files: string[]
-  fetch?: Fetch
-}): Promise<boolean> {
-  const { key, target, request, criteria, reply, files } = opts
-  const answers = await ask({
-    target,
-    key,
-    state: JSON.stringify({ request, criteria, reply, files }),
-    questions: [{ name: 'completed', type: 'yesno', instructions: L('core.jev.isTheDelegatedWorkComplete') }],
-    timeoutMs: TIMEOUT_MS,
-    fetch: opts.fetch
-  })
-  if (failed(answers)) return false
-  const confidence = answers.completed?.probability
-  return typeof confidence === 'number' && confidence >= COMPLETION_CONFIDENCE && confidence <= 1
-}
-
 // ---------- the browser (spec §24) ----------
 // The agent says what to click in words; the classifier finds it on the page. First among the
 // page's elements (a choice over their labels), and, when none fits, on the screen itself: a Box
