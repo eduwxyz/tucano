@@ -112,6 +112,14 @@ export class Offline {
     this.pending = []
     this.media.clear()
   }
+  favorites(): [string, string][] {
+    try {
+      const rows: unknown = JSON.parse(this.file('favorites').textSync())
+      if (Array.isArray(rows)) return rows.filter(row => Array.isArray(row) && row.length === 2 && row.every(v => typeof v === 'string'))
+    } catch { /* No favorites yet. */ }
+    return []
+  }
+  saveFavorites(rows: [string, string][]) { this.write('favorites', rows) }
   muted(): string[] {
     try {
       return JSON.parse(this.file('muted').textSync())
