@@ -82,6 +82,7 @@ describe('Por serviço', () => {
     expect(text(tile('GitHub'))).toContain('Lia e Ted') // the archived one doesn't count
     expect(text(tile('GitHub'))).toContain('3 ferramentas')
     expect(text(tile('Linear'))).toContain('Ted')
+    answers['authorizeConnector'] = () => ({}) // on a desktop the core opens the browser itself
     await click(button('Autorizar', tile('Linear')))
     expect(call.mock.calls.filter((c) => c[0] === 'authorizeConnector').map((c) => c[1])).toEqual([{ id: 'ln' }])
     expect(document.querySelector('[role="dialog"]')).toBeNull() // authorizing doesn't open the connector
