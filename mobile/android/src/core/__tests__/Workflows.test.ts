@@ -12,6 +12,10 @@ vi.mock('../../app/Notifications', () => ({ Notifications: { token: async () => 
 vi.mock('../../app/Offline', () => ({
   Offline: class {
     pending = []
+    chatPins() {
+      return new Set<string>()
+    }
+    saveChatPins() {}
     muted() {
       return []
     }
@@ -27,6 +31,21 @@ vi.mock('../Link', () => ({
     static Failure = { Refused: class {}, SignedOut: class {} }
   },
 }))
+
+test('chat pins are saved before display and do not change notification settings', () => {
+  const store = new Store({ id: 's', origin: 'http://localhost', pin: null } as Server, 'test')
+  const save = vi.spyOn(store.offline, 'saveChatPins')
+  store.toggleChatPin('direct')
+  store.toggleChatPin('channel')
+  expect(save).toHaveBeenLastCalledWith(new Set(['direct', 'channel']))
+  store.toggleChatPin('direct')
+  expect(store.chatPins).toEqual(new Set(['channel']))
+  save.mockImplementationOnce(() => { throw new Error('disk full') })
+  store.toggleChatPin('channel')
+  expect(store.chatPins).toEqual(new Set(['channel']))
+  expect(store.problem).toBeTruthy()
+  expect(store.muted).toEqual([])
+})
 
 test('an unknown, ambiguous or stale recipient cannot fall back to a team channel', () => {
   const agent = new Agent({ id: 'a', name: 'Vera', handle: 'vera' })

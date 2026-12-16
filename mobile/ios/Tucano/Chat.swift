@@ -48,6 +48,7 @@ struct ChatScreen: View {
                     Menu {
                         if c.isChannel { Button("Canal", systemImage: "info.circle") { channelSettings = true } }
                         if !c.isChannel, let a = store.agent(c.name) { Button("Ver \(a.name)", systemImage: "person.crop.circle") { store.go(.agent(a.id)) } }
+                        Button(store.chatPins.contains(c.id) ? "Desafixar conversa" : "Fixar conversa", systemImage: "pin") { store.toggleChatPin(c.id) }
                         Button(store.muted.contains(c.id) ? "Ativar avisos da conversa" : "Silenciar conversa", systemImage: "bell.slash") { store.toggleMute(c.id) }
                         Button("Resumo da conversa", systemImage: "text.alignleft") { summary = true }
                     } label: { Image(systemName: "ellipsis") }

@@ -177,6 +177,7 @@ export class Store {
     if (v === 'signedOut') {
       eraseOffline(this.server.id)
       this.offline.reset()
+      this.chatPins = new Set()
       this.muted = []
       this.pushJob?.abort()
       this.registeredToken = null
@@ -273,6 +274,7 @@ export class Store {
 
   constructor(readonly server: Server, token: string) {
     this.offline = new Offline(server.id)
+    this.chatPins = this.offline.chatPins()
     this.muted = this.offline.muted()
     this.link = new Link(server.origin, token, server.pin)
     const cached = this.offline.recent()
@@ -1064,6 +1066,15 @@ export class Store {
     void block().catch((e) => {
       if (!this.closed) console.warn('store.launch', e)
     })
+  }
+
+  chatPins: ReadonlySet<string>
+  toggleChatPin(chat: string) {
+    const next = new Set(this.chatPins)
+    if (!next.delete(chat)) next.add(chat)
+    try { this.offline.saveChatPins(next) } catch { this.problem = t('Não consegui salvar a configuração.'); return }
+    this.chatPins = next
+    this.changed()
   }
 
   muted: string[]
