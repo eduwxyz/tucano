@@ -11,7 +11,7 @@ struct ChatsScreen: View {
     @State private var newConversation = false
     @FocusState private var searching: Bool
 
-    enum Filter: CaseIterable { case all, agents, channels, people }
+    enum Filter: CaseIterable { case all, unread, agents, channels, people }
 
     var body: some View {
         let people = filter == .people ? withPeople : []
@@ -57,7 +57,7 @@ struct ChatsScreen: View {
 
                 if !search.isEmpty && filter == .all { FindResults(query: search) }
                 if shown.isEmpty && (search.isEmpty || filter != .all) {
-                    Text(search.isEmpty ? "Nenhuma conversa aqui ainda." : "Nenhuma conversa com esse nome.")
+                    Text(emptyMessage)
                         .font(.system(size: 15)).foregroundStyle(Theme.text3)
                         .frame(maxWidth: .infinity).padding(.top, 40)
                 }
@@ -75,11 +75,12 @@ struct ChatsScreen: View {
     }
 
     // People only on a Tucano with people.
-    private var filters: [Filter] { store.isShared ? Filter.allCases : [.all, .agents, .channels] }
+    private var filters: [Filter] { store.isShared ? Filter.allCases : [.all, .unread, .agents, .channels] }
 
     private func title(_ f: Filter) -> String {
         switch f {
         case .all: String(localized: "Tudo")
+        case .unread: String(localized: "Não lidas")
         case .agents: String(localized: "Agentes")
         case .channels: String(localized: "Canais")
         case .people: String(localized: "Pessoas")
@@ -110,11 +111,19 @@ struct ChatsScreen: View {
         .animation(.spring(duration: 0.25), value: searching)
     }
 
+    private var emptyMessage: LocalizedStringKey {
+        if filter == .unread {
+            return search.isEmpty ? "Você está em dia." : "Nenhuma conversa não lida com esse nome."
+        }
+        return search.isEmpty ? "Nenhuma conversa aqui ainda." : "Nenhuma conversa com esse nome."
+    }
+
     private func matches(_ c: Conversation) -> Bool { search.isEmpty || store.title(of: c).localizedCaseInsensitiveContains(search) }
 
     private func kept(_ c: Conversation, _ withPeople: Set<String>) -> Bool {
         switch filter {
         case .all: true
+        case .unread: c.unread > 0
         case .agents: !c.isChannel && store.agent(c.name) != nil
         case .channels: c.isChannel
         case .people: (!c.isChannel && store.agent(c.name) == nil && store.person(c.name) != nil) || withPeople.contains(c.id)
