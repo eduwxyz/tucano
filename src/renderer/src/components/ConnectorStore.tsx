@@ -952,11 +952,6 @@ export function OwnAppSetup({ provider, connecting = false, adding = false, onCl
   useEffect(() => {
     void ownApp(provider).then((a) => (setCurrent(a), setClientId(a.clientId ?? '')), (e: unknown) => setError(String(e)))
   }, [provider])
-  const link = (href: string, text: string): ReactNode => (
-    <button type="button" className="link" onClick={() => openExternal(href)}>
-      {text}
-    </button>
-  )
   const save = (): void => {
     setBusy(true)
     setError('')
@@ -967,30 +962,70 @@ export function OwnAppSetup({ provider, connecting = false, adding = false, onCl
   }
   const google = provider === 'google'
   const guide = ownAppGuide(provider, current?.redirectUrl ?? '')
+  const last = guide.steps.length - 1
+  // One step at a time: what to do, the page to open for it, and "Já fiz". An app already saved opens on the
+  // last step, where the ID and the secret are changed.
+  const [at, setAt] = useState<number | null>(null)
+  const step = at ?? (current?.clientId ? last : 0)
+  const st = guide.steps[step]!
+  const tidy = (t: string): string => {
+    const s = t.replace(/^[,:;]\s*/, '')
+    return s.charAt(0).toUpperCase() + s.slice(1)
+  }
+  const title = (i: number): string => (i === last ? L('ui.connectorStore.pasteTheIdAndTheSecret') : (guide.steps[i]!.linkText ?? tidy(guide.steps[i]!.text)))
+  const [composio, ...notes] = [...guide.notes].reverse()
   return (
     <Modal title={guide.title} onClose={onClose} className="google-setup">
       <p className="muted small modal__lead">{guide.lead}</p>
-      <ol className="google-setup__steps">
-        {guide.steps.map((st, i) => (
-          <li key={i}>
-            {st.link && st.linkText && (google || current ? link(st.link, st.linkText) : st.linkText)}
-            {st.text}
+      <div className="steps-bar" aria-hidden>
+        {guide.steps.map((_, i) => (
+          <i key={i} className={i < step ? 'is-done' : i === step ? 'is-now' : ''} />
+        ))}
+      </div>
+      <div className="steps-card">
+        <span className="steps-card__n">{L('ui.connectorStore.stepNOfTotal', { n: step + 1, total: guide.steps.length })}</span>
+        <h3>{title(step)}</h3>
+        <p>{tidy(st.text)}</p>
+        {step < last ? (
+          <div className="row steps-card__do">
+            {st.link && (google || current) && (
+              <button type="button" className="btn btn--sm" onClick={() => openExternal(st.link!)}>
+                {L('ui.connectorStore.openThePage')} <Icon name="link" size={12} />
+              </button>
+            )}
+            <button type="button" className="btn btn--sm btn--primary" onClick={() => setAt(step + 1)}>
+              {L('ui.connectorStore.doneThat')}
+            </button>
+          </div>
+        ) : (
+          <>
+            <label className="field">
+              <span className="field__label">{guide.idLabel}</span>
+              <input autoFocus spellCheck={false} disabled={busy} value={clientId} placeholder={guide.idPlaceholder} onChange={(e) => setClientId(e.target.value)} />
+            </label>
+            <label className="field">
+              <span className="field__label">{guide.secretLabel}</span>
+              <input type="password" spellCheck={false} disabled={busy} value={secret} placeholder={current?.clientId ? L('ui.connectorStore.sameOrANewOne') : guide.secretPlaceholder} onChange={(e) => setSecret(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !busy && (e.preventDefault(), save())} />
+            </label>
+            {notes.reverse().map((n, i) => (
+              <p key={i} className="muted small">
+                {n}
+              </p>
+            ))}
+          </>
+        )}
+      </div>
+      <ol className="steps-list">
+        {guide.steps.map((_, i) => (
+          <li key={i} className={i < step ? 'is-done' : i === step ? 'is-now' : ''}>
+            <button type="button" onClick={() => setAt(i)}>
+              <span className="steps-list__check" aria-hidden />
+              {title(i)}
+            </button>
           </li>
         ))}
       </ol>
-      <label className="field">
-        <span className="field__label">{guide.idLabel}</span>
-        <input autoFocus spellCheck={false} disabled={busy} value={clientId} placeholder={guide.idPlaceholder} onChange={(e) => setClientId(e.target.value)} />
-      </label>
-      <label className="field">
-        <span className="field__label">{guide.secretLabel}</span>
-        <input type="password" spellCheck={false} disabled={busy} value={secret} placeholder={current?.clientId ? L('ui.connectorStore.sameOrANewOne') : guide.secretPlaceholder} onChange={(e) => setSecret(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !busy && (e.preventDefault(), save())} />
-      </label>
-      {guide.notes.map((n, i) => (
-        <p key={i} className="muted small">
-          {n}
-        </p>
-      ))}
+      {composio && <p className="steps-alt small">{composio}</p>}
       {error && <p className="catalog__error small">{error}</p>}
       <div className="modal__foot">
         <button className="btn btn--ghost" onClick={onClose}>

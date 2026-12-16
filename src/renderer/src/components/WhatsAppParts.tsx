@@ -7,6 +7,7 @@ import { call } from '../rpc'
 import { isTeam, type Agent } from '../store'
 import { confirmDialog } from './Dialogs'
 import { Card, Toggle } from './Pages'
+import { AccessPill } from './AccessPill'
 import { Select } from './Select'
 import { AgentAvatar, Icon, UsageBar } from './ui'
 
@@ -158,20 +159,20 @@ export const holderName = (access: readonly WhatsAppAccess[], agents: readonly A
 // answers there, so this one can only read (the other two say why when hovered).
 export function ModeChoice({ value, onChange, holder }: { value: AccessMode; onChange: (mode: AccessMode) => void; holder?: string }): ReactNode {
   const taken = holder ? L('ui.whatsAppParts.holderAlreadyAnswersHere', { holder }) : undefined
-  const option = (mode: AccessMode, label: string): ReactNode => {
-    const off = mode !== 'read' && !!holder
-    return (
-      <button type="button" role="radio" data-mode={mode} aria-checked={value === mode} className={value === mode ? 'is-active' : ''} disabled={off} title={off ? taken : undefined} onClick={() => value !== mode && onChange(mode)}>
-        {label}
-      </button>
-    )
-  }
+  const off = (mode: AccessMode): boolean => mode !== 'read' && !!holder
   return (
-    <div className="segmented" role="radiogroup" aria-label={L('ui.whatsAppParts.whatTheAgentMayDo')}>
-      {option('auto', L('ui.whatsAppParts.sendsByItself'))}
-      {option('ask', L('ui.whatsAppParts.asksMeFirst'))}
-      {option('read', L('ui.whatsAppParts.readOnly'))}
-    </div>
+    <AccessPill
+      value={value}
+      label={L('ui.whatsAppParts.whatTheAgentMayDo')}
+      options={(
+        [
+          ['auto', L('ui.whatsAppParts.sendsByItself'), 'write'],
+          ['ask', L('ui.whatsAppParts.asksMeFirst'), 'ask'],
+          ['read', L('ui.whatsAppParts.readOnly'), 'read']
+        ] as const
+      ).map(([mode, label, tone]) => ({ value: mode, label, tone, disabled: off(mode), title: off(mode) ? taken : undefined }))}
+      onChange={onChange}
+    />
   )
 }
 
@@ -236,15 +237,16 @@ function AccessRow({ n, a, holder, onChange, onRemove }: { n: WhatsAppNumber; a:
       </div>
       <div className="wa-chat__ctl">
         {!all && n.kind !== 'cloud' && n.status === 'connected' && <HistoryButton n={n} chat={a.chat} onNote={onNote} />}
-        <div className="segmented" role="radiogroup" aria-label={L('ui.whatsAppParts.whatTheAgentMayDo')}>
-          <button type="button" role="radio" aria-checked={a.level === 'read'} className={a.level === 'read' ? 'is-active' : ''} onClick={() => a.level !== 'read' && onChange({ level: 'read', send: 'ask' })}>
-            {L('ui.whatsAppParts.readOnly')}
-          </button>
-          {/* One agent answers a conversation: while another does, this one can only read. */}
-          <button type="button" role="radio" aria-checked={a.level === 'reply'} className={a.level === 'reply' ? 'is-active' : ''} disabled={!!holder} title={holder ? L('ui.whatsAppParts.holderAlreadyAnswersHere', { holder }) : undefined} onClick={() => a.level !== 'reply' && onChange({ level: 'reply' })}>
-            {L('ui.whatsAppParts.readAndReply')}
-          </button>
-        </div>
+        <AccessPill
+          value={a.level}
+          label={L('ui.whatsAppParts.whatTheAgentMayDo')}
+          options={[
+            { value: 'read', label: L('ui.whatsAppParts.readOnly'), tone: 'read' },
+            // One agent answers a conversation: while another does, this one can only read.
+            { value: 'reply', label: L('ui.whatsAppParts.readAndReply'), tone: 'write', disabled: !!holder, title: holder ? L('ui.whatsAppParts.holderAlreadyAnswersHere', { holder }) : undefined }
+          ]}
+          onChange={(level) => onChange(level === 'read' ? { level: 'read', send: 'ask' } : { level: 'reply' })}
+        />
         {a.level === 'reply' && (
           <div className="wa-select">
             <Select

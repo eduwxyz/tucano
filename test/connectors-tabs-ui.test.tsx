@@ -99,7 +99,7 @@ describe('Por serviço', () => {
     await show()
     await click(tile('GitHub'))
     const page = document.querySelector('[role="dialog"][aria-label="GitHub"]')!
-    expect(text(page)).toContain('Quem usa')
+    expect(page.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toMatch(/^Agentes/)
     expect(text(page)).not.toContain('Velho')
     await click(page.querySelector('[role="radiogroup"][aria-label="Lia · GitHub"] [role="radio"]:last-child')!)
     expect(patchAgent).toHaveBeenCalledWith('lia', { grants: { gh: 'read_write' } })
