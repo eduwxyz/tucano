@@ -9,6 +9,7 @@ import { WorkspaceManager } from './WorkspaceManager'
 import { Modal } from './Modal'
 import { LoginHost } from './LoginTerminal'
 import { FeedbackDialog } from './Feedback'
+import { STORE } from '../../../shared/store'
 import { call } from '../rpc'
 import type { MessageHit } from '../../../shared/types'
 
@@ -489,8 +490,8 @@ const fold = (s: string): string =>
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
 
-// The report and the usage are the admins' screens, as in the sidebar.
-const PAGES = (admin = true): { label: string; view: View; icon: IconName }[] => [
+// The report, the usage and the Loja are the admins' screens, as in the sidebar (the Loja, once it has something in it).
+export const PAGES = (admin = true): { label: string; view: View; icon: IconName }[] => [
   { label: L('ui.dialogs.approvals'), view: { kind: 'approvals' }, icon: 'shield' },
   { label: L('ui.dialogs.board'), view: { kind: 'board' }, icon: 'board' },
   { label: L('ui.dialogs.memory'), view: { kind: 'memory' }, icon: 'book' },
@@ -502,7 +503,8 @@ const PAGES = (admin = true): { label: string; view: View; icon: IconName }[] =>
   ...(admin
     ? ([
         { label: L('ui.dialogs.report'), view: { kind: 'report' }, icon: 'report' },
-        { label: L('ui.dialogs.usageAndLimits'), view: { kind: 'usage' }, icon: 'chart' }
+        { label: L('ui.dialogs.usageAndLimits'), view: { kind: 'usage' }, icon: 'chart' },
+        ...(STORE.length ? ([{ label: L('ui.dialogs.store'), view: { kind: 'store' }, icon: 'store' }] as const) : [])
       ] as const)
     : []),
   { label: L('ui.dialogs.connectors'), view: { kind: 'connectors' }, icon: 'plug' },

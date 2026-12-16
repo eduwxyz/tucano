@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<!-- build.mjs publishes this page twice: at /pro/obrigado/ and /en/pro/thanks/. -->
+<title data-en="Preparing your Tucano Pro · Tucano">Preparando seu Tucano Pro · Tucano</title>
+<meta name="description" content="Pagamento confirmado. Estamos preparando o seu servidor do Tucano Pro agora." data-en="Payment confirmed. We are preparing your Tucano Pro server right now.">
+<meta property="og:title" content="Preparando seu Tucano Pro · Tucano" data-en="Preparing your Tucano Pro · Tucano">
+<meta property="og:description" content="Pagamento confirmado. Estamos preparando o seu servidor do Tucano Pro agora." data-en="Payment confirmed. We are preparing your Tucano Pro server right now.">
+<meta property="og:image" content="https://tucano.sh/assets/brand/og.png">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#F3EFE6">
+<link rel="icon" type="image/png" href="/assets/brand/favicon-32.png">
+<link rel="apple-touch-icon" href="/assets/brand/favicon-180.png">
+<link rel="preload" href="/assets/fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
+<!-- STYLE:home -->
+<style>
+  body { min-height: 100dvh; display: flex; flex-direction: column; }
+  main { flex: 1; display: grid; place-items: center; padding: 112px 0 64px; }
+
+  .obg-wrap {
+    width: min(1040px, calc(100% - 48px));
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+    gap: 56px;
+    align-items: center;
+  }
+
+  .obg-left h1 {
+    margin-top: 18px;
+    font: 700 clamp(36px, 5vw, 56px)/1.03 var(--display);
+    letter-spacing: -.035em;
+    color: var(--ink);
+  }
+  .obg-left .obg-swoosh { position: relative; display: inline-block; }
+  .obg-left .obg-swoosh svg {
+    position: absolute; left: -3%; right: -3%; bottom: -.14em; width: 106%; height: .3em;
+    overflow: visible; pointer-events: none;
+  }
+  .obg-left .obg-sub {
+    margin-top: 22px;
+    font-size: 17.5px;
+    line-height: 1.55;
+    color: var(--ink-2);
+    max-width: 460px;
+  }
+
+  .obg-ready {
+    margin-top: 28px;
+    padding: 20px 22px;
+    border-radius: 20px;
+    background: var(--paper);
+    box-shadow: 0 0 0 1px var(--line), 0 24px 50px -34px rgba(40, 25, 5, .35);
+    animation: rise .45s var(--ease) both;
+  }
+  .obg-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 11px;
+    border-radius: 99px;
+    background: rgba(31, 157, 85, .12);
+    color: var(--ok);
+    font-size: 12.5px;
+    font-weight: 700;
+    margin-bottom: 10px;
+  }
+  .obg-ready p { font-size: 14.5px; line-height: 1.55; color: var(--ink-2); }
+  .obg-ready p b { color: var(--ink); }
+  .obg-acts { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 10px; }
+
+  .obg-help { margin-top: 22px; font-size: 13.5px; color: var(--ink-3); }
+  .obg-help a { color: var(--ink-2); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+
+  /* Right: Tucano dark console card */
+  .obg-console {
+    position: relative;
+    border-radius: 26px;
+    background: #141210;
+    color: #F3EFE6;
+    box-shadow: 0 40px 80px -36px rgba(20, 15, 5, .55), 0 0 0 1px rgba(255, 255, 255, .06);
+    overflow: hidden;
+  }
+  .obg-bar-track {
+    height: 3px;
+    background: rgba(255, 255, 255, .08);
+    overflow: hidden;
+  }
+  .obg-bar-fill {
+    height: 100%;
+    width: 18%;
+    background: linear-gradient(90deg, #FF8C24, #E5531F);
+    transition: width .8s var(--ease);
+  }
+  .obg-chead {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 18px 22px;
+    border-bottom: 1px solid rgba(255, 255, 255, .08);
+  }
+  .obg-dots { display: flex; gap: 6px; }
+  .obg-dots i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255, 255, 255, .16); }
+  .obg-dots i:nth-child(1) { background: #FF5F57; }
+  .obg-dots i:nth-child(2) { background: #FEBC2E; }
+  .obg-dots i:nth-child(3) { background: #28C840; }
+  .obg-domain {
+    margin-left: 6px;
+    font: 500 12.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #A39A8E;
+  }
+  .obg-status {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 10px;
+    border-radius: 99px;
+    background: rgba(255, 140, 36, .14);
+    color: #FFB066;
+    font: 600 11.5px/1 var(--sans);
+  }
+  .obg-status::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #FF8C24;
+    animation: obgPulse 1.2s ease-in-out infinite;
+  }
+  .obg-status.live {
+    background: rgba(31, 157, 85, .18);
+    color: #6EE7A8;
+  }
+  .obg-status.live::before {
+    background: #28C840;
+    animation: none;
+  }
+  @keyframes obgPulse { 0%, 100% { opacity: .35; transform: scale(.85); } 50% { opacity: 1; transform: scale(1.1); } }
+
+  .obg-list {
+    list-style: none;
+    padding: 12px 22px 14px;
+    display: grid;
+  }
+  .obg-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 14px 4px;
+    border-bottom: 1px solid rgba(255, 255, 255, .07);
+    opacity: .38;
+    transition: opacity .35s ease;
+  }
+  .obg-item:last-child { border-bottom: none; }
+  .obg-item.active, .obg-item.done { opacity: 1; }
+
+  .obg-ico {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    margin-top: 1px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255, 255, 255, .2);
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 700;
+    color: transparent;
+  }
+  .obg-item.active .obg-ico {
+    border-color: #FF8C24;
+    border-top-color: transparent;
+    animation: obgSpin .8s linear infinite;
+  }
+  .obg-item.done .obg-ico {
+    border-color: #28C840;
+    background: #28C840;
+    color: #0E1510;
+    animation: none;
+  }
+  .obg-item.done .obg-ico::before { content: '✓'; }
+  @keyframes obgSpin { to { transform: rotate(360deg); } }
+
+  .obg-item b {
+    display: block;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: #F8F5EE;
+    line-height: 1.3;
+  }
+  .obg-item small {
+    display: block;
+    margin-top: 3px;
+    font-size: 13px;
+    color: #9C9488;
+    line-height: 1.4;
+  }
+
+  .obg-cfoot {
+    padding: 14px 22px;
+    background: rgba(255, 255, 255, .03);
+    border-top: 1px solid rgba(255, 255, 255, .07);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font: 500 11.5px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #8A8276;
+  }
+
+  @media (max-width: 900px) {
+    .obg-wrap { grid-template-columns: 1fr; gap: 32px; width: calc(100% - 32px); }
+    main { padding: 96px 0 48px; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <clipPath id="mark-clip"><rect width="100" height="100" rx="28"/></clipPath>
+    <symbol id="mark" viewBox="0 0 100 100">
+      <g clip-path="url(#mark-clip)">
+        <rect width="100" height="100" fill="#F1ECE2"/>
+        <circle cx="27" cy="73" r="48" fill="#121212"/>
+        <circle cx="38" cy="47" r="14" fill="#fff"/>
+        <circle cx="43" cy="47" r="5.5" fill="#121212"/>
+        <path d="M53 24 Q84 25 93 44 L96 57 L53 57 Z" fill="#FF8C24"/>
+        <path d="M53 57 L95 57 Q86 70 53 71 Z" fill="#E5531F"/>
+        <path d="M83 57 A9 12 0 0 1 97 47 L97 57 Z" fill="#121212"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="top" id="top">
+  <div class="wrap">
+    <a class="brand" href="/" data-en-href="/en/"><svg><use href="#mark"/></svg><span>tucano</span></a>
+    <div class="right">
+      <a class="btn btn--ghost" href="/" data-en-href="/en/"><span lang="pt-BR">Voltar pro início</span><span lang="en">Back home</span></a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="obg-wrap">
+    <div class="obg-left">
+      <div class="eyebrow"><span lang="pt-BR">Tucano Pro</span><span lang="en">Tucano Pro</span></div>
+      <h1 id="obgTitle">
+        <span lang="pt-BR">Preparando o seu <span class="obg-swoosh">Tucano.<svg viewBox="0 0 220 26" preserveAspectRatio="none"><path d="M4 18 C 60 6, 150 4, 216 12" stroke="#FF8C24" stroke-width="8" stroke-linecap="round" fill="none"/></svg></span></span>
+        <span lang="en">Preparing your <span class="obg-swoosh">Tucano.<svg viewBox="0 0 220 26" preserveAspectRatio="none"><path d="M4 18 C 60 6, 150 4, 216 12" stroke="#FF8C24" stroke-width="8" stroke-linecap="round" fill="none"/></svg></span></span>
+      </h1>
+      <p class="obg-sub" id="obgSub">
+        <span lang="pt-BR">Pagamento confirmado! Estamos subindo o seu servidor exclusivo no Brasil agora mesmo — leva menos de 1 minuto.</span>
+        <span lang="en">Payment confirmed! We are spinning up your dedicated server in Brazil right now — it takes under 1 minute.</span>
+      </p>
+
+      <div class="obg-ready" id="readyBox" hidden>
+        <span class="obg-pill"><span lang="pt-BR">✓ Tudo pronto — confira seu e-mail</span><span lang="en">✓ All set — check your email</span></span>
+        <p><span lang="pt-BR">Enviamos o endereço do seu Tucano e o seu <b>link único de entrada</b> para o e-mail usado no pagamento (remetente <b>contato@tucano.sh</b>). Se não aparecer em 1 minuto, dê uma olhada no spam ou promoções.</span><span lang="en">We sent your Tucano address and <b>one-time sign-in link</b> to the email you used at checkout (from <b>contato@tucano.sh</b>). If you don’t see it within 1 minute, check spam or promotions.</span></p>
+        <div class="obg-acts">
+          <a class="btn btn--beak" href="https://billing.stripe.com/p/login/bJeaEYbTC7NT8whb7B6g800"><span lang="pt-BR">Gerenciar assinatura</span><span lang="en">Manage subscription</span></a>
+          <a class="btn btn--ghost" href="/" data-en-href="/en/"><span lang="pt-BR">Voltar pro tucano.sh</span><span lang="en">Back to tucano.sh</span></a>
+        </div>
+      </div>
+
+      <p class="obg-help"><span lang="pt-BR">Precisa de ajuda? Escreva pra <a href="mailto:contato@tucano.sh">contato@tucano.sh</a>.</span><span lang="en">Need help? Write to <a href="mailto:contato@tucano.sh">contato@tucano.sh</a>.</span></p>
+    </div>
+
+    <div class="obg-console">
+      <div class="obg-bar-track"><div class="obg-bar-fill" id="barFill"></div></div>
+      <div class="obg-chead">
+        <div class="obg-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+        <span class="obg-domain">tucano pro</span>
+        <span class="obg-status" id="obgStatus"><span lang="pt-BR">Provisionando</span><span lang="en">Provisioning</span></span>
+      </div>
+      <ol class="obg-list" id="obgSteps">
+        <li class="obg-item done">
+          <span class="obg-ico"></span>
+          <div>
+            <b><span lang="pt-BR">Pagamento confirmado</span><span lang="en">Payment confirmed</span></b>
+            <small><span lang="pt-BR">Assinatura ativa · 7 dias pra desistir com reembolso</span><span lang="en">Subscription active · 7 days full refund</span></small>
+          </div>
+        </li>
+        <li class="obg-item active">
+          <span class="obg-ico"></span>
+          <div>
+            <b><span lang="pt-BR">Subindo seu servidor isolado</span><span lang="en">Spinning up your isolated server</span></b>
+            <small><span lang="pt-BR">Rede própria, volume dedicado e Linux pros agentes</span><span lang="en">Private network, dedicated volume and Linux for agents</span></small>
+          </div>
+        </li>
+        <li class="obg-item">
+          <span class="obg-ico"></span>
+          <div>
+            <b><span lang="pt-BR">Configurando HTTPS e link seguro</span><span lang="en">Setting up HTTPS and sign-in link</span></b>
+            <small><span lang="pt-BR">Endereço exclusivo com acesso único válido por 7 dias</span><span lang="en">Dedicated address with a 7-day one-time access link</span></small>
+          </div>
+        </li>
+        <li class="obg-item">
+          <span class="obg-ico"></span>
+          <div>
+            <b><span lang="pt-BR">Enviando acesso pro seu e-mail</span><span lang="en">Sending access link to your email</span></b>
+            <small><span lang="pt-BR">De contato@tucano.sh — navegador, desktop e celular</span><span lang="en">From contato@tucano.sh — browser, desktop &amp; phone</span></small>
+          </div>
+        </li>
+      </ol>
+      <div class="obg-cfoot">
+        <span><span lang="pt-BR">região: brasil</span><span lang="en">region: brazil</span></span>
+        <span>tls · backup diário</span>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+;(() => {
+  const qs = new URLSearchParams(location.search)
+  window.posthog?.capture?.('pro_checkout_completed', {
+    lang: document.documentElement.lang,
+    has_session: qs.has('session_id'),
+  })
+
+  const items = [...document.querySelectorAll('#obgSteps .obg-item')]
+  const bar = document.getElementById('barFill')
+  const ready = document.getElementById('readyBox')
+  const status = document.getElementById('obgStatus')
+  const titlePt = document.querySelector('#obgTitle [lang="pt-BR"]')
+  const titleEn = document.querySelector('#obgTitle [lang="en"]')
+  const subPt = document.querySelector('#obgSub [lang="pt-BR"]')
+  const subEn = document.querySelector('#obgSub [lang="en"]')
+  const swoosh = '<svg viewBox="0 0 220 26" preserveAspectRatio="none"><path d="M4 18 C 60 6, 150 4, 216 12" stroke="#FF8C24" stroke-width="8" stroke-linecap="round" fill="none"/></svg>'
+
+  const finish = () => {
+    items.forEach((s) => { s.classList.remove('active'); s.classList.add('done') })
+    bar.style.width = '100%'
+    ready.hidden = false
+    status.classList.add('live')
+    status.innerHTML = '<span lang="pt-BR">No ar</span><span lang="en">Live</span>'
+    if (titlePt) titlePt.innerHTML = `Seu Tucano está <span class="obg-swoosh">no ar.${swoosh}</span>`
+    if (titleEn) titleEn.innerHTML = `Your Tucano is <span class="obg-swoosh">live.${swoosh}</span>`
+    if (subPt) subPt.textContent = 'Tudo pronto! Confira seu e-mail para entrar agora mesmo.'
+    if (subEn) subEn.textContent = 'All set! Check your email to jump right in.'
+  }
+
+  if (qs.has('shot') || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    finish()
+    return
+  }
+
+  const timeline = [
+    [600, 32],
+    [5500, 62, 1],
+    [11500, 86, 2],
+    [17500, 100, 3],
+  ]
+  for (const [ms, pct, doneIdx] of timeline) {
+    setTimeout(() => {
+      bar.style.width = `${pct}%`
+      if (doneIdx !== undefined) {
+        items[doneIdx].classList.remove('active')
+        items[doneIdx].classList.add('done')
+        if (items[doneIdx + 1]) items[doneIdx + 1].classList.add('active')
+        else finish()
+      }
+    }, ms)
+  }
+})()
+</script>
+</body>
+</html>

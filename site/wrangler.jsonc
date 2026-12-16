@@ -22,7 +22,8 @@
     { "name": "COMPANY_LIMIT", "namespace_id": "1004", "simple": { "limit": 5, "period": 60 } },
     // Routines' addresses from outside: at most 10 addresses claimed a minute per caller (hook-relay.js).
     // The calls to an address are limited by its own object (about 30 a minute).
-    { "name": "RELAY_LIMIT", "namespace_id": "1005", "simple": { "limit": 10, "period": 60 } }
+    { "name": "RELAY_LIMIT", "namespace_id": "1005", "simple": { "limit": 10, "period": 60 } },
+    { "name": "LOJA_LIMIT", "namespace_id": "1006", "simple": { "limit": 10, "period": 60 } }
   ],
   // The relay for routines' addresses from outside (hook-relay.js): one object per address, which keeps
   // the calls the app couldn't take yet, sealed, for 24 h at most. SQLite-backed, as new classes are.
@@ -32,7 +33,7 @@
   "migrations": [{ "tag": "v1-hook-relay", "new_sqlite_classes": ["HookRelay"] }, { "tag": "v2-stripe-alerts", "new_sqlite_classes": ["StripeAlert"] }],
   // Daily at 04:00 UTC: feedback pictures older than 90 days are deleted (feedback.js, sweep).
   "triggers": { "crons": ["0 4 * * *"] },
-  "vars": { "SUPABASE_URL": "https://ykfspxqsoahrwrneqovc.supabase.co" },
+  "vars": { "SUPABASE_URL": "https://ykfspxqsoahrwrneqovc.supabase.co", "PROVISION_URL": "https://provision.pro.tucano.sh" },
   "routes": [
     { "pattern": "tucano.sh", "custom_domain": true }
   ]

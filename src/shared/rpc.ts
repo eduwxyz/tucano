@@ -1,5 +1,12 @@
 // The contract between the renderer and the core, carried over a MessagePort.
 import type { Answer } from './questions'
+import type { MiniApp } from './types'
+
+// What a mini-app's call comes back as (src/core/mini-apps.ts callMiniApp).
+export type MiniAppCallResult = { ok: true; result: unknown } | { ok: false; error: string; confirm?: true }
+// What a page asks of its own data, and a change to it as open pages hear it (src/core/mini-apps.ts).
+export type MiniAppDataOp = { op: 'list' } | { op: 'put'; id: string; value: unknown } | { op: 'remove'; id: string } | { op: 'summary'; text: string }
+export type MiniAppDataChange = { op: 'put'; id: string; value: unknown; by?: string; at: number } | { op: 'remove'; id: string; at: number }
 import type { HermesPreview } from './hermes-import'
 import type { Lang } from './lang'
 import type { HookCheck, HookService, RoutineCalls, ExecutionFilter, ExecutionPage, ExecutionStep, TracesTest, TracesView, MessageHit, Specialty } from './types'
@@ -9,9 +16,14 @@ import type { AppProvider, CatalogCategory, CatalogView, OwnAppGuide } from './c
 import type { WhatsAppAccess, WhatsAppChat, WhatsAppNumber, WhatsAppNumberInput, WhatsAppSettings, WhatsAppState, WhatsAppTemplate } from './whatsapp'
 import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } from './harness-keys'
 import type { TucaLeave, Task, TaskInput, Os, Account, AccountEngine, ActivityEntry, Delegation, Device, Inbox, Agent, BrowserInput, BrowserSessions, Approval, Artifact, ImageUpload, FileUpload, BrowserView, ComputerInfo, Connector, ConnectorInput, ConnectorScope, ConnectorTool, HarnessMcp, Conversation, EngineId, Invite, Memory, Person, PersonAccess, Role, MemoryScope, Message, Step, Routine, RoutineInput, Report, Settings, SetupState, LoginKey, LoginScreen, LocalSkill, Skill, SkillInput, SkillVersion, Trigger, UsageReport, LocalInfo, VoiceModelId, VoiceStatus, ProposalsResult, AgentApp } from './types'
+import type { AccountState } from './account'
+import type { SocialLinks } from './social'
+import type { StoreAccount, StoreEntry, StoreLang, StorePublication, StoreSubmission } from './store-data'
+import type { StoreAdded, StoreReview } from './store-plan'
 import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from './vault'
 
 export interface Snapshot {
+  storeCatalog?: StoreEntry[]
   webhookPort?: number
   defaultWorkspace?: boolean
   settings: Settings
@@ -23,6 +35,7 @@ export interface Snapshot {
   approvals: Approval[]
   memories: Memory[]
   artifacts: Artifact[]
+  miniApps?: MiniApp[] // the mini-apps this person sees (src/core/mini-apps.ts), with their own pins
   computers: ComputerInfo[]
   browsers: BrowserView[]
   routines: Routine[]
@@ -122,6 +135,7 @@ export interface Api {
   stopLogin(p: { id: string }): void
   addAccount(p: { engine: AccountEngine; name: string }): Account
   loginAccount(p: { id: string; screen?: boolean }): { opened: boolean; command: string; screen?: LoginScreen }
+  renameAccount(p: { id: string; name: string }): void
   removeAccount(p: { id: string }): void
   installEngine(p: { engine: EngineId }): { opened: boolean; command: string; needsNode?: boolean } // needsNode: an npm install with no npm here
   setupEngine(p: { engine: EngineId }): SetupState // Codex or Claude Code with no terminal: downloaded, then the CLI's own sign-in in the browser
@@ -162,6 +176,9 @@ export interface Api {
   updateTool(p: { connectorId: string; name: string; patch: Partial<Pick<ConnectorTool, 'cls' | 'enabled' | 'highRisk'>> }): void
   shareComputer(p: { connectorId: string; agentIds: string[] }): void // a computer lent to this server: exactly these agents may use it (its person or an admin)
   decideApproval(p: { id: string; decision: 'approved' | 'refused'; reason?: string; always?: boolean }): void // always: the agent may use that tool without asking again
+  miniAppCall(p: { appId: string; name: string; args: Record<string, unknown>; confirmed?: boolean }): Promise<MiniAppCallResult> // a mini-app's call; one that writes only once confirmed in the window
+  miniAppData(p: { appId: string; op: MiniAppDataOp }): Promise<MiniAppCallResult> // what a mini-app keeps of its own: its records and its summary line
+  pinMiniApp(p: { id: string; pinned: boolean }): void // in my sidebar, or out of it
   addMemory(p: { scope: MemoryScope; text: string }): void
   editMemory(p: { id: string; text: string }): void
   confirmMemory(p: { id: string }): void // "still valid"
@@ -231,6 +248,21 @@ export interface Api {
   whatsappReplaceKeys(p: { id: string; token?: string; appSecret?: string }): Promise<WhatsAppNumber> // a cloud number's new access token and/or app secret, checked with Meta first
   exportTeam(): string // the team as Markdown
   importTeam(p: { text: string }): string // what was added; throws if it isn't a team file
+  // The Tucano account (core/account.ts): optional; the owner's sign-in links this Tucano to it.
+  accountState(): Promise<AccountState | null>
+  accountSignedIn(): boolean // whether this person has a session here: asks tucano.sh nothing
+  accountCode(p: { email: string; lang: StoreLang }): Promise<void>
+  accountEnter(p: { email: string; code: string; lang: StoreLang; name?: string }): Promise<StoreAccount>
+  accountLeave(): Promise<void>
+  accountProfile(p: { name?: string; links: SocialLinks }): Promise<StoreAccount> // the name and handles shown on what they publish
+  accountUnlink(p: { id: string }): Promise<AccountState | null> // takes a Tucano out of the account (signs it out there)
+  storeMine(): Promise<StorePublication[]>
+  storeFreshen(): Promise<void> // the catalog again, when the last ask is over 10 minutes old
+  storePublish(p: { submission: StoreSubmission }): Promise<{ slug: string; version: number; status: 'pending' }>
+  storeWithdraw(p: { slug: string }): Promise<void>
+  storeReport(p: { slug: string; reason: string }): Promise<void>
+  reviewFromStore(p: { item: string; version?: number }): Promise<StoreReview> // what a store item would become here, for its review: nothing is made
+  addFromStore(p: { item: string; version?: number; handles?: string[]; routinesOn?: boolean }): Promise<StoreAdded> // a store item's agents, channel and routines, made here (handles: a team's, the ones to bring; routinesOn: the review's switch, off when left out)
   importAgents(p: { path?: string; data?: string }): string // agents from another app's .zip (a path on this computer, or base64); what was added
   // Hermes Agent's folder, read where it is (no path: $HERMES_HOME or ~/.hermes): what would come in,
   // adding nothing. Throws, in the person's words, when the folder isn't Hermes's or has nothing to bring.
@@ -404,6 +436,7 @@ export type CoreEvent =
   | { type: 'agent'; agent: Agent }
   | { type: 'agent_removed'; id: string } // one just made and taken back with Desfazer before it did anything
   | { type: 'conversation'; conversation: Conversation }
+  | { type: 'store_catalog'; items: StoreEntry[] }
   | { type: 'settings'; settings: Settings }
   | { type: 'connector'; connector: Connector }
   | { type: 'connector_removed'; id: string }
@@ -415,6 +448,8 @@ export type CoreEvent =
   | { type: 'browser_frame'; agentId: string; lane: string; person?: string; frame: string; conversationId?: string } // the browser's screen as it changes, without the rest of its view (lane: which profile; person: whose, when it is one person's; conversationId: whom it works for, who may see it)
   | { type: 'browser_sessions'; for?: string } // where the browsers are signed in changed: read browserSessions() again (for: the person whose profile it was; unset: the team's)
   | { type: 'artifact'; artifact: Artifact }
+  | { type: 'mini_app'; app: MiniApp; for?: string } // made or changed (its pinned is the reader's own); for: a pin, its person's alone
+  | { type: 'mini_app_data'; appId: string; change: MiniAppDataChange } // one of an app's records set or taken out: open pages get it
   | { type: 'routine'; routine: Routine }
   | { type: 'routine_removed'; id: string; for?: string } // for: a DM's person, the only one who saw it
   | { type: 'conversation_removed'; id: string; for?: string }
@@ -430,7 +465,7 @@ export type CoreEvent =
   | { type: 'invites' } // an invite was made, taken back, renewed or used: admins read listInvites() again
 
 // Every kind of event, so a test can go through them all (people.ts's eventFor decides each one's audience).
-export const CORE_EVENT_TYPES = ['voice', 'node', 'tasks', 'message', 'delta', 'thinking', 'agent', 'agent_removed', 'conversation', 'settings', 'connector', 'connector_removed', 'approval', 'memory', 'memory_removed', 'computer', 'browser', 'browser_frame', 'browser_sessions', 'artifact', 'routine', 'routine_removed', 'conversation_removed', 'skill', 'skill_removed', 'wiki', 'docs', 'people', 'inbox', 'delegations', 'leaves', 'invites', 'whatsapp'] as const satisfies readonly CoreEvent['type'][]
+export const CORE_EVENT_TYPES = ['voice', 'node', 'tasks', 'message', 'delta', 'thinking', 'agent', 'agent_removed', 'conversation', 'store_catalog', 'settings', 'connector', 'connector_removed', 'approval', 'memory', 'memory_removed', 'computer', 'browser', 'browser_frame', 'browser_sessions', 'artifact', 'mini_app', 'mini_app_data', 'routine', 'routine_removed', 'conversation_removed', 'skill', 'skill_removed', 'wiki', 'docs', 'people', 'inbox', 'delegations', 'leaves', 'invites', 'whatsapp'] as const satisfies readonly CoreEvent['type'][]
 // …and none left out: a new kind of event fails to compile here until it's listed.
 type _AllListed = Exclude<CoreEvent['type'], (typeof CORE_EVENT_TYPES)[number]> extends never ? true : never
 export const _allEventsListed: _AllListed = true

@@ -7,7 +7,7 @@ import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } f
 import { L, setLang } from '../../shared/lang'
 import type { Answer } from '../../shared/questions'
 import type { HermesPreview } from '../../shared/hermes-import'
-import type { CoreEvent, Method, ModelRefreshResult, Params, Snapshot } from '../../shared/rpc'
+import type { CoreEvent, Method, MiniAppCallResult, MiniAppDataChange, MiniAppDataOp, ModelRefreshResult, Params, Snapshot } from '../../shared/rpc'
 import type { AppProvider } from '../../shared/connector-catalog'
 import {
   artifactUrl,
@@ -72,12 +72,16 @@ import {
   type FeedbackDraft
 } from '../../shared/types'
 import { covers } from '../../shared/access'
+import { setStore, storeItem } from '../../shared/store'
+import { fromData } from '../../shared/store-data'
+import type { StoreAdded, StoreReview } from '../../shared/store-plan'
 import { laneSuffix, TEAM_LANE } from '../../shared/lane'
 import { requesterDecides } from '../../shared/actions'
 import { call, connect, disconnect } from './rpc'
 import { restoredIds, scopeSession, readSession, writeSession } from './session'
 import { hashToView, viewToHash } from './address'
 
+import type { MiniApp } from '../../shared/types'
 import type { ExecutionPage, ExecutionQuery, ExecutionStep, HookCheck, HookService, Routine as RoutineRow, RoutineCalls, TracesTest, TracesView } from '../../shared/types'
 export * from '../../shared/types'
 
@@ -100,6 +104,9 @@ export type View =
   | { kind: 'board' } // every agent's work as cards (components/Board.tsx)
   | { kind: 'settings' }
   | { kind: 'missions' } // what to try next, each bringing a part of the sidebar on a new install
+  | { kind: 'store'; item?: string; tab?: 'agents' | 'teams' | 'mine' } // the Loja (components/store): its home on one kind (agents when unset), the person's own publications, or an item's page
+  | { kind: 'app'; id: string } // a mini-app on its own (components/MiniApp.tsx)
+  | { kind: 'apps' } // every mini-app this person sees
   // Leve (settings.viewMode 'leve'), the simple face over the same data (components/leve):
   | { kind: 'home' } // Início: what needs me, what was done, the team now
   | { kind: 'pedidos' } // Pedidos ao Tuca: every request to the Tuca; one opens as a conversation
@@ -145,6 +152,7 @@ export interface State {
   approvals: Approval[]
   memories: Memory[]
   artifacts: Artifact[]
+  miniApps: MiniApp[] // the mini-apps I see, with my own pins (src/core/mini-apps.ts)
   computers: ComputerInfo[]
   browsers: BrowserView[]
   routines: Routine[]
@@ -249,6 +257,7 @@ let state: State = {
   approvals: [],
   memories: [],
   artifacts: [],
+  miniApps: [],
   computers: [],
   browsers: [],
   routines: [],
@@ -728,6 +737,8 @@ function apply(e: CoreEvent): void {
   if (e.type === 'thinking') return state.settings.showThinking === true ? streamThought(e.id, e.text) : undefined
   if (e.type === 'browser_frame') return showFrame(e.lane, e.frame)
   if (e.type === 'tasks') return void (state.tasks && loadTasks())
+  // A change to an app's own data goes to its open pages, not into the state.
+  if (e.type === 'mini_app_data') return void miniAppDataListeners.forEach((fn) => fn(e.appId, e.change))
   set((s) => {
     switch (e.type) {
       case 'node':
@@ -760,6 +771,9 @@ function apply(e: CoreEvent): void {
       case 'conversation': {
         return { ...s, conversations: upsert(s.conversations, e.conversation) }
       }
+      case 'store_catalog':
+        setStore(e.items.map(fromData))
+        return { ...s }
       case 'settings':
         return withSettings(s, e.settings)
       case 'connector':
@@ -774,6 +788,11 @@ function apply(e: CoreEvent): void {
         return { ...s, memories: s.memories.filter((m) => m.id !== e.id) }
       case 'artifact':
         return { ...s, artifacts: upsert(s.artifacts, e.artifact) }
+      case 'mini_app': {
+        // A change that says nothing of my pin (the app made again) keeps the one I have.
+        const was = s.miniApps.find((a) => a.id === e.app.id)
+        return { ...s, miniApps: upsert(s.miniApps, { ...e.app, pinned: e.app.pinned ?? was?.pinned }) }
+      }
       case 'computer': {
         const others = s.computers.filter((c) => c.agentId !== e.computer.agentId)
         return { ...s, computers: [...others, e.computer] }
@@ -798,6 +817,7 @@ function apply(e: CoreEvent): void {
         return {
           ...s,
           conversations: left,
+          miniApps: s.miniApps.filter((a) => a.conversationId !== e.id),
           messages,
           history,
           navBack: s.navBack.filter(notGone),
@@ -884,6 +904,7 @@ export async function start(): Promise<void> {
   const workspace = !web && window.tucano.workspaces?.list().then((w) => w.selected, () => undefined)
   await connect(apply)
   const snap = await call('snapshot')
+  setStore((snap.storeCatalog ?? []).map(fromData))
   scopeSession(workspace ? await workspace : undefined, snap.you)
   const resume = !web && !state.view && stillThere(hashToView(readSession('route')), snap)
   let route = ''
@@ -920,6 +941,7 @@ export async function start(): Promise<void> {
       approvals: snap.approvals,
       memories: snap.memories,
       artifacts: snap.artifacts,
+      miniApps: snap.miniApps ?? [],
       computers: snap.computers,
       browsers: snap.browsers,
       routines: snap.routines,
@@ -1251,6 +1273,7 @@ export const useLoginShown = (): LoginScreen | null =>
 export const loginScreen = (): Promise<LoginScreen | null> => call('loginScreen')
 export const loginInput = (id: string, input: { text?: string; key?: LoginKey; enter?: boolean }): Promise<LoginScreen | null> => call('loginInput', { id, ...input })
 export const stopLogin = (id: string): void => void call('stopLogin', { id }).catch(() => {})
+export const renameAccount = (id: string, name: string): Promise<void> => call('renameAccount', { id, name })
 export const removeAccount = (id: string): Promise<void> => call('removeAccount', { id })
 export const installEngine = (engine: keyof Settings['engines']): Promise<{ opened: boolean; command: string; needsNode?: boolean }> => call('installEngine', { engine })
 // Codex or Claude Code with no terminal (the introduction): the CLI downloaded, then its own sign-in in the browser.
@@ -1456,6 +1479,39 @@ export const continueRun = (messageId: string): void => void fire(L('ui.store.iC
 // The note where a piece of work stopped on its brakes (message.stop): the work goes on from there.
 export const continueJob = (messageId: string): void => void fire(L('ui.store.iCouldntContinueTheWork'), 'continueJob', { messageId })
 
+// A mini-app's call (components/MiniApp.tsx): what the tool returned, or why not, in words.
+export const miniAppCall = async (appId: string, name: string, args: Record<string, unknown>, confirmed = false): Promise<MiniAppCallResult> => {
+  try {
+    return await call('miniAppCall', { appId, name, args, confirmed })
+  } catch (e) {
+    return { ok: false, error: e instanceof Error && e.message ? e.message : L('ui.store.tryAgain') }
+  }
+}
+
+// In my sidebar, or out of it.
+// What a mini-app keeps of its own (core/mini-apps.ts dataMiniApp), and the pages that hear its changes.
+export const miniAppData = async (appId: string, op: MiniAppDataOp): Promise<MiniAppCallResult> => {
+  try {
+    return await call('miniAppData', { appId, op })
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) }
+  }
+}
+const miniAppDataListeners = new Set<(appId: string, change: MiniAppDataChange) => void>()
+export const onMiniAppData = (fn: (appId: string, change: MiniAppDataChange) => void): (() => void) => {
+  miniAppDataListeners.add(fn)
+  return () => void miniAppDataListeners.delete(fn)
+}
+
+export const pinMiniApp = (id: string, pinned: boolean): void => {
+  const mark = (on: boolean): void => set((s) => ({ ...s, miniApps: s.miniApps.map((a) => (a.id === id ? { ...a, pinned: on } : a)) }))
+  mark(pinned)
+  call('pinMiniApp', { id, pinned }).catch((e: unknown) => {
+    mark(!pinned)
+    if (!state.coreDown) toast(`${L('ui.miniApp.couldntPin')} ${e instanceof Error && e.message ? e.message : L('ui.store.tryAgain')}`)
+  })
+}
+
 // Returns whether the core acknowledged the decision: the card keeps its controls disabled until it
 // hears one, and when it doesn't hear one it says so instead of pretending the call went through.
 export const decideApproval = async (id: string, decision: 'approved' | 'refused', reason?: string, always?: boolean): Promise<boolean> => {
@@ -1603,6 +1659,10 @@ export const setTelegramToken = (token: string | null): Promise<void> => call('s
 export const unpairTelegram = (): void => void fire(L('ui.store.iCouldntDisconnectTelegram'), 'unpairTelegram')
 export const exportTeam = (): Promise<string> => call('exportTeam')
 export const importTeam = (text: string): Promise<string> => call('importTeam', { text })
+// What a store item would become here, as the core works it out: its review shows that, and nothing is made.
+export const reviewFromStore = (item: string): Promise<StoreReview> => call('reviewFromStore', { item, version: storeItem(item)?.version ?? 0 })
+// A store item, made here after its review (handles: a team's, the agents to bring; routinesOn: its switch).
+export const addFromStore = (item: string, handles?: string[], routinesOn = false): Promise<StoreAdded> => call('addFromStore', { item, version: storeItem(item)?.version ?? 0, ...(handles ? { handles } : {}), ...(routinesOn ? { routinesOn } : {}) })
 export const exportBackup = (): Promise<{ path: string } & BackupSummary> => call('exportBackup')
 export const restoreCheck = (path: string): Promise<RestorePreview> => call('restoreCheck', { path })
 export const restoreApply = (restoreId: string): Promise<void> => call('restoreApply', { restoreId })

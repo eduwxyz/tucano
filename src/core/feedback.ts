@@ -132,6 +132,11 @@ export class Feedback {
     return !!this.deps.url
   }
 
+  // A report may reuse the survey id, but never creates one.
+  existingInstallId(): string | undefined {
+    return this.on ? read(this.deps.dir)?.id : undefined
+  }
+
   install(): Install {
     return readInstall(this.deps.dir, this.deps.version, this.deps.fresh)
   }

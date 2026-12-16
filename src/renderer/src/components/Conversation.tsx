@@ -118,6 +118,7 @@ import { canEditChannel,
 import { askWay } from './OrgSectors'
 import { runStep } from '../board'
 import { ResultCard } from './ResultCard'
+import { MiniAppCard } from './MiniApp'
 import { LeveAnswered, LeveApproval, LeveArranged, LeveHanded, LeveThinking, LeveWork } from './leve/Message'
 import { LeveReplyLink } from './leve/team/ReplyLink'
 import { PersonAvatar } from './PersonPicture'
@@ -1000,6 +1001,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           {words}
           {handedTo.length > 0 && <LeveHanded refs={handedTo} />}
           {run?.result && <ResultCard message={message} />}
+          {run?.appId && <MiniAppCard appId={run.appId} />}
           {questionsOf(run).length > 0 && (hasOpenSteps(run) ? <NextStepsCard message={message} agentName={agent?.name} /> : run?.stepsReplaced ? null : run?.status === 'waiting_input' ? <AnswersSummary message={message} /> : <LeveAnswered message={message} />)}
           {approval?.state === 'pending' && <LeveApproval approval={approval} agent={agent} />}
           {(run?.agentDraft || proposalsOf(run).some((p) => p.state !== 'applied')) && <Proposals message={message} />}
@@ -1125,6 +1127,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           </ReadingText>
         ) : null}
         {message.run?.result && <ResultCard message={message} />}
+        {message.run?.appId && <MiniAppCard appId={message.run.appId} />}
         {attached.length > 0 && (
           <div className="artifacts artifacts--mine">
             {attached.map((a) => (

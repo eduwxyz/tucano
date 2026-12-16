@@ -6,20 +6,82 @@
 //   npx wrangler secret put PHONE_HOOK       the IRM integration's URL
 // Leads already have their own record. Stripe alerts track each channel until it accepts.
 
-export async function email(env, { subject, text, replyTo, uid }) {
-  if (!env.RESEND_API_KEY || !env.LEADS_TO) return false
+export async function email(env, { to, subject, text, replyTo, uid }) {
+  const dest = to || env.LEADS_TO
+  if (!env.RESEND_API_KEY || !dest) return false
   try {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       signal: AbortSignal.timeout(10_000),
       headers: { ...(uid?.startsWith('stripe-') ? { 'Idempotency-Key': uid } : {}), authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ from: 'Tucano <contato@tucano.sh>', to: [env.LEADS_TO], ...(replyTo ? { reply_to: replyTo } : {}), subject, text }),
+      body: JSON.stringify({ from: 'Tucano <contato@tucano.sh>', to: [dest], ...(replyTo ? { reply_to: replyTo } : {}), subject, text }),
     })
     if (!r.ok) console.error('email:', r.status, (await r.text()).slice(0, 200))
     return r.ok
   } catch (e) {
     console.error('email:', e instanceof Error ? e.message : e)
     return false
+  }
+}
+
+const PORTAL_URL = 'https://billing.stripe.com/p/login/bJeaEYbTC7NT8whb7B6g800'
+
+function welcomeMail({ name, url, pairLink, lang }) {
+  const first = String(name || '').trim().split(/\s+/)[0]
+  const hi = first ? (lang === 'en' ? `Hi ${first},` : `Oi ${first},`) : (lang === 'en' ? 'Hi,' : 'Oi,')
+  if (lang === 'en') {
+    return {
+      subject: 'Your Tucano Pro is ready',
+      text: [
+        hi,
+        '',
+        'Your Tucano Pro server is live and ready to use:',
+        `Address: ${url}`,
+        '',
+        'Sign in with this one-time link (valid for 7 days, works in your browser, desktop app or phone):',
+        pairLink || url,
+        '',
+        `Manage or cancel your subscription anytime: ${PORTAL_URL}`,
+        'Remember: you have 7 days to cancel for a full refund. Just reply to this email if you need anything.',
+        '',
+        '— Eduardo · Tucano',
+      ].join('\n'),
+    }
+  }
+  return {
+    subject: 'Seu Tucano Pro está pronto',
+    text: [
+      hi,
+      '',
+      'O seu servidor do Tucano Pro já está no ar e pronto pra usar:',
+      `Endereço: ${url}`,
+      '',
+      'Entre usando este link único (válido por 7 dias, funciona no navegador, no app do computador ou no celular):',
+      pairLink || url,
+      '',
+      `Gerenciar ou cancelar assinatura quando quiser: ${PORTAL_URL}`,
+      'Lembrando: você tem 7 dias pra desistir com reembolso total. Qualquer coisa, é só responder este e-mail.',
+      '',
+      '— Eduardo · Tucano',
+    ].join('\n'),
+  }
+}
+
+async function runProvision(env, p) {
+  const base = String(env.PROVISION_URL || '').replace(/\/+$/, '')
+  if (!base || !env.PROVISION_SECRET) return null
+  try {
+    const r = await fetch(`${base}/provision`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(120_000),
+      headers: { authorization: `Bearer ${env.PROVISION_SECRET}`, 'content-type': 'application/json' },
+      body: JSON.stringify(p),
+    })
+    const out = await r.json().catch(() => ({}))
+    if (!r.ok || !out.ok) return { ok: false, error: out.error || `http_${r.status}` }
+    return { ok: true, slug: out.slug, url: out.url, pairLink: out.pairLink || out.url, alreadyExisted: !!out.alreadyExisted }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'network_error' }
   }
 }
 
@@ -78,6 +140,33 @@ export class StripeAlert {
     }
     if (!saved && !note) return false
     const entry = saved ?? { note, attempts: 0, pending: [] }
+    if (!entry.provisioned && entry.note?.provision && this.env.PROVISION_URL && this.env.PROVISION_SECRET) {
+      const p = entry.note.provision
+      const res = await runProvision(this.env, p)
+      if (res?.ok) {
+        let welcomed = false
+        if (p.email && this.env.RESEND_API_KEY) {
+          const w = welcomeMail({ name: p.name, url: res.url, pairLink: res.pairLink, lang: p.lang })
+          welcomed = await email(this.env, { to: p.email, subject: w.subject, text: w.text, replyTo: this.env.LEADS_TO || 'contato@tucano.sh', uid: `${entry.note.uid}-welcome` })
+        }
+        entry.provisioned = { ok: true, url: res.url, slug: res.slug, welcomed }
+        entry.note = {
+          ...entry.note,
+          subject: `Provisionado (${res.slug}): ${entry.note.subject}`,
+          text: entry.note.text.replace(
+            'Falta: criar o Tucano dele (tucano-ctl create) e mandar as boas-vindas.',
+            `Provisionado automaticamente: ${res.url}\nBoas-vindas por e-mail: ${welcomed ? 'enviado' : 'não enviado (mandar manualmente)'}.`
+          ),
+        }
+      } else if (res) {
+        entry.provisioned = { ok: false, error: res.error }
+        entry.note = {
+          ...entry.note,
+          text: `${entry.note.text}\nAuto-provisionamento falhou (${res.error}): rode manualmente.`,
+        }
+      }
+      await this.storage.put('delivery', entry)
+    }
     if (!entry.pending.length) {
       if (this.env.LEADS_TO && this.env.RESEND_API_KEY) entry.pending.push('mail')
       if (this.env.PHONE_HOOK) entry.pending.push('phone')

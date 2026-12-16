@@ -128,10 +128,12 @@ import { AgentAvatar, AVATARS, Icon, type IconName, NumberInput, SleepingToucan,
 import { Select } from './Select'
 import { UpdateSettings } from './Update'
 import { openFeedback } from './Feedback'
+import { STORE_SERVICES, type StoreService } from '../../../shared/store'
 import type { NotifyState } from '../rpc'
 import { hasServers, NodeCard, ServersCard } from './Servers'
 import { HomePhoneCard } from './HomePhone'
 import { useWorkspaceList } from './Workspaces'
+import { AccountCard } from './Account'
 import { SettingsGroups, SettingsJumps, SettingsResults, SettingsSubject, SettingsSubjectTitle, glideTo } from './SettingsLayout'
 import { searchSettings, settingsGroups, settingsGroupLabel, settingsStructure, settingsTabAliases, settingsTabStructure, type SettingsPageId, type SettingsSection, type SettingsSectionId } from '../settings-structure'
 import { workspaceLabel } from '../../../shared/workspaces'
@@ -489,6 +491,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   const channels = useStore((s) => s.conversations.filter((c) => c.kind === 'channel'))
   const handles = agents.map((a) => [a.id, a.handle] as const)
   const notes = useStore((s) => (id ? s.memories.filter((m) => m.scope === id && m.state === 'active').length : 0))
+  // An agent from the Loja waiting for a service: its routines came off and stay off when the access arrives.
+  const routinesOff = useStore((s) => !!id && s.routines.some((r) => r.agentId === id && !r.enabled))
   const globalRules = useStore((s) => s.settings.actionRules)
   const globalAutonomy = useStore((s) => s.settings.autonomy)
   const globalGuard = useStore((s) => s.settings.outsideGuard)
@@ -958,7 +962,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                 </>
               }
             >
-              {connectors.length === 0 && (
+              {connectors.length === 0 && !existing?.awaits?.length && (
                 <Row label={<span className="muted">{L('ui.pages.noConnectorsYet')}</span>}>
                   {admin && (
                     <button className="link" onClick={() => navigate({ kind: 'connectors' })}>
@@ -1015,6 +1019,24 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                   </Row>
                 )
               })}
+              {/* An agent from the Loja: what it works with and nothing here serves yet. Its access comes by itself when a connector for it does. */}
+              {(existing?.awaits ?? []).map((w) => (
+                <Row
+                  key={w.service}
+                  label={<span className="muted">{STORE_SERVICES[w.service as StoreService]?.name() ?? w.service}</span>}
+                  sub={
+                    routinesOff
+                      ? L('ui.pages.notConnectedYetWhenYouConnect')
+                      : L('ui.pages.notConnectedYetWhenYouConnect2')
+                  }
+                >
+                  {admin && (
+                    <button className="link" onClick={() => navigate({ kind: 'connectors' })}>
+                      {L('ui.pages.connectInConnectors')}
+                    </button>
+                  )}
+                </Row>
+              ))}
               {connectors.some(isPersonal) && (
                 <p className="lrow-note hint">
                   {L('ui.pages.onAConnectorThatIsEachPersons', { name })}
@@ -4073,6 +4095,7 @@ export function SettingsPage(): ReactNode {
           </SectionAnchor>
         )}
 
+        {on('geral') && admin && <SectionAnchor id="app-account" sections={structure}><AccountCard /></SectionAnchor>}
         {on('geral') && (
           <SectionAnchor id="app-appearance" sections={structure}>
             <Card title={L('ui.pages.appearance')} section="app-appearance" lead={L('ui.pages.tucanosAppearanceForYouOnly')}>

@@ -134,6 +134,10 @@ export function piParser(): Parser {
         }
       } else if (ev['type'] === 'tool_execution_start' && ev['toolName'] === 'web_fetch') {
         out.push({ type: 'web', action: 'fetch', detail: String(((ev['args'] ?? {}) as Record<string, unknown>)['url'] ?? '') })
+      } else if (ev['type'] === 'auto_retry_end') {
+        // Pi reports a failed attempt as a message before it finishes retrying.
+        if (ev['success'] === true) error = undefined
+        else if (ev['success'] === false && typeof ev['finalError'] === 'string' && ev['finalError']) error = ev['finalError']
       } else if (ev['type'] === 'message_end') {
         const m = (ev['message'] ?? {}) as Record<string, unknown>
         if (m['role'] !== 'assistant') return []

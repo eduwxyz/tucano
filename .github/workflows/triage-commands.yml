@@ -1,0 +1,30 @@
+# Lets the people in .github/TRIAGERS label, close and reopen issues and pull requests by
+# commenting (/label, /unlabel, /close, /reopen, /duplicate), as described in TRIAGE.md.
+# A repository on a personal account has no Triage role: a collaborator gets full write
+# access, which is far more than triage needs.
+#
+# issue_comment always runs the default branch's code, also for comments on pull requests
+# from forks. This only reads the comment and calls the issues API; it never checks out
+# or runs a pull request's code, so the write permissions below are safe.
+name: Triage commands
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  triage:
+    if: contains(github.event.comment.body, '/') && github.event.comment.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/triage/commands.cjs

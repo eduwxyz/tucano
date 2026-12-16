@@ -79,3 +79,7 @@ No agent work runs in the window or the main process: everything goes through th
 Open an issue with your system and its version (macOS, or the Linux distribution and desktop), the Tucano version (**About Tucano**), the harness and model involved, and the steps to reproduce. A screenshot of the conversation, with each step expanded, helps a lot.
 
 For security issues, see [SECURITY.md](SECURITY.md) instead of opening a public issue.
+
+## Helping with triage
+
+You can help without writing code: checking whether old issues still happen, asking for missing details, finding duplicates and testing pull requests. [TRIAGE.md](TRIAGE.md) explains what each label means and when to close something.
