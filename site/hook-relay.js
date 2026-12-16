@@ -168,16 +168,14 @@ export class HookRelay {
       for (const other of this.ctx.getWebSockets()) if (other !== ws && other.deserializeAttachment()?.ok) other.close(4002, 'replaced')
       ws.serializeAttachment({ ok: true })
       ws.send(JSON.stringify({ type: 'ready' }))
-      // What waited for it, oldest first; what waited too long goes.
-      for (const { id } of await this.expire()) {
-        const call = await this.ctx.storage.get(`call:${id}`)
-        if (call) ws.send(JSON.stringify(this.wire(id, call, true)))
-      }
+      await this.dispatch({ reconnect: true })
       return
     }
-    if (m?.type === 'ack' && typeof m.id === 'string' && ws.deserializeAttachment()?.ok) {
-      await this.drop(m.id)
-      this.waits.get(m.id)?.({ status: Number(m.status) || 200, text: typeof m.text === 'string' ? m.text.slice(0, 500) : '' })
+    if (m?.type === 'ack' && typeof m.id === 'string' && ws.deserializeAttachment()?.ok && ws === this.app()) {
+      const status = Number(m.status)
+      const retry = !Number.isInteger(status) || status < 200 || (status >= 300 && status < 400) || status >= 500 || [408, 409, 425, 429].includes(status)
+      const kept = await this.dispatch({ ack: m.id, retry })
+      this.waits.get(m.id)?.(kept && retry ? undefined : { status: status || 503, text: typeof m.text === 'string' ? m.text.slice(0, 500) : '' })
     }
   }
 
@@ -193,34 +191,63 @@ export class HookRelay {
     return { type: 'call', id, at: call.at, ...(late ? { late: true } : {}), k: b64(call.k), iv: b64(call.iv), c: b64(call.c) }
   }
 
-  async ids() {
-    return (await this.ctx.storage.get('ids')) ?? []
-  }
-
-  async drop(id) {
-    const ids = await this.ids()
-    if (!ids.some((x) => x.id === id)) return
-    await this.ctx.storage.delete(`call:${id}`)
-    await this.ctx.storage.put('ids', ids.filter((x) => x.id !== id))
-  }
-
-  // Calls kept over 24 h are deleted unread; the rest, and the alarm for the next to expire.
-  async expire() {
+  // The index, sealed payloads, delivery leases and retry alarm change together. A transaction
+  // can be replayed, so neither network I/O nor sending to the socket belongs in the callback.
+  async dispatch({ incoming, ack, retry, reconnect } = {}) {
+    const ws = this.app()
     const now = this.now()
-    const ids = await this.ids()
-    const old = ids.filter((x) => now - x.at >= DAY)
-    const kept = ids.filter((x) => now - x.at < DAY)
-    if (old.length) {
-      await this.ctx.storage.delete(old.map((x) => `call:${x.id}`))
-      await this.ctx.storage.put('ids', kept)
+    const result = await this.ctx.storage.transaction(async (tx) => {
+      const reg = await tx.get('reg')
+      if (!reg || (incoming && (reg.key !== incoming.key || reg.hash !== incoming.hash))) return { error: 404 }
+      const ids = (await tx.get('ids')) ?? []
+      const queue = []
+      let found = false
+      for (const item of ids) {
+        if (item.id === ack) found = true
+        if (now - item.at >= DAY || (item.id === ack && !retry)) {
+          await tx.delete(`call:${item.id}`)
+          continue
+        }
+        if (item.id === ack) item.retryAt = now + 30_000
+        if (reconnect) delete item.lease
+        queue.push(item)
+      }
+      if (ack && !found) return { found: false } // a live-only GET, or a stale acknowledgement
+      if (incoming) {
+        if (queue.length >= limitsOf(reg).maxKept) return { error: 503 }
+        const { id, call } = incoming
+        await tx.put(`call:${id}`, call)
+        queue.push({ id, at: call.at })
+      }
+      // A bounded window prevents a reconnect from filling the app's entire queue at once.
+      const sends = []
+      let alarm = Infinity
+      for (const [i, item] of queue.entries()) {
+        alarm = Math.min(alarm, item.at + DAY)
+        if (!ws || i >= 2) continue
+        const due = Math.max(item.lease ?? 0, item.retryAt ?? 0)
+        if (due <= now) {
+          const call = await tx.get(`call:${item.id}`)
+          item.lease = now + 30_000
+          if (call) sends.push({ id: item.id, call })
+        }
+        alarm = Math.min(alarm, Math.max(item.lease ?? 0, item.retryAt ?? 0))
+      }
+      await tx.put('ids', queue)
+      if (queue.length) await tx.setAlarm(alarm)
+      else await tx.deleteAlarm()
+      return { sends, found }
+    })
+    for (const { id, call } of result.sends ?? []) {
+      try {
+        ws.send(JSON.stringify(this.wire(id, call, id !== incoming?.id)))
+      } catch { break } // the lease expires or the next socket reconnects
     }
-    if (kept.length) await this.ctx.storage.setAlarm(kept[0].at + DAY)
-    else await this.ctx.storage.deleteAlarm()
-    return kept
+    return incoming ? result.error : result.found
   }
 
   async alarm() {
-    await this.expire()
+    await this.dispatch()
   }
 
   // About 30 calls a minute (600 for WhatsApp), GETs and POSTs together; undefined when this one may go on.
@@ -237,12 +264,13 @@ export class HookRelay {
 
   // Sent to the app and waited for, up to WAIT_MS: its answer, or undefined.
   ask(app, id, call) {
+    let timer
     const answer = new Promise((resolve) => {
       this.waits.set(id, resolve)
-      setTimeout(() => resolve(undefined), WAIT_MS)
+      timer = setTimeout(() => resolve(undefined), WAIT_MS)
     })
     app.send(JSON.stringify(this.wire(id, call, false)))
-    return answer.finally(() => this.waits.delete(id))
+    return answer.finally(() => { clearTimeout(timer); this.waits.delete(id) })
   }
 
   // A GET with a query: a service checking the address before it sends anything (WhatsApp's
@@ -271,25 +299,29 @@ export class HookRelay {
     const now = this.now()
     const refused = this.limited(reg)
     if (refused) return refused
-    const { maxBody, maxKept, label } = limitsOf(reg)
+    const { maxBody, label } = limitsOf(reg)
     const tooBig = () => text(413, `Grande demais (máx. ${label}). · Too big (max. ${label}).\n`)
     if (Number(request.headers.get('content-length') ?? 0) > maxBody) return tooBig()
     const body = new Uint8Array(await request.arrayBuffer())
     if (body.length > maxBody) return tooBig()
-    const ids = await this.expire()
-    if (ids.length >= maxKept) return text(503, 'Chamadas demais esperando. · Too many calls waiting.\n')
     const id = crypto.randomUUID()
     const ip = request.headers.get('cf-connecting-ip') ?? undefined
     const sealed = await seal(reg.key, { h: headersOf(request), b: b64(body), ...(ip ? { ip } : {}) })
     const call = { at: now, ...sealed }
-    // Kept first, then sent: a line that drops before the app answers loses nothing.
-    await this.ctx.storage.put(`call:${id}`, call)
-    await this.ctx.storage.put('ids', [...ids, { id, at: now }])
-    if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(now + DAY)
-    const app = this.app()
-    if (app) {
-      const out = await this.ask(app, id, call)
-      if (out) return text(out.status, out.text)
+    // Install the waiter before dispatch: a fast app can acknowledge in the same turn.
+    let answer
+    if (this.app()) answer = new Promise((resolve) => this.waits.set(id, resolve))
+    let timer
+    try {
+      const error = await this.dispatch({ incoming: { id, call, key: reg.key, hash: reg.hash } })
+      if (error) return text(error, error === 503 ? 'Chamadas demais esperando. · Too many calls waiting.\n' : 'not found\n')
+      if (answer) {
+        const out = await Promise.race([answer, new Promise((resolve) => { timer = setTimeout(resolve, WAIT_MS) })])
+        if (out) return text(out.status, out.text)
+      }
+    } finally {
+      clearTimeout(timer)
+      this.waits.delete(id)
     }
     return text(202, 'Guardada: o computador está fora do ar e a recebe quando voltar (até 24 h). · Kept: the computer is offline and gets it when it is back (up to 24 h).\n')
   }

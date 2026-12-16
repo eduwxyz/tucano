@@ -412,7 +412,7 @@ describe('from a channel to the DM of whoever asked (continue_in_dm)', () => {
   })
 
   it('cannot hand off again from there, nor twice from the same place', async () => {
-    const r = runner((turn, tools) =>
+    const r = runner((_turn, tools) =>
       tools.includes('continue_in_dm')
         ? { calls: [{ tool: 'continue_in_dm', args: { request: 'ler a caixa' } }, { tool: 'continue_in_dm', args: { request: 'ler a caixa de novo' } }], say: 'Sigo com você na nossa conversa.' }
         : { calls: [{ tool: 'continue_in_dm', args: { request: 'e de novo' } }], say: SECRET }

@@ -15,6 +15,7 @@ import { clock, dayStart, firstLine } from '../leve-data'
 import { useNow } from '../hooks'
 import { leveWhat } from '../what'
 import { Pick, PersonFace, Sheet, firstName } from './bits'
+import { studyingWords } from '../Specialist'
 import { areaCandidates, keeperOf, newAreaPatches, newAreaReady, orgLead, orgOf, searchOrg } from './org-data'
 
 type Doing = { text: string; kind: 'busy' | 'wait' | 'free' }
@@ -22,6 +23,8 @@ type Doing = { text: string; kind: 'busy' | 'wait' | 'free' }
 // What a colleague is doing now, in a line (as "O time agora" on the first page says it), and whose turn it
 // is when they wait: mine, or the person's whose ok or answer it is.
 function doingOf(s: State, a: Agent, all: State['messages'][string], now: number): Doing {
+  // Studying (src/core/specialty.ts): at work, on its study, and answering no one meanwhile.
+  if (a.specialty?.state === 'studying') return { text: studyingWords(a.specialty), kind: 'busy' }
   const n = agentNow(a, all)
   const first = (id: string): string => firstName(personName(s, id))
   if (n.kind === 'working') {

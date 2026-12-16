@@ -5,7 +5,7 @@
 import type { ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { isTeam, type Agent } from '../../../../shared/types'
-import { chatWith, navigate, setNav, teamMode, useStore, youPerson, type State, type View } from '../../store'
+import { amAdmin, chatWith, navigate, setNav, teamMode, useStore, youPerson, type State, type View } from '../../store'
 import { AgentAvatar, Icon, type IconName } from '../ui'
 import { WorkspaceMenu } from '../Workspaces'
 import { Dialogs } from '../Dialogs'
@@ -13,13 +13,17 @@ import { Lightbox } from '../Lightbox'
 import { CoreDown, Toasts } from '../Toast'
 import { NameModal } from '../People'
 import { WhatsNew } from '../Update'
+import { UsageAsk } from '../UsageSetting'
+import { MiniAppPage, MiniAppsPage } from '../MiniApp'
 import { UsagePage } from '../Usage'
+import { StorePage } from '../store/Store'
 import { ServicesPage } from './Accounts'
 import { LeveLogins } from './Logins'
 import { SignedIn } from './SignedIn'
 import { RoutinePage } from './Routine'
 import { Home } from './Home'
 import { Requests, LeveConversation, NewColleague } from './Chat'
+import { isStudying, LeveNewColleague, LeveStudy } from './Specialist'
 import { Done } from './Done'
 import { Files } from './Files'
 import { Colleague } from './Colleague'
@@ -54,6 +58,7 @@ export function LeveApp(): ReactNode {
       <Dialogs />
       <NameModal />
       <WhatsNew />
+      <UsageAsk />
       <Lightbox />
       <Toasts />
       <CoreDown />
@@ -75,6 +80,7 @@ function Talk({ id, focus }: { id: string; focus?: string }): ReactNode {
 // Each screen of the app, as Leve shows it. Completo's screens that Leve has no face for land
 // on Início; a few (usage, connectors) open inside Leve's frame as they are.
 function LevePage({ view }: { view: View }): ReactNode {
+  const admin = useStore(amAdmin)
   switch (view.kind) {
     case 'pedidos':
       return <Requests />
@@ -106,11 +112,12 @@ function LevePage({ view }: { view: View }): ReactNode {
     case 'wiki':
       return <Files tab="sabe" page={view.kind === 'wiki' ? view.title : undefined} />
     case 'agent':
-      return <Colleague key={view.id} id={view.id} from={view.from} />
+      return view.study ? <LeveStudy key={`${view.id}:study`} id={view.id} /> : <Colleague key={view.id} id={view.id} from={view.from} />
     case 'decide':
       return <Decide key={view.id} id={view.id} />
     case 'new-agent':
-      return <NewColleague />
+      // Made from what they'll do, by whoever sets up colleagues; anyone else asks the Tuca, who passes it on.
+      return admin ? <LeveNewColleague /> : <NewColleague />
     case 'tuca':
       return view.making ? <NewColleague /> : <Requests />
     case 'settings':
@@ -126,6 +133,14 @@ function LevePage({ view }: { view: View }): ReactNode {
       )
     case 'connectors':
       return <ServicesPage mine={view.mine} />
+    case 'store':
+      // The Loja as it is, in Leve's frame. The sidebar here has no row for it: it opens from the
+      // page that adds someone new, and its way back goes there.
+      return <StorePage item={view.item} tab={view.tab} back={{ to: { kind: 'new-agent' }, label: L('ui.leve.leve.someoneNew') }} />
+    case 'apps':
+      return <MiniAppsPage leve />
+    case 'app':
+      return <MiniAppPage key={view.id} id={view.id} />
     default:
       return <Home />
   }
@@ -166,6 +181,7 @@ const TALKS = (): ReturnType<typeof NAV>[number] => ({ kind: 'conversas', label:
 function LeveSidebar(): ReactNode {
   const view = useStore((s) => s.view)
   const team = useStore(teamMode)
+  const hasApps = useStore((s) => s.miniApps.length > 0)
   const all = useStore((s) => s.agents.filter(isTeam))
   const few = useStore((s) => mostAsked(s).map((a) => a.id).join(' '))
   const agents = team ? few.split(' ').flatMap((id) => all.find((a) => a.id === id) ?? []) : all
@@ -188,9 +204,11 @@ function LeveSidebar(): ReactNode {
     return conv.members.find((m) => s.agents.some((a) => a.id === m && isTeam(a)))
   })
   const at = (kinds: View['kind'][]): boolean => !!view && (kinds.includes(view.kind) || (view.kind === 'conversation' && (whose === 'pedidos' || whose === 'conversas') && kinds.includes(whose)))
-  const nav = team
+  const base = team
     ? NAV().flatMap((n) => (n.kind === 'pedidos' ? [n, TALKS()] : n.kind === 'arquivos' ? [{ ...n, label: L('ui.leve.leve.files') }] : [n]))
     : NAV()
+  // Apps, once there is one: what the agents made, after the files.
+  const nav = hasApps ? [...base, { kind: 'apps' as const, label: L('ui.sidebar.apps'), icon: 'grid' as IconName, to: { kind: 'apps' } as View, also: ['app'] as View['kind'][] }] : base
   return (
     <nav className="lv-side" aria-label={L('ui.leve.leve.main')}>
       <div className="sidebar__drag" />
@@ -233,7 +251,7 @@ function LeveSidebar(): ReactNode {
         ))}
       </div>
       {team ? (
-        <button className={`lv-nav lv-nav--add ${at(['time', 'new-agent']) ? 'is-on' : ''}`} aria-current={at(['time']) ? 'page' : undefined} onClick={() => navigate({ kind: 'time' })}>
+        <button className={`lv-nav lv-nav--add ${at(['time', 'new-agent', 'store']) ? 'is-on' : ''}`} aria-current={at(['time']) ? 'page' : undefined} onClick={() => navigate({ kind: 'time' })}>
           <span className="lv-add lv-add--all" aria-hidden>
             <Icon name="plus" size={13} />
           </span>
@@ -241,7 +259,7 @@ function LeveSidebar(): ReactNode {
           <span className="lv-nav__n">{all.length}</span>
         </button>
       ) : (
-        <button className={`lv-nav lv-nav--add ${at(['new-agent']) ? 'is-on' : ''}`} onClick={() => navigate({ kind: 'new-agent' })}>
+        <button className={`lv-nav lv-nav--add ${at(['new-agent', 'store']) ? 'is-on' : ''}`} onClick={() => navigate({ kind: 'new-agent' })}>
           <span className="lv-add" aria-hidden>
             <Icon name="plus" size={13} />
           </span>
@@ -306,7 +324,7 @@ function TeamRow({ agent, on }: { agent: Agent; on: boolean }): ReactNode {
       <AgentAvatar agent={agent} size={28} still />
       <span className="grow lv-nav__who">
         <b>{agent.name}</b>
-        {agent.role && <small>{agent.role}</small>}
+        {isStudying(agent) ? <small className="lv-nav__studying">{L('ui.leve.specialist.studying')}</small> : agent.role && <small>{agent.role}</small>}
       </span>
     </button>
   )

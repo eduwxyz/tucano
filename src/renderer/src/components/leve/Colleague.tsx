@@ -23,6 +23,7 @@ import { Back } from './Leve'
 import { startWithTuca } from './Home'
 import { KeeperCard, OkRulesCard } from './team/KeeperCards'
 import { whereLine } from './team/org-data'
+import { isStudying, SpecialtyCard, SpecializeSheet } from './Specialist'
 
 export function Colleague({ id, from }: { id: string; from?: string }): ReactNode {
   const agent = useStore((s) => s.agents.find((a) => a.id === id))
@@ -52,6 +53,8 @@ export function Colleague({ id, from }: { id: string; from?: string }): ReactNod
   const { done } = useDone(31)
   const [whole, setWhole] = useState(false)
   const [rules, setRules] = useState(false)
+  const [specializing, setSpecializing] = useState(false)
+  const studied = new Set((agent?.specialty?.topics ?? []).flatMap((t) => (t.skillId ? [t.skillId] : [])))
   if (!agent)
     return (
       <div className="lv-page lv-narrow">
@@ -120,10 +123,23 @@ export function Colleague({ id, from }: { id: string; from?: string }): ReactNod
           <h1 className="lv-title">{agent.name}</h1>
           {lead && <p className="lv-lead">{lead}</p>}
         </div>
-        <button className="lv-btn lv-btn--go" onClick={() => void openDm(agent.id)}>
-          {L('ui.leve.colleague.askSheSomething', { she })}
-        </button>
+        {/* Never studied: "Especializar" beside the way to ask. Studying, they answer no one: the way in is the study. */}
+        {admin && !agent.specialty && (
+          <button className="lv-btn" onClick={() => setSpecializing(true)}>
+            {L('ui.specialty.specialize')}
+          </button>
+        )}
+        {isStudying(agent) ? (
+          <button className="lv-btn lv-btn--go" onClick={() => navigate({ kind: 'agent', id: agent.id, study: true })}>
+            {L('ui.specialty.watchItStudy')}
+          </button>
+        ) : (
+          <button className="lv-btn lv-btn--go" onClick={() => void openDm(agent.id)}>
+            {L('ui.leve.colleague.askSheSomething', { she })}
+          </button>
+        )}
       </header>
+      {specializing && <SpecializeSheet agent={agent} onClose={() => setSpecializing(false)} />}
 
       <div className="lv-colleague__cols">
         <div className="lv-colleague__main">
@@ -146,6 +162,8 @@ export function Colleague({ id, from }: { id: string; from?: string }): ReactNod
             </div>
           </section>
 
+          <SpecialtyCard agent={agent} />
+
           {notes.length > 0 && (
             <Group roomy title={L('ui.leve.colleague.wayYouLikeIt')} foot={L('ui.leve.colleague.theseArePreferencesSheTries', { she })}>
               {notes.map((m) => (
@@ -167,7 +185,8 @@ export function Colleague({ id, from }: { id: string; from?: string }): ReactNod
           </Group>
 
           <Group title={L('ui.leve.colleague.whatItKnowsHowToDo')} empty={L('ui.leve.colleague.whenItLearnsYourWayOfDoing')}>
-            {skills.map((k) => (
+            {/* What it studied is on its specialty's card, once. */}
+            {skills.filter((k) => !studied.has(k.id)).map((k) => (
               <div key={k.id} className="lv-grow-row">
                 <span className="grow">{k.name.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())}</span>
                 {k.description && <span className="lv-grow-row__side lv-grow-row__clip">{k.description}</span>}

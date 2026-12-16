@@ -22,6 +22,8 @@ COPY package.json package-lock.json ./
 COPY vendor ./vendor
 RUN ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci --ignore-scripts
 COPY . .
+# The usage data's write-only key (docs/telemetry.md), when the image is built with it: without it, no usage data is ever sent.
+ARG TUCANO_TELEMETRY_SECRET=""
 RUN npm run build && npm prune --omit=dev --ignore-scripts
 # whisper-cli for dictation: whisper.cpp's own build, checked against its SHA-256.
 RUN node scripts/whisper.mjs linux "$(node -p 'process.arch')" && mv "build/whisper/linux-$(node -p 'process.arch')" /whisper

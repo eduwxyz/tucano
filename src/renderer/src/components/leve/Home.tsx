@@ -18,6 +18,8 @@ import { Numbers } from './Numbers'
 import { moneyOf, talkTo } from './Decide'
 import { PersonFace, firstName } from './team/bits'
 import { JoinedCards, LoneTeam, TeamArrival, TeamFirstDay } from './team/Arrival'
+import { studyingWords } from './Specialist'
+import { MiniAppShortcuts } from '../MiniApp'
 import { askedToday, coveringFor, doneForMe, forLine, isPaying, keeperOf, otherThan, requestsWords, sinceWords, untilWords, whyMine } from './team/home-data'
 
 // Ask the Tuca from anywhere: a new request of its own, and the page goes to it.
@@ -173,6 +175,7 @@ export function Home(): ReactNode {
             </section>
           </div>
           <aside className="lv-home__side">
+            <MiniAppShortcuts />
             <TeamNow />
             {team && admin && <AskedToday now={now} />}
             {team && <Covering now={now} />}
@@ -551,6 +554,8 @@ function TeamNow(): ReactNode {
   if (!agents.length) return null
   const first = (id: string): string => firstName(personName(names, id))
   const doing = (a: Agent, n: AgentNow): string => {
+    // Studying: the reply at work is the study's (src/core/specialty.ts), and it answers no one meanwhile.
+    if (a.specialty?.state === 'studying') return studyingWords(a.specialty)
     if (n.kind === 'working') {
       // What it's on, in the words it was asked: the last thing a person said there before it began.
       const asked = (messages[n.conversationId] ?? []).findLast((m) => m.author.kind === 'person' && m.at <= n.since)

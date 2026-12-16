@@ -616,7 +616,6 @@ export function SidePanel(): ReactNode {
   const service = useStore((s) =>
     s.panel?.kind === 'service' ? computerOf(s, s.panel.agentId)?.services.find((x) => x.name === (s.panel as { name: string }).name) : undefined
   )
-  const browser = useStore((s) => (s.panel?.kind === 'browser' ? browserOf(s, s.panel.agentId, conversationOnScreen(s)) : undefined))
   const browserName = useStore((s) => (s.panel?.kind === 'browser' ? agentById(s, s.panel.agentId)?.name : undefined))
   const canSave = useStore(canSaveArtifact)
   const [reload, setReload] = useState(0)

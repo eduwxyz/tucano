@@ -30,7 +30,7 @@ export function SaveToDocs({ artifact }: { artifact: Artifact }): ReactNode {
     )
   return (
     <>
-      <button className="btn btn--sm btn--primary" onClick={() => setPicking(true)}>
+      <button className="btn btn--sm btn--primary" title={L('ui.docs.saveToDocs.keepInDocuments')} aria-label={L('ui.docs.saveToDocs.keepInDocuments')} onClick={() => setPicking(true)}>
         <Icon name="folder" size={13} /> {L('ui.docs.saveToDocs.keepInDocuments')}
       </button>
       {picking && (

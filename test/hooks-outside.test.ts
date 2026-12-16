@@ -250,6 +250,31 @@ describe('a routine’s address from outside', () => {
     expect(asked()).toHaveLength(2)
   })
 
+  it('reopens a durable inbox after a restart, retries busy ids and never runs a replay twice', async () => {
+    const r = create()
+    const o = await open(r)
+    let paused = true
+    // The first process accepts events but is stopped before the connectors are ready.
+    routines = new Routines({ db, runner, connectorsReady: () => new Promise(() => {}), paused: () => paused, emit: () => {}, now: () => clock })
+    hooks = make('https://srv.example')
+    const send = (n: number) => hooks.receive(o.id, 'server', { relayId: 'r-' + n, late: true, headers: { ...auth, 'x-github-delivery': 'd-' + n }, body: body('event ' + n) })
+    expect((await send(0)).status).toBe(409)
+    paused = false
+    for (let i = 0; i < 21; i++) expect((await send(i)).status).toBe(202)
+    expect((await send(21)).status).toBe(409)
+    expect((await send(0)).status).toBe(200)
+    expect(asked()).toHaveLength(0)
+    routines = new Routines({ db, runner, emit: () => {}, now: () => clock })
+    hooks = make('https://srv.example')
+    routines.tick()
+    await settle()
+    for (let i = 21; i < 30; i++) expect((await send(i)).status).toBe(202)
+    await settle()
+    expect((await send(21)).status).toBe(200)
+    expect(db.nextRoutineEvent(r.id)).toBeUndefined()
+    expect(asked().map((m) => m.routine?.event?.title)).toEqual(Array.from({ length: 30 }, (_, i) => 'event ' + i))
+  }, 30_000)
+
   it('a call that came while it ran waits its turn instead of being lost', async () => {
     const r = create()
     const o = await open(r)

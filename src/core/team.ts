@@ -2,9 +2,9 @@
 // routines, readable by a person and importable on another Mac. No credentials,
 // no memories, no conversations; grants and triggers point at connectors by
 // name, and imported routines come in turned off.
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { L, locale } from '../shared/lang'
 import { overlongSkillNote } from '../shared/skills'
 import { bossOf, possibleBosses } from '../shared/org'
@@ -124,6 +124,16 @@ export function exportTeam(db: Db, by = db.ownerId()): string {
   return md.join('\n')
 }
 
+// A person's DM with an agent, made when there is none yet: where a routine of theirs for that agent
+// posts (a team file's, a store item's: src/core/store.ts).
+export function ownDm(db: Db, agentId: string, by: string): string {
+  const mine = db.conversations().find((c) => c.kind === 'dm' && c.name === agentId && (c.owner ?? db.ownerId()) === by)?.id
+  if (mine) return mine
+  const id = randomUUID()
+  db.createConversation({ id, kind: 'dm', name: agentId, members: [agentId], owner: by })
+  return id
+}
+
 // Adds what isn't there yet (agents by handle, skills and channels by name).
 // Routines come in off; a grant or trigger whose connector doesn't exist here is left out.
 // `by`: who imports (the owner when left out): a routine for a DM goes into their DM with that
@@ -210,13 +220,8 @@ export function importTeam(db: Db, text: string, defaultLimit: number, by = db.o
     }
     if (!agentId || db.routines().some((x) => x.name === r.name && x.agentId === agentId && mine(x.conversationId))) continue
     let conversationId: string | undefined
-    if (r.where === 'dm') {
-      conversationId = db.conversations().find((c) => c.kind === 'dm' && c.name === agentId && (c.owner ?? db.ownerId()) === by)?.id
-      if (!conversationId) {
-        conversationId = randomUUID()
-        db.createConversation({ id: conversationId, kind: 'dm', name: agentId, members: [agentId], owner: by })
-      }
-    } else conversationId = db.conversations().find((c) => c.kind === 'channel' && !c.people && `#${c.name}` === r.where)?.id
+    if (r.where === 'dm') conversationId = ownDm(db, agentId, by)
+    else conversationId = db.conversations().find((c) => c.kind === 'channel' && !c.people && `#${c.name}` === r.where)?.id
     let trigger: Trigger | undefined
     if (r.trigger?.kind === 'poll') {
       const id = connectorId(r.trigger.connector)
@@ -255,13 +260,19 @@ export function backup(db: Db, dir: string, workspaceName?: string): string {
     .replace(/[^a-z0-9]+/gi, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 40)
-  const file = join(dir, `tucano-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}${safe ? `-${safe}` : ''}.db`)
-  if (existsSync(file)) rmSync(file)
-  db.backupTo(file)
+  const stamp = new Date().toISOString().replace(/[:T.]/g, '-').slice(0, -1)
+  const file = join(dir, `tucano-${stamp}-${randomUUID()}${safe ? `-${safe}` : ''}.db`)
+  const temp = `${file}.tmp`
+  try {
+    db.backupTo(temp)
+    renameSync(temp, file)
+  } finally {
+    rmSync(temp, { force: true })
+  }
   const old = readdirSync(dir)
-    .filter((f) => /^(tucano|agent-desk)-.*\.db$/.test(f)) // and the ones from before the rename
+    .filter((f) => f !== basename(file) && /^(tucano|agent-desk)-.*\.db$/.test(f)) // and the ones from before the rename
     .sort()
-    .slice(0, -KEEP_BACKUPS)
+    .slice(0, 1 - KEEP_BACKUPS)
   for (const f of old) rmSync(join(dir, f), { force: true })
   return file
 }

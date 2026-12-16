@@ -21,6 +21,7 @@ import {
   setTab,
   openDm,
   pendingApprovals,
+  pinMiniApp,
   shortcut,
   updateSettings,
   useStore,
@@ -58,15 +59,20 @@ import { FoldToggle, useFold } from './Fold'
 import { MissionsCard, useSidebarParts } from './Missions'
 import { UpdateNote } from './Update'
 import { SidebarFoot, WorkspaceMenu } from './Workspaces'
+import { useDesktopLayout } from './DesktopBar'
+import { ActivityButton } from './Activity'
+import { chatDrop } from './Conversation'
 import { Glyph, hubOf, hubTab, hubTitle, openHub, useHubTabs, type HubId } from './Hubs'
 import { AgentAvatar, Icon, MeAvatar, TucaMark, useJustEnded, type IconName } from './ui'
 import { setChannelHidden, setHidden, topLabel, useAvailable, useHidden, useHiddenChannels, useWaitingIn, type TopItem } from './sidebar-top'
 import { TourOffer } from './Coach'
+import { markStoreSeen, storeSeen } from './store/seen'
+import { MiniAppMark } from './MiniApp'
 import { canRevoke } from './People'
 import { cancelInvite, inviteDates, inviteSummary, renewAndShow } from './InviteFlow'
 
-// The wiki stays lit on any of its pages.
-const same = (a: View | null, b: View): boolean => (b.kind === 'wiki' ? a?.kind === 'wiki' : JSON.stringify(a) === JSON.stringify(b))
+// The wiki stays lit on any of its pages, and the Loja on any of its own.
+const same = (a: View | null, b: View): boolean => (b.kind === 'wiki' || b.kind === 'store' ? a?.kind === b.kind : JSON.stringify(a) === JSON.stringify(b))
 
 // `fresh`: a mission just brought it (a new install's short sidebar): tagged until it's opened.
 function NavItem({ view, icon, label, badge, fresh }: { view: View; icon: IconName; label: string; badge?: number; fresh?: () => void }): ReactNode {
@@ -193,6 +199,12 @@ function waitingCount(s: State, conversationId: string): number {
 }
 const waitingTotal = (s: State, ids: string[]): number => ids.reduce((n, id) => n + (id ? waitingCount(s, id) : 0), 0)
 
+// The Loja's row: tagged new until this person opens the store once (store/seen.ts).
+function StoreNavItem({ label }: { label: string }): ReactNode {
+  const at = useStore((s) => s.view?.kind === 'store')
+  return <NavItem view={{ kind: 'store' }} icon="store" label={label} fresh={at || storeSeen() ? undefined : markStoreSeen} />
+}
+
 // A hub's row: Conhecimento or Operação. It shows while one of its tabs does, lit on any of them,
 // with what waits inside it, and opens where the person left it.
 function HubNavItem({ hub, icon }: { hub: HubId; icon: 'knowledge' | 'operations' }): ReactNode {
@@ -262,7 +274,7 @@ function Tucked({ items }: { items: TopItem[] }): ReactNode {
   const [open, setOpen] = useState(false)
   const team = useStore(teamMode)
   const glyph = (i: TopItem): ReactNode =>
-    i === 'tuca' ? <TucaMark size={18} /> : i === 'approvals' ? <Icon name="shield" /> : i === 'board' ? <Icon name="board" /> : <Glyph name={i} />
+    i === 'tuca' ? <TucaMark size={18} /> : i === 'approvals' ? <Icon name="shield" /> : i === 'board' ? <Icon name="board" /> : i === 'store' ? <Icon name="store" /> : <Glyph name={i} />
   return (
     <div className={`tucked ${open ? 'is-open' : ''}`}>
       <button type="button" className="tucked__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -308,6 +320,7 @@ function groupAgents(agents: Agent[], agentOrder?: string[], sectorOrder?: strin
 }
 
 export function Sidebar(): ReactNode {
+  const desktop = useDesktopLayout()
   // Only what it draws: the whole state changes with every step an agent takes.
   const conversations = useStore((s) => s.conversations)
   const agents = useStore((s) => s.agents)
@@ -349,6 +362,9 @@ export function Sidebar(): ReactNode {
   const archived = agents.filter((a) => a.archived && a.kind !== 'tuca' && (!a.deleted || dmOf.has(a.id)))
   const groups = useMemo(() => groupAgents(agents, settings.agentOrder, settings.sectorOrder), [agents, settings.agentOrder, settings.sectorOrder])
   const [menu, setMenu] = useState<MenuState>(null)
+  const pinnedApps = useStore((s) => s.miniApps.filter((a) => a.pinned))
+  const anyApps = useStore((s) => s.miniApps.length > 0)
+  const view = useStore((s) => s.view)
   const closeMenu = useCallback(() => setMenu(null), [])
   const menuAt = useCallback((at: { x: number; y: number }, items: MenuItem[]) => setMenu({ ...at, items }), [])
   // The top of the sidebar: what this one has, less what the person took out (Aprovações back while something waits).
@@ -556,12 +572,35 @@ export function Sidebar(): ReactNode {
     )
   }
 
+  const sidebarToggleLabel = desktop && (desktop.peek || (!desktop.collapsed && !desktop.focus)) ? L('ui.desktop.collapse') : L('ui.desktop.expand')
+
   return (
     <aside className="sidebar">
       <div className="sidebar__drag" />
       {/* Back and forward are the keyboard's (⌘[ and ⌘], Alt+arrows) and the mouse's side buttons (App.tsx). */}
       <div className="workspace">
         <WorkspaceMenu />
+        {desktop && (
+          <div className="workspace__actions">
+            <ActivityButton />
+            <button
+              className="icon-btn icon-btn--sm"
+              aria-label={L('ui.dialogs.goTo')}
+              title={`${L('ui.dialogs.goTo')} · ${shortcut(platform, 'K')}`}
+              onClick={() => openDialog({ kind: 'search' })}
+            >
+              <Icon name="search" size={14} />
+            </button>
+            <button
+              className="icon-btn icon-btn--sm"
+              aria-label={sidebarToggleLabel}
+              title={`${sidebarToggleLabel} · ${shortcut(platform, 'Shift+B')}`}
+              onClick={desktop.toggle}
+            >
+              <Icon name="panel" size={15} />
+            </button>
+          </div>
+        )}
       </div>
 
       {team && me && (
@@ -585,6 +624,8 @@ export function Sidebar(): ReactNode {
               <NavItem view={{ kind: 'approvals' }} icon="shield" label={topLabel('approvals', team)} badge={pending} />
             ) : item === 'board' ? (
               <NavItem view={{ kind: 'board' }} icon="board" label={topLabel('board', team)} fresh={fresh('board')} />
+            ) : item === 'store' ? (
+              <StoreNavItem label={topLabel('store', team)} />
             ) : (
               <HubNavItem hub={item === 'knowledge' ? 'knowledge' : 'operations'} icon={item === 'knowledge' ? 'knowledge' : 'operations'} />
             )}
@@ -592,6 +633,31 @@ export function Sidebar(): ReactNode {
         ))}
         <DropZone sort={navSort} id="end:nav" className="nav-drop" />
         {tucked.length > 0 && <Tucked items={tucked} />}
+
+        {/* Mini-apps I kept (components/MiniApp.tsx): one click opens each, with its data fetched again. */}
+        {anyApps && (
+          <Section
+            id="apps"
+            label={L('ui.sidebar.apps')}
+            action={
+              <button className={`mapp-seeall ${view?.kind === 'apps' ? 'is-active' : ''}`} onClick={() => navigate({ kind: 'apps' })}>
+                {L('ui.miniApp.seeAll')}
+              </button>
+            }
+          >
+            {pinnedApps.map((a) => (
+              <button
+                key={a.id}
+                className={`nav-item ${view?.kind === 'app' && view.id === a.id ? 'is-active' : ''}`}
+                onClick={() => navigate({ kind: 'app', id: a.id })}
+                onContextMenu={(e) => open(e, [{ label: L('ui.miniApp.unpin'), icon: 'x', onClick: () => pinMiniApp(a.id, false) }])}
+              >
+                <MiniAppMark size={18} />
+                <span className="nav-item__label">{a.title}</span>
+              </button>
+            ))}
+          </Section>
+        )}
 
         <Section
           id="channels"
@@ -849,7 +915,7 @@ const ChannelItem = memo(function ChannelItem({ id, name, unread, closed, person
   // A question or approval waits on the person here: the row stays in place while its folder is folded.
   const attention = !!waiting
   return (
-    <button className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => navigate({ kind: 'conversation', id })}>
+    <button {...chatDrop(id)} className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => navigate({ kind: 'conversation', id })}>
       <Icon name={person ? 'user' : closed ? 'lock' : 'hash'} />
       <span className="nav-item__label">{name}</span>
       {waiting ? <WaitingMark title={waiting} /> : <LiveDot working={working} />}
@@ -902,10 +968,11 @@ const AgentRow = memo(function AgentRow({ id, dm, unread, owner }: { id: string;
   const settingsLabel = L('ui.sidebar.nameSSettings', { name: agent.name })
   return (
     <>
-      <button className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => (dm ? navigate({ kind: 'conversation', id: dm }) : agent.archived ? navigate({ kind: 'agent', id }) : void openDm(id))}>
+      <button {...(dm && chatDrop(dm))} className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => (dm ? navigate({ kind: 'conversation', id: dm }) : agent.archived ? navigate({ kind: 'agent', id }) : void openDm(id))}>
         <AgentAvatar agent={agent} size={18} busy={working} />
         <span className="nav-item__label">{agent.name}</span>
         <RoleMeta role={agent.role} owner={owner} />
+        {agent.specialty?.state === 'studying' && <span className="nav-item__studying">{L('ui.specialty.studying')}</span>}
         {pct !== undefined && pct >= 0.8 && <span className={`dot ${pct >= 1 ? 'dot--danger' : 'dot--warn'}`} title={pct >= 1 ? L('ui.sidebar.hitTheMonthlyLimit') : L('ui.sidebar.over80OfTheLimitUsed')} />}
         {waits > 0 ? <WaitingPill count={waits} title={waiting} /> : <WorkingDots working={working} />}
         {unread ? (

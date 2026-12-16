@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -61,7 +61,11 @@ describe('the wiki folder', () => {
   it('picks up a page changed outside Tucano, and keeps it in the history', () => {
     const w = fresh()
     w.save({ title: 'Marcos Lima', body: 'Cliente.', ...by })
-    writeFileSync(join(w.dir, 'pages', 'Marcos Lima.md'), '---\ntipo: Pessoa\n---\n\nCliente desde março.\n')
+    const edited = join(w.dir, 'pages', 'Marcos Lima.md')
+    writeFileSync(edited, '---\ntipo: Pessoa\n---\n\nCliente desde março.\n')
+    // Written right after the app's save, it can keep the same mtime on a coarse filesystem clock (CI's Linux): a real edit comes later.
+    const later = new Date(Date.now() + 5000)
+    utimesSync(edited, later, later)
     writeFileSync(join(w.dir, 'pages', 'Nova.md'), 'Escrita no Obsidian.\n')
     expect(w.scan()).toBe(true)
     expect(w.page('Marcos Lima')!.body).toContain('desde março')

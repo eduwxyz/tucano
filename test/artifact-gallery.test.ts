@@ -47,7 +47,7 @@ describe('the album of one reply', () => {
   it('shows every picture once, in order, and the large one is always the first', () => {
     for (let n = 2; n <= 12; n++) {
       const cells = galleryLayout(n)
-      expect(cells.map((c) => c.index)).toEqual(cells.map((c, i) => i))
+      expect(cells.map((c) => c.index)).toEqual(cells.map((_, i) => i))
       expect(cells.filter((c) => c.hero)).toHaveLength(1)
       expect(cells[0]!.rowSpan).toBe(cells.length - 1) // the rows the column beside it needs
     }

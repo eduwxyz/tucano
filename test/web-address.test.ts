@@ -5,6 +5,8 @@ import type { View } from '../src/renderer/src/store'
 describe('the screen in a browser page address', () => {
   const back: View[] = [
     { kind: 'conversation', id: 'c-1' },
+    { kind: 'app', id: 'ap 1' },
+    { kind: 'apps' },
     { kind: 'agent', id: 'ag 2/x' },
     { kind: 'new-agent' },
     { kind: 'settings' },

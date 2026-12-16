@@ -4,7 +4,7 @@ import { L, locale } from '../../../shared/lang'
 import { EXECUTION_DAYS, isTeam, type ExecutionFilter, type ExecutionPage, type ExecutionQuery, type ExecutionRow, type ExecutionStep, type RunStatus } from '../../../shared/types'
 import { agentById, amAdmin, loadExecutions, loadExecutionSteps, modelInfo, navigate, useStore } from '../store'
 import { Select } from './Select'
-import { AgentAvatar, duration, durationOrDash, share, shortTime, tokens } from './ui'
+import { AgentAvatar, durationOrDash, share, shortTime, tokens } from './ui'
 
 const ALL = 'all'
 const REFRESH_EVERY = 3000

@@ -17,11 +17,17 @@ function fakeCtx() {
   const data = new Map()
   const sockets = []
   let alarm = null
+  let tail = Promise.resolve()
   return {
     data,
     sockets,
     alarm: () => alarm,
     storage: {
+      transaction(fn) {
+        const next = tail.then(() => fn(this))
+        tail = next.catch(() => {})
+        return next
+      },
       get: async (k) => structuredClone(data.get(k)),
       put: async (k, v) => void data.set(k, structuredClone(v)),
       delete: async (k) => void (Array.isArray(k) ? k : [k]).forEach((x) => data.delete(x)),
@@ -282,4 +288,47 @@ test('an address claimed for WhatsApp takes bodies up to 512 KB and about 600 ca
   assert.equal((await claim()).status, 200)
   assert.equal(ctx.data.get('reg').kind, 'routine')
   assert.equal((await r.fetch(call(big))).status, 413)
+})
+
+test('two concurrent arrivals and another during an acknowledgement remain reachable', async () => {
+  const { ctx, r } = await relay()
+  const responses = await Promise.all(['a', 'b'].map((v) => r.fetch(call(v))))
+  assert.deepEqual(responses.map((v) => v.status), [202, 202])
+  const ids = await ctx.storage.get('ids')
+  assert.equal(ids.length, 2)
+  const ws = fakeSocket(ctx)
+  await r.webSocketMessage(ws, JSON.stringify({ type: 'hello', secret: SECRET }))
+  const pending = r.fetch(call('c'))
+  await r.webSocketMessage(ws, JSON.stringify({ type: 'ack', id: ids[0].id, status: 202 }))
+  for (let i = 0; i < 100 && ws.sent.length < 4; i++) await new Promise((resolve) => setTimeout(resolve, 2))
+  const third = ws.sent.at(-1)
+  assert.equal(open(third).body, 'c')
+  await r.webSocketMessage(ws, JSON.stringify({ type: 'ack', id: third.id, status: 409 }))
+  assert.equal((await pending).status, 202)
+  assert.deepEqual((await ctx.storage.get('ids')).map((x) => x.id), [ids[1].id, third.id])
+})
+
+test('offline backlog drains in a bounded window and a busy app gets another attempt after restart', async () => {
+  const { ctx, r, later, at } = await relay()
+  for (let n = 0; n < 30; n++) assert.equal((await r.fetch(call(String(n)))).status, 202)
+  const ws = fakeSocket(ctx)
+  await r.webSocketMessage(ws, JSON.stringify({ type: 'hello', secret: SECRET }))
+  assert.equal(ws.sent.length, 3)
+  const ack = (obj, m, status) => obj.webSocketMessage(ws, JSON.stringify({ type: 'ack', id: m.id, status }))
+  await ack(r, ws.sent[1], 409)
+  await ack(r, ws.sent[2], 503)
+  assert.equal(ws.sent.length, 3)
+  const resumed = new HookRelay(ctx, {})
+  resumed.now = at
+  later(30_001)
+  await resumed.alarm()
+  const accepted = new Set()
+  for (let n = 0; n < 30; n++) {
+    const m = ws.sent[3 + n]
+    accepted.add(open(m).body)
+    await ack(resumed, m, 202)
+  }
+  assert.equal(accepted.size, 30)
+  assert.deepEqual(await ctx.storage.get('ids'), [])
+  assert.equal(ctx.alarm(), null)
 })

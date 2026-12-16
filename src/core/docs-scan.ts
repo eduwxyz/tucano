@@ -70,7 +70,7 @@ export function ensureRoots(core: DocsCore): boolean {
 
 // Reconciles the index with the folder. Never throws: a file or folder that can't be read is passed over.
 // Returns whether anything changed.
-export async function scanDocs(core: DocsCore): Promise<boolean> {
+export async function scanDocs(core: DocsCore, full = false): Promise<boolean> {
   const { index } = core
   let changed = false
   const folders = index.folders()
@@ -120,12 +120,16 @@ export async function scanDocs(core: DocsCore): Promise<boolean> {
   // Whether a document was left alone since the scan took its snapshot (a save meanwhile is never overwritten by the scan).
   const unchanged = (d: Doc): boolean => {
     const now = index.doc(d.id)
-    return !!now && now.updatedAt === d.updatedAt
+    return !!now && now.updatedAt === d.updatedAt && now.version === d.version && now.folderId === d.folderId && now.name === d.name && now.trashedAt === d.trashedAt
   }
 
   const seen = new Set<string>()
   const loose: typeof files = []
-  const checked = index.diskTimes()
+  const checked = index.diskSignatures()
+  const signature = (path: string): string => {
+    const st = statSync(path, { bigint: true })
+    return [st.dev, st.ino, st.size, st.mtimeNs, st.ctimeNs].join(':')
+  }
   for (const f of files) {
     const d = byKey.get(`${f.folder.id}\n${sameName(f.name)}`)
     if (!d) {
@@ -134,22 +138,21 @@ export async function scanDocs(core: DocsCore): Promise<boolean> {
     }
     seen.add(d.id)
     try {
-      // Read again only what looks changed: another size, or touched after the last change we know of.
-      const st = statSync(f.path)
-      const onDisk = Math.floor(st.mtimeMs)
-      if ((st.size === d.size && (onDisk <= d.updatedAt || onDisk === checked.get(d.id))) || st.size > MAX_DOC_BYTES) continue
+      const onDisk = signature(f.path)
+      if ((!full && checked.get(d.id) === onDisk) || statSync(f.path).size > MAX_DOC_BYTES) continue
       const data = readFileSync(f.path)
       if (sha(data) === d.hash) {
         // The same bytes under a newer time: read this once, not at every scan from now on.
-        index.setDiskAt(d.id, onDisk)
+        if (signature(f.path) === onDisk) index.setDiskSignature(d.id, onDisk)
         continue
       }
       const text = await core.indexable(d.name, d.kind, data)
-      if (!unchanged(d)) continue // someone saved it meanwhile: their version stands
+      if (!unchanged(d) || signature(f.path) !== onDisk) continue // someone saved it meanwhile: their version stands
       // The old bytes are already overwritten: this version has no earlier copy to go back to.
       const at = Date.now()
-      const next: Doc = { ...d, size: data.length, hash: sha(data), version: d.version + 1, updatedBy: OUTSIDE, updatedAt: at, summary: d.summary || summaryOf(text), ...core.statusOnSave(folders, d.folderId, OUTSIDE, d.version + 1, { prev: d }), routineId: null }
+      const next: Doc = { ...d, size: data.length, hash: sha(data), version: d.version + 1, updatedBy: OUTSIDE, updatedAt: at, summary: d.summary || summaryOf(text), catalogedAt: null, ...core.statusOnSave(index.folders(), d.folderId, OUTSIDE, d.version + 1, { prev: d }), routineId: null }
       index.putDoc(next)
+      index.setDiskSignature(d.id, onDisk)
       if (!d.summary) index.setSummaryAuto(d.id, true)
       index.addVersion({ docId: d.id, n: next.version, at, by: OUTSIDE, note: '', size: next.size, hash: next.hash })
       index.addEvent({ docId: d.id, at, by: OUTSIDE, action: 'version', detail: '' })

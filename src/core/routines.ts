@@ -6,7 +6,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { L, locale } from '../shared/lang'
 import { firstSentence } from '../shared/errors'
 import type { CoreEvent } from '../shared/rpc'
-import { cleanTimes, dateAt, describeSchedule, isoDay, MAX_AGENT_ROUTINES, MAX_TIMES, nextRun, routineCap, validDate, validTime, type Schedule, type Agent, type Connector, type Conversation, type Message, type Routine, type RoutineInput, type Trigger } from '../shared/types'
+import { cleanTimes, dateAt, describeSchedule, isoDay, MAX_AGENT_ROUTINES, MAX_TIMES, nextRun, routineCap, validDate, validTime, type Schedule, type Agent, type Connector, type Conversation, type Message, type Routine, type RoutineInput, type RunStatus, type Trigger } from '../shared/types'
 import type { Db } from './db'
 import { routineCut } from './access-policy'
 import { nodeOf } from '../shared/node-link'
@@ -105,11 +105,19 @@ const NOT_A_TRIGGER = (): string => L('core.routines.lentComputerCantBeATrigger'
 export const MAX_EVENT_CHARS = 6_000
 const MAX_QUEUED = 20 // calls from outside waiting for a routine's run to end
 
+// Learning a service name or recording a poll is bookkeeping, not a new trigger.
+function triggerConfig(t?: Trigger): unknown {
+  if (t?.kind === 'webhook') return [t.kind, t.token, t.outside?.id, t.outside?.check, t.outside?.pausedAt]
+  return t && [t.kind, t.connectorId, t.tool, t.args, t.everyMinutes]
+}
+
+type Firing = { scheduledAt: number; late: boolean; event?: RoutineEvent; askId?: string; current?: () => boolean }
+
 export interface RoutineDeps {
   db: Db
   runner: {
-    runRoutine(r: Routine, when: { scheduledAt: number; late: boolean; event?: RoutineEvent }): Promise<Message | undefined>
-    retryRoutine?(r: Routine, when: { scheduledAt: number; late: boolean; event?: RoutineEvent }, messageId: string): Promise<Message | undefined>
+    runRoutine(r: Routine, when: Firing): Promise<Message | undefined>
+    retryRoutine?(r: Routine, when: Firing, messageId: string): Promise<Message | undefined>
   }
   connectors?: { call(id: string, tool: string, args: Record<string, unknown>): Promise<CallToolResult>; list(): Connector[] }
   connectorsReady?: () => Promise<void> | undefined // settles when the connectors connecting have finished (or failed); undefined when none is
@@ -120,12 +128,26 @@ export interface RoutineDeps {
   notify?: (title: string, shortText: string, conversationId: string, fullText?: string, to?: string[]) => void // to: the people it's for
   now?: () => number
   wait?: (ms: number) => Promise<void> // between tries (tests skip it)
+  ran?: (run: RoutineRunReport) => void // each run that ended, for the usage data: how it started, how it ended, how long
+}
+
+// What set a run off: the clock, a call from outside, "Rodar agora", or a connector's new item.
+export type RoutineStart = 'schedule' | 'webhook' | 'manual' | 'event'
+export interface RoutineRunReport {
+  trigger: RoutineStart
+  status: RunStatus | 'none' // 'none': it didn't start (no reply)
+  ms: number
 }
 
 export class Routines {
   private running = new Set<string>()
-  private queued = new Map<string, RoutineEvent[]>() // calls from outside waiting for the run before them
-  private checking = new Set<string>()
+  private revisions = new Map<string, symbol>()
+  private checking = new Map<string, symbol>()
+
+  private invalidate(id: string): void {
+    this.revisions.set(id, Symbol())
+    this.checking.delete(id)
+  }
   private runs = new Set<Promise<void>>()
   private timer: NodeJS.Timeout | null = null
   private awake = true
@@ -159,6 +181,7 @@ export class Routines {
     if (!this.awake || this.deps.blocked?.()) return
     const now = this.now()
     for (const r of this.deps.db.routines()) {
+      if (r.enabled && r.trigger?.kind === 'webhook') this.drain(r.id)
       if (r.enabled && r.trigger?.kind === 'poll' && now - (r.trigger.checkedAt ?? 0) >= r.trigger.everyMinutes * 60_000) void this.check(r)
       if (!r.enabled || r.trigger || r.nextAt === undefined || r.nextAt > now) continue
       // Of the times it missed (asleep, closed), the latest within LATE_GRACE_MS runs, once.
@@ -230,6 +253,7 @@ export class Routines {
       ...(scope === 'channel' ? { scope } : { scope: undefined }),
       ...((prev?.owner ?? owner) ? { owner: prev?.owner ?? owner } : {})
     }
+    this.invalidate(r.id)
     this.store(r)
     if (r.enabled && trigger?.kind === 'poll' && trigger.seen === undefined) void this.check(r) // what's there now doesn't fire
     return r
@@ -275,13 +299,20 @@ export class Routines {
   // after that, the first new item runs the routine (one run at a time), and
   // the rest wait for the next check, which comes right after that run.
   private async check(r: Routine): Promise<void> {
-    if (r.trigger?.kind !== 'poll' || this.checking.has(r.id) || this.running.has(r.id)) return
+    if (!r.enabled || r.trigger?.kind !== 'poll' || this.checking.has(r.id) || this.running.has(r.id)) return
     if (this.deps.blocked?.()) return
-    this.checking.add(r.id)
+    const check = Symbol()
+    this.checking.set(r.id, check)
     const t = r.trigger
+    const current = (): Routine | undefined => {
+      const latest = this.deps.db.routine(r.id)
+      const trigger = latest?.trigger
+      return this.checking.get(r.id) === check && latest?.enabled && trigger?.kind === 'poll' &&
+        trigger.connectorId === t.connectorId && trigger.tool === t.tool && JSON.stringify(trigger.args) === JSON.stringify(t.args) ? latest : undefined
+    }
     try {
       const { items, source } = await this.look(t)
-      const latest = this.deps.db.routine(r.id)
+      const latest = current()
       if (latest?.trigger?.kind !== 'poll') return
       const seen = latest.trigger.seen
       const known = new Set(seen ?? items.map((i) => i.key))
@@ -296,10 +327,10 @@ export class Routines {
       this.store({ ...latest, trigger: { ...latest.trigger, seen: keep, checkedAt: this.now(), error: undefined } })
       if (next && latest.enabled) this.fire(r.id, { scheduledAt: this.now(), late: false, event: { source, title: next.title, body: next.body } }, fresh.length > 1)
     } catch (e) {
-      const latest = this.deps.db.routine(r.id)
+      const latest = current()
       if (latest?.trigger?.kind === 'poll') this.store({ ...latest, trigger: { ...latest.trigger, checkedAt: this.now(), error: e instanceof Error ? e.message : String(e) } })
     } finally {
-      this.checking.delete(r.id)
+      if (this.checking.get(r.id) === check) this.checking.delete(r.id)
     }
   }
 
@@ -321,14 +352,19 @@ export class Routines {
     if (this.deps.paused?.()) return 'paused'
     const r = this.deps.db.routine(id)
     if (!r?.enabled || r.trigger?.kind !== 'webhook') return 'off'
-    if (this.running.has(id)) {
-      const queue = this.queued.get(id) ?? []
-      if (queue.length >= MAX_QUEUED) return 'busy'
-      this.queued.set(id, [...queue, event])
-      return 'ok'
-    }
-    this.fire(id, { scheduledAt: this.now(), late: false, event })
+    if (!this.deps.db.enqueueRoutineEvent(id, event, this.now(), MAX_QUEUED + 1)) return 'busy'
+    // Let the transaction that owns the deduplication ids commit before invoking the runner.
+    queueMicrotask(() => this.drain(id))
     return 'ok'
+  }
+
+  private drain(id: string): void {
+    if (this.running.has(id) || this.deps.paused?.()) return
+    const next = this.deps.db.nextRoutineEvent(id)
+    if (!next) return
+    const r = this.deps.db.routine(id)
+    if (!r?.enabled || r.trigger?.kind !== 'webhook' || r.trigger.outside?.pausedAt) return
+    this.fire(id, { ...next, late: this.now() - next.scheduledAt > LATE_AFTER_MS })
   }
 
   // The agent's own routines, for its prompt.
@@ -400,6 +436,7 @@ export class Routines {
   }
 
   remove(id: string): void {
+    this.invalidate(id)
     const { db } = this.deps
     // One in a DM: only its person hears it went.
     const c = db.conversationOwner(db.routine(id)?.conversationId ?? '')
@@ -409,7 +446,7 @@ export class Routines {
   }
 
   runNow(id: string): void {
-    this.fire(id, { scheduledAt: this.now(), late: false })
+    this.fire(id, { scheduledAt: this.now(), late: false }, false, 'manual')
   }
 
   // Resolves when no routine is running (tests).
@@ -431,6 +468,7 @@ export class Routines {
     const on = r.enabled && !!agent && !agent.archived && !agent.deleted
     const nextAt = on && !r.trigger ? nextRun(r.schedule, this.now()) : undefined
     const back: Routine = !on || (!r.trigger && nextAt === undefined && r.schedule.date) ? { ...r, enabled: false, nextAt: undefined } : { ...r, nextAt }
+    this.invalidate(r.id)
     this.store(back)
     for (const p of r.watchers ?? []) this.deps.db.watchRoutine(r.id, p, true)
     return back
@@ -442,6 +480,7 @@ export class Routines {
     const r = this.deps.db.routine(id)
     if (!r || r.prompt === prompt) return r
     const next = { ...r, prompt }
+    this.invalidate(id)
     this.store(next)
     return next
   }
@@ -469,7 +508,7 @@ export class Routines {
     this.deps.emit({ type: 'routine', routine: r })
   }
 
-  private runWithRetries(r: Routine, when: { scheduledAt: number; late: boolean; event?: RoutineEvent }): Promise<Message | undefined> {
+  private runWithRetries(r: Routine, when: Firing): Promise<Message | undefined> {
     const { runner, db, emit } = this.deps
     return retrying(
       () => runner.runRoutine(r, when),
@@ -482,7 +521,7 @@ export class Routines {
         // off when it fired (a one-off, or "Rodar agora") still gets them.
         enabled: () => {
           const now = db.routine(r.id)
-          return !!now && (!r.enabled || now.enabled)
+          return !!now && (!r.enabled || now.enabled) && (when.current?.() ?? true)
         }
       }
     )
@@ -508,7 +547,7 @@ export class Routines {
 
   // One run of a routine at a time: if the last one is still going, this one skips.
   // `more`: a connector check left new items, so check again when this run ends.
-  private fire(id: string, when: { scheduledAt: number; late: boolean; event?: RoutineEvent }, more = false): void {
+  private fire(id: string, when: Firing, more = false, how?: RoutineStart): void {
     const r = this.deps.db.routine(id)
     if (!r || this.running.has(id)) return
     if (routineCut(this.deps.db, r)) return // its person can no longer see its agent: it doesn't run (until they can)
@@ -517,8 +556,26 @@ export class Routines {
     // app was closed and what is due right then: a run waits for them (a little), or the agent
     // starts without its tools. With none connecting, it starts right now, as before.
     const wait = this.connectorsSettled()
-    const run = (wait ? wait.then(() => this.runWithRetries(r, when)) : this.runWithRetries(r, when))
+    const began = this.now()
+    const trigger: RoutineStart = how ?? (!when.event ? 'schedule' : r.trigger?.kind === 'poll' ? 'event' : 'webhook')
+    const revision = this.revisions.get(id)
+    const current = (): boolean => {
+      const latest = this.deps.db.routine(id)
+      if (!latest || this.revisions.get(id) !== revision || this.deps.paused?.() || routineCut(this.deps.db, latest)) return false
+      // Compare against the state at dispatch, including already-disabled one-offs and manual runs.
+      return latest.enabled === r.enabled && latest.agentId === r.agentId && latest.conversationId === r.conversationId &&
+        latest.prompt === r.prompt && latest.createdAt === r.createdAt && JSON.stringify(triggerConfig(latest.trigger)) === JSON.stringify(triggerConfig(r.trigger)) &&
+        JSON.stringify(latest.schedule) === JSON.stringify(r.schedule)
+    }
+    const start = () => {
+      if (!current() || (when.askId && this.deps.db.nextRoutineEvent(id)?.askId !== when.askId)) return Promise.resolve(undefined)
+      return this.runWithRetries(r, { ...when, current })
+    }
+    const run = (wait ? wait.then(start) : start())
       .then((reply) => {
+        try {
+          this.deps.ran?.({ trigger, status: reply?.run?.status ?? 'none', ms: Math.max(0, this.now() - began) })
+        } catch {}
         if (!reply) return
         const latest = this.deps.db.routine(id)
         if (latest) this.store({ ...latest, lastAt: this.now(), lastMessageId: reply.id })
@@ -533,11 +590,9 @@ export class Routines {
         this.running.delete(id)
         this.runs.delete(run)
         const latest = this.deps.db.routine(id)
-        if (more && latest?.trigger?.kind === 'poll') void this.check(latest)
-        const queue = this.queued.get(id)
-        const next = queue?.shift()
-        if (!queue?.length) this.queued.delete(id)
-        if (next && latest?.enabled && latest.trigger?.kind === 'webhook') this.fire(id, { scheduledAt: this.now(), late: false, event: next })
+        if (latest?.trigger?.kind === 'poll' && (more || latest.trigger.seen === undefined)) void this.check(latest)
+        // A runner that could not start leaves the same event for a later tick, without spinning.
+        if (!when.askId || this.deps.db.nextRoutineEvent(id)?.askId !== when.askId) this.drain(id)
       })
     this.runs.add(run)
   }

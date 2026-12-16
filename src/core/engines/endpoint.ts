@@ -167,17 +167,16 @@ export function endpointEngine(target: () => Promise<EndpointTarget | undefined>
           // One answer: its words as they come, and the tool calls it builds piece by piece.
           let said = ''
           const calls: { id: string; name: string; args: string }[] = []
+          // The call's usage is the last one it sent: most servers send it once, at the end, but some (vLLM
+          // with continuous usage stats) repeat the running totals on every chunk, and adding those up
+          // counted a short answer as millions of tokens.
+          let spent: Chunk['usage']
           for await (const c of chunks(res)) {
             if (c.error?.message) {
               yield { type: 'error', message: c.error.message }
               return
             }
-            if (c.usage) {
-              usage.inputTokens += c.usage.prompt_tokens ?? 0
-              usage.outputTokens += c.usage.completion_tokens ?? 0
-              usage.cacheReadTokens += c.usage.prompt_tokens_details?.cached_tokens ?? 0
-              cost += c.usage.cost ?? 0
-            }
+            if (c.usage) spent = c.usage
             const choice = c.choices?.[0]
             // A server that didn't stream sends the whole message at once.
             const whole = choice?.message
@@ -201,6 +200,12 @@ export function endpointEngine(target: () => Promise<EndpointTarget | undefined>
               if (tc.function?.name) call.name += tc.function.name
               if (tc.function?.arguments) call.args += tc.function.arguments
             }
+          }
+          if (spent) {
+            usage.inputTokens += spent.prompt_tokens ?? 0
+            usage.outputTokens += spent.completion_tokens ?? 0
+            usage.cacheReadTokens += spent.prompt_tokens_details?.cached_tokens ?? 0
+            cost += spent.cost ?? 0
           }
           const asked = calls.filter((c) => c.name)
           if (!asked.length) {

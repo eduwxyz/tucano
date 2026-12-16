@@ -3,9 +3,10 @@
 // agent's, where a card pointed) opens the same way.
 import { useEffect, useState, type ReactNode } from 'react'
 import { newestDraft } from '../../tuca-screen'
+import { STORE } from '../../../../shared/store'
 import { L } from '../../../../shared/lang'
 import { isTeam, type Agent, type Conversation } from '../../../../shared/types'
-import { ensureTuca, getState, loadOlder, markRead, messagesIn, navigate, sendMessage, useStore } from '../../store'
+import { amAdmin, ensureTuca, getState, loadOlder, markRead, messagesIn, navigate, sendMessage, useStore } from '../../store'
 import { lastSaid, tucaConversations, tucaOf, tucaTitle } from '../../tuca-conversations'
 import { Composer, MessageList } from '../Conversation'
 import { AgentAvatar, Icon, TucaMark } from '../ui'
@@ -13,6 +14,7 @@ import { Back, PageHead } from './Leve'
 import { askTuca, newRequest } from './Home'
 import { ago } from './leve-data'
 import { useNow } from './hooks'
+import { isStudying, StudyingBar } from './Specialist'
 
 export function Requests(): ReactNode {
   const list = useStore((s) => [
@@ -104,7 +106,11 @@ export function LeveConversation({ id, focus }: { id: string; focus?: string }):
     if (focus && !focusHere) void loadOlder(id, focus)
   }, [id, focus, focusHere])
   // The Tuca's hello opens every new request; once something was asked, it's only in the way.
-  const shown = isTuca && messages.length > 1 && messages[0]?.author.kind === 'agent' && !messages[0].run ? messages.slice(1) : messages
+  const opening = isTuca && messages.length > 1 && messages[0]?.author.kind === 'agent' && !messages[0].run ? messages.slice(1) : messages
+  // A colleague's study (src/core/specialty.ts) has a page of its own: its thread stays out of the conversation,
+  // which gets only what came of it (the instructions it wrote, to approve).
+  const study = colleague?.specialty?.threadId
+  const shown = study ? opening.filter((m) => m.id !== study && m.threadId !== study) : opening
   if (!conv)
     return (
       <div className="lv-page lv-narrow">
@@ -137,10 +143,16 @@ export function LeveConversation({ id, focus }: { id: string; focus?: string }):
         )}
       </header>
       <div className="lv-chat__body">
-        <MessageList messages={shown} conversationId={id} focus={focus} />
+        {/* Studying and nothing said yet: no "write what you need" over a field that isn't there. */}
+        {!(colleague && isStudying(colleague) && shown.length === 0) && <MessageList messages={shown} conversationId={id} focus={focus} />}
       </div>
       <div className="lv-chat__compose">
-        <Composer conversationId={id} members={members.length ? members : tuca ? [tuca] : []} placeholder={colleague ? L('ui.leve.chat.askNameAnything', { name: colleague.name }) : L('ui.leve.chat.replyOrAskForSomethingElse')} plain />
+        {/* Still studying: they answer no one until it's done, so there's nothing to write yet (src/core/specialty.ts). */}
+        {colleague && isStudying(colleague) ? (
+          <StudyingBar agent={colleague} />
+        ) : (
+          <Composer conversationId={id} members={members.length ? members : tuca ? [tuca] : []} placeholder={colleague ? L('ui.leve.chat.askNameAnything', { name: colleague.name }) : L('ui.leve.chat.replyOrAskForSomethingElse')} plain />
+        )}
       </div>
     </div>
   )
@@ -150,7 +162,7 @@ export function LeveConversation({ id, focus }: { id: string; focus?: string }):
 // proposal as "O combinado com …" (leve/Draft.tsx), changed by talking and started with one click.
 // The same conversation comes back until someone from it joins the team.
 let making: string | undefined
-const IDEAS = (): string[] => [
+export const IDEAS = (): string[] => [
   L('ui.leve.chat.someoneToLookAfterMyBills'),
   L('ui.leve.chat.someoneToSortMyEmailAndMy'),
   L('ui.leve.chat.someoneToPlanTripsAndPurchases')
@@ -165,6 +177,8 @@ export function NewColleague(): ReactNode {
   const [error, setError] = useState('')
   const [text, setText] = useState('')
   const tuca = useStore(tucaOf)
+  const admin = useStore(amAdmin)
+  const hasStore = useStore(() => STORE.length > 0)
   const messages = useStore((s) => (id ? messagesIn(s, id) : []))
   const asked = messages.some((m) => m.author.kind === 'person')
   useEffect(() => {
@@ -222,6 +236,15 @@ export function NewColleague(): ReactNode {
                 </button>
               ))}
             </div>
+            {/* Or someone ready-made: the Loja (components/store), for whoever may add to the team, once it has something in it. */}
+            {admin && hasStore && (
+              <p className="lv-new__store">
+                {L('ui.leve.chat.orPickSomeoneReadyMade')}
+                <button type="button" className="lv-link" onClick={() => navigate({ kind: 'store' })}>
+                  {L('ui.leve.chat.seeTheStore')}
+                </button>
+              </p>
+            )}
           </div>
         ) : (
           id && <MessageList messages={messages.length > 1 && messages[0]?.author.kind === 'agent' && !messages[0].run ? messages.slice(1) : messages} conversationId={id} />

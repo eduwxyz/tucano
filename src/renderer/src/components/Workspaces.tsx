@@ -70,7 +70,6 @@ function connectorsHint(s: State): string {
 // workspace's mark, `who` under its name, and `me` opens the menu (it is handed what closes it).
 export function WorkspaceMenu({ leve }: { leve?: { face: ReactNode; who: ReactNode; me: (close: () => void) => ReactNode } } = {}): ReactNode {
   const name = useStore((s) => workspaceLabel(s.settings))
-  const platform = useStore((s) => s.platform)
   const paused = useStore((s) => !!s.settings.paused)
   const omarchy = useOmarchy()
   const admin = useStore(amAdmin)

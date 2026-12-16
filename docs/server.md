@@ -145,6 +145,14 @@ Then run `sudo systemctl enable --now tucano`. The logs are in `journalctl -u tu
 
 To update Tucano, run `git pull && npm ci && npm run build && sudo systemctl restart tucano`.
 
+## Restoring a backup
+
+In the desktop app, use **Settings → General → Export everything**. The ZIP includes the database, wiki and documents, including document versions and trash. The exporter stops if those cannot fit. It includes the newest agent files that fit and reports how many it left out. Limits are 700 MiB per file, 1,536 MiB unpacked and 950 MiB for the archive.
+
+As the server owner, upload the ZIP in **Settings → General**, check the summary and confirm. A daily `.db` backup contains only the database. Restoring it also moves the server’s current wiki, documents and agent files aside, so use a full ZIP to bring those files with you. Preparing a different valid backup replaces the preview. A tab showing an older preview must load the file again.
+
+The server restarts on confirmation. If you started it without a service supervisor, start it again yourself. If the process stops during the swap, the next start resumes it. Leave the contents of `restore/` in the data directory in place. After a successful restore, the previous workspace is in `restore/before-…/`. A later successful restore can remove that copy. Keep an independent backup if you need it longer.
+
 ## Settings
 
 | Variable | Default | |
@@ -156,6 +164,8 @@ To update Tucano, run `git pull && npm ci && npm run build && sudo systemctl res
 | `TUCANO_URL` | where it listens | The address people open, behind a proxy (`https://tucano.example.com`): what `link` prints |
 | `TUCANO_PUSH_URL` | `https://tucano.sh/api/push` | The relay that delivers notifications to the iPhone app while it's closed (`site/push.js`), or `off`. The relay gets each notification's title and line, and the phone's handle, and keeps nothing |
 | `TUCANO_TRUST_PROXY` | off | `1` behind a reverse proxy: each visitor's address comes from `X-Forwarded-For` |
+| `TUCANO_TELEMETRY` | the owner's setting | `off` keeps the anonymous usage data off whatever the setting says (so does `DO_NOT_TRACK=1`). See [telemetry.md](telemetry.md) |
+| `TUCANO_TELEMETRY_DEFAULT` | off | `on`: the usage data is on until the owner turns it off in Settings (Tucano Pro) |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | none | An outbound proxy for connectors and the server's other requests (`http://user:password@proxy:3128`); `localhost` never goes through it |
 | `TUCANO_SYSTEM_CA` | on | Tucano trusts the system's root certificates (`/etc/ssl`) as well as Node's, for a network that inspects HTTPS; `0` turns that off |
 

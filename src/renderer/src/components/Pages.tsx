@@ -2,6 +2,7 @@ import { CLASSIFIER_JOBS, classifierFor, classifierJobsOf, classifierLabel, clas
 import { squarePicture } from '../picture-file'
 import { useWorkspacePicture } from './PersonPicture'
 import { SidebarParts, WorkspaceMark } from './Workspaces'
+import { useDesktopLayout, type Density } from './DesktopBar'
 import { isHolidaySeason } from '../../../shared/holiday'
 import { L, LANGS, langName, locale } from '../../../shared/lang'
 import { nodeOf } from '../../../shared/node-link'
@@ -24,6 +25,7 @@ import {
   refreshEngines,
   saveAgent,
   settleDraft,
+  toast,
   slug,
   computerAction,
   computerOf,
@@ -94,10 +96,12 @@ import {
   restoreCancel,
   restoreInfo,
   UNDO_HOURS,
-  type BackupSummary
+  type BackupSummary,
+  type RestorePreview
 } from '../store'
 import { ActivityPane, AdminOnly, OpenInAppButton, PeoplePane } from './People'
 import { WhatsAppPane } from './WhatsApp'
+import { UsageRow } from './UsageSetting'
 import { AgentWhatsApp } from './WhatsAppAgent'
 import { HarnessesPane } from './HarnessKeys'
 import { TracesPane } from './Traces'
@@ -108,6 +112,7 @@ import { HermesImport } from './HermesImport'
 import { AccountPicker, AccountsCard, HarnessList, HarnessMcps, ModelPicker, onGateway, OutsideGateway, usableEngines } from './Harness'
 import { AppsCard } from './Apps'
 import { AgentModelsPanel } from './AgentModelsPanel'
+import { emptyChoice, specialistIn, specialize, SpecialtyFields, SpecialtyStatus, SpecializeDialog, StudyScreen, type SpecialtyChoice } from './SpecialtyParts'
 import { connectedCount, ConnectorGrid, ConnectorIconPicker, ConnectorTile, MemberConnectors, MyAccount, OwnAppSetup, ThirdPartyWarning } from './ConnectorStore'
 import { entryOf, GITHUB_APP, isBuiltin, MS365_VERSION } from '../../../shared/connector-catalog'
 import { GitHubSignIn } from './GitHubSignIn'
@@ -123,10 +128,12 @@ import { AgentAvatar, AVATARS, Icon, type IconName, NumberInput, SleepingToucan,
 import { Select } from './Select'
 import { UpdateSettings } from './Update'
 import { openFeedback } from './Feedback'
+import { STORE_SERVICES, type StoreService } from '../../../shared/store'
 import type { NotifyState } from '../rpc'
 import { hasServers, NodeCard, ServersCard } from './Servers'
 import { HomePhoneCard } from './HomePhone'
 import { useWorkspaceList } from './Workspaces'
+import { AccountCard } from './Account'
 import { SettingsGroups, SettingsJumps, SettingsResults, SettingsSubject, SettingsSubjectTitle, glideTo } from './SettingsLayout'
 import { searchSettings, settingsGroups, settingsGroupLabel, settingsStructure, settingsTabAliases, settingsTabStructure, type SettingsPageId, type SettingsSection, type SettingsSectionId } from '../settings-structure'
 import { workspaceLabel } from '../../../shared/workspaces'
@@ -484,6 +491,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   const channels = useStore((s) => s.conversations.filter((c) => c.kind === 'channel'))
   const handles = agents.map((a) => [a.id, a.handle] as const)
   const notes = useStore((s) => (id ? s.memories.filter((m) => m.scope === id && m.state === 'active').length : 0))
+  // An agent from the Loja waiting for a service: its routines came off and stay off when the access arrives.
+  const routinesOff = useStore((s) => !!id && s.routines.some((r) => r.agentId === id && !r.enabled))
   const globalRules = useStore((s) => s.settings.actionRules)
   const globalAutonomy = useStore((s) => s.settings.autonomy)
   const globalGuard = useStore((s) => s.settings.outsideGuard)
@@ -495,6 +504,10 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   const [saveError, setSaveError] = useState('') // why the core refused it (a person's name, a taken @)
   const [handleTyped, setHandleTyped] = useState(false)
   const [menu, setMenu] = useState<MenuState>(null)
+  // Specializing: on a new agent, what it studies once created (null: it isn't); on one there is, the window.
+  const [spec, setSpec] = useState<SpecialtyChoice | null>(null)
+  const [specOpen, setSpecOpen] = useState(false)
+  const [studyOpen, setStudyOpen] = useState(false)
   const isNew = !existing
 
   // Saving by itself: what changed waits in `pending` and goes out merged over the stored agent,
@@ -595,6 +608,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
     } catch (e) {
       return setSaveError(e instanceof Error ? e.message : String(e))
     }
+    // Made: the study starts, and its page shows it going.
+    if (spec?.area.trim()) await specialize(draft.id, spec).catch((e: unknown) => toast(`${L('ui.specialty.couldntStart')} ${e instanceof Error ? e.message : ''}`.trim()))
     if (fromMessage) settleDraft(fromMessage, draft.id) // the Tuca's card shows it was created
     navigate({ kind: 'agent', id: draft.id })
   }
@@ -647,6 +662,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
     })
   const menuItems: MenuItem[] = [
     ...(!isNew && !archived ? [{ label: L('ui.pages.openDm'), icon: 'thread' as const, onClick: () => void openDm(draft.id) }] : []),
+    ...(admin && !isNew && !archived && existing?.kind !== 'tuca' && existing?.specialty?.state !== 'studying' ? [{ label: L('ui.specialty.specialize'), icon: 'book' as const, onClick: () => setSpecOpen(true) }] : []),
     ...(admin && !isNew && !archived ? [{ label: L('ui.pages.archive'), icon: 'archive' as const, onClick: archive }] : [])
   ]
   const used = existing?.used ?? 0
@@ -684,6 +700,11 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
             <span className="agent-head__sub">
               @{draft.handle}
               {draft.role ? ` · ${draft.role}` : ''}
+            </span>
+          )}
+          {existing?.specialty && existing.specialty.state !== 'stopped' && (
+            <span className={`spec-badge ${existing.specialty.state === 'studying' ? 'is-studying' : ''}`}>
+              {existing.specialty.state === 'studying' ? L('ui.specialty.studying') : specialistIn(existing.specialty.area)}
             </span>
           )}
         </span>
@@ -728,6 +749,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
           )}
           {/* On the page's body, not in the head: the tabs bar, on top, would cover it. */}
           {menu && createPortal(<ContextMenu menu={menu} onClose={() => setMenu(null)} />, document.body)}
+          {specOpen && existing && createPortal(<SpecializeDialog agent={existing} onClose={() => (setSpecOpen(false), setStudyOpen(true))} />, document.body)}
+          {studyOpen && existing?.specialty && createPortal(<StudyScreen agentId={existing.id} onClose={() => setStudyOpen(false)} />, document.body)}
         </>
       }
     >
@@ -812,6 +835,18 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
               />
               <p className="hint">{L('ui.pages.workspaceContextIsIncluded', { hasName: !!draft.name, name: draft.name, hasName2: !!draft.name })}</p>
               {instructionLengthNote(draft.instructions.length) && <p className="hint hint--warn">{instructionLengthNote(draft.instructions.length)}</p>}
+            </Section>
+          )}
+
+          {pane('perfil') && existing?.kind !== 'tuca' && (isNew ? admin : !!existing?.specialty) && (
+            <Section
+              title={L('ui.specialty.title')}
+              help={L('ui.specialty.help', { name })}
+              aside={isNew ? <Toggle label={L('ui.specialty.specializeBeforeStarting')} on={!!spec} onChange={(v) => setSpec(v ? emptyChoice(draft.role) : null)} /> : undefined}
+              lead={isNew && !spec ? L('ui.specialty.newLead', { name }) : undefined}
+              bare={isNew && !spec}
+            >
+              {isNew ? spec && <SpecialtyFields value={spec} onChange={setSpec} role={draft.role} instructions={draft.instructions} /> : <SpecialtyStatus agent={existing!} onOpen={() => setStudyOpen(true)} />}
             </Section>
           )}
 
@@ -927,7 +962,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                 </>
               }
             >
-              {connectors.length === 0 && (
+              {connectors.length === 0 && !existing?.awaits?.length && (
                 <Row label={<span className="muted">{L('ui.pages.noConnectorsYet')}</span>}>
                   {admin && (
                     <button className="link" onClick={() => navigate({ kind: 'connectors' })}>
@@ -984,6 +1019,24 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                   </Row>
                 )
               })}
+              {/* An agent from the Loja: what it works with and nothing here serves yet. Its access comes by itself when a connector for it does. */}
+              {(existing?.awaits ?? []).map((w) => (
+                <Row
+                  key={w.service}
+                  label={<span className="muted">{STORE_SERVICES[w.service as StoreService]?.name() ?? w.service}</span>}
+                  sub={
+                    routinesOff
+                      ? L('ui.pages.notConnectedYetWhenYouConnect')
+                      : L('ui.pages.notConnectedYetWhenYouConnect2')
+                  }
+                >
+                  {admin && (
+                    <button className="link" onClick={() => navigate({ kind: 'connectors' })}>
+                      {L('ui.pages.connectInConnectors')}
+                    </button>
+                  )}
+                </Row>
+              ))}
               {connectors.some(isPersonal) && (
                 <p className="lrow-note hint">
                   {L('ui.pages.onAConnectorThatIsEachPersons', { name })}
@@ -1872,13 +1925,15 @@ export function ApprovalsPage(): ReactNode {
 }
 
 // A small panel under its button: open on click, gone on a click outside or Escape.
-function Popover({ label, title, className = '', panelClass = '', disabled, children }: { label: ReactNode; title?: string; className?: string; panelClass?: string; disabled?: boolean; children: (close: () => void) => ReactNode }): ReactNode {
+export function Popover({ label, title, className = '', panelClass = '', disabled, children }: { label: ReactNode; title?: string; className?: string; panelClass?: string; disabled?: boolean; children: (close: () => void) => ReactNode }): ReactNode {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
   const id = useId()
   useEffect(() => {
     if (!open) return
     const out = (e: MouseEvent): void => {
+      // A select's menu opens in a portal, outside the box: picking from it isn't a click away.
+      if (e.target instanceof Element && e.target.closest('.select__menu')) return
       if (!box.current?.contains(e.target as Node)) setOpen(false)
     }
     const esc = (e: KeyboardEvent): void => {
@@ -3243,14 +3298,13 @@ export function BackupCard(): ReactNode {
   const web = windowless()
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
-  const [found, setFound] = useState<BackupSummary | null>(null)
+  const [found, setFound] = useState<RestorePreview | null>(null)
   const [info, setInfo] = useState<{ at: number; routines: number } | null>(null)
   useEffect(() => {
     if (web && owner) void restoreInfo().then(setInfo).catch(() => {})
   }, [web, owner])
   if (!owner) return null
   const failed = (e: unknown): void => setNote(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
-  const n = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`
   const what = (s: BackupSummary): string =>
     L('ui.pages.nAgentsNChannelsNMessages', { agents: s.agents, channels: s.channels, messages: s.messages, memories: s.memories, wikiPages: s.wikiPages, files: s.files })
   const day = (at: number): string => new Date(at).toLocaleDateString(locale())
@@ -3290,19 +3344,21 @@ export function BackupCard(): ReactNode {
       .catch(() => setTimeout(back, 2000))
   }
   const apply = async (): Promise<void> => {
+    if (!found) return
     const ok = await confirmDialog({
       title: L('ui.pages.replaceEverythingWithThis'),
-      body: L('ui.pages.thisTucanosAgentsConversations'),
+      body: found.databaseOnly ? L('ui.pages.restoreDatabaseOnly') : L('ui.pages.thisTucanosAgentsConversations'),
       confirm: L('ui.pages.restore'),
       danger: true
     })
     if (!ok) return
     setBusy(true)
     try {
-      await restoreApply()
+      await restoreApply(found.restoreId)
       setNote(L('ui.pages.restoringTucanoRestartsAnd'))
       setTimeout(back, 4000)
     } catch (e) {
+      setFound(null)
       failed(e)
       setBusy(false)
     }
@@ -3349,6 +3405,7 @@ export function BackupCard(): ReactNode {
         <>
           <p className="small">
             {L('ui.pages.thisBackupFromDayHasWhat', { hasWorkspace: !!found.workspace, workspace: found.workspace, hasApp: !!found.app, app: found.app, day: day(found.madeAt), what: what(found) })}
+            {found.filesLeftOut > 0 && L('ui.pages.backupOmissions', { count: found.filesLeftOut })}
           </p>
           <div className="row">
             <button className="btn btn--sm btn--danger" disabled={busy} onClick={() => void apply()}>
@@ -3359,7 +3416,7 @@ export function BackupCard(): ReactNode {
               disabled={busy}
               onClick={() => {
                 setFound(null)
-                void restoreCancel()
+                void restoreCancel(found.restoreId).catch(failed)
               }}
             >
               {L('ui.pages.cancel')}
@@ -4038,6 +4095,7 @@ export function SettingsPage(): ReactNode {
           </SectionAnchor>
         )}
 
+        {on('geral') && admin && <SectionAnchor id="app-account" sections={structure}><AccountCard /></SectionAnchor>}
         {on('geral') && (
           <SectionAnchor id="app-appearance" sections={structure}>
             <Card title={L('ui.pages.appearance')} section="app-appearance" lead={L('ui.pages.tucanosAppearanceForYouOnly')}>
@@ -4055,6 +4113,7 @@ export function SettingsPage(): ReactNode {
                   ))}
                 </div>
               </div>
+              {settings.viewMode !== 'leve' && <DensityRow />}
               {/* Only while it lasts: out of season there's nothing to turn off. */}
               {isHolidaySeason(new Date()) && (
                 <div className="key-row">
@@ -4166,6 +4225,7 @@ export function SettingsPage(): ReactNode {
                   <Toggle on={settings.surveys !== false} onChange={(v) => updateSettings({ surveys: v })} label={L('ui.pages.surveys')} />
                 </div>
               )}
+              {owner && <UsageRow />}
               <div className="key-row">
                 <Icon name="send" />
                 <div className="grow">
@@ -4564,6 +4624,39 @@ function ServerPictureRow(): ReactNode {
         </button>
       )}
       {pic.field}
+    </div>
+  )
+}
+
+function DensityRow(): ReactNode {
+  const layout = useDesktopLayout()
+  if (!layout) return null
+  const options: { value: Density; label: string }[] = [
+    { value: 'compact', label: L('ui.desktop.compact') },
+    { value: 'normal', label: L('ui.desktop.normal') },
+    { value: 'roomy', label: L('ui.desktop.roomy') }
+  ]
+  return (
+    <div className="key-row">
+      <Icon name="lines" />
+      <div className="grow">
+        <strong>{L('ui.desktop.density')}</strong>
+        <p className="muted small">{L('ui.desktop.densityHint')}</p>
+      </div>
+      <div className="segmented" role="radiogroup" aria-label={L('ui.desktop.density')}>
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={layout.density === o.value}
+            className={layout.density === o.value ? 'is-active' : ''}
+            onClick={() => layout.resize(o.value)}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }

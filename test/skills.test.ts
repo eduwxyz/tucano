@@ -133,6 +133,7 @@ describe('in a reply', () => {
     expect(turns[0]!.prompt).toContain('- testes-do-core: Ao rodar ou consertar testes do Core')
     expect(replies[0]).toContain('swift test --package-path Core')
     expect(replies[1]).toContain('Ela só vale depois que o usuário aprovar')
+    expect(db.messages().find((m) => m.author.kind === 'agent')!.run!.steps).toContainEqual(expect.objectContaining({ action: 'skill.read', skillId: expect.any(String) }))
     const steps = db.messages().find((m) => m.author.kind === 'agent')!.run!.steps.map((s) => `${s.label}: ${s.detail}`)
     expect(steps).toEqual(expect.arrayContaining(['Leu a skill: testes-do-core', 'Propôs uma skill: build-ios']))
   })

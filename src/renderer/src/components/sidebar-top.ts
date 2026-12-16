@@ -8,12 +8,13 @@
 // while something waits on the person in it or while it's the one open. The agents and the foot
 // (Conectores, Configurações) always stay.
 import { L } from '../../../shared/lang'
-import { docsWaitingCount, getState, inboxCount, isTeam, pendingApprovals, teamMode, toast, updateSettings, useStore } from '../store'
+import { amAdmin, docsWaitingCount, getState, inboxCount, isTeam, pendingApprovals, teamMode, toast, updateSettings, useStore } from '../store'
+import { STORE } from '../../../shared/store'
 import { useHubTabs } from './Hubs'
 import { useSidebarParts } from './Missions'
 
-export type TopItem = 'tuca' | 'approvals' | 'board' | 'knowledge' | 'operations'
-export const TOP_ITEMS: readonly TopItem[] = ['tuca', 'approvals', 'board', 'knowledge', 'operations']
+export type TopItem = 'tuca' | 'approvals' | 'board' | 'knowledge' | 'operations' | 'store'
+export const TOP_ITEMS: readonly TopItem[] = ['tuca', 'approvals', 'board', 'knowledge', 'operations', 'store']
 
 export const topLabel = (item: TopItem, team: boolean): string =>
   ({
@@ -21,7 +22,8 @@ export const topLabel = (item: TopItem, team: boolean): string =>
     approvals: team ? L('ui.sidebarTop.forYou') : L('ui.sidebarTop.approvals'),
     board: L('ui.sidebarTop.board'),
     knowledge: L('ui.sidebarTop.knowledge'),
-    operations: L('ui.sidebarTop.operations')
+    operations: L('ui.sidebarTop.operations'),
+    store: L('ui.sidebarTop.store')
   })[item]
 
 const isTop = (x: unknown): x is TopItem => (TOP_ITEMS as readonly unknown[]).includes(x)
@@ -33,13 +35,16 @@ export function useHidden(): TopItem[] {
 }
 
 // The items this sidebar has at all, hidden or not: the Quadro once there are agents (and a new
-// install's missions brought it), a hub once one of its tabs shows.
+// install's missions brought it), a hub once one of its tabs shows, the Loja for whoever may add
+// agents (with people here, the admins) once it has something in it.
 export function useAvailable(): TopItem[] {
   const parts = useSidebarParts()
   const agents = useStore((s) => s.agents.filter(isTeam).length)
   const knowledge = useHubTabs('knowledge').length
   const operations = useHubTabs('operations').length
-  return TOP_ITEMS.filter((i) => (i === 'board' ? agents > 0 && parts.shows('board') : i === 'knowledge' ? knowledge > 0 : i === 'operations' ? operations > 0 : true))
+  const admin = useStore(amAdmin)
+  const hasStore = useStore(() => STORE.length > 0)
+  return TOP_ITEMS.filter((i) => (i === 'board' ? agents > 0 && parts.shows('board') : i === 'knowledge' ? knowledge > 0 : i === 'operations' ? operations > 0 : i === 'store' ? admin && hasStore : true))
 }
 
 // Takes an item out of the sidebar, or brings it back. Taking it out from the item says where it comes

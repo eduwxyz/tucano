@@ -1,0 +1,1237 @@
+/* ---------- the Loja (components/store) ----------
+   Agents and teams ready to add. A cover is a flat tint with the agents on it, each wearing a name
+   tag; its title is the one place the brand's display face (Bricolage Grotesque) shows in the app.
+   Boxes, text and lines are the app's tokens, so they follow the theme. A cover doesn't: it is a
+   colored block with its own ink, in the light and in the dark. */
+.lj {
+  --lj-display: 'Bricolage Grotesque Variable', 'Inter Variable', system-ui, sans-serif;
+  --lj-beak: #ff8c24;
+  --lj-font: var(--font);
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lj__drag {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 28px;
+  -webkit-app-region: drag;
+}
+.lj__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* The Loja's sheets (StoreModal) look the same wherever they open: in the Loja, in Leve, in Settings. */
+.lj-dialog {
+  --lj-display: 'Bricolage Grotesque Variable', 'Inter Variable', system-ui, sans-serif;
+  --lj-beak: #ff8c24;
+  --lj-font: var(--font);
+}
+.lv .lj-dialog { --lj-font: var(--lv-font); }
+/* In Leve the frame scrolls, the window is dragged by its sidebar, and the text is in Leve's own face. */
+.lv .lj {
+  --lj-font: var(--lv-font);
+}
+.lv-main .lj__scroll {
+  overflow: visible;
+}
+.lv-main .lj__drag {
+  display: none;
+}
+.lj h1,
+.lj h2,
+.lj h3,
+.lj p,
+.lj-dialog h1,
+.lj-dialog h2,
+.lj-dialog h3,
+.lj-dialog p {
+  margin: 0;
+}
+
+/* One tint per line of work: the cover's ground, its ink and a softer ink. */
+.lj-t-green { --g: #dceedd; --k: #0f3d22; --k2: #2b5a3c; }
+.lj-t-indigo { --g: #e1e4fb; --k: #1f2a6b; --k2: #3b4687; }
+.lj-t-rose { --g: #fbe0e7; --k: #6b1730; --k2: #8a3550; }
+.lj-t-teal { --g: #d5eeee; --k: #0b4a4a; --k2: #2a6464; }
+.lj-t-violet { --g: #e9e0fd; --k: #3b1f86; --k2: #57409a; }
+.lj-t-amber { --g: #faebc8; --k: #5a3d00; --k2: #76561a; }
+.lj-t-sky { --g: #dcebfa; --k: #123e66; --k2: #2f5980; }
+.lj-t-graphite { --g: #e6e8eb; --k: #2a2f38; --k2: #4a505b; }
+.lj-t-ink { --g: var(--ink); --k: var(--on-ink); --k2: var(--on-ink-soft); }
+
+/* ---------- the page ---------- */
+.lj-page {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 40px 28px 56px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.lj-item {
+  gap: 16px;
+}
+.lj-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lj-h1 {
+  font: 760 36px/1.1 var(--lj-display);
+  letter-spacing: -0.02em;
+}
+.lj-sub {
+  max-width: 620px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.lj-h2 {
+  font: 650 19px/1.25 var(--lj-font);
+  letter-spacing: -0.01em;
+}
+.lj-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  min-height: 24px;
+  border-radius: 6px;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.lj-crumb:hover {
+  color: var(--text);
+}
+.lj-link {
+  border-radius: 4px;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.lj-link:hover {
+  color: var(--accent);
+}
+.lj-more,
+.lj-quiet {
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.lj-note {
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+/* ---------- the filter: agents or teams, one kind on screen at a time ---------- */
+.lj-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+.lj-seg {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: repeat(var(--n, 2), 1fr);
+  padding: 4px;
+  border-radius: 13px;
+  background: var(--active);
+}
+.lj-seg__b {
+  position: relative;
+  justify-content: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 35px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font: 600 14.5px/1 var(--lj-font);
+  color: var(--text-2);
+}
+.lj-seg__b small {
+  font: 600 12px/1 var(--lj-font);
+  color: var(--text-3);
+}
+.lj-seg__b:hover {
+  color: var(--text);
+}
+.lj-seg__b.is-on { color: var(--text); }
+.lj-seg::before { transform: translateX(calc(var(--i, 0) * 100%)); }
+.lj-seg::before {
+  content: '';
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: calc((100% - 8px) / var(--n, 2));
+  border-radius: 10px;
+  transition: transform var(--dur-enter) var(--ease-out);
+  background: var(--panel);
+  box-shadow: 0 1px 2px rgba(var(--shadow-tint), 0.14), 0 0 0 1px rgba(var(--shadow-tint), 0.05);
+}
+/* The one picked has a shadow of its own: the keyboard's ring goes over it. */
+.lj-seg__b:focus-visible {
+  box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft);
+}
+.lj-hint {
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.lj-shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+/* ---------- a cover ---------- */
+.lj-cover {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  background: radial-gradient(ellipse at 90% 110%, rgb(255 255 255 / .32), transparent 72%), var(--g);
+  color: var(--k);
+  transition: background-color var(--dur-enter) var(--ease-out);
+}
+.lj-cover__eyebrow {
+  font: 650 11.5px/1.2 var(--lj-font);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--k2);
+}
+.lj-cover__title {
+  font-family: var(--lj-display);
+  font-weight: 760;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: var(--k);
+  text-wrap: balance;
+}
+.lj-cover__text {
+  line-height: 1.5;
+  color: var(--k2);
+}
+/* The dark one would melt into a dark page: a faint edge keeps it a block. */
+.lj-t-ink.lj-cover {
+  box-shadow: inset 0 0 0 1px rgba(var(--white-tint), 0.08);
+}
+.lj-t-ink .lj-cover__eyebrow {
+  color: var(--ember);
+}
+
+/* The photo: faces on one floor, some a step up, each with a tag under it. */
+.lj-lineup {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  align-self: flex-end;
+}
+.lj-mate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.lj-tag {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px 7px;
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 650 12.5px/1.15 var(--lj-font);
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(20, 15, 5, 0.16);
+}
+.lj-tag small {
+  font: 500 11.5px/1.15 var(--lj-font);
+  color: color-mix(in srgb, var(--ink) 68%, var(--paper));
+}
+/* The app's face, with the shade under it growing with the face. */
+.lj-face {
+  flex: none;
+  display: inline-flex;
+}
+.lj-face .avatar--agent {
+  box-shadow: inset 0 calc(var(--lj-s) * -0.08) 0 rgba(var(--black-tint), 0.14);
+}
+/* On a card the faces only peek over the cover's bottom edge. */
+.lj-peek {
+  position: absolute;
+  right: 18px;
+  bottom: -14px;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+/* ---------- buttons on and under a cover ---------- */
+.lj-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 11px;
+  font: 600 14.5px/1 var(--lj-font);
+}
+.lj-cta:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.lj-cta:active:not(:disabled) {
+  transform: scale(0.98);
+  transition-duration: var(--dur-instant);
+}
+.lj-cta--beak {
+  background: var(--lj-beak);
+  color: var(--ink);
+}
+/* On a tinted cover: ink in both themes, as the cover is. */
+.lj-cta--ink {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+/* On the page: the app's own primary. */
+.lj-cta--primary {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+.lj-cta--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 86%, var(--accent));
+}
+.lj-cta--wide {
+  align-self: stretch;
+}
+.lj-cta:focus-visible {
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent);
+}
+/* A cover or a card opens from anywhere on it: its button's area covers the whole of it. */
+.lj-stretch::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+/* ---------- the home: the featured cover and the cards ---------- */
+.lj-feature {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 24px 40px;
+  padding: 36px 40px 0;
+}
+.lj-feature__text {
+  flex: 1 1 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 36px;
+}
+.lj-feature .lj-cover__title {
+  max-width: 480px;
+  font-size: 40px;
+}
+.lj-feature .lj-cover__text {
+  max-width: 440px;
+  font-size: 15px;
+}
+.lj-feature .lj-cta {
+  margin-top: 6px;
+}
+.lj-feature .lj-lineup {
+  padding-bottom: 28px;
+}
+.lj-feature .lj-lineup--one {
+  padding: 0 6% 28px 0;
+}
+.lj-feature:has(.lj-stretch:hover) .lj-cta--beak {
+  background: color-mix(in srgb, var(--lj-beak) 90%, #fff);
+}
+
+/* auto-fill, so a kind with one or two items keeps cards the size of a full row's. */
+.lj-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 16px;
+}
+.lj-grid--solo {
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+  gap: 14px;
+}
+.lj-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  transition: var(--transition-ui);
+}
+.lj-card:hover {
+  border-color: var(--border-strong);
+}
+/* The ring goes around the whole card, which is what the button opens. */
+.lj-card:has(.lj-stretch:focus-visible) {
+  box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft);
+}
+.lj-card .lj-stretch:focus-visible {
+  box-shadow: none;
+}
+.lj-card .lj-cover {
+  min-height: 150px;
+  padding: 18px 20px 58px;
+  border-radius: 0;
+}
+.lj-card .lj-cover__title {
+  display: block;
+  font-size: 25px;
+}
+.lj-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 20px 18px;
+}
+.lj-card__body h3 {
+  font: 650 16.5px/1.25 var(--lj-font);
+}
+.lj-card__body h3 button {
+  font: inherit;
+  text-align: left;
+}
+.lj-card__body p {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+/* What comes with it, then the price. The price never drops to a line of its own: it stays at the
+   end of the first line, and a long list of services wraps under itself. */
+.lj-card__meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.lj-card__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  min-width: 0;
+}
+.lj-card__free {
+  flex: none;
+}
+/* One agent is sold like a team is, on a smaller card. */
+.lj-card--solo .lj-cover {
+  min-height: 124px;
+  padding: 16px 18px;
+}
+.lj-card--solo .lj-cover__title {
+  max-width: calc(100% - 72px);
+  font-size: 19px;
+  line-height: 1.05;
+}
+.lj-card--solo .lj-peek {
+  right: 16px;
+}
+.lj-card--solo .lj-card__body {
+  gap: 4px;
+  padding: 14px 18px 16px;
+}
+.lj-card--solo .lj-card__body h3 {
+  font: 650 15px/1.25 var(--lj-font);
+}
+.lj-card--solo .lj-card__body p {
+  font-size: 13px;
+}
+
+/* ---------- an item's page ---------- */
+.lj-hero {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 24px 40px;
+  padding: 40px 40px 0;
+}
+.lj-hero__text {
+  flex: 1 1 400px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 40px;
+}
+.lj-hero .lj-cover__title {
+  max-width: 480px;
+  font-size: 44px;
+}
+.lj-hero .lj-cover__text {
+  max-width: 460px;
+  font-size: 15.5px;
+}
+.lj-hero__act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding-top: 8px;
+  font-size: 13.5px;
+  color: var(--k2);
+}
+.lj-hero .lj-lineup {
+  padding-bottom: 32px;
+}
+.lj-hero .lj-lineup--one {
+  padding: 0 6% 32px 0;
+}
+.lj-cols {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 32px;
+  padding-top: 20px;
+}
+.lj-cols__main {
+  flex: 999 1 520px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+.lj-cols__side {
+  flex: 1 1 300px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.lj-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lj-sec--tight {
+  gap: 12px;
+}
+.lj-sec__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lj-sec__head p {
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+
+/* The work, step by step: when (a team's month) or in which order (one agent's). */
+/* One grid for the whole list, so the labels ("Toda manhã", "Sexta") are one column as wide as the
+   widest, and every step's text starts at the same place. */
+.lj-tl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 14px;
+}
+.lj-tl--team {
+  grid-template-columns: max-content max-content 1fr;
+}
+.lj-tl__row {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: start;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+.lj-tl__row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.lj-tl__text {
+  grid-column: -2 / -1;
+  min-width: 0;
+}
+.lj-tl__text b {
+  display: block;
+  font: 650 14.5px/1.35 var(--lj-font);
+}
+.lj-tl__text p {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.lj-day,
+.lj-num {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  height: 30px;
+  background: var(--g);
+  color: var(--k);
+}
+.lj-day {
+  min-width: 58px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font: 650 12.5px/1 var(--lj-font);
+  white-space: nowrap;
+}
+.lj-num {
+  width: 30px;
+  border-radius: 50%;
+  font: 700 13px/1 var(--lj-font);
+}
+
+/* Who is who in a team. */
+.lj-whos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 14px;
+}
+.lj-who {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+.lj-who__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lj-who b {
+  display: block;
+  font: 650 15px/1.25 var(--lj-font);
+}
+.lj-who small {
+  display: block;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.lj-who p {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.lj-who__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: auto;
+}
+.lj-who__foot .tag,
+.lj-svc .tag,
+.lj-line .tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font: 550 12px/1 var(--lj-font);
+}
+.lj-who__foot .lj-link {
+  margin-left: auto;
+  font-size: 13px;
+}
+
+/* The instructions as they arrive, the first lines until "Ver tudo" (RoutinePrompt). Open, the page
+   scrolls: no box of its own to scroll. */
+.lj-instr {
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.lj-instr .rt-prompt.is-open {
+  max-height: none;
+  overflow: visible;
+}
+.lj-instr .rt-prompt__more {
+  font-size: 13px;
+}
+/* A request to try, as a message someone would write. */
+.lj-say {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 11px 15px;
+  border-radius: 14px 14px 14px 4px;
+  background: var(--bubble);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text);
+}
+/* The team an agent also comes in. */
+.lj-solo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  align-self: flex-start;
+  min-height: 76px;
+  padding: 14px 22px 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
+.lj-solo:hover {
+  border-color: var(--border-strong);
+}
+.lj-solo__faces {
+  display: flex;
+  gap: 4px;
+}
+.lj-solo b {
+  display: block;
+  font: 650 14.5px/1.25 var(--lj-font);
+}
+.lj-solo small {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
+/* The side column: what it needs connected, what stays with the person. */
+.lj-box {
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+.lj-box h2 {
+  padding-bottom: 6px;
+  font: 650 15px/1.3 var(--lj-font);
+}
+.lj-box__note {
+  padding-top: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+.lj-svc {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.lj-box h2 + .lj-svc {
+  border-top: 0;
+}
+.lj-svc__text {
+  flex: 1;
+  min-width: 0;
+}
+.lj-svc b {
+  display: block;
+  font: 600 14px/1.3 var(--lj-font);
+}
+/* In the side column the name shares its line with whether it's connected, so the reason keeps the width. */
+.lj-svc__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+.lj-svc small {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+.lj-svc__ic {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--bubble);
+  color: var(--text);
+}
+.lj-keep {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.lj-keep .icon {
+  margin-top: 2px;
+  color: var(--ok);
+  stroke-width: 2.5;
+}
+
+/* ---------- the review before anything is made (Review.tsx) ---------- */
+.form-modal.lj-review {
+  width: min(640px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-radius: 16px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.lj-review h2,
+.lj-review h3,
+.lj-review p {
+  margin: 0;
+}
+.lj-review__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 24px;
+  border-radius: 0;
+}
+.lj-review__faces {
+  display: flex;
+  gap: 6px;
+}
+.lj-review__title {
+  flex: 1;
+  min-width: 0;
+}
+.lj-review__title h2 {
+  font: 650 17px/1.25 var(--lj-font);
+  color: var(--k);
+}
+.lj-review__title span {
+  font-size: 13px;
+  color: var(--k2);
+}
+.lj-review__body {
+  padding: 6px 24px 8px;
+}
+.lj-review__sec {
+  padding: 14px 0 6px;
+  font: 600 12px/1 var(--lj-font);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.lj-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+}
+.lj-review__sec + .lj-line,
+.lj-review__sec + .lj-svc {
+  border-top: 0;
+}
+label.lj-line {
+  cursor: pointer;
+}
+.lj-line input[type='checkbox'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+.lj-line input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.lj-line__text {
+  flex: 1;
+  min-width: 0;
+}
+.lj-line b {
+  font-weight: 600;
+}
+.lj-line small {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+.lj-review__note {
+  padding: 12px 0 16px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+.lj-review .field__error {
+  padding-bottom: 12px;
+}
+.lj-review__foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 24px 20px;
+  border-top: 1px solid var(--border);
+}
+.lj-review__foot .btn {
+  height: 36px;
+  padding: 0 14px;
+}
+.lj-review__foot .btn--primary {
+  height: 40px;
+  padding: 0 18px;
+}
+
+/* Leve's "Alguém novo": the line that leads here. */
+.lv-new__store {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--lv-ink-3);
+}
+
+/* ---------- narrow windows ---------- */
+/* A phone's browser (a server's page): the menu button sits over the page's top left corner. */
+@media (max-width: 760px) {
+  .lj-page {
+    padding: 56px 16px 40px;
+  }
+  .lj-feature,
+  .lj-hero {
+    padding: 28px 24px 0;
+  }
+  .lj-feature .lj-cover__title,
+  .lj-hero .lj-cover__title {
+    font-size: 32px;
+  }
+  .lj-lineup {
+    flex-wrap: wrap;
+  }
+  .lj-feature .lj-lineup--one,
+  .lj-hero .lj-lineup--one {
+    padding-right: 0;
+  }
+}
+
+/* Authorship stays visible on the cover, including when a community item is featured. */
+.lj-heading, .lj-actions, .lj-badges, .lj-badges > span {
+  display: flex;
+  align-items: center;
+}
+.lj-heading { justify-content: space-between; }
+.lj-actions, .lj-badges { flex-wrap: wrap; gap: 6px 12px; }
+.lj-badges {
+  gap: 5px 8px;
+  font-size: 11.5px;
+  color: var(--k2, var(--text-2));
+  overflow-wrap: anywhere;
+}
+.lj-badges > span { gap: 3px; }
+.lj-badges b, .lj-badges span:not(.lj-by), .lj-status {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 20px;
+  padding: 4px 9px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.lj-report { align-self: center; color: var(--text-3); font-size: 13px; }
+.lj-lineup { flex-wrap: wrap; max-width: 100%; }
+.lj-tag { white-space: normal; max-width: 156px; text-align: center; }
+.lj-peek:has(.lj-face:nth-child(5)) .lj-face + .lj-face { margin-left: -28px; }
+.lj-mate, .lj-feature__text, .lj-hero__text { min-width: 0; overflow-wrap: anywhere; }
+.lj-instr summary { cursor: pointer; font-weight: 600; }
+.lj-instr[open] summary { margin-bottom: 8px; }
+
+.lj-card .lj-badges { gap: 5px; }
+.lj-card .lj-badges b, .lj-card .lj-badges span:not(.lj-by) { padding-inline: 7px; }
+.lj-badges .lj-by { max-width: 100%; }
+
+/* The spotlight and the shelf */
+.lj-head-actions > .icon-btn {
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+}
+.lj-feature {
+  background-image: radial-gradient(circle at 82% 75%, #f5994729, transparent 40%),
+    repeating-radial-gradient(circle at 82% 75%, transparent 0 54px, #ffce9610 55px, transparent 56px);
+}
+.lj-feature .lj-lineup, .lj-hero .lj-lineup { align-self: center; justify-content: center; margin-inline: auto; }
+.lj-feature .lj-lineup--one, .lj-hero .lj-lineup--one { padding-inline: 4%; }
+.lj-feature .lj-mate, .lj-hero .lj-mate { gap: 14px; }
+.lj-mate .lj-face { filter: drop-shadow(0 8px 8px #2814031c); }
+.lj-card, .lj-box, .lj-who { box-shadow: 0 2px 4px rgba(var(--shadow-tint), .045); overflow-wrap: anywhere; }
+.lj-card__body { flex: 1; }
+.lj-card__body .lj-badges { margin-top: auto; padding-top: 10px; }
+.lj-card__meta { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 10px; }
+.lj-card__free { font-weight: 600; color: var(--text-2); }
+.lj-instr summary { color: var(--text); }
+.lj-instr[open] .lj-instr__text { padding-top: 10px; border-top: 1px solid var(--border); }
+.lj-tl__text p { margin-top: 4px; }
+.lj-review__title h2 { font: 720 22px/1.2 var(--lj-display); }
+.lj-review__faces { flex-wrap: wrap; max-width: 45%; }
+.lj-review__body { overflow-y: auto; overflow-wrap: anywhere; }
+.lj-review__note, .lj-warnings, .lj-picks ~ .lj-quiet {
+  padding: 12px 16px;
+  margin: 10px 0;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 13px;
+}
+.lj-review__sec { padding-top: 22px; }
+.lj-review label.lj-line:hover { background: var(--hover); }
+
+/* Community sheets */
+.lj-dialog .modal { backdrop-filter: blur(5px); }
+.lj-dialog .modal__card {
+  border-radius: 22px;
+  padding: 26px;
+  font: 14px/1.5 var(--lj-font);
+}
+.lj-dialog .modal__head { font: 720 23px/1.2 var(--lj-display); letter-spacing: -.025em; margin-bottom: 16px; }
+.lj-dialog .modal__foot { flex-wrap: wrap; justify-content: flex-end; margin-top: 6px; }
+.lj-dialog .modal__foot .btn, .lj-empty .btn { min-height: 38px; padding-inline: 16px; }
+.lj-dialog .modal__foot .btn--primary { margin-left: auto; }
+.lj-dialog .modal__card > * { flex-shrink: 0; }
+.lj-form, .lj-publication, .lj-selects, .lj-history, .lj-empty, .lj-success {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lj-form .field { margin: 0; min-width: 0; }
+.lj-form > p:first-child { color: var(--text-2); }
+.lj-dialog .lj-login { width: min(404px, calc(100vw - 28px)); padding: 28px; }
+.lj-login .modal__head { justify-content: center; position: relative; margin: 0; }
+.lj-login .modal__actions { position: absolute; right: -10px; top: -10px; }
+.lj-login .lj-form > p { text-align: center; text-wrap: balance; }
+.lj-login .btn { width: 100%; }
+.lj-login .lj-actions { justify-content: space-between; font-size: 13px; }
+.lj-welcome {
+  display: flex;
+  justify-content: center;
+  align-items: end;
+  padding: 24px 0;
+  background: radial-gradient(ellipse closest-side, var(--accent-soft), transparent);
+}
+.lj-welcome .lj-face:first-child { transform: rotate(-12deg) translateX(4px); }
+.lj-welcome .lj-face:last-child { transform: rotate(12deg) translateX(-4px); }
+.lj-code { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; position: relative; }
+.lj-code input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
+.lj-code span {
+  display: grid;
+  place-items: center;
+  height: 54px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  font: 650 22px var(--mono);
+}
+.lj-code:focus-within .is-next, .lj-code:focus-within:not(:has(.is-next)) span:last-child {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.lj-dialog .lj-mine { width: min(820px, 94vw); }
+.lj-listing {
+  display: grid;
+  grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+  align-items: center;
+  gap: 34px;
+  padding: 22px 0;
+  border-top: 1px solid var(--border);
+}
+.lj-listing:last-child { padding-bottom: 0; }
+.lj-history { align-items: start; gap: 10px; }
+.lj-history h3 { font-size: 19px; }
+.lj-history ol { padding: 0; margin: 10px 0 10px 5px; color: var(--text-2); font-size: 13px; }
+.lj-history li { list-style: none; padding: 0 0 16px 18px; position: relative; }
+.lj-history li:last-child { padding-bottom: 0; }
+.lj-history li:not(:last-child)::before { content: ''; position: absolute; inset: 10px auto -10px 0; border-left: 1px solid var(--border-strong); }
+.lj-history li::after { content: ''; position: absolute; top: 7px; left: -3px; width: 7px; height: 7px; background: var(--text-3); border-radius: 50%; }
+.lj-history li.is-pending::after { background: #d4a017; }
+.lj-history li.is-approved::after { background: var(--success, #2f9e44); }
+.lj-history li.is-rejected::after { background: var(--danger); }
+.lj-history .lj-actions { font-size: 13px; }
+.lj-status { font-size: 12px; }
+.lj-status.is-approved, .lj-check { background: var(--ok-soft); }
+.lj-status.is-rejected { background: var(--danger-soft); }
+.lj-status.is-pending { background: var(--warn-soft); }
+.lj-empty, .lj-success { align-items: center; padding: 20px 0; }
+.lj-empty .lj-welcome { width: 100%; padding: 32px; border-radius: 16px; background-color: var(--bg); }
+
+/* Publishing */
+.lj-dialog .lj-publish { width: min(680px, 95vw); max-height: min(94dvh, 980px); overflow: hidden; }
+.lj-dialog .lj-wide { width: min(1080px, 95vw); height: min(92dvh, 980px); }
+.lj-progress, .lj-progress li, .lj-author, .lj-warnings p { display: flex; align-items: center; gap: 8px; }
+.lj-progress { margin: 0; padding: 0 0 20px; font-size: 12px; color: var(--text-3); }
+.lj-progress li { flex: 1; }
+.lj-progress li:last-child { flex: none; }
+.lj-progress li:not(:last-child)::after { content: ''; flex: 1; border-top: 1px solid var(--border-strong); }
+.lj-progress span, .lj-check { display: grid; place-items: center; width: 25px; height: 25px; background: var(--bg); border-radius: 50%; }
+.lj-progress .is-done { color: var(--text); font-weight: 600; }
+.lj-progress .is-done span { background: var(--primary); color: var(--primary-text); }
+.lj-progress [aria-current] span { background: var(--lj-beak); color: var(--ink); }
+.lj-publish .lj-work { flex: 1 1 auto; min-height: 0; margin: 0 -26px -26px; border-top: 1px solid var(--border); display: grid; }
+.lj-wide .lj-work { grid-template-columns: 56% 44%; }
+.lj-step, .lj-live { min-width: 0; overflow-y: auto; padding: 22px 26px 26px; }
+.lj-step:focus { outline: none; }
+.lj-live { background: var(--bg); border-left: 1px solid var(--border); }
+.lj-live > strong { display: block; margin: 0 auto 10px; color: var(--text-2); font-size: 13px; }
+.lj-live > * { max-width: 360px; margin-inline: auto; }
+.lj-live .lj-card { margin-bottom: 24px; box-shadow: var(--shadow); }
+.lj-live .lj-hero { padding: 22px; gap: 16px; }
+.lj-live .lj-hero__text { gap: 10px; padding: 0; }
+.lj-live .lj-hero .lj-cover__title { font-size: 27px; }
+.lj-live .lj-hero .lj-cover__text { font-size: 14px; }
+.lj-live .lj-hero .lj-lineup { padding: 0; }
+.lj-picks { display: grid; gap: 8px; }
+.lj-picks label { padding: 12px; border: 1px solid var(--border); border-radius: 14px; transition: var(--transition-ui); }
+.lj-picks label:hover { background: var(--hover); }
+.lj-picks label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.lj-picks input { order: 1; }
+.lj-picks ~ .lj-quiet { margin: 0; }
+.lj-publication { border-top: 1px solid var(--border); padding-top: 20px; }
+.lj-publication .field + .lj-link { margin-top: 10px; }
+.lj-preview p, .lj-history p { white-space: pre-wrap; }
+.lj-preview .lj-publication { gap: 10px; }
+.lj-preview .lj-publication p { color: var(--text-2); }
+.lj-warnings, .lj-history .lj-warnings { background: var(--warn-soft); color: var(--text); margin: 6px 0; }
+.lj-warnings p + p { margin-top: 8px; }
+.lj-selects fieldset { padding: 0; border: none; margin: 0; display: flex; flex-wrap: wrap; gap: 7px; min-width: 0; }
+.lj-selects legend { padding: 0 0 8px; font-size: 13px; font-weight: 550; }
+.lj-chips button, .lj-swatches button { border-radius: 24px; border: 1px solid var(--border); padding: 5px 11px; font-size: 13px; }
+.lj-chips button:hover { background: var(--hover); }
+.lj-chips button[aria-pressed=true] { background: var(--primary); color: var(--primary-text); }
+.lj-swatches button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; background: var(--g); color: var(--k); }
+.lj-swatches button[aria-pressed=true] { outline: 2px solid var(--text); outline-offset: 1px; }
+.lj-check { width: 54px; height: 54px; }
+.lj-success .lj-card { width: min(100%, 330px); box-shadow: var(--shadow); }
+.lj-success > p { text-align: center; }
+@media (max-width: 800px) {
+  .lj-wide .lj-work { grid-template-columns: minmax(0, 1fr); }
+  .lj-live { border: 0; }
+  .lj-listing { grid-template-columns: 1fr; gap: 16px; }
+  .lj-listing .lj-card { width: min(100%, 340px); justify-self: center; }
+}
+@media (max-width: 540px) {
+  .lj-progress li, .lj-progress li:last-child { flex-direction: column; flex: 1; gap: 4px; }
+  .lj-progress li:not(:last-child)::after { display: none; }
+  .lj-progress { font-size: 11px; gap: 2px; }
+  .lj .lj-publish { padding-inline: 16px; }
+  .lj-publish .lj-work { margin-inline: -16px; }
+  .lj-step, .lj-live { padding-inline: 16px; }
+  .lj-review__head { flex-wrap: wrap; }
+  .lj-feature, .lj-hero { row-gap: 0; }
+  .lj-feature__text, .lj-hero__text { padding-bottom: 24px; }
+  .lj-feature .lj-lineup--one, .lj-hero .lj-lineup--one { zoom: .78; }
+  .lj .lj-live .lj-lineup { zoom: 1; }
+}
+
+.lj-dialog { display: contents; }
+.lj-toggle { display: none; }
+@media (max-width: 800px) {
+  .lj-toggle { display: block; margin: 0 auto 14px; font-size: 13px; }
+  .lj-toggle:hover { color: var(--text); }
+  .lj-wide .lj-work:not(.is-preview) .lj-live, .lj-wide .lj-work.is-preview .lj-step { display: none; }
+}
+
+/* The shelf enters once per tab. Transforms are never retained on a page
+   because its dialogs must stay fixed to the window. */
+@keyframes lj-fade { from { opacity: 0; } }
+@keyframes lj-rise { from { opacity: 0; translate: 0 8px; } }
+@keyframes lj-slide { from { opacity: 0; translate: 14px 0; } }
+@keyframes lj-ink { from { opacity: .68; } }
+@keyframes lj-draw { from { stroke-dashoffset: 32; } to { stroke-dashoffset: 0; } }
+@keyframes lj-settle { from { opacity: 0; transform: scale(.96) translateY(6px); } }
+.lj-page, .lj-login .lj-form { animation: lj-fade var(--dur-base) var(--ease-out); }
+.lj-grid .lj-card:hover { box-shadow: var(--shadow); }
+.lj-live .lj-card :is(.lj-cover__title, h3, p) { animation: lj-ink 160ms var(--ease-out); }
+@media (prefers-reduced-motion: no-preference) {
+  .lj-item, .lj-shelf .lj-feature, .lj-listing { animation: lj-rise var(--dur-enter) var(--ease-out); }
+  .lj-grid .lj-card { animation: lj-rise 220ms var(--ease-out) 120ms backwards; }
+  .lj-grid .lj-card:first-child { animation-delay: 20ms; }
+  .lj-grid .lj-card:nth-child(2) { animation-delay: 50ms; }
+  .lj-grid .lj-card:nth-child(3) { animation-delay: 80ms; }
+  .lj-grid .lj-card:hover { transform: translateY(-3px); }
+  .lj-work, .lj-login .lj-form { animation: lj-slide var(--dur-enter) var(--ease-out); }
+  .lj-success .lj-card, .lj .modal > [role=dialog] { animation: lj-settle var(--dur-enter) var(--ease-out); }
+  .lj-check svg { stroke-dasharray: 32; animation: lj-draw 320ms var(--ease-out); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lj *, .lj *::before, .lj *::after { transition-property: opacity !important; }
+  .lj .modal > [role=dialog], .lj-work { animation: lj-fade 150ms ease-out; }
+  .lj-cta:active:not(:disabled) { transform: none; }
+}
+
+/* The Loja's rules for whoever publishes (Rules.tsx): in the menu, and agreed to before sending (Publish.tsx). */
+.lj-rules { display: flex; flex-direction: column; gap: 16px; }
+.lj-dialog .lj-rules__lead { color: var(--text-2); margin: 0 0 16px; }
+.lj-rules__group h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
+.lj-rules__group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lj-rules__group li { display: grid; grid-template-columns: 16px 1fr; gap: 8px; font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
+.lj-rules__group li svg { margin-top: 3px; color: var(--accent); }
+.lj-agree { border-top: 1px solid var(--border); padding-top: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.lj-agree label { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 550; cursor: pointer; }
+.lj-agree .lj-link { font-size: 13px; color: var(--text-2); }
+.lj-agree .lj-rules { margin-top: 6px; padding: 14px 16px; border-radius: 12px; background: var(--hover); width: 100%; box-sizing: border-box; }
+
+/* Publishing in sight (Community.tsx, Home.tsx): a button by the title and a block at the end of the shelf. */
+.lj-head-actions { display: flex; align-items: center; gap: 8px; }
+.lj-publish-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--border); font-size: 13.5px; font-weight: 550; background: var(--surface, transparent); }
+.lj-publish-btn:hover { background: var(--hover); }
+.lj-share { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; padding: 22px 24px; border-radius: 18px; border: 1px dashed var(--border); margin-top: 28px; }
+.lj-share h2 { font: 700 18px/1.25 var(--lj-display); margin: 0 0 6px; }
+.lj-share p { margin: 0; color: var(--text-2); font-size: 14px; max-width: 560px; }
+.lj-share__do { display: flex; align-items: center; gap: 14px; }
+.lj-share__do .lj-link { font-size: 13.5px; color: var(--text-2); }
+
+/* The Loja's "Minhas" (Community.tsx, MineShelf): the person's publications on the page itself. */
+.lj-mine-shelf { display: flex; flex-direction: column; gap: 8px; }
+.lj-empty.lj-mine-shelf { align-items: center; text-align: center; padding: 32px 0; }
+.lj-rules__group--never li svg { color: var(--danger); }
+
+/* Publishing's form (Publish.tsx): what each text has left, and its buttons always in reach. */
+.lj-field-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.lj-count { font-size: 11.5px; font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.lj-count.is-full { color: var(--warn, var(--accent)); }
+.lj-form .field.is-invalid textarea, .lj-form .field.is-invalid input { border-color: var(--danger); }
+.lj-step > .lj-form > .modal__foot { position: sticky; bottom: -26px; margin: 6px -26px -26px; padding: 14px 26px 18px; background: var(--panel); border-top: 1px solid var(--border); z-index: 2; }
+.lj-update-link { align-self: flex-start; font-size: 13.5px; }
+
+/* Who made an item, on its own line, with their networks on its page (parts.tsx, Byline). */
+.lj-byline { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 12.5px; color: var(--k2, var(--text-2)); }
+.lj-byline > span { margin-right: 4px; }
+.lj-social { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; color: inherit; opacity: .8; }
+.lj-social:hover { opacity: 1; background: color-mix(in srgb, currentColor 12%, transparent); }
+.lj-card .lj-byline { margin-top: -2px; }
+
+/* Publishing as Tucano (Publish.tsx): only a reviewer sees it, and it says what it changes for everyone. */
+.lj-official { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.lj-official.is-on { border-color: var(--lj-beak); background: color-mix(in srgb, var(--lj-beak) 8%, transparent); }
+.lj-official label { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; cursor: pointer; }
+.lj-official p { font-size: 13px; color: var(--text-2); margin: 0; }
+.lj-status.is-official { background: color-mix(in srgb, var(--lj-beak) 16%, transparent); color: #9a3d06; }

@@ -50,11 +50,11 @@ export class Docs extends DocsFiling {
   }
 
   // Picks up what changed in the folder outside Tucano. Never throws; emits when something changed.
-  async scan(): Promise<void> {
+  async scan(full = false): Promise<void> {
     if (!this.ready || this.scanning) return
     this.scanning = true
     try {
-      if (await scanDocs(this)) this.deps.emit()
+      if (await scanDocs(this, full)) this.deps.emit()
     } catch {} finally {
       this.scanning = false
       this.lastScan = Date.now()
@@ -172,7 +172,7 @@ export class Docs extends DocsFiling {
   async add(person: Person, p: { folderId: string; name: string; data: Buffer; summary?: string }): Promise<Doc> {
     this.need()
     this.folderFor(person, p.folderId, 'edit')
-    const doc = await this.create({ folderId: p.folderId, name: p.name, data: p.data, ...(p.summary ? { summary: p.summary } : {}), by: actorOfPerson(person.id) })
+    const doc = await this.create({ checkWrite: (id) => this.folderFor(person, id, 'edit'), folderId: p.folderId, name: p.name, data: p.data, ...(p.summary ? { summary: p.summary } : {}), by: actorOfPerson(person.id) })
     this.deps.emit()
     return doc
   }
@@ -195,7 +195,7 @@ export class Docs extends DocsFiling {
       if (e instanceof UserError) throw e
       throw new UserError(L('core.docs.iCantFindTheFileItMayHave'))
     }
-    const doc = await this.create({ folderId, name: a.name, data, origin: { artifactId: a.id, conversationId: a.conversationId, messageId: a.messageId, agentId: a.agentId, askedBy: person.id }, by: actorOfPerson(person.id), action: 'saved-from-chat' })
+    const doc = await this.create({ checkWrite: (id) => this.folderFor(person, id, 'edit'), folderId, name: a.name, data, origin: { artifactId: a.id, conversationId: a.conversationId, messageId: a.messageId, agentId: a.agentId, askedBy: person.id }, by: actorOfPerson(person.id), action: 'saved-from-chat' })
     this.deps.emit()
     return doc
   }
@@ -204,7 +204,7 @@ export class Docs extends DocsFiling {
     this.need()
     const d = this.docFor(person, docId, 'edit')
     if (d.trashedAt) throw trashed()
-    const next = await this.revise(d, { data: p.data, by: actorOfPerson(person.id), ...(p.note ? { note: p.note } : {}), ...(p.name ? { name: p.name } : {}) })
+    const next = await this.revise(d, { checkWrite: (id) => this.folderFor(person, id, 'edit'), data: p.data, by: actorOfPerson(person.id), ...(p.note ? { note: p.note } : {}), ...(p.name ? { name: p.name } : {}) })
     if (next !== d) this.deps.emit()
     return next
   }
@@ -332,7 +332,7 @@ export class Docs extends DocsFiling {
     const d = this.docFor(person, docId, 'edit')
     if (d.trashedAt) throw trashed()
     if (n === d.version) throw new UserError(L('core.docs.thatIsAlreadyTheCurrentVersion'))
-    const next = await this.revise(d, { data: this.bytes(d, n), by: actorOfPerson(person.id), action: 'reverted', note: L('core.docs.backToVersionN', { n }), detail: String(n) })
+    const next = await this.revise(d, { checkWrite: (id) => this.folderFor(person, id, 'edit'), data: this.bytes(d, n), by: actorOfPerson(person.id), action: 'reverted', note: L('core.docs.backToVersionN', { n }), detail: String(n) })
     this.deps.emit()
     return next
   }
@@ -512,19 +512,23 @@ export class Docs extends DocsFiling {
     const { folders, ids, readable } = this.reach(agent, requester, 'write')
     const by = actorOfAgent(agent.id)
     const single = requester && !Array.isArray(requester) ? requester : undefined
+    const checkWrite = (id: string): void => {
+      if (!this.reach(agent, requester, 'write').ids.has(id)) throw gone()
+    }
     let doc: Doc
     if (p.replaces) {
       const d = this.resolveDoc(p.replaces, ids, folders, readable)
       if (!d) throw gone()
-      doc = await this.revise(d, { data: p.data, by, note: p.note, routineId: p.origin.routineId ?? null, ...(p.draft ? { draft: true } : {}), ...(docKind(p.name) && docKind(p.name) !== d.kind ? { name: p.name } : {}), ...(p.summary ? { summary: p.summary } : {}) })
+      doc = await this.revise(d, { checkWrite, data: p.data, by, note: p.note, routineId: p.origin.routineId ?? null, ...(p.draft ? { draft: true } : {}), ...(docKind(p.name) && docKind(p.name) !== d.kind ? { name: p.name } : {}), ...(p.summary ? { summary: p.summary } : {}) })
     } else {
       const f = this.resolveFolder(p.folderId, ids, folders, readable)
       if (!f) throw new UserError(L('core.docs.iCantSaveInThatFolderItDoesnt'))
       const askedBy = p.origin.askedBy ?? single?.id
-      doc = await this.create({ folderId: f.id, name: p.name, data: p.data, summary: p.summary, note: p.note, origin: { ...p.origin, agentId: agent.id, ...(askedBy ? { askedBy } : {}) }, by, ...(p.draft ? { draft: true } : {}) })
+      doc = await this.create({ checkWrite, folderId: f.id, name: p.name, data: p.data, summary: p.summary, note: p.note, origin: { ...p.origin, agentId: agent.id, ...(askedBy ? { askedBy } : {}) }, by, ...(p.draft ? { draft: true } : {}) })
     }
     this.deps.emit()
-    return { ...doc, path: this.pathIn(folders, doc, readable) }
+    const current = this.reach(agent, requester, 'write')
+    return { ...doc, path: this.pathIn(current.folders, doc, current.readable) }
   }
 
   moveFor(agent: Agent, requester: Requester, ref: string, folder: string, name?: string): AgentDoc {

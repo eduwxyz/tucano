@@ -1,6 +1,7 @@
 // Errors a person reads: what happened and what to do, in their language. The raw text
 // (a CLI's stderr, a system code) stays as the detail, for the log or a "details" fold.
 import { L } from "./lang";
+import type { ErrorCode } from "./usage-telemetry";
 
 // An error already written for people (L('…', '…')): it goes through as it is.
 export class UserError extends Error {}
@@ -323,6 +324,28 @@ export function friendly(e: unknown, ctx: FriendlyContext = {}): Friendly {
   return rest.length
     ? { text: head.trim(), detail: rest.join("\n").trim() }
     : { text: raw };
+}
+
+// What kind of error it was, the same way `friendly` reads it, as a code from a closed list: what the
+// usage data says a person was shown (src/shared/usage-telemetry.ts), never the text itself.
+export function errorKind(e: unknown): ErrorCode {
+  if (e instanceof UserError) return "refused";
+  const raw = message(e).trim();
+  if (AUTH.test(raw)) return "auth";
+  if (OUT_OF_QUOTA.test(raw)) return "quota";
+  if (MISSING.test(raw)) return "missing_command";
+  const net = netProblem(e);
+  if (net) return net.kind === "offline" ? "offline" : net.kind === "timeout" ? "timeout" : "network";
+  if (/^fetch failed$/i.test(raw) || OFFLINE.test(raw)) return "offline";
+  if (SLOW.test(raw)) return "timeout";
+  if (DOWN.test(raw)) return "service_down";
+  if (BUSY.test(raw)) return "busy";
+  const code = e instanceof Error && "code" in e ? String((e as { code: unknown }).code) : "";
+  if (code === "EACCES" || code === "EPERM") return "permission";
+  if (code === "ENOENT") return "not_found";
+  if (code === "ENOSPC") return "disk_full";
+  if (unexpected(e) || !raw) return "unexpected";
+  return "refused";
 }
 
 // No internet (or the other side didn't answer), as opposed to a refusal or a bug.

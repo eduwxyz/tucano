@@ -280,7 +280,6 @@ export class WikiCurator {
     const exists = (t: string): boolean => !!wiki.page(t)
     const creates = ops.filter((o) => o.op === 'create' && !exists(o.page))
     const edits = ops.filter((o) => !creates.includes(o))
-    const me = this.deps.settings().workspaceName || L('core.wikiCurator.you')
     const made: WikiChange[] = []
     if (creates.length) made.push(wiki.applyChange(wiki.addChange({ ops: creates, sourceId: source.id, by: 'auto', reason: out.reason }).id, L('core.wikiCurator.wikiCurator')))
     if (edits.length) {

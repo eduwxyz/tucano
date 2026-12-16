@@ -4,6 +4,108 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-16
+
+> **Em português:**
+> - **Melhorado:** voltar pra um Tucano num servidor ficou bem mais leve, no navegador e no app do computador. Antes, cada volta depois do sono, de trocar de rede ou de uma atualização baixava o app e o workspace inteiros de novo, sem compressão: minutos de tela preta numa conexão lenta. Agora o app fica guardado, o resto vai comprimido, e no lugar da tela preta aparece o Tuca trabalhando com "Carregando seu Tucano".
+> - **Corrigido:** uma página que nunca recebia o workspace (conexão morta depois do sono, resposta perdida) recomeça sozinha em vez de ficar em branco.
+> - **Corrigido:** no Linux, cada notificação travava o app por alguns segundos em alguns sistemas (COSMIC). Agora usa um ícone pequeno e sai na hora.
+> - **Corrigido:** o Antigravity num servidor com o agy 1.5.30 entrava, mas falhava em toda conversa com "authentication failed".
+> - **Corrigido:** cancelar um pedido delegado fecha a pergunta que era dele, e ela sai de "Pra você". Perguntas de outros assuntos na mesma conversa continuam lá.
+> - **Corrigido:** uma resposta do Pi que deu certo depois de uma nova tentativa não termina mais como erro.
+> - **Corrigido:** perguntas pendentes antigas aparecem completas pro MCP do Tucano.
+
+### Changed
+
+- **Coming back to a Tucano on a server is much lighter**, in a browser and in the desktop app. Every return after a sleep, a network change or a server update reloads the page, and it used to download the app's 4.2 MB script and styles again and the whole workspace (11.7 MB on a large team), all uncompressed: minutes of a black window on a slow connection. The built files are now kept by the browser for good (their names change with each version), the rest answer "unchanged", text goes compressed (brotli or gzip), and the event stream that carries the workspace goes gzip to pages (the phone apps read it as before). While it waits, the page shows an opening screen in place of the blank window: the Tuca at work, a progress bar and "Carregando seu Tucano", and after 8 s a word that it's taking longer than usual. The server's page has it before the app's script arrives, and the app keeps the same screen until the workspace comes, so nothing flashes between the two. (#877)
+
+### Fixed
+
+- **A page whose first state never came starts over instead of staying blank.** If the request for the workspace failed, hung (a dead connection after a sleep, now cut at 20 s) or its answer was lost, the page waited until someone reloaded it by hand. (#877)
+- **Linux notifications no longer freeze the app.** They used the 1024 px app icon, sent as about 4 MB of raw pixels with every notification; on some notification servers (COSMIC) each one blocked the app for about 9 s. They now use the 64 px tray icon. (#872)
+- **Antigravity on a server with agy 1.5.30.** Its new login files (`antigravity-oauth-token-unified` and `-session`) weren't linked into each turn's home, so sign-in worked but every turn failed with "authentication failed or timed out". They are linked now, and agents still can't read them. (#859)
+- **Cancelling a delegated request closes its own question.** It used to end every waiting question by that agent in a shared thread and leave the question open, so the card stayed in For you and couldn't be removed. Now only the request's question ends, it closes with it and leaves For you. (#867)
+- **Pi turns recovered by an automatic retry end well.** A turn whose retry delivered a reply ended as an error; Pi's retry result now clears it, or shows the final error when retries run out. (#842)
+- **Older pending questions over MCP.** `get_state` now includes the question and partial answers of cards stored the older way. (#871)
+
+## [0.6.0] - 2026-12-15
+
+> **Em português:**
+> - **Novo:** a Loja, na barra lateral. Agentes e times prontos, de graça, que você revisa antes de adicionar: quem entra, as rotinas, o canal e o que precisa ligar. Começa com o Otto, que confere a segurança das dependências dos seus repositórios e abre o pull request da correção. Agentes novos chegam pela Loja, sem precisar atualizar o app.
+> - **Novo:** publique os seus agentes e times na Loja. Eles passam por revisão antes de aparecer, com o seu nome e as suas redes, e você acompanha tudo em Loja › Minhas.
+> - **Novo:** a conta do Tucano, opcional, só pra publicar. Entra com um código por e-mail, sem senha, e mostra os seus Tucanos. Nada dos seus agentes, conversas ou chaves vai pra ela.
+> - **Novo:** o GitLab na loja de conectores.
+> - **Melhorado:** as contas de assinatura conectadas podem ser renomeadas e mostram quais agentes usam cada uma.
+
+### Added
+
+- **The Loja, a store of ready-made agents and teams.** In the sidebar, after Operação, and in Leve from "Alguém novo": free official and community items, one kind at a time, each with a page that says how the work goes, what has to be connected and what stays with you; a team's member can be taken alone. Nothing is created before a review that shows who comes in (an agent whose @ is taken gets another, never touching the one that exists), the routines and the channel, and which services are already connected. "Já ligar as rotinas" is on by default for official items and off for community items. A service that isn't connected yet doesn't hold anything back: the agent remembers what it needs, and the day a connector for it is added the access comes in by itself. A service that needs no sign-in comes in as an ordinary connector. An official item's agent that comes with a computer uses yours, as you (no Docker); a community item's gets an isolated Linux one. It starts with Otto (dependency security on GitHub or GitLab with cve.now: opens the fix as a pull request, never merges). New items, official ones included, come from tucano.sh's catalog with no app update; an item this version can't read is left out on its own, and the last catalog stays available offline. With people in a Tucano, only admins see it. (#873)
+- **Publishing in the Loja.** "Publicar na Loja" picks agents from your Tucano, writes the page, shows it as it will look and asks you to agree to the Loja's rules before it goes to review; keys and passwords are caught before anything leaves. Loja › Minhas shows each publication's status and versions, sends a new version (also brought up to date from the agent as it is now) and takes an item out. Your name and handles on X, LinkedIn, Instagram, YouTube, GitHub and TikTok show by your items; only handles are kept. (#873)
+- **An optional Tucano account.** Configurações › Geral › Conta do Tucano signs in with an email code, no password; nothing needs it except publishing. When a Tucano's owner signs in, that Tucano is linked to the account and the card lists the account's Tucanos, each of which can be taken out (which signs it out there). Linking sends only a random id made for it (never the usage telemetry id), the Tucano's name, platform and version: no agents, conversations, memories or keys. Someone else on a team's server signs in for themselves, and a copied workspace never carries the session or the link. (#873)
+- **GitLab in the connector store.** GitLab's own MCP server (free on every tier): the sign-in registers Tucano by itself and asks only for the `mcp` scope, and agents read files, create branches, commit and open merge requests. On gitlab.com a group owner has to allow MCP access in the top-level group's settings once. (#873)
+
+### Changed
+
+- **Connected subscription accounts can be renamed** in Configurações › Modelos › Contas, and each one shows which agents use it. (#874)
+
+## [0.5.0] - 2026-12-14
+
+> **Em português:**
+> - **Novo:** mini-apps. Quando uma resposta fica melhor como algo pra usar do que como texto (muitos itens pra decidir, opções lado a lado, números pra mexer, uma lista que você vai marcando), o agente monta um app embaixo da resposta. Ele abre em tela cheia, pode ficar fixado na barra e busca os dados de novo cada vez que abre, sem gastar IA. O app guarda os próprios dados: uma lista de tarefas continua lá amanhã e, num canal, o time inteiro vê e marca a mesma lista. Um botão "Pedir" escreve o pedido pro agente na conversa pra você enviar. Tudo o que o app manda pra um serviço de fora pede sua confirmação antes. Funciona no modo completo e no Leve.
+> - **Novo:** no computador, ⌘F busca só na conversa aberta, o ⌘K mostra as conversas recentes, ⌘/ lista os atalhos e Ctrl+Tab alterna entre as conversas recentes.
+> - **Novo:** o sino de atividade mostra o que espera por você, o que os agentes estão fazendo e o que entregaram. Arrastar um arquivo pra um canal ou agente na barra anexa no rascunho dele.
+> - **Melhorado:** o app volta de onde você parou de ler, a barra lateral recolhe por inteiro (⌘⇧B), tem modo foco (⌘⇧F) e densidade de leitura em Configurações › Aparência.
+> - **Melhorado:** conversas longas e várias respostas chegando ao mesmo tempo ficaram bem mais leves.
+
+### Added
+
+- **Mini-apps.** When a reply works better as something to use than as text (many items to go through, options side by side, numbers to play with, a list to keep), the agent makes a small app under its reply. It opens full screen, can be pinned to the sidebar, and fetches its data each time it opens, with no model call. It keeps data of its own in Tucano: a to-do list is still there tomorrow, and in a channel the whole team sees and ticks the same list. A button can write a request to the agent in the conversation for the person to send, and the agent can change the app's data from the chat. Anything the app sends to a service is shown in full and confirmed in Tucano's own dialog first, and is recorded as an approval. The page runs isolated, with no network. Apps show in the full view and in Leve, with a **See all** page and shortcuts on Leve's Home. (#868)
+- **Find in a conversation, recent conversations and shortcuts.** ⌘F (Ctrl+F) searches only the open conversation, ⌘K lists recent conversations and quick actions, ⌘/ (Ctrl+/) shows every shortcut, and Ctrl+Tab cycles through recent conversations. (#861, #862)
+- **Activity inbox and file drops.** A bell in the sidebar header shows what waits for you, what the agents are doing and what they delivered. Dropping a file on a channel or agent in the sidebar attaches it to that conversation's draft. Bursts of routine notifications come grouped. (#862)
+
+### Changed
+
+- **The app reopens where you were reading**, with the thread and window size you left. (#851)
+- **Adaptive sidebar, focus mode and reading density.** The sidebar collapses fully (⌘⇧B), focus mode (⌘⇧F) gives the conversation the whole window, and reading density moved to Settings › Appearance. (#860)
+- **Lighter long chats.** Long histories keep only the rows near the screen mounted, finished replies reuse their rendered Markdown, streaming slows its updates when frames arrive late, and secondary screens load on demand. (#863)
+
+## [0.4.1] - 2026-12-12
+
+> **Em português:**
+> - **Melhorado:** o app abre mais rápido e trocar de canal ficou bem mais leve em workspaces com muita conversa.
+> - **Corrigido:** agentes num Endpoint que repete o uso a cada pedaço da resposta (vLLM) contavam milhões de tokens numa resposta curta e paravam no limite. Agora cada chamada conta uma vez.
+> - **Corrigido:** backup e restauração mais seguros: uma restauração interrompida continua de onde parou e o workspace anterior fica guardado até terminar.
+> - **Corrigido:** rascunhos não se perdem quando o envio ou o upload falha, e documentos movidos de pasta continuam legíveis pelo agente.
+> - **Corrigido:** chamadas de webhook ficam guardadas até serem entregues, e rotinas não começam de novo com um pedido velho.
+
+### Changed
+
+- **Faster startup and channel switching in large workspaces.** History loads with indexed reads per conversation, the message list draws the latest 16 rows first and adds older ones as you scroll, and the production renderer is minified (main bundle 5.86 MB → 3.57 MB). On a Mac with 30,000 messages, switching channels went from about 60 ms to 24 ms. (#850)
+
+### Fixed
+
+- **Endpoint usage counted once per call.** A server that repeats the running usage on every streamed chunk (vLLM with continuous usage stats) had a short answer counted as millions of tokens, which stopped the agent at its limit. Each call now counts the last usage it sent. (#848)
+- **Safer backups and restores.** The swap plan is saved before files move, an interrupted restore resumes, the previous workspace is kept through recovery, daily snapshots are published only after they succeed, and archives are checked for size, length and CRC. (#844)
+- **Documents and drafts survive failures.** Documents stay readable after a folder move, uploads reserve their names and clean up partial writes, and a draft whose send or upload fails stays there to try again. (#845)
+- **Webhook deliveries and routine starts.** Deliveries are kept until handed to the agent and retried on temporary refusals, stale routine starts are cancelled, and outdated connector baselines are ignored. (#846)
+- **Weekly reports, ports and test runs.** Weekly reports read only their own window, MCP ports are reserved next to the Git and webhook ones, and the Helm chart's `appVersion` follows the app's version. (#847)
+
+## [0.4.0] - 2026-12-11
+
+> **Em português:**
+> - **Novo:** agente especialista. Ao criar um agente (ou um colega, no Leve), você diz o que ele vai fazer e ele estuda antes de começar: pesquisa o assunto, lê os links e arquivos que você passar e guarda o que aprendeu como habilidades. Você acompanha numa tela o que ele está lendo e aprendendo, e pode passar mais fontes no meio. Enquanto estuda ele não atende ninguém. No fim, ele escreve como vai trabalhar e você aprova. Um agente que já existe também pode se especializar, e dá pra deixar ele estudando toda semana.
+> - **Novo:** "Ajudar a melhorar o Tucano": números de uso anônimos, nunca o que você escreve, nomes, arquivos ou quem você é. Vem desligado pra quem atualiza (o app pergunta uma vez) e marcado no fim da introdução de quem instala. Dá pra mudar em Configurações.
+> - **Corrigido:** agentes no Antigravity (Gemini) voltaram a ver a imagem anexada.
+
+### Added
+
+- **Specialist agents.** Creating an agent (or a colleague in Leve) starts from what it will do. Tucano drafts the agent and the topics to study, and with **Study before starting** on, the agent researches each topic, reads the links and files you give it (PDF, Word, spreadsheets, CSV, text), and keeps what it learned as skills. "Your case" is always one of the topics. A screen of its own shows what it's reading and what it learned, and takes more sources while it studies. A studying agent answers no one until it's done, or until you stop it. At the end it proposes its own instructions in its DM, which you apply, edit or undo. Existing agents can be specialized from their page, and **Keep studying** re-studies every week. (#840)
+- **Opt-in anonymous usage data.** **Help improve Tucano** sends counts, durations and choices from closed lists to Tucano's own server in Brazil: how many agents and routines there are, how many replies they make and how long they take, which engine and model, which kind of error. It never sends what anyone wrote, a name, a file, an address or who someone is. It's off for installs that update (the owner is asked once), checked on the last screen of a new install's introduction, and can be changed in Settings. `DO_NOT_TRACK=1` or `TUCANO_TELEMETRY=off` force it off. Everything sent is listed in `docs/telemetry.md`. (#839)
+
+### Fixed
+
+- **Antigravity agents see attached images again.** agy 1.5.29 keeps the images it hands the model in a new folder, which Tucano's permissions blocked, so a screenshot never reached a Gemini agent. (#838)
+
 ## [0.3.9] - 2026-12-11
 
 > **Em português:**

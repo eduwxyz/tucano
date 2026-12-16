@@ -44,13 +44,13 @@ export class Grants {
   private cache = new Map<string, { ok: boolean; at: number }>()
 
   constructor(
-    private ask: (person: string, what: { artifact: string } | { port: number }) => Promise<boolean | undefined>,
+    private ask: (person: string, what: { artifact: string } | { app: string } | { port: number }) => Promise<boolean | undefined>,
     private now: () => number = Date.now
   ) {}
 
-  async may(person: string | undefined, what: { artifact: string } | { port: number }): Promise<boolean> {
+  async may(person: string | undefined, what: { artifact: string } | { app: string } | { port: number }): Promise<boolean> {
     if (!person) return false
-    const key = `${person}\n${'artifact' in what ? `a:${what.artifact}` : `p:${what.port}`}`
+    const key = `${person}\n${'artifact' in what ? `a:${what.artifact}` : 'app' in what ? `m:${what.app}` : `p:${what.port}`}`
     const hit = this.cache.get(key)
     if (hit && this.now() - hit.at < AUTH_CACHE_MS) return hit.ok
     const ok = (await this.ask(person, what)) === true

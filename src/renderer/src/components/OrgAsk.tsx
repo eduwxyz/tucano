@@ -3,31 +3,29 @@
 import { L } from '../../../shared/lang'
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { askAgent, type Agent } from '../store'
-import { AttachButton, AttachedList, DropOverlay, pastedFiles, touchScreen, uploadsOf, useAttachments, useFileDrop } from './Attachments'
+import { AttachButton, AttachedList, DropOverlay, pastedFiles, touchScreen, MessageDraft, useAttachments, useFileDrop } from './Attachments'
 import { AgentAvatar, Icon } from './ui'
 
 export function OrgAsk({ agent, busy, sent, onSent, onError }: { agent: Agent; busy: boolean; sent: string | null; onSent: (name: string) => void; onError: (message: string) => void }): ReactNode {
-  const [text, setText] = useState('')
+  const [draft] = useState(() => new MessageDraft())
   const field = useRef<HTMLInputElement>(null)
   const focusField = useCallback((): void => void (touchScreen() || field.current?.focus()), [])
-  const { items, setItems, note, setNote, add, uploading } = useAttachments(focusField, setText)
+  const { text, setText, items, setItems, note, add, uploading } = useAttachments(focusField, draft)
 
   // A file dropped anywhere on the page comes here (and never opens in place of the app).
   const dragging = useFileDrop(() => true, (files) => void add(files))
 
   const send = (): void => {
-    const what = text.trim()
-    if (uploading || (!what && !items.length)) return
-    const sending = items
-    const { images, files } = uploadsOf(sending)
-    setText('')
-    setItems([])
-    setNote('')
-    askAgent(agent.id, what, images, files).then(
-      () => onSent(agent.name),
-      // Nothing is lost when it fails: the text is back, and the attachments before whatever was added since.
-      (e: unknown) => (setText(what), setItems((cur) => [...sending, ...cur]), onError(e instanceof Error ? e.message : String(e)))
-    )
+    void draft.send(async (body, { images, files }) => {
+      try {
+        await askAgent(agent.id, body.trim(), images, files)
+        onSent(agent.name)
+        return true
+      } catch (e) {
+        onError(e instanceof Error ? e.message : String(e))
+        return false
+      }
+    })
   }
 
   return (

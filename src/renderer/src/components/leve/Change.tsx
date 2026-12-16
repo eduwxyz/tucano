@@ -10,6 +10,9 @@ import { serviceName } from './Services'
 
 type AgentProposal = Extract<Proposal, { kind: 'agent' }>
 
+// Instructions as a person reads them: without Markdown's bold marks (what an agent writes for itself uses them).
+const plainWords = (t: string): string => t.replace(/\*\*([^*\n]+)\*\*/g, '$1')
+
 const can = (g: GrantLevel): string => (g === 'read_write' ? L('ui.leve.change.readAndChange') : L('ui.leve.change.read'))
 
 // What changes, one row each: [label, words].
@@ -39,6 +42,8 @@ export function LeveChange({ message, index, proposal: p }: { message: Message; 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [open, setOpen] = useState(false)
+  // The instructions proposed, changed here before going ahead (null: as proposed).
+  const [words, setWords] = useState<string | null>(null)
   if (!agent) return null
   const name = (id: string): string => {
     const c = connectors.find((x) => x.id === id)
@@ -50,7 +55,8 @@ export function LeveChange({ message, index, proposal: p }: { message: Message; 
   const go = (): void => {
     setBusy(true)
     setError('')
-    applyProposal(message.id, index)
+    applyProposal(message.id, index, words !== null && words.trim() !== plainWords(p.changes.instructions ?? '').trim() ? words : undefined)
+      .then(() => setWords(null))
       .catch((e: unknown) => setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e)))
       .finally(() => setBusy(false))
   }
@@ -74,11 +80,14 @@ export function LeveChange({ message, index, proposal: p }: { message: Message; 
           ))}
         </dl>
       )}
-      {p.changes.instructions !== undefined && (
-        <p className={`lv-change__how ${open ? 'is-open' : ''}`} onClick={() => setOpen(!open)} title={open ? undefined : L('ui.leve.change.showAll')}>
-          {p.changes.instructions}
-        </p>
-      )}
+      {p.changes.instructions !== undefined &&
+        (words !== null ? (
+          <textarea className="lv-change__edit" rows={10} autoFocus value={words} aria-label={L('ui.leve.change.howItWorks')} onChange={(e) => setWords(e.target.value)} />
+        ) : (
+          <p className={`lv-change__how ${open ? 'is-open' : ''}`} onClick={() => setOpen(!open)} title={open ? undefined : L('ui.leve.change.showAll')}>
+            {plainWords(p.changes.instructions)}
+          </p>
+        ))}
       {p.reason && <p className="lv-change__why">{p.reason}</p>}
       {(error || p.error) && <p className="lv-draft__error">{error || p.error}</p>}
       <div className="lv-draft__foot">
@@ -107,10 +116,16 @@ export function LeveChange({ message, index, proposal: p }: { message: Message; 
                 </>
               )}
             </span>
-            <button className="lv-btn" disabled={busy} onClick={() => dismissProposal(message.id, index)}>
-              {L('ui.leve.change.notNow')}
+            {/* How it works, changed in its place before going ahead (an admin's, as agents are). */}
+            {admin && p.changes.instructions !== undefined && words === null && (
+              <button className="lv-btn" disabled={busy} onClick={() => setWords(plainWords(p.changes.instructions ?? ''))}>
+                {L('ui.leve.change.edit')}
+              </button>
+            )}
+            <button className="lv-btn" disabled={busy} onClick={() => (words !== null ? setWords(null) : dismissProposal(message.id, index))}>
+              {words !== null ? L('ui.leve.change.cancelEdit') : L('ui.leve.change.notNow')}
             </button>
-            <button className="lv-btn lv-btn--go" disabled={busy} onClick={go}>
+            <button className="lv-btn lv-btn--go" disabled={busy || (words !== null && !words.trim())} onClick={go}>
               {busy ? L('ui.leve.change.changing') : L('ui.leve.change.goAhead')}
             </button>
           </>

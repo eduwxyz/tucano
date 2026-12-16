@@ -133,6 +133,9 @@ export const NEEDS: Record<Method, Need> = {
   setProactive: 'anyone',
   setThreads: 'anyone',
   decideApproval: 'target',
+  miniAppCall: 'anyone', // the core checks they see the app's conversation
+  miniAppData: 'anyone', // the same: whoever sees the app keeps its data
+  pinMiniApp: 'anyone', // one's own sidebar, for an app they see
   addMemory: 'target',
   editMemory: 'target',
   confirmMemory: 'target',
@@ -150,6 +153,7 @@ export const NEEDS: Record<Method, Need> = {
   sendFeedback: 'anyone', // to the people who make Tucano: what anyone here saw go wrong
   survey: 'owner', // one answer per install: the owner's
   answerSurvey: 'owner',
+  trackUsage: 'anyone', // checked event by event; counted as the one who sent it
   updateSettings: 'target', // personal preferences, anyone; the rest, admins
   // The Cofre: each person has their own keys; the team's are checked inside (src/core/vault.ts: only an admin changes them).
   vaultKeys: 'anyone',
@@ -250,6 +254,13 @@ export const NEEDS: Record<Method, Need> = {
   // agents, skills and the team
   setAgentModels: 'admin',
   saveAgent: 'admin',
+  suggestSpecialtyTopics: 'admin',
+  draftAgentFromJob: 'admin',
+  specializeAgent: 'admin',
+  addToSpecialty: 'admin',
+  addFileToSpecialty: 'admin',
+  stopSpecialty: 'admin',
+  setSpecialtyWeekly: 'admin',
   archiveAgent: 'admin',
   setAgentOwner: 'admin',
   deleteAgent: 'admin',
@@ -269,6 +280,20 @@ export const NEEDS: Record<Method, Need> = {
   skillVersions: 'admin',
   exportTeam: 'admin',
   importTeam: 'admin',
+  accountState: 'admin',
+  accountSignedIn: 'admin',
+  accountCode: 'admin',
+  accountEnter: 'admin',
+  accountLeave: 'admin',
+  accountProfile: 'admin',
+  accountUnlink: 'admin',
+  storeMine: 'admin',
+  storeFreshen: 'anyone',
+  storePublish: 'admin',
+  storeWithdraw: 'admin',
+  storeReport: 'anyone',
+  reviewFromStore: 'admin', // what adding would do: for whoever may add
+  addFromStore: 'admin', // it makes agents, as saveAgent does
   importAgents: 'admin',
   // Owner: with no path, these read the server's own ~/.hermes (the owner's SOUL.md and USER.md).
   hermesPreview: 'owner',
@@ -317,6 +342,7 @@ export const NEEDS: Record<Method, Need> = {
   stopLogin: 'admin',
   addAccount: 'admin',
   loginAccount: 'admin',
+  renameAccount: 'admin',
   removeAccount: 'admin',
   installEngine: 'admin',
   setupEngine: 'admin',

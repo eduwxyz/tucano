@@ -7,7 +7,7 @@ import { act, useEffect, useState } from 'react'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLang } from '../src/shared/lang'
-import type { Agent, EngineId, EngineStatus, Person, Settings } from '../src/shared/types'
+import type { Agent, EngineId, EngineStatus, Settings } from '../src/shared/types'
 import type { State } from '../src/renderer/src/store'
 
 const { window, document } = parseHTML('<!doctype html><html><body><div id="root"></div></body></html>')
@@ -19,6 +19,8 @@ Object.assign(globalThis, { ResizeObserver: class { observe(): void {} unobserve
 Object.assign(document, { oninput: null })
 
 vi.mock('open-bot-avatar/dom', () => ({ mountAvatar: () => new Proxy({}, { get: () => () => {} }) }))
+// The Loja over the test catalog: the one the app ships is empty while its items are chosen (test/fixtures/store.ts).
+vi.mock('../src/shared/store', async (original) => ({ ...(await original<typeof import('../src/shared/store')>()), ...(await import('./fixtures/store')).fixtureStore() }))
 // The opening animation: done at once.
 vi.mock('../src/renderer/src/components/Splash', () => ({
   Splash: ({ onDone }: { onDone: () => void }) => {
@@ -72,7 +74,7 @@ const engines = (p: Partial<Record<EngineId, EngineStatus>> = {}): Settings['eng
 
 let root: Root
 const base = (await vi.importActual<typeof import('../src/renderer/src/store')>('../src/renderer/src/store')).getState()
-const ana: Person = { id: 'ana', name: 'Eduardo', role: 'owner', about: '' }
+
 function state(p: Omit<Partial<State>, 'settings'> & { settings?: Partial<Settings> } = {}): State {
   return { ...base, ready: true, people: [], you: 'ana', agents: [], connectors: [], conversations: [], messages: {}, approvals: [], memories: [], routines: [], skills: [], tabs: {}, view: { kind: 'approvals' }, ...p, settings: { ...base.settings, workspaceName: 'Carol', engines: engines(), onboarding: { done: false, fresh: true }, ...p.settings } } as State
 }
@@ -198,7 +200,9 @@ describe('the first run', () => {
     // Normal, the recommended answer, untouched: the agent follows Settings ("Padrão").
     expect(saved.autonomy).toBeUndefined()
     // The models picked behind the scenes, and no tour: it waits in the sidebar until asked for.
-    expect(store.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ routerModel: 'haiku', memoryModel: 'haiku', viewMode: 'completo', onboarding: { fresh: true, done: true, channel: 'ch1' } }))
+    // "Ajudar a melhorar o Tucano" came ticked and was left so: saved as a yes, not left unset.
+    expect(text()).toContain('Ajudar a melhorar o Tucano')
+    expect(store.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ routerModel: 'haiku', memoryModel: 'haiku', viewMode: 'completo', telemetry: true, onboarding: { fresh: true, done: true, channel: 'ch1' } }))
     expect(store.navigate).toHaveBeenCalledWith({ kind: 'conversation', id: 'ch1' })
   })
 
@@ -488,8 +492,8 @@ describe('the sidebar and the missions', () => {
   it('starts short on a new install: the Tuca, what waits on you, the channel, the agent, the missions; Conectores and the settings at the foot', async () => {
     fake = state({ agents: [lia], conversations: [geral], settings: { onboarding: { done: true, fresh: true } } })
     await render(<Sidebar />)
-    // The Tuca heads the agents, and the org chart closes them.
-    expect(labels()).toEqual(['Aprovações', 'geral', 'Tuca', 'Lia', 'Organograma'])
+    // The Tuca heads the agents, and the org chart closes them. The Loja is there from the start: no mission brings it.
+    expect(labels()).toEqual(['Aprovações', 'Loja', 'geral', 'Tuca', 'Lia', 'Organograma'])
     expect(text()).toContain('Missões')
     expect(text()).toContain('Próxima: fale com Lia')
     expect(document.querySelector('.sidebar__tool--connectors')?.textContent).toBe('Conectores')
@@ -518,7 +522,7 @@ describe('the sidebar and the missions', () => {
     const routine = { id: 'r1' } as State['routines'][number]
     fake = state({ agents: [lia], conversations: [geral], routines: [routine], settings: { onboarding: { done: true, fresh: true } } })
     await render(<Sidebar />)
-    expect(labels()).toEqual(['Aprovações', 'Operação', 'geral', 'Tuca', 'Lia', 'Organograma'])
+    expect(labels()).toEqual(['Aprovações', 'Operação', 'Loja', 'geral', 'Tuca', 'Lia', 'Organograma'])
     expect(document.querySelector('[data-hub="operations"]')?.textContent).toContain('NOVO')
     await render(<Hub tab="routines">{null}</Hub>)
     expect(tabs()).toEqual(['RotinasNOVO', 'Boletim', 'Uso e limites'])
@@ -574,7 +578,7 @@ describe('taking items out of the top of the sidebar', () => {
   it('takes an item out from itself: a right click, or its "•••", then "Tirar da barra"', async () => {
     fake = state({ agents: [lia], conversations: [geral], settings: { onboarding: settled } })
     await render(<Sidebar />)
-    expect(labels()).toEqual(['Aprovações', 'Quadro', 'Conhecimento', 'Operação'])
+    expect(labels()).toEqual(['Aprovações', 'Quadro', 'Conhecimento', 'Operação', 'Loja'])
     await act(async () => {
       const e = new window.Event('contextmenu', { bubbles: true, cancelable: true })
       Object.assign(e, { clientX: 40, clientY: 120 })
@@ -596,13 +600,13 @@ describe('taking items out of the top of the sidebar', () => {
   it('leaves out what was taken out, and lists everything in the settings to bring it back', async () => {
     fake = state({ agents: [lia], conversations: [geral], settings: { onboarding: settled, sidebarHidden: ['board', 'operations'] } })
     await render(<Sidebar />)
-    expect(labels()).toEqual(['Aprovações', 'Conhecimento'])
+    expect(labels()).toEqual(['Aprovações', 'Conhecimento', 'Loja'])
     // The workspace menu no longer has the list, nor the theme (both in Configurações › Aparência).
     await openMenu()
     expect(document.querySelectorAll('[role="menuitemcheckbox"]')).toHaveLength(0)
     expect(text()).not.toMatch(/Tema escuro|Tema claro|Na barra/)
     await render(<SidebarParts />)
-    expect(parts()).toEqual([['Tuca', true], ['Aprovações', true], ['Quadro', false], ['Conhecimento', true], ['Operação', false]])
+    expect(parts()).toEqual([['Tuca', true], ['Aprovações', true], ['Quadro', false], ['Conhecimento', true], ['Operação', false], ['Loja', true]])
     expect(text()).toContain('Volta quando algo espera por você')
     // Ticking brings it back; unticking takes it out, without the toast: it's done where it comes back from.
     await click(boxes()[2]!)

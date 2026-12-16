@@ -10,6 +10,7 @@
 // handlers the screens use (shared/rpc.ts), so a rule of the app is a rule here. Nothing here deletes,
 // decides an approval, or touches people, logins or secrets.
 import { randomBytes, randomUUID } from 'node:crypto'
+import { questionHeadline, questionsOf, type Answer, type Decision } from '../shared/questions'
 import { L } from '../shared/lang'
 import { levelAllows, type HarnessKey, type HarnessLevel } from '../shared/harness-keys'
 import type { Method, Params, Result, Snapshot } from '../shared/rpc'
@@ -184,6 +185,21 @@ const placeName = (snap: Snapshot, conversationId: string): string => {
 }
 const channelsOf = (snap: Snapshot, agentId: string): string[] => channels(snap).filter((c) => c.members.includes(agentId)).map((c) => c.id)
 
+function pendingQuestionView(snap: Snapshot, q: Snapshot['inbox']['questions'][number], run?: Message['run']): Json {
+  const recovered = questionsOf(run)
+  const questions: Decision[] = q.decisions?.length ? q.decisions : recovered.length ? recovered : [{ question: q.text, kind: 'text' }]
+  const answers = q.answers ?? run?.answers
+  return {
+    id: q.id,
+    agent: agentName(snap, q.agentId),
+    question: questionHeadline(questions),
+    questions,
+    ...(answers ? { answers } : {}),
+    ...(q.conversationId ? { conversation: placeName(snap, q.conversationId) } : {}),
+    ...(q.threadId ? { thread: q.threadId } : {})
+  }
+}
+
 function cleanSchedule(v: unknown): Schedule {
   if (!v || typeof v !== 'object' || Array.isArray(v)) fail('"schedule" is required: { days, time } (or date, or month_day).')
   const o = v as Args
@@ -306,7 +322,7 @@ export class McpDoor {
       `This is ${who.person.name}'s Tucano: a team of AI agents that work in channels and DMs, on routines, with skills, connectors and memories.`,
       'Call tucano_guide first if you are unsure what something is, and get_state to see the team as it is now.',
       levelAllows(who.key.level, 'configure') ? 'To set the team up, create or update one thing at a time and check get_state after. Creating something whose name already exists returns the existing one unchanged: use the update_* tools to change it.' : '',
-      levelAllows(who.key.level, 'talk') ? 'send_message talks to an agent (its DM) or a channel; it can wait for the answer, and wait_for_reply waits more.' : '',
+      levelAllows(who.key.level, 'talk') ? 'send_message talks to an agent (its DM) or a channel; it can wait for the answer, and wait_for_reply waits more. When an agent asks something (status waiting_input, or pending_questions in get_state), answer_question answers its card.' : '',
       'Nothing here deletes anything, decides approvals, or changes people, logins or secrets: those stay in the Tucano app.'
     ]
       .filter(Boolean)
@@ -439,6 +455,7 @@ export class McpDoor {
             skills: snap.skills.filter((k) => k.state !== 'archived').map((k) => ({ id: k.id, name: k.name, description: k.description, state: k.state, agents: k.agents.length ? k.agents.map((id) => agentName(snap, id)) : 'all', ...(k.source ? { linked_from: k.source } : {}) })),
             connectors: snap.connectors.map((c) => ({ id: c.id, name: c.name, status: c.status, tools: c.tools.map((t) => ({ name: t.name, enabled: t.enabled, class: t.cls, ...(t.highRisk ? { high_risk: true } : {}) })) })),
             people: snap.people.map((p) => ({ name: p.name, role: p.role })),
+            pending_questions: snap.inbox.questions.map((q) => pendingQuestionView(snap, q, d.message(q.id)?.run)),
             models: d.models(),
             default_model: d.newAgent().modelId
           })
@@ -495,6 +512,9 @@ export class McpDoor {
               ...(m.threadId ? { thread: m.threadId } : {}),
               text: m.text,
               ...(m.run && m.run.status !== 'done' ? { status: m.run.status } : {}),
+              ...(m.run?.status === 'waiting_input' && questionsOf(m.run).length
+                ? { question: questionHeadline(questionsOf(m.run)), questions: questionsOf(m.run), ...(m.run.answers ? { answers: m.run.answers } : {}) }
+                : {}),
               ...(m.run?.error ? { error: m.run.error } : {})
             })),
             ...(messages.length ? { older_before: messages[0]!.at } : {})
@@ -555,12 +575,76 @@ export class McpDoor {
       {
         name: 'wait_for_reply',
         level: 'talk',
-        description: 'Waits (up to 45 s) for the answers to a message sent with send_message, and returns them with their status: still_running, done, waiting_approval (someone approves in the app), waiting_input (the agent asked something: answer with send_message in the same place), failed.',
+        description: 'Waits (up to 45 s) for the answers to a message sent with send_message, and returns them with their status: still_running, done, waiting_approval (someone approves in the app), waiting_input (the agent asked something: answer with answer_question or send_message in the same place), failed.',
         inputSchema: schema({ message: s('The message id send_message returned.'), wait_seconds: { type: 'integer', minimum: 0, maximum: MAX_WAIT_SECONDS, description: 'Default 30.' } }, ['message']),
         run: async (a, who) => {
           const sent = d.message(need(a, 'message', 100))
           if (!sent || sent.author.kind !== 'person' || sent.author.id !== who.person.id) fail('No such message of yours.')
           return this.waitFor(who, sent!, num(a, 'wait_seconds', 0, MAX_WAIT_SECONDS) ?? 30)
+        }
+      },
+      {
+        name: 'answer_question',
+        level: 'talk',
+        description: 'Answers a pending question card. Give one answer per question in order: chosen option indexes for single or multiple choice, text for free text, and other for a custom choice. Use skip: true to dismiss the card without answering.',
+        inputSchema: schema({
+          message: s('The pending question message id from get_state or read_conversation.'),
+          answers: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 4,
+            items: {
+              type: 'object',
+              properties: {
+                chosen: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 2 }, maxItems: 3 },
+                other: s('A custom answer for a choice question.', { maxLength: 20_000 }),
+                text: s('The answer to a free-text question.', { maxLength: 20_000 })
+              },
+              additionalProperties: false
+            },
+            description: 'One object per question, in the same order as the questions shown.'
+          },
+          skip: { type: 'boolean', description: 'Dismiss the card without waking the agent.' }
+        }, ['message']),
+        run: async (a, who) => {
+          const messageId = need(a, 'message', 100)
+          if (bool(a, 'skip')) {
+            await call(who, 'cancelQuestion', { messageId })
+            return json({ message: messageId, skipped: true })
+          }
+          const asked = d.message(messageId)
+          const questions = questionsOf(asked?.run)
+          if (!asked || asked.author.kind !== 'agent' || asked.run?.status !== 'waiting_input' || !questions.length) fail('No pending question with that message id.')
+          const raw = a['answers']
+          if (!Array.isArray(raw) || raw.length !== questions.length) fail(`"answers" must contain one answer for each question (${questions.length}).`)
+          const answers = raw as unknown[]
+          const normalized: Answer[] = []
+          for (const [index, value] of answers.entries()) {
+            if (!value || typeof value !== 'object' || Array.isArray(value)) fail(`"answers[${index}]" must be an object.`)
+            const input = value as Record<string, unknown>
+            const question = questions[index]!
+            const chosen = input['chosen']
+            const other = input['other']
+            const freeText = input['text']
+            let answer: Answer
+            if (question.kind === 'text') {
+              if (typeof freeText !== 'string' || !freeText.trim() || chosen !== undefined || other !== undefined) fail(`"answers[${index}]" must contain only non-empty text.`)
+              answer = { text: freeText as string }
+            } else {
+              if (freeText !== undefined) fail(`"answers[${index}]" cannot contain text.`)
+              if (chosen !== undefined && (!Array.isArray(chosen) || chosen.some((i) => !Number.isInteger(i) || i < 0 || i >= (question.options?.length ?? 0)))) fail(`"answers[${index}].chosen" has an invalid option index.`)
+              const selected = (chosen ?? []) as number[]
+              if (question.kind === 'single' && selected.length > 1) fail(`"answers[${index}].chosen" has more than one option.`)
+              if (other !== undefined && typeof other !== 'string') fail(`"answers[${index}].other" must be text.`)
+              const custom = typeof other === 'string' ? other.trim() : ''
+              if (!selected.length && !custom) fail(`"answers[${index}]" must contain chosen or other.`)
+              answer = { ...(selected.length ? { chosen: selected } : {}), ...(custom ? { other: custom } : {}) }
+            }
+            normalized.push(answer)
+          }
+          for (const [index, answer] of normalized.entries()) await call(who, 'answerDecision', { messageId, index, answer })
+          await call(who, 'submitDecisions', { messageId })
+          return json({ message: messageId, answered: true })
         }
       },
 

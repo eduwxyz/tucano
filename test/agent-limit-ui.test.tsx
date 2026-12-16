@@ -34,7 +34,6 @@ const flip = async (label: string): Promise<void> => {
   const sw = document.querySelector(`[role="switch"][aria-label="${label}"]`)!
   await act(async () => void sw.dispatchEvent(new window.Event('click', { bubbles: true })))
 }
-const head = (): string => document.querySelector('.phead__actions')?.textContent ?? ''
 
 beforeEach(() => (root = createRoot(document.getElementById('root')!)))
 afterEach(async () => {

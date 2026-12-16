@@ -114,7 +114,8 @@ export function connect(onEvent: (e: CoreEvent) => void): Promise<void> {
         const p = pending.get(data.id)
         if (!p) return
         pending.delete(data.id)
-        if (data.error !== undefined) p.reject(new Error(data.error))
+        if ('transport' in data) p.reject(new Error(data.transport === 413 ? L('ui.rpc.tooLarge') : L('ui.rpc.noConfirmation')))
+        else if (data.error !== undefined) p.reject(new Error(data.error))
         else p.resolve(data.result)
       }
       resolve()
@@ -139,7 +140,21 @@ export function call<M extends Method>(method: M, ...params: Params<M> extends u
   const id = ++seq
   const req: Request = { id, method, params: params[0] }
   return new Promise((resolve, reject) => {
-    pending.set(id, { resolve: resolve as (v: unknown) => void, reject })
-    port!.postMessage(req)
+    // A successful POST can still lose its reply on the event stream. Never retry a send automatically.
+    const timer = method === 'sendMessage' || method === 'openDm' ? setTimeout(() => {
+      pending.delete(id)
+      reject(new Error(L('ui.rpc.noConfirmation')))
+    }, 120_000) : undefined
+    pending.set(id, {
+      resolve: (value) => { clearTimeout(timer); resolve(value as Result<M>) },
+      reject: (error) => { clearTimeout(timer); reject(error) }
+    })
+    try {
+      port!.postMessage(req)
+    } catch (e) {
+      pending.delete(id)
+      clearTimeout(timer)
+      reject(e)
+    }
   })
 }

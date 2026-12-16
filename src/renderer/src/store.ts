@@ -7,7 +7,7 @@ import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } f
 import { L, setLang } from '../../shared/lang'
 import type { Answer } from '../../shared/questions'
 import type { HermesPreview } from '../../shared/hermes-import'
-import type { CoreEvent, Method, ModelRefreshResult, Params, Snapshot } from '../../shared/rpc'
+import type { CoreEvent, Method, MiniAppCallResult, MiniAppDataChange, MiniAppDataOp, ModelRefreshResult, Params, Snapshot } from '../../shared/rpc'
 import type { AppProvider } from '../../shared/connector-catalog'
 import {
   artifactUrl,
@@ -67,21 +67,27 @@ import {
   type VoiceStatus,
   type ProposalsResult,
   type BackupSummary,
+  type RestorePreview,
   type NodeInfo,
   type FeedbackDraft
 } from '../../shared/types'
 import { covers } from '../../shared/access'
+import { setStore, storeItem } from '../../shared/store'
+import { fromData } from '../../shared/store-data'
+import type { StoreAdded, StoreReview } from '../../shared/store-plan'
 import { laneSuffix, TEAM_LANE } from '../../shared/lane'
 import { requesterDecides } from '../../shared/actions'
 import { call, connect, disconnect } from './rpc'
+import { restoredIds, scopeSession, readSession, writeSession } from './session'
 import { hashToView, viewToHash } from './address'
 
+import type { MiniApp } from '../../shared/types'
 import type { ExecutionPage, ExecutionQuery, ExecutionStep, HookCheck, HookService, Routine as RoutineRow, RoutineCalls, TracesTest, TracesView } from '../../shared/types'
 export * from '../../shared/types'
 
 export type View =
   | { kind: 'conversation'; id: string; message?: string } // `message`: scroll to it and flash it
-  | { kind: 'agent'; id: string; from?: string } // from: the conversation it was opened from (Leve's way back)
+  | { kind: 'agent'; id: string; from?: string; study?: boolean } // from: the conversation it was opened from (Leve's way back); study: in Leve, its study's page
   | { kind: 'new-agent'; draft?: Agent; fromMessage?: string } // a draft from a Tuca card, to edit before creating
   | { kind: 'tuca'; from?: View; making?: boolean; byHand?: boolean } // the Tuca's screen; closing goes back to `from`. making: opened to make an agent, so the proposal is beside the chat. byHand: opened on the templates form ("Quem vai trabalhar com você?")
   | { kind: 'approvals' }
@@ -98,6 +104,9 @@ export type View =
   | { kind: 'board' } // every agent's work as cards (components/Board.tsx)
   | { kind: 'settings' }
   | { kind: 'missions' } // what to try next, each bringing a part of the sidebar on a new install
+  | { kind: 'store'; item?: string; tab?: 'agents' | 'teams' | 'mine' } // the Loja (components/store): its home on one kind (agents when unset), the person's own publications, or an item's page
+  | { kind: 'app'; id: string } // a mini-app on its own (components/MiniApp.tsx)
+  | { kind: 'apps' } // every mini-app this person sees
   // Leve (settings.viewMode 'leve'), the simple face over the same data (components/leve):
   | { kind: 'home' } // Início: what needs me, what was done, the team now
   | { kind: 'pedidos' } // Pedidos ao Tuca: every request to the Tuca; one opens as a conversation
@@ -123,6 +132,7 @@ export interface State {
   openThreads: Record<string, string> // a conversation's id → the thread left open in it, reopened on return
   navOpen: boolean // on a phone, the sidebar slid in over the view
   view: View | null
+  recents: string[]
   navBack: View[] // the screens behind this one, newest last: the ← button walks back through them
   navForward: View[] // the screens ahead after going back, newest last: the → button walks forward
   me: { name: string; initials: string }
@@ -145,6 +155,7 @@ export interface State {
   approvals: Approval[]
   memories: Memory[]
   artifacts: Artifact[]
+  miniApps: MiniApp[] // the mini-apps I see, with my own pins (src/core/mini-apps.ts)
   computers: ComputerInfo[]
   browsers: BrowserView[]
   routines: Routine[]
@@ -178,10 +189,10 @@ export interface Toast {
 // 'invite': a new invite (its form, and first the team's name when it has none); 'invite-ready': an invite's
 // link to send, shown once (`summary`: its role, what they do and what they see); 'person-access': what a
 // member sees, by their id.
-export type Dialog = { kind: 'members' | 'settings' | 'channel-people'; id: string } | { kind: 'archived' | 'new-channel' | 'search' | 'invite' } | { kind: 'invite-ready'; link: string; name?: string; summary: string } | { kind: 'person-access'; personId: string } | { kind: 'workspaces'; create?: boolean } | { kind: 'oauth'; id: string; url: string } | { kind: 'feedback'; image?: { type: 'image/png' | 'image/jpeg'; data: string }; draft?: FeedbackDraft; from?: string } // image: the window, taken before it opened; draft: what the Tuca wrote, from his message `from`
+export type Dialog = { kind: 'members' | 'settings' | 'channel-people'; id: string } | { kind: 'archived' | 'new-channel' | 'shortcuts' | 'invite' } | { kind: 'search'; conversationId?: string } | { kind: 'invite-ready'; link: string; name?: string; summary: string } | { kind: 'person-access'; personId: string } | { kind: 'workspaces'; create?: boolean } | { kind: 'oauth'; id: string; url: string } | { kind: 'feedback'; image?: { type: 'image/png' | 'image/jpeg'; data: string }; draft?: FeedbackDraft; from?: string } // image: the window, taken before it opened; draft: what the Tuca wrote, from his message `from`
 
 // `thread`: the replies to a message (its id), next to the conversation.
-export type Panel = { kind: 'artifact'; id: string } | { kind: 'service'; agentId: string; name: string } | { kind: 'browser'; agentId: string } | { kind: 'thread'; id: string }
+export type Panel = { kind: 'artifact'; id: string } | { kind: 'service'; agentId: string; name: string } | { kind: 'browser'; agentId: string } | { kind: 'thread'; id: string; focus?: string; token?: number }
 
 export const initials = (name: string): string =>
   name
@@ -218,6 +229,7 @@ let state: State = {
   voiceRev: 0,
   navOpen: false,
   view: null,
+  recents: [],
   navBack: [],
   navForward: [],
   me: { name: 'Eu', initials: 'EU' },
@@ -251,6 +263,7 @@ let state: State = {
   approvals: [],
   memories: [],
   artifacts: [],
+  miniApps: [],
   computers: [],
   browsers: [],
   routines: [],
@@ -272,7 +285,16 @@ let state: State = {
 const listeners = new Set<() => void>()
 
 function set(update: (s: State) => State): void {
+  const previous = state
   state = update(state)
+  if (previous.view !== state.view && state.view?.kind === 'conversation' && state.ready) {
+    const id = state.view.id
+    if (state.recents[0] !== id) {
+      const recents = [id, ...state.recents.filter((c) => c !== id)].slice(0, 12)
+      state = { ...state, recents }
+      writeSession('recent', JSON.stringify(recents))
+    }
+  }
   listeners.forEach((l) => l())
 }
 
@@ -641,20 +663,36 @@ export function useLiveText(m: Message, every = 0): string {
     (l: () => void) => {
       let timer: ReturnType<typeof setTimeout> | undefined
       let last = 0
+      let cadence = every
+      let frame: number | undefined
+      const resume = (): void => { if (!document.hidden) l() }
+      if (every && typeof document !== 'undefined') document.addEventListener('visibilitychange', resume)
       const off = listen(liveListeners, m.id, () => {
         if (!every) return l()
+        if (typeof document !== 'undefined' && document.hidden) return
         if (timer) return
         timer = setTimeout(
           () => {
             timer = undefined
             last = Date.now()
             l()
+            // Leave breathing room for input when the last batch took several frames.
+            // Recover gradually, and only sample while words are arriving.
+            if (frame === undefined && typeof requestAnimationFrame === 'function') {
+              const sent = last
+              frame = requestAnimationFrame(() => {
+                frame = undefined
+                cadence = Date.now() - sent > 32 ? Math.min(160, cadence + 40) : Math.max(every, cadence - 8)
+              })
+            }
           },
-          Math.max(0, last + every - Date.now())
+          Math.max(0, last + cadence - Date.now())
         )
       })
       return () => {
         clearTimeout(timer)
+        if (frame !== undefined) cancelAnimationFrame(frame)
+        if (every && typeof document !== 'undefined') document.removeEventListener('visibilitychange', resume)
         off()
       }
     },
@@ -705,6 +743,8 @@ function apply(e: CoreEvent): void {
   if (e.type === 'thinking') return state.settings.showThinking === true ? streamThought(e.id, e.text) : undefined
   if (e.type === 'browser_frame') return showFrame(e.lane, e.frame)
   if (e.type === 'tasks') return void (state.tasks && loadTasks())
+  // A change to an app's own data goes to its open pages, not into the state.
+  if (e.type === 'mini_app_data') return void miniAppDataListeners.forEach((fn) => fn(e.appId, e.change))
   set((s) => {
     switch (e.type) {
       case 'node':
@@ -737,6 +777,9 @@ function apply(e: CoreEvent): void {
       case 'conversation': {
         return { ...s, conversations: upsert(s.conversations, e.conversation) }
       }
+      case 'store_catalog':
+        setStore(e.items.map(fromData))
+        return { ...s }
       case 'settings':
         return withSettings(s, e.settings)
       case 'connector':
@@ -751,6 +794,11 @@ function apply(e: CoreEvent): void {
         return { ...s, memories: s.memories.filter((m) => m.id !== e.id) }
       case 'artifact':
         return { ...s, artifacts: upsert(s.artifacts, e.artifact) }
+      case 'mini_app': {
+        // A change that says nothing of my pin (the app made again) keeps the one I have.
+        const was = s.miniApps.find((a) => a.id === e.app.id)
+        return { ...s, miniApps: upsert(s.miniApps, { ...e.app, pinned: e.app.pinned ?? was?.pinned }) }
+      }
       case 'computer': {
         const others = s.computers.filter((c) => c.agentId !== e.computer.agentId)
         return { ...s, computers: [...others, e.computer] }
@@ -775,6 +823,7 @@ function apply(e: CoreEvent): void {
         return {
           ...s,
           conversations: left,
+          miniApps: s.miniApps.filter((a) => a.conversationId !== e.id),
           messages,
           history,
           navBack: s.navBack.filter(notGone),
@@ -841,7 +890,7 @@ export async function start(): Promise<void> {
     }
   })
   // In a browser the screen rides in the address, so a reload (a phone bringing the tab back)
-  // opens where it was. The desktop keeps it in memory, as before.
+  // opens where it was. Desktop sessions are scoped below.
   const web = windowless()
   if (web) {
     const write = (): void => {
@@ -858,23 +907,38 @@ export async function start(): Promise<void> {
       else write()
     })
   }
+  const workspace = !web && window.tucano.workspaces?.list().then((w) => w.selected, () => undefined)
   await connect(apply)
   const snap = await call('snapshot')
+  setStore((snap.storeCatalog ?? []).map(fromData))
+  scopeSession(workspace ? await workspace : undefined, snap.you)
+  const resume = !web && !state.view && stillThere(hashToView(readSession('route')), snap)
+  let route = ''
+  let thread = readSession('thread')
+  if (!web) subscribe(() => {
+    const next = state.view && viewToHash(state.view)
+    if (!next) return
+    const root = state.panel?.kind === 'thread' ? state.panel.id : ''
+    if (next !== route) writeSession('route', route = next)
+    if (root !== thread) writeSession('thread', thread = root)
+  })
   thoughts.clear() // A replacement snapshot may no longer grant access to previously shown replies.
   for (const b of snap.browsers) showFrame(b.lane, b.frame)
   // Someone who just came in with an invite opens once on their welcome (see arrivalView).
   const arrival = state.view ? undefined : arrivalView(snap)
   set((s) => {
     const first = snap.conversations.find((c) => c.kind === 'channel') ?? snap.conversations[0]
-    const there = web ? stillThere(hashToView(location.hash), snap) : undefined
+    const there = web ? stillThere(hashToView(location.hash), snap) : resume || undefined
     const view: View = s.view ?? arrival ?? there ?? (snap.settings.viewMode === 'leve' ? { kind: 'home' } : first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' })
     return {
       ...withSettings({ ...s, you: snap.you, people: snap.people }, snap.settings),
       ready: true,
+      recents: restoredIds('recent', snap.conversations),
       needsName: !!snap.needsName,
       webhookPort: snap.webhookPort ?? 47717,
       defaultWorkspace: snap.defaultWorkspace ?? true,
       view,
+      ...(view === resume && view.kind === 'conversation' && thread ? { panel: { kind: 'thread' as const, id: thread } } : {}),
       agents: snap.agents,
       conversations: snap.conversations,
       messages: byConversation(snap.messages),
@@ -883,6 +947,7 @@ export async function start(): Promise<void> {
       approvals: snap.approvals,
       memories: snap.memories,
       artifacts: snap.artifacts,
+      miniApps: snap.miniApps ?? [],
       computers: snap.computers,
       browsers: snap.browsers,
       routines: snap.routines,
@@ -1232,6 +1297,7 @@ export const useLoginShown = (): LoginScreen | null =>
 export const loginScreen = (): Promise<LoginScreen | null> => call('loginScreen')
 export const loginInput = (id: string, input: { text?: string; key?: LoginKey; enter?: boolean }): Promise<LoginScreen | null> => call('loginInput', { id, ...input })
 export const stopLogin = (id: string): void => void call('stopLogin', { id }).catch(() => {})
+export const renameAccount = (id: string, name: string): Promise<void> => call('renameAccount', { id, name })
 export const removeAccount = (id: string): Promise<void> => call('removeAccount', { id })
 export const installEngine = (engine: keyof Settings['engines']): Promise<{ opened: boolean; command: string; needsNode?: boolean }> => call('installEngine', { engine })
 // Codex or Claude Code with no terminal (the introduction): the CLI downloaded, then its own sign-in in the browser.
@@ -1295,7 +1361,7 @@ export const makeWithTuca = (): void => navigate({ kind: 'tuca', making: true, f
 // The same screen, opened straight on the templates form (the + by Agentes): the Tuca is one link away from it.
 export const makeAgent = (): void => navigate({ kind: 'tuca', making: true, byHand: true, from: state.view?.kind === 'tuca' ? state.view.from : (state.view ?? undefined) })
 // One card of a reply (index: which), or every one still open (draft: its new-agent card too).
-export const applyProposal = (messageId: string, index = 0): Promise<{ id: string }> => call('applyProposal', { messageId, index })
+export const applyProposal = (messageId: string, index = 0, instructions?: string): Promise<{ id: string }> => call('applyProposal', { messageId, index, ...(instructions !== undefined ? { instructions } : {}) })
 export const dismissProposal = (messageId: string, index = 0): void => void call('dismissProposal', { messageId, index }).catch(() => {})
 export const applyProposals = (messageId: string, draft: boolean): Promise<ProposalsResult> => call('applyProposals', { messageId, draft })
 export const dismissProposals = (messageId: string, draft: boolean): void => void call('dismissProposals', { messageId, draft }).catch(() => {})
@@ -1315,7 +1381,7 @@ export const chatWith = (agentId: string): void =>
 // Asks an agent something from somewhere else (the organogram): it goes to its DM, and I stay where I am.
 export async function askAgent(agentId: string, text: string, images: ImageUpload[] = [], files: FileUpload[] = []): Promise<string> {
   const id = await call('openDm', { agentId })
-  sendMessage(id, text, images, undefined, files)
+  if (!(await sendMessage(id, text, images, undefined, files))) throw new Error(L('ui.store.iCouldntSendTheMessage'))
   return id
 }
 
@@ -1399,11 +1465,19 @@ export const markRead = (id: string): void => { void call('markRead', { conversa
 // comes back from the core (a while at most, so one that never does doesn't open a later one).
 let openNext: { conversationId: string; until: number } | null = null
 // `threadId`: a reply in the thread that message started. `mode` 'steer': from a running reply's own pill, for it (`steerTo`).
-export const sendMessage = (conversationId: string, text: string, images: ImageUpload[] = [], threadId?: string, files: FileUpload[] = [], mode?: 'steer', steerTo?: string): void => {
-  if (!(text.trim() || images.length || files.length)) return
+export const sendMessage = async (conversationId: string, text: string, images: ImageUpload[] = [], threadId?: string, files: FileUpload[] = [], mode?: 'steer', steerTo?: string): Promise<boolean> => {
+  if (!(text.trim() || images.length || files.length)) return false
   const threads = !threadId && state.conversations.find((c) => c.id === conversationId)?.threads
   openNext = threads ? { conversationId, until: Date.now() + 15_000 } : null
-  void fire(L('ui.store.iCouldntSendTheMessage'), 'sendMessage', { conversationId, text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...(threadId ? { threadId } : {}), ...(mode ? { mode } : {}), ...(steerTo ? { steerTo } : {}) })
+  const opening = openNext
+  try {
+    await call('sendMessage', { conversationId, text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...(threadId ? { threadId } : {}), ...(mode ? { mode } : {}), ...(steerTo ? { steerTo } : {}) })
+    return true
+  } catch (e) {
+    if (openNext === opening) openNext = null
+    if (!state.coreDown) toast(`${L('ui.store.iCouldntSendTheMessage')} ${e instanceof Error ? e.message : L('ui.store.tryAgain')}`)
+    return false
+  }
 }
 
 export const answerDecision = (messageId: string, index: number, answer: Answer | null): void =>
@@ -1428,6 +1502,39 @@ export const retryRun = (messageId: string, note?: string): void =>
 export const continueRun = (messageId: string): void => void fire(L('ui.store.iCouldntContinueTheReply'), 'continueRun', { messageId })
 // The note where a piece of work stopped on its brakes (message.stop): the work goes on from there.
 export const continueJob = (messageId: string): void => void fire(L('ui.store.iCouldntContinueTheWork'), 'continueJob', { messageId })
+
+// A mini-app's call (components/MiniApp.tsx): what the tool returned, or why not, in words.
+export const miniAppCall = async (appId: string, name: string, args: Record<string, unknown>, confirmed = false): Promise<MiniAppCallResult> => {
+  try {
+    return await call('miniAppCall', { appId, name, args, confirmed })
+  } catch (e) {
+    return { ok: false, error: e instanceof Error && e.message ? e.message : L('ui.store.tryAgain') }
+  }
+}
+
+// In my sidebar, or out of it.
+// What a mini-app keeps of its own (core/mini-apps.ts dataMiniApp), and the pages that hear its changes.
+export const miniAppData = async (appId: string, op: MiniAppDataOp): Promise<MiniAppCallResult> => {
+  try {
+    return await call('miniAppData', { appId, op })
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) }
+  }
+}
+const miniAppDataListeners = new Set<(appId: string, change: MiniAppDataChange) => void>()
+export const onMiniAppData = (fn: (appId: string, change: MiniAppDataChange) => void): (() => void) => {
+  miniAppDataListeners.add(fn)
+  return () => void miniAppDataListeners.delete(fn)
+}
+
+export const pinMiniApp = (id: string, pinned: boolean): void => {
+  const mark = (on: boolean): void => set((s) => ({ ...s, miniApps: s.miniApps.map((a) => (a.id === id ? { ...a, pinned: on } : a)) }))
+  mark(pinned)
+  call('pinMiniApp', { id, pinned }).catch((e: unknown) => {
+    mark(!pinned)
+    if (!state.coreDown) toast(`${L('ui.miniApp.couldntPin')} ${e instanceof Error && e.message ? e.message : L('ui.store.tryAgain')}`)
+  })
+}
 
 // Returns whether the core acknowledged the decision: the card keeps its controls disabled until it
 // hears one, and when it doesn't hear one it says so instead of pretending the call went through.
@@ -1504,7 +1611,7 @@ export const closePanel = (): void => {
 }
 // The panel over the whole page, or back beside the conversation. Closing it always brings the conversation back.
 export const widenPanel = (wide: boolean): void => set((s) => ({ ...s, panelWide: wide && !!s.panel }))
-export const openThread = (messageId: string): void => openPanel({ kind: 'thread', id: messageId })
+export const openThread = (messageId: string, focus?: string): void => openPanel({ kind: 'thread', id: messageId, ...(focus && { focus, token: Date.now() }) })
 // I've seen this thread up to now (it's open, or was just closed).
 export const seeThread = (rootId: string): void =>
   set((s) => {
@@ -1593,10 +1700,14 @@ export const setTelegramToken = (token: string | null): Promise<void> => call('s
 export const unpairTelegram = (): void => void fire(L('ui.store.iCouldntDisconnectTelegram'), 'unpairTelegram')
 export const exportTeam = (): Promise<string> => call('exportTeam')
 export const importTeam = (text: string): Promise<string> => call('importTeam', { text })
+// What a store item would become here, as the core works it out: its review shows that, and nothing is made.
+export const reviewFromStore = (item: string): Promise<StoreReview> => call('reviewFromStore', { item, version: storeItem(item)?.version ?? 0 })
+// A store item, made here after its review (handles: a team's, the agents to bring; routinesOn: its switch).
+export const addFromStore = (item: string, handles?: string[], routinesOn = false): Promise<StoreAdded> => call('addFromStore', { item, version: storeItem(item)?.version ?? 0, ...(handles ? { handles } : {}), ...(routinesOn ? { routinesOn } : {}) })
 export const exportBackup = (): Promise<{ path: string } & BackupSummary> => call('exportBackup')
-export const restoreCheck = (path: string): Promise<BackupSummary> => call('restoreCheck', { path })
-export const restoreApply = (): Promise<void> => call('restoreApply')
-export const restoreCancel = (): Promise<void> => call('restoreCancel')
+export const restoreCheck = (path: string): Promise<RestorePreview> => call('restoreCheck', { path })
+export const restoreApply = (restoreId: string): Promise<void> => call('restoreApply', { restoreId })
+export const restoreCancel = (restoreId: string): Promise<void> => call('restoreCancel', { restoreId })
 export const restoreInfo = (): Promise<{ at: number; routines: number } | null> => call('restoreInfo')
 export const importAgents = (p: { path?: string; data?: string }): Promise<string> => call('importAgents', p)
 export const hermesPreview = (path?: string): Promise<HermesPreview> => call('hermesPreview', { path })

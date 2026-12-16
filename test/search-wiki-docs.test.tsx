@@ -134,7 +134,7 @@ describe("⌘K: wiki pages and documents", () => {
     expect(openThread).not.toHaveBeenCalled();
     seen[1]!.go();
     expect(navigate).toHaveBeenLastCalledWith({ kind: "conversation", id: "c1", message: "m0" });
-    expect(openThread).toHaveBeenCalledWith("m0");
+    expect(openThread).toHaveBeenCalledWith("m0", "m2");
   });
 
   it("asks the messages again once when the core held the search back, and says it is searching meanwhile", async () => {

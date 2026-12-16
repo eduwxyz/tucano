@@ -15,7 +15,6 @@ import { DocFolderView } from './DocFolder'
 import { DocResults } from './DocResults'
 import { DocView } from './DocView'
 import { DocsError, DocsLoading, FolderPicker, NameDialog, Sending, menuAt } from './doc-ui'
-import { useDocActions } from './DocActions'
 import { ACCEPT, useDocUpload, useInboxUpload } from './upload'
 import { childFolders, countIn, folderColor, liveDocs, pathText, useAccessWords, useDocs, type AccessWords } from './useDocs'
 

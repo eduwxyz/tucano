@@ -23,7 +23,7 @@ export function startMcpHttp(door: McpDoor, port: number, onError: (e: Error) =>
     const chunks: Buffer[] = []
     req.on('data', (c: Buffer) => {
       size += c.length
-      if (size > MAX_BODY) return req.destroy()
+      if (size > MAX_BODY) return void req.destroy()
       chunks.push(c)
     })
     req.on('end', () => {

@@ -1,7 +1,7 @@
 // The routines page's pure logic: the list split ("precisa de você", "próximas", "desligadas"),
 // the marks on a run, and the short words for a schedule and a time. Every run stays in the hour
 // grid. Kept apart from Routines.tsx so it can be tested without React.
-import { L, lang, locale } from '../../../shared/lang'
+import { L, locale } from '../../../shared/lang'
 import { dateAt, nextRun, timesOf, validDate, type HookOutside, type Message, type Routine, type RunStatus, type Schedule } from '../../../shared/types'
 
 // One routine at one time: a run that happened (with how it went), or one still to come.

@@ -90,6 +90,7 @@ describe('a loop', () => {
     await r.send('d1', 'instala o swift')
     await r.idle()
     expect(replies).toHaveLength(8)
+    expect(reply().run?.cutReason).toBe('errors')
     expect(reply().run?.error).toBe('Parei: 8 ferramentas falharam seguidas.')
   })
 

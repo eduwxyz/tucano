@@ -7,7 +7,7 @@ import type { ChannelLayout } from './channel-layout'
 import type { Answer, Decision } from './questions'
 import type { InboxDoc, InboxDocDate } from './docs'
 import type { PageSigns } from './wall'
-import { L, lang, locale, type Lang } from './lang'
+import { L, locale, type Lang } from './lang'
 
 export type AgentColor = 'sky' | 'indigo' | 'violet' | 'rose' | 'amber' | 'green' | 'teal' | 'graphite'
 // A drawn avatar's finish (open-bot-avatar's materials). Flat is the default and isn't stored.
@@ -125,6 +125,42 @@ export interface Agent {
   entry?: boolean // the person chose it as an entry point (src/shared/org.ts entriesOf): it answers to no agent, is in no sector, and the teams below it are sectors
   proactive?: boolean // false: the router never calls it in on its own when something is its to do (src/core/router.ts chimeIn); on unless false
   oneAtATime?: true // its replies go one at a time, wherever they are: the next waits for the one running (src/core/runs.ts, enqueue)
+  awaits?: AwaitedAccess[] // what it came from the store needing and nothing here serves yet; kept by the core apart from its row, so saving an agent never changes it
+  specialty?: Specialty // what it studied to be a specialist in (src/core/specialty.ts); kept apart from the rest, so saving the agent never touches it
+}
+
+// A service an agent from the store works with and no connector here serves yet (src/core/store.ts):
+// which one, by what it is for (a StoreService), and the level it asked for. When a connector for it
+// comes to exist, the agent gets that access by itself, once, and stops waiting.
+export interface AwaitedAccess {
+  service: string
+  level: Exclude<GrantLevel, 'none'>
+}
+
+// An agent made a specialist (src/core/specialty.ts): it studies each topic on the web and in the sources it
+// was given, in a thread of its DM, and what it learned on each becomes a skill of its own, read when it needs it.
+export const SPECIALTY_MAX_TOPICS = 10
+export const SPECIALTY_MAX_SOURCES = 10
+export interface SpecialtyTopic {
+  title: string
+  state: 'pending' | 'studying' | 'done' | 'failed'
+  skillId?: string // the skill it became, once done
+  sources?: number // the links it read and cited
+  own?: true // the topic about this business: the workspace's context, its wiki and its documents
+  source?: string // a link the person gave: this topic is reading it
+  file?: string // a file the person gave: where its text is kept (the core's key); this topic is reading it
+}
+export interface Specialty {
+  area: string // what it's a specialist in, as the person said it: "distribution for Tucano"
+  topics: SpecialtyTopic[]
+  sources: string[] // links the person gave: read first
+  state: 'studying' | 'done' | 'stopped'
+  by?: string // the person who started it: the DM it studies in is theirs
+  threadId?: string // where it studies: a thread of that DM
+  startedAt: number
+  endedAt?: number
+  weekly?: boolean // keeps studying: once a week it looks for what changed and adds it
+  lastStudiedAt?: number
 }
 
 // One of the person's apps given to an agent, by the name the system shows.
@@ -197,6 +233,8 @@ export const channelName = (s: string): string =>
 
 export type StepStatus = 'running' | 'done' | 'error'
 export interface Step {
+  action?: 'skill.read'
+  skillId?: string
   id: string
   label: string
   detail?: string
@@ -266,6 +304,7 @@ export interface FeedbackDraft {
 }
 
 export interface Run {
+  cutReason?: 'loop' | 'errors' | 'stall' | 'sleeping'
   status: RunStatus
   steps: Step[]
   brief?: true // its steps came without what each sent and got back (src/shared/run-brief.ts): runSteps brings them whole
@@ -307,6 +346,7 @@ export interface Run {
   task?: string // what this reply was asked beyond the conversation; kept only while it can be tried again or go on
   work?: string // the piece of work it counts toward, e.g. the issue "OAB-65" (spec §20)
   result?: ResultCard // what this reply settled, as a card (deliver_result): a title, a few lines, what could come next
+  appId?: string // the mini-app this reply made or changed (create_app, update_app): shown running under it
   agentDraft?: AgentDraft // an agent the Tuca proposed with propose_agent, shown as a card
   feedbackDraft?: FeedbackDraft // a bug or an idea for the people who make Tucano, written by the Tuca with propose_feedback: the person reviews and sends it
   leave?: LeaveAsk // the Tuca's question on this reply asks leave to do something himself (do_it_myself): what for, and how it was answered
@@ -763,6 +803,14 @@ export interface Settings {
   accounts?: Account[] // more logins of Claude Code or Codex, beside the one each already has
   primaryAccounts?: Partial<Record<AccountEngine, string>> // the primary login of a harness with accounts (its id, or unset: the usual login); the reply goes there first
   surveys?: boolean // the owner sees the small surveys in the sidebar's foot (core/feedback.ts); unset: on
+  // Anonymous usage data to the people who make Tucano (core/usage-telemetry.ts, docs/telemetry.md): the
+  // owner's choice, asked on the introduction's last screen. Unset: off (on where TUCANO_TELEMETRY_DEFAULT=on).
+  telemetry?: boolean
+  telemetryLock?: 'do_not_track' | 'env' // computed: the environment keeps it off (DO_NOT_TRACK, TUCANO_TELEMETRY=off)
+  telemetryOn?: boolean // computed: whether it is on now (the setting, its default and the environment together)
+  // The owner of an install that updated was asked once, in a window over the app (UsageAsk), whatever they said.
+  // Only that it was asked: it says nothing about consent, which is `telemetry` alone.
+  telemetryAsked?: boolean
   tucaApplyNow?: boolean // what the Tuca changes inside the app (agents, teams, channels, routines) applies at once, with Desfazer; access waits for a click. Unset: on
 }
 
@@ -1149,6 +1197,46 @@ export interface ResultCard {
   rows: { label: string; value: string }[] // "Quando" · "quinta, 3/12, às 14h"
   actions?: string[] // "Avisar minha mãe no WhatsApp": the first is the one it would do
 }
+
+// A mini-app an agent made in a conversation (create_app, src/core/mini-apps.ts): a page of its own
+// HTML that runs isolated (src/shared/mini-app-kit.ts) and reaches Tucano only through the connector
+// tools it was made with. Reading runs at once; anything that writes is confirmed by the person in
+// Tucano's own window first. It fetches its data each time it opens, so it's up to date without the agent.
+export interface MiniApp {
+  id: string
+  agentId: string // who made it: its connectors and access are what the app runs with
+  conversationId: string // where it was made: whoever sees that conversation sees the app
+  messageId: string // the reply that made it
+  title: string
+  tools: MiniAppTool[]
+  version: number // 1 when made; each update_app adds one
+  versionId: string // the current version's page (src/core/mini-apps.ts appFile)
+  createdBy?: string // the person it was made for
+  summary?: string // the line the app shows of itself on cards and the Home ("4 pra fazer"), set by the page
+  createdAt: number
+  updatedAt: number
+  pinned?: boolean // in this person's sidebar (a person's own: filled for each one)
+}
+
+// One thing a mini-app keeps of its own (src/core/mini-apps.ts dataMiniApp): a list's item, a tick.
+export interface MiniAppRecord {
+  id: string
+  value: unknown
+  by?: string // who set it last: a person's id, or an agent's
+  at: number
+}
+
+// A tool a mini-app may call, by the name the agent used when it made it ("asaas__list_payments").
+export interface MiniAppTool {
+  name: string
+  connectorId: string
+  tool: string
+  write: boolean // anything but reading: confirmed by the person before it runs
+}
+
+// Where a mini-app's page is served: the desktop's tucano:// scheme, or a server's own /app path.
+export const miniAppUrl = (a: Pick<MiniApp, 'versionId'>, theme: 'light' | 'dark'): string =>
+  `${(globalThis as { __TUCANO_WEB__?: boolean }).__TUCANO_WEB__ ? './app/' : 'tucano://app/'}${a.versionId}/index.html?theme=${theme}`
 
 // Where an agent got what an approval rests on: an e-mail, a file, a page. `link`: a page's address,
 // or the id of a document in Meus arquivos; without one it's a name only.
@@ -1818,6 +1906,11 @@ export interface WikiReview {
 
 // A whole Tucano in one .zip (Settings › General › Export everything), and what a server finds in
 // one before restoring it (src/core/restore.ts).
+export interface RestorePreview extends BackupSummary {
+  restoreId: string
+  databaseOnly: boolean
+}
+
 export interface BackupSummary {
   version: 1
   madeAt: number

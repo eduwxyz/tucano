@@ -1,0 +1,23 @@
+name: Helm chart
+on:
+  pull_request:
+    paths: ['charts/tucano/**', 'package.json', '.github/workflows/chart.yml']
+  push:
+    branches: [main]
+    paths: ['charts/tucano/**', 'package.json', '.github/workflows/chart.yml']
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v4
+      - name: Verify the default and overridden server image
+        run: |
+          helm lint charts/tucano
+          version=$(node -p "require('./package.json').version")
+          helm template tucano charts/tucano | sed 's/^ *//' | grep -Fx "image: ghcr.io/eduwxyz/tucano:$version"
+          helm template tucano charts/tucano --set-string image.tag=custom | sed 's/^ *//' | grep -Fx 'image: ghcr.io/eduwxyz/tucano:custom'

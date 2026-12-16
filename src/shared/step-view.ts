@@ -173,7 +173,6 @@ export const lastSaid = (views: StepView[]): string | undefined => [...views].re
 export const failedRows = (views: StepView[]): number => views.filter((v) => v.kind === 'step' && v.status === 'error').length
 
 const lower = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1)
-const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
 // What a finished reply touched, in a line: what it changed first, then the commands, the lookups and
 // the rest, grouped by tool ("14 comandos gh · 5 consultas no Supabase · leu a skill").

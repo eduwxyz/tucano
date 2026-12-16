@@ -59,6 +59,38 @@ const create = (trigger: Trigger = poll): Routine =>
 const posted = () => db.messages().filter((m) => m.author.kind === 'routine')
 
 describe('a connector trigger', () => {
+  it.each([true, false])('discards stale poll responses after editing a filter (error: %s)', async (error) => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const connectors = {
+      list: () => [{ id: 'lin', name: 'Linear' } as Connector],
+      call: async (_id: string, _tool: string, args: Record<string, unknown>) => {
+        if (args.label === 'agente') {
+          await gate
+          if (error) throw new Error('stale')
+          return textResult(JSON.stringify({ issues: [issue(1, 'A')] }))
+        }
+        return textResult(JSON.stringify({ issues }))
+      }
+    }
+    routines = new Routines({ db, runner, connectors, emit: () => {}, now: () => clock })
+    const r = create()
+    issues = [issue(2, 'B')]
+    if (poll.kind !== 'poll') throw new Error('expected poll')
+    routines.save({ ...r, trigger: { ...poll, args: { label: 'B' } } })
+    await settle()
+    release()
+    await settle()
+    expect(db.routine(r.id)?.trigger).toMatchObject({ seen: ['uuid-2'] })
+    expect(db.routine(r.id)?.trigger).not.toHaveProperty('error')
+    expect(posted()).toHaveLength(0)
+    issues = [...issues, issue(3, 'C')]
+    clock += 300_000
+    routines.tick()
+    await settle()
+    expect(posted().map((m) => m.routine?.event?.title)).toEqual(['SIM-3 · C'])
+  })
+
   it('a list longer than what it remembers runs nothing old, check after check', async () => {
     issues = Array.from({ length: 600 }, (_, i) => issue(i + 1, `Issue ${i + 1}`))
     const r = create()

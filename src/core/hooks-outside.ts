@@ -230,8 +230,6 @@ export class OutsideHooks {
     if (!r || !o || o.via !== via) return { status: 404, text: L('core.hooksOutside.noRoutineAtThatAddress') }
     if (o.pausedAt) return { status: 503, text: L('core.hooksOutside.thisAddressIsPaused') }
     if (call.body.length > MAX_BODY) return { status: 413, text: L('core.hooksOutside.tooBigMax64Kb') }
-    // The relay's own id: a call sent again after the line dropped fires once.
-    if (call.relayId && !this.deps.db.firstDelivery(r.id, `relay:${call.relayId}`, now, DEDUPE_MS)) return { status: 200, text: L('core.hooksOutside.alreadyReceived') }
     // A call that waited at the relay was already counted there, when it came.
     if (!call.late && !this.allow(id, now)) {
       this.limited(r, o, now, call.ip)
@@ -248,26 +246,42 @@ export class OutsideHooks {
     }
     const secret = await this.deps.secrets.get(secretKey(r.id)).catch(() => undefined)
     // A signature's time is checked against when the call reached the relay, not when this computer came back.
+    if (!secret && via === 'relay') return { status: 503, text: L('core.hooksOutside.thisAddressIsPaused') }
     if (!secret || !signatureOk(o.check, secret, call.body, call.headers, at)) {
       this.log(r.id, { ...entry, result: 'refused' })
       return { status: 401, text: L('core.hooksOutside.wrongOrMissingSignature') }
     }
     const delivery = deliveryOf(call.headers, call.body)
-    if (delivery && !this.deps.db.firstDelivery(r.id, delivery, now, DEDUPE_MS)) {
+    const relay = call.relayId && `relay:${call.relayId}`
+    const text = call.body.toString('utf8').trim()
+    const db = this.deps.db
+    // Reserve both ids and persist the event in the same transaction. Temporary refusals
+    // leave neither id behind. A lost acknowledgement can then be retried safely.
+    const out = db.tx(() => {
+      const current = this.byAddress(id)?.trigger.outside
+      if (!current || current.pausedAt || current.check !== o.check) return 'off'
+      if (relay && !db.firstDelivery(r.id, relay, now, DEDUPE_MS)) return 'replayed'
+      if (delivery && !db.firstDelivery(r.id, delivery, now, DEDUPE_MS)) return 'duplicate'
+      const result = this.deps.routines.fromOutside(r.id, {
+        source: from ?? L('core.hooksOutside.callFromOutside'),
+        title: text.split('\n')[0]!.slice(0, 120) || L('core.hooksOutside.callWithNoContent'),
+        body: text.slice(0, MAX_EVENT_CHARS) || L('core.hooksOutside.empty')
+      })
+      if (result !== 'ok') {
+        if (delivery) db.forgetDelivery(r.id, delivery)
+        if (relay) db.forgetDelivery(r.id, relay)
+      }
+      return result
+    })
+    if (out === 'replayed') return { status: 200, text: L('core.hooksOutside.alreadyReceived') }
+    if (out === 'duplicate') {
       this.log(r.id, { ...entry, result: 'duplicate' })
       return { status: 200, text: L('core.hooksOutside.alreadyReceivedTheRoutine') }
     }
-    const text = call.body.toString('utf8').trim()
-    const out = this.deps.routines.fromOutside(r.id, {
-      source: from ?? L('core.hooksOutside.callFromOutside'),
-      title: text.split('\n')[0]!.slice(0, 120) || L('core.hooksOutside.callWithNoContent'),
-      body: text.slice(0, MAX_EVENT_CHARS) || L('core.hooksOutside.empty')
-    })
-    if (out !== 'ok' && delivery) this.deps.db.forgetDelivery(r.id, delivery)
     this.log(r.id, { ...entry, result: out === 'ok' ? 'fired' : out === 'busy' ? 'busy' : 'off' })
     if (out === 'ok') return { status: 202, text: L('core.hooksOutside.routineFired') }
     if (out === 'busy') return { status: 409, text: L('core.hooksOutside.routineIsStillRunning') }
-    return { status: 409, text: out === 'paused' ? L('core.hooksOutside.agentsArePaused') : L('core.hooksOutside.routineIsOff') }
+    return { status: via === 'relay' && out === 'off' ? 410 : 409, text: out === 'paused' ? L('core.hooksOutside.agentsArePaused') : L('core.hooksOutside.routineIsOff') }
   }
 
   private fromRelay(id: string, call: RelayCall): Promise<Reply> {

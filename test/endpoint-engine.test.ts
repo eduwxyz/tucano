@@ -80,6 +80,22 @@ describe('an agent on an endpoint, with no harness', () => {
     expect(reply().run?.receipt).toMatchObject({ inputTokens: 100, outputTokens: 10 })
   })
 
+  it('counts a server that repeats the running usage on every chunk once per call, not once per chunk', async () => {
+    db.saveAgent(agent('lia'))
+    db.createConversation({ id: 'd1', kind: 'dm', name: 'lia', members: ['lia'] })
+    // vLLM with continuous usage stats: each chunk carries the totals so far, the last one the whole call's.
+    const running = (text: string, prompt: number): Reply => ({
+      chunks: text.match(/.{1,5}/g)!.map((part, i) => ({ choices: [{ delta: { content: part } }], usage: { prompt_tokens: prompt, completion_tokens: i + 1, prompt_tokens_details: { cached_tokens: 20 } } }))
+    })
+    const p = provider([() => ({ chunks: [...call('no_such_tool', {}).chunks!.slice(0, 3).map((c, i) => ({ ...c, usage: { prompt_tokens: 80, completion_tokens: i + 1 } }))] }), () => running('Oi! Tudo certo por aqui.', 100)])
+    const r = runner(endpointEngine(async () => ({ baseUrl: 'https://x.test/v1' }), p.f))
+    await r.send('d1', 'oi')
+    await r.idle()
+    expect(reply()).toMatchObject({ text: 'Oi! Tudo certo por aqui.', run: { status: 'done' } })
+    // 80 + 100 in, 3 + 5 out, 20 read from the cache on the second call.
+    expect(reply().run?.receipt).toMatchObject({ inputTokens: 180, outputTokens: 8, cacheReadTokens: 20 })
+  })
+
   it('runs the tools the model asks for through the app, and goes on until it answers in words', async () => {
     db.saveAgent(agent('orion'))
     db.saveAgent(agent('clara', { reportsTo: 'orion', modelId: 'sonnet' }))
