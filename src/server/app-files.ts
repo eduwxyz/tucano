@@ -40,7 +40,8 @@ function read(path: string): Kept | undefined {
     return undefined
   }
   if (!st.isFile()) return undefined
-  const key = `${st.dev}:${st.ino}`
+  // A disk that reports no inode (some FUSE, FAT or exFAT mounts) falls back to the path.
+  const key = st.ino ? `${st.dev}:${st.ino}` : path
   const was = kept.get(key)
   kept.delete(key)
   if (was && was.mtimeMs === st.mtimeMs && was.size === st.size) {

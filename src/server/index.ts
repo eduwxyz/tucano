@@ -703,14 +703,18 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   // Starting over because the first state didn't come: a little later each time in a row (1 s, 2 s, 4 s…
   // up to 30 s), counted across the reloads, so a proxy that keeps refusing the request (a 429, a 502
   // only there) doesn't reload the page in a tight loop. Forgotten once a state arrives.
+  // Once per page, and not at all if the state arrives during the wait: the page is fine then.
   const TRIES = 'tucano:first-state-tries'
+  let startingOver = false
   const startOver = () => {
+    if (startingOver) return
+    startingOver = true
     let n = 0
     try {
       n = Number(sessionStorage.getItem(TRIES)) || 0
       sessionStorage.setItem(TRIES, String(n + 1))
     } catch {}
-    setTimeout(restart, Math.min(1000 * 2 ** n, 30000))
+    setTimeout(() => !loaded && restart(), Math.min(1000 * 2 ** n, 30000))
   }
   let beatsSince = 0
   const stale = () => client && Date.now() - heard > (loaded ? 60_000 : 300_000)

@@ -225,13 +225,32 @@ describe('the bridge script the server sends', () => {
     const delays: number[] = []
     const setTimeout = (_fn: () => void, ms: number) => void delays.push(ms)
     // Each reload is a new page: the count lives in the session, not in the script.
-    const page = () => new Function('sessionStorage', 'setTimeout', 'restart', def + '; return startOver')(sessionStorage, setTimeout, () => {}) as () => void
+    const page = () => new Function('sessionStorage', 'setTimeout', 'restart', 'let loaded = false;' + def + '; return startOver')(sessionStorage, setTimeout, () => {}) as () => void
     for (let i = 0; i < 7; i++) page()()
     expect(delays).toEqual([1000, 2000, 4000, 8000, 16000, 30000, 30000])
     // A page whose storage is blocked (a private window) still starts over.
     delays.length = 0
-    new Function('sessionStorage', 'setTimeout', 'restart', def + '; return startOver')({ getItem: () => { throw new Error('blocked') }, setItem: () => {} }, setTimeout, () => {})()
+    new Function('sessionStorage', 'setTimeout', 'restart', 'let loaded = false;' + def + '; return startOver')({ getItem: () => { throw new Error('blocked') }, setItem: () => {} }, setTimeout, () => {})()
     expect(delays).toEqual([1000])
+  })
+
+  it('starts over once per page, and not at all when the state arrives during the wait', () => {
+    const server = readFileSync(join(import.meta.dirname, '..', 'src', 'server', 'index.ts'), 'utf8')
+    const start = server.indexOf("  const TRIES = '")
+    const def = server.slice(start, server.indexOf('\n  }\n', server.indexOf('const startOver', start)) + '\n  }\n'.length)
+    const timers: (() => void)[] = []
+    const restart = vi.fn()
+    const page = new Function('sessionStorage', 'setTimeout', 'restart', 'let loaded = false;' + def + '; return { startOver, arrive: () => (loaded = true) }')(
+      { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      (fn: () => void) => void timers.push(fn),
+      restart
+    ) as { startOver: () => void; arrive: () => void }
+    page.startOver()
+    page.startOver() // a fourth beat during the wait
+    expect(timers).toHaveLength(1)
+    page.arrive() // the state came while it waited
+    timers[0]!()
+    expect(restart).not.toHaveBeenCalled()
   })
 
   it('forgets the count once a state arrives', () => {
