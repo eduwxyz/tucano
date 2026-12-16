@@ -4,6 +4,14 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Changed
+
+- **Coming back to a Tucano on a server is much lighter**, in a browser and in the desktop app. Every return after a sleep, a network change or a server update reloads the page, and it used to download the app's 4.2 MB script and styles again and the whole workspace (11.7 MB on a large team), all uncompressed: minutes of a black window on a slow connection. The built files are now kept by the browser for good (their names change with each version), the rest answer "unchanged", text goes compressed (brotli or gzip), and the event stream that carries the workspace goes gzip to pages (the phone apps read it as before). The page says "Carregando seu Tucano…" while it waits.
+
+### Fixed
+
+- **A page whose first state never came starts over instead of staying blank.** If the request for the workspace failed, hung (a dead connection after a sleep, now cut at 20 s) or its answer was lost, the page waited until someone reloaded it by hand.
+
 ## [0.6.0] - 2026-12-15
 
 > **Em português:**

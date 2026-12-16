@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { L, tagOf } from '../../shared/lang'
 import { HolidayLights, Snowfall, useHoliday } from './components/Holiday'
 import { completoStart, getState, goBack, goForward, isLeve, LEVE_KINDS, navigate, openDialog, setNav, useStore } from './store'
@@ -139,6 +139,7 @@ export function App(): ReactNode {
   if (!view)
     return (
       <div className="boot">
+        <BootWait />
         <CoreDown />
       </div>
     )
@@ -230,4 +231,15 @@ export function App(): ReactNode {
     </div>
     </DesktopLayoutProvider>
   )
+}
+
+// Until the workspace arrives: nothing for the first moment (on this computer it's there at once),
+// then a line saying it's coming, never a blank window (a server on a slow connection takes a while).
+function BootWait(): ReactNode {
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setShown(true), 600)
+    return () => clearTimeout(t)
+  }, [])
+  return shown ? <p className="boot-wait">{L('ui.app.loadingYourTucano')}</p> : null
 }

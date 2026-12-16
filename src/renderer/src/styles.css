@@ -3143,6 +3143,22 @@ p.group-start__title {
   background: var(--bg);
 }
 
+/* While the workspace comes (src/renderer/src/App.tsx BootWait; the server's page says it before the app starts too). */
+.boot-wait {
+  margin: 0;
+  padding-top: 38vh;
+  text-align: center;
+  font: 500 14px/1.4 var(--font);
+  color: var(--text-3);
+  animation: boot-wait-in var(--dur-slow) var(--ease-out) both;
+}
+
+@keyframes boot-wait-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .system-line.is-pending p {
   --pulse-min: 0.45;
   animation: fade-pulse var(--dur-loop) var(--ease-in-out) infinite;

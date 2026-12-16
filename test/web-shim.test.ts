@@ -130,12 +130,75 @@ describe('the bridge script the server sends', () => {
       const fetch = vi.fn(async () => { if (!status) throw new Error('offline'); return { status, ok: false } })
       const postMessage = vi.fn()
       const port2 = { postMessage, onmessage: (_: unknown) => {} }
-      new Function('ch', 'access', 'fetch', 'let firstAsk = 1, client = "c";' + handler)({ port2 }, { answer: () => false }, fetch)
+      const restart = vi.fn()
+      new Function('ch', 'access', 'fetch', 'restart', 'let firstAsk = 1, client = "c", loaded = true, firstTaken = false, beatsSince = 0;' + handler)({ port2 }, { answer: () => false }, fetch, restart)
       port2.onmessage({ data: { id: 42, method: 'sendMessage' } })
       await Promise.resolve()
       expect(postMessage).toHaveBeenCalledWith({ id: 42, transport: status })
       expect(fetch).toHaveBeenCalledTimes(1)
+      expect(restart).not.toHaveBeenCalled() // a page that has its state just says the send failed
     }
+  })
+
+  // The handler of the page's requests, with the first state not there yet.
+  const firstState = (answer: (status: number) => boolean = () => false) => {
+    const server = readFileSync(join(import.meta.dirname, '..', 'src', 'server', 'index.ts'), 'utf8')
+    const start = server.indexOf('    ch.port2.onmessage =')
+    const handler = server.slice(start, server.indexOf('\n  }\n  // A notification', start))
+    return (fetch: (...a: unknown[]) => Promise<unknown>) => {
+      const postMessage = vi.fn()
+      const restart = vi.fn()
+      const port2 = { postMessage, onmessage: (_: unknown) => {} }
+      const state = new Function('ch', 'access', 'fetch', 'restart', 'es', 'let firstAsk = null, client = "c", loaded = false, firstTaken = false, beatsSince = 0;' + handler + '; return () => ({ firstAsk, firstTaken, beatsSince })')({ port2 }, { answer }, fetch, restart, { close: () => {} }) as () => { firstAsk: unknown; firstTaken: boolean; beatsSince: number }
+      return { port2, postMessage, restart, state }
+    }
+  }
+
+  it('starts the page over when the request for the first state fails, instead of a blank page', async () => {
+    for (const fails of [async () => { throw new Error('offline') }, async () => ({ status: 502, ok: false })]) {
+      const page = firstState()(vi.fn(fails))
+      page.port2.onmessage({ data: { id: 1, method: 'snapshot' } })
+      await new Promise((r) => setTimeout(r, 0))
+      expect(page.restart).toHaveBeenCalledTimes(1)
+      expect(page.postMessage).toHaveBeenCalledWith(expect.objectContaining({ id: 1, transport: expect.any(Number) }))
+    }
+  })
+
+  it('waits 20 s for the first state’s request (a dead line after a sleep), 120 s for the others', async () => {
+    const timeouts = vi.spyOn(AbortSignal, 'timeout')
+    const page = firstState()(vi.fn(async () => ({ status: 204, ok: true })))
+    page.port2.onmessage({ data: { id: 1, method: 'snapshot' } })
+    page.port2.onmessage({ data: { id: 2, method: 'listRuns' } })
+    expect(timeouts.mock.calls.map((c) => c[0])).toEqual([20000, 120000])
+    timeouts.mockRestore()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(page.state().firstTaken).toBe(true)
+    expect(page.restart).not.toHaveBeenCalled()
+  })
+
+  it('a refused access shows its page, and does not start over', async () => {
+    const page = firstState((s) => s === 401)(vi.fn(async () => ({ status: 401, ok: false })))
+    page.port2.onmessage({ data: { id: 1, method: 'snapshot' } })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(page.restart).not.toHaveBeenCalled()
+  })
+
+  it('starts over when three beats come after the first state was asked and it never did', () => {
+    const server = readFileSync(join(import.meta.dirname, '..', 'src', 'server', 'index.ts'), 'utf8')
+    const start = server.indexOf("    es.addEventListener('ping'")
+    const listener = server.slice(start, server.indexOf('\n    })', start) + '\n    })'.length)
+    const restart = vi.fn()
+    const handlers: Record<string, () => void> = {}
+    const es = { addEventListener: (name: string, fn: () => void) => (handlers[name] = fn) }
+    const run = (loaded: boolean, firstTaken: boolean): number => {
+      restart.mockClear()
+      new Function('es', 'restart', `let heard = 0, loaded = ${loaded}, firstTaken = ${firstTaken}, beatsSince = 0;` + listener)(es, restart)
+      for (let i = 0; i < 3; i++) handlers['ping']!()
+      return restart.mock.calls.length
+    }
+    expect(run(false, true)).toBeGreaterThan(0)
+    expect(run(true, true)).toBe(0) // it came
+    expect(run(false, false)).toBe(0) // not asked yet
   })
 
   // The four update functions of the bridge, as the page gets them, with the desktop app's bridge
