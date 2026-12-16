@@ -144,6 +144,7 @@ import { AskStrip } from './AskStrip'
 import { hasOpenSteps, questionsOf, type Answer, type Decision } from '../../../shared/questions'
 import { AgentCardButton } from './AgentCard'
 import { RequestRow, isRequestRow, requestState } from './RequestRows'
+import { DelegationActions } from './DelegationActions'
 import { toolName } from '../../../shared/tool-aliases'
 
 // Something exact a person may want to check (the raw error, a tool's arguments), folded until asked.
@@ -1390,7 +1391,10 @@ function ThreadResponseCard({ message, replies, asked }: { message: Message; rep
         {asked.length > 0 && (
           <div className="thread-reply__dels asked-here">
             {asked.map((d) => (
-              <DelegationTag key={d.id} d={d} />
+              <span className="delegation-row" key={d.id}>
+                <DelegationTag d={d} />
+                <DelegationActions delegation={d} />
+              </span>
             ))}
           </div>
         )}
@@ -2528,6 +2532,7 @@ function PrivateHandoff({ at }: { at: DelegationRef }): ReactNode {
       ) : (
         <span className="muted small">{L('ui.conversation.onlyWhoeverAskedOpensIt', { person, hasPerson: person != null })}</span>
       )}
+      <DelegationActions delegation={d} />
     </div>
   )
 }
@@ -2563,39 +2568,46 @@ function HandedChip({ at, asked, from }: { at: DelegationRef; asked?: boolean; f
           : d.blocked
             ? { tone: 'is-bad', text: `${L('ui.conversation.couldntDoIt')} · ${d.blocked}` }
             : { tone: 'is-warn', text: L('ui.conversation.didNotFinish') }
-  const answer = d && d.state !== 'open' && d.originThreadId ? d.originThreadId : undefined
+  const pill = (
+    <div className="memory-chip delegation-chip">
+      {to ? <AgentAvatar agent={to} size={16} still /> : <Icon name="users" size={13} />}
+      {label ? (
+        <>
+          <span className="memory-chip__label">{label}</span>
+          {kind === 'up' && <span className="memory-chip__text">{to?.name}</span>}
+        </>
+      ) : (
+        <>
+          {!asked && <span className="memory-chip__label">{L('ui.conversation.fromTheRequestTo')}</span>}
+          <span className="memory-chip__text delegation-chip__who">{to?.name ?? L('ui.conversation.agent2')}</span>
+        </>
+      )}
+      {channel.kind !== 'dm' && <span className="muted small">#{channel.name}</span>}
+      {state && (
+        <span className={`request-note__state ${state.tone}`}>
+          <i />
+          {state.text}
+        </span>
+      )}
+      <button
+        className="link"
+        onClick={() => {
+          navigate({ kind: 'conversation', id: at.conversationId, message: at.threadId ?? at.rootId })
+          openThread(at.threadId ?? at.rootId)
+        }}
+      >
+        {d && d.state !== 'open' ? L('ui.conversation.seeTheConversation') : L('ui.conversation.followAlong2')}
+      </button>
+    </div>
+  )
   return (
     <>
-      <div className="memory-chip delegation-chip">
-        {to ? <AgentAvatar agent={to} size={16} still /> : <Icon name="users" size={13} />}
-        {label ? (
-          <>
-            <span className="memory-chip__label">{label}</span>
-            {kind === 'up' && <span className="memory-chip__text">{to?.name}</span>}
-          </>
-        ) : (
-          <>
-            {!asked && <span className="memory-chip__label">{L('ui.conversation.fromTheRequestTo')}</span>}
-            <span className="memory-chip__text delegation-chip__who">{to?.name ?? L('ui.conversation.agent2')}</span>
-          </>
-        )}
-        {channel.kind !== 'dm' && <span className="muted small">#{channel.name}</span>}
-        {state && (
-          <span className={`request-note__state ${state.tone}`}>
-            <i />
-            {state.text}
-          </span>
-        )}
-        <button
-          className="link"
-          onClick={() => {
-            navigate({ kind: 'conversation', id: at.conversationId, message: at.threadId ?? at.rootId })
-            openThread(at.threadId ?? at.rootId)
-          }}
-        >
-          {d && d.state !== 'open' ? L('ui.conversation.seeTheConversation') : L('ui.conversation.followAlong2')}
-        </button>
-      </div>
+      {d?.state === 'open' ? (
+        <div className="delegation-row delegation-row--chip">
+          {pill}
+          <DelegationActions delegation={d} />
+        </div>
+      ) : pill}
       {approval && <ApprovalCard approval={approval} compact />}
     </>
   )

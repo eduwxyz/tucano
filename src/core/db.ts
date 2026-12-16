@@ -3594,9 +3594,19 @@ export class Db {
     return rows.map((r) => this.toDelegation(r))
   }
 
+  openDelegationsFrom(from: string, originConversationId: string, originThreadId?: string): Delegation[] {
+    return this.delegationsAtOrigin(from, originConversationId, originThreadId, true)
+  }
+
   // What `from` asked for from one place (a conversation, or a thread of it), oldest first.
   delegationsFrom(from: string, originConversationId: string, originThreadId?: string): Delegation[] {
-    const rows = this.db.prepare(`SELECT * FROM delegations WHERE from_agent = ? AND origin_conversation_id = ? AND ${originThreadId ? 'origin_thread_id = ?' : 'origin_thread_id IS NULL'} ORDER BY created_at`).all(...[from, originConversationId, ...(originThreadId ? [originThreadId] : [])]) as Row[]
+    return this.delegationsAtOrigin(from, originConversationId, originThreadId, false)
+  }
+
+  private delegationsAtOrigin(from: string, originConversationId: string, originThreadId: string | undefined, open: boolean): Delegation[] {
+    const thread = originThreadId ? 'origin_thread_id = ?' : 'origin_thread_id IS NULL'
+    const state = open ? " AND state = 'open'" : ''
+    const rows = this.db.prepare(`SELECT * FROM delegations WHERE from_agent = ? AND origin_conversation_id = ? AND ${thread}${state} ORDER BY created_at`).all(from, originConversationId, ...(originThreadId ? [originThreadId] : [])) as Row[]
     return rows.map((r) => this.toDelegation(r))
   }
 

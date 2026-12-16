@@ -49,6 +49,7 @@ import { allowed, approvalHash, callClass, canonical, neverAllowedForGood, permi
 import { checksLinks, forReaders, innerActions, linksAccounts, perCallTool } from '../shared/composio'
 import { agentOwner, computerOwner, deciders, namedRequester, dmOwner, mentionedPeople, People, personNamed, presentPeople, promptPeople, requesterOf, routineBehalf, routinePerson, toPeopleOnly } from './people'
 import { can, isAdmin } from './policy-people'
+import { UserError } from '../shared/errors'
 import { agentsFor, pairAgents } from './access-policy'
 import { covers, restricted, sharedAccess } from '../shared/access'
 import { kindLabel, requesterDecides, actionMode, actionVerb, COMPUTADOR, gate, policyOf, shellActions, shellClass, toolActions, verdict, type ActionKind, type Policy, type Verdict } from '../shared/actions'
@@ -97,6 +98,8 @@ const GIVE_UP_MS = 10 * 60_000
 // Older than this and never knocked on (the app was closed, or it predates the knock): its work is
 // not started out of the blue now; it ends as failed and whoever asked hears it, to ask again if it still matters.
 const STALE_MS = 60 * 60_000
+const ASKING_GIVE_UP_MS = 7 * 24 * STALE_MS
+const ORPHANED_APPROVAL_STALE_MS = 24 * STALE_MS
 const DELTA_FLUSH_MS = 40
 // How much thinking is worth one wake-up of the window: it is read, not parsed.
 const THOUGHT_FLUSH = 240
@@ -555,6 +558,7 @@ export class Runner {
   // with a reply the person is already reading there (an approval's outcome, a question's refusal, a
   // browser hand-back). In the order they came, off the queue (startReply).
   private parked = new Map<string, Parked[]>()
+  private decidingApprovals = new Set<string>()
   // Replies running in each conversation, the prompts on their way to a reply there (the router picking,
   // a reply waiting for a free slot), and the prompts past the limit of replies at once, queued behind
   // them: the next one starts as soon as a slot frees there (see `runIn`, `settleIn`).
@@ -1645,7 +1649,7 @@ export class Runner {
   // is answered once, right after, when the reply ended well: otherwise the person acts on it anyway.
   // `reserved`: this reply was queued by handOff, which already holds its place.
   // A reply runs here from now on: a prompt marked as queued waits for these, whatever started it.
-  private async execute(agent: Agent, conv: Conversation, opts: ReplyOpts & { reserved?: boolean }): Promise<Message> {
+  private async execute(agent: Agent, conv: Conversation, opts: ReplyOpts & { reserved?: boolean }): Promise<Message | undefined> {
     this.convRuns.set(conv.id, (this.convRuns.get(conv.id) ?? 0) + 1)
     this.began(conv.id, opts.replyTo ?? opts.trigger) // the prompt's slot on the way is this reply's now
     try {
@@ -1673,20 +1677,22 @@ export class Runner {
     }
   }
 
-  private async executeReply(agent: Agent, conv: Conversation, opts: ReplyOpts & { reserved?: boolean }): Promise<Message> {
+  private async executeReply(agent: Agent, conv: Conversation, opts: ReplyOpts & { reserved?: boolean }): Promise<Message | undefined> {
     const threadId = opts.existing ? opts.existing.threadId : opts.threadId
     const key = replyKey(agent.id, conv.id, threadId)
     const { reserved, ...rest } = opts
     // Its reply is starting: the waiting mark goes in the same step, so a restart can't start it twice.
     this.clearWaiting(opts.replyTo)
     this.followups.start(key, reserved)
-    let msg: Message
+    let msg: Message | undefined
     const traced: { reply?: ReplyTrace | undefined; turn?: TurnStats } = {}
     const queuedAt = Date.now()
     try {
       msg = await this.reply(agent, conv, rest, traced)
-      traced.reply?.end({ status: msg.run?.status ?? 'failed', usage: msg.run?.receipt, text: traced.reply && this.textOf(msg) })
-      this.reportTurn(agent, rest, msg, traced.turn, queuedAt)
+      if (msg) {
+        traced.reply?.end({ status: msg.run?.status ?? 'failed', usage: msg.run?.receipt, text: traced.reply && this.textOf(msg) })
+        this.reportTurn(agent, rest, msg, traced.turn, queuedAt)
+      }
     } catch (e) {
       traced.reply?.end({ status: 'failed' })
       if (traced.turn) traced.turn.error = e
@@ -1697,12 +1703,12 @@ export class Runner {
     }
     // Handed work that never got going (no login, the month's limit already used): whoever asked hears now.
     // One that stopped short along the way was settled by its own reply.
-    const st = msg.run?.status
-    const short = (st === 'failed' && !msg.run?.retryAt) || st === 'limit_reached' ? this.handedIn(msg) : undefined
+    const st = msg?.run?.status
+    const short = msg && ((st === 'failed' && !msg.run?.retryAt) || st === 'limit_reached') ? this.handedIn(msg) : undefined
     if (short) this.settle(short, 'failed', msg)
     this.followups.end(key)
     const f = this.followups.take(key)
-    if (f && msg.run?.status === 'done' && !this.paused && !(f.job && this.jobOf(f.job)?.state === 'stopped')) {
+    if (f && st === 'done' && !this.paused && !(f.job && this.jobOf(f.job)?.state === 'stopped')) {
       this.followups.reserve(key)
       this.enqueue(() => this.execute(agent, conv, { depth: f.depth, work: f.work, threadId, reserved: true, ...(f.job ? { job: f.job } : {}) }), false, agent)
     }
@@ -1746,9 +1752,11 @@ export class Runner {
   }
 
   // `threadId`: the reply goes in that thread (an existing reply keeps its own).
-  private async reply(agent: Agent, conv: Conversation, opts: ReplyOpts, traced: { reply?: ReplyTrace | undefined; turn?: TurnStats }): Promise<Message> {
+  private async reply(agent: Agent, conv: Conversation, opts: ReplyOpts, traced: { reply?: ReplyTrace | undefined; turn?: TurnStats }): Promise<Message | undefined> {
     const { db, emit, engines } = this.deps
     let settings = await this.deps.settings()
+    const handedId = opts.handed ?? opts.existing?.run?.handed
+    if (handedId && db.delegation(handedId)?.state === 'cancelled') return undefined
     agent = db.agent(agent.id) ?? agent // limits or instructions may have changed while queued
     const model = modelInfo(agent.modelId)
     // The model this reply runs on: the agent's, or its reserve once the main one's subscription is out.
@@ -1775,8 +1783,6 @@ export class Runner {
     msg.text = ''
     // "Try again" passes no task: it repeats the one of the reply it's redoing.
     const task = opts.task ?? opts.existing?.run?.task
-    // The request it works on, kept on every save: what it ends with goes back to whoever asked.
-    const handedId = opts.handed ?? opts.existing?.run?.handed
     // How many times in a row the work went on by itself to get here: kept, so it stops going on at the cap.
     const autoContinued = opts.autoContinued ?? opts.existing?.run?.autoContinued
     // How many times it already tried again by itself, after something that passes (waitToRetry).
@@ -2048,6 +2054,7 @@ export class Runner {
     // Docker was off last time: asked again now. Still off, the agent gets no computer tools and is told
     // why, so it says so in a sentence instead of spending a call on each tool to find out.
     let computerOff = computers ? await computers.unavailable?.(agent) : undefined
+    if (this.requestWorkedOn(msg)?.state === 'cancelled') return db.message(msg.id)
     if (computerOff) computers = undefined
     // The Tuca's own computer is extra: without Docker he works without it, and doesn't bring it up.
     if (agent.kind === 'tuca') computerOff = undefined
@@ -2671,7 +2678,11 @@ ${note}`,
         }
 
         if ((name === ANSWER_DELEGATION.name || name === CANCEL_DELEGATION.name) && team.length) {
-          const mine = myOpen()
+          // This message's requests first; then its others still open here, which the person may bring up
+          // from a new message ("cancele aquele pedido"): listed apart in its prompt, never gone on with alone.
+          const scoped = (x: Delegation): boolean => !isTuca || x.requestedBy === requester.id
+          const here = db.openDelegationsFrom(agent.id, conv.id, this.originThread(msg)).filter(scoped)
+          const mine = [...here, ...db.openDelegations().filter((x) => x.from === agent.id && x.originConversationId === conv.id && !x.private && scoped(x) && !here.some((h) => h.id === x.id))]
           const d = byCode(mine, args['id'])
           const codes = mine.map((x) => `[${codeOf(x)}]`).join(', ')
           if (!d) return textResult(mine.length ? L('core.runs.iCouldntFindThatRequestAmong', { codes }) : L('core.runs.youHaveNoOpenRequests'), true)
@@ -3839,6 +3850,8 @@ ${note}`,
     let thrown: unknown // what the engine threw, if it did: a bug reads differently from a CLI's own words
 
     const thread = msg.threadId ? db.message(msg.threadId) : undefined
+    const delegationOrigin = this.originThread(msg)
+    const inScope = (d: Delegation): boolean => !d.private && (!isTuca || d.requestedBy === requester.id)
     const promptOpts: PromptOpts = {
       agent,
       settings,
@@ -3866,7 +3879,7 @@ ${note}`,
       github,
       people,
       // The Tuca is told of the team even with no one on it yet: that is when he builds the first colleague.
-      team: team.length || isTuca ? teamSection({ agent, agents: agentsFor(db, requester, db.agents(), agent.id), conversations: db.conversations().filter((c) => sees.canSeeConversation(requester, c)), connectors: this.deps.connectors?.list() ?? [], open: (isTuca ? myOpen() : db.openDelegations()).filter((d) => !d.private), ended: db.delegationsFrom(agent.id, conv.id, this.originThread(msg)).filter((d) => !d.private), me: settings.workspaceName }) : undefined,
+      team: team.length || isTuca ? teamSection({ agent, agents: agentsFor(db, requester, db.agents(), agent.id), conversations: db.conversations().filter((c) => sees.canSeeConversation(requester, c)), connectors: this.deps.connectors?.list() ?? [], open: db.openDelegationsFrom(agent.id, conv.id, delegationOrigin).filter(inScope), ended: db.delegationsFrom(agent.id, conv.id, delegationOrigin).filter(inScope), elsewhere: db.openDelegations().filter((d) => d.from === agent.id && d.originConversationId === conv.id && d.originThreadId !== delegationOrigin && inScope(d)), me: settings.workspaceName }) : undefined,
       builder: proposes
         ? [builderSection(settings, { models: this.deps.models?.() ?? availableModels(settings), connectors: this.deps.connectors?.list() ?? [], team: agentsFor(db, requester, db.agents()).filter((a) => !a.archived && a.kind !== 'tuca'), own: agent.modelId }), leaveAsks && leaveSection(leaves, { me: settings.workspaceName, conversationId: conv.id, connectors: this.deps.connectors?.list() ?? [] })].filter(Boolean).join('\n\n')
         : undefined,
@@ -4247,7 +4260,7 @@ ${note}`,
   // `always` ("Sempre permitir"): from now on this agent uses that tool without asking; never a high-risk one.
   // `by`: the person deciding (the owner when left out: the phone); the agent hears it in their name.
   async decide(id: string, decision: 'approved' | 'refused' | 'expired', reason?: string, always?: boolean, by?: string, askEach?: boolean): Promise<void> {
-    const { db, emit } = this.deps
+    const { db } = this.deps
     const ap = db.approval(id)
     const decider = decision === 'expired' ? undefined : (by ?? db.ownerId())
     // Someone's lent computer: only they allow or refuse what runs on it (not an admin, not Telegram's owner).
@@ -4262,6 +4275,17 @@ ${note}`,
     // A request to connect an account (request_account) is never said yes to: only the account itself, connected, settles it.
     if (ap?.tool === CONNECT_ACCOUNT && decision === 'approved' && !(ap.account && this.accountLinked(ap.connectorId, ap.account))) return
     if (!ap || ap.state !== 'pending' || !db.decideApproval(id, decision, reason, decider)) return
+    this.decidingApprovals.add(id)
+    try {
+      await this.finishApproval(ap, decision, reason, always, decider, askEach)
+    } finally {
+      this.decidingApprovals.delete(id)
+    }
+  }
+
+  private async finishApproval(ap: Approval, decision: 'approved' | 'refused' | 'expired', reason: string | undefined, always: boolean | undefined, decider: string | undefined, askEach?: boolean): Promise<void> {
+    const { db, emit } = this.deps
+    const { id } = ap
     // Everyone who sees the card learns it's decided (and by whom) now, not after the call it allowed.
     emit({ type: 'approval', approval: db.approval(id)! })
     // The reply the decision was holding is over: it asked, and it got an answer. Closing it here
@@ -4541,7 +4565,10 @@ ${note}`,
     // Decided by someone other than whoever asked: the result is told to the person who asked.
     if (behalf && decider && behalf.id !== decider)
       task += L('core.runs.requestWasNameSTellNameThe', { name: behalf.name, me })
-    if (agent && conv && !agent.archived) void this.startReply(agent, conv, { depth: 1, task, work: msg?.run?.work, threadId: msg?.threadId, ...(msg ? { continues: msg.id } : {}), ...(behalf ? { for: behalf } : {}) }, { urgent: true })
+    const handed = msg && this.requestWorkedOn(msg)
+    if (agent && conv && !agent.archived && (!handed || handed.state === 'open')) {
+      void this.startReply(agent, conv, { depth: 1, task, work: msg?.run?.work, threadId: msg?.threadId, ...(msg ? { continues: msg.id } : {}), ...(behalf ? { for: behalf } : {}), ...(handed ? { handed: handed.id } : {}) }, { urgent: true })
+    }
   }
 
   // A person's own account on a connector that is each person's, connected right now.
@@ -5085,17 +5112,27 @@ ${note}`,
   // The open request this reply works on: the one it was started for, or else the one whose thread it is
   // in, when its author is the one doing it (another agent called there works on nobody's request).
   private handedIn(msg: Pick<Message, 'threadId' | 'run' | 'author'>): Delegation | undefined {
+    const d = this.requestWorkedOn(msg)
+    return d?.state === 'open' ? d : undefined
+  }
+
+  private requestWorkedOn(msg: Pick<Message, 'threadId' | 'run' | 'author'>): Delegation | undefined {
     const { db } = this.deps
     const d = msg.run?.handed ? db.delegation(msg.run.handed) : msg.threadId ? db.delegationAt(msg.threadId) : undefined
-    return d?.state === 'open' && msg.author.kind === 'agent' && msg.author.id === d.to ? d : undefined
+    return d && msg.author.kind === 'agent' && msg.author.id === d.to ? d : undefined
   }
 
   // The last reply of whoever does a request, in the thread it is worked in, since it was asked.
   private lastOf(d: Delegation): Message | undefined {
     return this.deps.db
       .recentMessages(d.conversationId, 50, workThread(d))
-      .filter((m) => m.author.kind === 'agent' && m.author.id === d.to && m.at >= d.createdAt)
+      .filter((m) => this.isDelegationReply(d, m))
       .at(-1)
+  }
+
+  private isDelegationReply(d: Delegation, m: Message): boolean {
+    return m.author.kind === 'agent' && m.author.id === d.to && m.at >= d.createdAt && !!m.run
+      && (m.run.handed ? m.run.handed === d.id : !m.run.delegation && !d.threadId)
   }
 
   // A message in an agent's name that no reply wrote: a request, what came back from one, an answer to its question.
@@ -5202,12 +5239,16 @@ ${note}`,
     }
   }
 
+  private closedDelegation(d: Delegation, state: 'done' | 'failed' | 'cancelled', last?: Message): Delegation {
+    return { ...d, state, endedAt: Date.now(), asking: undefined, askingTold: false, approval: undefined, parkedTold: false, result: last?.id, ...(state === 'failed' && last?.run?.blocked ? { blocked: last.run.blocked } : {}) }
+  }
+
   // How a request ended: `last` is the reply it ended with (the answer, or the one that failed or was stopped).
   private settle(d: Delegation, state: 'done' | 'failed' | 'cancelled', last?: Message): void {
     if (d.private) return this.settlePrivate(d, state, last)
     // Nothing is posted where it was asked: whoever asked hears how it ended (its task carries the answer)
     // and says it to the person; the line under the asker's message shows it ended.
-    this.keep({ ...d, state, endedAt: Date.now(), asking: undefined, askingTold: false, ...(last ? { result: last.id } : {}), ...(state === 'failed' && last?.run?.blocked ? { blocked: last.run.blocked } : {}) })
+    this.keep(this.closedDelegation(d, state, last))
     // The parts of the same work still under way hear of this one at their next step.
     if (state === 'done' && last?.text.trim()) {
       const who = this.deps.db.agent(d.to)?.name ?? L('core.runs.teammate')
@@ -5221,7 +5262,7 @@ ${note}`,
   // from gets one fixed line in the agent's name, and only the person it was for is told, with a way to the result.
   private settlePrivate(d: Delegation, state: 'done' | 'failed' | 'cancelled', last?: Message): void {
     const { db } = this.deps
-    this.keep({ ...d, state, endedAt: Date.now(), asking: undefined, askingTold: false, told: true, ...(last ? { result: last.id } : {}) })
+    this.keep({ ...this.closedDelegation(d, state, last), told: true })
     // No reply of the asker comes to end the work it was part of: it ends here, with its last part.
     const asked = this.jobOf(db.message(d.originMessageId)?.run?.job)
     if (asked && !db.delegationsFrom(d.from, d.originConversationId, d.originThreadId).some((x) => x.state === 'open')) this.endJob(asked)
@@ -5349,28 +5390,94 @@ ${note}`,
     return {}
   }
 
-  // The asker gave up on a request: whoever was on it stops, and so does what they had asked further down.
-  private cancelDelegation(d: Delegation, by: Agent, reason: string): void {
+  // Whoever asked for a request (or an admin) gives up on it: whoever was on it stops, and so does what they
+  // had asked further down. How a request ends otherwise is the doer's to say: its answer, or cant_do.
+  cancelRequest(id: string, person: Person): void {
+    const d = this.deps.db.delegation(id)
+    if (!d || (d.requestedBy !== person.id && !isAdmin(person))) throw new UserError(L('core.runs.cannotCloseDelegation'))
+    if (d.state !== 'open') return
+    this.cancelDelegation(d, person, L('core.runs.delegationCancelledByPerson'))
+  }
+
+  private delegationBusy(d: Delegation, last?: Message): boolean {
+    const key = replyKey(d.to, d.conversationId, workThread(d))
+    const ap = this.delegationApproval(d, last)
+    return this.followups.busy(key) || this.parked.has(key) || this.waiting.has(key)
+      || !!(last && (this.controllers.has(last.id) || this.toResume.includes(last.id)))
+      || !!(ap && this.decidingApprovals.has(ap.id))
+  }
+
+  private delegationApproval(d: Delegation, last?: Message): Approval | undefined {
     const { db } = this.deps
-    this.keep({ ...d, state: 'cancelled', endedAt: Date.now(), asking: undefined, askingTold: false, told: true })
-    for (const m of db.messagesWithRun(['working', 'waiting_approval', 'waiting_input'])) {
-      if (m.conversationId !== d.conversationId || m.threadId !== workThread(d)) continue
-      // In a thread it shares with others, only what was working on this request.
-      if (d.threadId && !(m.run?.handed === d.id || (m.author.kind === 'agent' && m.author.id === d.to && m.at >= d.createdAt))) continue
-      if (m.run?.status === 'waiting_input') {
-        // A question the agent asked about other work in the same thread is not this request's to end.
-        if (d.threadId && m.run.handed !== d.id && d.asking !== m.id) continue
-        // Its card goes with it: left open in For you, it could no longer be answered, skipped or cancelled.
-        const q = db.question(m.id)
-        db.tx(() => {
-          if (q?.state === 'open') db.saveQuestion({ ...q, state: 'closed' })
-          this.update(m, { run: { ...m.run!, status: 'done' } })
-        })
-        if (q?.state === 'open') this.deps.emit({ type: 'inbox' })
-      } else this.stop(m.id)
-    }
+    return (last && db.approvalForMessage(last.id)) ?? (d.approval ? db.approval(d.approval) : undefined)
+  }
+
+  private hasOpenParts(d: Delegation): boolean {
+    return this.openParts(d).length > 0
+  }
+
+  private openParts(d: Delegation): Delegation[] {
+    const { db } = this.deps
+    return db.openDelegationsFrom(d.to, d.conversationId, workThread(d))
+      .filter((part) => !d.threadId || db.message(part.originMessageId)?.run?.handed === d.id)
+  }
+
+  // The asker gave up on a request: whoever was on it stops, and so does what they had asked further down.
+  private cancelDelegation(d: Delegation, by: Pick<Person, 'name'>, reason: string): void {
+    const { db } = this.deps
+    this.keep({ ...this.closedDelegation(d, 'cancelled'), told: true })
+    this.stopDelegationWork(d, reason)
     if (db.conversation(d.conversationId)) this.post(d.conversationId, workThread(d), L('core.runs.nameCancelledThisRequest', { name: by.name, hasReason: !!reason, reason: reason ? reason.replace(/[.\s]+$/, '') : undefined }))
-    for (const below of db.openDelegations().filter((x) => x.from === d.to && x.originConversationId === d.conversationId && x.originThreadId === workThread(d))) this.cancelDelegation(below, by, reason)
+    for (const below of this.openParts(d)) this.cancelDelegation(below, by, reason)
+  }
+
+  private stopDelegationWork(d: Delegation, reason: string): void {
+    const { db, emit } = this.deps
+    const thread = workThread(d)
+    const key = replyKey(d.to, d.conversationId, thread)
+    const parked = this.parked.get(key)
+    if (parked) {
+      const left = parked.filter((p) => {
+        if (p.opts.handed !== d.id && d.threadId) return true
+        this.clearWaiting(p.opts.replyTo)
+        p.done.forEach((done) => done(undefined))
+        return false
+      })
+      if (left.length) this.parked.set(key, left)
+      else this.parked.delete(key)
+    }
+    if (!d.threadId) this.followups.take(key)
+    const asked = d.asking ? db.message(d.asking) : undefined
+    if (asked && d.askingTold) this.closeRelay(d, asked)
+    for (const m of db.messagesWithRun(['working', 'waiting_approval', 'waiting_input', 'interrupted', 'failed'])) {
+      if (m.conversationId !== d.conversationId || m.threadId !== thread || !this.isDelegationReply(d, m) || !m.run) continue
+      this.closeDelegationApproval(db.approvalForMessage(m.id), reason)
+      const question = db.question(m.id)
+      if (question?.state === 'open') {
+        db.saveQuestion({ ...question, state: 'closed' })
+        emit({ type: 'inbox' })
+      }
+      if (this.controllers.has(m.id)) this.stop(m.id)
+      else if (m.run.status !== 'failed' || m.run.retryAt) this.update(m, { run: { ...m.run, status: 'stopped', cancelled: true, retryAt: undefined, endedAt: Date.now() } })
+    }
+    this.closeDelegationApproval(this.delegationApproval(d), reason)
+  }
+
+  private closeDelegationApproval(ap: Approval | undefined, reason: string): void {
+    if (ap?.state !== 'pending') return
+    const { db, emit } = this.deps
+    if (!db.decideApproval(ap.id, 'expired', reason)) return
+    db.setApprovalResult(ap.id, 'not_run')
+    db.setApprovalOutcome(ap.id, reason)
+    emit({ type: 'approval', approval: db.approval(ap.id)! })
+  }
+
+  private failWaitingDelegation(d: Delegation, reason: string): void {
+    this.stopDelegationWork(d, reason)
+    const last = this.deps.db.conversation(d.conversationId)
+      ? this.post(d.conversationId, workThread(d), reason, { status: 'failed', steps: [], error: reason, endedAt: Date.now() })
+      : undefined
+    this.settle(d, 'failed', last)
   }
 
   // Every minute: a request whose last reply ended short while the app was closed (or was cut some
@@ -5381,8 +5488,27 @@ ${note}`,
     if (this.paused) return
     const SHORT: RunStatus[] = ['failed', 'stopped', 'interrupted', 'limit_reached', 'paused']
     for (const d of db.openDelegations()) {
-      if (d.asking) continue
       const last = this.lastOf(d)
+      if (d.asking) {
+        const asked = db.message(d.asking)
+        const ended = asked && last && last.id !== asked.id && last.at >= asked.at && !last.run?.approvalId ? this.endedWell(d, now) : undefined
+        if (asked && ended) {
+          if (d.askingTold) this.closeRelay(d, asked)
+          this.settle(d, 'done', ended)
+        } else if (!this.delegationBusy(d, last) && now - (asked?.at ?? d.createdAt) >= ASKING_GIVE_UP_MS) {
+          this.failWaitingDelegation(d, L('core.runs.delegationAnswerTimedOut'))
+        }
+        continue
+      }
+      const approval = this.delegationApproval(d, last)
+      if (approval?.state === 'pending') continue
+      if (last?.run?.status === 'waiting_approval' || (last?.run?.status === 'done' && last.run.approvalId)) {
+        if (!this.delegationBusy(d, last)
+          && now - (approval?.decidedAt ?? last.run.endedAt ?? last.at) >= ORPHANED_APPROVAL_STALE_MS) {
+          this.failWaitingDelegation(d, L('core.runs.delegationApprovalUnavailable'))
+        }
+        continue
+      }
       // Nothing at all after the request: its turn never got going, so it's knocked on (see knockOn).
       if (!last) {
         this.knockOn(d, now)
@@ -5412,12 +5538,8 @@ ${note}`,
   // The reply an open request should have ended with: the newest one by whoever does it, since it was
   // (re)asked, finished over a minute ago, with nothing of theirs running, parked or queued there.
   private endedWell(d: Delegation, now: number): Message | undefined {
-    const key = replyKey(d.to, d.conversationId, workThread(d))
-    if (this.followups.busy(key) || this.parked.has(key) || this.waiting.has(key)) return undefined
-    // Waiting on what it asked of others there: not done, whatever its last reply said.
-    if (this.deps.db.delegationsFrom(d.to, d.conversationId, workThread(d)).some((x) => x.state === 'open')) return undefined
     const reply = this.lastOf(d)
-    if (!reply?.run || reply.run.status !== 'done' || this.controllers.has(reply.id)) return undefined
+    if (!reply?.run || reply.run.status !== 'done' || this.delegationBusy(d, reply) || this.hasOpenParts(d)) return undefined
     return now - (reply.run.endedAt ?? reply.at) >= 60_000 ? reply : undefined
   }
 

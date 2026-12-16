@@ -18,6 +18,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   threadMessages: { rootId: 's' },
   runSteps: { ids: 'S' },
   stopRun: { messageId: 's' },
+  cancelRequest: { id: 's' },
   retryRun: { messageId: 's', note: 's?' },
   continueRun: { messageId: 's' },
   continueJob: { messageId: 's' },
