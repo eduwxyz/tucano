@@ -2699,7 +2699,7 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
   // window (the hidden ones only hidden), so what's typed in one isn't lost by looking at another.
   const [tab, setTab] = useState<'agents' | 'tools' | 'settings'>('agents')
   const on = c.tools.filter((t) => t.enabled).length
-  const needsSignIn = !personal && (c.status === 'needs_auth' || (c.status === 'error' && c.auth === 'oauth'))
+  const needsSignIn = !personal && !c.setupRequired && (c.status === 'needs_auth' || (c.status === 'error' && c.auth === 'oauth'))
   return (
     <Modal title={c.name} onClose={onClose} className="connector-modal">
       <div className="connector-modal__body">
@@ -2728,7 +2728,7 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
         {!personal && c.error && (
           <div className="note note--error">
             {c.error}
-            {c.status === 'error' && ` ${L('ui.pages.clickReconnectIfItKeepsHappening')}`}
+            {c.status === 'error' && !c.setupRequired && ` ${L('ui.pages.clickReconnectIfItKeepsHappening')}`}
             {c.errorDetail && c.errorDetail !== c.error && (
               <details className="engine-problem__more note__more">
                 <summary>{L('ui.pages.seeDetails')}</summary>

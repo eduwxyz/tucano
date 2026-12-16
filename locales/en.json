@@ -365,6 +365,7 @@
   "core.connectors.finishTheAuthorizationIn": "Finish the authorization in the browser.",
   "core.connectors.githubDidntAcceptItDetail": "GitHub didn't accept it: {detail}",
   "core.connectors.githubWontRenewThisSignIn": "GitHub won't renew this sign-in any more. Sign in with GitHub again on the connector's page.",
+  "core.connectors.gitlabGroupAccess": "GitLab says none of your groups allow MCP access. Ask an owner of a top-level group to check MCP client access in Settings → General → Permissions and group features. If you just joined, access can take up to an hour. Then click Reconnect.",
   "core.connectors.giveTheConnectorAName": "Give the connector a name.",
   "core.connectors.googleRefusedThisConnectors": "[Google refused this connector's sign-in. Only the person can fix it: in Connectors, click Authorize on the connector. If Google blocks the sign-in, check in Google Cloud (Google Auth Platform): their email under Audience › Test users, while the app is in testing, and a Desktop app client with “Use this client for an AI-powered agent” ticked. Don't retry before that.]",
   "core.connectors.iCouldntOpenThisConnectors": "I couldn't open this connector's saved sign-in: the system didn't release Tucano's key. Nothing was deleted. Restart Tucano and, if the system asks for access to the keys, allow it; if that doesn't help, authorize again.",

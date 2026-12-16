@@ -365,6 +365,7 @@
   "core.connectors.finishTheAuthorizationIn": "Conclua a autorização no navegador.",
   "core.connectors.githubDidntAcceptItDetail": "O GitHub não aceitou: {detail}",
   "core.connectors.githubWontRenewThisSignIn": "O GitHub não renova mais essa entrada. Entre de novo com o GitHub na página do conector.",
+  "core.connectors.gitlabGroupAccess": "Segundo o GitLab, nenhum dos seus grupos permite acesso ao MCP. Peça a um proprietário do grupo de nível superior que confira o acesso de clientes MCP em Configurações → Geral → Permissões e recursos do grupo. Se você acabou de entrar no grupo, o acesso pode levar até uma hora. Depois, clique em Conectar de novo.",
   "core.connectors.giveTheConnectorAName": "Dê um nome ao conector.",
   "core.connectors.googleRefusedThisConnectors": "[O Google recusou o login deste conector. Só a pessoa resolve: em Conectores, clicar em Autorizar no conector. Se o Google barrar o login, confira no Google Cloud (Google Auth Platform): o e-mail dela em Público-alvo › Usuários de teste, enquanto o app estiver em teste, e o cliente do tipo App para computador com “Usar este cliente para um agente com IA” marcado. Não tente de novo antes disso.]",
   "core.connectors.iCouldntOpenThisConnectors": "Não consegui abrir o login salvo deste conector: o sistema não liberou a chave do Tucano. Nada foi apagado. Reinicie o Tucano e, se o sistema pedir acesso às chaves, permita; se não resolver, autorize de novo.",
