@@ -84,6 +84,7 @@ export function antigravityParser(): Parser {
   let sent = 0 // tokens of the model calls so far, for the running total
   let cached = 0
   let finished = false
+  let acted = false // a tool ran: the turn may have done things, so an empty answer is not run again
 
   return {
     line(line) {
@@ -109,6 +110,7 @@ export function antigravityParser(): Parser {
             out.push({ type: 'progress', tokens: sent, cacheRead: cached })
           }
         } else if (step['step_type'] === 'tool' && step['state'] === 'DONE') {
+          acted = true
           // A web search or page read shows once it ran: a denied one ends in ERROR.
           const action = WEB_TOOLS[String(step['tool_name'])]
           if (action) {
@@ -127,7 +129,9 @@ export function antigravityParser(): Parser {
           return out
         }
         if (!text && typeof r['response'] === 'string') text = r['response']
-        if (!text.trim()) {
+        // Nothing said and nothing done: an empty run, worth one more try (the engine retries on this message).
+        // After a tool ran, running the turn again could do it twice; it ends as it is.
+        if (!text.trim() && !acted) {
           out.push({ type: 'error', message: L('core.engines.antigravity.antigravityEndedWithoutA', { status: 'SUCCESS', hasStatus: true }) })
           return out
         }

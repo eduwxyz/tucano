@@ -315,6 +315,12 @@ describe('Antigravity stream', () => {
     expect(feed(antigravityParser(), [empty])).toEqual([{ type: 'error', message: expect.stringMatching(/Antigravity/) }])
   })
 
+  it('keeps an empty result after a tool ran, so the turn is not run again', () => {
+    const tool = JSON.stringify({ event: 'step_update', step_update: { step_index: 1, step_type: 'tool', state: 'DONE', tool_name: 'mcp_tucano_send_message' } })
+    const empty = JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: '', usage: {} } })
+    expect(feed(antigravityParser(), [tool, empty])).toEqual([expect.objectContaining({ type: 'done', text: '' })])
+  })
+
   it('reports an exit without a result, and says to sign in when that was it', () => {
     const quota = feed(antigravityParser(), [lines[0]!], 1, 'boom\nquota exceeded')
     expect(quota).toHaveLength(1)
