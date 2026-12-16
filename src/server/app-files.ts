@@ -26,9 +26,10 @@ export const pickEncoding = (accept: string | undefined): Encoding => (accepts(a
 export const isHashed = (path: string, root: string): boolean => path.startsWith(`${root}${sep}assets${sep}`)
 
 type Kept = { mtimeMs: number; size: number; raw: Buffer; br?: Buffer; gzip?: Buffer }
+// By the file itself (device and inode), not its path: on a case-insensitive disk (a server on a Mac)
+// "Index.js" and "index.js" are one file and one entry. The build has a few dozen files; a bound all
+// the same, the least recently used going first.
 const kept = new Map<string, Kept>()
-// The build has a few dozen files; a bound all the same, since a path that differs only in case is
-// another key on a case-insensitive disk (a server on a Mac). The oldest kept goes first.
 const MAX_KEPT = 200
 
 function read(path: string): Kept | undefined {
@@ -39,11 +40,15 @@ function read(path: string): Kept | undefined {
     return undefined
   }
   if (!st.isFile()) return undefined
-  const was = kept.get(path)
-  if (was && was.mtimeMs === st.mtimeMs && was.size === st.size) return was
+  const key = `${st.dev}:${st.ino}`
+  const was = kept.get(key)
+  kept.delete(key)
+  if (was && was.mtimeMs === st.mtimeMs && was.size === st.size) {
+    kept.set(key, was) // the most recently used goes to the end
+    return was
+  }
   const now: Kept = { mtimeMs: st.mtimeMs, size: st.size, raw: readFileSync(path) }
-  kept.delete(path)
-  kept.set(path, now)
+  kept.set(key, now)
   if (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value!)
   return now
 }

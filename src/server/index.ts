@@ -501,6 +501,8 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
   if (nodeLinks.handles(url)) return nodeLinks.handle(req, res, url, who, BASE_HEADERS)
 
   if (url.pathname === '/events') {
+    // Gone while signing in was being checked: its close has passed, so nothing below would ever be undone.
+    if (req.destroyed || res.destroyed || res.closed) return
     // Once the line is closed (the person removed, a device disconnected), a late answer goes nowhere.
     // Compressed for a page that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
     const line = openEventStream(res, { acceptEncoding: req.headers['accept-encoding'], userAgent: req.headers['user-agent'] }, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
@@ -698,6 +700,18 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   // The first state's request was taken, and the beats heard since. The beats leave after it on the same
   // line, so the third one (50 s later on the server's clock) arriving first means it was lost: start over.
   let firstTaken = false
+  // Starting over because the first state didn't come: a little later each time in a row (1 s, 2 s, 4 s…
+  // up to 30 s), counted across the reloads, so a proxy that keeps refusing the request (a 429, a 502
+  // only there) doesn't reload the page in a tight loop. Forgotten once a state arrives.
+  const TRIES = 'tucano:first-state-tries'
+  const startOver = () => {
+    let n = 0
+    try {
+      n = Number(sessionStorage.getItem(TRIES)) || 0
+      sessionStorage.setItem(TRIES, String(n + 1))
+    } catch {}
+    setTimeout(restart, Math.min(1000 * 2 ** n, 30000))
+  }
   let beatsSince = 0
   const stale = () => client && Date.now() - heard > (loaded ? 60_000 : 300_000)
   setInterval(() => stale() && restart(), 10_000)
@@ -710,7 +724,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     let opened = false
     es.addEventListener('ping', () => {
       heard = Date.now()
-      if (firstTaken && !loaded && ++beatsSince >= 3) restart()
+      if (firstTaken && !loaded && ++beatsSince >= 3) startOver()
     })
     es.addEventListener('hello', (e) => {
       heard = Date.now()
@@ -726,7 +740,12 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
       heard = Date.now()
       const m = JSON.parse(e.data)
       if (m && m.notify) return notify(m.notify)
-      if (!loaded && m && firstAsk !== null && m.id === firstAsk) loaded = true
+      if (!loaded && m && firstAsk !== null && m.id === firstAsk) {
+        loaded = true
+        try {
+          sessionStorage.removeItem(TRIES)
+        } catch {}
+      }
       ch.port2.postMessage(m)
     }
     ch.port2.onmessage = (m) => {
@@ -745,11 +764,12 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
       fetch('./rpc?c=' + encodeURIComponent(client), { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(first ? 20000 : 120000) }).then((r) => {
         if (!r.ok) fail(r.status)
         if (access.answer(r.status)) return es.close()
-        if (r.status === 410 || (first && !loaded && !r.ok && passing(r.status))) restart()
+        if (r.status === 410) restart()
+        else if (first && !loaded && !r.ok && passing(r.status)) startOver()
         else if (first && r.ok) (firstTaken = true), (beatsSince = 0)
       }, () => {
         fail(0)
-        if (first && !loaded) restart()
+        if (first && !loaded) startOver()
       })
     }
   }

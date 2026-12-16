@@ -73,6 +73,13 @@ describe("the app's own files", () => {
     expect(appFile(path, root, JS, { acceptEncoding: 'gzip', ifNoneMatch: `W/${gz.headers.etag}` }).status).toBe(304)
   })
 
+  it('keeps one entry per file: another spelling of the same file (a case-insensitive disk) reads the same', () => {
+    const path = join(root, 'assets', 'index-AbC123.js')
+    const a = appFile(path, root, JS, { acceptEncoding: 'br' })
+    const b = appFile(join(root, 'assets', '.', 'index-AbC123.js'), root, JS, { acceptEncoding: 'br' })
+    expect(b.body).toBe(a.body) // the very same buffer: compressed once
+  })
+
   it('leaves a small text as is, and answers 404 for a file that is not there', () => {
     expect(appFile(join(root, 'tiny.css'), root, 'text/css', { acceptEncoding: 'br' }).headers['content-encoding']).toBeUndefined()
     expect(appFile(join(root, 'nothing.js'), root, JS, {}).status).toBe(404)

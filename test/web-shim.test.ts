@@ -148,9 +148,10 @@ describe('the bridge script the server sends', () => {
     return (fetch: (...a: unknown[]) => Promise<unknown>) => {
       const postMessage = vi.fn()
       const restart = vi.fn()
+      const startOver = vi.fn()
       const port2 = { postMessage, onmessage: (_: unknown) => {} }
-      const state = new Function('ch', 'access', 'fetch', 'restart', 'es', 'let firstAsk = null, client = "c", loaded = false, firstTaken = false, beatsSince = 0;' + handler + '; return () => ({ firstAsk, firstTaken, beatsSince })')({ port2 }, { answer }, fetch, restart, { close: () => {} }) as () => { firstAsk: unknown; firstTaken: boolean; beatsSince: number }
-      return { port2, postMessage, restart, state }
+      const state = new Function('ch', 'access', 'fetch', 'restart', 'startOver', 'es', 'let firstAsk = null, client = "c", loaded = false, firstTaken = false, beatsSince = 0;' + handler + '; return () => ({ firstAsk, firstTaken, beatsSince })')({ port2 }, { answer }, fetch, restart, startOver, { close: () => {} }) as () => { firstAsk: unknown; firstTaken: boolean; beatsSince: number }
+      return { port2, postMessage, restart, startOver, state }
     }
   }
 
@@ -159,7 +160,8 @@ describe('the bridge script the server sends', () => {
       const page = firstState()(vi.fn(fails))
       page.port2.onmessage({ data: { id: 1, method: 'snapshot' } })
       await new Promise((r) => setTimeout(r, 0))
-      expect(page.restart).toHaveBeenCalledTimes(1)
+      expect(page.startOver).toHaveBeenCalledTimes(1)
+      expect(page.restart).not.toHaveBeenCalled() // never at once: startOver waits, longer each time
       expect(page.postMessage).toHaveBeenCalledWith(expect.objectContaining({ id: 1, transport: expect.any(Number) }))
     }
   })
@@ -174,6 +176,7 @@ describe('the bridge script the server sends', () => {
     await new Promise((r) => setTimeout(r, 0))
     expect(page.state().firstTaken).toBe(true)
     expect(page.restart).not.toHaveBeenCalled()
+    expect(page.startOver).not.toHaveBeenCalled()
   })
 
   it('a refused access shows its page, and does not start over', async () => {
@@ -181,6 +184,7 @@ describe('the bridge script the server sends', () => {
     page.port2.onmessage({ data: { id: 1, method: 'snapshot' } })
     await new Promise((r) => setTimeout(r, 0))
     expect(page.restart).not.toHaveBeenCalled()
+    expect(page.startOver).not.toHaveBeenCalled()
   })
 
   it('does not start over on a refusal reloading cannot change (a proxy blocking the request): no reload loop', async () => {
@@ -189,6 +193,7 @@ describe('the bridge script the server sends', () => {
       page.port2.onmessage({ data: { id: 1, method: 'snapshot' } })
       await new Promise((r) => setTimeout(r, 0))
       expect(page.restart).not.toHaveBeenCalled()
+      expect(page.startOver).not.toHaveBeenCalled()
       expect(page.postMessage).toHaveBeenCalledWith({ id: 1, transport: status })
     }
   })
@@ -203,12 +208,35 @@ describe('the bridge script the server sends', () => {
     // How many restarts after each beat.
     const run = (loaded: boolean, firstTaken: boolean): number[] => {
       restart.mockClear()
-      new Function('es', 'restart', `let heard = 0, loaded = ${loaded}, firstTaken = ${firstTaken}, beatsSince = 0;` + listener)(es, restart)
+      new Function('es', 'startOver', `let heard = 0, loaded = ${loaded}, firstTaken = ${firstTaken}, beatsSince = 0;` + listener)(es, restart)
       return [1, 2, 3].map(() => (handlers['ping']!(), restart.mock.calls.length))
     }
     expect(run(false, true)).toEqual([0, 0, 1]) // the first two can have left before it: only the third says it was lost
     expect(run(true, true)).toEqual([0, 0, 0]) // it came
     expect(run(false, false)).toEqual([0, 0, 0]) // not asked yet
+  })
+
+  it('starts over a little later each time in a row (1 s, 2 s, 4 s… up to 30 s), so a refusing proxy is no tight loop', () => {
+    const server = readFileSync(join(import.meta.dirname, '..', 'src', 'server', 'index.ts'), 'utf8')
+    const start = server.indexOf("  const TRIES = '")
+    const def = server.slice(start, server.indexOf('\n  }\n', server.indexOf('const startOver', start)) + '\n  }\n'.length)
+    const store = new Map<string, string>()
+    const sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) }
+    const delays: number[] = []
+    const setTimeout = (_fn: () => void, ms: number) => void delays.push(ms)
+    // Each reload is a new page: the count lives in the session, not in the script.
+    const page = () => new Function('sessionStorage', 'setTimeout', 'restart', def + '; return startOver')(sessionStorage, setTimeout, () => {}) as () => void
+    for (let i = 0; i < 7; i++) page()()
+    expect(delays).toEqual([1000, 2000, 4000, 8000, 16000, 30000, 30000])
+    // A page whose storage is blocked (a private window) still starts over.
+    delays.length = 0
+    new Function('sessionStorage', 'setTimeout', 'restart', def + '; return startOver')({ getItem: () => { throw new Error('blocked') }, setItem: () => {} }, setTimeout, () => {})()
+    expect(delays).toEqual([1000])
+  })
+
+  it('forgets the count once a state arrives', () => {
+    const server = readFileSync(join(import.meta.dirname, '..', 'src', 'server', 'index.ts'), 'utf8')
+    expect(server).toMatch(/loaded = true\n\s+try \{\n\s+sessionStorage\.removeItem\(TRIES\)/)
   })
 
   // The four update functions of the bridge, as the page gets them, with the desktop app's bridge
