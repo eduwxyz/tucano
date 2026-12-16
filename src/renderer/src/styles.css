@@ -10854,6 +10854,263 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 .catalog__dot.tag--danger {
   background: var(--danger);
 }
+/* ---------- the Connectors page: by service, by agent, Marketplace ---------- */
+.conn-tabs {
+  align-items: center;
+}
+.conn-tabs .conn-search {
+  margin-left: auto;
+  width: min(220px, 45%);
+}
+.conn-actions {
+  gap: 8px;
+}
+.conn-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 12px;
+}
+.catalog__card.conn-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 18px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+.catalog__card.conn-tile:hover {
+  background: color-mix(in srgb, var(--text) 3%, var(--panel));
+}
+.conn-tile__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: var(--text-3);
+}
+.conn-tile__head strong {
+  font-size: 14.5px;
+  color: var(--text);
+}
+.conn-tile__head .catalog__state {
+  color: var(--text-2);
+}
+.conn-tile__warn {
+  color: var(--warn);
+}
+.conn-tile__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 26px;
+}
+.conn-tile__who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.conn-tile__names {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conn-faces {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.conn-faces > span {
+  display: inline-flex;
+}
+.conn-faces__more {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-left: 2px;
+}
+.conn-empty {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 8px 0;
+}
+/* Who uses a connector, or what an agent uses: one row each, with the access to change in place. */
+.conn-access {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 6px;
+}
+.conn-access > p {
+  margin: 2px 0 6px;
+}
+.conn-access__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+.conn-access__row:last-child {
+  border-bottom: 0;
+}
+.conn-access__who {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text);
+  text-align: left;
+}
+button.conn-access__who:hover span {
+  text-decoration: underline;
+}
+/* The Marketplace: a big search, the categories, then tiles of services to add. */
+.market {
+  display: grid;
+  gap: 18px;
+}
+.market__search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--panel);
+  color: var(--text-3);
+}
+.market__search:focus-within {
+  border-color: var(--accent);
+}
+.market__search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 12px 0;
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  outline: none;
+}
+.market__cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -6px;
+}
+.market__cats .chip {
+  cursor: pointer;
+  padding: 5px 12px;
+}
+.market__cats .chip:not(.is-on):hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.market__google {
+  justify-self: start;
+}
+.market__group h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+.market__group h3 .muted {
+  font-weight: 400;
+  font-size: 12.5px;
+  margin-left: 4px;
+}
+.market__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.catalog__card.market-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 15px;
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+}
+.catalog__card.market-tile:hover {
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--text) 3%, var(--panel));
+}
+.catalog__card.market-tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.market-tile__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  align-self: stretch;
+  margin-bottom: 8px;
+}
+.market-tile strong {
+  font-size: 14px;
+}
+.market-tile .catalog__about {
+  line-height: 1.45;
+}
+.market__more {
+  justify-self: center;
+  display: flex;
+  margin: 16px auto 0;
+}
+@media (max-width: 760px) {
+  .market__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .conn-tabs .conn-search {
+    width: 100%;
+    margin: 6px 0 8px;
+    order: 9;
+  }
+  .conn-tabs {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 520px) {
+  .market__grid {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+  .catalog__card.market-tile {
+    display: grid;
+    grid-template-columns: 40px 1fr auto;
+    column-gap: 12px;
+    row-gap: 2px;
+    padding: 12px;
+  }
+  .market-tile__head {
+    display: contents;
+  }
+  .market-tile__head .catalog__logo {
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+  .market-tile__head .btn {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+  .market-tile strong,
+  .market-tile .catalog__about {
+    grid-column: 2;
+  }
+  .conn-access__row {
+    flex-wrap: wrap;
+  }
+}
+
 /* What a catalog service asks before connecting. */
 .modal__card.connector-setup {
   width: min(520px, calc(100vw - 32px));

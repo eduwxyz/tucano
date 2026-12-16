@@ -66,6 +66,7 @@ import {
   routineCap,
   RUN_STALL_MINUTES,
   archiveAgent,
+  setGrant,
   setTab,
   saveSkill,
   skillApplies,
@@ -113,7 +114,7 @@ import { AccountPicker, AccountsCard, HarnessList, HarnessMcps, ModelPicker, onG
 import { AppsCard } from './Apps'
 import { AgentModelsPanel } from './AgentModelsPanel'
 import { emptyChoice, specialistIn, specialize, SpecialtyFields, SpecialtyStatus, SpecializeDialog, StudyScreen, type SpecialtyChoice } from './SpecialtyParts'
-import { connectedCount, ConnectorGrid, ConnectorIconPicker, ConnectorTile, MemberConnectors, MyAccount, OwnAppSetup, ThirdPartyWarning } from './ConnectorStore'
+import { connectedCount, ConnectedServices, ConnectorIconPicker, ConnectorMarket, ConnectorTile, MemberConnectors, MyAccount, OwnAppSetup, ThirdPartyWarning } from './ConnectorStore'
 import { entryOf, GITHUB_APP, isBuiltin, MS365_VERSION } from '../../../shared/connector-catalog'
 import { GitHubSignIn } from './GitHubSignIn'
 import { CONNECTOR_TIMEOUT_DEFAULT_S, CONNECTOR_TIMEOUT_MAX_S, CONNECTOR_TIMEOUT_MIN_S } from '../../../shared/types'
@@ -2458,10 +2459,21 @@ export function ConnectorsPage(): ReactNode {
   const connectors = useStore((s) => s.connectors)
   const [openId, setOpenId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [agentId, setAgentId] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const kept = useStore((s) => s.tabs['connectors'])
   const open = connectors.find((c) => c.id === openId)
   const admin = useStore(amAdmin)
-  const shared = useStore(sharesConnectors)
   const personal = connectors.some(isPersonal)
+
+  // Three ways into the same connectors: what's added (by service), who uses what (by agent), and the whole
+  // store to add more (Marketplace). With nothing added yet, the Marketplace is where the page starts.
+  const tab = kept === 'services' || kept === 'agents' || kept === 'market' ? kept : connectors.length || windowless() ? 'services' : 'market'
+  // Kept once chosen, so connecting the first service from the Marketplace doesn't move the page under the person.
+  useEffect(() => {
+    if (admin && kept !== tab) setTab('connectors', tab)
+  }, [admin, kept, tab])
 
   // Connectors are the admins': a member sees which the agents have, and how they are. The ones that are
   // each person's are theirs to connect too: "Minhas", on top, then the team's to read.
@@ -2497,22 +2509,50 @@ export function ConnectorsPage(): ReactNode {
       </Page>
     )
 
+  const go = (t: string): void => (setTab('connectors', t), setQuery(''))
+  const market = tab === 'market'
   return (
     <Page
       title={L('ui.pages.connectors')}
-      subtitle={
-        shared
-          ? L('ui.pages.servicesYourAgentsWorkWith')
-          : L('ui.pages.servicesYourAgentsWorkWith2')
-      }
+      subtitle={market ? L('ui.pages.findNewServicesForYourTeam') : L('ui.pages.manageTheServicesYourAgentsUse')}
       actions={
-        !adding && (
-          <button className="btn btn--primary" onClick={() => setAdding(true)}>
-            <Icon name="plus" size={14} /> {L('ui.pages.addCustom')}
+        market ? (
+          <div className="row conn-actions">
+            <button className="btn" onClick={() => setImporting(true)}>
+              <Icon name="down" size={14} /> {L('ui.pages.importMcp')}
+            </button>
+            {!adding && (
+              <button className="btn" onClick={() => setAdding(true)}>
+                <Icon name="plus" size={14} /> {L('ui.pages.addCustom')}
+              </button>
+            )}
+          </div>
+        ) : (
+          <button className="btn btn--primary" onClick={() => go('market')}>
+            <Icon name="plus" size={14} /> {L('ui.pages.connect')}
           </button>
         )
       }
     >
+      <div className="tabs conn-tabs" role="tablist">
+        {(
+          [
+            ['services', L('ui.pages.byService')],
+            ['agents', L('ui.pages.byAgent')],
+            ['market', L('ui.pages.marketplace')]
+          ] as const
+        ).map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'is-active' : ''} onClick={() => go(id)}>
+            {label}
+          </button>
+        ))}
+        {!market && (
+          <label className="tabs__aside catalog__search conn-search">
+            <Icon name="search" size={14} />
+            <input type="text" value={query} placeholder={L('ui.pages.search')} aria-label={L('ui.pages.search')} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+        )}
+      </div>
       {adding && (
         <AddConnector
           onDone={(id) => {
@@ -2521,17 +2561,140 @@ export function ConnectorsPage(): ReactNode {
           }}
         />
       )}
-      <MyComputers />
-      <ConnectorGrid status={STATUS()} onManage={setOpenId} />
-      <HarnessMcps onAdded={setOpenId} />
+      {tab === 'services' && (
+        <>
+          <MyComputers />
+          <ConnectedServices status={STATUS()} onManage={setOpenId} query={query} faces={(ids) => <AgentFaces ids={ids} />} onBrowse={() => go('market')} />
+        </>
+      )}
+      {tab === 'agents' && <AgentsAccess query={query} onOpen={setAgentId} onBrowse={() => go('market')} />}
+      {market && <ConnectorMarket onManage={setOpenId} />}
+      {importing && (
+        <Modal title={L('ui.pages.importMcp')} onClose={() => setImporting(false)} className="connector-modal">
+          <HarnessMcps onAdded={(id) => (setImporting(false), setOpenId(id))} />
+        </Modal>
+      )}
       {open && <ConnectorDetails c={open} onClose={() => setOpenId(null)} />}
+      {agentId && <AgentAccessModal agentId={agentId} onOpen={(id) => (setAgentId(null), setOpenId(id))} onClose={() => setAgentId(null)} />}
     </Page>
+  )
+}
+
+// The agents that can use something, as faces in a row: four at most, then "+n".
+function AgentFaces({ ids, max = 4 }: { ids: string[]; max?: number }): ReactNode {
+  const agents = useStore((s) => s.agents)
+  const shown = ids.map((id) => agents.find((a) => a.id === id)).filter((a): a is Agent => !!a)
+  if (!shown.length) return null
+  return (
+    <span className="conn-faces">
+      {shown.slice(0, max).map((a) => (
+        <span key={a.id} title={a.name}>
+          <AgentAvatar agent={a} size={22} still />
+        </span>
+      ))}
+      {shown.length > max && <span className="conn-faces__more">+{shown.length - max}</span>}
+    </span>
+  )
+}
+
+const liveAgents = (agents: Agent[]): Agent[] => agents.filter((a) => !a.archived && a.kind !== 'tuca')
+// The connectors an agent's access is set on here: a lent computer is chosen where the agent works, not here.
+const accessConnectors = (connectors: Connector[]): Connector[] => connectors.filter((c) => !nodeOf(c.url))
+
+// "Por agente": one tile per agent, with the services it can use. A click opens its access to each one.
+function AgentsAccess({ query, onOpen, onBrowse }: { query: string; onOpen: (id: string) => void; onBrowse: () => void }): ReactNode {
+  const agents = useStore((s) => liveAgents(s.agents))
+  const connectors = useStore((s) => accessConnectors(s.connectors))
+  const words = query.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
+  const usesOf = (a: Agent): Connector[] => connectors.filter((c) => (a.grants[c.id] ?? 'none') !== 'none')
+  const shown = agents.filter((a) => !words || `${a.name} ${a.role} ${usesOf(a).map((c) => c.name).join(' ')}`.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().includes(words))
+  if (!agents.length) return <p className="muted">{L('ui.pages.noAgentsYet')}</p>
+  if (!connectors.length)
+    return (
+      <div className="conn-empty">
+        <p className="muted">{L('ui.connectorStore.noServicesYet')}</p>
+        <button className="btn btn--primary" onClick={onBrowse}>
+          {L('ui.connectorStore.browseMarketplace')}
+        </button>
+      </div>
+    )
+  if (!shown.length) return <p className="muted small">{L('ui.connectorStore.nothingMatches', { query })}</p>
+  return (
+    <div className="conn-grid">
+      {shown.map((a) => {
+        const uses = usesOf(a)
+        return (
+          <div key={a.id} className="catalog__card is-mine conn-tile" role="button" tabIndex={0} onClick={() => onOpen(a.id)} onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onOpen(a.id))}>
+            <span className="conn-tile__head">
+              <AgentAvatar agent={a} size={40} still />
+              <span className="catalog__text">
+                <strong>{a.name}</strong>
+                <span className="small muted catalog__state">{L('ui.connectorStore.servicesCount', { n: uses.length })}</span>
+              </span>
+              <Icon name="chevron" size={14} />
+            </span>
+            <span className="conn-tile__foot small">
+              <span className="conn-faces">
+                {uses.slice(0, 5).map((c) => (
+                  <span key={c.id} title={c.name}>
+                    <ConnectorTile c={c} size={22} />
+                  </span>
+                ))}
+                {uses.length > 5 && <span className="conn-faces__more">+{uses.length - 5}</span>}
+                {!uses.length && <span className="muted">{L('ui.pages.noAccessYet')}</span>}
+              </span>
+              <span className="muted">{L('ui.connectorStore.manage')}</span>
+            </span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// One agent's access to every connector, changed in place: no access, read, or read and write.
+function AccessLevel({ agent, c }: { agent: Agent; c: Connector }): ReactNode {
+  const level = agent.grants[c.id] ?? 'none'
+  return (
+    <div className="segmented segmented--quiet" role="radiogroup" aria-label={`${agent.name} · ${c.name}`}>
+      {LEVELS().map((l) => (
+        <button key={l.value} role="radio" aria-checked={level === l.value} className={level === l.value ? 'is-active' : ''} onClick={() => setGrant(agent.id, c.id, l.value)}>
+          {l.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function AgentAccessModal({ agentId, onOpen, onClose }: { agentId: string; onOpen: (connectorId: string) => void; onClose: () => void }): ReactNode {
+  const agent = useStore((s) => s.agents.find((a) => a.id === agentId))
+  const connectors = useStore((s) => accessConnectors(s.connectors))
+  if (!agent) return null
+  return (
+    <Modal title={agent.name} onClose={onClose} className="connector-modal">
+      <div className="connector-modal__body">
+        <p className="muted small">{L('ui.pages.whatNameCanUseInEachService', { name: agent.name })}</p>
+        <div className="conn-access">
+          {connectors.map((c) => (
+            <div key={c.id} className="conn-access__row">
+              <button className="conn-access__who" onClick={() => onOpen(c.id)}>
+                <ConnectorTile c={c} size={24} />
+                <span className="truncate">{c.name}</span>
+                {c.status === 'needs_auth' && <span className="tag tag--warn">{STATUS().needs_auth.label}</span>}
+              </button>
+              <AccessLevel agent={agent} c={c} />
+            </div>
+          ))}
+        </div>
+      </div>
+    </Modal>
   )
 }
 
 // A connector's state, who uses it and its tools, in a window over the page.
 export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => void }): ReactNode {
   const users = useStore((s) => s.agents.filter((a) => (a.grants[c.id] ?? 'none') !== 'none'))
+  const agents = useStore((s) => liveAgents(s.agents))
   const entry = entryOf(c)
   const own = entry?.app // signs in with the person's own app: it can be changed here
   const [changing, setChanging] = useState(false)
@@ -2550,16 +2713,22 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
         {shared && !nodeOf(c.url) && <ConnectorWhose c={c} />}
         {nodeOf(c.url) ? (
           <ComputerAgents connectorId={c.id} />
+        ) : agents.length ? (
+          <div className="conn-access">
+            <strong className="small">{L('ui.pages.whoUsesIt')}</strong>
+            <p className="muted small">{users.length ? L('ui.pages.chooseWhatEachAgentCanDo') : L('ui.pages.noAgentUsesItYetGiveAccess')}</p>
+            {agents.map((a) => (
+              <div key={a.id} className="conn-access__row">
+                <span className="conn-access__who">
+                  <AgentAvatar agent={a} size={24} still />
+                  <span className="truncate">{a.name}</span>
+                </span>
+                <AccessLevel agent={a} c={c} />
+              </div>
+            ))}
+          </div>
         ) : (
-          <p className="muted small">
-            {users.length ? (
-              <>
-                {L('ui.pages.usedBy')} {users.map((a) => a.name).join(', ')}
-              </>
-            ) : (
-              L('ui.pages.noAgentUsesItYetGiveAccess')
-            )}
-          </p>
+          <p className="muted small">{L('ui.pages.noAgentUsesItYetGiveAccess')}</p>
         )}
         {entry?.warning && <ThirdPartyWarning text={entry.warning()} />}
         {c.kind === 'stdio' && (
