@@ -923,7 +923,7 @@ process.parentPort.on('message', (e) => {
     closing = true
     routines.stop()
     telegram?.stop()
-    void whatsapp?.stop()
+    void whatsapp.stop()
     hooks.close()
     outsideHooks.stop()
     runner.stopAll()
@@ -973,7 +973,7 @@ process.parentPort.on('message', (e) => {
   if (r?.type === 'whatsapp-webhook') {
     const q = e.data as { method?: unknown; query?: unknown; body?: unknown; signature?: unknown }
     const req = { method: typeof q.method === 'string' ? q.method : 'GET', query: typeof q.query === 'string' ? q.query : '', body: Buffer.from(typeof q.body === 'string' ? q.body : '', 'base64'), ...(typeof q.signature === 'string' ? { signature: q.signature } : {}) }
-    void (whatsapp ? whatsapp.webhook(req) : Promise.resolve({ status: 404, body: '' }))
+    void whatsapp.webhook(req)
       .catch((err: unknown) => (console.error('[whatsapp]', err), { status: 200, body: 'ok' }))
       .then((data) => toMain({ type: 'whatsapp-webhook-result', id: r.id, data }))
     return
@@ -1615,37 +1615,36 @@ const wakeAgent = (agentId: string, inbound: Inbound): void => {
 // One audio at a time goes through dictation: several numbers receiving at once must not start several whisper runs.
 let transcribing: Promise<unknown> = Promise.resolve()
 
-// The team's WhatsApp numbers: the default workspace only. With the test engines nothing links on its own (start is skipped).
-const whatsapp = defaultWorkspace
-  ? new WhatsApp({
-      dir: dataDir,
-      agents: () => db.agents().map((a) => ({ id: a.id, name: a.name, ...(a.archived ? { archived: true } : {}) })),
-      changed: () => emit({ type: 'whatsapp' }),
-      artifact: (id) => {
-        const a = db.artifact(id)
-        return a ? { path: join(dataDir, 'artifacts', a.id, a.name), name: a.name } : undefined
-      },
-      // What an audio says, through the same dictation as the microphone button; undefined when it isn't set up.
-      transcribe: (wav) => {
-        const run = transcribing.then(async () => {
-          const status = await dictation()
-          if (!status.ready) return undefined
-          const voice = settings().voice
-          return transcriber.transcribe(`whatsapp-${randomUUID()}`, wav.toString('base64'), status, voice?.detect ? undefined : settings().language)
-        })
-        transcribing = run.catch(() => undefined)
-        return run
-      },
-      wake: wakeAgent,
-      log: (text) => console.log(`[whatsapp] ${text}`),
-      // Meta's official API: keys sealed with the app's secrets; Meta calls this server's https address, or the relay.
-      secrets,
-      ...(serverMode && publicUrl?.startsWith('https://') ? { server: publicUrl } : {}),
-      relay: relayBase(),
-      // A message an agent sent that Meta couldn't deliver: the owner hears why, in the agent's DM.
-      failed: (agentId, text) => notifyAll(`WhatsApp · ${db.agent(agentId)?.name ?? ''}`, text, dmWith(agentId, db.ownerId()))
+// The team's WhatsApp numbers, in every workspace: each keeps its own (whatsapp.db, the links' sessions and the
+// keys in its own data folder and secrets). With the test engines nothing links on its own (start is skipped).
+const whatsapp = new WhatsApp({
+  dir: dataDir,
+  agents: () => db.agents().map((a) => ({ id: a.id, name: a.name, ...(a.archived ? { archived: true } : {}) })),
+  changed: () => emit({ type: 'whatsapp' }),
+  artifact: (id) => {
+    const a = db.artifact(id)
+    return a ? { path: join(dataDir, 'artifacts', a.id, a.name), name: a.name } : undefined
+  },
+  // What an audio says, through the same dictation as the microphone button; undefined when it isn't set up.
+  transcribe: (wav) => {
+    const run = transcribing.then(async () => {
+      const status = await dictation()
+      if (!status.ready) return undefined
+      const voice = settings().voice
+      return transcriber.transcribe(`whatsapp-${randomUUID()}`, wav.toString('base64'), status, voice?.detect ? undefined : settings().language)
     })
-  : undefined
+    transcribing = run.catch(() => undefined)
+    return run
+  },
+  wake: wakeAgent,
+  log: (text) => console.log(`[whatsapp] ${text}`),
+  // Meta's official API: keys sealed with the app's secrets; Meta calls this server's https address, or the relay.
+  secrets,
+  ...(serverMode && publicUrl?.startsWith('https://') ? { server: publicUrl } : {}),
+  relay: relayBase(),
+  // A message an agent sent that Meta couldn't deliver: the owner hears why, in the agent's DM.
+  failed: (agentId, text) => notifyAll(`WhatsApp · ${db.agent(agentId)?.name ?? ''}`, text, dmWith(agentId, db.ownerId()))
+})
 
 const runner = new Runner({
   db,
@@ -1697,7 +1696,7 @@ const runner = new Runner({
   },
   browser,
   ...(serverMode ? {} : { apps: desktopApps }),
-  ...(whatsapp ? { whatsapp } : {}),
+  whatsapp,
   routines,
   skills,
   wiki,
@@ -1857,7 +1856,7 @@ void ready.then(async () => {
     // a server that doesn't know its token, never this workspace's data.
     hooks.listen(runtimePorts.webhook, '127.0.0.1')
     void telegram?.start()
-    void whatsapp?.start().catch((e: unknown) => console.error('[whatsapp]', e))
+    void whatsapp.start().catch((e: unknown) => console.error('[whatsapp]', e))
   }
   // The addresses from outside its people turned on: each one's line to the relay (none: nothing to do).
   void outsideHooks.sync()
@@ -2815,11 +2814,6 @@ const record = (ctx: Ctx | undefined, kind: string, target?: string, detail?: Re
   void db.addActivity({ ...(ctx ? { personId: ctx.person.id } : {}), kind, ...(target ? { target } : {}), ...(all ? { detail: all } : {}) })
   if (ctx?.via) emit({ type: 'inbox' }) // its line in the person's inbox ("Claude Code criou…") changed
 }
-const whatsappElsewhere = (): string => L('core.index.whatsappBelongsToTheDefault')
-const needWhatsApp = (): WhatsApp => {
-  if (!whatsapp) throw new UserError(whatsappElsewhere())
-  return whatsapp
-}
 // A routine's rules: the team's are the admins'; a person's, theirs (and the admins').
 const mayRoutine = (ctx: Ctx, r: Pick<Routine, 'scope' | 'owner'> | undefined): void => must(ctx.person, { kind: 'routine', routine: r ?? { scope: 'channel' } })
 // A routine this person may change (as saveRoutine and runRoutine check it), recorded in the activity.
@@ -3188,7 +3182,7 @@ const api: Handlers = {
       specializer.stop(id)
       runner.forgetSessions({ agentId: id })
       if (agent.browser) bg(browser.close(id), 'archiveAgent')
-      whatsapp?.agentGone(id) // its numbers and conversations go back to nobody
+      whatsapp.agentGone(id) // its numbers and conversations go back to nobody
     }
     db.saveAgent({ ...agent, archived })
     refreshRestricted()
@@ -3600,21 +3594,21 @@ const api: Handlers = {
   // WhatsApp numbers (admins only). Another workspace or the test engines have none.
   whatsappState: async (_, ctx) => {
     must(ctx.person, { kind: 'admin' })
-    return whatsapp ? whatsapp.state() : { numbers: [] }
+    return whatsapp.state()
   },
   whatsappAdd: async ({ number }, ctx) => {
     must(ctx.person, { kind: 'admin' })
-    const added = await needWhatsApp().add(number)
+    const added = await whatsapp.add(number)
     record(ctx, 'whatsapp.created', added.id, { name: added.name })
     return added
   },
   whatsappUpdate: async ({ id, ...patch }, ctx) => {
     must(ctx.person, { kind: 'admin' })
-    return needWhatsApp().update(id, patch)
+    return whatsapp.update(id, patch)
   },
   whatsappRemove: async ({ id }, ctx) => {
     must(ctx.person, { kind: 'admin' })
-    const wa = needWhatsApp()
+    const wa = whatsapp
     const name = (await wa.state()).numbers.find((n) => n.id === id)?.name
     const out = await wa.remove(id)
     record(ctx, 'whatsapp.removed', id, { name })
@@ -3622,37 +3616,37 @@ const api: Handlers = {
   },
   whatsappConnect: ({ id, phone }, ctx) => {
     must(ctx.person, { kind: 'admin' })
-    return needWhatsApp().connect(id, phone)
+    return whatsapp.connect(id, phone)
   },
   whatsappDisconnect: ({ id }, ctx) => {
     must(ctx.person, { kind: 'admin' })
-    return needWhatsApp().disconnect(id)
+    return whatsapp.disconnect(id)
   },
   whatsappChats: ({ id, q }, ctx) => {
     must(ctx.person, { kind: 'admin' })
-    return needWhatsApp().chats(id, q)
+    return whatsapp.chats(id, q)
   },
   whatsappSetAccess: async ({ id, access }, ctx) => {
     must(ctx.person, { kind: 'admin' })
-    const updated = await needWhatsApp().setAccess(id, access)
+    const updated = await whatsapp.setAccess(id, access)
     record(ctx, 'whatsapp.updated', id, { name: updated.name, access: true })
     return updated
   },
   whatsappHistory: ({ id, chat }, ctx) => {
     must(ctx.person, { kind: 'admin' })
-    return needWhatsApp().history(id, chat)
+    return whatsapp.history(id, chat)
   },
   whatsappTemplates: ({ id, fresh }, ctx) => {
     must(ctx.person, { kind: 'admin' })
-    return needWhatsApp().templates(id, fresh === true)
+    return whatsapp.templates(id, fresh === true)
   },
   whatsappSubscribe: ({ id }, ctx) => {
     must(ctx.person, { kind: 'admin' })
-    return needWhatsApp().subscribe(id)
+    return whatsapp.subscribe(id)
   },
   whatsappReplaceKeys: async ({ id, token, appSecret }, ctx) => {
     must(ctx.person, { kind: 'admin' })
-    const updated = await needWhatsApp().replaceKeys(id, { token, appSecret })
+    const updated = await whatsapp.replaceKeys(id, { token, appSecret })
     record(ctx, 'whatsapp.updated', id, { name: updated.name, keys: true })
     return updated
   },
@@ -5106,7 +5100,7 @@ process.parentPort.on('message', (e) => {
 
 process.on('exit', () => {
   for (const e of Object.values(engineImpls)) e.dispose?.() // the Claude Code processes kept open between replies
-  void whatsapp?.stop() // each number's link program is told to shut down (and its input closes with this process anyway)
+  void whatsapp.stop() // each number's link program is told to shut down (and its input closes with this process anyway)
   db.close()
 })
 // The app stops the core with SIGTERM, which by default skips the 'exit' handlers
