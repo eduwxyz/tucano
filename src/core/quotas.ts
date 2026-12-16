@@ -186,11 +186,11 @@ export function fixtureRequest(dir: string, delayMs = Number(process.env['TUCANO
 
 // What a status means for the column, in words.
 const why = (provider: string, status: number): string => {
-  if (status === 401) return L('O login expirou. Entre de novo por essa ferramenta.', 'The login expired. Sign in again through that tool.')
-  if (status === 403) return provider === 'opencode-go' ? L('Esta chave não está na assinatura do OpenCode Go.', 'This key has no OpenCode Go subscription.') : L('O provedor recusou o acesso.', 'The provider refused access.')
-  if (status === 404) return L('O provedor não tem essa rota para esta conta.', 'The provider has no such route for this account.')
-  if (status === 429) return L('O provedor limitou as consultas. Tente de novo em um minuto.', 'The provider rate-limited the ask. Try again in a minute.')
-  return L(`O provedor respondeu ${status}.`, `The provider answered ${status}.`)
+  if (status === 401) return L('core.quotas.loginExpired')
+  if (status === 403) return L(provider === 'opencode-go' ? 'core.quotas.noOpencodeSubscription' : 'core.quotas.accessRefused')
+  if (status === 404) return L('core.quotas.noRoute')
+  if (status === 429) return L('core.quotas.rateLimited')
+  return L('core.quotas.answeredStatus', { status })
 }
 
 async function readOne(source: Source, get: HttpGet): Promise<ProviderQuota> {
@@ -208,7 +208,7 @@ async function readOne(source: Source, get: HttpGet): Promise<ProviderQuota> {
       } catch {
         userId = undefined
       }
-      if (!userId) return { ...base, error: L('O Grok não disse a conta.', 'Grok didn’t say which account it is.') }
+      if (!userId) return { ...base, error: L('core.quotas.grokNoAccount') }
       const billing = await get('https://cli-chat-proxy.grok.com/v1/billing?format=credits', {
         authorization: `Bearer ${source.secret}`,
         accept: 'application/json',
@@ -226,10 +226,10 @@ async function readOne(source: Source, get: HttpGet): Promise<ProviderQuota> {
     }
   } catch (e) {
     const timeout = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')
-    return { ...base, error: timeout ? L('O provedor não respondeu a tempo.', 'The provider didn’t answer in time.') : L('Não consegui falar com o provedor.', 'Couldn’t reach the provider.') }
+    return { ...base, error: L(timeout ? 'core.quotas.timedOut' : 'core.quotas.couldntReach') }
   }
   const { plan, ...windows } = read
-  if (!windows.session && !windows.week && !windows.month) return { ...base, ...(plan ? { plan } : {}), error: L('Esta conta não informa cota.', 'This account reports no quota.') }
+  if (!windows.session && !windows.week && !windows.month) return { ...base, ...(plan ? { plan } : {}), error: L('core.quotas.noQuotaReported') }
   return { ...base, ...(plan ? { plan } : {}), ...windows }
 }
 

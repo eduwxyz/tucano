@@ -101,6 +101,8 @@ describe('the board’s cards', () => {
     expect(shortTitle('Bom dia! Revise o PR #531')).toBe('Revise o PR #531')
     expect(shortTitle('E aí?\nComo ficou o deploy do site?')).toBe('Como ficou o deploy do site?')
     expect(cleanTitle('Título: "Notas da versão."\n')).toBe('Notas da versão')
+    expect(cleanTitle('Eu só gero títulos curtos para pedidos de trabalho, então não consigo')).toBe('') // a sentence, not a title
+    expect(cleanTitle('Eu só gero títulos')).toBe('')
     expect(titledAlready('Revise o PR #531')).toBe(true)
     expect(titledAlready('Revise o PR #531\ne depois junte')).toBe(false)
   })

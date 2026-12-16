@@ -1,142 +1,257 @@
-import { useEffect, type ReactNode } from 'react'
-import { L } from '../../shared/lang'
-import { getState, navigate, openDialog, setNav, useStore } from './store'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { L, tagOf } from '../../shared/lang'
+import { HolidayLights, Snowfall, useHoliday } from './components/Holiday'
+import { completoStart, getState, goBack, goForward, isLeve, LEVE_KINDS, navigate, openDialog, setNav, useStore } from './store'
+import { LeveApp } from './components/leve/Leve'
+import { navButton, navKey, navSwipe, type NavStep } from './nav-keys'
+import { DesktopCornerControls, DesktopLayoutProvider, useLayout } from './components/DesktopBar'
 import { Sidebar } from './components/Sidebar'
 import { SidebarResize } from './components/SidebarResize'
 import { ConversationView } from './components/Conversation'
 import { Lightbox } from './components/Lightbox'
+import { ImageMenu } from './components/ImageMenu'
 import { AgentPage, ApprovalsPage, ConnectorsPage, SettingsPage } from './components/Pages'
 import { VaultPage } from './components/Vault'
 import { UsagePage } from './components/Usage'
-import { MemoryPage } from './components/Memory'
-import { WikiView } from './components/Wiki'
-import { RoutinesPage } from './components/Routines'
-import { SkillsPage } from './components/Skills'
-import { ReportPage } from './components/Report'
-import { BoardPage } from './components/Board'
-import { OrgPage } from './components/OrgChart'
-import { Onboarding } from './components/Onboarding'
-import { GuestWelcome, guestWelcome, Intro } from './components/Intro'
 import { MissionsPage } from './components/Missions'
+import { StorePage } from './components/store/Store'
+import { RoutinesPage } from './components/Routines'
+import { WikiView } from './components/Wiki'
+import { Onboarding } from './components/Onboarding'
+import { Intro } from './components/Intro'
+import { MiniAppPage, MiniAppsPage } from './components/MiniApp'
 import { Hub, hubTab } from './components/Hubs'
 import { CoachLayer } from './components/Coach'
 import { Dialogs } from './components/Dialogs'
 import { AgentCardLayer } from './components/AgentCard'
 import { WhatsNew } from './components/Update'
+import { UsageAsk } from './components/UsageSetting'
 import { CoreDown, Toasts } from './components/Toast'
+import { BOOT_SLOW_MS, bootScreen } from '../../shared/boot-screen'
 import { Icon } from './components/ui'
 import { NameModal } from './components/People'
+import { InviteDialogs, JoinedNotice } from './components/InviteFlow'
+import { paintOmarchy, useOmarchy } from './omarchy'
+
+const BoardPage = lazy(() => import('./components/Board').then((m) => ({ default: m.BoardPage })))
+const OrgPage = lazy(() => import('./components/OrgChart').then((m) => ({ default: m.OrgPage })))
+const ReportPage = lazy(() => import('./components/Report').then((m) => ({ default: m.ReportPage })))
+const SkillsPage = lazy(() => import('./components/Skills').then((m) => ({ default: m.SkillsPage })))
+const MemoryPage = lazy(() => import('./components/Memory').then((m) => ({ default: m.MemoryPage })))
+const DocumentsView = lazy(() => import('./components/docs/Documents').then((m) => ({ default: m.DocumentsView })))
 
 export function App(): ReactNode {
   const view = useStore((s) => s.view)
   const theme = useStore((s) => s.settings.theme)
   const language = useStore((s) => s.settings.language)
   const intro = useStore((s) => s.ready && s.settings.onboarding?.done === false)
-  const guest = useStore(guestWelcome)
   // A server's page in the desktop app on a Mac: the window's buttons are over it, as over the app's own.
   const mac = useStore((s) => s.platform === 'mac') || window.tucano?.places?.os === 'darwin'
   const navOpen = useStore((s) => s.navOpen)
   const tab = hubTab(view)
+  const omarchy = useOmarchy()
+  const leve = useStore(isLeve)
+  const layout = useLayout(!!view && !intro && !leve, mac)
+  useEffect(() => { layout.hide() }, [view])
+  // A Leve screen left in the history (or the address) after switching to Completo: its first channel.
+  const leveOnly = !leve && !!view && LEVE_KINDS.includes(view.kind)
+  useEffect(() => {
+    if (leveOnly) navigate(completoStart(getState()))
+  }, [leveOnly])
 
   useEffect(() => {
-    document.documentElement.lang = language === 'en' ? 'en' : 'pt-BR'
+    document.documentElement.lang = tagOf(language)
   }, [language])
 
   useEffect(() => {
     document.documentElement.dataset['os'] = mac ? 'mac' : 'other'
   }, [mac])
 
-  useEffect(() => {
-    if (theme === 'system') delete document.documentElement.dataset['theme']
-    else document.documentElement.dataset['theme'] = theme
-  }, [theme])
+  useEffect(() => paintOmarchy(omarchy, theme), [omarchy, theme])
 
-  // ⌘K go anywhere · ⌘N new channel · ⌘1–9 the channels in order · ⌘, settings (Ctrl off a Mac)
+  // Christmas: the hat and the red come from styles.css under this mark.
+  const holiday = useHoliday()
+  useEffect(() => {
+    if (holiday) document.documentElement.dataset['holiday'] = 'natal'
+    else delete document.documentElement.dataset['holiday']
+  }, [holiday])
+
+  // ⌘K go anywhere · ⌘N new channel · ⌘1–9 the channels in order · ⌘, settings · ⌘[ back · ⌘] forward (Ctrl off a Mac)
   useEffect(() => {
     const keys = (e: KeyboardEvent): void => {
+      if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Tab' && !intro) {
+        const s = getState()
+        if (s.dialog || isLeve(s)) return
+        const ids = s.recents.filter((id) => s.conversations.some((c) => c.id === id && !c.archived))
+        if (ids.length < 2) return
+        e.preventDefault()
+        const active = s.view?.kind === 'conversation' ? s.view.id : undefined
+        const i = active ? ids.indexOf(active) : -1
+        navigate({ kind: 'conversation', id: ids[(i + (e.shiftKey ? -1 : 1) + ids.length) % ids.length]! })
+        return
+      }
       const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
-      if (!mod || e.altKey || intro || guest) return
+      if (!mod || e.altKey || intro) return
       const s = getState()
-      const channels = s.conversations.filter((c) => c.kind === 'channel')
-      if (e.key === 'k') openDialog(s.dialog?.kind === 'search' ? null : { kind: 'search' })
-      else if (e.key === 'n' && !e.shiftKey) openDialog({ kind: 'new-channel' })
+      const channel = /^[1-9]$/.test(e.key) && document.querySelectorAll<HTMLButtonElement>('.channel-row .nav-item')[Number(e.key) - 1]
+      if (e.code === 'Slash' && !e.shiftKey && !isLeve(s)) openDialog(s.dialog?.kind === 'shortcuts' ? null : { kind: 'shortcuts' })
+      else if (e.key.toLowerCase() === 'f' && !e.shiftKey && s.view?.kind === 'conversation' && !s.dialog) openDialog({ kind: 'search', conversationId: s.view.id })
+      else if (e.key === 'k') openDialog(s.dialog?.kind === 'search' ? null : { kind: 'search' })
+      else if (e.key === 'n' && !e.shiftKey && !isLeve(s)) openDialog({ kind: 'new-channel' })
       else if (e.key === ',') navigate({ kind: 'settings' })
-      else if (/^[1-9]$/.test(e.key) && channels[Number(e.key) - 1]) navigate({ kind: 'conversation', id: channels[Number(e.key) - 1]!.id })
+      else if (e.key === '[') goBack()
+      else if (e.key === ']') goForward()
+      else if (channel && !isLeve(s)) channel.click()
       else return
       e.preventDefault()
     }
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
-  }, [intro, guest, mac])
+  }, [intro, mac])
+
+  // Alt+← / Alt+→ off a Mac, the mouse's side buttons and a Mac's page swipe: back and forward too (nav-keys.ts).
+  useEffect(() => {
+    const move = (what: NavStep | null): void => {
+      if (!what || intro) return
+      if (what === 'back') goBack()
+      else goForward()
+    }
+    const go = (what: NavStep | null, e: Event): void => {
+      if (!what) return
+      e.preventDefault()
+      move(what)
+    }
+    const keys = (e: KeyboardEvent): void => go(navKey(e, mac), e)
+    // On mouseup, where a browser would otherwise leave the page for the one before it.
+    const buttons = (e: MouseEvent): void => go(navButton(e.button), e)
+    window.addEventListener('keydown', keys)
+    window.addEventListener('mouseup', buttons)
+    // A Mac's page swipe — a mouse whose side buttons play it (Logi Options+) is one — is no click:
+    // main hears the window's gesture and sends the direction (src/main/index.ts).
+    const offSwipe = window.tucano?.onSwipe?.((direction) => move(navSwipe(direction)))
+    return () => {
+      window.removeEventListener('keydown', keys)
+      window.removeEventListener('mouseup', buttons)
+      offSwipe?.()
+    }
+  }, [intro, mac])
 
   // The core may stop before the app shows: the banner says so even then.
   if (!view)
     return (
       <div className="boot">
+        <BootWait />
         <CoreDown />
       </div>
     )
   // Dialogs too: connecting a tool from the introduction may open one (on a server).
-  if (intro || guest)
+  if (intro)
     return (
       <>
-        {guest ? <GuestWelcome /> : <Intro />}
+        <Intro />
         <Dialogs />
         <Toasts />
         <CoreDown />
       </>
     )
+  // Leve has its own ways to the Tuca (Pedidos, Alguém novo): his Completo screen opens as those.
+  if (leve)
+    return (
+      <>
+        <LeveApp />
+        <Snowfall />
+      </>
+    )
   if (view.kind === 'tuca')
     return (
       <>
-        <Onboarding build from={view.from} />
+        <Onboarding key={view.byHand ? 'by-hand' : view.making ? 'making' : 'tuca'} build from={view.from} making={view.making} byHand={view.byHand} />
         <Dialogs />
         <Toasts />
         <CoreDown />
       </>
     )
 
+
   return (
-    <div className={`app ${navOpen ? 'is-nav-open' : ''}`}>
+    <DesktopLayoutProvider value={layout}>
+    <div data-density={layout.density} className={`app ${layout.collapsed ? 'is-collapsed' : ''} ${layout.focus ? 'is-focused' : ''} ${layout.peek ? 'is-peeking' : ''} ${navOpen ? 'is-nav-open' : ''}`}>
       {/* On a phone the sidebar is a drawer: this opens it, the shade closes it. */}
-      <button className="mobile-nav" aria-label={L('Abrir o menu', 'Open the menu')} onClick={() => setNav(true)}>
+      <button className="mobile-nav" aria-label={L('ui.app.openTheMenu')} onClick={() => setNav(true)}>
         <Icon name="menu" size={18} />
       </button>
       <div className="nav-shade" onClick={() => setNav(false)} />
+      {layout.peek && <button className="desk-shade" aria-label={L('ui.desktop.collapse')} onClick={layout.hide} />}
       <Sidebar />
       <SidebarResize />
       <main className="main">
-        {view.kind === 'conversation' && <ConversationView key={view.id} id={view.id} />}
-        {view.kind === 'agent' && <AgentPage key={view.id} id={view.id} />}
-        {view.kind === 'new-agent' && <AgentPage key={view.fromMessage ?? 'new'} draft={view.draft} fromMessage={view.fromMessage} />}
-        {view.kind === 'approvals' && <ApprovalsPage />}
-        {view.kind === 'connectors' && <ConnectorsPage />}
-        {view.kind === 'vault' && <VaultPage tab={view.tab} />}
-        {/* Conhecimento and Operação: one header with tabs over the page (Hubs.tsx). */}
-        {tab && (
-          <Hub tab={tab}>
-            {tab === 'memory' && <MemoryPage />}
-            {tab === 'wiki' && <WikiView />}
-            {tab === 'skills' && <SkillsPage />}
-            {tab === 'routines' && <RoutinesPage />}
-            {tab === 'report' && <ReportPage />}
-            {tab === 'usage' && <UsagePage />}
-          </Hub>
-        )}
-        {view.kind === 'wiki' && !tab && <WikiView />}
-        {view.kind === 'org' && <OrgPage />}
-        {view.kind === 'board' && <BoardPage />}
-        {view.kind === 'settings' && <SettingsPage />}
-        {view.kind === 'missions' && <MissionsPage />}
+        {view.kind !== 'conversation' && <DesktopCornerControls />}
+        {!layout.focus && <HolidayLights />}
+        <Suspense fallback={<div role="status" className="muted small">{L('ui.workspaceManager.loading')}</div>}>
+          {view.kind === 'conversation' && <ConversationView key={view.id} id={view.id} />}
+          {view.kind === 'agent' && <AgentPage key={view.id} id={view.id} />}
+          {view.kind === 'new-agent' && <AgentPage key={view.fromMessage ?? 'new'} draft={view.draft} fromMessage={view.fromMessage} />}
+          {view.kind === 'approvals' && <ApprovalsPage />}
+          {view.kind === 'connectors' && <ConnectorsPage />}
+          {view.kind === 'vault' && <VaultPage tab={view.tab} />}
+          {/* Conhecimento and Operação: one header with tabs over the page (Hubs.tsx). */}
+          {tab && (
+            <Hub tab={tab}>
+              {tab === 'memory' && <MemoryPage />}
+              {tab === 'wiki' && <WikiView />}
+              {tab === 'skills' && <SkillsPage />}
+              {tab === 'documents' && <DocumentsView />}
+              {tab === 'routines' && <RoutinesPage />}
+              {tab === 'report' && <ReportPage />}
+              {tab === 'usage' && <UsagePage />}
+            </Hub>
+          )}
+          {view.kind === 'wiki' && !tab && <WikiView />}
+          {view.kind === 'org' && <OrgPage />}
+          {view.kind === 'board' && <BoardPage />}
+          {view.kind === 'settings' && <SettingsPage />}
+          {view.kind === 'missions' && <MissionsPage />}
+          {view.kind === 'app' && <MiniAppPage key={view.id} id={view.id} />}
+          {view.kind === 'apps' && <MiniAppsPage />}
+          {view.kind === 'store' && <StorePage item={view.item} tab={view.tab} />}
+        </Suspense>
       </main>
       <CoachLayer />
       <AgentCardLayer />
+      <Snowfall />
       <Dialogs />
+      <InviteDialogs />
       <NameModal />
       <WhatsNew />
+      <UsageAsk />
       <Lightbox />
+      <ImageMenu />
+      <JoinedNotice />
       <Toasts />
       <CoreDown />
     </div>
+    </DesktopLayoutProvider>
   )
+}
+
+// Until the workspace arrives, the opening screen (src/shared/boot-screen.ts), never a blank window.
+// On a server the page already shows it before the app starts, so it stays, at once and without fading
+// in again; on this computer the workspace is there at once, so it waits a moment before showing.
+// Past BOOT_SLOW_MS from the page's start, it says it's taking longer than usual.
+function BootWait(): ReactNode {
+  const web = !!(window as { __TUCANO_WEB__?: boolean }).__TUCANO_WEB__
+  const [shown, setShown] = useState(web)
+  const [slow, setSlow] = useState(() => performance.now() >= BOOT_SLOW_MS)
+  useEffect(() => {
+    if (shown) return
+    const t = setTimeout(() => setShown(true), 600)
+    return () => clearTimeout(t)
+  }, [shown])
+  useEffect(() => {
+    if (slow) return
+    const t = setTimeout(() => setSlow(true), Math.max(0, BOOT_SLOW_MS - performance.now()))
+    return () => clearTimeout(t)
+  }, [slow])
+  if (!shown) return null
+  return <div dangerouslySetInnerHTML={{ __html: bootScreen({ title: L('ui.app.loadingYourTucano'), slow: L('ui.app.takingLongerThanUsual'), isSlow: slow, fade: !web }) }} />
 }

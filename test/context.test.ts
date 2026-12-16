@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mentioned, stamp, systemPrompt, transcript } from '../src/core/context'
-import type { Agent, Conversation, Message } from '../src/shared/types'
+import type { Agent, Conversation, Message, Person } from '../src/shared/types'
 
 const agent = (id: string, handle: string, extra: Partial<Agent> = {}): Agent => ({
   id,
@@ -69,6 +69,27 @@ describe('systemPrompt', () => {
   })
 })
 
+describe('who reads the conversation', () => {
+  const person = (id: string, name: string): Person => ({ id, name, role: 'member', about: '' })
+  const people = [person('p1', 'Edu'), person('p2', 'Bia'), person('p3', 'Carl')]
+  const base = { agent: lia, settings: { workspaceName: 'Edu', context: '' }, peers: [], people }
+
+  it('a closed channel names the people who read it', () => {
+    const s = systemPrompt({ ...base, conversation: { ...channel, people: [{ id: 'p2', since: 1 }, { id: 'p3', since: 2 }] } })
+    expect(s).toContain('Você está no canal #engenharia. É um canal fechado: só estas pessoas leem o que se escreve aqui: Bia, Carl.')
+  })
+
+  it('a conversation between two people is said as one, not as a channel', () => {
+    const s = systemPrompt({ ...base, conversation: { id: 'x', kind: 'channel', name: 'pair-p2-p3', members: [], pair: true, people: [{ id: 'p2', since: 1 }, { id: 'p3', since: 1 }] } })
+    expect(s).toContain('Você foi chamado numa conversa entre duas pessoas, Bia, Carl. Só as duas leem o que se escreve aqui.')
+    expect(s).not.toContain('pair-p2-p3')
+  })
+
+  it('an open channel says nothing of it', () => {
+    expect(systemPrompt({ ...base, conversation: channel })).not.toContain('canal fechado')
+  })
+})
+
 describe('transcript', () => {
   const at = new Date(2026, 9, 17, 14, 2).getTime()
   const off = -new Date(at).getTimezoneOffset()
@@ -87,6 +108,12 @@ describe('transcript', () => {
     // An agent whose tools filter by time gets the year, the offset and the Unix seconds too.
     const when = `sáb 17/10/2026 14:02 (${stampZone}, unix ${Math.floor(at / 1000)})`
     expect(transcript({ agent: lia, conversation: channel, messages, agents: [lia, theo], me: 'Edu', unix: true })[1]).toBe(`[Edu · ${when}]\nOi, time`)
+  })
+
+  it('says how each card the agent proposed stands, so a card set aside is not "still waiting"', () => {
+    const run = { status: 'done', steps: [], proposals: [{ kind: 'agent', agentId: 'a2', changes: { web: true }, state: 'dismissed' }, { kind: 'channel', name: 'vendas', members: [] }] } as unknown as Message['run']
+    const blocks = transcript({ agent: lia, conversation: channel, messages: [{ id: 'p1', conversationId: 'c1', author: { kind: 'agent', id: 'a1' }, text: 'Propus.', at, run }], agents: [lia, theo], me: 'Edu' })
+    expect(blocks[1]).toContain('(cards que você propôs: mudar Theo (a pessoa deixou de lado, não insista); #vendas (esperando a pessoa))')
   })
 
   it('gives each message its time with the year, the UTC offset and the Unix seconds, for tools that filter by time', () => {

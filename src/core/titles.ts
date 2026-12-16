@@ -11,10 +11,7 @@ import type { Db } from './db'
 import type { Engine } from './engines/types'
 
 export const titleSystem = (): string =>
-  L(
-    'Você dá títulos curtos a pedidos de trabalho. Responda só com o título: de 2 a 6 palavras, na língua do pedido, sem aspas e sem ponto final. Diga o assunto, como o nome de uma tarefa num quadro (ex.: "Notas da versão 0.2.37", "App fecha ao arquivar agente"). Não ponha o nome de quem pediu nem de quem vai fazer.',
-    'You give short titles to work requests. Answer with the title only: 2 to 6 words, in the request’s language, no quotes and no closing period. Name the subject, like a task on a board (e.g. "Release notes for 0.2.37", "App crashes when archiving an agent"). Leave out who asked and who will do it.'
-  )
+  L('core.titles.youGiveShortTitlesToWork')
 
 const PROMPT_MAX = 1500
 

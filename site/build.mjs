@@ -139,6 +139,7 @@ const PAGES = [
   { file: 'suporte.html', 'pt-BR': 'suporte/', en: 'en/support/' },
   { file: 'privacidade.html', 'pt-BR': 'privacidade/', en: 'en/privacy/', faq: false }, // no questions: no FAQPage
   { file: 'pro.html', 'pt-BR': 'pro/', en: 'en/pro/' },
+  { file: 'obrigado.html', 'pt-BR': 'pro/obrigado/', en: 'en/pro/thanks/', faq: false },
 ]
 
 // The home page's look and its Tucano Pro script, for the pages that ask for them (pro.html):

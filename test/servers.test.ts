@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isPreviewOf, onServer, pairingLink, parsePairing, serverMayHave, serverName, serverNote } from '../src/shared/servers'
+import { CALM_MS, isPreviewOf, onServer, pairingLink, parsePairing, retryIn, serverMayHave, serverName, serverNote, unreachablePage } from '../src/shared/servers'
 
 const token = 'Zx9-abc_DEF0123456789xyzQ'
 
@@ -94,5 +94,34 @@ describe("a server's page in the app's window", () => {
     expect(serverNote({ title: 'T', threadId: 't' })).toEqual({ title: 'T', body: '' })
     expect(serverNote({ title: 'x'.repeat(1000), body: 'y'.repeat(5000) })).toMatchObject({ title: 'x'.repeat(200), body: 'y'.repeat(500) })
     for (const bad of [null, 'text', 3, {}, { title: '' }, { title: '  ' }, { title: 5 }]) expect(serverNote(bad)).toBeNull()
+  })
+})
+
+describe('a server’s page that didn’t load', () => {
+  it('is tried again by itself, sooner first, then every 30 s at most', () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 50].map(retryIn)).toEqual([1, 2, 3, 5, 8, 13, 20, 30, 30])
+    // Calm for the first half minute: about seven tries before it says the server didn't answer.
+    expect([0, 1, 2, 3, 4].reduce((t, n) => t + retryIn(n), 0) * 1000).toBeLessThan(CALM_MS)
+  })
+
+  it('says it is reconnecting the first seconds, with nothing to do, and a link to try now', () => {
+    const page = unreachablePage('kobi.pro.tucano.sh', 'https://kobi.pro.tucano.sh', 'https://kobi.pro.tucano.sh/#/routines', 2, false)
+    expect(page).toContain('Reconectando ao Tucano em kobi.pro.tucano.sh…')
+    expect(page).toContain('A página volta sozinha assim que a conexão voltar.')
+    expect(page).not.toContain('não respondeu')
+    expect(page).toContain('<a href="https://kobi.pro.tucano.sh/#/routines">Tentar agora</a>')
+  })
+
+  it('says the server didn’t answer only after that, and when it tries again', () => {
+    const page = unreachablePage('kobi.pro.tucano.sh', 'https://kobi.pro.tucano.sh', 'https://kobi.pro.tucano.sh/#/routines', 30, true)
+    expect(page).toContain('O Tucano em kobi.pro.tucano.sh não respondeu')
+    expect(page).toContain('Tento de novo sozinho em 30 s.')
+    expect(page).toContain('<a href="https://kobi.pro.tucano.sh/#/routines">Tentar agora</a>')
+  })
+
+  it('links back to the server’s own page from anywhere else, escaped', () => {
+    const page = unreachablePage('x', 'https://x.example', 'https://evil.example/"><script>', 2, true)
+    expect(page).toContain('<a href="https://x.example/">')
+    expect(page).not.toContain('"><script>')
   })
 })

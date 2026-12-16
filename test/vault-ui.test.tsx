@@ -131,10 +131,10 @@ it('the logins tab: a site and its username, never the password', async () => {
 })
 
 const request = (args: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
-  ({ id: 'ap1', hash: 'h', agentId: 'fin', conversationId: 'c1', messageId: 'm1', connectorId: 'cofre', connectorName: 'Cofre', tool: 'pedir_chave', args, why: 'puxar as cobranças', highRisk: false, state: 'pending', createdAt: 1, expiresAt: 9e15, requestedBy: 'owner', ...extra }) as never
+  ({ id: 'ap1', hash: 'h', agentId: 'fin', conversationId: 'c1', messageId: 'm1', connectorId: 'cofre', connectorName: 'Cofre', tool: 'request_key', args, why: 'puxar as cobranças', highRisk: false, state: 'pending', createdAt: 1, expiresAt: 9e15, requestedBy: 'owner', ...extra }) as never
 
 it('the card in the chat: the key pasted goes straight to the Cofre, never into the conversation', async () => {
-  await act(async () => root.render(<KeyRequestCard approval={request({ nome: 'STRIPE_KEY' })} />))
+  await act(async () => root.render(<KeyRequestCard approval={request({ name: 'STRIPE_KEY' })} />))
   expect(text()).toContain('STRIPE_KEY')
   expect(text()).toContain('puxar as cobranças')
   expect(text()).not.toContain('Salvar no time') // alone: just the Cofre
@@ -146,7 +146,7 @@ it('the card in the chat: the key pasted goes straight to the Cofre, never into 
 it('the card in a team: an admin may keep it for the team, or give the team’s one already saved', async () => {
   team = true
   keys = [key('STRIPE_KEY')]
-  await act(async () => root.render(<KeyRequestCard approval={request({ nome: 'STRIPE_KEY' })} />))
+  await act(async () => root.render(<KeyRequestCard approval={request({ name: 'STRIPE_KEY' })} />))
   expect(text()).toContain('Salvar no time')
   await click(button('Liberar pra Fin'))
   expect(answered).toHaveBeenCalledWith({ id: 'ap1', existing: 'STRIPE_KEY' })
@@ -156,7 +156,7 @@ it('the card for a member: the team’s key is an admin’s to give; a site’s 
   team = true
   admin = false
   keys = [key('STRIPE_KEY')]
-  await act(async () => root.render(<KeyRequestCard approval={request({ nome: 'STRIPE_KEY' })} />))
+  await act(async () => root.render(<KeyRequestCard approval={request({ name: 'STRIPE_KEY' })} />))
   expect(text()).toContain('só um admin libera')
   expect(text()).not.toContain('Salvar no time')
   await act(async () => root.render(<KeyRequestCard approval={request({ site: 'https://conta.luz.com.br' }, { id: 'ap2' })} />))

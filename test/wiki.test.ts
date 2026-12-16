@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -61,7 +61,11 @@ describe('the wiki folder', () => {
   it('picks up a page changed outside Tucano, and keeps it in the history', () => {
     const w = fresh()
     w.save({ title: 'Marcos Lima', body: 'Cliente.', ...by })
-    writeFileSync(join(w.dir, 'pages', 'Marcos Lima.md'), '---\ntipo: Pessoa\n---\n\nCliente desde março.\n')
+    const edited = join(w.dir, 'pages', 'Marcos Lima.md')
+    writeFileSync(edited, '---\ntipo: Pessoa\n---\n\nCliente desde março.\n')
+    // Written right after the app's save, it can keep the same mtime on a coarse filesystem clock (CI's Linux): a real edit comes later.
+    const later = new Date(Date.now() + 5000)
+    utimesSync(edited, later, later)
     writeFileSync(join(w.dir, 'pages', 'Nova.md'), 'Escrita no Obsidian.\n')
     expect(w.scan()).toBe(true)
     expect(w.page('Marcos Lima')!.body).toContain('desde março')
@@ -124,17 +128,17 @@ describe('the agents and the wiki', () => {
   it('reads the index, searches and opens a page, and says when it is not there', () => {
     const w = fresh()
     w.save({ title: 'Marcos Lima', kind: 'Pessoa', body: 'Quer começar a reforma em janeiro.', ...by })
-    expect(wikiCall(w, 'wiki_indice', {}).text).toContain('[[Marcos Lima]]')
-    expect(wikiCall(w, 'wiki_buscar', { busca: 'reforma janeiro' }).text).toContain('- [[Marcos Lima]] (Pessoa)')
-    expect(wikiCall(w, 'wiki_ler', { pagina: '[[Marcos Lima]]' }).text).toContain('Quer começar a reforma em janeiro.')
-    expect(wikiCall(w, 'wiki_ler', { pagina: 'Ninguém' }).error).toBe(true)
-    expect(wikiCall(w, 'wiki_buscar', { busca: 'pizza' }).text).toContain('não invente')
+    expect(wikiCall(w, 'wiki_index', {}).text).toContain('[[Marcos Lima]]')
+    expect(wikiCall(w, 'wiki_search', { query: 'reforma janeiro' }).text).toContain('- [[Marcos Lima]] (Pessoa)')
+    expect(wikiCall(w, 'wiki_read', { page: '[[Marcos Lima]]' }).text).toContain('Quer começar a reforma em janeiro.')
+    expect(wikiCall(w, 'wiki_read', { page: 'Ninguém' }).error).toBe(true)
+    expect(wikiCall(w, 'wiki_search', { query: 'pizza' }).text).toContain('não invente')
   })
 
-  it('every agent reads the wiki unless told otherwise; the Tuca does not', () => {
+  it('every agent reads the wiki unless told otherwise, the Tuca too', () => {
     expect(wikiAccess({})).toBe('read')
     expect(wikiAccess({ wiki: 'none' })).toBe('none')
-    expect(wikiAccess({ kind: 'tuca' })).toBe('none')
+    expect(wikiAccess({ kind: 'tuca' })).toBe('read') // he takes the requests now: what the team knows helps him pass them on
   })
 
   it('parses the bits a page is made of', () => {

@@ -37,7 +37,7 @@ let notes: string[]
 let bash: (command: string) => CallToolResult // what the agent's "computer" answers
 
 const runner = (claude: Engine): Runner => {
-  const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
+  const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
   const computers = { call: async (_a: Agent, _n: string, args: Record<string, unknown>) => ({ result: bash(String(args['command'])) }) }
   return new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-w-')), gateway, computers, notify: (title) => notes.push(title) })
 }
@@ -46,7 +46,7 @@ const labels = () => reply().run!.steps.map((s) => s.label)
 
 beforeEach(async () => {
   db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-limits-')), 'test.db'))
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   notes = []
   bash = () => textResult('ok')
   db.saveAgent(agent())
@@ -90,7 +90,37 @@ describe('a loop', () => {
     await r.send('d1', 'instala o swift')
     await r.idle()
     expect(replies).toHaveLength(8)
+    expect(reply().run?.cutReason).toBe('errors')
     expect(reply().run?.error).toBe('Parei: 8 ferramentas falharam seguidas.')
+  })
+
+  // A model that guesses a tool's parameter names (Grok calls tools through use_tool, by a name it read
+  // without the schema): each call says which is missing and lists the parameters, runs nothing, and still
+  // counts, so one that keeps guessing is stopped as before.
+  it('a call missing a required parameter gets the parameters back, runs nothing, and counts toward the stop', async () => {
+    let ran = 0
+    bash = () => (ran++, textResult('ok'))
+    const replies: string[] = []
+    const guessing: Engine = {
+      id: 'claude',
+      async *run(turn) {
+        for (let i = 0; i < 20 && !turn.signal.aborted; i++) {
+          const r = (await callTool(turn.mcpUrl!, 'bash', { cmd: `tentativa ${i}` }).catch(() => null)) as CallToolResult | null
+          if (r) replies.push((r.content[0] as { text: string }).text)
+        }
+        yield { type: 'done', text: 'pronto', usage: { inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 } }
+      }
+    }
+    const r = runner(guessing)
+    await r.send('d1', 'roda os testes')
+    await r.idle()
+    expect(ran).toBe(0)
+    expect(replies[0]).toContain('Faltou "command" em bash. Nada foi feito.')
+    expect(replies[0]).toContain('Você mandou: cmd.')
+    expect(replies[0]).toMatch(/- command \(string, obrigatório\)/)
+    expect(replies).toHaveLength(8)
+    expect(reply().run?.error).toBe('Parei: 8 ferramentas falharam seguidas.')
+    expect(labels()).toContain('Chamada sem parâmetro')
   })
 
   it('the same web search over and over is a loop too', async () => {
@@ -300,7 +330,7 @@ describe('web', () => {
 describe('keeping the Mac awake', () => {
   it('says when replies start and when the last one ends', async () => {
     const busy: boolean[] = []
-    const r = new Runner({ db, engines: { claude: fakeEngine('claude', { delayMs: 5 }), codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-w-')), onBusy: (b) => busy.push(b) })
+    const r = new Runner({ db, engines: { claude: fakeEngine('claude', { delayMs: 5 }), codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-w-')), onBusy: (b) => busy.push(b) })
     db.saveAgent(agent({ id: 'a2', handle: 'theo', name: 'Theo' }))
     db.createConversation({ id: 'c1', kind: 'channel', name: 'eng', members: ['a1', 'a2'] })
     await r.send('c1', '@lia @theo oi')

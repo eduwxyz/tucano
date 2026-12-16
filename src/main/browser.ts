@@ -7,6 +7,7 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { BrowserWindow, session, type DownloadItem, type WebContents } from 'electron'
 import { L } from '../shared/lang'
+import { cookieOfSite, onSite, siteOrigins } from '../shared/lane'
 import { fillRefused, FILL, HIDE_SECRETS, POINT, PICK, SNAPSHOT, TEXT } from '../shared/page'
 import { MAX_FILE_BYTES, type BrowserOp, type BrowserReply as Reply } from '../shared/types'
 import { land, partialFolder, refuse } from '../core/downloads'
@@ -30,6 +31,9 @@ const KEYS: Record<string, { code: string; char?: string }> = {
   pageup: { code: 'PageUp' }
 }
 
+// Every `agentId` below is a lane: one profile of one agent (shared/lane.ts). Alone that is the agent's id, as
+// it always was; with several people an agent has one per person and one for the team, each with a session,
+// a window and downloads of its own.
 export class Browsers {
   private wins = new Map<string, BrowserWindow>()
   private reopening = new Map<string, Promise<void>>()
@@ -40,13 +44,13 @@ export class Browsers {
   constructor(
     private onShown: (agentId: string, shown: boolean) => void,
     private namespace = '',
-    // Where each agent's downloads land (core/downloads.ts); without it, nothing downloads.
+    // Where each lane's downloads land (core/downloads.ts); without it, nothing downloads.
     private downloads?: (agentId: string) => string
   ) {}
 
   // "{page} — Lia's browser · close the window to hand it back".
   private titled(agentId: string, page: string): string {
-    const own = this.titles.get(agentId) ?? L('Navegador', 'Browser')
+    const own = this.titles.get(agentId) ?? L('main.browser.browser')
     return page ? `${page} — ${own}` : own
   }
 
@@ -78,7 +82,7 @@ export class Browsers {
       width: W,
       height: H,
       useContentSize: true,
-      title: L('Navegador', 'Browser'),
+      title: L('main.browser.browser'),
       webPreferences: { partition: this.partition(agentId), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
     })
     // The page's own title would hide whose browser this is and how to hand it back: it goes in front.
@@ -131,6 +135,25 @@ export class Browsers {
       if (op === 'clear') await session.fromPartition(this.partition(agentId)).clearData()
       return { url: '', title: '' }
     }
+    // Signs this profile out of one site: its cookies (the site's, its parts' and its domain's) and what it
+    // stored there go; every other site stays signed in. No window is made for it: the session is enough.
+    if (op === 'forget') {
+      const site = String(args['site'] ?? '')
+      const open = this.wins.get(agentId)
+      const wc = open && !open.isDestroyed() ? open.webContents : undefined
+      if (!site) return { url: wc?.getURL() ?? '', title: '' }
+      // A page of that site left open would write its storage back, and still show who was signed in.
+      // Its own origin is cleared by name too: it may be a part of the site, or on a port of its own.
+      const here = wc && onSite(wc.getURL(), site) ? new URL(wc.getURL()).origin : undefined
+      if (wc && here) await wc.loadURL('about:blank').catch(() => {})
+      const ses = session.fromPartition(this.partition(agentId))
+      for (const c of await ses.cookies.get({})) {
+        if (!c.domain || !cookieOfSite(c.domain, site)) continue
+        await ses.cookies.remove(`http${c.secure ? 's' : ''}://${c.domain.replace(/^\./, '')}${c.path ?? '/'}`, c.name).catch(() => {})
+      }
+      for (const origin of new Set([...siteOrigins(site), ...(here ? [here] : [])])) await ses.clearStorageData({ origin }).catch(() => {})
+      return { url: wc?.getURL() ?? '', title: '' }
+    }
     const win = this.win(agentId)
     const wc = win.webContents
     const iso = <T>(code: string): Promise<T> => wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code }]) as Promise<T>
@@ -157,7 +180,7 @@ export class Browsers {
         return { ...here(), headful: false }
       case 'open': {
         const url = String(args['url'] ?? '')
-        if (!/^https?:\/\//.test(url)) throw new Error(L('Só endereços http e https.', 'Only http and https addresses.'))
+        if (!/^https?:\/\//.test(url)) throw new Error(L('main.browser.onlyHttpAndHttpsAddresses'))
         await Promise.race([
           wc.loadURL(url).catch((e: Error) => {
             // A redirect or a page that changes itself aborts the first load; the page still comes.
@@ -172,7 +195,7 @@ export class Browsers {
         return { ...(await iso<Reply>(SNAPSHOT)), shown: win.isVisible() }
       case 'click': {
         const at = typeof args['ref'] === 'number' ? await iso<{ x: number; y: number } | null>(POINT(args['ref'], false)) : { x: Number(args['x']), y: Number(args['y']) }
-        if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) throw new Error(L('Esse elemento não está mais na página. Leia a página de novo.', "That element isn't on the page anymore. Read the page again."))
+        if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) throw new Error(L('main.browser.thatElementIsntOnThePage'))
         await wait(80) // after scrolling it into view
         this.click(wc, at.x, at.y)
         await this.settle(wc)
@@ -182,10 +205,10 @@ export class Browsers {
         const ref = Number(args['ref'])
         const text = String(args['text'] ?? '')
         const at = await iso<{ x: number; y: number; select: boolean } | null>(POINT(ref, false))
-        if (!at) throw new Error(L('Esse campo não está mais na página. Leia a página de novo.', "That field isn't on the page anymore. Read the page again."))
+        if (!at) throw new Error(L('main.browser.thatFieldIsntOnThePageAnymore'))
         if (at.select) {
           const r = await iso<true | string[]>(PICK(ref, text))
-          if (r !== true) throw new Error(L(`Essa lista não tem "${text}". As opções são: ${r.join(', ')}.`, `That list has no "${text}". The options are: ${r.join(', ')}.`))
+          if (r !== true) throw new Error(L('main.browser.thatListHasNoTextTheOptions', { text, r: r.join(', ') }))
         } else {
           await wait(80)
           this.click(wc, at.x, at.y)
@@ -199,7 +222,7 @@ export class Browsers {
         return { ...here(), point: point(at), frame: await this.frame(win) }
       }
       case 'fill': {
-        // A saved login (navegador_login): checked in the page right before typing, on that exact origin
+        // A saved login (browser_login): checked in the page right before typing, on that exact origin
         // and, for a password, in a password field. Errors never carry the text: it may be the password.
         const ref = Number(args['ref'])
         const text = String(args['text'] ?? '')
@@ -219,7 +242,7 @@ export class Browsers {
       }
       case 'key': {
         const key = String(args['key'] ?? '').toLowerCase().replace(/[^a-z]/g, '')
-        if (!KEYS[key]) throw new Error(L(`Tecla desconhecida. Use uma destas: ${Object.keys(KEYS).join(', ')}.`, `Unknown key. Use one of these: ${Object.keys(KEYS).join(', ')}.`))
+        if (!KEYS[key]) throw new Error(L('main.browser.unknownKeyUseOneOfTheseKeys', { keys: Object.keys(KEYS).join(', ') }))
         this.key(wc, key)
         await this.settle(wc)
         return { ...here(), frame: await this.frame(win) }

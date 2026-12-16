@@ -66,3 +66,49 @@ export const ACCESS_SHIM = `const access = (() => {
   }
 })()
 `
+
+// Starting the page again after the line dropped (the computer slept, the Wi-Fi changed), but only
+// once the server answers: reloaded the moment the computer wakes, before its network is back, the
+// page would fail to load and leave a blank window or an error in its place. Defines `reloader` for
+// the bridge: `start()` asks the server, and reloads as soon as it answers (any answer from the
+// Tucano itself, a refusal too: the page shows that); until then it asks again, waiting longer each
+// time, up to 15 s. `nudge()` (the network came back, the page is on screen again) asks right away.
+export const RELOAD_SHIM = `const reloader = (() => {
+  let waiting = false
+  let wait = 1000
+  let timer = null
+  const later = () => {
+    clearTimeout(timer)
+    timer = setTimeout(ask, wait)
+    wait = Math.min(wait * 2, 15000)
+  }
+  const ask = () => {
+    clearTimeout(timer)
+    const ctl = new AbortController()
+    const cut = setTimeout(() => ctl.abort(), 5000)
+    fetch('./', { method: 'HEAD', cache: 'no-store', signal: ctl.signal }).then(
+      (r) => {
+        clearTimeout(cut)
+        if (r.ok || r.status === 401 || r.status === 403) location.reload()
+        else later()
+      },
+      () => {
+        clearTimeout(cut)
+        later()
+      }
+    )
+  }
+  return {
+    start: () => {
+      if (waiting) return
+      waiting = true
+      ask()
+    },
+    nudge: () => {
+      if (!waiting) return
+      wait = 1000
+      ask()
+    }
+  }
+})();
+`

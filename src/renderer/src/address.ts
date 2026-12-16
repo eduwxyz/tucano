@@ -4,8 +4,8 @@
 // has no address bar and keeps its screen in memory, so it doesn't use this.
 import type { View } from './store'
 
-type Simple = Extract<View['kind'], 'board' | 'approvals' | 'usage' | 'connectors' | 'memory' | 'routines' | 'skills' | 'report' | 'settings' | 'missions' | 'new-agent'>
-const SIMPLE: readonly Simple[] = ['board', 'approvals', 'usage', 'connectors', 'memory', 'routines', 'skills', 'report', 'settings', 'missions', 'new-agent']
+type Simple = Extract<View['kind'], 'board' | 'approvals' | 'usage' | 'connectors' | 'memory' | 'routines' | 'skills' | 'report' | 'settings' | 'missions' | 'new-agent' | 'home' | 'pedidos' | 'feito' | 'arquivos' | 'conversas' | 'time' | 'pessoas' | 'apps'>
+const SIMPLE: readonly Simple[] = ['board', 'approvals', 'usage', 'connectors', 'memory', 'routines', 'skills', 'report', 'settings', 'missions', 'new-agent', 'home', 'pedidos', 'feito', 'arquivos', 'conversas', 'time', 'pessoas', 'apps']
 const WIKI_TABS = ['pages', 'pending', 'sources', 'review'] as const
 
 const part = (s: string): string => encodeURIComponent(s)
@@ -16,14 +16,24 @@ export function viewToHash(view: View): string | undefined {
   switch (view.kind) {
     case 'conversation':
       return `#/c/${part(view.id)}`
+    case 'app':
+      return `#/app/${part(view.id)}`
     case 'agent':
-      return `#/agent/${part(view.id)}`
+      return `#/agent/${part(view.id)}${view.study ? '/study' : ''}`
     case 'wiki':
       if (view.source) return `#/wiki/source/${part(view.source)}`
       if (view.title) return `#/wiki/page/${part(view.title)}`
       if (view.tab) return `#/wiki/tab/${view.tab}`
       return '#/wiki'
+    case 'documents':
+      if (view.folder && view.doc) return `#/documents/${part(view.folder)}/${part(view.doc)}`
+      return view.folder ? `#/documents/${part(view.folder)}` : '#/documents'
+    case 'store':
+      return view.item ? `#/store/item/${part(view.item)}` : view.tab === 'teams' ? '#/store/teams' : view.tab === 'mine' ? '#/store/mine' : '#/store'
     case 'tuca':
+    case 'decide':
+    case 'espera':
+    case 'pergunta':
       return undefined
     default:
       return `#/${view.kind}`
@@ -43,7 +53,8 @@ export function hashToView(hash: string): View | undefined {
   const [kind, a, ...rest] = parts
   const tail = [a, ...rest].filter((p) => p !== undefined).join('/')
   if (kind === 'c' && a) return { kind: 'conversation', id: a }
-  if (kind === 'agent' && a) return { kind: 'agent', id: a }
+  if (kind === 'app' && a) return { kind: 'app', id: a }
+  if (kind === 'agent' && a) return rest[0] === 'study' ? { kind: 'agent', id: a, study: true } : { kind: 'agent', id: a }
   if (kind === 'wiki') {
     if (!a) return { kind: 'wiki' }
     const value = rest.join('/')
@@ -51,6 +62,14 @@ export function hashToView(hash: string): View | undefined {
     if (a === 'page' && value) return { kind: 'wiki', title: value }
     if (a === 'tab' && (WIKI_TABS as readonly string[]).includes(value)) return { kind: 'wiki', tab: value as (typeof WIKI_TABS)[number] }
     return { kind: 'wiki' }
+  }
+  if (kind === 'documents') {
+    if (!a) return { kind: 'documents' }
+    return rest[0] ? { kind: 'documents', folder: a, doc: rest[0] } : { kind: 'documents', folder: a }
+  }
+  if (kind === 'store') {
+    if (a === 'item' && rest[0]) return { kind: 'store', item: rest[0] }
+    return a === 'teams' ? { kind: 'store', tab: 'teams' } : a === 'mine' ? { kind: 'store', tab: 'mine' } : { kind: 'store' }
   }
   if ((SIMPLE as readonly string[]).includes(kind ?? '') && !tail) return { kind: kind as Simple }
   return undefined

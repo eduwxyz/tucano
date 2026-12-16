@@ -161,11 +161,22 @@ describe('Onde trabalha on a server', () => {
     expect(lending).toHaveBeenCalled()
   })
 
-  it('in a browser there is no app to open: the words only', async () => {
+  it('in a browser: the words, and one click opens this server in the Tucano app', async () => {
     await onServer(lia({ computer: false }))
     expect(text()).toContain('Deixar este servidor usar este computador')
-    expect(text()).toContain('abra o app do Tucano nele, conecte este servidor em Configurações › Servidores')
+    expect(text()).toContain('abra este servidor no app do Tucano nele')
     expect(text()).not.toContain('Emprestar este computador')
+    const link = 'tucano://connect?url=https%3A%2F%2Fana.example.com&code=abcdefghijklmnop'
+    const fetched = vi.fn(async () => new Response(JSON.stringify({ code: 'abcdefghijklmnop', link, browser: '', expiresAt: Date.now() + 60_000 })))
+    vi.stubGlobal('fetch', fetched)
+    try {
+      const open = [...card().querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Abrir no app do Tucano')!
+      await act(async () => void open.dispatchEvent(new window.Event('click', { bubbles: true })))
+      await act(async () => new Promise((r) => setTimeout(r, 10)))
+      expect(fetched).toHaveBeenCalledWith('./pair/new', { method: 'POST' })
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('your computer lent but not given to this agent: a row of its own, turned on in one click', async () => {
@@ -241,7 +252,7 @@ describe('Connectors on a server', () => {
   })
 
   it('nothing lent: how to lend it, there and not on a desktop', async () => {
-    expect(await page([lia({})], [])).toContain('conecte este servidor em Configurações › Servidores')
+    expect(await page([lia({})], [])).toContain('abra este servidor no app do Tucano nele')
     Object.assign(window, { __TUCANO_WEB__: undefined })
     await act(async () => root.render(<div />))
     const { ConnectorsPage } = await import('../src/renderer/src/components/Pages')

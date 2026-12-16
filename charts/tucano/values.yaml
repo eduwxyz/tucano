@@ -1,0 +1,156 @@
+# Tucano on a server. The app is one Node process over one SQLite database in one
+# volume (docs/server.md): scale up, not out. Every optional object is off by default.
+#
+# Values are lowerCamelCase; the keys under `config` are env var names, which the
+# server reads as-is (src/server/index.ts).
+
+# nameOverride overrides the chart name in resource names.
+nameOverride: ""
+# fullnameOverride overrides the whole generated name.
+fullnameOverride: ""
+
+# image is the container image; tag defaults to Chart.appVersion.
+image:
+  repository: ghcr.io/eduwxyz/tucano
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# replicaCount is 1, or 0 to stop the pod and keep its volume. More is refused: each replica
+# gets its own volume, so a second pod is a second, independent Tucano behind the same Service.
+replicaCount: 1
+
+# service is the ClusterIP Service in front of the pod.
+service:
+  type: ClusterIP
+  port: 7337
+
+# serviceAccount is the identity the pod runs as; it needs no API access.
+# With create: false and no name, the pod runs as the namespace's "default".
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  labels: {}
+  automount: false
+
+# persistence is the data volume: database, memory, agents' files, harness logins, key.
+persistence:
+  metadata:
+    name: data
+    labels: {}
+    annotations: {}
+  spec:
+    storageClassName: ""
+    accessModes:
+      - ReadWriteOnce
+    resources:
+      requests:
+        storage: 10Gi
+
+# config is what the server reads from the environment. Empty strings are left out (false
+# and 0 are kept); an empty TUCANO_PORT is 7337.
+# Theme, agent names, harnesses, router and connections are NOT here: they live in
+# tucano.db/engines.json inside the volume and are set from Settings in the app.
+config:
+  TUCANO_HOST: 0.0.0.0
+  TUCANO_PORT: "7337"
+  TUCANO_DATA: /home/tucano/.tucano-server
+  TUCANO_URL: ""
+  TUCANO_TRUST_PROXY: ""
+  TZ: UTC
+
+# auth.token is a token of your own; empty generates one and keeps it across upgrades.
+# auth.existingSecret points at a Secret you manage, with key `token`.
+auth:
+  token: ""
+  existingSecret: ""
+
+# gateway is the HTTPRoute (Gateway API). Set config.TUCANO_URL and
+# config.TUCANO_TRUST_PROXY when it is on.
+gateway:
+  enabled: false
+  annotations: {}
+  parentRefs: []
+  hostnames: []
+  path: /
+
+# otel is where the app's traces go. It sends OTLP/HTTP and serves no /metrics of its
+# own (docs/server.md, "Traces with OpenTelemetry"), so this is the observability path.
+#
+# The app's own OTEL_EXPORTER_OTLP_ENDPOINT is filled by the chart: the sidecar's
+# loopback when it is on, `endpoint` when it is off. `endpoint` is the backend, which
+# the chart cannot guess:
+#
+#   sidecar   endpoint   app sends to           collector does
+#   off       ""         nothing                -
+#   off       set        endpoint               -
+#   on        ""         127.0.0.1:4318         derive spanmetrics only
+#   on        set        127.0.0.1:4318         forward to endpoint + spanmetrics
+otel:
+  # endpoint is the backend's base address, e.g. http://tempo.monitoring:4318.
+  # Empty means no traces leave the pod (with the sidecar on, metrics are still
+  # derived locally on :8889).
+  endpoint: ""
+  # serviceName is OTEL_SERVICE_NAME: what the backend groups these traces under.
+  serviceName: tucano
+  # headers are the backend's, written as OTEL_EXPORTER_OTLP_HEADERS: comma-separated
+  # key=value, percent-encoded ("authorization=Bearer%20key,team=platform"). Each entry
+  # splits on its first "=". Sidecar off: the app gets the string as is, and its SDK decodes
+  # it. Sidecar on: the chart decodes names and values (printable ASCII only) for the
+  # collector, which alone gets them, from a Secret (<release>-otel); the app sends to the
+  # loopback with none (docs/server.md).
+  headers: ""
+  # sidecar runs an OpenTelemetry Collector in the pod, which is what makes the app's
+  # endpoint automatic and gives you spanmetrics without a /metrics in the app.
+  sidecar:
+    enabled: false
+    image: otel/opentelemetry-collector-contrib:0.166.0
+    resources: {}
+
+# podLabels and podAnnotations are added to the pod.
+podLabels: {}
+podAnnotations: {}
+
+# podSecurityContext is the pod-level security context.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+# securityContext is the container-level security context.
+securityContext:
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+
+# livenessProbe and readinessProbe run the image's own HEALTHCHECK (a 401 without the
+# token means the server answers); only the timings are configurable.
+livenessProbe:
+  enabled: true
+  initialDelaySeconds: 60
+  periodSeconds: 30
+  timeoutSeconds: 5
+  failureThreshold: 4
+readinessProbe:
+  enabled: true
+  initialDelaySeconds: 30
+  periodSeconds: 15
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+# nodeSelector, tolerations and affinity place the pod.
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# resources are the container's requests and limits.
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    memory: 4Gi

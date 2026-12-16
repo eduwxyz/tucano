@@ -13,7 +13,7 @@
 // session is written to that home and deleted with thread/delete when the session goes, and at the
 // next start whatever an earlier run left of the agents' threads (see `clean`).
 import { spawn, type ChildProcess } from 'node:child_process'
-import { closeSync, existsSync, openSync, readdirSync, readSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { isWin, killTree, spawnable } from '../platform'
@@ -86,7 +86,7 @@ export class AppServer {
     const exit = (code: number | null): void => {
       if (this.code !== undefined) return
       this.code = code
-      const err = new RpcError(L(`O Codex saiu (código ${code ?? '?'}).`, `Codex exited (code ${code ?? '?'}).`) + (lastLines(this.stderr) ? `\n${lastLines(this.stderr)}` : ''))
+      const err = new RpcError(L('core.engines.codexApp.codexExitedCode', { code, hasCode: code != null }) + (lastLines(this.stderr) ? `\n${lastLines(this.stderr)}` : ''))
       for (const [, p] of this.pending) {
         clearTimeout(p.timer)
         p.reject(err)
@@ -129,12 +129,12 @@ export class AppServer {
   }
 
   request<T = unknown>(method: string, params: unknown, timeoutMs = REQUEST_MS): Promise<T> {
-    if (!this.alive) return Promise.reject(new RpcError(L('O Codex já tinha saído.', 'Codex had already exited.')))
+    if (!this.alive) return Promise.reject(new RpcError(L('core.engines.codexApp.codexHadAlreadyExited')))
     const id = this.nextId++
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
-        reject(new RpcError(L(`O Codex não respondeu a ${method}.`, `Codex didn't answer ${method}.`)))
+        reject(new RpcError(L('core.engines.codexApp.codexDidntAnswerMethod', { method })))
       }, timeoutMs)
       timer.unref()
       this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer })
@@ -299,7 +299,7 @@ export function codexAppParser(): Parser & { message(m: RpcMessage): EngineEvent
       if (finished) return []
       finished = true
       const detail = lastLines(stderr)
-      return [{ type: 'error', message: L(`O Codex saiu sem resposta (código ${code ?? '?'}).`, `Codex exited without a reply (code ${code ?? '?'}).`) + (detail ? `\n${detail}` : '') }]
+      return [{ type: 'error', message: L('core.engines.codexApp.codexExitedWithoutAReply', { code, hasCode: code != null }) + (detail ? `\n${detail}` : '') }]
     },
     get finished() {
       return finished
@@ -309,7 +309,7 @@ export function codexAppParser(): Parser & { message(m: RpcMessage): EngineEvent
 
 function errorText(e: unknown): string {
   const err = (e ?? {}) as Record<string, unknown>
-  const message = typeof err['message'] === 'string' && err['message'] ? err['message'] : L('O Codex terminou com erro.', 'Codex ended with an error.')
+  const message = typeof err['message'] === 'string' && err['message'] ? err['message'] : L('core.engines.codexApp.codexEndedWithAnError')
   const details = typeof err['additionalDetails'] === 'string' && err['additionalDetails'] ? err['additionalDetails'] : ''
   return details && !message.includes(details) ? `${message}\n${details}` : message
 }
@@ -350,6 +350,7 @@ export const SPARE_MS = 2 * 60_000 // a thread started ahead of a turn with no s
 export const MAX_SPARES = 2
 export const HOST_IDLE_MS = 2 * 60_000
 const INTERRUPT_MS = 5_000 // a stopped turn that hasn't ended by then: its process goes
+const COMPACT_MS = 5 * 60_000 // a compaction still going by then: the turn goes on without waiting
 
 export interface Launch {
   key: string // the process's home, provider and variables: threads share a process only with the same
@@ -364,6 +365,7 @@ interface Host {
   key: string
   home: string
   server: AppServer
+  login: number // the login file's time when this process started
   loaded: Set<string> // threads loaded in it
   turns: number
   timer?: NodeJS.Timeout
@@ -372,7 +374,10 @@ interface Host {
 interface Kept {
   threadId: string
   home: string
-  shape: TurnShape
+  // The settings of its last turn. None for a thread taken back after the app started again: its
+  // first turn brings them (until then it isn't warmed, which would resume it with none).
+  shape?: TurnShape
+  account?: string // the login it runs on, to let it go before a turn brought the settings
   host?: Host // where it's loaded
   timer?: NodeJS.Timeout
   usedAt: number
@@ -389,9 +394,22 @@ interface Spare {
 // Why the app-server can't take a turn at all (an old CLI): then the turn goes to exec.
 export class Unsupported extends Error {}
 
+// When the login file (auth.json) was last written. A process reads it once, when it starts, and keeps
+// the token it found. A new login rewrites it and revokes that token (401 token_revoked), so a process
+// that started before keeps failing every turn until it is replaced. 0: no login file to compare.
+const loginAt = (home: string): number => {
+  try {
+    return statSync(join(home, 'auth.json')).mtimeMs
+  } catch {
+    return 0
+  }
+}
+
 export class CodexApp {
   private hosts = new Map<string, Promise<Host>>()
+  private running = new Set<Promise<Host>>() // every process not gone yet, a replaced one with threads left included
   private servers = new Map<string, AppServer>() // each host's process, to tell a dead one before its exit comes
+  private logins = new Map<string, number>() // by host key: the login file's time when that process started
   private kept = new Map<string, Kept>() // by session id
   private spares = new Map<string, Spare>()
   private removing = new Set<Promise<void>>()
@@ -409,10 +427,13 @@ export class CodexApp {
   private host(bin: string, l: Launch): Promise<Host> {
     const key = JSON.stringify([bin, l.key])
     const had = this.hosts.get(key)
-    if (had && this.servers.get(key)?.alive !== false) return had
+    // Reused only while the login is the one it started with; after a new login, a new process.
+    if (had && this.servers.get(key)?.alive !== false && this.logins.get(key) === loginAt(l.home)) return had
     const server = new AppServer({ bin, args: l.args, cwd: l.cwd, env: l.env })
     this.servers.set(key, server)
-    const host: Host = { bin, key, home: l.home, server, loaded: new Set(), turns: 0 }
+    const login = loginAt(l.home)
+    this.logins.set(key, login)
+    const host: Host = { bin, key, home: l.home, server, login, loaded: new Set(), turns: 0 }
     const ready = server.ready.then(
       () => host,
       (e: unknown) => {
@@ -423,12 +444,17 @@ export class CodexApp {
       }
     )
     this.hosts.set(key, ready)
+    this.running.add(ready)
     const later = this.later
     this.later = undefined
     later?.(bin)
     void server.exited().then(() => {
+      this.running.delete(ready)
       if (this.hosts.get(key) === ready) this.hosts.delete(key)
-      if (this.servers.get(key) === server) this.servers.delete(key)
+      if (this.servers.get(key) === server) {
+        this.servers.delete(key)
+        this.logins.delete(key)
+      }
       if (host.timer) clearTimeout(host.timer)
       for (const k of this.kept.values()) if (k.host === host) this.unpark(k)
       for (const [sk, s] of this.spares) if (s.host === host) this.dropSpare(sk)
@@ -555,9 +581,10 @@ export class CodexApp {
     const { prompt: _p, blocks: _b, images: _i, signal: _s, session: _n, ...shape } = turn
     const sk = JSON.stringify([bin, l.key, this.setup.thread(shape)])
     const spare = this.spares.get(sk)
+    if (spare && this.stale(spare.host)) this.dropSpare(sk) // warmed before a new login: its process has the old one
     let host: Host
     let threadId: string
-    if (spare?.host.server.alive) {
+    if (spare?.host.server.alive && !this.stale(spare.host)) {
       this.spares.delete(sk)
       clearTimeout(spare.timer)
       host = spare.host
@@ -583,21 +610,22 @@ export class CodexApp {
     let k = this.kept.get(session.id)
     if (!session.resume || !k) {
       if (session.resume) {
-        yield { type: 'error', message: L('O Codex não tem mais essa conversa; ela recomeça na próxima resposta.', "Codex no longer has this conversation; it starts over on the next reply.") }
+        yield { type: 'error', message: L('core.engines.codexApp.codexNoLongerHasThisConversation') }
         return
       }
       if (k) this.release(bin, session.id, async () => l)
       const host = await this.host(bin, l)
       const threadId = await this.start(host, shape, false)
-      k = { threadId, home: l.home, shape, host, usedAt: Date.now(), busy: Promise.resolve() }
+      k = { threadId, home: l.home, shape, account: shape.account, host, usedAt: Date.now(), busy: Promise.resolve() }
       this.kept.set(session.id, k)
     } else {
       await k.busy // a rewarm resuming it, or a stopped turn still ending
       if (this.kept.get(session.id) !== k) {
-        yield { type: 'error', message: L('O Codex não tem mais essa conversa; ela recomeça na próxima resposta.', "Codex no longer has this conversation; it starts over on the next reply.") }
+        yield { type: 'error', message: L('core.engines.codexApp.codexNoLongerHasThisConversation') }
         return
       }
       k.shape = shape
+      k.account = shape.account
       const err = await this.load(bin, k, l)
       if (err) {
         yield { type: 'error', message: err }
@@ -610,6 +638,10 @@ export class CodexApp {
     const host = current.host!
     let done = false
     try {
+      if (session.resume && session.compact) {
+        yield* this.compact(host, current.threadId, turn.signal, (p) => (current.busy = p))
+        if (turn.signal.aborted) return
+      }
       for await (const ev of this.turn(host, current.threadId, turn, (p) => (current.busy = p))) {
         if (ev.type === 'done') done = true
         yield ev
@@ -625,16 +657,102 @@ export class CodexApp {
     }
   }
 
+  // A thread that grew too big, summed up by Codex before the turn (thread/compact/start runs as a
+  // turn of its own, with a contextCompaction item). Its usage says only the size after; one that
+  // fails or takes too long leaves the thread as it was, and the turn goes on with it.
+  private async *compact(host: Host, threadId: string, signal: AbortSignal, settled: (p: Promise<void>) => void): AsyncIterable<EngineEvent> {
+    let turnId: unknown
+    let after: number | undefined
+    let ended!: () => void
+    const completed = new Promise<void>((r) => (ended = r))
+    settled(completed) // the next turn of the thread waits for it, even past a stop
+    const off = host.server.listen(threadId, (m) => {
+      if (m.method === '$exit') return ended()
+      if (m.method === 'turn/started') turnId ??= turnOf(m)
+      else if (m.method === 'thread/tokenUsage/updated') {
+        const last = ((m.params?.['tokenUsage'] ?? {}) as Record<string, unknown>)['last'] as Record<string, unknown> | undefined
+        if (typeof last?.['totalTokens'] === 'number') after = last['totalTokens']
+      } else if (m.method === 'turn/completed' && (turnId === undefined || turnOf(m) === turnId)) ended()
+    })
+    host.turns++
+    if (host.timer) clearTimeout(host.timer)
+    let timer: NodeJS.Timeout | undefined
+    let stopped: (() => void) | undefined
+    try {
+      await host.server.request('thread/compact/start', { threadId })
+      await Promise.race([
+        completed,
+        new Promise<void>((r) => {
+          timer = setTimeout(r, COMPACT_MS)
+          timer.unref()
+        }),
+        new Promise<void>((r) => {
+          stopped = () => r()
+          if (signal.aborted) r()
+          else signal.addEventListener('abort', stopped, { once: true })
+        })
+      ])
+      if (!signal.aborted && after !== undefined) yield { type: 'compacted', after }
+    } catch (e) {
+      console.error('[codex] compact', e instanceof Error ? e.message : e)
+      ended()
+    } finally {
+      if (timer) clearTimeout(timer)
+      if (stopped) signal.removeEventListener('abort', stopped)
+      const finish = (): void => {
+        off()
+        host.turns--
+        this.idle(host)
+      }
+      void Promise.race([completed, host.server.exited()]).then(finish)
+    }
+  }
+
+  // Right after a reply: the kept thread compacted where it is loaded (or loaded again to be), and
+  // left waiting for its next turn as a reply leaves it.
+  async compactKept(bin: string, sessionId: string, launch: (shape: Pick<TurnShape, 'account'>) => Promise<Launch>): Promise<{ after?: number } | undefined> {
+    const k = this.kept.get(sessionId)
+    if (!k?.shape) return undefined
+    await k.busy
+    if (this.kept.get(sessionId) !== k) return undefined
+    if (await this.load(bin, k, await launch(k.shape))) return undefined
+    const host = k.host
+    if (!host) return undefined
+    if (k.timer) clearTimeout(k.timer)
+    k.timer = undefined
+    let after: number | undefined
+    for await (const ev of this.compact(host, k.threadId, new AbortController().signal, (p) => (k.busy = p))) if (ev.type === 'compacted') after = ev.after
+    await k.busy
+    if (this.kept.get(sessionId) === k && k.host === host && host.server.alive) this.park(k)
+    return after === undefined ? undefined : { after }
+  }
+
+  // What the next start needs to go on with a kept thread, and taking that back: only while the
+  // thread is still on disk.
+  saved(sessionId: string): { threadId: string; home: string; account?: string } | undefined {
+    const k = this.kept.get(sessionId)
+    return k && { threadId: k.threadId, home: k.home, ...(k.account ? { account: k.account } : {}) }
+  }
+
+  restore(sessionId: string, state: unknown): boolean {
+    const s = (state ?? {}) as Record<string, unknown>
+    if (typeof s['threadId'] !== 'string' || typeof s['home'] !== 'string' || this.kept.has(sessionId)) return false
+    if (!threadOnDisk(s['home'], s['threadId'])) return false
+    this.kept.set(sessionId, { threadId: s['threadId'], home: s['home'], ...(typeof s['account'] === 'string' ? { account: s['account'] } : {}), usedAt: Date.now(), busy: Promise.resolve() })
+    return true
+  }
+
   // The thread loaded in a process with this turn's settings: as it is, or resumed from disk.
   private async load(bin: string, k: Kept, l: Launch): Promise<string | undefined> {
     const key = JSON.stringify([bin, l.key])
-    if (k.host?.server.alive && k.host.key === key) return
+    if (k.host?.server.alive && k.host.key === key && !this.stale(k.host)) return
     if (k.host) {
       this.unpark(k) // another process (the provider changed): it leaves that one first
       await k.busy
     }
     try {
       const host = await this.host(bin, l)
+      if (!k.shape) return L('core.engines.codexApp.codexDoesntKnowYetHowToGo')
       await host.server.request('thread/resume', { threadId: k.threadId, ...this.setup.thread(k.shape) })
       host.loaded.add(k.threadId)
       k.host = host
@@ -653,6 +771,12 @@ export class CodexApp {
     // Waiting past the cap: the one waiting longest is unloaded.
     const idle = [...this.kept.values()].filter((x) => x.host && x.timer).sort((a, b) => a.usedAt - b.usedAt)
     for (const x of idle.slice(0, Math.max(0, idle.length - MAX_IDLE))) this.unpark(x)
+  }
+
+  // A process that started before the login file was last written (see loginAt). Read from the process
+  // itself: the time by key moves to its replacement, and threads still on this one would look current.
+  private stale(host: Host): boolean {
+    return host.login !== loginAt(host.home)
   }
 
   // Unloaded; what comes next for the thread waits for that (a resume, its deletion).
@@ -703,29 +827,31 @@ export class CodexApp {
   }
 
   // The session's thread loaded again ahead of its next turn, if it was unloaded.
-  rewarm(bin: string, sessionId: string, launch: (shape: TurnShape) => Promise<Launch>): void {
+  rewarm(bin: string, sessionId: string, launch: (shape: Pick<TurnShape, 'account'>) => Promise<Launch>): void {
     const k = this.kept.get(sessionId)
     if (!k) return
     if (k.host?.server.alive) {
       if (k.timer) this.park(k) // loaded and waiting: it waits a while longer
       return
     }
+    const shape = k.shape
+    if (!shape) return
     const step = k.busy.then(async () => {
       if (this.kept.get(sessionId) !== k || k.host) return
-      if (!(await this.load(bin, k, await launch(k.shape)))) this.park(k)
+      if (!(await this.load(bin, k, await launch(shape)))) this.park(k)
     })
     k.busy = step.catch(() => {})
   }
 
   // A session that won't be resumed: its thread leaves the process and the disk.
-  release(bin: string | undefined, sessionId: string, launch: (shape: TurnShape) => Promise<Launch>): void {
+  release(bin: string | undefined, sessionId: string, launch: (shape: Pick<TurnShape, 'account'>) => Promise<Launch>): void {
     const k = this.kept.get(sessionId)
     if (!k) return
     this.kept.delete(sessionId)
     if (k.timer) clearTimeout(k.timer)
     const gone = k.busy
       .then(async () => {
-        const host = k.host?.server.alive ? k.host : bin ? await this.host(bin, await launch(k.shape)) : undefined
+        const host = k.host?.server.alive ? k.host : bin ? await this.host(bin, await launch(k.shape ?? { account: k.account })) : undefined
         if (!host) return
         k.host = undefined
         host.loaded.delete(k.threadId)
@@ -770,7 +896,8 @@ export class CodexApp {
     for (const s of this.spares.values()) clearTimeout(s.timer)
     this.kept.clear()
     this.spares.clear()
-    for (const h of this.hosts.values()) void h.then((host) => host.server.killNow(), () => {})
+    for (const h of this.running) void h.then((host) => host.server.killNow(), () => {})
+    this.running.clear()
     this.hosts.clear()
   }
 }
@@ -799,6 +926,21 @@ export function leftThreads(home: string): { id: string; cwd?: string; file: str
   }
   walk(join(home, 'sessions'), 0)
   return out
+}
+
+// Whether a thread is still written to a Codex home, by its file's name (rollout-<time>-<id>.jsonl).
+export function threadOnDisk(home: string, threadId: string): boolean {
+  const end = `-${threadId}.jsonl`
+  const walk = (d: string, depth: number): boolean => {
+    let names: string[]
+    try {
+      names = readdirSync(d)
+    } catch {
+      return false
+    }
+    return names.some((n) => (depth < 3 ? walk(join(d, n), depth + 1) : n.startsWith('rollout-') && n.endsWith(end)))
+  }
+  return walk(join(home, 'sessions'), 0)
 }
 
 // The first line of a file, read in pieces (the first line of a thread holds Codex's whole prompt).

@@ -11,11 +11,13 @@ Object.assign(document, { oninput: null })
 
 let reply: ProviderQuota[] = []
 let reported: { fiveHour?: { utilization: number; resetsAt: number }; sevenDay?: { utilization: number; resetsAt: number }; at: number } | undefined
+// The readings the Usage page used to give their own cards, now folded into this panel.
+let others: Record<string, unknown> = {}
 const snapshot = () => ({ list: reply, at: Date.now() })
 const loadQuotas = vi.fn(async () => snapshot())
 const refreshQuotas = vi.fn(async () => snapshot())
 vi.mock('../src/renderer/src/store', () => ({
-  useStore: (select: (s: unknown) => unknown) => select({ settings: { quota: reported } }),
+  useStore: (select: (s: unknown) => unknown) => select({ settings: { quota: reported, ...others } }),
   amAdmin: () => true,
   loadQuotas: () => loadQuotas(),
   refreshQuotas: () => refreshQuotas(),
@@ -33,6 +35,7 @@ vi.mock('../src/renderer/src/components/ui', () => ({
   AgentAvatar: () => null,
   duration: (ms: number) => `${ms}`,
   Icon: () => null,
+  shortTime: (at: number) => new Date(at).toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' }),
   tokens: (n: number) => `${Math.round(n)}`,
   usd: (v: number) => `$${v.toFixed(2)}`
 }))
@@ -52,6 +55,7 @@ const flush = async (): Promise<void> => {
 beforeEach(async () => {
   reply = []
   reported = undefined
+  others = {}
   loadQuotas.mockClear()
   refreshQuotas.mockClear()
   root = createRoot(document.getElementById('root')!)
@@ -122,6 +126,23 @@ it('says where it looks when there is no login at all', async () => {
   await render()
   expect(heads()).toHaveLength(0)
   expect(document.body.textContent).toMatch(/Nenhum login|No login/)
+})
+
+it('folds the per-account and OpenCode Go readings into the one grid', async () => {
+  const resetsAt = Date.now() + 3_600_000
+  others = {
+    accounts: [{ id: 'acc-work', engine: 'claude', name: 'Work', loggedIn: true }],
+    accountQuotas: { 'acc-work': { windows: [{ minutes: 300, utilization: 0.2, resetsAt }], at: Date.now() } },
+    opencodeQuota: { windows: [{ minutes: 10_080, utilization: 0.4, resetsAt }], at: Date.now() }
+  }
+  await render()
+  expect(heads()).toHaveLength(2)
+  expect(heads()[0]!.textContent).toContain('OpenCode Go')
+  expect(heads()[1]!.textContent).toContain('Work')
+  // One row for the account's short window and one for OpenCode Go's week, not a second card each.
+  expect(cells().filter((c) => !c.className.includes('is-empty'))).toHaveLength(2)
+  expect(cells()[1]!.textContent).toContain('80%')
+  expect(cells().filter((c) => c.textContent?.includes('60%'))).toHaveLength(1)
 })
 
 it('reads again on demand', async () => {

@@ -19,7 +19,7 @@ afterAll(() => {
 const MCP_PORT = 47993
 const BOOT = process.platform === 'win32' ? 60_000 : 20_000
 
-function window(): (method: string, params?: unknown) => Promise<unknown> {
+function window(person?: string): (method: string, params?: unknown) => Promise<unknown> {
   const handlers: ((m: { data: unknown }) => void)[] = []
   const waits = new Map<number, (r: unknown) => void>()
   const port = {
@@ -29,7 +29,7 @@ function window(): (method: string, params?: unknown) => Promise<unknown> {
       if (!('event' in w)) waits.get(w.id)?.('error' in w ? new Error(String(w.error)) : w.result)
     }
   }
-  parent.emit('message', { data: undefined, ports: [port] })
+  parent.emit('message', { data: person ? { person } : undefined, ports: [port] })
   let id = 0
   return (method, params = {}) =>
     new Promise((resolve, reject) => {
@@ -111,6 +111,32 @@ describe('MCP on a real core', () => {
     expect(sent.replies[0]!.agent).toBe('Lia')
     const read = (await tool(key, 'read_conversation', { conversation: 'Lia' })).data() as { messages: { author: string; text: string }[] }
     expect(read.messages.some((m) => m.text === 'Oi Lia, tudo certo?')).toBe(true)
+
+    const invite = await call('createInvite', { role: 'member', name: 'Other' }) as { code: string }
+    const beforeJoin = parent.postMessage.mock.calls.length
+    parent.emit('message', { data: { type: 'join', id: 'join-other', code: invite.code, name: 'Other' }, ports: [] })
+    await vi.waitFor(() => {
+      expect(parent.postMessage.mock.calls.slice(beforeJoin).some(([message]) => (message as { type?: string; id?: string }).type === 'join-result' && (message as { id?: string }).id === 'join-other')).toBe(true)
+    }, { timeout: BOOT })
+    const joined = parent.postMessage.mock.calls.slice(beforeJoin).map(([message]) => message as { type?: string; id?: string; data?: { person?: { id: string } } }).find((message) => message.type === 'join-result' && message.id === 'join-other')!
+    const other = window(joined.data!.person!.id)
+    const { key: otherKey } = (await other('createHarnessKey', { name: 'Other voice', level: 'talk' })) as { key: string }
+
+    const pendingReply = await tool(key, 'send_message', { to: 'Lia', text: 'me ajuda a decidir', wait_seconds: 20 })
+    expect(pendingReply.data()['status']).toBe('waiting_input')
+    const stateWithQuestion = (await tool(key, 'get_state')).data() as { pending_questions: { id: string; questions: { kind: string }[] }[] }
+    const pending = stateWithQuestion.pending_questions[0]!
+    expect(pending.questions.map((q) => q.kind)).toEqual(['single', 'text'])
+
+    const forbidden = await tool(otherKey, 'answer_question', { message: pending.id, answers: [{ chosen: [1] }, { text: 'sexta' }] })
+    expect(forbidden.isError).toBe(true)
+
+    const invalid = await tool(key, 'answer_question', { message: pending.id, answers: [{ chosen: [99] }, { text: 'sexta' }] })
+    expect(invalid.isError).toBe(true)
+    expect(invalid.text).toMatch(/invalid option index/)
+
+    const answered = await tool(key, 'answer_question', { message: pending.id, answers: [{ chosen: [1] }, { text: 'sexta' }] })
+    expect(answered.isError).toBe(false)
 
     // A key that only reads sees no tool to change anything.
     const { key: reader } = (await call('createHarnessKey', { name: 'Leitor', level: 'read' })) as { key: string }

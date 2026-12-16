@@ -1,6 +1,7 @@
-// tucano.sh: the static pages (dist/, served as assets), the push relay for the iPhone app (push.js,
+// tucano.sh: the static pages (dist/, served as assets), the push relay for iPhone and Android (push.js,
 // /api/push/*), the app's feedback and surveys (feedback.js, /api/feedback and /api/surveys*) and
-// /api/empresa (the company form, below), /api/stripe (payments, to the owner: stripe.js) and /api/lista, where
+// /api/empresa (the company form, below), /api/stripe (payments, to the owner: stripe.js), /api/gatilho/*
+// (the relay for routines' addresses from outside: hook-relay.js) and /api/lista, where
 // the Tucano Pro beta's waitlist form (pro.html) lands. It checks the anti-robot token (Cloudflare
 // Turnstile), then saves the sign-up in Supabase (supabase/migrations/0001_waitlist.sql) with the
 // project's secret key, which only this worker holds:
@@ -9,10 +10,17 @@
 // The same email twice is saved once, and both answers are the same "you're on the list": the
 // form never tells anyone whether an address was already there.
 
+import { conta } from './conta.js'
+import { loja } from './loja.js'
 import { answer as surveyAnswer, feedback, surveys, sweep } from './feedback.js'
 import { register as pushRegister, send as pushSend } from './push.js'
 import { tell } from './notify.js'
 import { stripe } from './stripe.js'
+import { hookRelay } from './hook-relay.js'
+
+// The relay for routines' addresses from outside: one Durable Object per address (hook-relay.js).
+export { StripeAlert } from './notify.js'
+export { HookRelay } from './hook-relay.js'
 
 const MAX_BODY = 8 * 1024
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
@@ -156,19 +164,25 @@ export async function empresa(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url)
     if (url.pathname === '/api/lista') return lista(request, env)
     if (url.pathname === '/api/empresa') return empresa(request, env)
     // Stripe's webhook: new payments, failed ones and cancellations, to the owner (stripe.js).
     if (url.pathname === '/api/stripe') return stripe(request, env)
-    // The push relay for the iPhone app (push.js).
+    // The push relay for iPhone and Android (push.js).
     if (url.pathname === '/api/push/register') return pushRegister(request, env)
     if (url.pathname === '/api/push/send') return pushSend(request, env)
     // What the app sends from "Enviar feedback", and its surveys (feedback.js).
     if (url.pathname === '/api/feedback') return feedback(request, env)
     if (url.pathname === '/api/surveys') return surveys(request, env)
     if (url.pathname === '/api/surveys/answer') return surveyAnswer(request, env)
+    // A routine's address from outside, and the app's line to it (hook-relay.js).
+    if (url.pathname.startsWith('/api/gatilho/')) return hookRelay(request, env)
+    // The Tucano account, optional: sign-in by email code and the Tucanos linked to it (conta.js).
+    if (url.pathname.startsWith('/api/conta/')) return conta(request, env)
+    // The Loja's community side: publishing, the review and the catalog (loja.js).
+    if (url.pathname.startsWith('/api/loja/')) return loja(request, env, ctx)
     return env.ASSETS.fetch(request)
   },
   // The daily cron (wrangler.jsonc): feedback pictures older than 90 days are deleted.

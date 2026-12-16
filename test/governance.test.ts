@@ -14,8 +14,10 @@ import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
 import { Gateway } from '../src/core/gateway'
-import { LATE_GRACE_MS, MAX_AGENT_ROUTINES, Routines } from '../src/core/routines'
+import { Routines } from '../src/core/routines'
 import { Runner } from '../src/core/runs'
+import { callMiniApp } from '../src/core/mini-apps'
+import { People } from '../src/core/people'
 
 import { plainCipher, Secrets } from '../src/core/secrets'
 
@@ -69,10 +71,11 @@ const agent = (grant: GrantLevel): Agent => ({
   limit: 1_000_000, used: 0, grants: { [connectorId]: grant }, memory: 'auto', computer: false, archived: false
 })
 
-function runner(plan: (turn: Turn, tools: string[]) => Plan, onDb: Db = db): Runner {
+function runner(plan: (turn: Turn, tools: string[]) => Plan, onDb: Db = db, extra: { dataDir?: string } = {}): Runner {
   const r = new Runner({
+    ...extra,
     db: onDb,
-    engines: { claude: scripted(plan, seen), codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') },
+    engines: { claude: scripted(plan, seen), codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') },
     settings: async () => settings,
     emit: (e) => events.push(e),
     workDir: join(dir, 'work'),
@@ -104,7 +107,7 @@ beforeEach(async () => {
   db = new Db(join(dir, 'test.db'))
   events = []
   seen = { turns: [], tools: [], results: [], alwaysLoad: [] }
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   gateway = new Gateway()
   await gateway.start()
   connectors = new ConnectorManager({ db, secrets: new Secrets(db, plainCipher), emit: (e) => events.push(e), openUrl: () => {}, oauthCallbackUrl: () => gateway.url('/oauth/callback') })
@@ -160,7 +163,7 @@ describe('grants', () => {
     const r = runner((_, tools) => ({ tool: tools.find((t) => t.endsWith('__create_task')) ?? 'tarefas__create_task', args: { title: 'invasora' } }))
     await r.send('d1', 'oi')
     await r.idle()
-    expect(seen.tools[0]).toEqual(['ask_user', 'next_steps', 'pedir_acesso', 'propor_agente', 'propor_time', 'propor_ajuste', 'propor_rotina', 'propor_canal', 'agendar_rotina', 'cancelar_rotina', 'tarefas__list_tasks']) // it can ask for more, not take it
+    expect(seen.tools[0]).toEqual(['ask_user', 'next_steps', 'deliver_result', 'request_access', 'propose_agent', 'propose_team', 'propose_agent_change', 'propose_routine', 'propose_channel', 'schedule_routine', 'cancel_routine', 'tarefas__list_tasks']) // it can ask for more, not take it
     // Claude Code keeps the app's own tools in the prompt; the connector's wait behind tool search.
     expect(seen.alwaysLoad[0]).toEqual(seen.tools[0]!.filter((t) => !t.startsWith('tarefas__')))
     expect(seen.results[0]).toMatchObject({ isError: true })
@@ -193,7 +196,7 @@ describe('grants', () => {
 })
 
 describe('approvals', () => {
-  const askDelete = (turn: Turn): Plan => (turn.prompt.includes('apaga') && !turn.prompt.includes('aprovou') && !turn.prompt.includes('recusou') ? { tool: 'tarefas__delete_task', args: { id: 2, _motivo: 'está duplicada' } } : null)
+  const askDelete = (turn: Turn): Plan => (turn.prompt.includes('apaga') && !turn.prompt.includes('aprovou') && !turn.prompt.includes('recusou') ? { tool: 'tarefas__delete_task', args: { id: 2, _reason: 'está duplicada' } } : null)
 
   it('keeps the approval handed work stopped on with the request, so the person approves it where they asked', async () => {
     db.saveAgent({ ...agent('read_write'), reportsTo: 'o1' })
@@ -310,7 +313,7 @@ describe('approvals', () => {
           asked = true
           const client = new Client({ name: 'scripted', version: '0' })
           await client.connect(new StreamableHTTPClientTransport(new URL(turn.mcpUrl)))
-          await client.callTool({ name: 'tarefas__delete_task', arguments: { id: 2, _motivo: 'duplicada' } })
+          await client.callTool({ name: 'tarefas__delete_task', arguments: { id: 2, _reason: 'duplicada' } })
           await client.close()
           await r.decide(db.approvals()[0]!.id, 'approved')
         }
@@ -320,7 +323,7 @@ describe('approvals', () => {
     }
     r = new Runner({
       db,
-      engines: { claude: engine, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') },
+      engines: { claude: engine, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') },
       settings: async () => settings,
       emit: (e) => events.push(e),
       workDir: join(dir, 'work'),
@@ -364,7 +367,7 @@ describe('pause and resume', () => {
         else yield { type: 'done', text: 'feito', usage: { inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 } }
       }
     }
-    const r = new Runner({ db, engines: { claude: failing, codex: failing, opencode: failing, pi: failing, antigravity: failing, cursor: failing, grok: failing, cline: failing, hermes: failing, endpoint: failing }, settings: async () => settings, emit: (e) => events.push(e), workDir: join(dir, 'work'), gateway, connectors, routines })
+    const r = new Runner({ db, engines: { claude: failing, codex: failing, opencode: failing, pi: failing, antigravity: failing, cursor: failing, grok: failing, cline: failing, hermes: failing, endpoint: failing, copilot: failing }, settings: async () => settings, emit: (e) => events.push(e), workDir: join(dir, 'work'), gateway, connectors, routines })
     runnerRef.current = r
     await r.send('d1', 'oi')
     await r.idle()
@@ -401,7 +404,7 @@ describe('pause and resume', () => {
 })
 
 describe('always allow and asking for access', () => {
-  const askDelete = (turn: Turn): Plan => (turn.prompt.includes('apaga') && !turn.prompt.includes('aprovou') ? { tool: 'tarefas__delete_task', args: { id: 2, _motivo: 'duplicada' } } : null)
+  const askDelete = (turn: Turn): Plan => (turn.prompt.includes('apaga') && !turn.prompt.includes('aprovou') ? { tool: 'tarefas__delete_task', args: { id: 2, _reason: 'duplicada' } } : null)
 
   it('"Sempre permitir" turns one approval into a rule: the same tool runs without asking from then on', async () => {
     db.saveAgent(agent('read_write'))
@@ -416,25 +419,25 @@ describe('always allow and asking for access', () => {
     await r.send('d1', 'apaga a 2 de novo')
     await r.idle()
     expect(db.approvals()).toHaveLength(1) // no new request
-    const last = agentMessages().find((m) => m.run?.steps.some((s) => s.label === 'Executou (sempre permitido)'))
+    const last = agentMessages().find((m) => m.run?.steps.some((s) => s.label === 'Executou' && s.unasked === 'always'))
     expect(last).toBeDefined()
   })
 
   it('a tool allowed for good runs with other arguments and after reading something from outside, with no guardrails too (#449)', async () => {
     db.saveAgent({ ...agent('read_write'), autonomy: 'free', autoApprove: [`${connectorId}:delete_task`] })
     // In one reply it reads the tasks (someone else's text), then deletes one it was never approved for by value.
-    const r = runner((_, tools) => [{ tool: tools.find((t) => t.endsWith('__list_tasks'))!, args: {} }, { tool: 'tarefas__delete_task', args: { id: 3, _motivo: 'duplicada' } }])
+    const r = runner((_, tools) => [{ tool: tools.find((t) => t.endsWith('__list_tasks'))!, args: {} }, { tool: 'tarefas__delete_task', args: { id: 3, _reason: 'duplicada' } }])
     await r.send('d1', 'lê as tarefas e apaga a duplicada')
     await r.idle()
     expect(db.approvals()).toHaveLength(0) // no card, not even from the outside-content guard
     const last = agentMessages().at(-1)!
     expect(last.run?.outside).toBe(true)
-    expect(last.run?.steps.some((s) => s.label === 'Executou (sempre permitido)')).toBe(true)
+    expect(last.run?.steps.some((s) => s.label === 'Executou' && s.unasked === 'always')).toBe(true)
   })
 
   it('without "sempre permitir", the guard still asks after reading something from outside', async () => {
     db.saveAgent({ ...agent('read_write'), autonomy: 'free' })
-    const r = runner((_, tools) => [{ tool: tools.find((t) => t.endsWith('__list_tasks'))!, args: {} }, { tool: 'tarefas__delete_task', args: { id: 3, _motivo: 'duplicada' } }])
+    const r = runner((_, tools) => [{ tool: tools.find((t) => t.endsWith('__list_tasks'))!, args: {} }, { tool: 'tarefas__delete_task', args: { id: 3, _reason: 'duplicada' } }])
     await r.send('d1', 'lê as tarefas e apaga a duplicada')
     await r.idle()
     expect(db.approvals()).toHaveLength(1)
@@ -453,12 +456,12 @@ describe('always allow and asking for access', () => {
 
   it('an agent without access asks for it; approving grants it and it goes on', async () => {
     const r = runner((turn, tools) =>
-      tools.includes('pedir_acesso') && !turn.prompt.includes('liberou') ? { tool: 'pedir_acesso', args: { conector: 'Tarefas', nivel: 'read', motivo: 'pra ver as tarefas abertas' } } : null
+      tools.includes('request_access') && !turn.prompt.includes('liberou') ? { tool: 'request_access', args: { connector: 'Tarefas', level: 'read', reason: 'pra ver as tarefas abertas' } } : null
     )
     await r.send('d1', 'quais tarefas estão abertas?')
     await r.idle()
     const [ap] = db.approvals()
-    expect(ap).toMatchObject({ tool: 'pedir_acesso', connectorName: 'Tarefas', args: { nivel: 'read' }, why: 'pra ver as tarefas abertas' })
+    expect(ap).toMatchObject({ tool: 'request_access', connectorName: 'Tarefas', args: { level: 'read' }, why: 'pra ver as tarefas abertas' })
     await r.decide(ap!.id, 'approved')
     await r.idle()
     expect(db.agent('a1')!.grants[connectorId]).toBe('read')
@@ -487,7 +490,7 @@ describe('pausing and attributing work', () => {
     db.createConversation({ id: 'c1', kind: 'channel', name: 'eng', members: ['a1', 'a2'] })
     const r = new Runner({
       db,
-      engines: { claude: fakeEngine('claude', { delayMs: 1, reply: (t) => (t.prompt.includes('Theo · agente') ? 'feito' : '@theo dá uma olhada') }), codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') },
+      engines: { claude: fakeEngine('claude', { delayMs: 1, reply: (t) => (t.prompt.includes('Theo · agente') ? 'feito' : '@theo dá uma olhada') }), codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') },
       settings: async () => settings,
       emit: () => {},
       workDir: join(dir, 'work')
@@ -497,5 +500,77 @@ describe('pausing and attributing work', () => {
     const work = db.costByWork(0)
     expect(work).toEqual([expect.objectContaining({ work: 'OAB-65', replies: 2, agents: expect.arrayContaining(['a1', 'a2']) as string[] })])
     expect(agentMessages().every((m) => m.run?.work === 'OAB-65')).toBe(true)
+  })
+})
+
+describe('mini-apps', () => {
+  const PAGE = '<p class="t-loading">…</p><script>tucano.call("tarefas__list_tasks", {})</script>'
+
+  it('an agent makes one from the tools it has, it runs under the reply, and its page reads with no agent', async () => {
+    db.saveAgent(agent('read_write'))
+    const r = runner((_, tools) => (tools.includes('create_app') ? [{ tool: 'tarefas__list_tasks', args: {} }, { tool: 'app_guide', args: {} }, { tool: 'create_app', args: { title: 'Tarefas', html: PAGE, tools: ['tarefas__list_tasks', 'tarefas__create_task'] } }] : null), db, { dataDir: dir })
+    await r.send('d1', 'quais tarefas faltam?')
+    await r.idle()
+    expect(seen.tools[0]).toContain('create_app')
+    expect(seen.tools[0]).toContain('app_guide')
+    expect(seen.tools[0]).not.toContain('update_app') // nothing made here yet
+    expect(seen.tools[0]).not.toContain('read_app')
+    expect(seen.tools[0]).not.toContain('edit_app_data')
+    const reply = agentMessages().at(-1)!
+    const app = db.miniApps()[0]!
+    expect(reply.run?.appId).toBe(app.id)
+    expect(reply.run?.steps.map((s) => s.label)).toEqual(expect.arrayContaining(['Leu o guia de apps', 'Fez um app']))
+    // From the chat, into the app it made here: a step says so.
+    const r2 = runner((_, tools) => (tools.includes('edit_app_data') ? { tool: 'edit_app_data', args: { app_id: app.id, put: { t1: { title: 'Ligar pro contador' } } } } : null), db, { dataDir: dir })
+    await r2.send('d1', 'põe na lista: ligar pro contador')
+    await r2.idle()
+    expect(db.miniAppRecords(app.id)).toMatchObject([{ id: 't1', value: { title: 'Ligar pro contador' }, by: 'a1' }])
+    expect(agentMessages().at(-1)!.run?.steps).toContainEqual(expect.objectContaining({ label: 'Mexeu nos dados do app', detail: 'Tarefas' }))
+    expect(app.tools).toEqual([
+      { name: 'tarefas__list_tasks', connectorId, tool: 'list_tasks', write: false },
+      { name: 'tarefas__create_task', connectorId, tool: 'create_task', write: true }
+    ])
+    // The page's call, later, with no turn at all: the connector answers it.
+    const turns = seen.turns.length
+    const people = new People(db)
+    const ctx = { db, emit: () => {}, settings: () => settings, connectors, sees: (p: Parameters<People['miniAppVisible']>[0], a: Parameters<People['miniAppVisible']>[1]) => people.miniAppVisible(p, a), decides: (p: Parameters<People['canDecide']>[0], a: Parameters<People['canDecide']>[1]) => people.canDecide(p, a) }
+    const read = await callMiniApp(ctx, db.owner(), app.id, 'tarefas__list_tasks', {}, false)
+    expect(read.ok).toBe(true)
+    const written = await callMiniApp(ctx, db.owner(), app.id, 'tarefas__create_task', { title: 'pelo app' }, true)
+    expect(written.ok).toBe(true)
+    expect(tasks().some((t) => t.title === 'pelo app')).toBe(true)
+    expect(seen.turns.length).toBe(turns)
+  })
+
+  it('a tool the agent has only to read goes in as reading; one it lacks is refused', async () => {
+    db.saveAgent(agent('read'))
+    const r = runner((_, tools) => (tools.includes('create_app') ? [{ tool: 'app_guide', args: {} }, { tool: 'create_app', args: { title: 'T', html: PAGE, tools: ['tarefas__create_task'] } }] : null), db, { dataDir: dir })
+    await r.send('d1', 'faz um app')
+    await r.idle()
+    expect(db.miniApps()).toHaveLength(0)
+    expect(textOf(seen.results[1])).toContain('tarefas__create_task')
+  })
+
+  it('a new app is made from the guide: without reading it first, create_app is sent back', async () => {
+    db.saveAgent(agent('read'))
+    const r = runner((_, tools) => (tools.includes('create_app') ? { tool: 'create_app', args: { title: 'T', html: PAGE } } : null), db, { dataDir: dir })
+    await r.send('d1', 'faz um app')
+    await r.idle()
+    expect(db.miniApps()).toHaveLength(0)
+    expect(textOf(seen.results[0])).toContain('app_guide')
+  })
+
+  it('without a place to keep pages there is no create_app; in Leve there is, as in the full view', async () => {
+    db.saveAgent(agent('read'))
+    const r = runner(() => null)
+    await r.send('d1', 'oi')
+    await r.idle()
+    expect(seen.tools[0]).not.toContain('create_app')
+    settings = { ...settings, viewMode: 'leve' }
+    const leve = runner(() => null, db, { dataDir: dir })
+    await leve.send('d1', 'oi de novo')
+    await leve.idle()
+    expect(seen.tools[1]).toContain('create_app')
+    expect(seen.tools[1]).not.toContain('edit_app_data') // only once it has an app here
   })
 })

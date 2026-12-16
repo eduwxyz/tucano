@@ -58,6 +58,12 @@ describe('connecting a harness in one click', () => {
     expect(JSON.parse(readFileSync(join(h, '.cursor', 'mcp.json'), 'utf8'))).toEqual({ mcpServers: { tucano: { url: 'http://127.0.0.1:47817/mcp', headers: { Authorization: 'Bearer tk_one' } } } })
   })
 
+  it("writes Antigravity's ~/.gemini/config/mcp_config.json, made if missing", async () => {
+    const h = home()
+    expect(await connectHarness('antigravity', o(h))).toMatchObject({ done: true, where: '~/.gemini/config/mcp_config.json' })
+    expect(JSON.parse(readFileSync(join(h, '.gemini', 'config', 'mcp_config.json'), 'utf8'))).toEqual({ mcpServers: { tucano: { url: 'http://127.0.0.1:47817/mcp', headers: { Authorization: 'Bearer tk_one' } } } })
+  })
+
   it("writes OpenCode's, and leaves one with comments alone (rewriting would lose them)", async () => {
     const h = home()
     const dir = join(h, '.config', 'opencode')

@@ -11,6 +11,8 @@ import { answerLabel, draftAnswer, firstUnanswered, isAnswered, isNextSteps, MAX
 import { covers } from '../../../shared/access'
 import { amAdmin, answerDecision, cancelQuestion, personById, submitDecisions, teamMode, useStore, type Message } from '../store'
 import { Icon } from './ui'
+import { RecordingClock, useDictation, VoiceButton } from './Conversation'
+import { canRecord } from '../voice'
 import { decisionKey } from './decision-keys'
 
 type Step = number | 'review'
@@ -24,7 +26,7 @@ const Prose = ({ text, className }: { text: string; className: string }): ReactN
 )
 const Title = ({ q }: { q: Decision }): ReactNode => (isLong(q) ? <Prose className="ask__prose" text={q.question} /> : <div className="ask__title">{q.question}</div>)
 // The option the agent recommends, marked where it's listed.
-const Recommended = (): ReactNode => <span className="tag tag--agent ask-option__tag">{L('recomendada', 'recommended')}</span>
+const Recommended = (): ReactNode => <span className="tag tag--agent ask-option__tag">{L('ui.decisions.recommended')}</span>
 
 // What's ticked or typed but not confirmed, by message and decision, so moving around or
 // scrolling away keeps it (like the message box's drafts). In memory: closing the app drops them.
@@ -80,7 +82,7 @@ function Head({ badge, byline, done, cancelled, nav, steps }: { badge: string; b
         <Icon name={cancelled ? 'x' : done ? 'check' : 'ask'} size={13} />
         {badge}
       </span>
-      {steps && <span className="ask-option__pill">{L('Próximos passos', 'Next steps')}</span>}
+      {steps && <span className="ask-option__pill">{L('ui.decisions.nextSteps')}</span>}
       {byline && <span className="ask__byline">{byline}</span>}
       {nav}
     </div>
@@ -121,12 +123,12 @@ function Summary({ questions, answers, answeredInText, cancelled, closedAs }: { 
           return (
             <div key={i} className="ask-summary__row">
               <dt>{isLong(q) ? <Prose className="ask__prose" text={q.question} /> : q.question}</dt>
-              <dd className={cancelled || !a || !isAnswered(a) || a.skipped ? 'is-muted' : ''}>{cancelled ? (closedAs ?? L('(cancelada)', '(cancelled)')) : a && isAnswered(a) ? answerLabel(q, a) : any ? L('respondida em texto', 'answered in text') : L('respondida na mensagem abaixo', 'answered in the message below')}</dd>
+              <dd className={cancelled || !a || !isAnswered(a) || a.skipped ? 'is-muted' : ''}>{cancelled ? (closedAs ?? L('ui.decisions.cancelled')) : a && isAnswered(a) ? answerLabel(q, a) : any ? L('ui.decisions.answeredInText') : L('ui.decisions.answeredInTheMessageBelow')}</dd>
             </div>
           )
         })}
       </dl>
-      {answeredInText && any && <p className="ask__note">{L('Com uma resposta escrita, logo abaixo.', 'With a written answer, just below.')}</p>}
+      {answeredInText && any && <p className="ask__note">{L('ui.decisions.withAWrittenAnswerJustBelow')}</p>}
     </>
   )
 }
@@ -171,6 +173,12 @@ function Answering({ id, questions, saved, badge, byline, steps, extra }: { id: 
     setAnswers(recommended)
     send()
   }
+  // The recommendation button now leads the footer row, before Skip and Cancel.
+  const recommend = recommended && (
+    <button className="btn btn--sm" disabled={sending} onKeyDown={(e) => e.stopPropagation()} onClick={goRecommended}>
+      <Icon name="check" size={12} /> {L('ui.decisions.goWithTheRecommendation')}
+    </button>
+  )
 
   const commit = (index: number, answer: Answer | null): void => {
     setEngaged(true)
@@ -209,11 +217,11 @@ function Answering({ id, questions, saved, badge, byline, steps, extra }: { id: 
   const nav =
     questions.length > 1 ? (
       <div className="ask__nav">
-        <button className="icon-btn icon-btn--sm" disabled={position === 0} title={L('Anterior', 'Previous')} aria-label={L('Anterior', 'Previous')} onClick={() => go(position - 1)}>
+        <button className="icon-btn icon-btn--sm" disabled={position === 0} title={L('ui.decisions.previous')} aria-label={L('ui.decisions.previous')} onClick={() => go(position - 1)}>
           <Icon name="back" size={13} />
         </button>
-        <span className="ask__count">{step === 'review' ? L('Revisão', 'Review') : L(`${position + 1} de ${questions.length}`, `${position + 1} of ${questions.length}`)}</span>
-        <button className="icon-btn icon-btn--sm ask__next" disabled={!canGoNext} title={L('Próxima', 'Next')} aria-label={L('Próxima', 'Next')} onClick={() => go(position + 1 < questions.length ? position + 1 : 'review')}>
+        <span className="ask__count">{step === 'review' ? L('ui.decisions.review') : L('ui.decisions.positionOfQuestionscount', { position: position + 1, questionsCount: questions.length })}</span>
+        <button className="icon-btn icon-btn--sm ask__next" disabled={!canGoNext} title={L('ui.decisions.next')} aria-label={L('ui.decisions.next')} onClick={() => go(position + 1 < questions.length ? position + 1 : 'review')}>
           <Icon name="back" size={13} />
         </button>
       </div>
@@ -230,23 +238,16 @@ function Answering({ id, questions, saved, badge, byline, steps, extra }: { id: 
         </div>
       )}
       {step === 'review' ? (
-        <Review takeFocus={engaged} questions={questions} answers={answers} onEdit={(i) => (setEngaged(true), setStep(i))} onSend={send} onCancel={cancelAsk} sending={sending} />
+        <Review takeFocus={engaged} questions={questions} answers={answers} onEdit={(i) => (setEngaged(true), setStep(i))} onSend={send} onCancel={cancelAsk} sending={sending} recommend={recommend} />
       ) : (
-        <DecisionStep key={step} draftId={draftKey(id, step)} question={questions[step]!} answer={answers[step] ?? null} last={questions.length === 1} takeFocus={engaged} onAnswer={(a) => commit(step, a)} onCancel={cancelAsk} />
-      )}
-      {recommended && (
-        <div className="ask__recommend">
-          <button className="btn btn--sm" disabled={sending} onClick={goRecommended}>
-            <Icon name="check" size={12} /> {L('Pode seguir com a recomendação', 'Go with the recommendation')}
-          </button>
-        </div>
+        <DecisionStep key={step} draftId={draftKey(id, step)} question={questions[step]!} answer={answers[step] ?? null} last={questions.length === 1} takeFocus={engaged} onAnswer={(a) => commit(step, a)} onCancel={cancelAsk} recommend={recommend} />
       )}
       {extra}
     </section>
   )
 }
 
-function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, onCancel }: { draftId: string; question: Decision; answer: Answer | null; last: boolean; takeFocus: boolean; onAnswer: (a: Answer) => void; onCancel: () => void }): ReactNode {
+function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, onCancel, recommend }: { draftId: string; question: Decision; answer: Answer | null; last: boolean; takeFocus: boolean; onAnswer: (a: Answer) => void; onCancel: () => void; recommend?: ReactNode }): ReactNode {
   const options = question.options ?? []
   const [draft, setDraft] = useState<AnswerDraft>(() => drafts.get(draftId) ?? { chosen: answer?.chosen ?? [], other: answer?.other ?? '', text: answer?.text ?? '' })
   const { chosen, other, text } = draft
@@ -258,7 +259,8 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, on
   const [focus, setFocus] = useState<number | null>(null)
   // "Something else" opens a field in its row; open from the start when it already has an answer.
   const [writing, setWriting] = useState(() => !!(drafts.get(draftId)?.other ?? answer?.other))
-  const otherField = useRef<HTMLInputElement>(null)
+  const otherField = useRef<HTMLTextAreaElement>(null)
+  const platform = useStore((st) => st.platform)
   const textField = useRef<HTMLTextAreaElement>(null)
   const body = useRef<HTMLDivElement>(null)
   // Moving on from a decision I just answered keeps the keyboard here; the card never takes it from the message box by itself.
@@ -275,13 +277,42 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, on
     setFocus(options.length) // the field takes the focus as it opens (autoFocus)
     setWriting(true)
   }
+  // Dictation, as in the message box: what's said goes into the answer being written, at the cursor.
+  // The microphone sits in the corner of the field it writes into: a text decision's, or "Something else"
+  // once open. Nothing is sent until it's confirmed.
+  const [note, setNote] = useState('')
+  const said = useRef(draft)
+  said.current = draft
+  const insert = (words: string): void => {
+    const into = question.kind === 'text' ? 'text' : 'other'
+    const el = into === 'text' ? textField.current : otherField.current
+    const cur = said.current[into]
+    const start = el && document.activeElement === el ? (el.selectionStart ?? cur.length) : cur.length
+    const end = el && document.activeElement === el ? (el.selectionEnd ?? start) : start
+    const before = cur.slice(0, start)
+    const glue = before && !/\s$/.test(before) ? ' ' : ''
+    const next = { ...said.current, [into]: `${before}${glue}${words}${cur.slice(end)}` }
+    drafts.set(draftId, next)
+    setDraft(next)
+  }
+  const [voice, voiceControls] = useDictation(insert, setNote, draftId)
+  const speaks = question.kind === 'text' || writing // a field to write into is showing
+  const mic = <VoiceButton controls={voiceControls} state={voice} clock={false} />
+
   const typed = draftAnswer(question, draft)
   const confirm = (): void => {
+    if (voice !== 'idle') return // still listening or turning it into text: the answer isn't all there yet
     if (typed) onAnswer(typed)
   }
   const skip = (): void => onAnswer({ skipped: true })
 
   const keys = (e: KeyboardEvent): void => {
+    if (speaks && e.code === 'Space' && (platform === 'mac' ? e.altKey : e.ctrlKey) && canRecord()) {
+      e.preventDefault()
+      if (!e.repeat) voiceControls.press()
+      return
+    }
+    if (e.key === 'Escape' && voice !== 'idle') return voiceControls.cancel() // Esc drops the recording first, the card stays
     const action = decisionKey(
       { key: e.key, shift: e.shiftKey, modifier: e.metaKey || e.ctrlKey || e.altKey, composing: e.nativeEvent.isComposing, inField: inField(e), onBody: e.target === e.currentTarget },
       focus,
@@ -308,18 +339,21 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, on
   const steps = isNextSteps(question)
   const keyHint =
     question.kind === 'text'
-      ? L('Enter confirma · Shift+Enter quebra a linha', 'Enter confirms · Shift+Enter for a new line')
+      ? L('ui.decisions.enterConfirmsShiftEnterFor')
       : steps
-        ? L(`Marque com 1 a ${options.length + 1} · nada começa marcado`, `Tick with 1 to ${options.length + 1} · nothing starts ticked`)
+        ? L('ui.decisions.tickWith1ToOptionscountNothing', { optionsCount: options.length + 1 })
         : multiple
-          ? L(`Marque quantas quiser com 1 a ${options.length + 1}`, `Tick as many as you like with 1 to ${options.length + 1}`)
-          : L(`Escolha com 1 a ${options.length + 1}`, `Pick with 1 to ${options.length + 1}`)
+          ? L('ui.decisions.tickAsManyAsYouLikeWith1', { optionsCount: options.length + 1 })
+          : L('ui.decisions.pickWith1ToOptionscount', { optionsCount: options.length + 1 })
 
   return (
     <div className="ask__body" ref={body} tabIndex={-1} onKeyDown={keys}>
       <Title q={question} />
       {question.kind === 'text' ? (
-        <textarea ref={textField} className="ask__text" rows={2} value={text} placeholder={L('Sua resposta', 'Your answer')} onChange={(e) => edit({ text: e.target.value })} />
+        <div className="ask__field">
+          <textarea ref={textField} className="ask__text" rows={2} value={text} placeholder={L('ui.decisions.yourAnswer')} onChange={(e) => edit({ text: e.target.value })} />
+          <span className="ask__mic">{mic}</span>
+        </div>
       ) : (
         <div className="ask-options" role={multiple ? 'group' : 'radiogroup'} aria-label={question.question}>
           {options.map((o, i) => {
@@ -343,13 +377,15 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, on
           {writing ? (
             <label className={`ask-option ask-option--other is-open ${other.trim() ? 'is-on' : ''}`} onMouseEnter={() => setFocus(options.length)}>
               <span className="ask-option__key">{options.length + 1}</span>
-              <input ref={otherField} className="ask-option__input" autoFocus={focus === options.length} value={other} placeholder={L('Escreva sua resposta…', 'Write your answer…')} onChange={(e) => edit({ other: e.target.value })} />
+              {/* A box that grows with the text, not one line: a long answer stays in view (Enter sends, Shift+Enter breaks the line). */}
+              <textarea ref={otherField} rows={1} className="ask-option__input" autoFocus={focus === options.length} value={other} placeholder={L('ui.decisions.writeYourAnswer')} onChange={(e) => edit({ other: e.target.value })} />
+              <span className="ask__mic ask__mic--inline">{mic}</span>
             </label>
           ) : (
             <button className={`ask-option ask-option--other ${focus === options.length ? 'is-focus' : ''}`} onMouseEnter={() => setFocus(options.length)} onClick={openOther}>
               <span className="ask-option__key">{options.length + 1}</span>
               <span className="ask-option__text">
-                <span className="ask-option__label">{steps ? L('Outro passo…', 'Another step…') : L('Outra coisa…', 'Something else…')}</span>
+                <span className="ask-option__label">{steps ? L('ui.decisions.anotherStep') : L('ui.decisions.somethingElse')}</span>
               </span>
               <span className="ask-option__mark" aria-hidden>
                 <Icon name="edit" size={12} />
@@ -358,28 +394,35 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, on
           )}
         </div>
       )}
+      {note && (
+        <p className="ask__note" role="status">
+          {note}
+        </p>
+      )}
       <div className="ask__foot">
-        <span className="ask__hint">{keyHint}</span>
+        {recommend && <div className="ask__recommend ask__recommend--foot">{recommend}</div>}
+        {/* While it listens, the time and how to end it take the keys' place. */}
+        <span className="ask__hint">{voice === 'recording' ? <RecordingClock since={voiceControls.startedAt()} /> : voice === 'idle' ? keyHint : ''}</span>
         {/* Skipping would wake the agent just to say so: a next-steps card only has Cancel, which closes it quietly. */}
         {!steps && (
           <button className="btn btn--ghost btn--sm" onClick={skip}>
-            {L('Pular', 'Skip')}
+            {L('ui.decisions.skip')}
           </button>
         )}
         {(question.kind !== 'single' || writing) && (
           <button className="btn btn--primary btn--sm" disabled={!typed} onClick={confirm}>
-            {steps && last ? L('Fazer estes', 'Do these') : last ? L('Enviar', 'Send') : L('Próxima', 'Next')}
+            {steps && last ? L('ui.decisions.doThese') : last ? L('ui.decisions.send') : L('ui.decisions.next')}
           </button>
         )}
         <button className="btn btn--ghost btn--sm" onClick={onCancel}>
-          {L('Cancelar', 'Cancel')}
+          {L('ui.decisions.cancel')}
         </button>
       </div>
     </div>
   )
 }
 
-function Review({ takeFocus, questions, answers, onEdit, onSend, onCancel, sending }: { takeFocus: boolean; questions: Decision[]; answers: (Answer | null)[]; onEdit: (i: number) => void; onSend: () => void; onCancel: () => void; sending: boolean }): ReactNode {
+function Review({ takeFocus, questions, answers, onEdit, onSend, onCancel, sending, recommend }: { takeFocus: boolean; questions: Decision[]; answers: (Answer | null)[]; onEdit: (i: number) => void; onSend: () => void; onCancel: () => void; sending: boolean; recommend?: ReactNode }): ReactNode {
   // Reached from the last decision, Send has the keyboard; on a card that just showed up, nothing does.
   const sendButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -387,12 +430,12 @@ function Review({ takeFocus, questions, answers, onEdit, onSend, onCancel, sendi
   }, [])
   return (
     <div className="ask__body">
-      <div className="ask__title">{L('Confira antes de enviar', 'Check before sending')}</div>
+      <div className="ask__title">{L('ui.decisions.checkBeforeSending')}</div>
       <ol className="ask-review">
         {questions.map((q, i) => (
           <li key={i}>
-            <button className="ask-review__row" title={L('Mudar esta resposta', 'Change this answer')} onClick={() => onEdit(i)}>
-              <span className="ask-review__q">{isLong(q) ? L('Pergunta', 'Question') : q.question}</span>
+            <button className="ask-review__row" title={L('ui.decisions.changeThisAnswer')} onClick={() => onEdit(i)}>
+              <span className="ask-review__q">{isLong(q) ? L('ui.decisions.question') : q.question}</span>
               <span className={`ask-review__a ${answers[i]?.skipped ? 'is-muted' : ''}`}>{answers[i] ? answerLabel(q, answers[i]) : ''}</span>
               <Icon name="edit" size={12} />
             </button>
@@ -400,12 +443,13 @@ function Review({ takeFocus, questions, answers, onEdit, onSend, onCancel, sendi
         ))}
       </ol>
       <div className="ask__foot">
-        <span className="ask__hint">{L('Clique numa resposta pra mudar', 'Click an answer to change it')}</span>
+        {recommend && <div className="ask__recommend ask__recommend--foot">{recommend}</div>}
+        <span className="ask__hint">{L('ui.decisions.clickAnAnswerToChangeIt')}</span>
         <button ref={sendButton} className="btn btn--primary btn--sm" disabled={sending} onClick={onSend}>
-          <Icon name="send" size={12} /> {L('Enviar', 'Send')}
+          <Icon name="send" size={12} /> {L('ui.decisions.send')}
         </button>
         <button className="btn btn--ghost btn--sm" onClick={onCancel}>
-          {L('Cancelar', 'Cancel')}
+          {L('ui.decisions.cancel')}
         </button>
       </div>
     </div>
@@ -418,7 +462,7 @@ export function AnswersSummary({ message }: { message: Message }): ReactNode {
   if (!questions.length) return null
   const waiting = message.run?.status === 'waiting_input'
   const cancelled = !!message.run?.cancelled
-  return <AskCard id={message.id} questions={questions} saved={message.run?.answers} mode={waiting ? 'answer' : 'done'} badge={waiting ? L('Esperando você', 'Waiting for you') : cancelled ? L('Cancelada', 'Cancelled') : L('Respondida', 'Answered')} answeredInText={!!message.run?.answeredInText} cancelled={cancelled} />
+  return <AskCard id={message.id} questions={questions} saved={message.run?.answers} mode={waiting ? 'answer' : 'done'} badge={waiting ? L('ui.decisions.waitingForYou') : cancelled ? L('ui.decisions.cancelled2') : L('ui.decisions.answered')} answeredInText={!!message.run?.answeredInText} cancelled={cancelled} />
 }
 
 // Next steps still open, under a reply that's done: a suggestion, so it says "optional" and never
@@ -431,14 +475,14 @@ export function NextStepsCard({ message, agentName }: { message: Message; agentN
   const target = useStore((s) => personById(s, message.run?.askedTo))
   const me = useStore((s) => personById(s, s.you))
   const mine = !team || !target || target.id === you || admin || covers(target, me)
-  const who = agentName ?? L('O agente', 'The agent')
-  const byline = team && target ? (target.id === you ? L(`${who} sugere a você`, `${who} suggests to you`) : L(`${who} sugere a ${target.name}`, `${who} suggests to ${target.name}`)) : undefined
-  return <AskCard id={message.id} questions={questionsOf(message.run)} saved={message.run?.answers} mode={mine ? 'answer' : 'view'} badge={L('Opcional', 'Optional')} {...(byline ? { byline } : {})} />
+  const who = agentName ?? L('ui.decisions.agent')
+  const byline = team && target ? (target.id === you ? L('ui.decisions.whoSuggestsToYou', { who }) : L('ui.decisions.whoSuggestsToName', { who, name: target.name })) : undefined
+  return <AskCard id={message.id} questions={questionsOf(message.run)} saved={message.run?.answers} mode={mine ? 'answer' : 'view'} badge={L('ui.decisions.optional')} {...(byline ? { byline } : {})} />
 }
 
 // Next steps a newer card took the place of: closed, and neither answered nor dismissed by anyone.
 export function ReplacedStepsCard({ message }: { message: Message }): ReactNode {
-  return <AskCard id={message.id} questions={questionsOf(message.run)} mode="done" badge={L('Substituído', 'Replaced')} cancelled closedAs={L('(substituído por um card mais novo)', '(replaced by a newer card)')} />
+  return <AskCard id={message.id} questions={questionsOf(message.run)} mode="done" badge={L('ui.decisions.replaced')} cancelled closedAs={L('ui.decisions.replacedByANewerCard')} />
 }
 
 // The message that sent a card's answers says nothing the card doesn't: in the conversation it

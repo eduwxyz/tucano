@@ -101,7 +101,7 @@ npm run server -- pair 1440     # good for a day instead of 10 minutes (up to a 
 
 Open the first line on the phone (or show it as a QR code and point the Camera at it). The app trades the code for a key of its own, and the code stops working. The second line does the same for a browser. The same link opens it in the desktop app, in **Settings › Servers › Connect to a server**, which trades the code for a key of that computer's own. Once you're signed in, **Settings › People › Connect a phone** makes a code too, as a QR code, for whoever is signed in: each person connects their own phone, as themselves. Each phone has its own key; removing someone ends all of theirs. The app needs the server on HTTPS (a reverse proxy, below), or on `127.0.0.1` while testing.
 
-Someone you invite can also open the invite link in the app: it asks their name, and they're in.
+Someone you invite can also open the invite link in the app: one page shows the team, who invited them and their name already filled in, and they're in.
 
 ## Reaching it
 
@@ -145,6 +145,14 @@ Then run `sudo systemctl enable --now tucano`. The logs are in `journalctl -u tu
 
 To update Tucano, run `git pull && npm ci && npm run build && sudo systemctl restart tucano`.
 
+## Restoring a backup
+
+In the desktop app, use **Settings → General → Export everything**. The ZIP includes the database, wiki and documents, including document versions and trash. The exporter stops if those cannot fit. It includes the newest agent files that fit and reports how many it left out. Limits are 700 MiB per file, 1,536 MiB unpacked and 950 MiB for the archive.
+
+As the server owner, upload the ZIP in **Settings → General**, check the summary and confirm. A daily `.db` backup contains only the database. Restoring it also moves the server’s current wiki, documents and agent files aside, so use a full ZIP to bring those files with you. Preparing a different valid backup replaces the preview. A tab showing an older preview must load the file again.
+
+The server restarts on confirmation. If you started it without a service supervisor, start it again yourself. If the process stops during the swap, the next start resumes it. Leave the contents of `restore/` in the data directory in place. After a successful restore, the previous workspace is in `restore/before-…/`. A later successful restore can remove that copy. Keep an independent backup if you need it longer.
+
 ## Settings
 
 | Variable | Default | |
@@ -156,10 +164,66 @@ To update Tucano, run `git pull && npm ci && npm run build && sudo systemctl res
 | `TUCANO_URL` | where it listens | The address people open, behind a proxy (`https://tucano.example.com`): what `link` prints |
 | `TUCANO_PUSH_URL` | `https://tucano.sh/api/push` | The relay that delivers notifications to the iPhone app while it's closed (`site/push.js`), or `off`. The relay gets each notification's title and line, and the phone's handle, and keeps nothing |
 | `TUCANO_TRUST_PROXY` | off | `1` behind a reverse proxy: each visitor's address comes from `X-Forwarded-For` |
+| `TUCANO_TELEMETRY` | the owner's setting | `off` keeps the anonymous usage data off whatever the setting says (so does `DO_NOT_TRACK=1`). See [telemetry.md](telemetry.md) |
+| `TUCANO_TELEMETRY_DEFAULT` | off | `on`: the usage data is on until the owner turns it off in Settings (Tucano Pro) |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | none | An outbound proxy for connectors and the server's other requests (`http://user:password@proxy:3128`); `localhost` never goes through it |
 | `TUCANO_SYSTEM_CA` | on | Tucano trusts the system's root certificates (`/etc/ssl`) as well as Node's, for a network that inspects HTTPS; `0` turns that off |
 
 Once a browser has the cookie, the server answers only its own page: a page of another site (a sibling subdomain included) can't call it, and no site can show it inside a frame. Twenty wrong tokens from one address in ten minutes lock that address out for ten minutes.
+
+## WhatsApp's official API
+
+A number on Meta's official WhatsApp Cloud API needs Meta to reach Tucano when a message arrives. On a server with an `https://` `TUCANO_URL`, Meta calls the server itself at `<TUCANO_URL>/whatsapp/webhook`; anywhere else (the desktop, or a server without HTTPS) the calls come through the relay on tucano.sh, sealed for that Tucano as a routine's address from outside is.
+
+- When a number is added in **Settings › Phone**, Tucano checks its keys with Meta (the app secret too, sent as `appsecret_proof`), keeps the access token and the app secret encrypted, and tells Meta the webhook address and the verify token for that WhatsApp Business Account (`POST /<WABA ID>/subscribed_apps` with `override_callback_uri`). That address takes over the account's webhooks from any other integration while the number is in Tucano. Tucano then reads back where Meta delivers (`GET /<phone number ID>?fields=webhook_configuration`): an override set on the number itself comes first, and the screen says "Meta delivers elsewhere" until it is taken off. Removing the account's last number in Tucano puts the app's own callback back (`POST /<WABA ID>/subscribed_apps` with no body).
+- Your Meta app needs the WhatsApp product with its webhook fields subscribed to `messages`, and to `smb_message_echoes` for a number that is also on the WhatsApp Business app (coexistence; the field exists only for those numbers): that's how an answer the owner sends from the phone, or fixes or deletes there, pauses the agents in that conversation.
+- If Meta can't be told (the token lacks `whatsapp_business_management`, say), the number's screen shows the address and the verify token with copy buttons: paste them in the app's panel at Meta (WhatsApp › Configuration) and subscribe to the same fields.
+- **Replace keys** on the number's screen takes a new access token and/or app secret, checked with Meta the same way, and keeps the number, its rules and its conversations. If Meta's calls for a number keep arriving signed with another app secret, the screen says so.
+- Behind a reverse proxy, pass `/whatsapp/webhook` through to Tucano with no sign-in in front of it and without changing the body: each POST is signed with the app secret (`X-Hub-Signature-256`), and Tucano refuses an unsigned or wrongly signed one; only the app secrets of the numbers a body names are tried. A body over 1 MB is refused, and one address may call at most 600 times a minute.
+
+## Traces with OpenTelemetry
+
+Tucano can send a trace of its agents' work to any backend that takes OTLP over HTTP. It's off until you set an endpoint, and nothing goes to the people who make Tucano.
+
+**From the app:** an admin sets it in **Settings › Connections › Traces**:
+- **The address:** the base address the backend gives. Examples fill it in for Langfuse, Grafana Cloud and a local Collector. Tucano adds `/v1/traces` and sends JSON.
+- **Headers:** one per line, as `Authorization: Basic …`. They are stored encrypted and never shown again.
+- **Test connection:** sends one test trace and says whether the backend took it.
+
+A remote address needs `https://`. Plain `http://` works only for `localhost`. Changes apply at once, and each workspace has its own setting. Every change goes to **Settings › Workspace › Activity** with who made it and the address's origin, never the headers.
+
+**From the environment,** on a server:
+
+```bash
+OTEL_EXPORTER_OTLP_ENDPOINT=https://collector.example.com
+OTEL_EXPORTER_OTLP_HEADERS=authorization=Bearer%20your-key
+```
+
+When the environment names an endpoint, it wins: the screen shows it as configured by the server's environment, and can't change it. Only the environment Tucano's process starts with counts. Your login shell's profile never configures traces, because an agent that can edit `~/.zshrc` could otherwise send your conversations to a server of its own. So a desktop app opened from the Finder has no traces. Started from a terminal, it also needs `TUCANO_OTEL=1`, since your terminal may hold `OTEL_*` variables for another tool.
+
+| Variable | Default | |
+|---|---|---|
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | none | The backend's address. Traces go to `/v1/traces` under it |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | none | The full traces address, used exactly as written. Wins over the one above |
+| `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_TRACES_HEADERS` | none | `key=value,key2=value2`, percent-encoded. The second wins, key by key |
+| `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` | `http/protobuf` | Or `http/json`. gRPC isn't supported |
+| `OTEL_EXPORTER_OTLP_TIMEOUT`, `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT` | the exporter's | In milliseconds |
+| `OTEL_SERVICE_NAME` | `tucano` | |
+| `OTEL_RESOURCE_ATTRIBUTES` | none | Extra attributes on every span, such as `deployment.environment.name=prod` |
+| `OTEL_SDK_DISABLED`, `OTEL_TRACES_EXPORTER` | | `true` and `none`, respectively, turn traces off even with an endpoint |
+| `TUCANO_OTEL` | off | On the desktop app, `1` is required for the variables above to count |
+
+- **A trace** is one execution of one agent's reply. Its tool calls are child spans, and so is one `chat <model>` span for the reply's model calls, with its tokens, cost (`gen_ai.usage.cost`) and the model id the harness reports (`gen_ai.response.model`). Backends such as Langfuse count usage on that span. A harness runs as a whole, so its separate model calls aren't separate spans.
+- **`session.id`** is the task: every reply it set off, across agents. `gen_ai.conversation.id` is the conversation. A reply another agent asked for has a span link to the reply that asked, except a hand-off that had to wait for that agent to finish another reply.
+- **Other model calls** (router, titles, memory, wiki, classifiers) are short traces of their own, marked with `tucano.operation`.
+- **Spans carry no content** unless an admin turns on **Send the conversation text** in Settings › Connections › Traces. By default they hold agent names, harness, model, duration, status, tokens, cost and tool names. They hold no prompt, reply, tool arguments, tool results, error text, attachments or names of people. Name your agents with that in mind. `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` isn't supported: setting it only logs a warning.
+- **With the conversation text on,** each reply span carries the message it answers and its final reply, as `gen_ai.input.messages` and `gen_ai.output.messages`. Nothing else is sent: tool calls, attachments, memory, wiki, work handed over from another conversation and Tucano's own model calls stay metadata only. When the server's environment configures traces, no text is sent at all.
+  - **Masking:** every Vault key's value becomes `[cofre:NAME]` first, and known token shapes are masked too. A key kept as a 1Password reference is masked only once a use has read it. A secret typed loose in a message that isn't in the Vault and doesn't look like a token still goes out, just as it already goes to the model's provider.
+  - **Whose conversations:** text goes only from conversations the admin who turned it on can read. Someone else's DM keeps sending metadata only. If that admin stops being an admin, the text stops.
+  - **A new address or new headers turn it off,** until an admin turns it on again for them.
+- **Where traces go is in the log.** At startup Tucano writes the endpoint's address. On a server started by hand, your shell profile's variables count, so prefer the service's own environment (systemd, Docker).
+- **A collector that's down never affects a reply.** Spans wait in a bounded queue and are dropped when it's full.
+- **Don't give Tucano a backend key that agents could use.** Tucano removes the `OTEL_*` variables from what agents and harnesses inherit, so a harness's own OpenTelemetry settings don't reach it through Tucano either. But the operating system keeps a process's original environment, and a program running as the same user can read it (`ps eww`, `/proc`). So an agent running directly on the machine, outside its isolated computer, or a connector run by the same user, could read the key. The safe setup is a **local OpenTelemetry Collector** on `127.0.0.1`: point Tucano at it with no headers, and let the collector hold the key.
 
 ## Your harness over MCP
 
@@ -174,7 +238,7 @@ The key goes in an `Authorization: Bearer` header; the path takes no cookie. A r
 - **Secrets** (connector keys, Telegram, GitHub) are encrypted with AES-256-GCM. The key is in `server.key` in the data folder, and only your user can read that file. A desktop app keeps that key in the system's keychain instead. Back the key up together with the data folder: the secrets can't be read without it.
 - **Notifications:** the Tucano desktop app shows the notifications of the servers connected to it (**Settings › Servers**) as its own, while the app runs, and the iPhone app gets them too. A browser shows them only over HTTPS (a reverse proxy, or `tailscale serve`): over plain `http://` on a Tailscale or home address, browsers show none. Telegram (**Settings › Phone**) works either way. **Settings › General › Notifications › Send one** tests them.
 - **Agents' browsers** need Chromium or Chrome on the server, and run without a window. **Take over** doesn't open a window there: the live picture of the browser in the panel becomes the browser. Click on it, type, paste and scroll, then click **Hand back**. This is how you sign in to a site for an agent.
-- **Pages agents serve** (a dashboard, an API), behind a reverse proxy with HTTPS (`TUCANO_URL`): each opens at `https://<port>-<your address>`, with a sign-in of its own that Tucano hands the panel. The proxy has to send those names to Tucano too (`*.tucano.example.com`, with a certificate for each name: Caddy's on-demand TLS does it). Otherwise, they listen on the server's own `127.0.0.1`. Agents take their screenshots with the server's Chrome. When Tucano listens on a private address (Tailscale or a home network), it also passes each running page through on the same port at that address, so the preview panel and **Open** work from your computer. That doesn't happen on a public address, because those pages have no token. Over an SSH tunnel, forward the page's port too (`-L 5173:127.0.0.1:5173`).
+- **Pages agents serve** (a dashboard, an API), behind a reverse proxy with HTTPS (`TUCANO_URL`): each opens at `https://<port>-<your address>`, with a sign-in of its own that Tucano hands the panel: made out to one person, good for 12 hours, and checked against their access on every request. The proxy has to send those names to Tucano too (`*.tucano.example.com`, with a certificate for each name: Caddy's on-demand TLS does it). Otherwise, they listen on the server's own `127.0.0.1`. Agents take their screenshots with the server's Chrome. When Tucano listens on a private address (Tailscale or a home network), it also passes each running page through on the same port at that address, so the preview panel and **Open** work from your computer. That doesn't happen on a public address, because those pages have no token. Over an SSH tunnel, forward the page's port too (`-L 5173:127.0.0.1:5173`).
 - **Choosing a folder** asks for its path on the server, since the browser can't browse the server's disk.
 - **No self-update.** Update with `git pull` (see above).
 - **One Tucano per data folder.** Don't run the desktop app and the server on the same data folder at the same time.

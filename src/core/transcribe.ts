@@ -27,7 +27,8 @@ const MODEL_DIRS = (home: string): string[] => [join(home, '.cache', 'whisper-cp
 
 export interface VoicePlaces {
   bundled?: string // the folder with the whisper-cli that came with the app
-  models: string // where the app keeps the models it downloads
+  models: string // where the app keeps the models it downloads: one folder for every workspace
+  own?: string // the workspace's own folder, where a model downloaded before the shared one still is
 }
 
 const findBin = (path: string | undefined, bundled?: string): string | undefined =>
@@ -42,20 +43,23 @@ const modelsIn = (dir: string): string[] => {
 }
 
 // The best one there: the app's own first, and turbo before the rest, since it's what's fast enough to dictate with.
-function findModel(home: string, own?: string): string | undefined {
-  const mine = own ? modelsIn(own) : []
+function findModel(home: string, places?: VoicePlaces): string | undefined {
+  const mine = places ? appDirs(places).flatMap(modelsIn) : []
   const all = [...mine, ...MODEL_DIRS(home).flatMap(modelsIn)]
   return all.find((f) => f.includes('turbo')) ?? all.sort().at(-1)
 }
 
+// The app's folders, the shared one first: a workspace never downloads again what another one did.
+export const appDirs = (places: VoicePlaces): string[] => (places.own && places.own !== places.models ? [places.models, places.own] : [places.models])
+
 // Which of the app's models is downloaded, if any.
-export const downloaded = (dir: string): VoiceModelId[] => (Object.keys(VOICE_MODELS) as VoiceModelId[]).filter((id) => existsSync(join(dir, VOICE_MODELS[id].file)))
+export const downloaded = (...dirs: string[]): VoiceModelId[] => (Object.keys(VOICE_MODELS) as VoiceModelId[]).filter((id) => dirs.some((dir) => existsSync(join(dir, VOICE_MODELS[id].file))))
 
 export function voiceStatus(voice: VoiceSettings | undefined, env: NodeJS.ProcessEnv = process.env, home = homedir(), places?: VoicePlaces): VoiceStatus {
   const bin = voice?.bin ? (existsSync(voice.bin) ? voice.bin : undefined) : findBin(env['PATH'] ?? env['Path'], places?.bundled)
-  const model = voice?.model ? (existsSync(voice.model) ? voice.model : undefined) : findModel(home, places?.models)
-  const ownModel = places ? (Object.keys(VOICE_MODELS) as VoiceModelId[]).find((id) => model === join(places.models, VOICE_MODELS[id].file)) : undefined
-  return { bin, model, ready: !!bin && !!model, ...(ownModel ? { ownModel } : {}), ...(places ? { downloaded: downloaded(places.models) } : {}) }
+  const model = voice?.model ? (existsSync(voice.model) ? voice.model : undefined) : findModel(home, places)
+  const ownModel = places ? (Object.keys(VOICE_MODELS) as VoiceModelId[]).find((id) => appDirs(places).some((d) => model === join(d, VOICE_MODELS[id].file))) : undefined
+  return { bin, model, ready: !!bin && !!model, ...(ownModel ? { ownModel } : {}), ...(places ? { downloaded: downloaded(...appDirs(places)) } : {}) }
 }
 
 // The model, fetched once: to a .part file, hashed on the way, and moved into place only if it's
@@ -82,11 +86,13 @@ export class ModelDownload {
     this.progress = { model: id, received: 0, total: m.bytes }
     this.changed()
     mkdirSync(this.dir, { recursive: true })
-    const part = join(this.dir, `${m.file}.part`)
+    // Named after this process: the folder is shared by every workspace, and two downloading at once
+    // must not write into the same file.
+    const part = join(this.dir, `${m.file}.${process.pid}.part`)
     let last = 0
     try {
       const res = await this.fetcher(MODEL_URL(m.file), { signal: abort.signal, redirect: 'follow' })
-      if (!res.ok || !res.body) throw new Error(L(`O download respondeu ${res.status}.`, `The download answered ${res.status}.`))
+      if (!res.ok || !res.body) throw new Error(L('core.transcribe.downloadAnsweredStatus', { status: res.status }))
       const hash = createHash('sha256')
       const out = createWriteStream(part)
       const reader = res.body.getReader()
@@ -103,7 +109,7 @@ export class ModelDownload {
       } finally {
         await new Promise<void>((r) => out.end(r))
       }
-      if (this.progress.received !== m.bytes || hash.digest('hex') !== m.sha256) throw new Error(L('O arquivo baixado não é o esperado. Tente de novo.', "The downloaded file isn't the expected one. Try again."))
+      if (this.progress.received !== m.bytes || hash.digest('hex') !== m.sha256) throw new Error(L('core.transcribe.downloadedFileIsntTheExpected'))
       renameSync(part, join(this.dir, m.file))
       this.downloaded()
     } catch (e) {
@@ -129,12 +135,14 @@ export class ModelDownload {
   }
 }
 
-// What whisper prints for silence, not words.
+// What whisper prints for silence, not words: a whole line in brackets or parentheses.
 const NOT_SPEECH = /^[[(][^\])]*[\])]$/
+// And sounds it names inside a line: [BLANK_AUDIO], *Loud noise*. Asterisks only around words, so "2 * 3" stays.
+const SOUND = /\[[^\]\n]{1,40}\]|\*[^*\s][^*\n]{0,38}[^*\s]\*|\*[^*\s]\*/g
 export const cleanTranscript = (out: string): string =>
   out
     .split('\n')
-    .map((l) => l.trim())
+    .map((l) => l.replace(SOUND, ' ').replace(/\s+/g, ' ').trim())
     .filter((l) => l && !NOT_SPEECH.test(l))
     .join(' ')
 
@@ -151,8 +159,8 @@ export class Transcriber {
   private running = new Map<string, { proc: ChildProcess; cancelled: boolean }>()
 
   async transcribe(id: string, base64: string, status: VoiceStatus, language: string | undefined): Promise<string> {
-    if (!status.bin || !status.model) throw new Error(L('O ditado ainda não está ativado. Veja em Configurações › Geral.', "Dictation isn't turned on yet. See Settings › General."))
-    if (base64.length > MAX_AUDIO_BASE64) throw new Error(L('Esse áudio é longo demais.', 'That recording is too long.'))
+    if (!status.bin || !status.model) throw new Error(L('core.transcribe.dictationIsntTurnedOnYet'))
+    if (base64.length > MAX_AUDIO_BASE64) throw new Error(L('core.transcribe.thatRecordingIsTooLong'))
     const dir = mkdtempSync(join(tmpdir(), 'tucano-voz-'))
     try {
       const file = join(dir, 'audio.wav')
@@ -181,7 +189,7 @@ export class Transcriber {
       proc.stdout.on('data', (d: Buffer) => (out += d.toString()))
       proc.stderr.on('data', (d: Buffer) => (err = (err + d.toString()).slice(-500)))
       proc.on('error', (e) => done(e))
-      proc.on('close', (code) => done(code === 0 && !entry.cancelled ? undefined : new Error(entry.cancelled ? L('Cancelado.', 'Cancelled.') : L(`O whisper-cli falhou: ${err.trim().split('\n').at(-1) ?? code}`, `whisper-cli failed: ${err.trim().split('\n').at(-1) ?? code}`))))
+      proc.on('close', (code) => done(code === 0 && !entry.cancelled ? undefined : new Error(entry.cancelled ? L('core.transcribe.cancelled') : L('core.transcribe.whisperCliFailedAt', { at: err.trim().split('\n').at(-1) ?? code }))))
       const done = (e?: Error): void => {
         clearTimeout(timer)
         this.running.delete(id)

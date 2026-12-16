@@ -2,12 +2,24 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { Db, MIGRATIONS } from '../src/core/db'
-import { applyRestore, finishRestore, markRestoreReady, stageRestore, staged, writeBackup } from '../src/core/restore'
+import { applyRestore, cancelRestore, finishRestore, markRestoreReady, stageRestore, staged, writeBackup } from '../src/core/restore'
 import { initializeWorkspace } from '../src/core/seed'
-import { zipFromFile } from '../src/core/zip'
+import { zipFromBuffer, zipFromFile } from '../src/core/zip'
 import { ZipWriter } from '../src/core/zip-write'
+
+const fault = vi.hoisted(() => ({ after: 0 }))
+vi.mock('node:fs', async (load) => {
+  const fs = await load<typeof import('node:fs')>()
+  return {
+    ...fs,
+    renameSync(from: string, to: string) {
+      fs.renameSync(from, to)
+      if (fault.after && --fault.after === 0) throw new Error('interrupted')
+    }
+  }
+})
 
 const dirs: string[] = []
 const tmp = (): string => {
@@ -16,6 +28,7 @@ const tmp = (): string => {
   return d
 }
 afterEach(() => {
+  fault.after = 0
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
@@ -89,7 +102,9 @@ it("takes a computer's Tucano to a server whole, keeping the server's logins", (
   db.close()
   expect(made).toMatchObject({ version: 1, app: '0.2.26', wikiPages: 1, files: 1, filesLeftOut: 0, schema: MIGRATIONS.length })
   expect(made.agents).toBeGreaterThan(0)
-  const names = [...zipFromFile(out).entries.keys()]
+  const archive = zipFromFile(out)
+  const names = [...archive.entries.keys()]
+  archive.close()
   expect(names).toContain('wiki/Projetos/Checkout.md')
   expect(names).toContain('artifacts/art1/grafico.png')
   expect(names).toContain('wiki.db')
@@ -100,12 +115,12 @@ it("takes a computer's Tucano to a server whole, keeping the server's logins", (
   const up = join(srv, 'uploads', 'x-Tucano-backup.zip')
   writeFileSync(up, readFileSync(out))
   const found = stageRestore({ file: up, dataDir: srv, schemaMax: MIGRATIONS.length, app: '0.2.26' })
-  expect(found).toMatchObject({ agents: made.agents, messages: made.messages, wikiPages: 1, files: 1, app: '0.2.26' })
+  expect(found).toMatchObject({ databaseOnly: false, agents: made.agents, messages: made.messages, wikiPages: 1, files: 1, app: '0.2.26' })
   expect(existsSync(up)).toBe(false) // the upload goes once read
   expect(staged(srv)).toBe(true)
   // Checked but not confirmed: a start changes nothing.
   expect(applyRestore(srv)).toBe(false)
-  markRestoreReady(srv)
+  markRestoreReady(srv, found.restoreId)
   expect(applyRestore(srv)).toBe(true)
   expect(existsSync(join(srv, 'wiki', 'Projetos', 'Checkout.md'))).toBe(true)
   expect(existsSync(join(srv, 'wiki', 'Old.md'))).toBe(false)
@@ -164,11 +179,225 @@ it("takes a daily backup's .db alone", () => {
   db.close()
   const found = stageRestore({ file: up, dataDir: srv, schemaMax: MIGRATIONS.length, app: '' })
   expect(found.agents).toBeGreaterThan(0)
+  expect(found.databaseOnly).toBe(true)
   expect(found.wikiPages).toBe(0)
-  markRestoreReady(srv)
+  markRestoreReady(srv, found.restoreId)
   expect(applyRestore(srv)).toBe(true)
   const restored = new Db(join(srv, 'tucano.db'))
   expect(finishRestore(restored, srv)).toBe(1)
   expect(restored.agents().length).toBeGreaterThan(0)
   restored.close()
+})
+
+function stage(srv: string, name: string) {
+  const file = join(srv, name + '.db')
+  const db = new Db(file)
+  db.setMeta('sample', name)
+  db.close()
+  return stageRestore({ file, dataDir: srv, schemaMax: MIGRATIONS.length, app: '' })
+}
+
+it('only confirms or cancels the current preview and freezes it on confirmation', () => {
+  const srv = tmp()
+  server(srv)
+  const a = stage(srv, 'A')
+  const b = stage(srv, 'B')
+  expect(() => markRestoreReady(srv, a.restoreId)).toThrow()
+  expect(() => cancelRestore(srv, a.restoreId)).toThrow()
+  markRestoreReady(srv, b.restoreId)
+  expect(() => stage(srv, 'C')).toThrow()
+  expect(() => cancelRestore(srv, b.restoreId)).toThrow()
+  expect(applyRestore(srv)).toBe(true)
+  const restored = new Db(join(srv, 'tucano.db'))
+  expect(restored.meta('sample')).toBe('B')
+  restored.close()
+})
+
+it('keeps the checked file when checking a different upload fails', () => {
+  const srv = tmp()
+  const a = stage(srv, 'A')
+  const bad = join(srv, 'broken.zip')
+  writeFileSync(bad, 'broken')
+  expect(() => stageRestore({ file: bad, dataDir: srv, schemaMax: MIGRATIONS.length, app: '' })).toThrow()
+  expect(staged(srv)).toBe(true)
+  cancelRestore(srv, a.restoreId)
+  expect(staged(srv)).toBe(false)
+})
+
+// Interrupt after each consecutive rename, including the transitions between phases.
+it('resumes every file move with one complete previous workspace and one complete restored workspace', () => {
+  const mac = tmp()
+  const db = desktop(mac)
+  const out = join(mac, 'backup.zip')
+  const docsDir = join(mac, 'documents')
+  mkdirSync(docsDir)
+  writeFileSync(join(docsDir, 'doc.txt'), 'new')
+  writeBackup({ db, dataDir: mac, wikiDir: join(mac, 'wiki'), wikiIndex: join(mac, 'wiki.db'), docsDir, out, app: '' })
+  db.close()
+  let interrupted = 0
+  for (let step = 1; step <= 30; step++) {
+    const srv = tmp()
+    server(srv)
+    mkdirSync(join(srv, 'documents'))
+    writeFileSync(join(srv, 'documents', 'doc.txt'), 'old')
+    const file = join(srv, 'upload.zip')
+    writeFileSync(file, readFileSync(out))
+    const found = stageRestore({ file, dataDir: srv, schemaMax: MIGRATIONS.length, app: '' })
+    markRestoreReady(srv, found.restoreId)
+    fault.after = step
+    try {
+      applyRestore(srv)
+    } catch (e) {
+      expect(String(e)).toContain('interrupted')
+      interrupted++
+      applyRestore(srv)
+    } finally {
+      fault.after = 0
+    }
+    const restored = new Db(join(srv, 'tucano.db'))
+    expect(finishRestore(restored, srv), 'step ' + step).toBe(1)
+    expect(finishRestore(restored, srv)).toBeUndefined()
+    restored.close()
+    expect(readFileSync(join(srv, 'documents', 'doc.txt'), 'utf8')).toBe('new')
+    expect(existsSync(join(srv, 'wiki', 'Projetos', 'Checkout.md'))).toBe(true)
+    expect(existsSync(join(srv, 'artifacts', 'art1', 'grafico.png'))).toBe(true)
+    const snapshots = readdirSync(join(srv, 'restore')).filter((f) => f.startsWith('before-'))
+    expect(snapshots).toHaveLength(1)
+    const before = join(srv, 'restore', snapshots[0]!)
+    expect(existsSync(join(before, 'tucano.db'))).toBe(true)
+    expect(readFileSync(join(before, 'documents', 'doc.txt'), 'utf8')).toBe('old')
+    expect(existsSync(join(before, 'wiki', 'Old.md'))).toBe(true)
+    const check = raw(join(srv, 'tucano.db'))
+    expect(all(check, 'SELECT hash FROM person_keys')).toEqual([{ hash: 'browser-key' }])
+    check.close()
+    if (step > interrupted) break
+  }
+  expect(interrupted).toBeGreaterThanOrEqual(8)
+}, 30_000)
+
+it.each([false, true])('rejects an entry whose CRC no longer matches (deflate=%s)', (compress) => {
+  const file = join(tmp(), 'a.zip')
+  const z = new ZipWriter(file)
+  z.add('a', Buffer.from('abc'.repeat(100)), compress)
+  z.close()
+  const bytes = readFileSync(file)
+  const offset = bytes.indexOf(Buffer.from([0x50, 0x4b, 1, 2]))
+  bytes.writeUInt32LE(0, offset + 16)
+  expect(() => zipFromBuffer(bytes).read('a', 500)).toThrow()
+})
+
+it('keeps oversized artifacts out, but refuses to silently omit a document or a version', () => {
+  const dataDir = tmp()
+  const db = new Db(join(dataDir, 'tucano.db'))
+  const docsDir = join(dataDir, 'documents')
+  const args = { db, dataDir, docsDir, wikiDir: join(dataDir, 'wiki'), wikiIndex: join(dataDir, 'wiki.db'), out: join(dataDir, 'backup.zip'), app: '' }
+  const limits = { file: 2_000_000, total: 3_000_000 }
+  mkdirSync(join(dataDir, 'artifacts'))
+  writeFileSync(join(dataDir, 'artifacts', 'large'), Buffer.alloc(limits.file + 1))
+  expect(writeBackup(args, limits).filesLeftOut).toBe(1)
+  const found = stageRestore({ file: args.out, dataDir: tmp(), schemaMax: MIGRATIONS.length, app: '' })
+  expect(found.filesLeftOut).toBe(1)
+  mkdirSync(join(docsDir, '.versions'), { recursive: true })
+  writeFileSync(join(docsDir, '.versions', '1-test.txt'), Buffer.alloc(limits.file + 1))
+  expect(() => writeBackup(args, limits)).toThrow()
+  expect(existsSync(args.out)).toBe(false)
+  writeFileSync(join(docsDir, '.versions', '1-test.txt'), Buffer.alloc(1_600_000))
+  writeFileSync(join(docsDir, 'test.txt'), Buffer.alloc(1_600_000))
+  expect(() => writeBackup(args, limits)).toThrow()
+  expect(existsSync(args.out)).toBe(false)
+  db.close()
+})
+
+it('does not replace a server with an unrelated but healthy SQLite file', () => {
+  const srv = tmp()
+  const file = join(srv, 'other.db')
+  const unrelated = raw(file)
+  unrelated.exec('CREATE TABLE sample (x); PRAGMA user_version = 1')
+  unrelated.close()
+  expect(() => stageRestore({ file, dataDir: srv, schemaMax: MIGRATIONS.length, app: '' })).toThrow()
+  expect(staged(srv)).toBe(false)
+})
+
+it('resumes after the adoption commit without disabling routines or replacing server settings again', () => {
+  const srv = tmp()
+  server(srv)
+  const source = desktop(tmp())
+  const file = join(srv, 'backup.db')
+  source.backupTo(file)
+  source.close()
+  const { restoreId } = stageRestore({ file, dataDir: srv, schemaMax: MIGRATIONS.length, app: '' })
+  markRestoreReady(srv, restoreId)
+  applyRestore(srv)
+  const finish = join(srv, 'restore', 'finish.json')
+  const marker = readFileSync(finish)
+  const db = new Db(join(srv, 'tucano.db'))
+  expect(finishRestore(db, srv)).toBe(1)
+  const at = db.meta('restoredAt')
+  writeFileSync(finish, marker)
+  expect(finishRestore(db, srv)).toBe(1)
+  expect(db.meta('restoredAt')).toBe(at)
+  expect(db.meta('restoredRoutines')).toBe('1')
+  db.close()
+})
+
+it('takes a restore already confirmed by the previous version', () => {
+  const srv = tmp()
+  server(srv)
+  const dir = join(srv, 'restore')
+  const incoming = join(dir, 'incoming')
+  mkdirSync(incoming, { recursive: true })
+  desktop(incoming).close()
+  writeFileSync(join(dir, 'ready.json'), JSON.stringify({ at: Date.now() }))
+  expect(applyRestore(srv)).toBe(true)
+  const db = new Db(join(srv, 'tucano.db'))
+  expect(finishRestore(db, srv)).toBe(1)
+  db.close()
+})
+
+it('drops a restore confirmed by the previous version whose upload is gone, and starts as before', () => {
+  const srv = tmp()
+  server(srv)
+  const dir = join(srv, 'restore')
+  mkdirSync(join(dir, 'incoming'), { recursive: true })
+  writeFileSync(join(dir, 'ready.json'), JSON.stringify({ at: Date.now() }))
+  expect(applyRestore(srv)).toBe(false)
+  expect(existsSync(join(dir, 'ready.json'))).toBe(false)
+  expect(existsSync(join(dir, 'incoming'))).toBe(false)
+  expect(existsSync(join(srv, 'tucano.db'))).toBe(true)
+})
+
+it('rolls back adoption on a database error, retaining the marker and both snapshots for retry', () => {
+  const srv = tmp()
+  server(srv)
+  const source = desktop(tmp())
+  const file = join(srv, 'backup.db')
+  source.backupTo(file)
+  source.close()
+  const { restoreId } = stageRestore({ file, dataDir: srv, schemaMax: MIGRATIONS.length, app: '' })
+  markRestoreReady(srv, restoreId)
+  applyRestore(srv)
+  const live = join(srv, 'tucano.db')
+  const db = new Db(live)
+  const check = raw(live)
+  check.exec("CREATE TRIGGER fail_restore BEFORE INSERT ON meta WHEN NEW.key = 'restoreId' BEGIN SELECT RAISE(ABORT, 'interrupted'); END")
+  expect(() => finishRestore(db, srv)).toThrow(/interrupted/)
+  expect(existsSync(join(srv, 'restore', 'finish.json'))).toBe(true)
+  expect(all(check, 'SELECT enabled FROM routines')).toEqual([{ enabled: 1 }])
+  expect(all(check, 'SELECT hash FROM person_keys')).toEqual([{ hash: 'mac-phone' }])
+  check.exec('DROP TRIGGER fail_restore')
+  expect(finishRestore(db, srv)).toBe(1)
+  expect(all(check, 'SELECT hash FROM person_keys')).toEqual([{ hash: 'browser-key' }])
+  check.close()
+  db.close()
+})
+
+it('does not report success for a stored entry whose declared length differs from the actual bytes', () => {
+  const file = join(tmp(), 'wrong-length.zip')
+  const z = new ZipWriter(file)
+  z.add('a', Buffer.from('abc'), false)
+  z.close()
+  const bytes = readFileSync(file)
+  const offset = bytes.indexOf(Buffer.from([0x50, 0x4b, 1, 2]))
+  bytes.writeUInt32LE(2, offset + 24)
+  expect(() => zipFromBuffer(bytes).read('a', 10)).toThrow()
 })

@@ -35,7 +35,7 @@ export function Toasts(): ReactNode {
           )}
           <button
             className="icon-btn toast__close"
-            aria-label={L("Fechar", "Close")}
+            aria-label={L('ui.toast.close')}
             onClick={() => dismissToast(t.id)}
           >
             <Icon name="x" size={14} />
@@ -53,16 +53,13 @@ export function CoreDown(): ReactNode {
   return (
     <div className="core-down" role="alert">
       <span>
-        {L(
-          "O Tucano parou de funcionar. Seus agentes e conversas estão salvos.",
-          "Tucano stopped working. Your agents and conversations are saved."
-        )}
+        {L('ui.toast.tucanoStoppedWorkingYour')}
       </span>
       <button
         className="btn btn--primary btn--sm"
         onClick={() => location.reload()}
       >
-        {L("Reabrir", "Reopen")}
+        {L('ui.toast.reopen')}
       </button>
     </div>
   );

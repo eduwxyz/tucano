@@ -23,7 +23,7 @@ Clicar num agente mostra canais, time e pedidos; **Agora** lista os abertos.
 
 Escreva na thread de um pedido: quem faz te responde ali, e isso entra no resultado.
 
-Vai pra um canal de quem faz só quando o assunto é claramente o **Tema** dele. Com mais pessoas, um pedido feito numa DM fica numa DM, a não ser que você escreva o canal (**#engenharia**).
+Vai pra um canal de quem faz só quando o assunto é claramente o **Tema** dele. Numa DM, vira linha dobrada; com mais pessoas, fica na DM, salvo se você escrever o canal (**#engenharia**).
 
 ## Perguntas
 A dúvida de quem recebeu vai pra quem pediu. Ele responde o que sabe sem te escrever; o que for decisão sua ele pergunta na thread da sua mensagem, e repassa.

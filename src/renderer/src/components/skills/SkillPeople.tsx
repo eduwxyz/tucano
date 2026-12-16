@@ -7,7 +7,7 @@ import { AgentAvatar, Icon } from '../ui'
 // Who uses a skill, as faces and names.
 export function Who({ ids }: { ids: string[] }): ReactNode {
   const agents = useStore((s) => ids.map((id) => agentById(s, id)).filter((a) => !!a))
-  if (ids.length === 0) return <span className="who">{L('todos os agentes', 'all agents')}</span>
+  if (ids.length === 0) return <span className="who">{L('ui.skills.skillPeople.allAgents')}</span>
   return (
     <span className="who">
       {agents.map((a) => (
@@ -32,10 +32,10 @@ export function AgentPicker({ value, onChange }: { value: string[]; onChange: (i
     <div className="agent-picker">
       <div className="segmented">
         <button type="button" className={everyone ? 'is-active' : ''} onClick={() => onChange([])}>
-          {L('Todos os agentes', 'All agents')}
+          {L('ui.skills.skillPeople.allAgents2')}
         </button>
         <button type="button" className={everyone ? '' : 'is-active'} onClick={() => everyone && onChange(agents.map((a) => a.id))}>
-          {L('Só alguns', 'Selected agents')}
+          {L('ui.skills.skillPeople.selectedAgents')}
         </button>
       </div>
       {!everyone && (
@@ -43,7 +43,7 @@ export function AgentPicker({ value, onChange }: { value: string[]; onChange: (i
           {agents.map((a) => {
             const on = value.includes(a.id)
             return (
-              <button key={a.id} type="button" className={`agent-pill ${on ? 'is-on' : ''}`} title={on && value.length === 1 ? L('Pelo menos um agente usa a skill', 'At least one agent uses the skill') : undefined} onClick={() => toggle(a.id)}>
+              <button key={a.id} type="button" className={`agent-pill ${on ? 'is-on' : ''}`} title={on && value.length === 1 ? L('ui.skills.skillPeople.atLeastOneAgentUsesTheSkill') : undefined} onClick={() => toggle(a.id)}>
                 <AgentAvatar agent={a} size={18} />
                 {a.name}
                 {on && <Icon name="check" size={12} />}

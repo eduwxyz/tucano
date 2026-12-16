@@ -10,26 +10,33 @@
 //   node out/main/server.js pair [minutes]   a one-time link for the owner's phone (or a browser)
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { chmodSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { Socket } from 'node:net'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, normalize, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { serveArtifact } from './artifact-http'
+import { serveArtifact, serveMiniApp } from './artifact-http'
 import { Forwarder, isPrivate } from './forward'
-import { attachment, BASE_HEADERS, body, clientIp, decodedPath, Doors, doorOf, PAGE_HEADERS, PERSON_KEY, sameOrigin, signIn } from './guard'
+import { saveUpload, UploadTooLarge } from './upload'
+import { ARTIFACT_CSP, attachment, BASE_HEADERS, body, clientIp, decodedPath, Doors, doorOf, PAGE_HEADERS, PERSON_KEY, sameOrigin, signIn } from './guard'
 import { codeMinutes, PairCodes } from './pair-codes'
 import { htmlPage, pairLinkPage, pairPost, type PairDoor } from './pair-http'
 import { NodeLinkHttp } from './node-link-http'
+import { HOOK_PATH, hookRequest } from './hook-http'
+import { WHATSAPP_PATH, whatsappRequest } from './whatsapp-http'
 import { Preview } from './preview'
 import { vault } from './vault'
 import { applyRestore } from '../core/restore'
-import { verifyLocal } from '../core/local-paths'
+import { openSigned, signedFor, verifyLocal } from '../core/local-paths'
 import { pairingLink } from '../shared/servers'
-import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM } from './web-shim'
+import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM, RELOAD_SHIM } from './web-shim'
+import { appFile } from './app-files'
+import { openEventStream } from './event-stream'
+import { BOOT_SLOW_MS, bootScreen } from '../shared/boot-screen'
 import { Grants, invitePage, joinFields, NO_ACCESS_PAGE, notifyNote, personNotice, Signins, Streams, UNAUTHORIZED_TEXT, Viewers, type Stream, type Who } from './people'
-import type { Person } from '../shared/types'
+import type { InviteInfo, Person } from '../shared/types'
+import { inLang, isLang, L, lang, langOf, type Lang } from '../shared/lang'
 
 const dataDir = process.env['TUCANO_DATA'] || join(homedir(), '.tucano-server')
 const host = process.env['TUCANO_HOST'] || '127.0.0.1'
@@ -136,7 +143,8 @@ function fromCore(msg: CoreRequest): void {
     return
   }
   if (msg.type === 'auth-result') return waits.get(id ?? '')?.(msg.person ?? (msg.removed ? { removed: true } : undefined))
-  if (msg.type === 'join-result' || msg.type === 'invite-info-result' || msg.type === 'device-key-result' || msg.type === 'mcp-result') return waits.get(id ?? '')?.((msg as unknown as { data: unknown }).data)
+  if (msg.type === 'join-result' || msg.type === 'invite-info-result' || msg.type === 'device-key-result' || msg.type === 'mcp-result' || msg.type === 'hook-result' || msg.type === 'whatsapp-webhook-result') return waits.get(id ?? '')?.((msg as unknown as { data: unknown }).data)
+  if (msg.type === 'doc-file-result') return waits.get(id ?? '')?.((msg as unknown as { data: unknown }).data)
   if (msg.type === 'access-result') return waits.get(id ?? '')?.((msg as unknown as { ok: boolean }).ok)
   // Removed, or their role changed: what the server remembered of them goes (see personNotice).
   // A person removed, or one of their keys (or their role) changed: their computers' lines end at once. Each
@@ -160,6 +168,15 @@ function fromCore(msg: CoreRequest): void {
     // Only when there's no Chrome: the core drives Chrome or Chromium itself when one is installed.
     toCore({ type: 'browser-result', id, error: 'install Google Chrome or Chromium on the server for the agents’ browser' })
   }
+}
+
+// The app a page's connection comes from, by its user agent: only the kind, nothing else of it is kept.
+function clientKind(ua: string | undefined): 'desktop' | 'web' | 'ios' | 'android' | 'unknown' {
+  if (!ua) return 'unknown'
+  if (/\bElectron\//.test(ua)) return 'desktop'
+  if (/iPhone|iPad|iPod/.test(ua)) return 'ios'
+  if (/Android/.test(ua)) return 'android'
+  return /Mozilla\//.test(ua) ? 'web' : 'unknown'
 }
 
 // The page's connections: each one a port of the core, events down its stream, and someone's.
@@ -227,7 +244,13 @@ function sawComputers(list: Computer[]): void {
 // address> (preview.ts): only the ports the agents' computers say they serve, never this server's.
 const publicHost = publicUrl.startsWith('https://') ? new URL(publicUrl).host : ''
 const preview = publicHost
-  ? new Preview(Buffer.from(kept('preview.key', () => randomBytes(32).toString('base64')), 'base64'), publicHost, (p) => p !== port && [...servicePorts.values()].some((l) => l.includes(p)))
+  ? new Preview(
+      Buffer.from(kept('preview.key', () => randomBytes(32).toString('base64')), 'base64'),
+      publicHost,
+      (p) => p !== port && [...servicePorts.values()].some((l) => l.includes(p)),
+      // Asked again on every request: the cache is short, and forgets a person removed or changed (personNotice).
+      (person, p) => grants.may(person, { port: p })
+    )
   : undefined
 
 // The server's own connection to the core, to follow the services.
@@ -255,6 +278,9 @@ function index(): string {
   return readFileSync(join(page, 'index.html'), 'utf8')
     .replace('frame-src tucano:', `frame-src 'self' tucano:${privateHost ? ` http://${host}:*` : ''}${publicHost ? ` https://*.${publicHost.split('.').slice(1).join('.')}` : ''}`)
     .replace('<title>', '<meta name="viewport" content="width=device-width, initial-scale=1" />\n    <script src="./tucano-web.js"></script>\n    <title>')
+    // Shown while the app's script and the workspace come down (seconds, more on a slow connection):
+    // the app draws the same screen over it as soon as it starts (src/shared/boot-screen.ts).
+    .replace('<div id="root"></div>', `<div id="root">${bootScreen({ title: L('server.index.loadingYourTucano'), slow: L('server.index.takingLongerThanUsual') })}</div>`)
 }
 
 
@@ -323,6 +349,11 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
   // A harness's MCP (src/core/mcp.ts): its own key in the Authorization header, checked by the core.
   // No cookie and no page: whoever calls is a program, never a browser signed in here.
   if (url.pathname === '/mcp' || url.pathname === '/mcp/') return mcpRequest(req, res)
+  // A routine's address from outside: no sign-in, the address is the key (hookRequest).
+  const hook = publicUrl.startsWith('https://') ? HOOK_PATH.exec(url.pathname) : null
+  if (hook) return hookRequest(req, res, hook[1]!, ip, (msg, ms) => ask(msg, ms), trustProxy)
+  // Meta's official WhatsApp API (whatsapp-http.ts): no sign-in, the verify token and the app secret's signature are the key.
+  if (url.pathname === WHATSAPP_PATH && publicUrl.startsWith('https://')) return whatsappRequest(req, res, url, (msg, ms) => ask(msg, ms), trustProxy)
   // A one-time code (pair-codes.ts), traded for a key of the device's own: the phone posts it here,
   // and so does the page a browser's /?code= opens (opening it spends nothing: see pair-http.ts).
   // No sign-in: the code is what counts, and a wrong one counts as a guess.
@@ -334,7 +365,7 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
   // guesser of codes waits at that door; the other door stays open (see Doors).
   if (doorOf(url.pathname, req.method, url.searchParams.has('invite')) === 'join' && !sameToken(offered)) {
     if (doors.blocked('join', ip)) return void res.writeHead(429, { ...BASE_HEADERS, 'retry-after': '600' }).end()
-    if (req.method === 'GET') return void invitePageFor(req, res, url.searchParams.get('invite') ?? '')
+    if (req.method === 'GET') return void invitePageFor(req, res, url, ip)
     return void joinPage(req, res, ip)
   }
   // The link with ?token= signs this browser in, then drops it from the address bar. Lax, not
@@ -360,40 +391,57 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
     })
 }
 
-// An invite that brings someone back comes with their name filled in (they can still change it).
-// An app asks for JSON (accept: application/json): whose Tucano it is, and that name.
-async function invitePageFor(req: IncomingMessage, res: ServerResponse, code: string): Promise<void> {
-  const info = code ? await ask<{ name?: string }>({ type: 'invite-info', code: code.slice(0, 200) }, 5_000) : undefined
-  if (wantsJson(req)) return json(res, 200, { owner: ownerName, ...(info?.name ? { name: info.name } : {}) })
-  htmlPage(res, invitePage({ owner: ownerName, code, ...(info?.name ? { name: info.name } : {}) }))
+// The invite's page, in the language asked (?lang=, the page's own switch) or the browser's, and nothing about
+// the team for a code that lets no one in now (counted as a guess: opening the page never spends a code).
+// An app asks for JSON (accept: application/json): whose Tucano it is, whom the invite is for, and what the page shows.
+async function invitePageFor(req: IncomingMessage, res: ServerResponse, url: URL, ip: string): Promise<void> {
+  const code = (url.searchParams.get('invite') ?? '').slice(0, 200)
+  const info = await inviteInfo(code)
+  if (!info.role) doors.fail('join', ip)
+  if (wantsJson(req)) return json(res, 200, { owner: ownerName, ...info })
+  const pick = pageLang(req, url.searchParams.get('lang'))
+  htmlPage(res, inLang(pick, () => invitePage({ code, lang: pick, info, owner: ownerName })), info.role ? 200 : 410)
+}
+
+const inviteInfo = async (code: string): Promise<InviteInfo> => (code ? ((await ask<InviteInfo>({ type: 'invite-info', code }, 5_000)) ?? {}) : {})
+
+// The language of a page no one is signed in on: the one picked on it, else the browser's first, else the Tucano's.
+function pageLang(req: IncomingMessage, picked: unknown): Lang {
+  if (isLang(picked)) return picked
+  const first = String(req.headers['accept-language'] ?? '').split(',')[0]?.split(';')[0]?.trim()
+  return first ? langOf(first) : lang()
 }
 
 const wantsJson = (req: IncomingMessage): boolean => /application\/json/.test(String(req.headers['accept'] ?? ''))
 const json = (res: ServerResponse, status: number, value: unknown): void =>
   void res.writeHead(status, { ...BASE_HEADERS, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }).end(JSON.stringify(value))
 
-// The invite's form: a code and a name become a person with a key, kept in this browser's cookie.
-// A code that's wrong, used or expired counts as a guess.
+// The invite's form: a code, a name and what they do become a person with a key, kept in this browser's cookie.
+// A code that's wrong, used or expired counts as a guess. What goes wrong is said in the page's language.
 async function joinPage(req: IncomingMessage, res: ServerResponse, ip: string): Promise<void> {
   if (!sameOrigin(req)) return void res.writeHead(403, BASE_HEADERS).end()
   // An app (the phone) sends JSON and reads JSON: the key itself, never a cookie.
   const app = /application\/json/.test(String(req.headers['content-type'] ?? ''))
-  let fields: { code: string; name: string }
+  let fields: ReturnType<typeof joinFields>
   try {
     fields = joinFields(await body(req, 16 * 1024), req.headers['content-type'])
   } catch {
     return void res.writeHead(413, BASE_HEADERS).end()
   }
-  if (!fields.name.trim()) {
-    if (app) return json(res, 400, { error: 'Diga seu nome. · Tell us your name.' })
-    return htmlPage(res, invitePage({ owner: ownerName, code: fields.code, error: 'Diga seu nome. · Tell us your name.' }), 400)
+  const pick = pageLang(req, fields.lang)
+  const again = async (error: string): Promise<void> => {
+    const info = await inviteInfo(fields.code)
+    htmlPage(res, inLang(pick, () => invitePage({ code: fields.code, lang: pick, info, owner: ownerName, error, name: fields.name, ...(fields.about !== undefined ? { about: fields.about } : {}) })), 400)
   }
-  const out = await ask<{ key?: string; error?: string }>({ type: 'join', code: fields.code, name: fields.name })
+  if (!fields.name.trim()) {
+    const error = inLang(pick, () => L('core.people.tellUsYourName'))
+    return app ? json(res, 400, { error }) : again(error)
+  }
+  const out = await ask<{ key?: string; error?: string }>({ type: 'join', code: fields.code, name: fields.name, ...(fields.about !== undefined ? { about: fields.about } : {}), lang: pick })
   if (!out?.key) {
     doors.fail('join', ip)
-    const error = out?.error ?? 'O Tucano não respondeu. Tente de novo. · Tucano didn’t answer. Try again.'
-    if (app) return json(res, 400, { error })
-    return htmlPage(res, invitePage({ owner: ownerName, code: fields.code, name: fields.name, error }), 400)
+    const error = out?.error ?? inLang(pick, () => L('server.index.tucanoDidntAnswerTryAgain'))
+    return app ? json(res, 400, { error }) : again(error)
   }
   if (app) return json(res, 200, { key: out.key })
   const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''
@@ -432,25 +480,19 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     // folder of their own under Enviados: no name of theirs lands beside the owner's files.
     if (!forMessage && who.role === 'member') return void res.writeHead(403, BASE_HEADERS).end()
     const dir = forMessage ? (who.person && who.role !== 'owner' ? join(homedir(), 'Enviados', who.person) : join(homedir(), 'Enviados')) : join(dataDir, 'uploads')
-    mkdirSync(dir, { recursive: true, mode: 0o700 })
-    let path = forMessage ? join(dir, name) : join(dir, `${randomUUID()}-${name}`)
-    for (let n = 2; forMessage && existsSync(path); n++) path = join(dir, name.replace(/(\.[^.]*)?$/, ` (${n})$1`))
-    const out = createWriteStream(path, { mode: 0o600 })
-    let size = 0
-    const fail = (code: number): void => {
-      out.destroy()
-      rmSync(path, { force: true })
-      if (!res.headersSent) res.writeHead(code, BASE_HEADERS).end()
-    }
-    req.on('data', (c: Buffer) => {
-      size += c.length
-      if (size > MAX_UPLOAD) {
-        req.destroy()
-        fail(413)
+    // The client can disconnect while mkdir/open is pending, before the iterator takes over.
+    req.on('error', () => {})
+    void saveUpload(req, dir, forMessage ? name : `${randomUUID()}-${name}`, MAX_UPLOAD).then(
+      (path) => json(res, 200, { path }),
+      (err) => {
+        // Past the limit, the rest isn't read: the 413 goes out and the connection closes.
+        const tooLarge = err instanceof UploadTooLarge
+        if (tooLarge) res.once('finish', () => req.destroy())
+        else req.resume()
+        if (!res.destroyed) res.writeHead(tooLarge ? 413 : req.aborted ? 400 : 500, { ...BASE_HEADERS, ...(tooLarge ? { connection: 'close' } : {}) }).end()
+        else if (tooLarge) req.destroy()
       }
-    })
-    req.on('error', () => fail(400))
-    req.pipe(out).on('finish', () => !res.headersSent && res.writeHead(200, { ...BASE_HEADERS, 'content-type': 'application/json' }).end(JSON.stringify({ path })))
+    )
     return
   }
 
@@ -458,24 +500,29 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
   if (nodeLinks.handles(url)) return nodeLinks.handle(req, res, url, who, BASE_HEADERS)
 
   if (url.pathname === '/events') {
+    // Gone while signing in was being checked: its close has passed, so nothing below would ever be undone.
+    if (req.destroyed || res.destroyed || res.closed) return
     // Once the line is closed (the person removed, a device disconnected), a late answer goes nowhere.
-    const port = new Port((msg) => void (!res.writableEnded && res.write(`data: ${JSON.stringify(msg)}\n\n`)))
+    // Compressed for a page that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
+    const line = openEventStream(res, { acceptEncoding: req.headers['accept-encoding'], userAgent: req.headers['user-agent'] }, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
+    const port = new Port((msg) => line.write(`data: ${JSON.stringify(msg)}\n\n`))
     const id = randomUUID()
     // Ended by the server (the person was removed) or by the core (it closed the port): the page loses the line.
     const end = (): void => {
       streams.delete(id)
-      if (!res.writableEnded) res.end()
+      line.end()
     }
     streams.add(id, { who, port, send: (msg) => port.postMessage(msg), end })
     port.once('close', end)
-    res.writeHead(200, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
-    res.write(`event: hello\ndata: ${id}\n\n`)
+    line.write(`event: hello\ndata: ${id}\n\n`)
     // A beat the page can hear (a comment line it couldn't): it tells a dead line from a quiet one.
-    const beat = setInterval(() => res.write('event: ping\ndata: \n\n'), 25_000)
+    const beat = setInterval(() => line.write('event: ping\ndata: \n\n'), 25_000)
     // The core learns whose port this is: nothing named is the owner, as on a desktop. A person's
     // page also says which of their keys (by its hash): the one Settings › Pessoas marks as this device.
     const cookie = cookieToken(req)
-    toCore(who.owner ? null : { person: who.person, ...(cookie && PERSON_KEY.test(cookie) ? { device: createHash('sha256').update(cookie).digest('base64url') } : {}) }, [port])
+    // What kind of app opened it (the desktop app's server window, the phone, a browser), for the usage data's count of who opened Tucano.
+    const client = clientKind(req.headers['user-agent'])
+    toCore(who.owner ? { client } : { person: who.person, client, ...(cookie && PERSON_KEY.test(cookie) ? { device: createHash('sha256').update(cookie).digest('base64url') } : {}) }, [port])
     req.on('close', () => {
       clearInterval(beat)
       streams.delete(id)
@@ -540,8 +587,9 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     const p = Number(pv[1])
     if (p === port || ![...servicePorts.values()].some((l) => l.includes(p))) return void res.writeHead(404, BASE_HEADERS).end()
     // A page started by a reply in someone's DM is theirs alone.
-    void grants.may(who.person ?? ownerId, { port: p }).then((ok) =>
-      ok ? res.writeHead(302, { ...BASE_HEADERS, location: preview.grantUrl(p, `${pv[2] ?? '/'}${url.search}`), 'cache-control': 'no-store' }).end() : res.writeHead(404, BASE_HEADERS).end()
+    const person = who.person ?? ownerId
+    void grants.may(person, { port: p }).then((ok) =>
+      ok && person ? res.writeHead(302, { ...BASE_HEADERS, location: preview.grantUrl(p, person, `${pv[2] ?? '/'}${url.search}`), 'cache-control': 'no-store' }).end() : res.writeHead(404, BASE_HEADERS).end()
     )
     return
   }
@@ -569,40 +617,63 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
   if (url.pathname.startsWith('/local/')) {
     // Signed for one person: anyone else (a link passed on) gets nothing.
     const signed = verifyLocal(localKey, new URL(url.pathname.replace(/^\/local/, ''), 'tucano://local'))
-    const path = signed && (signed.person ? signed.person === (who.person ?? ownerId) : who.owner) ? signed.path : null
-    let size = -1
-    try {
-      size = path && statSync(path).isFile() ? statSync(path).size : -1
-    } catch {}
-    if (!path || size < 0) return void res.writeHead(404, BASE_HEADERS).end()
+    // Opened once and served from that descriptor: only the file the core checked, never a link put in its place.
+    const opened = signed && signedFor(signed, who.person ?? ownerId, !!who.owner) ? openSigned(signed) : null
+    if (!signed || !opened) return void res.writeHead(404, BASE_HEADERS).end()
     const saving = url.searchParams.has('download')
     res.writeHead(200, {
       ...BASE_HEADERS,
-      'content-type': saving ? 'application/octet-stream' : (TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream'),
-      'content-length': String(size),
+      'content-type': saving ? 'application/octet-stream' : (TYPES[extname(signed.path).toLowerCase()] ?? 'application/octet-stream'),
+      'content-length': String(opened.size),
       'content-security-policy': 'sandbox',
-      ...(saving ? { 'content-disposition': attachment(basename(path)) } : {})
+      ...(saving ? { 'content-disposition': attachment(basename(signed.path)) } : {})
     })
-    return void createReadStream(path).on('error', () => res.destroy()).pipe(res)
+    const stream = createReadStream('', { fd: opened.fd }).on('error', () => res.destroy())
+    res.on('close', () => stream.destroy()) // a request dropped halfway doesn't keep the descriptor open
+    return void stream.pipe(res)
   }
 
   // What the agents showed in the chat, sandboxed as on the desktop, or saved (?download).
   // Only who sees the conversation it was shown in (someone else's DM: not found).
   if (serveArtifact(res, url, { dataDir, may: (id) => grants.may(who.person ?? ownerId, { artifact: id }), type: (path) => TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream' })) return
+  // A mini-app's page, for who sees the conversation it was made in (src/core/mini-apps.ts).
+  if (serveMiniApp(res, url, { dataDir, may: (id) => grants.may(who.person ?? ownerId, { app: id }) })) return
+
+  // A document (Documentos): the core says where its file is when this person may see it (`v`: an older version).
+  // A refusal and a missing file answer the same, so nothing says a document is there.
+  const docMatch = /^\/doc\/([0-9a-f-]{36})\/([^/]+)$/.exec(url.pathname)
+  if (docMatch) {
+    const v = Number(url.searchParams.get('v')) || undefined
+    void ask<{ path: string; kind: string } | null>({ type: 'doc-file', person: who.person ?? ownerId ?? '', doc: docMatch[1]!, ...(v ? { v } : {}) }).then((found) => {
+      if (!found || !normalize(found.path).startsWith(resolve(join(dataDir, 'documents')) + sep)) return void res.writeHead(404, BASE_HEADERS).end()
+      // A document is its readers' alone: nothing between the server and the browser keeps a copy of it.
+      file(res, found.path, { 'content-security-policy': ARTIFACT_CSP, 'cache-control': 'private, no-store', ...(found.kind === 'html' ? { 'content-type': 'text/html; charset=utf-8' } : {}) })
+    })
+    return
+  }
 
   if (url.pathname === '/tucano-web.js') return void res.writeHead(200, { ...BASE_HEADERS, 'content-type': TYPES['.js']! }).end(WEB)
   if (url.pathname === '/' || url.pathname === '/index.html') return void res.writeHead(200, { ...PAGE_HEADERS, 'content-type': TYPES['.html']!, 'cache-control': 'no-cache' }).end(index())
   const name = decodedPath(url.pathname)
   const path = name === undefined ? '' : normalize(join(page, name))
   if (!path.startsWith(page + sep)) return void res.writeHead(404, BASE_HEADERS).end()
-  file(res, path)
+  // The app's own files: kept by the browser (for good, the hashed ones) and sent compressed (src/server/app-files.ts).
+  const out = appFile(path, page, TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream', { acceptEncoding: req.headers['accept-encoding'], ifNoneMatch: req.headers['if-none-match'] })
+  if (out.status === 404) return void res.writeHead(404, BASE_HEADERS).end('not found')
+  res.writeHead(out.status, { ...BASE_HEADERS, ...out.headers }).end(req.method === 'HEAD' ? undefined : out.body)
 }
 
 // window.tucano for a browser: the core's port comes from the event stream and
 // the requests go up by POST; what only the desktop does is left out quietly.
 const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   window.__TUCANO_WEB__ = true
+  // The opening screen, still the server's own before the app's script runs: past a while, it says so.
+  setTimeout(() => {
+    const wait = document.querySelector('.boot-wait')
+    if (wait) wait.classList.add('is-slow')
+  }, ${BOOT_SLOW_MS})
   ${ACCESS_SHIM}
+  ${RELOAD_SHIM}
   let client = null
   // The conversation open on this page, told to the server once the line is up (and on each change),
   // so what arrives there is read already, as on the desktop.
@@ -611,26 +682,58 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     if (!client) return
     fetch('./viewing?c=' + encodeURIComponent(client), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ conversationId: looking }) }).catch(() => {})
   }
-  // Starting fresh is how this page reconnects. What's typed in the message field is kept first
-  // (Conversation.tsx listens), so a reload on its own never costs a draft.
+  // Starting fresh is how this page reconnects, once the server answers (reloader). What's typed in
+  // the message field is kept first (Conversation.tsx listens), so a reload on its own never costs a draft.
+  // Once: the old line is closed first, so a slow reload doesn't keep two streams pulling at once.
+  let stream = null
+  let restarting = false
   const restart = () => {
-    if (access.gone) return
+    if (access.gone || restarting) return
+    restarting = true
+    if (stream) stream.close()
     window.dispatchEvent(new Event('tucano:reloading'))
-    location.reload()
+    reloader.start()
   }
   // A line that went quiet without closing (the computer slept, the Wi-Fi changed) never says so:
-  // the server beats every 25 s, and a minute without anything means it's gone.
+  // the server beats every 25 s, and a minute without anything means it's gone. Until the first state
+  // has arrived, its beats wait behind it on the same line, and a slow network can take minutes to
+  // bring it: reloading then would only start it over, so the page waits five.
   let heard = Date.now()
-  const STALE_MS = 60_000
-  const stale = () => client && Date.now() - heard > STALE_MS
+  let firstAsk = null
+  let loaded = false
+  // The first state's request was taken, and the beats heard since. The beats leave after it on the same
+  // line, so the third one (50 s later on the server's clock) arriving first means it was lost: start over.
+  let firstTaken = false
+  // Starting over because the first state didn't come: a little later each time in a row (1 s, 2 s, 4 s…
+  // up to 30 s), counted across the reloads, so a proxy that keeps refusing the request (a 429, a 502
+  // only there) doesn't reload the page in a tight loop. Forgotten once a state arrives.
+  // Once per page, and not at all if the state arrives during the wait: the page is fine then.
+  const TRIES = 'tucano:first-state-tries'
+  let startingOver = false
+  const startOver = () => {
+    if (startingOver) return
+    startingOver = true
+    let n = 0
+    try {
+      n = Number(sessionStorage.getItem(TRIES)) || 0
+      sessionStorage.setItem(TRIES, String(n + 1))
+    } catch {}
+    setTimeout(() => !loaded && restart(), Math.min(1000 * 2 ** n, 30000))
+  }
+  let beatsSince = 0
+  const stale = () => client && Date.now() - heard > (loaded ? 60_000 : 300_000)
   setInterval(() => stale() && restart(), 10_000)
-  window.addEventListener('online', () => stale() && restart())
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && stale() && restart())
+  window.addEventListener('online', () => (reloader.nudge(), stale() && restart()))
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && (reloader.nudge(), stale() && restart()))
   const connect = () => {
     const ch = new MessageChannel()
     const es = new EventSource('./events')
+    stream = es
     let opened = false
-    es.addEventListener('ping', () => (heard = Date.now()))
+    es.addEventListener('ping', () => {
+      heard = Date.now()
+      if (firstTaken && !loaded && ++beatsSince >= 3) startOver()
+    })
     es.addEventListener('hello', (e) => {
       heard = Date.now()
       if (opened) return restart() // a new connection after a drop: start fresh
@@ -645,12 +748,36 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
       heard = Date.now()
       const m = JSON.parse(e.data)
       if (m && m.notify) return notify(m.notify)
+      if (!loaded && m && firstAsk !== null && m.id === firstAsk) {
+        loaded = true
+        try {
+          sessionStorage.removeItem(TRIES)
+        } catch {}
+      }
       ch.port2.postMessage(m)
     }
     ch.port2.onmessage = (m) => {
-      fetch('./rpc?c=' + encodeURIComponent(client), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(m.data) }).then((r) => {
+      if (firstAsk === null && m.data && m.data.method === 'snapshot') firstAsk = m.data.id
+      const { id } = m.data
+      // The first state: the app has nothing to show until it comes. Its request is small and taken at
+      // once, so one that hangs (a dead connection after a sleep) or fails for a moment (the server
+      // restarting: 5xx, 408, 429) starts the page over, rather than leaving it blank until someone
+      // reloads it by hand. A refusal that reloading can't change (400, 403: a proxy that blocks the
+      // request) doesn't: starting over would only loop.
+      const first = !loaded && id === firstAsk
+      const passing = (status) => status === 0 || status === 408 || status === 429 || status >= 500
+      const fail = (status) => ch.port2.postMessage({ id, transport: status })
+      const body = JSON.stringify(m.data)
+      if (body.length > 64 * 1024 * 1024 || new Blob([body]).size > 64 * 1024 * 1024) return fail(413)
+      fetch('./rpc?c=' + encodeURIComponent(client), { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(first ? 20000 : 120000) }).then((r) => {
+        if (!r.ok) fail(r.status)
         if (access.answer(r.status)) return es.close()
         if (r.status === 410) restart()
+        else if (first && !loaded && !r.ok && passing(r.status)) startOver()
+        else if (first && r.ok) (firstTaken = true), (beatsSince = 0)
+      }, () => {
+        fail(0)
+        if (first && !loaded) startOver()
       })
     }
   }

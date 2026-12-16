@@ -13,6 +13,8 @@ vi.mock('../src/renderer/src/store', () => ({
   agentById: (_s: unknown, id: string) => (id === 'lia' ? lia : undefined),
   // A member who didn't make the channel.
   canEditChannel: () => false,
+  // More than one person: a group's agents act only when @'d (src/renderer/src/store.ts).
+  mentionsOnly: (s: { people?: unknown[] }) => (s.people?.length ?? 0) > 1,
   openDialog: vi.fn(),
   getState: () => state
 }))
@@ -49,4 +51,11 @@ it("still keeps a channel's choice to its maker and the admins", async () => {
   const html = await open('ch')
   expect(html).toContain('Configurações de #geral')
   expect(html).not.toContain('Onde os agentes respondem')
+})
+
+it('keeps a DM\'s choice with more than one person: only a group answers in threads by itself', async () => {
+  state.people = [{ id: 'ana' }, { id: 'bia' }]
+  const html = await open('dm-lia')
+  expect(html.match(/role="radio"/g)?.length).toBe(2)
+  expect(html).not.toContain('marca ele com @')
 })

@@ -101,11 +101,11 @@ export function MemoryPage(): ReactNode {
   )
 
   return (
-    <Sheet title={L('Memória', 'Memory')} lede={L('O que os agentes sabem sobre você e o seu trabalho.', 'What the agents know about you and your work.')}>
+    <Sheet title={L('ui.memory.memory')} lede={L('ui.memory.whatTheAgentsKnowAboutYou')}>
       <nav className="tabs-line">
         <div className="tabs-line__strip" ref={strip} onScroll={measure}>
-          {tabBtn('all', L('Tudo', 'All'))}
-          {tabBtn('me', L('Você', 'You'))}
+          {tabBtn('all', L('ui.memory.all'))}
+          {tabBtn('me', L('ui.memory.you'))}
           {withNotes.map((a) =>
             tabBtn(
               a.id,
@@ -114,25 +114,25 @@ export function MemoryPage(): ReactNode {
               </>
             )
           )}
-          {forgotten.length > 0 && tabBtn('forgotten', L('Esquecidas', 'Forgotten'))}
+          {forgotten.length > 0 && tabBtn('forgotten', L('ui.memory.forgotten'))}
         </div>
         {over.back > 1 && (
-          <button className="tabs-line__page tabs-line__page--back" aria-label={L('Abas anteriores', 'Earlier tabs')} title={L('Abas anteriores', 'Earlier tabs')} onClick={() => page(-1)}>
+          <button className="tabs-line__page tabs-line__page--back" aria-label={L('ui.memory.earlierTabs')} title={L('ui.memory.earlierTabs')} onClick={() => page(-1)}>
             <Icon name="chevron" size={16} />
           </button>
         )}
         {over.on > 1 && (
-          <button className="tabs-line__page" aria-label={L('Mais abas', 'More tabs')} title={L('Mais abas', 'More tabs')} onClick={() => page(1)}>
+          <button className="tabs-line__page" aria-label={L('ui.memory.moreTabs')} title={L('ui.memory.moreTabs')} onClick={() => page(1)}>
             <Icon name="chevron" size={16} />
           </button>
         )}
         {finding || q ? (
           <label className="tabs-line__find">
             <Icon name="search" size={13} />
-            <input ref={find} value={q} placeholder={L('Buscar', 'Search')} onChange={(e) => setQ(e.target.value)} onBlur={() => !q && setFinding(false)} onKeyDown={(e) => e.key === 'Escape' && (setQ(''), setFinding(false))} />
+            <input ref={find} value={q} placeholder={L('ui.memory.search')} onChange={(e) => setQ(e.target.value)} onBlur={() => !q && setFinding(false)} onKeyDown={(e) => e.key === 'Escape' && (setQ(''), setFinding(false))} />
           </label>
         ) : (
-          <button className="tabs-line__icon" title={L('Buscar', 'Search')} onClick={() => setFinding(true)}>
+          <button className="tabs-line__icon" title={L('ui.memory.search')} onClick={() => setFinding(true)}>
             <Icon name="search" size={14} />
           </button>
         )}
@@ -141,53 +141,53 @@ export function MemoryPage(): ReactNode {
       {review > 0 && tab !== 'review' && tab !== 'forgotten' && (
         <div className="notice-line">
           <span>
-            <b>{review}</b> {review === 1 ? L('memória esperando', 'memory waiting for') : L('memórias esperando', 'memories waiting for')} {L('você', 'you')}
+            <b>{review}</b> {review === 1 ? L('ui.memory.memoryWaitingFor') : L('ui.memory.memoriesWaitingFor')} {L('ui.memory.you2')}
           </span>
-          <button onClick={() => setTab('review')}>{L('Revisar', 'Review')}</button>
+          <button onClick={() => setTab('review')}>{L('ui.memory.review')}</button>
         </div>
       )}
 
       {tab === 'review' ? (
         <>
           {pending.length > 0 && (
-            <ReadGroup title={L('Novas', 'New')} lead={L('Só entram na memória se você guardar.', "Save a suggestion to add it to memory.")}>
+            <ReadGroup title={L('ui.memory.new')} lead={L('ui.memory.saveASuggestionToAddItTo')}>
               {pending.map((m) => (
                 <Line key={m.id} memory={m} shown>
                   <button className="text-btn text-btn--strong" onClick={() => decideMemory(m.id, true)}>
-                    {L('Guardar', 'Keep')}
+                    {L('ui.memory.keep')}
                   </button>
                   <button className="text-btn" onClick={() => decideMemory(m.id, false)}>
-                    {L('Descartar', 'Discard')}
+                    {L('ui.memory.discard')}
                   </button>
                 </Line>
               ))}
             </ReadGroup>
           )}
           {stale.length > 0 && (
-            <ReadGroup title={L('Ainda valem?', 'Still true?')} lead={L(`Sem confirmação há mais de ${STALE_DAYS} dias. Continuam no prompt até você decidir.`, `Not confirmed in over ${STALE_DAYS} days. They stay in the prompt until you decide.`)}>
+            <ReadGroup title={L('ui.memory.stillTrue')} lead={L('ui.memory.notConfirmedInOverStaledays', { staleDays: STALE_DAYS })}>
               {stale.map((m) => (
                 <Line key={m.id} memory={m} shown>
                   <button className="text-btn text-btn--strong" onClick={() => confirmMemory(m.id)}>
-                    {L('Ainda vale', 'Still true')}
+                    {L('ui.memory.stillTrue2')}
                   </button>
                   <button className="text-btn" onClick={() => forgetMemory(m.id)}>
-                    {L('Esquecer', 'Forget')}
+                    {L('ui.memory.forget')}
                   </button>
                 </Line>
               ))}
             </ReadGroup>
           )}
-          {review === 0 && <p className="read-empty">{L('Nada esperando você.', 'Nothing waiting for you.')}</p>}
+          {review === 0 && <p className="read-empty">{L('ui.memory.nothingWaitingForYou')}</p>}
           <button className="text-btn read-back" onClick={() => setTab('all')}>
-            {L('← Voltar', '← Back')}
+            {L('ui.memory.back')}
           </button>
         </>
       ) : tab === 'forgotten' ? (
-        <ReadGroup title={L('Esquecidas', 'Forgotten')} lead={L('Saíram do prompt. O registro impede que sejam aprendidas de novo; apagar de vez remove até ele.', "Excluded from prompts; records prevent relearning. Permanent deletion removes that safeguard.")}>
+        <ReadGroup title={L('ui.memory.forgotten')} lead={L('ui.memory.excludedFromPromptsRecords')}>
           {forgotten.filter(hit).map((m) => (
             <Line key={m.id} memory={m}>
               <button className="text-btn" onClick={() => purgeMemory(m.id)}>
-                {L('Apagar de vez', "Delete permanently")}
+                {L('ui.memory.deletePermanently')}
               </button>
             </Line>
           ))}
@@ -203,13 +203,13 @@ export function MemoryPage(): ReactNode {
                 title={
                   g.agent ? (
                     <button className="row row--center" onClick={() => navigate({ kind: 'agent', id: g.agent!.id })}>
-                      <AgentAvatar agent={g.agent} size={14} /> {L(`Notas de ${g.agent.name}`, `${g.agent.name}'s notes`)}
+                      <AgentAvatar agent={g.agent} size={14} /> {L('ui.memory.nameSNotes', { name: g.agent.name })}
                     </button>
                   ) : (
-                    L('Você', 'You')
+                    L('ui.memory.you')
                   )
                 }
-                lead={g.agent ? L(`Só ${g.agent.name} vê.`, `Only ${g.agent.name} sees these.`) : undefined}
+                lead={g.agent ? L('ui.memory.onlyNameSeesThese', { name: g.agent.name }) : undefined}
               >
                 {g.scope === mine && !q.trim() && <Add me={me} />}
                 {list.map((m) => (
@@ -218,7 +218,7 @@ export function MemoryPage(): ReactNode {
               </ReadGroup>
             )
           })}
-          {q.trim() && shown.every((g) => activeIn(g.scope).filter(hit).length === 0) && <p className="read-empty">{L('Nenhuma memória com', 'No memory with')} “{q.trim()}”.</p>}
+          {q.trim() && shown.every((g) => activeIn(g.scope).filter(hit).length === 0) && <p className="read-empty">{L('ui.memory.noMemoryWith')} “{q.trim()}”.</p>}
         </>
       )}
     </Sheet>
@@ -242,19 +242,19 @@ function Meta({ memory, searchable }: { memory: Memory; searchable?: boolean }):
   const agent = useStore((s) => (memory.agentId ? agentById(s, memory.agentId) : undefined))
   const conv = useStore((s) => s.conversations.find((c) => c.id === memory.conversationId))
   const dmWith = useStore((s) => (conv?.kind === 'dm' ? agentById(s, conv.name)?.name : undefined))
-  const who = memory.origin === 'agent' ? L(`${agent?.name ?? 'Um agente'} ${memory.state === 'pending' ? 'quer guardar' : 'guardou'}`, `${agent?.name ?? 'An agent'} ${memory.state === 'pending' ? 'wants to keep this' : 'kept this'}`) : memory.origin === 'extraction' ? L('Aprendida', 'Learned') : L('Você escreveu', 'You wrote this')
+  const who = memory.origin === 'agent' ? L('ui.memory.agentKeptThis', { name: agent?.name, hasName: agent?.name != null, state: memory.state }) : memory.origin === 'extraction' ? L('ui.memory.learned') : L('ui.memory.youWroteThis')
   return (
     <span className="read-line__meta-text">
       {who}
       {conv && (
         <>
           {' '}
-          <button onClick={() => navigate({ kind: 'conversation', id: conv.id })}>{conv.kind === 'channel' ? L(`em #${conv.name}`, `in #${conv.name}`) : L(`na DM com ${dmWith ?? 'agente'}`, `in the DM with ${dmWith ?? 'an agent'}`)}</button>
+          <button onClick={() => navigate({ kind: 'conversation', id: conv.id })}>{conv.kind === 'channel' ? L('ui.memory.inName', { name: conv.name }) : L('ui.memory.inTheDmWithAnAgent', { dmWith, hasDmWith: dmWith != null })}</button>
         </>
       )}
       {' · '}
       <span title={new Date(memory.createdAt).toLocaleString(locale())}>{ago(memory.createdAt)}</span>
-      {searchable && <span title={L('Fora do prompt: os agentes acham com buscar_memorias.', "Not included in prompts; agents can find it through memory search.")}>{L(' · por busca', " · searchable")}</span>}
+      {searchable && <span title={L('ui.memory.notIncludedInPromptsAgents')}>{L('ui.memory.searchable')}</span>}
     </span>
   )
 }
@@ -265,12 +265,12 @@ function Line({ memory, searchable, shown, children }: { memory: Memory; searcha
   return (
     <div className={`read-line ${shown ? 'is-shown' : ''}`}>
       <p>{memory.text}</p>
-      {showPrev && previous && <p className="read-line__prev">{L('Antes', 'Before')}: {previous.text}</p>}
+      {showPrev && previous && <p className="read-line__prev">{L('ui.memory.before')}: {previous.text}</p>}
       <div className="read-line__meta">
         <Meta memory={memory} searchable={searchable} />
         {previous && (
           <button className="text-btn" onClick={() => setShowPrev(!showPrev)}>
-            {showPrev ? L('Esconder a anterior', "Hide previous version") : L('Ver a anterior', "View previous version")}
+            {showPrev ? L('ui.memory.hidePreviousVersion') : L('ui.memory.viewPreviousVersion')}
           </button>
         )}
         <span className="grow" />
@@ -305,13 +305,13 @@ function EditableLine({ memory }: { memory: Memory }): ReactNode {
           }}
         />
         <div className="read-line__meta is-on">
-          <span className="read-line__meta-text">{L('Enter salva · Esc cancela', 'Enter saves · Esc cancels')}</span>
+          <span className="read-line__meta-text">{L('ui.memory.enterSavesEscCancels')}</span>
           <span className="grow" />
           <button type="button" className="text-btn" onClick={() => (setEditing(false), setText(memory.text))}>
-            {L('Cancelar', 'Cancel')}
+            {L('ui.memory.cancel')}
           </button>
           <button className="text-btn text-btn--strong" disabled={!text.trim()}>
-            {L('Salvar', 'Save')}
+            {L('ui.memory.save')}
           </button>
         </div>
       </form>
@@ -319,10 +319,10 @@ function EditableLine({ memory }: { memory: Memory }): ReactNode {
   return (
     <Line memory={memory} searchable={searchable}>
       <button className="text-btn" onClick={() => setEditing(true)}>
-        {L('Editar', 'Edit')}
+        {L('ui.memory.edit')}
       </button>
       <button className="text-btn" onClick={() => forgetMemory(memory.id)}>
-        {L('Esquecer', 'Forget')}
+        {L('ui.memory.forget')}
       </button>
     </Line>
   )
@@ -341,8 +341,8 @@ function Add({ me }: { me: string }): ReactNode {
       }}
     >
       <Icon name="plus" size={15} />
-      <input value={text} placeholder={L(`Ensinar algo sobre você. Ex.: ${me} prefere PRs pequenos.`, `Teach it something about you. E.g. ${me} prefers small PRs.`)} onChange={(e) => setText(e.target.value)} />
-      {text.trim() && <span className="read-add__hint">{L('Enter guarda', "Enter to save")}</span>}
+      <input value={text} placeholder={L('ui.memory.teachItSomethingAboutYou', { me })} onChange={(e) => setText(e.target.value)} />
+      {text.trim() && <span className="read-add__hint">{L('ui.memory.enterToSave')}</span>}
     </form>
   )
 }

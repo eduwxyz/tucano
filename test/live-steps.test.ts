@@ -35,7 +35,7 @@ function scripted(id: EngineId): Engine {
     id,
     async *run(turn) {
       if (turn.mcpUrl) {
-        await callTool(turn.mcpUrl, 'ler_skill', { nome: 'databricks-query' })
+        await callTool(turn.mcpUrl, 'read_skill', { name: 'databricks-query' })
         await callTool(turn.mcpUrl, 'bash', { command: `DATABRICKS_TOKEN=${TOKEN} databricks sql execute --warehouse-id w1 --statement "${SQL}"` })
         await callTool(turn.mcpUrl, 'bash', { command: `databricks fs ls dbfs:/missing --token ${TOKEN}` })
         await callTool(turn.mcpUrl, 'read_file', { path: 'out/report.csv' })
@@ -77,7 +77,7 @@ afterAll(() => setLang('pt'))
 beforeEach(async () => {
   db = new Db(join(mkdtempSync(join(tmpdir(), 'ls-db-')), 'test.db'))
   events = []
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'en' }
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'en' }
   gateway = new Gateway()
   await gateway.start()
 })

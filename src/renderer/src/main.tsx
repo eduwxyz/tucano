@@ -4,10 +4,22 @@ import type { ReactNode } from 'react'
 import { App } from './App'
 import { ServerBar } from './components/Servers'
 import { start, useStore } from './store'
+import { paintOmarchyEarly } from './omarchy'
 import '@fontsource-variable/inter/opsz.css'
 import '@fontsource-variable/nunito/wght.css' // the first run's headings
+import '@fontsource-variable/bricolage-grotesque/opsz.css' // the Loja's cover titles
 import './styles.css'
+import './desktop.css'
+import './docs.css'
+import './leve.css'
+import './leve-team.css'
+import './leve-team-home.css'
+import './leve-team-org.css'
+import './leve-team-people.css'
+import './leve-team-shared.css'
+import './store.css'
 
+paintOmarchyEarly()
 void start()
 
 // Switching the language draws everything again, in the new one.

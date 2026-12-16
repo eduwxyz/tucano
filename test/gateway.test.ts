@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -45,5 +48,69 @@ describe('Gateway', () => {
     expect((await fetch(`${base}${'0'.repeat(48)}`, { method: 'POST' })).status).toBe(404)
     s.close()
     await expect(connect(s.url)).rejects.toThrow()
+  })
+})
+
+describe('Gateway persistence', () => {
+  it('keeps the port and a kept agent token across a restart', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gateway-'))
+    try {
+      const a = new Gateway(join(dir, 'gateway.json'))
+      await a.start()
+      const url = a.url('/x')
+      const token = a.agentToken('agent-1')
+      await a.stop()
+
+      const b = new Gateway(join(dir, 'gateway.json'))
+      await b.start()
+      expect(b.url('/x')).toBe(url) // the port is reused, so a cached URL stays valid
+      expect(b.agentToken('agent-1')).toBe(token) // the kept token survives too
+      await b.stop()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('parks a kept URL at start with its last tool list, not empty', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gateway-'))
+    try {
+      const a = new Gateway(join(dir, 'gateway.json'))
+      await a.start()
+      const token = a.agentToken('agent-1')
+      const { url } = a.open({ tools: [tool('list_issues')], call: async () => textResult('ok') }, token)
+      await a.stop()
+
+      const b = new Gateway(join(dir, 'gateway.json'))
+      await b.start()
+      // The session is parked with the tools the agent last had, not gone and not empty: a daemon
+      // reconnecting the cached URL between the restart and the first turn lists the same tools it
+      // cached (an empty list would register "no tools"), and every call is refused.
+      const client = await connect(url)
+      expect((await client.listTools()).tools.map((t) => t.name)).toEqual(['list_issues'])
+      expect(await client.callTool({ name: 'list_issues', arguments: {} })).toMatchObject({ isError: true })
+      await client.close()
+      await b.stop()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('does not remember the tools of a token that is not a kept agent', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gateway-'))
+    try {
+      const a = new Gateway(join(dir, 'gateway.json'))
+      await a.start()
+      // A harness with its own session (Claude Code, Pi, Codex) hands the gateway its own token
+      // (plan.token, in runs.ts), not an agentToken. Those tools must not be persisted: the token
+      // is released every turn and would otherwise accumulate in the file, growing it forever.
+      const token = 'a'.repeat(48)
+      a.open({ tools: [tool('list_issues')], call: async () => textResult('ok') }, token)
+      a.release(token)
+      await a.stop()
+      const saved = JSON.parse(readFileSync(join(dir, 'gateway.json'), 'utf8')) as { tools?: Record<string, ToolDef[]> }
+      expect(saved.tools ?? {}).toEqual({})
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

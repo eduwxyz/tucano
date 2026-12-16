@@ -1,0 +1,310 @@
+/* Leve with a team: org (see leve-team.css for the tokens and the shared pieces).
+   Todo o time (components/leve/team/Team.tsx): every colleague by area. And the two cards a team adds to a
+   colleague's card (team/KeeperCards.tsx): who looks after them, and whose ok each kind of action waits for. */
+
+/* ---------- Todo o time ---------- */
+.lv-page.lvt-org {
+  max-width: 964px;
+  gap: 24px;
+}
+.lvt-org__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+}
+.lvt-org__title {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lvt-org__title .lv-lead {
+  margin: 0;
+  font-size: 15px;
+}
+.lvt-org__head .lv-btn {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+}
+.lvt-org__head .lv-btn--go {
+  padding: 0 20px;
+  gap: 8px;
+}
+.lvt-search.lvt-org__search {
+  height: 48px;
+  box-sizing: border-box;
+  background: var(--lv-card);
+  box-shadow: var(--lv-ring-soft);
+}
+.lvt-search.lvt-org__search:focus-within {
+  box-shadow: 0 0 0 1.5px var(--lv-go);
+}
+.lvt-org__none,
+.lvt-org__foot {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--lv-ink-2);
+}
+.lvt-org__foot {
+  color: var(--lv-ink-3);
+  font-size: 13.5px;
+}
+
+/* an area: its name, what it solves and who leads it, then its colleagues */
+.lvt-area {
+  overflow: hidden;
+}
+.lvt-area__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 16px 14px;
+}
+.lvt-area__bar {
+  width: 10px;
+  height: 36px;
+  flex: none;
+  border-radius: 5px;
+  background: var(--agent, var(--lv-ink-4));
+}
+.lvt-area__text {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.lvt-area__text h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.lvt-area__text span {
+  color: var(--lv-ink-2);
+}
+.lvt-area__lead {
+  flex: none;
+  font-size: 13px;
+  color: var(--lv-ink-2);
+  padding: 4px 12px;
+  border-radius: 14px;
+  background: var(--lv-chip);
+}
+.lvt-area__lead strong {
+  font-weight: 600;
+  color: var(--lv-ink);
+}
+
+/* a colleague in the list: face, name and what they do, what they are doing now, who looks after them */
+.lvt-mate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 64px;
+  padding: 10px 14px 10px 16px;
+  border: 0;
+  box-shadow: inset 0 1px 0 var(--lv-fill);
+  background: transparent;
+  color: var(--lv-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lvt-mate:hover {
+  background: var(--lv-fill-2);
+}
+.lvt-mate__who {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.lvt-mate__who strong {
+  font-weight: 600;
+}
+.lvt-mate__who span {
+  font-size: 13.5px;
+  color: var(--lv-ink-3);
+}
+.lvt-mate__now {
+  flex: 1 1 200px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--lv-ink-3);
+}
+.lvt-mate__now.is-busy {
+  color: var(--lv-good);
+}
+.lvt-mate__now.is-wait {
+  color: var(--lv-link);
+}
+.lvt-mate__keeper {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--lv-ink-2);
+}
+.lvt-mate__keeper strong {
+  font-weight: 600;
+  color: var(--lv-ink);
+}
+.lvt-mate > svg:last-child {
+  flex: none;
+  margin-left: auto;
+  color: var(--lv-ink-4);
+}
+
+/* colleagues in no area: a dashed card */
+.lvt-area--loose {
+  border-radius: 18px;
+  border: 1.5px dashed var(--lv-dash);
+}
+.lvt-area__loose {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lvt-area__loose h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--lv-ink-2);
+}
+.lvt-area__loose span {
+  color: var(--lv-ink-3);
+}
+
+/* ---------- a colleague's card, with a team ---------- */
+.lvt-colleague .lv-colleague__cols {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 24px;
+}
+@media (max-width: 1080px) {
+  .lvt-colleague .lv-colleague__cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.lvt-colleague .lv-colleague__side {
+  gap: 24px;
+}
+
+/* who looks after the colleague */
+.lvt-keeper {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lvt-keeper__who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lvt-keeper__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.lvt-keeper__text strong {
+  font-weight: 600;
+}
+.lvt-keeper__text span {
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lvt-person[aria-pressed='true'] {
+  background: var(--lv-fill-2);
+}
+
+/* whose ok each kind of action waits for */
+.lvt-oks {
+  padding: 18px 20px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lvt-oks__note {
+  padding-bottom: 6px;
+}
+.lvt-ok {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  box-sizing: border-box;
+  padding: 8px 0;
+  border-top: 1px solid var(--lv-line);
+}
+.lvt-ok__text {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.lvt-ok__text strong {
+  font-weight: 600;
+}
+.lvt-ok__text span {
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lvt-ok__pill {
+  position: relative;
+  flex: none;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 17px;
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  background: var(--lv-fill);
+  color: var(--lv-ink-2);
+}
+.lvt-ok__pill.is-pick {
+  padding: 0 10px 0 12px;
+}
+.lvt-ok__pill.is-alone {
+  background: color-mix(in srgb, var(--lv-good) 12%, transparent);
+  color: var(--lv-good);
+}
+.lvt-ok__pill.is-requester {
+  background: var(--lvt-blue-bg);
+  color: var(--lvt-blue);
+}
+.lvt-ok__pill.is-keeper {
+  background: color-mix(in srgb, var(--lv-go) 12%, transparent);
+  color: var(--lvt-why-ink);
+}
+/* the real control: the system's own list over the pill, so a rule is picked straight, never passed through */
+.lvt-ok__pill select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font: inherit;
+}
+.lvt-ok__pill:focus-within {
+  outline: 2px solid var(--lv-go);
+  outline-offset: 2px;
+}

@@ -24,85 +24,51 @@ const MAX_CHUNK = 200 // messages one consolidation reads at most: a long backlo
 const REBUILD_BATCH = 40 // a summary made again from scratch, this many messages a time
 const MAX_MEMORY_CHARS = 500
 
-export const BUSCAR_MEMORIAS: ToolDef = {
-  name: 'buscar_memorias',
+export const SEARCH_MEMORIES: ToolDef = {
+  name: 'search_memories',
   get description() {
-    return L(
-      'Busca nas memórias mais antigas, as que não cabem mais no seu prompt. Use quando uma preferência, decisão ou fato de antes puder ajudar agora. Passe palavras que estariam na memória; sem resultado, o fato não foi guardado: não invente.',
-      "Searches the older memories, the ones that no longer fit in your prompt. Use it when a preference, decision or fact from before could help now. Pass words that would be in the memory; with no result, the fact wasn't saved: don't make it up."
-    )
+    return L('core.memory.searchesTheOlderMemories')
   },
   get inputSchema() {
     return {
       type: 'object' as const,
       properties: {
-        busca: { type: 'string', description: L('Palavras-chave, ex.: "deploy sexta vercel".', 'Keywords, e.g. "deploy friday vercel".') },
-        limite: { type: 'number', description: L('Quantas trazer, de 1 a 10. Padrão: 5.', 'How many to bring, 1 to 10. Default: 5.') }
+        query: { type: 'string', description: L('core.memory.keywordsEGDeployFridayVercel') },
+        limit: { type: 'number', description: L('core.memory.howManyToBring1To10Default') }
       },
-      required: ['busca']
+      required: ['query']
     }
   }
 }
 
-export const LEMBRAR: ToolDef = {
-  name: 'lembrar',
+export const REMEMBER: ToolDef = {
+  name: 'remember',
   get description() {
-    return L(
-      'Guarda uma memória durável: uma preferência, um padrão ou um fato que vai continuar valendo em outras conversas. Uma ideia curta por chamada. Não guarde o que só importa nesta conversa.',
-      "Saves a lasting memory: a preference, a pattern or a fact that will keep holding in other conversations. One short idea per call. Don't save what only matters in this conversation."
-    )
+    return L('core.memory.savesALastingMemoryAPreference')
   },
   get inputSchema() {
     return {
       type: 'object' as const,
       properties: {
-        texto: {
+        text: {
           type: 'string',
-          description: L('A memória, numa frase curta, autossuficiente e na terceira pessoa (ex.: "Prefere PRs pequenos").', 'The memory, in one short, self-contained sentence in the third person (e.g. "Prefers small PRs").')
+          description: L('core.memory.memoryInOneShortSelfContained')
         },
-        sobre: {
+        about: {
           type: 'string',
-          enum: ['usuario', 'agente'],
-          description: L(
-            '"usuario": sobre a pessoa com quem você fala (vale pra todos os agentes). "agente": sobre o seu trabalho (só você vê).',
-            '"usuario": about the person you talk to (holds for every agent). "agente": about your own work (only you see it).'
-          )
+          enum: ['user', 'agent'],
+          description: L('core.memory.usuarioAboutThePersonYou')
         },
-        substitui: { type: 'string', description: L('Id de uma memória que esta atualiza, quando algo mudou.', 'Id of a memory this one updates, when something changed.') }
+        replaces: { type: 'string', description: L('core.memory.idOfAMemoryThisOneUpdates') }
       },
-      required: ['texto', 'sobre']
+      required: ['text', 'about']
     }
   }
 }
 
 // The summary and the memories come out in the app's language.
 export const memorySystem = (): string =>
-  L(
-    [
-      'Você mantém a memória de um chat de trabalho entre uma pessoa e agentes de IA.',
-      'Recebe o resumo atual da conversa, um trecho de mensagens numeradas que vai sair da janela, as memórias sobre a pessoa e as que ela mandou esquecer.',
-      'Responda SOMENTE com JSON, sem texto em volta, no formato:',
-      JSON_SHAPE,
-      '- "summary": o resumo novo, que junta o anterior e o trecho. Até 500 palavras, em português. Guarde decisões, pendências, números, nomes e o estado do trabalho; corte conversa fiada. Pode usar tópicos.',
-      '- "memories": só o que vale fora desta conversa: preferências, jeito de trabalhar, padrões e fatos duráveis sobre a pessoa e os projetos dela. Lista vazia é o normal.',
-      '  - "add" pra algo novo; "update" quando algo já lembrado mudou (use o id); "confirm" quando o trecho reforça uma memória que já existe.',
-      '  - "evidence": os números das mensagens que sustentam. Só vale o que a PESSOA disse ou confirmou, nunca o que um agente supôs.',
-      '  - Nunca recrie nada parecido com uma memória esquecida.',
-      '  - Cada "text" é uma frase curta na terceira pessoa, autossuficiente.'
-    ].join('\n'),
-    [
-      'You keep the memory of a work chat between a person and AI agents.',
-      "You get the conversation's current summary, a stretch of numbered messages about to leave the window, the memories about the person and the ones they asked to forget.",
-      'Reply ONLY with JSON, no text around it, in the format:',
-      JSON_SHAPE,
-      '- "summary": the new summary, joining the previous one and the stretch. Up to 500 words, in English. Keep decisions, open items, numbers, names and the state of the work; cut small talk. Bullet points are fine.',
-      '- "memories": only what holds outside this conversation: preferences, ways of working, patterns and lasting facts about the person and their projects. An empty list is normal.',
-      '  - "add" for something new; "update" when something already remembered changed (use the id); "confirm" when the stretch reinforces an existing memory.',
-      '  - "evidence": the numbers of the messages that back it. Only what the PERSON said or confirmed counts, never what an agent assumed.',
-      '  - Never recreate anything like a forgotten memory.',
-      '  - Each "text" is one short sentence in the third person, self-contained.'
-    ].join('\n')
-  )
+  L('core.memory.youKeepTheMemoryOfAWorkChat', { jsonShape: JSON_SHAPE })
 const JSON_SHAPE = '{"summary": "...", "memories": [{"op": "add", "text": "...", "evidence": [1]}, {"op": "update", "id": "...", "text": "...", "evidence": [2]}, {"op": "confirm", "id": "..."}]}'
 
 type Op = { op: 'add'; text: string; evidence: number[] } | { op: 'update'; id: string; text: string; evidence: number[] } | { op: 'confirm'; id: string }
@@ -115,33 +81,33 @@ export function consolidationPrompt(opts: { summary?: string; messages: Message[
     m.author.kind === 'person'
       ? (people?.find((p) => m.author.kind === 'person' && p.id === m.author.id)?.name ?? me)
       : m.author.kind === 'routine'
-        ? L(`rotina agendada por ${me}`, `routine scheduled by ${me}`)
-        : `${agents.find((a) => m.author.kind === 'agent' && a.id === m.author.id)?.name ?? L('agente', 'agent')} · ${L('agente', 'agent')}`
-  const none = L('(nenhuma)', '(none)')
+        ? L('core.memory.routineScheduledByMe', { me })
+        : `${agents.find((a) => m.author.kind === 'agent' && a.id === m.author.id)?.name ?? L('core.memory.agent')} · ${L('core.memory.agent')}`
+  const none = L('core.memory.none')
   return [
-    L('Resumo atual:', 'Current summary:'),
-    summary?.trim() || L('(ainda não há)', '(none yet)'),
+    L('core.memory.currentSummary'),
+    summary?.trim() || L('core.memory.noneYet'),
     '',
-    thread ? L('Mensagens da thread desde o resumo:', "The thread's messages since the summary:") : L('Trecho que vai sair da janela:', 'Stretch about to leave the window:'),
+    thread ? L('core.memory.threadsMessagesSinceTheSummary') : L('core.memory.stretchAboutToLeaveTheWindow'),
     // In a conversation's stretch, thread replies are marked: each thread also has its own summary.
-    ...messages.map((m, i) => `(${i + 1}) [${author(m)}${!thread && m.threadId ? L(' · numa thread', ' · in a thread') : ''}] ${m.text.trim().slice(0, 4000)}`),
+    ...messages.map((m, i) => `(${i + 1}) [${author(m)}${!thread && m.threadId ? L('core.memory.inAThread') : ''}] ${m.text.trim().slice(0, 4000)}`),
     '',
-    L(`Memórias sobre ${me}:`, `Memories about ${me}:`),
+    L('core.memory.memoriesAboutMe', { me }),
     ...(memories.length ? memories.map((m) => `- [${m.id}] ${m.text}`) : [none]),
     '',
-    L(`Esquecidas a pedido de ${me} (não recriar):`, `Forgotten at ${me}'s request (don't recreate):`),
+    L('core.memory.forgottenAtMeSRequestDont', { me }),
     ...(forgotten.length ? forgotten.map((m) => `- ${m.text}`) : [none]),
     '',
     // Each person's memories apart: a memory is about whoever said what backs it.
     ...others.flatMap((o) => [
-      L(`Memórias sobre ${o.name}:`, `Memories about ${o.name}:`),
+      L('core.memory.memoriesAboutName', { name: o.name }),
       ...(o.memories.length ? o.memories.map((m) => `- [${m.id}] ${m.text}`) : [none]),
       '',
-      L(`Esquecidas a pedido de ${o.name} (não recriar):`, `Forgotten at ${o.name}'s request (don't recreate):`),
+      L('core.memory.forgottenAtNameSRequestDont', { name: o.name }),
       ...(o.forgotten.length ? o.forgotten.map((m) => `- ${m.text}`) : [none]),
       ''
     ]),
-    L('Responda só com o JSON.', 'Reply with the JSON only.')
+    L('core.memory.replyWithTheJsonOnly')
   ].join('\n')
 }
 
@@ -207,7 +173,7 @@ function digests(db: Pick<Db, 'message'>, recent: Message[], except?: string): T
 // opened it and its newest `limit` replies, with the thread's summary when older ones are
 // left out. A thread a person opened by writing in the conversation also gets `before`: the
 // last messages outside threads before theirs, what they had on screen as they wrote ("pode
-// disparar agora" answers the question at the end of the agent's message above it). The other threads aren't in it (an agent looks them up with buscar_threads);
+// disparar agora" answers the question at the end of the agent's message above it). The other threads aren't in it (an agent looks them up with search_threads);
 // `threads` digests them for the router. Outside threads (a conversation that answers in it,
 // a routine): its recent messages after `until`, what the conversation's summary covers, and of
 // a thread only the message that opened it; what was said inside is looked up the same way.
@@ -246,7 +212,7 @@ function onScreen(db: Pick<Db, 'recentMessages'>, root: Message): Message[] {
     .slice(-ON_SCREEN)
 }
 
-// One thread found by buscar_threads.
+// One thread found by search_threads.
 export interface ThreadHit {
   id: string
   conversationId: string
@@ -255,7 +221,7 @@ export interface ThreadHit {
   at: number
 }
 
-// buscar_threads: the threads of these conversations that best match the words, by what was
+// search_threads: the threads of these conversations that best match the words, by what was
 // said in them and their summaries (a thread just opened has none yet). `except`: the thread
 // the search is made from.
 // `keep`: what the one asking may read (a message left out is as if it weren't there).
@@ -331,7 +297,7 @@ export class Memories {
 
   // What goes in an agent's prompt: each scope up to the budget, newest first. `people`: whose
   // memories about them it gets (the DM's person, or who is talking; the owner when left out).
-  // `searchable` counts the rest, which buscar_memorias reaches.
+  // `searchable` counts the rest, which search_memories reaches.
   // `conv`: where the reply goes. An agent's note made in a DM is that DM's person's: it comes in
   // only where they alone read the reply (their DM, or anywhere when they're the Tucano's one person).
   // A memory about someone learned in their DM comes in the same way: only where they alone read it.
@@ -341,7 +307,7 @@ export class Memories {
     return { aboutMe: me.prompt, own: own.prompt, searchable: me.searchable.length + own.searchable.length }
   }
 
-  // `buscar_memorias`: only among the memories left out of this agent's prompt.
+  // `search_memories`: only among the memories left out of this agent's prompt.
   search(agent: Agent, query: string, limit = 5, people: string[] = [this.deps.db.ownerId()], conv?: Pick<Conversation, 'kind' | 'owner'>): Memory[] {
     const out = [splitForPrompt(this.about(people, conv)), splitForPrompt(this.notes(agent, conv))].flatMap((x) => x.searchable)
     return rankMemories(out, query, limit)
@@ -368,9 +334,12 @@ export class Memories {
     return (m) => !m.privateTo || m.privateTo === only
   }
 
-  // Who alone may read a memory learned in `conv`: a DM's person; anywhere else, no one in particular.
-  private privateIn(conv?: Pick<Conversation, 'kind' | 'owner'>): string | undefined {
-    return conv?.kind === 'dm' ? (conv.owner ?? this.deps.db.ownerId()) : undefined
+  // Who alone may read a memory learned in `conv`: a DM's person; in a closed channel (or a conversation between
+  // two people), the person it is about or for, since what is said there is its people's and no one else's;
+  // anywhere else, no one in particular.
+  private privateIn(conv?: Pick<Conversation, 'kind' | 'owner'> & Partial<Pick<Conversation, 'people'>>, person?: string): string | undefined {
+    if (conv?.kind === 'dm') return conv.owner ?? this.deps.db.ownerId()
+    return conv?.people ? person : undefined
   }
 
   // What a turn sees of the conversation (contextWindow): in a thread, the thread and its own
@@ -601,8 +570,8 @@ export class Memories {
   private applyExtraction(ops: Op[], chunk: Message[], conversationId: string, learners: string[], learning: 'approve' | 'auto', counts: (m: Message) => boolean = () => true): void {
     const conv = this.deps.db.conversationOwner(conversationId) ?? { kind: 'channel' as const }
     const known = new Map(this.about(learners, conv).map((m) => [m.id, m]))
-    // Learned in a DM: that person's, for their DMs alone.
-    const privateTo = this.privateIn(conv)
+    // Learned in a DM: that person's, for their DMs alone. In a closed channel, whoever it is about (below).
+    const inDm = this.privateIn(conv)
     const backing = (nums: number[]): Message[] => nums.map((n) => chunk[n - 1]).filter((m): m is Message => m?.author.kind === 'person' && learners.includes(m.author.id) && counts(m))
     const by = (msgs: Message[], person: string): string[] => msgs.filter((m) => m.author.kind === 'person' && m.author.id === person).map((m) => m.id)
     for (const op of ops) {
@@ -620,6 +589,7 @@ export class Memories {
       if (!about || ids.length === 0) continue
       // What one person says about another isn't a fact about either: it would reach prompts as one.
       if (op.op === 'add' && this.namesSomeoneElse(op.text, about)) continue
+      const privateTo = inDm ?? this.privateIn(conv, about)
       this.propose({ scope: personScope(about), text: op.text, origin: 'extraction', conversationId, messageIds: ids, replaces: replaces?.id, active: learning === 'auto', ...(privateTo ? { privateTo } : {}) })
     }
   }
@@ -664,22 +634,22 @@ export class Memories {
     return { kind: 'saved', memory }
   }
 
-  // Called by the runner when an agent uses `lembrar`. `personId`: who "the user" is in this reply.
+  // Called by the runner when an agent uses `remember`. `personId`: who "the user" is in this reply.
   remember(agent: Agent, conv: Conversation, args: Record<string, unknown>, personId = this.deps.db.ownerId()): { memory?: Memory; reply: string; label?: string; error?: boolean } {
-    const text = typeof args['texto'] === 'string' ? args['texto'].trim() : ''
-    if (!text) return { reply: L('Faltou o texto da memória.', "Missing the memory's text."), error: true }
-    if (text.length > MAX_MEMORY_CHARS) return { reply: L(`Memória longa demais: use até ${MAX_MEMORY_CHARS} caracteres, uma ideia só.`, `Memory too long: use up to ${MAX_MEMORY_CHARS} characters, one idea only.`), error: true }
+    const text = typeof args['text'] === 'string' ? args['text'].trim() : ''
+    if (!text) return { reply: L('core.memory.missingTheMemorysText'), error: true }
+    if (text.length > MAX_MEMORY_CHARS) return { reply: L('core.memory.memoryTooLongUseUpToMaxmemorychars', { maxMemoryChars: MAX_MEMORY_CHARS }), error: true }
     const theirs = personScope(personId)
-    const scope: MemoryScope = args['sobre'] === 'agente' ? agent.id : theirs
+    const scope: MemoryScope = args['about'] === 'agent' ? agent.id : theirs
     if (scope === theirs && this.namesSomeoneElse(text, personId))
-      return { reply: L('Não guardei: uma memória "usuario" é sobre a pessoa com quem você fala, e esta fala de outra pessoa do Tucano. O que alguém diz de outra pessoa não vira fato sobre ninguém.', "Not saved: a \"usuario\" memory is about the person you talk to, and this one is about someone else in this Tucano. What someone says about another person isn't a fact about anyone."), error: true }
+      return { reply: L('core.memory.notSavedAUsuarioMemoryIs'), error: true }
     // Made in a DM, an agent's note, or what it learned about the person, is that DM's person's alone ("só você vê").
-    const privateTo = this.privateIn(conv)
+    const privateTo = this.privateIn(conv, personId)
     let replaces: string | undefined
-    if (typeof args['substitui'] === 'string' && args['substitui'].trim()) {
-      const old = this.deps.db.memory(args['substitui'].trim())
-      if (!old || old.state !== 'active' || (old.scope !== theirs && old.scope !== agent.id) || (old.privateTo !== undefined && old.privateTo !== personId) || !this.readableIn(conv)(old)) return { reply: L(`Não achei a memória ${args['substitui']} pra substituir.`, `I couldn't find memory ${args['substitui']} to replace.`), error: true }
-      if (old.scope !== scope) return { reply: L(`A memória ${old.id} é de outro escopo; use "sobre" igual ao dela.`, `Memory ${old.id} has a different scope; use the same "sobre" as it.`), error: true }
+    if (typeof args['replaces'] === 'string' && args['replaces'].trim()) {
+      const old = this.deps.db.memory(args['replaces'].trim())
+      if (!old || old.state !== 'active' || (old.scope !== theirs && old.scope !== agent.id) || (old.privateTo !== undefined && old.privateTo !== personId) || !this.readableIn(conv)(old)) return { reply: L('core.memory.iCouldntFindMemorySubstitui', { replaces: args['replaces'] }), error: true }
+      if (old.scope !== scope) return { reply: L('core.memory.memoryIdHasADifferentScope', { id: old.id }), error: true }
       replaces = old.id
     }
     const lastMine = this.deps.db
@@ -688,11 +658,11 @@ export class Memories {
       .find((m) => m.author.kind === 'person' && m.author.id === personId)
     const active = agent.memory === 'auto'
     const r = this.propose({ scope, text, origin: 'agent', agentId: agent.id, conversationId: conv.id, messageIds: lastMine ? [lastMine.id] : [], replaces, active, ...(privateTo ? { privateTo } : {}) })
-    if (r.kind === 'forgotten') return { reply: L('Isso foi esquecido a pedido do usuário. Não guarde de novo nem mencione.', "That was forgotten at the user's request. Don't save it again or mention it.") }
-    if (r.kind === 'duplicate') return { reply: L('Isso já está na memória.', "That's already in memory.") }
+    if (r.kind === 'forgotten') return { reply: L('core.memory.thatWasForgottenAtTheUsers') }
+    if (r.kind === 'duplicate') return { reply: L('core.memory.thatsAlreadyInMemory') }
     return active
-      ? { memory: r.memory, label: L('Guardou na memória', 'Saved to memory'), reply: L('Guardado. Siga com a resposta sem anunciar que guardou.', 'Saved. Go on with your reply without announcing you saved it.') }
-      : { memory: r.memory, label: L('Quer guardar na memória', 'Wants to save to memory'), reply: L('Virou um pedido: o usuário decide se guarda. Siga com a resposta.', 'It became a request: the user decides whether to save it. Go on with your reply.') }
+      ? { memory: r.memory, label: L('core.memory.savedToMemory'), reply: L('core.memory.savedGoOnWithYourReplyWithout') }
+      : { memory: r.memory, label: L('core.memory.wantsToSaveToMemory'), reply: L('core.memory.itBecameARequestTheUserDecides') }
   }
 
   add(scope: MemoryScope, text: string): void {
@@ -761,7 +731,7 @@ export class Memories {
     this.deps.emit({ type: 'memory_removed', id, ...(whose ? { for: whose } : {}) })
   }
 
-  // Short ids: the model reads and writes them back (`substitui`, `update`).
+  // Short ids: the model reads and writes them back (`replaces`, `update`).
   private newId(): string {
     for (;;) {
       const id = randomBytes(4).toString('hex')

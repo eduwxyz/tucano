@@ -26,6 +26,9 @@ export const perCallTool = (url: string | undefined, name: string): boolean => i
 // Linking an app's account (Gmail, Calendar…) on Composio's own servers: what even reading needs the first
 // time, so a reader sees it too, and each call asks.
 export const linksAccounts = (url: string | undefined, name: string): boolean => isComposio(url) && name === MANAGE_CONNECTIONS
+// Only asking how the linked accounts are ("action": "list" for every app): reading, so no card for it.
+export const checksLinks = (url: string | undefined, name: string, args: Record<string, unknown>): boolean =>
+  linksAccounts(url, name) && Array.isArray(args['toolkits']) && args['toolkits'].length > 0 && (args['toolkits'] as unknown[]).every((t) => typeof t === 'object' && t !== null && (t as Record<string, unknown>)['action'] === 'list')
 // What a read grant sees besides read tools: the runners, for their read-only calls, and the linking.
 export const forReaders = (url: string | undefined, name: string): boolean => perCallTool(url, name) || linksAccounts(url, name)
 // The same by name only, for the approval card, which shows what a call runs.
@@ -74,3 +77,43 @@ export function innerActions(name: string, args: unknown): InnerAction[] | undef
 
 // "GMAIL_SEND_EMAIL" or "GET github /user/repos", for the approval card.
 export const actionLabel = (a: InnerAction): string => (a.kind === 'tool' ? a.slug : `${a.method} ${a.toolkit} ${a.endpoint}`)
+
+// What COMPOSIO_MANAGE_CONNECTIONS answered for each app asked about: the sign-in link to open, or that the
+// account is linked already. Read loosely: the answer's shape isn't documented, so for each app it takes the
+// part of the answer that names it and looks there for a link and for an "active" status.
+export interface AppLink {
+  app: string
+  url?: string
+  linked?: boolean
+}
+export function appLinks(text: string, apps: string[]): AppLink[] {
+  let data: unknown
+  try {
+    data = JSON.parse(text)
+  } catch {
+    data = undefined
+  }
+  const URL_RE = /https:\/\/[^\s"'<>)\]]+/
+  const found = new Map<string, unknown>()
+  // The parts of the answer about one app: a key with its name, or an object whose name/toolkit is it.
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) return v.forEach(walk)
+    if (!v || typeof v !== 'object') return
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+      const key = k.toLowerCase()
+      if (apps.includes(key) && !found.has(key)) found.set(key, x)
+      walk(x)
+    }
+    const o = v as Record<string, unknown>
+    const named = String(o['toolkit'] ?? o['toolkit_slug'] ?? o['app'] ?? o['name'] ?? '').toLowerCase()
+    if (apps.includes(named) && !found.has(named)) found.set(named, o)
+  }
+  walk(data)
+  return apps.map((app) => {
+    const part = found.get(app)
+    const words = part === undefined ? (apps.length === 1 ? text : '') : typeof part === 'string' ? part : JSON.stringify(part)
+    const url = URL_RE.exec(words)?.[0]
+    const linked = /"(?:status|connection_status|state)"\s*:\s*"(?:active|connected|enabled)"/i.test(words) || /\b(?:already (?:connected|active)|is active)\b/i.test(words)
+    return { app, ...(url && !linked ? { url } : {}), ...(linked ? { linked: true } : {}) }
+  })
+}

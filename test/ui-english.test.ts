@@ -1,9 +1,8 @@
-// "If the person picks English, everything on the screen is English." The app writes what a person
-// reads twice, side by side (L('Salvar', 'Save')), so the leaks are of two kinds, and this reads the
-// source for both:
-//   1. an English side that is still Portuguese: L('Cofre', 'Cofre') shipped the Vault as "Cofre";
-//   2. Portuguese with no English at all: a JSX text, a placeholder, a label left out of L().
-// Only the screen's code (renderer, main, shared, preload): what the core writes for the models
+// "If the person picks English, everything on the screen is English." What a person reads is in the
+// catalogs (locales/), so the leaks are of two kinds, and this reads both places:
+//   1. an English message that is still Portuguese: "Cofre" in en.json shipped the Vault as "Cofre";
+//   2. Portuguese with no English at all: a JSX text, a placeholder, a label left out of the catalogs.
+// Only the screen's (renderer, main, shared, preload): what the core writes for the models
 // (prompts, tool descriptions) is a separate pass, see model-facing-language.test.ts.
 //
 // No parser in the dependencies, so a small tokenizer: strings, templates (with their ${}), comments,
@@ -153,9 +152,9 @@ function shown(toks: Tok[]): string[] {
 }
 
 // Portuguese and not English: its letters, the app's own Portuguese names, and words no English
-// sentence has. Tool names (buscar_memorias) and 1Password references are identifiers, not copy.
+// sentence has. Tool names (search_memories) and 1Password references are identifiers, not copy.
 const ACCENTS = /[ãõçáéíóúâêôàÃÕÇÁÉÍÓÚÂÊÔ]/
-const WORDS = /(?<![\p{L}_/.-])(Cofre|Quadro|Conhecimento|Operação|Boletim|Aprovações|Configurações|Conectores|Rotinas|Memória|Agentes|Canais|Pessoas|não|você|pra|uma|está|isso|esse|essa|também|então|agora|aqui|nenhum|nenhuma|Espaço)(?![\p{L}_])/u
+const WORDS = /(?<![\p{L}_/.-])(Cofre|Quadro|Conhecimento|Operação|Boletim|Aprovações|Configurações|Conectores|Rotinas|Memória|Agentes|Canais|Pessoas|Leve|Completo|não|você|pra|uma|está|isso|esse|essa|também|então|agora|aqui|nenhum|nenhuma|Espaço)(?![\p{L}_])/u
 const plain = (s: string): string => s.replace(/\b\w+_\w+\b/g, '').replace(/op:\/\/\S+/g, '').replace(/#abrir\/\S+/g, '')
 const portuguese = (s: string): string | undefined => {
   const p = plain(s)
@@ -174,6 +173,9 @@ function files(dir: string): string[] {
 const PAIRS = new Set(['e', 'g', 'model', 'effort'])
 // The browser's page script describes a page to the agent (model-facing, like the prompts).
 const SKIP = new Set(['src/shared/page.ts'])
+// The catalog ids of the same code: ui.* is the renderer's, the rest by their folder.
+const SCREEN = ['ui.', 'main.', 'shared.', 'preload.']
+const SKIP_IDS = ['shared.page.']
 
 const SOURCES = DIRS.flatMap((d) => files(join(ROOT, d)))
   .map((path) => ({ path, rel: relative(ROOT, path).split('\\').join('/'), src: readFileSync(path, 'utf8') }))
@@ -202,19 +204,18 @@ function pairCalls(toks: Tok[]): { pt: Tok; en: Tok }[] {
 }
 const lineOf = (src: string, pos: number): number => src.slice(0, pos).split('\n').length
 
-// Portuguese written outside L() on purpose: the language picker's own names, the pt half of a pair
-// picked by the language (an array or an object with pt/en), and words matched, not shown.
+// Portuguese written outside the catalogs on purpose: words matched, not shown, and Portuguese-only
+// grammar the app uses only in Portuguese.
 const RAW_ALLOWED: Record<string, string[]> = {
-  'src/renderer/src/components/Intro.tsx': ['Português', 'Idioma · Language'],
-  'src/renderer/src/components/Pages.tsx': ['Português'],
-  'src/renderer/src/components/Routines.tsx': ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'],
-  'src/renderer/src/components/routines-view.ts': ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'],
-  'src/shared/types.ts': ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'Todo domingo', 'Toda segunda', 'Toda terça', 'Toda quarta', 'Toda quinta', 'Toda sexta', 'Todo sábado'],
+  // the Portuguese names of a service's actions, used only in Portuguese (plainTool returns nothing in English)
+  'src/renderer/src/components/leve/leve-data.ts': ['a reunião', 'a página', 'o comentário', 'a publicação'],
   // keys matched against a step's label, in both languages
   'src/renderer/src/components/Panel.tsx': ['Leu a página'],
+  'src/shared/step-view.ts': ['Pediu aprovação', 'Agora não'],
   // a sign-in wall's own words, matched against the page and never shown
   'src/shared/wall.ts': ['inicia sessão para continuar', 'faça login para continuar'],
-  'src/renderer/src/components/Servers.tsx': ['Conectado: os agentes de lá podem usar este computador quando trabalham pra você.']
+  // the pseudo-language's accented letters
+  'src/shared/lang.ts': ['á', 'é', 'í', 'ö', 'ü', 'ç', 'ñ', 'ý', 'Å', 'É', 'Î', 'Ø', 'Û', 'Ç', 'Ñ']
 }
 
 // The strings an L() call's first argument holds, wherever it is: the Portuguese side, fine as it is.
@@ -242,19 +243,13 @@ function allStrings(toks: Tok[], out: Tok[] = []): Tok[] {
 }
 
 describe('the screen in English', () => {
-  it("writes every L() call's English side in English", () => {
+  it('writes the screen’s English messages in English', () => {
+    const en = JSON.parse(readFileSync(join(ROOT, 'locales', 'en.json'), 'utf8')) as Record<string, string>
     const leaks: string[] = []
-    for (const f of SOURCES) {
-      for (const call of lCalls(tokenize(f.src, 0, false).toks)) {
-        for (const text of shown(call.en)) {
-          const hit = portuguese(text)
-          if (hit) leaks.push(`${f.rel}:${lineOf(f.src, call.en[0]?.pos ?? 0)} "${text.slice(0, 80)}" (${hit})`)
-        }
-      }
-      for (const pair of pairCalls(tokenize(f.src, 0, false).toks)) {
-        const hit = portuguese(pair.en.text)
-        if (hit) leaks.push(`${f.rel}:${lineOf(f.src, pair.en.pos)} "${pair.en.text.slice(0, 80)}" (${hit})`)
-      }
+    for (const [id, text] of Object.entries(en)) {
+      if (!SCREEN.some((g) => id.startsWith(g)) || SKIP_IDS.some((g) => id.startsWith(g))) continue
+      const hit = portuguese(text)
+      if (hit) leaks.push(`${id} "${text.slice(0, 80)}" (${hit})`)
     }
     expect(leaks).toEqual([])
   })
@@ -284,7 +279,7 @@ describe('the screen in English', () => {
   it('catches the leaks it is here for', () => {
     const calls = lCalls(tokenize("const a = L('Cofre', 'Cofre'); const b = L(`Abrir ${x}`, `Open ${L('o agente', 'the agent')}`)", 0, false).toks)
     expect(calls.flatMap((c) => shown(c.en)).map(portuguese)).toEqual(['Cofre', undefined, undefined])
-    expect(portuguese('Agents find it with buscar_memorias.')).toBeUndefined()
+    expect(portuguese('Agents find it with search_memories.')).toBeUndefined()
     expect(portuguese('An op://Vault/Item/field value')).toBeUndefined()
     expect(portuguese('Nothing waits on você')).toBe('você')
   })

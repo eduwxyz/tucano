@@ -1,9 +1,9 @@
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { runCli, type Parser } from '../src/core/engines/cli'
-import { OPENCODE_ERROR_WAIT_MS, opencodeArgs, opencodeConfig, opencodeEngine, opencodeParser, opencodeStreamError, stripJsonComments, userOpencodeProviders } from '../src/core/engines/opencode'
+import { OPENCODE_ERROR_WAIT_MS, opencodeArgs, opencodeConfig, opencodeEngine, linkAuth, opencodeHome, opencodeParser, opencodeStreamError, stripJsonComments, userOpencodeProviders } from '../src/core/engines/opencode'
 import type { EngineEvent } from '../src/core/engines/types'
 
 // Lines recorded from `opencode run --format json` (1.15), trimmed.
@@ -12,6 +12,9 @@ const TOOL = '{"type":"tool_use","part":{"type":"tool","tool":"webfetch","state"
 const TEXT = '{"type":"text","part":{"type":"text","text":"São 13:37 no Tucano."}}'
 const LAST = '{"type":"step_finish","part":{"type":"step-finish","reason":"stop","tokens":{"total":306,"input":200,"output":60,"reasoning":10,"cache":{"write":0,"read":46}}}}'
 const ERROR = '{"type":"error","error":{"name":"APIError","data":{"message":"Model not found: openai/gpt-9"}}}'
+// Recorded from `opencode run --thinking --format json` (2.5.1), trimmed: a whole thought per part.
+const THOUGHT = '{"type":"reasoning","part":{"type":"reasoning","text":"Sete mais cinco é doze; menos três, nove.","metadata":{"reasoningField":"reasoning_content"},"time":{"start":1796914157748,"end":1796914158050}}}'
+const THOUGHT_2 = '{"type":"reasoning","part":{"type":"reasoning","text":"Deu nove: respondo só o número.","metadata":{"reasoningField":"reasoning_content"},"time":{"start":1796914158200,"end":1796914158400}}}'
 
 describe('opencode', () => {
   it('turns its events into the engine events', () => {
@@ -19,6 +22,18 @@ describe('opencode', () => {
     const events = [STEP, TOOL, TEXT, LAST].flatMap((l) => p.line(l))
     expect(events).toContainEqual({ type: 'web', action: 'fetch', detail: 'https://example.com' })
     expect(events).toContainEqual({ type: 'text', delta: 'São 13:37 no Tucano.' })
+    expect(p.end(0, '')).toEqual([{ type: 'done', text: 'São 13:37 no Tucano.', usage: { inputTokens: 450, cacheReadTokens: 46, outputTokens: 88 } }])
+  })
+
+  it('sends what the model is thinking apart from what it says, one part per thought', () => {
+    const p = opencodeParser()
+    const events = [STEP, THOUGHT, TOOL, THOUGHT_2, TEXT, LAST].flatMap((l) => p.line(l))
+    expect(events.filter((e) => e.type === 'thinking')).toEqual([
+      { type: 'thinking', delta: 'Sete mais cinco é doze; menos três, nove.' },
+      { type: 'thinking', delta: '\n\nDeu nove: respondo só o número.' }
+    ])
+    // Never merged into the reply: the thought is shown, not said.
+    expect(events.filter((e) => e.type === 'text')).toEqual([{ type: 'text', delta: 'São 13:37 no Tucano.' }])
     expect(p.end(0, '')).toEqual([{ type: 'done', text: 'São 13:37 no Tucano.', usage: { inputTokens: 450, cacheReadTokens: 46, outputTokens: 88 } }])
   })
 
@@ -37,7 +52,7 @@ describe('opencode', () => {
     expect(c['mcp']).toEqual({ tucano: { type: 'remote', url: 'http://127.0.0.1:1/mcp/x', enabled: true } })
     expect(c['agent']).toEqual({ tucano: { mode: 'primary', prompt: 'Você é a Iris.' } })
     expect(c['provider']).toEqual({ acme: {} })
-    expect(opencodeArgs({ model: 'openai/gpt-5.6-luna' })).toEqual(['run', '--print-logs', '--log-level', 'ERROR', '--pure', '--format', 'json', '--agent', 'tucano', '-m', 'openai/gpt-5.6-luna'])
+    expect(opencodeArgs({ model: 'openai/gpt-5.6-luna' })).toEqual(['run', '--print-logs', '--log-level', 'ERROR', '--pure', '--thinking', '--format', 'json', '--agent', 'tucano', '-m', 'openai/gpt-5.6-luna'])
   })
 
   it('accumulates the cost V2 reports per step', () => {
@@ -83,10 +98,78 @@ describe('opencode', () => {
     expect(opencodeParser().stderr).toBe(opencodeStreamError)
   })
 
+  it('tells the person to update OpenCode when the free tier requires a newer CLI version', () => {
+    const old = 'level=ERROR message="stream error" error.error="AI_APICallError: OpenCode 1.18.0 or newer is required to use the free tier"'
+    const f = opencodeStreamError(old)!
+    expect(f.waitMs).toBe(0)
+    expect(f.message).toContain('npm install -g opencode-ai@latest')
+  })
+
   it('gives any other failed call time to be retried, and ignores the other log lines', () => {
     expect(opencodeStreamError('level=ERROR message="stream error" error.error="AI_APICallError: Overloaded"')).toEqual({ message: 'O modelo falhou no OpenCode: Overloaded', waitMs: OPENCODE_ERROR_WAIT_MS })
     expect(opencodeStreamError('level=INFO message="stream" providerID=opencode')).toBeUndefined()
     expect(opencodeStreamError('level=ERROR message="failed to run data migrations"')).toBeUndefined()
+  })
+
+  it('links auth.json into opencodeHome even on Windows without symlink privileges', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'oc-home-'))
+    const userData = join(dir, 'user')
+    mkdirSync(userData, { recursive: true })
+    writeFileSync(join(userData, 'auth.json'), '{"opencode":{"type":"api","key":"k1"}}')
+    const dirs = opencodeHome(join(dir, 'app'), userData)
+    expect(readFileSync(join(dirs.XDG_DATA_HOME!, 'opencode', 'auth.json'), 'utf8')).toBe('{"opencode":{"type":"api","key":"k1"}}')
+  })
+
+  // Windows without Developer Mode: no symlink (EPERM); another volume: no hardlink (EXDEV).
+  const fail = (code: string) => (): never => {
+    throw Object.assign(new Error(code), { code })
+  }
+  const authDirs = (): { src: string; dest: string } => {
+    const dir = mkdtempSync(join(tmpdir(), 'oc-auth-'))
+    mkdirSync(join(dir, 'user'))
+    mkdirSync(join(dir, 'app'))
+    const src = join(dir, 'user', 'auth.json')
+    writeFileSync(src, 'k1')
+    return { src, dest: join(dir, 'app', 'auth.json') }
+  }
+
+  it('falls back to a hardlink when a symlink is not allowed, and the login stays shared', () => {
+    const { src, dest } = authDirs()
+    linkAuth(src, dest, { symlink: fail('EPERM'), link: linkSync })
+    expect(lstatSync(dest).isSymbolicLink()).toBe(false)
+    writeFileSync(src, 'k2')
+    expect(readFileSync(dest, 'utf8')).toBe('k2')
+  })
+
+  it('copies when it cannot link, and copies again when the person logs in again', () => {
+    const { src, dest } = authDirs()
+    const ops = { symlink: fail('EPERM'), link: fail('EXDEV') }
+    linkAuth(src, dest, ops)
+    expect(readFileSync(dest, 'utf8')).toBe('k1')
+    writeFileSync(src, 'k2')
+    utimesSync(dest, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000))
+    linkAuth(src, dest, ops)
+    expect(readFileSync(dest, 'utf8')).toBe('k2')
+    // The app's OpenCode refreshed its copy after that: it stays.
+    writeFileSync(dest, 'refreshed')
+    utimesSync(src, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000))
+    linkAuth(src, dest, ops)
+    expect(readFileSync(dest, 'utf8')).toBe('refreshed')
+  })
+
+  it('leaves a working link alone and never writes through it into the person\'s file', () => {
+    const { src, dest } = authDirs()
+    symlinkSync(src, dest)
+    linkAuth(src, dest, { symlink: fail('EEXIST'), link: fail('EEXIST') })
+    expect(lstatSync(dest).isSymbolicLink()).toBe(true)
+    expect(readFileSync(src, 'utf8')).toBe('k1')
+  })
+
+  it('makes a link again when the one there points at a file that is gone', () => {
+    const { src, dest } = authDirs()
+    symlinkSync(join(src, '..', 'gone.json'), dest)
+    linkAuth(src, dest)
+    expect(readFileSync(dest, 'utf8')).toBe('k1')
   })
 })
 

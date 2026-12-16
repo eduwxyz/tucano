@@ -5,7 +5,7 @@ import { getState, liveBrowserOn, type State } from '../src/renderer/src/store'
 import type { BrowserView, Message, RunStatus } from '../src/shared/types'
 
 const reply = (id: string, agentId: string, status: RunStatus, at: number, browser = true): Message => ({ id, conversationId: 'c1', author: { kind: 'agent', id: agentId }, text: '', at, run: { status, steps: [], ...(browser ? { browser: true } : {}), ...(status === 'working' ? {} : { endedAt: at }) } as Message['run'] })
-const view = (agentId: string, shown = false): BrowserView => ({ agentId, url: '', title: '', shown, log: [], at: 0 })
+const view = (agentId: string, shown = false): BrowserView => ({ agentId, lane: agentId, url: '', title: '', shown, log: [], at: 0 })
 const state = (messages: Message[], over: Partial<State> = {}): State => ({ ...getState(), messages: { c1: messages }, browsers: [view('crier'), view('lia')], ...over })
 
 describe('the agent browser in the chat', () => {

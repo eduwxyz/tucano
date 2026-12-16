@@ -3,11 +3,11 @@
 // message left in #geral; someone invited and their welcome; the short sidebar of a new install and
 // the missions. The core is a stand-in: what's sent to it is what's checked.
 import { parseHTML } from 'linkedom'
-import { act, useEffect } from 'react'
+import { act, useEffect, useState } from 'react'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLang } from '../src/shared/lang'
-import type { Agent, EngineId, EngineStatus, Person, Settings } from '../src/shared/types'
+import type { Agent, EngineId, EngineStatus, Settings } from '../src/shared/types'
 import type { State } from '../src/renderer/src/store'
 
 const { window, document } = parseHTML('<!doctype html><html><body><div id="root"></div></body></html>')
@@ -19,6 +19,8 @@ Object.assign(globalThis, { ResizeObserver: class { observe(): void {} unobserve
 Object.assign(document, { oninput: null })
 
 vi.mock('open-bot-avatar/dom', () => ({ mountAvatar: () => new Proxy({}, { get: () => () => {} }) }))
+// The Loja over the test catalog: the one the app ships is empty while its items are chosen (test/fixtures/store.ts).
+vi.mock('../src/shared/store', async (original) => ({ ...(await original<typeof import('../src/shared/store')>()), ...(await import('./fixtures/store')).fixtureStore() }))
 // The opening animation: done at once.
 vi.mock('../src/renderer/src/components/Splash', () => ({
   Splash: ({ onDone }: { onDone: () => void }) => {
@@ -57,19 +59,22 @@ vi.mock('../src/renderer/src/store', async (original) => {
 })
 const store = await import('../src/renderer/src/store')
 const { createRoot } = await import('react-dom/client')
-const { Intro, GuestWelcome, foundTitle, continueLabel, leftOut } = await import('../src/renderer/src/components/Intro')
+const { Intro, foundTitle, continueLabel, leftOut } = await import('../src/renderer/src/components/Intro')
 const { Sidebar } = await import('../src/renderer/src/components/Sidebar')
+const { SidebarParts } = await import('../src/renderer/src/components/Workspaces')
 const { Hub } = await import('../src/renderer/src/components/Hubs')
 const { MissionsPage } = await import('../src/renderer/src/components/Missions')
 const { Dialogs } = await import('../src/renderer/src/components/Dialogs')
-const { askBody, askTitle } = await import('../src/renderer/src/components/Coach')
+const { askBody, askTitle, TourOffer } = await import('../src/renderer/src/components/Coach')
+const { typeFirstMessage } = await import('../src/renderer/src/components/IntroHandoff')
+const { composerDraft } = await import('../src/renderer/src/components/Conversation')
 
 const off = (): EngineStatus => ({ installed: false, loggedIn: false })
-const engines = (p: Partial<Record<EngineId, EngineStatus>> = {}): Settings['engines'] => ({ claude: off(), codex: off(), opencode: off(), pi: off(), antigravity: off(), cursor: off(), grok: off(), cline: off(), hermes: off(), endpoint: off(), ...p })
+const engines = (p: Partial<Record<EngineId, EngineStatus>> = {}): Settings['engines'] => ({ claude: off(), codex: off(), opencode: off(), pi: off(), antigravity: off(), cursor: off(), grok: off(), cline: off(), hermes: off(), endpoint: off(), copilot: off(), ...p })
 
 let root: Root
 const base = (await vi.importActual<typeof import('../src/renderer/src/store')>('../src/renderer/src/store')).getState()
-const ana: Person = { id: 'ana', name: 'Eduardo', role: 'owner', about: '' }
+
 function state(p: Omit<Partial<State>, 'settings'> & { settings?: Partial<Settings> } = {}): State {
   return { ...base, ready: true, people: [], you: 'ana', agents: [], connectors: [], conversations: [], messages: {}, approvals: [], memories: [], routines: [], skills: [], tabs: {}, view: { kind: 'approvals' }, ...p, settings: { ...base.settings, workspaceName: 'Carol', engines: engines(), onboarding: { done: false, fresh: true }, ...p.settings } } as State
 }
@@ -115,6 +120,9 @@ describe('the first run', () => {
     await render(<Intro />)
     expect(text()).toContain('Seu time de IA')
     await click(/^Começar$/)
+    // Nothing installed: the three ways to use the Tucano first; free goes on as always.
+    expect(text()).toContain('Como você quer usar o Tucano?')
+    await click(/^Usar grátis$/)
     expect(text()).toContain('Conectar a IA')
     expect(text()).toContain('O login é feito no site deles. O Tucano nunca vê a sua senha.')
     expect(text()).toContain('Uso OpenRouter, Ollama, chave de API, gateway da empresa ou outro programa')
@@ -154,14 +162,36 @@ describe('the first run', () => {
     await click(/^Continuar$/)
     expect(store.importHarnessMcp).toHaveBeenCalledWith('claude:linear')
     expect(store.linkSkill).toHaveBeenCalledWith('/s/a')
-    expect(text()).toContain('Qual é a primeira coisa que você queria tirar das suas costas?')
+    // Who the Tuca is, what comes first, then the question; the detailed form is the grid's last tile.
+    expect(text()).toContain('Oi, Carol! Eu sou o Tuca. Você me diz o que precisa, e eu chamo o agente certo pra fazer.')
+    expect(text()).toContain('Agora vamos criar o seu primeiro agente: um ajudante que cuida de uma parte do seu dia.')
+    expect(document.querySelector('.intro-bubble.is-strong')?.textContent).toBe('Com o que ele vai te ajudar primeiro?')
+    expect(document.querySelector('.intro-tiles > :last-child')?.textContent).toBe('Montar do zero · você escreve o que ele faz')
+    expect(text()).not.toContain('Prefiro configurar do zero')
     await click(/Organizar minha semana/)
     expect(text()).toContain('O que Lia faz por você')
     expect(text()).toContain('Quanto Lia faz por conta própria?')
     expect(text()).toContain('Ver as suas tarefas no Todoist')
+    expect(button(/^Personalizar$/)).toBeTruthy()
     expect(text()).not.toMatch(/Google/)
     await click(/Chamar Lia pro time/)
     await act(async () => new Promise((r) => setTimeout(r, 700)))
+    // Last: how to see it. A harness was found here, so Completo comes recommended.
+    expect(text()).toContain('Como você quer ver o Tucano?')
+    expect(document.querySelector('.intro-view.is-on')?.textContent).toMatch(/^Completo/)
+    // Beside it, the face picked: its picture (light, here) and one line; the picture follows the choice.
+    expect(document.querySelector('.intro-preview__kicker')?.textContent).toBe('Prévia · Completo')
+    expect(document.querySelector('.intro-preview__shot img')?.getAttribute('src')).toMatch(/completo-pt-(light|dark)\.webp$/)
+    expect(text()).toContain('Canais, agentes, aprovações e as ferramentas de cada um, tudo à mão.')
+    expect(text()).toContain('Dá pra trocar quando quiser, em Ajustes.')
+    expect(document.querySelector('.intro-bubble')).toBeNull()
+    await click(document.querySelector('.intro-view:not(.is-on)')!)
+    expect(document.querySelector('.intro-preview__kicker')?.textContent).toBe('Prévia · Leve')
+    expect(document.querySelector('.intro-preview__shot img')?.getAttribute('src')).toMatch(/leve-pt-(light|dark)\.webp$/)
+    expect(text()).toContain('Só o dia a dia: o que precisa de você, o que o time fez e os seus arquivos.')
+    await click(document.querySelector('.intro-view:not(.is-on)')!)
+    expect(store.updateSettings).not.toHaveBeenCalledWith(expect.objectContaining({ onboarding: expect.objectContaining({ done: true }) }))
+    await click(/^Entrar$/)
     expect(store.newChannel).toHaveBeenCalledWith('geral')
     const [saved, channels] = vi.mocked(store.saveAgent).mock.calls[0]! as [Agent, string[]]
     expect(channels).toEqual(['ch1'])
@@ -169,9 +199,42 @@ describe('the first run', () => {
     expect(saved).toMatchObject({ name: 'Lia', handle: 'lia', web: true, computer: false, browser: false, modelId: 'sonnet' })
     // Normal, the recommended answer, untouched: the agent follows Settings ("Padrão").
     expect(saved.autonomy).toBeUndefined()
-    // The models picked behind the scenes, the tour started in #geral, and nothing sent.
-    expect(store.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ routerModel: 'haiku', memoryModel: 'haiku', onboarding: { fresh: true, done: true, channel: 'ch1', tour: { done: [] } } }))
+    // The models picked behind the scenes, and no tour: it waits in the sidebar until asked for.
+    // "Ajudar a melhorar o Tucano" came ticked and was left so: saved as a yes, not left unset.
+    expect(text()).toContain('Ajudar a melhorar o Tucano')
+    expect(store.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ routerModel: 'haiku', memoryModel: 'haiku', viewMode: 'completo', telemetry: true, onboarding: { fresh: true, done: true, channel: 'ch1' } }))
     expect(store.navigate).toHaveBeenCalledWith({ kind: 'conversation', id: 'ch1' })
+  })
+
+  it('nothing installed: the plans side by side; Pro opens its waitlist and takes the cloud link', async () => {
+    await render(<Intro />)
+    await click(/^Começar$/)
+    expect(text()).toContain('Como você quer usar o Tucano?')
+    expect(text()).toContain('de dois jeitos')
+    for (const plan of ['Grátis', 'Pro', 'R$ 0', 'R$ 99', 'Só com o computador ligado', 'Trabalha com o computador desligado']) expect(text()).toContain(plan)
+    // Pro + AI isn't sold yet: no card for it, and nothing that opens its payment.
+    for (const gone of ['Pro + IA', 'R$ 189', 'IA inclusa']) expect(text()).not.toContain(gone)
+    // Pro comes by invite for now: no payment is promised, the waitlist opens.
+    expect(text()).toContain('O Pro entra por convite')
+    await click(/^Entrar na lista do Pro$/)
+    expect(store.openExternal).toHaveBeenCalledWith('https://tucano.sh/pro/#lista')
+    expect(text()).toContain('Falta entrar na lista')
+    expect(text()).not.toContain('Abri o pagamento')
+    expect(text()).toContain('Cole aqui o link do seu Tucano na nuvem')
+    await click(/Usar grátis neste computador por enquanto/)
+    expect(text()).toContain('Conectar a IA')
+    expect(text()).not.toContain('Conhecer o Tucano Pro')
+  })
+
+  it('a harness installed, even without its login: no plans, as today, with a discreet line about Pro', async () => {
+    fake = state({ settings: { engines: engines({ codex: { installed: true, loggedIn: false } }) } })
+    await render(<Intro />)
+    await click(/^Começar$/)
+    expect(text()).not.toContain('Como você quer usar o Tucano?')
+    expect(text()).toContain('Conectar a IA')
+    expect(text()).toContain('Tem muita gente deixando o Tucano na nuvem')
+    await click(button(/Conhecer o Tucano Pro/))
+    expect(store.openExternal).toHaveBeenCalledWith('https://tucano.sh/pro/')
   })
 
   it('a harness that fails its test says why in one line, and the one that works carries on', async () => {
@@ -231,12 +294,12 @@ describe('the first run', () => {
     expect(text()).toContain('Ajuda a responder os seus clientes')
   })
 
-  it('"Prefiro configurar do zero" opens the detailed form', async () => {
+  it('"Montar do zero" opens the detailed form', async () => {
     fake = state({ settings: { engines: engines({ claude: { installed: true, loggedIn: true, route: 'plan' } }) } })
     await render(<Intro />)
     await click(/^Começar$/)
     await click(/^Continuar$/)
-    await click(/Prefiro configurar do zero/)
+    await click(/^Montar do zero/)
     expect(text()).toContain('Quem vai trabalhar com você?')
   })
 })
@@ -306,7 +369,7 @@ describe('how far the agent goes on its own', () => {
     expect((await create()).autonomy).toBe('normal')
   })
 
-  it('is also in the detailed form, from "Prefiro configurar do zero"', async () => {
+  it('is also in the detailed form, from "Montar do zero"', async () => {
     fake = ready()
     await render(
       <>
@@ -316,21 +379,21 @@ describe('how far the agent goes on its own', () => {
     )
     await click(/^Começar$/)
     await click(/^Continuar$/)
-    await click(/Prefiro configurar do zero/)
+    await click(/^Montar do zero/)
     await click(/^Continuar$/)
     expect(text()).toMatch(/Quanto .+ faz por conta própria\?/)
     expect(picked()).toContain('Faz o dia a dia')
     expect(text()).not.toContain('Nada disso acontece sem o seu ok')
   })
 
-  it('"Ajustar com o Tuca" keeps the answer when his version is used', async () => {
+  it('"Personalizar" keeps the answer when his version is used', async () => {
     const tuca = { id: 'tuca', kind: 'tuca', name: 'Tuca', handle: 'tuca', role: '', color: 'amber', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1, used: 0, grants: {}, memory: 'auto', computer: false, archived: false } as Agent
     const draft = { name: 'Lia', role: 'Agenda', color: 'violet', instructions: 'Organiza a semana, com mais calma.', modelId: 'sonnet', effort: 'low', web: true, grants: {} }
     const proposal = { id: 'm1', conversationId: 't1', author: { kind: 'agent', id: 'tuca' }, text: 'Assim?', at: 1, run: { status: 'done', steps: [], agentDraft: draft } } as unknown as State['messages'][string][number]
     fake = state({ agents: [tuca], conversations: [{ id: 't1', kind: 'dm', name: 'Tuca', members: ['tuca'] } as State['conversations'][number]], messages: { t1: [proposal] }, settings: { engines: engines({ claude: { installed: true, loggedIn: true, route: 'plan' } }) } })
     await toAgent()
     await click(rows()[0]!)
-    await click(/Ajustar com o Tuca/)
+    await click(/^Personalizar$/)
     await click(/Usar esse agente/)
     expect(text()).toContain('O que Lia faz por você')
     expect(picked()).toContain('Me pergunta antes')
@@ -349,24 +412,70 @@ describe('how far the agent goes on its own', () => {
   })
 })
 
-describe('someone invited to a team', () => {
-  const lia: Agent = { id: 'a1', name: 'Lia', handle: 'lia', role: 'Pesquisa e resume', color: 'violet', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1, used: 0, grants: {}, memory: 'auto', computer: false, archived: false }
-  const marina: Person = { id: 'mar', name: 'Marina', role: 'member', about: '' }
+describe('after the introduction', () => {
+  const geral = { id: 'ch1', kind: 'channel', name: 'geral', members: ['a1'] } as State['conversations'][number]
+  const mine = { id: 'm1', conversationId: 'ch1', author: { kind: 'person', id: 'ana' }, text: '@lia oi', at: 1 } as unknown as State['messages'][string][number]
 
-  it('says who invited them, shows the team and the deal, and starts the short tour', async () => {
-    fake = state({ people: [ana, marina, { id: 'rafa', name: 'Rafa', role: 'member', about: '' }], you: 'mar', agents: [lia], settings: { workspaceLabel: 'Agência Norte', onboarding: { done: true, guest: { by: 'Eduardo' } } } })
-    await render(<GuestWelcome />)
-    expect(text()).toContain('Eduardo te chamou pro time')
-    expect(text()).toContain('Agência Norte')
-    expect(text()).toContain('Pesquisa e resume')
-    expect(text()).toContain('Eduardo e Rafa já estão aqui')
-    expect(text()).toContain('O que você fala direto com um agente só você lê. Nem Eduardo.')
-    expect(text()).toContain('Nos canais, o time todo vê.')
-    expect(text()).toContain('Os agentes pedem o ok de quem decide antes do que o time combinou.')
-    await click(/^Atendimento$/)
-    await click(/Entrar no time/)
-    expect(store.setMyName).toHaveBeenCalledWith('Marina', 'Atendimento')
-    expect(store.updateSettings).toHaveBeenCalledWith({ onboarding: { done: true, tour: { done: ['first'] } } })
+  it('offers the tour instead of starting it, from the first mark still due', async () => {
+    fake = state({ conversations: [geral], messages: { ch1: [mine] }, settings: { onboarding: { done: true, channel: 'ch1' } } })
+    await render(<TourOffer />)
+    expect(text()).toContain('Fazer o tour · 1 min')
+    await click(/Fazer o tour/)
+    // The first message already went: the tour picks up after it, where it is.
+    expect(store.updateSettings).toHaveBeenCalledWith({ onboarding: { done: true, channel: 'ch1', tour: { done: ['first'] } } })
+    expect(store.navigate).not.toHaveBeenCalled()
+  })
+
+  it('opens #geral for the first message when it was never sent', async () => {
+    fake = state({ conversations: [geral], settings: { onboarding: { done: true, channel: 'ch1' } } })
+    await render(<TourOffer />)
+    await click(/Fazer o tour/)
+    expect(store.updateSettings).toHaveBeenCalledWith({ onboarding: { done: true, channel: 'ch1', tour: { done: [] } } })
+    expect(store.navigate).toHaveBeenCalledWith({ kind: 'conversation', id: 'ch1' })
+  })
+
+  it('can be dismissed, and is gone once the tour was taken, skipped, or on an install from before', async () => {
+    fake = state({ settings: { onboarding: { done: true, channel: 'ch1' } } })
+    await render(<TourOffer />)
+    await click(document.querySelector<HTMLButtonElement>('.tour-offer__x')!)
+    expect(store.updateSettings).toHaveBeenCalledWith({ onboarding: { done: true, channel: 'ch1', tour: { done: [], skipped: true } } })
+    for (const onboarding of [{ done: true, tour: { done: [] } }, { done: true, tour: { skipped: true } }, undefined, { done: false }]) {
+      fake = state({ settings: { onboarding } })
+      await render(<TourOffer />)
+      expect(document.querySelector('.tour-offer')).toBeNull()
+    }
+  })
+
+  it('types the first message into #geral and sends it the way the person would', async () => {
+    // A channel of its own: the introduction above left its first message on its way to ch1.
+    fake = state({ conversations: [{ ...geral, id: 'ch9' }], view: { kind: 'conversation', id: 'ch9' } })
+    const sent: string[] = []
+    function Field(): React.ReactNode {
+      const [v, setV] = useState('')
+      return (
+        <main className="main">
+          <div className="composer">
+            <textarea value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (sent.push(v), setV(''))} />
+          </div>
+        </main>
+      )
+    }
+    await render(<Field />)
+    await act(async () => typeFirstMessage('ch9', '@lia me ajuda a planejar a semana.', 0))
+    await act(async () => new Promise((r) => setTimeout(r, 60)))
+    expect(sent).toEqual(['@lia me ajuda a planejar a semana.'])
+  })
+
+  it('leaves the first message waiting, unsent, when the channel never opens', async () => {
+    vi.useFakeTimers()
+    try {
+      fake = state({ conversations: [geral], view: { kind: 'approvals' } })
+      typeFirstMessage('ch2', '@lia oi', 0)
+      await vi.advanceTimersByTimeAsync(4500)
+      expect(composerDraft('ch2')).toBe('@lia oi')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
@@ -383,7 +492,8 @@ describe('the sidebar and the missions', () => {
   it('starts short on a new install: the Tuca, what waits on you, the channel, the agent, the missions; Conectores and the settings at the foot', async () => {
     fake = state({ agents: [lia], conversations: [geral], settings: { onboarding: { done: true, fresh: true } } })
     await render(<Sidebar />)
-    expect(labels()).toEqual(['Tuca', 'Aprovações', 'geral', 'Lia'])
+    // The Tuca heads the agents, and the org chart closes them. The Loja is there from the start: no mission brings it.
+    expect(labels()).toEqual(['Aprovações', 'Loja', 'geral', 'Tuca', 'Lia', 'Organograma'])
     expect(text()).toContain('Missões')
     expect(text()).toContain('Próxima: fale com Lia')
     expect(document.querySelector('.sidebar__tool--connectors')?.textContent).toBe('Conectores')
@@ -412,7 +522,7 @@ describe('the sidebar and the missions', () => {
     const routine = { id: 'r1' } as State['routines'][number]
     fake = state({ agents: [lia], conversations: [geral], routines: [routine], settings: { onboarding: { done: true, fresh: true } } })
     await render(<Sidebar />)
-    expect(labels()).toEqual(['Tuca', 'Aprovações', 'Operação', 'geral', 'Lia'])
+    expect(labels()).toEqual(['Aprovações', 'Operação', 'Loja', 'geral', 'Tuca', 'Lia', 'Organograma'])
     expect(document.querySelector('[data-hub="operations"]')?.textContent).toContain('NOVO')
     await render(<Hub tab="routines">{null}</Hub>)
     expect(tabs()).toEqual(['RotinasNOVO', 'Boletim', 'Uso e limites'])
@@ -428,7 +538,7 @@ describe('the sidebar and the missions', () => {
       expect(labels()).toEqual(expect.arrayContaining(['Conhecimento', 'Operação']))
       expect(document.querySelector('.sidebar__tool--connectors')?.textContent).toBe('Conectores')
       await render(<Hub tab="memory">{null}</Hub>)
-      expect(tabs()).toEqual(['Memória', 'Wiki', 'Skills'])
+      expect(tabs()).toEqual(['Memória', 'Wiki', 'Skills', 'Documentos'])
       await render(<Hub tab="usage">{null}</Hub>)
       expect(tabs()).toEqual(['Rotinas', 'Boletim', 'Uso e limites'])
     }
@@ -460,13 +570,15 @@ describe('taking items out of the top of the sidebar', () => {
   const labels = (): string[] => [...document.querySelectorAll('.sidebar__scroll > .top-row .nav-item__label')].map((x) => x.textContent ?? '')
   const row = (name: string): Element => [...document.querySelectorAll('.top-row')].find((r) => r.querySelector('.nav-item__label')?.textContent === name)!
   const openMenu = (): Promise<void> => click(document.querySelector('.workspace-picker__button')!)
-  const parts = (): [string, boolean][] => [...document.querySelectorAll('[role="menuitemcheckbox"]')].map((x) => [x.querySelector('.ws-menu__part-text > span')?.textContent ?? '', x.getAttribute('aria-checked') === 'true'])
+  // Configurações › Aparência › Na barra lateral: every part, ticked while it's in the sidebar.
+  const parts = (): [string, boolean][] => [...document.querySelectorAll('.sidebar-parts [role="checkbox"]')].map((x) => [x.querySelector('.sidebar-parts__text > span')?.textContent ?? '', x.getAttribute('aria-checked') === 'true'])
+  const boxes = (): Element[] => [...document.querySelectorAll('.sidebar-parts [role="checkbox"]')]
   const settled = { done: true }
 
   it('takes an item out from itself: a right click, or its "•••", then "Tirar da barra"', async () => {
     fake = state({ agents: [lia], conversations: [geral], settings: { onboarding: settled } })
     await render(<Sidebar />)
-    expect(labels()).toEqual(['Tuca', 'Aprovações', 'Quadro', 'Conhecimento', 'Operação'])
+    expect(labels()).toEqual(['Aprovações', 'Quadro', 'Conhecimento', 'Operação', 'Loja'])
     await act(async () => {
       const e = new window.Event('contextmenu', { bubbles: true, cancelable: true })
       Object.assign(e, { clientX: 40, clientY: 120 })
@@ -485,19 +597,51 @@ describe('taking items out of the top of the sidebar', () => {
     expect(document.querySelector('.menu')?.textContent).toContain('Tirar da barra')
   })
 
-  it('leaves out what was taken out, and lists everything in the workspace menu to bring it back', async () => {
+  it('leaves out what was taken out, and lists everything in the settings to bring it back', async () => {
     fake = state({ agents: [lia], conversations: [geral], settings: { onboarding: settled, sidebarHidden: ['board', 'operations'] } })
     await render(<Sidebar />)
-    expect(labels()).toEqual(['Tuca', 'Aprovações', 'Conhecimento'])
+    expect(labels()).toEqual(['Aprovações', 'Conhecimento', 'Loja'])
+    // The workspace menu no longer has the list, nor the theme (both in Configurações › Aparência).
     await openMenu()
-    expect(parts()).toEqual([['Tuca', true], ['Aprovações', true], ['Quadro', false], ['Conhecimento', true], ['Operação', false]])
+    expect(document.querySelectorAll('[role="menuitemcheckbox"]')).toHaveLength(0)
+    expect(text()).not.toMatch(/Tema escuro|Tema claro|Na barra/)
+    await render(<SidebarParts />)
+    expect(parts()).toEqual([['Tuca', true], ['Aprovações', true], ['Quadro', false], ['Conhecimento', true], ['Operação', false], ['Loja', true]])
     expect(text()).toContain('Volta quando algo espera por você')
     // Ticking brings it back; unticking takes it out, without the toast: it's done where it comes back from.
-    await click([...document.querySelectorAll('[role="menuitemcheckbox"]')][2]!)
+    await click(boxes()[2]!)
     expect(store.updateSettings).toHaveBeenCalledWith({ sidebarHidden: ['operations'] })
-    await click([...document.querySelectorAll('[role="menuitemcheckbox"]')][0]!)
+    await click(boxes()[0]!)
     expect(store.updateSettings).toHaveBeenCalledWith({ sidebarHidden: ['board', 'operations', 'tuca'] })
     expect(store.toast).not.toHaveBeenCalled()
+  })
+
+  it('takes a channel out from its "•••", lists it in the settings, and brings it back while something waits in it', async () => {
+    const dados = { id: 'ch2', kind: 'channel', name: 'dados', members: ['a1'] } as State['conversations'][number]
+    const channels = (): string[] => [...document.querySelectorAll('.channel-row .nav-item__label')].map((x) => x.textContent ?? '')
+    fake = state({ agents: [lia], conversations: [geral, dados], settings: { onboarding: settled, sidebarHidden: ['board'] } })
+    await render(<Sidebar />)
+    const rowOf = (name: string): Element => [...document.querySelectorAll('.channel-row')].find((r) => r.querySelector('.nav-item__label')?.textContent === name)!
+    await click(rowOf('dados').querySelector('.channel-row__more')!)
+    expect([...document.querySelectorAll('.menu [role="menuitem"]')].map((x) => x.textContent)).toEqual(['Abrir', 'Tirar da barra'])
+    await click(/^Tirar da barra$/)
+    // Kept beside the top items taken out, by id.
+    expect(store.updateSettings).toHaveBeenCalledWith({ sidebarHidden: ['board', 'channel:ch2'] })
+    expect(store.toast).toHaveBeenCalledWith('#dados saiu da barra.', expect.objectContaining({ label: 'Desfazer' }))
+    fake = state({ agents: [lia], conversations: [geral, dados], settings: { onboarding: settled, sidebarHidden: ['board', 'channel:ch2'] } })
+    await render(<Sidebar />)
+    expect(channels()).toEqual(['geral'])
+    // A question waiting in it brings it back.
+    const asks = { id: 'm1', conversationId: 'ch2', author: { kind: 'agent', id: 'a1' }, text: '', at: 0, run: { status: 'waiting_input', steps: [] } } as unknown as State['messages'][string][number]
+    fake = { ...fake, messages: { ch2: [asks] } }
+    await render(<Sidebar />)
+    expect(channels()).toEqual(['geral', 'dados'])
+    // The settings list it, unticked; ticking puts it back and leaves the top items as they are.
+    fake = state({ agents: [lia], conversations: [geral, dados], settings: { onboarding: settled, sidebarHidden: ['board', 'channel:ch2'] } })
+    await render(<SidebarParts />)
+    expect(parts().at(-1)).toEqual(['#dados', false])
+    await click(boxes().at(-1)!)
+    expect(store.updateSettings).toHaveBeenLastCalledWith({ sidebarHidden: ['board'] })
   })
 
   it('brings Aprovações back by itself while something waits on the person, and says why', async () => {
@@ -536,10 +680,9 @@ describe('taking items out of the top of the sidebar', () => {
     expect(document.querySelector('.tucked')).toBeNull() // it's in the sidebar, not among those taken out
   })
 
-  it('keeps only what this sidebar has in the menu: no Quadro before there are agents', async () => {
+  it('keeps only what this sidebar has in the settings: no Quadro before there are agents', async () => {
     fake = state({ conversations: [geral], settings: { onboarding: settled } })
-    await render(<Sidebar />)
-    await openMenu()
+    await render(<SidebarParts />)
     expect(parts().map(([name]) => name)).not.toContain('Quadro')
   })
 })

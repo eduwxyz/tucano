@@ -23,19 +23,20 @@
 // page.
 import { useEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
+import { resetsIn } from '../../../shared/quota-window'
 import { agentProviders } from '../../../shared/quota-provider'
 import type { Agent, ProviderQuota, QuotaWindow } from '../../../shared/types'
 import { amAdmin, loadQuotas, navigate, useStore } from '../store'
-import { left, share, until } from './Usage'
+import { left, share } from './Usage'
 
 type Span = 'month' | 'week' | 'session'
 // Longest first: the first window a provider reports is the one the header keeps.
 const SPANS: readonly Span[] = ['month', 'week', 'session']
 // The names the box gives those windows, the same ones the Usage page's rows carry.
 const LABELS: Record<Span, () => string> = {
-  month: () => L('Mês', 'Month'),
-  week: () => L('Semana', 'Week'),
-  session: () => L('5 h', '5h')
+  month: () => L('ui.usage.month'),
+  week: () => L('ui.usage.week'),
+  session: () => L('ui.quotaStrip.fiveHours')
 }
 
 // The windows a provider reports with a cap to draw, longest first.
@@ -107,18 +108,18 @@ function ProviderBox({ p }: { p: ProviderQuota }): ReactNode {
         <div className="quota-card__window" key={span}>
           <span className="quota-card__span">{LABELS[span]()}</span>
           <span className="quota-card__left">
-            {left(w)} {L('livre', 'left')}
+            {left(w)} {L('ui.quotaStrip.left')}
           </span>
           <Track w={w} />
-          <span className="quota-card__reset">{w.resetsAt ? `${L('zera', 'resets')} ${until(w.resetsAt)}` : ''}</span>
+          <span className="quota-card__reset">{w.resetsAt ? L('ui.quotaStrip.resetsAt', { when: resetsIn(w.resetsAt) }) : ''}</span>
         </div>
       ))}
       {wallet && (
         <div className="quota-card__wallet">
-          {left(wallet)} {L('na carteira', 'in the wallet')}
+          {left(wallet)} {L('ui.quotaStrip.wallet')}
         </div>
       )}
-      {rows.length === 0 && !wallet && <div className="quota-card__note">{p.error ?? L('nada com teto para desenhar', 'nothing with a cap to draw')}</div>}
+      {rows.length === 0 && !wallet && <div className="quota-card__note">{p.error ?? L('ui.quotaStrip.nothingToDraw')}</div>}
     </div>
   )
 }
@@ -148,7 +149,7 @@ export function QuotaStrip({ agents }: { agents: Agent[] }): ReactNode {
       <button
         type="button"
         className="quota-strip"
-        aria-label={L('Uso e limites', 'Usage and limits')}
+        aria-label={L('ui.usage.usageAndLimits')}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onClick={() => navigate({ kind: 'usage' })}

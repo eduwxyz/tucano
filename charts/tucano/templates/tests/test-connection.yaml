@@ -1,0 +1,52 @@
+{{- if eq (int .Values.replicaCount) 1 }}
+{{- /* The server answers and its token works: 401 without it, 302 with it. */}}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "tucano.fullname" . }}-test-connection
+  labels:
+    {{- include "tucano.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: curl
+      image: curlimages/curl:8.10.1
+      securityContext:
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+      env:
+        - name: HOST
+          value: {{ include "tucano.fullname" . }}
+        - name: PORT
+          value: {{ .Values.service.port | quote }}
+        - name: TUCANO_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "tucano.secretName" . }}
+              key: token
+      command:
+        - /bin/sh
+        - -c
+        - |-
+          set -eu
+          fail() { echo "FAIL: $1"; exit 1; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' "http://$HOST:$PORT/")
+          [ "$code" = "401" ] || fail "without a token: expected 401, got $code"
+          # --get --data-urlencode: the token goes percent-encoded, so "+" or "&" in it survive.
+          code=$(curl -s -o /dev/null -w '%{http_code}' --get --data-urlencode "token=$TUCANO_TOKEN" "http://$HOST:$PORT/")
+          [ "$code" = "302" ] || fail "with a token: expected 302, got $code"
+          echo "OK: 401 without a token, 302 with one"
+{{- end }}

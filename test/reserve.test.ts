@@ -38,14 +38,14 @@ let codex: ReturnType<typeof counted>
 
 function runner(claude: Engine): Runner {
   codex = counted(fakeEngine('codex', { delayMs: 1 }))
-  const engines: Record<EngineId, Engine> = { claude, codex, opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
+  const engines: Record<EngineId, Engine> = { claude, codex, opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
   return new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-work-')) })
 }
 const reply = (): Message => db.messages().find((m) => m.author.kind === 'agent')!
 
 beforeEach(() => {
   db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-db-')), 'test.db'))
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   db.saveAgent(agent({ fallbackModelId: 'gpt-5.6-luna' }))
   db.createConversation({ id: 'd1', kind: 'dm', name: 'a1', members: ['a1'] })
 })
@@ -70,6 +70,26 @@ describe('the reserve model', () => {
     expect(m.run?.receipt?.model).toBe('gpt-5.6-luna')
     expect(claude.turns).toHaveLength(1)
     expect(codex.turns).toHaveLength(1)
+  })
+
+  // The workspace's reserve (Settings › Models): for an agent without one of its own; an agent's own wins.
+  it("an agent without a reserve of its own moves to the workspace's", async () => {
+    db.saveAgent(agent())
+    settings.defaultFallbackModel = 'gpt-5.6-luna'
+    const r = runner(failing("You've hit your limit · resets 5pm"))
+    await r.send('d1', 'oi')
+    await r.idle()
+    expect(reply().run?.status).toBe('done')
+    expect(reply().run?.receipt?.model).toBe('gpt-5.6-luna')
+    expect(codex.turns).toHaveLength(1)
+  })
+
+  it("an agent's own reserve wins over the workspace's", async () => {
+    settings.defaultFallbackModel = 'grok:grok-4.7'
+    const r = runner(failing('usage limit reached'))
+    await r.send('d1', 'oi')
+    await r.idle()
+    expect(reply().run?.receipt?.model).toBe('gpt-5.6-luna')
   })
 
   it('starts on the main model again on the next reply', async () => {

@@ -84,17 +84,17 @@ export const serverName = (origin: string): string => origin.replace(/^https?:\/
 export function pairProblem(r: 'invalid' | 'used' | 'unreachable'): { title: string; detail: string } {
   if (r === 'used')
     return {
-      title: L('Esse link já foi usado', 'That link was already used'),
-      detail: L('Cada link de conexão vale uma vez, por um tempo. Gere outro no navegador, em Configurações › Pessoas › Conectar um celular, ou peça um novo a quem cuida do servidor.', 'Each connection link works once, for a while. Make another in the browser, in Settings › People › Connect a phone, or ask whoever runs the server for a new one.')
+      title: L('shared.servers.thatLinkWasAlreadyUsed'),
+      detail: L('shared.servers.eachConnectionLinkWorksOnce')
     }
   if (r === 'unreachable')
     return {
-      title: L('O servidor não respondeu', "The server didn't answer"),
-      detail: L('Confira a internet e o endereço, e tente de novo. O link não foi gasto.', 'Check the internet and the address, and try again. The link was not spent.')
+      title: L('shared.servers.serverDidntAnswer'),
+      detail: L('shared.servers.checkTheInternetAndTheAddress')
     }
   return {
-    title: L('Esse não é um link de conexão do Tucano', "That's not a Tucano connection link"),
-    detail: L('O link de conexão começa com tucano://connect (ou é o link do navegador com ?code=) e sai do servidor.', 'A connection link starts with tucano://connect (or is the browser link with ?code=) and comes from the server.')
+    title: L('shared.servers.thatsNotATucanoConnection'),
+    detail: L('shared.servers.connectionLinkStartsWith')
   }
 }
 
@@ -144,4 +144,25 @@ export function placeOf(raw: unknown): Place | null {
   const p = raw as Record<string, unknown>
   if ((p.kind !== 'workspace' && p.kind !== 'server') || typeof p.id !== 'string' || !PLACE_ID.test(p.id)) return null
   return { kind: p.kind, id: p.id }
+}
+
+// A server's page that didn't load (the computer just woke, the network is still coming back, the
+// server is restarting): tried again by itself, sooner first, then every 30 s at most.
+export const retryIn = (attempt: number): number => [1, 2, 3, 5, 8, 13, 20][attempt] ?? 30
+
+// After this long still not loading, the page stops saying it's reconnecting and says the server
+// didn't answer (the network or the server is really down, not just waking up).
+export const CALM_MS = 30_000
+
+// What that window shows meanwhile. The first seconds, that it's reconnecting (what a wake looks
+// like, nothing to do); after CALM_MS, that the server didn't answer. Both try again by themselves
+// and link to try now, at the same address.
+export function unreachablePage(name: string, origin: string, url: string, seconds: number, long: boolean): string {
+  const esc = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+  const again = onServer(url, origin) ? url : `${origin}/`
+  const title = long ? L('shared.servers.tucanoAtNameDidntAnswer', { name }) : L('shared.servers.reconnectingToTheTucanoAt', { name })
+  const text = long
+    ? L('shared.servers.checkTheInternetAndWhether', { seconds })
+    : L('shared.servers.pageComesBackByItselfAsSoon')
+  return `<!doctype html><meta charset="utf-8"><title>Tucano</title><style>body{font:15px system-ui;margin:0;display:grid;place-items:center;height:100vh;background:#f6f3ee;color:#1d1a16}@media(prefers-color-scheme:dark){body{background:#1a1917;color:#f1ece4}}main{max-width:440px;padding:24px}p{opacity:.75;line-height:1.5}a{color:inherit;font-weight:600}</style><main><h2>${esc(title)}</h2><p>${esc(text)}</p><p><a href="${esc(again)}">${esc(L('shared.servers.tryNow'))}</a></p>${long ? `<p><small>${esc(url)}</small></p>` : ''}</main>`
 }

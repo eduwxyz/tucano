@@ -1,0 +1,53 @@
+{{- if .Values.otel.sidecar.enabled }}
+{{- /* The app sends to the pod's own loopback; the collector forwards (if there is a
+backend) and derives span metrics for Prometheus. */ -}}
+{{- if has (trimSuffix "/" .Values.otel.endpoint) (list "http://127.0.0.1:4318" "http://localhost:4318") }}
+{{- fail "otel.endpoint points at the sidecar itself (a loop). Give it the backend address, or leave otel.endpoint empty to only derive metrics." }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tucano.fullname" . }}-otel
+  labels:
+    {{- include "tucano.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          http:
+            endpoint: 127.0.0.1:4318
+    processors:
+      batch: {}
+    connectors:
+      span_metrics:
+        dimensions:
+          - name: tucano.operation
+          - name: gen_ai.response.model
+        histogram:
+          explicit:
+            buckets: [50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s, 10s, 30s, 60s]
+    exporters:
+      {{- if .Values.otel.endpoint }}
+      otlphttp:
+        endpoint: {{ .Values.otel.endpoint | quote }}
+        {{- if include "tucano.otelSidecarHeaders" . }}
+        {{- /* Only the names live here; each value comes from the -otel Secret via env. */}}
+        headers:
+          {{- range $i, $k := keys (include "tucano.otelHeaders" . | fromJson) | sortAlpha }}
+          {{ $k | quote }}: {{ printf "${env:OTEL_HEADER_%d}" $i | quote }}
+          {{- end }}
+        {{- end }}
+      {{- end }}
+      prometheus:
+        endpoint: 0.0.0.0:8889
+    service:
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [batch]
+          exporters: [span_metrics{{ if .Values.otel.endpoint }}, otlphttp{{ end }}]
+        metrics:
+          receivers: [span_metrics]
+          exporters: [prometheus]
+{{- end }}

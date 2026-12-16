@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tucano.fullname" . }}
+  labels:
+    {{- include "tucano.labels" . | nindent 4 }}
+data:
+  {{- range $k, $v := .Values.config }}
+  {{- if eq $k "TUCANO_PORT" }}
+  {{ $k }}: {{ include "tucano.port" $ | quote }}
+  {{- else if not (or (kindIs "invalid" $v) (eq (toString $v) "")) }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}
+  {{- end }}
