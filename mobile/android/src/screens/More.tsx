@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as Application from 'expo-application'
 import * as IntentLauncher from 'expo-intent-launcher'
 import { useKeyboardHeight } from '../ui/Scaffolds'
+import { requireOptionalNativeModule } from 'expo'
 import { AppState, Keyboard, Linking, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native'
 import { Image } from 'expo-image'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -106,6 +107,7 @@ export function MoreScreen({ switchServer }: { switchServer: () => void }) {
           <GroupLabel text={t('Este celular')} style={{ paddingHorizontal: 6 }} />
           <Group>
             <AppearanceRow />
+            {launcher && <LauncherRow module={launcher} />}
             <Line title={t('Notificações')} icon={Icons.Notifications} detail={store.pushReady ? t('Registrado') : t('Sem registro')} trailing={Icons.ChevronRight} onClick={() => setDiagnostics(true)} />
             {/* English or Portuguese: Android 13+ keeps each app's language in the system's settings. */}
             <Line
@@ -205,6 +207,44 @@ function appLanguage(): string {
   }
   if (name == null || name.length === 0 || name === language) name = language === 'pt' ? 'português' : language === 'en' ? 'English' : language
   return name.charAt(0).toLocaleUpperCase(tag) + name.slice(1)
+}
+
+const launcher = requireOptionalNativeModule<{
+  christmas(): boolean
+  select(christmas: boolean): Promise<void>
+}>('TucanoLauncherIcon')
+
+function LauncherRow({ module }: { module: NonNullable<typeof launcher> }) {
+  const store = useStore()
+  const T = useTheme()
+  const [open, setOpen] = useState(false)
+  const [christmas, setChristmas] = useState(() => module.christmas())
+  const [busy, setBusy] = useState(false)
+  const label = (seasonal: boolean) => seasonal ? t('Natal') : t('Ícone original')
+  async function choose(value: boolean) {
+    setOpen(false)
+    if (busy || christmas === value) return
+    setBusy(true)
+    try {
+      await module.select(value)
+    } catch {
+      store.problem = t('Não consegui trocar o ícone.')
+    } finally {
+      setChristmas(module.christmas())
+      setBusy(false)
+    }
+  }
+  return (
+    <YouMenuAnchor expanded={open} onDismiss={() => setOpen(false)} containerColor={T.raised}
+      menu={[false, true].map(value => (
+        <YouDropdownItem key={String(value)} text={label(value)}
+          trailingIcon={value === christmas ? Icons.Check : null} trailingColor={T.actionText}
+          onClick={() => void choose(value)} />
+      ))}>
+      <Line title={t('Ícone do app')} icon={Icons.Brush} detail={label(christmas)}
+        trailing={Icons.UnfoldMore} onClick={() => !busy && setOpen(true)} />
+    </YouMenuAnchor>
+  )
 }
 
 /** Light, dark, or as the phone: this phone's, not the Tucano's. */

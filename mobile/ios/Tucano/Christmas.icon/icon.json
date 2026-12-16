@@ -1,0 +1,10 @@
+{
+  "fill": { "solid": "srgb:0.95686,0.93725,0.90196,1.00000" },
+  "groups": [
+    {
+      "layers": [{ "image-name": "tuca.png", "name": "Tuca" }],
+      "translucency": { "enabled": false, "value": 0.5 }
+    }
+  ],
+  "supported-platforms": { "squares": "shared" }
+}
