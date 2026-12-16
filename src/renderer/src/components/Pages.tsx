@@ -127,6 +127,7 @@ import { confirmDeleteAgent, confirmDialog, ContextMenu, type MenuItem, type Men
 import { Modal } from './Modal'
 import { AgentAvatar, AVATARS, Icon, type IconName, NumberInput, SleepingToucan, time, tokens, UsageBar } from './ui'
 import { Select } from './Select'
+import { AccessPill, type PillOption, type PillTone } from './AccessPill'
 import { UpdateSettings } from './Update'
 import { openFeedback } from './Feedback'
 import { STORE_SERVICES, type StoreService } from '../../../shared/store'
@@ -354,10 +355,10 @@ const MEMORY_MODES = (): { value: MemoryMode; label: string; hint: string }[] =>
   { value: 'approve', label: L('ui.pages.asksForApproval'), hint: L('ui.pages.eachNewMemoryWaitsForYou') },
   { value: 'read', label: L('ui.pages.readOnly'), hint: L('ui.pages.usesMemoriesButDoesntKeep') }
 ]
-const LEVELS = (): { value: GrantLevel; label: string }[] => [
-  { value: 'none', label: L('ui.pages.noAccess') },
-  { value: 'read', label: L('ui.pages.read') },
-  { value: 'read_write', label: L('ui.pages.readAndWrite') }
+const LEVELS = (): PillOption<GrantLevel>[] => [
+  { value: 'none', label: L('ui.pages.noAccess'), hint: L('ui.pages.levelNoneHint'), tone: 'off' },
+  { value: 'read', label: L('ui.pages.read'), hint: L('ui.pages.levelReadHint'), tone: 'read' },
+  { value: 'read_write', label: L('ui.pages.readAndWrite'), hint: L('ui.pages.levelWriteHint'), tone: 'write' }
 ]
 
 // A section of a settings page: its title with a "?" that holds what used to be the paragraph
@@ -1010,13 +1011,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                       )
                     }
                   >
-                    <div className="segmented segmented--quiet" role="radiogroup" aria-label={c.name}>
-                      {LEVELS().map((l) => (
-                        <button key={l.value} role="radio" aria-checked={level === l.value} className={level === l.value ? 'is-active' : ''} onClick={() => patch({ grants: { ...draft.grants, [c.id]: l.value } }, true)}>
-                          {l.label}
-                        </button>
-                      ))}
-                    </div>
+                    <AccessPill value={level} options={LEVELS()} label={c.name} onChange={(v) => patch({ grants: { ...draft.grants, [c.id]: v } }, true)} />
                   </Row>
                 )
               })}
@@ -1687,13 +1682,15 @@ function LentFolders({ agentId }: { agentId: string }): ReactNode {
                   <code>/projetos/{f.name}</code>
                   <span className="muted small">{short(f.path)}</span>
                 </span>
-                <div className="segmented" role="radiogroup" aria-label={L('ui.pages.accessToName', { name: f.name })}>
-                  {(['read_write', 'read_only'] as const).map((a) => (
-                    <button key={a} role="radio" aria-checked={f.readOnly === (a === 'read_only')} className={f.readOnly === (a === 'read_only') ? 'is-active' : ''} onClick={() => f.readOnly !== (a === 'read_only') && folderAction(agentId, f.name, a)}>
-                      {a === 'read_only' ? L('ui.pages.readOnly2') : L('ui.pages.canChange')}
-                    </button>
-                  ))}
-                </div>
+                <AccessPill
+                  value={f.readOnly ? 'read_only' : 'read_write'}
+                  label={L('ui.pages.accessToName', { name: f.name })}
+                  options={[
+                    { value: 'read_write', label: L('ui.pages.canChange'), tone: 'write' },
+                    { value: 'read_only', label: L('ui.pages.readOnly2'), tone: 'read' }
+                  ]}
+                  onChange={(a) => folderAction(agentId, f.name, a)}
+                />
                 <button className="btn btn--sm btn--ghost" onClick={() => folderAction(agentId, f.name, 'return')}>
                   {L('ui.pages.giveBack')}
                 </button>
@@ -1819,6 +1816,8 @@ function AutonomyRows({ own, inherited, readOnly, onChange, finerOpen, onFiner, 
   )
 }
 
+const MODE_TONE: Record<ActionMode | 'default', PillTone> = { default: 'off', ask: 'ask', auto: 'write', off: 'never' }
+
 // One row per action that matters, each with what the agent does about it. "Pelo nível" clears the row's own
 // rule: then the level decides, and where it says nothing (normal), the tool's class, as always.
 function ActionRulesList({ rules, fallback, readOnly, onChange }: { rules: ActionRules; fallback: (k: ActionKind) => ActionMode | undefined; readOnly?: boolean; onChange: (r: ActionRules) => void }): ReactNode {
@@ -1847,13 +1846,13 @@ function ActionRulesList({ rules, fallback, readOnly, onChange }: { rules: Actio
                 </span>
               </div>
             </div>
-            <div className="segmented" role="radiogroup" aria-label={kindLabel(k)}>
-              {options.map((o) => (
-                <button key={o} role="radio" aria-checked={value === o} className={value === o ? 'is-active' : ''} disabled={readOnly} onClick={() => set(k, o === 'default' ? undefined : o)}>
-                  {o === 'default' ? L('ui.pages.byLevel') : modeLabel(o)}
-                </button>
-              ))}
-            </div>
+            <AccessPill
+              value={value}
+              label={kindLabel(k)}
+              disabled={readOnly}
+              options={options.map((o) => ({ value: o, label: o === 'default' ? L('ui.pages.byLevel') : modeLabel(o), tone: MODE_TONE[o], hint: o === 'default' ? L('ui.pages.byLevelHint') : undefined }))}
+              onChange={(o) => set(k, o === 'default' ? undefined : o)}
+            />
           </div>
         )
       })}
@@ -2303,6 +2302,8 @@ export function InboxPage(): ReactNode {
 // ---------- Connectors ----------
 
 const CLASS_ORDER: ToolClass[] = ['read', 'write', 'sensitive']
+const CLASS_TONE: Record<ToolClass, PillTone> = { read: 'read', write: 'write', sensitive: 'ask' }
+const CLASS_HINT = (): Record<ToolClass, string> => ({ read: L('ui.pages.classReadHint'), write: L('ui.pages.classWriteHint'), sensitive: L('ui.pages.classSensitiveHint') })
 const CLASS_LABEL = (): Record<ToolClass, string> => ({ read: L('ui.pages.read2'), write: L('ui.pages.write'), sensitive: L('ui.pages.sensitive') })
 
 export const STATUS = (): Record<Connector['status'], { label: string; tone: string }> => ({
@@ -2654,16 +2655,7 @@ function AgentsAccess({ query, onOpen, onBrowse }: { query: string; onOpen: (id:
 
 // One agent's access to every connector, changed in place: no access, read, or read and write.
 function AccessLevel({ agent, c }: { agent: Agent; c: Connector }): ReactNode {
-  const level = agent.grants[c.id] ?? 'none'
-  return (
-    <div className="segmented segmented--quiet" role="radiogroup" aria-label={`${agent.name} · ${c.name}`}>
-      {LEVELS().map((l) => (
-        <button key={l.value} role="radio" aria-checked={level === l.value} className={level === l.value ? 'is-active' : ''} onClick={() => setGrant(agent.id, c.id, l.value)}>
-          {l.label}
-        </button>
-      ))}
-    </div>
-  )
+  return <AccessPill value={agent.grants[c.id] ?? 'none'} options={LEVELS()} label={`${agent.name} · ${c.name}`} onChange={(v) => setGrant(agent.id, c.id, v)} />
 }
 
 function AgentAccessModal({ agentId, onOpen, onClose }: { agentId: string; onOpen: (connectorId: string) => void; onClose: () => void }): ReactNode {
@@ -2702,40 +2694,37 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
   // connector's own state (always disconnected), sign-in or token shows: only the reader's own account.
   const shared = useStore(sharesConnectors)
   const personal = isPersonal(c)
+  const node = !!nodeOf(c.url)
+  // Three tabs over one connector: who uses it, its tools, and how it's set up. All three stay in the
+  // window (the hidden ones only hidden), so what's typed in one isn't lost by looking at another.
+  const [tab, setTab] = useState<'agents' | 'tools' | 'settings'>('agents')
+  const on = c.tools.filter((t) => t.enabled).length
+  const needsSignIn = !personal && (c.status === 'needs_auth' || (c.status === 'error' && c.auth === 'oauth'))
   return (
     <Modal title={c.name} onClose={onClose} className="connector-modal">
       <div className="connector-modal__body">
-        <div className="row connector-modal__meta">
-          {personal ? <span className="tag tag--agent">{L('ui.pages.eachPersons')}</span> : <span className={`tag ${STATUS()[c.status].tone}`}>{STATUS()[c.status].label}</span>}
-          <span className="muted small mono truncate grow">{address(c)}</span>
+        <div className="conn-head">
+          <ConnectorTile c={c} size={42} />
+          <span className="conn-head__text">
+            {personal ? (
+              <span className="tag tag--agent">{L('ui.pages.eachPersons')}</span>
+            ) : (
+              <span className="catalog__state small">
+                <span className={`catalog__dot ${STATUS()[c.status].tone}`} />
+                {STATUS()[c.status].label}
+              </span>
+            )}
+            <span className="muted small">
+              {c.kind === 'stdio' ? L('ui.pages.localServer') : L('ui.pages.onlineServer')} · {L('ui.connectorStore.toolsCount', { n: on })}
+            </span>
+          </span>
+          {needsSignIn && (
+            // An OAuth renewal that failed "for a passing reason" leaves it in error, where Reconnect never opens the browser.
+            <button className="btn btn--primary btn--sm" onClick={() => authorizeConnector(c.id)}>
+              {L('ui.pages.authorizeInTheBrowser')}
+            </button>
+          )}
         </div>
-        <ConnectorIconPicker c={c} />
-        {shared && !nodeOf(c.url) && <ConnectorWhose c={c} />}
-        {nodeOf(c.url) ? (
-          <ComputerAgents connectorId={c.id} />
-        ) : agents.length ? (
-          <div className="conn-access">
-            <strong className="small">{L('ui.pages.whoUsesIt')}</strong>
-            <p className="muted small">{users.length ? L('ui.pages.chooseWhatEachAgentCanDo') : L('ui.pages.noAgentUsesItYetGiveAccess')}</p>
-            {agents.map((a) => (
-              <div key={a.id} className="conn-access__row">
-                <span className="conn-access__who">
-                  <AgentAvatar agent={a} size={24} still />
-                  <span className="truncate">{a.name}</span>
-                </span>
-                <AccessLevel agent={a} c={c} />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="muted small">{L('ui.pages.noAgentUsesItYetGiveAccess')}</p>
-        )}
-        {entry?.warning && <ThirdPartyWarning text={entry.warning()} />}
-        {c.kind === 'stdio' && (
-          <p className="warn-box">
-            <Icon name="terminal" size={14} /> {L('ui.pages.localConnectorRunsAProcess')}
-          </p>
-        )}
         {!personal && c.error && (
           <div className="note note--error">
             {c.error}
@@ -2748,86 +2737,131 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
             )}
           </div>
         )}
-        {!personal && c.kind === 'remote' && c.auth === 'token' && <ConnectorToken id={c.id} github={entryOf(c)?.id === 'github'} />}
-        {!entry && !nodeOf(c.url) && <ConnectorTimeout c={c} />}
-        <div className="row connector__actions">
-          {/* An OAuth renewal that failed "for a passing reason" leaves it in error, where Reconnect never opens the browser. */}
-          {!personal && (c.status === 'needs_auth' || (c.status === 'error' && c.auth === 'oauth')) && (
-            <button className="btn btn--primary btn--sm" onClick={() => authorizeConnector(c.id)}>
-              {L('ui.pages.authorizeInTheBrowser')}
+        <div className="tabs conn-modal__tabs" role="tablist">
+          {(
+            [
+              ['agents', L('ui.pages.agentsTab'), node ? '' : `${users.length}`],
+              ['tools', L('ui.pages.toolsTab'), `${c.tools.length}`],
+              ['settings', L('ui.pages.settingsTab'), '']
+            ] as const
+          ).map(([id, label, n]) => (
+            <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'is-active' : ''} onClick={() => setTab(id)}>
+              {label}
+              {n && <span className="tabs__n">{n}</span>}
             </button>
-          )}
-          {!personal && c.status !== 'connecting' && (
-            <button className="btn btn--sm" onClick={() => reconnectConnector(c.id)}>
-              {c.status === 'connected' ? L('ui.pages.refreshTools') : L('ui.pages.reconnect')}
-            </button>
-          )}
-          {own && (
-            <button className="btn btn--ghost btn--sm" onClick={() => setChanging(true)}>
-              {own.provider === 'google' ? L('ui.pages.yourGoogleApp') : L('ui.pages.yourSlackApp')}
-            </button>
-          )}
-          <span className="grow" />
-          <button
-            className="btn btn--ghost btn--sm"
-            onClick={() =>
-              void confirmDialog({
-                title: L('ui.pages.removeName', { name: c.name }),
-                body: L('ui.pages.agentsLoseAccessToItsTools'),
-                confirm: L('ui.pages.removeName2', { name: c.name })
-              }).then((ok) => ok && (removeConnector(c.id), onClose()))
-            }
-          >
-            {L('ui.pages.remove')}
-          </button>
+          ))}
         </div>
-        {c.tools.length > 0 && (
-          <div className="tools__head small muted">
-            <span>{L('ui.pages.tool')}</span>
-            <span>{L('ui.pages.class')}</span>
-            <span>{L('ui.pages.highRisk')}</span>
-            <span>{L('ui.pages.on')}</span>
-          </div>
-        )}
-        {c.tools.map((t) => {
-          // A runner (Composio's) has no class of its own: each call counts as what it runs.
-          const runner = perCallTool(c.url, t.name)
-          return (
-            <div key={t.name} className={`tools__row ${t.enabled ? '' : 'is-off'}`} title={t.description}>
-              <code>
-                {t.name}
-                {t.isNew && <span className="tag tag--warn tools__new">{L('ui.pages.new')}</span>}
-              </code>
-              {runner ? (
-                <span className="small muted" title={L('ui.pages.readsRunRightAwayWritesNeed')}>
-                  {L('ui.pages.perCall')}
-                </span>
-              ) : (
-                <Select
-                  value={t.cls ?? null}
-                  onChange={(v) => { if (v) updateTool(c.id, t.name, { cls: v as ToolClass }) }}
-                  // The server's floor (a node's command or file write): the classes under it aren't offered.
-                  options={CLASS_ORDER.slice(t.floor ? CLASS_ORDER.indexOf(t.floor) : 0).map((k) => ({ value: k, label: CLASS_LABEL()[k] }))}
-                  placeholder={L('ui.pages.pickAClass')}
-                />
-              )}
-              <input
-                type="checkbox"
-                // Marked by the computer's owner (a node): it stays on.
-                disabled={t.lockedHighRisk || (t.cls !== 'sensitive' && !runner)}
-                checked={t.lockedHighRisk || (t.highRisk && (t.cls === 'sensitive' || runner))}
-                title={t.lockedHighRisk ? L('ui.pages.computersOwnerMarkedItHigh') : undefined}
-                onChange={(e) => updateTool(c.id, t.name, { highRisk: e.target.checked })}
-              />
-              <Toggle on={t.enabled} onChange={(v) => updateTool(c.id, t.name, { enabled: v })} />
+        <div className="conn-modal__pane" hidden={tab !== 'agents'}>
+          {shared && !node && <ConnectorWhose c={c} />}
+          {node ? (
+            <ComputerAgents connectorId={c.id} />
+          ) : agents.length ? (
+            <div className="conn-access">
+              <p className="muted small">{users.length ? L('ui.pages.chooseWhatEachAgentCanDo') : L('ui.pages.noAgentUsesItYetGiveAccess')}</p>
+              {agents.map((a) => (
+                <div key={a.id} className="conn-access__row">
+                  <span className="conn-access__who">
+                    <AgentAvatar agent={a} size={26} still />
+                    <span className="truncate">{a.name}</span>
+                  </span>
+                  <AccessLevel agent={a} c={c} />
+                </div>
+              ))}
             </div>
-          )
-        })}
-        <p className="hint">{L('ui.pages.newToolsTheServerPublishes')}</p>
-        {personal && (
-          <p className="hint">
-            {L('ui.pages.classesAndWhatIsOnHoldFor')}
-          </p>
+          ) : (
+            <p className="muted small">{L('ui.pages.noAgentUsesItYetGiveAccess')}</p>
+          )}
+        </div>
+        <div className="conn-modal__pane" hidden={tab !== 'tools'}>
+          {c.tools.length > 0 && (
+            <div className="tools__head small muted">
+              <span>{L('ui.pages.tool')}</span>
+              <span>{L('ui.pages.class')}</span>
+              <span>{L('ui.pages.highRisk')}</span>
+              <span>{L('ui.pages.on')}</span>
+            </div>
+          )}
+          {c.tools.map((t) => {
+            // A runner (Composio's) has no class of its own: each call counts as what it runs.
+            const runner = perCallTool(c.url, t.name)
+            return (
+              <div key={t.name} className={`tools__row ${t.enabled ? '' : 'is-off'}`} title={t.description}>
+                <code>
+                  {t.name}
+                  {t.isNew && <span className="tag tag--warn tools__new">{L('ui.pages.new')}</span>}
+                </code>
+                {runner ? (
+                  <span className="small muted" title={L('ui.pages.readsRunRightAwayWritesNeed')}>
+                    {L('ui.pages.perCall')}
+                  </span>
+                ) : (
+                  <AccessPill
+                    value={t.cls ?? null}
+                    label={t.name}
+                    onChange={(v) => updateTool(c.id, t.name, { cls: v })}
+                    // The server's floor (a node's command or file write): the classes under it aren't offered.
+                    options={CLASS_ORDER.slice(t.floor ? CLASS_ORDER.indexOf(t.floor) : 0).map((k) => ({ value: k, label: CLASS_LABEL()[k], tone: CLASS_TONE[k], hint: CLASS_HINT()[k] }))}
+                    placeholder={L('ui.pages.pickAClass')}
+                  />
+                )}
+                <input
+                  type="checkbox"
+                  // Marked by the computer's owner (a node): it stays on.
+                  disabled={t.lockedHighRisk || (t.cls !== 'sensitive' && !runner)}
+                  checked={t.lockedHighRisk || (t.highRisk && (t.cls === 'sensitive' || runner))}
+                  title={t.lockedHighRisk ? L('ui.pages.computersOwnerMarkedItHigh') : undefined}
+                  onChange={(e) => updateTool(c.id, t.name, { highRisk: e.target.checked })}
+                />
+                <Toggle on={t.enabled} onChange={(v) => updateTool(c.id, t.name, { enabled: v })} />
+              </div>
+            )
+          })}
+          <p className="hint">{L('ui.pages.newToolsTheServerPublishes')}</p>
+          {personal && (
+            <p className="hint">
+              {L('ui.pages.classesAndWhatIsOnHoldFor')}
+            </p>
+          )}
+        </div>
+        <div className="conn-modal__pane conn-modal__settings" hidden={tab !== 'settings'}>
+          <div className="conn-modal__how">
+            <strong className="small">{L('ui.pages.pictureTitle')}</strong>
+            <ConnectorIconPicker c={c} />
+          </div>
+          {!personal && c.kind === 'remote' && c.auth === 'token' && <ConnectorToken id={c.id} github={entryOf(c)?.id === 'github'} />}
+          {!entry && !node && <ConnectorTimeout c={c} />}
+          {own && (
+            <div>
+              <button className="btn btn--sm" onClick={() => setChanging(true)}>
+                {own.provider === 'google' ? L('ui.pages.yourGoogleApp') : L('ui.pages.yourSlackApp')}
+              </button>
+            </div>
+          )}
+          <div className="conn-modal__how">
+            <strong className="small">{L('ui.pages.howItRuns')}</strong>
+            <span className="mono small conn-modal__address">{address(c)}</span>
+            {c.kind === 'stdio' && <span className="muted small">{L('ui.pages.localConnectorRunsAProcess')}</span>}
+          </div>
+          {entry?.warning && <ThirdPartyWarning text={entry.warning()} />}
+        </div>
+      </div>
+      <div className="conn-modal__foot">
+        <button
+          className="btn btn--ghost btn--sm conn-modal__remove"
+          onClick={() =>
+            void confirmDialog({
+              title: L('ui.pages.removeName', { name: c.name }),
+              body: L('ui.pages.agentsLoseAccessToItsTools'),
+              confirm: L('ui.pages.removeName2', { name: c.name })
+            }).then((ok) => ok && (removeConnector(c.id), onClose()))
+          }
+        >
+          {L('ui.pages.remove')}
+        </button>
+        {!personal && c.status !== 'connecting' && (
+          <button className="btn btn--sm" onClick={() => reconnectConnector(c.id)}>
+            {c.status === 'connected' ? L('ui.pages.refreshTools') : L('ui.pages.reconnect')}
+          </button>
         )}
       </div>
       {changing && own && <OwnAppSetup provider={own.provider} onClose={() => setChanging(false)} />}

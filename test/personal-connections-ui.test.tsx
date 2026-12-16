@@ -299,7 +299,7 @@ describe('an agent’s Ferramentas', () => {
     expect(row('Gmail').querySelector('.tag')!.textContent).toBe('de cada pessoa')
     expect(row('Gmail').querySelector('.lrow__sub')!.textContent).toBe('A conta de quem pediu · 2 de 3 pessoas conectaram')
     // The level is still picked per connector, whoever's account it is.
-    expect([...row('Gmail').querySelectorAll('[role="radio"]')].map((b) => b.textContent)).toEqual(['Sem acesso', 'Ler', 'Ler e escrever'])
+    expect([...row('Gmail').querySelectorAll('[role="radio"] strong')].map((b) => b.textContent)).toEqual(['Sem acesso', 'Ler', 'Ler e escrever'])
     expect(text()).toContain('Num conector de cada pessoa, Ana usa a conta de quem pediu, e só numa conversa só dessa pessoa. Num canal, usa o que é do time.')
   })
 
