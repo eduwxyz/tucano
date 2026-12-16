@@ -1,3 +1,4 @@
+import { holidayOn } from '../core/Holiday'
 import { WorkSummary, ActivityFeed } from './ActivityFeed'
 import { resolveTarget, type RequestTarget } from '../core/Workflows'
 import { Sheet } from '../ui/Scaffolds'
@@ -192,6 +193,17 @@ function today(): string {
 function Hello() {
   const store = useStore()
   const T = useTheme()
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const refresh = () => setNow(new Date())
+    const subscription = AppState.addEventListener('change', refresh)
+    const timer = setInterval(refresh, 60_000)
+    return () => {
+      subscription.remove()
+      clearInterval(timer)
+    }
+  }, [])
+  const festive = holidayOn(now, store.settings.raw.holidayDecor !== false)
   const date = today()
   const h = new Date().getHours()
   const name = store.me?.firstName
@@ -209,7 +221,7 @@ function Hello() {
           : t('Boa noite, %@', name)
   return (
     <View style={{ gap: 2 }}>
-      <Text style={[body(14, 'semibold'), { color: T.text3 }]}>{date}</Text>
+      <Text style={[body(14, 'semibold'), { color: T.text3 }]}>{date}{festive && <Text accessible={false}>  🎄</Text>}</Text>
       <Text accessibilityRole="header" style={[display(34, 'black'), { color: T.text }]}>
         {greeting}
       </Text>

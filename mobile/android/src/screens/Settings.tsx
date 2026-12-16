@@ -104,6 +104,8 @@ export function SettingsScreen() {
               </>
             ) : null}
             <YouDivider />
+            <YouToggle title={t('Decoração de Natal')} checked={bool('holidayDecor', true)} onChange={(on) => patch('holidayDecor', on)} />
+            <YouDivider />
             <YouPicker title={t('Idioma do Tucano')} options={[['pt', t('Português')], ['en', 'English']]} selected={raw('language') ?? 'pt'} onSelect={(v) => patch('language', v)} />
           </>,
         )}

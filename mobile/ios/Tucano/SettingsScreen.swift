@@ -33,6 +33,7 @@ struct SettingsScreen: View {
                 if name != (raw("workspaceName") ?? "") || context != (raw("context") ?? "") {
                     Button("Salvar") { patch("workspaceName", .string(name)); patch("context", .string(context)) }.fontWeight(.semibold)
                 }
+                Toggle("Decoração de Natal", isOn: bool("holidayDecor", true))
                 Picker("Idioma do Tucano", selection: string("language", "pt")) { Text("Português").tag("pt"); Text("English").tag("en") }
             }
             Section {
