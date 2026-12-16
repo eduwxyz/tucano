@@ -144,6 +144,8 @@ export function calledWords(o: Pick<HookOutside, 'check' | 'service'>): string {
       return L('ui.routinesView.whenGithubCalls')
     case 'stripe':
       return L('ui.routinesView.whenStripeCalls')
+    case 'linear':
+      return L('ui.routinesView.whenLinearCalls')
     case 'bearer':
       return L('ui.routinesView.whenZapierN8nOrAScriptCalls')
     default:

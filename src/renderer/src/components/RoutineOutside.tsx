@@ -33,11 +33,12 @@ export const sourceOf = (r?: Partial<Routine> | null): Source => {
   return o ? (o.check ?? o.service ?? 'github') : 'local'
 }
 
-const NAME = (): Record<HookCheck, string> => ({ github: 'GitHub', stripe: 'Stripe', standard: L('ui.routineOutside.service'), bearer: L('ui.routineOutside.zapierN8nOrScript') })
+const NAME = (): Record<HookCheck, string> => ({ github: 'GitHub', stripe: 'Stripe', linear: 'Linear', standard: L('ui.routineOutside.service'), bearer: L('ui.routineOutside.zapierN8nOrScript') })
 
 export const SOURCES = (server = windowless()): { source: Source; label: string; sub: string }[] => [
   { source: 'github', label: 'GitHub', sub: L('ui.routineOutside.issuesPrsPushesReleases') },
   { source: 'stripe', label: 'Stripe', sub: L('ui.routineOutside.paymentsSubscriptionsInvoices') },
+  { source: 'linear', label: 'Linear', sub: L('ui.routineOutside.issuesCommentsProjects') },
   { source: 'bearer', label: L('ui.routineOutside.zapierN8nOrAScript'), sub: L('ui.routineOutside.withAPasswordTucanoMakes') },
   { source: 'standard', label: L('ui.routineOutside.anotherService'), sub: L('ui.routineOutside.thatSignsItsCallsStandard') },
   server
@@ -67,15 +68,20 @@ export const sourceHint = (s: HookCheck, made: boolean): string => {
   const first = made ? L('ui.routineOutside.onceCreatedTucanoShows') : L('ui.routineOutside.nextTucanoShows')
   return s === 'stripe'
     ? first + L('ui.routineOutside.addressToAddOnStripeAndYou')
-    : s === 'standard'
-      ? first + L('ui.routineOutside.addressToAddOnTheService')
-      : s === 'bearer'
-        ? first + L('ui.routineOutside.addressAndThePasswordThat')
-        : first + L('ui.routineOutside.addressAndTheSecretToPaste')
+    : s === 'linear'
+      ? first + L('ui.routineOutside.addressToAddOnLinearAndYou')
+      : s === 'standard'
+        ? first + L('ui.routineOutside.addressToAddOnTheService')
+        : s === 'bearer'
+          ? first + L('ui.routineOutside.addressAndThePasswordThat')
+          : first + L('ui.routineOutside.addressAndTheSecretToPaste')
 }
 
+// The services whose signing secret is pasted here after the address is made (GitHub's and a password are made here).
+const pastes = (s: Source): s is 'stripe' | 'linear' | 'standard' => s === 'stripe' || s === 'linear' || s === 'standard'
+
 // Puts a saved routine on the source picked: its address on or off, and the secret each kind needs
-// (made here for GitHub and a password, shown once; pasted later for Stripe and the others).
+// (made here for GitHub and a password, shown once; pasted later for Stripe, Linear and the others).
 // null: nothing left to do in a service.
 export async function applySource(r: Routine, want: Source): Promise<{ made?: string } | null> {
   const o = outsideOf(r)
@@ -83,8 +89,8 @@ export async function applySource(r: Routine, want: Source): Promise<{ made?: st
     if (o) await routineOutside(r.id, false)
     return null
   }
-  if (o && (o.check ?? o.service) === want && (o.check || want === 'stripe' || want === 'standard')) return null
-  const service: HookService | undefined = want === 'stripe' || want === 'standard' ? want : undefined
+  if (o && (o.check ?? o.service) === want && (o.check || pastes(want))) return null
+  const service: HookService | undefined = pastes(want) ? want : undefined
   if (o?.check) await routineHookSecret(r.id, null)
   await routineOutside(r.id, true, service)
   if (want === 'github' || want === 'bearer') return { made: (await routineHookSecret(r.id, want)).secret }
@@ -165,7 +171,7 @@ export function OutsideSetup({ id, made: madeFirst, created, onDone }: { id: str
   const got = fresh.find((c) => c.result === 'fired' || c.result === 'duplicate')
   const bad = !got && fresh.find((c) => c.result === 'refused' || c.result === 'unset')
   const needsSecret = !o.check // Stripe and the others: pasted after the address is made
-  const pasted = src === 'stripe' || src === 'standard'
+  const pasted = pastes(src)
   const act = async (f: () => Promise<unknown>): Promise<void> => {
     setBusy(true)
     try {
@@ -253,17 +259,18 @@ export function OutsideSetup({ id, made: madeFirst, created, onDone }: { id: str
       {pasted && (
         <ol className="hook-set__steps">
           <li>
-            {src === 'stripe' ? L('ui.routineOutside.onTheStripeDashboardOpen') : L('ui.routineOutside.onTheServiceAddAWebhookWith')}
+            {src === 'stripe' ? L('ui.routineOutside.onTheStripeDashboardOpen') : src === 'linear' ? L('ui.routineOutside.inLinearOpenSettingsApi') : L('ui.routineOutside.onTheServiceAddAWebhookWith')}
             <div className="hook-set__fields">
-              <Row k={src === 'stripe' ? 'Endpoint URL' : L('ui.routineOutside.address')} value={o.url} copy={o.url} />
+              <Row k={src === 'stripe' ? 'Endpoint URL' : src === 'linear' ? 'URL' : L('ui.routineOutside.address')} value={o.url} copy={o.url} />
             </div>
           </li>
           {src === 'stripe' && <li>{L('ui.routineOutside.pickTheEventsThatMatterLike')}</li>}
+          {src === 'linear' && <li>{L('ui.routineOutside.pickTheTeamsAndDataLinear')}</li>}
           <li>
-            {src === 'stripe' ? L('ui.routineOutside.onceCreatedCopyTheSigning') : L('ui.routineOutside.pasteHereTheSigningSecret')}
+            {src === 'stripe' ? L('ui.routineOutside.onceCreatedCopyTheSigning') : src === 'linear' ? L('ui.routineOutside.onceCreatedCopyTheLinearSecret') : L('ui.routineOutside.pasteHereTheSigningSecret')}
             <div className="hook-set__fields">
               {needsSecret || own ? (
-                secretField('whsec_…')
+                secretField(src === 'linear' ? 'Signing secret' : 'whsec_…')
               ) : (
                 <p className="hook-set__note">
                   {L('ui.routineOutside.secretSaved')}{' '}
@@ -322,7 +329,7 @@ export function OutsideSetup({ id, made: madeFirst, created, onDone }: { id: str
       ) : (
         <div className="hook-set__status" role="status">
           <span className="hook-set__spin" aria-hidden="true" />
-          <span>{src === 'github' ? L('ui.routineOutside.waitingForGithubsFirstCall') : src === 'stripe' ? L('ui.routineOutside.waitingForTheFirstCallSend') : L('ui.routineOutside.waitingForTheFirstCall')}</span>
+          <span>{src === 'github' ? L('ui.routineOutside.waitingForGithubsFirstCall') : src === 'stripe' ? L('ui.routineOutside.waitingForTheFirstCallSend') : src === 'linear' ? L('ui.routineOutside.waitingForTheFirstCallLinear') : L('ui.routineOutside.waitingForTheFirstCall')}</span>
         </div>
       )}
 

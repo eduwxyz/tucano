@@ -6,7 +6,7 @@
 //   - the address: its own long random id, never the local token, and off at once when turned off;
 //   - about 30 calls a minute; a flood pauses the address by itself, and its person is told;
 //   - a secret, always: until its person says where the calls come from and saves one (GitHub's,
-//     Stripe's or a Standard Webhooks signature, or a password in the header for Zapier, n8n or a
+//     Stripe's, Linear's or a Standard Webhooks signature, or a password in the header for Zapier, n8n or a
 //     script), the address takes no call at all, and a call without the right one is refused;
 //   - the same delivery id within 24 h fires once.
 // What the call carries reaches the agent as an event from outside (runs.ts marks the reply as having
@@ -113,7 +113,7 @@ export class OutsideHooks {
 
   // On: the routine gets its address (or the one that paused itself takes calls again). Off: the address
   // dies right away, with its secret; turned on again later, it's a new one. `service`: where its person
-  // said the calls come from, for a secret that service gives (Stripe's, a Standard Webhooks one) and
+  // said the calls come from, for a secret that service gives (Stripe's, Linear's, a Standard Webhooks one) and
   // that is pasted after the address is made.
   async turn(routineId: string, on: boolean, service?: HookService): Promise<Routine> {
     const r = this.webhook(routineId)
@@ -164,6 +164,7 @@ export class OutsideHooks {
     const value = made ? randomBytes(24).toString('base64url') : secret?.trim() ?? ''
     if (!value) throw new Error(L('core.hooksOutside.pasteTheSecret'))
     if (check === 'standard' && !/^(whsec_)?[A-Za-z0-9+/=]{8,}$/.test(value)) throw new Error(L('core.hooksOutside.thatSecretDoesntLookRight'))
+    if (check === 'linear' && !/^\S{8,}$/.test(value)) throw new Error(L('core.hooksOutside.thatSecretDoesntLookRight'))
     await this.deps.secrets.set(secretKey(r.id), value)
     const routine = this.setOutside(r, { ...o, check })
     await this.sync()
