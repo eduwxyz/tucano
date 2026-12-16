@@ -1,0 +1,108 @@
+{
+  "sourceLanguage": "pt-BR",
+  "version": "1.0",
+  "strings": {
+    "NSCameraUsageDescription": {
+      "shouldTranslate": true,
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para ler o QR code de conexão que o seu Tucano mostra."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To read the connection QR code your Tucano shows."
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription": {
+      "shouldTranslate": true,
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para você ditar mensagens aos seus agentes."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "So you can dictate messages to your agents."
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription": {
+      "shouldTranslate": true,
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pra transformar o que você fala em texto, aqui no iPhone, antes de enviar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To turn what you say into text, right here on the iPhone, before it's sent."
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryUsageDescription": {
+      "shouldTranslate": true,
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pra mandar fotos aos seus agentes."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To send photos to your agents."
+          }
+        }
+      }
+    },
+    "NSLocalNetworkUsageDescription": {
+      "shouldTranslate": true,
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pra conectar ao Tucano do seu computador pelo Wi-Fi de casa."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To connect to the Tucano on your computer over your home Wi-Fi."
+          }
+        }
+      }
+    },
+    "CFBundleDisplayName": {
+      "shouldTranslate": false,
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tucano"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tucano"
+          }
+        }
+      }
+    }
+  }
+}

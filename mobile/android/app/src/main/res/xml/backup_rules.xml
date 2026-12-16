@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The servers' tokens stay on this phone: sealed with a key a backup can't carry anyway. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="server-tokens.xml" />
+    <exclude domain="sharedpref" path="servers.xml" />
+</full-backup-content>
