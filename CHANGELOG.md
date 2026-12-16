@@ -4,13 +4,29 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-16
+
+> **Em português:**
+> - **Melhorado:** voltar pra um Tucano num servidor ficou bem mais leve, no navegador e no app do computador. Antes, cada volta depois do sono, de trocar de rede ou de uma atualização baixava o app e o workspace inteiros de novo, sem compressão: minutos de tela preta numa conexão lenta. Agora o app fica guardado, o resto vai comprimido, e no lugar da tela preta aparece o Tuca trabalhando com "Carregando seu Tucano".
+> - **Corrigido:** uma página que nunca recebia o workspace (conexão morta depois do sono, resposta perdida) recomeça sozinha em vez de ficar em branco.
+> - **Corrigido:** no Linux, cada notificação travava o app por alguns segundos em alguns sistemas (COSMIC). Agora usa um ícone pequeno e sai na hora.
+> - **Corrigido:** o Antigravity num servidor com o agy 1.5.30 entrava, mas falhava em toda conversa com "authentication failed".
+> - **Corrigido:** cancelar um pedido delegado fecha a pergunta que era dele, e ela sai de "Pra você". Perguntas de outros assuntos na mesma conversa continuam lá.
+> - **Corrigido:** uma resposta do Pi que deu certo depois de uma nova tentativa não termina mais como erro.
+> - **Corrigido:** perguntas pendentes antigas aparecem completas pro MCP do Tucano.
+
 ### Changed
 
-- **Coming back to a Tucano on a server is much lighter**, in a browser and in the desktop app. Every return after a sleep, a network change or a server update reloads the page, and it used to download the app's 4.2 MB script and styles again and the whole workspace (11.7 MB on a large team), all uncompressed: minutes of a black window on a slow connection. The built files are now kept by the browser for good (their names change with each version), the rest answer "unchanged", text goes compressed (brotli or gzip), and the event stream that carries the workspace goes gzip to pages (the phone apps read it as before). While it waits, the page shows an opening screen in place of the blank window: the Tuca at work, a progress bar and "Carregando seu Tucano", and after 8 s a word that it's taking longer than usual. The server's page has it before the app's script arrives, and the app keeps the same screen until the workspace comes, so nothing flashes between the two.
+- **Coming back to a Tucano on a server is much lighter**, in a browser and in the desktop app. Every return after a sleep, a network change or a server update reloads the page, and it used to download the app's 4.2 MB script and styles again and the whole workspace (11.7 MB on a large team), all uncompressed: minutes of a black window on a slow connection. The built files are now kept by the browser for good (their names change with each version), the rest answer "unchanged", text goes compressed (brotli or gzip), and the event stream that carries the workspace goes gzip to pages (the phone apps read it as before). While it waits, the page shows an opening screen in place of the blank window: the Tuca at work, a progress bar and "Carregando seu Tucano", and after 8 s a word that it's taking longer than usual. The server's page has it before the app's script arrives, and the app keeps the same screen until the workspace comes, so nothing flashes between the two. (#877)
 
 ### Fixed
 
-- **A page whose first state never came starts over instead of staying blank.** If the request for the workspace failed, hung (a dead connection after a sleep, now cut at 20 s) or its answer was lost, the page waited until someone reloaded it by hand.
+- **A page whose first state never came starts over instead of staying blank.** If the request for the workspace failed, hung (a dead connection after a sleep, now cut at 20 s) or its answer was lost, the page waited until someone reloaded it by hand. (#877)
+- **Linux notifications no longer freeze the app.** They used the 1024 px app icon, sent as about 4 MB of raw pixels with every notification; on some notification servers (COSMIC) each one blocked the app for about 9 s. They now use the 64 px tray icon. (#872)
+- **Antigravity on a server with agy 1.5.30.** Its new login files (`antigravity-oauth-token-unified` and `-session`) weren't linked into each turn's home, so sign-in worked but every turn failed with "authentication failed or timed out". They are linked now, and agents still can't read them. (#859)
+- **Cancelling a delegated request closes its own question.** It used to end every waiting question by that agent in a shared thread and leave the question open, so the card stayed in For you and couldn't be removed. Now only the request's question ends, it closes with it and leaves For you. (#867)
+- **Pi turns recovered by an automatic retry end well.** A turn whose retry delivered a reply ended as an error; Pi's retry result now clears it, or shows the final error when retries run out. (#842)
+- **Older pending questions over MCP.** `get_state` now includes the question and partial answers of cards stored the older way. (#871)
 
 ## [0.6.0] - 2026-12-15
 
