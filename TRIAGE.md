@@ -2,6 +2,21 @@
 
 Triage keeps the issue and pull request lists honest: every open item is something real, with enough information for someone to act on it. You don't need to write code to help, and you don't need to decide what goes into Tucano. When something needs a product call, label it and leave the decision to the maintainer (eduwxyz).
 
+## Commands
+
+Triagers don't need write access to the repository. People listed in [`.github/TRIAGERS`](.github/TRIAGERS) label, close and reopen issues and pull requests by commenting. Put each command at the start of its own line, after your message:
+
+| Command | What it does |
+|---|---|
+| `/label needs-info, bug` | Adds labels, separated by commas (`/label good first issue`) |
+| `/unlabel needs-triage` | Removes labels |
+| `/close` | Closes it (an issue as "not planned") |
+| `/close fixed` | Closes an issue as completed |
+| `/reopen` | Reopens it |
+| `/duplicate #123` | Labels it `duplicate` and closes it in favor of #123 |
+
+A 👍 on your comment means it worked; a 😕 comes with a reply saying what didn't. `accepted`, `later` and `wontfix` stay with the maintainer. To become a triager, ask in `#contributing` on Discord.
+
 ## Labels
 
 **Kind** (one per item)
