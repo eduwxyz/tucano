@@ -303,6 +303,7 @@ struct MoreScreen: View {
     let switchServer: () -> Void
     @State private var full = false
     @State private var diagnostics = false
+    @State private var studio = false
     @AppStorage("appearance") private var appearance = "system"
 
     var body: some View {
@@ -346,6 +347,9 @@ struct MoreScreen: View {
                         } label: {
                             row(String(localized: "Aparência"), "circle.lefthalf.filled", appearanceName, trailing: "chevron.up.chevron.down")
                         }
+                        Button { studio = true } label: {
+                            row(String(localized: "Estúdio de ícones"), "paintpalette", "PNG", trailing: "chevron.right")
+                        }.sheet(isPresented: $studio) { IconStudio() }
                         Button { diagnostics = true } label: {
                             row(String(localized: "Notificações"), "bell", store.pushReady ? String(localized: "Registrado") : String(localized: "Sem registro"), trailing: "chevron.right")
                         }.sheet(isPresented: $diagnostics) { PushDetails() }

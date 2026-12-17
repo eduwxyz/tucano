@@ -17,6 +17,7 @@ import { GroupLabel, Icon, IconTile, Icons, type IconName } from '../ui/Design'
 import { L10n, t } from '../ui/L10n'
 import { BarAction, Sheet } from '../ui/Scaffolds'
 import { alpha, body, display, useTheme } from '../ui/Theme'
+import { IconStudio } from './IconStudio'
 import { ServerWebView, shareFiles } from './WebView'
 import { YouDropdownItem, YouMenuAnchor, youOpenOutside } from './YouForms'
 
@@ -32,6 +33,7 @@ export function MoreScreen({ switchServer }: { switchServer: () => void }) {
   const nav = useNav()
   const insets = useSafeAreaInsets()
   const T = useTheme()
+  const [studio, setStudio] = useState(false)
   const [diagnostics, setDiagnostics] = useState(false)
   const [full, setFull] = useState(false)
   // The app's language may have changed in the system's settings while away: read the phone's again.
@@ -106,6 +108,8 @@ export function MoreScreen({ switchServer }: { switchServer: () => void }) {
           <GroupLabel text={t('Este celular')} style={{ paddingHorizontal: 6 }} />
           <Group>
             <AppearanceRow />
+            <Line title={t('Estúdio de ícones')} icon={Icons.Brush} detail="PNG" trailing={Icons.ChevronRight} onClick={() => setStudio(true)} />
+            {studio && <IconStudio close={() => setStudio(false)} />}
             <Line title={t('Notificações')} icon={Icons.Notifications} detail={store.pushReady ? t('Registrado') : t('Sem registro')} trailing={Icons.ChevronRight} onClick={() => setDiagnostics(true)} />
             {/* English or Portuguese: Android 13+ keeps each app's language in the system's settings. */}
             <Line
