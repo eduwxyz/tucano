@@ -49,9 +49,9 @@ final class ShareViewController: UIViewController {
                     text = value
                 }
                 guard text.utf16.count <= 32000 else { return }
-                label.text = text.isEmpty ? "Tucano.pdf" : text
-                payload = try? JSONEncoder().encode(Item(date: Date(), text: text, pdf: text.isEmpty ? data : nil))
-                save.isEnabled = payload != nil
+                self.label.text = text.isEmpty ? "Tucano.pdf" : text
+                self.payload = try? JSONEncoder().encode(Item(date: Date(), text: text, pdf: text.isEmpty ? data : nil))
+                self.save.isEnabled = self.payload != nil
             }
         }
     }
