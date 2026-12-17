@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Aplicar ícone": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Apply icon"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Aplicar ícone"}}}},
     "Gorro": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Winter"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Gorro"}}}},
     "Pixel": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Pixel"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Pixel"}}}},
     "Fones": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Headphones"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Fones"}}}},

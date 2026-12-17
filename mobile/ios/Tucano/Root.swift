@@ -318,6 +318,7 @@ struct MoreScreen: View {
         ("Wizard", String(localized: "Bruxo")),
     ] }
     @State private var changingIcon = false
+    @State private var previewIcon: String?
     @AppStorage("appearance") private var appearance = "system"
 
     var body: some View {
@@ -364,7 +365,7 @@ struct MoreScreen: View {
                         if UIApplication.shared.supportsAlternateIcons {
                             Menu {
                                 ForEach(iconChoices, id: \.0) { choice in
-                                    Button { selectIcon(choice.0 == "Original" ? nil : choice.0) } label: {
+                                    Button { previewIcon = choice.0 } label: {
                                         if choice.0 == (selectedIcon ?? "Original") {
                                             Label(choice.1, systemImage: "checkmark")
                                         } else {
@@ -376,6 +377,15 @@ struct MoreScreen: View {
                                 row(String(localized: "Ícone do app"), "app", iconChoices.first { $0.0 == (selectedIcon ?? "Original") }?.1 ?? "", trailing: "chevron.up.chevron.down")
                             }
                             .disabled(changingIcon)
+                            .confirmationDialog("Aplicar ícone", isPresented: Binding(
+                                get: { previewIcon != nil },
+                                set: { if !$0 { previewIcon = nil } }
+                            ), presenting: previewIcon) { name in
+                                Button("Aplicar ícone") { selectIcon(name == "Original" ? nil : name) }
+                                Button("Cancelar", role: .cancel) {}
+                            } message: { name in
+                                Text(iconChoices.first { $0.0 == name }?.1 ?? name)
+                            }
                         }
                         Button { diagnostics = true } label: {
                             row(String(localized: "Notificações"), "bell", store.pushReady ? String(localized: "Registrado") : String(localized: "Sem registro"), trailing: "chevron.right")

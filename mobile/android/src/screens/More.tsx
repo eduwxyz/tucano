@@ -219,6 +219,7 @@ function LauncherRow({ module }: { module: NonNullable<typeof launcher> }) {
   const T = useTheme()
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState(() => module.current())
+  const [preview, setPreview] = useState(selected)
   const [busy, setBusy] = useState(false)
   const variants = [
     { id: 'Original', title: t('Ícone original'), image: require('../../assets/icon.png') },
@@ -249,15 +250,16 @@ function LauncherRow({ module }: { module: NonNullable<typeof launcher> }) {
   return (
     <>
       <Line title={t('Ícone do app')} icon={Icons.Brush} detail={variants.find(v => v.id === selected)?.title ?? ''}
-        trailing={Icons.UnfoldMore} onClick={() => !busy && setOpen(true)} />
-      {open && <Sheet title={t('Ícone do app')} cancel={t('Fechar')} onDismiss={() => setOpen(false)}>
+        trailing={Icons.UnfoldMore} onClick={() => { if (!busy) { setPreview(selected); setOpen(true) } }} />
+      {open && <Sheet title={t('Ícone do app')} cancel={t('Fechar')} confirm={t('Aplicar ícone')}
+        confirmEnabled={!busy && preview !== selected} onConfirm={() => void choose(preview)} onDismiss={() => setOpen(false)}>
         <ScrollView>
           {variants.map(({ id, title, image }) => (
-            <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: id === selected }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 10 }} onPress={() => void choose(id)}>
+            <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: id === preview }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 10 }} onPress={() => setPreview(id)}>
               <Image source={image} style={{ width: 48, height: 48, borderRadius: 12 }} />
               <Text style={[body(17), { flex: 1, color: T.text }]}>{title}</Text>
-              {id === selected && <Icon name={Icons.Check} size={22} color={T.actionText} />}
+              {id === preview && <Icon name={Icons.Check} size={22} color={T.actionText} />}
             </Pressable>
           ))}
         </ScrollView>

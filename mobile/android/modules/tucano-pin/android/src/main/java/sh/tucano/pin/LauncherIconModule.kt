@@ -1,39 +1,52 @@
 package sh.tucano.pin
 
 import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
-/** Switch only launcher aliases. MainActivity always handles links and notifications. */
+/** Only launcher aliases change. Links and notifications still target MainActivity. */
 class LauncherIconModule : Module() {
-    override fun definition() = ModuleDefinition {
-        Name("TucanoLauncherIcon")
+    private val variants = setOf("Original", "Christmas", "Rose", "Winter", "Pixel", "Headphones", "Heart", "Party", "Ninja", "Crown", "Wizard")
 
-        val variants = listOf("Original", "Christmas", "Rose", "Winter", "Pixel", "Headphones", "Heart", "Party", "Ninja", "Crown", "Wizard")
-        Function("current") {
-            val context = requireNotNull(appContext.reactContext)
-            variants.drop(1).firstOrNull { name ->
-                val alias = ComponentName(context, "${context.packageName}.${name}Launcher")
-                context.packageManager.getComponentEnabledSetting(alias) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            } ?: "Original"
+    private fun active(context: Context): List<String> {
+        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(context.packageName)
+        return context.packageManager.queryIntentActivities(query, 0).mapNotNull {
+            val name = it.activityInfo.name
+            if (!name.startsWith(context.packageName + ".") || !name.endsWith("Launcher")) return@mapNotNull null
+            name.removePrefix(context.packageName + ".").removeSuffix("Launcher").takeIf { it in variants }
+        }.distinct()
+    }
+
+    @Synchronized
+    private fun select(context: Context, name: String) {
+        require(name in variants)
+        val pm = context.packageManager
+        val previous = active(context)
+        val changes = buildList {
+            if (name !in previous) add(name to PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
+            for (old in previous) if (old != name) add(old to PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
         }
-
-        AsyncFunction("select") { name: String ->
-            require(name in variants)
-            val context = requireNotNull(appContext.reactContext)
-            val pm = context.packageManager
-            fun alias(id: String) = ComponentName(context, "${context.packageName}.${id}Launcher")
-            pm.setComponentEnabledSetting(alias(name), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
-            for (other in variants) {
-                if (other == name) continue
-                val component = alias(other)
-                val state = pm.getComponentEnabledSetting(component)
-                if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
-                    (other == "Original" && state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)) {
-                    pm.setComponentEnabledSetting(component, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
-                }
+        if (changes.isEmpty()) return
+        fun alias(id: String) = ComponentName(context, "${context.packageName}.${id}Launcher")
+        if (Build.VERSION.SDK_INT >= 33) {
+            pm.setComponentEnabledSettings(changes.map { (id, state) ->
+                PackageManager.ComponentEnabledSetting(alias(id), state, PackageManager.DONT_KILL_APP)
+            })
+        } else {
+            // Enable the destination first so an interrupted switch stays launchable.
+            for ((id, state) in changes) {
+                pm.setComponentEnabledSetting(alias(id), state, PackageManager.DONT_KILL_APP)
             }
         }
+    }
+
+    override fun definition() = ModuleDefinition {
+        Name("TucanoLauncherIcon")
+        Function("current") { active(requireNotNull(appContext.reactContext)).firstOrNull() ?: "Original" }
+        AsyncFunction("select") { name: String -> select(requireNotNull(appContext.reactContext), name) }
     }
 }
