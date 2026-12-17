@@ -22,6 +22,7 @@ const RULES: Partial<Record<keyof Settings, { kind: Kind; max: number; nullable?
   wikiCapture: { kind: 'boolean', max: 10, nullable: true },
   wikiEdits: { kind: ['approve', 'auto'], max: 20, nullable: true },
   wikiReview: { kind: ['weekly', 'off'], max: 20, nullable: true },
+  wikiManager: { kind: 'string', max: 200, nullable: true },
   wikiDir: { kind: 'string', max: 4_096, nullable: true },
   defaultLimit: { kind: 'number', max: 30 },
   approvalTtlHours: { kind: 'number', max: 30 },
