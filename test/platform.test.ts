@@ -291,9 +291,27 @@ describe('folders the CLIs install into', () => {
     expect(withInstallDirs('/a', 'windows', home, env, (p) => p === agy)).toBe(['/a', agy].join(delimiter))
   })
 
+  it('adds the npm global folder under a user-level prefix on macOS and Linux', () => {
+    const npmGlobal = join(home, '.npm-global', 'bin')
+    expect(withInstallDirs('/a', 'mac', home, env, (p) => p === npmGlobal)).toBe(['/a', npmGlobal].join(delimiter))
+    expect(withInstallDirs('/a', 'linux', home, env, (p) => p === npmGlobal)).toBe(['/a', npmGlobal].join(delimiter))
+    expect(withInstallDirs('/a', 'windows', home, env, (p) => p === npmGlobal)).toBe('/a')
+  })
+
+  it('adds a custom NPM_CONFIG_PREFIX bin folder without repeating defaults', () => {
+    const customPrefix = join(home, '.npm-custom')
+    const customBin = join(customPrefix, 'bin')
+    const withPrefix = { ...env, NPM_CONFIG_PREFIX: customPrefix }
+    expect(withInstallDirs('/a', 'mac', home, withPrefix, (p) => p === customBin)).toBe(['/a', customBin].join(delimiter))
+    expect(withInstallDirs('/a', 'linux', home, withPrefix, (p) => p === customBin)).toBe(['/a', customBin].join(delimiter))
+    expect(withInstallDirs('/a', 'windows', home, withPrefix, (p) => p === customPrefix)).toBe(['/a', customPrefix].join(delimiter))
+    const npmGlobal = join(home, '.npm-global', 'bin')
+    expect(withInstallDirs('/a', 'mac', home, { ...env, NPM_CONFIG_PREFIX: join(home, '.npm-global') }, (p) => p === npmGlobal)).toBe(['/a', npmGlobal].join(delimiter))
+  })
+
   it("doesn't repeat a folder already there, whatever its case or trailing slash on Windows", () => {
     expect(withInstallDirs([local.toUpperCase() + '/'].join(delimiter), 'windows', home, env, (p) => p === local)).toBe(local.toUpperCase() + '/')
-    expect(withInstallDirs(local, 'mac', home, env, () => true)).toBe([local, join(home, '.grok', 'bin')].join(delimiter))
+    expect(withInstallDirs(local, 'mac', home, env, () => true)).toBe([local, join(home, '.grok', 'bin'), join(home, '.npm-global', 'bin')].join(delimiter))
   })
 })
 
