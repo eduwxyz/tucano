@@ -303,7 +303,20 @@ struct MoreScreen: View {
     let switchServer: () -> Void
     @State private var full = false
     @State private var diagnostics = false
-    @State private var christmasIcon = UIApplication.shared.alternateIconName == "Christmas"
+    @State private var selectedIcon = UIApplication.shared.alternateIconName
+    private var iconChoices: [(String, String)] { [
+        ("Original", String(localized: "Ícone original")),
+        ("Christmas", String(localized: "Natal")),
+        ("Rose", String(localized: "Rosa")),
+        ("Winter", String(localized: "Gorro")),
+        ("Pixel", String(localized: "Pixel")),
+        ("Headphones", String(localized: "Fones")),
+        ("Heart", String(localized: "Coração")),
+        ("Party", String(localized: "Festa")),
+        ("Ninja", String(localized: "Ninja")),
+        ("Crown", String(localized: "Coroa")),
+        ("Wizard", String(localized: "Bruxo")),
+    ] }
     @State private var changingIcon = false
     @AppStorage("appearance") private var appearance = "system"
 
@@ -350,10 +363,17 @@ struct MoreScreen: View {
                         }
                         if UIApplication.shared.supportsAlternateIcons {
                             Menu {
-                                Button("Ícone original") { selectIcon(false) }
-                                Button("Natal") { selectIcon(true) }
+                                ForEach(iconChoices, id: \.0) { choice in
+                                    Button { selectIcon(choice.0 == "Original" ? nil : choice.0) } label: {
+                                        if choice.0 == (selectedIcon ?? "Original") {
+                                            Label(choice.1, systemImage: "checkmark")
+                                        } else {
+                                            Text(choice.1)
+                                        }
+                                    }
+                                }
                             } label: {
-                                row(String(localized: "Ícone do app"), "app", christmasIcon ? String(localized: "Natal") : String(localized: "Ícone original"), trailing: "chevron.up.chevron.down")
+                                row(String(localized: "Ícone do app"), "app", iconChoices.first { $0.0 == (selectedIcon ?? "Original") }?.1 ?? "", trailing: "chevron.up.chevron.down")
                             }
                             .disabled(changingIcon)
                         }
@@ -436,14 +456,14 @@ struct MoreScreen: View {
         ["owner": String(localized: "dono"), "admin": String(localized: "admin"), "member": String(localized: "membro")][r] ?? (r.isEmpty ? nil : r)
     }
 
-    private func selectIcon(_ christmas: Bool) {
-        guard !changingIcon, christmas != christmasIcon else { return }
+    private func selectIcon(_ name: String?) {
+        guard !changingIcon, name != selectedIcon else { return }
         changingIcon = true
         Task {
             defer { changingIcon = false }
             do {
-                try await UIApplication.shared.setAlternateIconName(christmas ? "Christmas" : nil)
-                christmasIcon = UIApplication.shared.alternateIconName == "Christmas"
+                try await UIApplication.shared.setAlternateIconName(name)
+                selectedIcon = UIApplication.shared.alternateIconName == "Christmas"
             } catch {
                 store.problem = String(localized: "Não consegui trocar o ícone.")
             }

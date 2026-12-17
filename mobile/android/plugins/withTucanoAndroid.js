@@ -1,5 +1,6 @@
 // The Android manifest and resources the Kotlin app declares (android/app/src/main/AndroidManifest.xml,
 // res/xml/network_security.xml, backup_rules.xml, data_extraction_rules.xml), made at prebuild.
+const variants = ['Original', 'Christmas', 'Rose', 'Winter', 'Pixel', 'Headphones', 'Heart', 'Party', 'Ninja', 'Crown', 'Wizard'];
 const fs = require('fs');
 const path = require('path');
 const { AndroidConfig, withAndroidManifest, withDangerousMod, createRunOncePlugin } = require('expo/config-plugins');
@@ -54,7 +55,10 @@ function withResources(config) {
       const xml = path.join(config.modRequest.platformProjectRoot, 'app/src/main/res/xml');
       const drawable = path.join(xml, '../drawable-nodpi');
       fs.mkdirSync(drawable, { recursive: true });
-      fs.copyFileSync(path.join(__dirname, '../assets/launcher-christmas.png'), path.join(drawable, 'tuca_christmas.png'));
+      for (const variant of variants.slice(1)) {
+        const slug = variant.toLowerCase();
+        fs.copyFileSync(path.join(__dirname, '../assets/launcher-' + slug + '.png'), path.join(drawable, 'tuca_' + slug + '.png'));
+      }
       fs.mkdirSync(xml, { recursive: true });
       fs.writeFileSync(path.join(xml, 'network_security.xml'), NETWORK_SECURITY);
       fs.writeFileSync(path.join(xml, 'tucano_backup_rules.xml'), BACKUP_RULES);
@@ -85,8 +89,8 @@ function withManifest(config) {
     if (entry) {
       activity['intent-filter'] = filters.filter((f) => !launcher(f));
       const aliases = (app['activity-alias'] ??= []);
-      for (const variant of ['Original', 'Christmas']) {
-        const icon = variant === 'Original' ? '@mipmap/ic_launcher' : '@drawable/tuca_christmas';
+      for (const variant of variants) {
+        const icon = variant === 'Original' ? '@mipmap/ic_launcher' : '@drawable/tuca_' + variant.toLowerCase();
         aliases.push({
           $: {
             'android:name': '.' + variant + 'Launcher',

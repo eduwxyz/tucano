@@ -210,40 +210,59 @@ function appLanguage(): string {
 }
 
 const launcher = requireOptionalNativeModule<{
-  christmas(): boolean
-  select(christmas: boolean): Promise<void>
+  current(): string
+  select(name: string): Promise<void>
 }>('TucanoLauncherIcon')
 
 function LauncherRow({ module }: { module: NonNullable<typeof launcher> }) {
   const store = useStore()
   const T = useTheme()
   const [open, setOpen] = useState(false)
-  const [christmas, setChristmas] = useState(() => module.christmas())
+  const [selected, setSelected] = useState(() => module.current())
   const [busy, setBusy] = useState(false)
-  const label = (seasonal: boolean) => seasonal ? t('Natal') : t('Ícone original')
-  async function choose(value: boolean) {
+  const variants = [
+    { id: 'Original', title: t('Ícone original'), image: require('../../assets/icon.png') },
+    { id: 'Christmas', title: t('Natal'), image: require('../../assets/launcher-christmas.png') },
+    { id: 'Rose', title: t('Rosa'), image: require('../../assets/launcher-rose.png') },
+    { id: 'Winter', title: t('Gorro'), image: require('../../assets/launcher-winter.png') },
+    { id: 'Pixel', title: t('Pixel'), image: require('../../assets/launcher-pixel.png') },
+    { id: 'Headphones', title: t('Fones'), image: require('../../assets/launcher-headphones.png') },
+    { id: 'Heart', title: t('Coração'), image: require('../../assets/launcher-heart.png') },
+    { id: 'Party', title: t('Festa'), image: require('../../assets/launcher-party.png') },
+    { id: 'Ninja', title: t('Ninja'), image: require('../../assets/launcher-ninja.png') },
+    { id: 'Crown', title: t('Coroa'), image: require('../../assets/launcher-crown.png') },
+    { id: 'Wizard', title: t('Bruxo'), image: require('../../assets/launcher-wizard.png') },
+  ]
+  async function choose(value: string) {
     setOpen(false)
-    if (busy || christmas === value) return
+    if (busy || selected === value) return
     setBusy(true)
     try {
       await module.select(value)
     } catch {
       store.problem = t('Não consegui trocar o ícone.')
     } finally {
-      setChristmas(module.christmas())
+      setSelected(module.current())
       setBusy(false)
     }
   }
   return (
-    <YouMenuAnchor expanded={open} onDismiss={() => setOpen(false)} containerColor={T.raised}
-      menu={[false, true].map(value => (
-        <YouDropdownItem key={String(value)} text={label(value)}
-          trailingIcon={value === christmas ? Icons.Check : null} trailingColor={T.actionText}
-          onClick={() => void choose(value)} />
-      ))}>
-      <Line title={t('Ícone do app')} icon={Icons.Brush} detail={label(christmas)}
+    <>
+      <Line title={t('Ícone do app')} icon={Icons.Brush} detail={variants.find(v => v.id === selected)?.title ?? ''}
         trailing={Icons.UnfoldMore} onClick={() => !busy && setOpen(true)} />
-    </YouMenuAnchor>
+      {open && <Sheet title={t('Ícone do app')} cancel={t('Fechar')} onDismiss={() => setOpen(false)}>
+        <ScrollView>
+          {variants.map(({ id, title, image }) => (
+            <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: id === selected }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 10 }} onPress={() => void choose(id)}>
+              <Image source={image} style={{ width: 48, height: 48, borderRadius: 12 }} />
+              <Text style={[body(17), { flex: 1, color: T.text }]}>{title}</Text>
+              {id === selected && <Icon name={Icons.Check} size={22} color={T.actionText} />}
+            </Pressable>
+          ))}
+        </ScrollView>
+      </Sheet>}
+    </>
   )
 }
 
