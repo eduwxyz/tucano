@@ -21997,38 +21997,100 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
   color: var(--text-3);
 }
 
-/* The question card: one quiet frame, rows without boxes, the accent only on what answers. */
+/* The question card: a raised frame that says it waits for you, rows without boxes, the accent on
+   what answers (the recommended option, the key in focus, the one-click recommendation). */
 .conversation .ask {
-  border: 1px solid var(--border);
-  border-left: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
   box-shadow: none;
   padding: 16px;
 }
+/* Christmas leaves the card orange: in red, a question reads as an error. */
+:root[data-holiday='natal'] .conversation .ask {
+  --accent: #d9581a;
+  --accent-soft: rgba(228, 99, 28, 0.12);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='natal']:not([data-theme='light']) .conversation .ask {
+    --accent: #ff8a3d;
+    --accent-soft: rgba(255, 138, 61, 0.14);
+  }
+}
+:root[data-holiday='natal'][data-theme='dark'] .conversation .ask {
+  --accent: #ff8a3d;
+  --accent-soft: rgba(255, 138, 61, 0.14);
+}
 .conversation .ask--done,
 .conversation .ask--view {
-  border-left-color: var(--border);
+  border-left-color: var(--border-strong);
 }
 .conversation .ask__badge {
-  color: var(--text-2);
+  color: var(--accent);
+}
+.conversation .ask__title {
+  font-size: 15px;
+  margin-bottom: 12px;
+}
+/* Waiting on you: the live dot in place of an icon; closing without answering, in the corner. */
+.ask__pulse {
+  flex: none;
+  margin: 0 3px;
+}
+.ask__close {
+  margin: -4px -6px -4px auto;
+  color: var(--text-3);
+}
+.ask__nav + .ask__close {
+  margin-left: 0;
+}
+.conversation .ask-options {
+  gap: 2px;
 }
 .conversation .ask-option {
   border-color: transparent;
   background: none;
   border-radius: var(--radius);
 }
-.conversation .ask-option:hover {
+/* In focus, under the mouse, or (while nothing is) the recommended one. */
+.conversation .ask-option:hover,
+.conversation .ask-option.is-focus,
+.conversation .ask-options:not(:has(.ask-option:hover, .ask-option.is-focus)) .ask-option:not(.is-on):has(.ask-option__tag) {
   background: var(--hover);
 }
+.conversation .ask-option.is-on {
+  background: var(--accent-soft);
+}
 .conversation .ask-option__key {
-  border: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
   background: none;
-  color: var(--text-3);
+  color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
+.conversation .ask-option:hover .ask-option__key,
+.conversation .ask-option.is-focus .ask-option__key,
+.conversation .ask-options:not(:has(.ask-option:hover, .ask-option.is-focus)) .ask-option:not(.is-on):has(.ask-option__tag) .ask-option__key {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.conversation .ask-option.is-on .ask-option__key {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
 .conversation .ask-option__tag {
-  background: none;
-  color: var(--text-3);
-  padding: 0;
+  background: var(--accent-soft);
+  color: var(--accent);
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+.conversation .ask__recommend .btn {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.conversation .ask__recommend .btn .icon,
+.conversation .ask__recommend .btn svg {
+  color: var(--accent);
 }
 
 /* Asking for a connector, or for one use of it: no shadow, the warning as a line, buttons a size down. */
