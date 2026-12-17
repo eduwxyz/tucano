@@ -748,6 +748,24 @@ struct Composer: View {
                         Button { addSticker("ToucanChristmas", name: "tuca-natal.png") } label: {
                             Label { Text("Tuca de Natal") } icon: { Image("ToucanChristmas").renderingMode(.original) }
                         }
+                        ForEach([
+                            ("TucaCafe", "BOM DIA!", "tuca-pack-cafe.png"),
+                            ("TucaBrilho", "ARRASOU!", "tuca-pack-brilho.png"),
+                            ("TucaAmor", "TE AMO!", "tuca-pack-amor.png"),
+                            ("TucaRisos", "KKKKK", "tuca-pack-risos.png"),
+                            ("TucaLupa", "DE OLHO", "tuca-pack-lupa.png"),
+                            ("TucaFesta", "PARTIU!", "tuca-pack-festa.png"),
+                            ("TucaFones", "NO FOCO", "tuca-pack-fones.png"),
+                            ("TucaOculos", "É NÓIS!", "tuca-pack-oculos.png"),
+                            ("TucaFrio", "EITA!", "tuca-pack-frio.png"),
+                            ("TucaNatal", "HO HO HO!", "tuca-pack-natal.png"),
+                            ("TucaDormir", "FUI…", "tuca-pack-dormir.png"),
+                            ("TucaOk", "TÁ FEITO!", "tuca-pack-ok.png"),
+                        ], id: \.0) { item in
+                            Button { addSticker(item.0, name: item.2) } label: {
+                                Label { Text(verbatim: item.1) } icon: { Image(item.0).renderingMode(.original) }
+                            }
+                        }
                     }
                     .disabled(draft.images.count >= Attach.maxPhotos)
                     Button("Fotos", systemImage: "photo.on.rectangle") { pickPhotos = true }
