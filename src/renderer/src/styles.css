@@ -22006,6 +22006,21 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
   box-shadow: none;
   padding: 16px;
 }
+/* Christmas leaves the card orange: in red, a question reads as an error. */
+:root[data-holiday='natal'] .conversation .ask {
+  --accent: #d9581a;
+  --accent-soft: rgba(228, 99, 28, 0.12);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='natal']:not([data-theme='light']) .conversation .ask {
+    --accent: #ff8a3d;
+    --accent-soft: rgba(255, 138, 61, 0.14);
+  }
+}
+:root[data-holiday='natal'][data-theme='dark'] .conversation .ask {
+  --accent: #ff8a3d;
+  --accent-soft: rgba(255, 138, 61, 0.14);
+}
 .conversation .ask--done,
 .conversation .ask--view {
   border-left-color: var(--border-strong);
