@@ -3,7 +3,7 @@
 // the code to type there, and sends back what the person types (a code to paste, a menu's arrows).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
-import { ENGINES, loginEngine, loginInput, loginScreen, openExternal, refreshEngines, showLogin, stopLogin, toast, useLoginShown, type LoginKey, type LoginScreen } from '../store'
+import { ENGINES, loginAccount, loginEngine, loginInput, loginScreen, openExternal, refreshEngines, showLogin, stopLogin, toast, useLoginShown, type LoginKey, type LoginScreen } from '../store'
 import { Modal } from './Modal'
 import { Icon } from './ui'
 
@@ -24,6 +24,10 @@ function LoginWindow({ first }: { first: LoginScreen }): ReactNode {
   const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
   const label = ENGINES[s.engine].label
   const running = s.state === 'running'
+  // The page and the code are drawn as controls below; keep the terminal lines about the rest.
+  const deviceLines = s.lines.filter((line) =>
+    !line.startsWith(`${L('ui.loginTerminal.page')} `) && !line.startsWith(`${L('ui.loginTerminal.code')} `)
+  )
 
   useEffect(() => {
     if (!running) return
@@ -45,7 +49,11 @@ function LoginWindow({ first }: { first: LoginScreen }): ReactNode {
     if (running) stopLogin(s.id)
     showLogin(null)
   }
-  const again = (): void => void loginEngine(s.engine)
+  const again = (): void => {
+    if (s.kind === 'device' && s.account) {
+      void loginAccount(s.account).then((r) => { if (r.screen) showLogin(r.screen) })
+    } else void loginEngine(s.engine)
+  }
 
   return (
     <Modal title={L('ui.loginTerminal.signInToLabel', { label })} onClose={close} className="login-term">
@@ -61,7 +69,7 @@ function LoginWindow({ first }: { first: LoginScreen }): ReactNode {
                 ? L('ui.loginTerminal.openThePageSignInToYourAccount')
                 : L('ui.loginTerminal.openThePageAndSignInToYour'))}
           </p>
-          {(s.url || s.code) && (
+          {s.kind !== 'device' && (s.url || s.code) && (
             <div className="login-term__go">
               {s.url && (
                 <button className="btn btn--primary btn--sm" onClick={() => openExternal(s.url!)}>
@@ -82,10 +90,42 @@ function LoginWindow({ first }: { first: LoginScreen }): ReactNode {
           )}
         </>
       )}
-      <pre className="login-term__screen" aria-label={L('ui.loginTerminal.signInScreen')} aria-live="polite">
-        {s.lines.join('\n') || L('ui.loginTerminal.opening')}
-      </pre>
-      {running && (
+      {s.kind === 'device' ? (
+        <div className="login-term__screen login-term__screen--device" aria-label={L('ui.loginTerminal.signInScreen')}>
+          <pre className="login-term__lines" aria-live="polite">
+            {deviceLines.join('\n')}
+          </pre>
+          {(s.url || s.code) && (
+            <div className="login-term__device-controls">
+              {s.url && (
+                <button
+                  type="button"
+                  className="login-term__url"
+                  onClick={() => openExternal(s.url!)}
+                  aria-label={L('ui.loginTerminal.openTheVerificationPageUrl', { url: s.url })}
+                >
+                  <span className="mono login-term__url-text">{s.url}</span> <span className="login-term__open" aria-hidden="true"><Icon name="globe" size={13} /></span>
+                </button>
+              )}
+              {s.code && (
+                <button
+                  type="button"
+                  className="login-term__code login-term__code--device"
+                  onClick={() => copy(s.code!)}
+                  aria-label={L('ui.loginTerminal.copyTheDeviceCodeCode', { code: s.code })}
+                >
+                  <span className="mono">{s.code}</span> <span className="login-term__clip" aria-hidden="true"><Icon name="copy" size={13} /></span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+        <pre className="login-term__screen" aria-label={L('ui.loginTerminal.signInScreen')} aria-live="polite">
+          {s.lines.join('\n') || L('ui.loginTerminal.opening')}
+        </pre>
+      )}
+      {running && s.kind !== 'device' && (
         <>
           <form
             className="row login-term__type"
@@ -118,6 +158,9 @@ function LoginWindow({ first }: { first: LoginScreen }): ReactNode {
             ))}
           </div>
         </>
+      )}
+      {s.kind === 'device' && running && (
+        <p className="small muted" role="status">{L('ui.loginTerminal.waitingForAuthorization')}</p>
       )}
       {(s.state === 'failed' || s.state === 'cancelled') && (
         <div className="row">
