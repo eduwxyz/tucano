@@ -22032,6 +22032,18 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
   font-size: 15px;
   margin-bottom: 12px;
 }
+/* Waiting on you: the live dot in place of an icon; closing without answering, in the corner. */
+.ask__pulse {
+  flex: none;
+  margin: 0 3px;
+}
+.ask__close {
+  margin: -4px -6px -4px auto;
+  color: var(--text-3);
+}
+.ask__nav + .ask__close {
+  margin-left: 0;
+}
 .conversation .ask-options {
   gap: 2px;
 }
