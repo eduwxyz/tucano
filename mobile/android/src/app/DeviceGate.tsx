@@ -39,7 +39,8 @@ export function DeviceGate({ children }: { children: ReactNode }) {
         await AsyncStorage.setItem(key, enabled ? 'off' : 'on')
         setEnabled(!enabled)
       }
-      setLocked(false)
+      // A successful prompt can finish after the app has already left the foreground.
+      setLocked(AppState.currentState === 'background')
     } catch { Alert.alert(t('Não foi possível autenticar.')) }
     finally { busy.current = false }
   }
