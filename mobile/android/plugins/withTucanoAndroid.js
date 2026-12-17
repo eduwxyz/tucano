@@ -1,5 +1,6 @@
 // The Android manifest and resources the Kotlin app declares (android/app/src/main/AndroidManifest.xml,
 // res/xml/network_security.xml, backup_rules.xml, data_extraction_rules.xml), made at prebuild.
+const studio = require('./studioIcons');
 const variants = ['Original', 'Christmas', 'Rose', 'Winter', 'Pixel', 'Headphones', 'Heart', 'Party', 'Ninja', 'Crown', 'Wizard'];
 const fs = require('fs');
 const path = require('path');
@@ -53,6 +54,7 @@ function withResources(config) {
     'android',
     async (config) => {
       const xml = path.join(config.modRequest.platformProjectRoot, 'app/src/main/res/xml');
+      studio.generate(path.dirname(xml));
       const drawable = path.join(xml, '../drawable-nodpi');
       fs.mkdirSync(drawable, { recursive: true });
       for (const variant of variants.slice(1)) {
@@ -89,8 +91,9 @@ function withManifest(config) {
     if (entry) {
       activity['intent-filter'] = filters.filter((f) => !launcher(f));
       const aliases = (app['activity-alias'] ??= []);
-      for (const variant of variants) {
-        const icon = variant === 'Original' ? '@mipmap/ic_launcher' : '@drawable/tuca_' + variant.toLowerCase();
+      for (const variant of [...variants, ...studio.names]) {
+        const icon = variant.startsWith('Tuca') ? '@mipmap/' + variant.toLowerCase()
+          : variant === 'Original' ? '@mipmap/ic_launcher' : '@drawable/tuca_' + variant.toLowerCase();
         aliases.push({
           $: {
             'android:name': '.' + variant + 'Launcher',

@@ -21,3 +21,11 @@ test('each Tuca style and beak uses the same artwork on both phones', () => {
     }
   }
 })
+
+test('the launcher and Xcode agree on all 729 studio identifiers', () => {
+  const { names } = require('../../../plugins/studioIcons') as { names: string[] }
+  const spec = readFileSync('../ios/project.yml', 'utf8')
+  const alternates = spec.match(/\bTuca[0-8]{3}\b/g) ?? []
+  expect(new Set(names).size).toBe(729)
+  expect(alternates).toEqual(names)
+})

@@ -109,9 +109,9 @@ export function MoreScreen({ switchServer }: { switchServer: () => void }) {
           <GroupLabel text={t('Este celular')} style={{ paddingHorizontal: 6 }} />
           <Group>
             <AppearanceRow />
-            <Line title={t('Estúdio de ícones')} icon={Icons.Brush} detail="PNG" trailing={Icons.ChevronRight} onClick={() => setStudio(true)} />
-            {studio && <IconStudio close={() => setStudio(false)} />}
-            {launcher && <LauncherRow module={launcher} />}
+            <Line title={t('Estúdio de ícones')} icon={Icons.Brush} detail="9 × 9 × 9" trailing={Icons.ChevronRight} onClick={() => setStudio(true)} />
+            {studio && <IconStudio launcher={launcher} close={() => setStudio(false)} />}
+            {launcher && <LauncherRow key={String(studio)} module={launcher} />}
             <Line title={t('Notificações')} icon={Icons.Notifications} detail={store.pushReady ? t('Registrado') : t('Sem registro')} trailing={Icons.ChevronRight} onClick={() => setDiagnostics(true)} />
             {/* English or Portuguese: Android 13+ keeps each app's language in the system's settings. */}
             <Line
@@ -215,6 +215,8 @@ function appLanguage(): string {
 
 const launcher = requireOptionalNativeModule<{
   current(): string
+  seasonalBase(): string | null
+  schedule(name: string): Promise<void>
   select(name: string): Promise<void>
 }>('TucanoLauncherIcon')
 
@@ -253,7 +255,7 @@ function LauncherRow({ module }: { module: NonNullable<typeof launcher> }) {
   }
   return (
     <>
-      <Line title={t('Ícone do app')} icon={Icons.Brush} detail={variants.find(v => v.id === selected)?.title ?? ''}
+      <Line title={t('Ícone do app')} icon={Icons.Brush} detail={variants.find(v => v.id === selected)?.title ?? t('Estúdio de ícones')}
         trailing={Icons.UnfoldMore} onClick={() => { if (!busy) { setPreview(selected); setOpen(true) } }} />
       {open && <Sheet title={t('Ícone do app')} cancel={t('Fechar')} confirm={t('Aplicar ícone')}
         confirmEnabled={!busy && preview !== selected} onConfirm={() => void choose(preview)} onDismiss={() => setOpen(false)}>
