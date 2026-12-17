@@ -304,6 +304,22 @@ struct MoreScreen: View {
     @State private var full = false
     @State private var diagnostics = false
     @State private var studio = false
+    @State private var selectedIcon = UIApplication.shared.alternateIconName
+    private var iconChoices: [(String, String)] { [
+        ("Original", String(localized: "Ícone original")),
+        ("Christmas", String(localized: "Natal")),
+        ("Rose", String(localized: "Rosa")),
+        ("Winter", String(localized: "Gorro")),
+        ("Pixel", String(localized: "Pixel")),
+        ("Headphones", String(localized: "Fones")),
+        ("Heart", String(localized: "Coração")),
+        ("Party", String(localized: "Festa")),
+        ("Ninja", String(localized: "Ninja")),
+        ("Crown", String(localized: "Coroa")),
+        ("Wizard", String(localized: "Bruxo")),
+    ] }
+    @State private var changingIcon = false
+    @State private var previewIcon: String?
     @AppStorage("appearance") private var appearance = "system"
 
     var body: some View {
@@ -348,8 +364,33 @@ struct MoreScreen: View {
                             row(String(localized: "Aparência"), "circle.lefthalf.filled", appearanceName, trailing: "chevron.up.chevron.down")
                         }
                         Button { studio = true } label: {
-                            row(String(localized: "Estúdio de ícones"), "paintpalette", "PNG", trailing: "chevron.right")
-                        }.sheet(isPresented: $studio) { IconStudio() }
+                            row(String(localized: "Estúdio de ícones"), "paintpalette", "9 × 9 × 9", trailing: "chevron.right")
+                        }.sheet(isPresented: $studio) { IconStudio(selected: $selectedIcon) }
+                        if UIApplication.shared.supportsAlternateIcons {
+                            Menu {
+                                ForEach(iconChoices, id: \.0) { choice in
+                                    Button { previewIcon = choice.0 } label: {
+                                        if choice.0 == (selectedIcon ?? "Original") {
+                                            Label(choice.1, systemImage: "checkmark")
+                                        } else {
+                                            Text(choice.1)
+                                        }
+                                    }
+                                }
+                            } label: {
+                                row(String(localized: "Ícone do app"), "app", iconChoices.first { $0.0 == (selectedIcon ?? "Original") }?.1 ?? String(localized: "Estúdio de ícones"), trailing: "chevron.up.chevron.down")
+                            }
+                            .disabled(changingIcon)
+                            .confirmationDialog("Aplicar ícone", isPresented: Binding(
+                                get: { previewIcon != nil },
+                                set: { if !$0 { previewIcon = nil } }
+                            ), presenting: previewIcon) { name in
+                                Button("Aplicar ícone") { selectIcon(name == "Original" ? nil : name) }
+                                Button("Cancelar", role: .cancel) {}
+                            } message: { name in
+                                Text(iconChoices.first { $0.0 == name }?.1 ?? name)
+                            }
+                        }
                         Button { diagnostics = true } label: {
                             row(String(localized: "Notificações"), "bell", store.pushReady ? String(localized: "Registrado") : String(localized: "Sem registro"), trailing: "chevron.right")
                         }.sheet(isPresented: $diagnostics) { PushDetails() }
@@ -427,6 +468,20 @@ struct MoreScreen: View {
 
     private func role(_ r: String) -> String? {
         ["owner": String(localized: "dono"), "admin": String(localized: "admin"), "member": String(localized: "membro")][r] ?? (r.isEmpty ? nil : r)
+    }
+
+    private func selectIcon(_ name: String?) {
+        guard !changingIcon, name != selectedIcon else { return }
+        changingIcon = true
+        Task {
+            defer { changingIcon = false }
+            do {
+                try await UIApplication.shared.setAlternateIconName(name)
+                selectedIcon = UIApplication.shared.alternateIconName == "Christmas"
+            } catch {
+                store.problem = String(localized: "Não consegui trocar o ícone.")
+            }
+        }
     }
 
     private var appearanceName: String {

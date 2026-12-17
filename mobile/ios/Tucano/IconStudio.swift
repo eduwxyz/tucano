@@ -1,9 +1,12 @@
 import SwiftUI
 import UIKit
 
-/// Export a local image without modifying the installed app icon.
+/// Preview locally. Only an explicit action changes the launcher.
 struct IconStudio: View {
     @Environment(\.dismiss) private var dismiss
+    @Binding var selected: String?
+    @State private var changing = false
+    @State private var switchFailed = false
     @State private var style = 0
     @State private var background = 0
     @State private var beak = 0
@@ -12,6 +15,31 @@ struct IconStudio: View {
 
     private let colors = [0xffe0ea, 0x3c4045, 0xf1ece2, 0xbcf6e6, 0xded2ff, 0xc9e8ff, 0x19142e, 0xffe2c6, 0xfff1a2]
     private let palette: [LocalizedStringKey] = ["Menta", "Lilás", "Céu", "Neon", "Coral", "Mel"]
+
+    private var iconName: String { "Tuca\(style)\(background)\(beak)" }
+
+    private func loadSelection() {
+        guard let selected, selected.hasPrefix("Tuca") else { return }
+        let digits = selected.dropFirst(4).compactMap { $0.wholeNumberValue }
+        guard digits.count == 3, digits.allSatisfy({ (0...8).contains($0) }) else { return }
+        style = digits[0]
+        background = digits[1]
+        beak = digits[2]
+    }
+
+    private func apply(_ name: String?) {
+        guard !changing, selected != name else { return }
+        changing = true
+        Task {
+            defer { changing = false }
+            do {
+                try await UIApplication.shared.setAlternateIconName(name)
+                selected = UIApplication.shared.alternateIconName
+            } catch {
+                switchFailed = true
+            }
+        }
+    }
 
     private var artwork: some View {
         let rgb = colors[background]
@@ -34,12 +62,21 @@ struct IconStudio: View {
                 choices("Estilo", ["Clássico", "Natal", "Pixel", "Fones", "Coração", "Festa", "Ninja", "Coroa", "Bruxo"], $style)
                 choices("Fundo", ["Rosa", "Chumbo", "Creme"] + palette, $background)
                 choices("Bico", ["Rosa", "Pétala", "Laranja"] + palette, $beak)
+                if UIApplication.shared.supportsAlternateIcons {
+                    Section {
+                        Button("Aplicar ícone") { apply(iconName) }.disabled(selected == iconName)
+                        Button("Ícone original") { apply(nil) }.disabled(selected == nil)
+                    }
+                }
                 Section {
                     Button("Compartilhar PNG", systemImage: "square.and.arrow.up", action: share)
                 } footer: {
                     Text("Crie uma imagem sem mudar o ícone instalado.")
                 }
             }
+            .disabled(changing)
+            .onAppear { loadSelection() }
+            .alert("Não consegui trocar o ícone.", isPresented: $switchFailed) { Button("OK") {} }
             .navigationTitle("Estúdio de ícones")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fechar") { dismiss() } } }

@@ -2,7 +2,8 @@
   "sourceLanguage": "pt-BR",
   "strings": {
     "Clássico": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Classic"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Clássico"}}}},
-    "Natal": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Christmas"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Natal"}}}},
+    "Aplicar ícone": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Apply icon"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Aplicar ícone"}}}},
+    "Gorro": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Winter"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Gorro"}}}},
     "Pixel": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Pixel"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Pixel"}}}},
     "Fones": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Headphones"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Fones"}}}},
     "Coração": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Heart"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Coração"}}}},
@@ -26,7 +27,7 @@
     "Bico": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Beak"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Bico"}}}},
     "Compartilhar PNG": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Share PNG"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Compartilhar PNG"}}}},
     "Não consegui criar ou compartilhar o PNG.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Could not create or share the PNG."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Não consegui criar ou compartilhar o PNG."}}}},
-    "Crie uma imagem sem mudar o ícone instalado.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Create an image without changing the installed icon."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Crie uma imagem sem mudar o ícone instalado."}}}},
+    "Compartilhar o PNG não muda o ícone instalado.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Sharing the PNG does not change the installed icon."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Compartilhar o PNG não muda o ícone instalado."}}}},
     "Este agendamento avançado será mantido. Para alterar os horários, abra o Tucano completo.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This advanced schedule will be preserved. To change its timing, open the full Tucano app."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Este agendamento avançado será mantido. Para alterar os horários, abra o Tucano completo."}}}},
     "Confirmar importação": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Confirm import"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Confirmar importação"}}}},
     "Importar": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Import"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Importar"}}}},
@@ -7354,6 +7355,10 @@
         }
       }
     },
+    "Ícone do app": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "App icon"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Ícone do app"}}}},
+    "Ícone original": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Original icon"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Ícone original"}}}},
+    "Natal": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Christmas"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Natal"}}}},
+    "Não consegui trocar o ícone.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Couldn’t change the icon."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Não consegui trocar o ícone."}}}},
     "Idioma do app": {
       "localizations": {
         "en": {

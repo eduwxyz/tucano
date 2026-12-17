@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as Application from 'expo-application'
 import * as IntentLauncher from 'expo-intent-launcher'
 import { useKeyboardHeight } from '../ui/Scaffolds'
+import { requireOptionalNativeModule } from 'expo'
 import { AppState, Keyboard, Linking, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native'
 import { Image } from 'expo-image'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -110,6 +111,7 @@ export function MoreScreen({ switchServer }: { switchServer: () => void }) {
             <AppearanceRow />
             <Line title={t('Estúdio de ícones')} icon={Icons.Brush} detail="PNG" trailing={Icons.ChevronRight} onClick={() => setStudio(true)} />
             {studio && <IconStudio close={() => setStudio(false)} />}
+            {launcher && <LauncherRow module={launcher} />}
             <Line title={t('Notificações')} icon={Icons.Notifications} detail={store.pushReady ? t('Registrado') : t('Sem registro')} trailing={Icons.ChevronRight} onClick={() => setDiagnostics(true)} />
             {/* English or Portuguese: Android 13+ keeps each app's language in the system's settings. */}
             <Line
@@ -209,6 +211,65 @@ function appLanguage(): string {
   }
   if (name == null || name.length === 0 || name === language) name = language === 'pt' ? 'português' : language === 'en' ? 'English' : language
   return name.charAt(0).toLocaleUpperCase(tag) + name.slice(1)
+}
+
+const launcher = requireOptionalNativeModule<{
+  current(): string
+  select(name: string): Promise<void>
+}>('TucanoLauncherIcon')
+
+function LauncherRow({ module }: { module: NonNullable<typeof launcher> }) {
+  const store = useStore()
+  const T = useTheme()
+  const [open, setOpen] = useState(false)
+  const [selected, setSelected] = useState(() => module.current())
+  const [preview, setPreview] = useState(selected)
+  const [busy, setBusy] = useState(false)
+  const variants = [
+    { id: 'Original', title: t('Ícone original'), image: require('../../assets/icon.png') },
+    { id: 'Christmas', title: t('Natal'), image: require('../../assets/launcher-christmas.png') },
+    { id: 'Rose', title: t('Rosa'), image: require('../../assets/launcher-rose.png') },
+    { id: 'Winter', title: t('Gorro'), image: require('../../assets/launcher-winter.png') },
+    { id: 'Pixel', title: t('Pixel'), image: require('../../assets/launcher-pixel.png') },
+    { id: 'Headphones', title: t('Fones'), image: require('../../assets/launcher-headphones.png') },
+    { id: 'Heart', title: t('Coração'), image: require('../../assets/launcher-heart.png') },
+    { id: 'Party', title: t('Festa'), image: require('../../assets/launcher-party.png') },
+    { id: 'Ninja', title: t('Ninja'), image: require('../../assets/launcher-ninja.png') },
+    { id: 'Crown', title: t('Coroa'), image: require('../../assets/launcher-crown.png') },
+    { id: 'Wizard', title: t('Bruxo'), image: require('../../assets/launcher-wizard.png') },
+  ]
+  async function choose(value: string) {
+    setOpen(false)
+    if (busy || selected === value) return
+    setBusy(true)
+    try {
+      await module.select(value)
+    } catch {
+      store.problem = t('Não consegui trocar o ícone.')
+    } finally {
+      setSelected(module.current())
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <Line title={t('Ícone do app')} icon={Icons.Brush} detail={variants.find(v => v.id === selected)?.title ?? ''}
+        trailing={Icons.UnfoldMore} onClick={() => { if (!busy) { setPreview(selected); setOpen(true) } }} />
+      {open && <Sheet title={t('Ícone do app')} cancel={t('Fechar')} confirm={t('Aplicar ícone')}
+        confirmEnabled={!busy && preview !== selected} onConfirm={() => void choose(preview)} onDismiss={() => setOpen(false)}>
+        <ScrollView>
+          {variants.map(({ id, title, image }) => (
+            <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: id === preview }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 10 }} onPress={() => setPreview(id)}>
+              <Image source={image} style={{ width: 48, height: 48, borderRadius: 12 }} />
+              <Text style={[body(17), { flex: 1, color: T.text }]}>{title}</Text>
+              {id === preview && <Icon name={Icons.Check} size={22} color={T.actionText} />}
+            </Pressable>
+          ))}
+        </ScrollView>
+      </Sheet>}
+    </>
+  )
 }
 
 /** Light, dark, or as the phone: this phone's, not the Tucano's. */
