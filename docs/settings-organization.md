@@ -16,7 +16,7 @@ its scope and who can see it.
 
 | Group | Subjects |
 | --- | --- |
-| You | General · Appearance · Notifications · Dictation · Conversations |
+| You | General · Appearance · Notifications · Dictation · Tucano on screen · Conversations |
 | Agents | Autonomy · Limits · Routines · Tuca · Browser |
 | Models | Agent models · Harnesses · Accounts · Classifiers · Router · Memory |
 | Connections | Phone and Telegram · Servers · MCP access |

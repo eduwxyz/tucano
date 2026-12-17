@@ -31,13 +31,14 @@ export default defineConfig({
   preload: {
     build: {
       rolldownOptions: {
-        input: { index: 'src/preload/index.ts', server: 'src/preload/server.ts' },
+        input: { index: 'src/preload/index.ts', server: 'src/preload/server.ts', ask: 'src/preload/ask.ts' },
         output: { format: 'cjs', entryFileNames: '[name].cjs' }
       }
     }
   },
   renderer: {
     plugins: [catalogPart(['ui', 'shared']), react()],
-    build: { minify: true }
+    // The app's window, and the bar of Tucano na tela (src/main/screen-ask.ts).
+    build: { minify: true, rolldownOptions: { input: { index: 'src/renderer/index.html', ask: 'src/renderer/ask.html' } } }
   }
 })

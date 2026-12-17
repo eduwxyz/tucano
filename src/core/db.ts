@@ -58,6 +58,7 @@ import {
   type Settings,
   type Skill,
   type SkillVersion,
+  type ScreenContext,
   type ThreadSummary,
   type ToolClass,
   type Trigger,
@@ -938,7 +939,9 @@ const COLUMNS: [string, string, string][] = [
   // A request an agent hands to itself, in its DM with whoever asked (continue_in_dm): nothing of it goes back (1).
   ['delegations', 'private', 'INTEGER NOT NULL DEFAULT 0'],
   // Custom per-call timeout in seconds (custom connectors only); unset falls back to CALL_TIMEOUT_MS (120 s).
-  ['connectors', 'timeout_seconds', 'INTEGER']
+  ['connectors', 'timeout_seconds', 'INTEGER'],
+  // What a question asked from the screen was about (Message.screen, src/main/screen-ask.ts), as JSON.
+  ['messages', 'screen', 'TEXT']
 ]
 
 // What a file that ran every migration has, read once per process from the list run on an empty
@@ -1852,6 +1855,7 @@ export class Db {
       ...(r['send_mode'] === 'queue' ? { sendMode: 'queue' as const } : {}),
       ...(r['title'] ? { title: str(r['title']) } : {}),
       ...(r['via'] ? { via: str(r['via']) } : {}),
+      ...(r['screen'] ? { screen: JSON.parse(str(r['screen'])) as ScreenContext } : {}),
       ...(r['stop_job'] ? { stop: { job: str(r['stop_job']) } } : {})
     }
   }
@@ -2069,7 +2073,7 @@ export class Db {
   saveMessage(m: Message): void {
     this.db
       .prepare(
-        `INSERT INTO messages (id, conversation_id, author_kind, author_id, text, at, run, routine, thread_id, via, stop_job, send_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO messages (id, conversation_id, author_kind, author_id, text, at, run, routine, thread_id, via, stop_job, send_mode, screen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET text = excluded.text, run = excluded.run, stop_job = excluded.stop_job, send_mode = excluded.send_mode`
       )
       .run(
@@ -2084,7 +2088,8 @@ export class Db {
         m.threadId ?? null,
         m.via ?? null,
         m.stop?.job ?? null,
-        m.sendMode ?? null
+        m.sendMode ?? null,
+        m.screen ? JSON.stringify(m.screen) : null
       )
   }
 
@@ -2677,6 +2682,22 @@ export class Db {
 
   artifacts(): Artifact[] {
     return (this.db.prepare('SELECT * FROM artifacts ORDER BY created_at').all() as Row[]).map((r) => this.toArtifact(r))
+  }
+
+  // What came attached to one message (Tucano na tela moves a question with its picture).
+  artifactsOfMessage(messageId: string): Artifact[] {
+    return (this.db.prepare('SELECT * FROM artifacts WHERE message_id = ? ORDER BY created_at').all(messageId) as Row[]).map((r) => this.toArtifact(r))
+  }
+
+  // A question asked from the screen moved to another agent's DM: it and its replies leave the first
+  // one (src/core/index.ts, screenMove). Their attachments' rows go too; the files stay on disk.
+  removeMessages(ids: string[]): void {
+    if (ids.length === 0) return
+    const marks = ids.map(() => '?').join(', ')
+    this.tx(() => {
+      this.db.prepare(`DELETE FROM artifacts WHERE message_id IN (${marks})`).run(...ids)
+      this.db.prepare(`DELETE FROM messages WHERE id IN (${marks})`).run(...ids)
+    })
   }
 
   artifact(id: string): Artifact | undefined {

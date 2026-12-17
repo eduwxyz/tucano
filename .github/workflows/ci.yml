@@ -73,6 +73,10 @@ jobs:
       - if: startsWith(matrix.shard, '1/') # the WhatsApp link program: vet and its own tests
         working-directory: native/whatsapp
         run: go vet ./... && go test ./...
+      - if: startsWith(matrix.shard, '1/') # Tucano na tela's program: vet, its tests, and a build for every system it runs on
+        working-directory: native/screen
+        shell: bash
+        run: go vet ./... && go test ./... && GOOS=windows GOARCH=amd64 go build -o /dev/null . && GOOS=linux GOARCH=amd64 go build -o /dev/null . && GOOS=linux GOARCH=arm64 go build -o /dev/null .
 
   # The same steps on macOS, on main only (see the top of this file). No `name` with the
   # matrix in it: a skipped job never expands its matrix, so the PR would show it raw.

@@ -1,0 +1,93 @@
+package main
+
+// The protocol's shapes (PROTOCOL.md). Every platform fills these.
+
+type Rect struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+	W int `json:"w"`
+	H int `json:"h"`
+}
+
+type Win struct {
+	Rect
+	App   string `json:"app"`
+	Title string `json:"title,omitempty"`
+	Pid   int    `json:"pid,omitempty"`
+	ID    string `json:"id,omitempty"`
+}
+
+type Elem struct {
+	Rect
+	Role  string `json:"role"`
+	Name  string `json:"name,omitempty"`
+	Value string `json:"value,omitempty"`
+}
+
+type Hit struct {
+	Window  *Win  `json:"window,omitempty"`
+	Element *Elem `json:"element,omitempty"`
+}
+
+type Reading struct {
+	Window  *Win   `json:"window,omitempty"`
+	Element *Elem  `json:"element,omitempty"`
+	URL     string `json:"url,omitempty"`
+	Text    string `json:"text,omitempty"`
+}
+
+type StartConfig struct {
+	Hotkey string `json:"hotkey"`
+	HoldMs int    `json:"holdMs"`
+	AppPid int    `json:"appPid"`
+}
+
+type StartResult struct {
+	Platform string `json:"platform"`
+	Units    string `json:"units"`
+	CanPick  bool   `json:"canPick"`
+}
+
+// Point is a request's optional x/y.
+type Point struct {
+	X int
+	Y int
+}
+
+// Emit sends an event; safe from any goroutine.
+type Emit func(event string, fields map[string]any)
+
+// CodedError carries a protocol error code.
+type CodedError struct {
+	Code    string
+	Message string
+}
+
+func (e *CodedError) Error() string { return e.Message }
+
+func errCode(code, msg string) error { return &CodedError{Code: code, Message: msg} }
+
+// Platform is what each system implements (platform_windows.go, platform_linux.go).
+type Platform interface {
+	// Start watches for the hotkey (or changes it). Events go out through emit.
+	Start(cfg StartConfig, emit Emit) (StartResult, error)
+	Stop()
+	Permissions() map[string]bool
+	At(p Point) (*Hit, error)
+	// Read reads what was picked; p nil: the focused window and element.
+	Read(p *Point) (*Reading, error)
+	// Screenshot is Wayland only: the path of a PNG of the screen.
+	Screenshot() (string, error)
+	Close()
+}
+
+// Hotkeys the protocol knows, by name: the modifiers held with Space.
+var hotkeyMods = map[string][]string{
+	"ctrl+space":       {"ctrl"},
+	"ctrl+alt+space":   {"ctrl", "alt"},
+	"ctrl+shift+space": {"ctrl", "shift"},
+	"alt+space":        {"alt"},
+}
+
+const maxText = 8000
+const maxValue = 2000

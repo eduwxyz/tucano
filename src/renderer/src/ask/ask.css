@@ -1,0 +1,385 @@
+/* The bar of Tucano na tela: a glass card in a transparent window (src/main/screen-ask.ts leaves 28px
+   around it for the shadow), the look of the prototype the person approved. */
+html.ask-page,
+html.ask-page body,
+html.ask-page #root {
+  background: transparent !important;
+  height: auto;
+  overflow: hidden;
+}
+.ask-page {
+  --ask-ink: #1b1916;
+  --ask-ink-2: #5c564e;
+  --ask-ink-3: #8a8379;
+  --ask-accent: #e0621f;
+  --ask-accent-soft: rgba(224, 98, 31, 0.14);
+  --ask-glass: rgba(252, 250, 247, 0.94);
+  --ask-line: rgba(255, 255, 255, 0.7);
+  --ask-edge: rgba(40, 30, 20, 0.14);
+  --ask-hover: rgba(40, 30, 20, 0.06);
+  --ask-on: rgba(40, 30, 20, 0.085);
+  --ask-hair: rgba(40, 30, 20, 0.09);
+  --ask-kbd: rgba(40, 30, 20, 0.07);
+  --ask-spring: cubic-bezier(0.32, 1.25, 0.5, 1);
+  --ask-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-color-scheme: dark) {
+  .ask-page {
+    --ask-ink: #f1ece5;
+    --ask-ink-2: #b3aca2;
+    --ask-ink-3: #847d74;
+    --ask-accent: #ff8a3d;
+    --ask-accent-soft: rgba(255, 138, 61, 0.16);
+    --ask-glass: rgba(30, 28, 27, 0.94);
+    --ask-line: rgba(255, 255, 255, 0.09);
+    --ask-edge: rgba(0, 0, 0, 0.6);
+    --ask-hover: rgba(255, 255, 255, 0.06);
+    --ask-on: rgba(255, 255, 255, 0.09);
+    --ask-hair: rgba(255, 255, 255, 0.08);
+    --ask-kbd: rgba(255, 255, 255, 0.09);
+  }
+}
+.ask-wrap {
+  padding: 28px;
+}
+.ask-card {
+  background: var(--ask-glass);
+  -webkit-backdrop-filter: blur(40px) saturate(180%);
+  backdrop-filter: blur(40px) saturate(180%);
+  border-radius: 18px;
+  box-shadow: 0 0 0 0.5px var(--ask-edge), 0 22px 56px rgba(30, 15, 0, 0.3), 0 6px 16px rgba(30, 15, 0, 0.14), inset 0 0.5px 0 var(--ask-line);
+  color: var(--ask-ink);
+  overflow: hidden;
+  outline: none;
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI', system-ui, sans-serif;
+  animation: ask-in 340ms var(--ask-spring);
+}
+@keyframes ask-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(-6px);
+    filter: blur(6px);
+  }
+}
+.ask-chips {
+  display: flex;
+  padding: 12px 14px 0;
+}
+.ask-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 4px 8px 4px 4px;
+  border-radius: 10px;
+  background: var(--ask-kbd);
+  font-size: 12.5px;
+  color: var(--ask-ink-2);
+  animation: ask-fade 260ms var(--ask-out);
+}
+.ask-chip > span:last-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.ask-chip strong {
+  color: var(--ask-ink);
+  font-weight: 600;
+}
+.ask-shot {
+  position: relative;
+  width: 44px;
+  height: 28px;
+  border-radius: 6px;
+  overflow: hidden;
+  flex: none;
+  background: var(--ask-kbd);
+  box-shadow: 0 0 0 0.5px var(--ask-hair);
+}
+.ask-shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+  display: block;
+}
+.ask-shot b {
+  position: absolute;
+  border: 1.5px solid var(--ask-accent);
+  border-radius: 2px;
+  background: var(--ask-accent-soft);
+  min-width: 4px;
+  min-height: 3px;
+}
+@keyframes ask-fade {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+.ask-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px 12px 18px;
+}
+.ask-input input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 21px;
+  letter-spacing: -0.01em;
+  color: var(--ask-ink);
+  padding: 4px 0;
+}
+.ask-page .ask-input input,
+.ask-page .ask-input input:focus,
+.ask-page .ask-input input:focus-visible {
+  outline: none;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  height: auto;
+  border-radius: 0;
+}
+.ask-input input::placeholder {
+  color: var(--ask-ink-3);
+}
+.ask-asked {
+  flex: 1;
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  padding: 4px 0;
+  animation: ask-fade 220ms var(--ask-out);
+}
+.ask-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ask-kbd);
+  color: var(--ask-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: default;
+  transition: background 160ms;
+}
+.ask-who:hover {
+  background: var(--ask-on);
+}
+.ask-who.is-auto {
+  color: var(--ask-ink-3);
+  font-weight: 500;
+  padding-left: 11px;
+}
+.ask-who.is-thinking {
+  background: linear-gradient(90deg, var(--ask-kbd), var(--ask-accent-soft), var(--ask-kbd));
+  background-size: 200% 100%;
+  animation: ask-sheen 1s linear infinite;
+  color: var(--ask-ink-2);
+  font-weight: 500;
+  padding-left: 11px;
+}
+.ask-who.is-picked {
+  animation: ask-pop 380ms var(--ask-spring);
+}
+@keyframes ask-sheen {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes ask-pop {
+  from {
+    transform: scale(0.85);
+    opacity: 0.4;
+  }
+}
+.ask-list {
+  border-top: 1px solid var(--ask-hair);
+  padding: 6px;
+  display: grid;
+  gap: 1px;
+  max-height: 320px;
+  overflow-y: auto;
+  animation: ask-fade 200ms var(--ask-out);
+}
+.ask-sec {
+  font-size: 11.5px;
+  color: var(--ask-ink-3);
+  font-weight: 600;
+  padding: 6px 10px 4px;
+}
+.ask-row {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ask-ink);
+  font: inherit;
+  text-align: left;
+  width: 100%;
+  cursor: default;
+  transition: background 120ms;
+}
+.ask-row:hover {
+  background: var(--ask-hover);
+}
+.ask-row.is-on {
+  background: var(--ask-on);
+}
+.ask-row small {
+  color: var(--ask-ink-3);
+  margin-left: 6px;
+}
+.ask-g {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  background: var(--ask-kbd);
+  color: var(--ask-ink-2);
+  font-size: 13px;
+}
+.ask-meta {
+  font-size: 12px;
+  color: var(--ask-ink-3);
+}
+.ask-row .ask-meta kbd {
+  visibility: hidden;
+}
+.ask-row.is-on .ask-meta kbd {
+  visibility: visible;
+}
+.ask-answer {
+  border-top: 1px solid var(--ask-hair);
+  padding: 12px 18px 10px;
+}
+.ask-status {
+  font-size: 13.5px;
+}
+.shimmer {
+  background: linear-gradient(90deg, var(--ask-ink-3) 30%, var(--ask-ink) 50%, var(--ask-ink-3) 70%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ask-sheen 1.4s linear infinite;
+}
+.ask-ans {
+  font-size: 14.5px;
+  line-height: 1.55;
+  max-height: 46vh;
+  overflow-y: auto;
+  user-select: text;
+}
+.ask-ans p {
+  margin: 0 0 8px;
+}
+.ask-ans ul,
+.ask-ans ol {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+.ask-ans pre {
+  white-space: pre-wrap;
+  background: var(--ask-kbd);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+}
+.ask-ans a {
+  color: var(--ask-accent);
+}
+.ask-note {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--ask-ink-2);
+}
+.ask-note--bad,
+.ask-error {
+  color: #d9480f;
+}
+.ask-error {
+  padding: 0 18px 10px;
+  font-size: 12.5px;
+}
+.ask-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--ask-hair);
+  font-size: 12px;
+  color: var(--ask-ink-3);
+  background: color-mix(in srgb, var(--ask-kbd) 50%, transparent);
+}
+.ask-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ask-ink-2);
+  font-weight: 600;
+}
+.ask-mark i {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: var(--ask-accent);
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+}
+.ask-saved {
+  color: var(--ask-ink-2);
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+.ask-saved::before {
+  content: '✓';
+  color: var(--ask-accent);
+  font-weight: 700;
+}
+.ask-keys {
+  margin-left: auto;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.ask-keys span {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  white-space: nowrap;
+}
+.ask-page kbd {
+  font-family: inherit;
+  font-size: 11px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5px;
+  display: inline-grid;
+  place-items: center;
+  background: var(--ask-kbd);
+  color: var(--ask-ink-2);
+  font-weight: 600;
+}

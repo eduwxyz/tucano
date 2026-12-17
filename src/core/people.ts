@@ -449,6 +449,7 @@ export class People {
         return { type: 'settings', settings: this.settingsFor(person, event.settings) }
       // Gone from a DM (or someone's own memory): only its person hears of it (its id is no one else's to know).
       case 'conversation_removed':
+      case 'messages_removed':
       case 'routine_removed':
       case 'memory_removed': {
         if (event.for !== undefined && event.for !== person.id) return undefined

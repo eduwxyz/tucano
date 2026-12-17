@@ -89,6 +89,17 @@ contextBridge.exposeInMainWorld('tucano', {
       return () => ipcRenderer.removeListener('omarchy', listener)
     }
   },
+  // Tucano na tela (src/main/screen-ask.ts): its settings, for this computer.
+  screen: {
+    state: (): Promise<unknown> => ipcRenderer.invoke('screen:state'),
+    set: (prefs: { on?: boolean; hotkey?: string }): Promise<unknown> => ipcRenderer.invoke('screen:set', prefs),
+    allow: (): Promise<unknown> => ipcRenderer.invoke('screen:allow'),
+    onChanged: (cb: (state: unknown) => void): (() => void) => {
+      const listener = (_e: unknown, state: unknown): void => cb(state)
+      ipcRenderer.on('screen', listener)
+      return () => ipcRenderer.removeListener('screen', listener)
+    }
+  },
   checkUpdates: (): void => ipcRenderer.send('update:check'),
   installUpdate: (): void => ipcRenderer.send('update:install'),
   // Seu iPhone: the app on the phone, over the home Wi-Fi (src/main/home-phone.ts).

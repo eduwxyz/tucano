@@ -133,6 +133,7 @@ import { openFeedback } from './Feedback'
 import { STORE_SERVICES, type StoreService } from '../../../shared/store'
 import type { NotifyState } from '../rpc'
 import { hasServers, NodeCard, ServersCard } from './Servers'
+import { HOTKEYS, hotkeyLabel, type ScreenHotkey, type ScreenState } from '../../../shared/screen'
 import { HomePhoneCard } from './HomePhone'
 import { useWorkspaceList } from './Workspaces'
 import { AccountCard } from './Account'
@@ -3372,6 +3373,57 @@ export function Toggle({ on, onChange, disabled, label }: { on: boolean; onChang
   return <button className={`toggle ${on ? 'is-on' : ''}`} role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} />
 }
 
+// Tucano na tela (src/main/screen-ask.ts): the key held anywhere brings the bar over any app. This
+// computer's, not the workspace's: on or off, the key, and on a Mac the two permissions it needs.
+function ScreenAskCard(): ReactNode {
+  const api = window.tucano.screen!
+  const [state, setState] = useState<ScreenState | null>(null)
+  useEffect(() => {
+    void api.state().then(setState)
+    return api.onChanged(setState)
+  }, [api])
+  if (!state) return null
+  const words = { rightOption: L('ui.pages.screenRightOption'), space: L('ui.pages.screenSpace') }
+  const key = hotkeyLabel(state.hotkey, words)
+  const mac = state.platform === 'mac' || navigator.platform.toLowerCase().includes('mac')
+  const needs = mac && (!state.accessibility || !state.screenRecording)
+  return (
+    <Card title={L('ui.pages.screenTitle')} section="app-screen" lead={L('ui.pages.screenLead', { key })}>
+      <div className="key-row">
+        <Icon name="eye" />
+        <div className="grow">
+          <strong>{L('ui.pages.screenOn')}</strong>
+          <p className="muted small">{state.available ? L('ui.pages.screenOnHint') : L('ui.pages.screenMissing')}</p>
+        </div>
+        <Toggle on={state.on} disabled={!state.available} onChange={(on) => void api.set({ on }).then(setState)} />
+      </div>
+      {state.on && !mac && (
+        <div className="key-row">
+          <Icon name="key" />
+          <div className="grow">
+            <strong>{L('ui.pages.screenKey')}</strong>
+            <p className="muted small">{state.platform === 'wayland' ? L('ui.pages.screenKeyWayland') : L('ui.pages.screenKeyHint')}</p>
+          </div>
+          <Select aria-label={L('ui.pages.screenKey')} value={state.hotkey} onChange={(v) => v && void api.set({ hotkey: v as ScreenHotkey }).then(setState)} options={HOTKEYS.other.map((k) => ({ value: k, label: hotkeyLabel(k, words) }))} />
+        </div>
+      )}
+      {state.on && needs && (
+        <div className="key-row">
+          <Icon name="lock" />
+          <div className="grow">
+            <strong>{!state.accessibility ? L('ui.pages.screenAllowAccessibility') : L('ui.pages.screenAllowRecording')}</strong>
+            <p className="muted small">{!state.accessibility ? L('ui.pages.screenAccessibilityWhy') : L('ui.pages.screenRecordingWhy')}</p>
+          </div>
+          <button type="button" className="btn btn--primary" onClick={() => void api.allow().then(setState)}>
+            {L('ui.pages.screenAllow')}
+          </button>
+        </div>
+      )}
+      {state.on && state.error && <p className="small error">{state.error}</p>}
+    </Card>
+  )
+}
+
 // ---------- Settings ----------
 
 // Português or English: the app's, and the language agents answer in. Labeled in both, so anyone finds it.
@@ -4393,6 +4445,8 @@ export function SettingsPage(): ReactNode {
         )}
 
         {on('geral') && admin && <SectionAnchor id="app-dictation" sections={structure}><VoiceCard /></SectionAnchor>}
+
+        {on('geral') && window.tucano?.screen && <SectionAnchor id="app-screen" sections={structure}><ScreenAskCard /></SectionAnchor>}
 
         {on('geral') && (
           <SectionAnchor id="app-conversation" sections={structure}>

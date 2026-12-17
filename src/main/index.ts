@@ -18,6 +18,7 @@ import { isHolidaySeason } from '../shared/holiday'
 import { frameMayLeave, MINI_APP_CSP, wrapMiniApp } from '../shared/mini-app-kit'
 import { appMayCheck, appMayHave, isAppPage, isOutsideLink } from '../shared/links'
 import { Browsers } from './browser'
+import { ScreenAsk } from './screen-ask'
 import { Servers } from './servers'
 import { thisDevice } from './redeem'
 import { placeOf, serverNote, type DesktopPlaces } from '../shared/servers'
@@ -238,6 +239,8 @@ const resource = (name: string): string => (app.isPackaged ? join(process.resour
 const whisperDir = (): string => (app.isPackaged ? join(process.resourcesPath, 'whisper') : join(app.getAppPath(), 'build', 'whisper', `${({ darwin: 'mac', win32: 'win' } as Record<string, string>)[process.platform] ?? process.platform}-${process.arch}`))
 // The program that links a WhatsApp number (scripts/whatsapp-link.mjs), packed with the app; in development, this machine's build.
 const whatsappBin = (): string => join(app.isPackaged ? join(process.resourcesPath, 'whatsapp') : join(app.getAppPath(), 'build', 'whatsapp', `${({ darwin: 'mac', win32: 'win' } as Record<string, string>)[process.platform] ?? process.platform}-${process.arch}`), process.platform === 'win32' ? 'tucano-whatsapp.exe' : 'tucano-whatsapp')
+// Tucano na tela's program (native/screen): Swift on a Mac, Go elsewhere (scripts/screen-helper.mjs).
+const screenBin = (): string => join(app.isPackaged ? join(process.resourcesPath, 'screen') : join(app.getAppPath(), 'build', 'screen', `${({ darwin: 'mac', win32: 'win' } as Record<string, string>)[process.platform] ?? process.platform}-${process.arch}`), process.platform === 'win32' ? 'tucano-screen.exe' : 'tucano-screen')
 // The system's own player: afplay on a Mac; on Windows .NET's SoundPlayer, with nothing
 // to install; on Linux PipeWire's or PulseAudio's, else ALSA's.
 const player = ((): ((file: string) => [string, string[]]) | null => {
@@ -1360,6 +1363,7 @@ if (moved === 'old-app-open' || moved === 'keychain-denied') {
   app.on('child-process-gone', (_e, d) => d.type === 'GPU' && servers.repaint()) // a wake can take the GPU process down
   createWindow()
   if (!launch.qa) setTray()
+  if (!launch.qa) startScreenAsk()
   if (!launch.qa) updates.start()
   // Only the installed app takes tucano:// links: a development run would take them from it.
   if (app.isPackaged && !launch.qa) app.setAsDefaultProtocolClient('tucano')
@@ -1370,6 +1374,45 @@ if (moved === 'old-app-open' || moved === 'keychain-denied') {
     if (!mainWindow || mainWindow.isDestroyed()) createWindow()
   })
 })
+
+// Tucano na tela (src/main/screen-ask.ts): the key held anywhere, the bar over any app.
+let screenAsk: ScreenAsk | undefined
+function startScreenAsk(): void {
+  screenAsk = new ScreenAsk({
+    bin: screenBin(),
+    prefsFile: join(dataDir(), 'screen.json'),
+    preload: join(import.meta.dirname, '../preload/ask.cjs'),
+    page: () => (process.env['ELECTRON_RENDERER_URL'] ? { url: `${process.env['ELECTRON_RENDERER_URL']}/ask.html` } : { file: join(import.meta.dirname, '../renderer/ask.html') }),
+    core: async () => {
+      const runtime = startCore(registry.selected())
+      try {
+        await runtime.ready
+        return runtime.child
+      } catch {
+        return undefined
+      }
+    },
+    server: () => servers.onScreen(),
+    openConversation: (conversationId) => {
+      const server = servers.onScreen()
+      if (!server) return showWindow(conversationId)
+      showWindow()
+      server.contents.send('server:open', { conversationId })
+      server.contents.focus()
+    },
+    changed: (state) => mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.send('screen', state)
+  })
+  screenAsk.start()
+  // A development run's tests drive it from outside (no key to hold there).
+  if (!app.isPackaged && process.env['TUCANO_SCREEN_TEST']) Object.assign(globalThis, { tucanoScreenAsk: screenAsk })
+}
+ipcMain.handle('screen:state', (event) => (fromApp(event) ? screenAsk?.state() : undefined))
+ipcMain.handle('screen:set', (event, prefs: unknown) => {
+  if (!fromApp(event) || !screenAsk || !prefs || typeof prefs !== 'object') return undefined
+  const p = prefs as { on?: unknown; hotkey?: unknown }
+  return screenAsk.set({ ...(typeof p.on === 'boolean' ? { on: p.on } : {}), ...(typeof p.hotkey === 'string' ? { hotkey: p.hotkey as never } : {}) })
+})
+ipcMain.handle('screen:allow', (event) => (fromApp(event) ? screenAsk?.allow() : undefined))
 
 // A Mac keeps the app in the Dock, Linux and Windows in the tray (see setTray); elsewhere it quits.
 app.on('window-all-closed', () => {
@@ -1397,6 +1440,7 @@ app.on('before-quit', (event) => {
   if (waitForUsage(event)) return
   quitting = true
   void phone?.quit()
+  screenAsk?.quit()
   servers.quit()
   for (const r of cores.values()) {
     r.browsers.quit()
