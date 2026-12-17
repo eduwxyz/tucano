@@ -303,6 +303,7 @@ struct MoreScreen: View {
     let switchServer: () -> Void
     @State private var full = false
     @State private var diagnostics = false
+    @State private var demo = false
     @AppStorage("appearance") private var appearance = "system"
 
     var body: some View {
@@ -346,6 +347,9 @@ struct MoreScreen: View {
                         } label: {
                             row(String(localized: "Aparência"), "circle.lefthalf.filled", appearanceName, trailing: "chevron.up.chevron.down")
                         }
+                        Button { demo = true } label: {
+                            row(String(localized: "Modo apresentação"), "play.rectangle", "Aurora Studio", trailing: "chevron.right")
+                        }.fullScreenCover(isPresented: $demo) { PresentationSample() }
                         Button { diagnostics = true } label: {
                             row(String(localized: "Notificações"), "bell", store.pushReady ? String(localized: "Registrado") : String(localized: "Sem registro"), trailing: "chevron.right")
                         }.sheet(isPresented: $diagnostics) { PushDetails() }
@@ -489,5 +493,48 @@ struct FullTucano: View {
             }
         }
         .sheet(item: $shared) { file in ShareSheet(items: [file]).presentationDetents([.medium, .large]) }
+    }
+}
+
+private struct PresentationSample: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var tab = 0
+    @State private var approved = false
+    @State private var leaving = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Text("Dados fictícios · sem envio").font(.headline).foregroundStyle(.secondary)
+                Picker("Modo apresentação", selection: $tab) {
+                    Text("Hoje").tag(0)
+                    Text("Conversas").tag(1)
+                    Text("Time").tag(2)
+                }.pickerStyle(.segmented)
+                if tab == 0 {
+                    Section("# Festival Sol") {
+                        if approved { Text("A capa foi aprovada.") } else { Text("Aprovar a capa do festival?") }
+                        Button { approved.toggle() } label: {
+                            if approved { Text("Reiniciar demonstração") } else { Text("Aprovar na demonstração") }
+                        }
+                    }
+                } else if tab == 1 {
+                    Section("# Festival Sol") {
+                        LabeledContent("Lia") { Text("A capa está pronta para revisão.") }
+                        if approved { LabeledContent("Nico") { Text("A capa foi aprovada.") } }
+                    }
+                } else {
+                    LabeledContent("Lia") { Text("Design") }
+                    LabeledContent("Nico") { Text("Produção") }
+                    if approved { Text("Pronto para publicar") } else { Text("Aguardando revisão") }
+                }
+            }
+            .navigationTitle("Aurora Studio")
+            .toolbar { Button("Sair") { leaving = true } }
+            .alert("Sair da apresentação?", isPresented: $leaving) {
+                Button("Cancelar", role: .cancel) {}
+                Button("Sair", role: .destructive) { dismiss() }
+            } message: { Text("As decisões da demonstração serão descartadas.") }
+        }.interactiveDismissDisabled()
     }
 }
