@@ -29,6 +29,7 @@ import {
   rememberModels,
   setEndpoint,
   setTab,
+  showLogin,
   testEngine,
   updateSettings,
   useStore,
@@ -671,11 +672,16 @@ export function AccountsCard(): ReactNode {
     if (next !== a.name) await renameAccount(a.id, next)
     setEditing(null)
   }
+  const signIn = async (id: string): Promise<void> => {
+    const r = await loginAccount(id)
+    if (r.screen) showLogin(r.screen)
+    else if (!r.opened) setManual((m) => ({ ...m, [id]: r.command }))
+    else setManual((m) => ({ ...m, [id]: '' }))
+  }
   const add = async (): Promise<void> => {
     const a = await addAccount(engine, name)
     setName('')
-    const r = await loginAccount(a.id)
-    if (!r.opened) setManual((m) => ({ ...m, [a.id]: r.command }))
+    await signIn(a.id)
   }
   const pinnedTo = (id: string): string[] =>
     agents
@@ -729,11 +735,13 @@ export function AccountsCard(): ReactNode {
             ) : (
               <>
                 {!a.loggedIn && (
-                  <button className="btn btn--sm btn--primary" onClick={() => void loginAccount(a.id).then((r) => setManual((m) => ({ ...m, [a.id]: r.opened ? '' : r.command })))}>
+                  <button className="btn btn--sm btn--primary" onClick={() => void signIn(a.id)}>
                     {L('ui.harness.signIn')}
                   </button>
                 )}
-                {primaryAccountOf(settings, a.engine) === a.id ? (
+                {a.engine === 'grok' ? (
+                  <span className="muted small">{L('ui.harness.deviceSignIn')}</span>
+                ) : primaryAccountOf(settings, a.engine) === a.id ? (
                   <>
                     <span className="muted small">{L('ui.harness.primary')}</span>
                     <button className="btn btn--ghost btn--sm" onClick={() => setPrimary(a.engine, '')}>
@@ -766,17 +774,23 @@ export function AccountsCard(): ReactNode {
         <Select
           value={engine}
           onChange={(v) => { if (v) void setEngine(v as AccountEngine) }}
-          options={ACCOUNT_ENGINES.filter((e) => engines[e].installed && accountsOn(e, os)).map((e) => ({ value: e, label: ENGINES[e].label }))}
+          options={ACCOUNT_ENGINES.filter((e) => (e === 'grok' || engines[e].installed) && accountsOn(e, os)).map((e) => ({ value: e, label: ENGINES[e].label }))}
           placeholder={L('ui.harness.engine')}
         />
         <input className="grow" placeholder={L('ui.harness.accountNameEGWork')} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void add()} />
-        <button className="btn btn--sm" disabled={!engines[engine].installed} onClick={() => void add()}>
+        <button className="btn btn--sm" disabled={engine !== 'grok' && !engines[engine].installed} onClick={() => void add()}>
           {L('ui.harness.addAndSignIn')}
+
         </button>
       </div>
       {engine === 'antigravity' && (
         <p className="hint">
           {L('ui.harness.signingInOpensAntigravity')}
+        </p>
+      )}
+      {engine === 'grok' && (
+        <p className="hint">
+          {L('ui.harness.grokSignsInWithAnXaiDevice')}
         </p>
       )}
       {removing && (
