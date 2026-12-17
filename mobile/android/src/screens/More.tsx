@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as Application from 'expo-application'
 import * as IntentLauncher from 'expo-intent-launcher'
 import { useKeyboardHeight } from '../ui/Scaffolds'
@@ -20,6 +20,8 @@ import { alpha, body, display, useTheme } from '../ui/Theme'
 import { ServerWebView, shareFiles } from './WebView'
 import { YouDropdownItem, YouMenuAnchor, youOpenOutside } from './YouForms'
 
+import { GateContext } from '../app/DeviceGate'
+
 const toucan = require('../../assets/toucan.png')
 
 /**
@@ -32,6 +34,7 @@ export function MoreScreen({ switchServer }: { switchServer: () => void }) {
   const nav = useNav()
   const insets = useSafeAreaInsets()
   const T = useTheme()
+  const gate = useContext(GateContext)
   const [diagnostics, setDiagnostics] = useState(false)
   const [full, setFull] = useState(false)
   // The app's language may have changed in the system's settings while away: read the phone's again.
@@ -106,6 +109,8 @@ export function MoreScreen({ switchServer }: { switchServer: () => void }) {
           <GroupLabel text={t('Este celular')} style={{ paddingHorizontal: 6 }} />
           <Group>
             <AppearanceRow />
+            {gate && <Line title={t('Bloqueio do app')} icon={Icons.Key} detail={gate.enabled ? t('Desativar') : t('Ativar')}
+              trailing={Icons.ChevronRight} onClick={gate.toggle} />}
             <Line title={t('Notificações')} icon={Icons.Notifications} detail={store.pushReady ? t('Registrado') : t('Sem registro')} trailing={Icons.ChevronRight} onClick={() => setDiagnostics(true)} />
             {/* English or Portuguese: Android 13+ keeps each app's language in the system's settings. */}
             <Line

@@ -302,6 +302,7 @@ struct MoreScreen: View {
     @Environment(Store.self) private var store
     let switchServer: () -> Void
     @State private var full = false
+    @Environment(DeviceLock.self) private var lock
     @State private var diagnostics = false
     @AppStorage("appearance") private var appearance = "system"
 
@@ -346,6 +347,9 @@ struct MoreScreen: View {
                         } label: {
                             row(String(localized: "Aparência"), "circle.lefthalf.filled", appearanceName, trailing: "chevron.up.chevron.down")
                         }
+                        Button { lock.change() } label: {
+                            row(String(localized: "Bloqueio do app"), "lock", lock.enabled ? String(localized: "Desativar") : String(localized: "Ativar"), trailing: "chevron.right")
+                        }.disabled(lock.busy)
                         Button { diagnostics = true } label: {
                             row(String(localized: "Notificações"), "bell", store.pushReady ? String(localized: "Registrado") : String(localized: "Sem registro"), trailing: "chevron.right")
                         }.sheet(isPresented: $diagnostics) { PushDetails() }
