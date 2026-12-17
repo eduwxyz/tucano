@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { Parser } from '../src/core/engines/cli'
 import { claudeArgs, claudeInput, claudeParser, userProvider } from '../src/core/engines/claude'
 import { CODEX_DISABLED_FEATURES, codexArgs, codexEnv, codexParser, userCodexProvider } from '../src/core/engines/codex'
-import { ANTIGRAVITY_TOKENS, antigravityArgs, antigravityHomeEnv, antigravityInput, antigravityModel, antigravityParser, antigravityPrompt, antigravitySettings, antigravityTurnDirs, parseAntigravityModels, RULES_MAX } from '../src/core/engines/antigravity'
+import { ANTIGRAVITY_TOKENS, antigravityArgs, antigravityEngine, antigravityHomeEnv, antigravityInput, antigravityModel, antigravityParser, antigravityPrompt, antigravitySettings, antigravityTurnDirs, parseAntigravityModels, RULES_MAX } from '../src/core/engines/antigravity'
 import { cursorArgs, cursorCleanup, cursorConfig, cursorEngine, cursorHomeEnv, cursorParser, cursorSignedIn, cursorSlug, cursorWorkerSocket, cursorTurnDirs, imageRefused, parseCursorModels } from '../src/core/engines/cursor'
 import { grokArgs, grokCleanup, grokConfig, grokEngine, grokLogin, grokParser, grokPrompt, grokTurnDirs, grokTurnEnv, parseGrokModels, userGrokHome } from '../src/core/engines/grok'
 import { CLINE_OFF, clineArgs, clineEngine, clineLead, clineLogins, clineMcp, clineModel, clineParser, clinePrompt, clineSettings, clineTurnDirs, clineTurnEnv, clineCleanup, clineLoginEnv, clineProvidersFile } from '../src/core/engines/cline'
@@ -310,6 +310,17 @@ describe('Antigravity stream', () => {
     expect((feed(antigravityParser(), [canceled])[0] as { message: string }).message).toMatch(/CANCELED/)
   })
 
+  it('turns a successful result without a response into an error', () => {
+    const empty = JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: '', usage: {} } })
+    expect(feed(antigravityParser(), [empty])).toEqual([{ type: 'error', message: expect.stringMatching(/Antigravity/) }])
+  })
+
+  it('keeps an empty result after a tool ran, so the turn is not run again', () => {
+    const tool = JSON.stringify({ event: 'step_update', step_update: { step_index: 1, step_type: 'tool', state: 'DONE', tool_name: 'mcp_tucano_send_message' } })
+    const empty = JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: '', usage: {} } })
+    expect(feed(antigravityParser(), [tool, empty])).toEqual([expect.objectContaining({ type: 'done', text: '' })])
+  })
+
   it('reports an exit without a result, and says to sign in when that was it', () => {
     const quota = feed(antigravityParser(), [lines[0]!], 1, 'boom\nquota exceeded')
     expect(quota).toHaveLength(1)
@@ -320,6 +331,36 @@ describe('Antigravity stream', () => {
 
   it('ignores unknown lines', () => {
     expect(feed(antigravityParser(), ['{"event":"something_new"}', 'not json'], 0)).toHaveLength(1) // only the "no result" error
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('Antigravity engine retry', () => {
+  it('runs once more when Antigravity succeeds without a response', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tucano-antigravity-cli-'))
+    const bin = join(dir, 'agy')
+    writeFileSync(
+      bin,
+      `#!/bin/sh
+calls="$(dirname "$0")/calls.log"
+touch "$calls"
+n="$(wc -c < "$calls")"
+cat >/dev/null
+if [ "$n" -eq 0 ]; then
+  printf '%s\\n' '{"event":"result","result":{"status":"SUCCESS","response":"","usage":{}}}'
+else
+  printf '%s\\n' '{"event":"result","result":{"status":"SUCCESS","response":"ok","usage":{}}}'
+fi
+printf x >> "$calls"
+`,
+      { mode: 0o755 }
+    )
+    const app = mkdtempSync(join(tmpdir(), 'tucano-antigravity-app-'))
+    const turn = { model: 'gemini-4-neon-high', effort: 'medium' as const, system: '', prompt: 'Oi', cwd: app, signal: new AbortController().signal }
+    const events: EngineEvent[] = []
+    for await (const ev of antigravityEngine(() => bin, app).run(turn)) events.push(ev)
+    expect(events.filter((e) => e.type === 'error')).toEqual([])
+    expect(events.find((e) => e.type === 'done')).toMatchObject({ type: 'done', text: 'ok' })
+    expect(readFileSync(join(dir, 'calls.log'), 'utf8')).toHaveLength(2)
   })
 })
 
