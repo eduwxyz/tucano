@@ -246,9 +246,11 @@ export const NEEDS: Record<Method, Need> = {
   setDelegation: 'anyone',
   inbox: 'anyone',
   answerQuestion: 'target',
+  questionsHistory: 'anyone', // only what this person can see anyway
   removeTucaLeave: 'anyone', // only one's own is found (db.removeTucaLeave)
   setConversationTitle: 'anyone', // only one's own conversations with the Tuca (checked there)
   confirmQuestion: 'target',
+  dismissQuestion: 'target', // who may answer it may also leave it unanswered
   answerDecision: 'target', // who may answer the question (Runner.decidable)
   submitDecisions: 'target',
   cancelQuestion: 'target',

@@ -33,6 +33,7 @@ import {
   type HarnessMcp,
   type Conversation,
   type GrantLevel,
+  type AskEntry,
   type LocalSkill,
   type Memory,
   type MemoryScope,
@@ -90,6 +91,7 @@ export type View =
   | { kind: 'agent'; id: string; from?: string; study?: boolean } // from: the conversation it was opened from (Leve's way back); study: in Leve, its study's page
   | { kind: 'new-agent'; draft?: Agent; fromMessage?: string } // a draft from a Tuca card, to edit before creating
   | { kind: 'tuca'; from?: View; making?: boolean; byHand?: boolean } // the Tuca's screen; closing goes back to `from`. making: opened to make an agent, so the proposal is beside the chat. byHand: opened on the templates form ("Quem vai trabalhar com você?")
+  | { kind: 'asks' }
   | { kind: 'approvals' }
   | { kind: 'usage'; executions?: { agentId?: string; days?: number } } // `executions`: go to that list, filtered
   | { kind: 'connectors'; mine?: boolean } // mine: in Leve, the reader's own accounts (Ajustes › Suas contas)
@@ -1740,7 +1742,11 @@ export const setRole = (id: string, role: 'admin' | 'member'): Promise<void> => 
 export const purgePerson = (id: string): Promise<void> => call('purgePerson', { id })
 export const loadActivity = (f: { personId?: string; kind?: string; before?: number }): Promise<ActivityEntry[]> => call('activity', f)
 export const answerQuestion = (id: string, text: string): Promise<void> => call('answerQuestion', { id, text })
+// The Asks page's History: answered and closed questions, newest first.
+export const questionsHistory = (limit?: number): Promise<AskEntry[]> => call('questionsHistory', limit ? { limit } : {})
 export const confirmQuestion = (id: string, ok: boolean): void => void fire(L('ui.store.iCouldntAnswer'), 'confirmQuestion', { id, ok })
+// Leaving an ask unanswered on purpose: it closes, and the reply goes on instead of waiting for good.
+export const dismissQuestion = (id: string): void => void fire("I couldn't dismiss the question.", 'dismissQuestion', { id })
 export const watchRoutine = (id: string, on: boolean): void => void fire(L('ui.store.iCouldntChangeTheNotice'), 'watchRoutine', { id, on })
 // The link an invite's code makes: this page's address (a server's) with ?invite=.
 export const inviteLink = (code: string): string => `${window.location.origin}/?invite=${encodeURIComponent(code)}`
