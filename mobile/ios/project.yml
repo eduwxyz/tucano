@@ -23,6 +23,32 @@ packages:
     path: Core
 
 targets:
+  IncomingShare:
+    type: app-extension
+    platform: iOS
+    sources: [IncomingShare]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: sh.tucano.ios.IncomingShare
+        DEVELOPMENT_TEAM: 9N9CL6P6RG
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+        CODE_SIGN_ENTITLEMENTS: IncomingShare/Share.entitlements
+    info:
+      path: IncomingShare/Info.plist
+      properties:
+        CFBundleDisplayName: Tucano
+        CFBundleVersion: "12"
+        CFBundleShortVersionString: "1.4.0"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).ShareViewController"
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsFileWithMaxCount: 1
+
   Tucano:
     type: application
     platform: iOS
@@ -30,6 +56,8 @@ targets:
       - path: Tucano
     dependencies:
       - package: TucanoCore
+      - target: IncomingShare
+        embed: true
     scheme:
       testTargets: [TucanoUITests]
     info:

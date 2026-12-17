@@ -722,6 +722,7 @@ struct Composer: View {
                     .padding(.horizontal, 16).padding(.top, 6)
                 }
             }
+            IncomingDraft(draft: draft)
             if !draft.docs.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -938,5 +939,52 @@ private struct FollowsEnd: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+private struct IncomingDraft: View {
+    private struct Item: Decodable { let date: Date, text: String, pdf: Data? }
+    @Environment(\.scenePhase) private var phase
+    @Bindable var draft: ChatDraft
+    @State private var item: Item?
+
+    private var file: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.sh.tucano.ios.share")?
+            .appendingPathComponent("Library/Caches/incoming.json")
+    }
+
+    private func refresh() {
+        guard let file, let data = try? Data(contentsOf: file),
+              let value = try? JSONDecoder().decode(Item.self, from: data) else { item = nil; return }
+        if value.date.timeIntervalSinceNow < -3600 {
+            try? FileManager.default.removeItem(at: file)
+            item = nil
+        } else { item = value }
+    }
+
+    private func consume(_ value: Item, add: Bool) {
+        refresh()
+        guard let file, item?.date == value.date else { return }
+        do { try FileManager.default.removeItem(at: file) } catch { return }
+        item = nil
+        guard add else { return }
+        if let pdf = value.pdf { draft.docs.append((name: "Tucano.pdf", data: pdf)) }
+        else { draft.text += (draft.text.isEmpty ? "" : "\n") + value.text }
+    }
+
+    var body: some View {
+        VStack {
+            if let item {
+                Text(verbatim: item.pdf == nil ? item.text : "Tucano.pdf").lineLimit(2)
+                HStack {
+                    Button("Adicionar ao rascunho") { consume(item, add: true) }
+                        .disabled(draft.sending != nil || item.pdf.map { !Attach.withMessage([$0.count], held: draft.docs.map(\.data.count))[0] } == true)
+                    Spacer()
+                    Button("Descartar") { consume(item, add: false) }
+                }
+            }
+        }.padding(.horizontal, 16)
+        .onAppear { refresh() }
+        .onChange(of: phase) { _, next in if next == .active { refresh() } }
     }
 }

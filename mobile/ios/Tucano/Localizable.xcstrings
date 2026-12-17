@@ -1,6 +1,9 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Adicionar ao rascunho": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Add to draft"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Adicionar ao rascunho"}}}},
+    "PDF de até 2 MB": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "PDF up to 2 MB"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "PDF de até 2 MB"}}}},
+    "Não foi possível anexar o PDF.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Could not attach the PDF."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Não foi possível anexar o PDF."}}}},
     "Este agendamento avançado será mantido. Para alterar os horários, abra o Tucano completo.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This advanced schedule will be preserved. To change its timing, open the full Tucano app."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Este agendamento avançado será mantido. Para alterar os horários, abra o Tucano completo."}}}},
     "Confirmar importação": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Confirm import"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Confirmar importação"}}}},
     "Importar": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Import"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Importar"}}}},
