@@ -5,10 +5,13 @@
 // language at all (a Portuguese id in a link it is taught to write, a Portuguese page title in the
 // index it carries on every message), and a Portuguese word that slipped into an English description.
 //
-// Deliberately out of scope, so nobody thinks this covers everything: the guide's page *bodies* are
-// still Portuguese (23 pages, a decision for the person who owns the words), and the tool argument
-// names the agents must emit are Portuguese (habilitado, pedido, dias…). Both are real leaks of the
-// same family; neither is a string this test can fix by itself.
+// The guide's pages are written twice, Portuguese and English (src/core/guide/ and
+// src/core/guide/en/), so in an English workspace both the index and the page a model reads are
+// English, and the check below reads the bodies the same way it reads the index.
+//
+// Deliberately out of scope, so nobody thinks this covers everything: the tool argument names the
+// agents must emit are Portuguese (habilitado, pedido, dias…), which is a real leak of the same
+// family and not a string this test can fix by itself.
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,7 +19,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { setLang } from '../src/shared/lang'
 import { SCREEN_ALIASES, SCREENS } from '../src/shared/screens'
 import { GUIDE, READ_GUIDE, guideHead, guideIndex, readGuide } from '../src/core/guide'
-import { GUIDE_EN } from '../src/core/guide-i18n'
 import { PROPOSE_AGENT, PROPOSE_TEAM, helperSection, tucaInstructions } from '../src/core/tuca'
 import { PROPOSE_AGENT_CHANGE, PROPOSE_CHANNEL, PROPOSE_ROUTINE, WORKSPACE_STATE } from '../src/core/tuca-help'
 import { READ_SKILL, PROPOSE_SKILL } from '../src/core/skills'
@@ -34,12 +36,20 @@ const PT =
 // piece left in a link.
 const nominal = (text: string): string => text.replace(/#abrir\//g, '#')
 
+// A page's file name is a slug, not vocabulary: an English page still says "see **aprovacoes**"
+// because that is what read_guide takes. The slugs come out before a body is read for Portuguese, the
+// same way the index's own lines are skipped above.
+const SLUGS = /\b(agentes|aprovacoes|backup|canais-fechados|celular|cofre|comecar|composio|computadores|conectores|conversas|documentos-aprovacao|documentos|google|harnesses|leve-time|leve|limites|loja|memoria|microsoft|motores|organograma|problemas|receber-de-fora|rede|rotinas|servidor|setores|skills|slack|time|tuca|whatsapp|wiki-git|wiki|workspaces)\b/gi
+// A command inside backticks is a name, not prose either: `tailscale serve` is a flag, not the
+// Portuguese "serve".
+const withoutSlugs = (text: string): string => nominal(text).replace(SLUGS, '').replace(/`[^`]*`/g, '')
+
 const leak = (label: string, text: string): void => {
   const m = PT.exec(nominal(text))
-  if (m) throw new Error(`${label}: "…${text.slice(Math.max(0, m.index - 40), m.index + 40)}…" (${m[0]})`)
+  if (m) throw new Error(`${label}: "...${text.slice(Math.max(0, m.index - 40), m.index + 40)}..." (${m[0]})`)
 }
 
-// The prose of a tool: what the model reads to decide to call it. Not the argument names — see the
+// The prose of a tool: what the model reads to decide to call it. Not the argument names - see the
 // note at the top.
 const prose = (t: ToolDef): string => {
   const schema = JSON.stringify(t.inputSchema)
@@ -66,19 +76,23 @@ describe('an English workspace, and what a model reads in it', () => {
     leak("the Tuca's prompt", lines.join('\n'))
   })
 
-  it("gives the Tuca's guide index in English, and keeps every page's English heading in step", () => {
+  it("gives the Tuca's guide in English, index and pages alike", () => {
     setLang('en')
-    expect(Object.keys(GUIDE_EN).sort()).toEqual(GUIDE.map((p) => p.slug).sort()) // no page without a translation, none extra
+    expect(GUIDE.filter((p) => !p.en)).toEqual([]) // every page has its English twin
     for (const p of GUIDE) {
       const h = guideHead(p)
       leak(`guide index "${p.slug}"`, `${h.title}. ${h.summary}`)
       expect(h.title.trim()).not.toBe('')
       expect(h.summary.trim()).not.toBe('')
+
+      const text = readGuide(p.slug).text
+      expect(text.split('\n')[0]).toBe(`# ${h.title}`)
+      // the slug and the code names are allowed, the words are not
+      leak(`guide page "${p.slug}"`, withoutSlugs(text))
     }
     const index = guideIndex()
     expect(index).toContain('- agentes: Agents. ')
-    expect(index).toContain("The body of a guide page is written in Portuguese")
-    // A page read in English is headed in English; its body under it is still the Portuguese one.
+    expect(index).not.toContain('written in Portuguese')
     expect(readGuide('agentes').text.split('\n')[0]).toBe('# Agents')
     expect(readGuide('nope').text).toContain("There's no such page")
   })
