@@ -61,6 +61,7 @@ final class ShareViewController: UIViewController {
     @objc private func keep() {
         guard let payload, let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.sh.tucano.ios.share") else { return }
         do {
+            try FileManager.default.createDirectory(at: dir.appendingPathComponent("Library/Caches"), withIntermediateDirectories: true)
             try payload.write(to: dir.appendingPathComponent("Library/Caches/incoming.json"), options: [.atomic, .completeFileProtection])
             finish()
         } catch {
