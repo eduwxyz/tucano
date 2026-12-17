@@ -1,0 +1,5 @@
+<resources>
+    <string name="quick_today">Today</string>
+    <string name="quick_chats">Chats</string>
+    <string name="quick_team">Team</string>
+</resources>
