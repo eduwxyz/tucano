@@ -26,12 +26,11 @@ for style in bases.indices {
                 let dir = catalog.appendingPathComponent(name + ".appiconset")
                 let target = dir.appendingPathComponent("icon.png")
                 try manager.createDirectory(at: dir, withIntermediateDirectories: true)
-                let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1024, pixelsHigh: 1024,
-                    bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false, isPlanar: false,
-                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+                guard let bitmap = CGContext(data: nil, width: 1024, height: 1024, bitsPerComponent: 8,
+                    bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { fatalError("Cannot create bitmap") }
                 NSGraphicsContext.saveGraphicsState()
-                guard let context = NSGraphicsContext(bitmapImageRep: bitmap) else { fatalError("Cannot create bitmap") }
-                NSGraphicsContext.current = context
+                NSGraphicsContext.current = NSGraphicsContext(cgContext: bitmap, flipped: false)
                 NSColor(srgbRed: CGFloat(rgb >> 16) / 255, green: CGFloat(rgb >> 8 & 255) / 255,
                         blue: CGFloat(rgb & 255) / 255, alpha: 1).setFill()
                 bounds.fill()
@@ -39,7 +38,7 @@ for style in bases.indices {
                 beaks[beak].draw(in: bounds)
                 if style > 0 { extras[style - 1].draw(in: bounds) }
                 NSGraphicsContext.restoreGraphicsState()
-                guard let png = bitmap.representation(using: .png, properties: [:]) else { fatalError(name) }
+                guard let image = bitmap.makeImage(), let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { fatalError(name) }
                 if (try? Data(contentsOf: target)) != png {
                     try png.write(to: target, options: .atomic)
                 }
