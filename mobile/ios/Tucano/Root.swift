@@ -473,7 +473,7 @@ struct MoreScreen: View {
             defer { changingIcon = false }
             do {
                 try await UIApplication.shared.setAlternateIconName(name)
-                selectedIcon = UIApplication.shared.alternateIconName == "Christmas"
+                selectedIcon = UIApplication.shared.alternateIconName
             } catch {
                 store.problem = String(localized: "Não consegui trocar o ícone.")
             }
