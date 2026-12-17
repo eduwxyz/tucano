@@ -71,7 +71,7 @@ struct IconStudio: View {
                 Section {
                     Button("Compartilhar PNG", systemImage: "square.and.arrow.up", action: share)
                 } footer: {
-                    Text("Crie uma imagem sem mudar o ícone instalado.")
+                    Text("Compartilhar o PNG não muda o ícone instalado.")
                 }
             }
             .disabled(changing)
