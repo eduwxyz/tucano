@@ -1143,6 +1143,7 @@ export interface Connector {
   people?: string[]
   status: ConnectorStatus
   error?: string
+  setupRequired?: boolean // The service needs a settings change before reconnecting.
   errorDetail?: string // the raw error and its causes (a certificate's code, the DNS's), under "Ver detalhes"
   tools: ConnectorTool[]
 }

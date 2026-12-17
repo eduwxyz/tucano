@@ -88,6 +88,17 @@ describe('Por serviço', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull() // authorizing doesn't open the connector
   })
 
+  it('keeps Reconnect but skips sign-in advice when the service needs setup', async () => {
+    await show({ connectors: [{ ...linear, status: 'error', setupRequired: true, error: 'Check group access', errorDetail: 'HTTP 403' }] })
+    await click(tile('Linear'))
+    const page = document.querySelector('[role="dialog"]')!
+    expect(text(page)).toContain('Check group access')
+    expect(text(page)).not.toContain('Autorizar no navegador')
+    expect(text(page)).not.toContain('confira o endereço')
+    expect(page.querySelector('details pre')?.textContent).toBe('HTTP 403')
+    expect(button('Conectar de novo', page)).toBeTruthy()
+  })
+
   it('the search finds a connector by an agent that uses it', async () => {
     await show()
     await type(document.querySelector('input[aria-label="Buscar"]')!, 'lia')
