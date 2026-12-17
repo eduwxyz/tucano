@@ -21997,38 +21997,73 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
   color: var(--text-3);
 }
 
-/* The question card: one quiet frame, rows without boxes, the accent only on what answers. */
+/* The question card: a raised frame that says it waits for you, rows without boxes, the accent on
+   what answers (the recommended option, the key in focus, the one-click recommendation). */
 .conversation .ask {
-  border: 1px solid var(--border);
-  border-left: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
   box-shadow: none;
   padding: 16px;
 }
 .conversation .ask--done,
 .conversation .ask--view {
-  border-left-color: var(--border);
+  border-left-color: var(--border-strong);
 }
 .conversation .ask__badge {
-  color: var(--text-2);
+  color: var(--accent);
+}
+.conversation .ask__title {
+  font-size: 15px;
+  margin-bottom: 12px;
+}
+.conversation .ask-options {
+  gap: 2px;
 }
 .conversation .ask-option {
   border-color: transparent;
   background: none;
   border-radius: var(--radius);
 }
-.conversation .ask-option:hover {
+/* In focus, under the mouse, or (while nothing is) the recommended one. */
+.conversation .ask-option:hover,
+.conversation .ask-option.is-focus,
+.conversation .ask-options:not(:has(.ask-option:hover, .ask-option.is-focus)) .ask-option:not(.is-on):has(.ask-option__tag) {
   background: var(--hover);
 }
+.conversation .ask-option.is-on {
+  background: var(--accent-soft);
+}
 .conversation .ask-option__key {
-  border: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
   background: none;
-  color: var(--text-3);
+  color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
+.conversation .ask-option:hover .ask-option__key,
+.conversation .ask-option.is-focus .ask-option__key,
+.conversation .ask-options:not(:has(.ask-option:hover, .ask-option.is-focus)) .ask-option:not(.is-on):has(.ask-option__tag) .ask-option__key {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.conversation .ask-option.is-on .ask-option__key {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
 .conversation .ask-option__tag {
-  background: none;
-  color: var(--text-3);
-  padding: 0;
+  background: var(--accent-soft);
+  color: var(--accent);
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+.conversation .ask__recommend .btn {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.conversation .ask__recommend .btn .icon,
+.conversation .ask__recommend .btn svg {
+  color: var(--accent);
 }
 
 /* Asking for a connector, or for one use of it: no shadow, the warning as a line, buttons a size down. */
