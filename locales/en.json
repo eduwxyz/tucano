@@ -10456,5 +10456,11 @@
   "ui.workspaces.settingsShortcut": "Settings ({shortcut})",
   "ui.workspaces.showTheMissions": "Show the missions",
   "ui.workspaces.unread": "Unread",
-  "ui.workspaces.vault": "Vault"
+  "ui.workspaces.vault": "Vault",
+  "ui.pages.hideAsksWhenEmpty": "Hide Asks when there are none",
+  "ui.pages.hideAsksWhenEmptyHint": "The Asks item leaves the sidebar when nothing is waiting for you.",
+  "ui.pages.hideApprovalsWhenEmpty": "Hide Approvals when there are none",
+  "ui.pages.hideApprovalsWhenEmptyHint": "The Approvals item leaves the sidebar when nothing is waiting for you.",
+  "ui.settingsStructure.hideAsksWhenEmpty": "Hide Asks when there are none",
+  "ui.settingsStructure.hideApprovalsWhenEmpty": "Hide Approvals when there are none"
 }

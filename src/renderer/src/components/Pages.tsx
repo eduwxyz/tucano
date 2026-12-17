@@ -4612,6 +4612,26 @@ export function SettingsPage(): ReactNode {
                   </div>
                 </div>
               )}
+              {settings.viewMode !== 'leve' && (
+                <>
+                  <div className="key-row">
+                    <Icon name="ask" />
+                    <div className="grow">
+                      <strong>{L('ui.pages.hideAsksWhenEmpty')}</strong>
+                      <p className="muted small">{L('ui.pages.hideAsksWhenEmptyHint')}</p>
+                    </div>
+                    <Toggle on={!!settings.hideEmptyAsks} onChange={(v) => updateSettings({ hideEmptyAsks: v })} label={L('ui.pages.hideAsksWhenEmpty')} />
+                  </div>
+                  <div className="key-row">
+                    <Icon name="shield" />
+                    <div className="grow">
+                      <strong>{L('ui.pages.hideApprovalsWhenEmpty')}</strong>
+                      <p className="muted small">{L('ui.pages.hideApprovalsWhenEmptyHint')}</p>
+                    </div>
+                    <Toggle on={!!settings.hideEmptyApprovals} onChange={(v) => updateSettings({ hideEmptyApprovals: v })} label={L('ui.pages.hideApprovalsWhenEmpty')} />
+                  </div>
+                </>
+              )}
               {/* A Mac's desktop app only: the server's page and Linux or Windows have no Dock. */}
               {platform === 'mac' && defaultWorkspace && !!window.tucano.workspaces && (
                 <div className="key-row">
