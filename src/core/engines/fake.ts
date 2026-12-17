@@ -254,6 +254,11 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
           const told = textOf(await callTool(turn.mcpUrl, 'do_it_myself', { what: what!.trim(), kind: kind!.trim(), web: false, ...(who ? { instead_of: who } : {}) }))
           reply = /^(?:Pergunta enviada|Question sent)/.test(told) ? L('core.engines.fake.colleagueDidNotFinishItHit', { who, hasWho: who != null }) : told
         } else reply = /passou do prazo|past its deadline/.test(back) ? 'Passou do prazo e ainda não terminou.' : /: não terminou|did not finish/.test(back) ? 'Não deu certo: o pedido não terminou.' : 'Pronto: o time terminou o que pedi.'
+      } else if (turn.mcpUrl && /^(?:n[ãa]o consiga|fail with): ([^\n]+)/im.test(last)) {
+        // "não consiga: sem acesso ao PostHog", in a request handed to it: it says it couldn't, and why (cant_do).
+        const why = /^(?:n[ãa]o consiga|fail with): ([^\n]+)/im.exec(last)![1]!.trim()
+        await callTool(turn.mcpUrl, 'cant_do', { reason: why })
+        reply = `Não consegui: ${why}.`
       } else if (turn.mcpUrl && /(?:delegue|hand) (?:a|à|ao|pr[ao]|to) @?([\w-]+)(?: (?:em|in) #([\w-]+))?: ([^\n]+)/i.test(last)) {
         // "delegue a clara: responda o Fulano" (several lines: several requests), "delegue a clara em #vendas: …".
         const out: string[] = []

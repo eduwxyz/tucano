@@ -18,10 +18,10 @@ name: CI
 
 on:
   pull_request:
-    paths-ignore: ['site/**', 'docs/**', '**/*.md']
+    paths-ignore: ['site/**', 'docs/**', 'mobile/**', '**/*.md']
   push:
     branches: [main]
-    paths-ignore: ['site/**', 'docs/**', '**/*.md']
+    paths-ignore: ['site/**', 'docs/**', 'mobile/**', '**/*.md']
 
 permissions:
   contents: read

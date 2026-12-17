@@ -4,6 +4,57 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-17
+
+> **Em português:**
+> - **Melhorado:** o card de pergunta na conversa voltou a chamar atenção. "Esperando você" em laranja com um ponto pulsando, os números das opções de novo numa caixinha e a opção recomendada já destacada. No Natal ele continua laranja, porque em vermelho uma pergunta parecia erro.
+> - **Melhorado:** menos coisa no card. Fechar sem responder virou um × no canto; "Usar a recomendada" só aparece quando há duas ou mais perguntas; a dica de teclado só aparece enquanto você escreve.
+> - **Corrigido:** numa pergunta de múltipla escolha, a opção marcada voltou a aparecer marcada.
+
+### Changed
+
+- **The question card asks for attention again.** In a conversation, "Esperando você" is in the accent with a live dot, the option keys are framed again, the recommended option is highlighted until you point at another, and its tag is a pill. During Christmas the card stays orange: in red, a question read as an error. (#921)
+- **Less on the question card.** Closing without answering is a ✕ in the corner (same action: nothing sent, the agent isn't woken). "Usar a recomendada" shows only with two or more decisions, where it answers them all at once. The key hint shows only while writing, and on next steps, where it says why "Fazer estes" starts disabled. (#921)
+
+### Fixed
+
+- **A ticked option shows as ticked** on a multiple-choice question in a conversation. (#921)
+
+## [0.7.0] - 2026-12-16
+
+> **Em português:**
+> - **Novo:** a conversa com um agente virou um chat corrido. Uma pergunta não some mais numa thread, cada pedido vira uma resposta só, e o que o agente fez no caminho fica embaixo, em "Trabalhou por 34s".
+> - **Novo:** pedido de acesso honesto. O agente não pede um nível que não lhe daria nenhuma ferramenta, e o cartão diz o que ele vai poder fazer, com três escolhas: "Perguntar a cada uso", "Liberar sempre" e "Agora não".
+> - **Novo:** delegação que dá pra acompanhar. Quem recebe um pedido pode dizer que não consegue e por quê, e isso aparece como "Não conseguiu". A DM de quem está trabalhando mostra uma faixa só, as Execuções dizem "a pedido de" e o cartão do agente tem "O que ele fez".
+> - **Novo:** Conectores em três abas: por serviço, por agente e Marketplace. O acesso de cada agente a um conector muda ali mesmo.
+> - **Novo:** o WhatsApp funciona em qualquer workspace, não só no padrão. Cada workspace tem os próprios números.
+> - **Melhorado:** os níveis de acesso viraram uma etiqueta colorida com um menu curto que explica cada escolha. A janela do conector ganhou abas (Agentes, Ferramentas, Configurações), e o passo a passo do app próprio do Google e do Slack vai um passo de cada vez.
+> - **Melhorado:** quem pediu algo a outro agente pode cancelar o pedido na conversa ou no Quadro.
+> - **Corrigido:** um pedido antigo a outro agente não volta mais a ser enviado numa conversa nova.
+> - **Corrigido:** o Antigravity tenta de novo uma vez quando termina sem resposta e sem ter usado ferramentas.
+> - **Corrigido:** quando o grupo do GitLab não libera o MCP, o conector explica o que fazer e para de tentar sozinho.
+> - **Corrigido:** o Tuca recusa tirar o time inteiro de uma skill para todos, como a página do agente já fazia.
+
+### Added
+
+- **A DM with an agent reads as a chat.** DMs no longer have a threads option: what used to go into a thread (a delegating reply, what came back, old threads) shows in the conversation, in order. A reply woken by an approval or by handed work coming back continues the same answer, and the earlier replies fold into it: their steps, what they wrote on the way and a colleague's line go under the answer as "Trabalhou por 34s". While a reply works, the live line says what it's doing, or "Esperando você" when it waits on an approval. An empty DM shows the agent's face. (#884)
+- **Access requests that give something.** An agent can't ask for a level that would give it no tool: it's told why before anyone is asked (reading gives nothing on a service whose tools all change things). The card says what the level lets the agent do and offers "Perguntar a cada uso" (every change on that connector waits for a yes, except the one just approved), "Liberar sempre" and "Agora não". Each later use gets the same plain card. (#884)
+- **Delegation you can follow.** An agent handed work can say it can't do it and why; the request ends as "Não conseguiu · reason" instead of a green done. The doer's DM shows one strip while it works, Execuções says who asked for each run, and an agent's card links to "O que {name} fez". (#884)
+- **Connectors in three tabs: by service, by agent and Marketplace.** By service shows each connector with the agents that use it, and its window lists every agent's access to change in place. By agent shows each agent with its services. Marketplace has the search, the categories, the popular services first and Import MCP and Add custom. A Tucano with nothing added starts on Marketplace. (#882)
+- **WhatsApp in any workspace.** It used to work only in the default workspace. Each workspace now keeps its own numbers, conversations, QR sessions and Meta keys; a copied workspace doesn't bring them along. (#904)
+- **Cancel request.** Whoever asked another agent for something, or an admin, can cancel the request from the conversation or the Board. It stops the work, keeps queued work from starting and cancels the requests that came from it. (#857)
+
+### Changed
+
+- **Access levels as a pill.** The current level is a colored pill with a short menu where each choice says what it means. It replaces the row of three buttons on connectors, the Mac's apps and lent folders, the action rules, WhatsApp and documents. The connector window has a head and three tabs (Agents, Tools, Settings), and the own-app setup for Google and Slack goes one step at a time. (#883)
+
+### Fixed
+
+- **An old request to a colleague no longer comes back.** In a DM or a channel without threads, an unrelated turn could see an older delegation among its open requests and send it again. Open requests now follow the agent, the conversation and where they started; the agent's other open requests there are listed apart. (#857)
+- **Antigravity tries once more after an empty answer.** A turn that ended successfully with no text and no tool call used to be saved as an empty reply; it now runs once more. A turn that used a tool is never run again. (#870)
+- **GitLab's group setting.** When gitlab.com refuses MCP because no group allows it, the connector says to ask a top-level group owner to allow MCP access, stops retrying on its own and keeps Reconnect. (#886)
+- **The Tuca refuses taking the whole team off a skill for all,** as the agent page already did, instead of answering "Nada mudaria" or dropping the change without a word. (#829)
+
 ## [0.6.1] - 2026-12-16
 
 > **Em português:**

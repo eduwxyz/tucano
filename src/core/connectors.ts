@@ -232,6 +232,7 @@ interface Live {
   transport?: Transport
   status: ConnectorStatus
   error?: string
+  setupRequired?: boolean
   errorDetail?: string // what the error said, causes and all, under "Ver detalhes"
   failures: number
   connecting?: Promise<void>
@@ -431,14 +432,25 @@ export class ConnectorManager {
 
   private withStatus(c: Omit<Connector, 'status' | 'error' | 'errorDetail'>): Connector {
     const l = this.live.get(c.id)
-    return { ...c, status: l?.status ?? 'disconnected', error: l?.error, ...(l?.error && l.errorDetail ? { errorDetail: l.errorDetail } : {}) }
+    return {
+      ...c, status: l?.status ?? 'disconnected', error: l?.error,
+      ...(l?.error && l.errorDetail ? { errorDetail: l.errorDetail } : {}),
+      ...(l?.setupRequired ? { setupRequired: true } : {})
+    }
   }
 
-  private setStatus(slot: string, status: ConnectorStatus, error?: string | Friendly): void {
+  private setStatus(slot: string, status: ConnectorStatus, error?: string | (Friendly & { setupRequired?: boolean })): void {
     const l = this.live.get(slot) ?? { status, failures: 0 }
     l.status = status
     l.error = typeof error === 'string' ? error : error?.text
     l.errorDetail = typeof error === 'string' ? undefined : error?.detail
+    l.setupRequired = typeof error === 'object' && error.setupRequired
+    if (l.setupRequired) {
+      // A manual reconnect may have overtaken a pending retry, or a retry may itself have found the denial.
+      clearTimeout(l.retry)
+      l.retry = undefined
+      l.passing = false
+    }
     this.live.set(slot, l)
     this.emitConnector(slot)
     const person = personOf(slot)
@@ -965,6 +977,9 @@ export class ConnectorManager {
         // Not the server: the saved sign-in is there, encrypted, and stays. No retries, no browser.
         await client.close().catch(() => {})
         this.setStatus(slot, c.auth === 'oauth' ? 'needs_auth' : 'error', unreadableMessage(c.auth))
+      } else if (e instanceof StreamableHTTPError && e.code === 403 && /MCP server not enabled for any of your groups/i.test(e.message) && entryOf(c)?.id === 'gitlab') {
+        await client.close().catch(() => {})
+        this.setStatus(slot, 'error', { text: L('core.connectors.gitlabGroupAccess'), detail: causeText(e), setupRequired: true })
       } else if (refused && renewal.failed && !interactive) {
         // The sign-in is still good: the server that renews it didn't answer. It tries again by itself.
         await client.close().catch(() => {})

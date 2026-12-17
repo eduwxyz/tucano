@@ -4,7 +4,7 @@
 // Google's and Slack's sign in with an app the person makes once, which the first Connect walks them through.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
-import { catalogInput, CATEGORIES, entryOf, isBuiltin, MS365_VERSION, ownAppGuide, searchCatalog, type AppProvider, type CatalogCategory, type CatalogEntry } from '../../../shared/connector-catalog'
+import { CATALOG, catalogInput, CATEGORIES, entryOf, isBuiltin, MS365_VERSION, ownAppGuide, searchCatalog, type AppProvider, type CatalogCategory, type CatalogEntry } from '../../../shared/connector-catalog'
 import { LOGOS } from '../connector-logos'
 import { iconFromFile, imageFromClipboard } from '../connector-icon'
 import { CONNECT_ACCOUNT, addConnector, addGitHubConnector, setMyConnectorGitHub, agentById, authorizeConnector, connectMyAccount, decideApproval, disconnectMyAccount, isPersonal, myAccountOn, openExternal, ownApp, personName, setConnectorIcon, setMyConnectorToken, setOwnApp, sharesConnectors, toast, useStore, type Approval, type Connector } from '../store'
@@ -132,14 +132,7 @@ export function ConnectorGrid({ status, onManage, query: initial = '' }: { statu
   const connectors = useStore((s) => s.connectors)
   const users = useStore((s) => s.agents)
   const [query, setQuery] = useState(initial)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [error, setError] = useState<{ id: string; text: string } | null>(null)
-  const [setup, setSetup] = useState<CatalogEntry | null>(null)
-  const [apps, setApps] = useState<Partial<Record<AppProvider, boolean>>>({}) // which own apps are saved
-  const [appSetup, setAppSetup] = useState<{ provider: AppProvider; then?: CatalogEntry } | null>(null)
-  useEffect(() => {
-    for (const p of ['google', 'slack'] as const) void ownApp(p).then((a) => setApps((now) => ({ ...now, [p]: !!a.clientId })), () => {})
-  }, [])
+  const { apps, busy, error, connect, personal, several, dialogs, setAppSetup } = useCatalogConnect(onManage)
   const google = apps.google
   const words = query.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
   const mine = connectors.filter((c) => !words || `${c.name} ${entryOf(c)?.about() ?? ''}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(words))
@@ -160,21 +153,6 @@ export function ConnectorGrid({ status, onManage, query: initial = '' }: { statu
         { id: 'person', title: L('ui.connectorStore.eachPersons'), note: L('ui.connectorStore.eachPersonConnectsTheirOwn'), list: mineShown.filter(isPersonal) }
       ]
     : [{ id: 'all', title: L('ui.connectorStore.connected'), note: '', list: mineShown }]
-
-  // With people here, mail, calendar and documents come in as each person's (the core decides): adding one
-  // signs no one in, and each person connects their own after.
-  const several = useStore((s) => s.people.length > 1)
-  const personal = (c: CatalogEntry): boolean => several && c.scope === 'person'
-
-  const connect = (c: CatalogEntry): void => {
-    if (c.app && !apps[c.app.provider]) return setAppSetup({ provider: c.app.provider, then: c })
-    if (c.fields?.length || c.warning || c.note) return setSetup(c) // asks something, or says something, first
-    setBusy(c.id)
-    setError(null)
-    addConnector(catalogInput(c))
-      .catch((e: unknown) => setError({ id: c.id, text: e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '') : String(e) }))
-      .finally(() => setBusy(null))
-  }
 
   return (
     <section className="catalog">
@@ -296,6 +274,51 @@ export function ConnectorGrid({ status, onManage, query: initial = '' }: { statu
           {L('ui.connectorStore.mailCalendarAndDocuments')}
         </p>
       )}
+      {dialogs}
+    </section>
+  )
+}
+
+// Adding a service from the store, wherever it's offered: straight in when it asks nothing, through a window
+// when it asks something first (an address, a token, a warning), or through the own-app steps (Google's,
+// Slack's) the first time. `dialogs` holds those windows, for the caller to render.
+function useCatalogConnect(onManage: (id: string) => void, openAdded = false): {
+  apps: Partial<Record<AppProvider, boolean>>
+  busy: string | null
+  error: { id: string; text: string } | null
+  connect: (c: CatalogEntry) => void
+  personal: (c: CatalogEntry) => boolean
+  several: boolean
+  dialogs: ReactNode
+  setAppSetup: (s: { provider: AppProvider; then?: CatalogEntry } | null) => void
+} {
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<{ id: string; text: string } | null>(null)
+  const [setup, setSetup] = useState<CatalogEntry | null>(null)
+  const [apps, setApps] = useState<Partial<Record<AppProvider, boolean>>>({}) // which own apps are saved
+  const [appSetup, setAppSetup] = useState<{ provider: AppProvider; then?: CatalogEntry } | null>(null)
+  useEffect(() => {
+    for (const p of ['google', 'slack'] as const) void ownApp(p).then((a) => setApps((now) => ({ ...now, [p]: !!a.clientId })), () => {})
+  }, [])
+  // With people here, mail, calendar and documents come in as each person's (the core decides): adding one
+  // signs no one in, and each person connects their own after.
+  const several = useStore((s) => s.people.length > 1)
+  const personal = (c: CatalogEntry): boolean => several && c.scope === 'person'
+  const add = (c: CatalogEntry): void => {
+    setBusy(c.id)
+    setError(null)
+    addConnector(catalogInput(c))
+      .then((id) => openAdded && onManage(id))
+      .catch((e: unknown) => setError({ id: c.id, text: e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '') : String(e) }))
+      .finally(() => setBusy(null))
+  }
+  const connect = (c: CatalogEntry): void => {
+    if (c.app && !apps[c.app.provider]) return setAppSetup({ provider: c.app.provider, then: c })
+    if (c.fields?.length || c.warning || c.note) return setSetup(c) // asks something, or says something, first
+    add(c)
+  }
+  const dialogs = (
+    <>
       {setup && <ConnectorSetup entry={setup} personal={personal(setup)} onClose={() => setSetup(null)} onAdded={(id) => (setSetup(null), onManage(id))} />}
       {appSetup && (
         <OwnAppSetup
@@ -307,15 +330,209 @@ export function ConnectorGrid({ status, onManage, query: initial = '' }: { statu
             setApps((now) => ({ ...now, [appSetup.provider]: true }))
             const then = appSetup.then
             setAppSetup(null)
-            if (then) {
-              setBusy(then.id)
-              addConnector(catalogInput(then))
-                .catch((e: unknown) => setError({ id: then.id, text: e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '') : String(e) }))
-                .finally(() => setBusy(null))
-            }
+            if (then) add(then)
           }}
         />
       )}
+    </>
+  )
+  return { apps, busy, error, connect, personal, several, dialogs, setAppSetup }
+}
+
+const fold = (t: string): string => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
+
+// "Lia", "Lia e Ted", "4 agentes": who uses a connector, in the few words a tile has room for.
+export const whoUses = (names: string[]): string =>
+  names.length === 0 ? L('ui.connectorStore.noAgents') : names.length === 1 ? names[0]! : names.length === 2 ? L('ui.connectorStore.twoNames', { a: names[0]!, b: names[1]! }) : L('ui.connectorStore.agentsCount', { n: names.length })
+
+// "Por serviço": the connectors added, one tile each, with their state, the faces of the agents that use
+// them and what's left to do (authorize) or how many tools they bring. With people, the team's and each
+// person's in two groups, as before. A click opens the connector.
+export function ConnectedServices({ status, onManage, query, faces, onBrowse }: { status: Status; onManage: (id: string) => void; query: string; faces: (ids: string[]) => ReactNode; onBrowse: () => void }): ReactNode {
+  const connectors = useStore((s) => s.connectors)
+  const agents = useStore((s) => s.agents)
+  const split = useStore(sharesConnectors)
+  const everyone = useStore((s) => s.people.length)
+  const live = agents.filter((a) => !a.archived && a.kind !== 'tuca')
+  const usersOf = (id: string): typeof live => live.filter((a) => (a.grants[id] ?? 'none') !== 'none')
+  const words = fold(query)
+  const shown = connectors.filter((c) => !words || fold(`${c.name} ${entryOf(c)?.about() ?? ''} ${usersOf(c.id).map((a) => a.name).join(' ')}`).includes(words))
+  if (connectors.length === 0)
+    return (
+      <div className="conn-empty">
+        <p className="muted">{L('ui.connectorStore.noServicesYet')}</p>
+        <button className="btn btn--primary" onClick={onBrowse}>
+          {L('ui.connectorStore.browseMarketplace')}
+        </button>
+      </div>
+    )
+  if (shown.length === 0) return <p className="muted small">{L('ui.connectorStore.nothingMatches', { query })}</p>
+  const groups = split
+    ? [
+        { id: 'team', title: L('ui.connectorStore.teams'), note: L('ui.connectorStore.adminConnectsItTheAgents'), list: shown.filter((c) => !isPersonal(c)) },
+        { id: 'person', title: L('ui.connectorStore.eachPersons'), note: L('ui.connectorStore.eachPersonConnectsTheirOwn'), list: shown.filter(isPersonal) }
+      ]
+    : [{ id: 'all', title: '', note: '', list: shown }]
+  return (
+    <section className="catalog conn">
+      {groups.map(
+        (group) =>
+          group.list.length > 0 && (
+            <div key={group.id} className="catalog__group">
+              {group.title && (
+                <h3>
+                  {group.title} <span className="muted">{group.list.length}</span>
+                </h3>
+              )}
+              {group.note && <p className="muted small catalog__note">{group.note}</p>}
+              <div className="conn-grid">
+                {group.list.map((c) => {
+                  if (isPersonal(c)) return <PersonalCard key={c.id} c={c} everyone={everyone} onManage={onManage} />
+                  const users = usersOf(c.id)
+                  const tools = c.tools.filter((t) => t.enabled).length
+                  const fresh = c.tools.filter((t) => t.isNew).length
+                  const pending = c.status === 'needs_auth'
+                  return (
+                    <div
+                      key={c.id}
+                      className="catalog__card is-mine conn-tile"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => onManage(c.id)}
+                      onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onManage(c.id))}
+                    >
+                      <span className="conn-tile__head">
+                        <ConnectorTile c={c} size={40} />
+                        <span className="catalog__text">
+                          <strong>{c.name}</strong>
+                          <span className={`small catalog__state ${pending ? 'conn-tile__warn' : ''}`}>
+                            <span className={`catalog__dot ${status[c.status].tone}`} />
+                            {status[c.status].label}
+                          </span>
+                        </span>
+                        <Icon name="chevron" size={14} />
+                      </span>
+                      <span className="conn-tile__foot small">
+                        <span className="conn-tile__who">
+                          {faces(users.map((a) => a.id))}
+                          <span className="conn-tile__names">{whoUses(users.map((a) => a.name))}</span>
+                        </span>
+                        {pending ? (
+                          <button
+                            className="btn btn--primary btn--sm"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              authorizeConnector(c.id)
+                            }}
+                          >
+                            {L('ui.connectorStore.authorize')}
+                          </button>
+                        ) : (
+                          <span className="muted">{fresh > 0 ? L('ui.connectorStore.freshNewTools', { fresh }) : L('ui.connectorStore.toolsCount', { n: tools })}</span>
+                        )}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+              {group.id === 'person' && <p className="muted small catalog__foot">{L('ui.connectorStore.youSeeHowManyPeopleConnected')}</p>}
+            </div>
+          )
+      )}
+    </section>
+  )
+}
+
+// What the Marketplace shows first, with no search and no category: services most teams start with.
+const POPULAR = ['google-drive', 'gmail', 'google-calendar', 'notion', 'stripe', 'github']
+const PAGE = 12
+
+// "Marketplace": the whole store, to find a service by name or by what it's for, by category, with the
+// popular ones first. What's already added shows here too, to manage; the rest connects from its tile.
+export function ConnectorMarket({ onManage }: { onManage: (id: string) => void }): ReactNode {
+  const connectors = useStore((s) => s.connectors)
+  const [query, setQuery] = useState('')
+  const [only, setOnly] = useState<CatalogCategory | null>(null)
+  const [limit, setLimit] = useState(PAGE)
+  const { apps, busy, error, connect, personal, several, dialogs, setAppSetup } = useCatalogConnect(onManage, true)
+  const added = (e: CatalogEntry): Connector | undefined => connectors.find((c) => entryOf(c)?.id === e.id)
+  const names = new Map(CATEGORIES().map((c) => [c.id, c.name]))
+  const found = searchCatalog(query).filter((e) => !only || e.category === only)
+  const popular = query || only ? [] : POPULAR.map((id) => CATALOG.find((e) => e.id === id)).filter((e): e is CatalogEntry => !!e)
+  const rest = found.filter((e) => !popular.includes(e)).sort((a, b) => a.name.localeCompare(b.name))
+  const pick = (cat: CatalogCategory | null): void => (setOnly(cat), setLimit(PAGE))
+  const tile = (e: CatalogEntry): ReactNode => {
+    const c = added(e)
+    const open = (): void => (c ? onManage(c.id) : busy === null ? connect(e) : undefined)
+    const label = c ? (c.status === 'needs_auth' ? L('ui.connectorStore.authorize') : L('ui.connectorStore.manage')) : busy === e.id ? (personal(e) ? L('ui.connectorStore.adding') : L('ui.connectorStore.connecting')) : personal(e) ? L('ui.connectorStore.add') : L('ui.connectorStore.connect')
+    return (
+      <div key={e.id} className={`catalog__card market-tile ${c ? 'is-added' : ''}`} role="button" tabIndex={0} aria-label={e.name} onClick={open} onKeyDown={(k) => k.target === k.currentTarget && (k.key === 'Enter' || k.key === ' ') && (k.preventDefault(), open())}>
+        <span className="market-tile__head">
+          <CatalogLogo entry={e} size={38} />
+          <button
+            className={`btn btn--sm ${c?.status === 'needs_auth' ? 'btn--primary' : ''}`}
+            disabled={!c && busy !== null}
+            onClick={(k) => {
+              k.stopPropagation()
+              if (c?.status === 'needs_auth') authorizeConnector(c.id)
+              else open()
+            }}
+          >
+            {label}
+          </button>
+        </span>
+        <strong>{e.name}</strong>
+        <span className="muted small catalog__about">{error?.id === e.id ? <span className="catalog__error">{error.text}</span> : e.about()}</span>
+      </div>
+    )
+  }
+  return (
+    <section className="market">
+      <label className="market__search">
+        <Icon name="search" size={16} />
+        <input type="text" value={query} placeholder={L('ui.connectorStore.searchByServiceOrTask')} aria-label={L('ui.connectorStore.searchConnectors')} onChange={(e) => (setQuery(e.target.value), setLimit(PAGE))} />
+      </label>
+      <div className="market__cats" role="group" aria-label={L('ui.connectorStore.categories')}>
+        <button className={`chip ${only === null ? 'is-on' : ''}`} aria-pressed={only === null} onClick={() => pick(null)}>
+          {L('ui.connectorStore.all')}
+        </button>
+        {CATEGORIES().map((cat) => (
+          <button key={cat.id} className={`chip ${only === cat.id ? 'is-on' : ''}`} aria-pressed={only === cat.id} onClick={() => pick(only === cat.id ? null : cat.id)}>
+            {cat.name}
+          </button>
+        ))}
+      </div>
+      {only === 'google' &&
+        (apps.google ? (
+          <button className="btn btn--ghost btn--sm market__google" onClick={() => setAppSetup({ provider: 'google' })}>
+            {L('ui.connectorStore.yourGoogleApp')}
+          </button>
+        ) : (
+          <p className="muted small">{L('ui.connectorStore.googleAsksForAnAppOfYour')}</p>
+        ))}
+      {popular.length > 0 && (
+        <div className="market__group">
+          <h3>{L('ui.connectorStore.popular')}</h3>
+          <div className="market__grid">{popular.map(tile)}</div>
+        </div>
+      )}
+      {rest.length > 0 ? (
+        <div className="market__group">
+          <h3>
+            {query ? L('ui.connectorStore.results') : only ? names.get(only) : L('ui.connectorStore.moreServices')} <span className="muted">{L('ui.connectorStore.servicesCount', { n: rest.length })}</span>
+          </h3>
+          <div className="market__grid">{rest.slice(0, limit).map(tile)}</div>
+          {limit < rest.length && (
+            <button className="btn market__more" onClick={() => setLimit(limit + PAGE)}>
+              {L('ui.connectorStore.showMore')}
+            </button>
+          )}
+        </div>
+      ) : (
+        popular.length === 0 && <p className="muted small">{L('ui.connectorStore.nothingWithQueryHereIfThe', { query })}</p>
+      )}
+      {several && found.some((c) => c.scope === 'person') && <p className="muted small catalog__foot">{L('ui.connectorStore.mailCalendarAndDocuments')}</p>}
+      {dialogs}
     </section>
   )
 }
@@ -735,11 +952,6 @@ export function OwnAppSetup({ provider, connecting = false, adding = false, onCl
   useEffect(() => {
     void ownApp(provider).then((a) => (setCurrent(a), setClientId(a.clientId ?? '')), (e: unknown) => setError(String(e)))
   }, [provider])
-  const link = (href: string, text: string): ReactNode => (
-    <button type="button" className="link" onClick={() => openExternal(href)}>
-      {text}
-    </button>
-  )
   const save = (): void => {
     setBusy(true)
     setError('')
@@ -750,30 +962,70 @@ export function OwnAppSetup({ provider, connecting = false, adding = false, onCl
   }
   const google = provider === 'google'
   const guide = ownAppGuide(provider, current?.redirectUrl ?? '')
+  const last = guide.steps.length - 1
+  // One step at a time: what to do, the page to open for it, and "Já fiz". An app already saved opens on the
+  // last step, where the ID and the secret are changed.
+  const [at, setAt] = useState<number | null>(null)
+  const step = at ?? (current?.clientId ? last : 0)
+  const st = guide.steps[step]!
+  const tidy = (t: string): string => {
+    const s = t.replace(/^[,:;]\s*/, '')
+    return s.charAt(0).toUpperCase() + s.slice(1)
+  }
+  const title = (i: number): string => (i === last ? L('ui.connectorStore.pasteTheIdAndTheSecret') : (guide.steps[i]!.linkText ?? tidy(guide.steps[i]!.text)))
+  const [composio, ...notes] = [...guide.notes].reverse()
   return (
     <Modal title={guide.title} onClose={onClose} className="google-setup">
       <p className="muted small modal__lead">{guide.lead}</p>
-      <ol className="google-setup__steps">
-        {guide.steps.map((st, i) => (
-          <li key={i}>
-            {st.link && st.linkText && (google || current ? link(st.link, st.linkText) : st.linkText)}
-            {st.text}
+      <div className="steps-bar" aria-hidden>
+        {guide.steps.map((_, i) => (
+          <i key={i} className={i < step ? 'is-done' : i === step ? 'is-now' : ''} />
+        ))}
+      </div>
+      <div className="steps-card">
+        <span className="steps-card__n">{L('ui.connectorStore.stepNOfTotal', { n: step + 1, total: guide.steps.length })}</span>
+        <h3>{title(step)}</h3>
+        <p>{tidy(st.text)}</p>
+        {step < last ? (
+          <div className="row steps-card__do">
+            {st.link && (google || current) && (
+              <button type="button" className="btn btn--sm" onClick={() => openExternal(st.link!)}>
+                {L('ui.connectorStore.openThePage')} <Icon name="link" size={12} />
+              </button>
+            )}
+            <button type="button" className="btn btn--sm btn--primary" onClick={() => setAt(step + 1)}>
+              {L('ui.connectorStore.doneThat')}
+            </button>
+          </div>
+        ) : (
+          <>
+            <label className="field">
+              <span className="field__label">{guide.idLabel}</span>
+              <input autoFocus spellCheck={false} disabled={busy} value={clientId} placeholder={guide.idPlaceholder} onChange={(e) => setClientId(e.target.value)} />
+            </label>
+            <label className="field">
+              <span className="field__label">{guide.secretLabel}</span>
+              <input type="password" spellCheck={false} disabled={busy} value={secret} placeholder={current?.clientId ? L('ui.connectorStore.sameOrANewOne') : guide.secretPlaceholder} onChange={(e) => setSecret(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !busy && (e.preventDefault(), save())} />
+            </label>
+            {notes.reverse().map((n, i) => (
+              <p key={i} className="muted small">
+                {n}
+              </p>
+            ))}
+          </>
+        )}
+      </div>
+      <ol className="steps-list">
+        {guide.steps.map((_, i) => (
+          <li key={i} className={i < step ? 'is-done' : i === step ? 'is-now' : ''}>
+            <button type="button" onClick={() => setAt(i)}>
+              <span className="steps-list__check" aria-hidden />
+              {title(i)}
+            </button>
           </li>
         ))}
       </ol>
-      <label className="field">
-        <span className="field__label">{guide.idLabel}</span>
-        <input autoFocus spellCheck={false} disabled={busy} value={clientId} placeholder={guide.idPlaceholder} onChange={(e) => setClientId(e.target.value)} />
-      </label>
-      <label className="field">
-        <span className="field__label">{guide.secretLabel}</span>
-        <input type="password" spellCheck={false} disabled={busy} value={secret} placeholder={current?.clientId ? L('ui.connectorStore.sameOrANewOne') : guide.secretPlaceholder} onChange={(e) => setSecret(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !busy && (e.preventDefault(), save())} />
-      </label>
-      {guide.notes.map((n, i) => (
-        <p key={i} className="muted small">
-          {n}
-        </p>
-      ))}
+      {composio && <p className="steps-alt small">{composio}</p>}
       {error && <p className="catalog__error small">{error}</p>}
       <div className="modal__foot">
         <button className="btn btn--ghost" onClick={onClose}>

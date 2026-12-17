@@ -1473,6 +1473,7 @@ export const typing = (conversationId: string, threadId?: string, opened = false
 }
 
 export const stopRun = (messageId: string): void => void fire(L('ui.store.iCouldntStopTheReply'), 'stopRun', { messageId })
+export const cancelRequest = (id: string): Promise<void> => fire(L('ui.delegationActions.couldNotCancel'), 'cancelRequest', { id })
 export const retryRun = (messageId: string, note?: string): void =>
   void fire(L('ui.store.iCouldntTryAgain'), 'retryRun', { messageId, ...(note ? { note } : {}) })
 export const continueRun = (messageId: string): void => void fire(L('ui.store.iCouldntContinueTheReply'), 'continueRun', { messageId })
@@ -1514,9 +1515,9 @@ export const pinMiniApp = (id: string, pinned: boolean): void => {
 
 // Returns whether the core acknowledged the decision: the card keeps its controls disabled until it
 // hears one, and when it doesn't hear one it says so instead of pretending the call went through.
-export const decideApproval = async (id: string, decision: 'approved' | 'refused', reason?: string, always?: boolean): Promise<boolean> => {
+export const decideApproval = async (id: string, decision: 'approved' | 'refused', reason?: string, always?: boolean, askEach?: boolean): Promise<boolean> => {
   try {
-    await call('decideApproval', { id, decision, reason, always })
+    await call('decideApproval', { id, decision, reason, always, ...(askEach ? { askEach } : {}) })
     return true
   } catch (e) {
     if (!state.coreDown) toast(`${decision === 'approved' ? L('ui.store.iCouldntApproveIt') : L('ui.store.iCouldntRefuseIt')} ${e instanceof Error && e.message ? e.message : L('ui.store.tryAgain')}`)
