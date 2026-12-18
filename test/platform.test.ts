@@ -253,7 +253,8 @@ describe('spawning a CLI', () => {
 
 describe('the shell for an agent on this computer', () => {
   it.skipIf(win)('is bash on a Mac or Linux', () => {
-    expect(shellCommand('ls')).toMatchObject({ file: '/bin/bash', args: ['-c', 'ls'], kind: 'bash' })
+    const bash = existsSync('/bin/bash') ? '/bin/bash' : (findOnPath('bash') ?? 'bash')
+    expect(shellCommand('ls')).toMatchObject({ file: bash, args: ['-c', 'ls'], kind: 'bash' })
   })
 
   it.runIf(win && !!gitRoot())("is Git's own bash on Windows, set up as its launcher would", () => {
