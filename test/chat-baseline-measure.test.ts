@@ -72,7 +72,7 @@ it(`measures a full opening with ${CONVERSATIONS} conversations`, async () => {
       if (round < WARMUP) continue
       times[w]!.push(ms)
       queries[w]!.add(q.total)
-      shape[w] ??= { conversations: snap.conversations.length, messages: snap.messages.length, bySql: [...q.bySql].sort((a, b) => b[1] - a[1]).slice(0, 10) }
+      shape[w] ??= { conversations: snap.conversations.length, messages: snap.messages.length, bySql: [...q.bySql].sort((a, b) => b[1] - a[1]) }
     }
   }
   const results = Object.fromEntries(MEASURED.map((w) => [w, { ...shape[w]!, queries: [...queries[w]!], samples: times[w]!.length, ms: stats(times[w]!) }]))

@@ -30,7 +30,7 @@ Each run creates its install in the test run's temporary folder, which Vitest re
 4. A second connection to the same database writes the history after the invite at fixed offsets from it. Each message goes through `Db.saveMessage` and then `Db.recordActivity`, which records unread marks the way the core does when nobody has the conversation open.
 5. The admin marks `#general` as read and the member marks the conversation with the peer as read, through `markRead`.
 
-An opening is what a page does when it loads: it connects as the person and calls `snapshot`. Query counts come from wrapping `node:sqlite`'s statement methods and `exec` inside the test process only. They include every database the core touches during the opening. The core itself is unchanged.
+An opening connects as the person and calls `snapshot`. The test wraps the statement methods and `exec` in `node:sqlite`. Each opening has its own `AsyncLocalStorage` context. This counts queries across all databases the opening touches and excludes unrelated work, including scheduled routines and concurrent openings. The core itself is unchanged.
 
 The language is fixed to English and every time is an offset from the install's own history limit. The results don't depend on the machine's language or time zone.
 
@@ -89,31 +89,31 @@ A message counts as unread for each reader except its writer. A finished agent r
 
 ## Results
 
-Measured with `node scripts/chat-baseline.mjs` (20 samples after 5 warm-up openings per person; the owner and the member alternate who opens first). An opening is measured from the connection to the snapshot's arrival, inside the core's process. It leaves out HTTP, server-sent events and the page's own work.
+Measured with `node scripts/chat-baseline.mjs` using 20 samples after 5 warm-up openings per person. The owner and the member alternate who opens first. Timing starts at connection and ends when the snapshot arrives inside the core process. It excludes HTTP, server-sent events and rendering.
 
 Version 0.7.1 with this baseline, Node.js 24.22.3, SQLite 3.54.1, macOS (Darwin 25.6.0) on arm64 with 18 cores and 64 GiB.
 
-| Conversations | Messages | Person | Conversations seen | Messages sent | Queries | Samples | Median ms | P95 ms |
+| Conversations | Messages | Person | Conversations seen | Messages in the opening | Queries | Samples | Median ms | P95 ms |
 | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 100 | 507 | owner | 73 | 393 | 254 | 20 | 5.37 | 6.32 |
-| 100 | 507 | member | 75 | 399 | 666 | 20 | 6.42 | 7.64 |
-| 1,000 | 4,107 | owner | 748 | 3,093 | 2,054 | 20 | 93.81 | 109.21 |
-| 1,000 | 4,107 | member | 750 | 3,099 | 5,166 | 20 | 106.52 | 121.87 |
+| 100 | 507 | owner | 73 | 393 | 254 | 20 | 3.42 | 4.31 |
+| 100 | 507 | member | 75 | 399 | 666 | 20 | 4.20 | 4.60 |
+| 1,000 | 4,107 | owner | 748 | 3,093 | 2,054 | 20 | 59.49 | 64.32 |
+| 1,000 | 4,107 | member | 750 | 3,099 | 5,166 | 20 | 64.23 | 72.32 |
 
-The query counts were the same in all 6 runs on this machine. The latency at 1,000 conversations varied between runs while other work shared the machine. The medians went from 57 to 296 ms for the owner and from 61 to 420 ms for the member. Compare latency only between runs on the same machine under the same load.
+The table shows the first of three runs. The query counts matched across all three. At 1,000 conversations, median latency ranged from 59.49 to 70.68 ms for the owner and from 64.23 to 73.41 ms for the member. Compare latency only between runs on the same machine under the same load.
 
 ### What grows with the install
 
 - **2 queries per conversation in the install.** `openingMessages` reads the latest page and the active threads of every conversation before the person's access is applied. A member pays for conversations they can't see.
-- **A query per message for anyone but the owner.** `People.visibleAt` reads the history limit from `meta` for each message in the opening. In the member's opening, `SELECT value FROM meta WHERE key = ?` runs 408 times at 100 conversations and 3,108 times at 1,000.
+- **History checks for everyone except the owner.** `People.visibleAt` reads the history limit for each message it checks. The same SQL statement also reads other metadata. The member's opening ran `SELECT value FROM meta WHERE key = ?` 408 times for 399 messages and 3,108 times for 3,099 messages. Both sizes had nine more reads than messages in the snapshot.
 - **Every routine run.** The opening brings every routine request ever made, with its reply, so it grows with each run.
 
 ## Known gaps
 
 Two tests assert the current behavior. Each one names what is missing and what is kept. A fix should change those tests to the behavior described below.
 
-1. **A member loses the older page of a channel.** When a member's opening of a channel includes a message from before the history limit, the snapshot drops that channel's `since` mark. In this scenario the message is the first message of a thread with a recent reply. The page then offers no scrolling back, so the member can't reach `general 001` to `general 009`, which they may read. `olderMessages` returns those messages when asked directly. **Wanted:** the member gets the same `since` as the owner.
-2. **Paging skips a message tied with a page's edge.** `olderMessages` ends a page at its 100th message outside threads, and the next page starts strictly before that millisecond. A message in the same millisecond as the last one of a page is skipped. The snapshot's first page keeps such a tie; pages loaded later don't. Paging `#general` from the newest message skips `general 010`. **Wanted:** every message appears once, ties included.
+1. **Only the owner keeps the older page marker.** A recent reply brings a thread from before the first invitation into the opening. When the core removes the original message from the snapshot for the admin and both members, it also drops the `since` marker for `#general`. All three can read `general 001` through `general 009` by calling `olderMessages` directly. They should also be able to scroll back to these messages without seeing any history from before the invitation.
+2. **Paging skips a message tied with a page's edge.** `olderMessages` ends a page at its 100th message outside threads, and the next page starts strictly before that millisecond. One of `general 010` and `general 011` goes missing. The query orders by time alone, so the test accepts either as the missing message. The opening and subsequent pages should each preserve ties so every message appears once.
 
 ## Limits
 

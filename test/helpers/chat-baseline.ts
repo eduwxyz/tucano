@@ -1,6 +1,7 @@
 // A reproducible chat install for comparing what each person sees when the chat opens. Fictional people,
 // agents and messages with fixed text and fixed offsets in time, written by the real Db, and the real core's
 // invite, join and snapshot paths. docs/chat-baseline.md describes the scenario and how to measure it.
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { join } from 'node:path'
 import { StatementSync, DatabaseSync } from 'node:sqlite'
 import { performance } from 'node:perf_hooks'
@@ -196,14 +197,15 @@ export function viewOf(install: Install, snap: Snap): View {
 
 // ---------- counting the queries ----------
 
-// Every statement node:sqlite runs in this process during an opening, from any database (the core's main one
-// and any other it opens), by its SQL. Test-only: it wraps the driver's methods; the core is untouched.
+// Count statements across all databases for one opening. Timers started by the core at boot and
+// other people's concurrent openings have their own async contexts.
 export interface Queries {
   total: number
   bySql: Map<string, number>
 }
-let counting: Queries | undefined
+const opening = new AsyncLocalStorage<Queries>()
 const tally = (sql: string): void => {
+  const counting = opening.getStore()
   if (!counting) return
   counting.total++
   const key = sql.replace(/\s+/g, ' ').trim()
@@ -226,15 +228,12 @@ database['exec'] = function (this: DatabaseSync, sql: unknown) {
 
 // A full opening, as a page does it: connect as the person, then ask for the snapshot.
 export async function open(core: TestCore, person: string | undefined): Promise<{ snap: Snap; queries: Queries; ms: number }> {
-  await new Promise((r) => setTimeout(r, 0)) // what was already under way finishes first
   const queries: Queries = { total: 0, bySql: new Map() }
-  counting = queries
-  const start = performance.now()
-  try {
+  return opening.run(queries, async () => {
+    const start = performance.now()
     const client = core.connect(person)
     const snap = await client.call<Snap>('snapshot')
-    return { snap, queries, ms: performance.now() - start }
-  } finally {
-    counting = undefined
-  }
+    const ms = performance.now() - start
+    return { snap, queries: { total: queries.total, bySql: new Map(queries.bySql) }, ms }
+  })
 }

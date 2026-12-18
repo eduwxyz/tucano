@@ -1,5 +1,6 @@
 // What each person gets when the chat opens, on SQLite: the reference a new storage must reproduce.
 // One install (test/helpers/chat-baseline.ts, docs/chat-baseline.md) read through the real core.
+import { AsyncResource } from 'node:async_hooks'
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -22,6 +23,26 @@ beforeAll(async () => {
 }, 30_000)
 
 describe('the opening of each person', () => {
+  it('excludes background queries even when they run during an opening', async () => {
+    const db = new DatabaseSync(':memory:')
+    // A scheduler started before the opening has its own async context. Trigger it deterministically.
+    const tick = AsyncResource.bind(() => db.prepare('SELECT 1 AS background').get())
+    try {
+      const { queries } = await open({
+        ...install.core,
+        connect(person) {
+          tick()
+          db.prepare('SELECT 1 AS foreground').get()
+          return install.core.connect(person)
+        }
+      }, install.ids.member)
+      expect(queries.bySql.get('SELECT 1 AS foreground')).toBe(1)
+      expect(queries.bySql.has('SELECT 1 AS background')).toBe(false)
+    } finally {
+      db.close()
+    }
+  })
+
   it('matches the recorded reference, and is the same when opened again', async () => {
     const views = Object.fromEntries(await Promise.all(EVERYONE.map(async (w) => [w, viewOf(install, await snapOf(w))])))
     await expect(`${JSON.stringify(views, null, 2)}\n`).toMatchFileSnapshot('./fixtures/chat-baseline/views.json')
@@ -148,22 +169,22 @@ describe('the history limit of the first invite', () => {
     }
   })
 
-  // Known gap 1 (docs/chat-baseline.md). Wanted: the same older-page mark the owner gets, so the screen offers
-  // general 001 to 009, which they may read. Today a member's opening drops the mark of a channel when any
-  // message it brought is from before the invite (here the first message of a thread with a recent reply).
-  it('gives a member no older page of #general when its opening holds a thread from before the invite (known gap)', async () => {
+  // Known gap 1. A thread from before the invite has a recent reply. Everyone should get the owner's
+  // older-page mark so they can reach general 001 to 009, which they may read.
+  it('keeps the older page mark of #general only for the owner (known gap)', async () => {
     const owner = await snapOf('owner')
-    const member = await snapOf('member')
     const tie = owner.messages.find((m) => m.text === 'general 011')!.at
     expect(owner.since).toEqual({ general: tie })
-    expect(member.since).toEqual({})
     // The rest of the first page is the owner's, with the line in place of the thread's first message.
     const lines = (s: Snap): string[] => s.messages.filter((m) => m.conversationId === 'general').map((m) => (m.id === 'pre-root' || m.author.kind === 'system' ? 'limit' : m.text))
-    expect(lines(member)).toEqual(lines(owner))
-    expect(lines(member).filter((t) => t.startsWith('general '))).toEqual(ALL_FILLERS.slice(9))
-    // What the mark would offer is theirs to read: asked for directly, it comes.
-    const older = await install.clients.member.call<{ messages: Message[]; since: number }>('olderMessages', { conversationId: 'general', before: tie })
-    expect(texts(older.messages).filter((t) => t.startsWith('general '))).toEqual(ALL_FILLERS.slice(0, 9))
+    for (const w of ['admin', 'member', 'peer'] as const) {
+      const snap = await snapOf(w)
+      expect(snap.since?.['general'], w).toBeUndefined()
+      expect(lines(snap), w).toEqual(lines(owner))
+      expect(lines(snap).filter((t) => t.startsWith('general ')), w).toEqual(ALL_FILLERS.slice(9))
+      const older = await install.clients[w].call<{ messages: Message[] }>('olderMessages', { conversationId: 'general', before: tie })
+      expect(texts(older.messages).filter((t) => t.startsWith('general ')), w).toEqual(ALL_FILLERS.slice(0, 9))
+    }
   })
 
   it('shows a member a thread from before the invite without its first message', async () => {
@@ -197,12 +218,17 @@ describe('what the first page of #general holds', () => {
     const first = await install.clients.owner.call<{ messages: Message[]; since: number }>('olderMessages', { conversationId: 'general', before: Number.MAX_SAFE_INTEGER })
     const top = first.messages.filter((m) => !m.threadId)
     expect(top).toHaveLength(100)
-    expect(top[0]!.text).toBe('general 011')
+    const tied = ['general 010', 'general 011']
+    expect(tied).toContain(top[0]!.text)
     expect(first.since).toBe(top[0]!.at)
     const second = await install.clients.owner.call<{ messages: Message[]; since: number }>('olderMessages', { conversationId: 'general', before: first.since })
     expect(second.since).toBe(0)
-    const fillers = [...second.messages, ...first.messages].filter((m) => m.text.startsWith('general ')).map((m) => m.text)
-    expect(fillers).toEqual(ALL_FILLERS.filter((t) => t !== 'general 010'))
+    const fillers = [...second.messages, ...first.messages].filter((m) => m.text.startsWith('general '))
+    // Check chronology separately from membership. The older-page query orders by time alone.
+    const times = fillers.map((m) => m.at)
+    expect(times).toEqual([...times].sort((a, b) => a - b))
+    const missing = tied.find((text) => text !== top[0]!.text)
+    expect(fillers.map((m) => m.text).sort()).toEqual(ALL_FILLERS.filter((t) => t !== missing))
     // Everything else back to the start still comes, the owner's history from before the invite included.
     expect(texts(second.messages)).toEqual(expect.arrayContaining(['before invite: budget draft', 'before invite: launch plan', 'old thread: release checklist', 'Summarize the day', 'routine reply: nothing urgent today']))
   })

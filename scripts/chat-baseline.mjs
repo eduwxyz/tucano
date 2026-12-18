@@ -45,7 +45,7 @@ const cpus = os.cpus()
 console.log(`Version ${version}, commit ${commit || 'unknown'}${dirty}`)
 console.log(`Node.js ${runs[0].node}, SQLite ${runs[0].sqlite}, ${os.type()} ${os.release()} ${os.arch()}, ${cpus.length} × ${cpus[0]?.model ?? 'unknown CPU'}, ${Math.round(os.totalmem() / 2 ** 30)} GiB`)
 console.log(`${warmup} warm-up and ${samples} measured openings per person, alternating who opens first\n`)
-console.log('| Conversations | Messages | Person | Conversations seen | Messages sent | Queries | Samples | Median ms | P95 ms |')
+console.log('| Conversations | Messages | Person | Conversations seen | Messages in the opening | Queries | Samples | Median ms | P95 ms |')
 console.log('| ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |')
 for (const run of runs) {
   for (const [who, r] of Object.entries(run.results)) {
