@@ -24,14 +24,14 @@ describe('Followups', () => {
     expect(f.busy('k')).toBe(false)
   })
 
-  it('keeps the deepest depth and the latest work of what was noted', () => {
+  it('keeps the deepest depth and the latest work and job', () => {
     const f = new Followups()
     f.start('k')
-    f.add('k', { depth: 3, work: 'A-1' })
-    f.add('k', { depth: 2, work: 'A-2' })
+    f.add('k', { depth: 3, work: 'A-1', job: 'first' })
+    f.add('k', { depth: 2, work: 'A-2', job: 'second' })
     f.add('k', { depth: 2 })
     f.end('k')
-    expect(f.take('k')).toEqual({ depth: 3, work: 'A-2' })
+    expect(f.take('k')).toEqual({ depth: 3, work: 'A-2', job: 'second' })
   })
 
   it('hands the follow-up over only once the agent is free, and only once', () => {
