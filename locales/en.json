@@ -7631,6 +7631,8 @@
   "ui.pages.green": "Green",
   "ui.pages.handleAlreadyExists": "@{handle} already exists.",
   "ui.pages.hatOnTucaAndTheAgentsLights": "A hat on Tuca and the agents, lights across the top of the conversation and a light snow now and then. It stays until January 6th, then goes away on its own.",
+  "ui.pages.hiddenOptionsInDropdown": "Hidden options available in a dropdown",
+  "ui.pages.hiddenOptionsInDropdownHint": "When off, hidden items stay out of the sidebar and no hidden-items line shows.",
   "ui.pages.highRisk": "High risk",
   "ui.pages.history": "History",
   "ui.pages.howFarNameGoesOnItsOwnAnd": "How far {name} goes on its own and what asks for your approval first, with a button in the conversation. Reading and looking into things never asks.",

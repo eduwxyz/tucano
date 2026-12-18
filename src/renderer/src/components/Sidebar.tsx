@@ -631,7 +631,7 @@ export function Sidebar(): ReactNode {
           </TopRow>
         ))}
         <DropZone sort={navSort} id="end:nav" className="nav-drop" />
-        {tucked.length > 0 && <Tucked items={tucked} />}
+        {tucked.length > 0 && settings.hiddenOptionsInDropdown !== false && <Tucked items={tucked} />}
 
         {/* Mini-apps I kept (components/MiniApp.tsx): one click opens each, with its data fetched again. */}
         {anyApps && (

@@ -7631,6 +7631,8 @@
   "ui.pages.green": "Verde",
   "ui.pages.handleAlreadyExists": "@{handle} já existe.",
   "ui.pages.hatOnTucaAndTheAgentsLights": "Gorro no Tuca e nos agentes, luzinhas no alto da conversa e uma neve fininha de vez em quando. Fica até 6 de janeiro e depois sai sozinha.",
+  "ui.pages.hiddenOptionsInDropdown": "Opções ocultas disponíveis num menu suspenso",
+  "ui.pages.hiddenOptionsInDropdownHint": "Desligado, os itens ocultos ficam fora da barra e a linha de ocultos não aparece.",
   "ui.pages.highRisk": "Alto risco",
   "ui.pages.history": "Histórico",
   "ui.pages.howFarNameGoesOnItsOwnAnd": "Até onde {name} vai sozinho e o que pede sua aprovação antes, com um botão na conversa. Ler e investigar nunca pede.",
