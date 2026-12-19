@@ -862,7 +862,6 @@
   "core.engines.copilot.copilotExitedWithoutAReply": "Copilot exited without a reply (code {hasCode, select, true {{code}} other {?}}).",
   "core.engines.copilot.githubCopilotCliIsntInstalled": "GitHub Copilot CLI isn't installed. See Settings.",
   "core.engines.cursor.cursorCliIsntInstalledSee": "Cursor CLI isn't installed. See Settings.",
-  "core.engines.cursor.cursorDidntTakeTucanosTools": "Cursor didn't take Tucano's tools (cursor-agent mcp enable).",
   "core.engines.cursor.cursorEndedWithAnErrorSubtype": "Cursor ended with an error ({subtype}).",
   "core.engines.cursor.cursorExitedWithoutAReply": "Cursor exited without a reply (code {hasCode, select, true {{code}} other {?}}).",
   "core.engines.cursor.noteFromTucanoTheImagesAttached": "\n\n(Note from Tucano: the images attached in this conversation couldn't be shown to you this time, because Cursor CLI didn't take them. If you're asked about an image, say you couldn't see it.)",

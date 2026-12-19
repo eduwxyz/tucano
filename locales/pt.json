@@ -862,7 +862,6 @@
   "core.engines.copilot.copilotExitedWithoutAReply": "O Copilot saiu sem resposta (código {hasCode, select, true {{code}} other {?}}).",
   "core.engines.copilot.githubCopilotCliIsntInstalled": "O GitHub Copilot CLI não está instalado. Veja em Configurações.",
   "core.engines.cursor.cursorCliIsntInstalledSee": "O Cursor CLI não está instalado. Veja em Configurações.",
-  "core.engines.cursor.cursorDidntTakeTucanosTools": "O Cursor não aceitou as ferramentas do Tucano (cursor-agent mcp enable).",
   "core.engines.cursor.cursorEndedWithAnErrorSubtype": "O Cursor terminou com erro ({subtype}).",
   "core.engines.cursor.cursorExitedWithoutAReply": "O Cursor saiu sem resposta (código {hasCode, select, true {{code}} other {?}}).",
   "core.engines.cursor.noteFromTucanoTheImagesAttached": "\n\n(Aviso do Tucano: as imagens anexadas nesta conversa não puderam ser mostradas a você desta vez, porque o Cursor CLI não aceitou anexá-las. Se a pessoa perguntar sobre uma imagem, diga que não conseguiu vê-la.)",

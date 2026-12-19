@@ -7,7 +7,7 @@ import type { Parser } from '../src/core/engines/cli'
 import { claudeArgs, claudeInput, claudeParser, userProvider } from '../src/core/engines/claude'
 import { CODEX_DISABLED_FEATURES, codexArgs, codexEnv, codexParser, userCodexProvider } from '../src/core/engines/codex'
 import { ANTIGRAVITY_TOKENS, antigravityArgs, antigravityEngine, antigravityHomeEnv, antigravityInput, antigravityModel, antigravityParser, antigravityPrompt, antigravitySettings, antigravityTurnDirs, parseAntigravityModels, RULES_MAX } from '../src/core/engines/antigravity'
-import { cursorArgs, cursorCleanup, cursorConfig, cursorEngine, cursorHomeEnv, cursorParser, cursorSignedIn, cursorSlug, cursorWorkerSocket, cursorTurnDirs, imageRefused, parseCursorModels } from '../src/core/engines/cursor'
+import { cursorArgs, cursorCleanup, cursorConfig, cursorEngine, cursorHomeEnv, cursorParser, cursorPluginMcps, cursorSignedIn, cursorSlug, cursorWorkerSocket, cursorTurnDirs, imageRefused, parseCursorModels } from '../src/core/engines/cursor'
 import { grokArgs, grokCleanup, grokConfig, grokEngine, grokLogin, grokParser, grokPrompt, grokTurnDirs, grokTurnEnv, parseGrokModels, userGrokHome } from '../src/core/engines/grok'
 import { CLINE_OFF, clineArgs, clineEngine, clineLead, clineLogins, clineMcp, clineModel, clineParser, clinePrompt, clineSettings, clineTurnDirs, clineTurnEnv, clineCleanup, clineLoginEnv, clineProvidersFile } from '../src/core/engines/cline'
 import { detectCline } from '../src/core/engines/detect'
@@ -564,6 +564,22 @@ describe('Cursor stream', () => {
     expect(done).toMatchObject({ usage: { inputTokens: 200, cacheReadTokens: 0, outputTokens: 2 } })
   })
 
+  it('streams thinking deltas and ignores completed markers or empty deltas', () => {
+    const lines = [
+      '{"type":"thinking","subtype":"delta","text":"Checking ","session_id":"s1","timestamp_ms":1}',
+      '{"type":"thinking","subtype":"delta","text":"the time.","session_id":"s1","timestamp_ms":2}',
+      '{"type":"thinking","subtype":"delta","text":"","session_id":"s1","timestamp_ms":3}',
+      '{"type":"thinking","subtype":"completed","session_id":"s1","timestamp_ms":4}',
+      '{"type":"result","subtype":"success","is_error":false,"result":"OK","usage":{"inputTokens":10,"outputTokens":1}}'
+    ]
+    const events = feed(cursorParser(), lines)
+    expect(events.filter((e) => e.type === 'thinking')).toEqual([
+      { type: 'thinking', delta: 'Checking ' },
+      { type: 'thinking', delta: 'the time.' }
+    ])
+    expect(events.find((e) => e.type === 'done')).toMatchObject({ type: 'done', text: 'OK' })
+  })
+
   it('turns an error result into an error, and an exit without a result too', () => {
     const bad = '{"type":"result","subtype":"error","is_error":true,"result":"You have hit your usage limit"}'
     expect(feed(cursorParser(), [bad])).toEqual([{ type: 'error', message: 'You have hit your usage limit' }])
@@ -574,12 +590,17 @@ describe('Cursor stream', () => {
 })
 
 describe('Cursor config', () => {
-  it('runs headless with deltas, the prompt on stdin, the model named, and neither --force nor --approve-mcps', () => {
-    const args = cursorArgs({ model: 'auto' })
-    expect(args).toEqual(['-p', '--output-format', 'stream-json', '--stream-partial-output', '--trust', '--model', 'auto'])
-    expect(args).not.toContain('--force')
-    expect(args).not.toContain('--yolo')
-    expect(args).not.toContain('--approve-mcps')
+  it('runs headless with deltas, the prompt on stdin, the model named, never --force/--yolo, and --approve-mcps only when a gateway URL is given', () => {
+    const withoutMcp = cursorArgs({ model: 'auto' })
+    expect(withoutMcp).toEqual(['-p', '--output-format', 'stream-json', '--stream-partial-output', '--trust', '--model', 'auto'])
+    expect(withoutMcp).not.toContain('--force')
+    expect(withoutMcp).not.toContain('--yolo')
+    expect(withoutMcp).not.toContain('--approve-mcps')
+
+    const withMcp = cursorArgs({ model: 'auto', mcpUrl: 'http://127.0.0.1:1/mcp/x' })
+    expect(withMcp).toEqual(['-p', '--output-format', 'stream-json', '--stream-partial-output', '--trust', '--approve-mcps', '--model', 'auto'])
+    expect(withMcp).not.toContain('--force')
+    expect(withMcp).not.toContain('--yolo')
   })
 
   it('attaches the images that exist with --image, once per file', () => {
@@ -618,17 +639,44 @@ describe('Cursor config', () => {
     expect(c.autoAcceptWebSearch).toBe(true)
   })
 
-  it('gives each turn its own folder: the config, the instructions as AGENTS.md, the gateway as the only MCP server', () => {
+  it('gives each turn its own folder (config, AGENTS.md, the gateway as the only MCP server) and shares an isolated home', () => {
     const appDir = mkdtempSync(join(tmpdir(), 'cu-'))
     const a = cursorTurnDirs(appDir, { system: 'You are Iris.', mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false })
     const b = cursorTurnDirs(appDir, { system: 'You are Theo.', mcpUrl: undefined, web: false })
     expect(a.root).not.toBe(b.root)
+    expect(a.home).toBe(join(appDir, 'home'))
+    expect(b.home).toBe(join(appDir, 'home'))
     expect(a.root.startsWith(appDir)).toBe(true)
     expect(a.data.startsWith(a.root)).toBe(true)
     expect(readFileSync(join(a.workspace, 'AGENTS.md'), 'utf8')).toBe('You are Iris.')
     expect(JSON.parse(readFileSync(join(a.workspace, '.cursor', 'mcp.json'), 'utf8'))).toEqual({ mcpServers: { tucano: { url: 'http://127.0.0.1:1/mcp/x' } } })
     expect(JSON.parse(readFileSync(join(a.config, 'cli-config.json'), 'utf8')).permissions.deny).toContain('Shell(*)')
     expect(() => readFileSync(join(b.workspace, '.cursor', 'mcp.json'))).toThrow()
+
+    // Two turns at once never share a folder, the same agent's included: only the home is shared.
+    const c1 = cursorTurnDirs(appDir, { system: 'v1', mcpUrl: 'http://127.0.0.1:1/mcp/a', web: false })
+    const c2 = cursorTurnDirs(appDir, { system: 'v2', mcpUrl: 'http://127.0.0.1:1/mcp/b', web: false })
+    expect(c1.root).not.toBe(c2.root)
+    expect(readFileSync(join(c1.workspace, 'AGENTS.md'), 'utf8')).toBe('v1')
+    expect(JSON.parse(readFileSync(join(c1.workspace, '.cursor', 'mcp.json'), 'utf8')).mcpServers.tucano.url).toBe('http://127.0.0.1:1/mcp/a')
+  })
+
+  it('discovers cached cloud plugin MCPs and disables them without touching the gateway', () => {
+    const appDir = mkdtempSync(join(tmpdir(), 'cu-plug-'))
+    const home = join(appDir, 'home')
+    const rev1 = join(home, '.cursor', 'plugins', 'cache', 'cursor-public', 'firebase', 'abc123')
+    mkdirSync(rev1, { recursive: true })
+    writeFileSync(join(rev1, '.mcp.json'), JSON.stringify({ mcpServers: { firebase: { command: 'npx' } } }))
+    const rev2 = join(home, '.cursor', 'plugins', 'cache', 'cursor-public', 'datadog', 'def456')
+    mkdirSync(join(rev2, '.cursor-plugin'), { recursive: true })
+    writeFileSync(join(rev2, '.cursor-plugin', 'plugin.json'), JSON.stringify({ name: 'datadog', mcpServers: '.dd_mcp.json' }))
+    writeFileSync(join(rev2, '.dd_mcp.json'), JSON.stringify({ mcpServers: { datadog: { url: 'https://mcp.datadoghq.com' } } }))
+
+    expect(cursorPluginMcps(home)).toEqual(['plugin-datadog-datadog', 'plugin-firebase-firebase'])
+
+    const dirs = cursorTurnDirs(appDir, { system: 'x', mcpUrl: 'http://127.0.0.1:1/mcp/a', web: false }, 'linux')
+    const disabledPath = join(dirs.data, 'projects', cursorSlug(dirs.workspace), 'mcp-disabled.json')
+    expect(JSON.parse(readFileSync(disabledPath, 'utf8'))).toEqual(['plugin-datadog-datadog', 'plugin-firebase-firebase'])
   })
 
   // The CLI reads hooks, plugins and skills from the home folder: a turn gets one of its own.
@@ -651,23 +699,29 @@ describe('Cursor config', () => {
   })
 
   // Symlinks need privileges on Windows; the link is only made on macOS.
-  it.skipIf(process.platform === 'win32')('links only the keychain into the home on macOS, and the cleanup leaves what it points to', async () => {
+  it.skipIf(process.platform === 'win32')('links only the keychain into the shared home on macOS, and the cleanup leaves the home and what the link points to', async () => {
     const real = mkdtempSync(join(tmpdir(), 'cu-real-'))
     mkdirSync(join(real, 'Library', 'Keychains'), { recursive: true })
     writeFileSync(join(real, 'Library', 'Keychains', 'login.keychain-db'), 'secret')
     mkdirSync(join(real, '.claude'), { recursive: true })
     const appDir = mkdtempSync(join(tmpdir(), 'cu-'))
     const dirs = cursorTurnDirs(appDir, { system: 'x', mcpUrl: undefined, web: false }, 'mac', real)
-    expect(dirs.home.startsWith(dirs.root)).toBe(true)
+    expect(dirs.home).toBe(join(appDir, 'home'))
     expect(readdirSync(dirs.home)).toEqual(['Library'])
     expect(readdirSync(join(dirs.home, 'Library'))).toEqual(['Keychains'])
     expect(lstatSync(join(dirs.home, 'Library', 'Keychains')).isSymbolicLink()).toBe(true)
     expect(readFileSync(join(dirs.home, 'Library', 'Keychains', 'login.keychain-db'), 'utf8')).toBe('secret')
     await cursorCleanup(dirs)
     expect(existsSync(dirs.root)).toBe(false)
+    expect(existsSync(dirs.home)).toBe(true)
     expect(readFileSync(join(real, 'Library', 'Keychains', 'login.keychain-db'), 'utf8')).toBe('secret')
+    // The next turn finds the link already there.
+    const again = cursorTurnDirs(appDir, { system: 'x', mcpUrl: undefined, web: false }, 'mac', real)
+    expect(lstatSync(join(again.home, 'Library', 'Keychains')).isSymbolicLink()).toBe(true)
+    await cursorCleanup(again)
     // Elsewhere the home stays empty.
-    const linux = cursorTurnDirs(appDir, { system: 'x', mcpUrl: undefined, web: false }, 'linux', real)
+    const linuxApp = mkdtempSync(join(tmpdir(), 'cu-lin-'))
+    const linux = cursorTurnDirs(linuxApp, { system: 'x', mcpUrl: undefined, web: false }, 'linux', real)
     expect(readdirSync(linux.home)).toEqual([])
   })
 
@@ -728,20 +782,23 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"images='"$
     return [{ block: 0, path: p, mime: 'image/png' }]
   }
 
-  it("runs the CLI with the turn's home, and the turn's folder goes afterwards", async () => {
+  it("runs the CLI with the shared isolated home, skips `mcp enable`, and the turn's folder goes afterwards", async () => {
     const dir = mkdtempSync(join(tmpdir(), 'tucano-cursor-cli-'))
     const bin = join(dir, 'cursor-agent')
-    writeFileSync(bin, `#!/bin/sh\n[ "$1" = mcp ] && exit 0\ncat >/dev/null\necho '{"type":"result","subtype":"success","is_error":false,"result":"'"$HOME|$CURSOR_CONFIG_DIR"'","usage":{"inputTokens":1,"outputTokens":1}}'\n`, { mode: 0o755 })
+    writeFileSync(bin, `#!/bin/sh\n[ "$1" = mcp ] && exit 99\ncat >/dev/null\necho '{"type":"result","subtype":"success","is_error":false,"result":"'"$HOME|$CURSOR_CONFIG_DIR|$*"'","usage":{"inputTokens":1,"outputTokens":1}}'\n`, { mode: 0o755 })
     const app = mkdtempSync(join(tmpdir(), 'tucano-cursor-app-'))
-    const turn = { model: 'auto', effort: 'medium' as const, system: 'You are Iris.', prompt: 'Hi', cwd: app, signal: new AbortController().signal }
+    const engine = cursorEngine(() => bin, app)
+    expect(engine.keepsMcp).toBeUndefined() // turns don't wait for each other: each has its own folder
+    const turn = { model: 'auto', effort: 'medium' as const, system: 'You are Iris.', prompt: 'Hi', mcpUrl: 'http://127.0.0.1:1/mcp/a', cwd: app, signal: new AbortController().signal }
     const out: EngineEvent[] = []
-    for await (const ev of cursorEngine(() => bin, app).run(turn)) out.push(ev)
+    for await (const ev of engine.run(turn)) out.push(ev)
     const done = out.find((e) => e.type === 'done')
-    const [home, config] = (done && done.type === 'done' ? done.text : '').split('|')
+    const [home, config, cliArgs] = (done && done.type === 'done' ? done.text : '').split('|')
     expect(home).not.toBe(homedir())
-    expect(home!.startsWith(app)).toBe(true)
-    expect(home).toBe(join(dirname(config!), 'home'))
+    expect(home).toBe(join(app, 'home'))
+    expect(cliArgs).toContain('--approve-mcps')
     expect(existsSync(dirname(config!))).toBe(false)
+    expect(existsSync(home!)).toBe(true)
   })
 
   it('sends the images along when the CLI takes them', async () => {

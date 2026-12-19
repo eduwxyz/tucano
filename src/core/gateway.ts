@@ -262,6 +262,13 @@ export class Gateway {
       res.writeHead(404).end()
       return
     }
+    // Stateless Streamable HTTP (no standalone GET SSE stream, no session DELETE):
+    // rejecting non-POST with 405 keeps clients from holding an idle 200 SSE stream
+    // open for the whole turn.
+    if (req.method !== 'POST') {
+      res.writeHead(405, { allow: 'POST' }).end()
+      return
+    }
 
     // Stateless: a fresh MCP server per request, bound to this session's tools.
     const server = new Server({ name: 'tucano', version: '0.1.0' }, { capabilities: { tools: {} } })
