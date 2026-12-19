@@ -215,6 +215,7 @@ function AppearanceRow() {
     ['system', t('Igual ao celular')],
     ['light', t('Claro')],
     ['dark', t('Escuro')],
+    ['oled', t('Preto OLED')],
   ]
   const chosen = useAppearance()
   return (
