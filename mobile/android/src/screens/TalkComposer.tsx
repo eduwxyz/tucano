@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Alert, Animated, Easing, Pressable, ScrollView, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
+import { clearSharedPayloads, getSharedPayloads } from 'expo-sharing';
+import { requireNativeModule } from 'expo';
+import { AppState, Alert, Animated, Easing, Pressable, ScrollView, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
@@ -73,6 +75,46 @@ export function Composer({ conversationId, thread }: { conversationId: string; t
   const [sending, setSending] = useState<string | null>(null); // a file going up, by name
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set()); // replies handed to the wiki from here
   const [loadingPhotos, setLoadingPhotos] = useState(0); // photos still being read
+  const [incoming, setIncoming] = useState<ReturnType<typeof getSharedPayloads>[number]>();
+  useEffect(() => {
+    if (!shownNow) return;
+    const refresh = () => {
+      const [item] = getSharedPayloads();
+      setIncoming(item && ((['text', 'url'].includes(item.shareType) && item.value.length <= 32000) ||
+        (item.mimeType === 'application/pdf' && item.value.startsWith('content://'))) ? item : undefined);
+    };
+    refresh();
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
+    return () => sub.remove();
+  }, [shownNow]);
+
+  function discardShare() {
+    if (getSharedPayloads()[0]?.value === incoming?.value) clearSharedPayloads();
+    setIncoming(undefined);
+  }
+
+  async function addShare() {
+    if (!incoming || getSharedPayloads()[0]?.value !== incoming.value) return;
+    if (incoming.mimeType === 'application/pdf') {
+      setReadingFiles(true);
+      try {
+        const data: string = await requireNativeModule('TucanoPin').readSharedPdf(incoming.value);
+        const size = data.length / 4 * 3 - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0);
+        if (!Attach.withMessage([size], latest.current.docs.map(d => d.size))[0]) throw Error();
+        if (getSharedPayloads()[0]?.value !== incoming.value) return;
+        setDocs(list => [...list, new Picked('Tucano.pdf', 'application/pdf', data, size)]);
+      } catch {
+        store.problem = t('Não foi possível anexar o PDF.');
+        return;
+      } finally {
+        setReadingFiles(false);
+      }
+    } else {
+      setText(old => old ? old + '\n' + incoming.value : incoming.value);
+    }
+    discardShare();
+  }
+
   const [readingFiles, setReadingFiles] = useState(false);
 
   // The latest of each, for what finishes later (a send, a file read).
@@ -243,6 +285,17 @@ export function Composer({ conversationId, thread }: { conversationId: string; t
 
   return (
     <View style={{ alignSelf: 'stretch', backgroundColor: T.bg, paddingTop: 10, gap: 10 }}>
+      {incoming && <View style={{ paddingHorizontal: 16 }}>
+        <Text numberOfLines={2} style={{ color: T.text }}>{incoming.mimeType === 'application/pdf' ? t('PDF de até 2 MB') : incoming.value}</Text>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={addShare} style={{ paddingVertical: 12 }}>
+            <Text style={{ color: T.accent }}>{t('Adicionar ao rascunho')}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={discardShare} style={{ paddingVertical: 12 }}>
+            <Text style={{ color: T.text }}>{t('Descartar')}</Text>
+          </Pressable>
+        </View>
+      </View>}
       {store.offline.pending.some(p=>p.conversation===conversationId&&p.thread===thread) &&
         <ScrollView style={{maxHeight:136}} keyboardShouldPersistTaps="handled">
         {store.offline.pending.filter(p=>p.conversation===conversationId&&p.thread===thread).map(p=>
