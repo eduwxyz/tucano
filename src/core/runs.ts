@@ -55,7 +55,7 @@ import { covers, restricted, sharedAccess } from '../shared/access'
 import { kindLabel, requesterDecides, actionMode, actionVerb, COMPUTADOR, gate, policyOf, shellActions, shellClass, toolActions, verdict, type ActionKind, type Policy, type Verdict } from '../shared/actions'
 import { awaitDone, idleSleepSeconds, isStatusTool, pendingOf, pollTool } from './waits'
 import { callError, contentText, errorReason } from './connectors'
-import { commandStep, describedAs, execSummary, keyArg, maskSecrets, resultSummary } from './step-text'
+import { commandStep, describedAs, execSummary, keyArg, maskSecrets, resultOutput, resultSummary } from './step-text'
 import { during, inReplyTool, traceReply, tracing, type ReplyText, type ReplyTrace, type SpanRef } from './telemetry'
 import { askMessage, askTask, followMessage, followTask, fromPlace, byCode, wantsDm, inPlace, placeOf, CANCEL_DELEGATION, channelNamed, codeOf, DELEGATION_TOOL_NAMES, DELEGATION_TOOLS, MAX_DELEGATIONS_PER_REPLY, MAX_OPEN_DELEGATIONS, parseAsk, DELEGATE, ANSWER_DELEGATION, returnTask, teamMember, teammateNote, teamSection, type AskContext, type Returned } from './delegations'
 import { anyoneOf, askKind, channelsOf, entriesOf, headsOf, MAX_CHAIN, sectorName, sectorOf } from '../shared/org'
@@ -3220,12 +3220,17 @@ ${note}`,
           // What the computer printed, with the values of the Cofre's keys it may have had masked, before the agent reads it.
           const out = vault ? { ...called, result: maskResult(called.result, (t) => vault.mask(agent.id, t)) } : called
           const failed = !!out.result.isError
-          const end: Pick<Step, 'output' | 'error'> = command
+          const end: Pick<Step, 'output' | 'outputFull' | 'error'> = command
             ? execSummary(resultText(out.result), failed)
             : failed
               ? { error: maskSecrets(errorReason(out.result)) }
               : SUMMED_COMPUTER_TOOLS.has(name)
-                ? { output: resultSummary(resultText(out.result)) }
+                ? (() => {
+                    const text = resultText(out.result)
+                    const output = resultSummary(text)
+                    const outputFull = resultOutput(text, output)
+                    return outputFull ? { output, outputFull } : { output }
+                  })()
                 : {}
           if (end.error && end.error.length > STEP_ERROR_MAX) end.error = `${end.error.slice(0, STEP_ERROR_MAX)}…`
           // No tool of the computer can work: the turn ends here, before the model tries the next one.
@@ -3709,10 +3714,10 @@ ${note}`,
         msg.run = { ...msg.run!, steps: [...closeThinking('done', THOUGHT()), step] }
         save()
         // A failure keeps its reason on the step: a bare ✗ leaves nobody knowing why.
-        const finish = (status: 'done' | 'error', why?: string, output?: string): void => {
+        const finish = (status: 'done' | 'error', why?: string, output?: string, outputFull?: string): void => {
           const error = why && maskSecrets(why)
           if (error) console.warn(`[connector] ${detail} failed: ${error}`)
-          const reason = error ? { error: error.length > STEP_ERROR_MAX ? `${error.slice(0, STEP_ERROR_MAX)}…` : error } : output ? { output } : {}
+          const reason = error ? { error: error.length > STEP_ERROR_MAX ? `${error.slice(0, STEP_ERROR_MAX)}…` : error } : output ? { output, ...(outputFull ? { outputFull } : {}) } : {}
           msg.run = { ...msg.run!, steps: andThink(msg.run!.steps.map((s) => (s.id === step.id ? { ...s, status, ms: Date.now() - t0, ...reason } : s))) }
           stepStarted = Date.now()
           save()
@@ -3731,7 +3736,12 @@ ${note}`,
           // deploy finished wants the answer now), nor a write (starting a job doesn't mean waiting for it).
           const pending = cls === 'read' && !isStatusTool(current.name) ? pendingOf(first) : undefined
           const poller = pending && pollTool(db.tools(hit.connector.id), pending, (t) => allowed(t, grantNow(hit.connector.id)))
-          const done = (r: CallToolResult): void => (r.isError ? finish('error', errorReason(r)) : finish('done', undefined, resultSummary(resultText(r))))
+          const done = (r: CallToolResult): void => {
+            if (r.isError) return finish('error', errorReason(r))
+            const text = resultText(r)
+            const output = resultSummary(text)
+            finish('done', undefined, output, resultOutput(text, output))
+          }
           if (!pending || !poller) {
             done(first)
             return clip(first)
