@@ -86,6 +86,24 @@ export function Composer({ conversationId, thread }: { conversationId: string; t
 
   const canSend = text.trim().length > 0 || images.length > 0 || docs.length > 0;
 
+  const addSticker = async (source: number, name: string) => {
+    setAttach(false);
+    if (busy || images.length >= 4) return;
+    setLoadingPhotos((n) => n + 1);
+    try {
+      const image = await Image.loadAsync(source);
+      const sticker = await ImageManipulator.manipulate(image).resize({ width: 512 }).renderAsync();
+      const { base64, uri } = await sticker.saveAsync({ format: SaveFormat.PNG, base64: true });
+      if (!base64) throw new Error('Missing PNG data');
+      const item = new Picked(name, 'image/png', base64, decodedSize(base64), uri);
+      setImages((list) => list.length < 4 ? [...list, item] : list);
+    } catch {
+      store.problem = t('Não consegui abrir a figurinha.');
+    } finally {
+      setLoadingPhotos((n) => n - 1);
+    }
+  };
+
   // Photos from the phone's photo picker (no permission needed), at most four, as the iPhone's.
   const pickPhotos = async () => {
     let result: ImagePicker.ImagePickerResult;
@@ -320,6 +338,34 @@ export function Composer({ conversationId, thread }: { conversationId: string; t
             </Animated.View>
           </Pressable>
           <DropdownMenu expanded={attach} onDismissRequest={() => setAttach(false)} anchor={attachAnchor} corner={16}>
+            {images.length < 4 && (
+              <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>
+                <Text style={[body(14, 'semibold'), { color: T.text2 }]}>{t('Figurinhas da Tuca')}</Text>
+                <ScrollView horizontal keyboardShouldPersistTaps="handled" style={{ maxWidth: 240 }}>
+                  {[
+                    { label: 'Tuca', source: require('../../assets/toucan.png'), name: 'tuca.png' },
+                    { label: t('Tuca de Natal'), source: require('../../assets/toucan-christmas.png'), name: 'tuca-natal.png' },
+                    { label: 'BOM DIA!', source: require('../../assets/stickers/cafe.png'), name: 'tuca-pack-cafe.png' },
+                    { label: 'ARRASOU!', source: require('../../assets/stickers/brilho.png'), name: 'tuca-pack-brilho.png' },
+                    { label: 'TE AMO!', source: require('../../assets/stickers/amor.png'), name: 'tuca-pack-amor.png' },
+                    { label: 'KKKKK', source: require('../../assets/stickers/risos.png'), name: 'tuca-pack-risos.png' },
+                    { label: 'DE OLHO', source: require('../../assets/stickers/lupa.png'), name: 'tuca-pack-lupa.png' },
+                    { label: 'PARTIU!', source: require('../../assets/stickers/festa.png'), name: 'tuca-pack-festa.png' },
+                    { label: 'NO FOCO', source: require('../../assets/stickers/fones.png'), name: 'tuca-pack-fones.png' },
+                    { label: 'É NÓIS!', source: require('../../assets/stickers/oculos.png'), name: 'tuca-pack-oculos.png' },
+                    { label: 'EITA!', source: require('../../assets/stickers/frio.png'), name: 'tuca-pack-frio.png' },
+                    { label: 'HO HO HO!', source: require('../../assets/stickers/natal.png'), name: 'tuca-pack-natal.png' },
+                    { label: 'FUI…', source: require('../../assets/stickers/dormir.png'), name: 'tuca-pack-dormir.png' },
+                    { label: 'TÁ FEITO!', source: require('../../assets/stickers/ok.png'), name: 'tuca-pack-ok.png' },
+                  ].map(({ label, source, name }) => (
+                    <Pressable key={name} accessibilityRole="button" accessibilityLabel={label}
+                      style={{ padding: 8 }} onPress={() => store.launch(() => addSticker(source, name))}>
+                      <Image source={source} style={{ width: 64, height: 64 }} />
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
             {images.length < 4 && <MenuItem
               title={t('Fotos')}
               icon={Icons.PhotoLibrary}

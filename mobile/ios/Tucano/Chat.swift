@@ -741,6 +741,33 @@ struct Composer: View {
             }
             HStack(alignment: .bottom, spacing: 8) {
                 Menu {
+                    Menu("Figurinhas da Tuca", systemImage: "face.smiling") {
+                        Button { addSticker("Toucan", name: "tuca.png") } label: {
+                            Label { Text(verbatim: "Tuca") } icon: { Image("Toucan").renderingMode(.original) }
+                        }
+                        Button { addSticker("ToucanChristmas", name: "tuca-natal.png") } label: {
+                            Label { Text("Tuca de Natal") } icon: { Image("ToucanChristmas").renderingMode(.original) }
+                        }
+                        ForEach([
+                            ("TucaCafe", "BOM DIA!", "tuca-pack-cafe.png"),
+                            ("TucaBrilho", "ARRASOU!", "tuca-pack-brilho.png"),
+                            ("TucaAmor", "TE AMO!", "tuca-pack-amor.png"),
+                            ("TucaRisos", "KKKKK", "tuca-pack-risos.png"),
+                            ("TucaLupa", "DE OLHO", "tuca-pack-lupa.png"),
+                            ("TucaFesta", "PARTIU!", "tuca-pack-festa.png"),
+                            ("TucaFones", "NO FOCO", "tuca-pack-fones.png"),
+                            ("TucaOculos", "É NÓIS!", "tuca-pack-oculos.png"),
+                            ("TucaFrio", "EITA!", "tuca-pack-frio.png"),
+                            ("TucaNatal", "HO HO HO!", "tuca-pack-natal.png"),
+                            ("TucaDormir", "FUI…", "tuca-pack-dormir.png"),
+                            ("TucaOk", "TÁ FEITO!", "tuca-pack-ok.png"),
+                        ], id: \.0) { item in
+                            Button { addSticker(item.0, name: item.2) } label: {
+                                Label { Text(verbatim: item.1) } icon: { Image(item.0).renderingMode(.original) }
+                            }
+                        }
+                    }
+                    .disabled(draft.images.count >= Attach.maxPhotos)
                     Button("Fotos", systemImage: "photo.on.rectangle") { pickPhotos = true }
                         .disabled(draft.images.count >= Attach.maxPhotos)
                     Button("Arquivo", systemImage: "doc") { pickFiles = true }
@@ -848,6 +875,15 @@ struct Composer: View {
             }
             if failed > 0 { store.problem = failed == 1 ? String(localized: "Não consegui abrir uma das fotos. Se ela está no iCloud, espere baixar e tente de novo.") : String(localized: "Não consegui abrir \(failed) fotos. Se elas estão no iCloud, espere baixar e tente de novo.") }
         }
+    }
+
+    private func addSticker(_ asset: String, name: String) {
+        guard !draft.busy, draft.images.count < Attach.maxPhotos else { return }
+        guard let data = UIImage(named: asset)?.resized(maxSide: 512).pngData() else {
+            store.problem = String(localized: "Não consegui abrir a figurinha.")
+            return
+        }
+        draft.images.append((name: name, mime: "image/png", data: data))
     }
 
     /// A photo as the agents get it: at most 1600 px on its longest side, under the server's 5 MB.
