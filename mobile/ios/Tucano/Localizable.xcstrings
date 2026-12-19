@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Bloqueio do app": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "App lock"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Bloqueio do app"}}}},
+    "Desbloquear Tucano": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Unlock Tucano"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Desbloquear Tucano"}}}},
+    "Não foi possível autenticar.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Could not authenticate."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Não foi possível autenticar."}}}},
+    "Ativar": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Enable"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Ativar"}}}},
+    "Desativar": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Disable"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Desativar"}}}},
+    "Ao voltar, o app reabre na tela inicial.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Returning to the app opens the home screen."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Ao voltar, o app reabre na tela inicial."}}}},
     "Este agendamento avançado será mantido. Para alterar os horários, abra o Tucano completo.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This advanced schedule will be preserved. To change its timing, open the full Tucano app."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Este agendamento avançado será mantido. Para alterar os horários, abra o Tucano completo."}}}},
     "Confirmar importação": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Confirm import"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Confirmar importação"}}}},
     "Importar": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Import"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Importar"}}}},

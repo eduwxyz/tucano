@@ -48,6 +48,7 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: sh.tucano.connect
             CFBundleURLSchemes: [tucano]
+        NSFaceIDUsageDescription: Para desbloquear o Tucano neste iPhone.
         NSCameraUsageDescription: Para ler o QR code de conexão que o seu Tucano mostra.
         NSMicrophoneUsageDescription: Para você ditar mensagens aos seus agentes.
         NSSpeechRecognitionUsageDescription: Pra transformar o que você fala em texto, aqui no iPhone, antes de enviar.

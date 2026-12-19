@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { DeviceGate } from './src/app/DeviceGate'
 import { View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { StatusBar } from 'expo-status-bar'
@@ -46,7 +47,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <ThemeProvider appearance={appearance}>
-        <Frame>{fonts && servers ? <Home servers={servers} /> : null}</Frame>
+        <Frame>{fonts && servers ? <DeviceGate><Home servers={servers} /></DeviceGate> : null}</Frame>
         <AvatarArtHost />
       </ThemeProvider>
     </SafeAreaProvider>
