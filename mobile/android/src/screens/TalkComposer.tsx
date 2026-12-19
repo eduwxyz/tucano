@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { quoteReply } from '../core/Quote';
+import { useImperativeHandle, type RefObject, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Alert, Animated, Easing, Pressable, ScrollView, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
@@ -38,7 +39,7 @@ function decodedSize(base64: string): number {
 }
 
 /** The field: what you type (or say), photos and files, and who you're calling with @. (Composer in Chat.swift) */
-export function Composer({ conversationId, thread }: { conversationId: string; thread: string | null }) {
+export function Composer({ conversationId, thread, quoteRef }: { quoteRef: RefObject<((text: string) => void) | null>; conversationId: string; thread: string | null }) {
   const store = useStore();
   const T = useTheme();
   const haptic = useHapticFeedback();
@@ -209,6 +210,14 @@ export function Composer({ conversationId, thread }: { conversationId: string; t
   const dictateLabel = dictation.listening ? t('Parar de ditar') : t('Ditar');
   const sendLabel = t('Enviar');
   const busy = readingFiles || sending != null || loadingPhotos > 0;
+  useImperativeHandle(quoteRef, () => (message: string) => {
+    if (busy || dictation.listening || !store.draftsLoaded) {
+      store.notice = t('Aguarde o campo de mensagem ficar disponível.');
+      return;
+    }
+    setText((current) => quoteReply(message, current));
+    input.current?.focus();
+  });
   const attachPulse = pulse(sending != null);
   const micPulse = pulse(dictation.listening);
 
