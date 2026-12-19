@@ -155,6 +155,10 @@ struct ChatsScreen: View {
                         preview(last, author).font(.system(size: 15)).foregroundStyle(c.unread > 0 ? Theme.text : Theme.text2).lineLimit(1)
                     }
                     Spacer(minLength: 0)
+                    if store.muted.contains(c.id) {
+                        Image(systemName: "bell.slash.fill").font(.caption).foregroundStyle(Theme.text2)
+                            .accessibilityLabel("Conversa silenciada")
+                    }
                     if c.unread > 0 {
                         Text("\(c.unread)").font(.system(size: 12, weight: .bold)).foregroundStyle(.white).monospacedDigit()
                             .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 22)
