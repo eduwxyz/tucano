@@ -7,10 +7,10 @@
 // and, for an admin, the team's. And the card an agent's request_key leaves in the chat, where anyone
 // in it pastes what's missing.
 import { L, locale } from '../../../shared/lang'
-import { keyNameError, loginOrigin, parseEnv, type EnvLine, type KeyRequestAnswer, type VaultKey, type VaultLogin, type VaultUse } from '../../../shared/vault'
+import { keyNameError, loginOrigin, parseEnv, protonPlaceholder, type EnvLine, type KeyRequestAnswer, type VaultKey, type VaultLogin, type VaultUse } from '../../../shared/vault'
 import type { Approval, BrowserSession, BrowserSessions } from '../../../shared/types'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { agentById, amAdmin, answerKeyRequest, browserSessions, browserSignOut, canDecide, decideApproval, importVaultKeys, isTeam, navigate, personById, personName, removeVaultKey, removeVaultLogin, saveVaultKey, saveVaultLogin, setVaultKeyAgent, setVaultLoginAgent, teamMode, useStore, vaultKeys, vaultLogins, vaultUses, type Agent } from '../store'
+import { agentById, amAdmin, answerKeyRequest, browserSessions, browserSignOut, canDecide, decideApproval, importVaultKeys, isTeam, navigate, personById, personName, protonPassItems, removeVaultKey, removeVaultLogin, saveVaultKey, saveVaultLogin, setVaultKeyAgent, setVaultLoginAgent, teamMode, useStore, vaultKeys, vaultLogins, vaultUses, type Agent } from '../store'
 import { confirmDialog } from './Dialogs'
 import { Modal } from './Modal'
 import { Field, Page, Toggle } from './Pages'
@@ -154,7 +154,7 @@ export function VaultPage({ tab: asked = 'keys', loginsOnly = false }: { tab?: V
       ) : keys === null ? null : (
         drawers(keys, keyList, <Empty onNew={newKey} />, { none: L('ui.vault.noTeamKeysYet'), noneMine: L('ui.vault.youHaveNoKeysYet'), newMine: L('ui.vault.newPersonalKey') }, () => setEditing('new-mine'))
       )}
-      {editing && <KeyEditor k={typeof editing === 'string' ? undefined : editing} mine={editing === 'new-mine'} onClose={() => setEditing(null)} onSaved={() => (setEditing(null), load())} />}
+      {editing && <KeyEditor k={typeof editing === 'string' ? undefined : editing} mine={editing === 'new-mine'} admin={admin} onClose={() => setEditing(null)} onSaved={() => (setEditing(null), load())} />}
       {editingLogin && <LoginEditor l={typeof editingLogin === 'string' ? undefined : editingLogin} mine={editingLogin === 'new-mine'} onClose={() => setEditingLogin(null)} onSaved={() => (setEditingLogin(null), load())} />}
       {importing && <ImportEnv have={keys ?? []} mine={team && !admin} onClose={() => setImporting(false)} onSaved={() => (setImporting(false), load())} />}
     </Page>
@@ -311,20 +311,30 @@ function KeyRow({ k, canChange, onEdit, onRemove }: { k: VaultKey; canChange: bo
   )
 }
 
-function KeyEditor({ k, mine, onClose, onSaved }: { k?: VaultKey; mine: boolean; onClose: () => void; onSaved: () => void }): ReactNode {
+function KeyEditor({ k, mine, admin, onClose, onSaved }: { k?: VaultKey; mine: boolean; admin: boolean; onClose: () => void; onSaved: () => void }): ReactNode {
   const agents = useStore((s) => s.agents.filter(isTeam))
   const [name, setName] = useState(k?.name ?? '')
   const [value, setValue] = useState('')
   const [chosen, setChosen] = useState<string[]>(k?.agents ?? [])
   const [approve, setApprove] = useState(k?.approve ?? false)
   const [note, setNote] = useState(k?.note ?? '')
+  const [source, setSource] = useState<'keychain' | 'proton'>(k?.source === 'proton' ? 'proton' : 'keychain')
+  const [items, setItems] = useState<string[]>([])
+  const [item, setItem] = useState(k?.protonItem ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const nameError = name.trim() ? keyNameError(name.trim()) : undefined
+  useEffect(() => {
+    if (source !== 'proton' || !admin) return
+    void protonPassItems().then((titles) => {
+      setItems(titles)
+      setItem((current) => (current && titles.includes(current) ? current : (titles[0] ?? current)))
+    }, (e: unknown) => setError(errorOf(e)))
+  }, [source, admin])
   const save = (): void => {
     setBusy(true)
     setError('')
-    saveVaultKey({ ...(k ? { id: k.id } : {}), name: name.trim(), ...(value ? { value } : {}), ...(mine ? { mine } : {}), agents: chosen, approve, ...(note.trim() ? { note: note.trim() } : {}) })
+    saveVaultKey({ ...(k ? { id: k.id } : {}), name: name.trim(), ...(source === 'proton' ? { source: 'proton' as const, protonItem: item, value: protonPlaceholder(item) } : { source: 'keychain' as const, ...(value ? { value } : {}) }), ...(mine ? { mine } : {}), agents: chosen, approve, ...(note.trim() ? { note: note.trim() } : {}) })
       .then(onSaved, (e: unknown) => setError(errorOf(e)))
       .finally(() => setBusy(false))
   }
@@ -341,9 +351,24 @@ function KeyEditor({ k, mine, onClose, onSaved }: { k?: VaultKey; mine: boolean;
         <Field label={L('ui.vault.name')} error={nameError} hint={L('ui.vault.whatTheAgentCallsTheKeyLike')}>
           <input autoFocus={!k} spellCheck={false} autoComplete="off" value={name} placeholder="STRIPE_KEY" onChange={(e) => setName(e.target.value.toUpperCase().replace(/[\s-]+/g, '_'))} />
         </Field>
-        <Field label={L('ui.vault.value')} hint={k ? L('ui.vault.savedHintLeaveEmptyToKeep', { hint: k.hint }) : L('ui.vault.itStaysEncryptedInTheSystem')}>
-          <input type="password" autoFocus={!!k} spellCheck={false} autoComplete="new-password" value={value} placeholder={k ? k.hint : L('ui.vault.pasteTheKey')} onChange={(e) => setValue(e.target.value)} />
+        <Field label={L('ui.vault.source')} hint={L('ui.vault.sourceHint')}>
+          <select aria-label={L('ui.vault.keySource')} value={source} onChange={(e) => setSource(e.target.value === 'proton' ? 'proton' : 'keychain')}>
+            <option value="keychain">{L('ui.vault.systemKeychain')}</option>
+            <option value="proton">Proton Pass</option>
+          </select>
         </Field>
+        {source === 'proton' ? (
+          <Field label={L('ui.vault.protonPassItem')} hint={L('ui.vault.protonItemHint')}>
+            <select aria-label={L('ui.vault.protonPassItem')} value={item} onChange={(e) => setItem(e.target.value)}>
+              <option value="">{L('ui.vault.chooseAnItem')}</option>
+              {[...new Set([...(item ? [item] : []), ...items])].map((title) => <option key={title} value={title}>{title}</option>)}
+            </select>
+          </Field>
+        ) : (
+          <Field label={L('ui.vault.value')} hint={k ? L('ui.vault.savedHintLeaveEmptyToKeep', { hint: k.hint }) : L('ui.vault.itStaysEncryptedInTheSystem')}>
+            <input type="password" autoFocus={!!k} spellCheck={false} autoComplete="new-password" value={value} placeholder={k ? k.hint : L('ui.vault.pasteTheKey')} onChange={(e) => setValue(e.target.value)} />
+          </Field>
+        )}
         <Field label={L('ui.vault.agentsThatMayUseIt')} group hint={chosen.length ? undefined : L('ui.vault.noAgentsSelectedTheKeyRemains')}>
           <div className="vault-editor__agents">
             {agents.map((a) => (
@@ -371,7 +396,7 @@ function KeyEditor({ k, mine, onClose, onSaved }: { k?: VaultKey; mine: boolean;
           <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>
             {L('ui.vault.cancel')}
           </button>
-          <button type="submit" className="btn btn--primary btn--sm" disabled={busy || !name.trim() || !!nameError || (!k && !value)}>
+          <button type="submit" className="btn btn--primary btn--sm" disabled={busy || !name.trim() || !!nameError || (source === 'proton' ? !item : !k && !value)}>
             {k ? L('ui.vault.save') : L('ui.vault.keepInTheVault')}
           </button>
         </footer>
