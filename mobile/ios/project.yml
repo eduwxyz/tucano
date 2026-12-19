@@ -2,6 +2,7 @@
 # changing anything here.
 name: Tucano
 options:
+  preGenCommand: xcrun swift scripts/launcher-icons.swift
   bundleIdPrefix: sh.tucano
   deploymentTarget:
     iOS: "17.0"
@@ -60,6 +61,89 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: sh.tucano.ios
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: >-
+          Christmas Rose Winter Pixel Headphones Heart Party Ninja Crown Wizard
+          Tuca000 Tuca001 Tuca002 Tuca003 Tuca004 Tuca005 Tuca006 Tuca007 Tuca008
+          Tuca010 Tuca011 Tuca012 Tuca013 Tuca014 Tuca015 Tuca016 Tuca017 Tuca018
+          Tuca020 Tuca021 Tuca022 Tuca023 Tuca024 Tuca025 Tuca026 Tuca027 Tuca028
+          Tuca030 Tuca031 Tuca032 Tuca033 Tuca034 Tuca035 Tuca036 Tuca037 Tuca038
+          Tuca040 Tuca041 Tuca042 Tuca043 Tuca044 Tuca045 Tuca046 Tuca047 Tuca048
+          Tuca050 Tuca051 Tuca052 Tuca053 Tuca054 Tuca055 Tuca056 Tuca057 Tuca058
+          Tuca060 Tuca061 Tuca062 Tuca063 Tuca064 Tuca065 Tuca066 Tuca067 Tuca068
+          Tuca070 Tuca071 Tuca072 Tuca073 Tuca074 Tuca075 Tuca076 Tuca077 Tuca078
+          Tuca080 Tuca081 Tuca082 Tuca083 Tuca084 Tuca085 Tuca086 Tuca087 Tuca088
+          Tuca100 Tuca101 Tuca102 Tuca103 Tuca104 Tuca105 Tuca106 Tuca107 Tuca108
+          Tuca110 Tuca111 Tuca112 Tuca113 Tuca114 Tuca115 Tuca116 Tuca117 Tuca118
+          Tuca120 Tuca121 Tuca122 Tuca123 Tuca124 Tuca125 Tuca126 Tuca127 Tuca128
+          Tuca130 Tuca131 Tuca132 Tuca133 Tuca134 Tuca135 Tuca136 Tuca137 Tuca138
+          Tuca140 Tuca141 Tuca142 Tuca143 Tuca144 Tuca145 Tuca146 Tuca147 Tuca148
+          Tuca150 Tuca151 Tuca152 Tuca153 Tuca154 Tuca155 Tuca156 Tuca157 Tuca158
+          Tuca160 Tuca161 Tuca162 Tuca163 Tuca164 Tuca165 Tuca166 Tuca167 Tuca168
+          Tuca170 Tuca171 Tuca172 Tuca173 Tuca174 Tuca175 Tuca176 Tuca177 Tuca178
+          Tuca180 Tuca181 Tuca182 Tuca183 Tuca184 Tuca185 Tuca186 Tuca187 Tuca188
+          Tuca200 Tuca201 Tuca202 Tuca203 Tuca204 Tuca205 Tuca206 Tuca207 Tuca208
+          Tuca210 Tuca211 Tuca212 Tuca213 Tuca214 Tuca215 Tuca216 Tuca217 Tuca218
+          Tuca220 Tuca221 Tuca222 Tuca223 Tuca224 Tuca225 Tuca226 Tuca227 Tuca228
+          Tuca230 Tuca231 Tuca232 Tuca233 Tuca234 Tuca235 Tuca236 Tuca237 Tuca238
+          Tuca240 Tuca241 Tuca242 Tuca243 Tuca244 Tuca245 Tuca246 Tuca247 Tuca248
+          Tuca250 Tuca251 Tuca252 Tuca253 Tuca254 Tuca255 Tuca256 Tuca257 Tuca258
+          Tuca260 Tuca261 Tuca262 Tuca263 Tuca264 Tuca265 Tuca266 Tuca267 Tuca268
+          Tuca270 Tuca271 Tuca272 Tuca273 Tuca274 Tuca275 Tuca276 Tuca277 Tuca278
+          Tuca280 Tuca281 Tuca282 Tuca283 Tuca284 Tuca285 Tuca286 Tuca287 Tuca288
+          Tuca300 Tuca301 Tuca302 Tuca303 Tuca304 Tuca305 Tuca306 Tuca307 Tuca308
+          Tuca310 Tuca311 Tuca312 Tuca313 Tuca314 Tuca315 Tuca316 Tuca317 Tuca318
+          Tuca320 Tuca321 Tuca322 Tuca323 Tuca324 Tuca325 Tuca326 Tuca327 Tuca328
+          Tuca330 Tuca331 Tuca332 Tuca333 Tuca334 Tuca335 Tuca336 Tuca337 Tuca338
+          Tuca340 Tuca341 Tuca342 Tuca343 Tuca344 Tuca345 Tuca346 Tuca347 Tuca348
+          Tuca350 Tuca351 Tuca352 Tuca353 Tuca354 Tuca355 Tuca356 Tuca357 Tuca358
+          Tuca360 Tuca361 Tuca362 Tuca363 Tuca364 Tuca365 Tuca366 Tuca367 Tuca368
+          Tuca370 Tuca371 Tuca372 Tuca373 Tuca374 Tuca375 Tuca376 Tuca377 Tuca378
+          Tuca380 Tuca381 Tuca382 Tuca383 Tuca384 Tuca385 Tuca386 Tuca387 Tuca388
+          Tuca400 Tuca401 Tuca402 Tuca403 Tuca404 Tuca405 Tuca406 Tuca407 Tuca408
+          Tuca410 Tuca411 Tuca412 Tuca413 Tuca414 Tuca415 Tuca416 Tuca417 Tuca418
+          Tuca420 Tuca421 Tuca422 Tuca423 Tuca424 Tuca425 Tuca426 Tuca427 Tuca428
+          Tuca430 Tuca431 Tuca432 Tuca433 Tuca434 Tuca435 Tuca436 Tuca437 Tuca438
+          Tuca440 Tuca441 Tuca442 Tuca443 Tuca444 Tuca445 Tuca446 Tuca447 Tuca448
+          Tuca450 Tuca451 Tuca452 Tuca453 Tuca454 Tuca455 Tuca456 Tuca457 Tuca458
+          Tuca460 Tuca461 Tuca462 Tuca463 Tuca464 Tuca465 Tuca466 Tuca467 Tuca468
+          Tuca470 Tuca471 Tuca472 Tuca473 Tuca474 Tuca475 Tuca476 Tuca477 Tuca478
+          Tuca480 Tuca481 Tuca482 Tuca483 Tuca484 Tuca485 Tuca486 Tuca487 Tuca488
+          Tuca500 Tuca501 Tuca502 Tuca503 Tuca504 Tuca505 Tuca506 Tuca507 Tuca508
+          Tuca510 Tuca511 Tuca512 Tuca513 Tuca514 Tuca515 Tuca516 Tuca517 Tuca518
+          Tuca520 Tuca521 Tuca522 Tuca523 Tuca524 Tuca525 Tuca526 Tuca527 Tuca528
+          Tuca530 Tuca531 Tuca532 Tuca533 Tuca534 Tuca535 Tuca536 Tuca537 Tuca538
+          Tuca540 Tuca541 Tuca542 Tuca543 Tuca544 Tuca545 Tuca546 Tuca547 Tuca548
+          Tuca550 Tuca551 Tuca552 Tuca553 Tuca554 Tuca555 Tuca556 Tuca557 Tuca558
+          Tuca560 Tuca561 Tuca562 Tuca563 Tuca564 Tuca565 Tuca566 Tuca567 Tuca568
+          Tuca570 Tuca571 Tuca572 Tuca573 Tuca574 Tuca575 Tuca576 Tuca577 Tuca578
+          Tuca580 Tuca581 Tuca582 Tuca583 Tuca584 Tuca585 Tuca586 Tuca587 Tuca588
+          Tuca600 Tuca601 Tuca602 Tuca603 Tuca604 Tuca605 Tuca606 Tuca607 Tuca608
+          Tuca610 Tuca611 Tuca612 Tuca613 Tuca614 Tuca615 Tuca616 Tuca617 Tuca618
+          Tuca620 Tuca621 Tuca622 Tuca623 Tuca624 Tuca625 Tuca626 Tuca627 Tuca628
+          Tuca630 Tuca631 Tuca632 Tuca633 Tuca634 Tuca635 Tuca636 Tuca637 Tuca638
+          Tuca640 Tuca641 Tuca642 Tuca643 Tuca644 Tuca645 Tuca646 Tuca647 Tuca648
+          Tuca650 Tuca651 Tuca652 Tuca653 Tuca654 Tuca655 Tuca656 Tuca657 Tuca658
+          Tuca660 Tuca661 Tuca662 Tuca663 Tuca664 Tuca665 Tuca666 Tuca667 Tuca668
+          Tuca670 Tuca671 Tuca672 Tuca673 Tuca674 Tuca675 Tuca676 Tuca677 Tuca678
+          Tuca680 Tuca681 Tuca682 Tuca683 Tuca684 Tuca685 Tuca686 Tuca687 Tuca688
+          Tuca700 Tuca701 Tuca702 Tuca703 Tuca704 Tuca705 Tuca706 Tuca707 Tuca708
+          Tuca710 Tuca711 Tuca712 Tuca713 Tuca714 Tuca715 Tuca716 Tuca717 Tuca718
+          Tuca720 Tuca721 Tuca722 Tuca723 Tuca724 Tuca725 Tuca726 Tuca727 Tuca728
+          Tuca730 Tuca731 Tuca732 Tuca733 Tuca734 Tuca735 Tuca736 Tuca737 Tuca738
+          Tuca740 Tuca741 Tuca742 Tuca743 Tuca744 Tuca745 Tuca746 Tuca747 Tuca748
+          Tuca750 Tuca751 Tuca752 Tuca753 Tuca754 Tuca755 Tuca756 Tuca757 Tuca758
+          Tuca760 Tuca761 Tuca762 Tuca763 Tuca764 Tuca765 Tuca766 Tuca767 Tuca768
+          Tuca770 Tuca771 Tuca772 Tuca773 Tuca774 Tuca775 Tuca776 Tuca777 Tuca778
+          Tuca780 Tuca781 Tuca782 Tuca783 Tuca784 Tuca785 Tuca786 Tuca787 Tuca788
+          Tuca800 Tuca801 Tuca802 Tuca803 Tuca804 Tuca805 Tuca806 Tuca807 Tuca808
+          Tuca810 Tuca811 Tuca812 Tuca813 Tuca814 Tuca815 Tuca816 Tuca817 Tuca818
+          Tuca820 Tuca821 Tuca822 Tuca823 Tuca824 Tuca825 Tuca826 Tuca827 Tuca828
+          Tuca830 Tuca831 Tuca832 Tuca833 Tuca834 Tuca835 Tuca836 Tuca837 Tuca838
+          Tuca840 Tuca841 Tuca842 Tuca843 Tuca844 Tuca845 Tuca846 Tuca847 Tuca848
+          Tuca850 Tuca851 Tuca852 Tuca853 Tuca854 Tuca855 Tuca856 Tuca857 Tuca858
+          Tuca860 Tuca861 Tuca862 Tuca863 Tuca864 Tuca865 Tuca866 Tuca867 Tuca868
+          Tuca870 Tuca871 Tuca872 Tuca873 Tuca874 Tuca875 Tuca876 Tuca877 Tuca878
+          Tuca880 Tuca881 Tuca882 Tuca883 Tuca884 Tuca885 Tuca886 Tuca887 Tuca888
         TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 9N9CL6P6RG

@@ -83,3 +83,9 @@ Pra subir um build pro TestFlight (o app já criado na App Store Connect, e `CFB
 scripts/store/upload.sh
 ```
 
+
+### Ícones personalizados
+
+O XcodeGen executa `scripts/launcher-icons.swift` no macOS antes de gerar o projeto. Ele compõe os SVGs locais em 729 conjuntos de ícones opacos de 1024 × 1024. Os PNGs gerados ficam fora do Git. Rode `xcodegen generate` ao alterar os desenhos ou as cores. O identificador estável `TucaXYZ` usa, nessa ordem, os índices de estilo, fundo e bico (0 a 8). Preserve a ordem ao atualizar o catálogo para manter os ícones já escolhidos.
+
+No iPhone a troca depende de uma ação explícita e de `supportsAlternateIcons`. Para testar, selecione uma combinação no estúdio, aplique, confira na tela inicial, reabra e restaure o original. Confira também se exportar o PNG deixa o ícone instalado intacto.

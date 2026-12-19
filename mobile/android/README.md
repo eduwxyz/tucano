@@ -56,3 +56,9 @@ pareie um servidor, deixe o app em segundo plano, mande uma mensagem e toque no 
 A fonte Material Icons Round (`assets/fonts/`). Um ícone novo entra em `rounded`
 (`src/ui/Design.tsx`) e em `src/generated/icons.ts` (o código dele está em
 `assets/fonts/MaterialIconsRound.codepoints`).
+
+### Launcher artwork
+
+Expo prebuild generates 729 launcher variants from 81 foreground vectors and nine backgrounds. The three digits after `Tuca` are stable style, background and beak indices. Keep their order consistent with the iPhone catalog. Regenerate the native project after changing these resources. A change to the list of aliases requires a native rebuild.
+
+In the studio, the holiday switch only takes effect after tapping Apply. On resume, Android substitutes the style during December and January 1–6 (party on New Year's Eve and New Year's Day, crown on January 6), June 12 (heart) and October 31 (wizard). The original colors remain. The chosen style returns outside these dates. Applying a preset or the original turns off seasonal changes. No scheduler or background service is required.
