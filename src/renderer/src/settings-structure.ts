@@ -30,7 +30,7 @@ export function settingsStructure({ admin, owner, team, servers }: SettingsAcces
   return [
     { id: 'workspace-context', page: 'geral', label: L('ui.settingsStructure.general'), icon: 'gear', color: 'var(--c-graphite)', keys: ['workspaceLabel', 'workspaceName', 'context', 'onboarding'], scope: 'workspace', visible: admin },
     { id: 'app-account', page: 'geral', label: L('ui.settingsStructure.tucanoAccount'), icon: 'user', color: 'var(--c-indigo)', keys: [], scope: 'personal', visible: admin },
-    { id: 'app-appearance', page: 'geral', label: L('ui.settingsStructure.appearance'), icon: 'sun', color: 'var(--c-amber)', keys: ['theme', 'holidayDecor', 'language', 'viewMode', 'menuBarOnly', 'sidebarHidden'], scope: 'mixed', visible: true },
+    { id: 'app-appearance', page: 'geral', label: L('ui.settingsStructure.appearance'), icon: 'sun', color: 'var(--c-amber)', keys: ['theme', 'holidayDecor', 'language', 'viewMode', 'menuBarOnly', 'sidebarHidden', 'hiddenOptionsInDropdown'], scope: 'mixed', visible: true },
     { id: 'app-notifications', page: 'geral', label: L('ui.settingsStructure.notifications'), icon: 'bell', color: 'var(--c-rose)', keys: ['sounds'], scope: 'personal', visible: true },
     { id: 'app-dictation', page: 'geral', label: L('ui.settingsStructure.dictation'), icon: 'mic', color: 'var(--c-sky)', keys: ['voice'], scope: 'mixed', visible: admin },
     { id: 'app-conversation', page: 'geral', label: L('ui.settingsStructure.conversations'), icon: 'thread', color: 'var(--c-indigo)', keys: ['stepsOpen', 'showThinking'], scope: 'personal', visible: true },
@@ -104,7 +104,7 @@ export const settingsTabAliases: Readonly<Record<string, SettingsSectionId>> = {
 function settingsTerms(): Readonly<Record<SettingsSectionId, readonly string[]>> {
   return {
     'workspace-context': [L('ui.settingsStructure.workspaceName'), L('ui.settingsStructure.whatTheAgentsCallYou'), L('ui.settingsStructure.language'), L('ui.settingsStructure.context'), L('ui.settingsStructure.seeTheIntroductionAgain'), L('ui.settingsStructure.showTheMissions'), L('ui.settingsStructure.showTheWholeSidebar')],
-    'app-appearance': [L('ui.settingsStructure.lightOrDarkTheme'), L('ui.desktop.density'), L('ui.settingsStructure.christmasDecoration'), L('ui.settingsStructure.language'), L('ui.settingsStructure.howItLooksSimpleOrComplete'), L('ui.settingsStructure.simpleMode'), L('ui.settingsStructure.menuBar'), 'Dock', L('ui.settingsStructure.inTheSidebar'), L('ui.settingsStructure.takeOutOfTheSidebar'), L('ui.settingsStructure.hiddenItems')],
+    'app-appearance': [L('ui.settingsStructure.lightOrDarkTheme'), L('ui.desktop.density'), L('ui.settingsStructure.christmasDecoration'), L('ui.settingsStructure.language'), L('ui.settingsStructure.howItLooksSimpleOrComplete'), L('ui.settingsStructure.simpleMode'), L('ui.settingsStructure.menuBar'), 'Dock', L('ui.settingsStructure.inTheSidebar'), L('ui.settingsStructure.takeOutOfTheSidebar'), L('ui.settingsStructure.hiddenItems'), L('ui.pages.hiddenOptionsInDropdown')],
     'app-account': [L('ui.settingsStructure.signIn2'), L('ui.settingsStructure.signOut'), L('ui.settingsStructure.email'), L('ui.settingsStructure.yourTucanos'), L('ui.settingsStructure.store'), L('ui.settingsStructure.publish')],
     'app-notifications': [L('ui.settingsStructure.sounds'), L('ui.settingsStructure.testANotification')],
     'app-dictation': [L('ui.settingsStructure.dictationModel'), L('ui.settingsStructure.microphone'), L('ui.settingsStructure.detectTheLanguage'), 'whisper'],

@@ -27,6 +27,7 @@ const base: Settings = {
   stepsOpen: false,
   folded: ['section:dms'],
   sidebarHidden: ['board'],
+  hiddenOptionsInDropdown: false,
   channelLayout: { loose: ['c1'], groups: [] },
   seenVersion: '0.2.10',
   onboarding: { done: true }
@@ -79,6 +80,7 @@ describe('display preferences per person', () => {
     expect(s.stepsOpen).toBeUndefined()
     expect(s.folded).toBeUndefined()
     expect(s.sidebarHidden).toBeUndefined() // the owner took the Quadro out of their sidebar, not of everyone's
+    expect(s.hiddenOptionsInDropdown).toBeUndefined() // so did the owner's choice of how hidden items show
     expect(s.channelLayout).toBeUndefined()
     expect(s.workspaceName).toBe('Ana') // the rest is the Tucano's
   })
@@ -103,7 +105,7 @@ describe('display preferences per person', () => {
 
   it('members may change only their own display preferences', () => {
     const { bia } = team()
-    for (const k of ['theme', 'sounds', 'stepsOpen', 'channelLayout', 'folded', 'sidebarHidden', 'language', 'seenVersion', 'onboarding']) expect(can(bia, { kind: 'settings', keys: [k] })).toBe(true)
+    for (const k of ['theme', 'sounds', 'stepsOpen', 'channelLayout', 'folded', 'sidebarHidden', 'hiddenOptionsInDropdown', 'language', 'seenVersion', 'onboarding']) expect(can(bia, { kind: 'settings', keys: [k] })).toBe(true)
     for (const k of ['workspaceName', 'context', 'paused', 'routerModel', 'approvalTtlHours']) expect(can(bia, { kind: 'settings', keys: [k] })).toBe(false)
   })
 
