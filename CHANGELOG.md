@@ -4,6 +4,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- **A setting turns the Proceed button on.** Off by default, it sits at the bottom of Settings › You › Conversations; with it on, a reply offering one action gets a single approval button. (#671)
+
 ## [0.7.1] - 2026-12-17
 
 > **Em português:**
