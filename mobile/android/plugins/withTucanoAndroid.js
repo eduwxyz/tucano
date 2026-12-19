@@ -52,6 +52,9 @@ function withResources(config) {
     'android',
     async (config) => {
       const xml = path.join(config.modRequest.platformProjectRoot, 'app/src/main/res/xml');
+      const drawable = path.join(xml, '../drawable-nodpi');
+      fs.mkdirSync(drawable, { recursive: true });
+      fs.copyFileSync(path.join(__dirname, '../assets/launcher-christmas.png'), path.join(drawable, 'tuca_christmas.png'));
       fs.mkdirSync(xml, { recursive: true });
       fs.writeFileSync(path.join(xml, 'network_security.xml'), NETWORK_SECURITY);
       fs.writeFileSync(path.join(xml, 'tucano_backup_rules.xml'), BACKUP_RULES);
@@ -74,6 +77,28 @@ function withManifest(config) {
     const activity = AndroidConfig.Manifest.getMainActivityOrThrow(config.modResults);
     activity.$['android:launchMode'] = 'singleTop';
     activity.$['android:windowSoftInputMode'] = 'adjustResize';
+
+    // Keep deep links on MainActivity; only the launcher entry changes.
+    const launcher = (filter) => filter.category?.some((c) => c.$['android:name'] === 'android.intent.category.LAUNCHER');
+    const filters = activity['intent-filter'] ?? [];
+    const entry = filters.find(launcher);
+    if (entry) {
+      activity['intent-filter'] = filters.filter((f) => !launcher(f));
+      const aliases = (app['activity-alias'] ??= []);
+      for (const variant of ['Original', 'Christmas']) {
+        const icon = variant === 'Original' ? '@mipmap/ic_launcher' : '@drawable/tuca_christmas';
+        aliases.push({
+          $: {
+            'android:name': '.' + variant + 'Launcher',
+            'android:targetActivity': activity.$['android:name'],
+            'android:enabled': String(variant === 'Original'),
+            'android:exported': 'true',
+            'android:icon': icon,
+          },
+          'intent-filter': [entry],
+        });
+      }
+    }
 
     // The camera and the microphone help, but a phone without them still runs the app.
     manifest['uses-feature'] = (manifest['uses-feature'] ?? []).filter(
