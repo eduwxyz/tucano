@@ -28,6 +28,22 @@ vi.mock('../Link', () => ({
   },
 }))
 
+test('the inbox tracks main draft presence without refreshing on each keystroke', () => {
+  const store = new Store({ id: 's', origin: 'http://localhost', pin: null } as Server, 'test')
+  const initial = store.getVersion()
+  store.keepDraft('thread', 'c', 'root')
+  expect(store.getVersion()).toBe(initial)
+  store.keepDraft('one', 'c', null)
+  const visible = store.getVersion()
+  expect(visible).toBeGreaterThan(initial)
+  store.keepDraft('two', 'c', null)
+  expect(store.getVersion()).toBe(visible)
+  store.keepDraft('   ', 'c', null)
+  expect(store.getVersion()).toBeGreaterThan(visible)
+  expect(store.draft('c', null)).toBe('')
+  expect(store.draft('c', 'root')).toBe('thread')
+})
+
 test('an unknown, ambiguous or stale recipient cannot fall back to a team channel', () => {
   const agent = new Agent({ id: 'a', name: 'Vera', handle: 'vera' })
   const channel = new Conversation({ id: 'c', kind: 'channel', name: 'geral' })
