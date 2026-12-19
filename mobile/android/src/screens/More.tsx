@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as Application from 'expo-application'
 import * as IntentLauncher from 'expo-intent-launcher'
 import { useKeyboardHeight } from '../ui/Scaffolds'
-import { AppState, Keyboard, Linking, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native'
+import { Alert, AppState, Keyboard, Linking, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native'
 import { Image } from 'expo-image'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Notifications } from '../app/Notifications'
@@ -33,6 +33,7 @@ export function MoreScreen({ switchServer }: { switchServer: () => void }) {
   const insets = useSafeAreaInsets()
   const T = useTheme()
   const [diagnostics, setDiagnostics] = useState(false)
+  const [demo, setDemo] = useState(false)
   const [full, setFull] = useState(false)
   // The app's language may have changed in the system's settings while away: read the phone's again.
   const [, setLanguageSeen] = useState(0)
@@ -106,6 +107,8 @@ export function MoreScreen({ switchServer }: { switchServer: () => void }) {
           <GroupLabel text={t('Este celular')} style={{ paddingHorizontal: 6 }} />
           <Group>
             <AppearanceRow />
+            <Line title={t('Modo apresentação')} icon={Icons.Group} detail="Aurora Studio" trailing={Icons.ChevronRight} onClick={() => setDemo(true)} />
+            {demo && <Presentation close={() => setDemo(false)} />}
             <Line title={t('Notificações')} icon={Icons.Notifications} detail={store.pushReady ? t('Registrado') : t('Sem registro')} trailing={Icons.ChevronRight} onClick={() => setDiagnostics(true)} />
             {/* English or Portuguese: Android 13+ keeps each app's language in the system's settings. */}
             <Line
@@ -386,4 +389,43 @@ function PushDetails({close}:{close:()=>void}) {
       </Pressable>)}
     </ScrollView>
   </Sheet>
+}
+
+// Deliberately has no store, account, navigation or network dependency.
+function Presentation({ close }: { close: () => void }) {
+  const T = useTheme()
+  const [tab, select] = useState(0)
+  const [approved, approve] = useState(false)
+  const leave = () => Alert.alert(t('Sair da apresentação?'), t('As decisões da demonstração serão descartadas.'), [
+    { text: t('Cancelar'), style: 'cancel' }, { text: t('Sair'), onPress: close },
+  ])
+  return <Modal visible animationType="none" onRequestClose={leave}>
+    <ScrollView style={{ backgroundColor: T.bg }} contentContainerStyle={{ padding: 22, paddingVertical: 60, gap: 22 }}>
+      <Text style={[body(15, 'semibold'), { color: T.actionText }]}>{t('Dados fictícios · sem envio')}</Text>
+      <Text style={[display(32, 'black'), { color: T.text }]}>Aurora Studio</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {[t('Hoje'), t('Conversas'), t('Time')].map((name, index) =>
+          <Pressable key={name} accessibilityRole="tab" accessibilityState={{ selected: index === tab }}
+            onPress={() => select(index)} style={{ padding: 13, borderRadius: 24, backgroundColor: index === tab ? T.text : T.panel }}>
+            <Text style={[body(16), { color: index === tab ? T.bg : T.text }]}>{name}</Text>
+          </Pressable>)}
+      </View>
+      <View style={{ backgroundColor: T.panel, padding: 20, borderRadius: 22, gap: 18 }}>
+        <Text style={[body(18, 'semibold'), { color: T.text }]}>
+          {tab === 2 ? 'Lia · ' + t('Design') + '\nNico · ' + t('Produção') : '# Festival Sol'}
+        </Text>
+        <Text style={[body(17), { color: T.text2 }]} accessibilityLiveRegion="polite">
+          {tab === 2 ? approved ? t('Pronto para publicar') : t('Aguardando revisão')
+            : tab === 1 ? 'Lia · ' + t('A capa está pronta para revisão.') + (approved ? '\nNico · ' + t('A capa foi aprovada.') : '')
+            : approved ? t('A capa foi aprovada.') : t('Aprovar a capa do festival?')}
+        </Text>
+        {tab === 0 && <Pressable accessibilityRole="button" onPress={() => approve(!approved)} style={{ paddingVertical: 14 }}>
+          <Text style={[body(17, 'semibold'), { color: T.actionText }]}>{approved ? t('Reiniciar demonstração') : t('Aprovar na demonstração')}</Text>
+        </Pressable>}
+      </View>
+      <Pressable accessibilityRole="button" onPress={leave} style={{ padding: 14 }}>
+        <Text style={[body(17), { textAlign: 'center', color: T.text }]}>{t('Sair')}</Text>
+      </Pressable>
+    </ScrollView>
+  </Modal>
 }
