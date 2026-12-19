@@ -75,8 +75,15 @@ struct TodayScreen: View {
 
     private var hello: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)).firstCapitalized)
+            TimelineView(.everyMinute) { context in
+                HStack(spacing: 6) {
+                    Text(context.date.formatted(.dateTime.weekday(.wide).day().month(.wide)).firstCapitalized)
+                    if Holiday.isOn(context.date, enabled: store.settings.raw["holidayDecor"] != .bool(false)) {
+                        Text(verbatim: "🎄").accessibilityHidden(true)
+                    }
+                }
                 .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text3)
+            }
             Text(greeting).font(.display(34, .black)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
         }
