@@ -5041,6 +5041,7 @@
   "ui.hubs.knowledge": "Conhecimento",
   "ui.hubs.memory": "Memória",
   "ui.hubs.new": "NOVO",
+  "ui.hubs.openWikiReview": "Abrir a revisão da wiki: {label}",
   "ui.hubs.operations": "Operação",
   "ui.hubs.report": "Boletim",
   "ui.hubs.routines": "Rotinas",
