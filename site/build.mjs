@@ -138,7 +138,7 @@ const PAGES = [
   { file: 'alternativa-hermes.html', 'pt-BR': 'alternativa-hermes/', en: 'en/hermes-alternative/' },
   { file: 'suporte.html', 'pt-BR': 'suporte/', en: 'en/support/' },
   { file: 'privacidade.html', 'pt-BR': 'privacidade/', en: 'en/privacy/', faq: false }, // no questions: no FAQPage
-  { file: 'pro.html', 'pt-BR': 'pro/', en: 'en/pro/' },
+  { file: 'termos.html', 'pt-BR': 'termos/', en: 'en/terms/', faq: false },
   { file: 'obrigado.html', 'pt-BR': 'pro/obrigado/', en: 'en/pro/thanks/', faq: false },
 ]
 
@@ -396,7 +396,7 @@ Every page exists in English and in Portuguese (pt-BR).
 ## Pages
 
 ${line('Tucano (home)', `${SITE}/en/`, 'what Tucano is, what it does, how to install it, questions')}
-${line('Tucano Pro', `${SITE}/en/pro/`, 'Tucano hosted for you, always on')}
+${line('Terms', `${SITE}/en/terms/`, 'the deal for the paid plans: Pro, Pro + AI and Business')}
 ${line('OpenClaw alternative', `${SITE}/en/openclaw-alternative/`, 'Tucano compared with OpenClaw, Hermes Agent and NanoClaw')}
 ${line('Hermes Agent alternative', `${SITE}/en/hermes-alternative/`, 'Tucano compared with Hermes Agent, which Tucano can run as an engine')}
 ${line('Grok Bot alternative', `${SITE}/en/grok-bot-alternative/`, 'Tucano compared with Grok Bot, MausBot, OpenBot and Rerun')}

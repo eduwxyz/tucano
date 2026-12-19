@@ -74,7 +74,7 @@ function downloadMail(lang) {
         'For Mac, Windows and Linux. Free and open source, with no account and no card.',
         '',
         'Would rather not install anything? Tucano Pro runs in the cloud and works in the browser and on your phone:',
-        'https://tucano.sh/en/pro/',
+        'https://tucano.sh/en/#precos',
         '',
         'Any questions, just reply to this email.',
         '',
@@ -93,7 +93,7 @@ function downloadMail(lang) {
       'Pra Mac, Windows e Linux. Grátis e open source, sem conta e sem cartão.',
       '',
       'Prefere não instalar nada? O Tucano Pro roda na nuvem e funciona no navegador e no celular:',
-      'https://tucano.sh/pro/',
+      'https://tucano.sh/#precos',
       '',
       'Qualquer dúvida, é só responder este e-mail.',
       '',
@@ -213,6 +213,8 @@ export async function empresa(request, env) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url)
+    // The old Tucano Pro page: its plans live on the home page now (the thanks page under it stays).
+    if (/^\/(en\/)?pro\/?$/.test(url.pathname)) return Response.redirect(`${url.origin}${url.pathname.startsWith('/en/') ? '/en/' : '/'}#precos`, 301)
     if (url.pathname === '/api/lista') return lista(request, env)
     if (url.pathname === '/api/empresa') return empresa(request, env)
     // The Business plan's payment, for the people and AI picked on the page (checkout.js).

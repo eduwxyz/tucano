@@ -106,8 +106,18 @@ test('a plain sign-up mails nothing, and a link that can’t be mailed says to t
 })
 
 test('everything but /api/lista is the static site', async () => {
-  const r = await worker.fetch(new Request('https://tucano.sh/pro/'), env)
+  const r = await worker.fetch(new Request('https://tucano.sh/termos/'), env)
   assert.equal(await r.text(), 'page')
+  const thanks = await worker.fetch(new Request('https://tucano.sh/pro/obrigado/'), env)
+  assert.equal(await thanks.text(), 'page')
+})
+
+test('the old Tucano Pro page sends people to the plans on the home page, in their language', async () => {
+  for (const [from, to] of [['/pro/', '/#precos'], ['/pro', '/#precos'], ['/en/pro/', '/en/#precos']]) {
+    const r = await worker.fetch(new Request(`https://tucano.sh${from}`), env)
+    assert.equal(r.status, 301)
+    assert.equal(r.headers.get('location'), `https://tucano.sh${to}`)
+  }
 })
 
 // ---------- /api/empresa ----------
