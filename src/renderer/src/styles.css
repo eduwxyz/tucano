@@ -1338,18 +1338,24 @@ h3 {
   justify-content: center;
 }
 .messages__jump-btn {
-  width: 32px;
   height: 32px;
-  display: grid;
-  place-items: center;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
   transform: translateY(-100%);
-  border-radius: 50%;
+  border-radius: 16px;
   background: var(--panel);
   color: var(--text-2);
   box-shadow: var(--shadow-panel);
   transition: var(--transition-ui);
   --pop-y: 0;
   animation: pop var(--dur-base) var(--ease-out);
+}
+.messages__jump-n {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .messages__jump-btn:hover {
   color: var(--text);

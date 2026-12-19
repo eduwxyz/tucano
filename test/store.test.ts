@@ -256,8 +256,47 @@ describe('the side panel over the whole page', () => {
     store.openThread('x1')
     store.navigate({ kind: 'routines' })
     store.navigate({ kind: 'conversation', id: 'c2' })
+    // The thread comes back on return now.
+    expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x1' })
     store.openPanel({ kind: 'artifact', id: 'video' })
     store.closePanel()
+    // A file opened over it still closes back to the thread, not to nothing.
+    expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x1' })
+  })
+
+  it('the ← and → buttons reopen the thread left open, like navigation does', () => {
+    store.navigate({ kind: 'conversation', id: 'c2' })
+    store.openThread('x1')
+    store.navigate({ kind: 'conversation', id: 'c3' }) // leave c2: its thread stays remembered
+    expect(store.getState().panel).toBe(null)
+    store.goBack() // back to c2: its thread reopens
+    expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x1' })
+    store.closePanel() // closing it by hand forgets it, so a later return opens at the end
+    expect(store.getState().panel).toBe(null)
+    store.goForward() // forward to c3: nothing there to reopen
+    expect(store.getState().panel).toBe(null)
+  })
+
+  it('back out of the Tuca builder reopens the thread that was under it, like clicking the channel', () => {
+    store.navigate({ kind: 'conversation', id: 'c2' })
+    store.openThread('x1')
+    store.navigate({ kind: 'tuca', from: { kind: 'conversation', id: 'c2' } }) // the builder covers the thread
+    expect(store.getState().panel).toBe(null)
+    store.goBack() // closing the builder returns to c2, where the thread comes back
+    expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x1' })
+    expect(store.getState().panelUnder).toBe(null)
+  })
+
+  it('a file opened over the thread is dropped on ← to a screen that is not a conversation, so the next close closes for real', () => {
+    store.navigate({ kind: 'routines' }) // a screen that isn't a conversation
+    store.navigate({ kind: 'conversation', id: 'c2' })
+    store.openThread('x1')
+    store.openPanel({ kind: 'artifact', id: 'video' }) // the thread sits under the file
+    expect(store.getState().panelUnder).toEqual({ kind: 'thread', id: 'x1' })
+    store.goBack() // back to routines: nothing to reopen, and the under-thread must not leak
+    expect(store.getState().panel).toBe(null)
+    expect(store.getState().panelUnder).toBe(null)
+    store.closePanel() // with no stale under-panel, this closes for real instead of reopening the thread
     expect(store.getState().panel).toBe(null)
   })
 })
