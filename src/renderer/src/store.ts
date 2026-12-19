@@ -166,6 +166,7 @@ export interface State {
   platform: Os
   packaged: boolean
   isolatedComputers: boolean
+  browserExtensions: boolean
   panel: Panel | null // the side panel next to a conversation
   panelWide: boolean // that panel over the whole page, the conversation set aside until it's shrunk or closed
   panelUnder: Panel | null // the thread a file, service or browser was opened over: closing that goes back to it
@@ -265,6 +266,7 @@ let state: State = {
   platform: 'mac',
   packaged: false,
   isolatedComputers: true,
+  browserExtensions: false, // until the core says: a server must never draw the card, even for a moment
   panel: null,
   panelWide: false,
   panelUnder: null,
@@ -949,6 +951,7 @@ export async function start(): Promise<void> {
       platform: snap.platform,
       packaged: snap.packaged,
       isolatedComputers: snap.isolatedComputers,
+      browserExtensions: snap.browserExtensions === true,
       demoServer: snap.demoServer,
       you: snap.you,
       inbox: snap.inbox ?? { approvals: [], questions: [] },
