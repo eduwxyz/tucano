@@ -2,7 +2,7 @@
 // Settings › Atividade, and the "Só um admin…" note where an action is the admins'.
 import qrcode from 'qrcode-generator'
 import { useEffect, useState, type ReactNode } from 'react'
-import { L } from '../../../shared/lang'
+import { L, locale } from '../../../shared/lang'
 import {
   amAdmin,
   amOwner,
@@ -594,7 +594,7 @@ export function activityText(e: ActivityEntry, s: Pick<State, 'people' | 'agents
   const who = (id: unknown): string => (typeof id === 'string' ? (personById(s, id)?.name ?? removed.get(id) ?? L('ui.people.someone')) : L('ui.people.someone'))
   const agent = (id: unknown): string => (typeof id === 'string' ? (s.agents.find((a) => a.id === id)?.name ?? L('ui.people.agent')) : L('ui.people.agent'))
   const named = typeof d['name'] === 'string' ? (d['name'] as string) : ''
-  const role = (r: unknown): string => (r === 'admin' || r === 'member' || r === 'owner' ? roleLabel(r).toLowerCase() : String(r))
+  const role = (r: unknown): string => (r === 'admin' || r === 'member' || r === 'owner' ? roleLabel(r).toLocaleLowerCase(locale()) : String(r))
   const tool = toolWords(String(d['tool'] ?? ''))
   switch (e.kind) {
     case 'person.joined':

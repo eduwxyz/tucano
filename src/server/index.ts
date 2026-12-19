@@ -810,7 +810,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     const state = notifyState()
     if (state !== 'on') return state
     const title = 'Tucano'
-    const body = document.documentElement.lang !== 'en' ? 'As notificações estão chegando.' : 'Notifications are coming through.'
+    const body = document.documentElement.lang.startsWith('pt') ? 'As notificações estão chegando.' : 'Notifications are coming through.'
     if (desktop) desktop.notify({ title, body })
     else new Notification(title, { body })
     return 'shown'
@@ -818,7 +818,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   // The server's folders, in the app's own dialog look: a browser can't show the server's disk.
   const pickFolder = (o) =>
     new Promise((done) => {
-      const pt = document.documentElement.lang !== 'en'
+      const pt = document.documentElement.lang.startsWith('pt')
       const t = (a, b) => (pt ? a : b)
       const el = (tag, cls, text) => {
         const e = document.createElement(tag)

@@ -273,7 +273,7 @@ function browserSection(me: string, logins: string[], profile?: 'person' | 'team
 // credentials on this computer, none on Linux), and what waits for the person or never runs. Ends
 // with what to say when something doesn't go: exactly what and why, never "the session is read-only".
 export function githubSection(me: string, gh: GitHubAccess, computer?: 'mac' | 'linux'): string {
-  const labels = (ks: ActionKind[]): string => ks.map((k) => kindLabel(k).toLowerCase()).join(', ')
+  const labels = (ks: ActionKind[]): string => ks.map((k) => kindLabel(k).toLocaleLowerCase(locale())).join(', ')
   const git =
     computer === 'mac'
       ? L('core.context.onMeSComputerGitPushRuns', { me })

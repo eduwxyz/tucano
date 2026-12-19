@@ -1002,7 +1002,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           {own && (
             <div className="lvm__bubble">
               <div className="md lvm__text">
-                <MessageMarkdown source={message} urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(own.charAt(0).toUpperCase() + own.slice(1))}</MessageMarkdown>
+                <MessageMarkdown source={message} urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(own.charAt(0).toLocaleUpperCase(locale()) + own.slice(1))}</MessageMarkdown>
               </div>
             </div>
           )}
@@ -3015,7 +3015,7 @@ export function RunSteps({ message, initiallyOpen = false }: { message: Message;
 }
 
 // "Rodou os testes" → "rodou os testes", after a " · "; a name that starts with capitals ("GitHub", "PR") stays.
-const lowerFirst = (t: string): string => (/^\p{Lu}\p{Ll}/u.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t)
+const lowerFirst = (t: string): string => (/^\p{Lu}\p{Ll}/u.test(t) ? t.charAt(0).toLocaleLowerCase(locale()) + t.slice(1) : t)
 
 // How long a finished reply took, to the minute once it's over one: "2 min", "40s".
 const roughly = (ms: number): string => (ms >= 60_000 ? `${Math.round(ms / 60_000)} min` : duration(ms))
@@ -3275,7 +3275,7 @@ function ReceiptLine({ receipt }: { receipt: NonNullable<NonNullable<Message['ru
   )
 }
 
-const capital = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
+const capital = (t: string): string => t.charAt(0).toLocaleUpperCase(locale()) + t.slice(1)
 
 // What the card leads with (issue #252, direction A): the action, and the one thing it lands on.
 // Where the app can't name a target reliably it says only the action — the exact arguments are
@@ -3518,7 +3518,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
     : whatsapp
     ? L('ui.conversation.fromNowOnTheAgentSendsOn', { name: agent?.name, hasName: agent?.name != null })
     : command
-    ? L('ui.conversation.fromNowOnTheAgentDoesItAlone', { name: agent?.name, hasName: agent?.name != null, kinds: kinds.map((k) => kindLabel(k).toLowerCase()).join(', ') })
+    ? L('ui.conversation.fromNowOnTheAgentDoesItAlone', { name: agent?.name, hasName: agent?.name != null, kinds: kinds.map((k) => kindLabel(k).toLocaleLowerCase(locale())).join(', ') })
     : L('ui.conversation.allowTheAgentToUseToolwords', { name: agent?.name, hasName: agent?.name != null, toolWords: toolWords(approval.tool), connectorName: approval.connectorName })
   const face = approvalFace(approval)
   const status = approvalStatus(approval, mayDecide)
@@ -3758,7 +3758,7 @@ export function peopleHandles(people: Person[]): { person: Person; handle: strin
 // On a person's own account (`account`: their name), it goes to no one else: "A conta é sua: só você decide".
 // A click in their own profile of the agent's browser says the same of the profile.
 function ApprovalRoute({ approval, agent, requester, decider, you, account }: { approval: Approval; agent?: Agent; requester?: Person; decider?: Person; you: string; account?: string }): ReactNode {
-  const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
+  const cap = (t: string): string => t.charAt(0).toLocaleUpperCase(locale()) + t.slice(1)
   const asked = approval.behalf ? cap(approval.behalf) : requester ? (requester.id === you ? L('ui.conversation.yourRequest2') : L('ui.conversation.askedByName', { name: requester.name })) : undefined
   const goes = approval.account
     ? approval.connectorId === 'navegador'

@@ -599,7 +599,7 @@ export class Wiki {
     const folder = file.includes('/') ? file.split('/')[0]! : ''
     if (folder) return folder
     const tag = (meta['tags'] || meta['tag'] || '').split(',')[0]?.trim().replace(/^#/, '').split('/').pop()
-    return tag ? tag.charAt(0).toUpperCase() + tag.slice(1) : KIND_OTHER()
+    return tag ? tag.charAt(0).toLocaleUpperCase(locale()) + tag.slice(1) : KIND_OTHER()
   }
   private bodyOf(file: string): string | null {
     return (this.db.prepare('SELECT body FROM pages WHERE file = ?').get(file) as { body: string } | undefined)?.body ?? null
