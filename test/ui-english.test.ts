@@ -212,6 +212,8 @@ const RAW_ALLOWED: Record<string, string[]> = {
   // keys matched against a step's label, in both languages
   'src/renderer/src/components/Panel.tsx': ['Leu a página'],
   'src/shared/step-view.ts': ['Pediu aprovação', 'Agora não'],
+  // one-action proposal phrases the detector matches and never shows
+  'src/shared/proceed.ts': ['se você quiser', 'quando você quiser', 'quando você mandar', 'só me avisar', 'só me dizer', 'só dizer', 'só pedir', 'é só dizer', 'você decide'],
   // a sign-in wall's own words, matched against the page and never shown
   'src/shared/wall.ts': ['inicia sessão para continuar', 'faça login para continuar'],
   // the pseudo-language's accented letters

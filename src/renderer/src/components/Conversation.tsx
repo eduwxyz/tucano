@@ -139,9 +139,9 @@ import { describeRoutine, when } from './Routines'
 import { idsOf, shownMessages, spanOf, type RoutineRunPair, type Shown } from '../routine-runs'
 import { Proposals } from './Tuca'
 import { FoldToggle } from './Fold'
-import { AnswersSummary, AskCard, asShown, cardAnswers, NextStepsCard, ReplacedStepsCard } from './Decisions'
+import { AnswersSummary, AskCard, asShown, cardAnswers, NextStepsCard, ProceedCard, ReplacedStepsCard } from './Decisions'
 import { AskStrip } from './AskStrip'
-import { hasOpenSteps, questionsOf, type Answer, type Decision } from '../../../shared/questions'
+import { hasOpenSteps, isProceed, questionsOf, type Answer, type Decision } from '../../../shared/questions'
 import { AgentCardButton } from './AgentCard'
 import { RequestRow, isRequestRow, requestState } from './RequestRows'
 import { DelegationActions } from './DelegationActions'
@@ -1043,7 +1043,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           {handedTo.length > 0 && <LeveHanded refs={handedTo} />}
           {run?.result && <ResultCard message={message} />}
           {run?.appId && <MiniAppCard appId={run.appId} />}
-          {questionsOf(run).length > 0 && (hasOpenSteps(run) ? <NextStepsCard message={message} agentName={agent?.name} /> : run?.stepsReplaced ? null : run?.status === 'waiting_input' ? <AnswersSummary message={message} /> : <LeveAnswered message={message} />)}
+          {questionsOf(run).length > 0 && (questionsOf(run).some(isProceed) ? <ProceedCard message={message} /> : hasOpenSteps(run) ? <NextStepsCard message={message} agentName={agent?.name} /> : run?.stepsReplaced ? null : run?.status === 'waiting_input' ? <AnswersSummary message={message} /> : <LeveAnswered message={message} />)}
           {approval?.state === 'pending' && <LeveApproval approval={approval} agent={agent} />}
           {(run?.agentDraft || proposalsOf(run).some((p) => p.state !== 'applied')) && <Proposals message={message} />}
           {run?.feedbackDraft && <FeedbackDraftCard message={message} />}
@@ -1191,7 +1191,9 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
         {/* The question, as a card under the reply: alone, mine to answer there; with a team, it says whom it's for, and who
             may answer it does it there. One from before decisions, with a team, is the question card it was. */}
         {questionsOf(message.run).length > 0 &&
-          (hasOpenSteps(message.run) ? (
+          (questionsOf(message.run).some(isProceed) ? (
+            <ProceedCard message={message} />
+          ) : hasOpenSteps(message.run) ? (
             <NextStepsCard message={message} agentName={agent?.name} />
           ) : message.run?.stepsReplaced ? (
             <ReplacedStepsCard message={message} />

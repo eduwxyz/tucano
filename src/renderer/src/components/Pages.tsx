@@ -4415,6 +4415,14 @@ export function SettingsPage(): ReactNode {
                 </div>
                 <Toggle on={settings.showThinking === true} onChange={(v) => updateSettings({ showThinking: v })} />
               </div>
+              <div className="key-row">
+                <Icon name="check" />
+                <div className="grow">
+                  <strong>{L('ui.pages.oneClickApprovalButton')}</strong>
+                  <p className="muted small">{L('ui.pages.oneClickApprovalButtonHint')}</p>
+                </div>
+                <Toggle on={settings.proceedButton === true} onChange={(v) => updateSettings({ proceedButton: v })} />
+              </div>
             </Card>
             <Card title={L('ui.pages.talkToThePeopleWhoMakeTucano')}>
               {owner && (

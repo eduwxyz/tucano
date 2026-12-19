@@ -10455,5 +10455,19 @@
   "ui.workspaces.settingsShortcut": "Configurações ({shortcut})",
   "ui.workspaces.showTheMissions": "Mostrar as missões",
   "ui.workspaces.unread": "Não lidas",
-  "ui.workspaces.vault": "Cofre"
+  "ui.workspaces.vault": "Cofre",
+  "core.context.proceedApprovedLine": "(ação que a pessoa aprovou e pediu para você fazer: {proposal})",
+  "core.context.proceedOpenLine": "(ação que você propôs, ainda sem resposta da pessoa, não faça sem ela pedir: {proposal})",
+  "core.runs.alternativeProposed": "Alternativa proposta",
+  "core.runs.approveProposalTask": "A pessoa aprovou a proposta abaixo e pediu para você seguir. Faça só esta ação e traga o resultado.\n\n{proposal}",
+  "core.runs.proposeAlternativeTask": "A pessoa não aceitou a proposta abaixo e pediu uma solução diferente para o mesmo problema. Não realize essa proposta. Proponha uma solução diferente e encerre sua resposta com exatamente uma próxima ação oferecida em palavras, para que a pessoa possa aprová-la.\n\n{proposal}",
+  "ui.decisions.alternativeProposed": "Alternativa proposta",
+  "ui.decisions.approveProposedNextStep": "Aprovar a próxima etapa proposta",
+  "ui.decisions.approved": "Aprovado",
+  "ui.decisions.proceed": "Prosseguir",
+  "ui.decisions.proposeAlternative": "Propor alternativa",
+  "ui.decisions.proposeAlternativeSolution": "Propor uma solução alternativa",
+  "ui.pages.oneClickApprovalButton": "Botão de aprovar com um clique",
+  "ui.pages.oneClickApprovalButtonHint": "Mostra um botão para aprovar com um clique quando um agente oferece uma só ação. Desligado por padrão. Muda só pra você.",
+  "ui.settingsStructure.oneClickApprovalButton": "Botão de aprovar com um clique"
 }

@@ -8,7 +8,7 @@ import { L, locale } from '../shared/lang'
 import { MENTION } from '../shared/mention-text'
 import { ACCESS_REQUEST, CODE_SPANS, describeSchedule, REQUEST_ACCOUNT, PROJECTS_DIR, proposalsOf, CONTINUE_IN_DM, type Agent, type AgentApp, type Conversation, type Memory, type Message, type Person, type Routine, type Settings, type Skill } from '../shared/types'
 import type { ToolDef } from './gateway'
-import { describeQuestions, hasOpenSteps, isNextSteps, questionsOf } from '../shared/questions'
+import { describeQuestions, hasOpenProceed, hasOpenSteps, isNextSteps, isProceed, questionsOf } from '../shared/questions'
 import { osOf, shellCommand, systemName } from './platform'
 import { kindLabel, levelOf, policyOf, type ActionKind, type Autonomy } from '../shared/actions'
 
@@ -455,6 +455,14 @@ export function transcriptBlocks(opts: TranscriptOpts): { blocks: string[]; bloc
     return cards.length > 0 && L('core.context.cardsYouProposedCards', { cards: cards.join('; ') })
   }
 
+  // One action offered in the reply itself is not a question from ask_user.
+  const proceedLine = (m: Message): string => {
+    const proposal = questionsOf(m.run).find(isProceed)?.question ?? ''
+    return hasOpenProceed(m.run)
+      ? L('core.context.proceedOpenLine', { proposal })
+      : L('core.context.proceedApprovedLine', { proposal })
+  }
+
   // A question asked with ask_user is part of what the agent said.
   const body = (m: Message): string =>
     [
@@ -462,8 +470,9 @@ export function transcriptBlocks(opts: TranscriptOpts): { blocks: string[]; bloc
       ...(images?.get(m.id) ?? []).map((n) => L('core.context.attachedImageN', { n })),
       ...(files?.get(m.id) ?? []).map((n) => L('core.context.attachedFileN', { n })),
       questionsOf(m.run).some(isNextSteps) && nextStepsLine(m),
-      questionsOf(m.run).length > 0 && !questionsOf(m.run).some(isNextSteps) && L('core.context.questionSentToPersonname', { personName: m.run?.askedTo ? personName(m.run.askedTo) : me, describeQuestions: describeQuestions(questionsOf(m.run)) }),
-      m.run?.cancelled && !questionsOf(m.run).some(isNextSteps) && L('core.context.questionWasCancelledNoOne'),
+      questionsOf(m.run).some(isProceed) && proceedLine(m),
+      questionsOf(m.run).length > 0 && !questionsOf(m.run).some(isNextSteps) && !questionsOf(m.run).some(isProceed) && L('core.context.questionSentToPersonname', { personName: m.run?.askedTo ? personName(m.run.askedTo) : me, describeQuestions: describeQuestions(questionsOf(m.run)) }),
+      m.run?.cancelled && !questionsOf(m.run).some(isNextSteps) && !questionsOf(m.run).some(isProceed) && L('core.context.questionWasCancelledNoOne'),
       cardsLine(m)
     ]
       .filter(Boolean)
