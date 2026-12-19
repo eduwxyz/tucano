@@ -86,6 +86,24 @@ export function Composer({ conversationId, thread }: { conversationId: string; t
 
   const canSend = text.trim().length > 0 || images.length > 0 || docs.length > 0;
 
+  const addSticker = async (source: number, name: string) => {
+    setAttach(false);
+    if (busy || images.length >= 4) return;
+    setLoadingPhotos((n) => n + 1);
+    try {
+      const image = await Image.loadAsync(source);
+      const sticker = await ImageManipulator.manipulate(image).resize({ width: 512 }).renderAsync();
+      const { base64, uri } = await sticker.saveAsync({ format: SaveFormat.PNG, base64: true });
+      if (!base64) throw new Error('Missing PNG data');
+      const item = new Picked(name, 'image/png', base64, decodedSize(base64), uri);
+      setImages((list) => list.length < 4 ? [...list, item] : list);
+    } catch {
+      store.problem = t('Não consegui abrir a figurinha.');
+    } finally {
+      setLoadingPhotos((n) => n - 1);
+    }
+  };
+
   // Photos from the phone's photo picker (no permission needed), at most four, as the iPhone's.
   const pickPhotos = async () => {
     let result: ImagePicker.ImagePickerResult;
@@ -320,6 +338,22 @@ export function Composer({ conversationId, thread }: { conversationId: string; t
             </Animated.View>
           </Pressable>
           <DropdownMenu expanded={attach} onDismissRequest={() => setAttach(false)} anchor={attachAnchor} corner={16}>
+            {images.length < 4 && (
+              <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>
+                <Text style={[body(14, 'semibold'), { color: T.text2 }]}>{t('Figurinhas da Tuca')}</Text>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  {[
+                    { label: 'Tuca', source: require('../../assets/toucan.png'), name: 'tuca.png' },
+                    { label: t('Tuca de Natal'), source: require('../../assets/toucan-christmas.png'), name: 'tuca-natal.png' },
+                  ].map(({ label, source, name }) => (
+                    <Pressable key={name} accessibilityRole="button" accessibilityLabel={label}
+                      style={{ padding: 8 }} onPress={() => store.launch(() => addSticker(source, name))}>
+                      <Image source={source} style={{ width: 48, height: 48 }} />
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            )}
             {images.length < 4 && <MenuItem
               title={t('Fotos')}
               icon={Icons.PhotoLibrary}
