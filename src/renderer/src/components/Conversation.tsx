@@ -138,6 +138,7 @@ import { onComposerImages } from '../composer-attach'
 import { describeRoutine, when } from './Routines'
 import { idsOf, shownMessages, spanOf, type RoutineRunPair, type Shown } from '../routine-runs'
 import { Proposals } from './Tuca'
+import { QuotaStrip } from './QuotaStrip'
 import { FoldToggle } from './Fold'
 import { AnswersSummary, AskCard, asShown, cardAnswers, NextStepsCard, ReplacedStepsCard } from './Decisions'
 import { AskStrip } from './AskStrip'
@@ -337,6 +338,9 @@ export function ConversationView({ id }: { id: string }): ReactNode {
             {conv.topic && <span className="topbar__topic">{conv.topic}</span>}
           </div>
           <div className="topbar__actions">
+            {/* What the providers have left, in the window that lasts longest: the one line that says
+                whether the plan runs out before it renews, without opening Usage and limits. */}
+            <QuotaStrip agents={members} />
             {conv.kind === 'channel' && !conv.pair && (
               <div className="stack" title={L('ui.conversation.agentsInTheChannel')}>
                 {members.map((a) => (
