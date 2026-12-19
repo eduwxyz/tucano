@@ -18,22 +18,22 @@ import { L } from '../../shared/lang'
 //   skills and ~/.cursor/mcp.json while keeping Cursor's own downloaded cloud
 //   plugin cache across turns (a fresh home re-downloads them on every turn,
 //   costing ~20 s). The login stays the person's (keychain / XDG / APPDATA).
-// - a per-agent folder (`<appDir>/agents/<key>`, or a per-turn folder when
-//   there is no agentKey, e.g. the router) with:
+// - a folder for each turn, so the same agent can answer in two conversations at
+//   once (a folder per agent would make its turns wait for each other), with:
 //   - config dir (CURSOR_CONFIG_DIR) whose cli-config.json denies Cursor's own
 //     file reads, writes and shell and allows only the gateway's tools (and the
-//     web, when the agent has it), while preserving Cursor's own `authInfo` and
-//     `privacyCache` so `statsig-cache.json` stays warm across turns;
-//   - data dir (CURSOR_DATA_DIR) keeping per-workspace state and disabling any
-//     cached cloud plugin MCP servers in `mcp-disabled.json` (the gateway is the
-//     only MCP server an agent is allowed to call);
+//     web, when the agent has it);
+//   - data dir (CURSOR_DATA_DIR) with what Cursor keeps per workspace
+//     (transcripts, its worker's socket), and the cached cloud plugin MCP
+//     servers turned off in `mcp-disabled.json` (the gateway is the only MCP
+//     server an agent is allowed to call);
 //   - workspace with the agent's instructions (AGENTS.md) and the gateway as
 //     the only project MCP server (.cursor/mcp.json).
 // Because the isolated home never exposes ~/.cursor/mcp.json, the project's
 // `.cursor/mcp.json` contains only the gateway, so `--approve-mcps` approves it
 // directly without spawning a separate `cursor-agent mcp enable` process. Each
 // run leaves a worker process behind (it would quit after 5 idle minutes); the
-// turn tells it to quit when it ends.
+// turn tells it to quit when it ends, and its folder goes with it.
 
 // Cursor's stream-json events (from the CLI's output): system init; user;
 // thinking {subtype: delta|completed, text}; assistant {message:{content:
@@ -181,8 +181,7 @@ export interface CursorTurnDirs {
   config: string // CURSOR_CONFIG_DIR
   data: string // CURSOR_DATA_DIR
   workspace: string
-  home: string // HOME (USERPROFILE on Windows)
-  ephemeral: boolean // true when no agentKey (e.g. router): root is removed after the turn
+  home: string // HOME (USERPROFILE on Windows), shared by every turn
 }
 
 // The CLI reads, from the home folder and not from CURSOR_CONFIG_DIR, the
@@ -212,23 +211,6 @@ export function cursorHomeEnv(home: string, appDir: string, os: Os = osOf(), rea
         }
       : {})
   }
-}
-
-// Preserve only Cursor's own non-security cache entries (authInfo, privacyCache)
-// from an existing cli-config.json so `statsig-cache.json` stays valid across
-// turns (~1.5 s -> ~15 ms). Tucano's permissions and approvalMode always win.
-function mergeCursorConfig(configFile: string, turn: Pick<Turn, 'mcpUrl' | 'web'>): Record<string, unknown> {
-  let cached: Record<string, unknown> = {}
-  try {
-    const prev = JSON.parse(readFileSync(configFile, 'utf8')) as Record<string, unknown>
-    if (prev && typeof prev === 'object') {
-      if (prev['authInfo'] !== undefined) cached['authInfo'] = prev['authInfo']
-      if (prev['privacyCache'] !== undefined) cached['privacyCache'] = prev['privacyCache']
-    }
-  } catch {
-    // first turn or unreadable: start fresh
-  }
-  return { ...cached, ...cursorConfig(turn) }
 }
 
 // Cloud/team marketplace plugins cached under <home>/.cursor/plugins/cache may
@@ -300,15 +282,11 @@ export function cursorPluginMcps(home: string, mcpAuthFile?: string): string[] {
   return [...ids].sort()
 }
 
-// The folders for a turn:
-// - a shared isolated home (`<appDir>/home`, with the macOS keychain linked in),
-//   kept across turns so Cursor's downloaded cloud plugin cache stays warm;
-// - a stable per-agent root (`<appDir>/agents/<key>`) when `agentKey` is given,
-//   or a fresh ephemeral folder when absent (e.g. the router).
-export function cursorTurnDirs(appDir: string, turn: Pick<Turn, 'system' | 'mcpUrl' | 'web' | 'agentKey'>, os: Os = osOf(), realHome = homedir()): CursorTurnDirs {
-  const safeKey = turn.agentKey ? turn.agentKey.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'agent' : undefined
-  const ephemeral = !safeKey
-  const root = safeKey ? join(appDir, 'agents', safeKey) : join(appDir, randomBytes(8).toString('hex'))
+// The folders for a turn: the turn's own (config, data, workspace) and the
+// shared isolated home (`<appDir>/home`, with the macOS keychain linked in),
+// kept across turns so Cursor's downloaded cloud plugin cache stays warm.
+export function cursorTurnDirs(appDir: string, turn: Pick<Turn, 'system' | 'mcpUrl' | 'web'>, os: Os = osOf(), realHome = homedir()): CursorTurnDirs {
+  const root = join(appDir, randomBytes(8).toString('hex'))
   const config = join(root, 'config')
   const data = join(root, 'd') // short: the worker's socket path is built from it
   const workspace = join(root, 'workspace')
@@ -328,12 +306,9 @@ export function cursorTurnDirs(appDir: string, turn: Pick<Turn, 'system' | 'mcpU
       }
     }
   }
-  const configFile = join(config, 'cli-config.json')
-  writeFileSync(configFile, JSON.stringify(mergeCursorConfig(configFile, turn), null, 2))
+  writeFileSync(join(config, 'cli-config.json'), JSON.stringify(cursorConfig(turn), null, 2))
   writeFileSync(join(workspace, 'AGENTS.md'), turn.system)
-  const mcpFile = join(workspace, '.cursor', 'mcp.json')
-  if (turn.mcpUrl) writeFileSync(mcpFile, JSON.stringify({ mcpServers: { [GATEWAY_NAME]: { url: turn.mcpUrl } } }, null, 2))
-  else rmSync(mcpFile, { force: true })
+  if (turn.mcpUrl) writeFileSync(join(workspace, '.cursor', 'mcp.json'), JSON.stringify({ mcpServers: { [GATEWAY_NAME]: { url: turn.mcpUrl } } }, null, 2))
 
   // Disable any cached cloud plugin MCP servers for this workspace so only the
   // gateway connects during startup.
@@ -343,7 +318,7 @@ export function cursorTurnDirs(appDir: string, turn: Pick<Turn, 'system' | 'mcpU
     mkdirSync(projDir, { recursive: true })
     writeFileSync(join(projDir, 'mcp-disabled.json'), JSON.stringify(pluginMcps, null, 2))
   }
-  return { root, config, data, workspace, home, ephemeral }
+  return { root, config, data, workspace, home }
 }
 
 // How Cursor names a workspace's folder: its real path, as a slug.
@@ -388,19 +363,15 @@ function stopWorker(socket: string): Promise<void> {
   })
 }
 
-// The end of a turn: the worker always quits so no background process leaks.
-// For an ephemeral turn (no agentKey, e.g. the router), its folder goes (the
-// shared isolated home stays warm, and the keychain symlink is untouched). For
-// a persistent agent folder, old chat stores and transcripts are pruned while
-// warm caches (cli-config authInfo, statsig-cache, mcp-disabled) stay on disk.
+// The end of a turn: the worker quits, and the turn's folder goes: the config,
+// the workspace, and what Cursor kept for it (the transcript, the approval, the
+// socket). The shared home stays, warm, and its link to the keychain with it.
+// With a long data path the socket sits in the temp folder instead, in a folder
+// named after this turn's workspace alone.
 export async function cursorCleanup(dirs: CursorTurnDirs): Promise<void> {
   const socket = cursorWorkerSocket(dirs.workspace, dirs.data)
   await stopWorker(socket)
-  const gone = dirs.ephemeral
-    ? dirname(socket).startsWith(dirs.root)
-      ? [dirs.root]
-      : [dirs.root, dirname(socket)]
-    : [join(dirs.config, 'chats'), join(dirs.data, 'projects', cursorSlug(dirs.workspace), 'agent-transcripts'), ...(dirname(socket).startsWith(dirs.root) ? [] : [dirname(socket)])]
+  const gone = dirname(socket).startsWith(dirs.root) ? [dirs.root] : [dirs.root, dirname(socket)]
   for (const dir of gone)
     try {
       if (existsSync(dir)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
@@ -412,7 +383,6 @@ export async function cursorCleanup(dirs: CursorTurnDirs): Promise<void> {
 export function cursorEngine(bin: () => string | undefined, appDir: string, shellEnv: () => Promise<NodeJS.ProcessEnv> = async () => ({})): Engine {
   return {
     id: 'cursor',
-    keepsMcp: true,
     async *run(turn) {
       const path = bin()
       if (!path) {

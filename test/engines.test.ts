@@ -639,12 +639,10 @@ describe('Cursor config', () => {
     expect(c.autoAcceptWebSearch).toBe(true)
   })
 
-  it('gives ephemeral turns their own folder and persistent agents a stable folder, sharing an isolated home', () => {
+  it('gives each turn its own folder (config, AGENTS.md, the gateway as the only MCP server) and shares an isolated home', () => {
     const appDir = mkdtempSync(join(tmpdir(), 'cu-'))
     const a = cursorTurnDirs(appDir, { system: 'You are Iris.', mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false })
     const b = cursorTurnDirs(appDir, { system: 'You are Theo.', mcpUrl: undefined, web: false })
-    expect(a.ephemeral).toBe(true)
-    expect(b.ephemeral).toBe(true)
     expect(a.root).not.toBe(b.root)
     expect(a.home).toBe(join(appDir, 'home'))
     expect(b.home).toBe(join(appDir, 'home'))
@@ -655,30 +653,12 @@ describe('Cursor config', () => {
     expect(JSON.parse(readFileSync(join(a.config, 'cli-config.json'), 'utf8')).permissions.deny).toContain('Shell(*)')
     expect(() => readFileSync(join(b.workspace, '.cursor', 'mcp.json'))).toThrow()
 
-    // A keyed agent keeps its folder across turns, preserving only authInfo/privacyCache
-    // in cli-config.json while always enforcing Tucano's permissions and removing stale mcp.json.
-    const c1 = cursorTurnDirs(appDir, { system: 'v1', mcpUrl: 'http://127.0.0.1:1/mcp/a', web: false, agentKey: 'dev' })
-    expect(c1.ephemeral).toBe(false)
-    expect(c1.root).toBe(join(appDir, 'agents', 'dev'))
-    writeFileSync(
-      join(c1.config, 'cli-config.json'),
-      JSON.stringify({
-        authInfo: { email: 'a@b.c' },
-        privacyCache: { mode: 'privacy' },
-        permissions: { allow: ['Shell(*)'], deny: [] },
-        approvalMode: 'unrestricted'
-      })
-    )
-    const c2 = cursorTurnDirs(appDir, { system: 'v2', mcpUrl: undefined, web: false, agentKey: 'dev' })
-    expect(c2.root).toBe(c1.root)
-    expect(readFileSync(join(c2.workspace, 'AGENTS.md'), 'utf8')).toBe('v2')
-    expect(existsSync(join(c2.workspace, '.cursor', 'mcp.json'))).toBe(false)
-    const merged = JSON.parse(readFileSync(join(c2.config, 'cli-config.json'), 'utf8'))
-    expect(merged.authInfo).toEqual({ email: 'a@b.c' })
-    expect(merged.privacyCache).toEqual({ mode: 'privacy' })
-    expect(merged.approvalMode).toBe('allowlist')
-    expect(merged.permissions.deny).toContain('Shell(*)')
-    expect(merged.permissions.allow).not.toContain('Shell(*)')
+    // Two turns at once never share a folder, the same agent's included: only the home is shared.
+    const c1 = cursorTurnDirs(appDir, { system: 'v1', mcpUrl: 'http://127.0.0.1:1/mcp/a', web: false })
+    const c2 = cursorTurnDirs(appDir, { system: 'v2', mcpUrl: 'http://127.0.0.1:1/mcp/b', web: false })
+    expect(c1.root).not.toBe(c2.root)
+    expect(readFileSync(join(c1.workspace, 'AGENTS.md'), 'utf8')).toBe('v1')
+    expect(JSON.parse(readFileSync(join(c1.workspace, '.cursor', 'mcp.json'), 'utf8')).mcpServers.tucano.url).toBe('http://127.0.0.1:1/mcp/a')
   })
 
   it('discovers cached cloud plugin MCPs and disables them without touching the gateway', () => {
@@ -694,7 +674,7 @@ describe('Cursor config', () => {
 
     expect(cursorPluginMcps(home)).toEqual(['plugin-datadog-datadog', 'plugin-firebase-firebase'])
 
-    const dirs = cursorTurnDirs(appDir, { system: 'x', mcpUrl: 'http://127.0.0.1:1/mcp/a', web: false, agentKey: 'dev' }, 'linux')
+    const dirs = cursorTurnDirs(appDir, { system: 'x', mcpUrl: 'http://127.0.0.1:1/mcp/a', web: false }, 'linux')
     const disabledPath = join(dirs.data, 'projects', cursorSlug(dirs.workspace), 'mcp-disabled.json')
     expect(JSON.parse(readFileSync(disabledPath, 'utf8'))).toEqual(['plugin-datadog-datadog', 'plugin-firebase-firebase'])
   })
@@ -719,7 +699,7 @@ describe('Cursor config', () => {
   })
 
   // Symlinks need privileges on Windows; the link is only made on macOS.
-  it.skipIf(process.platform === 'win32')('links only the keychain into the shared home on macOS, and cleanup preserves the shared home and keychain', async () => {
+  it.skipIf(process.platform === 'win32')('links only the keychain into the shared home on macOS, and the cleanup leaves the home and what the link points to', async () => {
     const real = mkdtempSync(join(tmpdir(), 'cu-real-'))
     mkdirSync(join(real, 'Library', 'Keychains'), { recursive: true })
     writeFileSync(join(real, 'Library', 'Keychains', 'login.keychain-db'), 'secret')
@@ -735,17 +715,10 @@ describe('Cursor config', () => {
     expect(existsSync(dirs.root)).toBe(false)
     expect(existsSync(dirs.home)).toBe(true)
     expect(readFileSync(join(real, 'Library', 'Keychains', 'login.keychain-db'), 'utf8')).toBe('secret')
-    // A persistent agent keeps its config/cache while pruning chats and transcripts on cleanup.
-    const agent = cursorTurnDirs(appDir, { system: 'x', mcpUrl: undefined, web: false, agentKey: 'iris' }, 'mac', real)
-    mkdirSync(join(agent.config, 'chats', 'c1'), { recursive: true })
-    writeFileSync(join(agent.config, 'statsig-cache.json'), '{}')
-    const transcripts = join(agent.data, 'projects', cursorSlug(agent.workspace), 'agent-transcripts', 's1')
-    mkdirSync(transcripts, { recursive: true })
-    await cursorCleanup(agent)
-    expect(existsSync(agent.root)).toBe(true)
-    expect(existsSync(join(agent.config, 'statsig-cache.json'))).toBe(true)
-    expect(existsSync(join(agent.config, 'chats'))).toBe(false)
-    expect(existsSync(join(agent.data, 'projects', cursorSlug(agent.workspace), 'agent-transcripts'))).toBe(false)
+    // The next turn finds the link already there.
+    const again = cursorTurnDirs(appDir, { system: 'x', mcpUrl: undefined, web: false }, 'mac', real)
+    expect(lstatSync(join(again.home, 'Library', 'Keychains')).isSymbolicLink()).toBe(true)
+    await cursorCleanup(again)
     // Elsewhere the home stays empty.
     const linuxApp = mkdtempSync(join(tmpdir(), 'cu-lin-'))
     const linux = cursorTurnDirs(linuxApp, { system: 'x', mcpUrl: undefined, web: false }, 'linux', real)
@@ -809,13 +782,13 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"images='"$
     return [{ block: 0, path: p, mime: 'image/png' }]
   }
 
-  it("runs the CLI with the shared isolated home, skips `mcp enable`, and cleans ephemeral turn folders afterwards", async () => {
+  it("runs the CLI with the shared isolated home, skips `mcp enable`, and the turn's folder goes afterwards", async () => {
     const dir = mkdtempSync(join(tmpdir(), 'tucano-cursor-cli-'))
     const bin = join(dir, 'cursor-agent')
     writeFileSync(bin, `#!/bin/sh\n[ "$1" = mcp ] && exit 99\ncat >/dev/null\necho '{"type":"result","subtype":"success","is_error":false,"result":"'"$HOME|$CURSOR_CONFIG_DIR|$*"'","usage":{"inputTokens":1,"outputTokens":1}}'\n`, { mode: 0o755 })
     const app = mkdtempSync(join(tmpdir(), 'tucano-cursor-app-'))
     const engine = cursorEngine(() => bin, app)
-    expect(engine.keepsMcp).toBe(true)
+    expect(engine.keepsMcp).toBeUndefined() // turns don't wait for each other: each has its own folder
     const turn = { model: 'auto', effort: 'medium' as const, system: 'You are Iris.', prompt: 'Hi', mcpUrl: 'http://127.0.0.1:1/mcp/a', cwd: app, signal: new AbortController().signal }
     const out: EngineEvent[] = []
     for await (const ev of engine.run(turn)) out.push(ev)
