@@ -26,7 +26,7 @@ export async function email(env, { to, subject, text, replyTo, uid }) {
 
 const PORTAL_URL = 'https://billing.stripe.com/p/login/bJeaEYbTC7NT8whb7B6g800'
 
-function welcomeMail({ name, url, pairLink, lang }) {
+function welcomeMail({ name, url, pairLink, lang, plan, ai }) {
   const first = String(name || '').trim().split(/\s+/)[0]
   const hi = first ? (lang === 'en' ? `Hi ${first},` : `Oi ${first},`) : (lang === 'en' ? 'Hi,' : 'Oi,')
   if (lang === 'en') {
@@ -41,6 +41,8 @@ function welcomeMail({ name, url, pairLink, lang }) {
         'Sign in with this one-time link (valid for 7 days, works in your browser, desktop app or phone):',
         pairLink || url,
         '',
+        ...(ai ? ['The AI is already on: no account or key to plug in.', ''] : []),
+        ...(plan === 'team' ? ['To bring the team in, invite each person from the app: everyone signs in as themselves.', ''] : []),
         `Manage or cancel your subscription anytime: ${PORTAL_URL}`,
         'Remember: you have 7 days to cancel for a full refund. Just reply to this email if you need anything.',
         '',
@@ -59,6 +61,8 @@ function welcomeMail({ name, url, pairLink, lang }) {
       'Entre usando este link único (válido por 7 dias, funciona no navegador, no app do computador ou no celular):',
       pairLink || url,
       '',
+      ...(ai ? ['A IA já vem ligada: não precisa conectar conta nem chave nenhuma.', ''] : []),
+      ...(plan === 'team' ? ['Pra trazer o time, convide cada pessoa pelo app: cada uma entra com o próprio acesso.', ''] : []),
       `Gerenciar ou cancelar assinatura quando quiser: ${PORTAL_URL}`,
       'Lembrando: você tem 7 dias pra desistir com reembolso total. Qualquer coisa, é só responder este e-mail.',
       '',
@@ -146,7 +150,7 @@ export class StripeAlert {
       if (res?.ok) {
         let welcomed = false
         if (p.email && this.env.RESEND_API_KEY) {
-          const w = welcomeMail({ name: p.name, url: res.url, pairLink: res.pairLink, lang: p.lang })
+          const w = welcomeMail({ name: p.name, url: res.url, pairLink: res.pairLink, lang: p.lang, plan: p.plan, ai: p.ai })
           welcomed = await email(this.env, { to: p.email, subject: w.subject, text: w.text, replyTo: this.env.LEADS_TO || 'contato@tucano.sh', uid: `${entry.note.uid}-welcome` })
         }
         entry.provisioned = { ok: true, url: res.url, slug: res.slug, welcomed }
