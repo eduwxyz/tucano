@@ -83,3 +83,43 @@ test('without the key, or when a price is missing, the page gets an error it can
   assert.equal(r.status, 502)
   assert.equal(calls.filter((c) => c.url.pathname === '/v1/checkout/sessions').length, 0)
 })
+
+// ---------- /api/recarga ----------
+import { slugOf } from './checkout.js'
+
+test('a top-up: the Tucano from its address, the amount from the price, a one-time checkout, back to the Tucano', async () => {
+  const calls = []
+  globalThis.fetch = async (url, init = {}) => {
+    const u = new URL(String(url))
+    calls.push({ url: u, init })
+    if (u.pathname === '/v1/prices') return new Response(JSON.stringify({ data: [{ id: 'price_r1', lookup_key: u.searchParams.get('lookup_keys[]'), active: true, metadata: { credit_usd: '1.2' } }] }))
+    if (u.pathname === '/v1/checkout/sessions') return new Response(JSON.stringify({ id: 'cs_r', url: 'https://checkout.stripe.com/c/pay/cs_r' }))
+    return new Response('{}', { status: 404 })
+  }
+  const r = await worker.fetch(new Request('https://tucano.sh/api/recarga?t=https://ana.pro.tucano.sh&pack=1&lang=pt'), { STRIPE_SECRET_KEY: 'rk_test_1' })
+  assert.equal(r.status, 303)
+  assert.equal(r.headers.get('location'), 'https://checkout.stripe.com/c/pay/cs_r')
+  assert.equal(calls[0].url.searchParams.get('lookup_keys[]'), 'recharge_brl_1')
+  const f = new URLSearchParams(String(calls[1].init.body))
+  assert.equal(f.get('mode'), 'payment')
+  assert.equal(f.get('line_items[0][price]'), 'price_r1')
+  assert.equal(f.get('metadata[kind]'), 'recharge')
+  assert.equal(f.get('metadata[slug]'), 'ana')
+  assert.equal(f.get('metadata[credit_usd]'), '1.2')
+  assert.equal(f.get('success_url'), 'https://ana.pro.tucano.sh/?recarga=ok')
+})
+
+test('a top-up without a Tucano, a pack or the key goes back to the page, and never reaches Stripe', async () => {
+  const calls = []
+  globalThis.fetch = async (url) => { calls.push(url); return new Response('{}') }
+  for (const q of ['t=ana&pack=9', 'pack=1', 't=evil.example.com&pack=1', 't=a%20b&pack=1']) {
+    const r = await worker.fetch(new Request(`https://tucano.sh/api/recarga?${q}`), { STRIPE_SECRET_KEY: 'x' })
+    assert.equal(r.status, 303)
+    assert.match(r.headers.get('location'), /\/recarga\/\?.*erro=pedido/)
+  }
+  const nokey = await worker.fetch(new Request('https://tucano.sh/api/recarga?t=ana&pack=1&lang=en'), {})
+  assert.match(nokey.headers.get('location'), /\/en\/top-up\/\?t=ana&erro=indisponivel/)
+  assert.equal(calls.length, 0)
+  assert.equal(slugOf('ana.pro.tucano.sh'), 'ana')
+  assert.equal(slugOf('ana.pro.tucano.sh.evil.com'), null)
+})

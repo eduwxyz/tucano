@@ -77,3 +77,57 @@ export async function empresaCheckout(request, env) {
     return json(502, { error: 'stripe' })
   }
 }
+
+// ---------- /api/recarga: a top-up of the AI included, for one Tucano ----------
+// The app's Usage page opens tucano.sh/recarga/?t=<its address>; each amount there comes here, which
+// makes a one-time Stripe Checkout for that Tucano. What it buys (US$ of AI) is on the price
+// (metadata credit_usd), copied into the session: the webhook (stripe.js) adds it to that Tucano's
+// balance on the porteiro, through the provisioner. Prices by lookup key: recharge_{brl|usd}_{1|2|3}.
+
+// <slug>.pro.tucano.sh, or the bare slug: anything else isn't a Tucano we host.
+export function slugOf(t) {
+  const s = String(t || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '')
+  const m = /^([a-z0-9][a-z0-9-]{0,40})(\.pro\.tucano\.sh)?$/.exec(s)
+  return m ? m[1] : null
+}
+
+export async function recharge(request, env) {
+  const url = new URL(request.url)
+  const lang = url.searchParams.get('lang') === 'en' ? 'en' : 'pt'
+  const slug = slugOf(url.searchParams.get('t'))
+  const pack = ['1', '2', '3'].includes(url.searchParams.get('pack')) ? url.searchParams.get('pack') : null
+  const page = `${url.origin}${lang === 'en' ? '/en/top-up/' : '/recarga/'}`
+  const back = (why) => Response.redirect(`${page}?${new URLSearchParams({ ...(slug ? { t: slug } : {}), erro: why })}`, 303)
+  if (!slug || !pack) return back('pedido')
+  if (!env.STRIPE_SECRET_KEY) return back('indisponivel')
+  const auth = { authorization: `Bearer ${env.STRIPE_SECRET_KEY}` }
+  const key = `recharge_${lang === 'pt' ? 'brl' : 'usd'}_${pack}`
+  try {
+    const pr = await fetch(`${API}/prices?${new URLSearchParams({ 'lookup_keys[]': key })}`, { headers: auth, signal: AbortSignal.timeout(10_000) })
+    const price = ((await pr.json()).data ?? []).find((p) => p.active && p.lookup_key === key)
+    const usd = Number(price?.metadata?.credit_usd)
+    if (!price || !(usd > 0)) return back('indisponivel')
+    const f = new URLSearchParams()
+    f.set('mode', 'payment')
+    f.set('line_items[0][price]', price.id)
+    f.set('line_items[0][quantity]', '1')
+    f.set('locale', lang === 'pt' ? 'pt-BR' : 'en')
+    const meta = { kind: 'recharge', slug, credit_usd: String(usd), lang }
+    for (const [k, v] of Object.entries(meta)) {
+      f.set(`metadata[${k}]`, v)
+      f.set(`payment_intent_data[metadata][${k}]`, v)
+    }
+    f.set('success_url', `https://${slug}.pro.tucano.sh/?recarga=ok`)
+    f.set('cancel_url', `${page}?t=${slug}`)
+    const r = await fetch(`${API}/checkout/sessions`, { method: 'POST', headers: { ...auth, 'content-type': 'application/x-www-form-urlencoded' }, body: f, signal: AbortSignal.timeout(15_000) })
+    const s = await r.json()
+    if (!r.ok || !s.url) {
+      console.error('recharge checkout:', r.status, s?.error?.message)
+      return back('stripe')
+    }
+    return Response.redirect(s.url, 303)
+  } catch (e) {
+    console.error('recharge checkout:', e instanceof Error ? e.message : e)
+    return back('stripe')
+  }
+}

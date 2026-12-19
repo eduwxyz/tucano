@@ -71,6 +71,25 @@ function welcomeMail({ name, url, pairLink, lang, plan, ai }) {
   }
 }
 
+// A top-up: the provisioner adds it to the Tucano's balance on the porteiro (the same purchase twice adds once).
+async function runCredit(env, c) {
+  const base = String(env.PROVISION_URL || '').replace(/\/+$/, '')
+  if (!base || !env.PROVISION_SECRET) return null
+  try {
+    const r = await fetch(`${base}/credit`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(30_000),
+      headers: { authorization: `Bearer ${env.PROVISION_SECRET}`, 'content-type': 'application/json' },
+      body: JSON.stringify(c),
+    })
+    const out = await r.json().catch(() => ({}))
+    if (!r.ok || !out.ok) return { ok: false, error: out.error || `http_${r.status}` }
+    return { ok: true, balance: out.balance }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'network_error' }
+  }
+}
+
 async function runProvision(env, p) {
   const base = String(env.PROVISION_URL || '').replace(/\/+$/, '')
   if (!base || !env.PROVISION_SECRET) return null
@@ -144,6 +163,18 @@ export class StripeAlert {
     }
     if (!saved && !note) return false
     const entry = saved ?? { note, attempts: 0, pending: [] }
+    if (!entry.credited && entry.note?.credit && this.env.PROVISION_URL && this.env.PROVISION_SECRET) {
+      const c = entry.note.credit
+      const res = await runCredit(this.env, c)
+      if (res) {
+        entry.credited = res
+        entry.note = {
+          ...entry.note,
+          text: entry.note.text.replace(/Falta: somar o saldo .*$/m, res.ok ? `Saldo somado automaticamente: US$ ${res.balance ?? '?'} agora.` : `Somar o saldo falhou (${res.error}): rode porteiro credit ${c.slug} ${c.usd} --ref ${c.ref}.`),
+        }
+        await this.storage.put('delivery', entry)
+      }
+    }
     if (!entry.provisioned && entry.note?.provision && this.env.PROVISION_URL && this.env.PROVISION_SECRET) {
       const p = entry.note.provision
       const res = await runProvision(this.env, p)

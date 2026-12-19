@@ -139,6 +139,7 @@ const PAGES = [
   { file: 'suporte.html', 'pt-BR': 'suporte/', en: 'en/support/' },
   { file: 'privacidade.html', 'pt-BR': 'privacidade/', en: 'en/privacy/', faq: false }, // no questions: no FAQPage
   { file: 'termos.html', 'pt-BR': 'termos/', en: 'en/terms/', faq: false },
+  { file: 'recarga.html', 'pt-BR': 'recarga/', en: 'en/top-up/', faq: false },
   { file: 'obrigado.html', 'pt-BR': 'pro/obrigado/', en: 'en/pro/thanks/', faq: false },
 ]
 

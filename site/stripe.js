@@ -56,6 +56,24 @@ export function describe(event) {
       const who = o.customer_details ?? {}
       const name = who.name || who.email || 'alguém'
       const bought = planOf(o.metadata ?? {})
+      // A top-up of the AI included: no Tucano to create, a balance to add to (notify.js asks the provisioner).
+      if (o.metadata?.kind === 'recharge') {
+        const slug = String(o.metadata.slug || '')
+        const usd = Number(o.metadata.credit_usd)
+        return {
+          subject: `${test}${paid ? 'Recarga' : failed ? 'Recarga falhou' : 'Recarga pendente'}: ${money(o.amount_total, o.currency)} de ${slug || name}`,
+          text: [
+            `${who.name || '—'} <${who.email || '—'}>`,
+            `Tucano: ${slug || '—'} · US$ ${Number.isFinite(usd) ? usd : '—'} de IA`,
+            `Status: ${o.payment_status || '—'}`,
+            `No Stripe: ${dashboard('payments', o.payment_intent || o.id, live)}`,
+            '',
+            paid ? `Falta: somar o saldo (porteiro credit ${slug} ${usd} --ref ${o.id}).` : 'Nada a somar ainda.',
+          ].join('\n'),
+          replyTo: who.email || undefined,
+          ...(live && paid && slug && usd > 0 ? { credit: { slug, usd, ref: o.id } } : {}),
+        }
+      }
       return {
         subject: `${test}${label}: ${money(o.amount_total, o.currency)} de ${name}`,
         text: [

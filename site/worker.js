@@ -11,7 +11,7 @@
 // The same email twice is saved once, and both answers are the same "you're on the list": the
 // form never tells anyone whether an address was already there.
 
-import { empresaCheckout } from './checkout.js'
+import { empresaCheckout, recharge } from './checkout.js'
 import { conta } from './conta.js'
 import { loja } from './loja.js'
 import { answer as surveyAnswer, feedback, surveys, sweep } from './feedback.js'
@@ -219,6 +219,8 @@ export default {
     if (url.pathname === '/api/empresa') return empresa(request, env)
     // The Business plan's payment, for the people and AI picked on the page (checkout.js).
     if (url.pathname === '/api/empresa/checkout') return empresaCheckout(request, env)
+    // A top-up of the AI included, for one hosted Tucano (checkout.js).
+    if (url.pathname === '/api/recarga') return recharge(request, env)
     // Stripe's webhook: new payments, failed ones and cancellations, to the owner (stripe.js).
     if (url.pathname === '/api/stripe') return stripe(request, env)
     // The push relay for iPhone and Android (push.js).

@@ -217,3 +217,28 @@ test('the welcome says the AI is on for Pro + IA, and how to bring the team in f
   assert.match(welcome.body.text, /A IA já vem ligada/)
   assert.match(welcome.body.text, /convide cada pessoa pelo app/)
 })
+
+test('a paid top-up asks for the balance to grow, once, and says how it went', async () => {
+  const provEnv = { ...env, PROVISION_URL: 'https://provision.pro.tucano.sh', PROVISION_SECRET: 'prov_secret' }
+  provEnv.STRIPE_ALERTS = alerts(provEnv)
+  globalThis.fetch = async (url, init) => {
+    const u = String(url)
+    calls.push({ url: u, headers: init.headers, body: JSON.parse(init.body) })
+    if (u.endsWith('/credit')) return new Response(JSON.stringify({ ok: true, balance: 2.4 }), { status: 200 })
+    return new Response('{}', { status: 200 })
+  }
+  const ev = { ...paid, id: 'evt_r', data: { object: { ...paid.data.object, id: 'cs_r', mode: 'payment', amount_total: 1000, customer: null, metadata: { kind: 'recharge', slug: 'ana', credit_usd: '1.2' } } } }
+  const note = describe(ev)
+  assert.deepEqual(note.credit, { slug: 'ana', usd: 1.2, ref: 'cs_r' })
+  assert.equal(note.provision, undefined)
+  assert.match(note.subject, /^Recarga: R\$ 10,00 de ana/)
+  const body = JSON.stringify(ev)
+  await worker.fetch(new Request('https://tucano.sh/api/stripe', { method: 'POST', headers: { 'stripe-signature': sign(body) }, body }), provEnv)
+  const credit = calls.filter((c) => c.url.endsWith('/credit'))
+  assert.equal(credit.length, 1)
+  assert.deepEqual(credit[0].body, { slug: 'ana', usd: 1.2, ref: 'cs_r' })
+  assert.equal(credit[0].headers.authorization, 'Bearer prov_secret')
+  const owner = calls.find((c) => c.url.includes('resend') && c.body.to[0] === 'dono@example.com')
+  assert.match(owner.body.text, /Saldo somado automaticamente: US\$ 2.4/)
+  assert.equal(describe({ ...ev, livemode: false }).credit, undefined)
+})
