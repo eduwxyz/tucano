@@ -4714,6 +4714,8 @@
         }
       }
     },
+    "Aguarde o campo de mensagem ficar disponível.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Wait until the message field is available."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Aguarde o campo de mensagem ficar disponível."}}}},
+    "Reagir com emoji": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "React with emoji"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Reagir com emoji"}}}},
     "Copiar": {
       "localizations": {
         "en": {

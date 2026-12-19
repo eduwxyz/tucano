@@ -36,6 +36,7 @@ import { TopBar } from '../ui/Scaffolds';
 import { alpha, body, useTheme, type Color } from '../ui/Theme';
 import { When } from '../ui/When';
 import { ChannelSettings } from './Channels';
+import { reaction } from '../core/Reaction';
 import { Composer } from './TalkComposer';
 import { TalkText } from './TalkText';
 import { ReplyQuestionCard } from './Decisions';
@@ -250,6 +251,7 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
   const keyboard = useKeyboardHeight();
   const reading = useReading();
   const [channelSettings, setChannelSettings] = useState(false);
+  const reactionHandler = useRef<((text: string) => void) | null>(null);
   const [summary, setSummary] = useState(false);
 
   // The thread's first message as it is now (its run goes on while the thread is open).
@@ -321,12 +323,12 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
         }
       />
       <View style={{ flex: 1, alignSelf: 'stretch' }}>
-        <MessageList key={`${conversationId}|${threadRootId ?? ''}`} conversationId={conversationId} threadRootId={threadRootId} all={all} />
+        <MessageList onReaction={(text) => reactionHandler.current?.(text)} key={`${conversationId}|${threadRootId ?? ''}`} conversationId={conversationId} threadRootId={threadRootId} all={all} />
       </View>
       {reading && <Pressable accessibilityRole="button" onPress={stopReading} style={{alignSelf:'center', padding:12}}>
         <Text style={[body(15,'semibold'),{color:T.actionText}]}>{t('Parar leitura')}</Text>
       </Pressable>}
-      <Composer key={conversationId + '|' + threadRootId} conversationId={conversationId} thread={threadRootId} />
+      <Composer reactionRef={reactionHandler} key={conversationId + '|' + threadRootId} conversationId={conversationId} thread={threadRootId} />
       {channelSettings ? <ChannelSettings id={conversationId} onDismiss={() => setChannelSettings(false)} /> : null}
       {summary ? <SummarySheet conversationId={conversationId} threadRoot={threadRoot} onDismiss={() => setSummary(false)} /> : null}
     </View>
@@ -352,7 +354,7 @@ function shown(messages: Message[]): Message[] {
  * the person is there. A FlatList (the window it draws stays light), its rows all drawn at first, so
  * it opens exactly at the end; earlier ones come in above without moving what's on screen.
  */
-function MessageList({ conversationId, threadRootId, all }: { conversationId: string; threadRootId: string | null; all: Message[] }) {
+function MessageList({ conversationId, threadRootId, all, onReaction }: { onReaction: (text: string) => void; conversationId: string; threadRootId: string | null; all: Message[] }) {
   const store = useStore();
   const T = useTheme();
   const list = useRef<FlatList<Message>>(null);
@@ -483,6 +485,7 @@ function MessageList({ conversationId, threadRootId, all }: { conversationId: st
         return (
           <View style={{backgroundColor:highlight===m.id?T.accentSoft:undefined}}>
             <MessageRow
+              onReaction={onReaction}
               message={m}
               grouped={grouped}
               tail={tailOf}
@@ -675,7 +678,7 @@ function Hello({ agent, conversationId }: { agent: Agent; conversationId: string
 }
 
 /** One message: who, when, what, and for an agent's reply, how it's going. A long press: copy it, keep it in the wiki, report it. */
-function MessageRow({ message, grouped, tail, inThread, openThread }: { message: Message; grouped: boolean; tail: boolean; inThread: boolean; openThread: () => void }) {
+function MessageRow({ message, grouped, tail, inThread, openThread, onReaction }: { onReaction: (text: string) => void; message: Message; grouped: boolean; tail: boolean; inThread: boolean; openThread: () => void }) {
   const store = useStore();
   const T = useTheme();
   const haptic = useHapticFeedback();
@@ -730,6 +733,15 @@ function MessageRow({ message, grouped, tail, inThread, openThread }: { message:
       <DropdownMenu expanded={menu} onDismissRequest={() => setMenu(false)} at={at} corner={16}>
         {text.length > 0 ? (
           <>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 6 }}>
+              {['👍', '❤️', '😂', '🎉', '👀'].map(emoji => (
+                <Pressable key={emoji} accessibilityRole="button" accessibilityLabel={t('Reagir com emoji') + ' ' + emoji}
+                  style={{ width: 44, height: 46, justifyContent: 'center', alignItems: 'center' }}
+                  onPress={() => { setMenu(false); onReaction(reaction(emoji, text)); }}>
+                  <Text style={{ fontSize: 22 }}>{emoji}</Text>
+                </Pressable>
+              ))}
+            </View>
             <MenuItem
               title={copy}
               icon={Icons.ContentCopy}
