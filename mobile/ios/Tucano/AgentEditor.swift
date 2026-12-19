@@ -71,6 +71,16 @@ struct AgentEditor: View {
                avatar: avatar, web: web, browser: browser, channels: channels, grants: grants.filter { $0.value != "none" })
     }
 
+    // Keep the original swatch selectable, even when it overrides the same named preset.
+    private var custom: String? {
+        guard let hex = existing?.customColor, hex.hasPrefix("#"), hex.count == 7,
+              UInt32(hex.dropFirst(), radix: 16) != nil else { return nil }
+        return hex
+    }
+
+    private var colors: [String] { (custom.map { [$0] } ?? []) + Models.colors }
+    private var tint: String { color == custom ? color : Theme.hex(color) }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -80,8 +90,8 @@ struct AgentEditor: View {
                         Text("Toque pra escolher o personagem").font(.caption).foregroundStyle(Theme.text3)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
-                                ForEach(Models.colors, id: \.self) { c in
-                                    Circle().fill(Theme.agent(c)).frame(width: 30, height: 30)
+                                ForEach(colors, id: \.self) { c in
+                                    Circle().fill(Theme.agent(c, custom: c == custom ? c : nil)).frame(width: 30, height: 30)
                                         .overlay { if c == color { Circle().strokeBorder(Theme.text, lineWidth: 2.5).padding(-4) } }
                                         .padding(4)
                                         .onTapGesture { withAnimation(.spring(duration: 0.25)) { color = c }; UISelectionFeedbackGenerator().selectionChanged() }
@@ -181,7 +191,7 @@ struct AgentEditor: View {
             .alert("Não deu certo", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(error ?? "") }
-            .sheet(isPresented: $picking) { CharacterPicker(color: Theme.hex(color), selected: $avatar) }
+            .sheet(isPresented: $picking) { CharacterPicker(color: tint, selected: $avatar) }
             .confirmationDialog("", isPresented: $archiving) {
                 if let a = existing {
                     Button(a.archived ? "Trazer de volta" : "Arquivar", role: a.archived ? nil : .destructive) {
@@ -201,11 +211,11 @@ struct AgentEditor: View {
 
     private var preview: some View {
         ZStack {
-            Circle().fill(LinearGradient(colors: [Theme.agent(color).opacity(0.35), Theme.agent(color).opacity(0.1)], startPoint: .top, endPoint: .bottom))
+            Circle().fill(LinearGradient(colors: [Theme.agent(color, custom: tint).opacity(0.35), Theme.agent(color, custom: tint).opacity(0.1)], startPoint: .top, endPoint: .bottom))
             if let avatar {
-                LiveAvatar(definition: avatar, color: Theme.hex(color)).padding(14).allowsHitTesting(false).id(Characters.id(avatar)! + color)
+                LiveAvatar(definition: avatar, color: tint).padding(14).allowsHitTesting(false).id(Characters.id(avatar)! + color)
             } else {
-                RoundedRectangle(cornerRadius: 21, style: .continuous).fill(Theme.agent(color)).frame(width: 70, height: 70).overlay { HStack(spacing: 11) { eye; eye }.offset(y: -3) }
+                RoundedRectangle(cornerRadius: 21, style: .continuous).fill(Theme.agent(color, custom: tint)).frame(width: 70, height: 70).overlay { HStack(spacing: 11) { eye; eye }.offset(y: -3) }
             }
         }
         .frame(width: 130, height: 130)
@@ -251,7 +261,7 @@ struct AgentEditor: View {
             }
             return
         }
-        name = a.name; handle = a.handle; handleTyped = true; role = a.role; color = a.color; avatar = a.avatar
+        name = a.name; handle = a.handle; handleTyped = true; role = a.role; color = custom ?? a.color; avatar = a.avatar
         instructions = a.raw["instructions"]?.plain ?? ""
         modelId = a.modelId.isEmpty ? "sonnet" : a.modelId
         effort = a.raw["effort"]?.plain ?? "medium"
@@ -274,8 +284,10 @@ struct AgentEditor: View {
         r["name"] = .string(name.trimmingCharacters(in: .whitespaces))
         r["handle"] = .string(handle)
         r["role"] = .string(role)
-        r["color"] = .string(color)
-        if existing?.color != color { r["customColor"] = nil } // a picked color wins over a color of one's own
+        if color != custom {
+            r["color"] = .string(color)
+            r["customColor"] = nil
+        }
         r["avatar"] = avatar
         r["instructions"] = .string(instructions)
         r["modelId"] = .string(modelId)
