@@ -12,6 +12,8 @@ vi.mock('../../app/Notifications', () => ({ Notifications: { token: async () => 
 vi.mock('../../app/Offline', () => ({
   Offline: class {
     pending = []
+    favorites() { return [] }
+    saveFavorites() {}
     muted() {
       return []
     }
@@ -27,6 +29,18 @@ vi.mock('../Link', () => ({
     static Failure = { Refused: class {}, SignedOut: class {} }
   },
 }))
+
+test('favorites keep IDs only, newest first, and failed writes preserve the selection', () => {
+  const store = new Store({ id: 's', origin: 'http://localhost', pin: null } as Server, 'test')
+  store.toggleFavorite('one', 'a')
+  store.toggleFavorite('two', 'b')
+  expect(store.favorites).toEqual([['two', 'b'], ['one', 'a']])
+  expect(store.isFavorite('two', 'a')).toBe(false)
+  store.toggleFavorite('two', 'b')
+  vi.spyOn(store.offline, 'saveFavorites').mockImplementationOnce(() => { throw Error() })
+  store.toggleFavorite('one', 'a')
+  expect(store.favorites).toEqual([['one', 'a']])
+})
 
 test('an unknown, ambiguous or stale recipient cannot fall back to a team channel', () => {
   const agent = new Agent({ id: 'a', name: 'Vera', handle: 'vera' })

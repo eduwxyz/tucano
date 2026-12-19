@@ -8347,6 +8347,11 @@
         }
       }
     },
+    "Mensagens favoritas": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Favorite messages"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Mensagens favoritas"}}}},
+    "Salvar nos favoritos": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Add to favorites"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Salvar nos favoritos"}}}},
+    "Remover dos favoritos": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Remove from favorites"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Remover dos favoritos"}}}},
+    "Abrir mensagem": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Open message"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Abrir mensagem"}}}},
+    "Nenhuma mensagem favorita.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No favorite messages."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Nenhuma mensagem favorita."}}}},
     "Mensagem": {
       "localizations": {
         "en": {
