@@ -16103,6 +16103,9 @@
         }
       }
     },
+    "Não lidas": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Unread"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Não lidas"}}}},
+    "Você está em dia.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "You’re all caught up."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Você está em dia."}}}},
+    "Nenhuma conversa não lida com esse nome.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No unread chats with that name."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Nenhuma conversa não lida com esse nome."}}}},
     "Tudo": {
       "localizations": {
         "en": {
