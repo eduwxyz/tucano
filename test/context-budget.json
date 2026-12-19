@@ -12,9 +12,9 @@
       "tools": 28008
     },
     "Tuca": {
-      "system": 12857,
-      "live": 2729,
-      "tools": 32874
+      "system": 12806,
+      "live": 2164,
+      "tools": 32022
     }
   },
   "en": {
@@ -29,9 +29,9 @@
       "tools": 28283
     },
     "Tuca": {
-      "system": 13365,
-      "live": 2710,
-      "tools": 33406
+      "system": 13306,
+      "live": 2160,
+      "tools": 32594
     }
   }
 }
