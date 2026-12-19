@@ -91,9 +91,9 @@ describe.each([
     const steps = await run(engine, modelId)
     expect(steps.find((s) => s.label === 'Read the skill')).toMatchObject({ detail: 'databricks-query', status: 'done' })
     const sql = steps.find((s) => s.label === 'Ran SQL')!
-    expect(sql).toMatchObject({ status: 'done', input: SQL, output: '2 rows' })
+    expect(sql).toMatchObject({ status: 'done', input: SQL, output: '2 rows', outputFull: BOX })
     expect(sql.detail).toBe('DATABRICKS_TOKEN=•••• databricks sql execute --warehouse-id w1 --statement "…"')
-    expect(steps.find((s) => s.label === 'Read')).toMatchObject({ detail: 'out/report.csv', output: '3 rows' })
+    expect(steps.find((s) => s.label === 'Read')).toMatchObject({ detail: 'out/report.csv', output: '3 rows', outputFull: 'id,total\n1,10\n2,20\n3,30' })
   })
 
   it('shows the SQL while the command still runs', async () => {
