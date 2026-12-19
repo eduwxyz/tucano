@@ -1,6 +1,15 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Aplicar ícone": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Apply icon"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Aplicar ícone"}}}},
+    "Gorro": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Winter"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Gorro"}}}},
+    "Pixel": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Pixel"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Pixel"}}}},
+    "Fones": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Headphones"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Fones"}}}},
+    "Coração": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Heart"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Coração"}}}},
+    "Festa": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Party"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Festa"}}}},
+    "Ninja": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Ninja"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Ninja"}}}},
+    "Coroa": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Crown"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Coroa"}}}},
+    "Bruxo": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Wizard"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Bruxo"}}}},
     "Este agendamento avançado será mantido. Para alterar os horários, abra o Tucano completo.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This advanced schedule will be preserved. To change its timing, open the full Tucano app."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Este agendamento avançado será mantido. Para alterar os horários, abra o Tucano completo."}}}},
     "Confirmar importação": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Confirm import"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Confirmar importação"}}}},
     "Importar": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Import"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Importar"}}}},
@@ -7328,6 +7337,10 @@
         }
       }
     },
+    "Ícone do app": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "App icon"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Ícone do app"}}}},
+    "Ícone original": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Original icon"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Ícone original"}}}},
+    "Natal": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Christmas"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Natal"}}}},
+    "Não consegui trocar o ícone.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Couldn’t change the icon."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Não consegui trocar o ícone."}}}},
     "Idioma do app": {
       "localizations": {
         "en": {
