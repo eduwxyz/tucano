@@ -1,4 +1,4 @@
-import { L } from '../../../shared/lang'
+import { L, lang } from '../../../shared/lang'
 import { usedShare } from '../../../shared/limits'
 import { headsOf, sectorName, sectorOf } from '../../../shared/org'
 import { isWaiting, mineIn, notWentUp, waitingIn, waitingTitle, type Waiting } from './waiting'
@@ -337,6 +337,11 @@ export function Sidebar(): ReactNode {
   const parts = useSidebarParts()
   const fresh = (p: SidebarPart): (() => void) | undefined => (parts.fresh(p) ? () => parts.seen(p) : undefined)
   const pending = useStore((s) => (teamMode(s) ? inboxCount(s) : pendingApprovals(s).length + docsWaitingCount(s)))
+  const asks = useStore((s) => s.inbox.questions.length)
+  const onAsks = useStore((s) => s.view?.kind === 'asks')
+  const showAsks = !settings.hideEmptyAsks || asks > 0 || onAsks
+  const onApprovals = useStore((s) => s.view?.kind === 'approvals')
+  const showApprovals = !settings.hideEmptyApprovals || pending > 0 || onApprovals
   const agentOf = (id: string): Agent | undefined => agents.find((a) => a.id === id)
   // A conversation between two people isn't a channel to list, and one set aside is out of the way.
   const channels = conversations.filter((c) => c.kind === 'channel' && !c.pair && !c.archived)
@@ -617,7 +622,9 @@ export function Sidebar(): ReactNode {
         </button>
       )}
       <nav className="sidebar__scroll">
-        {navShown.map((item) => (
+        {showAsks && <NavItem view={{ kind: 'asks' }} icon="ask" label={lang() === 'pt-BR' ? 'Perguntas' : 'Asks'} badge={asks} />}
+        {navShown.map((item) =>
+          item === 'approvals' && !showApprovals ? null : (
           <TopRow key={item} item={item} back={back(item)} onMenu={menuAt} sort={navSort}>
             {item === 'approvals' ? (
               <NavItem view={{ kind: 'approvals' }} icon="shield" label={topLabel('approvals', team)} badge={pending} />

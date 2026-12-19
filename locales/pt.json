@@ -10455,5 +10455,11 @@
   "ui.workspaces.settingsShortcut": "Configurações ({shortcut})",
   "ui.workspaces.showTheMissions": "Mostrar as missões",
   "ui.workspaces.unread": "Não lidas",
-  "ui.workspaces.vault": "Cofre"
+  "ui.workspaces.vault": "Cofre",
+  "ui.pages.hideAsksWhenEmpty": "Ocultar Perguntas quando não houver nenhuma",
+  "ui.pages.hideAsksWhenEmptyHint": "O item Perguntas sai da barra quando nada estiver esperando por você.",
+  "ui.pages.hideApprovalsWhenEmpty": "Ocultar Aprovações quando não houver nenhuma",
+  "ui.pages.hideApprovalsWhenEmptyHint": "O item Aprovações sai da barra quando nada estiver esperando por você.",
+  "ui.settingsStructure.hideAsksWhenEmpty": "Ocultar Perguntas quando não houver nenhuma",
+  "ui.settingsStructure.hideApprovalsWhenEmpty": "Ocultar Aprovações quando não houver nenhuma"
 }
