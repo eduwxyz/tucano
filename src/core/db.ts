@@ -1140,7 +1140,8 @@ export class Db {
         target.setSettings({ workspaceLabel: name, onboarding: done ? { ...onboarding, done: true, workspaceManagerSeen: undefined } : { done: false, ...(parts.general ? { carried: true } : {}) } })
         for (const r of target.routines()) {
           const trigger: Trigger | undefined = r.trigger?.kind === 'webhook' ? { kind: 'webhook', token: randomUUID().replaceAll('-', '') }
-            : r.trigger?.kind === 'poll' ? { kind: 'poll', connectorId: r.trigger.connectorId, tool: r.trigger.tool, args: r.trigger.args, everyMinutes: r.trigger.everyMinutes } : undefined
+            : r.trigger?.kind === 'poll' ? { kind: 'poll', connectorId: r.trigger.connectorId, tool: r.trigger.tool, args: r.trigger.args, everyMinutes: r.trigger.everyMinutes }
+            : r.trigger?.kind === 'quiet' ? { kind: 'quiet', minutes: r.trigger.minutes } : undefined
           target.saveRoutine({ ...r, lastAt: undefined, lastMessageId: undefined, trigger, nextAt: r.enabled && !trigger ? nextRun(r.schedule, Date.now()) : undefined })
         }
       })
@@ -1922,6 +1923,17 @@ export class Db {
     const rows = this.db.prepare("SELECT id, conversation_id, author_id, at, json_extract(run, '$.status') AS status, json_extract(run, '$.receipt.ms') AS ms, json_extract(run, '$.endedAt') AS ended_at, json_extract(run, '$.startedAt') AS started_at FROM messages WHERE author_kind = 'agent' AND run IS NOT NULL AND json_extract(run, '$.delegation') IS NULL AND at >= ? ORDER BY at DESC, id DESC").all(since) as Row[]
     const num = (v: unknown): number | undefined => (v === null || v === undefined ? undefined : Number(v))
     return rows.map((r) => ({ id: str(r['id']), conversationId: str(r['conversation_id']), agentId: str(r['author_id']), at: Number(r['at']), status: str(r['status']) as Run['status'], ms: num(r['ms']), endedAt: num(r['ended_at']), startedAt: num(r['started_at']) }))
+  }
+
+  // When something was last said in a conversation, threads included; 0 when nothing was.
+  lastMessageAt(conversationId: string): number {
+    const r = this.db.prepare('SELECT MAX(at) AS at FROM messages WHERE conversation_id = ?').get(conversationId) as { at: number | null } | undefined
+    return Number(r?.at ?? 0)
+  }
+
+  // Whether a reply in a conversation waits to try again by itself (Runner.waitToRetry).
+  retryingIn(conversationId: string): boolean {
+    return !!this.db.prepare("SELECT 1 FROM messages WHERE json_extract(run, '$.retryAt') IS NOT NULL AND conversation_id = ? LIMIT 1").get(conversationId)
   }
 
   // The latest question waiting for me, however much was said after it. `threadId`: in that thread; null: outside threads.

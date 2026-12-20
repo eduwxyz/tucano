@@ -1,0 +1,216 @@
+// A routine that runs when its conversation goes quiet (src/core/routines.ts, quiet): it keeps a team
+// at a piece of work, with brakes on what it spends and a way out when it no longer moves anything.
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { CoreEvent } from '../src/shared/rpc'
+import { QUIET_DAY_MAX, QUIET_IDLE_STOP, type Agent, type EngineId, type Message, type Routine, type Settings } from '../src/shared/types'
+import { Db } from '../src/core/db'
+import { fakeEngine } from '../src/core/engines/fake'
+import type { Engine, Turn } from '../src/core/engines/types'
+import { Gateway } from '../src/core/gateway'
+import { newJob } from '../src/core/jobs'
+import { Routines } from '../src/core/routines'
+import { Runner } from '../src/core/runs'
+
+const MIN = 60_000
+const agent = (id: string, handle: string): Agent => ({ id, name: handle[0]!.toUpperCase() + handle.slice(1), handle, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'read', computer: false, archived: false })
+const settle = async (r: Routines): Promise<void> => {
+  for (let i = 0; i < 3; i++) await new Promise((ok) => setTimeout(ok, 0))
+  await r.idle()
+}
+
+let db: Db
+let clock: number
+let notes: { title: string; body: string }[]
+
+beforeEach(() => {
+  db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-quiet-')), 'test.db'))
+  db.saveAgent(agent('a1', 'lia'))
+  db.createConversation({ id: 'c1', kind: 'channel', name: 'missao', members: ['a1'] })
+  clock = new Date(2026, 11, 21, 10, 0).getTime()
+  notes = []
+})
+
+describe('when its conversation goes quiet', () => {
+  let quietSince: number | undefined
+  let back: number | undefined
+  let runs: number
+  let moves: boolean // whether the next run's work gets something done
+  let skip: boolean // the runner starts nothing (paused, the agent studying)
+  let routines: Routines
+
+  beforeEach(() => {
+    quietSince = clock - 31 * MIN
+    back = undefined
+    runs = 0
+    moves = false
+    skip = false
+    routines = new Routines({
+      db,
+      runner: {
+        // Each run: the routine's reply, and the job it set off with what got done (or nothing).
+        runRoutine: async () => {
+          if (skip) return undefined
+          runs++
+          const id = `reply-${runs}`
+          const job = newJob({ id, conversationId: 'c1', text: 'segue' })
+          if (moves) job.done = ['Lia: publicou a página']
+          db.saveJob({ ...job, state: 'done' })
+          const m: Message = { id, conversationId: 'c1', author: { kind: 'agent', id: 'a1' }, text: 'ok', at: clock, run: { status: 'done', steps: [], job: id } }
+          db.saveMessage(m)
+          return m
+        },
+        quietSince: () => quietSince,
+        planBack: async () => back
+      },
+      emit: () => {},
+      now: () => clock,
+      notify: (title, body) => void notes.push({ title, body })
+    })
+  })
+
+  const make = (minutes = 30): Routine => routines.save({ name: 'Seguir a missão', agentId: 'a1', conversationId: 'c1', prompt: 'Continue a missão.', schedule: { days: [], time: '09:00' }, trigger: { kind: 'quiet', minutes }, enabled: true, scope: 'channel' })
+  const pass = async (): Promise<void> => {
+    clock += 31 * MIN
+    quietSince = clock - 31 * MIN
+    routines.tick()
+    await settle(routines)
+  }
+
+  it('runs once nothing has happened there for its minutes, and not while something does', async () => {
+    const r = make(30)
+    quietSince = undefined // a reply running, or one waiting to try again
+    routines.tick()
+    await settle(routines)
+    expect(runs).toBe(0)
+    quietSince = clock - 20 * MIN
+    routines.tick()
+    await settle(routines)
+    expect(runs).toBe(0)
+    quietSince = clock - 30 * MIN
+    routines.tick()
+    await settle(routines)
+    expect(runs).toBe(1)
+    expect(db.routine(r.id)).toMatchObject({ lastMessageId: 'reply-1', trigger: { kind: 'quiet', minutes: 30, fired: [clock] } })
+  })
+
+  it('waits while every login the agent could use is out of its plan', async () => {
+    make()
+    back = clock + 2 * 3_600_000
+    routines.tick()
+    await settle(routines)
+    expect(runs).toBe(0)
+    back = clock - 1
+    routines.tick()
+    await settle(routines)
+    expect(runs).toBe(1)
+  })
+
+  it(`turns itself off after ${QUIET_IDLE_STOP} runs in a row that moved nothing, and says so`, async () => {
+    const r = make()
+    moves = true
+    await pass() // 1: moves
+    moves = false
+    await pass() // 2: nothing
+    await pass() // 3: nothing
+    await pass() // 4: nothing
+    expect(runs).toBe(4)
+    expect(db.routine(r.id)?.enabled).toBe(true)
+    await pass() // judging run 4: the third in a row that moved nothing
+    expect(runs).toBe(4)
+    expect(db.routine(r.id)?.enabled).toBe(false)
+    const note = db.messages().filter((m) => m.author.kind === 'system').at(-1)!
+    expect(note.text).toMatch(/^\*\*Seguir a missão\*\* se desligou: as últimas 3 rodadas/)
+    expect(notes.at(-1)?.title).toBe('Lia · Seguir a missão')
+
+    // Turned back on, it starts over.
+    routines.setEnabled(r.id, true)
+    expect(db.routine(r.id)?.trigger).toMatchObject({ idle: 0 })
+    await pass()
+    expect(runs).toBe(5)
+  })
+
+  it('counts a run once, even when the next one did not start', async () => {
+    const r = make()
+    await pass() // 1: nothing moved
+    skip = true
+    await pass() // judges 1; this one comes to nothing (paused, say)
+    await pass() // nothing new to judge
+    expect(runs).toBe(1)
+    expect(db.routine(r.id)!.trigger).toMatchObject({ idle: 1, judged: 'reply-1' })
+  })
+
+  it(`runs at most ${QUIET_DAY_MAX} times a day`, async () => {
+    const r = make(5)
+    db.saveRoutine({ ...db.routine(r.id)!, trigger: { kind: 'quiet', minutes: 5, fired: Array.from({ length: QUIET_DAY_MAX }, (_, i) => clock - i * MIN) } })
+    routines.tick()
+    await settle(routines)
+    expect(runs).toBe(0)
+    clock += 24 * 3_600_000
+    quietSince = clock - 10 * MIN
+    routines.tick()
+    await settle(routines)
+    expect(runs).toBe(1)
+  })
+
+  it('takes how long within bounds, and keeps what it ran today when saved again', async () => {
+    const r = make(1)
+    expect(db.routine(r.id)?.trigger).toEqual({ kind: 'quiet', minutes: 5 })
+    await pass()
+    const again = routines.save({ id: r.id, name: r.name, agentId: 'a1', conversationId: 'c1', prompt: r.prompt, schedule: r.schedule, trigger: { kind: 'quiet', minutes: 99_999 }, enabled: true })
+    expect(again.trigger).toEqual({ kind: 'quiet', minutes: 24 * 60, fired: [clock] })
+    expect(again.nextAt).toBeUndefined()
+  })
+})
+
+describe('the conversation, as the runner sees it', () => {
+  const ready = { installed: true, loggedIn: true }
+  const settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' } as unknown as Settings
+  let gateway: Gateway
+  let turns: Turn[]
+  let runner: Runner
+  let routines: Routines
+
+  beforeEach(async () => {
+    turns = []
+    const base = fakeEngine('claude', { delayMs: 1 })
+    const claude: Engine = { id: 'claude', run: (t) => (turns.push(t), base.run(t)) }
+    const engines = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') } as Record<EngineId, Engine>
+    const emit = (_: CoreEvent): void => {}
+    gateway = new Gateway()
+    await gateway.start()
+    routines = new Routines({ db, runner: { runRoutine: (r, when) => runner.runRoutine(r, when), quietSince: (id) => runner.quietSince(id), planBack: (id) => runner.planBack(id) }, emit, now: () => Date.now() })
+    runner = new Runner({ db, engines, settings: async () => settings, emit, workDir: mkdtempSync(join(tmpdir(), 'ad-quiet-w-')), gateway, routines })
+  })
+
+  afterEach(async () => {
+    await gateway.stop()
+  })
+
+  it('is quiet since its last message or reply, and not while a reply runs or waits to try again', async () => {
+    expect(runner.quietSince('c1')).toBe(0)
+    const sent = runner.send('c1', '@lia oi')
+    await new Promise((ok) => setTimeout(ok, 0))
+    expect(runner.quietSince('c1')).toBeUndefined()
+    await sent
+    await runner.idle()
+    const since = runner.quietSince('c1')!
+    expect(since).toBeGreaterThanOrEqual(db.messages().at(-1)!.at)
+    expect(Date.now() - since).toBeLessThan(5_000)
+    const reply = db.messages().at(-1)!
+    db.saveMessage({ ...reply, run: { ...reply.run!, status: 'failed', retryAt: Date.now() + MIN } })
+    expect(runner.quietSince('c1')).toBeUndefined()
+  })
+
+  it('tells the agent it was woken to keep the work going', async () => {
+    const r = routines.save({ name: 'Seguir a missão', agentId: 'a1', conversationId: 'c1', prompt: 'Continue a missão.', schedule: { days: [], time: '09:00' }, trigger: { kind: 'quiet', minutes: 30 }, enabled: true })
+    db.saveRoutine({ ...r, trigger: { kind: 'quiet', minutes: 30 } })
+    routines.runNow(r.id)
+    await settle(routines)
+    await runner.idle()
+    expect(turns.at(-1)!.prompt).toContain('faz 30 minutos que nada acontece aqui, e ela te acorda pra o trabalho seguir')
+    expect(turns.at(-1)!.prompt).toContain('Continue a missão.')
+  })
+})

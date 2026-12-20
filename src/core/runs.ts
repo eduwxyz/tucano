@@ -9,7 +9,7 @@ import { nodeOf } from '../shared/node-link'
 import type { CoreEvent } from '../shared/rpc'
 import { ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
-import { ACCESS_REQUEST, reservesOf, CONNECT_ACCOUNT, REQUEST_ACCOUNT, CONTINUE_IN_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges } from '../shared/types'
+import { ACCESS_REQUEST, QUIET_IDLE_STOP, reservesOf, CONNECT_ACCOUNT, REQUEST_ACCOUNT, CONTINUE_IN_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges } from '../shared/types'
 import { SEARCH_THREADS, clock, HISTORY_LIMIT, READ_THREAD, liveContext, mentioned, NO_LIVE, snip, systemPrompt, transcript, transcriptBlocks, type GitHubAccess, type PromptOpts, type Waiting } from './context'
 import { SEARCH_MEMORIES, contextWindow, REMEMBER, searchThreads, type Memories } from './memory'
 import { WIKI_TOOL_NAMES, WIKI_TOOLS, wikiCall, type Wiki } from './wiki'
@@ -569,6 +569,7 @@ export class Runner {
   // a reply waiting for a free slot), and the prompts past the limit of replies at once, queued behind
   // them: the next one starts as soon as a slot frees there (see `runIn`, `settleIn`).
   private convRuns = new Map<string, number>()
+  private convEnded = new Map<string, number>() // when a reply last ended there: a long one's message is dated when it started
   private convStarting = new Map<string, string[]>() // by the prompt's message id, once per reply it sets off
   private convWaiting = new Map<string, { job: () => Promise<unknown>; prompt: Message; cap: number }[]>()
   // Jobs under way, by the message that set them off (src/core/jobs.ts): read from the database when not here.
@@ -1017,10 +1018,25 @@ export class Runner {
 
   // A reply ended there: its slot frees.
   private settleIn(conversationId: string): void {
+    this.convEnded.set(conversationId, Date.now())
     const left = (this.convRuns.get(conversationId) ?? 1) - 1
     if (left > 0) this.convRuns.set(conversationId, left)
     else this.convRuns.delete(conversationId)
     this.nextIn(conversationId)
+  }
+
+  // Since when nothing has happened in a conversation (a routine's quiet trigger): no reply running or on
+  // its way there, none waiting to try again, and then its last message or the end of its last reply.
+  // undefined: something is going on there, or the app is paused.
+  quietSince(conversationId: string): number | undefined {
+    if (this.paused || this.inUse(conversationId) > 0 || this.convWaiting.has(conversationId) || this.deps.db.retryingIn(conversationId)) return undefined
+    return Math.max(this.deps.db.lastMessageAt(conversationId), this.convEnded.get(conversationId) ?? 0)
+  }
+
+  // When an agent's plan is back, while every login its replies could run on is out of it (backAt).
+  async planBack(agentId: string): Promise<number | undefined> {
+    const agent = this.deps.db.agent(agentId)
+    return agent ? this.backAt(agent, await this.deps.settings(), Date.now()) : undefined
   }
 
   // A steer goes to the reply running in that conversation, which reads it at its next tool call.
@@ -1302,7 +1318,9 @@ export class Runner {
     const sameDay = new Date(when.scheduledAt).toDateString() === new Date().toDateString()
     const hm = sameDay ? new Date(when.scheduledAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : whenText(when.scheduledAt)
     return [
-      event
+      r.trigger?.kind === 'quiet'
+        ? L('core.runs.thisIsTheRoutineNameQuiet', { name: r.name, me, minutes: r.trigger.minutes, stop: QUIET_IDLE_STOP })
+        : event
         ? L('core.runs.thisIsTheRoutineNameWhich', { name: r.name, me, source: event.source, title: event.title })
         : L('core.runs.thisIsTheRoutineNameDescribeschedule', { name: r.name, describeSchedule: describeSchedule(r.schedule).toLowerCase(), me, hasLate: !!when.late, hasSameDay: when.late ? (!!sameDay) : undefined, hm }),
       L('core.runs.meMayNotBeLookingRightNow', { me }),

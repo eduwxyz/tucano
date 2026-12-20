@@ -6,7 +6,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { L, locale } from '../shared/lang'
 import { firstSentence } from '../shared/errors'
 import type { CoreEvent } from '../shared/rpc'
-import { cleanTimes, dateAt, describeSchedule, isoDay, MAX_AGENT_ROUTINES, MAX_TIMES, nextRun, routineCap, validDate, validTime, type Schedule, type Agent, type Connector, type Conversation, type Message, type Routine, type RoutineInput, type RunStatus, type Trigger } from '../shared/types'
+import { cleanTimes, dateAt, describeSchedule, isoDay, MAX_AGENT_ROUTINES, MAX_TIMES, nextRun, QUIET_DAY_MAX, QUIET_IDLE_STOP, QUIET_MAX, QUIET_MIN, routineCap, validDate, validTime, type Schedule, type Agent, type Connector, type Conversation, type Message, type Routine, type RoutineInput, type RunStatus, type Trigger } from '../shared/types'
 import type { Db } from './db'
 import { routineCut } from './access-policy'
 import { nodeOf } from '../shared/node-link'
@@ -14,6 +14,7 @@ import { errorReason } from './connectors'
 import type { ToolDef } from './gateway'
 import type { RoutineEvent } from './runs'
 import { questionHeadline, questionsOf } from '../shared/questions'
+import { progressOf } from './jobs'
 
 export { MAX_AGENT_ROUTINES } // the default; each agent's own is agent.maxRoutines
 
@@ -108,6 +109,7 @@ const MAX_QUEUED = 20 // calls from outside waiting for a routine's run to end
 // Learning a service name or recording a poll is bookkeeping, not a new trigger.
 function triggerConfig(t?: Trigger): unknown {
   if (t?.kind === 'webhook') return [t.kind, t.token, t.outside?.id, t.outside?.check, t.outside?.pausedAt]
+  if (t?.kind === 'quiet') return [t.kind, t.minutes]
   return t && [t.kind, t.connectorId, t.tool, t.args, t.everyMinutes]
 }
 
@@ -118,6 +120,8 @@ export interface RoutineDeps {
   runner: {
     runRoutine(r: Routine, when: Firing): Promise<Message | undefined>
     retryRoutine?(r: Routine, when: Firing, messageId: string): Promise<Message | undefined>
+    quietSince?(conversationId: string): number | undefined // since when nothing happens there; undefined: something does
+    planBack?(agentId: string): Promise<number | undefined> // when the agent's plan is back, if every login it could use is out
   }
   connectors?: { call(id: string, tool: string, args: Record<string, unknown>): Promise<CallToolResult>; list(): Connector[] }
   connectorsReady?: () => Promise<void> | undefined // settles when the connectors connecting have finished (or failed); undefined when none is
@@ -131,8 +135,8 @@ export interface RoutineDeps {
   ran?: (run: RoutineRunReport) => void // each run that ended, for the usage data: how it started, how it ended, how long
 }
 
-// What set a run off: the clock, a call from outside, "Rodar agora", or a connector's new item.
-export type RoutineStart = 'schedule' | 'webhook' | 'manual' | 'event'
+// What set a run off: the clock, a call from outside, "Rodar agora", a connector's new item, or its conversation going quiet.
+export type RoutineStart = 'schedule' | 'webhook' | 'manual' | 'event' | 'quiet'
 export interface RoutineRunReport {
   trigger: RoutineStart
   status: RunStatus | 'none' // 'none': it didn't start (no reply)
@@ -143,6 +147,7 @@ export class Routines {
   private running = new Set<string>()
   private revisions = new Map<string, symbol>()
   private checking = new Map<string, symbol>()
+  private waking = new Set<string>() // quiet triggers being looked at (quiet)
 
   private invalidate(id: string): void {
     this.revisions.set(id, Symbol())
@@ -183,6 +188,7 @@ export class Routines {
     for (const r of this.deps.db.routines()) {
       if (r.enabled && r.trigger?.kind === 'webhook') this.drain(r.id)
       if (r.enabled && r.trigger?.kind === 'poll' && now - (r.trigger.checkedAt ?? 0) >= r.trigger.everyMinutes * 60_000) void this.check(r)
+      if (r.enabled && r.trigger?.kind === 'quiet') void this.quiet(r, now)
       if (!r.enabled || r.trigger || r.nextAt === undefined || r.nextAt > now) continue
       // Of the times it missed (asleep, closed), the latest within LATE_GRACE_MS runs, once.
       const scheduledAt = lastMissed(r.schedule, r.nextAt, now)
@@ -264,6 +270,12 @@ export class Routines {
   private cleanTrigger(t: Trigger, prev?: Trigger): Trigger {
     // Its address from outside (hooks-outside.ts) is turned on, off and changed there, never by the form.
     if (t.kind === 'webhook') return prev?.kind === 'webhook' ? { kind: 'webhook', token: prev.token, ...(prev.outside ? { outside: prev.outside } : {}) } : { kind: 'webhook', token: randomBytes(18).toString('base64url') }
+    // Saved again, it starts over on what moved nothing; what it ran today still counts.
+    if (t.kind === 'quiet') {
+      const minutes = Math.round(Number(t.minutes))
+      if (!Number.isFinite(minutes)) throw new Error(L('core.routines.quietPickHowLong'))
+      return { kind: 'quiet', minutes: Math.min(QUIET_MAX, Math.max(QUIET_MIN, minutes)), ...(prev?.kind === 'quiet' && prev.fired?.length ? { fired: prev.fired } : {}) }
+    }
     const tool = this.deps.db.tools(t.connectorId).find((x) => x.name === t.tool)
     const c = this.deps.connectors?.list().find((x) => x.id === t.connectorId)
     if (!c) throw new Error(L('core.routines.pickAConnector'))
@@ -489,7 +501,62 @@ export class Routines {
   setEnabled(id: string, on: boolean): Routine | undefined {
     const r = this.deps.db.routine(id)
     if (!r) return undefined
-    return this.restore({ ...r, enabled: on })
+    // A quiet one turned back on starts over on what moved nothing.
+    const trigger = on && r.trigger?.kind === 'quiet' ? { ...r.trigger, idle: 0 } : r.trigger
+    return this.restore({ ...r, enabled: on, ...(trigger ? { trigger } : {}) })
+  }
+
+  // A quiet trigger: once nothing has happened in its conversation for its minutes, its agent is woken
+  // to keep the work going there. Not while something runs or waits to try again in it (quietSince),
+  // not while every login the agent could use is out of its plan, at most QUIET_DAY_MAX times a day.
+  // Each run is judged when the next one is due: QUIET_IDLE_STOP in a row whose work moved nothing
+  // (src/core/jobs.ts, progressOf), and it turns itself off and says so where it runs.
+  private async quiet(r: Routine, now: number): Promise<void> {
+    const t = r.trigger
+    if (t?.kind !== 'quiet' || this.running.has(r.id) || this.waking.has(r.id)) return
+    const since = this.deps.runner.quietSince?.(r.conversationId)
+    if (since === undefined || now - since < t.minutes * 60_000) return
+    const fired = (t.fired ?? []).filter((at) => now - at < 86_400_000)
+    if (fired.length >= QUIET_DAY_MAX) return
+    this.waking.add(r.id)
+    let back: number | undefined
+    try {
+      back = await this.deps.runner.planBack?.(r.agentId)
+    } finally {
+      this.waking.delete(r.id)
+    }
+    if (back !== undefined && back > now) return
+    const latest = this.deps.db.routine(r.id)
+    if (!latest?.enabled || latest.trigger?.kind !== 'quiet' || this.running.has(r.id)) return
+    const lt = latest.trigger
+    const last = latest.lastMessageId
+    const judged = !last || last === lt.judged
+    const idle = judged ? (lt.idle ?? 0) : this.movedNothing(last) ? (lt.idle ?? 0) + 1 : 0
+    const trigger = { ...lt, fired: [...fired, now], idle, ...(last ? { judged: last } : {}) }
+    if (idle >= QUIET_IDLE_STOP) return this.tired({ ...latest, trigger: { ...trigger, fired } })
+    this.store({ ...latest, trigger })
+    this.fire(r.id, { scheduledAt: now, late: false }, false, 'quiet')
+  }
+
+  // Whether the work a run set off moved nothing: its job got nothing done, nor did the reply itself.
+  private movedNothing(replyId: string): boolean {
+    const reply = this.deps.db.message(replyId)
+    if (!reply?.run) return false
+    const job = reply.run.job ? this.deps.db.job(reply.run.job) : undefined
+    return !job?.done.length && progressOf(reply.run).length === 0
+  }
+
+  // Woken for nothing too many times in a row: off, with a note where it runs and a notice.
+  private tired(r: Routine): void {
+    const { db, emit } = this.deps
+    this.store({ ...r, enabled: false, nextAt: undefined })
+    const text = L('core.routines.quietTurnedItselfOff', { name: r.name, n: QUIET_IDLE_STOP })
+    const note: Message = { id: randomUUID(), conversationId: r.conversationId, author: { kind: 'system' }, text, at: this.now() }
+    db.saveMessage(note)
+    emit({ type: 'message', message: note })
+    // Unlike a run, going off is something to act on: a team's routine nobody watches tells the owner.
+    const to = r.scope === 'channel' ? (r.watchers?.length ? r.watchers : [db.ownerId()]) : r.owner ? [r.owner] : undefined
+    this.deps.notify?.(`${agentName(db, r.agentId)} · ${r.name}`, text, r.conversationId, undefined, to)
   }
 
   // Routines on again (their person came back): each from its next time.

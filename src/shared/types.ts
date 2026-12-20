@@ -1419,8 +1419,23 @@ export type Trigger =
       error?: string // why the last check failed
     }
   | { kind: 'webhook'; token: string; outside?: HookOutside } // POST http://127.0.0.1:WEBHOOK_PORT/gatilho/<token>
+  | {
+      // The conversation went quiet: nothing running there, nothing waiting to try again, no message for
+      // `minutes`. A team left on a piece of work is woken to keep at it (src/core/routines.ts, quiet).
+      kind: 'quiet'
+      minutes: number
+      fired?: number[] // when it ran in the last day (QUIET_DAY_MAX)
+      idle?: number // runs in a row whose work moved nothing (QUIET_IDLE_STOP)
+      judged?: string // the last run's reply, once counted in `idle`
+    }
 
 export const WEBHOOK_PORT = 47_717
+
+export const QUIET_MINUTES = [15, 30, 60, 120, 240] // what the form offers
+export const QUIET_MIN = 5 // the least the core takes, whatever reached it
+export const QUIET_MAX = 24 * 60
+export const QUIET_DAY_MAX = 48 // runs in a day, at most: a backstop on what it spends
+export const QUIET_IDLE_STOP = 3 // runs in a row that moved nothing: it turns itself off
 
 // The services a call from outside can say it came from, by its headers; 'standard' is the Standard
 // Webhooks signature (webhook-signature or svix-signature), which many services send.
