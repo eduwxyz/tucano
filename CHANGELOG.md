@@ -13,6 +13,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Novo:** o navegador do agente rola para os lados, e o gesto do trackpad para os lados funciona quando você assume o navegador.
 > - **Novo:** no celular, o filtro "Não lidas" ao lado de "Tudo" nas conversas.
 > - **Novo:** no celular, fixar uma conversa ou canal no topo, pelo menu da conversa.
+> - **Novo:** o Tucano fala turco. Dá pra escolher o idioma na primeira tela ou em Configurações.
+> - **Novo:** no celular, a tela de Uso mostra quanto sobra do limite de 5 horas e do semanal do Claude, do Codex e do OpenCode.
+> - **Novo:** no celular, "Mídias e arquivos" no menu da conversa lista o que os agentes mandaram ali.
+> - **Novo:** quem usa NixOS pode rodar e desenvolver o Tucano com o flake do repositório.
 > - **Melhorado:** no celular, as dicas pequenas ficaram mais legíveis nos temas claro e escuro.
 > - **Corrigido:** no celular, um agente com cor própria aparece com ela no editor, e escolher uma das cores prontas tira a cor própria.
 > - **Corrigido:** o app não sai mais sem o ditado quando o Whisper não foi preparado antes do build.
@@ -27,6 +31,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **The agent's browser scrolls sideways.** `browser_scroll` takes `left` and `right`, and a sideways trackpad gesture reaches the page when you take over the browser. (#888)
 - **Unread filter on the phone.** Chats on Android and iPhone have "Não lidas" next to "Tudo", using the same count as the unread badge. (#897)
 - **Pinned chats on the phone.** Pin a chat or channel from its menu to keep it at the top of Chats, on Android and iPhone. Pins stay on the device. (#898)
+- **Turkish.** The app speaks Turkish too: pick it on the first screen or in Settings. Text that isn't translated yet shows in English. (#943)
+- **Plan limits on the phone.** Usage on Android and iPhone shows what is left of the five-hour and weekly windows of Claude, Codex and OpenCode, from what the server already reports. (#916)
+- **Media and files on the phone.** "Mídias e arquivos" in a conversation's menu lists what agents sent there, newest first, and opens it in the usual viewers. (#907)
+- **NixOS.** A Nix flake runs and builds Tucano on x86_64 Linux with nixpkgs' Electron (see `docs/nixos.md`). Commands find `bash` on the PATH where there is no `/bin/bash`. (#936)
 
 ### Changed
 
