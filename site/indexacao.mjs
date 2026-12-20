@@ -7,11 +7,13 @@
 // It needs a Google token that can read Search Console, from an account with access to the property.
 // Once, on this Mac (it opens the browser):
 //   gcloud auth application-default login --scopes=https://www.googleapis.com/auth/webmasters.readonly,https://www.googleapis.com/auth/cloud-platform
-// Or pass one in GSC_TOKEN. Google allows 2,000 inspections a day: plenty for the sitemap.
+// Or pass one in GSC_TOKEN. Google bills the calls (free) to a Cloud project with the Search Console API
+// on: tucano-5cc1b, or GSC_QUOTA_PROJECT. Google allows 2,000 inspections a day: plenty for the sitemap.
 import { execFileSync } from 'node:child_process'
 
 const PROPERTY = process.env.GSC_PROPERTY || 'sc-domain:tucano.sh'
 const SITEMAP = process.env.SITEMAP || 'https://tucano.sh/sitemap.xml'
+const QUOTA_PROJECT = process.env.GSC_QUOTA_PROJECT || 'tucano-5cc1b'
 const only = process.argv[2] || ''
 
 const token = process.env.GSC_TOKEN || (() => {
@@ -24,7 +26,7 @@ const token = process.env.GSC_TOKEN || (() => {
 })()
 
 async function google(url, body) {
-  const res = await fetch(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const res = await fetch(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'x-goog-user-project': QUOTA_PROJECT, 'content-type': 'application/json' }, body: JSON.stringify(body) })
   const data = await res.json()
   if (!res.ok) {
     const msg = data.error?.message || res.statusText
