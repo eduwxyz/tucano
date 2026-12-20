@@ -32,7 +32,7 @@ import { AgentFace, GroupFace, PersonFace, inline, useOpenUrl } from '../ui/Comp
 import { BubbleShape, Flow, Icon, Icons, PillButton, TypingBubble, WorkingDots, type IconName } from '../ui/Design';
 import { t, tp } from '../ui/L10n';
 import { Activity, Greeting, Sources, Suggestions, activeRun } from '../ui/Presence';
-import { TopBar } from '../ui/Scaffolds';
+import { Sheet, TopBar } from '../ui/Scaffolds';
 import { alpha, body, useTheme, type Color } from '../ui/Theme';
 import { When } from '../ui/When';
 import { ChannelSettings } from './Channels';
@@ -250,6 +250,7 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
   const keyboard = useKeyboardHeight();
   const reading = useReading();
   const [channelSettings, setChannelSettings] = useState(false);
+  const [gallery, showPanel] = useState(false);
   const [summary, setSummary] = useState(false);
 
   // The thread's first message as it is now (its run goes on while the thread is open).
@@ -304,7 +305,7 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
         actions={
           <>
             {threadRootId == null && conversation != null ? (
-              <MoreMenu c={conversation} agent={dmAgent} openChannel={() => setChannelSettings(true)} openSummary={() => setSummary(true)} />
+              <MoreMenu openPanel={() => showPanel(true)} c={conversation} agent={dmAgent} openChannel={() => setChannelSettings(true)} openSummary={() => setSummary(true)} />
             ) : null}
             {threadRootId != null ? (
               <Pressable
@@ -328,6 +329,7 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
       </Pressable>}
       <Composer key={conversationId + '|' + threadRootId} conversationId={conversationId} thread={threadRootId} />
       {channelSettings ? <ChannelSettings id={conversationId} onDismiss={() => setChannelSettings(false)} /> : null}
+      {gallery && <GalleryPanel chat={conversationId} close={() => showPanel(false)} />}
       {summary ? <SummarySheet conversationId={conversationId} threadRoot={threadRoot} onDismiss={() => setSummary(false)} /> : null}
     </View>
   );
@@ -601,7 +603,7 @@ function ChatHeader({ c, openChannel }: { c: Conversation; openChannel: () => vo
 }
 
 /** The "⋯" menu: the channel, the agent's page, the summary. */
-function MoreMenu({ c, agent, openChannel, openSummary }: { c: Conversation; agent: Agent | null; openChannel: () => void; openSummary: () => void }) {
+function MoreMenu({ openPanel, c, agent, openChannel, openSummary }: { openPanel: () => void; c: Conversation; agent: Agent | null; openChannel: () => void; openSummary: () => void }) {
   const nav = useNav();
   const T = useTheme();
   const [open, setOpen] = useState(false);
@@ -625,6 +627,7 @@ function MoreMenu({ c, agent, openChannel, openSummary }: { c: Conversation; age
           <MenuItem title={t('Ver %@', agent.name)} icon={Icons.AccountCircle} onClick={() => { setOpen(false); nav.open(Route.Agent(agent.id)); }} />
         ) : null}
         <MenuItem title={current.chatPins.has(c.id) ? t('Desafixar conversa') : t('Fixar conversa')} icon={Icons.PushPin} onClick={() => { setOpen(false); current.toggleChatPin(c.id); }} />
+        <MenuItem title={t('Mídias e arquivos')} icon={Icons.PhotoLibrary} onClick={() => { setOpen(false); openPanel(); }} />
         <MenuItem title={current.muted.includes(c.id) ? t('Ativar avisos da conversa') : t('Silenciar conversa')} icon={Icons.NotificationsNone} onClick={() => { setOpen(false); current.toggleMute(c.id); }} />
         <MenuItem title={t('Resumo da conversa')} icon={Icons.AutoMirrored.Rounded.Notes} onClick={() => { setOpen(false); openSummary(); }} />
       </DropdownMenu>
@@ -1106,5 +1109,21 @@ function RunFooter({ message, run }: { message: Message; run: Run }) {
         <PillButton title={t('Continuar')} icon={Icons.PlayArrow} fill={T.action} text="#ffffff" onClick={() => store.launch(() => store.continueRun(message))} />
       ) : null}
     </View>
+  );
+}
+
+function GalleryPanel({ chat, close }: { chat: string; close: () => void }) {
+  const store = useStore();
+  const T = useTheme();
+  const files = store.artifacts.filter(a => a.conversationId === chat ||
+    (a.conversationId == null && a.messageId != null && store.messageById(a.messageId)?.conversationId === chat))
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+  useEffect(() => { if (store.page) close(); }, [store.page, close]);
+  return (
+    <Sheet title={t('Mídias e arquivos')} cancel={t('Fechar')} onDismiss={close}>
+      <FlatList data={files} keyExtractor={a => a.id} contentContainerStyle={{ padding: 16, gap: 16 }}
+        ListEmptyComponent={<Text style={[body(16), { color: T.text2 }]}>{t('Nenhum arquivo nesta conversa.')}</Text>}
+        renderItem={({ item }) => <ArtifactStrip artifacts={[item]} />} />
+    </Sheet>
   );
 }
