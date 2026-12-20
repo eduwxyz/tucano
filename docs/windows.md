@@ -55,7 +55,11 @@ npm run dev
 npm run dist:win
 ```
 
-This builds `dist\tucano-win-x64.exe`, the same one-click per-user installer the releases carry. `npx electron-builder --win --dir --x64` builds just the unpacked app, in `dist\win-unpacked\Tucano.exe`. `$env:TUCANO_EXE = 'dist\tucano-win-x64.exe'; .\install.ps1` installs a local build the way people will. `npm run dist`, `npm run install-app` and `npm run release` remain macOS-only (Apple signing, notarization, `/Applications`); releases get the Windows files from GitHub Actions (above).
+This prepares Whisper for dictation and builds `dist\tucano-win-x64.exe`, the same one-click per-user installer the releases carry. `$env:TUCANO_EXE = 'dist\tucano-win-x64.exe'; .\install.ps1` installs a local build the way people will.
+
+To build just the unpacked app in `dist\win-unpacked\Tucano.exe`, run `npm run build`, `node scripts/whisper.mjs win x64` and then `npx electron-builder --win --dir --x64`. The app downloads the model when you turn on dictation.
+
+`npm run dist`, `npm run install-app` and `npm run release` remain macOS-only (Apple signing, notarization, `/Applications`). Releases get the Windows files from GitHub Actions (above).
 
 ## How it behaves differently from the Mac
 

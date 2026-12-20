@@ -158,7 +158,7 @@ function palette(dark: boolean): Palette {
     border: pick(0xe8e3da, 0x2a2825),
     text: pick(0x1d1a16, 0xefeae2),
     text2: pick(0x5f584e, 0xaaa39a),
-    text3: pick(0x8e877c, 0x7a746b),
+    text3: pick(0x69635a, 0x99938a),
     accent: pick(0xd9581a, 0xff8a3d),
     accentSoft: pick(0xfbe9de, 0x3a2316),
     good: pick(0x1f9d55, 0x3ccb7f),

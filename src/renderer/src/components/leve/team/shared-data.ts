@@ -1,7 +1,7 @@
 // Leve with a team, what belongs to everyone: who asked for each piece of work, the history's filters,
 // whose each routine is, a folder's access as the rows of "Quem entra" (and back), who sees a folder in a
 // few words, and the team's log in Leve's words. Worked out without React so it can be tested.
-import { L } from '../../../../../shared/lang'
+import { L, locale } from '../../../../../shared/lang'
 import { approvalNeeded, effectiveAccess } from '../../../../../shared/doc-access'
 import type { AgentLevel, DocFolder, DocLevel, FolderAccess } from '../../../../../shared/docs'
 import { headsOf, reportsOf, sectorName } from '../../../../../shared/org'
@@ -207,7 +207,7 @@ export function folderWho(folders: Folders, folderId: string, ctx: { me: string;
   if (!named.length) return { text: L('ui.leve.team.sharedData.onlyWhoLooksAfterTucano'), open: false, own: false, approval }
   const you = L('ui.leve.team.sharedData.you')
   const text = named.length > 2 ? L('ui.leve.team.sharedData.namedNamed2AndNamedcount', { named: named[0], named2: named[1], namedCount: named.length - 2 }) : list([...named, you])
-  return { text: text.charAt(0).toUpperCase() + text.slice(1), open: false, own: false, approval }
+  return { text: text.charAt(0).toLocaleUpperCase(locale()) + text.slice(1), open: false, own: false, approval }
 }
 
 // ---------- the team's log, in Leve's words ----------
@@ -235,6 +235,8 @@ export function activityWords(e: ActivityEntry, ctx: { person: (id: string) => s
       return L('ui.leve.team.sharedData.changedWhoSRoleNow', { who: who(e.target), now: now(d['to']) })
     case 'person.access':
       return L('ui.leve.team.sharedData.changedWhatWhoSees', { who: who(e.target) })
+    case 'person.email':
+      return L('ui.leve.team.sharedData.setWhoSEmail', { who: who(e.target) })
     case 'person.delegation':
       return d['to']
         ? L('ui.leve.team.sharedData.pickedWhoToAnswerInTheir', { who: who(d['to']), until: typeof d['until'], date: (typeof d['until'] === 'number') ? ctx.date(d['until']) : undefined })

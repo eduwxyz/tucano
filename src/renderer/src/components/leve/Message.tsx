@@ -8,7 +8,7 @@
 // a colleague carried on in someone's private conversation is one line in the group, with a way in only for them.
 // The same for the colleague's browser, which each person has their own of: a step and an ok there say so.
 import { useState, type ReactNode } from 'react'
-import { L } from '../../../../shared/lang'
+import { L, locale } from '../../../../shared/lang'
 import { answerLabel, isAnswered, questionsOf } from '../../../../shared/questions'
 import { proposalsOf, type Agent, type Approval, type DelegationRef, type Message, type Step } from '../../../../shared/types'
 import { AnswersSummary } from '../Decisions'
@@ -59,7 +59,7 @@ function StepLine({ step, color }: { step: Step; color?: string }): ReactNode {
     </li>
   )
 }
-const lower = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1)
+const lower = (t: string): string => t.charAt(0).toLocaleLowerCase(locale()) + t.slice(1)
 
 // The newest reply of `who` working on a request handed to them: where its steps are.
 const workOf = (s: State, at: DelegationRef): Message | undefined => repliesOf(s, at.conversationId, at.threadId ?? at.rootId).findLast((m) => m.author.kind === 'agent' && m.author.id === at.to && !!m.run)
@@ -308,7 +308,7 @@ export function LeveArranged({ message }: { message: Message }): ReactNode {
     </div>
   )
 }
-const capital = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
+const capital = (t: string): string => t.charAt(0).toLocaleUpperCase(locale()) + t.slice(1)
 
 // An approval this reply waits on, where it happened: what, and the two buttons Início has.
 export function LeveApproval({ approval, agent }: { approval: Approval; agent?: Agent }): ReactNode {

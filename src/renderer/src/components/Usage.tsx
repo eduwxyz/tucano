@@ -13,7 +13,7 @@ const DAY = 86_400_000
 const APP = 'app' // the chart's one color for the app's own turns: router, memory, the Tuca
 const MODEL_COLORS = ['var(--accent)', 'var(--c-violet)', 'var(--c-teal)', 'var(--c-sky)', 'var(--text-3)']
 
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
+const cap = (s: string): string => s.charAt(0).toLocaleUpperCase(locale()) + s.slice(1)
 // When a window that's over started over: the time today, the date before that.
 const resetAt = (at: number): string => {
   const today = new Date(at).toDateString() === new Date().toDateString()

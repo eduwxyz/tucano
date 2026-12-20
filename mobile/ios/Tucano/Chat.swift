@@ -10,6 +10,8 @@ struct ChatScreen: View {
     var threadRootId: String? = nil // a thread: its first message on top, its replies below
     @Environment(Store.self) private var store
     @State private var channelSettings = false
+    @State private var gallery = false
+    @State private var favorites = false
     @State private var summary = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.tabShown) private var tabShown
@@ -48,6 +50,9 @@ struct ChatScreen: View {
                     Menu {
                         if c.isChannel { Button("Canal", systemImage: "info.circle") { channelSettings = true } }
                         if !c.isChannel, let a = store.agent(c.name) { Button("Ver \(a.name)", systemImage: "person.crop.circle") { store.go(.agent(a.id)) } }
+                        Button(store.chatPins.contains(c.id) ? "Desafixar conversa" : "Fixar conversa", systemImage: "pin") { store.toggleChatPin(c.id) }
+                        Button("Mídias e arquivos", systemImage: "photo.on.rectangle") { gallery = true }
+                        Button("Mensagens favoritas", systemImage: "bookmark") { favorites = true }
                         Button(store.muted.contains(c.id) ? "Ativar avisos da conversa" : "Silenciar conversa", systemImage: "bell.slash") { store.toggleMute(c.id) }
                         Button("Resumo da conversa", systemImage: "text.alignleft") { summary = true }
                     } label: { Image(systemName: "ellipsis") }
@@ -59,6 +64,8 @@ struct ChatScreen: View {
             }
         }
         .sheet(isPresented: $channelSettings) { ChannelSettings(id: conversationId) }
+        .sheet(isPresented: $gallery) { GalleryPanel(chat: conversationId) }
+        .sheet(isPresented: $favorites) { FavoritesPanel(chat: conversationId) }
         .sheet(isPresented: $summary) { SummarySheet(conversationId: conversationId, threadRoot: threadRoot) }
         .onChange(of: store.conversation(conversationId) == nil) { if store.conversation(conversationId) == nil { dismiss() } } // deleted
         // On screen only while its tab is the one shown (the others stay alive, hidden).
@@ -303,6 +310,10 @@ struct MessageRow: View, Equatable {
             }
         }
         .contextMenu {
+            let saved = store.favorites.contains(.init(chat: message.conversationId, id: message.id))
+            Button(saved ? "Remover dos favoritos" : "Salvar nos favoritos", systemImage: saved ? "bookmark.fill" : "bookmark") {
+                store.toggleFavorite(message.conversationId, message.id)
+            }
             if !text.isEmpty {
                 Button("Ouvir mensagem", systemImage: "speaker.wave.2") { ReplyReader.shared.read(text) }
                 Button("Copiar", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
@@ -937,6 +948,72 @@ private struct FollowsEnd: ViewModifier {
                 }
         } else {
             content
+        }
+    }
+}
+
+private struct GalleryPanel: View {
+    let chat: String
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    private var files: [Artifact] {
+        store.artifacts.filter { file in
+            if let id = file.conversationId { return id == chat }
+            guard let id = file.messageId else { return false }
+            return store.messageById(id)?.conversationId == chat
+        }.sorted { ($0.createdAt ?? 0) > ($1.createdAt ?? 0) }
+    }
+
+    var body: some View {
+        let items = files
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    if items.isEmpty { Text("Nenhum arquivo nesta conversa.").foregroundStyle(Theme.text2) }
+                    ForEach(items) { file in ArtifactStrip(artifacts: [file]) }
+                }.padding()
+            }
+            .navigationTitle("Mídias e arquivos")
+            .toolbar { Button("Fechar") { dismiss() } }
+            .onChange(of: store.page) { if store.page != nil { dismiss() } }
+        }
+    }
+}
+
+private struct FavoritesPanel: View {
+    let chat: String
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let items = store.favorites.filter { $0.chat == chat }
+        NavigationStack {
+            List {
+                if items.isEmpty { Text("Nenhuma mensagem favorita.").foregroundStyle(Theme.text2) }
+                ForEach(items, id: \.self) { item in
+                    HStack {
+                        Button {
+                            dismiss()
+                            Task {
+                                if store.messageById(item.id) == nil { _ = await store.loadOlder(chat, through: item.id) }
+                                if let m = store.messageById(item.id), m.conversationId == chat { store.openResult(m) }
+                                else { store.problem = String(localized: "Mensagem indisponível. Atualize a conversa.") }
+                            }
+                        } label: {
+                            if let m = store.messageById(item.id), m.conversationId == chat, !m.text.isEmpty {
+                                Text(verbatim: m.text).lineLimit(3)
+                            } else { Text("Abrir mensagem") }
+                        }
+                        Spacer()
+                        Button { store.toggleFavorite(chat, item.id) } label: {
+                            Image(systemName: "xmark").frame(width: 44, height: 44)
+                        }.accessibilityLabel("Remover dos favoritos")
+                    }.buttonStyle(.borderless)
+                }
+            }
+            .navigationTitle("Mensagens favoritas")
+            .toolbar { Button("Fechar") { dismiss() } }
         }
     }
 }

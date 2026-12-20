@@ -2,7 +2,8 @@
 // /api/push/*), the app's feedback and surveys (feedback.js, /api/feedback and /api/surveys*) and
 // /api/empresa (the company form, below), /api/stripe (payments, to the owner: stripe.js), /api/gatilho/*
 // (the relay for routines' addresses from outside: hook-relay.js) and /api/lista, where
-// the Tucano Pro beta's waitlist form (pro.html) lands. It checks the anti-robot token (Cloudflare
+// the email forms land: a plan's waitlist (pro.html) and, on a phone, "send me the download link"
+// (the home page's hero, `send: 'download'`), which also mails that link. It checks the anti-robot token (Cloudflare
 // Turnstile), then saves the sign-up in Supabase (supabase/migrations/0001_waitlist.sql) with the
 // project's secret key, which only this worker holds:
 //   npx wrangler secret put SUPABASE_SECRET_KEY
@@ -10,11 +11,12 @@
 // The same email twice is saved once, and both answers are the same "you're on the list": the
 // form never tells anyone whether an address was already there.
 
+import { empresaCheckout, recharge } from './checkout.js'
 import { conta } from './conta.js'
 import { loja } from './loja.js'
 import { answer as surveyAnswer, feedback, surveys, sweep } from './feedback.js'
 import { register as pushRegister, send as pushSend } from './push.js'
-import { tell } from './notify.js'
+import { email as sendEmail, tell } from './notify.js'
 import { stripe } from './stripe.js'
 import { hookRelay } from './hook-relay.js'
 
@@ -58,6 +60,48 @@ async function save(row, env) {
   if (!r.ok) throw new Error(`supabase ${r.status}: ${(await r.text()).slice(0, 200)}`)
 }
 
+// The email a visitor on a phone asked for: the download link, to open at the computer.
+function downloadMail(lang) {
+  if (lang === 'en') {
+    return {
+      subject: 'Your link to download Tucano',
+      text: [
+        'Hi,',
+        '',
+        'You asked for the Tucano link from your phone. Open this email on your computer and download it here:',
+        'https://tucano.sh/en/#instalar',
+        '',
+        'For Mac, Windows and Linux. Free and open source, with no account and no card.',
+        '',
+        'Would rather not install anything? Tucano Pro runs in the cloud and works in the browser and on your phone:',
+        'https://tucano.sh/en/#precos',
+        '',
+        'Any questions, just reply to this email.',
+        '',
+        '— Eduardo · Tucano',
+      ].join('\n'),
+    }
+  }
+  return {
+    subject: 'Seu link pra baixar o Tucano',
+    text: [
+      'Oi,',
+      '',
+      'Você pediu o link do Tucano pelo celular. Abra este e-mail no computador e baixe por aqui:',
+      'https://tucano.sh/#instalar',
+      '',
+      'Pra Mac, Windows e Linux. Grátis e open source, sem conta e sem cartão.',
+      '',
+      'Prefere não instalar nada? O Tucano Pro roda na nuvem e funciona no navegador e no celular:',
+      'https://tucano.sh/#precos',
+      '',
+      'Qualquer dúvida, é só responder este e-mail.',
+      '',
+      '— Eduardo · Tucano',
+    ].join('\n'),
+  }
+}
+
 export async function lista(request, env) {
   if (request.method !== 'POST') return json(405, { error: 'POST' })
   // Only from the site's own pages.
@@ -97,6 +141,9 @@ export async function lista(request, env) {
     console.error('waitlist:', e instanceof Error ? e.message : e)
     return json(502, { error: words(lang, 'Não deu pra salvar agora. Tente de novo em um minuto.', "Couldn't save it right now. Try again in a minute.") })
   }
+  // "Send me the link": the visitor is waiting for this email, so a send that fails says so.
+  if (b?.send === 'download' && !(await sendEmail(env, { to: email, ...downloadMail(lang) })))
+    return json(502, { error: words(lang, 'Não deu pra mandar o e-mail agora. Tente de novo em um minuto.', "Couldn't send the email right now. Try again in a minute.") })
   return json(200, { ok: true })
 }
 
@@ -166,8 +213,14 @@ export async function empresa(request, env) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url)
+    // The old Tucano Pro page: its plans live on the home page now (the thanks page under it stays).
+    if (/^\/(en\/)?pro\/?$/.test(url.pathname)) return Response.redirect(`${url.origin}${url.pathname.startsWith('/en/') ? '/en/' : '/'}#precos`, 301)
     if (url.pathname === '/api/lista') return lista(request, env)
     if (url.pathname === '/api/empresa') return empresa(request, env)
+    // The Business plan's payment, for the people and AI picked on the page (checkout.js).
+    if (url.pathname === '/api/empresa/checkout') return empresaCheckout(request, env)
+    // A top-up of the AI included, for one hosted Tucano (checkout.js).
+    if (url.pathname === '/api/recarga') return recharge(request, env)
     // Stripe's webhook: new payments, failed ones and cancellations, to the owner (stripe.js).
     if (url.pathname === '/api/stripe') return stripe(request, env)
     // The push relay for iPhone and Android (push.js).

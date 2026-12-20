@@ -20,9 +20,10 @@ function linkWords(a: Approval): string | undefined {
   if (a.tool !== 'COMPOSIO_MANAGE_CONNECTIONS') return undefined
   const kits = Array.isArray(a.args['toolkits']) ? (a.args['toolkits'] as unknown[]).map((k) => String((k as { name?: unknown } | null)?.name ?? k).toLowerCase()) : []
   const pt = lang() === 'pt'
+  const tr = lang() === 'tr'
   const known = kits.map((k) => LINKS[k]).filter(Boolean)
-  if (known.length === 1) return pt ? known[0]![0] : known[0]![1]
-  return pt ? 'Ligar uma conta' : 'Connect an account'
+  if (known.length === 1) return pt ? known[0]![0] : tr ? `${known[0]![1].replace('Connect ', '')} hesabını bağla` : known[0]![1]
+  return pt ? 'Ligar uma conta' : tr ? 'Bir hesap bağla' : 'Connect an account'
 }
 
 // A service by the name the person knows it by, from its connector's: "Google", "Microsoft", else its own.
@@ -30,6 +31,7 @@ export const leveService = (connectorName: string): string => (/composio|google|
 // The reader's own account on a service, as each sentence needs it: "seu Google" ('your'), "o seu Google" ('the'),
 // "do seu Google" ('of': "precisa do seu Google") and "o meu Google" ('my', on the buttons). "A Microsoft" is the one feminine.
 export function ownService(name: string, form: 'your' | 'the' | 'of' | 'my'): string {
+  if (lang() === 'tr') return name
   if (lang() !== 'pt') return form === 'my' ? `my ${name}` : `your ${name}`
   const f = name === 'Microsoft'
   const words = { your: f ? 'sua' : 'seu', the: f ? 'a sua' : 'o seu', of: f ? 'da sua' : 'do seu', my: f ? 'a minha' : 'o meu' }
@@ -40,6 +42,7 @@ export function ownService(name: string, form: 'your' | 'the' | 'of' | 'my'): st
 export const asksAccount = (a: Pick<Approval, 'tool'>): boolean => a.tool === CONNECT_ACCOUNT
 function accountWords(a: Approval): string | undefined {
   if (!asksAccount(a)) return undefined
+  if (lang() === 'tr') return `${leveService(a.connectorName)} hesabını bağla`
   return `${lang() === 'pt' ? 'Ligar' : 'Connect'} ${ownService(leveService(a.connectorName), 'the')}`
 }
 
@@ -48,6 +51,7 @@ function accessWords(a: Approval): string | undefined {
   if (a.tool !== 'request_access') return undefined
   const name = leveService(a.connectorName)
   const pt = lang() === 'pt'
+  if (lang() === 'tr') return `${name} kullan: ${a.args['level'] === 'read_write' ? 'okuma ve değiştirme' : 'okuma'}`
   return a.args['level'] === 'read_write' ? (pt ? `Usar o ${name}, pra ler e mudar` : `Use ${name}, to read and change`) : pt ? `Usar o ${name}, pra ler` : `Use ${name}, to read`
 }
 
@@ -68,8 +72,8 @@ export function leveWhat(a: Approval): string {
 
 // The verb alone, lower case ("apagar"), for the buttons: Pode apagar, Não apagar.
 export function verbOf(a: Approval): string | undefined {
-  if (linkWords(a) || asksAccount(a)) return lang() === 'pt' ? 'ligar' : 'connect'
-  if (accessWords(a)) return lang() === 'pt' ? 'usar' : 'use'
+  if (linkWords(a) || asksAccount(a)) return lang() === 'pt' ? 'ligar' : lang() === 'tr' ? 'bağlama' : 'connect'
+  if (accessWords(a)) return lang() === 'pt' ? 'usar' : lang() === 'tr' ? 'kullanma' : 'use'
   const run = runnerWords(a)
   if (run) return run.split(' ')[0]!.toLowerCase()
   const said = leveWhat(a)

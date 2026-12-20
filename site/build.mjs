@@ -121,7 +121,8 @@ if (TURNSTILE_SITE_KEY.startsWith('1x0000')) console.warn('build.mjs: the waitli
   e = swap(e, `id="metaDesc" content="${META['pt-BR'].desc}"`, `id="metaDesc" content="${META.en.desc}"`, file)
   e = swap(e, `id="ogTitle" content="${META['pt-BR'].title}"`, `id="ogTitle" content="${META.en.title}"`, file)
   e = e.replace(/id="ogDesc" content="[^"]+"/, `id="ogDesc" content="${META.en.og}"`)
-  e = e.replace(/property="og:image:alt" content="[^"]+"/, 'property="og:image:alt" content="Tucano: Your AI agent team. Your rules."')
+  e = e.replace(/property="og:image:alt" content="[^"]+"/, 'property="og:image:alt" content="Tucano: Your AI team. They work. You approve."')
+  e = e.replaceAll('/assets/brand/og.png?v=2', '/assets/brand/og-en.png?v=2')
   e = swap(e, `<meta property="og:url" content="${SITE}/">`, `<meta property="og:url" content="${SITE}/en/">`, file)
   e = swap(e, '<meta property="og:locale" content="pt_BR">\n<meta property="og:locale:alternate" content="en_US">', '<meta property="og:locale" content="en_US">\n<meta property="og:locale:alternate" content="pt_BR">', file)
   e = swap(e, `<link rel="canonical" href="${SITE}/">`, `<link rel="canonical" href="${SITE}/en/">`, file)
@@ -138,8 +139,12 @@ const PAGES = [
   { file: 'alternativa-hermes.html', 'pt-BR': 'alternativa-hermes/', en: 'en/hermes-alternative/' },
   { file: 'suporte.html', 'pt-BR': 'suporte/', en: 'en/support/' },
   { file: 'privacidade.html', 'pt-BR': 'privacidade/', en: 'en/privacy/', faq: false }, // no questions: no FAQPage
-  { file: 'pro.html', 'pt-BR': 'pro/', en: 'en/pro/' },
+  { file: 'termos.html', 'pt-BR': 'termos/', en: 'en/terms/', faq: false },
+  { file: 'recarga.html', 'pt-BR': 'recarga/', en: 'en/top-up/', faq: false },
   { file: 'obrigado.html', 'pt-BR': 'pro/obrigado/', en: 'en/pro/thanks/', faq: false },
+  // Where a Tucano server sends people to sign in: its address carries their email, so no analytics,
+  // and it's no page to find by search.
+  { file: 'entrar.html', 'pt-BR': 'entrar/', en: 'en/sign-in/', faq: false, analytics: false, sitemap: false },
 ]
 
 // The home page's look and its Tucano Pro script, for the pages that ask for them (pro.html):
@@ -165,7 +170,7 @@ for (const page of PAGES) {
     ...(faq ? [faqPage(faq, lang, urls[lang])] : []),
   ])
   if (src.includes('posthog.init')) throw new Error(`build.mjs: ${page.file} has its own PostHog; build.mjs adds the home page's`)
-  const head = (lang) => `${links(lang, urls)}${data(lang)}${ANALYTICS}</head>`
+  const head = (lang) => `${links(lang, urls)}${data(lang)}${page.analytics === false ? '' : ANALYTICS}</head>`
 
   // Portuguese: the data-en attributes go; English: they replace what they sit next to.
   const pt = src.replace(/ data-en(-href)?="[^"]*"/g, '')
@@ -176,7 +181,7 @@ for (const page of PAGES) {
   if (/ data-en(-href)?="/.test(e)) throw new Error(`build.mjs: a data-en in ${page.file} that isn't next to a content or href`)
   out[`${page['pt-BR']}index.html`] = swap(pt, '</head>', head('pt-BR'), page.file)
   out[`${page.en}index.html`] = swap(e, '</head>', head('en'), page.file)
-  sitemap.push(urls)
+  if (page.sitemap !== false) sitemap.push(urls)
 }
 
 // ---------- the guides: guias/<guide>/pt.md and en.md (and docs/, the same way) → pages and an index ----------
@@ -396,7 +401,7 @@ Every page exists in English and in Portuguese (pt-BR).
 ## Pages
 
 ${line('Tucano (home)', `${SITE}/en/`, 'what Tucano is, what it does, how to install it, questions')}
-${line('Tucano Pro', `${SITE}/en/pro/`, 'Tucano hosted for you, always on')}
+${line('Terms', `${SITE}/en/terms/`, 'the deal for the paid plans: Pro, Pro + AI and Business')}
 ${line('OpenClaw alternative', `${SITE}/en/openclaw-alternative/`, 'Tucano compared with OpenClaw, Hermes Agent and NanoClaw')}
 ${line('Hermes Agent alternative', `${SITE}/en/hermes-alternative/`, 'Tucano compared with Hermes Agent, which Tucano can run as an engine')}
 ${line('Grok Bot alternative', `${SITE}/en/grok-bot-alternative/`, 'Tucano compared with Grok Bot, MausBot, OpenBot and Rerun')}
