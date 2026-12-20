@@ -507,6 +507,26 @@ describe('a kept session’s gateway URL', () => {
     gateway.release(token)
     expect((await fetch(b.url, { method: 'POST' })).status).toBe(404)
   })
+
+  it('rejects non-POST requests on /mcp/:token with 405 Allow: POST while keeping plain GET routes working', async () => {
+    gateway.route('/oauth/callback', async () => 'ok')
+    const plain = await fetch(gateway.url('/oauth/callback'))
+    expect(plain.status).toBe(200)
+    expect(await plain.text()).toContain('ok')
+
+    const opened = gateway.open({ tools: [tool], call: async () => textResult('hi') })
+    const getRes = await fetch(opened.url, { method: 'GET', headers: { accept: 'text/event-stream' } })
+    expect(getRes.status).toBe(405)
+    expect(getRes.headers.get('allow')).toBe('POST')
+    const delRes = await fetch(opened.url, { method: 'DELETE' })
+    expect(delRes.status).toBe(405)
+    expect(delRes.headers.get('allow')).toBe('POST')
+
+    const client = await connect(opened.url)
+    expect(await client.callTool({ name: 'ask_user', arguments: {} })).toMatchObject({ content: [{ text: 'hi' }] })
+    await client.close()
+    opened.close()
+  })
 })
 
 // ---------- Claude Code's flags, input and output for a session ----------

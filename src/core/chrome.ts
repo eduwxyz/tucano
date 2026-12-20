@@ -712,7 +712,7 @@ export class ChromeBrowsers {
         return here(true)
       }
       case 'scroll':
-        await tab.cmd('Input.dispatchMouseEvent', { type: 'mouseWheel', x: W / 2, y: H / 2, deltaX: 0, deltaY: Number(args['dy'] ?? 600) })
+        await tab.cmd('Input.dispatchMouseEvent', { type: 'mouseWheel', x: W / 2, y: H / 2, deltaX: Number(args['dx'] ?? 0), deltaY: Number(args['dy'] ?? 600) })
         await wait(500)
         return here(true)
       case 'back': {
@@ -825,7 +825,8 @@ export class ChromeBrowsers {
     }
     if (i.kind === 'scroll') {
       const { w, h } = await tab.run<{ w: number; h: number }>('({ w: innerWidth, h: innerHeight })').catch(() => ({ w: W, h: H }))
-      await tab.cmd('Input.dispatchMouseEvent', { type: 'mouseWheel', x: w / 2, y: h / 2, deltaX: 0, deltaY: Math.max(-3000, Math.min(3000, Number(i.dy) || 0)) })
+      const clamp = (n?: number): number => Math.max(-3000, Math.min(3000, Number(n) || 0))
+      await tab.cmd('Input.dispatchMouseEvent', { type: 'mouseWheel', x: w / 2, y: h / 2, deltaX: clamp(i.dx), deltaY: clamp(i.dy) })
     }
   }
 
