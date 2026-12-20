@@ -12,14 +12,24 @@
 //   GET  /api/conta/eu           (signed in)                            → { account, tucanos, here }
 //   POST /api/conta/desvincular  (signed in) { id }                     takes a Tucano out of the account (signs it out)
 //   POST /api/conta/perfil       (signed in) { name?, links? }          the name and the handles shown on what they publish
+//   POST /api/conta/bilhete      (signed in) { aud }                    → { ticket }: proof of the email for one Tucano server
+//
+// Signing in to a Tucano server: the server sends the browser to tucano.sh/entrar/ (entrar.html), which
+// signs in here with `web: true` (the session goes in a cookie of tucano.sh, never in the page), asks
+// for a ticket for that server (its origin is `aud`) and goes back to it. The ticket is the email,
+// signed with Ed25519 and good for two minutes; the server checks it with the public key built into
+// the app (src/shared/account-ticket.ts). A session in that cookie works on every route as a Bearer
+// token does, but a POST with it must come from tucano.sh's own pages.
 //
 // Secrets: SUPABASE_SECRET_KEY, RESEND_API_KEY (sends as contato@tucano.sh), LOJA_ADMINS (the emails
-// that review the Loja, comma-separated).
+// that review the Loja, comma-separated), CONTA_TICKET_KEY (the tickets' Ed25519 private key, PKCS8 PEM).
 
 const CODE_MINUTES = 10
 const CODE_ATTEMPTS = 5
 const SESSION_DAYS = 180
 const SEEN_MINUTES = 60
+const TICKET_SECONDS = 120
+const COOKIE = 'conta'
 
 export const json = (status, value, extra = {}) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra } })
 export const clip = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, max) : '')
@@ -110,12 +120,28 @@ export async function send(env, { to, subject, text }) {
 
 const admins = (env) => (env.LOJA_ADMINS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean)
 
-// The account behind "authorization: Bearer <token>", or null. A linked Tucano's last visit is noted at
-// most once an hour, so the account's list says when each Tucano was last seen.
-export async function signedIn(request, env) {
+// The session a request carries: the app's "authorization: Bearer <token>", or the cookie tucano.sh's
+// own pages sign in with.
+function sessionOf(request) {
   const auth = request.headers.get('authorization') || ''
-  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : ''
+  if (auth.startsWith('Bearer ')) return { token: auth.slice(7).trim(), cookie: false }
+  const m = /(?:^|;\s*)conta=([A-Za-z0-9_-]{20,100})(?:;|$)/.exec(request.headers.get('cookie') || '')
+  return { token: m ? m[1] : '', cookie: true }
+}
+
+// A browser sends the cookie on any request to tucano.sh, so a change made with it must come from a
+// page of tucano.sh itself (SameSite=Lax already keeps it off other sites' POSTs; this is the second lock).
+const ownPage = (request) => request.method === 'GET' || request.headers.get('origin') === new URL(request.url).origin
+
+export const sessionCookie = (token, days = SESSION_DAYS) =>
+  `${COOKIE}=${token}; Path=/api/conta; HttpOnly; Secure; SameSite=Lax; Max-Age=${token ? days * 86_400 : 0}`
+
+// The account behind the request's session (see sessionOf), or null. A linked Tucano's last visit is
+// noted at most once an hour, so the account's list says when each Tucano was last seen.
+export async function signedIn(request, env) {
+  const { token, cookie } = sessionOf(request)
   if (!token || token.length > 100) return null
+  if (cookie && !ownPage(request)) return null
   const hash = await sha256(token)
   const found = await rows(env, `account_sessions?token_hash=eq.${hash}&select=account,tucano,expires_at,accounts(id,email,name,banned,links)`)
   const s = found?.[0]
@@ -190,7 +216,10 @@ async function enter(request, env) {
   const linked = tucano ? await link(env, account, tucano) : null
   const token = randomToken()
   await insert(env, 'account_sessions', { token_hash: await sha256(token), account: account.id, ...(linked ? { tucano: linked } : {}), expires_at: new Date(Date.now() + SESSION_DAYS * 86_400_000).toISOString() })
-  return json(200, { token, account: pub({ ...account, admin: admins(env).includes(email) }) })
+  const shown = pub({ ...account, admin: admins(env).includes(email) })
+  // tucano.sh's own sign-in page: the session goes in the cookie, and the page never sees it.
+  if (b?.web === true) return json(200, { account: shown }, { 'set-cookie': sessionCookie(token) })
+  return json(200, { token, account: shown })
 }
 
 // Signing out of a linked Tucano takes it out of the account too: a Tucano nobody is signed in on isn't anybody's.
@@ -198,7 +227,54 @@ async function leave(request, env) {
   const me = await signedIn(request, env)
   if (me?.tucano) await remove(env, `account_tucanos?id=eq.${me.tucano}&account=eq.${me.id}`)
   if (me) await remove(env, `account_sessions?token_hash=eq.${me.hash}`)
-  return json(200, { ok: true })
+  return json(200, { ok: true }, { 'set-cookie': sessionCookie('') })
+}
+
+// ---------- tickets: the email, signed, for one Tucano server ----------
+
+const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+
+// A server's origin as URL writes one (https://kobi.pro.tucano.sh, http://127.0.0.1:7337: lower case,
+// no default port), or null: a path, a query or a login in it is not an origin.
+export function audOf(v) {
+  if (typeof v !== 'string' || v.length > 300) return null
+  try {
+    const u = new URL(v)
+    if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password || u.pathname !== '/' || u.search || u.hash) return null
+    return u.origin
+  } catch {
+    return null
+  }
+}
+
+let signer = null
+async function ticketKey(env) {
+  if (!env.CONTA_TICKET_KEY) throw new Error('no CONTA_TICKET_KEY')
+  if (signer?.pem !== env.CONTA_TICKET_KEY) {
+    const der = Uint8Array.from(atob(env.CONTA_TICKET_KEY.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '')), (c) => c.charCodeAt(0))
+    signer = { pem: env.CONTA_TICKET_KEY, key: await crypto.subtle.importKey('pkcs8', der, { name: 'Ed25519' }, false, ['sign']) }
+  }
+  return signer.key
+}
+
+// payload.signature, both base64url: the payload is { v, email, aud, iat, exp, jti, name? }.
+export async function makeTicket(env, { email, aud, name }, now = Date.now()) {
+  const iat = Math.floor(now / 1000)
+  const payload = { v: 1, email, aud, iat, exp: iat + TICKET_SECONDS, jti: randomToken().slice(0, 32), ...(name ? { name } : {}) }
+  const head = b64u(new TextEncoder().encode(JSON.stringify(payload)))
+  const signature = new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, await ticketKey(env), new TextEncoder().encode(head)))
+  return `${head}.${b64u(signature)}`
+}
+
+async function ticket(request, env) {
+  if (request.method !== 'POST') return json(405, { error: 'POST' })
+  const me = await signedIn(request, env)
+  if (!me) return json(401, { error: 'sign in' })
+  const b = (await body(request, 1024)).value
+  const aud = audOf(b?.aud)
+  if (!aud) return json(400, { error: 'aud' })
+  if (!(await allowed(env.LOJA_LIMIT, request, ':ticket'))) return json(429, { error: 'wait' })
+  return json(200, { ticket: await makeTicket(env, { email: me.email, aud, name: me.name }) })
 }
 
 async function whoami(request, env) {
@@ -231,7 +307,7 @@ async function profile(request, env) {
   return json(200, { account: pub({ ...saved, admin: me.admin }) })
 }
 
-const ROUTES = { codigo: code, entrar: enter, sair: leave, eu: whoami, desvincular: unlink, perfil: profile }
+const ROUTES = { codigo: code, entrar: enter, sair: leave, eu: whoami, desvincular: unlink, perfil: profile, bilhete: ticket }
 
 export async function conta(request, env) {
   const name = new URL(request.url).pathname.slice('/api/conta/'.length)

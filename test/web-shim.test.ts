@@ -118,7 +118,8 @@ describe('the bridge script the server sends', () => {
     const server = readFileSync(join(import.meta.dirname, '..', 'src', 'server', 'index.ts'), 'utf8')
     const start = server.indexOf('const WEB = `') + 'const WEB = `'.length
     // The template as JS reads it (its escapes, its two shims and the server's version), then the script it makes.
-    const web = new Function('INSECURE_CONTEXT_SHIM', 'ACCESS_SHIM', 'RELOAD_SHIM', 'version', 'BOOT_SLOW_MS', 'return `' + server.slice(start, server.indexOf('\n`\n', start)) + '`')(INSECURE_CONTEXT_SHIM, ACCESS_SHIM, RELOAD_SHIM, '0.0.0', 8000) as string
+    const web = new Function('INSECURE_CONTEXT_SHIM', 'ACCESS_SHIM', 'RELOAD_SHIM', 'version', 'BOOT_SLOW_MS', 'accountsEnabled', 'return `' + server.slice(start, server.indexOf('\n`\n', start)) + '`')(INSECURE_CONTEXT_SHIM, ACCESS_SHIM, RELOAD_SHIM, '0.0.0', 8000, true) as string
+    expect(web).toContain('window.__TUCANO_ACCOUNT__ = true')
     expect(() => new Function(web)).not.toThrow()
   })
 
@@ -263,7 +264,7 @@ describe('the bridge script the server sends', () => {
   const updates = (desktop: unknown): { updateState: () => Promise<unknown>; onUpdate: (cb: (s: unknown) => void) => void; checkUpdates: () => void; installUpdate: () => void } => {
     const server = readFileSync(join(import.meta.dirname, '..', 'src', 'server', 'index.ts'), 'utf8')
     const start = server.indexOf('const WEB = `') + 'const WEB = `'.length
-    const web = new Function('INSECURE_CONTEXT_SHIM', 'ACCESS_SHIM', 'RELOAD_SHIM', 'version', 'BOOT_SLOW_MS', 'return `' + server.slice(start, server.indexOf('\n`\n', start)) + '`')('', '', '', '0.0.0', 8000) as string
+    const web = new Function('INSECURE_CONTEXT_SHIM', 'ACCESS_SHIM', 'RELOAD_SHIM', 'version', 'BOOT_SLOW_MS', 'accountsEnabled', 'return `' + server.slice(start, server.indexOf('\n`\n', start)) + '`')('', '', '', '0.0.0', 8000, true) as string
     const from = web.indexOf('    updateState:')
     const lines = web.slice(from, web.indexOf('\n', web.indexOf('    installUpdate:', from)))
     expect(from).toBeGreaterThan(0)

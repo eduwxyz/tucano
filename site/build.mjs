@@ -142,6 +142,9 @@ const PAGES = [
   { file: 'termos.html', 'pt-BR': 'termos/', en: 'en/terms/', faq: false },
   { file: 'recarga.html', 'pt-BR': 'recarga/', en: 'en/top-up/', faq: false },
   { file: 'obrigado.html', 'pt-BR': 'pro/obrigado/', en: 'en/pro/thanks/', faq: false },
+  // Where a Tucano server sends people to sign in: its address carries their email, so no analytics,
+  // and it's no page to find by search.
+  { file: 'entrar.html', 'pt-BR': 'entrar/', en: 'en/sign-in/', faq: false, analytics: false, sitemap: false },
 ]
 
 // The home page's look and its Tucano Pro script, for the pages that ask for them (pro.html):
@@ -167,7 +170,7 @@ for (const page of PAGES) {
     ...(faq ? [faqPage(faq, lang, urls[lang])] : []),
   ])
   if (src.includes('posthog.init')) throw new Error(`build.mjs: ${page.file} has its own PostHog; build.mjs adds the home page's`)
-  const head = (lang) => `${links(lang, urls)}${data(lang)}${ANALYTICS}</head>`
+  const head = (lang) => `${links(lang, urls)}${data(lang)}${page.analytics === false ? '' : ANALYTICS}</head>`
 
   // Portuguese: the data-en attributes go; English: they replace what they sit next to.
   const pt = src.replace(/ data-en(-href)?="[^"]*"/g, '')
@@ -178,7 +181,7 @@ for (const page of PAGES) {
   if (/ data-en(-href)?="/.test(e)) throw new Error(`build.mjs: a data-en in ${page.file} that isn't next to a content or href`)
   out[`${page['pt-BR']}index.html`] = swap(pt, '</head>', head('pt-BR'), page.file)
   out[`${page.en}index.html`] = swap(e, '</head>', head('en'), page.file)
-  sitemap.push(urls)
+  if (page.sitemap !== false) sitemap.push(urls)
 }
 
 // ---------- the guides: guias/<guide>/pt.md and en.md (and docs/, the same way) → pages and an index ----------

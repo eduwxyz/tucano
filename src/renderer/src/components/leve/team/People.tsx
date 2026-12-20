@@ -5,8 +5,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../../../shared/lang'
 import type { Invite, Person, PersonAccess } from '../../../../../shared/types'
-import { amAdmin, amOwner, chatWith, createInvite, initials, inviteLink, openPair, personName, removedPeople, renewInvite, revokeInvite, setPersonAccess, setRole, toast, useInvites, useStore, youPerson } from '../../../store'
+import { accountEnabled, amAdmin, amOwner, chatWith, createInvite, initials, inviteLink, openPair, personName, removedPeople, renewInvite, revokeInvite, setPersonAccess, setRole, toast, useInvites, useStore, youPerson } from '../../../store'
 import { AgentAvatar, Icon } from '../../ui'
+import { PersonEmail } from '../../PersonEmail'
 import { message as errorText } from '../../Invite'
 import { PageHead } from '../Leve'
 import { useNow } from '../hooks'
@@ -117,6 +118,7 @@ function KeeperPage({ id }: { id?: string }): ReactNode {
                 <PersonFace id={p.id} name={p.name} size={36} />
                 <span className="lvt-prow__text">
                   <strong>{p.name}</strong>
+                  {accountEnabled() && (p.email ? <span>{p.email}</span> : <span className="lvt-ptag">{L('ui.account.noEmail')}</span>)}
                   <span>{rowLine(p, { you, people }, now)}</span>
                 </span>
                 <span className="lvt-ptag">{roleWords(p.role)}</span>
@@ -130,6 +132,7 @@ function KeeperPage({ id }: { id?: string }): ReactNode {
                   <InviteFace invite={i} removed={removed} />
                   <span className="lvt-prow__text">
                     <strong>{inviteWords(i, removed).what}</strong>
+                    {accountEnabled() && i.email && <span>{i.email}</span>}
                     <span>{[i.name?.trim() && !i.restore ? i.about.trim() : '', L('ui.leve.team.people.notInYet')].filter(Boolean).join(' · ')}</span>
                   </span>
                   <span className="lvt-ptag lvt-ptag--invite">{L('ui.leve.team.people.inviteSent')}</span>
@@ -335,6 +338,13 @@ function PersonDetail({ person, onRemove }: { person: Person; onRemove: () => vo
         )}
       </div>
 
+      {accountEnabled() && me && (mine || me.role !== 'member') && (
+        <div className="lvt-group">
+          <span className="lvt-group__label">{L('ui.account.email')}</span>
+          <PersonEmail person={person} can={manages(me, person)} leve />
+        </div>
+      )}
+
       <div className="lvt-group">
         <span className="lvt-group__label">{L('ui.leve.team.people.role')}</span>
         <div className="lvt-proles" role="radiogroup" aria-label={L('ui.leve.team.people.role')}>
@@ -449,6 +459,7 @@ function WorkerPage(): ReactNode {
             <PersonFace id={p.id} name={p.name} size={36} />
             <span className="lvt-prow__text">
               <strong>{p.name}</strong>
+              {accountEnabled() && p.id === you && (p.email ? <span>{p.email}</span> : <span className="lvt-ptag">{L('ui.account.noEmail')}</span>)}
               <span>{rowLine(p, { you, people }, now)}</span>
             </span>
             <span className="lvt-ptag">{roleWords(p.role)}</span>
