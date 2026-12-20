@@ -16,6 +16,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Novo:** o Tucano fala turco. Dá pra escolher o idioma na primeira tela ou em Configurações.
 > - **Novo:** no celular, a tela de Uso mostra quanto sobra do limite de 5 horas e do semanal do Claude, do Codex e do OpenCode.
 > - **Novo:** no celular, "Mídias e arquivos" no menu da conversa lista o que os agentes mandaram ali.
+> - **Novo:** no celular, salvar uma mensagem nos favoritos e voltar a ela pela lista "Mensagens favoritas" no menu da conversa.
 > - **Novo:** quem usa NixOS pode rodar e desenvolver o Tucano com o flake do repositório.
 > - **Melhorado:** no celular, as dicas pequenas ficaram mais legíveis nos temas claro e escuro.
 > - **Corrigido:** no celular, um agente com cor própria aparece com ela no editor, e escolher uma das cores prontas tira a cor própria.
@@ -35,6 +36,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **Plan limits on the phone.** Usage on Android and iPhone shows what is left of the five-hour and weekly windows of Claude, Codex and OpenCode, from what the server already reports. (#916)
 - **Media and files on the phone.** "Mídias e arquivos" in a conversation's menu lists what agents sent there, newest first, and opens it in the usual viewers. (#907)
 - **NixOS.** A Nix flake runs and builds Tucano on x86_64 Linux with nixpkgs' Electron (see `docs/nixos.md`). Commands find `bash` on the PATH where there is no `/bin/bash`. (#936)
+- **Favorite messages on the phone.** Long-press a message on Android or iPhone to save it, and find it again under "Mensagens favoritas" in the conversation's menu. Favorites stay on the device. (#906)
 
 ### Changed
 
