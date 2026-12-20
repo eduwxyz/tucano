@@ -11,6 +11,9 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Novo:** em Pessoas, "Pedir e-mail" grava o e-mail com que alguém do time vai entrar e mostra uma mensagem pronta pra mandar pra ela.
 > - **Novo:** um passo da conversa mostra a saída inteira de um comando ou ferramenta num clique em "Expandir", com as senhas e as chaves do Cofre mascaradas.
 > - **Novo:** o navegador do agente rola para os lados, e o gesto do trackpad para os lados funciona quando você assume o navegador.
+> - **Novo:** no celular, o filtro "Não lidas" ao lado de "Tudo" nas conversas.
+> - **Novo:** no celular, fixar uma conversa ou canal no topo, pelo menu da conversa.
+> - **Melhorado:** no celular, as dicas pequenas ficaram mais legíveis nos temas claro e escuro.
 > - **Corrigido:** no celular, um agente com cor própria aparece com ela no editor, e escolher uma das cores prontas tira a cor própria.
 > - **Corrigido:** o app não sai mais sem o ditado quando o Whisper não foi preparado antes do build.
 
@@ -22,6 +25,12 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **"Pedir e-mail".** In People, whoever looks after someone writes the email they'll sign in with (admins for members, the owner for admins too; never the owner's). Their devices stay signed in, and the app hands over a message to send them. It's how someone who lost access before confirming their email gets back in, without leaving the team.
 - **Expand a step's output.** A command or tool step that summed up its output ("→ 10 lines of text") has an Expand button that shows the whole of it, masked like the rest of the step and clipped at 16,000 characters. (#940)
 - **The agent's browser scrolls sideways.** `browser_scroll` takes `left` and `right`, and a sideways trackpad gesture reaches the page when you take over the browser. (#888)
+- **Unread filter on the phone.** Chats on Android and iPhone have "Não lidas" next to "Tudo", using the same count as the unread badge. (#897)
+- **Pinned chats on the phone.** Pin a chat or channel from its menu to keep it at the top of Chats, on Android and iPhone. Pins stay on the device. (#898)
+
+### Changed
+
+- **Small hints on the phone are easier to read.** The faintest text color on Android and iPhone reaches at least 4.5:1 contrast on every surface, in light and dark. (#889)
 
 ### Fixed
 
