@@ -1,6 +1,33 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Clássico": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Classic"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Clássico"}}}},
+    "Aplicar ícone": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Apply icon"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Aplicar ícone"}}}},
+    "Gorro": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Winter"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Gorro"}}}},
+    "Pixel": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Pixel"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Pixel"}}}},
+    "Fones": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Headphones"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Fones"}}}},
+    "Coração": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Heart"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Coração"}}}},
+    "Festa": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Party"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Festa"}}}},
+    "Ninja": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Ninja"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Ninja"}}}},
+    "Coroa": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Crown"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Coroa"}}}},
+    "Bruxo": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Wizard"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Bruxo"}}}},
+    "Chumbo": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Charcoal"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Chumbo"}}}},
+    "Creme": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Cream"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Creme"}}}},
+    "Menta": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Mint"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Menta"}}}},
+    "Lilás": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Lilac"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Lilás"}}}},
+    "Céu": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Sky"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Céu"}}}},
+    "Neon": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Neon"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Neon"}}}},
+    "Coral": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Coral"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Coral"}}}},
+    "Mel": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Honey"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Mel"}}}},
+    "Pétala": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Petal"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Pétala"}}}},
+    "Laranja": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Orange"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Laranja"}}}},
+    "Estúdio de ícones": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Icon studio"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Estúdio de ícones"}}}},
+    "Estilo": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Style"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Estilo"}}}},
+    "Fundo": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Background"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Fundo"}}}},
+    "Bico": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Beak"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Bico"}}}},
+    "Compartilhar PNG": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Share PNG"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Compartilhar PNG"}}}},
+    "Não consegui criar ou compartilhar o PNG.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Could not create or share the PNG."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Não consegui criar ou compartilhar o PNG."}}}},
+    "Compartilhar o PNG não muda o ícone instalado.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Sharing the PNG does not change the installed icon."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Compartilhar o PNG não muda o ícone instalado."}}}},
     "Este agendamento avançado será mantido. Para alterar os horários, abra o Tucano completo.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This advanced schedule will be preserved. To change its timing, open the full Tucano app."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Este agendamento avançado será mantido. Para alterar os horários, abra o Tucano completo."}}}},
     "Confirmar importação": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Confirm import"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Confirmar importação"}}}},
     "Importar": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Import"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Importar"}}}},
@@ -7328,6 +7355,10 @@
         }
       }
     },
+    "Ícone do app": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "App icon"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Ícone do app"}}}},
+    "Ícone original": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Original icon"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Ícone original"}}}},
+    "Natal": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Christmas"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Natal"}}}},
+    "Não consegui trocar o ícone.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Couldn’t change the icon."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Não consegui trocar o ícone."}}}},
     "Idioma do app": {
       "localizations": {
         "en": {
