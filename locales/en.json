@@ -10455,5 +10455,19 @@
   "ui.workspaces.settingsShortcut": "Settings ({shortcut})",
   "ui.workspaces.showTheMissions": "Show the missions",
   "ui.workspaces.unread": "Unread",
-  "ui.workspaces.vault": "Vault"
+  "ui.workspaces.vault": "Vault",
+  "core.context.proceedApprovedLine": "(one action the person approved and asked you to do: {proposal})",
+  "core.context.proceedOpenLine": "(one action you proposed, not approved by the person yet, don't do it unless they ask: {proposal})",
+  "core.runs.alternativeProposed": "Alternative proposed",
+  "core.runs.approveProposalTask": "The person approved the proposal below and asked you to go ahead. Carry out only this action and bring back the result.\n\n{proposal}",
+  "core.runs.proposeAlternativeTask": "The person did not accept the proposal below and asked for a different solution to the same problem. Do not carry out that proposal. Propose one different solution and end your reply with exactly one next action offered in words, so the person can approve it.\n\n{proposal}",
+  "ui.decisions.alternativeProposed": "Alternative proposed",
+  "ui.decisions.approveProposedNextStep": "Approve the proposed next step",
+  "ui.decisions.approved": "Approved",
+  "ui.decisions.proceed": "Proceed",
+  "ui.decisions.proposeAlternative": "Propose alternative",
+  "ui.decisions.proposeAlternativeSolution": "Propose an alternative solution",
+  "ui.pages.oneClickApprovalButton": "One-click approval button",
+  "ui.pages.oneClickApprovalButtonHint": "Shows a button to approve with one click when an agent offers one action. Off by default. This affects only you.",
+  "ui.settingsStructure.oneClickApprovalButton": "One-click approval button"
 }

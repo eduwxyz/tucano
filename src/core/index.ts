@@ -4792,8 +4792,8 @@ const api: Handlers = {
   confirmQuestion: ({ id, ok }, ctx) => runner.confirm(id, ok, ctx.person),
   // A question's decisions, answered on the card one at a time and then sent: by whoever may answer it (Runner.decidable).
   answerDecision: ({ messageId, index, answer }, ctx) => runner.answerDecision(messageId, index, answer, ctx.person),
-  submitDecisions: async ({ messageId }, ctx) => {
-    const r = await runner.submitDecisions(messageId, ctx.person)
+  submitDecisions: async ({ messageId, alternative }, ctx) => {
+    const r = await runner.submitDecisions(messageId, ctx.person, alternative)
     usageAction(ctx.person.id, 'answer', usagePlaceOfMessage(messageId))
     return r
   },

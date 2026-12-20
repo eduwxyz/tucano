@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { L } from '../../../shared/lang'
-import { answerLabel, draftAnswer, firstUnanswered, isAnswered, isNextSteps, MAX_QUESTION_LENGTH, questionsOf, recommendedAnswers, type Answer, type AnswerDraft, type Decision } from '../../../shared/questions'
+import { answerLabel, draftAnswer, firstUnanswered, hasOpenProceed, isAnswered, isNextSteps, MAX_QUESTION_LENGTH, questionsOf, recommendedAnswers, type Answer, type AnswerDraft, type Decision } from '../../../shared/questions'
 import { covers } from '../../../shared/access'
 import { amAdmin, answerDecision, cancelQuestion, personById, submitDecisions, teamMode, useStore, type Message } from '../store'
 import { Icon } from './ui'
@@ -477,6 +477,54 @@ export function NextStepsCard({ message, agentName }: { message: Message; agentN
   const who = agentName ?? L('ui.decisions.agent')
   const byline = team && target ? (target.id === you ? L('ui.decisions.whoSuggestsToYou', { who }) : L('ui.decisions.whoSuggestsToName', { who, name: target.name })) : undefined
   return <AskCard id={message.id} questions={questionsOf(message.run)} saved={message.run?.answers} mode={mine ? 'answer' : 'view'} badge={L('ui.decisions.optional')} {...(byline ? { byline } : {})} />
+}
+
+// A one-action proposal on a finished reply: approve it, or ask for a different solution. Both
+// clicks go through the same answer RPC as a card, but the core starts the next turn from the
+// proposal instead of writing a prompt in the conversation. Either click closes the row into one
+// done state.
+export function ProceedCard({ message }: { message: Message }): ReactNode {
+  const team = useStore(teamMode)
+  const you = useStore((s) => s.you)
+  const admin = useStore(amAdmin)
+  const target = useStore((s) => personById(s, message.run?.askedTo))
+  const me = useStore((s) => personById(s, s.you))
+  const mine = !team || !target || target.id === you || admin || covers(target, me)
+  const enabled = useStore((s) => s.settings.proceedButton === true)
+  const open = hasOpenProceed(message.run)
+  const [clicked, setClicked] = useState<'proceed' | 'alternative' | null>(null)
+  const [sending, setSending] = useState(false)
+  useEffect(() => setClicked(null), [message.run?.proceedOpen])
+  if (!enabled || !mine) return null
+  const chosen = clicked ?? (message.run?.proceedAlternative ? 'alternative' : 'proceed')
+  const done = !open || clicked !== null
+  const doneLabel = chosen === 'alternative' ? L('ui.decisions.alternativeProposed') : L('ui.decisions.approved')
+  const doneAria = doneLabel
+  const approveAria = L('ui.decisions.approveProposedNextStep')
+  const alternativeAria = L('ui.decisions.proposeAlternativeSolution')
+  const choose = (alternative: boolean): void => {
+    if (!open || done || sending) return
+    setClicked(alternative ? 'alternative' : 'proceed')
+    setSending(true)
+    answerDecision(message.id, 0, { text: alternative ? L('ui.decisions.alternativeProposed') : L('ui.decisions.approved') })
+    void submitDecisions(message.id, alternative).finally(() => setSending(false))
+  }
+  if (done) return (
+    <div className="proceed">
+      <button type="button" className="btn btn--primary proceed__button" disabled aria-label={doneAria} title={doneAria}>{doneLabel}</button>
+    </div>
+  )
+  return (
+    <div className="proceed">
+      <button type="button" className="btn btn--primary proceed__button" aria-label={approveAria} title={approveAria} onClick={() => choose(false)}>
+        <Icon name="check" size={14} />
+        {L('ui.decisions.proceed')}
+      </button>
+      <button type="button" className="btn proceed__button proceed__button--alt" aria-label={alternativeAria} title={alternativeAria} onClick={() => choose(true)}>
+        {L('ui.decisions.proposeAlternative')}
+      </button>
+    </div>
+  )
 }
 
 // Next steps a newer card took the place of: closed, and neither answered nor dismissed by anyone.
