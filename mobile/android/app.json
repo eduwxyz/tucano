@@ -61,7 +61,7 @@
           }
         }
       ],
-      "expo-sharing",
+      ["expo-sharing", {"android": {"enabled": true, "singleShareMimeTypes": ["text/plain", "application/pdf"]}}],
       "expo-font",
       [
         "expo-splash-screen",

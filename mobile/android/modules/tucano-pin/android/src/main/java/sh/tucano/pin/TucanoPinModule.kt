@@ -14,6 +14,29 @@ class TucanoPinModule : Module() {
     override fun definition() = ModuleDefinition {
         Name("TucanoPin")
 
+        AsyncFunction("readSharedPdf") { raw: String ->
+            val context = requireNotNull(appContext.reactContext)
+            val uri = android.net.Uri.parse(raw)
+            require(uri.scheme == "content")
+            val provider = context.packageManager.resolveContentProvider(requireNotNull(uri.authority), 0)
+            require(provider != null && provider.applicationInfo.uid != android.os.Process.myUid())
+            require(context.checkUriPermission(uri, android.os.Process.myPid(), android.os.Process.myUid(),
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+            val bytes = requireNotNull(context.contentResolver.openInputStream(uri)).use { stream ->
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = stream.read(buffer)
+                    if (count < 0) break
+                    require(out.size() + count <= 2_000_000)
+                    out.write(buffer, 0, count)
+                }
+                out.toByteArray()
+            }
+            require(bytes.take(5) == "%PDF-".toByteArray().toList())
+            android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        }
+
         /** A download a WebView handed over (see takeDownloads): its view's tag, address, disposition, type. */
         Events("onDownload")
 
