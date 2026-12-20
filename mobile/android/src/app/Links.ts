@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
 import { useSyncExternalStore } from 'react';
 
-export type Appearance = 'system' | 'light' | 'dark';
+export type Appearance = 'system' | 'light' | 'dark' | 'oled';
 
 const listeners = new Set<() => void>();
 let arrived: string | null = null;
@@ -55,7 +55,7 @@ export const Links = {
   async start(): Promise<() => void> {
     try {
       const saved = await AsyncStorage.getItem(APPEARANCE);
-      if (saved === 'light' || saved === 'dark' || saved === 'system') {
+      if (saved === 'light' || saved === 'dark' || saved === 'oled' || saved === 'system') {
         appearance = saved;
         changed();
       }
