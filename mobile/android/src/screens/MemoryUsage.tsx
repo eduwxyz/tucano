@@ -1,3 +1,4 @@
+import { planWindows } from '../core/PlanWindows';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -328,6 +329,11 @@ export function UsageScreen() {
     return a != null ? Theme.agent(a.color, a.customColor) : null;
   };
 
+  const [clock, tick] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => tick(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
   const r = report;
   let shown: ReactNode;
   if (r != null) {
@@ -338,6 +344,16 @@ export function UsageScreen() {
     const top = who != null && who.length > 0 ? Math.max(...who.map((w) => w.tokens)) : 0;
     shown = (
       <View style={{ padding: 20, gap: 18 }}>
+        {planWindows(store.settings.raw, clock).map((w, index) => (
+          <View key={index} style={[card(T), { gap: 8 }]}>
+            <Text style={[body(17, 'semibold'), { color: T.text }]}>{w.provider} · {w.minutes === 300 ? t('5 horas') : t('Semana')}</Text>
+            <Text style={[body(16), { color: T.text }]}>{w.left}% {t('disponível')}</Text>
+            <View style={{ backgroundColor: T.border, height: 7, borderRadius: 4 }}>
+              <View style={{ width: `${w.left}%`, backgroundColor: T.action, height: 7, borderRadius: 4 }} />
+            </View>
+            <Text style={[body(14), { color: T.text2 }]}>{t('Renova em')} {new Date(w.reset).toLocaleString()}</Text>
+          </View>
+        ))}
         <View style={[card(T), { alignSelf: 'stretch', gap: 4 }]}>
           <Text style={[body(15, 'semibold'), { color: T.text3 }]}>{t('Este mês')}</Text>
           <Text style={[display(34, 'extrabold'), { color: T.text }]}>{t('%@ tokens', usageTokens(r.total ?? 0))}</Text>

@@ -1,7 +1,10 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { setLang } from '../src/shared/lang'
 import { launcherDirs } from '../src/core/apps-os'
-import { appStep, appTools, DesktopApps, grantOf, isAgentBrowser, isTucano, itemize, keyFor, parseLsappinfo, parseMdls, pick, riskyClick, riskyKey, run, typeKeys, type Cli, type Envelope } from '../src/core/apps'
+import { appStep, appTools, DesktopApps, desktopBin, grantOf, isAgentBrowser, isTucano, itemize, keyFor, parseLsappinfo, parseMdls, pick, riskyClick, riskyKey, run, typeKeys, type Cli, type Envelope } from '../src/core/apps'
 import type { Agent } from '../src/shared/types'
 
 // A Notes window as agent-desktop describes it.
@@ -471,5 +474,28 @@ describe('launcher folders', () => {
     // Shared library folders a script names don't tell its program either.
     const wrapper = '#!/bin/sh\nexport LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/nss\nLD_PRELOAD=/usr/lib/x86_64-linux-gnu/libfoo.so /usr/lib/libbar.so exec /usr/lib/chromium/chromium "$@"\n'
     expect(launcherDirs('/usr/bin/chromium', { real: (p) => p, script: () => wrapper })).toEqual(['/usr/lib/chromium'])
+  })
+})
+
+describe('finding agent-desktop', () => {
+  it('picks up agent-desktop when its npm global folder appears while the app is open', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tucano-npm-prefix-'))
+    const win = process.platform === 'win32'
+    const prefix = join(dir, '.npm-global')
+    const binDir = win ? prefix : join(prefix, 'bin')
+    const binPath = join(binDir, win ? 'agent-desktop.cmd' : 'agent-desktop')
+    const env = win ? { NPM_CONFIG_PREFIX: prefix } : {}
+    const prevPath = process.env['PATH']
+    process.env['PATH'] = ''
+    try {
+      expect(desktopBin(dir, env)).toBeUndefined()
+      mkdirSync(binDir, { recursive: true })
+      writeFileSync(binPath, '')
+      expect(desktopBin(dir, env)).toBe(binPath)
+    } finally {
+      if (prevPath === undefined) delete process.env['PATH']
+      else process.env['PATH'] = prevPath
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

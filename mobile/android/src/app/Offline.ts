@@ -112,6 +112,16 @@ export class Offline {
     this.pending = []
     this.media.clear()
   }
+  chatPins(): Set<string> {
+    try {
+      const ids: unknown = JSON.parse(this.file('chat-pins').textSync())
+      if (Array.isArray(ids) && ids.every(id => typeof id === 'string')) return new Set(ids)
+    } catch { /* No pins yet, or an unreadable file. */ }
+    return new Set()
+  }
+  saveChatPins(ids: Set<string>) {
+    this.write('chat-pins', [...ids])
+  }
   muted(): string[] {
     try {
       return JSON.parse(this.file('muted').textSync())

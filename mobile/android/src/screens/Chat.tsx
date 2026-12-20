@@ -626,6 +626,7 @@ function MoreMenu({ openPanel, c, agent, openChannel, openSummary }: { openPanel
         {!c.isChannel && agent != null ? (
           <MenuItem title={t('Ver %@', agent.name)} icon={Icons.AccountCircle} onClick={() => { setOpen(false); nav.open(Route.Agent(agent.id)); }} />
         ) : null}
+        <MenuItem title={current.chatPins.has(c.id) ? t('Desafixar conversa') : t('Fixar conversa')} icon={Icons.PushPin} onClick={() => { setOpen(false); current.toggleChatPin(c.id); }} />
         <MenuItem title={t('Mídias e arquivos')} icon={Icons.PhotoLibrary} onClick={() => { setOpen(false); openPanel(); }} />
         <MenuItem title={current.muted.includes(c.id) ? t('Ativar avisos da conversa') : t('Silenciar conversa')} icon={Icons.NotificationsNone} onClick={() => { setOpen(false); current.toggleMute(c.id); }} />
         <MenuItem title={t('Resumo da conversa')} icon={Icons.AutoMirrored.Rounded.Notes} onClick={() => { setOpen(false); openSummary(); }} />

@@ -9,7 +9,7 @@ enum Theme {
     static let border = dynamic(light: 0xE8E3DA, dark: 0x2A2825)
     static let text = dynamic(light: 0x1D1A16, dark: 0xEFEAE2)
     static let text2 = dynamic(light: 0x5F584E, dark: 0xAAA39A)
-    static let text3 = dynamic(light: 0x8E877C, dark: 0x7A746B)
+    static let text3 = dynamic(light: 0x69635A, dark: 0x99938A)
     static let accent = dynamic(light: 0xD9581A, dark: 0xFF8A3D)
     static let accentSoft = dynamic(light: 0xFBE9DE, dark: 0x3A2316)
     static let good = dynamic(light: 0x1F9D55, dark: 0x3CCB7F)

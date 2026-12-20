@@ -3131,6 +3131,7 @@ function StepRow({ view, message }: { view: StepRowView; message: Message }): Re
   const decidedBy = useStore((s) => (approval?.decidedBy && approval.decidedBy !== s.you ? personName(s, approval.decidedBy).split(' ')[0] : undefined))
   const [whole, setWhole] = useState(false)
   const [allInput, setAllInput] = useState(false)
+  const [allOutput, setAllOutput] = useState(false)
   const [more, setMore] = useState(false)
   const [card, setCard] = useState(false)
   // A steer is not a prompt and not a tool: it is the person's direction for this reply, handed over
@@ -3154,7 +3155,7 @@ function StepRow({ view, message }: { view: StepRowView; message: Message }): Re
   // What it asked and what came back wait behind a click on the row: a count of rows or items is the
   // only result that reads at a glance, so it alone shows beside the name.
   const counted = countedOutput(step.output)
-  const hidden = !!step.input || (!!step.output && !counted)
+  const hidden = !!step.input || (!!step.output && !counted) || !!step.outputFull
   const decision = view.decision
   const mark = decision
     ? decision.state === 'pending'
@@ -3222,7 +3223,19 @@ function StepRow({ view, message }: { view: StepRowView; message: Message }): Re
           <span className="step__clamp">{step.input}</span>
         </code>
       )}
-      {more && step.output && !counted && <span className="step__output">→ {step.output}</span>}
+      {more && step.output && (!counted || step.outputFull) && (
+        <span className="step__output">
+          → {step.output}
+          {step.outputFull && (
+            <button type="button" className="step__expand" aria-expanded={allOutput} onClick={() => setAllOutput(!allOutput)}>
+              {allOutput ? L('ui.conversation.hide') : L('ui.conversation.expand')}
+            </button>
+          )}
+        </span>
+      )}
+      {more && allOutput && step.outputFull && (
+        <pre className="step__output-full">{step.outputFull}</pre>
+      )}
       {step.error && (
         // Why it failed, in the tool's words: a few lines, the whole of it on a click.
         <span className={`step__error${whole ? ' is-whole' : ''}`} title={whole ? undefined : L('ui.conversation.seeAll')} onClick={() => setWhole(!whole)}>

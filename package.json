@@ -1,6 +1,6 @@
 {
   "name": "tucano",
-  "version": "0.6.1",
+  "version": "0.7.1",
   "private": true,
   "description": "Tucano: your team of AI agents on your computer, with scopes, approvals and budgets.",
   "homepage": "https://tucano.sh",
@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "dist": "sh scripts/dist.sh",
-    "dist:win": "npm run build && electron-builder --win nsis --x64 --publish never",
+    "dist:win": "npm run build && node scripts/whisper.mjs win x64 && electron-builder --win nsis --x64 --publish never",
     "install-app": "npm run dist && sh scripts/install-app.sh",
     "release": "sh scripts/release.sh",
     "check:settings": "node scripts/check-settings-placement.mjs && vitest run test/settings-structure.test.ts test/settings-navigation.test.tsx",
@@ -72,6 +72,8 @@
   "build": {
     "appId": "dev.tucano.app",
     "productName": "Tucano",
+    "beforePack": "./scripts/whisper-pack.mjs",
+    "afterPack": "./scripts/whisper-pack.mjs",
     "toolsets": {
       "appimage": "1.0.3"
     },
@@ -143,6 +145,10 @@
       "description": "Tucano is a team of AI agents that lives on your computer. You talk to them in channels; they research, write, code and use your tools, and you decide how far each one goes. It runs on the Claude Code, Codex, Cursor CLI, Grok, Cline, OpenCode or Pi you already have."
     },
     "deb": {
+      "fpm": [
+        "--depends",
+        "libgomp1"
+      ],
       "recommends": [
         "gnome-keyring"
       ]

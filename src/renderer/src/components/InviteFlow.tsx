@@ -4,7 +4,9 @@
 import { useState, type ReactNode } from 'react'
 import { L, locale } from '../../../shared/lang'
 import { EVERYTHING, restricted } from '../../../shared/access'
+import { accountEmail } from '../../../shared/account-email'
 import {
+  accountEnabled,
   amAdmin,
   amOwner,
   createInvite,
@@ -130,6 +132,9 @@ function InviteForm({ onClose }: { onClose: () => void }): ReactNode {
   const owner = useStore(amOwner)
   const team = useStore((s) => s.settings.workspaceLabel?.trim() ?? '')
   const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const required = accountEnabled()
+  const missing = required && !accountEmail(email)
   const [about, setAbout] = useState('')
   const [role, setRole] = useState<'member' | 'admin'>('member')
   const [access, setAccess] = useState<PersonAccess>(EVERYTHING)
@@ -138,10 +143,10 @@ function InviteForm({ onClose }: { onClose: () => void }): ReactNode {
   const [error, setError] = useState('')
   const picked = role === 'member' && access.mode === 'picked'
   const make = (): void => {
-    if (busy) return
+    if (busy || missing) return
     setBusy(true)
     setError('')
-    void createInvite({ role, about: about.trim(), name: name.trim(), ...(picked ? { access } : {}) }).then(
+    void createInvite({ role, ...(required ? { email: email.trim() } : {}), about: about.trim(), name: name.trim(), ...(picked ? { access } : {}) }).then(
       (r) => openDialog({ kind: 'invite-ready', link: inviteLink(r.code), ...(name.trim() ? { name: name.trim() } : {}), summary: inviteSummary(role, about, picked) }),
       (e: unknown) => (setError(message(e)), setBusy(false))
     )
@@ -149,10 +154,17 @@ function InviteForm({ onClose }: { onClose: () => void }): ReactNode {
   const roles = owner ? (['member', 'admin'] as const) : (['member'] as const)
   return (
     <Modal title={L('ui.invite.inviteTo', { team, hasTeam: !!team })} onClose={onClose} className="invite-dialog">
+      {required && (
+        <label className="field">
+          <span className="field__label">{L('ui.invite.email')}</span>
+          <input autoFocus type="email" required value={email} maxLength={254} onChange={(e) => (setEmail(e.target.value), setError(''))} />
+          <small className="hint">{L('ui.account.invite')}</small>
+        </label>
+      )}
       <div className="grid2">
         <label className="field">
           <span className="field__label">{L('ui.invite.name')}</span>
-          <input autoFocus value={name} maxLength={60} placeholder={L('ui.invite.eGJulia')} onChange={(e) => (setName(e.target.value), setError(''))} />
+          <input autoFocus={!required} value={name} maxLength={60} placeholder={L('ui.invite.eGJulia')} onChange={(e) => (setName(e.target.value), setError(''))} />
           <span className="hint">{L('ui.invite.theyConfirmItWhenTheyJoin')}</span>
         </label>
         <label className="field">
@@ -203,7 +215,7 @@ function InviteForm({ onClose }: { onClose: () => void }): ReactNode {
         <button className="btn btn--ghost btn--sm" onClick={onClose}>
           {L('ui.invite.cancel')}
         </button>
-        <button className="btn btn--primary btn--sm" disabled={busy} onClick={make}>
+        <button className="btn btn--primary btn--sm" disabled={busy || missing} onClick={make}>
           {L('ui.invite.createInvite')}
         </button>
       </footer>
