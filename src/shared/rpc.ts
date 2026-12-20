@@ -367,7 +367,7 @@ export interface Api {
   setMyName(p: { name: string; about?: string }): void // about: what I do, for the agents
   setMyPicture(p: { picture?: string }): void // my own picture, a small square image; none takes it off
   setDelegation(p: { to: string | null; until?: number }): void // someone answers and approves for me until then; null ends it
-  createInvite(p: { role: Exclude<Role, 'owner'>; about?: string; name?: string; restore?: string; access?: PersonAccess }): { code: string; expiresAt: number } // name: whom it is for (the page fills it in)
+  createInvite(p: { role: Exclude<Role, 'owner'>; about?: string; name?: string; email?: string; restore?: string; access?: PersonAccess }): { code: string; expiresAt: number } // name: whom it is for (the page fills it in)
   revokeInvite(p: { id: string }): void
   renewInvite(p: { id: string }): { id: string; code: string; expiresAt: number } // a new link for an invite not used yet: the old one stops, the new one says the same
   listInvites(): Invite[]
@@ -385,6 +385,7 @@ export interface Api {
   joinedNoticeSeen(p: { personId: string }): void // the inbox's "<Nome> entrou no time" dismissed
   removePerson(p: { id: string }): void // their access ends at once: keys gone, open connections closed; what they owned goes to the owner
   setRole(p: { id: string; role: Exclude<Role, 'owner'> }): void
+  setPersonEmail(p: { id: string; email: string }): void // the email someone signs in with on a server (Pessoas › Pedir e-mail)
   setPersonAccess(p: { id: string; access: PersonAccess }): void // what a member sees; admins and the owner always see everything
   purgePerson(p: { id: string }): void // the owner, before the 30 days: a removed person's DMs and memories go now
   leave(): void // someone (not the owner) leaves on their own: access ends, and their DMs, memories and own routines go now

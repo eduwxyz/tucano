@@ -17,9 +17,9 @@ export class Signins {
 
   // The person a key opens, asking the core when it isn't remembered. A refused key isn't kept:
   // each try costs the asker a guess instead (unless it was someone's who was removed).
-  async lookup(key: string): Promise<{ person?: Person; removed?: boolean } | undefined> {
+  async lookup(key: string, fresh = false): Promise<{ person?: Person; removed?: boolean } | undefined> {
     const hit = this.cache.get(key)
-    if (hit && this.now() - hit.at < AUTH_CACHE_MS) return { person: hit.person }
+    if (!fresh && hit && this.now() - hit.at < AUTH_CACHE_MS) return { person: hit.person }
     this.cache.delete(key)
     const found = await this.ask(key)
     if (found && 'removed' in found) return { removed: true }
@@ -173,7 +173,7 @@ export const esc = (t: string): string => t.replace(/[&<>"']/g, (c) => ({ '&': '
 
 // The plain page every server-made page shares (the OAuth callback's look).
 export const PAGE_STYLE =
-  'body{font:15px system-ui;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f3ee;color:#1d1a16}@media(prefers-color-scheme:dark){body{background:#1a1917;color:#f1ece4}input{background:#262421;color:inherit}}main{max-width:460px;padding:24px}p{opacity:.8;line-height:1.5}form{display:grid;gap:10px;margin-top:16px}input{font:inherit;padding:10px 12px;border:1px solid #8884;border-radius:8px}button{font:inherit;padding:10px 12px;border:0;border-radius:8px;background:#1d1a16;color:#f6f3ee;cursor:pointer}.err{color:#b3261e;opacity:1}@media(prefers-color-scheme:dark){button{background:#f1ece4;color:#1a1917}}'
+  'body{font:15px system-ui;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f3ee;color:#1d1a16}@media(prefers-color-scheme:dark){body{background:#1a1917;color:#f1ece4}input{background:#262421;color:inherit}}main{max-width:460px;padding:24px}p{opacity:.8;line-height:1.5}form{display:grid;gap:10px;margin-top:16px}input{font:inherit;padding:10px 12px;border:1px solid #8884;border-radius:8px}button{font:inherit;padding:10px 12px;border:0;border-radius:8px;background:#1d1a16;color:#f6f3ee;cursor:pointer}.err{color:#b3261e;opacity:1}a{color:inherit}a.go{display:inline-block;margin:6px 0;padding:10px 14px;border-radius:8px;background:#1d1a16;color:#f6f3ee;text-decoration:none}@media(prefers-color-scheme:dark){button,a.go{background:#f1ece4;color:#1a1917}}'
 export const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'none'"
 
 // The invite's page (B1): the team on the left (its name and picture, who invited, who is here, the agents
@@ -271,7 +271,7 @@ export function invitePage(o: { code: string; lang: Lang; info: InviteInfo; owne
       `<div class="field"><label for="name">${esc(L('server.people.yourName'))}</label><input id="name" name="name" autocomplete="name" maxlength="60" required autofocus value="${esc(name)}"></div>` +
       `<div class="field"><label for="about">${esc(L('server.people.whatYouDo'))} <span>${esc(hint)}</span></label><input id="about" name="about" maxlength="200" value="${esc(about)}"></div>` +
       `<div class="how"><strong>${esc(L('server.people.howItWorksHere'))}</strong>${rules}</div>` +
-      `<div class="go"><button type="submit">${esc(L('server.people.joinTheTeam'))}</button><span>${esc(roleLine)}</span></div></form></div>`
+      `<div class="go"><button type="submit">${esc(i.email ? L('server.account.enter', { email: i.email }) : L('server.people.joinTheTeam'))}</button><span>${esc(roleLine)}</span></div></form></div>`
   }
   return (
     `<!doctype html><html lang="${esc(tagOf(o.lang))}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta property="og:title" content="${esc(title)}">` +

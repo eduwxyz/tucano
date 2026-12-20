@@ -1,6 +1,9 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "5 horas": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "5 hours"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "5 horas"}}}},
+    "Semana": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Week"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Semana"}}}},
+    "Renova em": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Resets on"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Renova em"}}}},
     "Este agendamento avançado será mantido. Para alterar os horários, abra o Tucano completo.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This advanced schedule will be preserved. To change its timing, open the full Tucano app."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Este agendamento avançado será mantido. Para alterar os horários, abra o Tucano completo."}}}},
     "Confirmar importação": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Confirm import"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Confirmar importação"}}}},
     "Importar": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Import"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Importar"}}}},
@@ -65,6 +68,9 @@
     "Rotina salva. Falta ajustar o horário. Salve de novo para concluir.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Routine saved. Save again to finish adjusting the time."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Rotina salva. Falta ajustar o horário. Salve de novo para concluir."}}}},
     "Sem registro, o filtro só funciona com o app aberto.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Without registration, the filter only works while the app is open."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Sem registro, o filtro só funciona com o app aberto."}}}},
     "Seu time": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Your team"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Seu time"}}}},
+    "Fixar conversa": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Pin chat"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Fixar conversa"}}}},
+    "Desafixar conversa": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Unpin chat"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Desafixar conversa"}}}},
+    "Conversa fixada": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Pinned chat"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Conversa fixada"}}}},
     "Silenciar conversa": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Mute conversation"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Silenciar conversa"}}}},
     "Tentar novamente": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Try again"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Tentar novamente"}}}},
     "Teste local recebido. Este aviso foi criado no aparelho.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Local test received. This alert was created on your device."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Teste local recebido. Este aviso foi criado no aparelho."}}}},
@@ -3124,6 +3130,8 @@
         }
       }
     },
+    "Mídias e arquivos": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Media and files"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Mídias e arquivos"}}}},
+    "Nenhum arquivo nesta conversa.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No files in this chat."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Nenhum arquivo nesta conversa."}}}},
     "Arquivo": {
       "localizations": {
         "en": {
@@ -16108,6 +16116,9 @@
         }
       }
     },
+    "Não lidas": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Unread"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Não lidas"}}}},
+    "Você está em dia.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "You’re all caught up."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Você está em dia."}}}},
+    "Nenhuma conversa não lida com esse nome.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No unread chats with that name."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Nenhuma conversa não lida com esse nome."}}}},
     "Tudo": {
       "localizations": {
         "en": {

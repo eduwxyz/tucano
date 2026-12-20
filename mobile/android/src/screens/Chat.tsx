@@ -250,7 +250,8 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
   const keyboard = useKeyboardHeight();
   const reading = useReading();
   const [channelSettings, setChannelSettings] = useState(false);
-  const [favorites, showPanel] = useState(false);
+  const [gallery, showGallery] = useState(false);
+  const [favorites, showFavorites] = useState(false);
   const [summary, setSummary] = useState(false);
 
   // The thread's first message as it is now (its run goes on while the thread is open).
@@ -305,7 +306,7 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
         actions={
           <>
             {threadRootId == null && conversation != null ? (
-              <MoreMenu openPanel={() => showPanel(true)} c={conversation} agent={dmAgent} openChannel={() => setChannelSettings(true)} openSummary={() => setSummary(true)} />
+              <MoreMenu openGallery={() => showGallery(true)} openFavorites={() => showFavorites(true)} c={conversation} agent={dmAgent} openChannel={() => setChannelSettings(true)} openSummary={() => setSummary(true)} />
             ) : null}
             {threadRootId != null ? (
               <Pressable
@@ -329,7 +330,8 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
       </Pressable>}
       <Composer key={conversationId + '|' + threadRootId} conversationId={conversationId} thread={threadRootId} />
       {channelSettings ? <ChannelSettings id={conversationId} onDismiss={() => setChannelSettings(false)} /> : null}
-      {favorites && <FavoritesPanel chat={conversationId} close={() => showPanel(false)} />}
+      {gallery && <GalleryPanel chat={conversationId} close={() => showGallery(false)} />}
+      {favorites && <FavoritesPanel chat={conversationId} close={() => showFavorites(false)} />}
       {summary ? <SummarySheet conversationId={conversationId} threadRoot={threadRoot} onDismiss={() => setSummary(false)} /> : null}
     </View>
   );
@@ -603,7 +605,7 @@ function ChatHeader({ c, openChannel }: { c: Conversation; openChannel: () => vo
 }
 
 /** The "⋯" menu: the channel, the agent's page, the summary. */
-function MoreMenu({ openPanel, c, agent, openChannel, openSummary }: { openPanel: () => void; c: Conversation; agent: Agent | null; openChannel: () => void; openSummary: () => void }) {
+function MoreMenu({ openGallery, openFavorites, c, agent, openChannel, openSummary }: { openGallery: () => void; openFavorites: () => void; c: Conversation; agent: Agent | null; openChannel: () => void; openSummary: () => void }) {
   const nav = useNav();
   const T = useTheme();
   const [open, setOpen] = useState(false);
@@ -626,7 +628,9 @@ function MoreMenu({ openPanel, c, agent, openChannel, openSummary }: { openPanel
         {!c.isChannel && agent != null ? (
           <MenuItem title={t('Ver %@', agent.name)} icon={Icons.AccountCircle} onClick={() => { setOpen(false); nav.open(Route.Agent(agent.id)); }} />
         ) : null}
-        <MenuItem title={t('Mensagens favoritas')} icon={Icons.CollectionsBookmark} onClick={() => { setOpen(false); openPanel(); }} />
+        <MenuItem title={current.chatPins.has(c.id) ? t('Desafixar conversa') : t('Fixar conversa')} icon={Icons.PushPin} onClick={() => { setOpen(false); current.toggleChatPin(c.id); }} />
+        <MenuItem title={t('Mídias e arquivos')} icon={Icons.PhotoLibrary} onClick={() => { setOpen(false); openGallery(); }} />
+        <MenuItem title={t('Mensagens favoritas')} icon={Icons.CollectionsBookmark} onClick={() => { setOpen(false); openFavorites(); }} />
         <MenuItem title={current.muted.includes(c.id) ? t('Ativar avisos da conversa') : t('Silenciar conversa')} icon={Icons.NotificationsNone} onClick={() => { setOpen(false); current.toggleMute(c.id); }} />
         <MenuItem title={t('Resumo da conversa')} icon={Icons.AutoMirrored.Rounded.Notes} onClick={() => { setOpen(false); openSummary(); }} />
       </DropdownMenu>
@@ -1110,6 +1114,22 @@ function RunFooter({ message, run }: { message: Message; run: Run }) {
         <PillButton title={t('Continuar')} icon={Icons.PlayArrow} fill={T.action} text="#ffffff" onClick={() => store.launch(() => store.continueRun(message))} />
       ) : null}
     </View>
+  );
+}
+
+function GalleryPanel({ chat, close }: { chat: string; close: () => void }) {
+  const store = useStore();
+  const T = useTheme();
+  const files = store.artifacts.filter(a => a.conversationId === chat ||
+    (a.conversationId == null && a.messageId != null && store.messageById(a.messageId)?.conversationId === chat))
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+  useEffect(() => { if (store.page) close(); }, [store.page, close]);
+  return (
+    <Sheet title={t('Mídias e arquivos')} cancel={t('Fechar')} onDismiss={close}>
+      <FlatList data={files} keyExtractor={a => a.id} contentContainerStyle={{ padding: 16, gap: 16 }}
+        ListEmptyComponent={<Text style={[body(16), { color: T.text2 }]}>{t('Nenhum arquivo nesta conversa.')}</Text>}
+        renderItem={({ item }) => <ArtifactStrip artifacts={[item]} />} />
+    </Sheet>
   );
 }
 

@@ -132,6 +132,18 @@ describe("an agent's browser", () => {
     expect((await browser.call(lia(), 'browser_open', { url: 'file:///etc/passwd' }, ctx)).result.isError).toBe(true)
   })
 
+  it.each([
+    ['left', { dx: -650, dy: 0 }, 'pra esquerda'],
+    ['right', { dx: 650, dy: 0 }, 'pra direita'],
+    ['up', { dy: -650 }, 'pra cima'],
+    ['down', { dy: 650 }, 'pra baixo']
+  ] as const)('scrolls %s on the requested axis and describes that direction', async (direction, args, detail) => {
+    await browser.call(lia(), 'browser_open', { url: 'https://example.org' }, ctx)
+    await browser.call(lia(), 'browser_scroll', { direction }, ctx)
+    expect(fake.calls).toContainEqual({ op: 'scroll', args })
+    expect(browserStep('browser_scroll', { direction }).detail).toBe(detail)
+  })
+
   it('the panel shows what it is doing, where it clicked, and streams the screen only while it works', async () => {
     const host = fake.host
     let during: unknown

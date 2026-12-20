@@ -22,6 +22,7 @@ const onDisk = readdirSync(LOCALES)
   .map((f) => f.replace(/\.json$/, ''))
 const all = catalogs()
 const source = all[SOURCE_LANG]!
+const groups = new Set(Object.keys(source).map((id) => id.split('.')[0]))
 
 // The values each message names, in any of the complete catalogs.
 const declared = new Map<string, Set<string>>()
@@ -39,15 +40,24 @@ for (const id of Object.keys(source)) {
 type Call = { file: string; line: number; id?: string; keys?: string[]; old: boolean }
 const calls: Call[] = []
 const literals = new Set<string>()
+// Every literal in src/ shaped like a message id, with its location. L(anId) hides the id from the
+// call check below when it comes from a map or a helper; this catches those too. Catalog ids have at
+// least three parts, so "core.js" (a Node built-in) is not one.
+const idLiterals = new Map<string, string>()
 for (const file of files(join(ROOT, 'src'))) {
   const src = readFileSync(file, 'utf8')
   const ast = parse(src, { sourceType: 'module', plugins: file.endsWith('.tsx') ? ['typescript', 'jsx'] : ['typescript'] })
   const where = relative(ROOT, file)
+  const literal = (value: string, n: unknown): void => {
+    literals.add(value)
+    const parts = value.split('.')
+    if (ID.test(value) && parts.length > 2 && groups.has(parts[0]!)) idLiterals.set(value, `${where}:${(n as { loc: { start: { line: number } } }).loc.start.line}`)
+  }
   const walk = (n: unknown): void => {
     if (!n || typeof n !== 'object') return
     const node = n as { type?: string; [k: string]: unknown }
-    if (node.type === 'StringLiteral') literals.add(node['value'] as string)
-    if (node.type === 'TemplateElement') literals.add((node['value'] as { cooked: string }).cooked)
+    if (node.type === 'StringLiteral') literal(node['value'] as string, node)
+    if (node.type === 'TemplateElement') literal((node['value'] as { cooked: string }).cooked, node)
     if (node.type === 'CallExpression') {
       const callee = node['callee'] as { type: string; name?: string }
       const args = node['arguments'] as { type: string; value?: string; properties?: { type: string; key?: { type: string; name?: string; value?: string } }[] }[]
@@ -124,6 +134,11 @@ describe('the code', () => {
       if (missing.length) problems.push(`${c.file}:${c.line} ${c.id} needs {${missing.join('}, {')}}`)
       if (unused.length) problems.push(`${c.file}:${c.line} ${c.id} has no {${unused.join('}, {')}}`)
     }
+    // The loop above skips L(anId): its id is a value in a map or an argument to a helper that calls
+    // L(). Check every catalog-shaped literal in src/ instead, so a typo fails here rather than printing
+    // the raw id at runtime.
+    const direct = new Set(calls.map((c) => c.id).filter((id): id is string => id !== undefined))
+    for (const [id, at] of idLiterals) if (!direct.has(id) && source[id] === undefined) problems.push(`${at} ${id} is not in locales/${SOURCE_LANG}.json`)
     expect(problems).toEqual([])
   })
 

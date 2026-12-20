@@ -79,7 +79,7 @@ describe('an agent whose computer is this Mac', () => {
     db.saveAgent(agent())
     db.createConversation({ id: 'c1', kind: 'channel', name: 'conteudo', members: ['prod-0001'] })
     // Windows needs its own PATH (Git Bash, node) and SystemRoot for anything to start.
-    const base = win ? { PATH: process.env['PATH'], SystemRoot: process.env['SystemRoot'] } : { PATH: '/usr/bin:/bin' }
+    const base = win ? { PATH: process.env['PATH'], SystemRoot: process.env['SystemRoot'] } : { PATH: process.env['PATH'] ?? '/usr/bin:/bin' }
     mac = new MacComputer({ db, dataDir, emit: () => {}, env: async () => ({ ...base, HOME: homedir(), FROM_SHELL: 'sim' }) })
     mkdirSync(mac.folder('prod-0001'), { recursive: true })
     work = realpathSync(mac.folder('prod-0001'))
@@ -210,7 +210,9 @@ describe("the user's shell environment", () => {
     const path = Object.entries(env).find(([k]) => k.toUpperCase() === 'PATH')?.[1]
     // Windows doesn't care how a directory is spelled, and this machine's PATH says C:\WINDOWS
     // while another says C:\Windows: compared without case, the check holds on both.
-    expect(win ? (path ?? '').toLowerCase() : path).toContain(win ? 'c:\\windows' : '/usr/bin')
+    // The directories differ between systems (NixOS has no /usr/bin on the login PATH);
+    // what matters is that the login shell, not the app's own environment, set the PATH.
+    expect(win ? (path ?? '').toLowerCase() : path).toContain(win ? 'c:\\windows' : '/bin')
     expect(env['HOME']).toBe(homedir())
     expect(env['TUCANO_SEGREDO']).toBeUndefined()
   }, 20_000)
