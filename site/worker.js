@@ -28,6 +28,13 @@ const MAX_BODY = 8 * 1024
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
 const json = (status, value) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } })
+
+// A browser's request from a page of another site (it says its Origin, and it isn't ours). "null" (a
+// sandboxed frame, a file) is another site too.
+export const otherSite = (request) => {
+  const origin = request.headers.get('origin')
+  return origin !== null && origin !== new URL(request.url).origin
+}
 const words = (lang, pt, en) => (lang === 'en' ? en : pt)
 const clip = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '')
 
@@ -105,8 +112,7 @@ function downloadMail(lang) {
 export async function lista(request, env) {
   if (request.method !== 'POST') return json(405, { error: 'POST' })
   // Only from the site's own pages.
-  const origin = request.headers.get('origin')
-  if (origin && new URL(origin).host !== new URL(request.url).host) return json(403, { error: 'origin' })
+  if (otherSite(request)) return json(403, { error: 'origin' })
   const text = await request.text()
   if (text.length > MAX_BODY) return json(413, { error: 'too large' })
   let b
@@ -176,8 +182,7 @@ async function tellTeam(row, env) {
 
 export async function empresa(request, env) {
   if (request.method !== 'POST') return json(405, { error: 'POST' })
-  const origin = request.headers.get('origin')
-  if (origin && new URL(origin).host !== new URL(request.url).host) return json(403, { error: 'origin' })
+  if (otherSite(request)) return json(403, { error: 'origin' })
   if (env.COMPANY_LIMIT && !(await env.COMPANY_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') || 'none' })).success) return json(429, { error: 'too many' })
   const text = await request.text()
   if (text.length > MAX_BODY) return json(413, { error: 'too large' })

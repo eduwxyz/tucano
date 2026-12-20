@@ -4,6 +4,8 @@
 // The prices are found by lookup key (team_base_*, team_seat_*, team_ai_*), so test and live work alike.
 // Needs a restricted key that can read prices and write Checkout Sessions:
 //   npx wrangler secret put STRIPE_SECRET_KEY   (rk_live_…)
+// Both routes here spend that key, so each takes a few requests a minute per caller (PAY_LIMIT) and
+// only from the site's own pages: another site can't make a visitor's browser open sessions.
 
 const API = 'https://api.stripe.com/v1'
 const BASE_SEATS = 5
@@ -11,6 +13,8 @@ const MIN_SEATS = 2
 const MAX_SEATS = 15
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+const MAX_BODY = 2048
+const tooMany = async (request, env) => !!env.PAY_LIMIT && !(await env.PAY_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') || 'none' })).success
 
 // What the page sends, checked: anything outside the plan's rules is refused, never adjusted.
 export function order(b) {
@@ -48,9 +52,18 @@ export function sessionFields(o, prices, origin) {
 
 export async function empresaCheckout(request, env) {
   if (request.method !== 'POST') return json(405, { error: 'POST' })
+  const origin = request.headers.get('origin')
+  if (origin !== null && origin !== new URL(request.url).origin) return json(403, { error: 'origin' })
   if (!env.STRIPE_SECRET_KEY) return json(503, { error: 'unavailable' })
-  const o = order(await request.json().catch(() => null))
+  const text = Number(request.headers.get('content-length') || 0) > MAX_BODY ? null : await request.text()
+  if (text === null || text.length > MAX_BODY) return json(413, { error: 'too large' })
+  let sent = null
+  try {
+    sent = JSON.parse(text)
+  } catch {}
+  const o = order(sent)
   if (!o) return json(400, { error: 'bad_order' })
+  if (await tooMany(request, env)) return json(429, { error: 'too many' })
   const auth = { authorization: `Bearer ${env.STRIPE_SECRET_KEY}` }
   const key = (kind) => `team_${kind}_${o.currency}_${o.period}`
   try {
@@ -99,7 +112,13 @@ export async function recharge(request, env) {
   const page = `${url.origin}${lang === 'en' ? '/en/top-up/' : '/recarga/'}`
   const back = (why) => Response.redirect(`${page}?${new URLSearchParams({ ...(slug ? { t: slug } : {}), erro: why })}`, 303)
   if (!slug || !pack) return back('pedido')
+  // The amounts are links on the top-up page, which shows whose Tucano it is. A browser says where a
+  // request came from: one that another site started (a link, a picture) or that was typed goes to
+  // the page instead of straight to a payment.
+  const from = request.headers.get('sec-fetch-site')
+  if (request.method !== 'GET' || (from !== null && from !== 'same-origin')) return Response.redirect(`${page}?${new URLSearchParams({ t: slug })}`, 303)
   if (!env.STRIPE_SECRET_KEY) return back('indisponivel')
+  if (await tooMany(request, env)) return back('stripe')
   const auth = { authorization: `Bearer ${env.STRIPE_SECRET_KEY}` }
   const key = `recharge_${lang === 'pt' ? 'brl' : 'usd'}_${pack}`
   try {
