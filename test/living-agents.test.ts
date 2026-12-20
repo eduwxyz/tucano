@@ -360,6 +360,20 @@ describe('what waits on people', () => {
     await r.idle()
     expect(turns.at(-1)!.prompt).not.toContain('## Esperando pessoas aqui')
   })
+
+  it('masks secrets in pending approval arguments before showing them in live context', async () => {
+    const now = Date.now()
+    const secret = 'sk_' + 'live_51ABCdefGHIjklMNOpqrSTUvwx'
+    db.saveMessage({ id: 'asked-sec', conversationId: 'c', author: { kind: 'agent', id: 'dev' }, text: 'Posso rodar?', at: now - 1000, run: { status: 'waiting_approval', depth: 1, steps: [] } })
+    db.createApproval({ id: 'ap-sec', hash: 'hs', agentId: 'dev', conversationId: 'c', messageId: 'asked-sec', connectorId: 'computer', connectorName: 'Computador', tool: 'bash', args: { command: `API_KEY=${secret} curl https://api.example.com` }, why: 'chamar API', highRisk: false, state: 'pending', createdAt: now - 1000, expiresAt: now + 3_600_000 })
+    const r = team({ dev: () => 'Ok.' })
+    await r.send('c', '@dev status?')
+    await r.idle()
+    const prompt = turns.at(-1)!.prompt
+    expect(prompt).toContain('## Esperando pessoas aqui')
+    expect(prompt).not.toContain(secret)
+    expect(prompt).toContain('••••')
+  })
 })
 
 describe('where a request lands', () => {

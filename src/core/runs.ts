@@ -5164,7 +5164,8 @@ ${note}`,
       .filter((a) => a.expiresAt > now && (!a.account || a.account === requester.id))
       .map((a) => {
         const args = JSON.stringify(a.args)
-        return { kind: 'approval', by: name(a.agentId), at: a.createdAt, what: clip(`${a.connectorName} · ${a.tool}${a.why ? ` (${a.why})` : ''}${args && args !== '{}' ? ` ${args}` : ''}`, 240) }
+        const raw = `${a.connectorName} · ${a.tool}${a.why ? ` (${a.why})` : ''}${args && args !== '{}' ? ` ${args}` : ''}`
+        return { kind: 'approval', by: name(a.agentId), at: a.createdAt, what: clip(maskSecrets(raw), 240) }
       })
     const questions: Waiting[] = db
       .openQuestions()

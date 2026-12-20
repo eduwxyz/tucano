@@ -515,8 +515,10 @@ export class Routines {
     const t = r.trigger
     if (t?.kind !== 'quiet' || this.running.has(r.id) || this.waking.has(r.id)) return
     const since = this.deps.runner.quietSince?.(r.conversationId)
-    if (since === undefined || now - since < t.minutes * 60_000) return
+    if (since === undefined) return
     const fired = (t.fired ?? []).filter((at) => now - at < 86_400_000)
+    const lastActivity = Math.max(since, r.lastAt ?? 0, fired.at(-1) ?? 0)
+    if (now - lastActivity < t.minutes * 60_000) return
     if (fired.length >= QUIET_DAY_MAX) return
     this.waking.add(r.id)
     let back: number | undefined
@@ -526,16 +528,40 @@ export class Routines {
       this.waking.delete(r.id)
     }
     if (back !== undefined && back > now) return
+    // Re-check after awaiting planBack: a message or reply may have started in the meantime.
+    const sinceAfter = this.deps.runner.quietSince?.(r.conversationId)
+    if (sinceAfter === undefined) return
     const latest = this.deps.db.routine(r.id)
     if (!latest?.enabled || latest.trigger?.kind !== 'quiet' || this.running.has(r.id)) return
     const lt = latest.trigger
+    const firedLatest = (lt.fired ?? []).filter((at) => now - at < 86_400_000)
+    const afterActivity = Math.max(sinceAfter, latest.lastAt ?? 0, firedLatest.at(-1) ?? 0)
+    if (now - afterActivity < lt.minutes * 60_000 || firedLatest.length >= QUIET_DAY_MAX) return
     const last = latest.lastMessageId
     const judged = !last || last === lt.judged
-    const idle = judged ? (lt.idle ?? 0) : this.movedNothing(last) ? (lt.idle ?? 0) + 1 : 0
-    const trigger = { ...lt, fired: [...fired, now], idle, ...(last ? { judged: last } : {}) }
-    if (idle >= QUIET_IDLE_STOP) return this.tired({ ...latest, trigger: { ...trigger, fired } })
+    // A message posted in the conversation after our last run (a person replying or an approval running) resets the idle count.
+    const lastAt = last ? (this.deps.db.message(last)?.at ?? 0) : 0
+    const newActivity = !!last && this.deps.db.lastMessageAt(r.conversationId) > lastAt
+    const baseIdle = newActivity ? 0 : (lt.idle ?? 0)
+    const idle = judged ? baseIdle : this.movedNothing(last) ? baseIdle + 1 : 0
+    const trigger = { ...lt, fired: [...firedLatest, now], idle, ...(last ? { judged: last } : {}) }
+    if (idle >= QUIET_IDLE_STOP) {
+      // While approvals or questions still wait on a person here, hold off without turning the routine off:
+      // it stays quiet until a person answers or writes here, then resumes on its own.
+      if (this.hasWaiting(r.conversationId, now)) {
+        this.store({ ...latest, trigger: { ...trigger, fired: firedLatest } })
+        return
+      }
+      return this.tired({ ...latest, trigger: { ...trigger, fired: firedLatest } })
+    }
     this.store({ ...latest, trigger })
     this.fire(r.id, { scheduledAt: now, late: false }, false, 'quiet')
+  }
+
+  private hasWaiting(conversationId: string, now: number): boolean {
+    const { db } = this.deps
+    if (db.pendingApprovalsIn(conversationId).some((a) => a.expiresAt > now)) return true
+    return db.openQuestions().some((q) => q.conversationId === conversationId)
   }
 
   // Whether the work a run set off moved nothing: its job got nothing done, nor did the reply itself.

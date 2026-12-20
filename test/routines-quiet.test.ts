@@ -163,6 +163,71 @@ describe('when its conversation goes quiet', () => {
     expect(again.trigger).toEqual({ kind: 'quiet', minutes: 24 * 60, fired: [clock] })
     expect(again.nextAt).toBeUndefined()
   })
+
+  it('holds off without turning itself off when something still waits on a person, and resumes after new activity', async () => {
+    const r = make(30)
+    db.saveMessage({ id: 'asked', conversationId: 'c1', author: { kind: 'agent', id: 'a1' }, text: 'Posso publicar?', at: clock - 40 * MIN, run: { status: 'waiting_approval', depth: 1, steps: [] } })
+    db.createApproval({ id: 'ap1', hash: 'h1', agentId: 'a1', conversationId: 'c1', messageId: 'asked', connectorId: 'computer', connectorName: 'Computador', tool: 'bash', args: { command: 'deploy' }, why: '', highRisk: false, state: 'pending', createdAt: clock - 40 * MIN, expiresAt: clock + 24 * 3_600_000 })
+    await pass() // 1: nothing moved
+    await pass() // 2: nothing moved
+    await pass() // 3: nothing moved
+    expect(runs).toBe(3)
+    await pass() // judges 3: holds off, stays enabled, fires nothing
+    expect(runs).toBe(3)
+    expect(db.routine(r.id)?.enabled).toBe(true)
+    expect(notes).toHaveLength(0)
+
+    // Subsequent ticks while still quiet and waiting spend nothing.
+    await pass()
+    expect(runs).toBe(3)
+    expect(db.routine(r.id)?.enabled).toBe(true)
+
+    // A person replies/approves: a new message in the conversation resets idle, so after quiet minutes it resumes.
+    const personReplyAt = clock + 5 * MIN
+    db.saveMessage({ id: 'human-1', conversationId: 'c1', author: { kind: 'person', id: db.ownerId() }, text: 'Aprovado, pode seguir', at: personReplyAt })
+    clock = personReplyAt + 31 * MIN
+    quietSince = personReplyAt
+    routines.tick()
+    await settle(routines)
+    expect(runs).toBe(4)
+  })
+
+  it('waits its full interval after a skipped fire instead of retrying every minute', async () => {
+    make(30)
+    skip = true
+    quietSince = clock - 60 * MIN
+    routines.tick()
+    await settle(routines)
+    clock += MIN // 1 minute later: still inside the 30-minute interval since fired
+    routines.tick()
+    await settle(routines)
+    const r = db.routines()[0]!
+    expect(r.trigger?.kind === 'quiet' ? r.trigger.fired?.length : 0).toBe(1)
+  })
+
+  it('does not fire if the conversation became active while checking planBack', async () => {
+    let release!: () => void
+    const slow = new Routines({
+      db,
+      runner: {
+        runRoutine: async () => {
+          runs++
+          return undefined
+        },
+        quietSince: () => quietSince,
+        planBack: () => new Promise<number | undefined>((res) => (release = () => res(undefined)))
+      },
+      emit: () => {},
+      now: () => clock
+    })
+    slow.save({ name: 'Seguir', agentId: 'a1', conversationId: 'c1', prompt: 'Vai.', schedule: { days: [], time: '09:00' }, trigger: { kind: 'quiet', minutes: 30 }, enabled: true })
+    quietSince = clock - 40 * MIN
+    slow.tick()
+    quietSince = undefined // a reply started while planBack was pending
+    release()
+    await settle(slow)
+    expect(runs).toBe(0)
+  })
 })
 
 describe('the conversation, as the runner sees it', () => {

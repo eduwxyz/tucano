@@ -15,11 +15,10 @@ export function planWindowsOf(settings: Pick<Settings, 'quota' | 'codexQuota' | 
   return undefined
 }
 
-// When the plan lets the login work again: the earliest reset of a window that is full. With the
-// five hours and the week both full, that's the five hours': a try then finds the week still out, and
-// by then the week is the only full window left, so the next wait is the right one. undefined: no full
-// window that resets later, so nothing says it's out, or until when.
+// When the plan lets the login work again: the latest reset among its full windows. With both the
+// five-hour and weekly windows full, the login stays out until the weekly window resets too.
+// undefined: no full window that resets later, so nothing says it's out, or until when.
 export function freesUpAt(q: CodexQuota | undefined, now: number): number | undefined {
   const full = (q?.windows ?? []).filter((w) => w.utilization >= FULL && w.resetsAt > now)
-  return full.length ? Math.min(...full.map((w) => w.resetsAt)) : undefined
+  return full.length ? Math.max(...full.map((w) => w.resetsAt)) : undefined
 }

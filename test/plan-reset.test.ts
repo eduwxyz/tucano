@@ -5,9 +5,10 @@ import type { Settings } from '../src/shared/types'
 const w = (utilization: number, resetsAt: number, minutes = 300) => ({ minutes, utilization, resetsAt })
 
 describe('when a plan that ran out is back', () => {
-  it('is the earliest reset of a full window', () => {
-    expect(freesUpAt({ windows: [w(1, 500), w(1, 9000, 10_080)], at: 0 }, 100)).toBe(500)
+  it('is the latest reset among full windows on a login', () => {
+    expect(freesUpAt({ windows: [w(1, 500), w(1, 9000, 10_080)], at: 0 }, 100)).toBe(9000)
     expect(freesUpAt({ windows: [w(0.4, 500), w(0.99, 9000, 10_080)], at: 0 }, 100)).toBe(9000)
+    expect(freesUpAt({ windows: [w(1, 500), w(0.4, 9000, 10_080)], at: 0 }, 100)).toBe(500)
   })
 
   it('is unknown when no window is full, or the full one already reset', () => {
