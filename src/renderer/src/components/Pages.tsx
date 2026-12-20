@@ -1203,7 +1203,9 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
           )}
           {!isNew && pane('ferramentas') && draft.computer && (
             <Section title={L('ui.pages.vaultKeys')} help={L('ui.pages.keysNameMayUseInItsCommands', { name })}>
-              <AgentVaultKeys agentId={draft.id} name={draft.name} />
+              <div className="lgroup__pad">
+                <AgentVaultKeys agentId={draft.id} name={draft.name} />
+              </div>
             </Section>
           )}
 
