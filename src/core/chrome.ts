@@ -616,7 +616,8 @@ export class ChromeBrowsers {
         if (isWin) await this.closing.get(agentId)
         const profile = this.profile(agentId)
         checkProfile(profile)
-        rmSync(profile, { recursive: true, force: true })
+        // Windows can keep individual files open briefly after Chrome releases the profile.
+        rmSync(profile, { recursive: true, force: true, maxRetries: isWin ? 5 : 0 })
       }
       return { url: '', title: '' }
     }
