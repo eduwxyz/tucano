@@ -2,11 +2,13 @@
 // code asks "open a terminal with this", "where is Chrome?", "how do I spawn this
 // CLI?", and never checks the platform itself. Most answers are a plain function
 // of the system, so they're tested for every system on any machine.
-import { accessSync, constants, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { accessSync, constants, existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { execFile, spawn } from 'node:child_process'
-import { homedir, userInfo } from 'node:os'
-import { delimiter, dirname, isAbsolute, join } from 'node:path'
+import { homedir, tmpdir, userInfo } from 'node:os'
+import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
 
+import { L } from '../shared/lang'
 import type { Os } from '../shared/types'
 
 export type { Os }
@@ -88,6 +90,27 @@ export function chromeCandidates(os: Os = osOf(), env: NodeJS.ProcessEnv = proce
 }
 
 export const findChrome = (os: Os = osOf(), exists: (p: string) => boolean = existsSync): string | undefined => chromeCandidates(os).find(exists)
+
+// Chrome adds 133 characters for a Service Worker CacheStorage entry. On Windows a 259-character
+// file works and 260 fails (#263). Give only Chrome a short name for the lifetime of its process.
+// The junction points to the original workspace and full lane, so even an existing login stays put.
+const MAX_CHROME_DIR = 259 - 133
+export function chromeProfileLink(profile: string, os: Os = osOf()): string | undefined {
+  if (os !== 'windows') return
+  const target = resolve(profile)
+  if (target.length <= MAX_CHROME_DIR) return
+  const name = `tc-${randomBytes(12).toString('hex')}`
+  // TEMP itself can be long or on a drive that doesn't support junctions.
+  for (const dir of [tmpdir(), homedir()]) {
+    const link = resolve(dir, name)
+    if (link.length > MAX_CHROME_DIR) continue
+    try {
+      symlinkSync(target, link, 'junction')
+      return link
+    } catch {}
+  }
+  throw new Error(L('core.chrome.noShortPath'))
+}
 
 // On Linux, Chrome keeps the key to its cookies in the desktop's keyring (the D-Bus Secret Service)
 // and waits for it before the first page loads. A server on a desktop PC (Ubuntu with GNOME) has that
