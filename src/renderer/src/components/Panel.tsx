@@ -396,7 +396,7 @@ function DrivenScreen({ agentId, whose, frame, title }: { agentId: string; whose
         if (text) browserInput(agentId, { kind: 'text', text }, whose)
         e.preventDefault()
       }}
-      onWheel={(e) => browserInput(agentId, { kind: 'scroll', dy: e.deltaY }, whose)}
+      onWheel={(e) => browserInput(agentId, { kind: 'scroll', dx: e.deltaX, dy: e.deltaY }, whose)}
     >
       <img className="screen__frame" src={frame} alt={title} draggable={false} />
       <span className="screen__status screen__status--you">

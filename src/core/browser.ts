@@ -82,7 +82,7 @@ export const browserTools = (): ToolDef[] => {
     {
       name: 'browser_scroll',
       description: L('core.browser.scrollsThePageOneScreenDown'),
-      inputSchema: { type: 'object', properties: { direction: { type: 'string', enum: ['down', 'up'] } }, required: ['direction'] }
+      inputSchema: { type: 'object', properties: { direction: { type: 'string', enum: ['down', 'up', 'left', 'right'] } }, required: ['direction'] }
     },
     { name: 'browser_back', description: L('core.browser.goesBackToThePreviousPage'), inputSchema: { type: 'object', properties: {} } },
     {
@@ -253,6 +253,15 @@ const doing = (): Record<string, string> => ({
   [LOGIN]: L('core.browser.fillingInTheSavedLogin')
 })
 
+function scrollLabel(direction: string): string {
+  switch (direction) {
+    case 'left': return L('core.browser.left')
+    case 'right': return L('core.browser.right')
+    case 'up': return L('core.browser.up')
+    default: return L('core.browser.down')
+  }
+}
+
 // One line for the step in the chat. What's typed never shows: it may be private.
 export function browserStep(name: string, args: Record<string, unknown>): { label: string; detail: string } {
   const s = (k: string): string => String(args[k] ?? '')
@@ -262,9 +271,7 @@ export function browserStep(name: string, args: Record<string, unknown>): { labe
       : name === 'browser_key'
         ? s('key')
         : name === 'browser_scroll'
-          ? s('direction') === 'up'
-            ? L('core.browser.up')
-            : L('core.browser.down')
+          ? scrollLabel(s('direction'))
           : name === 'browser_wait'
             ? `${s('seconds')} s`
             : name === BROWSER_ATTACH
@@ -698,8 +705,10 @@ export class Browser {
           return { result: await this.after(id, await this.deps.host(id, 'key', { key }), step) }
         }
         case 'browser_scroll': {
-          const dy = args['direction'] === 'up' ? -650 : 650
-          return { result: await this.after(id, await this.deps.host(id, 'scroll', { dy }), step) }
+          const direction = args['direction']
+          const delta = direction === 'left' || direction === 'up' ? -650 : 650
+          const wheel = direction === 'left' || direction === 'right' ? { dx: delta, dy: 0 } : { dy: delta }
+          return { result: await this.after(id, await this.deps.host(id, 'scroll', wheel), step) }
         }
         case 'browser_back':
           return { result: await this.after(id, await this.deps.host(id, 'back'), step) }
