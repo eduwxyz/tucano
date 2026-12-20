@@ -12,6 +12,7 @@ import {
   customModel,
   getState,
   createFromDraft,
+  deleteConversation,
   dmWith,
   modelInfo,
   usable,
@@ -460,11 +461,12 @@ function ModelChip({ value, onPick, note, applying }: { value: string; onPick: (
 }
 
 // The person's other conversations with the Tuca, to go back to one: each is kept, one per request.
-function TucaConversations({ current, onPick }: { current?: string; onPick: (id: string) => void }): ReactNode {
+export function TucaConversations({ current, onPick }: { current?: string; onPick: (id: string) => void }): ReactNode {
   // As text: the rows are made new at every look, and a string is the same while nothing in them changed.
-  const rows = useStore((s) => JSON.stringify(tucaConversations(s).map((c) => ({ id: c.id, title: tucaTitle(s, c), at: lastSaid(s, c) }))))
-  const list = JSON.parse(rows) as { id: string; title: string; at: number }[]
+  const rows = useStore((s) => JSON.stringify(tucaConversations(s).map((c) => ({ id: c.id, title: tucaTitle(s, c), at: lastSaid(s, c), removable: !c.pair && c.kind === 'dm' }))))
+  const list = JSON.parse(rows) as { id: string; title: string; at: number; removable: boolean }[]
   const [open, setOpen] = useState(false)
+  const [armed, setArmed] = useState<string | null>(null)
   const box = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     if (!open) return
@@ -486,10 +488,31 @@ function TucaConversations({ current, onPick }: { current?: string; onPick: (id:
       {open && (
         <div className="onb-tc__convs-pop" role="menu" aria-label={L('ui.onboarding.yourConversationsWithTuca')}>
           {list.map((c) => (
-            <button key={c.id} role="menuitemradio" aria-checked={c.id === current} className={`onb-tc__conv ${c.id === current ? 'is-on' : ''}`} onClick={() => (setOpen(false), onPick(c.id))}>
-              <span className="onb-tc__conv-title">{c.title}</span>
-              <span className="onb-tc__conv-when">{ago(c.at)}</span>
-            </button>
+            <div key={c.id} className={`onb-tc__conv ${c.id === current ? 'is-on' : ''}`}>
+              <button type="button" role="menuitemradio" aria-checked={c.id === current} className="onb-tc__conv-open" onClick={() => (setOpen(false), onPick(c.id))}>
+                <span className="onb-tc__conv-title">{c.title}</span>
+                <span className="onb-tc__conv-when">{ago(c.at)}</span>
+              </button>
+              {/* The open conversation has no remove control, and a person-to-person pair is never
+                  removed here. The second press removes, as in the work drawer. */}
+              {c.removable && c.id !== current && (
+                <button
+                  type="button"
+                  className={`icon-btn icon-btn--sm onb-tc__conv-remove ${armed === c.id ? 'is-armed' : ''}`}
+                  title={armed === c.id ? L('ui.onboarding.clickAgainToRemove') : L('ui.onboarding.removeConversation')}
+                  aria-label={armed === c.id ? L('ui.onboarding.clickAgainToRemove') : L('ui.onboarding.removeConversationTitle', { title: c.title })}
+                  onMouseLeave={() => setArmed((id) => id === c.id ? null : id)}
+                  onBlur={() => setArmed((id) => id === c.id ? null : id)}
+                  onClick={() => {
+                    if (armed !== c.id) { setArmed(c.id); return }
+                    setArmed(null)
+                    void deleteConversation(c.id).then(() => setOpen(false))
+                  }}
+                >
+                  <Icon name="x" size={12} />
+                </button>
+              )}
+            </div>
           ))}
         </div>
       )}
