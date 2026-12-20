@@ -92,6 +92,7 @@ export const roundGlyphs = {
   'notifications': 0xe7f4,
   'notifications-active': 0xe7f7,
   'notifications-none': 0xe7f5,
+  'notifications-off': 0xe7f6,
   'open-in-new': 0xe89e,
   'pan-tool': 0xe925,
   'pause-circle': 0xe1a2,
