@@ -396,7 +396,8 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
   void signIn({ cookie: cookieToken(req), offered, ip, doors, isOwnerToken: sameToken, strongOwnerToken: !process.env['TUCANO_TOKEN'], lookup: (key) => signins.lookup(key, callback || linking) })
     .then((r) => {
       const person = r.status === 'owner' ? ownerId : r.status === 'person' ? r.person.id : undefined
-      if (callback) return accounts.finish(req, res, url, person)
+      const signedWith = cookieToken(req)
+      if (callback) return accounts.finish(req, res, url, person, r.status === 'person' && signedWith && PERSON_KEY.test(signedWith) ? createHash('sha256').update(signedWith).digest('base64url') : undefined)
       if (linking && person) {
         // From this Tucano's own page, or typed in the address bar; never started by another site.
         if (!sameOrigin(req) || !['same-origin', 'none', undefined].includes(req.headers['sec-fetch-site'] as string | undefined)) return void res.writeHead(403, BASE_HEADERS).end()

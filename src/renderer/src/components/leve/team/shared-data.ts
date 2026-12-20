@@ -237,6 +237,8 @@ export function activityWords(e: ActivityEntry, ctx: { person: (id: string) => s
       return L('ui.leve.team.sharedData.changedWhatWhoSees', { who: who(e.target) })
     case 'person.email':
       return L('ui.leve.team.sharedData.setWhoSEmail', { who: who(e.target) })
+    case 'person.email.refused':
+      return L('ui.people.saidTheEmailWasntTheirs', { who: who(d['by']) })
     case 'person.delegation':
       return d['to']
         ? L('ui.leve.team.sharedData.pickedWhoToAnswerInTheir', { who: who(d['to']), until: typeof d['until'], date: (typeof d['until'] === 'number') ? ctx.date(d['until']) : undefined })

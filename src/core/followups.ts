@@ -4,13 +4,11 @@
 // other threads stay parallel: the key is agent + conversation + thread. The one exception is a person
 // asking for it outright (send mode 'parallel'): that reply goes beside the running one, and the pair
 // simply counts on the same slot until both end.
-import type { Person } from '../shared/types'
-
 // Also the key of an agent's kept session: same agent, same conversation, same thread.
 export const replyKey = (agentId: string, convId: string, threadId?: string): string => `${agentId}:${convId}:${threadId ?? ''}`
 
 type Handoff = { depth: number; work?: string; job?: string } // job: the job the hand-off is part of (src/core/jobs.ts)
-export type Followup = Handoff & { askers?: Person[] }
+export type Followup = Handoff & { askers?: string[] }
 
 type Slot = { running: number; reserved: number; pending?: Followup }
 
@@ -52,14 +50,17 @@ export class Followups {
     return !!s && (s.running > 0 || s.reserved > 0)
   }
 
-  // Several hand-offs become one reply. Keep everyone it must answer for, even when the work changes.
-  add(key: string, f: Handoff & { for?: Person }): void {
+  // Several hand-offs become one reply. Keep everyone it must answer for (by id, read fresh when it starts).
+  add(key: string, f: Handoff & { for?: string[] }): void {
     const s = this.slot(key)
     const pending = (s.pending ??= { depth: 0 })
     pending.depth = Math.max(pending.depth, f.depth)
     pending.work = f.work ?? pending.work
     if (f.job) pending.job = f.job
-    if (f.for) (pending.askers ??= []).push(f.for)
+    if (f.for?.length) {
+      const askers = (pending.askers ??= [])
+      for (const id of f.for) if (!askers.includes(id)) askers.push(id)
+    }
   }
 
   // Only once the agent is free: whoever finishes last in a crowded key is the one that gets it.

@@ -23,7 +23,7 @@ import { YouTubePreviewCard } from './VideoPreview'
 import { remarkLocalPaths } from '../../../shared/path-text'
 import { remarkMentions, splitMentions } from '../../../shared/mention-text'
 import { MAX_IMAGES_PER_MESSAGE, asSaid, saidAt, type Run } from '../../../shared/types'
-import { CUT, WORKLESS_LABELS, canContinue } from '../../../shared/run-progress'
+import { CUT, isWorkless, canContinue } from '../../../shared/run-progress'
 import { countedOutput, doingNow, failedRows, lastSaid, recentRows, stepsSummary, stepViews, type StepRowView } from '../../../shared/step-view'
 import { localLinkFor } from './LocalLink'
 import remarkGfm from 'remark-gfm'
@@ -104,6 +104,7 @@ import { canEditChannel,
   transcribe,
   voiceStatus,
   amAdmin,
+  stepOutput,
   isLeve,
   answerQuestion,
   canDecide,
@@ -836,7 +837,7 @@ const NO_ATTACHED: Artifact[] = []
 // A step that came back and finished, beyond the row that closes a cut reply: evidence that the words
 // after it are an answer, not narration from a reply stopped while it was still thinking.
 const answered = (run: Run): boolean =>
-  (run.steps ?? []).some((s) => s.status === 'done' && s.kind !== 'steer' && !WORKLESS_LABELS.includes(s.label))
+  (run.steps ?? []).some((s) => s.status === 'done' && s.kind !== 'steer' && !isWorkless(s))
 
 // The glyph is for a finished reply, and for a stopped one whose words came after work came back.
 export const canCopyMarkdown = (message: Message): boolean =>
@@ -3132,6 +3133,18 @@ function StepRow({ view, message }: { view: StepRowView; message: Message }): Re
   const [whole, setWhole] = useState(false)
   const [allInput, setAllInput] = useState(false)
   const [allOutput, setAllOutput] = useState(false)
+  // The whole output is kept apart from the message and asked for on the click: it goes to whoever
+  // the reply was for and to admins, so the button shows only for them.
+  const [outputText, setOutputText] = useState<{ text?: string; error?: string }>({})
+  const mayExpand = useStore((s) => !!step.outputMore && (amAdmin(s) || message.run?.by === s.you))
+  const expandOutput = (): void => {
+    setAllOutput(!allOutput)
+    if (allOutput || outputText.text !== undefined) return
+    void stepOutput(message.id, step.id).then(
+      (r) => setOutputText({ text: r.text }),
+      (e: unknown) => setOutputText({ error: e instanceof Error ? e.message : String(e) })
+    )
+  }
   const [more, setMore] = useState(false)
   const [card, setCard] = useState(false)
   // A steer is not a prompt and not a tool: it is the person's direction for this reply, handed over
@@ -3155,7 +3168,7 @@ function StepRow({ view, message }: { view: StepRowView; message: Message }): Re
   // What it asked and what came back wait behind a click on the row: a count of rows or items is the
   // only result that reads at a glance, so it alone shows beside the name.
   const counted = countedOutput(step.output)
-  const hidden = !!step.input || (!!step.output && !counted) || !!step.outputFull
+  const hidden = !!step.input || (!!step.output && !counted) || mayExpand
   const decision = view.decision
   const mark = decision
     ? decision.state === 'pending'
@@ -3223,18 +3236,21 @@ function StepRow({ view, message }: { view: StepRowView; message: Message }): Re
           <span className="step__clamp">{step.input}</span>
         </code>
       )}
-      {more && step.output && (!counted || step.outputFull) && (
+      {more && step.output && (!counted || mayExpand) && (
         <span className="step__output">
           → {step.output}
-          {step.outputFull && (
-            <button type="button" className="step__expand" aria-expanded={allOutput} onClick={() => setAllOutput(!allOutput)}>
+          {mayExpand && (
+            <button type="button" className="step__expand" aria-expanded={allOutput} onClick={expandOutput}>
               {allOutput ? L('ui.conversation.hide') : L('ui.conversation.expand')}
             </button>
           )}
         </span>
       )}
-      {more && allOutput && step.outputFull && (
-        <pre className="step__output-full">{step.outputFull}</pre>
+      {more && allOutput && mayExpand && outputText.text !== undefined && (
+        <pre className="step__output-full">{outputText.text}</pre>
+      )}
+      {more && allOutput && mayExpand && outputText.error && (
+        <span className="step__error is-whole" role="alert">{outputText.error}</span>
       )}
       {step.error && (
         // Why it failed, in the tool's words: a few lines, the whole of it on a click.

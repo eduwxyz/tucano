@@ -243,7 +243,7 @@ export interface Step {
   error?: string // why it failed, in the tool's own words
   input?: string // what the call asked, the argument that says it (the SQL, the path), as it was sent
   output?: string // what came back, in a few words ("120 rows")
-  outputFull?: string // masked tool or command output, clipped, when the summary leaves text out
+  outputMore?: true // the summary left text out, and the whole of it (masked, clipped) is kept apart from the message: stepOutput brings it to whoever asked for the work and to admins
   keys?: string[] // the Cofre's keys the command used, by name (src/core/vault.ts)
   tool?: string // the tool that ran, by its own name (no connector): set on tool calls since Execuções
   account?: string // the person whose own account the call ran on (a connector each person connects), or whose own profile of the agent's browser, for its label; unset: the team's
@@ -256,6 +256,11 @@ export interface Step {
   // Not a tool call: something the person wrote. `steer` was handed to the reply while it ran,
   // between two calls, and its row carries their words (src/core/runs.ts, `steerIn`).
   kind?: 'steer'
+  // What kind of work this step represents, independent of the app's language:
+  // - 'think': only says the model is working / paused / closing (not work done; hidden from step rows)
+  // - 'look': read, searched, asked, waited, or routed (not progress that moves a job forward)
+  // Unset on steps that changed something (or on old saved runs, where labels are checked as fallback).
+  work?: 'think' | 'look'
 }
 
 export interface Receipt {
@@ -309,6 +314,7 @@ export interface Run {
   cutReason?: 'loop' | 'errors' | 'stall' | 'sleeping'
   status: RunStatus
   steps: Step[]
+  by?: string // the person this reply is for, when it is someone's own request (unset: a channel routine's, or nobody named)
   brief?: true // its steps came without what each sent and got back (src/shared/run-brief.ts): runSteps brings them whole
   endedAt?: number // when this reply ended, however it ended: where the conversation shows it (saidAt)
   startedAt?: number // when this attempt started, on a reply tried again (its message keeps the first `at`)
@@ -532,7 +538,9 @@ export type Role = 'owner' | 'admin' | 'member'
 
 // What everyone may know of a person: never their keys.
 export interface Person {
-  email?: string
+  email?: string // what they sign in with on a server (the Tucano account). Sent to admins and to the person alone, like the two below
+  emailBy?: string // who wrote that email for them (Pessoas › Pedir e-mail), until they say it is theirs; unset: they showed it is
+  emailAt?: number // when that was: only a device of theirs from before it can say yes or no
   id: string
   name: string
   role: Role

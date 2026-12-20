@@ -9,6 +9,7 @@ import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
 import { Gateway } from '../src/core/gateway'
 import type { Answer } from '../src/shared/questions'
+import { nodeUrl } from '../src/shared/node-link'
 import { Runner } from '../src/core/runs'
 
 const ready = { installed: true, loggedIn: true }
@@ -430,10 +431,91 @@ describe('hand-offs wait their turn; a person\'s messages, routines, retries and
 
     expect(by('a2').map((m) => m.run?.depth)).toEqual([1, 2])
     expect(by('a2')[1]!.run?.job).toBe(by('a1').at(-1)!.run?.job)
+    expect(by('a2')[1]!.run?.by).toBe(askers.length === 1 ? (askers[0] === 'owner' ? db.ownerId() : askers[0]) : undefined)
     const followup = claude.turns.filter((turn) => turn.system.startsWith('Você é theo'))[1]!
     expect(followup.prompt).toContain('bom dia')
     for (const peer of visible) expect(followup.system).toContain(peer)
     for (const peer of hidden) expect(`${followup.system}\n${followup.prompt}`).not.toContain(peer)
+  })
+
+  it('runs a joined follow-up without personal identity so no lent computer is exposed', async () => {
+    db.saveAgent(agent('a2', 'theo', { grants: { mac: 'read_write' } }))
+    db.saveConnector({ id: 'mac', name: 'Mac de Ana', kind: 'remote', url: nodeUrl('mac-ana', 'ana'), auth: 'none' })
+    db.syncTools('mac', [{ name: 'read_file', description: 'Read a file on the Mac', inputSchema: { type: 'object' }, cls: 'read' }])
+    db.addPerson({ id: 'ana', name: 'Ana', role: 'member', about: '', access: { mode: 'picked', agents: ['a1', 'a2', 'a3'], sectors: [], channels: ['c3'] } })
+    db.addPerson({ id: 'rui', name: 'Rui', role: 'member', about: '', access: { mode: 'picked', agents: ['a1', 'a2'], sectors: [], channels: ['c3'] } })
+    let release!: () => void
+    const t = slowTheo(new Promise<void>((resolve) => (release = resolve)))
+    claude = counted(t.engine)
+    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
+    const exposedTools: string[][] = []
+    const r = new Runner({
+      db,
+      engines,
+      settings: async () => settings,
+      emit: (e) => events.push(e),
+      workDir: mkdtempSync(join(tmpdir(), 'ad-work-')),
+      connectors: { list: () => db.connectors().map((c) => ({ ...c, status: 'connected' as const })), call: async () => ({ content: [] }) },
+      gateway: {
+        open: (session: { tools: { name: string }[] }) => {
+          exposedTools.push(session.tools.map((x) => x.name))
+          return { url: 'http://127.0.0.1:0/mcp', close: () => {} }
+        },
+        agentToken: () => 't'
+      } as unknown as Gateway
+    })
+    await r.send('c3', '@theo começa', [], undefined, undefined, { id: 'root' })
+    await vi.waitFor(() => expect(t.active()).toBe(1))
+    await r.send('c3', '@lia, peça uma revisão', [], 'root', 'ana')
+    await vi.waitFor(() => expect(by('a1')[0]?.run?.steps.some((s) => s.detail?.includes('já está respondendo'))).toBe(true))
+    await r.send('c3', '@lia, peça outra revisão', [], 'root', 'rui')
+    await vi.waitFor(() => expect(by('a1')[1]?.run?.steps.some((s) => s.detail?.includes('já está respondendo'))).toBe(true))
+    release()
+    await r.idle()
+
+    expect(by('a2')[1]!.run?.by).toBeUndefined()
+    // The last registered turn is Theo's joined follow-up: Ana's lent Mac must not be exposed to it.
+    expect(exposedTools.at(-1)?.some((name) => name.includes('read_file'))).toBe(false)
+  })
+
+  it('re-reads the asker when a queued follow-up starts (restricted or removed while waiting)', async () => {
+    db.saveAgent(agent('a4', 'caio', { reportsTo: 'a1' }))
+    db.setMembers('c3', ['a1', 'a2', 'a3', 'a4'])
+    db.addPerson({ id: 'ana', name: 'Ana', role: 'member', about: '', access: { mode: 'picked', agents: ['a1', 'a2', 'a3'], sectors: [], channels: ['c3'] } })
+    let release!: () => void
+    const t = slowTheo(new Promise<void>((resolve) => (release = resolve)))
+    const r = runner(t.engine)
+    await r.send('c3', '@theo começa', [], undefined, undefined, { id: 'root' })
+    await vi.waitFor(() => expect(t.active()).toBe(1))
+    await r.send('c3', '@lia, peça uma revisão', [], 'root', 'ana')
+    await vi.waitFor(() => expect(by('a1')[0]?.run?.steps.some((s) => s.detail?.includes('já está respondendo'))).toBe(true))
+    // Restrict Ana further while the follow-up is waiting: she no longer sees @bia.
+    db.setPersonAccess('ana', { mode: 'picked', agents: ['a1', 'a2'], sectors: [], channels: ['c3'] })
+    release()
+    await r.idle()
+
+    const followup = claude.turns.filter((turn) => turn.system.startsWith('Você é theo'))[1]!
+    expect(followup.system).toContain('@lia')
+    expect(`${followup.system}\n${followup.prompt}`).not.toContain('@bia')
+
+    // Now queue another follow-up for Ana and remove her before it starts: must not fall back to the owner.
+    let release2!: () => void
+    const t2 = slowTheo(new Promise<void>((resolve) => (release2 = resolve)))
+    const r2 = runner(t2.engine)
+    await r2.send('c3', '@theo de novo', [], undefined, undefined, { id: 'root2' })
+    await vi.waitFor(() => expect(t2.active()).toBe(1))
+    await r2.send('c3', '@lia, peça outra revisão', [], 'root2', 'ana')
+    await vi.waitFor(() => expect(by('a1').at(-1)?.run?.steps.some((s) => s.detail?.includes('já está respondendo'))).toBe(true))
+    db.removePerson('ana')
+    release2()
+    await r2.idle()
+
+    const lastTheo = by('a2').at(-1)!
+    expect(lastTheo.run?.by).toBeUndefined()
+    const followup2 = claude.turns.filter((turn) => turn.system.startsWith('Você é theo')).at(-1)!
+    expect(followup2.system).not.toContain('@lia')
+    expect(followup2.system).not.toContain('@bia')
+    expect(followup2.system).not.toContain('@caio')
   })
 
   it('keeps conversations parallel: the same agent replies in two at once', async () => {
