@@ -230,6 +230,75 @@ describe('when its conversation goes quiet', () => {
   })
 })
 
+describe('what counts as a person acting, and what holding costs', () => {
+  // A routine whose runs move nothing; `after` is said in the run's job right after its reply.
+  const setup = (after?: (n: number) => Message) => {
+    const counts = { runs: 0, saves: 0 }
+    const routines = new Routines({
+      db,
+      runner: {
+        runRoutine: async () => {
+          const n = ++counts.runs
+          const id = `r-${n}`
+          db.saveJob({ ...newJob({ id, conversationId: 'c1', text: 'segue' }), state: 'done' })
+          const m: Message = { id, conversationId: 'c1', author: { kind: 'agent', id: 'a1' }, text: '@theo segue', at: clock, run: { status: 'done', steps: [], job: id } }
+          db.saveMessage(m)
+          if (after) db.saveMessage(after(n))
+          return m
+        },
+        quietSince: () => db.lastMessageAt('c1'),
+        planBack: async () => undefined
+      },
+      emit: (e) => void (e.type === 'routine' && counts.saves++),
+      now: () => clock,
+      notify: (title, body) => void notes.push({ title, body })
+    })
+    const r = routines.save({ name: 'Seguir', agentId: 'a1', conversationId: 'c1', prompt: 'Continue.', schedule: { days: [], time: '09:00' }, trigger: { kind: 'quiet', minutes: 30 }, enabled: true })
+    const pass = async (): Promise<void> => {
+      clock += 31 * MIN
+      routines.tick()
+      await settle(routines)
+    }
+    return { counts, routines, r, pass }
+  }
+
+  it('still turns itself off when its runs call teammates in and a job stops, with no person acting', async () => {
+    db.saveAgent(agent('a2', 'theo'))
+    const { counts, r, pass } = setup((n) => (n % 2 ? { id: `t-${n}`, conversationId: 'c1', author: { kind: 'agent', id: 'a2' }, text: 'Nada a fazer.', at: clock + 1000 } : { id: `s-${n}`, conversationId: 'c1', author: { kind: 'system' }, text: 'Parei este trabalho', at: clock + 1000 }))
+    for (let i = 0; i < 8; i++) await pass()
+    expect(counts.runs).toBe(QUIET_IDLE_STOP)
+    expect(db.routine(r.id)?.enabled).toBe(false)
+  })
+
+  it('starts the count over when a person decides an approval asked there, not when it expires', async () => {
+    clock = Date.now() - 10 * 3_600_000 // an approval is decided at the real time: the runs come before it
+    const { counts, r, pass } = setup()
+    db.saveMessage({ id: 'asked', conversationId: 'c1', author: { kind: 'agent', id: 'a1' }, text: 'Posso?', at: clock - 40 * MIN, run: { status: 'waiting_approval', depth: 1, steps: [] } })
+    db.createApproval({ id: 'gone', hash: 'h0', agentId: 'a1', conversationId: 'c1', messageId: 'asked', connectorId: 'computer', connectorName: 'Computador', tool: 'bash', args: {}, why: '', highRisk: false, state: 'pending', createdAt: clock - 40 * MIN, expiresAt: clock + 2 * 3_600_000 })
+    db.createApproval({ id: 'ok', hash: 'h1', agentId: 'a1', conversationId: 'c1', messageId: 'asked', connectorId: 'computer', connectorName: 'Computador', tool: 'bash', args: {}, why: '', highRisk: false, state: 'pending', createdAt: clock - 40 * MIN, expiresAt: clock + 48 * 3_600_000 })
+    await pass()
+    await pass()
+    db.decideApproval('gone', 'expired')
+    await pass()
+    expect(db.routine(r.id)?.trigger).toMatchObject({ idle: 2 })
+    db.decideApproval('ok', 'approved', undefined, db.ownerId())
+    await pass()
+    expect(db.routine(r.id)?.trigger).toMatchObject({ idle: 1 }) // the count started over, then this run judged
+    expect(counts.runs).toBe(4)
+  })
+
+  it('saves nothing while it holds for something that waits on a person', async () => {
+    const { counts, pass } = setup()
+    db.saveMessage({ id: 'asked', conversationId: 'c1', author: { kind: 'agent', id: 'a1' }, text: 'Posso?', at: clock - 40 * MIN, run: { status: 'waiting_approval', depth: 1, steps: [] } })
+    db.createApproval({ id: 'ap', hash: 'h', agentId: 'a1', conversationId: 'c1', messageId: 'asked', connectorId: 'computer', connectorName: 'Computador', tool: 'bash', args: {}, why: '', highRisk: false, state: 'pending', createdAt: clock - 40 * MIN, expiresAt: clock + 24 * 3_600_000 })
+    for (let i = 0; i < QUIET_IDLE_STOP + 1; i++) await pass() // the last one holds, and keeps that once
+    const held = counts.saves
+    for (let i = 0; i < 20; i++) await pass()
+    expect(counts.runs).toBe(QUIET_IDLE_STOP)
+    expect(counts.saves).toBe(held)
+  })
+})
+
 describe('the conversation, as the runner sees it', () => {
   const ready = { installed: true, loggedIn: true }
   const settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' } as unknown as Settings

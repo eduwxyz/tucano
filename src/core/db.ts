@@ -1931,6 +1931,14 @@ export class Db {
     return Number(r?.at ?? 0)
   }
 
+  // Whether a person did something in a conversation after `at`: wrote there, or decided an approval
+  // asked there (an expired one decides itself, and isn't a person).
+  personActedSince(conversationId: string, at: number): boolean {
+    return !!this.db
+      .prepare("SELECT 1 FROM messages WHERE conversation_id = ? AND at > ? AND author_kind = 'person' UNION ALL SELECT 1 FROM approvals WHERE conversation_id = ? AND decided_at > ? AND decided_by IS NOT NULL LIMIT 1")
+      .get(conversationId, at, conversationId, at)
+  }
+
   // Whether a reply in a conversation waits to try again by itself (Runner.waitToRetry).
   retryingIn(conversationId: string): boolean {
     return !!this.db.prepare("SELECT 1 FROM messages WHERE json_extract(run, '$.retryAt') IS NOT NULL AND conversation_id = ? LIMIT 1").get(conversationId)
