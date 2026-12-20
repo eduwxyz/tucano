@@ -249,7 +249,7 @@ export class Browsers {
       }
       case 'scroll': {
         const [w, h] = win.getContentSize() as [number, number]
-        wc.sendInputEvent({ type: 'mouseWheel', x: Math.round(w / 2), y: Math.round(h / 2), deltaX: 0, deltaY: -Number(args['dy'] ?? 600) })
+        wc.sendInputEvent({ type: 'mouseWheel', x: Math.round(w / 2), y: Math.round(h / 2), deltaX: -Number(args['dx'] ?? 0), deltaY: -Number(args['dy'] ?? 600) })
         await wait(500)
         return { ...here(), frame: await this.frame(win) }
       }

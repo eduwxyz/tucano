@@ -55,7 +55,7 @@ import { covers, restricted, sharedAccess } from '../shared/access'
 import { kindLabel, requesterDecides, actionMode, actionVerb, COMPUTADOR, gate, policyOf, shellActions, shellClass, toolActions, verdict, type ActionKind, type Policy, type Verdict } from '../shared/actions'
 import { awaitDone, idleSleepSeconds, isStatusTool, pendingOf, pollTool } from './waits'
 import { callError, contentText, errorReason } from './connectors'
-import { commandStep, describedAs, execSummary, keyArg, maskSecrets, resultSummary } from './step-text'
+import { commandStep, describedAs, execSummary, keyArg, maskSecrets, resultOutput, resultSummary } from './step-text'
 import { during, inReplyTool, traceReply, tracing, type ReplyText, type ReplyTrace, type SpanRef } from './telemetry'
 import { askMessage, askTask, followMessage, followTask, fromPlace, byCode, wantsDm, inPlace, placeOf, CANCEL_DELEGATION, channelNamed, codeOf, DELEGATION_TOOL_NAMES, DELEGATION_TOOLS, MAX_DELEGATIONS_PER_REPLY, MAX_OPEN_DELEGATIONS, parseAsk, DELEGATE, ANSWER_DELEGATION, returnTask, teamMember, teammateNote, teamSection, type AskContext, type Returned } from './delegations'
 import { anyoneOf, askKind, channelsOf, entriesOf, headsOf, MAX_CHAIN, sectorName, sectorOf } from '../shared/org'
@@ -1709,8 +1709,9 @@ export class Runner {
     this.followups.end(key)
     const f = this.followups.take(key)
     if (f && st === 'done' && !this.paused && !(f.job && this.jobOf(f.job)?.state === 'stopped')) {
+      const { askers, ...followup } = f
       this.followups.reserve(key)
-      this.enqueue(() => this.execute(agent, conv, { depth: f.depth, work: f.work, threadId, reserved: true, ...(f.job ? { job: f.job } : {}) }), false, agent)
+      this.enqueue(() => this.execute(agent, conv, { ...followup, threadId, reserved: true, for: this.sharedRequester(askers) }), false, agent)
     }
     this.startWaiting(key)
     return msg
@@ -1927,6 +1928,8 @@ export class Runner {
     // Whom this reply is for: the person every "ask", "tell" and "approve" in its prompt and tools
     // means. The owner reads by the workspace's name, so one person's prompts stay as they were.
     const requester = opts.for ?? requesterOf(db, conv, windowAll, msg.threadId)
+    // The owner stands in for a channel routine, but that doesn't make it their personal request.
+    const namedId = opts.for?.id ?? namedRequester(db, conv, windowAll, msg.threadId)
     // What this person let the Tuca do himself (src/core/tuca-leave.ts): for this reply he works with it as
     // if it were his own. Nothing of it is saved on him: a leave is the person's, and holds only for them.
     // A connector holds only while its person may give one (an admin); and at each call they are read again,
@@ -2183,10 +2186,9 @@ export class Runner {
     // A computer lent to this server is its person's: an agent reaches it only working for them (a routine of
     // theirs, their DM, what they asked in a channel), never for someone else on the same server.
     // Only someone named counts here: a channel routine (the team's) or a turn with no one to go by reaches no one's.
-    const computerFor = opts.for?.id ?? namedRequester(db, conv, windowAll, msg.threadId)
     const notYours = (c: Connector): boolean => {
       const n = nodeOf(c.url)
-      return !!n && (n.owner ?? db.ownerId()) !== computerFor
+      return !!n && (n.owner ?? db.ownerId()) !== namedId
     }
     const up = connectionUp
     // The connectors that are each person's and give this reply nothing, for the prompt: `mine`, the person hasn't
@@ -2275,7 +2277,7 @@ export class Runner {
     // The browser too: with several people, here it is the team's profile, and a site where whoever asked signs in
     // with their own account is open only in their own profile, which is used in their DM.
     const ownBrowser = !!browser && db.teamMode() && !profileOf
-    const follows = !!this.deps.gateway && !isTuca && conv.kind !== 'dm' && (ownAccounts.others.length > 0 || ownBrowser) && computerFor === requester.id && agentsFor(db, requester, db.agents()).some((a) => a.id === agent.id) && !this.chainOf(handed).some((d) => d.private)
+    const follows = !!this.deps.gateway && !isTuca && conv.kind !== 'dm' && (ownAccounts.others.length > 0 || ownBrowser) && namedId === requester.id && agentsFor(db, requester, db.agents()).some((a) => a.id === agent.id) && !this.chainOf(handed).some((d) => d.private)
     // What it needs of theirs, as the tool says it: a service each person connects, a site they sign in to, or both.
     const ofTheirs = {
       pt: [ownAccounts.others.length ? `de um serviço que é de cada pessoa (${ownAccounts.others.join(', ')})` : '', ownBrowser ? `de um site onde ${settings.workspaceName} entra com a própria conta` : ''].filter(Boolean).join(' ou '),
@@ -3218,12 +3220,17 @@ ${note}`,
           // What the computer printed, with the values of the Cofre's keys it may have had masked, before the agent reads it.
           const out = vault ? { ...called, result: maskResult(called.result, (t) => vault.mask(agent.id, t)) } : called
           const failed = !!out.result.isError
-          const end: Pick<Step, 'output' | 'error'> = command
+          const end: Pick<Step, 'output' | 'outputFull' | 'error'> = command
             ? execSummary(resultText(out.result), failed)
             : failed
               ? { error: maskSecrets(errorReason(out.result)) }
               : SUMMED_COMPUTER_TOOLS.has(name)
-                ? { output: resultSummary(resultText(out.result)) }
+                ? (() => {
+                    const text = resultText(out.result)
+                    const output = resultSummary(text)
+                    const outputFull = resultOutput(text, output)
+                    return outputFull ? { output, outputFull } : { output }
+                  })()
                 : {}
           if (end.error && end.error.length > STEP_ERROR_MAX) end.error = `${end.error.slice(0, STEP_ERROR_MAX)}…`
           // No tool of the computer can work: the turn ends here, before the model tries the next one.
@@ -3707,10 +3714,10 @@ ${note}`,
         msg.run = { ...msg.run!, steps: [...closeThinking('done', THOUGHT()), step] }
         save()
         // A failure keeps its reason on the step: a bare ✗ leaves nobody knowing why.
-        const finish = (status: 'done' | 'error', why?: string, output?: string): void => {
+        const finish = (status: 'done' | 'error', why?: string, output?: string, outputFull?: string): void => {
           const error = why && maskSecrets(why)
           if (error) console.warn(`[connector] ${detail} failed: ${error}`)
-          const reason = error ? { error: error.length > STEP_ERROR_MAX ? `${error.slice(0, STEP_ERROR_MAX)}…` : error } : output ? { output } : {}
+          const reason = error ? { error: error.length > STEP_ERROR_MAX ? `${error.slice(0, STEP_ERROR_MAX)}…` : error } : output ? { output, ...(outputFull ? { outputFull } : {}) } : {}
           msg.run = { ...msg.run!, steps: andThink(msg.run!.steps.map((s) => (s.id === step.id ? { ...s, status, ms: Date.now() - t0, ...reason } : s))) }
           stepStarted = Date.now()
           save()
@@ -3729,7 +3736,12 @@ ${note}`,
           // deploy finished wants the answer now), nor a write (starting a job doesn't mean waiting for it).
           const pending = cls === 'read' && !isStatusTool(current.name) ? pendingOf(first) : undefined
           const poller = pending && pollTool(db.tools(hit.connector.id), pending, (t) => allowed(t, grantNow(hit.connector.id)))
-          const done = (r: CallToolResult): void => (r.isError ? finish('error', errorReason(r)) : finish('done', undefined, resultSummary(resultText(r))))
+          const done = (r: CallToolResult): void => {
+            if (r.isError) return finish('error', errorReason(r))
+            const text = resultText(r)
+            const output = resultSummary(text)
+            finish('done', undefined, output, resultOutput(text, output))
+          }
           if (!pending || !poller) {
             done(first)
             return clip(first)
@@ -4208,7 +4220,7 @@ ${note}`,
         if (turn === 'stop') {
           const mine = this.handedIn(msg)
           if (mine) this.settle(mine, msg.run?.blocked ? 'failed' : 'done', msg)
-        } else if (next.length) void this.handOff(conv, msg, agent, next, opts.depth, finished, job.id)
+        } else if (next.length) void this.handOff(conv, msg, agent, next, namedId === requester.id ? requester : undefined, opts.depth, finished, job.id)
         else if (handedNow || delegated.length || answeredUp || opts.routine || turn === 'end') finished()
         else {
           // Counted as routing until finished() has run: the work isn't idle before the person is told.
@@ -5304,6 +5316,13 @@ ${note}`,
     return this.lastOf(d)?.run?.status === 'waiting_approval'
   }
 
+  // A shared reply runs for a restricted asker when there is one, within what every asker can see.
+  private sharedRequester(askers: Person[] = []): Person | undefined {
+    const first = askers.find(restricted) ?? askers[0]
+    const shared = askers.length > 1 ? sharedAccess(askers, this.deps.db.agents()) : undefined
+    return first && shared ? { ...first, access: shared } : first
+  }
+
   private tellAsker(from: string, conversationId: string, threadId: string | undefined, now = Date.now()): void {
     const { db } = this.deps
     const key = replyKey(from, conversationId, threadId)
@@ -5338,13 +5357,9 @@ ${note}`,
       // others shouldn't sit behind it.
       if (open.some((o) => !o.asking && !this.onApproval(o)) && returned.every((r) => r.what === 'done' || r.what === 'cancelled')) return
       for (const r of returned) this.keep(r.what === 'asking' ? { ...r.d, askingTold: true } : r.what === 'late' ? { ...r.d, lateTold: true } : { ...r.d, told: true })
-      // The person the work was asked for, not whoever wrote last where it was asked (maybe the owner),
-      // and the reply runs for them. When the answers back were asked for by different people, it runs
-      // within what all of them see, so it never reaches past what someone who reads it may see.
+      // The person the work was asked for, even if the owner wrote there since.
       const askers = [...new Map(returned.flatMap((r) => db.person(r.d.requestedBy) ?? []).map((p) => [p.id, p])).values()]
-      const first = askers.find((p) => restricted(p)) ?? askers[0]
-      const shared = askers.length > 1 ? sharedAccess(askers, db.agents()) : undefined
-      const behalf = first && (shared ? { ...first, access: shared } : first)
+      const behalf = this.sharedRequester(askers)
       const requester = behalf ?? requesterOf(db, conv, [], threadId)
       const me = requester.id === db.ownerId() ? undefined : requester.name
       this.followups.reserve(key)
@@ -5578,7 +5593,7 @@ ${note}`,
   // Screens the mentions before waking anyone: "thanks, @bia" doesn't need an answer. If the
   // router can't say, everyone mentioned is called. `finished` runs when no one gets the turn. There is no
   // count of replies in a row: the job's brakes stop work that no longer moves (src/core/jobs.ts).
-  private async handOff(conv: Conversation, msg: Message, agent: Agent, next: Agent[], depth: number, finished: () => void, job?: string): Promise<void> {
+  private async handOff(conv: Conversation, msg: Message, agent: Agent, next: Agent[], asker: Person | undefined, depth: number, finished: () => void, job?: string): Promise<void> {
     const { db, engines } = this.deps
     const and = L('core.runs.and')
     const list = (agents: Agent[]): string => agents.map((a) => a.name).join(and)
@@ -5604,7 +5619,7 @@ ${note}`,
           const { messages: all } = contextWindow(db, msg, ROUTER_HISTORY)
           // The router reads what the person it answers may read (see People.visibleAt).
           const sees = new People(db)
-          const who = requesterOf(db, conv, all, msg.threadId)
+          const who = asker ?? requesterOf(db, conv, all, msg.threadId)
           const messages = all.filter((m) => sees.visibleAt(who, m))
           const r = await during({ operation: 'handoff', ...(msg.run?.job ? { sessionId: msg.run.job } : {}), conversationId: conv.id }, () => screenHandoff({ engine: engines[model.engine], model: model.id, reply: msg.text, author: agent, candidates: next, busy: next.filter(isBusy), messages, members: agentsFor(db, who, this.members(conv)), me: settings.workspaceName, people: promptPeople(db, settings, true), connectors: this.deps.connectors?.list(), cwd }))
           if (r.usage) db.addReceipt({ ...r.usage, model: model.id, ms: r.ms, messageId: msg.id, agentId: 'router', engine: model.engine, at: Date.now() })
@@ -5631,11 +5646,12 @@ ${note}`,
       }
       if (called.length === 0) return finished()
       // A noted follow-up counts as someone taking the turn: the agent will answer it, so no "done" yet.
+      const handoff = { depth: depth + 1, work: msg.run?.work, job, for: asker }
       for (const a of called) {
-        if (busy.includes(a)) this.followups.add(keyOf(a), { depth: depth + 1, work: msg.run?.work, ...(job ? { job } : {}) })
+        if (busy.includes(a)) this.followups.add(keyOf(a), handoff)
         else {
           this.followups.reserve(keyOf(a))
-          this.enqueue(() => this.execute(a, conv, { askedIn: msg.id, depth: depth + 1, work: msg.run?.work, threadId: msg.threadId, reserved: true, ...(job ? { job } : {}) }), false, a)
+          this.enqueue(() => this.execute(a, conv, { ...handoff, askedIn: msg.id, threadId: msg.threadId, reserved: true }), false, a)
         }
       }
     } finally {

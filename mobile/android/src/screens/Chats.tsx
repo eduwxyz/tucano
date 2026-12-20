@@ -33,8 +33,10 @@ export function ChatsScreen() {
   const people = filter === 'People' ? withPeople(store) : new Set<string>();
   const needle = search.toLowerCase();
   const shown = store.recentConversations.filter((c) => (search.length === 0 || store.title(c).toLowerCase().includes(needle)) && kept(store, filter, c, people));
+  // Stable sort preserves recency in both groups without changing Today.
+  if (store.chatPins.size) shown.sort((a, b) => Number(store.chatPins.has(b.id)) - Number(store.chatPins.has(a.id)));
   // People only on a Tucano with people.
-  const filters: ChatFilter[] = store.isShared ? ChatFilters : ['All', 'Agents', 'Channels'];
+  const filters: ChatFilter[] = store.isShared ? ChatFilters : ['All', 'Unread', 'Agents', 'Channels'];
 
   const head = (
     <View>
@@ -93,7 +95,9 @@ export function ChatsScreen() {
           ListFooterComponent={search && filter === 'All' ? <FindResults query={search}/> : undefined}
           ListEmptyComponent={search && filter === 'All' ? undefined :
             <Text style={[body(15), { color: T.text3, textAlign: 'center', paddingHorizontal: 20, paddingTop: 40 }]}>
-              {search.length === 0 ? t('Nenhuma conversa aqui ainda.') : t('Nenhuma conversa com esse nome.')}
+              {filter === 'Unread'
+                ? (search ? t('Nenhuma conversa não lida com esse nome.') : t('Você está em dia.'))
+                : (search ? t('Nenhuma conversa com esse nome.') : t('Nenhuma conversa aqui ainda.'))}
             </Text>
           }
           contentContainerStyle={{ paddingBottom: 16 }}
@@ -107,14 +111,16 @@ export function ChatsScreen() {
   );
 }
 
-type ChatFilter = 'All' | 'Agents' | 'Channels' | 'People';
+type ChatFilter = 'All' | 'Unread' | 'Agents' | 'Channels' | 'People';
 
-const ChatFilters: ChatFilter[] = ['All', 'Agents', 'Channels', 'People'];
+const ChatFilters: ChatFilter[] = ['All', 'Unread', 'Agents', 'Channels', 'People'];
 
 function title(f: ChatFilter): string {
   switch (f) {
     case 'All':
       return t('Tudo');
+    case 'Unread':
+      return t('Não lidas');
     case 'Agents':
       return t('Agentes');
     case 'Channels':
@@ -128,6 +134,8 @@ function kept(store: Store, filter: ChatFilter, c: Conversation, withPeople: Rea
   switch (filter) {
     case 'All':
       return true;
+    case 'Unread':
+      return c.unread > 0;
     case 'Agents':
       return !c.isChannel && store.agent(c.name) != null;
     case 'Channels':
@@ -242,6 +250,7 @@ function ChatRow({ store, c, open }: { store: Store; c: Conversation; open: () =
       <View style={{ flex: 1, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text numberOfLines={1} ellipsizeMode="tail" style={[body(16, 'bold'), { color: T.text, flex: 1 }]}>{c.isChannel ? `# ${c.name}` : store.title(c)}</Text>
+          {store.chatPins.has(c.id) && <Icon name={Icons.PushPin} size={16} color={T.text2} accessibilityLabel={t('Conversa fixada')} />}
           {last != null ? <Text style={[body(13), { color: c.unread > 0 ? T.actionText : T.text3 }]}>{When.ago(last.at)}</Text> : null}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

@@ -30,6 +30,7 @@ final class Store {
             if phase == .signedOut {
                 Offline.erase(server.id)
                 offline.reset()
+                chatPins = []
                 muted = []
                 pushTask?.cancel()
                 pushReady = false
@@ -104,6 +105,7 @@ final class Store {
     init(server: Server, token: String) {
         let local = Offline(server.id)
         offline = local
+        chatPins = local.chatPins()
         muted = local.muted()
         self.server = server
         link = Link(origin: server.origin, token: token, pin: server.pin)
@@ -759,6 +761,13 @@ final class Store {
     @ObservationIgnored private let registration = PushRegistration()
     @ObservationIgnored private var pushTask: Task<Void, Never>?
     private(set) var pushReady = false
+    private(set) var chatPins: Set<String>
+    func toggleChatPin(_ id: String) {
+        let next = chatPins.symmetricDifference([id])
+        do { try offline.saveChatPins(next) } catch { problem = error.localizedDescription; return }
+        chatPins = next
+    }
+
     private(set) var muted: [String]
     func toggleMute(_ chat: String) {
         let ids = muted.contains(chat) ? muted.filter { $0 != chat } : muted + [chat]

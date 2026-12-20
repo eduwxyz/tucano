@@ -358,8 +358,8 @@ ${turn.prompt}`
 
 describe('hand-offs wait their turn; a person\'s messages, routines, retries and continuations do not', () => {
   const sleep = (ms: number, signal: AbortSignal): Promise<void> => new Promise((res) => { const t = setTimeout(res, ms); signal.addEventListener('abort', () => (clearTimeout(t), res()), { once: true }) })
-  // Lia and Bia ask Theo for something; Theo takes `ms` and records how many of his turns overlap.
-  const slowTheo = (ms: number): { engine: Engine; active: () => number; max: () => number } => {
+  // Lia and Bia ask Theo for something. Theo waits and records how many of his turns overlap.
+  const slowTheo = (wait: number | Promise<void>): { engine: Engine; active: () => number; max: () => number } => {
     let active = 0
     let max = 0
     const base = fakeEngine('claude', { delayMs: 1, reply: (t) => (t.system.startsWith('Você é lia') ? '@theo, revisa o PR?' : t.system.startsWith('Você é bia') ? '@theo, e o deploy?' : 'feito') })
@@ -370,7 +370,7 @@ describe('hand-offs wait their turn; a person\'s messages, routines, retries and
           ? (async function* () {
               max = Math.max(max, ++active)
               try {
-                await sleep(ms, t.signal)
+                await (typeof wait === 'number' ? sleep(wait, t.signal) : wait)
                 yield* base.run(t)
               } finally {
                 active--
@@ -399,6 +399,41 @@ describe('hand-offs wait their turn; a person\'s messages, routines, retries and
     // Whoever reached Theo while he was replying says so on their reply.
     const notes = [...by('a1'), ...by('a3')].flatMap((m) => m.run!.steps.map((x) => x.detail ?? ''))
     expect(notes.some((x) => x.includes('já está respondendo'))).toBe(true)
+  })
+
+  it.each([
+    { askers: ['ana'], visible: ['@lia', '@bia'], hidden: ['@caio'] },
+    { askers: ['rui'], visible: ['@lia', '@caio'], hidden: ['@bia'] },
+    { askers: ['ana', 'rui'], visible: ['@lia'], hidden: ['@bia', '@caio'] },
+    { askers: ['owner', 'ana'], visible: ['@lia', '@bia'], hidden: ['@caio'] }
+  ])('keeps the queued follow-up within what $askers can see even when the owner writes last', async ({ askers, visible, hidden }) => {
+    db.saveAgent(agent('a4', 'caio', { reportsTo: 'a1' }))
+    db.setMembers('c3', ['a1', 'a2', 'a3', 'a4'])
+    db.addPerson({ id: 'ana', name: 'Ana', role: 'member', about: '', access: { mode: 'picked', agents: ['a1', 'a2', 'a3'], sectors: [], channels: ['c3'] } })
+    db.addPerson({ id: 'rui', name: 'Rui', role: 'member', about: '', access: { mode: 'picked', agents: ['a2'], sectors: ['a1'], channels: ['c3'] } })
+    let release!: () => void
+    const t = slowTheo(new Promise<void>((resolve) => (release = resolve)))
+    const r = runner(t.engine)
+    await r.send('c3', '@theo começa', [], undefined, undefined, { id: 'root' })
+    await vi.waitFor(() => expect(t.active()).toBe(1))
+    for (const [i, asker] of askers.entries()) {
+      if (asker === 'ana') {
+        // Work Lia asked for on Ana's behalf comes back after the owner wrote in the thread.
+        db.saveDelegation({ id: 'review', from: 'a1', to: 'a2', conversationId: 'c3', rootId: 'request', originConversationId: 'c3', originThreadId: 'root', originMessageId: 'lia-asked', requestedBy: asker, text: 'revise o PR', state: 'done', createdAt: Date.now() })
+        r.sweepDelegations()
+      } else await r.send('c3', '@lia, peça uma revisão', [], 'root', asker === 'owner' ? db.ownerId() : asker)
+      await vi.waitFor(() => expect(by('a1')[i]?.run?.steps.some((s) => s.detail?.includes('já está respondendo'))).toBe(true))
+    }
+    await r.send('c3', 'bom dia', [], 'root')
+    release()
+    await r.idle()
+
+    expect(by('a2').map((m) => m.run?.depth)).toEqual([1, 2])
+    expect(by('a2')[1]!.run?.job).toBe(by('a1').at(-1)!.run?.job)
+    const followup = claude.turns.filter((turn) => turn.system.startsWith('Você é theo'))[1]!
+    expect(followup.prompt).toContain('bom dia')
+    for (const peer of visible) expect(followup.system).toContain(peer)
+    for (const peer of hidden) expect(`${followup.system}\n${followup.prompt}`).not.toContain(peer)
   })
 
   it('keeps conversations parallel: the same agent replies in two at once', async () => {

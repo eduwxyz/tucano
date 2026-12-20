@@ -111,7 +111,11 @@ export function AgentEditor({ existing, onDismiss, created = () => {} }: { exist
   const [handle, setHandle] = useState('');
   const [handleTyped, setHandleTyped] = useState(false);
   const [role, setRole] = useState('');
+  // Keep the original swatch selectable, even when it overrides the same named preset.
+  const custom = existing?.customColor && /^#[0-9a-f]{6}$/i.test(existing.customColor) ? existing.customColor : null;
+  const colors = custom ? [custom, ...Models.colors] : Models.colors;
   const [color, setColor] = useState('teal');
+  const tint = color === custom ? color : Theme.hex(color);
   const [avatar, setAvatar] = useState<JSON | null>(null);
   const [instructions, setInstructions] = useState('');
   const [modelId, setModelId] = useState('sonnet');
@@ -162,7 +166,7 @@ export function AgentEditor({ existing, onDismiss, created = () => {} }: { exist
       name: a.name,
       handle: a.handle,
       role: a.role,
-      color: a.color,
+      color: custom ?? a.color,
       avatar: a.avatar,
       instructions: plain(at(a.raw, 'instructions')) ?? '',
       modelId: a.modelId.length === 0 ? 'sonnet' : a.modelId,
@@ -215,8 +219,10 @@ export function AgentEditor({ existing, onDismiss, created = () => {} }: { exist
         r.name = name.trim();
         r.handle = handle;
         r.role = role;
-        r.color = color;
-        if (existing?.color !== color) delete r.customColor; // a picked color wins over a color of one's own
+        if (color !== custom) {
+          r.color = color;
+          delete r.customColor;
+        }
         if (avatar == null) delete r.avatar;
         else r.avatar = avatar;
         r.instructions = instructions;
@@ -269,10 +275,10 @@ export function AgentEditor({ existing, onDismiss, created = () => {} }: { exist
         <FormColumn>
           {/* How it looks: the character (tap to pick) and its color. */}
           <View style={{ alignSelf: 'stretch', alignItems: 'center', gap: 10 }}>
-            <AgentPreview avatar={avatar} color={color} onClick={() => setPicking(true)} />
+            <AgentPreview avatar={avatar} tint={tint} onClick={() => setPicking(true)} />
             <Text style={[body(12), { color: T.text3 }]}>{t('Toque pra escolher o personagem')}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ alignSelf: 'stretch', flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 10, flexGrow: 1, justifyContent: 'center' }}>
-              {Models.colors.map((c) => {
+              {colors.map((c) => {
                 const on = c === color;
                 return (
                   <Pressable
@@ -283,7 +289,7 @@ export function AgentEditor({ existing, onDismiss, created = () => {} }: { exist
                     accessibilityLabel={c}
                     style={{ width: 38, height: 38, borderRadius: 19, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: on ? 2.5 : 0, borderColor: T.text }}
                   >
-                    <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: Theme.agent(c) }} />
+                    <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: c === custom ? c : Theme.agent(c) }} />
                   </Pressable>
                 );
               })}
@@ -374,7 +380,7 @@ export function AgentEditor({ existing, onDismiss, created = () => {} }: { exist
       </FormSheet>
       {/* Here, not at the bottom of a long form: a save that didn't go through has to be seen. */}
       {error != null ? <Notice title={t('Não deu certo')} message={error} onDismiss={() => setError(null)} /> : null}
-      {picking ? <CharacterPicker color={Theme.hex(color)} selected={avatar} onSelect={setAvatar} onDismiss={() => setPicking(false)} /> : null}
+      {picking ? <CharacterPicker color={tint} selected={avatar} onSelect={setAvatar} onDismiss={() => setPicking(false)} /> : null}
       {archiving && existing != null ? (
         <Confirm
           title={existing.archived ? t('Trazer de volta pro time') : t('Arquivar %@', existing.name)}
@@ -409,9 +415,8 @@ function shownLimit(tokens: number): string {
 }
 
 /** The character as it'll look, alive, on a wash of its color; a brush to pick another. */
-function AgentPreview({ avatar, color, onClick }: { avatar: JSON | null; color: string; onClick: () => void }) {
+function AgentPreview({ avatar, tint, onClick }: { avatar: JSON | null; tint: Color; onClick: () => void }) {
   const T = useTheme();
-  const tint = Theme.agent(color);
   const label = t('Toque pra escolher o personagem');
   return (
     <View style={{ width: 130, height: 130 }}>
@@ -422,7 +427,7 @@ function AgentPreview({ avatar, color, onClick }: { avatar: JSON | null; color: 
         }}
       >
         {avatar != null ? (
-          <LiveAvatar key={(Characters.id(avatar) ?? 'null') + color} definition={avatar} color={Theme.hex(color)} style={{ position: 'absolute', left: 14, top: 14, right: 14, bottom: 14 }} />
+          <LiveAvatar key={(Characters.id(avatar) ?? 'null') + tint} definition={avatar} color={tint} style={{ position: 'absolute', left: 14, top: 14, right: 14, bottom: 14 }} />
         ) : (
           <SimpleFace tint={tint} side={70} corner={21} />
         )}

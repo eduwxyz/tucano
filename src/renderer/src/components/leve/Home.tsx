@@ -21,6 +21,7 @@ import { JoinedCards, LoneTeam, TeamArrival, TeamFirstDay } from './team/Arrival
 import { studyingWords } from './Specialist'
 import { MiniAppShortcuts } from '../MiniApp'
 import { askedToday, coveringFor, doneForMe, forLine, isPaying, keeperOf, otherThan, requestsWords, sinceWords, untilWords, whyMine } from './team/home-data'
+import { EmailBanner } from '../EmailBanner'
 
 // Ask the Tuca from anywhere: a new request of its own, and the page goes to it.
 export async function askTuca(text: string): Promise<void> {
@@ -101,6 +102,7 @@ export function Home(): ReactNode {
         <h1 className="lv-title">{fresh ? L('ui.leve.home.welcomeSplit', { split: me.trim().split(/\s+/)[0] ?? '' }) : greeting(now, me)}</h1>
         {fresh && !arriving && <Newcomer agent={agents.at(-1)!} />}
       </header>
+      <EmailBanner leve />
       <JoinedCards />
       {arriving && <TeamArrival />}
       <Ask ideas={!fresh} />

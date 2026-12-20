@@ -4,6 +4,7 @@ import qrcode from 'qrcode-generator'
 import { useEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
 import {
+  accountEnabled,
   amAdmin,
   amOwner,
   createInvite,
@@ -41,6 +42,7 @@ import { confirmDialog } from './Dialogs'
 import { Modal } from './Modal'
 import { Card, Field } from './Pages'
 import { PersonAvatar, useMyPicture } from './PersonPicture'
+import { PersonEmail } from './PersonEmail'
 import { message } from './Invite'
 import { cancelInvite, inviteDates, inviteSummary, renewAndShow } from './InviteFlow'
 import { PersonAccessDialog } from './PersonAccess'
@@ -163,6 +165,7 @@ export function PeoplePane(): ReactNode {
                     {p.id === me?.id && <span className="muted"> {L('ui.people.you')}</span>}
                     {p.about && <span className="muted"> · {p.about}</span>}
                   </span>
+                  {accountEnabled() && (admin || p.id === me?.id) && <PersonEmail person={p} can={manages(me, p)} />}
                   <span className="muted small">
                     {[seenLine(p), owned.length ? L('ui.people.ownsOwned', { owned: owned.join(', ') }) : '', p.delegateTo && covers(p, personById({ people }, p.delegateTo)) ? L('ui.people.coveredBy', { name: personById({ people }, p.delegateTo)?.name, hasName: personById({ people }, p.delegateTo)?.name != null }) : '']
                       .filter(Boolean)
@@ -214,6 +217,7 @@ export function PeoplePane(): ReactNode {
                   <div className="grow person-row__who">
                     <span>
                       <strong>{back ? L('ui.people.inviteForBackToComeBack', { back }) : i.name?.trim() || (i.role === 'admin' ? L('ui.people.adminInvite') : L('ui.people.memberInvite'))}</strong>
+                      {accountEnabled() && i.email && <span className="muted small"> · {i.email}</span>}
                       {i.about && !back ? <span className="muted"> · {i.about}</span> : null}
                     </span>
                     <span className="muted small">{[inviteDates(i, now), by ? L('ui.people.byName', { name: by }) : ''].filter(Boolean).join(' · ')}</span>
@@ -607,6 +611,8 @@ export function activityText(e: ActivityEntry, s: Pick<State, 'people' | 'agents
       return L('ui.people.changedWhoSRoleToRole', { who: who(e.target), role: role(d['to']) })
     case 'person.access':
       return L('ui.people.changedWhatWhoSees', { who: who(e.target) })
+    case 'person.email':
+      return L('ui.people.setWhoSEmail', { who: who(e.target) })
     case 'person.delegation':
       return d['to'] ? L('ui.people.askedWhoToCoverUntil', { who: who(d['to']), until: typeof d['until'], time: (typeof d['until'] === 'number') ? time(d['until']) : undefined }) : L('ui.people.isAnsweringForThemselves')
     case 'person.purged':

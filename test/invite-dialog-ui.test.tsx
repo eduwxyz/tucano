@@ -301,3 +301,35 @@ describe('someone just in, in their DM with the Tuca', () => {
     expect(document.querySelector('.guest-start')).toBeNull()
   })
 })
+
+describe('Tucano accounts', () => {
+  afterEach(() => { Object.assign(window, { __TUCANO_WEB__: false }) })
+
+  it('requires an email on the server only', async () => {
+    await open({ kind: 'invite' })
+    expect(document.querySelector('input[type=email]')).toBeNull()
+    Object.assign(window, { __TUCANO_WEB__: true })
+    await open({ kind: 'invite' })
+    expect(button('Criar convite').disabled).toBe(true)
+    expect(field('E-mail').hasAttribute('required')).toBe(true)
+    await type(field('E-mail'), 'bia@example.org')
+    await click(button('Criar convite'))
+    expect(store.createInvite).toHaveBeenCalledWith(expect.objectContaining({ email: 'bia@example.org' }))
+  })
+
+  it('shows missing email and lets me defer confirmation for a week', async () => {
+    const { EmailBanner } = await import('../src/renderer/src/components/EmailBanner')
+    Object.assign(window, { __TUCANO_WEB__: true })
+    await render(<><PeoplePane /><EmailBanner /></>)
+    expect(text()).toContain('Sem e-mail')
+    expect(document.querySelector('a[href="/conta/vincular"]')?.textContent).toBe('Confirmar e-mail')
+    const now = Date.now()
+    await click(button('Agora não'))
+    const at = vi.mocked(store.updateSettings).mock.lastCall![0].emailReminderAt!
+    expect(at - now).toBeGreaterThanOrEqual(7 * 86_400_000)
+    expect(at - Date.now()).toBeLessThanOrEqual(7 * 86_400_000)
+    fake = state({ settings: { emailReminderAt: at } })
+    await render(<EmailBanner />)
+    expect(text()).toBe('')
+  })
+})
