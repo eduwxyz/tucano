@@ -4,6 +4,7 @@
 import { L, locale } from '../shared/lang'
 
 const INPUT_MAX = 4_000 // the step keeps this much of the argument; the row shows a few lines of it
+const OUTPUT_MAX = 16_000 // the step keeps this much of the output, masked, so the row can expand it
 const LINE_MAX = 120
 
 // The arguments that say what a call did, best first. Tools name them in many ways.
@@ -23,6 +24,7 @@ export function keyArg(args: Record<string, unknown>): string | undefined {
 }
 
 const clipInput = (v: string): string => (v.length > INPUT_MAX ? `${v.slice(0, INPUT_MAX)}…` : v)
+const clipOutput = (v: string): string => (v.length > OUTPUT_MAX ? `${v.slice(0, OUTPUT_MAX)}…` : v)
 const n = (x: number): string => x.toLocaleString(locale())
 const rows = (x: number): string => (x === 1 ? L('core.stepText.n1Row') : L('core.stepText.nRows', { n: n(x) }))
 
@@ -83,6 +85,16 @@ export function resultSummary(text: string): string {
   if (lines.length > 3) return L('core.stepText.nLinesOfText', { n: n(lines.length) }) + cut
   const one = maskSecrets(lines.join(' · '))
   return (one.length > LINE_MAX ? `${one.slice(0, LINE_MAX)}…` : one) + cut
+}
+
+// The full text behind a step's short summary, masked and bounded. Omitted when it is empty or
+// already shown verbatim by the summary itself.
+export function resultOutput(text: string, summary: string): string | undefined {
+  const t = text.trim()
+  if (!t) return undefined
+  const masked = maskSecrets(t)
+  if (masked === summary) return undefined
+  return clipOutput(masked)
 }
 
 // ---------- secrets ----------
@@ -175,12 +187,17 @@ export function commandStep(command: string): { sql: boolean; input: string; det
 
 // The end of a command, from the computer's "exit code N / --- stdout --- / --- stderr ---" text:
 // what came out in a few words, or why it failed (the exit code and the last lines of stderr).
-export function execSummary(text: string, failed: boolean): { output?: string; error?: string } {
+export function execSummary(text: string, failed: boolean): { output?: string; outputFull?: string; error?: string } {
   const code = /^exit code (-?\d+)/m.exec(text)?.[1]
   const part = (name: string): string => new RegExp(String.raw`--- ${name} ---\n([\s\S]*?)(?=\n--- (?:stdout|stderr) ---\n|$)`).exec(text)?.[1]?.trim() ?? ''
   const stdout = part('stdout')
   const stderr = part('stderr')
-  if (!failed) return { output: stdout ? resultSummary(stdout) : L('core.stepText.noOutput') }
+  if (!failed) {
+    if (!stdout) return { output: L('core.stepText.noOutput') }
+    const output = resultSummary(stdout)
+    const outputFull = resultOutput(stdout, output)
+    return outputFull ? { output, outputFull } : { output }
+  }
   if (code === undefined) return { error: maskSecrets(text.trim().split('\n').slice(0, 3).join('\n')) || L('core.stepText.failedWithNoMessage') }
   const why = maskSecrets((stderr || stdout).split('\n').filter((l) => l.trim()).slice(-3).join('\n'))
   return { error: `exit code ${code}${why ? `: ${why}` : ''}` }

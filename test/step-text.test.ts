@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { setLang } from '../src/shared/lang'
-import { commandStep, execSummary, keyArg, maskSecrets, resultSummary, sqlIn } from '../src/core/step-text'
+import { commandStep, execSummary, keyArg, maskSecrets, resultOutput, resultSummary, sqlIn } from '../src/core/step-text'
 
 beforeAll(() => setLang('en'))
 afterAll(() => setLang('pt'))
@@ -91,11 +91,39 @@ describe('sqlIn and commandStep: the SQL inside a command', () => {
   })
 })
 
+describe('resultOutput: masked output kept behind the summary', () => {
+  it('keeps long text masked and skips output already shown verbatim', () => {
+    const long = 'line 1\nline 2\nline 3\nline 4\ntoken: abc123'
+    expect(resultOutput(long, resultSummary(long))).toBe('line 1\nline 2\nline 3\nline 4\ntoken: ••••')
+    expect(resultOutput('Created issue ENG-12', resultSummary('Created issue ENG-12'))).toBeUndefined()
+    expect(resultOutput('   ', 'No result')).toBeUndefined()
+  })
+  it('keeps long single-line output when the summary was clipped', () => {
+    const line = 'a'.repeat(150)
+    expect(resultOutput(line, resultSummary(line))).toBe(line)
+  })
+  it('clips very large outputs to a bounded preview', () => {
+    const huge = 'x'.repeat(20_000)
+    const out = resultOutput(huge, resultSummary(huge))!
+    expect(out.length).toBe(16_001)
+    expect(out.endsWith('…')).toBe(true)
+  })
+})
+
 describe('execSummary: how a command ended', () => {
-  it('counts the rows a CLI printed, or says it printed nothing', () => {
+  it('counts the rows a CLI printed, keeps the masked stdout, or says it printed nothing', () => {
     const box = '+--------+-------+\n| region | total |\n+--------+-------+\n| Sul    |   120 |\n| Norte  |    80 |\n+--------+-------+'
-    expect(execSummary(`exit code 0\n--- stdout ---\n${box}`, false)).toEqual({ output: '2 rows' })
-    expect(execSummary('exit code 0\n--- stdout ---\nid,name\n1,a', false)).toEqual({ output: '1 row' })
+    expect(execSummary(`exit code 0\n--- stdout ---\n${box}`, false)).toEqual({ output: '2 rows', outputFull: box })
+    expect(execSummary('exit code 0\n--- stdout ---\nid,name\n1,a', false)).toEqual({ output: '1 row', outputFull: 'id,name\n1,a' })
+    expect(execSummary('exit code 0\n--- stdout ---\nline 1\nline 2\nline 3\nline 4', false)).toEqual({
+      output: '4 lines of text',
+      outputFull: 'line 1\nline 2\nline 3\nline 4'
+    })
+    expect(execSummary('exit code 0\n--- stdout ---\nok', false)).toEqual({ output: 'ok' })
+    expect(execSummary(`exit code 0\n--- stdout ---\nline 1\nline 2\nline 3\ntoken=${DAPI}`, false)).toEqual({
+      output: '4 lines of text',
+      outputFull: 'line 1\nline 2\nline 3\ntoken=••••'
+    })
     expect(execSummary('exit code 0\n(no output)', false)).toEqual({ output: 'No output' })
   })
   it('gives the exit code and the end of stderr on failure, masked', () => {
