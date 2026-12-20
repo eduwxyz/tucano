@@ -12,14 +12,20 @@
 //   GET  /api/conta/eu           (signed in)                            → { account, tucanos, here }
 //   POST /api/conta/desvincular  (signed in) { id }                     takes a Tucano out of the account (signs it out)
 //   POST /api/conta/perfil       (signed in) { name?, links? }          the name and the handles shown on what they publish
-//   POST /api/conta/bilhete      (signed in) { aud }                    → { ticket }: proof of the email for one Tucano server
+//   POST /api/conta/bilhete      (signed in) { aud, estado? }           → { ticket }: proof of the email for one Tucano server
 //
 // Signing in to a Tucano server: the server sends the browser to tucano.sh/entrar/ (entrar.html), which
 // signs in here with `web: true` (the session goes in a cookie of tucano.sh, never in the page), asks
 // for a ticket for that server (its origin is `aud`) and goes back to it. The ticket is the email,
 // signed with Ed25519 and good for two minutes; the server checks it with the public key built into
-// the app (src/shared/account-ticket.ts). A session in that cookie works on every route as a Bearer
+// the app (src/server/account.ts). A session in that cookie works on every route as a Bearer
 // token does, but a POST with it must come from tucano.sh's own pages.
+//
+// What keeps a code from being guessed: five tries per code, each one spent before the code is looked
+// at (two requests can't spend the same try); a code sent again while tries were already spent keeps
+// their count and its end, so asking for another doesn't buy five more; and both asking for a code and
+// trying one are limited per caller and per email. What sends mail or signs someone in takes JSON
+// only, and from a browser only from tucano.sh's own pages: another site's page can't do either.
 //
 // Secrets: SUPABASE_SECRET_KEY, RESEND_API_KEY (sends as contato@tucano.sh), LOJA_ADMINS (the emails
 // that review the Loja, comma-separated), CONTA_TICKET_KEY (the tickets' Ed25519 private key, PKCS8 PEM).
@@ -29,7 +35,9 @@ const CODE_ATTEMPTS = 5
 const SESSION_DAYS = 180
 const SEEN_MINUTES = 60
 const TICKET_SECONDS = 120
-const COOKIE = 'conta'
+// __Host-: only tucano.sh itself can set it (a page on a subdomain, like a hosted Tucano's, can't plant one).
+const COOKIE = '__Host-conta'
+const OLD_COOKIE = 'conta' // before the prefix: cleared on the way out
 
 export const json = (status, value, extra = {}) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra } })
 export const clip = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, max) : '')
@@ -125,16 +133,28 @@ const admins = (env) => (env.LOJA_ADMINS || '').split(',').map((e) => e.trim().t
 function sessionOf(request) {
   const auth = request.headers.get('authorization') || ''
   if (auth.startsWith('Bearer ')) return { token: auth.slice(7).trim(), cookie: false }
-  const m = /(?:^|;\s*)conta=([A-Za-z0-9_-]{20,100})(?:;|$)/.exec(request.headers.get('cookie') || '')
+  const m = /(?:^|;\s*)__Host-conta=([A-Za-z0-9_-]{20,100})(?:;|$)/.exec(request.headers.get('cookie') || '')
   return { token: m ? m[1] : '', cookie: true }
 }
 
 // A browser sends the cookie on any request to tucano.sh, so a change made with it must come from a
 // page of tucano.sh itself (SameSite=Lax already keeps it off other sites' POSTs; this is the second lock).
-const ownPage = (request) => request.method === 'GET' || request.headers.get('origin') === new URL(request.url).origin
+const ownOrigin = (request) => request.headers.get('origin') === new URL(request.url).origin
+const ownPage = (request) => request.method === 'GET' || ownOrigin(request)
+
+// Asking for a code and trying one need no session, so the cookie's lock doesn't cover them. A page of
+// another site can make a browser POST here without asking first (a form, or a fetch with a plain
+// content type), which would send mail in someone's name or sign the browser in to an account of the
+// attacker's. So: JSON only (a page can't send that across sites unasked), and a browser's request
+// (it says its Origin) only from tucano.sh. The app has no Origin.
+function foreign(request) {
+  const origin = request.headers.get('origin')
+  if (origin !== null && !ownOrigin(request)) return true
+  return !/^application\/json\b/i.test(request.headers.get('content-type') || '')
+}
 
 export const sessionCookie = (token, days = SESSION_DAYS) =>
-  `${COOKIE}=${token}; Path=/api/conta; HttpOnly; Secure; SameSite=Lax; Max-Age=${token ? days * 86_400 : 0}`
+  `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${token ? days * 86_400 : 0}`
 
 // The account behind the request's session (see sessionOf), or null. A linked Tucano's last visit is
 // noted at most once an hour, so the account's list says when each Tucano was last seen.
@@ -166,6 +186,7 @@ export function tucanoOf(t) {
 
 async function code(request, env) {
   if (request.method !== 'POST') return json(405, { error: 'POST' })
+  if (foreign(request)) return json(403, { error: 'origin' })
   const b = (await body(request, 2048)).value
   const lang = b?.lang === 'en' ? 'en' : 'pt'
   const email = clip(b?.email, 254).toLowerCase()
@@ -174,12 +195,23 @@ async function code(request, env) {
     return json(429, { error: words(lang, 'Muitos pedidos de código. Espere um minuto.', 'Too many code requests. Wait a minute.') })
   const banned = await rows(env, `accounts?email=eq.${q(email)}&select=banned`)
   if (banned?.[0]?.banned) return json(200, { ok: true }) // says nothing about who is banned
+  // Another code while the last one still stands and tries were spent on it: the count and the end
+  // stay, so a new code is not five more tries. With no try spent, it is a fresh ten minutes.
+  const last = (await rows(env, `account_codes?email=eq.${q(email)}&select=attempts,expires_at`))?.[0]
+  const left = last ? new Date(last.expires_at) - Date.now() : 0
+  const spent = left > 0 && last.attempts > 0
+  const waitMinutes = Math.max(1, Math.ceil(left / 60_000))
+  if (spent && last.attempts >= CODE_ATTEMPTS)
+    return json(429, { error: words(lang, `Muitas tentativas com o código errado. Espere ${waitMinutes} min e peça outro.`, `Too many tries with the wrong code. Wait ${waitMinutes} min and ask for another.`) })
   const c = randomCode()
-  await db(env, 'account_codes?on_conflict=email', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ email, code_hash: await sha256(email + ':' + c), attempts: 0, expires_at: new Date(Date.now() + CODE_MINUTES * 60_000).toISOString() }) })
+  const code_hash = await sha256(email + ':' + c)
+  if (spent) await update(env, `account_codes?email=eq.${q(email)}`, { code_hash })
+  else await db(env, 'account_codes?on_conflict=email', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ email, code_hash, attempts: 0, expires_at: new Date(Date.now() + CODE_MINUTES * 60_000).toISOString() }) })
+  const minutes = spent ? waitMinutes : CODE_MINUTES
   const sent = await send(env, {
     to: email,
     subject: words(lang, `Seu código do Tucano: ${c}`, `Your Tucano code: ${c}`),
-    text: words(lang, `Seu código pra entrar na sua conta do Tucano é ${c}.\n\nEle vale por ${CODE_MINUTES} minutos. Se não foi você que pediu, é só ignorar este e-mail.`, `Your code to sign in to your Tucano account is ${c}.\n\nIt works for ${CODE_MINUTES} minutes. If you didn't ask for it, just ignore this email.`),
+    text: words(lang, `Seu código pra entrar na sua conta do Tucano é ${c}.\n\nEle vale por ${minutes} min. Se não foi você que pediu, é só ignorar este e-mail.`, `Your code to sign in to your Tucano account is ${c}.\n\nIt works for ${minutes} min. If you didn't ask for it, just ignore this email.`),
   })
   if (!sent) return json(502, { error: words(lang, 'Não deu pra mandar o e-mail agora. Tente de novo.', "Couldn't send the email just now. Try again.") })
   return json(200, { ok: true })
@@ -194,18 +226,23 @@ async function link(env, account, tucano) {
 
 async function enter(request, env) {
   if (request.method !== 'POST') return json(405, { error: 'POST' })
+  if (foreign(request)) return json(403, { error: 'origin' })
   const b = (await body(request, 2048)).value
   const lang = b?.lang === 'en' ? 'en' : 'pt'
+  // The cookie is for tucano.sh's own page, which always says where it is.
+  if (b?.web === true && !ownOrigin(request)) return json(403, { error: 'origin' })
   const email = clip(b?.email, 254).toLowerCase()
   const typed = clip(b?.code, 12).replace(/\D/g, '')
   const wrong = json(400, { error: words(lang, 'Código errado ou vencido. Peça outro.', 'Wrong or expired code. Ask for another.') })
   if (!EMAIL.test(email) || typed.length !== 6) return wrong
-  const found = (await rows(env, `account_codes?email=eq.${q(email)}&select=*`))?.[0]
+  if (!(await allowed(env.LOJA_LIMIT, request, ':enter')) || !(await allowed(env.LOJA_LIMIT, new Request('https://x', { headers: { 'cf-connecting-ip': email } }), ':enter')))
+    return json(429, { error: words(lang, 'Muitas tentativas. Espere um minuto.', 'Too many tries. Wait a minute.') })
+  const found = (await rows(env, `account_codes?email=eq.${q(email)}&select=attempts,expires_at`))?.[0]
   if (!found || new Date(found.expires_at) < new Date() || found.attempts >= CODE_ATTEMPTS) return wrong
-  if ((await sha256(email + ':' + typed)) !== found.code_hash) {
-    await update(env, `account_codes?email=eq.${q(email)}`, { attempts: found.attempts + 1 })
-    return wrong
-  }
+  // The try is spent first, and only if nobody spent it meanwhile (the count is still the one read):
+  // tries sent at the same time can't all be looked at as the first one. Whoever loses that is refused.
+  const tried = (await update(env, `account_codes?email=eq.${q(email)}&attempts=eq.${found.attempts}`, { attempts: found.attempts + 1 }))?.[0]
+  if (!tried || (await sha256(email + ':' + typed)) !== tried.code_hash) return wrong
   await remove(env, `account_codes?email=eq.${q(email)}`)
   let account = (await rows(env, `accounts?email=eq.${q(email)}&select=*`))?.[0]
   const name = clip(b?.name, 60)
@@ -223,11 +260,15 @@ async function enter(request, env) {
 }
 
 // Signing out of a linked Tucano takes it out of the account too: a Tucano nobody is signed in on isn't anybody's.
+// POST only: a link or a picture on another site must not sign anyone out.
 async function leave(request, env) {
+  if (request.method !== 'POST') return json(405, { error: 'POST' })
   const me = await signedIn(request, env)
   if (me?.tucano) await remove(env, `account_tucanos?id=eq.${me.tucano}&account=eq.${me.id}`)
   if (me) await remove(env, `account_sessions?token_hash=eq.${me.hash}`)
-  return json(200, { ok: true }, { 'set-cookie': sessionCookie('') })
+  const out = json(200, { ok: true }, { 'set-cookie': sessionCookie('') })
+  out.headers.append('set-cookie', `${OLD_COOKIE}=; Path=/api/conta; HttpOnly; Secure; SameSite=Lax; Max-Age=0`)
+  return out
 }
 
 // ---------- tickets: the email, signed, for one Tucano server ----------
@@ -257,10 +298,12 @@ async function ticketKey(env) {
   return signer.key
 }
 
-// payload.signature, both base64url: the payload is { v, email, aud, iat, exp, jti, name? }.
-export async function makeTicket(env, { email, aud, name }, now = Date.now()) {
+// payload.signature, both base64url: the payload is { v, email, aud, iat, exp, jti, st?, name? }.
+// `st`: the sign-in the server started (its `estado`), so the ticket is good for that one only: read
+// from an address bar or a log, it opens nothing in another browser.
+export async function makeTicket(env, { email, aud, name, st }, now = Date.now()) {
   const iat = Math.floor(now / 1000)
-  const payload = { v: 1, email, aud, iat, exp: iat + TICKET_SECONDS, jti: randomToken().slice(0, 32), ...(name ? { name } : {}) }
+  const payload = { v: 1, email, aud, iat, exp: iat + TICKET_SECONDS, jti: randomToken().slice(0, 32), ...(st ? { st } : {}), ...(name ? { name } : {}) }
   const head = b64u(new TextEncoder().encode(JSON.stringify(payload)))
   const signature = new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, await ticketKey(env), new TextEncoder().encode(head)))
   return `${head}.${b64u(signature)}`
@@ -273,8 +316,9 @@ async function ticket(request, env) {
   const b = (await body(request, 1024)).value
   const aud = audOf(b?.aud)
   if (!aud) return json(400, { error: 'aud' })
+  const st = typeof b?.estado === 'string' && /^[\w-]{20,200}$/.test(b.estado) ? b.estado : undefined
   if (!(await allowed(env.LOJA_LIMIT, request, ':ticket'))) return json(429, { error: 'wait' })
-  return json(200, { ticket: await makeTicket(env, { email: me.email, aud, name: me.name }) })
+  return json(200, { ticket: await makeTicket(env, { email: me.email, aud, name: me.name, st }) })
 }
 
 async function whoami(request, env) {

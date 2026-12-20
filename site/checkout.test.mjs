@@ -96,7 +96,7 @@ test('a top-up: the Tucano from its address, the amount from the price, a one-ti
     if (u.pathname === '/v1/checkout/sessions') return new Response(JSON.stringify({ id: 'cs_r', url: 'https://checkout.stripe.com/c/pay/cs_r' }))
     return new Response('{}', { status: 404 })
   }
-  const r = await worker.fetch(new Request('https://tucano.sh/api/recarga?t=https://ana.pro.tucano.sh&pack=1&lang=pt'), { STRIPE_SECRET_KEY: 'rk_test_1' })
+  const r = await worker.fetch(new Request('https://tucano.sh/api/recarga?t=https://ana.pro.tucano.sh&pack=1&lang=pt', { headers: { 'sec-fetch-site': 'same-origin' } }), { STRIPE_SECRET_KEY: 'rk_test_1' })
   assert.equal(r.status, 303)
   assert.equal(r.headers.get('location'), 'https://checkout.stripe.com/c/pay/cs_r')
   assert.equal(calls[0].url.searchParams.get('lookup_keys[]'), 'recharge_brl_1')
@@ -122,4 +122,37 @@ test('a top-up without a Tucano, a pack or the key goes back to the page, and ne
   assert.equal(calls.length, 0)
   assert.equal(slugOf('ana.pro.tucano.sh'), 'ana')
   assert.equal(slugOf('ana.pro.tucano.sh.evil.com'), null)
+})
+
+test("payments open only from the site's own pages, a few a minute per caller", async () => {
+  const calls = []
+  fakeStripe(calls)
+  const order = { seats: 8, ai: true, period: 'm', lang: 'pt' }
+  const post = (headers, body = JSON.stringify(order), env = { STRIPE_SECRET_KEY: 'rk_test_1' }) =>
+    worker.fetch(new Request('https://tucano.sh/api/empresa/checkout', { method: 'POST', headers, body }), env)
+  // Another site's page, by a fetch or by a form.
+  for (const origin of ['https://evil.example', 'null', 'https://kobi.pro.tucano.sh']) assert.equal((await post({ 'content-type': 'text/plain', origin })).status, 403, origin)
+  assert.equal((await post({ 'content-type': 'application/json', origin: 'https://tucano.sh' }, JSON.stringify({ ...order, pad: 'x'.repeat(3000) }))).status, 413)
+  assert.equal(calls.length, 0)
+  // The limit, per caller, counted only for an order that would reach Stripe.
+  const seen = []
+  const env = { STRIPE_SECRET_KEY: 'rk_test_1', PAY_LIMIT: { limit: async ({ key }) => (seen.push(key), { success: seen.length <= 1 }) } }
+  const own = { 'content-type': 'application/json', origin: 'https://tucano.sh', 'cf-connecting-ip': '9.9.9.9' }
+  assert.equal((await post(own, JSON.stringify({ seats: 99 }), env)).status, 400)
+  assert.deepEqual(seen, [])
+  assert.equal((await post(own, undefined, env)).status, 200)
+  assert.equal((await post(own, undefined, env)).status, 429)
+  assert.deepEqual(seen, ['9.9.9.9', '9.9.9.9'])
+  // A top-up: a link or a picture on another site, or the address typed, goes to the page (which shows
+  // whose Tucano it is), never straight to a payment.
+  const before = calls.length
+  for (const from of ['cross-site', 'same-site', 'none']) {
+    const r = await worker.fetch(new Request('https://tucano.sh/api/recarga?t=ana&pack=1&lang=en', { headers: { 'sec-fetch-site': from } }), { STRIPE_SECRET_KEY: 'rk_test_1' })
+    assert.equal(r.status, 303)
+    assert.equal(r.headers.get('location'), 'https://tucano.sh/en/top-up/?t=ana', from)
+  }
+  assert.equal(calls.length, before)
+  const limited = await worker.fetch(new Request('https://tucano.sh/api/recarga?t=ana&pack=1', { headers: { 'sec-fetch-site': 'same-origin' } }), { STRIPE_SECRET_KEY: 'rk_test_1', PAY_LIMIT: { limit: async () => ({ success: false }) } })
+  assert.match(limited.headers.get('location'), /\/recarga\/\?t=ana&erro=stripe/)
+  assert.equal(calls.length, before)
 })
