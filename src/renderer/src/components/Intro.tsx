@@ -5,7 +5,7 @@
 // how to see the app: the preview of that face grows into the real app, and in Completo the first
 // message types itself into #geral and goes (IntroHandoff.ts). The tour waits to be asked for
 // (Coach.tsx). Someone invited to a team skips it: the Tuca's welcome waits in their DM with him.
-import { L, LANGS, langName } from '../../../shared/lang'
+import { L, LANGS, langName, locale } from '../../../shared/lang'
 import { CATALOG, entryOf } from '../../../shared/connector-catalog'
 import { agentModel, aiState, autonomyChosen, isFastModel, backgroundModel, FIRST_AUTONOMY, GOALS, goalForText, needsSignIn, storedAutonomy, type Goal } from '../../../shared/onboarding'
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -1537,7 +1537,7 @@ function Adjust({ agent, goal, onUse, onBack }: { agent: Agent; goal: Goal; onUs
     void ensureTuca(agent.modelId).then(
       (r) => {
         // What he's adjusting, written for the person to finish and send (unless they're typing something).
-        if (!composerDraft(r.conversationId).trim()) setComposerDraft(r.conversationId, L('ui.intro.iWantToAdjustNameBeforeBringing', { name: agent.name, tagline: goal.tagline.toLowerCase(), charAt: goal.tagline.charAt(0).toLowerCase(), tagline2: goal.tagline.slice(1) }))
+        if (!composerDraft(r.conversationId).trim()) setComposerDraft(r.conversationId, L('ui.intro.iWantToAdjustNameBeforeBringing', { name: agent.name, tagline: goal.tagline.toLocaleLowerCase(locale()), charAt: goal.tagline.charAt(0).toLocaleLowerCase(locale()), tagline2: goal.tagline.slice(1) }))
         setConv(r.conversationId)
       },
       (e: unknown) => setError(e instanceof Error ? e.message : String(e))

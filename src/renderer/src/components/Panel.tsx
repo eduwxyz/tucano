@@ -477,7 +477,7 @@ export function BrowserCard({ agentId, big, conversationId }: { agentId: string;
   const me = useMayTake(where) // who is in control while it is taken over: me, or (the team's, and I am no admin) an admin
   const show = (): void => openPanel({ kind: 'browser', agentId })
   const inControl = me ? L('ui.panel.youreInControl') : adminInControl(leve)
-  const status = view?.shown ? inControl.toLowerCase() : view?.doing ? `${view.doing.label.toLowerCase()}${view.doing.detail ? ` ${view.doing.detail}` : ''}` : view?.log.at(-1)?.label.toLowerCase() ?? L('ui.panel.idle')
+  const status = view?.shown ? inControl.toLocaleLowerCase(locale()) : view?.doing ? `${view.doing.label.toLocaleLowerCase(locale())}${view.doing.detail ? ` ${view.doing.detail}` : ''}` : view?.log.at(-1)?.label.toLocaleLowerCase(locale()) ?? L('ui.panel.idle')
 
   if (big)
     return (

@@ -98,7 +98,7 @@ export function webhookWhen(outside?: HookOutside, server = windowless()): strin
   if (outside) return capital(calledWords(outside))
   return server ? L('ui.routines.whenCalledOnTheServer') : L('ui.routines.whenCalledOnThisComputer')
 }
-const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
+const capital = (s: string): string => s.charAt(0).toLocaleUpperCase(locale()) + s.slice(1)
 
 // "Todo dia às 9h", "A cada 5 min, quando aparecer algo novo em Linear · list_issues"
 export function describeRoutine(r: Pick<Routine, 'schedule' | 'trigger'>, connectorName?: string): string {

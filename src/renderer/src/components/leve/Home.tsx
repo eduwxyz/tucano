@@ -3,7 +3,7 @@
 // With a team (more than one person), the same page says whose request each thing is, what of mine waits
 // on someone else, who called me in a group, who asked today, and who I answer for.
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { L } from '../../../../shared/lang'
+import { L, locale } from '../../../../shared/lang'
 import { isTeam, type Agent, type Approval } from '../../../../shared/types'
 import { parseActor } from '../../../../shared/docs'
 import { agentNow, type AgentNow } from '../../agent-card'
@@ -372,7 +372,7 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
     else if (always)
       note = (
         <span className="lv-lock">
-          <Icon name="lock" size={12} /> {verb ? L('ui.leve.home.verbIsAlwaysUpToYou', { charAt: verb.charAt(0).toUpperCase() + verb.slice(1), verb }) : L('ui.leve.home.thisIsAlwaysUpToYou')}
+          <Icon name="lock" size={12} /> {verb ? L('ui.leve.home.verbIsAlwaysUpToYou', { charAt: verb.charAt(0).toLocaleUpperCase(locale()) + verb.slice(1), verb }) : L('ui.leve.home.thisIsAlwaysUpToYou')}
         </span>
       )
   } else if (need.kind === 'question') {
