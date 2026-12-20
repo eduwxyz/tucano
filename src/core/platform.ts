@@ -295,8 +295,12 @@ function withPath(env: NodeJS.ProcessEnv, dirs: string[]): NodeJS.ProcessEnv {
 // Windows, Git's bash, or cmd.exe when Git isn't installed. Git's bash runs without
 // its launcher, so a stop knows the shell's own pid; the env is what the launcher
 // would set (the MSYS system and its tools first on PATH).
+// NixOS doesn't put bash at /bin/bash; it's on the PATH. Resolve it through the app's
+// PATH so the child env can be a hand-built one and still find the shell.
+const bashPath = (): string => (existsSync('/bin/bash') ? '/bin/bash' : (findOnPath('bash') ?? 'bash'))
+
 export function shellCommand(command: string, env: NodeJS.ProcessEnv = process.env): { file: string; args: string[]; verbatim: boolean; kind: 'bash' | 'cmd'; env: NodeJS.ProcessEnv } {
-  if (!isWin) return { file: '/bin/bash', args: ['-c', command], verbatim: false, kind: 'bash', env }
+  if (!isWin) return { file: bashPath(), args: ['-c', command], verbatim: false, kind: 'bash', env }
   const root = gitRoot()
   if (root) {
     const system = existsSync(join(root, 'ucrt64', 'bin')) ? 'ucrt64' : 'mingw64'
@@ -321,4 +325,3 @@ export function openWindowsConsole(script: string, lines: string[], env: Record<
     .on('error', () => {})
     .unref()
 }
-
