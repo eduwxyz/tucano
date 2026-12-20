@@ -36,11 +36,14 @@ export const cookieFor = (req: Pick<IncomingMessage, 'headers'>, key: string): s
 
 // Same-origin, not no-referrer: with no-referrer the browser sends a form's POST with `Origin: null`,
 // which /join and /pair (rightly) refuse as another site's.
-export function htmlPage(res: ServerResponse, html: string, status = 200): void {
-  res.writeHead(status, { ...BASE_HEADERS, 'referrer-policy': 'same-origin', 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': PAGE_CSP, 'x-frame-options': 'DENY' }).end(html)
+// `formTo`: another origin a form here may end up on. A form's redirect counts for form-action, so the
+// invite's form, which goes on to the Tucano account's sign-in, needs that origin allowed.
+export function htmlPage(res: ServerResponse, html: string, status = 200, formTo?: string): void {
+  const csp = formTo ? PAGE_CSP.replace("form-action 'self'", `form-action 'self' ${formTo}`) : PAGE_CSP
+  res.writeHead(status, { ...BASE_HEADERS, 'referrer-policy': 'same-origin', 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': csp, 'x-frame-options': 'DENY' }).end(html)
 }
 
-const shell = (inner: string): string =>
+export const shell = (inner: string): string =>
   `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Tucano</title><style>${PAGE_STYLE}</style><main>${inner}</main>`
 
 // "Entrar no Tucano de <owner>": whose it is, as whom, and one button that spends the code.

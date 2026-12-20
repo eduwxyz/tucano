@@ -6,6 +6,7 @@
 // the server's token (the owner) or a person's key (someone invited, src/server/people.ts).
 //
 //   node out/main/server.js        (TUCANO_DATA, TUCANO_HOST, TUCANO_PORT, TUCANO_TOKEN, TUCANO_URL, TUCANO_TRUST_PROXY)
+//   node out/main/server.js email <address>   sets the owner’s email at the next start
 //   node out/main/server.js link   prints the link that signs a browser in
 //   node out/main/server.js pair [minutes]   a one-time link for the owner's phone (or a browser)
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
@@ -20,6 +21,7 @@ import { serveArtifact, serveMiniApp } from './artifact-http'
 import { Forwarder, isPrivate } from './forward'
 import { saveUpload, UploadTooLarge } from './upload'
 import { ARTIFACT_CSP, attachment, BASE_HEADERS, body, clientIp, decodedPath, Doors, doorOf, PAGE_HEADERS, PERSON_KEY, sameOrigin, signIn } from './guard'
+import { Accounts, accountNavigation, accountSite, ownerEmail } from './account'
 import { codeMinutes, PairCodes } from './pair-codes'
 import { htmlPage, pairLinkPage, pairPost, type PairDoor } from './pair-http'
 import { NodeLinkHttp } from './node-link-http'
@@ -63,6 +65,16 @@ function kept(name: string, make: () => string): string {
 const token = process.env['TUCANO_TOKEN'] || kept('server-token', () => randomBytes(24).toString('base64url'))
 // The address people open: TUCANO_URL behind a proxy (https://ana.example.com), else where it listens.
 const publicUrl = (process.env['TUCANO_URL'] || `http://${host === '0.0.0.0' || host === '::' ? 'localhost' : host}:${port}`).replace(/\/+$/, '')
+
+// Signing in with the Tucano account is for the servers Tucano runs (Pro, Empresas: tucano-ctl sets
+// TUCANO_ACCOUNT=on). A server someone runs on their own stays as it was.
+const accountsEnabled = process.env['TUCANO_ACCOUNT'] === 'on'
+// The invite's form goes on to the account's sign-in when the invite is for an email.
+const inviteFormTo = accountsEnabled ? new URL(accountSite()).origin : undefined
+if (process.argv[2] === 'email') {
+  ownerEmail(dataDir, process.argv[3] ?? '')
+  process.exit(0)
+}
 
 // `server.js link`: the one place the token is printed. The log never has it, since logs
 // get kept, shipped and pasted into issues.
@@ -143,7 +155,7 @@ function fromCore(msg: CoreRequest): void {
     return
   }
   if (msg.type === 'auth-result') return waits.get(id ?? '')?.(msg.person ?? (msg.removed ? { removed: true } : undefined))
-  if (msg.type === 'join-result' || msg.type === 'invite-info-result' || msg.type === 'device-key-result' || msg.type === 'mcp-result' || msg.type === 'hook-result' || msg.type === 'whatsapp-webhook-result') return waits.get(id ?? '')?.((msg as unknown as { data: unknown }).data)
+  if (msg.type === 'account-result' || msg.type === 'join-result' || msg.type === 'invite-info-result' || msg.type === 'device-key-result' || msg.type === 'mcp-result' || msg.type === 'hook-result' || msg.type === 'whatsapp-webhook-result') return waits.get(id ?? '')?.((msg as unknown as { data: unknown }).data)
   if (msg.type === 'doc-file-result') return waits.get(id ?? '')?.((msg as unknown as { data: unknown }).data)
   if (msg.type === 'access-result') return waits.get(id ?? '')?.((msg as unknown as { ok: boolean }).ok)
   // Removed, or their role changed: what the server remembered of them goes (see personNotice).
@@ -189,6 +201,9 @@ const tellViewing = (person: string, conversationId: string | null): boolean => 
 // The owner's id and name, from the server's own connection (an owner-token page is the owner's).
 let ownerId: string | undefined
 let ownerName = ''
+let teamName = ''
+// The team's name for the sign-in pages; none yet, and they show the address instead (never the owner's name).
+const accounts = new Accounts(new URL(publicUrl).origin, () => teamName, ask)
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -255,12 +270,14 @@ const preview = publicHost
 
 // The server's own connection to the core, to follow the services.
 const watcher = new Port((msg) => {
-  const m = msg as { id?: number; result?: { computers?: Computer[]; you?: string; people?: Person[] }; event?: { type: string; computer?: Computer; people?: Person[] } }
+  const m = msg as { id?: number; result?: { settings?: { workspaceLabel?: string }; computers?: Computer[]; you?: string; people?: Person[] }; event?: { type: string; settings?: { workspaceLabel?: string }; computer?: Computer; people?: Person[] } }
   if (m.id === 1 && m.result) {
     if (m.result.computers) sawComputers(m.result.computers)
+    teamName = m.result.settings?.workspaceLabel?.trim() ?? ''
     ownerId = m.result.you
     sawPeople(m.result.people ?? [])
   } else if (m.event?.type === 'computer' && m.event.computer) sawComputers([m.event.computer])
+  else if (m.event?.type === 'settings') teamName = m.event.settings?.workspaceLabel?.trim() ?? ''
   else if (m.event?.type === 'people') sawPeople(m.event.people ?? [])
 })
 // Everyone's name by id: whom a pairing link's page says the browser signs in as.
@@ -360,7 +377,10 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
   if (url.pathname === '/pair' && req.method === 'POST') return void pairPost(pairDoor, req, res, ip)
   const offeredCode = url.searchParams.get('code')
   if (offeredCode !== null && req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return pairLinkPage(pairDoor, req, res, ip, offeredCode)
-  const offered = url.searchParams.get('token') ?? undefined
+  const callback = accountsEnabled && req.method === 'GET' && url.pathname === '/conta/volta'
+  const linking = accountsEnabled && req.method === 'GET' && url.pathname === '/conta/vincular'
+  // Account linking requires the existing cookie, never a token in the URL.
+  const offered = callback || linking ? undefined : url.searchParams.get('token') ?? undefined
   // An invite's page and its form come before signing in: they're how someone new gets a key. A
   // guesser of codes waits at that door; the other door stays open (see Doors).
   if (doorOf(url.pathname, req.method, url.searchParams.has('invite')) === 'join' && !sameToken(offered)) {
@@ -372,8 +392,16 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
   // Strict: the link is often clicked from elsewhere (a chat), and a Strict cookie wouldn't ride
   // the redirect that follows. Lax still keeps it off other sites' POSTs to /rpc. A cookie is the
   // owner's token or a person's key (the core says whose; the answer is kept a few seconds).
-  void signIn({ cookie: cookieToken(req), offered, ip, doors, isOwnerToken: sameToken, strongOwnerToken: !process.env['TUCANO_TOKEN'], lookup: (key) => signins.lookup(key) })
+  // A revoked device must not finish linking with a cached answer.
+  void signIn({ cookie: cookieToken(req), offered, ip, doors, isOwnerToken: sameToken, strongOwnerToken: !process.env['TUCANO_TOKEN'], lookup: (key) => signins.lookup(key, callback || linking) })
     .then((r) => {
+      const person = r.status === 'owner' ? ownerId : r.status === 'person' ? r.person.id : undefined
+      if (callback) return accounts.finish(req, res, url, person)
+      if (linking && person) {
+        // From this Tucano's own page, or typed in the address bar; never started by another site.
+        if (!sameOrigin(req) || !['same-origin', 'none', undefined].includes(req.headers['sec-fetch-site'] as string | undefined)) return void res.writeHead(403, BASE_HEADERS).end()
+        return accounts.start(req, res, pageLang(req, null), { type: 'vincular', person })
+      }
       if (r.status === 'link') {
         const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''
         return void res.writeHead(302, { ...BASE_HEADERS, 'set-cookie': `tucano=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000${secure}`, location: '/' }).end()
@@ -383,6 +411,7 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
       if (r.status === 'blocked') return void res.writeHead(429, { ...BASE_HEADERS, 'retry-after': '600' }).end()
       // Someone removed: their page says so (the bridge reads the 401), and nothing more.
       if (r.status === 'removed') return htmlPage(res, NO_ACCESS_PAGE, 401)
+      if (accountNavigation(req, url)) return accounts.start(req, res, pageLang(req, url.searchParams.get('lang')), { type: 'entrar' })
       res.writeHead(401, { ...BASE_HEADERS, 'content-type': 'text/plain; charset=utf-8' }).end(UNAUTHORIZED_TEXT)
     })
     .catch((e: unknown) => {
@@ -400,7 +429,7 @@ async function invitePageFor(req: IncomingMessage, res: ServerResponse, url: URL
   if (!info.role) doors.fail('join', ip)
   if (wantsJson(req)) return json(res, 200, { owner: ownerName, ...info })
   const pick = pageLang(req, url.searchParams.get('lang'))
-  htmlPage(res, inLang(pick, () => invitePage({ code, lang: pick, info, owner: ownerName })), info.role ? 200 : 410)
+  htmlPage(res, inLang(pick, () => invitePage({ code, lang: pick, info, owner: ownerName })), info.role ? 200 : 410, inviteFormTo)
 }
 
 const inviteInfo = async (code: string): Promise<InviteInfo> => (code ? ((await ask<InviteInfo>({ type: 'invite-info', code }, 5_000)) ?? {}) : {})
@@ -431,11 +460,15 @@ async function joinPage(req: IncomingMessage, res: ServerResponse, ip: string): 
   const pick = pageLang(req, fields.lang)
   const again = async (error: string): Promise<void> => {
     const info = await inviteInfo(fields.code)
-    htmlPage(res, inLang(pick, () => invitePage({ code: fields.code, lang: pick, info, owner: ownerName, error, name: fields.name, ...(fields.about !== undefined ? { about: fields.about } : {}) })), 400)
+    htmlPage(res, inLang(pick, () => invitePage({ code: fields.code, lang: pick, info, owner: ownerName, error, name: fields.name, ...(fields.about !== undefined ? { about: fields.about } : {}) })), 400, inviteFormTo)
   }
   if (!fields.name.trim()) {
     const error = inLang(pick, () => L('core.people.tellUsYourName'))
     return app ? json(res, 400, { error }) : again(error)
+  }
+  if (!app && accountsEnabled) {
+    const info = await inviteInfo(fields.code)
+    if (info.email) return accounts.start(req, res, pick, { type: 'convite', code: fields.code, name: fields.name, about: fields.about, email: info.email })
   }
   const out = await ask<{ key?: string; error?: string }>({ type: 'join', code: fields.code, name: fields.name, ...(fields.about !== undefined ? { about: fields.about } : {}), lang: pick })
   if (!out?.key) {
@@ -667,6 +700,7 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
 // the requests go up by POST; what only the desktop does is left out quietly.
 const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   window.__TUCANO_WEB__ = true
+  window.__TUCANO_ACCOUNT__ = ${accountsEnabled}
   // The opening screen, still the server's own before the app's script runs: past a while, it says so.
   setTimeout(() => {
     const wait = document.querySelector('.boot-wait')
@@ -810,7 +844,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     const state = notifyState()
     if (state !== 'on') return state
     const title = 'Tucano'
-    const body = document.documentElement.lang !== 'en' ? 'As notificações estão chegando.' : 'Notifications are coming through.'
+    const body = document.documentElement.lang.startsWith('pt') ? 'As notificações estão chegando.' : 'Notifications are coming through.'
     if (desktop) desktop.notify({ title, body })
     else new Notification(title, { body })
     return 'shown'
@@ -818,7 +852,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   // The server's folders, in the app's own dialog look: a browser can't show the server's disk.
   const pickFolder = (o) =>
     new Promise((done) => {
-      const pt = document.documentElement.lang !== 'en'
+      const pt = document.documentElement.lang.startsWith('pt')
       const t = (a, b) => (pt ? a : b)
       const el = (tag, cls, text) => {
         const e = document.createElement(tag)
@@ -931,6 +965,8 @@ process.env['TUCANO_SERVER'] = '1'
 process.env['TUCANO_VERSION'] ??= version
 ;(process as unknown as { parentPort: Port }).parentPort = parent
 await import(pathToFileURL(join(import.meta.dirname, 'core.js')).href)
+const configuredOwner = accountsEnabled && ownerEmail(dataDir)
+if (configuredOwner) await ask({ type: 'owner-email', ...configuredOwner })
 toCore(null, [watcher])
 watcher.emit('message', { data: { id: 1, method: 'snapshot' } })
 

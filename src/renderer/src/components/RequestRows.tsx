@@ -7,6 +7,7 @@ import { agentById, isMine, openThread, useStore, type State } from '../store'
 import { safeUrl } from '../links'
 import { AgentAvatar, Icon, MeAvatar, ago, time } from './ui'
 import { localLinkFor } from './LocalLink'
+import { DelegationActions } from './DelegationActions'
 
 // How a request stands, in the words people read ("under way", "done"): the line under a request and the chip on its row.
 export function requestState(d: Delegation | undefined): { tone: string; text: string } | null {
@@ -14,6 +15,8 @@ export function requestState(d: Delegation | undefined): { tone: string; text: s
   if (d.state === 'open') return d.asking ? { tone: 'is-warn', text: L('ui.requestRows.waitingForAnAnswer') } : { tone: 'is-live', text: L('ui.requestRows.underWay') }
   if (d.state === 'done') return { tone: 'is-done', text: L('ui.requestRows.done') }
   if (d.state === 'cancelled') return { tone: '', text: L('ui.requestRows.cancelled') }
+  // It said why it couldn't (cant_do): that, not a bare "didn't finish".
+  if (d.blocked) return { tone: 'is-bad', text: `${L('ui.requestRows.couldntDoIt')} · ${d.blocked}` }
   return { tone: 'is-warn', text: L('ui.requestRows.didNotFinish') }
 }
 
@@ -98,6 +101,7 @@ export const RequestRow = memo(function RequestRow({ message, replies }: { messa
           </span>
         </span>
       </button>
+      <DelegationActions delegation={d} />
       {open && (
         <div className="request-row__body">
           <div className="request-row__text md">
@@ -116,3 +120,4 @@ export const RequestRow = memo(function RequestRow({ message, replies }: { messa
     </div>
   )
 })
+

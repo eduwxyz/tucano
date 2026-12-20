@@ -5,6 +5,7 @@ import { L } from '../../../shared/lang'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { desktopPermissions, desktopStatus, installDesktop, installedApps, openApps, openExternal, useStore, type AgentApp, type InstalledApp } from '../store'
 import { Icon } from './ui'
+import { AccessPill } from './AccessPill'
 
 type Status = Awaited<ReturnType<typeof desktopStatus>>
 
@@ -106,13 +107,15 @@ export function AppsCard({ apps, onChange }: { apps: AgentApp[]; onChange: (apps
                   <strong>{a.name}</strong>
                   {info?.running && <span className="apps-open">{L('ui.apps.open')}</span>}
                 </span>
-                <div className="segmented" role="radiogroup" aria-label={a.name}>
-                  {(['read', 'read_write'] as const).map((l) => (
-                    <button key={l} role="radio" aria-checked={a.level === l} className={a.level === l ? 'is-active' : ''} onClick={() => level(a.name, l)}>
-                      {l === 'read' ? L('ui.apps.readOnly') : L('ui.apps.readAndChange')}
-                    </button>
-                  ))}
-                </div>
+                <AccessPill
+                  value={a.level}
+                  label={a.name}
+                  options={[
+                    { value: 'read', label: L('ui.apps.readOnly'), tone: 'read' },
+                    { value: 'read_write', label: L('ui.apps.readAndChange'), tone: 'write' }
+                  ]}
+                  onChange={(l) => level(a.name, l)}
+                />
                 <button className="icon-btn icon-btn--sm" title={L('ui.apps.removeAccess')} onClick={() => remove(a.name)}>
                   <Icon name="x" size={14} />
                 </button>

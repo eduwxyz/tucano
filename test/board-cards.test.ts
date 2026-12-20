@@ -156,6 +156,13 @@ describe('one task, one card', () => {
       ['part', 'nina', 'waiting']
     ])
   })
+
+  it('does not show delivery for a blank handoff with a cancelled part', () => {
+    const { msgs, d } = split()
+    const [task] = tasksOf(boardCards(input(msgs, { delegations: [d('d1', 'theo', 'cancelled'), d('d2', 'nina', 'done')] }), NOW))
+    expect(task).toMatchObject({ column: 'done', state: 'stopped' })
+    expect(storyOf(task!).some((b) => b.kind === 'delivered')).toBe(false)
+  })
 })
 
 describe('titles that say nothing', () => {

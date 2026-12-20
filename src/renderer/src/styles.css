@@ -1919,6 +1919,39 @@ p.group-start__title {
   color: var(--text-3);
   font-size: 12px;
 }
+.step__expand {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-style: italic;
+  cursor: pointer;
+  text-decoration: underline dotted var(--border-strong);
+  text-underline-offset: 2px;
+}
+.step__expand:hover,
+.step__expand[aria-expanded='true'] {
+  color: var(--text-2);
+  text-decoration-color: var(--text-3);
+}
+.step__output-full {
+  flex-basis: 100%;
+  margin: 2px 0 0 26px;
+  padding: 6px 8px;
+  max-height: 320px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--code-bg);
+  color: var(--text-2);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 .step__error.is-whole {
   display: block;
   cursor: text;
@@ -8104,6 +8137,16 @@ kbd {
 .exec-status {
   font-size: 12px;
 }
+.exec-asked {
+  margin: 0 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 550;
+  white-space: nowrap;
+}
 .exec-status.is-ok {
   color: var(--ok);
 }
@@ -10854,6 +10897,716 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 .catalog__dot.tag--danger {
   background: var(--danger);
 }
+/* ---------- a level as a colored pill, its choices in a short menu (AccessPill) ---------- */
+/* ---------- a reply's activity, and an agent asking for a connector ---------- */
+/* What a reply did to get there, one click under the answer (Conversation.tsx Activity). */
+.activity {
+  margin-top: 6px;
+}
+.activity__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 7px;
+  margin-left: -7px;
+  border-radius: 8px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  transition: var(--transition-ui);
+}
+.activity__toggle:hover {
+  background: var(--hover);
+  color: var(--text-2);
+}
+.activity__toggle > svg {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.activity.is-open .activity__toggle > svg {
+  transform: rotate(90deg);
+}
+.activity__toggle > span:first-of-type {
+  font-weight: 550;
+  color: var(--text-2);
+}
+.activity__body {
+  list-style: none;
+  margin: 6px 0 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  display: grid;
+  gap: 12px;
+}
+.activity__turn {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+.activity__time {
+  color: var(--text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  padding-top: 4px;
+}
+.activity__what {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.activity__what .steps {
+  margin: 0;
+}
+.activity__said {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.activity__said p {
+  margin: 0 0 6px;
+}
+.activity__took {
+  color: var(--text-3);
+}
+
+/* In an agent's DM, while it works on another agent's request: one line over the message box (TeamWorkStrip). */
+.team-work {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.team-work__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--accent);
+  animation: fade-pulse 1.6s ease-in-out infinite;
+}
+.team-work.is-waiting .team-work__dot {
+  background: var(--warn);
+  animation: none;
+}
+.team-work__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-work__since {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.team-work .link {
+  font-weight: 600;
+}
+
+/* An agent asking for a connector (AccessRequestCard): who, for what, what giving it lets it do. */
+.access-ask {
+  margin: 10px 0 4px;
+  max-width: 540px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 16px 18px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.access-ask__title {
+  margin: 0 0 4px;
+  font-size: 14.5px;
+  font-weight: 650;
+}
+.access-ask__why,
+.access-ask__level {
+  margin: 0 0 8px;
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+.access-ask__warn {
+  margin: 8px 0 12px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: var(--warn-soft);
+  color: var(--text);
+  font-size: 13px;
+}
+.access-ask__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+}
+.access-ask__run {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--hover);
+  font: 12px/1.45 var(--mono, ui-monospace, Menlo, monospace);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow: auto;
+}
+.access-ask--compact {
+  padding: 12px 14px;
+}
+
+.pill-pick {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  --tone: var(--text-2);
+}
+.tone-off { --tone: var(--text-2); }
+.tone-read { --tone: #3a78d8; }
+.tone-write { --tone: var(--ok); }
+.tone-ask { --tone: var(--warn); }
+.tone-never { --tone: var(--danger); }
+.pill-pick__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px 4px 11px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.pill-pick__btn.tone-off {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.pill-pick__btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--tone) 35%, transparent);
+}
+.pill-pick__btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.pill-pick__btn svg {
+  opacity: 0.65;
+}
+.pill-pick__menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 300;
+  display: grid;
+  gap: 1px;
+  width: max-content;
+  min-width: 210px;
+  max-width: 280px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 12px 32px rgba(var(--black-tint), 0.16);
+}
+.pill-pick__menu[hidden] {
+  display: none;
+}
+.pill-pick__menu > button {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+}
+.pill-pick__menu > button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.pill-pick__menu > button:disabled {
+  opacity: 0.5;
+}
+.pill-pick__menu > button > span {
+  display: grid;
+  gap: 1px;
+}
+.pill-pick__menu strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.pill-pick__menu small {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-3);
+  white-space: normal;
+}
+.pill-pick__menu > button.is-active strong::after {
+  content: ' ✓';
+  color: var(--accent);
+}
+.pill-pick__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+/* ---------- the connector's window: its head, three tabs, a fixed foot ---------- */
+.conn-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 2px 0 4px;
+}
+.conn-head__text {
+  display: grid;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+.conn-modal__tabs {
+  position: static;
+  margin: 8px 0 6px;
+  padding-top: 0;
+  background: none;
+}
+.conn-modal__tabs button {
+  padding: 8px 4px 9px;
+  margin-right: 14px;
+  font-size: 13px;
+}
+.tabs__n {
+  margin-left: 5px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+.conn-modal__pane {
+  min-height: 200px;
+}
+.conn-modal__pane[hidden] {
+  display: none;
+}
+.conn-modal__settings {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding-top: 6px;
+}
+.conn-modal__how {
+  display: grid;
+  gap: 5px;
+}
+/* In the window's settings the picture's buttons are enough: the formats it takes stay in their title. */
+.conn-modal__how .connector-modal__icon {
+  margin: 0;
+}
+.conn-modal__how .connector-modal__icon > .muted {
+  display: none;
+}
+.conn-modal__address {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text-2);
+  word-break: break-all;
+}
+.conn-modal__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px -20px -18px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--text) 2%, var(--panel));
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+.conn-modal__remove {
+  color: var(--danger);
+}
+.connector-modal .tools__head,
+.connector-modal .tools__row {
+  grid-template-columns: 1fr auto 70px 50px;
+}
+
+/* ---------- a guide one step at a time: a bar, the step, the list of all of them ---------- */
+.steps-bar {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0 14px;
+}
+.steps-bar i {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+.steps-bar i.is-done {
+  background: var(--ok);
+}
+.steps-bar i.is-now {
+  background: var(--accent);
+}
+.steps-card {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.steps-card__n {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.steps-card h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.steps-card p {
+  margin: 0 0 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.steps-card__do {
+  gap: 8px;
+  margin-top: 4px;
+}
+.steps-card .field {
+  margin-top: 6px;
+}
+.steps-list {
+  display: grid;
+  gap: 2px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.steps-list button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 4px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--text-3);
+  text-align: left;
+}
+.steps-list button:hover {
+  background: var(--hover);
+}
+.steps-list li.is-done button {
+  color: var(--text-2);
+}
+.steps-list li.is-now button {
+  color: var(--text);
+  font-weight: 600;
+}
+.steps-list__check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+}
+.steps-list li.is-done .steps-list__check {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+.steps-list li.is-done .steps-list__check::after {
+  content: '';
+  width: 6px;
+  height: 3px;
+  border: 2px solid #fff;
+  border-top: 0;
+  border-right: 0;
+  transform: rotate(-45deg) translate(1px, -1px);
+}
+.steps-list li.is-now .steps-list__check {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.steps-alt {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: var(--text-2);
+}
+
+/* ---------- the Connectors page: by service, by agent, Marketplace ---------- */
+.conn-tabs {
+  align-items: center;
+}
+.conn-tabs .conn-search {
+  margin-left: auto;
+  width: min(220px, 45%);
+}
+.conn-actions {
+  gap: 8px;
+}
+.conn-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 12px;
+}
+.catalog__card.conn-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 18px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+.catalog__card.conn-tile:hover {
+  background: color-mix(in srgb, var(--text) 3%, var(--panel));
+}
+.conn-tile__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: var(--text-3);
+}
+.conn-tile__head strong {
+  font-size: 14.5px;
+  color: var(--text);
+}
+.conn-tile__head .catalog__state {
+  color: var(--text-2);
+}
+.conn-tile__warn {
+  color: var(--warn);
+}
+.conn-tile__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 26px;
+}
+.conn-tile__who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.conn-tile__names {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conn-faces {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.conn-faces > span {
+  display: inline-flex;
+}
+.conn-faces__more {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-left: 2px;
+}
+.conn-empty {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 8px 0;
+}
+/* Who uses a connector, or what an agent uses: one row each, with the access to change in place. */
+.conn-access {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 6px;
+}
+.conn-access > p {
+  margin: 2px 0 6px;
+}
+.conn-access__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+.conn-access__row:last-child {
+  border-bottom: 0;
+}
+.conn-access__who {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text);
+  text-align: left;
+}
+button.conn-access__who:hover span {
+  text-decoration: underline;
+}
+/* The Marketplace: a big search, the categories, then tiles of services to add. */
+.market {
+  display: grid;
+  gap: 18px;
+}
+.market__search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--panel);
+  color: var(--text-3);
+}
+.market__search:focus-within {
+  border-color: var(--accent);
+}
+.market__search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 12px 0;
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  outline: none;
+}
+.market__cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -6px;
+}
+.market__cats .chip {
+  cursor: pointer;
+  padding: 5px 12px;
+}
+.market__cats .chip:not(.is-on):hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.market__google {
+  justify-self: start;
+}
+.market__group h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+.market__group h3 .muted {
+  font-weight: 400;
+  font-size: 12.5px;
+  margin-left: 4px;
+}
+.market__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.catalog__card.market-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 15px;
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+}
+.catalog__card.market-tile:hover {
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--text) 3%, var(--panel));
+}
+.catalog__card.market-tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.market-tile__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  align-self: stretch;
+  margin-bottom: 8px;
+}
+.market-tile strong {
+  font-size: 14px;
+}
+.market-tile .catalog__about {
+  line-height: 1.45;
+}
+.market__more {
+  justify-self: center;
+  display: flex;
+  margin: 16px auto 0;
+}
+@media (max-width: 760px) {
+  .market__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .conn-tabs .conn-search {
+    width: 100%;
+    margin: 6px 0 8px;
+    order: 9;
+  }
+  .conn-tabs {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 520px) {
+  .market__grid {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+  .catalog__card.market-tile {
+    display: grid;
+    grid-template-columns: 40px 1fr auto;
+    column-gap: 12px;
+    row-gap: 2px;
+    padding: 12px;
+  }
+  .market-tile__head {
+    display: contents;
+  }
+  .market-tile__head .catalog__logo {
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+  .market-tile__head .btn {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+  .market-tile strong,
+  .market-tile .catalog__about {
+    grid-column: 2;
+  }
+  .conn-access__row {
+    flex-wrap: wrap;
+  }
+}
+
 /* What a catalog service asks before connecting. */
 .modal__card.connector-setup {
   width: min(520px, calc(100vw - 32px));
@@ -14408,7 +15161,7 @@ button.agent-card__now:hover {
   align-items: flex-end;
   gap: 6px;
 }
-.msg--me .asked-here .delegation-chip {
+.msg--me .asked-here > :is(.delegation-chip, .delegation-row--chip) {
   margin-top: 6px;
 }
 /* What a reply that only handed work on wrote anyway: behind a link, under its steps. */
@@ -14418,6 +15171,47 @@ button.agent-card__now:hover {
   font-size: 12.5px;
 }
 /* Under a request, where it was delivered: how it stands and where its answer goes. */
+.delegation-row,
+.delegation-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+}
+.delegation-row--chip {
+  margin-top: 8px;
+}
+.delegation-row--chip > .delegation-chip {
+  margin-top: 0;
+}
+
+.request-row > .delegation-actions {
+  padding: 0 12px 8px;
+}
+.delegation-actions > .link {
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.delegation-actions > .link:hover {
+  color: var(--text);
+}
+
+.bd-card > .bd-close-actions {
+  display: flex;
+  margin-top: 6px;
+}
+.bd-close-actions__label {
+  flex-basis: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bd .bd-close-actions > .bd-btn.sm {
+  padding-inline: 8px;
+}
+
 .request-note {
   display: flex;
   align-items: center;
@@ -14457,6 +15251,13 @@ button.agent-card__now:hover {
 }
 .request-note__state.is-done i {
   background: var(--ok);
+}
+.request-note__state.is-bad {
+  background: rgba(210, 59, 59, 0.09);
+  color: var(--danger, #b42318);
+}
+.request-note__state.is-bad i {
+  background: var(--danger, #b42318);
 }
 .request-note__state.is-warn {
   background: var(--warn-soft);
@@ -21079,3 +21880,582 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
 .account-profile__link.is-invalid { border-color: var(--danger); }
 .account-profile__link input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 9px 0; outline: none; color: var(--text); font: inherit; }
 @media (max-width: 640px) { .account-profile__links { grid-template-columns: 1fr; } }
+
+/* ---------- the conversation, refined (Dec 2026) ----------
+   One calm system over everything a reply carries, last so it wins: the answer is the strongest thing on
+   screen; what's around it (cards, chips, strips, its activity) recedes. One accent per screen, on the one
+   action that moves things forward. One width for what hangs under a reply (600px), three radii (--radius
+   for rows and buttons, --radius-lg for cards and strips, 20px for bubbles and the field), and one rhythm:
+   12px from a reply to what hangs under it, 16px into a reply, 24px into my next message. */
+.conversation {
+  --hang: 600px;
+  --hang-gap: 12px;
+}
+
+/* Rhythm */
+.conversation .msg--me {
+  margin-top: 14px;
+}
+.conversation .msg--me + .msg--agent {
+  margin-top: 16px;
+}
+.conversation .msg--me .md {
+  border-radius: 20px 20px 6px 20px;
+}
+.conversation .msg__head {
+  margin-bottom: 3px;
+}
+
+/* What hangs under a reply: one width, one gap. */
+.conversation :is(.ask, .access-ask, .approval, .memory-chip, .activity, .steps, .delegation-chip, .result-card) {
+  max-width: var(--hang);
+}
+.conversation .msg__body > :is(.ask, .access-ask, .approval, .activity, .memory-chip, .delegation-chip, .asked-here) {
+  margin-top: var(--hang-gap);
+}
+
+/* Chips (memory, wiki, the request to a colleague): a footnote, not a bar. */
+.conversation .memory-chip {
+  border: 0;
+  background: none;
+  padding: 0;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.conversation .memory-chip__label {
+  font-weight: 500;
+  color: var(--text-3);
+}
+.conversation .memory-chip :is(a, .link, .wiki-link) {
+  color: var(--text-2);
+  text-decoration: none;
+}
+.conversation .memory-chip :is(a, .link, .wiki-link):hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Its undo shows only on the reply under the pointer. */
+.conversation .msg .memory-chip .link:last-child {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.conversation .msg:hover .memory-chip .link:last-child,
+.conversation .memory-chip .link:last-child:focus-visible {
+  opacity: 1;
+}
+/* A request's state: a dot and words, no pill. */
+.conversation .request-note__state {
+  height: auto;
+  padding: 0;
+  background: none;
+  font-weight: 500;
+}
+.conversation .request-note__state.is-live,
+.conversation .request-note__state.is-done {
+  color: var(--text-2);
+}
+.conversation .request-note__state.is-bad {
+  background: none;
+}
+.conversation .request-note__state.is-warn {
+  background: none;
+}
+
+/* The footer of a finished reply (copy, keep, tokens) only where the pointer is. */
+.conversation .msg--agent .msg__meta {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.conversation .msg--agent:hover .msg__meta,
+.conversation .msg--agent .msg__meta:focus-within {
+  opacity: 1;
+}
+/* It takes little room while hidden: no gap under every reply. */
+.conversation .msg--agent .msg__meta {
+  margin-top: 0;
+  min-height: 0;
+}
+.conversation .msg__copy {
+  min-width: 26px;
+  min-height: 26px;
+}
+
+/* A reply's activity: an indented trail under a hairline, no box around boxes. */
+.conversation .activity__toggle {
+  margin-left: -7px;
+}
+.conversation .activity__body {
+  margin: 6px 0 2px 5px;
+  padding: 2px 0 2px 14px;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  gap: 10px;
+}
+.conversation .activity__turn {
+  grid-template-columns: 40px minmax(0, 1fr);
+}
+.conversation .activity__said {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.conversation .activity .delegation-chip {
+  margin: 0;
+}
+.conversation .activity .steps__toggle {
+  margin-left: -7px;
+}
+
+/* The live line: what it's doing, how long, Stop. Steering shows under the pointer. */
+/* Steer and Stop wait under the pointer: at rest the line is what it's doing and for how long. */
+.conversation :is(.steps__steer-pill, .steps__stop) {
+  border-color: transparent;
+  background: none;
+  display: none;
+}
+.conversation .msg:hover :is(.steps__steer-pill, .steps__stop),
+.conversation .steps__steer-pill[aria-expanded='true'] {
+  display: inline-flex;
+}
+.conversation .steps__trail code {
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.conversation .steps__said {
+  font-style: normal;
+  color: var(--text-3);
+}
+
+/* The question card: a raised frame that says it waits for you, rows without boxes, the accent on
+   what answers (the recommended option, the key in focus, the one-click recommendation). */
+.conversation .ask {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: none;
+  padding: 16px;
+}
+/* Christmas leaves the card orange: in red, a question reads as an error. */
+:root[data-holiday='natal'] .conversation .ask {
+  --accent: #d9581a;
+  --accent-soft: rgba(228, 99, 28, 0.12);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='natal']:not([data-theme='light']) .conversation .ask {
+    --accent: #ff8a3d;
+    --accent-soft: rgba(255, 138, 61, 0.14);
+  }
+}
+:root[data-holiday='natal'][data-theme='dark'] .conversation .ask {
+  --accent: #ff8a3d;
+  --accent-soft: rgba(255, 138, 61, 0.14);
+}
+.conversation .ask--done,
+.conversation .ask--view {
+  border-left-color: var(--border-strong);
+}
+.conversation .ask__badge {
+  color: var(--accent);
+}
+.conversation .ask__title {
+  font-size: 15px;
+  margin-bottom: 12px;
+}
+/* Waiting on you: the live dot in place of an icon; closing without answering, in the corner. */
+.ask__pulse {
+  flex: none;
+  margin: 0 3px;
+}
+.ask__close {
+  margin: -4px -6px -4px auto;
+  color: var(--text-3);
+}
+.ask__nav + .ask__close {
+  margin-left: 0;
+}
+.conversation .ask-options {
+  gap: 2px;
+}
+.conversation .ask-option {
+  border-color: transparent;
+  background: none;
+  border-radius: var(--radius);
+}
+/* In focus, under the mouse, or (while nothing is) the recommended one. */
+.conversation .ask-option:hover,
+.conversation .ask-option.is-focus,
+.conversation .ask-options:not(:has(.ask-option:hover, .ask-option.is-focus)) .ask-option:not(.is-on):has(.ask-option__tag) {
+  background: var(--hover);
+}
+.conversation .ask-option.is-on {
+  background: var(--accent-soft);
+}
+.conversation .ask-option__key {
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: none;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.conversation .ask-option:hover .ask-option__key,
+.conversation .ask-option.is-focus .ask-option__key,
+.conversation .ask-options:not(:has(.ask-option:hover, .ask-option.is-focus)) .ask-option:not(.is-on):has(.ask-option__tag) .ask-option__key {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.conversation .ask-option.is-on .ask-option__key {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.conversation .ask-option__tag {
+  background: var(--accent-soft);
+  color: var(--accent);
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+.conversation .ask__recommend .btn {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.conversation .ask__recommend .btn .icon,
+.conversation .ask__recommend .btn svg {
+  color: var(--accent);
+}
+
+/* Asking for a connector, or for one use of it: no shadow, the warning as a line, buttons a size down. */
+.conversation .access-ask {
+  border: 1px solid var(--border);
+  box-shadow: none;
+  padding: 16px;
+}
+.conversation .access-ask__warn {
+  margin: 4px 0 0;
+  padding: 0 0 0 18px;
+  background: none;
+  color: var(--text-2);
+  font-size: 13px;
+  position: relative;
+}
+.conversation .access-ask__warn::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.55em;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.conversation .access-ask__actions .btn {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.conversation .access-ask__actions .link {
+  color: var(--text-3);
+  font-weight: 500;
+}
+.conversation .access-ask__actions .link:hover {
+  color: var(--text);
+}
+.conversation .access-ask--compact {
+  border-color: transparent;
+  background: var(--bubble);
+}
+
+/* Over the field: one strip at a time (Composer), attached to it, borderless. */
+.composer-wrap :is(.ask-strip, .approval-reminder, .team-work) {
+  min-height: 0;
+  margin: 0 14px -1px;
+  padding: 7px 14px 8px;
+  border: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--bubble);
+  font-size: 12.5px;
+  box-shadow: none;
+}
+.composer-wrap .approval-reminder .icon {
+  color: var(--warn);
+}
+.composer-wrap .ask-strip .icon {
+  color: var(--text-3);
+}
+.composer-wrap .work-drawer {
+  margin: 0 14px -1px;
+  border: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--bubble);
+  box-shadow: none;
+}
+/* The field at rest is quiet; in focus, its border firms up, with no glow. */
+.composer-wrap .composer {
+  box-shadow: 0 1px 2px rgba(60, 40, 20, 0.05);
+}
+.composer-wrap .composer:focus-within {
+  box-shadow: 0 1px 2px rgba(60, 40, 20, 0.05);
+  border-color: var(--border-strong);
+}
+
+/* Back to the end: small, at the column's right, never over the words. */
+.conversation .messages__jump {
+  justify-content: flex-end;
+  padding-right: max(28px, calc((100% - var(--chat-w)) / 2 + 28px));
+}
+.conversation .messages__jump-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+
+/* Steps read as plain lines: a quiet check, the words, what it touched in the text's own type. */
+.conversation .step--done .step__icon {
+  background: none;
+  color: var(--text-3);
+}
+.conversation .step__detail {
+  font-family: inherit;
+  font-size: 12px;
+}
+.conversation .step__decision {
+  padding: 0;
+  background: none;
+  font-size: 12px;
+}
+.conversation .step__decision.is-pending {
+  color: var(--warn);
+  background: none;
+}
+.conversation .steps__rail:hover + .steps__list,
+.conversation .steps__rail:focus-visible + .steps__list {
+  border-left-color: var(--border-strong);
+}
+/* Inside a reply's activity each turn's steps show as they are: no second toggle, no second line. */
+.conversation .activity .steps__toggle,
+.conversation .activity .steps__rail {
+  display: none;
+}
+.conversation .activity .steps__list {
+  margin: 0;
+  padding: 0;
+  border-left: 0;
+}
+.conversation .activity .step {
+  padding: 2px 0;
+}
+/* The question card's progress: ink, not the accent. */
+.conversation .ask__segment.is-done {
+  background: var(--border-strong);
+}
+.conversation .ask__segment.is-current {
+  background: var(--text-2);
+}
+/* An answered question: a quiet record, no frame. */
+.conversation .ask--done {
+  border: 0;
+  padding: 0;
+  background: none;
+}
+.conversation .ask--done .ask__head {
+  min-height: 0;
+  margin-bottom: 4px;
+}
+.conversation .ask--done .ask-summary__row {
+  padding-left: 0;
+  border-left: 0;
+}
+/* A DM with nothing yet: whose it is. */
+.empty--agent {
+  gap: 10px;
+}
+.empty__who {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.empty__who b {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.empty__who span {
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+/* ---------- round 5: truth on the live line, one card skin, one right edge, motion ---------- */
+.conversation {
+  --hang: 640px;
+}
+.conversation .messages {
+  scrollbar-gutter: stable;
+}
+.conversation .msg--me .msg__body {
+  max-width: min(70%, 520px);
+}
+/* The live line: the dot is ink while it works, a still amber while it waits on me. */
+.conversation .steps__pulse {
+  width: 6px;
+  height: 6px;
+  color: var(--text-3);
+  background: var(--text-3);
+}
+.conversation .steps__live.is-blocked .steps__pulse {
+  background: var(--warn);
+  animation: none;
+}
+.conversation .steps__live.is-blocked .steps__now {
+  color: var(--text-2);
+}
+/* Steer and Stop: their room kept, faded in under the pointer or the keyboard, so nothing moves. */
+.conversation :is(.steps__steer-pill, .steps__stop) {
+  display: inline-flex;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 120ms var(--ease-out), visibility 120ms;
+}
+.conversation .msg:hover :is(.steps__steer-pill, .steps__stop),
+.conversation .steps__live:focus-within :is(.steps__steer-pill, .steps__stop),
+.conversation .steps__steer-pill[aria-expanded='true'] {
+  opacity: 1;
+  visibility: visible;
+}
+/* "Trabalhou por 34s": a quiet line, its chevron only when pointed at. */
+.conversation .activity__toggle {
+  font-size: 12.5px;
+}
+.conversation .activity__toggle > span:first-of-type {
+  font-weight: 400;
+  color: var(--text-3);
+}
+.conversation .activity__toggle > svg {
+  opacity: 0;
+  transition: opacity 120ms var(--ease-out), transform var(--dur-base) var(--ease-out);
+}
+.conversation .activity__toggle:hover > svg,
+.conversation .activity__toggle:focus-visible > svg,
+.conversation .activity.is-open .activity__toggle > svg {
+  opacity: 1;
+}
+/* One card skin, the colleague's too: only its padding is smaller. */
+.conversation .access-ask--compact {
+  border-color: var(--border);
+  background: var(--panel);
+  padding: 12px 14px;
+}
+/* Cards arrive; buttons give under the finger. */
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.conversation :is(.access-ask, .ask, .approval) {
+  animation: card-in 180ms var(--ease-out) both;
+}
+.conversation :is(.access-ask, .ask) .btn:active,
+.composer-wrap .btn:active {
+  transform: scale(0.98);
+}
+@media (prefers-reduced-motion: reduce) {
+  .conversation :is(.access-ask, .ask, .approval) {
+    animation: none;
+  }
+}
+/* The strip over the field is the field's own top: full width, one border with it, no tab. */
+.composer-wrap :is(.ask-strip, .approval-reminder, .team-work) {
+  margin: 0;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--panel);
+}
+.composer-wrap:has(> :is(.ask-strip, .approval-reminder, .team-work)) .composer {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-top-color: color-mix(in srgb, var(--border) 60%, transparent);
+}
+/* Cancelar pedido beside a colleague's line: there when pointed at, quiet otherwise. */
+.conversation .msg .delegation-row--chip .delegation-actions {
+  opacity: 0;
+  transition: opacity 120ms var(--ease-out);
+}
+.conversation .msg:hover .delegation-row--chip .delegation-actions,
+.conversation .delegation-row--chip .delegation-actions:focus-within {
+  opacity: 1;
+}
+.conversation .delegation-actions > .link {
+  color: var(--text-3);
+}
+
+/* "Confirme seu e-mail" (EmailBanner.tsx): on the home, for someone on a server with no email yet. */
+.email-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 24px 0;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  font-size: 14px;
+}
+.email-banner.lv-card {
+  margin: 0;
+}
+/* Pessoas: someone's email, and "Pedir e-mail" for whoever looks after them (PersonEmail.tsx). */
+.person-email {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.person-email--edit input {
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 320px;
+}
+.person-email__label {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.person-email__error {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--danger, #b3261e);
+}
+.person-email__sent {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  font-size: 13px;
+}
+.person-email__sent q {
+  color: var(--text);
+}
+.person-email__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* A phone: below the menu button, which sits over the top left corner. */
+@media (max-width: 760px) {
+  .email-banner:not(.lv-card) {
+    margin: calc(env(safe-area-inset-top) + 52px) 12px 0;
+  }
+}
+.email-banner > div {
+  flex: 1 1 260px;
+}

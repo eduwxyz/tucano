@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { L, tagOf } from '../../shared/lang'
 import { HolidayLights, Snowfall, useHoliday } from './components/Holiday'
+import { EmailBanner } from './components/EmailBanner'
 import { completoStart, getState, goBack, goForward, isLeve, LEVE_KINDS, navigate, openDialog, setNav, useStore } from './store'
 import { LeveApp } from './components/leve/Leve'
 import { navButton, navKey, navSwipe, type NavStep } from './nav-keys'
@@ -42,6 +43,8 @@ const DocumentsView = lazy(() => import('./components/docs/Documents').then((m) 
 
 export function App(): ReactNode {
   const view = useStore((s) => s.view)
+  const home = useStore((s) => completoStart(s))
+  const atHome = home.kind === view?.kind && (home.kind !== 'conversation' || (view.kind === 'conversation' && home.id === view.id))
   const theme = useStore((s) => s.settings.theme)
   const language = useStore((s) => s.settings.language)
   const intro = useStore((s) => s.ready && s.settings.onboarding?.done === false)
@@ -187,6 +190,7 @@ export function App(): ReactNode {
       <main className="main">
         {view.kind !== 'conversation' && <DesktopCornerControls />}
         {!layout.focus && <HolidayLights />}
+        {atHome && <EmailBanner />}
         <Suspense fallback={<div role="status" className="muted small">{L('ui.workspaceManager.loading')}</div>}>
           {view.kind === 'conversation' && <ConversationView key={view.id} id={view.id} />}
           {view.kind === 'agent' && <AgentPage key={view.id} id={view.id} />}

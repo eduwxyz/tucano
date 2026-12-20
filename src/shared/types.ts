@@ -111,6 +111,7 @@ export interface Agent {
   apps?: AgentApp[] // the person's own apps it may use (Notes, Mail…), each to read or to read and change
   askRequester?: ActionKind[] // kinds of action whose ok the person who asked gives themselves; the rest (and paying, always) waits for whoever looks after the agent
   autoApprove?: string[] // "connectorId:tool" sensitive tools approved for good ("sempre permitir"), never high-risk ones
+  askFirst?: string[] // connector ids whose every call that changes something waits for an approval, whatever its class: a connector with no read-only tool given "asking before each use"
   actionRules?: ActionRules // what it does about a commit, a push, a PR…: over settings.actionRules, kind by kind; unset kinds follow them
   autonomy?: Autonomy // how far it goes on its own (src/shared/actions.ts); unset: Settings' level
   outsideGuard?: boolean // false: what goes out (a send, a post, a payment) runs on its rules even after reading something from outside; unset: Settings'
@@ -242,6 +243,7 @@ export interface Step {
   error?: string // why it failed, in the tool's own words
   input?: string // what the call asked, the argument that says it (the SQL, the path), as it was sent
   output?: string // what came back, in a few words ("120 rows")
+  outputFull?: string // masked tool or command output, clipped, when the summary leaves text out
   keys?: string[] // the Cofre's keys the command used, by name (src/core/vault.ts)
   tool?: string // the tool that ran, by its own name (no connector): set on tool calls since Execuções
   account?: string // the person whose own account the call ran on (a connector each person connects), or whose own profile of the agent's browser, for its label; unset: the team's
@@ -355,6 +357,8 @@ export interface Run {
   delegation?: DelegationRef // on the message that opens a piece of handed work in its agent's channel, on an answer given there in the asker's name, and on what brings its answer or its question back
   delegations?: DelegationRef[] // the work this reply handed to the agents below its author
   routineAsk?: string // a routine's run: the message the routine posted, which this reply answers
+  blocked?: string // on handed work: why it couldn't do what was asked, in its own words (cant_do). The request goes back as not done
+  continues?: string // the reply this one goes on from: woken by an approval it asked for, or by work it handed on coming back. The conversation shows them as one
   noNews?: true // a routine's run that found nothing new (it answered only noNewsPhrase): the conversation folds these into one line
 }
 
@@ -416,6 +420,7 @@ export interface Delegation {
   // The agent going on, by itself, in its DM with whoever asked (continue_in_dm), for what needs that person's own
   // account: nothing it writes there goes back to where it was asked, only a fixed line that it ended.
   private?: true
+  blocked?: string // why the one asked couldn't do it (cant_do): it ended without what was asked
   createdAt: number
   endedAt?: number
 }
@@ -527,6 +532,7 @@ export type Role = 'owner' | 'admin' | 'member'
 
 // What everyone may know of a person: never their keys.
 export interface Person {
+  email?: string
   id: string
   name: string
   role: Role
@@ -618,6 +624,7 @@ export interface ActivityEntry {
 
 // An invite as admins see it: never its code, which only its link carries.
 export interface Invite {
+  email?: string
   id: string // the code's hash
   role: Exclude<Role, 'owner'>
   about: string
@@ -634,6 +641,7 @@ export interface Invite {
 // What an invite's page shows before anyone comes in (src/server/people.ts), only for a code that
 // still lets someone in: the team, who invited, whom for, and who and what is already there.
 export interface InviteInfo {
+  email?: string
   team?: string // the company's name (workspaceLabel)
   picture?: string // the team's picture, an inline image only
   by?: string // whoever made the invite
@@ -754,6 +762,7 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark'
   holidayDecor?: boolean // Christmas: the hat, the lights, the snow and red for orange, Dec 1 to Jan 6 (shared/holiday.ts); unset: on
   language: Lang // the app's, and the language agents answer in
+  emailReminderAt?: number
   viewMode?: 'leve' | 'completo' // how the app shows itself to this person: Leve (simple, no technical parts) or Completo (everything). Unset: Completo
   openAtLogin?: boolean // so routines run without me opening the app
   menuBarOnly?: boolean // a Mac: Tucano stays in the menu bar and out of the Dock
@@ -861,7 +870,7 @@ export type BrowserOp =
 
 // What I do on the agent's browser from the panel, when it has no window of its own
 // (Tucano as a server): x and y are fractions of the screen.
-export type BrowserInput = { kind: 'click'; x: number; y: number } | { kind: 'text'; text: string } | { kind: 'key'; key: string } | { kind: 'scroll'; dy: number }
+export type BrowserInput = { kind: 'click'; x: number; y: number } | { kind: 'text'; text: string } | { kind: 'key'; key: string } | { kind: 'scroll'; dx?: number; dy: number }
 
 export interface BrowserElement {
   ref: number // its number in the last snapshot of the page
@@ -1139,6 +1148,7 @@ export interface Connector {
   people?: string[]
   status: ConnectorStatus
   error?: string
+  setupRequired?: boolean // The service needs a settings change before reconnecting.
   errorDetail?: string // the raw error and its causes (a certificate's code, the DNS's), under "Ver detalhes"
   tools: ConnectorTool[]
 }
@@ -1639,9 +1649,11 @@ export interface SkillAssignment {
   on: boolean
 }
 
-// A skill only this agent follows: taking it off would leave the list empty, which means everyone. The
-// agent page doesn't let it be unticked (the last one keeps it in the library); archiving it is the way out.
-export const lastFollower = (k: { agents: string[] }, agentId: string): boolean => k.agents.length === 1 && k.agents[0] === agentId
+// A skill this agent can't be taken off: what would be left is an empty list, which means everyone. That's
+// the last one who follows it, and also a skill for all when this agent is the whole team. The agent page
+// and the Tuca's card both ask this, so they refuse the same cases; archiving the skill is the way out.
+export const lastFollower = (k: { agents: string[] }, agentId: string, everyone: string[]): boolean =>
+  (k.agents.length === 0 || k.agents.includes(agentId)) && skillAgentsFor(k, agentId, false, everyone).length === 0
 export const lastFollowerError = (agent: string, skill: string): string =>
   L('shared.types.onlyAgentFollowsTheSkill', { agent, skill })
 
@@ -1723,6 +1735,8 @@ export interface ExecutionRow {
   tools: number
   routine?: true // a routine's run: what the team did alone (Leve counts it apart)
   noWork?: true // it stopped to ask (an ok, a question) or had nothing new: Leve doesn't count it as work done
+  askedBy?: string // work another agent handed it: that agent's id
+  blocked?: string // it said it couldn't do that work, and why (cant_do)
 }
 
 // A step as Execuções shows it: what ran, how long and how it ended, without what the agent said or got back.

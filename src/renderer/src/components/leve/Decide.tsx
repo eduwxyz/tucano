@@ -293,7 +293,7 @@ export function Decide({ id }: { id: string }): ReactNode {
         <header className="lv-decide__who">
           <Face agentId={approval.agentId} size={52} />
           <div className="grow">
-            <h1 className="lv-decide__h1">{L('ui.leve.decide.nameWantsToCharatWhat', { name, charAt: what.charAt(0).toLowerCase(), what: what.slice(1) })}</h1>
+            <h1 className="lv-decide__h1">{L('ui.leve.decide.nameWantsToCharatWhat', { name, charAt: what.charAt(0).toLocaleLowerCase(locale()), what: what.slice(1) })}</h1>
             <p className="lv-decide__lead">{approval.checked && approval.why ? approval.why : ownBrowser ? L('ui.leve.decide.inNameSBrowserWithYouItNeeds', { name }) : own ? L('ui.leve.decide.onYourAccountItNeedsYour') : L('ui.leve.decide.itNeedsYourOkToGoOn')}</p>
           </div>
         </header>
@@ -337,7 +337,7 @@ export function Decide({ id }: { id: string }): ReactNode {
     </div>
   )
 }
-const capital = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
+const capital = (t: string): string => t.charAt(0).toLocaleUpperCase(locale()) + t.slice(1)
 
 // "De onde tirei": each source a chip; one with a page opens it in the browser, one with a document opens it
 // in Meus arquivos, and one without a link is its name only.

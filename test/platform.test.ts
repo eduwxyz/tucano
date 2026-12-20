@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { dockerProblem, ownedBack } from '../src/core/computer'
-import { autostartEntry, autostartFile, chromeCandidates, chromeKeyringFlags, electronPasswordStore, executableNames, fallbackPath, findChrome, findOnPath, gitRoot, loginShell, onPath, openWindowsConsole, osOf, shellCommand, spawnable, systemName, terminalCommand, userAgentPlatform, withInstallDirs } from '../src/core/platform'
+import { autostartEntry, autostartFile, chromeCandidates, chromeKeyringFlags, electronPasswordStore, executableNames, fallbackPath, findChrome, findOnPath, gitRoot, loginShell, npmPrefix, onPath, openWindowsConsole, osOf, shellCommand, spawnable, systemName, terminalCommand, userAgentPlatform, withInstallDirs } from '../src/core/platform'
 import { shortcut } from '../src/shared/types'
 
 const win = process.platform === 'win32'
@@ -253,7 +253,8 @@ describe('spawning a CLI', () => {
 
 describe('the shell for an agent on this computer', () => {
   it.skipIf(win)('is bash on a Mac or Linux', () => {
-    expect(shellCommand('ls')).toMatchObject({ file: '/bin/bash', args: ['-c', 'ls'], kind: 'bash' })
+    const bash = existsSync('/bin/bash') ? '/bin/bash' : (findOnPath('bash') ?? 'bash')
+    expect(shellCommand('ls')).toMatchObject({ file: bash, args: ['-c', 'ls'], kind: 'bash' })
   })
 
   it.runIf(win && !!gitRoot())("is Git's own bash on Windows, set up as its launcher would", () => {
@@ -291,9 +292,48 @@ describe('folders the CLIs install into', () => {
     expect(withInstallDirs('/a', 'windows', home, env, (p) => p === agy)).toBe(['/a', agy].join(delimiter))
   })
 
+  it('adds the npm global folder under a user-level prefix on macOS and Linux', () => {
+    const npmGlobal = join(home, '.npm-global', 'bin')
+    expect(withInstallDirs('/a', 'mac', home, env, (p) => p === npmGlobal)).toBe(['/a', npmGlobal].join(delimiter))
+    expect(withInstallDirs('/a', 'linux', home, env, (p) => p === npmGlobal)).toBe(['/a', npmGlobal].join(delimiter))
+    expect(withInstallDirs('/a', 'windows', home, env, (p) => p === npmGlobal)).toBe('/a')
+  })
+
+  it('adds a custom NPM_CONFIG_PREFIX bin folder without repeating defaults', () => {
+    const customPrefix = join(home, '.npm-custom')
+    const customBin = join(customPrefix, 'bin')
+    const withPrefix = { ...env, NPM_CONFIG_PREFIX: customPrefix }
+    expect(withInstallDirs('/a', 'mac', home, withPrefix, (p) => p === customBin)).toBe(['/a', customBin].join(delimiter))
+    expect(withInstallDirs('/a', 'linux', home, withPrefix, (p) => p === customBin)).toBe(['/a', customBin].join(delimiter))
+    expect(withInstallDirs('/a', 'windows', home, withPrefix, (p) => p === customPrefix)).toBe(['/a', customPrefix].join(delimiter))
+    const npmGlobal = join(home, '.npm-global', 'bin')
+    expect(withInstallDirs('/a', 'mac', home, { ...env, NPM_CONFIG_PREFIX: join(home, '.npm-global') }, (p) => p === npmGlobal)).toBe(['/a', npmGlobal].join(delimiter))
+  })
+
+  it("adds the bin folder of the prefix set in ~/.npmrc, whatever its name", () => {
+    const rc = (text: string) => (p: string) => (p === join(home, '.npmrc') ? text : undefined)
+    const packages = join(home, '.npm-packages')
+    const bin = join(packages, 'bin')
+    expect(withInstallDirs('/a', 'mac', home, env, (p) => p === bin, rc('registry=https://r\nprefix=~/.npm-packages\n'))).toBe(['/a', bin].join(delimiter))
+    expect(withInstallDirs('/a', 'linux', home, env, (p) => p === bin, rc('prefix = "${HOME}/.npm-packages"'))).toBe(['/a', bin].join(delimiter))
+    expect(withInstallDirs('/a', 'windows', home, env, (p) => p === packages, rc(`prefix=${packages}`))).toBe(['/a', packages].join(delimiter))
+    // NPM_CONFIG_PREFIX wins over ~/.npmrc, as it does for npm.
+    const custom = join(home, '.npm-custom')
+    expect(withInstallDirs('/a', 'mac', home, { ...env, NPM_CONFIG_PREFIX: custom }, (p) => p === bin || p === join(custom, 'bin'), rc('prefix=~/.npm-packages'))).toBe(['/a', join(custom, 'bin')].join(delimiter))
+  })
+
+  it("reads npm's prefix the way npm does", () => {
+    const rc = (text: string) => (p: string) => (p === join(home, '.npmrc') ? text : undefined)
+    expect(npmPrefix(home, {}, rc('prefix=~/a\nprefix=~/b'))).toBe(join(home, 'b'))
+    expect(npmPrefix(home, {}, rc('; prefix=~/a\n# prefix=~/b'))).toBeUndefined()
+    expect(npmPrefix(home, {}, rc('prefix=relative/dir'))).toBeUndefined()
+    expect(npmPrefix(home, {}, () => undefined)).toBeUndefined()
+    expect(npmPrefix(home, { npm_config_prefix: join(home, 'x') }, rc('prefix=~/b'))).toBe(join(home, 'x'))
+  })
+
   it("doesn't repeat a folder already there, whatever its case or trailing slash on Windows", () => {
     expect(withInstallDirs([local.toUpperCase() + '/'].join(delimiter), 'windows', home, env, (p) => p === local)).toBe(local.toUpperCase() + '/')
-    expect(withInstallDirs(local, 'mac', home, env, () => true)).toBe([local, join(home, '.grok', 'bin')].join(delimiter))
+    expect(withInstallDirs(local, 'mac', home, env, () => true)).toBe([local, join(home, '.grok', 'bin'), join(home, '.npm-global', 'bin')].join(delimiter))
   })
 })
 

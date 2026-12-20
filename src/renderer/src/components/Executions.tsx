@@ -110,20 +110,22 @@ function Steps({ row }: { row: ExecutionRow }): ReactNode {
 function Row({ row, open, onToggle }: { row: ExecutionRow; open: boolean; onToggle: () => void }): ReactNode {
   const agent = useStore((s) => agentById(s, row.agentId))
   const conv = useStore((s) => s.conversations.find((c) => c.id === row.conversationId))
-  const status = statusOf(row.status)
+  const status = row.blocked ? { tone: 'danger' as const, label: L('ui.executions.couldntDoIt') } : statusOf(row.status)
+  const asker = useStore((s) => (row.askedBy ? agentById(s, row.askedBy) : undefined))
   return (
     <>
       <button className="usage-receipt" aria-expanded={open} onClick={onToggle}>
         <span>{agent && <AgentAvatar agent={agent} size={20} />}</span>
         <span className="truncate">
-          <strong>{agent?.name ?? L('ui.executions.deletedAgent')}</strong> <span className="muted">{row.preview}</span>
+          <strong>{agent?.name ?? L('ui.executions.deletedAgent')}</strong>
+          {asker && <span className="exec-asked">{L('ui.executions.askedByName', { name: asker.name })}</span>} <span className="muted">{row.preview}</span>
         </span>
         <span className="muted truncate">{conv?.kind === 'channel' ? `#${conv.name}` : 'DM'}</span>
         <span className="muted truncate">{row.model ? (modelInfo(row.model)?.label ?? row.model) : '—'}</span>
         <span className="muted num">{durationOrDash(row.ms)}</span>
         <span className="muted num">{row.tools || '—'}</span>
         <span className="mono num">{row.tokens === undefined ? '—' : tokens(row.tokens)}</span>
-        <span className={`exec-status truncate is-${status.tone}`}>{status.label}</span>
+        <span className={`exec-status truncate is-${status.tone}`} title={row.blocked}>{status.label}</span>
         <span className="muted num">{shortTime(row.at)}</span>
       </button>
       {open && <Steps row={row} />}
@@ -163,9 +165,16 @@ export function Executions({ filter, refresh }: { filter?: { agentId?: string; d
   }, [])
 
   // Brought here by a link: straight to the list.
+  // Once its rows are in, so the page above (still laying out its charts) doesn't push it back down.
+  const arrived = useRef(false)
   useEffect(() => {
     if (filter) toExecutions()
   }, [filter])
+  useEffect(() => {
+    if (!filter || !page || arrived.current) return
+    arrived.current = true
+    setTimeout(toExecutions, 0)
+  }, [filter, page])
 
   useEffect(() => {
     paged.current = false

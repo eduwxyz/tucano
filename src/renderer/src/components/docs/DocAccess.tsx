@@ -10,18 +10,12 @@ import { initials, isTeam, toast, useStore, type Agent } from '../../store'
 import { message } from '../Invite'
 import { Modal } from '../Modal'
 import { AgentAvatar, Icon, MeAvatar } from '../ui'
+import { AccessPill, type PillTone } from '../AccessPill'
 
-// A choice of three, the first one being "no".
+// A choice of three, the first one being "no": the level as a pill, the choices in its menu.
+const TONES: PillTone[] = ['off', 'read', 'write']
 function Seg({ labels, value, onChange, floor = 0, label }: { labels: [string, string, string]; value: number; onChange: (n: number) => void; floor?: number; label: string }): ReactNode {
-  return (
-    <span className="dc-seg" role="radiogroup" aria-label={label}>
-      {labels.map((l, i) => (
-        <button key={i} type="button" role="radio" aria-checked={i === value} disabled={i < floor} className={`${i === value ? 'is-on' : ''} ${i === 0 ? 'is-no' : ''}`} onClick={() => onChange(i)}>
-          {l}
-        </button>
-      ))}
-    </span>
-  )
+  return <AccessPill value={String(value)} label={label} options={labels.map((l, i) => ({ value: String(i), label: l, tone: TONES[i]!, disabled: i < floor }))} onChange={(v) => onChange(Number(v))} />
 }
 
 const PEOPLE = (): [string, string, string] => [L('ui.docs.docAccess.cantSee'), L('ui.docs.docAccess.sees'), L('ui.docs.docAccess.edits')]

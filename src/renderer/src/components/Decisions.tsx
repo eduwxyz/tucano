@@ -75,16 +75,18 @@ export function AskCard({
   )
 }
 
-function Head({ badge, byline, done, cancelled, nav, steps }: { badge: string; byline?: string | undefined; done?: boolean; cancelled?: boolean | undefined; nav?: ReactNode; steps?: boolean }): ReactNode {
+function Head({ badge, byline, done, cancelled, nav, steps, waiting, close }: { badge: string; byline?: string | undefined; done?: boolean; cancelled?: boolean | undefined; nav?: ReactNode; steps?: boolean; waiting?: boolean; close?: ReactNode }): ReactNode {
   return (
     <div className="ask__head">
       <span className="ask__badge">
-        <Icon name={cancelled ? 'x' : done ? 'check' : 'ask'} size={13} />
+        {/* Waiting on me: a live dot, the one the app uses for what's going on. */}
+        {waiting ? <span className="pulse ask__pulse" aria-hidden /> : <Icon name={cancelled ? 'x' : done ? 'check' : 'ask'} size={13} />}
         {badge}
       </span>
       {steps && <span className="ask-option__pill">{L('ui.decisions.nextSteps')}</span>}
       {byline && <span className="ask__byline">{byline}</span>}
       {nav}
+      {close}
     </div>
   )
 }
@@ -173,8 +175,9 @@ function Answering({ id, questions, saved, badge, byline, steps, extra }: { id: 
     setAnswers(recommended)
     send()
   }
-  // The recommendation button now leads the footer row, before Skip and Cancel.
-  const recommend = recommended && (
+  // With one decision, clicking the recommended option (already highlighted) is the same thing:
+  // the button only earns its place when it answers several at once.
+  const recommend = recommended && questions.length > 1 && (
     <button className="btn btn--sm" disabled={sending} onKeyDown={(e) => e.stopPropagation()} onClick={goRecommended}>
       <Icon name="check" size={12} /> {L('ui.decisions.goWithTheRecommendation')}
     </button>
@@ -226,10 +229,16 @@ function Answering({ id, questions, saved, badge, byline, steps, extra }: { id: 
         </button>
       </div>
     ) : undefined
+  // Closing without answering: nothing is sent and the agent isn't woken.
+  const close = (
+    <button className="icon-btn icon-btn--sm ask__close" disabled={sending} title={L('ui.decisions.closeWithoutAnswering')} aria-label={L('ui.decisions.closeWithoutAnswering')} onClick={cancelAsk}>
+      <Icon name="x" size={13} />
+    </button>
+  )
 
   return (
     <section className={`ask ask--answer${steps ? ' ask--steps' : ''}`} aria-label={badge}>
-      <Head badge={badge} byline={byline} nav={nav} steps={steps} />
+      <Head badge={badge} byline={byline} nav={nav} steps={steps} waiting={!steps} close={close} />
       {questions.length > 1 && (
         <div className="ask__progress" aria-hidden>
           {questions.map((_, i) => (
@@ -238,16 +247,16 @@ function Answering({ id, questions, saved, badge, byline, steps, extra }: { id: 
         </div>
       )}
       {step === 'review' ? (
-        <Review takeFocus={engaged} questions={questions} answers={answers} onEdit={(i) => (setEngaged(true), setStep(i))} onSend={send} onCancel={cancelAsk} sending={sending} recommend={recommend} />
+        <Review takeFocus={engaged} questions={questions} answers={answers} onEdit={(i) => (setEngaged(true), setStep(i))} onSend={send} sending={sending} recommend={recommend} />
       ) : (
-        <DecisionStep key={step} draftId={draftKey(id, step)} question={questions[step]!} answer={answers[step] ?? null} last={questions.length === 1} takeFocus={engaged} onAnswer={(a) => commit(step, a)} onCancel={cancelAsk} recommend={recommend} />
+        <DecisionStep key={step} draftId={draftKey(id, step)} question={questions[step]!} answer={answers[step] ?? null} last={questions.length === 1} takeFocus={engaged} onAnswer={(a) => commit(step, a)} recommend={recommend} />
       )}
       {extra}
     </section>
   )
 }
 
-function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, onCancel, recommend }: { draftId: string; question: Decision; answer: Answer | null; last: boolean; takeFocus: boolean; onAnswer: (a: Answer) => void; onCancel: () => void; recommend?: ReactNode }): ReactNode {
+function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, recommend }: { draftId: string; question: Decision; answer: Answer | null; last: boolean; takeFocus: boolean; onAnswer: (a: Answer) => void; recommend?: ReactNode }): ReactNode {
   const options = question.options ?? []
   const [draft, setDraft] = useState<AnswerDraft>(() => drafts.get(draftId) ?? { chosen: answer?.chosen ?? [], other: answer?.other ?? '', text: answer?.text ?? '' })
   const { chosen, other, text } = draft
@@ -337,14 +346,10 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, on
   }
 
   const steps = isNextSteps(question)
+  // The keys on the options teach themselves. Left to say: Enter and Shift+Enter while writing, and on
+  // next steps, why "Do these" starts disabled.
   const keyHint =
-    question.kind === 'text'
-      ? L('ui.decisions.enterConfirmsShiftEnterFor')
-      : steps
-        ? L('ui.decisions.tickWith1ToOptionscountNothing', { optionsCount: options.length + 1 })
-        : multiple
-          ? L('ui.decisions.tickAsManyAsYouLikeWith1', { optionsCount: options.length + 1 })
-          : L('ui.decisions.pickWith1ToOptionscount', { optionsCount: options.length + 1 })
+    question.kind === 'text' || writing ? L('ui.decisions.enterConfirmsShiftEnterFor') : steps ? L('ui.decisions.tickWith1ToOptionscountNothing', { optionsCount: options.length + 1 }) : ''
 
   return (
     <div className="ask__body" ref={body} tabIndex={-1} onKeyDown={keys}>
@@ -414,15 +419,12 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, on
             {steps && last ? L('ui.decisions.doThese') : last ? L('ui.decisions.send') : L('ui.decisions.next')}
           </button>
         )}
-        <button className="btn btn--ghost btn--sm" onClick={onCancel}>
-          {L('ui.decisions.cancel')}
-        </button>
       </div>
     </div>
   )
 }
 
-function Review({ takeFocus, questions, answers, onEdit, onSend, onCancel, sending, recommend }: { takeFocus: boolean; questions: Decision[]; answers: (Answer | null)[]; onEdit: (i: number) => void; onSend: () => void; onCancel: () => void; sending: boolean; recommend?: ReactNode }): ReactNode {
+function Review({ takeFocus, questions, answers, onEdit, onSend, sending, recommend }: { takeFocus: boolean; questions: Decision[]; answers: (Answer | null)[]; onEdit: (i: number) => void; onSend: () => void; sending: boolean; recommend?: ReactNode }): ReactNode {
   // Reached from the last decision, Send has the keyboard; on a card that just showed up, nothing does.
   const sendButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -447,9 +449,6 @@ function Review({ takeFocus, questions, answers, onEdit, onSend, onCancel, sendi
         <span className="ask__hint">{L('ui.decisions.clickAnAnswerToChangeIt')}</span>
         <button ref={sendButton} className="btn btn--primary btn--sm" disabled={sending} onClick={onSend}>
           <Icon name="send" size={12} /> {L('ui.decisions.send')}
-        </button>
-        <button className="btn btn--ghost btn--sm" onClick={onCancel}>
-          {L('ui.decisions.cancel')}
         </button>
       </div>
     </div>

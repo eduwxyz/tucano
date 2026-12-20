@@ -11,3 +11,6 @@ build/whisper
 build/whatsapp
 /native/whatsapp/whatsapp
 /native/whatsapp/tucano-whatsapp
+
+result
+result-*
