@@ -531,6 +531,7 @@ export type Role = 'owner' | 'admin' | 'member'
 
 // What everyone may know of a person: never their keys.
 export interface Person {
+  email?: string
   id: string
   name: string
   role: Role
@@ -622,6 +623,7 @@ export interface ActivityEntry {
 
 // An invite as admins see it: never its code, which only its link carries.
 export interface Invite {
+  email?: string
   id: string // the code's hash
   role: Exclude<Role, 'owner'>
   about: string
@@ -638,6 +640,7 @@ export interface Invite {
 // What an invite's page shows before anyone comes in (src/server/people.ts), only for a code that
 // still lets someone in: the team, who invited, whom for, and who and what is already there.
 export interface InviteInfo {
+  email?: string
   team?: string // the company's name (workspaceLabel)
   picture?: string // the team's picture, an inline image only
   by?: string // whoever made the invite
@@ -758,6 +761,7 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark'
   holidayDecor?: boolean // Christmas: the hat, the lights, the snow and red for orange, Dec 1 to Jan 6 (shared/holiday.ts); unset: on
   language: Lang // the app's, and the language agents answer in
+  emailReminderAt?: number
   viewMode?: 'leve' | 'completo' // how the app shows itself to this person: Leve (simple, no technical parts) or Completo (everything). Unset: Completo
   openAtLogin?: boolean // so routines run without me opening the app
   menuBarOnly?: boolean // a Mac: Tucano stays in the menu bar and out of the Dock

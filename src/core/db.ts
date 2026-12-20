@@ -872,6 +872,8 @@ const COLUMNS: [string, string, string][] = [
   // The person's entry point: an agent over the sectors, chosen by hand (src/shared/org.ts).
   ['agents', 'entry', 'INTEGER'],
   // What a person sees of the team (PersonAccess, as JSON; empty: everything), and what an invite grants.
+  ['people', 'email', 'TEXT'],
+  ['invites', 'email', 'TEXT'],
   ['people', 'access', 'TEXT'],
   ['invites', 'access', 'TEXT'],
   // Whom an invite is for, as whoever made it wrote it (its page fills the name in).
@@ -961,6 +963,7 @@ export function freshSchema(): Shape {
     `)
     for (const [table, column, type] of COLUMNS)
       if (!(mem.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column)) mem.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+    mem.exec('CREATE UNIQUE INDEX IF NOT EXISTS people_email ON people(email COLLATE NOCASE) WHERE removed_at IS NULL')
     const rows = mem.prepare("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid").all() as { type: string; name: string; sql: string }[]
     const tables = new Map(rows.filter((r) => r.type === 'table').map((r) => [r.name, r.sql]))
     freshShape = {
@@ -3030,10 +3033,19 @@ export class Db {
 
   // ---------- people ----------
 
+  personByEmail(email: string): Person | undefined {
+    const row = this.db.prepare('SELECT * FROM people WHERE email = ? COLLATE NOCASE AND removed_at IS NULL').get(email) as Row | undefined
+    return row && this.toPerson(row)
+  }
+
+  setEmail(id: string, email: string): void {
+    this.db.prepare('UPDATE people SET email = ? WHERE id = ? AND removed_at IS NULL').run(email, id)
+  }
+
   private toPerson(r: Row): Person {
     const until = r['delegate_until'] == null ? undefined : Number(r['delegate_until'])
     const access = parseAccess(r['access'])
-    return { id: str(r['id']), name: str(r['name']), role: str(r['role']) as Role, about: str(r['about']), ...(r['picture'] ? { picture: str(r['picture']) } : {}), ...(r['delegate_to'] && until ? { delegateTo: str(r['delegate_to']), delegateUntil: until } : {}), ...(access ? { access } : {}) }
+    return { id: str(r['id']), ...(r['email'] ? { email: str(r['email']) } : {}), name: str(r['name']), role: str(r['role']) as Role, about: str(r['about']), ...(r['picture'] ? { picture: str(r['picture']) } : {}), ...(r['delegate_to'] && until ? { delegateTo: str(r['delegate_to']), delegateUntil: until } : {}), ...(access ? { access } : {}) }
   }
 
   // The one owner, from the migration on; read once (every legacy message row asks).
@@ -3125,7 +3137,7 @@ export class Db {
   // was purged can't come back as themselves (the caller refuses it); the sweep counts from a new removal.
   // Their DM routines come back on or off as they were (the caller schedules the ones on); returns those.
   restorePerson(id: string, patch: { name: string; role: Exclude<Role, 'owner'>; about: string }): string[] {
-    this.db.prepare('UPDATE people SET removed_at = NULL, purged_at = NULL, name = ?, role = ?, about = ? WHERE id = ? AND purged_at IS NULL').run(patch.name, patch.role, patch.about, id)
+    this.db.prepare('UPDATE people SET removed_at = NULL, email = NULL, purged_at = NULL, name = ?, role = ?, about = ? WHERE id = ? AND purged_at IS NULL').run(patch.name, patch.role, patch.about, id)
     // A set-aside channel's stay held: they come back with the channel (restoreChannel), not with the person.
     const live = 'conversation_id NOT IN (SELECT id FROM conversations WHERE archived = 1)'
     const on = (this.db.prepare(`SELECT id FROM routines WHERE owner = ? AND held = 1 AND ${live}`).all(id) as Row[]).map((r) => str(r['id']))
@@ -3272,6 +3284,7 @@ export class Db {
     return {
       id: str(r['hash']),
       role: str(r['role']) as Invite['role'],
+      ...(r['email'] ? { email: str(r['email']) } : {}),
       about: str(r['about']),
       ...(r['name'] ? { name: str(r['name']) } : {}),
       ...(r['restore'] ? { restore: str(r['restore']) } : {}),
@@ -3285,8 +3298,8 @@ export class Db {
 
   saveInvite(i: Omit<Invite, 'usedAt' | 'usedBy'>): void {
     this.db
-      .prepare('INSERT INTO invites (hash, role, about, name, restore, created_by, created_at, expires_at, access) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(i.id, i.role, i.about, i.name || null, i.restore ?? null, i.createdBy, i.createdAt, i.expiresAt, i.access ? JSON.stringify(i.access) : null)
+      .prepare('INSERT INTO invites (hash, role, about, name, restore, created_by, created_at, expires_at, access, email) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(i.id, i.role, i.about, i.name || null, i.restore ?? null, i.createdBy, i.createdAt, i.expiresAt, i.access ? JSON.stringify(i.access) : null, i.email ?? null)
   }
 
   invites(): Invite[] {
@@ -3417,7 +3430,7 @@ export class Db {
       this.db.prepare('DELETE FROM telemetry_people WHERE person_id = ?').run(personId)
       this.db.prepare('DELETE FROM routine_watchers WHERE person_id = ?').run(personId)
       this.db.prepare('DELETE FROM invites WHERE restore = ? AND used_at IS NULL').run(personId)
-      this.db.prepare("UPDATE people SET purged_at = ?, prefs = '{}', about = '', delegate_to = NULL, delegate_until = NULL WHERE id = ? AND removed_at IS NOT NULL").run(now, personId)
+      this.db.prepare("UPDATE people SET purged_at = ?, email = NULL, prefs = '{}', about = '', delegate_to = NULL, delegate_until = NULL WHERE id = ? AND removed_at IS NOT NULL").run(now, personId)
       return { dms, routines, artifacts, appPages }
     })
   }

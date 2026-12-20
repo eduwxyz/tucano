@@ -218,6 +218,24 @@ test('the welcome says the AI is on for Pro + IA, and how to bring the team in f
   assert.match(welcome.body.text, /convide cada pessoa pelo app/)
 })
 
+test('once the Tucano signs in with the account, the welcome says "your email", with no link that runs out', async () => {
+  const provEnv = { ...env, PROVISION_URL: 'https://provision.pro.tucano.sh', PROVISION_SECRET: 'prov_secret' }
+  provEnv.STRIPE_ALERTS = alerts(provEnv)
+  globalThis.fetch = async (url, init) => {
+    const u = String(url)
+    calls.push({ url: u, headers: init.headers, body: JSON.parse(init.body) })
+    if (u.endsWith('/provision')) return new Response(JSON.stringify({ ok: true, slug: 'caio', url: 'https://caio.pro.tucano.sh', pairLink: 'https://caio.pro.tucano.sh/?pair=t', signIn: 'email', email: 'caio@example.com' }), { status: 200 })
+    return new Response('{}', { status: 200 })
+  }
+  const ev = { ...paid, id: 'evt_email', data: { object: { ...paid.data.object, id: 'cs_email', customer: 'cus_email', customer_details: { name: 'Caio', email: 'caio@example.com' }, metadata: { plan: 'team', seats: '6', ai: '0' } } } }
+  const body = JSON.stringify(ev)
+  await worker.fetch(new Request('https://tucano.sh/api/stripe', { method: 'POST', headers: { 'stripe-signature': sign(body) }, body }), provEnv)
+  const welcome = calls.find((c) => c.url.includes('resend') && c.body.to[0] === 'caio@example.com')
+  assert.match(welcome.body.text, /Entre lá com este e-mail: caio@example\.com/)
+  assert.match(welcome.body.text, /chame cada pessoa pelo e-mail dela/)
+  assert.doesNotMatch(welcome.body.text, /pair=|7 dias, funciona/)
+})
+
 test('a paid top-up asks for the balance to grow, once, and says how it went', async () => {
   const provEnv = { ...env, PROVISION_URL: 'https://provision.pro.tucano.sh', PROVISION_SECRET: 'prov_secret' }
   provEnv.STRIPE_ALERTS = alerts(provEnv)

@@ -870,7 +870,7 @@ const shots = new Map<string, { resolve: (b: Buffer) => void; reject: (e: Error)
 // Agents' browsers too (spec §24).
 const pages = new Map<string, { resolve: (r: BrowserReply) => void; reject: (e: Error) => void }>()
 process.parentPort.on('message', (e) => {
-  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; about?: unknown; lang?: unknown; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; app?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown } | undefined
+  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; about?: unknown; email?: unknown; replace?: boolean; lang?: unknown; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; app?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown } | undefined
   if (r?.type === 'flush-traces') return void (cleanQuit(), flushTelemetry())
   // The app is quitting: what usage data is queued gets a second, then the app goes on closing.
   if (r?.type === 'usage-flush') {
@@ -979,6 +979,16 @@ process.parentPort.on('message', (e) => {
     return
   }
   // A server's sign-in: the person a key opens (src/server keeps the answer a few seconds).
+  if (r?.type === 'person-by-email') {
+    const data = typeof r.email === 'string' ? db.personByEmail(r.email) : undefined
+    return process.parentPort.postMessage({ type: 'account-result', id: r.id, data })
+  }
+  if (r?.type === 'link-email' || r?.type === 'owner-email') {
+    const owner = r.type === 'owner-email'
+    const data = people.linkEmail(owner ? db.ownerId() : r.person, r.email, owner && r.replace)
+    if ('ok' in data) emitPeople()
+    return process.parentPort.postMessage({ type: 'account-result', id: r.id, data })
+  }
   if (r?.type === 'auth') {
     const person = people.authenticate(r.key)
     return toMain({ type: 'auth-result', id: r.id, ...(person ? { person } : people.removedKey(r.key) ? { removed: true } : {}) })
@@ -1009,7 +1019,7 @@ process.parentPort.on('message', (e) => {
   // language the page was read in; someone new finds the Tuca's welcome, and whoever invited them is told.
   if (r?.type === 'join') {
     const joinLang = isLang(r.lang) ? r.lang : lang()
-    const out = inLang(joinLang, () => people.join(r.code, r.name, Date.now(), { about: r.about, lang: r.lang }))
+    const out = inLang(joinLang, () => people.join(r.code, r.name, Date.now(), { email: r.email, about: r.about, lang: r.lang }))
     if ('person' in out) {
       inherit()
       if (!out.invite.restore) welcomeGuest(out.person, joinLang)
@@ -1024,7 +1034,8 @@ process.parentPort.on('message', (e) => {
   }
   // A server's POST /pair: a one-time code it checked, spent for this person (none: the owner), becomes a key of a device's own.
   if (r?.type === 'device-key') {
-    const out = people.deviceKey(r.person, r.label)
+    const matches = r.email === undefined || (typeof r.email === 'string' && db.personByEmail(r.email)?.id === r.person)
+    const out = matches ? people.deviceKey(r.person, r.label) : undefined
     if (out) emitPeople()
     return toMain({ type: 'device-key-result', id: r.id, data: out ?? {} })
   }
@@ -4749,6 +4760,10 @@ const api: Handlers = {
     emitPeople()
     emit({ type: 'inbox' })
     setTimeout(() => hub.closeFor(id), 200) // their open pages read the view again: a new role changes what they see
+  },
+  setPersonEmail: ({ id, email }, ctx) => {
+    people.setPersonEmail(ctx.person, id, email)
+    emitPeople()
   },
   setPersonAccess: ({ id, access }, ctx) => {
     people.setPersonAccess(ctx.person, id, access)

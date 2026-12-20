@@ -4,6 +4,13 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- **Sign in to a Tucano server with your email.** Opening a Tucano server without being signed in now goes to the Tucano account's sign-in on tucano.sh: type your email, get a 6-digit code, and you're back in, as yourself. Lost your browser or changed devices? Sign in again with the same email, no new link needed. A browser already signed in on tucano.sh goes straight back. The owner's email comes from the purchase (`TUCANO_OWNER_EMAIL`) or from `node out/main/server.js email <address>`. `TUCANO_ACCOUNT=off` keeps a server without internet as before; the owner's token link, pair codes and the phone's QR code still work.
+- **Invites by email.** On a server, an invite asks for the person's email and works only with it: whoever opens the link signs in with that email to come in. Invites made before keep working.
+- **"Confirme seu e-mail".** Someone on a server with no email yet sees a card on the home to confirm one; "Agora não" hides it for a week. People lists show each person's email to admins and to the person, and "Sem e-mail" for whoever has none.
+- **"Pedir e-mail".** In People, whoever looks after someone writes the email they'll sign in with (admins for members, the owner for admins too; never the owner's). Their devices stay signed in, and the app hands over a message to send them. It's how someone who lost access before confirming their email gets back in, without leaving the team.
+
 ## [0.7.1] - 2026-12-17
 
 > **Em português:**

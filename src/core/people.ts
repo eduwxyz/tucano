@@ -3,6 +3,7 @@
 // whoever was invited. A DM is its person's alone: not even the owner reads it.
 import { nodeOf } from '../shared/node-link'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { accountEmail } from '../shared/account-email'
 import { isLang, L, type Lang } from '../shared/lang'
 import { entryOf } from '../shared/connector-catalog'
 import { MENTION } from '../shared/mention-text'
@@ -295,7 +296,7 @@ export class People {
     if (person.role === 'owner') return s
     // The introduction sets the Tucano up (models, agents): theirs only if they ask to see it again.
     // The wiki's folder is a path on the owner's machine.
-    const { sounds: _s, holidayDecor: _hd, stepsOpen: _so, showThinking: _t, channelLayout: _c, folded: _f, sidebarHidden: _h, navOrder: _no, agentOrder: _ao, sectorOrder: _so2, viewMode: _vm, onboarding: _o, wikiDir: _w, ...rest } = s
+    const { sounds: _s, holidayDecor: _hd, stepsOpen: _so, showThinking: _t, channelLayout: _c, folded: _f, sidebarHidden: _h, navOrder: _no, agentOrder: _ao, sectorOrder: _so2, viewMode: _vm, emailReminderAt: _reminder, onboarding: _o, wikiDir: _w, ...rest } = s
     // Which classifiers exist and which have a key is for those who manage them.
     const { classifiers: _cl, classifierJobs: _cj, classifierKeys: _ck, ...forMember } = rest
     return { ...(person.role === 'admin' ? rest : forMember), onboarding: { done: true }, ...this.db.prefs(person.id) }
@@ -789,7 +790,33 @@ export class People {
     return typeof key === 'string' && /^p_[\w-]{43}$/.test(key) && this.db.removedKey(hashSecret(key))
   }
 
-  createInvite(by: Person, p: { role: Exclude<Role, 'owner'>; about?: string; name?: string; restore?: string; access?: PersonAccess }, now = Date.now()): { code: string; expiresAt: number } {
+  linkEmail(id: unknown, value: unknown, replace = false): { ok: true } | { error: string } {
+    const email = accountEmail(value)
+    const person = typeof id === 'string' && this.db.person(id)
+    if (!email || !person) return { error: L('core.people.invalidEmail') }
+    if (person.email === email) return { ok: true }
+    if ((!replace && person.email) || this.db.personByEmail(email)) return { error: L('core.people.emailTaken') }
+    this.db.setEmail(person.id, email)
+    return { ok: true }
+  }
+
+  // Pessoas › Pedir e-mail: whoever looks after someone writes the email they'll sign in with, the same
+  // trust as an invite (which already says who comes in, and with which email). Their keys keep working.
+  // Never the owner's (the purchase's, or `server.js email`) and never one's own (confirmed by signing in).
+  setPersonEmail(by: Person, id: string, value: unknown): Person {
+    const p = this.db.person(id)
+    if (!p) throw new Error(L('core.people.thatPersonIsNoLongerHere'))
+    must(by, { kind: 'person', target: p })
+    const email = accountEmail(value)
+    if (!email) throw new Error(L('core.people.invalidEmail'))
+    const other = this.db.personByEmail(email)
+    if (other && other.id !== p.id) throw new Error(L('core.people.emailTaken'))
+    this.db.setEmail(p.id, email)
+    this.db.addActivity({ personId: by.id, kind: 'person.email', target: id })
+    return this.db.person(id)!
+  }
+
+  createInvite(by: Person, p: { role: Exclude<Role, 'owner'>; about?: string; name?: string; email?: string; restore?: string; access?: PersonAccess }, now = Date.now()): { code: string; expiresAt: number } {
     must(by, { kind: 'admin' })
     if (p.role !== 'admin' && p.role !== 'member') throw new Error(L('core.people.pickAdminOrMember'))
     // Only the owner makes an admin.
@@ -798,6 +825,9 @@ export class People {
     if (p.restore && !back) throw new Error(L('core.people.thatPersonWasntRemoved'))
     if (back?.purgedAt) throw new Error(purgedError())
     if (back) must(by, { kind: 'person', target: back, role: p.role })
+    const email = accountEmail(p.email ?? (process.env['TUCANO_ACCOUNT'] === 'off' ? undefined : back?.email))
+    if (p.email !== undefined && !email) throw new Error(L('core.people.invalidEmail'))
+    if (email && this.db.personByEmail(email)) throw new Error(L('core.people.emailTaken'))
     // The name it's for is only what the page fills in (they may change it there), but a name already
     // someone else's here would only be refused when they come in: said now instead.
     const name = cleanName(typeof p.name === 'string' ? p.name : '')
@@ -806,7 +836,7 @@ export class People {
     const code = newInviteCode()
     const expiresAt = now + INVITE_DAYS * 86_400_000
     const access = p.role === 'member' && p.access?.mode === 'picked' ? this.cleanAccess(p.access) : undefined
-    this.db.saveInvite({ id: hashSecret(code), role: p.role, about: (p.about ?? '').trim().slice(0, 500), ...(name ? { name } : {}), ...(p.restore ? { restore: p.restore } : {}), ...(access ? { access } : {}), createdBy: by.id, createdAt: now, expiresAt })
+    this.db.saveInvite({ id: hashSecret(code), ...(email ? { email } : {}), role: p.role, about: (p.about ?? '').trim().slice(0, 500), ...(name ? { name } : {}), ...(p.restore ? { restore: p.restore } : {}), ...(access ? { access } : {}), createdBy: by.id, createdAt: now, expiresAt })
     this.db.addActivity({ personId: by.id, kind: 'invite.created', target: hashSecret(code), detail: { role: p.role, ...(p.restore ? { restore: p.restore } : {}) }, at: now })
     return { code, expiresAt }
   }
@@ -837,6 +867,7 @@ export class People {
       ...(picture ? { picture } : {}),
       ...(by ? { by } : {}),
       ...(name ? { name } : {}),
+      ...(invite.email ? { email: invite.email } : {}),
       ...(invite.about ? { about: invite.about } : {}),
       role: invite.role,
       access: invite.access?.mode === 'picked' ? 'picked' : 'all',
@@ -865,10 +896,12 @@ export class People {
   // `routines`: the ones of a person back that were on (the caller schedules them again). `about`: what they
   // do in their own words (the page shows the invite's, to change); unset, the invite's. `lang`: the
   // language the page was read in, theirs from now on.
-  join(code: unknown, name: unknown, now = Date.now(), more: { about?: unknown; lang?: unknown } = {}): { person: Person; key: string; routines?: string[]; invite: Invite } | { error: string } {
+  join(code: unknown, name: unknown, now = Date.now(), more: { email?: unknown; about?: unknown; lang?: unknown } = {}): { person: Person; key: string; routines?: string[]; invite: Invite } | { error: string } {
     const clean = typeof name === 'string' ? cleanName(name) : ''
     const invite = typeof code === 'string' && code ? this.db.invite(hashSecret(code)) : undefined
     if (!invite || invite.usedAt || invite.expiresAt <= now) return { error: L('core.people.thatInviteIsNoLongerValid') }
+    if (invite.email && accountEmail(more.email) !== invite.email) return { error: L('core.people.wrongEmail') }
+    if (invite.email && this.db.personByEmail(invite.email)) return { error: L('core.people.emailTaken') }
     if (!clean) return { error: L('core.people.tellUsYourName') }
     if (clean.length > MAX_NAME) return { error: nameLongError() }
     const about = typeof more.about === 'string' ? more.about.trim().slice(0, 500) : invite.about
@@ -884,6 +917,7 @@ export class People {
       const routines = back ? this.db.restorePerson(id, { name: clean, role: invite.role, about }) : undefined
       if (!back) this.db.addPerson({ id, name: clean, role: invite.role, about, ...(invite.access ? { access: invite.access } : {}) })
       else this.db.setPersonAccess(id, invite.access ?? EVERYTHING) // back: what this invite says, not what they had
+      if (invite.email) this.db.setEmail(id, invite.email)
       // Someone new starts on the Tuca's welcome (who invited them and for what, where to begin), once; the tour
       // picks up after the first request. They see the Tucano as whoever invited them does (Leve or Completo),
       // in the language they read the invite in; both can change in their settings.

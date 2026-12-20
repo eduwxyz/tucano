@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- build.mjs publishes this page twice: as is at /entrar/, and with the data-en texts at /en/sign-in/.
+     A Tucano server sends people here to sign in with their Tucano account (site/conta.js has the whole
+     flow): ?para=<the server's origin>&volta=<where to go back on it>&estado=<the server's own>&nome=<its
+     name>, and for an invite &email=<address>&fixo=1. No analytics here: the address carries the email. -->
+<title data-en="Sign in · Tucano">Entrar · Tucano</title>
+<meta name="description" content="Entre no seu Tucano com o seu e-mail. Sem senha: a gente manda um código." data-en="Sign in to your Tucano with your email. No password: we send you a code.">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#F3F0EA">
+<link rel="icon" type="image/png" href="/assets/brand/favicon-32.png">
+<link rel="apple-touch-icon" href="/assets/brand/favicon-180.png">
+<link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
+<style>
+:root { --bg: #F3F0EA; --paper: #FFFEFB; --line: #E8E3DA; --line-2: #D9D2C6; --ink: #1D1A16; --ink-2: #5F584E; --ink-3: #70685D; --beak: #C04A12; --beak-2: #A8400F; --bad: #B3261E; }
+* { box-sizing: border-box; }
+html[lang="pt-BR"] body [lang="en"], html[lang="en"] body [lang="pt-BR"] { display: none !important; }
+body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); font: 15px/1.55 Inter, system-ui, -apple-system, sans-serif; display: flex; flex-direction: column; align-items: center; padding: 64px 16px 40px; gap: 26px; }
+.place { display: flex; align-items: center; gap: 12px; max-width: 440px; width: 100%; justify-content: center; }
+.place svg { width: 40px; height: 40px; flex: none; }
+.place div { display: flex; flex-direction: column; min-width: 0; }
+.place b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place span { font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
+.card { width: 100%; max-width: 440px; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 32px; display: flex; flex-direction: column; gap: 16px; }
+.card[hidden] { display: none; }
+h1 { margin: 0; font-size: 24px; line-height: 1.3; font-weight: 700; letter-spacing: -.01em; }
+p { margin: 0; color: var(--ink-2); }
+p b { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+label { display: flex; flex-direction: column; gap: 8px; font-size: 13px; font-weight: 600; }
+input { height: 48px; border: 1px solid var(--line-2); border-radius: 10px; padding: 0 14px; font: inherit; font-size: 16px; font-weight: 400; color: var(--ink); background: #fff; width: 100%; }
+input:focus { outline: 2px solid var(--beak); outline-offset: 1px; border-color: transparent; }
+input[readonly] { background: var(--bg); color: var(--ink-2); }
+input.code { font-size: 24px; letter-spacing: .4em; text-align: center; font-variant-numeric: tabular-nums; padding-left: calc(14px + .4em); }
+button.go { height: 48px; border: 0; border-radius: 10px; background: var(--beak); color: #fff; font: inherit; font-weight: 600; font-size: 15px; cursor: pointer; }
+button.go:hover { background: var(--beak-2); }
+button.go:disabled { opacity: .6; cursor: default; }
+.row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+.link { border: 0; background: none; padding: 0; font: inherit; font-size: 13px; color: var(--beak-2); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.link:disabled { color: var(--ink-3); text-decoration: none; cursor: default; }
+.err { color: var(--bad); font-size: 14px; }
+.err:empty { display: none; }
+.fine { max-width: 440px; text-align: center; font-size: 13px; color: var(--ink-2); }
+.fine a { color: var(--ink-2); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <clipPath id="mark-clip"><rect width="100" height="100" rx="28"/></clipPath>
+    <symbol id="mark" viewBox="0 0 100 100">
+      <g clip-path="url(#mark-clip)">
+        <rect width="100" height="100" fill="#F1ECE2"/>
+        <circle cx="27" cy="73" r="48" fill="#121212"/>
+        <circle cx="38" cy="47" r="14" fill="#fff"/>
+        <circle cx="43" cy="47" r="5.5" fill="#121212"/>
+        <path d="M53 24 Q84 25 93 44 L96 57 L53 57 Z" fill="#FF8C24"/>
+        <path d="M53 57 L95 57 Q86 70 53 71 Z" fill="#E5531F"/>
+        <path d="M83 57 A9 12 0 0 1 97 47 L97 57 Z" fill="#121212"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+<div class="place"><svg aria-hidden="true"><use href="#mark"/></svg><div><b id="placeName">Tucano</b><span id="placeHost"></span></div></div>
+<main id="main" style="display: contents">
+  <form class="card" id="stepEmail" hidden novalidate>
+    <h1><span lang="pt-BR">Entrar no Tucano</span><span lang="en">Sign in to Tucano</span></h1>
+    <p id="emailWhy"><span lang="pt-BR">Use o e-mail com que você foi chamado pro time. A gente manda um código, sem senha.</span><span lang="en">Use the email you were invited with. We send you a code, no password.</span></p>
+    <label for="email"><span lang="pt-BR">E-mail</span><span lang="en">Email</span>
+      <input id="email" type="email" autocomplete="email" inputmode="email" required>
+    </label>
+    <p class="err" id="emailErr" role="alert"></p>
+    <button class="go" type="submit"><span lang="pt-BR">Receber código</span><span lang="en">Get a code</span></button>
+    <p style="font-size: 13px; color: var(--ink-3)"><span lang="pt-BR">Trocou de computador ou limpou o navegador? É só entrar de novo aqui.</span><span lang="en">New computer, or cleared your browser? Just sign in again here.</span></p>
+  </form>
+  <form class="card" id="stepCode" hidden novalidate>
+    <h1><span lang="pt-BR">Confira seu e-mail</span><span lang="en">Check your email</span></h1>
+    <p><span lang="pt-BR">Mandamos um código de 6 números pra</span><span lang="en">We sent a 6-digit code to</span> <b id="sentTo"></b>. <span lang="pt-BR">Ele vale por 10 minutos.</span><span lang="en">It works for 10 minutes.</span></p>
+    <label for="code"><span lang="pt-BR">Código</span><span lang="en">Code</span>
+      <input id="code" class="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+    </label>
+    <p class="err" id="codeErr" role="alert"></p>
+    <button class="go" type="submit"><span lang="pt-BR">Entrar</span><span lang="en">Sign in</span></button>
+    <div class="row">
+      <button class="link" type="button" id="otherEmail"><span lang="pt-BR">Usar outro e-mail</span><span lang="en">Use another email</span></button>
+      <button class="link" type="button" id="resend" disabled></button>
+    </div>
+  </form>
+  <div class="card" id="stepWait" hidden aria-live="polite">
+    <h1><span lang="pt-BR">Entrando…</span><span lang="en">Signing in…</span></h1>
+    <p class="err" id="waitErr" role="alert"></p>
+  </div>
+  <div class="card" id="stepBroken" hidden>
+    <h1><span lang="pt-BR">Esse link de entrada está incompleto</span><span lang="en">This sign-in link is incomplete</span></h1>
+    <p><span lang="pt-BR">Abra de novo o endereço do seu Tucano, e ele traz você aqui do jeito certo.</span><span lang="en">Open your Tucano's address again, and it brings you here the right way.</span></p>
+  </div>
+</main>
+<p class="fine" id="notInTeam"><span lang="pt-BR">Ainda não está no time? Peça a quem cuida deste Tucano pra chamar você pelo seu e-mail.</span><span lang="en">Not on the team yet? Ask whoever runs this Tucano to invite you by your email.</span></p>
+<p class="fine"><a href="/privacidade/" data-en-href="/en/privacy/"><span lang="pt-BR">Privacidade</span><span lang="en">Privacy</span></a> · <a href="/termos/" data-en-href="/en/terms/"><span lang="pt-BR">Termos</span><span lang="en">Terms</span></a></p>
+<script>
+// The whole sign-in, on tucano.sh: email → code → a ticket for the server that sent the person here
+// → back to it. The session lives in an HttpOnly cookie of tucano.sh (site/conta.js), so someone who
+// already signed in once goes straight back.
+;(() => {
+  const en = document.documentElement.lang === 'en'
+  const lang = en ? 'en' : 'pt'
+  const q = new URLSearchParams(location.search)
+  const $ = (id) => document.getElementById(id)
+  const show = (id) => { for (const s of ['stepEmail', 'stepCode', 'stepWait', 'stepBroken']) $(s).hidden = s !== id }
+  const originOf = (v) => {
+    try {
+      const u = new URL(v)
+      return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password ? u.origin : null
+    } catch { return null }
+  }
+  const para = originOf(q.get('para'))
+  let volta = null
+  try { const u = new URL(q.get('volta')); if (para && u.origin === para) volta = u } catch {}
+  const estado = (q.get('estado') || '').slice(0, 200)
+  const fixed = q.get('fixo') === '1' ? (q.get('email') || '').trim().toLowerCase().slice(0, 254) : ''
+  if (!para || !volta) { show('stepBroken'); $('notInTeam').hidden = true; return }
+  const host = new URL(para).host
+  const nome = (q.get('nome') || '').trim().slice(0, 60)
+  $('placeName').textContent = nome || host
+  if (nome) $('placeHost').textContent = host
+  else $('placeHost').hidden = true
+  document.title = (en ? 'Sign in to ' : 'Entrar em ') + host + ' · Tucano'
+
+  const email = $('email')
+  email.value = fixed || (q.get('email') || '').trim().slice(0, 254)
+  if (fixed) {
+    email.readOnly = true
+    $('emailWhy').textContent = en ? 'The invite is for this email. We send you a code, no password.' : 'O convite é pra este e-mail. A gente manda um código, sem senha.'
+    $('otherEmail').hidden = true
+  }
+
+  const api = async (path, body) => {
+    const r = await fetch('/api/conta/' + path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    let out = {}
+    try { out = await r.json() } catch {}
+    return { ok: r.ok, status: r.status, out }
+  }
+  const failed = en ? 'Something went wrong. Try again in a moment.' : 'Algo deu errado. Tente de novo em instantes.'
+
+  // Signed in: a ticket for this server, and back to it.
+  async function back() {
+    show('stepWait')
+    const r = await api('bilhete', { aud: para }).catch(() => null)
+    if (!r?.ok || !r.out.ticket) {
+      if (r?.status === 401) return show('stepEmail')
+      $('waitErr').textContent = failed
+      return
+    }
+    volta.searchParams.set('bilhete', r.out.ticket)
+    volta.searchParams.set('estado', estado)
+    location.replace(volta.href)
+  }
+
+  let timer = null
+  function countdown() {
+    const b = $('resend')
+    let left = 40
+    clearInterval(timer)
+    const tick = () => {
+      b.disabled = left > 0
+      b.textContent = left > 0 ? (en ? `Send again in ${left} s` : `Mandar de novo em ${left} s`) : (en ? 'Send again' : 'Mandar de novo')
+      if (left-- <= 0) clearInterval(timer)
+    }
+    tick()
+    timer = setInterval(tick, 1000)
+  }
+
+  async function sendCode() {
+    const r = await api('codigo', { email: email.value.trim(), lang }).catch(() => null)
+    if (!r?.ok) return r?.out?.error || failed
+    $('sentTo').textContent = email.value.trim().toLowerCase()
+    $('code').value = ''
+    $('codeErr').textContent = ''
+    show('stepCode')
+    $('code').focus()
+    countdown()
+    return ''
+  }
+
+  $('stepEmail').addEventListener('submit', async (e) => {
+    e.preventDefault()
+    const go = e.submitter || $('stepEmail').querySelector('button')
+    go.disabled = true
+    $('emailErr').textContent = await sendCode()
+    go.disabled = false
+  })
+  $('stepCode').addEventListener('submit', async (e) => {
+    e.preventDefault()
+    const go = e.submitter || $('stepCode').querySelector('button.go')
+    go.disabled = true
+    const r = await api('entrar', { email: email.value.trim(), code: $('code').value.trim(), lang, web: true }).catch(() => null)
+    go.disabled = false
+    if (!r?.ok) return void ($('codeErr').textContent = r?.out?.error || failed)
+    back()
+  })
+  $('code').addEventListener('input', (e) => {
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6)
+    if (e.target.value.length === 6) $('stepCode').requestSubmit()
+  })
+  $('otherEmail').addEventListener('click', () => { show('stepEmail'); email.focus() })
+  $('resend').addEventListener('click', async () => { $('codeErr').textContent = await sendCode() })
+
+  // Already signed in on tucano.sh (and, for an invite, as its email): straight back. ?trocar=1 signs out first.
+  ;(async () => {
+    if (q.get('trocar') === '1') await api('sair', {}).catch(() => null)
+    const me = q.get('trocar') === '1' ? null : await api('eu').catch(() => null)
+    const who = me?.ok ? String(me.out.account?.email || '').toLowerCase() : ''
+    if (who && (!fixed || who === fixed)) return back()
+    show('stepEmail')
+    if (!fixed) email.focus()
+  })()
+})()
+</script>
+</body>
+</html>
