@@ -358,8 +358,11 @@ export class Store {
     const key = `${conversationId}|${thread ?? ''}`
     const value = text.trim().length > 0 ? text : null
     if ((this.drafts.get(key) ?? null) === value) return
+    const hadDraft = this.drafts.has(key)
     if (value === null) this.drafts.delete(key)
     else this.drafts.set(key, value)
+    // The inbox only needs the transition, not every keystroke.
+    if (thread == null && hadDraft !== (value !== null)) this.changed()
     void AsyncStorage.setItem(`${this.prefsKey}:drafts`, JSON.stringify(Object.fromEntries(this.drafts))).catch(() => {})
   }
 

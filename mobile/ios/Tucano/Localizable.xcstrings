@@ -4650,6 +4650,7 @@
         }
       }
     },
+    "Rascunho": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Draft"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Rascunho"}}}},
     "Conversas": {
       "localizations": {
         "en": {
