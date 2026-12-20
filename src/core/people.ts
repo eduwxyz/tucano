@@ -825,7 +825,7 @@ export class People {
     if (p.restore && !back) throw new Error(L('core.people.thatPersonWasntRemoved'))
     if (back?.purgedAt) throw new Error(purgedError())
     if (back) must(by, { kind: 'person', target: back, role: p.role })
-    const email = accountEmail(p.email ?? (process.env['TUCANO_ACCOUNT'] === 'off' ? undefined : back?.email))
+    const email = accountEmail(p.email ?? (process.env['TUCANO_ACCOUNT'] === 'on' ? back?.email : undefined))
     if (p.email !== undefined && !email) throw new Error(L('core.people.invalidEmail'))
     if (email && this.db.personByEmail(email)) throw new Error(L('core.people.emailTaken'))
     // The name it's for is only what the page fills in (they may change it there), but a name already

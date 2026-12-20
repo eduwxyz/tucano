@@ -63,9 +63,11 @@ it('redirects only HTML navigations, leaving clients, links and offline servers 
   req.method = 'GET'
   req.headers.accept = 'application/json'
   expect(redirects('/')).toBe(false)
-  vi.stubEnv('TUCANO_ACCOUNT', 'off')
   req.headers.accept = 'text/html'
+  vi.stubEnv('TUCANO_ACCOUNT', 'off')
   expect(redirects('/')).toBe(false)
+  vi.stubEnv('TUCANO_ACCOUNT', '')
+  expect(redirects('/')).toBe(false) // a server someone runs on their own: off unless asked for
 })
 
 function setup() {

@@ -70,7 +70,7 @@ export const accountSite = (): string => process.env['TUCANO_ACCOUNT_SITE'] || '
 // A browser opening the page without being signed in: it goes to the sign-in. A program (the phone,
 // /rpc, JSON) keeps its 401, and the links that sign in by themselves (token, pair code, invite) stay.
 export function accountNavigation(req: IncomingMessage, url: URL): boolean {
-  return process.env['TUCANO_ACCOUNT'] !== 'off' && req.method === 'GET' && ['/', '/index.html'].includes(url.pathname) &&
+  return process.env['TUCANO_ACCOUNT'] === 'on' && req.method === 'GET' && ['/', '/index.html'].includes(url.pathname) &&
     /text\/html/i.test(req.headers.accept ?? '') && !/application\/json/i.test(req.headers.accept ?? '') &&
     !['token', 'code', 'invite'].some((key) => url.searchParams.has(key))
 }

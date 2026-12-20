@@ -66,7 +66,9 @@ const token = process.env['TUCANO_TOKEN'] || kept('server-token', () => randomBy
 // The address people open: TUCANO_URL behind a proxy (https://ana.example.com), else where it listens.
 const publicUrl = (process.env['TUCANO_URL'] || `http://${host === '0.0.0.0' || host === '::' ? 'localhost' : host}:${port}`).replace(/\/+$/, '')
 
-const accountsEnabled = process.env['TUCANO_ACCOUNT'] !== 'off'
+// Signing in with the Tucano account is for the servers Tucano runs (Pro, Empresas: tucano-ctl sets
+// TUCANO_ACCOUNT=on). A server someone runs on their own stays as it was.
+const accountsEnabled = process.env['TUCANO_ACCOUNT'] === 'on'
 // The invite's form goes on to the account's sign-in when the invite is for an email.
 const inviteFormTo = accountsEnabled ? new URL(accountSite()).origin : undefined
 if (process.argv[2] === 'email') {
