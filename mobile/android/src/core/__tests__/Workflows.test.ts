@@ -16,6 +16,8 @@ vi.mock('../../app/Offline', () => ({
       return new Set<string>()
     }
     saveChatPins() {}
+    favorites() { return [] }
+    saveFavorites() {}
     muted() {
       return []
     }
@@ -45,6 +47,18 @@ test('chat pins are saved before display and do not change notification settings
   expect(store.chatPins).toEqual(new Set(['channel']))
   expect(store.problem).toBeTruthy()
   expect(store.muted).toEqual([])
+})
+
+test('favorites keep IDs only, newest first, and failed writes preserve the selection', () => {
+  const store = new Store({ id: 's', origin: 'http://localhost', pin: null } as Server, 'test')
+  store.toggleFavorite('one', 'a')
+  store.toggleFavorite('two', 'b')
+  expect(store.favorites).toEqual([['two', 'b'], ['one', 'a']])
+  expect(store.isFavorite('two', 'a')).toBe(false)
+  store.toggleFavorite('two', 'b')
+  vi.spyOn(store.offline, 'saveFavorites').mockImplementationOnce(() => { throw Error() })
+  store.toggleFavorite('one', 'a')
+  expect(store.favorites).toEqual([['one', 'a']])
 })
 
 test('an unknown, ambiguous or stale recipient cannot fall back to a team channel', () => {
