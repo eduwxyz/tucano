@@ -239,6 +239,7 @@ html[lang="pt-BR"] .lang a[hreflang="pt-BR"], html[lang="en"] .lang a[hreflang="
   const m = /^([a-z0-9][a-z0-9-]{0,40})(\.pro\.tucano\.sh)?$/.exec(t)
   const slug = m ? m[1] : ''
   const en = document.documentElement.lang === 'en'
+  window.posthog?.capture?.('recharge_page_opened', { has_tucano: !!slug, error: q.get('erro') || '' })
   if (slug) { document.getElementById('who').hidden = false; document.getElementById('whoName').textContent = slug + '.pro.tucano.sh' }
   else document.getElementById('nobody').hidden = false
   const why = q.get('erro')
@@ -251,6 +252,7 @@ html[lang="pt-BR"] .lang a[hreflang="pt-BR"], html[lang="en"] .lang a[hreflang="
   document.querySelectorAll('.pack').forEach((a) => {
     if (!slug) { a.classList.add('off'); a.setAttribute('aria-disabled', 'true'); a.addEventListener('click', (e) => e.preventDefault()); return }
     a.href = '/api/recarga?' + new URLSearchParams({ t: slug, pack: a.dataset.pack, lang: en ? 'en' : 'pt' })
+    a.addEventListener('click', () => window.posthog?.capture?.('recharge_clicked', { pack: Number(a.dataset.pack), lang: en ? 'en' : 'pt' }))
   })
 })()
 </script>

@@ -2594,7 +2594,7 @@ setLang(LANG)
   if (!window.posthog) return
   // posthog.js swaps window.posthog for the real client once it loads: look it up on every call.
   const ph = { capture: (...a) => window.posthog.capture(...a), register: (...a) => window.posthog.register(...a) }
-  const names = { 'ao-vivo': 'live', faz: 'what_it_does', regras: 'rules', motores: 'engines', tuca: 'tuca', instalar: 'install', perguntas: 'faq' }
+  const names = { 'ao-vivo': 'live', faz: 'what_it_does', regras: 'rules', motores: 'engines', tuca: 'tuca', instalar: 'install', depoimentos: 'proof', perguntas: 'faq' }
   const sectionName = (sec) => { const id = sec.id || sec.className.split(' ')[0]; return names[id] || id }
   const where = (el) => (el.closest('header') ? 'header' : el.closest('section') ? sectionName(el.closest('section')) : 'page')
   ph.register({ site_lang: document.documentElement.lang })
@@ -2603,6 +2603,7 @@ setLang(LANG)
     if (!el) return
     if (el.matches('a[data-dl]')) ph.capture('download_clicked', { location: where(el), file: el.getAttribute('href').split('/').pop() })
     else if (el.matches('.copy')) ph.capture('install_command_copied', { location: where(el) })
+    else if (el.matches('#depoimentos a[href^="https://"]')) ph.capture('testimonial_opened', { who: el.closest('figure, article')?.querySelector('b')?.textContent || '' })
     else if (el.matches('a[href^="https://github.com/eduwxyz/tucano"]')) ph.capture('github_clicked', { location: where(el) })
     else if (el.matches('a[href^="https://x.com/tucanosh"]')) ph.capture('x_clicked', { location: where(el) })
     else if (el.matches('a[href^="https://discord.gg/"]')) ph.capture('discord_clicked', { location: where(el) })
@@ -2620,7 +2621,8 @@ setLang(LANG)
       else clearTimeout(timers.get(id))
     }
   }, { rootMargin: '-45% 0px -45% 0px' })
-  document.querySelectorAll('main > section, section.end').forEach((s) => io.observe(s))
+  // The demo sits inside the hero's section: it's watched on its own, as 'live', like before.
+  document.querySelectorAll('main > section, section.end, #ao-vivo').forEach((s) => io.observe(s))
 })()
 </script>
 <script>
