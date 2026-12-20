@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -19,7 +19,12 @@ afterEach(() => {
       const script = fileURLToPath(new URL('../scripts/screens/recycle.ps1', import.meta.url))
       execFileSync('powershell.exe', ['-NoProfile', '-File', script, '-Path', dir])
     } else {
-      execFileSync('gio', ['trash', dir])
+      try {
+        execFileSync('gio', ['trash', dir])
+      } catch {
+        // Some mounts (tmpfs, the Nix sandbox) have no trash; delete the test folder directly.
+        rmSync(dir, { recursive: true, force: true })
+      }
     }
   }
 })

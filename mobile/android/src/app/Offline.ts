@@ -112,6 +112,24 @@ export class Offline {
     this.pending = []
     this.media.clear()
   }
+  chatPins(): Set<string> {
+    try {
+      const ids: unknown = JSON.parse(this.file('chat-pins').textSync())
+      if (Array.isArray(ids) && ids.every(id => typeof id === 'string')) return new Set(ids)
+    } catch { /* No pins yet, or an unreadable file. */ }
+    return new Set()
+  }
+  saveChatPins(ids: Set<string>) {
+    this.write('chat-pins', [...ids])
+  }
+  favorites(): [string, string][] {
+    try {
+      const rows: unknown = JSON.parse(this.file('favorites').textSync())
+      if (Array.isArray(rows)) return rows.filter(row => Array.isArray(row) && row.length === 2 && row.every(v => typeof v === 'string'))
+    } catch { /* No favorites yet. */ }
+    return []
+  }
+  saveFavorites(rows: [string, string][]) { this.write('favorites', rows) }
   muted(): string[] {
     try {
       return JSON.parse(this.file('muted').textSync())

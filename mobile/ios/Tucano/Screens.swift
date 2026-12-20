@@ -11,12 +11,16 @@ struct ChatsScreen: View {
     @State private var newConversation = false
     @FocusState private var searching: Bool
 
-    enum Filter: CaseIterable { case all, agents, channels, people }
+    enum Filter: CaseIterable { case all, unread, agents, channels, people }
 
     var body: some View {
         let people = filter == .people ? withPeople : []
-        let shown = store.recentConversations.filter { matches($0) && kept($0, people) }
-        ScrollView {
+        var shown = store.recentConversations.filter { matches($0) && kept($0, people) }
+        // Stable sort preserves recency in both groups without changing Today.
+        if !store.chatPins.isEmpty {
+            shown.sort { store.chatPins.contains($0.id) && !store.chatPins.contains($1.id) }
+        }
+        return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Text("Conversas").font(.display(34, .black)).foregroundStyle(Theme.text)
@@ -57,7 +61,7 @@ struct ChatsScreen: View {
 
                 if !search.isEmpty && filter == .all { FindResults(query: search) }
                 if shown.isEmpty && (search.isEmpty || filter != .all) {
-                    Text(search.isEmpty ? "Nenhuma conversa aqui ainda." : "Nenhuma conversa com esse nome.")
+                    Text(emptyMessage)
                         .font(.system(size: 15)).foregroundStyle(Theme.text3)
                         .frame(maxWidth: .infinity).padding(.top, 40)
                 }
@@ -75,11 +79,12 @@ struct ChatsScreen: View {
     }
 
     // People only on a Tucano with people.
-    private var filters: [Filter] { store.isShared ? Filter.allCases : [.all, .agents, .channels] }
+    private var filters: [Filter] { store.isShared ? Filter.allCases : [.all, .unread, .agents, .channels] }
 
     private func title(_ f: Filter) -> String {
         switch f {
         case .all: String(localized: "Tudo")
+        case .unread: String(localized: "Não lidas")
         case .agents: String(localized: "Agentes")
         case .channels: String(localized: "Canais")
         case .people: String(localized: "Pessoas")
@@ -110,11 +115,19 @@ struct ChatsScreen: View {
         .animation(.spring(duration: 0.25), value: searching)
     }
 
+    private var emptyMessage: LocalizedStringKey {
+        if filter == .unread {
+            return search.isEmpty ? "Você está em dia." : "Nenhuma conversa não lida com esse nome."
+        }
+        return search.isEmpty ? "Nenhuma conversa aqui ainda." : "Nenhuma conversa com esse nome."
+    }
+
     private func matches(_ c: Conversation) -> Bool { search.isEmpty || store.title(of: c).localizedCaseInsensitiveContains(search) }
 
     private func kept(_ c: Conversation, _ withPeople: Set<String>) -> Bool {
         switch filter {
         case .all: true
+        case .unread: c.unread > 0
         case .agents: !c.isChannel && store.agent(c.name) != nil
         case .channels: c.isChannel
         case .people: (!c.isChannel && store.agent(c.name) == nil && store.person(c.name) != nil) || withPeople.contains(c.id)
@@ -143,6 +156,10 @@ struct ChatsScreen: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(c.isChannel ? "# \(c.name)" : store.title(of: c)).font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.text).lineLimit(1)
                     Spacer(minLength: 0)
+                    if store.chatPins.contains(c.id) {
+                        Image(systemName: "pin.fill").font(.caption).foregroundStyle(Theme.text2)
+                            .accessibilityLabel("Conversa fixada")
+                    }
                     if let last { Text(When.ago(last.at)).font(.system(size: 13)).foregroundStyle(c.unread > 0 ? Theme.actionText : Theme.text3) }
                 }
                 HStack(spacing: 8) {

@@ -158,7 +158,7 @@ function palette(dark: boolean): Palette {
     border: pick(0xe8e3da, 0x2a2825),
     text: pick(0x1d1a16, 0xefeae2),
     text2: pick(0x5f584e, 0xaaa39a),
-    text3: pick(0x8e877c, 0x7a746b),
+    text3: pick(0x69635a, 0x99938a),
     accent: pick(0xd9581a, 0xff8a3d),
     accentSoft: pick(0xfbe9de, 0x3a2316),
     good: pick(0x1f9d55, 0x3ccb7f),
@@ -206,23 +206,25 @@ export const Theme = {
   palette: (isDark: boolean): Palette => (isDark ? darkPalette : light),
 } as const;
 
-const DarkContext = createContext(false);
+const oled: Palette = { ...darkPalette, bg: '#000000' };
+const PaletteContext = createContext(light);
 
 /** Dark or light, as the phone (or the app's own setting, Você › Aparência) says. */
 export function useDark(): boolean {
-  return useContext(DarkContext);
+  return useTheme().dark;
 }
 
 /** The palette for the current mode: `const T = useTheme()`, then `T.bg`, `T.agentSoft(color, custom)`. */
 export function useTheme(): Palette {
-  return useDark() ? darkPalette : light;
+  return useContext(PaletteContext);
 }
 
 /** Light, dark, or as the phone: the app's setting (Você › Aparência). */
 export function ThemeProvider({ appearance = 'system', children }: { appearance?: 'system' | 'light' | 'dark' | string; children?: ReactNode }) {
   const scheme = useColorScheme();
   const dark = appearance === 'dark' ? true : appearance === 'light' ? false : scheme === 'dark';
-  return <DarkContext.Provider value={dark}>{children}</DarkContext.Provider>;
+  const colors = appearance === 'oled' ? oled : Theme.palette(dark);
+  return <PaletteContext.Provider value={colors}>{children}</PaletteContext.Provider>;
 }
 
 /** Kotlin's TucanoTheme, by its name. */

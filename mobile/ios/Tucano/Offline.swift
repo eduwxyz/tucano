@@ -89,6 +89,18 @@ final class Offline {
         pending.removeAll { $0.id == item.id }
     }
     func reset() { pending = [] }
+    func chatPins() -> Set<String> {
+        (try? JSONDecoder().decode(Set<String>.self, from: Data(contentsOf: folder.appending(path: "chat-pins")))) ?? []
+    }
+    func saveChatPins(_ ids: Set<String>) throws { try write(JSONEncoder().encode(ids), "chat-pins") }
+    struct Favorite: Codable, Hashable {
+        let chat: String
+        let id: String
+    }
+    func favorites() -> [Favorite] {
+        (try? JSONDecoder().decode([Favorite].self, from: Data(contentsOf: folder.appending(path: "favorites")))) ?? []
+    }
+    func saveFavorites(_ values: [Favorite]) throws { try write(JSONEncoder().encode(values), "favorites") }
     func muted() -> [String] {
         (try? JSONDecoder().decode([String].self, from: Data(contentsOf: folder.appending(path: "muted")))) ?? []
     }

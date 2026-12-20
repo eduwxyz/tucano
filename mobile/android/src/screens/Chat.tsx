@@ -32,7 +32,7 @@ import { AgentFace, GroupFace, PersonFace, inline, useOpenUrl } from '../ui/Comp
 import { BubbleShape, Flow, Icon, Icons, PillButton, TypingBubble, WorkingDots, type IconName } from '../ui/Design';
 import { t, tp } from '../ui/L10n';
 import { Activity, Greeting, Sources, Suggestions, activeRun } from '../ui/Presence';
-import { TopBar } from '../ui/Scaffolds';
+import { Sheet, TopBar } from '../ui/Scaffolds';
 import { alpha, body, useTheme, type Color } from '../ui/Theme';
 import { When } from '../ui/When';
 import { ChannelSettings } from './Channels';
@@ -250,6 +250,8 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
   const keyboard = useKeyboardHeight();
   const reading = useReading();
   const [channelSettings, setChannelSettings] = useState(false);
+  const [gallery, showGallery] = useState(false);
+  const [favorites, showFavorites] = useState(false);
   const [summary, setSummary] = useState(false);
 
   // The thread's first message as it is now (its run goes on while the thread is open).
@@ -304,7 +306,7 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
         actions={
           <>
             {threadRootId == null && conversation != null ? (
-              <MoreMenu c={conversation} agent={dmAgent} openChannel={() => setChannelSettings(true)} openSummary={() => setSummary(true)} />
+              <MoreMenu openGallery={() => showGallery(true)} openFavorites={() => showFavorites(true)} c={conversation} agent={dmAgent} openChannel={() => setChannelSettings(true)} openSummary={() => setSummary(true)} />
             ) : null}
             {threadRootId != null ? (
               <Pressable
@@ -328,6 +330,8 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
       </Pressable>}
       <Composer key={conversationId + '|' + threadRootId} conversationId={conversationId} thread={threadRootId} />
       {channelSettings ? <ChannelSettings id={conversationId} onDismiss={() => setChannelSettings(false)} /> : null}
+      {gallery && <GalleryPanel chat={conversationId} close={() => showGallery(false)} />}
+      {favorites && <FavoritesPanel chat={conversationId} close={() => showFavorites(false)} />}
       {summary ? <SummarySheet conversationId={conversationId} threadRoot={threadRoot} onDismiss={() => setSummary(false)} /> : null}
     </View>
   );
@@ -601,7 +605,7 @@ function ChatHeader({ c, openChannel }: { c: Conversation; openChannel: () => vo
 }
 
 /** The "⋯" menu: the channel, the agent's page, the summary. */
-function MoreMenu({ c, agent, openChannel, openSummary }: { c: Conversation; agent: Agent | null; openChannel: () => void; openSummary: () => void }) {
+function MoreMenu({ openGallery, openFavorites, c, agent, openChannel, openSummary }: { openGallery: () => void; openFavorites: () => void; c: Conversation; agent: Agent | null; openChannel: () => void; openSummary: () => void }) {
   const nav = useNav();
   const T = useTheme();
   const [open, setOpen] = useState(false);
@@ -624,6 +628,9 @@ function MoreMenu({ c, agent, openChannel, openSummary }: { c: Conversation; age
         {!c.isChannel && agent != null ? (
           <MenuItem title={t('Ver %@', agent.name)} icon={Icons.AccountCircle} onClick={() => { setOpen(false); nav.open(Route.Agent(agent.id)); }} />
         ) : null}
+        <MenuItem title={current.chatPins.has(c.id) ? t('Desafixar conversa') : t('Fixar conversa')} icon={Icons.PushPin} onClick={() => { setOpen(false); current.toggleChatPin(c.id); }} />
+        <MenuItem title={t('Mídias e arquivos')} icon={Icons.PhotoLibrary} onClick={() => { setOpen(false); openGallery(); }} />
+        <MenuItem title={t('Mensagens favoritas')} icon={Icons.CollectionsBookmark} onClick={() => { setOpen(false); openFavorites(); }} />
         <MenuItem title={current.muted.includes(c.id) ? t('Ativar avisos da conversa') : t('Silenciar conversa')} icon={Icons.NotificationsNone} onClick={() => { setOpen(false); current.toggleMute(c.id); }} />
         <MenuItem title={t('Resumo da conversa')} icon={Icons.AutoMirrored.Rounded.Notes} onClick={() => { setOpen(false); openSummary(); }} />
       </DropdownMenu>
@@ -688,7 +695,7 @@ function MessageRow({ message, grouped, tail, inThread, openThread }: { message:
   const agentId = Author.agentId(message.author);
   const personId = Author.personId(message.author);
   const reportable: string | null = mine ? null : agentId != null ? (store.agent(agentId)?.name ?? t('Agente')) : personId != null ? store.name(personId) : null;
-  const hasMenu = text.length > 0 || reportable != null;
+  const hasMenu = message.id.length > 0;
   const [menu, setMenu] = useState(false);
   const [at, setAt] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const copy = t('Copiar');
@@ -728,6 +735,8 @@ function MessageRow({ message, grouped, tail, inThread, openThread }: { message:
     >
       {content}
       <DropdownMenu expanded={menu} onDismissRequest={() => setMenu(false)} at={at} corner={16}>
+        <MenuItem title={store.isFavorite(message.conversationId, message.id) ? t('Remover dos favoritos') : t('Salvar nos favoritos')}
+          icon={Icons.CollectionsBookmark} onClick={() => { setMenu(false); store.toggleFavorite(message.conversationId, message.id); }} />
         {text.length > 0 ? (
           <>
             <MenuItem
@@ -1105,5 +1114,50 @@ function RunFooter({ message, run }: { message: Message; run: Run }) {
         <PillButton title={t('Continuar')} icon={Icons.PlayArrow} fill={T.action} text="#ffffff" onClick={() => store.launch(() => store.continueRun(message))} />
       ) : null}
     </View>
+  );
+}
+
+function GalleryPanel({ chat, close }: { chat: string; close: () => void }) {
+  const store = useStore();
+  const T = useTheme();
+  const files = store.artifacts.filter(a => a.conversationId === chat ||
+    (a.conversationId == null && a.messageId != null && store.messageById(a.messageId)?.conversationId === chat))
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+  useEffect(() => { if (store.page) close(); }, [store.page, close]);
+  return (
+    <Sheet title={t('Mídias e arquivos')} cancel={t('Fechar')} onDismiss={close}>
+      <FlatList data={files} keyExtractor={a => a.id} contentContainerStyle={{ padding: 16, gap: 16 }}
+        ListEmptyComponent={<Text style={[body(16), { color: T.text2 }]}>{t('Nenhum arquivo nesta conversa.')}</Text>}
+        renderItem={({ item }) => <ArtifactStrip artifacts={[item]} />} />
+    </Sheet>
+  );
+}
+
+function FavoritesPanel({ chat, close }: { chat: string; close: () => void }) {
+  const store = useStore();
+  const T = useTheme();
+  return (
+    <Sheet title={t('Mensagens favoritas')} cancel={t('Fechar')} onDismiss={close}>
+      <FlatList data={store.favorites.filter(([id]) => id === chat)} keyExtractor={row => row[1]}
+        contentContainerStyle={{ padding: 16, gap: 16 }}
+        ListEmptyComponent={<Text style={[body(16), { color: T.text2 }]}>{t('Nenhuma mensagem favorita.')}</Text>}
+        renderItem={({ item: [, id] }) => {
+          const message = store.messageById(id);
+          return (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Pressable accessibilityRole="button" style={{ flex: 1, paddingVertical: 12 }}
+                onPress={() => { close(); store.launch(() => store.openHit(chat, id)); }}>
+                <Text numberOfLines={3} style={[body(16), { color: T.text }]}>
+                  {message?.conversationId === chat && message.text.trim() ? message.text : t('Abrir mensagem')}
+                </Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('Remover dos favoritos')}
+                style={{ padding: 14 }} onPress={() => store.toggleFavorite(chat, id)}>
+                <Icon name={Icons.Close} size={20} color={T.text2} />
+              </Pressable>
+            </View>
+          );
+        }} />
+    </Sheet>
   );
 }

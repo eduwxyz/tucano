@@ -3,7 +3,7 @@
 // a token) asks them in a window; anything else goes in by hand, with "Adicionar personalizado".
 // Google's and Slack's sign in with an app the person makes once, which the first Connect walks them through.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { L } from '../../../shared/lang'
+import { L, locale } from '../../../shared/lang'
 import { CATALOG, catalogInput, CATEGORIES, entryOf, isBuiltin, MS365_VERSION, ownAppGuide, searchCatalog, type AppProvider, type CatalogCategory, type CatalogEntry } from '../../../shared/connector-catalog'
 import { LOGOS } from '../connector-logos'
 import { iconFromFile, imageFromClipboard } from '../connector-icon'
@@ -970,7 +970,7 @@ export function OwnAppSetup({ provider, connecting = false, adding = false, onCl
   const st = guide.steps[step]!
   const tidy = (t: string): string => {
     const s = t.replace(/^[,:;]\s*/, '')
-    return s.charAt(0).toUpperCase() + s.slice(1)
+    return s.charAt(0).toLocaleUpperCase(locale()) + s.slice(1)
   }
   const title = (i: number): string => (i === last ? L('ui.connectorStore.pasteTheIdAndTheSecret') : (guide.steps[i]!.linkText ?? tidy(guide.steps[i]!.text)))
   const [composio, ...notes] = [...guide.notes].reverse()

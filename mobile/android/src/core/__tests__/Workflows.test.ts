@@ -12,6 +12,12 @@ vi.mock('../../app/Notifications', () => ({ Notifications: { token: async () => 
 vi.mock('../../app/Offline', () => ({
   Offline: class {
     pending = []
+    chatPins() {
+      return new Set<string>()
+    }
+    saveChatPins() {}
+    favorites() { return [] }
+    saveFavorites() {}
     muted() {
       return []
     }
@@ -27,6 +33,33 @@ vi.mock('../Link', () => ({
     static Failure = { Refused: class {}, SignedOut: class {} }
   },
 }))
+
+test('chat pins are saved before display and do not change notification settings', () => {
+  const store = new Store({ id: 's', origin: 'http://localhost', pin: null } as Server, 'test')
+  const save = vi.spyOn(store.offline, 'saveChatPins')
+  store.toggleChatPin('direct')
+  store.toggleChatPin('channel')
+  expect(save).toHaveBeenLastCalledWith(new Set(['direct', 'channel']))
+  store.toggleChatPin('direct')
+  expect(store.chatPins).toEqual(new Set(['channel']))
+  save.mockImplementationOnce(() => { throw new Error('disk full') })
+  store.toggleChatPin('channel')
+  expect(store.chatPins).toEqual(new Set(['channel']))
+  expect(store.problem).toBeTruthy()
+  expect(store.muted).toEqual([])
+})
+
+test('favorites keep IDs only, newest first, and failed writes preserve the selection', () => {
+  const store = new Store({ id: 's', origin: 'http://localhost', pin: null } as Server, 'test')
+  store.toggleFavorite('one', 'a')
+  store.toggleFavorite('two', 'b')
+  expect(store.favorites).toEqual([['two', 'b'], ['one', 'a']])
+  expect(store.isFavorite('two', 'a')).toBe(false)
+  store.toggleFavorite('two', 'b')
+  vi.spyOn(store.offline, 'saveFavorites').mockImplementationOnce(() => { throw Error() })
+  store.toggleFavorite('one', 'a')
+  expect(store.favorites).toEqual([['one', 'a']])
+})
 
 test('an unknown, ambiguous or stale recipient cannot fall back to a team channel', () => {
   const agent = new Agent({ id: 'a', name: 'Vera', handle: 'vera' })

@@ -141,7 +141,7 @@ import { searchSettings, settingsGroups, settingsGroupLabel, settingsStructure, 
 import { workspaceLabel } from '../../../shared/workspaces'
 import exportSkill from '../assets/tucano-export-skill.md?raw'
 import { dayLabel, daySummary, exceptionCount, groupHistory, type HistoryGroup, type HistoryStatus } from '../approval-history'
-import { ACCESS_REQUEST, CONNECT_ACCOUNT, MAX_RESERVES, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type ConnectorScope, type Reserve } from '../../../shared/types'
+import { ACCESS_REQUEST, CONNECT_ACCOUNT, MAX_RESERVES, lastFollower, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type ConnectorScope, type Reserve } from '../../../shared/types'
 
 // Every page's head, the same on all of them: the title big, inside the content and at the same
 // place; the actions on its line, at the right; one line under it. Tabs, when a page has them,
@@ -1745,7 +1745,7 @@ function AutonomyControls({ own, inherited, perAgent, readOnly, onChange }: { ow
       <p className="muted small">
         {autonomyHint(effective)}
         {effective === 'free' && guard ? ` ${L('ui.pages.withTheGuardBelowEnabled')}` : ''}
-        {perAgent && !level ? ` ${L('ui.pages.defaultFollowsSettingsAgents', { autonomyLabel: autonomyLabel(effective).toLowerCase() })}` : ''}
+        {perAgent && !level ? ` ${L('ui.pages.defaultFollowsSettingsAgents', { autonomyLabel: autonomyLabel(effective).toLocaleLowerCase(locale()) })}` : ''}
       </p>
       <div className="key-row">
         <Icon name="shield" />
@@ -1789,7 +1789,7 @@ function AutonomyRows({ own, inherited, readOnly, onChange, finerOpen, onFiner, 
           <>
             {autonomyHint(effective)}
             {effective === 'free' && guard ? ` ${L('ui.pages.withTheGuardBelowEnabled')}` : ''}
-            {!level ? ` ${L('ui.pages.defaultFollowsSettingsAgents', { autonomyLabel: autonomyLabel(effective).toLowerCase() })}` : ''}
+            {!level ? ` ${L('ui.pages.defaultFollowsSettingsAgents', { autonomyLabel: autonomyLabel(effective).toLocaleLowerCase(locale()) })}` : ''}
           </>
         }
       >
@@ -1842,7 +1842,7 @@ function ActionRulesList({ rules, fallback, readOnly, onChange }: { rules: Actio
                 <strong>{kindLabel(k)}</strong>
                 <span className="muted small">
                   {actionHint(k)}
-                  {!own ? ` · ${L('ui.pages.byTheLevel')}: ${by ? modeLabel(by).toLowerCase() : k === 'browser' || k === 'apps' ? modeLabel('ask').toLowerCase() : L('ui.pages.asksOnlyIfTheToolIsSensitive')}` : ''}
+                  {!own ? ` · ${L('ui.pages.byTheLevel')}: ${by ? modeLabel(by).toLocaleLowerCase(locale()) : k === 'browser' || k === 'apps' ? modeLabel('ask').toLocaleLowerCase(locale()) : L('ui.pages.asksOnlyIfTheToolIsSensitive')}` : ''}
                 </span>
               </div>
             </div>
@@ -2699,7 +2699,7 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
   // window (the hidden ones only hidden), so what's typed in one isn't lost by looking at another.
   const [tab, setTab] = useState<'agents' | 'tools' | 'settings'>('agents')
   const on = c.tools.filter((t) => t.enabled).length
-  const needsSignIn = !personal && (c.status === 'needs_auth' || (c.status === 'error' && c.auth === 'oauth'))
+  const needsSignIn = !personal && !c.setupRequired && (c.status === 'needs_auth' || (c.status === 'error' && c.auth === 'oauth'))
   return (
     <Modal title={c.name} onClose={onClose} className="connector-modal">
       <div className="connector-modal__body">
@@ -2728,7 +2728,7 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
         {!personal && c.error && (
           <div className="note note--error">
             {c.error}
-            {c.status === 'error' && ` ${L('ui.pages.clickReconnectIfItKeepsHappening')}`}
+            {c.status === 'error' && !c.setupRequired && ` ${L('ui.pages.clickReconnectIfItKeepsHappening')}`}
             {c.errorDetail && c.errorDetail !== c.error && (
               <details className="engine-problem__more note__more">
                 <summary>{L('ui.pages.seeDetails')}</summary>
@@ -3100,10 +3100,9 @@ function AgentSkills({ agentId, name }: { agentId: string; name: string }): Reac
       setError(e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '').replace(/^Error: /, '') : String(e))
     )
   }
-  // One that only this agent follows can't be unticked here: taking it off would leave an empty list,
-  // which means everyone. That's the last follower, and also a skill for all when this agent is the
-  // whole team. Archiving it in Skills is the way out, and the tooltip says so.
-  const last = (k: Skill): boolean => skillApplies(k, agentId) && skillAgentsFor(k, agentId, false, everyone).length === 0
+  // One this agent can't be taken off (shared/types.ts, the same rule the Tuca's card checks) stays ticked
+  // here. Archiving it in Skills is the way out, and the tooltip says so.
+  const last = (k: Skill): boolean => skillApplies(k, agentId) && lastFollower(k, agentId, everyone)
   const groupOf = (k: Skill): string => skillGroup(k.source)
   const counts = new Map<string, number>()
   for (const k of skills) counts.set(groupOf(k), (counts.get(groupOf(k)) ?? 0) + 1)
@@ -3810,7 +3809,7 @@ function ClassifierNotice({ job, classifier, work }: { job: ClassifierJob; class
   if (work) return <OutsideGateway what={what} />
   return (
     <p className="hint">
-      <Icon name="shield" size={13} /> {what.charAt(0).toUpperCase() + what.slice(1)}
+      <Icon name="shield" size={13} /> {what.charAt(0).toLocaleUpperCase(locale()) + what.slice(1)}
     </p>
   )
 }

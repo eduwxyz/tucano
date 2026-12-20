@@ -303,7 +303,7 @@ export function greeting(now: number, name: string): string {
 
 export const longDate = (t: number): string => {
   const s = new Date(t).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
-  return s.charAt(0).toUpperCase() + s.slice(1)
+  return s.charAt(0).toLocaleUpperCase(locale()) + s.slice(1)
 }
 
 export const clock = (t: number): string => new Date(t).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
@@ -346,7 +346,7 @@ export function dayTitle(day: number, now: number): string {
   if (day === dayStart(now)) return L('ui.leve.leveData.today2')
   if (day === dayStart(now) - DAY) return L('ui.leve.leveData.yesterday2')
   const s = new Date(day).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }).replace('-feira', '') // "Segunda, 23 de novembro"
-  return s.charAt(0).toUpperCase() + s.slice(1)
+  return s.charAt(0).toLocaleUpperCase(locale()) + s.slice(1)
 }
 
 export const things = (n: number): string => (n === 1 ? L('ui.leve.leveData.n1ThingDone') : L('ui.leve.leveData.nThingsDone', { n }))
@@ -354,7 +354,7 @@ export const things = (n: number): string => (n === 1 ? L('ui.leve.leveData.n1Th
 // What an agent asks the person first and what it does alone, in plain lists, true to verdict()
 // (the same as autonomyChoiceHint): a high-risk action asks at any level, and with the guard on,
 // what goes out after reading something from outside asks too.
-const capital = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
+const capital = (t: string): string => t.charAt(0).toLocaleUpperCase(locale()) + t.slice(1)
 
 // The two lists on a colleague's card, true to what the core does (verdict in src/shared/actions.ts): the level's
 // defaults, with the rules set for a kind of action (the colleague's own, else the Tucano's) over them. A kind turned

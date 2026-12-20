@@ -101,6 +101,7 @@ export const roundGlyphs = {
   'person-off': 0xe510,
   'person-remove': 0xef66,
   'photo-library': 0xe413,
+  'push-pin': 0xf10d,
   'play-arrow': 0xe037,
   'power-settings-new': 0xe8ac,
   'priority-high': 0xe645,
