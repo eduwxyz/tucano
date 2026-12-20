@@ -97,7 +97,7 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   },
   rotinas: {
     title: 'Routines',
-    summary: 'An agent working on its own: at a time, when something new appears in a connector, or when called (from here or outside).'
+    summary: 'An agent working on its own: at a time, when something new appears in a connector, when called (from here or outside), or when the conversation goes quiet.'
   },
   setores: {
     title: "Sectors (when the subject is another area's)",

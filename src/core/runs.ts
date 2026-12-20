@@ -9,8 +9,8 @@ import { nodeOf } from '../shared/node-link'
 import type { CoreEvent } from '../shared/rpc'
 import { ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
-import { ACCESS_REQUEST, reservesOf, CONNECT_ACCOUNT, REQUEST_ACCOUNT, CONTINUE_IN_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges } from '../shared/types'
-import { SEARCH_THREADS, clock, HISTORY_LIMIT, READ_THREAD, liveContext, mentioned, NO_LIVE, snip, systemPrompt, transcript, transcriptBlocks, type GitHubAccess, type PromptOpts } from './context'
+import { ACCESS_REQUEST, QUIET_IDLE_STOP, reservesOf, CONNECT_ACCOUNT, REQUEST_ACCOUNT, CONTINUE_IN_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges } from '../shared/types'
+import { SEARCH_THREADS, clock, HISTORY_LIMIT, READ_THREAD, liveContext, mentioned, NO_LIVE, snip, systemPrompt, transcript, transcriptBlocks, type GitHubAccess, type PromptOpts, type Waiting } from './context'
 import { SEARCH_MEMORIES, contextWindow, REMEMBER, searchThreads, type Memories } from './memory'
 import { WIKI_TOOL_NAMES, WIKI_TOOLS, wikiCall, type Wiki } from './wiki'
 import { BROWSER_LOOKS, BROWSER_TOOL_NAMES, browserStep, browserTools, NAVEGADOR, type Browser } from './browser'
@@ -37,7 +37,8 @@ import type { Engine, TurnImage } from './engines/types'
 import { accountDir } from './engines/detect'
 import { ANTIGRAVITY_TOOL_OUTPUT } from './engines/antigravity'
 import { outOfQuota } from './engines/cli'
-import { hasAccounts, loginsInOrder, nextLogin, noLoginLeft, Spent, USUAL_LOGIN } from '../shared/primary-login'
+import { hasAccounts, loginsInOrder, nextLogin, noLoginLeft, Spent, SPENT_MS, USUAL_LOGIN } from '../shared/primary-login'
+import { freesUpAt, planWindowsOf } from '../shared/plan-reset'
 import { ALWAYS_LOAD, missingArgs, textResult, type Gateway, type Session, type ToolDef } from './gateway'
 import { Followups, replyKey } from './followups'
 import { sessionConfig, Sessions, type SessionPlan, type Shown } from './sessions'
@@ -63,7 +64,7 @@ import type { Delegation, DelegationRef } from '../shared/types'
 import type { Requester } from '../shared/doc-access'
 import { canContinue, isWorkless } from '../shared/run-progress'
 import { countAsk, jobTurn, MAX_CHIMES, newJob, resumeJob, stopNote, withoutGoal, type Job } from './jobs'
-import { passes } from '../shared/errors'
+import { OUT_OF_QUOTA, passes } from '../shared/errors'
 import { APP_GUIDE, CREATE_APP, EDIT_APP_DATA, editMiniAppData, makeMiniApp, MINI_APP_GUIDE, MINI_APP_TOOL_NAMES, READ_APP, readMiniApp, UPDATE_APP } from './mini-apps'
 
 // How long the use an access was approved for may still go without its own card (Runner.passOnce).
@@ -105,6 +106,11 @@ const DELTA_FLUSH_MS = 40
 const THOUGHT_FLUSH = 240
 const RETRYABLE: RunStatus[] = ['failed', 'stopped', 'interrupted', 'limit_reached']
 const RETRY_MINUTES = [5, 10, 20, 30, 30, 30] // a failure that passes: tried again after each wait, about two hours in all
+// A plan that ran out and says when it's back (its windows): the reply waits for that, past the two hours,
+// a few times more (the five hours, then the week), never further than a week and a day.
+const PLAN_WAITS = 4
+const PLAN_WAIT_MAX_MS = 8 * 24 * 3_600_000
+const PLAN_MARGIN_MS = 60_000 // tried a minute after the reset, not on it
 // How the reply was cut, in the words the next reply reads: the app closing is not the same news as
 // a failure, and neither is the same as the person stopping it.
 const cutOf = (status: RunStatus): string =>
@@ -563,6 +569,7 @@ export class Runner {
   // a reply waiting for a free slot), and the prompts past the limit of replies at once, queued behind
   // them: the next one starts as soon as a slot frees there (see `runIn`, `settleIn`).
   private convRuns = new Map<string, number>()
+  private convEnded = new Map<string, number>() // when a reply last ended there: a long one's message is dated when it started
   private convStarting = new Map<string, string[]>() // by the prompt's message id, once per reply it sets off
   private convWaiting = new Map<string, { job: () => Promise<unknown>; prompt: Message; cap: number }[]>()
   // Jobs under way, by the message that set them off (src/core/jobs.ts): read from the database when not here.
@@ -1011,10 +1018,25 @@ export class Runner {
 
   // A reply ended there: its slot frees.
   private settleIn(conversationId: string): void {
+    this.convEnded.set(conversationId, Date.now())
     const left = (this.convRuns.get(conversationId) ?? 1) - 1
     if (left > 0) this.convRuns.set(conversationId, left)
     else this.convRuns.delete(conversationId)
     this.nextIn(conversationId)
+  }
+
+  // Since when nothing has happened in a conversation (a routine's quiet trigger): no reply running or on
+  // its way there, none waiting to try again, and then its last message or the end of its last reply.
+  // undefined: something is going on there, or the app is paused.
+  quietSince(conversationId: string): number | undefined {
+    if (this.paused || this.inUse(conversationId) > 0 || this.convWaiting.has(conversationId) || this.deps.db.retryingIn(conversationId)) return undefined
+    return Math.max(this.deps.db.lastMessageAt(conversationId), this.convEnded.get(conversationId) ?? 0)
+  }
+
+  // When an agent's plan is back, while every login its replies could run on is out of it (backAt).
+  async planBack(agentId: string): Promise<number | undefined> {
+    const agent = this.deps.db.agent(agentId)
+    return agent ? this.backAt(agent, await this.deps.settings(), Date.now()) : undefined
   }
 
   // A steer goes to the reply running in that conversation, which reads it at its next tool call.
@@ -1296,7 +1318,9 @@ export class Runner {
     const sameDay = new Date(when.scheduledAt).toDateString() === new Date().toDateString()
     const hm = sameDay ? new Date(when.scheduledAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : whenText(when.scheduledAt)
     return [
-      event
+      r.trigger?.kind === 'quiet'
+        ? L('core.runs.thisIsTheRoutineNameQuiet', { name: r.name, me, minutes: r.trigger.minutes, stop: QUIET_IDLE_STOP })
+        : event
         ? L('core.runs.thisIsTheRoutineNameWhich', { name: r.name, me, source: event.source, title: event.title })
         : L('core.runs.thisIsTheRoutineNameDescribeschedule', { name: r.name, describeSchedule: describeSchedule(r.schedule).toLowerCase(), me, hasLate: !!when.late, hasSameDay: when.late ? (!!sameDay) : undefined, hm }),
       L('core.runs.meMayNotBeLookingRightNow', { me }),
@@ -1854,6 +1878,7 @@ export class Runner {
     let account = agent.accountId ? settings.accounts?.find((a) => a.id === agent.accountId && a.engine === engineId) : undefined
     const chain = !agent.accountId && hasAccounts(settings, engineId) ? loginsInOrder(settings, engineId) : undefined
     const tried = new Set<string>()
+    let loginsOut = false // every login of the harness ran out on this reply: it failed on the plan, in words of its own
     if (chain) {
       const first = nextLogin(chain, { engine: engineId, spent: this.spent, now: Date.now(), tried })
       // Every login of the harness is out for now: the reply starts on the reserve, as it would have moved there.
@@ -1884,6 +1909,8 @@ export class Runner {
             error: L('core.runs.iCouldntReply') + noLoginLeft(chain, { engine: engineId, label: ENGINES[engineId].label, spent: this.spent, now: Date.now() }) + '.'
           }
         })
+        // Every login sat out on its plan: it waits for one to be back, like a reply that ran out while running.
+        if (!this.paused) await this.waitToRetry(msg, agent, undefined, null, true)
         return msg
       } else if (first) {
         tried.add(first.id)
@@ -3916,6 +3943,7 @@ ${note}`,
       connectors: exposed.size > 0,
       github,
       people,
+      waiting: this.waitingIn(conv, requester),
       // The Tuca is told of the team even with no one on it yet: that is when he builds the first colleague.
       team: team.length || isTuca ? teamSection({ agent, agents: agentsFor(db, requester, db.agents(), agent.id), conversations: db.conversations().filter((c) => sees.canSeeConversation(requester, c)), connectors: this.deps.connectors?.list() ?? [], open: db.openDelegationsFrom(agent.id, conv.id, delegationOrigin).filter(inScope), ended: db.delegationsFrom(agent.id, conv.id, delegationOrigin).filter(inScope), elsewhere: db.openDelegations().filter((d) => d.from === agent.id && d.originConversationId === conv.id && d.originThreadId !== delegationOrigin && inScope(d)), me: settings.workspaceName }) : undefined,
       builder: proposes
@@ -4045,7 +4073,10 @@ ${note}`,
         // The login in use ran out before it did anything: the same reply goes on to the next login of the harness, each once.
         const outNow = !result && error && !control.reason && !acted && !questions && !approval && (!msg.text.trim() || outOfQuota(msg.text)) && outOfQuota(error)
         if (outNow && chain && !onReserve) {
-          this.spent.mark(engineId, account?.id ?? USUAL_LOGIN, Date.now())
+          // It sits out until its plan resets, when its windows say when; otherwise a while (SPENT_MS).
+          const now = Date.now()
+          const back = freesUpAt(planWindowsOf(await this.deps.settings(), engineId, account?.id ?? USUAL_LOGIN), now)
+          this.spent.mark(engineId, account?.id ?? USUAL_LOGIN, now, back ? Math.max(SPENT_MS, back - now) : SPENT_MS)
           const next = nextLogin(chain, { engine: engineId, spent: this.spent, now: Date.now(), tried })
           if (next) {
             tried.add(next.id)
@@ -4068,7 +4099,10 @@ ${note}`,
         // After a tool call it doesn't, since that would run the call again; the next reply starts on the main model.
         const reserve = !result && error && !control.reason && !acted && !questions && !approval && (!msg.text.trim() || outOfQuota(msg.text)) && outOfQuota(error) ? this.reserveFor(agent, settings, { modelId, account }, reservesTried) : undefined
         if (!reserve) {
-          if (outNow && chain && !onReserve) error = L('core.runs.iCouldntReply') + noLoginLeft(chain, { engine: engineId, label: ENGINES[engineId].label, spent: this.spent, now: Date.now() }) + '.'
+          if (outNow && chain && !onReserve) {
+            error = L('core.runs.iCouldntReply') + noLoginLeft(chain, { engine: engineId, label: ENGINES[engineId].label, spent: this.spent, now: Date.now() }) + '.'
+            loginsOut = true
+          }
           break
         }
         const from = `${engineLabel}${account ? ` (${account.name})` : ''}`
@@ -4267,7 +4301,7 @@ ${note}`,
     // Stopped short on its own (a loop, the limit, a failure): you'd want to know. Not when you stopped it.
     // Unless it failed on something that passes (the network, a plan's window, its computer off): then it
     // waits and tries again by itself, and only when that keeps failing does it count as stopped.
-    if (msg.run?.status === 'failed' && !this.paused && job.state !== 'stopped') this.waitToRetry(msg, control.reason, thrown ?? error)
+    if (msg.run?.status === 'failed' && !this.paused && job.state !== 'stopped') await this.waitToRetry(msg, agent, control.reason, thrown ?? error, loginsOut)
     const st = msg.run?.status
     // Paused at its cap while it was getting somewhere: it goes on by itself (a few times), instead of waiting.
     const goesOn = st === 'paused' && !!msg.run && this.goesOnAlone(agent, msg.run, settings, budget)
@@ -5091,16 +5125,81 @@ ${note}`,
   // A reply that failed on something that passes waits and tries again by itself, a few times over about two
   // hours (RETRY_MINUTES): no network, a busy service, a plan's window, its computer off. The step says why
   // and when; nothing goes back to whoever asked, and no one is told, until it has really given up.
-  private waitToRetry(msg: Message, reason: Control['reason'], error: unknown): void {
+  // A plan that ran out on every login the agent could use, with its windows saying when one is back,
+  // waits for that instead, however long past the two hours (PLAN_WAITS, PLAN_WAIT_MAX_MS): a team left
+  // working through the night picks up where it stopped when the plan resets, rather than giving up.
+  // `plan`: it is known to have failed on the plan (every login sat out before it started).
+  private async waitToRetry(msg: Message, agent: Agent, reason: Control['reason'], error: unknown, plan = false): Promise<void> {
     const run = msg.run
     if (!run || run.status !== 'failed') return
     const tries = run.retries ?? 0
-    const passing = reason === 'computer' || (reason === undefined && error !== null && error !== undefined && passes(error))
-    if (!passing || tries >= RETRY_MINUTES.length) return
-    const at = Date.now() + RETRY_MINUTES[tries]! * 60_000
-    const hm = new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
-    const cause = reason === 'computer' ? L('core.runs.theirComputerIsntWorking') : (run.error ?? L('core.runs.passingFailure')).replace(/[.\s]+$/, '')
-    this.update(msg, { run: { ...run, retryAt: at, retries: tries + 1, steps: [...run.steps, { id: randomUUID(), label: L('core.runs.waitingToTryAgain'), detail: L('core.runs.causeTriesAgainAtHm', { cause, hm }), status: 'done', work: 'look' }] } })
+    const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+    const outOfPlan = plan || (reason === undefined && OUT_OF_QUOTA.test(raw))
+    const passing = outOfPlan || reason === 'computer' || (reason === undefined && error !== null && error !== undefined && passes(error))
+    if (!passing) return
+    const now = Date.now()
+    const back = outOfPlan ? this.backAt(agent, await this.deps.settings(), now) : undefined
+    let at: number
+    if (back !== undefined && back - now <= PLAN_WAIT_MAX_MS && tries < RETRY_MINUTES.length + PLAN_WAITS) at = back + PLAN_MARGIN_MS
+    else if (tries < RETRY_MINUTES.length) at = now + RETRY_MINUTES[tries]! * 60_000
+    else return
+    const latest = this.deps.db.message(msg.id)?.run ?? run
+    if (latest.status !== 'failed') return // tried again by hand meanwhile
+    const hm = new Date(at).toDateString() === new Date(now).toDateString() ? new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : whenText(at)
+    const cause = reason === 'computer' ? L('core.runs.theirComputerIsntWorking') : (latest.error ?? L('core.runs.passingFailure')).replace(/[.\s]+$/, '')
+    this.update(msg, { run: { ...latest, retryAt: at, retries: tries + 1, steps: [...latest.steps, { id: randomUUID(), label: L('core.runs.waitingToTryAgain'), detail: L('core.runs.causeTriesAgainAtHm', { cause, hm }), status: 'done', work: 'look' }] } })
+  }
+
+  // What waits on a person in this conversation, for whoever works here next (context.ts, Waiting). An
+  // approval on someone's own account is theirs alone to see: only on a reply for them.
+  private waitingIn(conv: Conversation, requester: Person, now = Date.now()): Waiting[] {
+    const { db } = this.deps
+    const name = (id: string): string => db.agent(id)?.name ?? L('core.runs.agent')
+    const clip = (t: string, n: number): string => {
+      const flat = t.replace(/\s+/g, ' ').trim()
+      return flat.length > n ? `${flat.slice(0, n - 1)}…` : flat
+    }
+    const approvals: Waiting[] = db
+      .pendingApprovalsIn(conv.id)
+      .filter((a) => a.expiresAt > now && (!a.account || a.account === requester.id))
+      .map((a) => {
+        const args = JSON.stringify(a.args)
+        const raw = `${a.connectorName} · ${a.tool}${a.why ? ` (${a.why})` : ''}${args && args !== '{}' ? ` ${args}` : ''}`
+        return { kind: 'approval', by: name(a.agentId), at: a.createdAt, what: clip(maskSecrets(raw), 240) }
+      })
+    const questions: Waiting[] = db
+      .openQuestions()
+      .filter((q) => q.conversationId === conv.id)
+      .map((q) => ({ kind: 'question', by: name(q.agentId), to: db.person(q.askedTo)?.name, at: q.createdAt, what: clip(q.text, 240) }))
+    return [...approvals, ...questions].sort((a, b) => a.at - b.at)
+  }
+
+  // When this agent can reply again, once every login its replies could run on is out of its plan: the
+  // earliest one back, by that plan's windows. undefined: one of them isn't known to be out (another
+  // harness, an API key, windows not reported yet), so there's no time to wait for.
+  private backAt(agent: Agent, settings: Settings, now: number): number | undefined {
+    const logins: { engine: EngineId; id: string }[] = []
+    const main = modelInfo(agent.modelId)
+    if (main) {
+      if (agent.accountId) logins.push({ engine: main.engine, id: agent.accountId })
+      else for (const l of loginsInOrder(settings, main.engine)) if (l.ready) logins.push({ engine: main.engine, id: l.id })
+    }
+    const own = reservesOf(agent)
+    for (const r of own.length ? own : settings.defaultFallbackModel ? [{ modelId: settings.defaultFallbackModel }] : []) {
+      const model = modelInfo(r.modelId)
+      if (!model?.id) continue
+      const account = r.accountId ? settings.accounts?.find((a) => a.id === r.accountId && a.engine === model.engine) : undefined
+      const status = settings.engines[model.engine]
+      if (!status?.installed || (account ? !account.loggedIn : !status.loggedIn)) continue
+      logins.push({ engine: model.engine, id: account?.id ?? USUAL_LOGIN })
+    }
+    let back: number | undefined
+    for (const l of logins) {
+      const at = freesUpAt(planWindowsOf(settings, l.engine, l.id), now)
+      if (at === undefined) return undefined
+      back = back === undefined ? at : Math.min(back, at)
+    }
+    return back
   }
 
   // Every minute: the replies whose time to try again has come go again, in place.
@@ -5108,6 +5207,12 @@ ${note}`,
     if (this.paused) return
     for (const m of this.deps.db.retriesDue(now)) {
       if (this.controllers.has(m.id)) continue
+      // Hours waiting for a plan to reset are not the work going nowhere: the job's quiet brake counts from here.
+      const job = this.jobOf(m.run?.job)
+      if (job?.state === 'running' && job.lastProgressAt < now) {
+        job.lastProgressAt = now
+        this.saveJob(job)
+      }
       this.update(m, { run: { ...m.run!, retryAt: undefined } })
       this.retry(m.id)
     }

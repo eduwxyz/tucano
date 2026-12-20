@@ -1140,7 +1140,8 @@ export class Db {
         target.setSettings({ workspaceLabel: name, onboarding: done ? { ...onboarding, done: true, workspaceManagerSeen: undefined } : { done: false, ...(parts.general ? { carried: true } : {}) } })
         for (const r of target.routines()) {
           const trigger: Trigger | undefined = r.trigger?.kind === 'webhook' ? { kind: 'webhook', token: randomUUID().replaceAll('-', '') }
-            : r.trigger?.kind === 'poll' ? { kind: 'poll', connectorId: r.trigger.connectorId, tool: r.trigger.tool, args: r.trigger.args, everyMinutes: r.trigger.everyMinutes } : undefined
+            : r.trigger?.kind === 'poll' ? { kind: 'poll', connectorId: r.trigger.connectorId, tool: r.trigger.tool, args: r.trigger.args, everyMinutes: r.trigger.everyMinutes }
+            : r.trigger?.kind === 'quiet' ? { kind: 'quiet', minutes: r.trigger.minutes } : undefined
           target.saveRoutine({ ...r, lastAt: undefined, lastMessageId: undefined, trigger, nextAt: r.enabled && !trigger ? nextRun(r.schedule, Date.now()) : undefined })
         }
       })
@@ -1924,6 +1925,17 @@ export class Db {
     return rows.map((r) => ({ id: str(r['id']), conversationId: str(r['conversation_id']), agentId: str(r['author_id']), at: Number(r['at']), status: str(r['status']) as Run['status'], ms: num(r['ms']), endedAt: num(r['ended_at']), startedAt: num(r['started_at']) }))
   }
 
+  // When something was last said in a conversation, threads included; 0 when nothing was.
+  lastMessageAt(conversationId: string): number {
+    const r = this.db.prepare('SELECT MAX(at) AS at FROM messages WHERE conversation_id = ?').get(conversationId) as { at: number | null } | undefined
+    return Number(r?.at ?? 0)
+  }
+
+  // Whether a reply in a conversation waits to try again by itself (Runner.waitToRetry).
+  retryingIn(conversationId: string): boolean {
+    return !!this.db.prepare("SELECT 1 FROM messages WHERE json_extract(run, '$.retryAt') IS NOT NULL AND conversation_id = ? LIMIT 1").get(conversationId)
+  }
+
   // The latest question waiting for me, however much was said after it. `threadId`: in that thread; null: outside threads.
   waitingQuestion(conversationId: string, threadId: string | null): Message | undefined {
     const where = threadId === null ? 'thread_id IS NULL' : 'thread_id = ?'
@@ -2486,6 +2498,11 @@ export class Db {
   // What the workspace switcher counts, often: only the pending ones, from their index.
   pendingApprovals(): number {
     return Number((this.db.prepare("SELECT COUNT(*) AS n FROM approvals WHERE state = 'pending'").get() as { n: number }).n)
+  }
+
+  // The approvals still waiting in one conversation, oldest first.
+  pendingApprovalsIn(conversationId: string): Approval[] {
+    return (this.db.prepare("SELECT * FROM approvals WHERE state = 'pending' AND conversation_id = ? ORDER BY created_at").all(conversationId) as Row[]).map((r) => this.toApproval(r))
   }
 
   approval(id: string): Approval | undefined {
