@@ -203,7 +203,7 @@ let ownerId: string | undefined
 let ownerName = ''
 let teamName = ''
 // The team's name for the sign-in pages; none yet, and they show the address instead (never the owner's name).
-const accounts = new Accounts(new URL(publicUrl).origin, () => teamName, ask)
+const accounts = new Accounts(new URL(publicUrl).origin, () => teamName, ask, (req) => clientIp(req, trustProxy))
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -396,7 +396,8 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
   void signIn({ cookie: cookieToken(req), offered, ip, doors, isOwnerToken: sameToken, strongOwnerToken: !process.env['TUCANO_TOKEN'], lookup: (key) => signins.lookup(key, callback || linking) })
     .then((r) => {
       const person = r.status === 'owner' ? ownerId : r.status === 'person' ? r.person.id : undefined
-      if (callback) return accounts.finish(req, res, url, person)
+      const signedWith = cookieToken(req)
+      if (callback) return accounts.finish(req, res, url, person, r.status === 'person' && signedWith && PERSON_KEY.test(signedWith) ? createHash('sha256').update(signedWith).digest('base64url') : undefined)
       if (linking && person) {
         // From this Tucano's own page, or typed in the address bar; never started by another site.
         if (!sameOrigin(req) || !['same-origin', 'none', undefined].includes(req.headers['sec-fetch-site'] as string | undefined)) return void res.writeHead(403, BASE_HEADERS).end()

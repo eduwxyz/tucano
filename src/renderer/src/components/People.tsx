@@ -613,6 +613,8 @@ export function activityText(e: ActivityEntry, s: Pick<State, 'people' | 'agents
       return L('ui.people.changedWhatWhoSees', { who: who(e.target) })
     case 'person.email':
       return L('ui.people.setWhoSEmail', { who: who(e.target) })
+    case 'person.email.refused':
+      return L('ui.people.saidTheEmailWasntTheirs', { who: who(d['by']) })
     case 'person.delegation':
       return d['to'] ? L('ui.people.askedWhoToCoverUntil', { who: who(d['to']), until: typeof d['until'], time: (typeof d['until'] === 'number') ? time(d['until']) : undefined }) : L('ui.people.isAnsweringForThemselves')
     case 'person.purged':

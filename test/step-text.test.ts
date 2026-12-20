@@ -61,14 +61,36 @@ describe('maskSecrets: a step never shows a secret', () => {
     expect(masked('{"host": "x", "token": "abc123"}')).toBe('{"host": "x", "token": "••••"}')
     expect(masked('password: abc123')).toBe('password: ••••')
   })
+  // What a file read or a command prints (an .env, a key, a config), now that the whole output is kept.
+  it('masks a name that is the word alone or has more after it, and what an .env holds', () => {
+    expect(masked('PASSWORD=hunter2hunter2')).toBe('PASSWORD=••••')
+    expect(masked('TOKEN=abcd1234abcd1234')).toBe('TOKEN=••••')
+    expect(masked('export API_KEY="abcd1234"')).toBe('export API_KEY=••••')
+    expect(masked('STRIPE_SECRET_KEY=whatever123')).toBe('STRIPE_SECRET_KEY=••••')
+    expect(masked('DB_PASS=hunter2 SMTP_PASS="x y"')).toBe('DB_PASS=•••• SMTP_PASS=••••')
+    expect(masked('credentials=abc123')).toBe('credentials=••••')
+    expect(masked('GET /hook?token=abc123&api_key=def456&page=2')).toBe('GET /hook?token=••••&api_key=••••&page=2')
+    expect(masked('{"secret_key": "abc123", "name": "x"}')).toBe('{"secret_key": "••••", "name": "x"}')
+    expect(masked('AccountKey=abc123==;EndpointSuffix=core.windows.net')).toBe('AccountKey=••••;EndpointSuffix=core.windows.net')
+    expect(masked('redis://:hunter2@cache:6379/0')).toBe('redis://:••••@cache:6379/0')
+    expect(masked('curl -u ana:hunter2 https://api.example.org')).toBe('curl -u ana:•••• https://api.example.org')
+  })
+  it('masks more tokens by their shape, and a private key whole', () => {
+    for (const secret of ['sk_' + 'live_51ABCdefGHIjklMNOpqrSTUvwx', 'rk_' + 'test_51ABCdefGHIjklMNOpqrSTUvwx', 'whsec_' + 'AbCdEfGhIjKlMnOpQrStUvWxYz012345', 'xapp-' + '1-A0123456789-0123456789', 'npm_' + 'a'.repeat(36), 'hf_' + 'b'.repeat(34), 'SG.' + 'c'.repeat(22) + '.' + 'd'.repeat(43), 're_AbCd1234_' + 'e'.repeat(24), 'sb_secret_' + 'f'.repeat(30), 'ya29.' + 'g'.repeat(40)])
+      expect(masked(`key ${secret} here`), secret).toBe('key •••• here')
+    const pem = '-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAE\nbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZWQy\n-----END OPENSSH PRIVATE KEY-----'
+    expect(masked(`before\n${pem}\nafter`)).toBe('before\n••••\nafter')
+    expect(masked('-----BEGIN RSA PRIVATE KEY-----\nMIIEow cut short')).toBe('••••')
+    expect(masked('-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----')).toContain('MIIB')
+  })
   it('leaves ordinary commands alone', () => {
-    for (const c of ['mkdir -p /tmp/out', 'databricks -p prod fs ls dbfs:/', 'ssh -p 2222 host', 'echo $max_tokens', 'select author from books']) expect(masked(c)).toBe(c)
+    for (const c of ['mkdir -p /tmp/out', 'databricks -p prod fs ls dbfs:/', 'ssh -p 2222 host', 'echo $max_tokens', 'select author from books', 'tests passed=12 failed=0', 'http://host:8080/a@b', 'curl -L https://example.org/a:b']) expect(masked(c)).toBe(c)
   })
 
   // The core waits while a step is masked: a long run of word characters (base64, a hash, a minified
   // line) used to take seconds on 40 KB.
   it('masks a long text in a blink, whatever it is made of', () => {
-    for (const s of ['a'.repeat(40_000), 'QUJD'.repeat(10_000), 'a.'.repeat(20_000), 'a-'.repeat(20_000), 'mysql '.repeat(7000), 'x://a:'.repeat(7000)]) {
+    for (const s of ['a'.repeat(40_000), 'QUJD'.repeat(10_000), 'a.'.repeat(20_000), 'a-'.repeat(20_000), 'mysql '.repeat(7000), 'x://a:'.repeat(7000), 'token'.repeat(8000), 'curl '.repeat(8000), '-----BEGIN PRIVATE KEY-----\n'.repeat(1400), 'pass_'.repeat(8000)]) {
       const t0 = performance.now()
       maskSecrets(s)
       expect(performance.now() - t0).toBeLessThan(250)
@@ -113,16 +135,16 @@ describe('resultOutput: masked output kept behind the summary', () => {
 describe('execSummary: how a command ended', () => {
   it('counts the rows a CLI printed, keeps the masked stdout, or says it printed nothing', () => {
     const box = '+--------+-------+\n| region | total |\n+--------+-------+\n| Sul    |   120 |\n| Norte  |    80 |\n+--------+-------+'
-    expect(execSummary(`exit code 0\n--- stdout ---\n${box}`, false)).toEqual({ output: '2 rows', outputFull: box })
-    expect(execSummary('exit code 0\n--- stdout ---\nid,name\n1,a', false)).toEqual({ output: '1 row', outputFull: 'id,name\n1,a' })
+    expect(execSummary(`exit code 0\n--- stdout ---\n${box}`, false)).toEqual({ output: '2 rows', whole: box })
+    expect(execSummary('exit code 0\n--- stdout ---\nid,name\n1,a', false)).toEqual({ output: '1 row', whole: 'id,name\n1,a' })
     expect(execSummary('exit code 0\n--- stdout ---\nline 1\nline 2\nline 3\nline 4', false)).toEqual({
       output: '4 lines of text',
-      outputFull: 'line 1\nline 2\nline 3\nline 4'
+      whole: 'line 1\nline 2\nline 3\nline 4'
     })
     expect(execSummary('exit code 0\n--- stdout ---\nok', false)).toEqual({ output: 'ok' })
     expect(execSummary(`exit code 0\n--- stdout ---\nline 1\nline 2\nline 3\ntoken=${DAPI}`, false)).toEqual({
       output: '4 lines of text',
-      outputFull: 'line 1\nline 2\nline 3\ntoken=••••'
+      whole: 'line 1\nline 2\nline 3\ntoken=••••'
     })
     expect(execSummary('exit code 0\n(no output)', false)).toEqual({ output: 'No output' })
   })

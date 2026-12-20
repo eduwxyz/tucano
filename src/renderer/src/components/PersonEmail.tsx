@@ -58,7 +58,9 @@ export function PersonEmail({ person, can, leve = false }: { person: Person; can
   return (
     <span className="person-email">
       {person.email ? <span className="muted small">{person.email}</span> : <span className={leve ? 'lvt-ptag' : 'tag'}>{L('ui.account.noEmail')}</span>}
-      {can && (
+      {person.email && person.emailBy && <span className={leve ? 'lvt-ptag' : 'tag'}>{L('ui.account.notConfirmedYet')}</span>}
+      {/* An email they showed is theirs is theirs to change: writing another would let its holder in as them. */}
+      {can && (!person.email || person.emailBy) && (
         <button type="button" className={person.email ? quiet : btn} onClick={() => (setEditing(true), setMessage(''))}>
           {person.email ? L('ui.account.change') : L('ui.account.ask')}
         </button>

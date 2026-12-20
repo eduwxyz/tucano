@@ -6,7 +6,7 @@
 // Each way out leaves a note in the conversation, with why, what got done and a way to go on. A job is
 // kept in the database, so it outlives the app closing.
 import { L } from '../shared/lang'
-import { WORKLESS_LABELS } from '../shared/run-progress'
+import { isWorkless } from '../shared/run-progress'
 import type { Run } from '../shared/types'
 
 export const IDLE_STOP = 3 // replies in a row that moved nothing
@@ -77,12 +77,12 @@ export function overlap(a: string, b: string): number {
   return both / (wa.size + wb.size - both)
 }
 
-// Steps that only looked, asked or waited: they move nothing by themselves.
+// Legacy labels for steps that only looked, asked or waited (before `work` existed).
 const LOOKS = /^(Leu|Read|Viu|Looked|Buscou|Searched|Pesquisou|Consultou|Abriu na wiki|Opened in the wiki|Perguntou|Asked|Pediu|Chamou|Called|Esperando|Waiting|Foi pro modelo reserva|Moved to the reserve|Chegou no teto|Reached the reply cap|Continuou|Went on|Ninguém precisa|No one needs|Parado|Stopped|Parou|Falhou|Failed|Respondeu|Replied)/
 
 // What a reply got done that changed something: a tool that did something and came back well, a file made.
 export function progressOf(run: Run | undefined): string[] {
-  const steps = (run?.steps ?? []).filter((s) => s.status === 'done' && !WORKLESS_LABELS.includes(s.label) && !LOOKS.test(s.label))
+  const steps = (run?.steps ?? []).filter((s) => s.status === 'done' && !isWorkless(s) && s.work !== 'look' && !LOOKS.test(s.label))
   const made = run?.artifactIds?.length ? [L('core.jobs.deliveredArtifactidscountFiles', { artifactIdsCount: run.artifactIds.length })] : []
   return [...steps.map((s) => (s.detail ? `${s.label}: ${s.detail.replace(/\s+/g, ' ').slice(0, 120)}` : s.label)), ...made]
 }
