@@ -338,6 +338,30 @@ describe('a failure that passes', () => {
   })
 })
 
+describe('what waits on people', () => {
+  it('is in the next reply here, after it left the transcript, until it is answered', async () => {
+    const now = Date.now()
+    db.saveMessage({ id: 'asked', conversationId: 'c', author: { kind: 'agent', id: 'dev' }, text: 'Posso publicar?', at: now - 1000, run: { status: 'waiting_approval', depth: 1, steps: [] } })
+    db.createApproval({ id: 'ap', hash: 'h', agentId: 'dev', conversationId: 'c', messageId: 'asked', connectorId: 'computer', connectorName: 'Computador', tool: 'run_command', args: { command: 'vercel deploy --prod' }, why: 'publicar o site', highRisk: false, state: 'pending', createdAt: now - 1000, expiresAt: now + 3_600_000 })
+    db.createApproval({ id: 'old', hash: 'h2', agentId: 'dev', conversationId: 'c', messageId: 'asked', connectorId: 'computer', connectorName: 'Computador', tool: 'run_command', args: { command: 'rm -rf build' }, why: '', highRisk: false, state: 'pending', createdAt: now - 9000, expiresAt: now - 1 })
+    db.saveQuestion({ id: 'asked', conversationId: 'c', agentId: 'rev', text: 'Qual domínio usamos?', askedTo: db.ownerId(), requestedBy: db.ownerId(), state: 'open', deadlineAt: now + 3_600_000, createdAt: now - 500 })
+    const r = team({ dev: () => 'Sigo com o resto.' })
+    await r.send('c', '@dev e agora?')
+    await r.idle()
+    const prompt = turns.at(-1)!.prompt
+    expect(prompt).toContain('## Esperando pessoas aqui')
+    expect(prompt).toMatch(/Aprovação pedida por Dev \(.+\): Computador · run_command \(publicar o site\) \{"command":"vercel deploy --prod"\}/)
+    expect(prompt).toMatch(/Pergunta de Rev pra .+: Qual domínio usamos\?/)
+    expect(prompt).not.toContain('rm -rf build') // expired: no longer waiting
+
+    db.decideApproval('ap', 'approved')
+    db.saveQuestion({ id: 'asked', conversationId: 'c', agentId: 'rev', text: 'Qual domínio usamos?', askedTo: db.ownerId(), requestedBy: db.ownerId(), state: 'answered', deadlineAt: now + 3_600_000, createdAt: now - 500 })
+    await r.send('c', '@dev e agora?')
+    await r.idle()
+    expect(turns.at(-1)!.prompt).not.toContain('## Esperando pessoas aqui')
+  })
+})
+
 describe('where a request lands', () => {
   beforeEach(() => {
     db.saveAgent(agent('bento'))

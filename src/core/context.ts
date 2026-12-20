@@ -50,6 +50,7 @@ export type PromptOpts = {
   docsRoutine?: boolean // this run is a routine's: the Documentos section adds the living-document advice
   connectors?: boolean // it has connector tools (Slack, Databricks…)
   people?: Person[] // the Tucano's people; with more than one, the agent is told who they are
+  waiting?: Waiting[] // what waits on a person here: approvals asked and questions not answered yet
   github?: GitHubAccess // a GitHub connector it has access to: how it publishes, and what waits for the person
 }
 
@@ -161,8 +162,8 @@ function docsSection(folders: { path: string; rule: string }[], routine = false)
 // What changes on its own between replies: it goes at the top of the transcript, and a kept session
 // gets it again (whole, after what it already has) only when it changed, so a new memory or a page
 // in the wiki doesn't end every agent's session. '' when there's nothing.
-export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'ownAccounts' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people'>): string {
-  const { settings, memories, offline, ownAccounts, routines, skills, builder, team, wiki, docs, docsRoutine, people } = opts
+export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'ownAccounts' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people' | 'waiting'>): string {
+  const { settings, memories, offline, ownAccounts, routines, skills, builder, team, wiki, docs, docsRoutine, people, waiting } = opts
   const me = settings.workspaceName || L('core.context.user')
   const parts = [
     builder,
@@ -177,6 +178,7 @@ export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'of
     routines &&
       routines.length > 0 &&
       `${L('core.context.yourRoutinesScheduledRequests')}\n${routines.map((r) => `- [${r.id}] ${r.name}: ${describeSchedule(r.schedule).toLowerCase()} · ${r.prompt.replace(/\s+/g, ' ').slice(0, 160)}`).join('\n')}`,
+    waiting?.length && waitingSection(me, waiting),
     offline?.length &&
       L('core.context.disconnectedConnectorsYou', { offline: offline.join(', '), offlineCount: offline.length, me }),
     ownAccounts?.mine.length &&
@@ -186,6 +188,26 @@ export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'of
   ].filter(Boolean)
   if (!parts.length) return ''
   return [LIVE_HEAD(), ...parts].join('\n\n')
+}
+
+// Something asked of a person that they haven't answered: an approval, or a question. It leaves the
+// transcript as the conversation goes on, while it still waits; without it an agent asks the same
+// thing again, or stops as if nothing were pending.
+export interface Waiting {
+  kind: 'approval' | 'question'
+  by: string // the agent that asked
+  to?: string // the person a question is for
+  at: number
+  what: string
+}
+
+export const MAX_WAITING = 8 // the newest; more than that is a pile, not news
+
+// `me`: whom a question is for, when it names no one.
+function waitingSection(me: string, items: Waiting[]): string {
+  const line = (w: Waiting): string =>
+    w.kind === 'approval' ? L('core.context.waitingApproval', { by: w.by, at: clock(w.at), what: w.what }) : L('core.context.waitingQuestion', { by: w.by, to: w.to ?? me, at: clock(w.at), what: w.what })
+  return `${L('core.context.waitingOnPeople')}\n${items.slice(-MAX_WAITING).map((w) => `- ${line(w)}`).join('\n')}`
 }
 
 const LIVE_HEAD = (): string =>

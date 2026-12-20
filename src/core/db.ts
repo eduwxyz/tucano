@@ -2488,6 +2488,11 @@ export class Db {
     return Number((this.db.prepare("SELECT COUNT(*) AS n FROM approvals WHERE state = 'pending'").get() as { n: number }).n)
   }
 
+  // The approvals still waiting in one conversation, oldest first.
+  pendingApprovalsIn(conversationId: string): Approval[] {
+    return (this.db.prepare("SELECT * FROM approvals WHERE state = 'pending' AND conversation_id = ? ORDER BY created_at").all(conversationId) as Row[]).map((r) => this.toApproval(r))
+  }
+
   approval(id: string): Approval | undefined {
     const r = this.db.prepare('SELECT * FROM approvals WHERE id = ?').get(id) as Row | undefined
     return r && this.toApproval(r)

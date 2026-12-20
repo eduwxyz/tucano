@@ -10,7 +10,7 @@ import type { CoreEvent } from '../shared/rpc'
 import { ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
 import { ACCESS_REQUEST, reservesOf, CONNECT_ACCOUNT, REQUEST_ACCOUNT, CONTINUE_IN_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges } from '../shared/types'
-import { SEARCH_THREADS, clock, HISTORY_LIMIT, READ_THREAD, liveContext, mentioned, NO_LIVE, snip, systemPrompt, transcript, transcriptBlocks, type GitHubAccess, type PromptOpts } from './context'
+import { SEARCH_THREADS, clock, HISTORY_LIMIT, READ_THREAD, liveContext, mentioned, NO_LIVE, snip, systemPrompt, transcript, transcriptBlocks, type GitHubAccess, type PromptOpts, type Waiting } from './context'
 import { SEARCH_MEMORIES, contextWindow, REMEMBER, searchThreads, type Memories } from './memory'
 import { WIKI_TOOL_NAMES, WIKI_TOOLS, wikiCall, type Wiki } from './wiki'
 import { BROWSER_LOOKS, BROWSER_TOOL_NAMES, browserStep, browserTools, NAVEGADOR, type Browser } from './browser'
@@ -3925,6 +3925,7 @@ ${note}`,
       connectors: exposed.size > 0,
       github,
       people,
+      waiting: this.waitingIn(conv, requester),
       // The Tuca is told of the team even with no one on it yet: that is when he builds the first colleague.
       team: team.length || isTuca ? teamSection({ agent, agents: agentsFor(db, requester, db.agents(), agent.id), conversations: db.conversations().filter((c) => sees.canSeeConversation(requester, c)), connectors: this.deps.connectors?.list() ?? [], open: db.openDelegationsFrom(agent.id, conv.id, delegationOrigin).filter(inScope), ended: db.delegationsFrom(agent.id, conv.id, delegationOrigin).filter(inScope), elsewhere: db.openDelegations().filter((d) => d.from === agent.id && d.originConversationId === conv.id && d.originThreadId !== delegationOrigin && inScope(d)), me: settings.workspaceName }) : undefined,
       builder: proposes
@@ -5129,6 +5130,29 @@ ${note}`,
     const hm = new Date(at).toDateString() === new Date(now).toDateString() ? new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : whenText(at)
     const cause = reason === 'computer' ? L('core.runs.theirComputerIsntWorking') : (latest.error ?? L('core.runs.passingFailure')).replace(/[.\s]+$/, '')
     this.update(msg, { run: { ...latest, retryAt: at, retries: tries + 1, steps: [...latest.steps, { id: randomUUID(), label: L('core.runs.waitingToTryAgain'), detail: L('core.runs.causeTriesAgainAtHm', { cause, hm }), status: 'done', work: 'look' }] } })
+  }
+
+  // What waits on a person in this conversation, for whoever works here next (context.ts, Waiting). An
+  // approval on someone's own account is theirs alone to see: only on a reply for them.
+  private waitingIn(conv: Conversation, requester: Person, now = Date.now()): Waiting[] {
+    const { db } = this.deps
+    const name = (id: string): string => db.agent(id)?.name ?? L('core.runs.agent')
+    const clip = (t: string, n: number): string => {
+      const flat = t.replace(/\s+/g, ' ').trim()
+      return flat.length > n ? `${flat.slice(0, n - 1)}…` : flat
+    }
+    const approvals: Waiting[] = db
+      .pendingApprovalsIn(conv.id)
+      .filter((a) => a.expiresAt > now && (!a.account || a.account === requester.id))
+      .map((a) => {
+        const args = JSON.stringify(a.args)
+        return { kind: 'approval', by: name(a.agentId), at: a.createdAt, what: clip(`${a.connectorName} · ${a.tool}${a.why ? ` (${a.why})` : ''}${args && args !== '{}' ? ` ${args}` : ''}`, 240) }
+      })
+    const questions: Waiting[] = db
+      .openQuestions()
+      .filter((q) => q.conversationId === conv.id)
+      .map((q) => ({ kind: 'question', by: name(q.agentId), to: db.person(q.askedTo)?.name, at: q.createdAt, what: clip(q.text, 240) }))
+    return [...approvals, ...questions].sort((a, b) => a.at - b.at)
   }
 
   // When this agent can reply again, once every login its replies could run on is out of its plan: the
