@@ -741,6 +741,9 @@ dialog.company .cdone form { margin-top: 22px; }
 .showcase .app .replay { bottom: 86px; right: 30px; z-index: 6; background: var(--paper); box-shadow: 0 0 0 1px #E2DBCE; padding: 6px 12px; border-radius: 99px; }
 @media (max-width: 1080px) { .showcase .hint.in { left: 26px; } }
 @media (max-width: 860px) { .showcase .app { grid-template-columns: minmax(0, 1fr); } }
+/* Between the phone layout and full width (a split screen, a small laptop), the demo keeps its sidebar:
+   an older rule hid it from 1080px down while the window kept two columns, squeezing the chat into the first. */
+@media (min-width: 861px) { .showcase .app .side { display: flex; } }
 @media (max-width: 640px) {
   .showcase { margin-top: 26px; }
   .showcase .app { height: 880px; }
