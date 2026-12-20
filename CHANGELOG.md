@@ -4,6 +4,15 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [Unreleased]
+
+> **Em português:**
+> - **Novo:** o **Cofre** pode ler um item do **Proton Pass** na hora em que um agente usa a chave. Um admin conecta o token de acesso de IA, escolhe o item entre os que o token pode ler e libera a chave; o valor não fica guardado no app, e cada leitura leva o motivo ao registro do Proton Pass. O card só diz **Conectado** depois de conferir o `pass-cli`.
+
+### Added
+
+- **Proton Pass as a Vault source.** An admin connects an AI access token in Settings › Agents, then creates a Vault key from the Proton Pass item picker. The key holds the item's name as its hint; the value is read from Proton Pass only when an agent uses the key, with the reason recorded in Proton's audit trail, and no placeholder or read value is kept in the system keychain. The connection, its check and its item list are admin-only, and the card reports **Connected** only after the CLI confirms it.
+
 ## [0.7.1] - 2026-12-17
 
 > **Em português:**

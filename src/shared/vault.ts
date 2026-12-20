@@ -13,12 +13,18 @@ export interface VaultKey {
   agents: string[] // the agents that may use it; empty: none yet
   approve: boolean // each use waits for a person's approval
   hint: string // "••••a1b2", or "1Password" for an op:// reference
+  source?: 'proton' | 'keychain' // proton reads the value on each use; keychain is the plain key
+  protonItem?: string // the Proton Pass item title this entry stands for
   note?: string
   createdBy?: string
   createdAt: number
   updatedAt: number
   usedAt?: number
 }
+
+// What the page sends for a Proton-backed key instead of a secret. The core turns this placeholder
+// into the key's hint; no value is kept in the system keychain for a Proton key.
+export const protonPlaceholder = (item: string): string => `Proton Pass: ${item}`
 
 // A key saved or changed from the page. `value` left out keeps the one saved.
 export interface VaultKeyInput {
@@ -29,6 +35,8 @@ export interface VaultKeyInput {
   agents: string[]
   approve: boolean
   note?: string
+  source?: 'proton' | 'keychain' // keychain switches a Proton key back to a pasted value
+  protonItem?: string
 }
 
 // A line of an .env, to save as a key.
@@ -88,6 +96,28 @@ export interface KeyRequestAnswer {
 }
 
 export const VAULT_REF = 'cofre:' // a connector's variable that points to a team key: cofre:STRIPE_KEY
+
+// A Proton Pass connection: the AI access token is kept in the encrypted secret store as JSON, and
+// only this metadata comes back to a page. Item titles have their own RPC for the key editor and are
+// checked again on every Vault read; each Cofre entry still names one of them.
+export type ProtonPassState = 'connected' | 'not-connected' | 'cli-missing' | 'expired'
+export interface ProtonPassConnection {
+  id: string
+  enabled: boolean
+  vault: string
+  field: string
+  agents: string[]
+  hint: string
+  state: ProtonPassState
+  updatedAt: number
+}
+export interface ProtonPassInput {
+  token?: string // left out keeps the one saved; never returned to a page
+  vault?: string
+  field?: string
+  agents?: string[]
+  enabled?: boolean
+}
 
 const NAME = /^[A-Z_][A-Z0-9_]{0,63}$/
 // Names the shell itself lives on: given another value, the command stops working as a command.
