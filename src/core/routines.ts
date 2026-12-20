@@ -628,7 +628,8 @@ export async function retrying(
     return saved
   }
   const plain = (e: string | undefined): string => (e ?? L('core.routines.failed')).replace(/[.\s]+$/, '')
-  for (let i = 0; i < RETRY_WAITS_MS.length && reply?.run?.status === 'failed'; i++) {
+  // One the runner already waits to try again by itself (a plan's window, the network) is left to it.
+  for (let i = 0; i < RETRY_WAITS_MS.length && reply?.run?.status === 'failed' && !reply.run.retryAt; i++) {
     const wait = RETRY_WAITS_MS[i]!
     const base = reply.run.error ?? ''
     const min = Math.round(wait / 60_000)

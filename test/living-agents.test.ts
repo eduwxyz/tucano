@@ -267,6 +267,57 @@ describe('a failure that passes', () => {
     expect(said().at(-1)?.text).toBe('Não deu: a Clara não conseguiu.')
   })
 
+  it('waits for the plan to reset when its windows say when, however far past the two hours', async () => {
+    const resetsAt = Date.now() + 3 * 3_600_000
+    settings = { ...settings, quota: { fiveHour: { utilization: 1, resetsAt }, sevenDay: { utilization: 0.4, resetsAt: Date.now() + 3 * 86_400_000 }, at: Date.now() } }
+    let down = true
+    const r = team({ orion: asking, clara: () => (down ? { error: "You've hit your limit · resets 5pm" } : 'Respondi o Fulano.') })
+    await r.send('dm', 'peça pra Clara responder o Fulano')
+    await r.idle()
+    const reply = said().find((m) => m.author.kind === 'agent' && m.author.id === 'clara')!
+    // Not in five minutes: a minute after the five-hour window resets.
+    expect(reply.run).toMatchObject({ status: 'failed', retries: 1, retryAt: resetsAt + 60_000 })
+    r.sweepRetries(Date.now() + 2 * 3_600_000)
+    await r.idle()
+    expect(db.message(reply.id)?.run?.status).toBe('failed')
+    expect(db.liveDelegations(0)[0]).toMatchObject({ state: 'open' })
+
+    down = false
+    r.sweepRetries(resetsAt + 61_000)
+    await r.idle()
+    expect(db.message(reply.id)?.run?.status).toBe('done')
+    expect(db.liveDelegations(0)[0]).toMatchObject({ state: 'done', told: true })
+  })
+
+  it('keeps waiting on the plan past the usual tries, then gives up', async () => {
+    let resetsAt = Date.now() + 3_600_000
+    settings = { ...settings, quota: { fiveHour: { utilization: 1, resetsAt }, at: Date.now() } }
+    const r = team({ orion: (n) => (n === 1 ? asking(1) : 'Não deu: a Clara não conseguiu.'), clara: () => ({ error: "You've hit your limit" }) })
+    await r.send('dm', 'peça pra Clara responder o Fulano')
+    await r.idle()
+    const reply = said().find((m) => m.author.kind === 'agent' && m.author.id === 'clara')!
+    for (let i = 1; i <= 10; i++) {
+      expect(db.message(reply.id)?.run).toMatchObject({ retries: i, retryAt: resetsAt + 60_000 })
+      resetsAt += 5 * 3_600_000 // the CLI reports the next window
+      settings = { ...settings, quota: { fiveHour: { utilization: 1, resetsAt }, at: Date.now() } }
+      r.sweepRetries(Date.now() + 100 * 3_600_000)
+      await r.idle()
+    }
+    expect(db.message(reply.id)?.run).toMatchObject({ status: 'failed', retries: 10 })
+    expect(db.message(reply.id)?.run?.retryAt).toBeUndefined()
+    expect(db.liveDelegations(0)[0]).toMatchObject({ state: 'failed', told: true })
+  })
+
+  it('keeps the usual waits when the windows do not say the plan is out', async () => {
+    settings = { ...settings, quota: { fiveHour: { utilization: 0.6, resetsAt: Date.now() + 3 * 3_600_000 }, at: Date.now() } }
+    const r = team({ dev: () => ({ error: "You've hit your limit" }) })
+    await r.send('c', '@dev faz')
+    await r.idle()
+    const at = said()[0]!.run!.retryAt!
+    expect(at).toBeGreaterThan(Date.now() + 4 * 60_000)
+    expect(at).toBeLessThan(Date.now() + 6 * 60_000)
+  })
+
   it('finds the replies due every minute through an index, not by reading every message', () => {
     const raw = (db as unknown as { db: DatabaseSync }).db
     const plan = (raw.prepare("EXPLAIN QUERY PLAN SELECT * FROM messages WHERE run IS NOT NULL AND json_extract(run, '$.status') = 'failed' AND json_extract(run, '$.retryAt') <= ? ORDER BY at").all(1) as { detail: string }[]).map((r) => r.detail).join(' | ')
