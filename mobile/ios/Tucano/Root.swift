@@ -303,6 +303,8 @@ struct MoreScreen: View {
     let switchServer: () -> Void
     @State private var full = false
     @State private var diagnostics = false
+    @State private var christmasIcon = UIApplication.shared.alternateIconName == "Christmas"
+    @State private var changingIcon = false
     @AppStorage("appearance") private var appearance = "system"
 
     var body: some View {
@@ -345,6 +347,15 @@ struct MoreScreen: View {
                             } label: { EmptyView() }
                         } label: {
                             row(String(localized: "Aparência"), "circle.lefthalf.filled", appearanceName, trailing: "chevron.up.chevron.down")
+                        }
+                        if UIApplication.shared.supportsAlternateIcons {
+                            Menu {
+                                Button("Ícone original") { selectIcon(false) }
+                                Button("Natal") { selectIcon(true) }
+                            } label: {
+                                row(String(localized: "Ícone do app"), "app", christmasIcon ? String(localized: "Natal") : String(localized: "Ícone original"), trailing: "chevron.up.chevron.down")
+                            }
+                            .disabled(changingIcon)
                         }
                         Button { diagnostics = true } label: {
                             row(String(localized: "Notificações"), "bell", store.pushReady ? String(localized: "Registrado") : String(localized: "Sem registro"), trailing: "chevron.right")
@@ -423,6 +434,20 @@ struct MoreScreen: View {
 
     private func role(_ r: String) -> String? {
         ["owner": String(localized: "dono"), "admin": String(localized: "admin"), "member": String(localized: "membro")][r] ?? (r.isEmpty ? nil : r)
+    }
+
+    private func selectIcon(_ christmas: Bool) {
+        guard !changingIcon, christmas != christmasIcon else { return }
+        changingIcon = true
+        Task {
+            defer { changingIcon = false }
+            do {
+                try await UIApplication.shared.setAlternateIconName(christmas ? "Christmas" : nil)
+                christmasIcon = UIApplication.shared.alternateIconName == "Christmas"
+            } catch {
+                store.problem = String(localized: "Não consegui trocar o ícone.")
+            }
+        }
     }
 
     private var appearanceName: String {

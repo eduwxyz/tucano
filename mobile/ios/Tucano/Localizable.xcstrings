@@ -7328,6 +7328,10 @@
         }
       }
     },
+    "Ícone do app": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "App icon"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Ícone do app"}}}},
+    "Ícone original": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Original icon"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Ícone original"}}}},
+    "Natal": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Christmas"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Natal"}}}},
+    "Não consegui trocar o ícone.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Couldn’t change the icon."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Não consegui trocar o ícone."}}}},
     "Idioma do app": {
       "localizations": {
         "en": {
