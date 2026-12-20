@@ -4,6 +4,22 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Novo:** um passo da conversa mostra a saída inteira de um comando ou ferramenta num clique em "Expandir", com as senhas e as chaves do Cofre mascaradas.
+> - **Novo:** o navegador do agente rola para os lados, e o gesto do trackpad para os lados funciona quando você assume o navegador.
+> - **Corrigido:** no celular, um agente com cor própria aparece com ela no editor, e escolher uma das cores prontas tira a cor própria.
+> - **Corrigido:** o app não sai mais sem o ditado quando o Whisper não foi preparado antes do build.
+
+### Added
+
+- **Expand a step's output.** A command or tool step that summed up its output ("→ 10 lines of text") has an Expand button that shows the whole of it, masked like the rest of the step and clipped at 16,000 characters. (#940)
+- **The agent's browser scrolls sideways.** `browser_scroll` takes `left` and `right`, and a sideways trackpad gesture reaches the page when you take over the browser. (#888)
+
+### Fixed
+
+- **An agent's own color on the phone.** The editor on Android and iPhone shows the agent's custom color as its own swatch instead of the preset under it, and picking a preset clears the custom color even when it is the same base. (#890)
+- **Dictation can't go missing from a build.** Packaging stops when Whisper wasn't prepared for the target or is older than the script that prepares it, and checks the copy in the app. Local Mac and Windows builds prepare it like the releases do, the Linux ARM64 package keeps its CPU library, and the Debian package depends on `libgomp1`. (#938)
+
 ## [0.7.1] - 2026-12-17
 
 > **Em português:**
