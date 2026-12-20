@@ -2533,6 +2533,8 @@ setLang(LANG)
 // PowerShell's. "Also for" under it names the other two systems. "Every format" keeps all of them.
 ;(() => {
   const ua = navigator.userAgent
+  // Each published page has only its own language's span (build.mjs drops the other), so set whichever is there.
+  const label = (a, pt, en) => a.querySelectorAll('[lang]').forEach((s) => { s.textContent = s.lang === 'en' ? en : pt })
   // A phone can't run the desktop app: there, every download button asks where to send the link
   // (the hero's email form) and says so, and it no longer counts as a download.
   if (/Android|iPhone|iPod|iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) || matchMedia('(max-width: 640px)').matches) {
@@ -2545,11 +2547,9 @@ setLang(LANG)
       a.removeAttribute('data-dl')
       a.href = '#top'
       if (short) {
-        a.querySelector('[lang="pt-BR"]').textContent = 'Receber link'
-        a.querySelector('[lang="en"]').textContent = 'Get link'
+        label(a, 'Receber link', 'Get link')
       } else {
-        a.querySelector('[lang="pt-BR"]').textContent = 'Receber o link por e-mail'
-        a.querySelector('[lang="en"]').textContent = 'Get the link by email'
+        label(a, 'Receber o link por e-mail', 'Get the link by email')
       }
       a.addEventListener('click', (e) => {
         e.preventDefault()
@@ -2568,8 +2568,7 @@ setLang(LANG)
     mac('windows')
     document.querySelectorAll('a.btn[data-dl]').forEach((a) => {
       a.href = a.href.replace('tucano-mac-arm64.dmg', 'tucano-win-x64.exe')
-      a.querySelector('[lang="pt-BR"]').textContent = 'Baixar pro Windows'
-      a.querySelector('[lang="en"]').textContent = 'Download for Windows'
+      label(a, 'Baixar pro Windows', 'Download for Windows')
     })
     const ps = 'irm https://github.com/eduwxyz/tucano/releases/latest/download/install.ps1 | iex'
     document.querySelectorAll('.cmd').forEach((c) => {
@@ -2583,8 +2582,7 @@ setLang(LANG)
   const file = /aarch64|arm64/i.test(ua) ? 'tucano-linux-arm64.deb' : 'tucano-linux-amd64.deb'
   document.querySelectorAll('a.btn[data-dl]').forEach((a) => {
     a.href = a.href.replace('tucano-mac-arm64.dmg', file)
-    a.querySelector('[lang="pt-BR"]').textContent = 'Baixar pro Linux (.deb)'
-    a.querySelector('[lang="en"]').textContent = 'Download for Linux (.deb)'
+    label(a, 'Baixar pro Linux (.deb)', 'Download for Linux (.deb)')
   })
 })()
 </script>
