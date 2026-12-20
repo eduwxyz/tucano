@@ -26,7 +26,7 @@ export async function email(env, { to, subject, text, replyTo, uid }) {
 
 const PORTAL_URL = 'https://billing.stripe.com/p/login/bJeaEYbTC7NT8whb7B6g800'
 
-function welcomeMail({ name, url, pairLink, lang }) {
+function welcomeMail({ name, url, pairLink, lang, plan, ai }) {
   const first = String(name || '').trim().split(/\s+/)[0]
   const hi = first ? (lang === 'en' ? `Hi ${first},` : `Oi ${first},`) : (lang === 'en' ? 'Hi,' : 'Oi,')
   if (lang === 'en') {
@@ -41,6 +41,8 @@ function welcomeMail({ name, url, pairLink, lang }) {
         'Sign in with this one-time link (valid for 7 days, works in your browser, desktop app or phone):',
         pairLink || url,
         '',
+        ...(ai ? ['The AI is already on: no account or key to plug in.', ''] : []),
+        ...(plan === 'team' ? ['To bring the team in, invite each person from the app: everyone signs in as themselves.', ''] : []),
         `Manage or cancel your subscription anytime: ${PORTAL_URL}`,
         'Remember: you have 7 days to cancel for a full refund. Just reply to this email if you need anything.',
         '',
@@ -59,11 +61,32 @@ function welcomeMail({ name, url, pairLink, lang }) {
       'Entre usando este link único (válido por 7 dias, funciona no navegador, no app do computador ou no celular):',
       pairLink || url,
       '',
+      ...(ai ? ['A IA já vem ligada: não precisa conectar conta nem chave nenhuma.', ''] : []),
+      ...(plan === 'team' ? ['Pra trazer o time, convide cada pessoa pelo app: cada uma entra com o próprio acesso.', ''] : []),
       `Gerenciar ou cancelar assinatura quando quiser: ${PORTAL_URL}`,
       'Lembrando: você tem 7 dias pra desistir com reembolso total. Qualquer coisa, é só responder este e-mail.',
       '',
       '— Eduardo · Tucano',
     ].join('\n'),
+  }
+}
+
+// A top-up: the provisioner adds it to the Tucano's balance on the porteiro (the same purchase twice adds once).
+async function runCredit(env, c) {
+  const base = String(env.PROVISION_URL || '').replace(/\/+$/, '')
+  if (!base || !env.PROVISION_SECRET) return null
+  try {
+    const r = await fetch(`${base}/credit`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(30_000),
+      headers: { authorization: `Bearer ${env.PROVISION_SECRET}`, 'content-type': 'application/json' },
+      body: JSON.stringify(c),
+    })
+    const out = await r.json().catch(() => ({}))
+    if (!r.ok || !out.ok) return { ok: false, error: out.error || `http_${r.status}` }
+    return { ok: true, balance: out.balance }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'network_error' }
   }
 }
 
@@ -140,13 +163,25 @@ export class StripeAlert {
     }
     if (!saved && !note) return false
     const entry = saved ?? { note, attempts: 0, pending: [] }
+    if (!entry.credited && entry.note?.credit && this.env.PROVISION_URL && this.env.PROVISION_SECRET) {
+      const c = entry.note.credit
+      const res = await runCredit(this.env, c)
+      if (res) {
+        entry.credited = res
+        entry.note = {
+          ...entry.note,
+          text: entry.note.text.replace(/Falta: somar o saldo .*$/m, res.ok ? `Saldo somado automaticamente: US$ ${res.balance ?? '?'} agora.` : `Somar o saldo falhou (${res.error}): rode porteiro credit ${c.slug} ${c.usd} --ref ${c.ref}.`),
+        }
+        await this.storage.put('delivery', entry)
+      }
+    }
     if (!entry.provisioned && entry.note?.provision && this.env.PROVISION_URL && this.env.PROVISION_SECRET) {
       const p = entry.note.provision
       const res = await runProvision(this.env, p)
       if (res?.ok) {
         let welcomed = false
         if (p.email && this.env.RESEND_API_KEY) {
-          const w = welcomeMail({ name: p.name, url: res.url, pairLink: res.pairLink, lang: p.lang })
+          const w = welcomeMail({ name: p.name, url: res.url, pairLink: res.pairLink, lang: p.lang, plan: p.plan, ai: p.ai })
           welcomed = await email(this.env, { to: p.email, subject: w.subject, text: w.text, replyTo: this.env.LEADS_TO || 'contato@tucano.sh', uid: `${entry.note.uid}-welcome` })
         }
         entry.provisioned = { ok: true, url: res.url, slug: res.slug, welcomed }
