@@ -1919,6 +1919,39 @@ p.group-start__title {
   color: var(--text-3);
   font-size: 12px;
 }
+.step__expand {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-style: italic;
+  cursor: pointer;
+  text-decoration: underline dotted var(--border-strong);
+  text-underline-offset: 2px;
+}
+.step__expand:hover,
+.step__expand[aria-expanded='true'] {
+  color: var(--text-2);
+  text-decoration-color: var(--text-3);
+}
+.step__output-full {
+  flex-basis: 100%;
+  margin: 2px 0 0 26px;
+  padding: 6px 8px;
+  max-height: 320px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--code-bg);
+  color: var(--text-2);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 .step__error.is-whole {
   display: block;
   cursor: text;
