@@ -15,8 +15,12 @@ struct ChatsScreen: View {
 
     var body: some View {
         let people = filter == .people ? withPeople : []
-        let shown = store.recentConversations.filter { matches($0) && kept($0, people) }
-        ScrollView {
+        var shown = store.recentConversations.filter { matches($0) && kept($0, people) }
+        // Stable sort preserves recency in both groups without changing Today.
+        if !store.chatPins.isEmpty {
+            shown.sort { store.chatPins.contains($0.id) && !store.chatPins.contains($1.id) }
+        }
+        return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Text("Conversas").font(.display(34, .black)).foregroundStyle(Theme.text)
@@ -152,6 +156,10 @@ struct ChatsScreen: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(c.isChannel ? "# \(c.name)" : store.title(of: c)).font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.text).lineLimit(1)
                     Spacer(minLength: 0)
+                    if store.chatPins.contains(c.id) {
+                        Image(systemName: "pin.fill").font(.caption).foregroundStyle(Theme.text2)
+                            .accessibilityLabel("Conversa fixada")
+                    }
                     if let last { Text(When.ago(last.at)).font(.system(size: 13)).foregroundStyle(c.unread > 0 ? Theme.actionText : Theme.text3) }
                 }
                 HStack(spacing: 8) {
