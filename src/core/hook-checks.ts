@@ -9,21 +9,30 @@ export type Headers = Record<string, string> // names in lower case
 // A signature older (or newer) than this is refused: a call recorded and sent again later doesn't fire.
 export const TOLERANCE_S = 5 * 60
 
-export const SERVICE_NAMES: Record<HookService, string> = { github: 'GitHub', stripe: 'Stripe', standard: 'Standard Webhooks' }
+export const SERVICE_NAMES: Record<HookService, string> = { github: 'GitHub', stripe: 'Stripe', linear: 'Linear', standard: 'Standard Webhooks' }
 
-// Each service by the signature header it sends: GitHub's, Stripe's, or the Standard Webhooks one.
+// Each service by the signature header it sends: GitHub's, Stripe's, Linear's, or the Standard Webhooks one.
 export function serviceOf(h: Headers): HookService | undefined {
   if (h['x-hub-signature-256'] || h['x-github-event']) return 'github'
   if (h['stripe-signature']) return 'stripe'
+  if (h['linear-signature'] || h['linear-delivery']) return 'linear'
   if (h['webhook-signature'] || h['svix-signature']) return 'standard'
   return undefined
 }
 
-// "GitHub · push", "Stripe · invoice.paid": what the routine and the agent see as where it came from.
+// "GitHub · push", "Stripe · invoice.paid", "Linear · Issue create": what the routine and the agent see
+// as where it came from.
 export function sourceOf(h: Headers, raw: Buffer): string | undefined {
   const s = serviceOf(h)
   if (!s) return undefined
-  const event = s === 'github' ? h['x-github-event'] : s === 'stripe' ? jsonField(raw, 'type') : jsonField(raw, 'type') ?? jsonField(raw, 'event')
+  const event =
+    s === 'github'
+      ? h['x-github-event']
+      : s === 'stripe'
+        ? jsonField(raw, 'type')
+        : s === 'linear'
+          ? [jsonField(raw, 'type') ?? h['linear-event'], jsonField(raw, 'action')].filter(Boolean).join(' ') || undefined
+          : jsonField(raw, 'type') ?? jsonField(raw, 'event')
   return event ? `${SERVICE_NAMES[s]} · ${event.slice(0, 60)}` : SERVICE_NAMES[s]
 }
 
@@ -33,19 +42,24 @@ export function deliveryOf(h: Headers, raw: Buffer): string | undefined {
   return (
     pick('github', h['x-github-delivery']) ??
     (h['stripe-signature'] ? pick('stripe', jsonField(raw, 'id')) : undefined) ??
+    pick('linear', h['linear-delivery']) ??
     pick('standard', h['webhook-id'] ?? h['svix-id']) ??
     pick('key', h['idempotency-key'])
   )
 }
 
-function jsonField(raw: Buffer, key: string): string | undefined {
+function jsonValue(raw: Buffer, key: string): unknown {
   if (raw.length > 70_000) return undefined
   try {
-    const v = (JSON.parse(raw.toString('utf8')) as Record<string, unknown>)[key]
-    return typeof v === 'string' ? v : undefined
+    return (JSON.parse(raw.toString('utf8')) as Record<string, unknown>)[key]
   } catch {
     return undefined
   }
+}
+
+function jsonField(raw: Buffer, key: string): string | undefined {
+  const v = jsonValue(raw, key)
+  return typeof v === 'string' ? v : undefined
 }
 
 const same = (a: Buffer, b: Buffer): boolean => a.length === b.length && timingSafeEqual(a, b)
@@ -67,6 +81,17 @@ export function stripeOk(secret: string, raw: Buffer, header: string | undefined
   if (Math.abs(nowMs / 1000 - Number(t)) > TOLERANCE_S) return false
   const want = hmac(secret, Buffer.concat([Buffer.from(`${t}.`), raw]))
   return sigs.some((s) => same(s, want))
+}
+
+// Linear: Linear-Signature = the hex HMAC-SHA256 of the raw body with the webhook's signing secret, no
+// prefix. Its time is the body's webhookTimestamp (ms), which the signature covers; the Linear-Timestamp
+// header isn't signed, so it doesn't count. Linear suggests a minute; the same 5 minutes as the others
+// here, since a delivery sent again within 24 h fires once anyway (Linear-Delivery).
+export function linearOk(secret: string, raw: Buffer, header: string | undefined, nowMs: number): boolean {
+  const m = /^\s*([0-9a-f]{64})\s*$/i.exec(header ?? '')
+  if (!m || !same(Buffer.from(m[1]!.toLowerCase(), 'hex'), hmac(secret.trim(), raw))) return false
+  const t = jsonValue(raw, 'webhookTimestamp')
+  return typeof t === 'number' && Number.isFinite(t) && Math.abs(nowMs - t) <= TOLERANCE_S * 1000
 }
 
 // Standard Webhooks: webhook-signature = "v1,<base64>" (several, space-separated), the HMAC-SHA256 of
@@ -99,6 +124,8 @@ export function signatureOk(check: HookCheck, secret: string, raw: Buffer, h: He
       return githubOk(secret, raw, h['x-hub-signature-256'])
     case 'stripe':
       return stripeOk(secret, raw, h['stripe-signature'], nowMs)
+    case 'linear':
+      return linearOk(secret, raw, h['linear-signature'], nowMs)
     case 'standard':
       return standardOk(secret, raw, h, nowMs)
     case 'bearer':

@@ -1415,7 +1415,7 @@ export const WEBHOOK_PORT = 47_717
 
 // The services a call from outside can say it came from, by its headers; 'standard' is the Standard
 // Webhooks signature (webhook-signature or svix-signature), which many services send.
-export type HookService = 'github' | 'stripe' | 'standard'
+export type HookService = 'github' | 'stripe' | 'linear' | 'standard'
 // What a call must carry: a service's signature, or a password in the header (Authorization:
 // Bearer …) for an automation tool or a script. Until one is saved the address takes no call.
 export type HookCheck = HookService | 'bearer'

@@ -17,6 +17,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Novo:** no celular, a tela de Uso mostra quanto sobra do limite de 5 horas e do semanal do Claude, do Codex e do OpenCode.
 > - **Novo:** no celular, "Mídias e arquivos" no menu da conversa lista o que os agentes mandaram ali.
 > - **Novo:** no celular, salvar uma mensagem nos favoritos e voltar a ela pela lista "Mensagens favoritas" no menu da conversa.
+> - **Novo:** o Linear pode disparar uma rotina em "Quando um serviço chamar", com a assinatura própria dele. Antes toda chamada do Linear era recusada.
 > - **Novo:** quem usa NixOS pode rodar e desenvolver o Tucano com o flake do repositório.
 > - **Melhorado:** no celular, as dicas pequenas ficaram mais legíveis nos temas claro e escuro.
 > - **Corrigido:** no celular, um agente com cor própria aparece com ela no editor, e escolher uma das cores prontas tira a cor própria.
@@ -37,6 +38,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **Media and files on the phone.** "Mídias e arquivos" in a conversation's menu lists what agents sent there, newest first, and opens it in the usual viewers. (#907)
 - **NixOS.** A Nix flake runs and builds Tucano on x86_64 Linux with nixpkgs' Electron (see `docs/nixos.md`). Commands find `bash` on the PATH where there is no `/bin/bash`. (#936)
 - **Favorite messages on the phone.** Long-press a message on Android or iPhone to save it, and find it again under "Mensagens favoritas" in the conversation's menu. Favorites stay on the device. (#906)
+- **Linear can start a routine.** "Quando um serviço chamar" has Linear next to GitHub and Stripe: create a webhook in Linear's Settings › API with the routine's address, paste its signing secret, and each issue, comment or project change Linear sends runs the routine, shown as "Linear · Issue create". Linear signs its calls its own way (`Linear-Signature`, the body's `webhookTimestamp`), which none of the existing choices took: every call was refused, and "Outro serviço" turned its secret down when saving. (#879)
 
 ### Changed
 

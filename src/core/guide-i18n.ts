@@ -89,7 +89,7 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   },
   'receber-de-fora': {
     title: 'Receive from outside',
-    summary: 'A routine a service on the internet (GitHub, Stripe, Zapier) starts: address, computer off, secrets and limits.'
+    summary: 'A routine a service on the internet (GitHub, Stripe, Linear, Zapier) starts: address, computer off, secrets and limits.'
   },
   rede: {
     title: 'Company network, proxy and antivirus',
