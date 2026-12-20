@@ -32,11 +32,12 @@ export function ownerEmail(dir: string, write?: string): { email: string; replac
 }
 
 // Tickets, checked: the signature (tucano.sh's public key, or TUCANO_ACCOUNT_KEY), this server as its
-// audience, the two minutes, and each one used once.
+// audience, the sign-in it was asked for (`st`, the state this server made for one browser: a ticket
+// read from an address bar or a log opens nothing anywhere else), the two minutes, and each one used once.
 export class Tickets {
   private used = new Map<string, number>()
 
-  take(ticket: string, origin: string, now = Math.floor(Date.now() / 1000)): string | undefined {
+  take(ticket: string, origin: string, state: string, now = Math.floor(Date.now() / 1000)): string | undefined {
     const [data, sig, extra] = ticket.split('.')
     if (!data || !sig || extra !== undefined || !/^[\w-]+$/.test(data) || !/^[\w-]{86}$/.test(sig)) return
     try {
@@ -44,8 +45,8 @@ export class Tickets {
       const key = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x }, format: 'jwk' })
       const signature = Buffer.from(sig, 'base64url')
       if (signature.toString('base64url') !== sig || !verify(null, Buffer.from(data), key, signature)) return
-      const { v, aud, exp, iat, email, jti } = JSON.parse(Buffer.from(data, 'base64url').toString())
-      if (v !== 1 || aud !== origin || !Number.isSafeInteger(iat) || exp !== iat + 120 || exp <= now || iat > now + 60) return
+      const { v, aud, st, exp, iat, email, jti } = JSON.parse(Buffer.from(data, 'base64url').toString())
+      if (v !== 1 || aud !== origin || !state || st !== state || !Number.isSafeInteger(iat) || exp !== iat + 120 || exp <= now || iat > now + 60) return
       if (!email || accountEmail(email) !== email || typeof jti !== 'string' || !/^[\w-]{22,}$/.test(jti)) return
       for (const [id, until] of this.used) if (until <= now) this.used.delete(id)
       if (this.used.has(jti)) return
@@ -61,8 +62,11 @@ export class Tickets {
 const pageLangOf = (req: IncomingMessage): Lang => langOf(String(req.headers['accept-language'] ?? '').split(',')[0]?.split(';')[0]?.trim() || 'pt')
 
 type Purpose = { type: 'entrar' } | { type: 'vincular'; person: string } | { type: 'convite'; code: string; name: string; about?: string; email: string }
-type Pending = { purpose: Purpose; lang: Lang; until: number }
+type Pending = { purpose: Purpose; lang: Lang; until: number; ip: string }
 const headers = { ...BASE_HEADERS, 'cache-control': 'no-store' }
+const MAX_PENDING = 5000
+// Per address, so one caller can't fill every slot and keep the whole team out for 15 minutes.
+const MAX_PENDING_PER_IP = 20
 
 // Where the Tucano account signs people in: TUCANO_ACCOUNT_SITE (a local one, for tests), else tucano.sh.
 export const accountSite = (): string => process.env['TUCANO_ACCOUNT_SITE'] || 'https://tucano.sh'
@@ -84,7 +88,8 @@ export class Accounts {
   constructor(
     private origin: string,
     private team: () => string,
-    private ask: <T>(msg: Record<string, unknown>) => Promise<T | undefined>
+    private ask: <T>(msg: Record<string, unknown>) => Promise<T | undefined>,
+    private ipOf: (req: IncomingMessage) => string = () => ''
   ) {}
 
   private cookie(req: IncomingMessage, nonce = ''): string {
@@ -92,12 +97,17 @@ export class Accounts {
     return `tucano_estado=${nonce}; HttpOnly; SameSite=Lax; Path=/conta; Max-Age=${nonce ? 900 : 0}${secure ? '; Secure' : ''}`
   }
 
-  private prepare(req: IncomingMessage, res: ServerResponse, lang: Lang, purpose: Purpose): URL {
+  // undefined: too many sign-ins waiting. A new one is turned away rather than pushing out one that is
+  // half way (opening the page costs nothing, so a flood of them would end everyone else's sign-in).
+  private prepare(req: IncomingMessage, res: ServerResponse, lang: Lang, purpose: Purpose): URL | undefined {
     const now = Date.now()
     for (const [key, entry] of this.pending) if (entry.until <= now) this.pending.delete(key)
-    if (this.pending.size >= 5000) this.pending.delete(this.pending.keys().next().value!)
+    if (this.pending.size >= MAX_PENDING) return undefined
+    const ip = this.ipOf(req)
+    let mine = 0
+    if (ip) for (const entry of this.pending.values()) if (entry.ip === ip && ++mine >= MAX_PENDING_PER_IP) return undefined
     const estado = randomBytes(32).toString('base64url')
-    this.pending.set(estado, { purpose, lang, until: now + 900_000 })
+    this.pending.set(estado, { purpose, lang, until: now + 900_000, ip })
     res.setHeader('set-cookie', this.cookie(req, estado))
     const url = new URL(lang === 'en' ? '/en/sign-in/' : '/entrar/', accountSite())
     url.search = new URLSearchParams({ para: this.origin, volta: this.origin + '/conta/volta', estado, ...(this.team() ? { nome: this.team() } : {}) }).toString()
@@ -105,15 +115,19 @@ export class Accounts {
       url.searchParams.set('email', purpose.email)
       url.searchParams.set('fixo', '1')
     }
+    // What comes back is tied to someone already in: the sign-in page shows the account and waits for a yes.
+    if (purpose.type === 'vincular') url.searchParams.set('confirmar', '1')
     return url
   }
 
   start(req: IncomingMessage, res: ServerResponse, lang: Lang, purpose: Purpose): void {
-    const location = this.prepare(req, res, lang, purpose).href
-    res.writeHead(302, { ...headers, location }).end()
+    const url = this.prepare(req, res, lang, purpose)
+    if (!url) return void res.writeHead(503, { ...headers, 'retry-after': '60', 'content-type': 'text/plain; charset=utf-8' }).end(inLang(lang, () => L('server.account.busy')))
+    res.writeHead(302, { ...headers, location: url.href }).end()
   }
 
-  async finish(req: IncomingMessage, res: ServerResponse, url: URL, person?: string): Promise<void> {
+  // `person`, `device`: who is signed in on this browser already, and with which key (its hash).
+  async finish(req: IncomingMessage, res: ServerResponse, url: URL, person?: string, device?: string): Promise<void> {
     const state = url.searchParams.get('estado') ?? ''
     const cookie = /(?:^|;\s*)tucano_estado=([^;]+)/.exec(req.headers.cookie ?? '')?.[1]
     res.setHeader('set-cookie', this.cookie(req))
@@ -125,19 +139,19 @@ export class Accounts {
     if (!entry || entry.until <= Date.now()) return again(pageLangOf(req))
     this.pending.delete(state)
     const { lang, purpose } = entry
-    const email = this.tickets.take(url.searchParams.get('bilhete') ?? '', this.origin)
+    const email = this.tickets.take(url.searchParams.get('bilhete') ?? '', this.origin, state)
     if (!email) return again(lang)
 
     const refused = (message: string): void => {
       const retry = this.prepare(req, res, lang, purpose)
-      retry.searchParams.set('trocar', '1')
-      htmlPage(res, inLang(lang, () => shell(`<h2>${esc(message)}</h2><p>${esc(email)}</p><a class="go" href="${esc(retry.href)}">${esc(L('server.account.switch'))}</a><p>${esc(L('server.account.ask'))}</p>`)), 403)
+      retry?.searchParams.set('trocar', '1')
+      htmlPage(res, inLang(lang, () => shell(`<h2>${esc(message)}</h2><p>${esc(email)}</p><a class="go" href="${esc(retry?.href ?? '/')}">${esc(L('server.account.switch'))}</a><p>${esc(L('server.account.ask'))}</p>`)), 403)
     }
     let key: string | undefined
     if (purpose.type === 'vincular') {
       if (person !== purpose.person) return void res.writeHead(403, headers).end()
-      const result = await this.ask<{ ok?: boolean }>({ type: 'link-email', person, email, lang })
-      if (!result?.ok) return refused(inLang(lang, () => L('core.people.emailTaken')))
+      const result = await this.ask<{ ok?: boolean; error?: string }>({ type: 'link-email', person, email, lang, ...(device ? { device } : {}) })
+      if (!result?.ok) return refused(result?.error ?? inLang(lang, () => L('core.people.emailTaken')))
     } else if (purpose.type === 'convite') {
       if (email !== purpose.email) return refused(inLang(lang, () => L('core.people.wrongEmail')))
       const result = await this.ask<{ key?: string; error?: string }>({ ...purpose, type: 'join', lang })

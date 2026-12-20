@@ -90,6 +90,14 @@ button.go:disabled { opacity: .6; cursor: default; }
       <button class="link" type="button" id="resend" disabled></button>
     </div>
   </form>
+  <form class="card" id="stepConfirm" hidden novalidate>
+    <h1><span lang="pt-BR">Entrar com esta conta?</span><span lang="en">Sign in with this account?</span></h1>
+    <p><span lang="pt-BR">Você já entrou no Tucano como</span><span lang="en">You are signed in to Tucano as</span> <b id="confirmWho"></b>. <span lang="pt-BR">Ao continuar, este endereço fica sabendo o seu e-mail e o seu nome:</span><span lang="en">If you continue, this address learns your email and your name:</span> <b id="confirmHost"></b></p>
+    <button class="go" type="submit"><span lang="pt-BR">Continuar</span><span lang="en">Continue</span></button>
+    <div class="row">
+      <button class="link" type="button" id="confirmOther"><span lang="pt-BR">Usar outro e-mail</span><span lang="en">Use another email</span></button>
+    </div>
+  </form>
   <div class="card" id="stepWait" hidden aria-live="polite">
     <h1><span lang="pt-BR">Entrando…</span><span lang="en">Signing in…</span></h1>
     <p class="err" id="waitErr" role="alert"></p>
@@ -104,13 +112,14 @@ button.go:disabled { opacity: .6; cursor: default; }
 <script>
 // The whole sign-in, on tucano.sh: email → code → a ticket for the server that sent the person here
 // → back to it. The session lives in an HttpOnly cookie of tucano.sh (site/conta.js), so someone who
-// already signed in once goes straight back.
+// already signed in once goes straight back to a Tucano we host (*.pro.tucano.sh). Any other address
+// asks first: opening a link must not hand a site the email and the name of whoever is signed in.
 ;(() => {
   const en = document.documentElement.lang === 'en'
   const lang = en ? 'en' : 'pt'
   const q = new URLSearchParams(location.search)
   const $ = (id) => document.getElementById(id)
-  const show = (id) => { for (const s of ['stepEmail', 'stepCode', 'stepWait', 'stepBroken']) $(s).hidden = s !== id }
+  const show = (id) => { for (const s of ['stepEmail', 'stepCode', 'stepConfirm', 'stepWait', 'stepBroken']) $(s).hidden = s !== id }
   const originOf = (v) => {
     try {
       const u = new URL(v)
@@ -119,8 +128,13 @@ button.go:disabled { opacity: .6; cursor: default; }
   }
   const para = originOf(q.get('para'))
   let volta = null
-  try { const u = new URL(q.get('volta')); if (para && u.origin === para) volta = u } catch {}
+  // The way back is the server's own return page, nowhere else on it.
+  try { const u = new URL(q.get('volta')); if (para && u.origin === para && u.pathname === '/conta/volta' && !u.search && !u.hash) volta = u } catch {}
   const estado = (q.get('estado') || '').slice(0, 200)
+  const hosted = !!para && new URL(para).protocol === 'https:' && /^[a-z0-9-]+\.pro\.tucano\.sh$/.test(new URL(para).hostname)
+  // The server asks for a yes when what comes back gets tied to someone already in (confirming their
+  // email): they see which account it is before it's used.
+  const ask = q.get('confirmar') === '1'
   const fixed = q.get('fixo') === '1' ? (q.get('email') || '').trim().toLowerCase().slice(0, 254) : ''
   if (!para || !volta) { show('stepBroken'); $('notInTeam').hidden = true; return }
   const host = new URL(para).host
@@ -149,7 +163,7 @@ button.go:disabled { opacity: .6; cursor: default; }
   // Signed in: a ticket for this server, and back to it.
   async function back() {
     show('stepWait')
-    const r = await api('bilhete', { aud: para }).catch(() => null)
+    const r = await api('bilhete', { aud: para, estado }).catch(() => null)
     if (!r?.ok || !r.out.ticket) {
       if (r?.status === 401) return show('stepEmail')
       $('waitErr').textContent = failed
@@ -207,14 +221,22 @@ button.go:disabled { opacity: .6; cursor: default; }
     if (e.target.value.length === 6) $('stepCode').requestSubmit()
   })
   $('otherEmail').addEventListener('click', () => { show('stepEmail'); email.focus() })
+  $('stepConfirm').addEventListener('submit', (e) => { e.preventDefault(); back() })
+  $('confirmOther').addEventListener('click', async () => { await api('sair', {}).catch(() => null); show('stepEmail'); email.focus() })
   $('resend').addEventListener('click', async () => { $('codeErr').textContent = await sendCode() })
 
-  // Already signed in on tucano.sh (and, for an invite, as its email): straight back. ?trocar=1 signs out first.
+  // Already signed in on tucano.sh (and, for an invite, as its email): straight back to a Tucano we host, a
+  // question first anywhere else. ?trocar=1 signs out first.
   ;(async () => {
     if (q.get('trocar') === '1') await api('sair', {}).catch(() => null)
     const me = q.get('trocar') === '1' ? null : await api('eu').catch(() => null)
     const who = me?.ok ? String(me.out.account?.email || '').toLowerCase() : ''
-    if (who && (!fixed || who === fixed)) return back()
+    if (who && (!fixed || who === fixed)) {
+      if (hosted && !ask) return back()
+      $('confirmWho').textContent = who
+      $('confirmHost').textContent = host
+      return show('stepConfirm')
+    }
     show('stepEmail')
     if (!fixed) email.focus()
   })()

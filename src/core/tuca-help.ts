@@ -126,7 +126,7 @@ export function workspaceState(area: unknown, x: StateInput): string {
     const lines = x.routines.map((r) => {
       const last = x.lastRun(r)
       const t = r.trigger
-      const kind = t?.kind === 'webhook' ? (t.outside ? L('core.tucaHelp.callWebhookOnThisComputer') : L('core.tucaHelp.localCallWebhook')) : t?.kind === 'poll' ? L('core.tucaHelp.whenSomethingNewShowsInName', { name: x.connectors.find((c) => c.id === t.connectorId)?.name ?? t.connectorId, tool: t.tool, everyMinutes: t.everyMinutes }) : `${r.schedule.date ?? (r.schedule.monthDay !== undefined ? L('core.tucaHelp.dayMonthdayOfEveryMonth', { monthDay: r.schedule.monthDay }) : r.schedule.days.join(','))} ${(r.schedule.date === undefined && !r.schedule.once ? timesOf(r.schedule) : [r.schedule.time]).join(', ')}${r.schedule.once ? L('core.tucaHelp.once') : ''}`
+      const kind = t?.kind === 'webhook' ? (t.outside ? L('core.tucaHelp.callWebhookOnThisComputer') : L('core.tucaHelp.localCallWebhook')) : t?.kind === 'quiet' ? L('core.tucaHelp.whenQuietForMinutes', { minutes: t.minutes }) : t?.kind === 'poll' ? L('core.tucaHelp.whenSomethingNewShowsInName', { name: x.connectors.find((c) => c.id === t.connectorId)?.name ?? t.connectorId, tool: t.tool, everyMinutes: t.everyMinutes }) : `${r.schedule.date ?? (r.schedule.monthDay !== undefined ? L('core.tucaHelp.dayMonthdayOfEveryMonth', { monthDay: r.schedule.monthDay }) : r.schedule.days.join(','))} ${(r.schedule.date === undefined && !r.schedule.once ? timesOf(r.schedule) : [r.schedule.time]).join(', ')}${r.schedule.once ? L('core.tucaHelp.once') : ''}`
       return `- ${r.name} (${agentName(r.agentId)}, ${where(r.conversationId)}): ${r.enabled ? L('core.tucaHelp.on') : L('core.tucaHelp.off')} · ${kind} · ${L('core.tucaHelp.next')} ${r.enabled && r.nextAt ? when(r.nextAt, x.now) : '—'} · ${L('core.tucaHelp.last')} ${when(r.lastAt, x.now)}${last?.status ? ` (${last.status}${last.error ? `: ${last.error}` : ''})` : ''}${t?.kind === 'poll' && t.error ? L('core.tucaHelp.checkErrorError', { error: t.error }) : ''}`
     })
     out.push(`## ${L('core.tucaHelp.routines')}\n${lines.join('\n') || L('core.tucaHelp.none')}`)
@@ -334,7 +334,7 @@ function routineView(r: Routine, x: ReadCtx): Record<string, unknown> {
   const times = timesOf(r.schedule)
   const at = times.length > 1 ? { times } : { time: r.schedule.time }
   const rule: Record<string, unknown> = t
-    ? { gatilho: t.kind === 'webhook' ? 'webhook' : `${x.connectors.find((k) => k.id === t.connectorId)?.name ?? t.connectorId} · ${t.tool}, ${L('core.tucaHelp.everyEveryminutesMin', { everyMinutes: t.everyMinutes })}` }
+    ? { gatilho: t.kind === 'webhook' ? 'webhook' : t.kind === 'quiet' ? L('core.tucaHelp.whenQuietForMinutes', { minutes: t.minutes }) : `${x.connectors.find((k) => k.id === t.connectorId)?.name ?? t.connectorId} · ${t.tool}, ${L('core.tucaHelp.everyEveryminutesMin', { everyMinutes: t.everyMinutes })}` }
     : r.schedule.date !== undefined
       ? { date: r.schedule.date, time: r.schedule.time }
       : r.schedule.monthDay !== undefined

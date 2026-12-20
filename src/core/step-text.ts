@@ -88,7 +88,8 @@ export function resultSummary(text: string): string {
 }
 
 // The full text behind a step's short summary, masked and bounded. Omitted when it is empty or
-// already shown verbatim by the summary itself.
+// already shown verbatim by the summary itself. It is never put on the step (which goes to every
+// reader of the conversation): the runner keeps it apart (db.saveStepOutput).
 export function resultOutput(text: string, summary: string): string | undefined {
   const t = text.trim()
   if (!t) return undefined
@@ -102,7 +103,9 @@ export function resultOutput(text: string, summary: string): string | undefined 
 // What a step shows never carries a secret: commands and outputs pass through here first. The agent
 // still gets the real text; only what the screen (and whoever looks over the shoulder) sees is masked.
 export const MASK = '••••'
-const SECRET_WORDS = String.raw`(?:token|secret|password|passwd|pwd|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|credentials?)`
+const SECRET_WORDS = String.raw`(?:token|secret|password|passwd|passphrase|pwd|api[_-]?key|apikey|access[_-]?key|account[_-]?key|private[_-]?key|client[_-]?secret|credentials?)`
+// What may follow the word in a name: STRIPE_SECRET_KEY, token_v2, passwordHash. Bounded, as the prefixes are.
+const NAME_TAIL = String.raw`[\w.-]{0,24}`
 const SECRET_NAME = new RegExp(`${SECRET_WORDS}|auth|^pat$`, 'i')
 const QUOTED_OR_WORD = String.raw`("[^"]*"|'[^']*'|[^\s;&|'"]+)`
 const TOKEN_SHAPES = [
@@ -113,7 +116,17 @@ const TOKEN_SHAPES = [
   /\bglpat-[A-Za-z0-9_-]{20,}\b/g,
   /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
   /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/g,
+  /\bxapp-[A-Za-z0-9-]{10,}\b/g,
   /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}\b/g,
+  /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}\b/g, // Stripe secret and restricted keys
+  /\bwhsec_[A-Za-z0-9+/=]{20,}\b/g, // a webhook's signing secret (Stripe, Standard Webhooks)
+  /\bnpm_[A-Za-z0-9]{30,}\b/g,
+  /\bhf_[A-Za-z0-9]{30,}\b/g,
+  /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}\b/g, // SendGrid
+  /\bre_[A-Za-z0-9]{6,}_[A-Za-z0-9]{16,}\b/g, // Resend
+  /\bsb_secret_[A-Za-z0-9_-]{20,}\b/g, // Supabase
+  /\bsbp_[A-Za-z0-9]{30,}\b/g,
+  /\bya29\.[A-Za-z0-9._-]{20,}/g, // a Google access token
   /\bAIza[0-9A-Za-z_-]{35}\b/g,
   /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g // a JWT
 ]
@@ -123,12 +136,19 @@ const RULES: [RegExp, string | ((...m: string[]) => string)][] = [
   [/\b(bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi, `$1 ${MASK}`],
   // --token xyz, --password=xyz, --client-secret "xyz"
   [new RegExp(String.raw`(--?[\w-]{0,40}${SECRET_WORDS})(\s+|=)${QUOTED_OR_WORD}`, 'gi'), `$1$2${MASK}`],
-  // DATABRICKS_TOKEN=xyz, export API_KEY="xyz", password=xyz in a connection string
-  [new RegExp(String.raw`\b([A-Za-z_][\w.-]{0,40}?${SECRET_WORDS})(\s*=\s*)${QUOTED_OR_WORD}`, 'gi'), `$1$2${MASK}`],
+  // A private key, the whole block (or what there is of it): a file read, a key printed by mistake.
+  [/-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]{0,30}PRIVATE KEY-----|$)/g, MASK],
+  // DATABRICKS_TOKEN=xyz, PASSWORD=xyz, export API_KEY="xyz", STRIPE_SECRET_KEY=xyz, ?token=xyz in an
+  // address, password=xyz in a connection string. The name may be the word alone, or have more after it.
+  [new RegExp(String.raw`\b((?:[A-Za-z_][\w.-]{0,40}?)?${SECRET_WORDS}${NAME_TAIL})(\s*=\s*)${QUOTED_OR_WORD}`, 'gi'), `$1$2${MASK}`],
+  // DB_PASS=xyz, SMTP_PASS=xyz ("pass" alone is too common a word to be in the list above)
+  [new RegExp(String.raw`\b([A-Za-z_][\w.-]{0,40}?[_-]pass)(\s*=\s*)${QUOTED_OR_WORD}`, 'gi'), `$1$2${MASK}`],
   // "token": "xyz" in JSON, token: xyz in YAML
-  [new RegExp(String.raw`(["']?[\w-]{0,40}${SECRET_WORDS}["']?\s*:\s*)("[^"]*"|'[^']*'|[^\s,}\]]+)`, 'gi'), (_m, head, v) => `${head}${v!.startsWith('"') ? `"${MASK}"` : v!.startsWith("'") ? `'${MASK}'` : MASK}`],
-  // https://user:password@host
-  [/(\b[a-z][a-z0-9+.-]{0,30}:\/\/[^\s:/@]+:)[^\s@/]+@/gi, `$1${MASK}@`],
+  [new RegExp(String.raw`(["']?[\w-]{0,40}${SECRET_WORDS}[\w-]{0,24}["']?\s*:\s*)("[^"]*"|'[^']*'|[^\s,}\]]+)`, 'gi'), (_m, head, v) => `${head}${v!.startsWith('"') ? `"${MASK}"` : v!.startsWith("'") ? `'${MASK}'` : MASK}`],
+  // https://user:password@host, redis://:password@host
+  [/(\b[a-z][a-z0-9+.-]{0,30}:\/\/[^\s:/@]*:)[^\s@/]+@/gi, `$1${MASK}@`],
+  // curl -u user:password
+  [/\b(curl\b[^\n|;&]{0,300}?\s(?:-u|--user)(?:\s+|=)[^\s:]+:)[^\s]+/g, `$1${MASK}`],
   // -p is a password only for these (for mkdir, ssh or the databricks CLI it's something else)
   [/\b(mysql|mariadb|mysqldump|mysqladmin|sshpass)\b([^\n|;&]{0,300}?\s)-p(?:\s+|=)?(?![\s-])\S+/g, `$1$2-p${MASK}`]
 ]
@@ -187,7 +207,7 @@ export function commandStep(command: string): { sql: boolean; input: string; det
 
 // The end of a command, from the computer's "exit code N / --- stdout --- / --- stderr ---" text:
 // what came out in a few words, or why it failed (the exit code and the last lines of stderr).
-export function execSummary(text: string, failed: boolean): { output?: string; outputFull?: string; error?: string } {
+export function execSummary(text: string, failed: boolean): { output?: string; whole?: string; error?: string } {
   const code = /^exit code (-?\d+)/m.exec(text)?.[1]
   const part = (name: string): string => new RegExp(String.raw`--- ${name} ---\n([\s\S]*?)(?=\n--- (?:stdout|stderr) ---\n|$)`).exec(text)?.[1]?.trim() ?? ''
   const stdout = part('stdout')
@@ -195,8 +215,8 @@ export function execSummary(text: string, failed: boolean): { output?: string; o
   if (!failed) {
     if (!stdout) return { output: L('core.stepText.noOutput') }
     const output = resultSummary(stdout)
-    const outputFull = resultOutput(stdout, output)
-    return outputFull ? { output, outputFull } : { output }
+    const whole = resultOutput(stdout, output)
+    return whole ? { output, whole } : { output }
   }
   if (code === undefined) return { error: maskSecrets(text.trim().split('\n').slice(0, 3).join('\n')) || L('core.stepText.failedWithNoMessage') }
   const why = maskSecrets((stderr || stdout).split('\n').filter((l) => l.trim()).slice(-3).join('\n'))

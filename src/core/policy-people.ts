@@ -91,6 +91,7 @@ export const NEEDS: Record<Method, Need> = {
   olderMessages: 'anyone',
   threadMessages: 'anyone',
   runSteps: 'anyone', // each id is checked against what the person reaches (reachMessage)
+  stepOutput: 'anyone', // whoever the reply was for, and admins (the core checks)
   stopRun: 'anyone',
   cancelRequest: 'anyone',
   retryRun: 'anyone',
@@ -397,6 +398,7 @@ export const NEEDS: Record<Method, Need> = {
   removePerson: 'target',
   setRole: 'target',
   setPersonEmail: 'target', // admins write members' (the owner, admins' too), never the owner's
+  answerMyEmail: 'anyone', // one's own, from a device they had before it was written (the core checks)
   setPersonAccess: 'target', // the admins change members' (the owner, admins' too: always everything)
   activity: 'admin',
   purgePerson: 'owner',

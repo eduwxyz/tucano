@@ -14,7 +14,7 @@ import { questionHeadline, questionsOf, type Answer, type Decision } from '../sh
 import { L } from '../shared/lang'
 import { levelAllows, type HarnessKey, type HarnessLevel } from '../shared/harness-keys'
 import type { Method, Params, Result, Snapshot } from '../shared/rpc'
-import { channelName, MAX_AGENT_ROUTINES, type Agent, type AgentColor, type Conversation, type Effort, type Message, type Routine, type RoutineInput, type Schedule } from '../shared/types'
+import { channelName, MAX_AGENT_ROUTINES, QUIET_DAY_MAX, QUIET_IDLE_STOP, QUIET_MAX, QUIET_MIN, type Agent, type AgentColor, type Conversation, type Effort, type Message, type Routine, type RoutineInput, type Schedule } from '../shared/types'
 
 export interface McpCaller {
   person: { id: string; name: string; role: string }
@@ -420,7 +420,7 @@ export class McpDoor {
       where: placeName(snap, r.conversationId),
       prompt: r.prompt,
       enabled: r.enabled,
-      ...(r.trigger ? { trigger: r.trigger.kind } : { schedule: r.schedule }),
+      ...(r.trigger?.kind === 'quiet' ? { when_quiet_minutes: r.trigger.minutes } : r.trigger ? { trigger: r.trigger.kind } : { schedule: r.schedule }),
       ...(r.nextAt ? { next_at: new Date(r.nextAt).toISOString() } : {})
     })
 
@@ -831,11 +831,12 @@ export class McpDoor {
             name: s('A short name: "Relatório da semana".'),
             prompt: s('What it does each time, as you would ask the agent.'),
             schedule: SCHEDULE,
+            when_quiet_minutes: { type: 'number', description: `Instead of a schedule: runs whenever the place it posts has been quiet this many minutes (nothing running, no new message), to keep a piece of work going. ${QUIET_MIN} to ${QUIET_MAX}; it turns itself off after ${QUIET_IDLE_STOP} runs in a row that move nothing, and runs at most ${QUIET_DAY_MAX} times a day.` },
             channel: s('Where it posts: a channel ("#name" or id). Leave out for the agent\'s DM with this person.'),
             enabled: { type: 'boolean', description: 'On from now (default true).' },
             ...IDEM
           },
-          ['agent', 'name', 'prompt', 'schedule']
+          ['agent', 'name', 'prompt']
         ),
         run: async (a, who) => {
           const name = need(a, 'name', 80)
@@ -847,7 +848,10 @@ export class McpDoor {
               if (same) return { existing: true, routine: routineView(snap, same) }
               const where = str(a, 'channel', 200)
               const conversationId = where ? findChannel(snap, where).id : await call(who, 'openDm', { agentId: agent.id })
-              const input: RoutineInput = { name, agentId: agent.id, conversationId, prompt: need(a, 'prompt', 20_000), schedule: cleanSchedule(a['schedule']), enabled: bool(a, 'enabled') ?? true, ...(where ? { scope: 'channel' as const } : {}) }
+              const quiet = a['when_quiet_minutes'] !== undefined ? Number(a['when_quiet_minutes']) : undefined
+              if (quiet === undefined && a['schedule'] === undefined) fail('Give a schedule, or when_quiet_minutes.')
+              const schedule = quiet === undefined ? cleanSchedule(a['schedule']) : { days: [], time: '09:00' }
+              const input: RoutineInput = { name, agentId: agent.id, conversationId, prompt: need(a, 'prompt', 20_000), schedule, ...(quiet !== undefined ? { trigger: { kind: 'quiet' as const, minutes: quiet } } : {}), enabled: bool(a, 'enabled') ?? true, ...(where ? { scope: 'channel' as const } : {}) }
               const r = await call(who, 'saveRoutine', { routine: input })
               return { created: true, routine: routineView(await this.snap(who), r) }
             })

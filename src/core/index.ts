@@ -870,7 +870,7 @@ const shots = new Map<string, { resolve: (b: Buffer) => void; reject: (e: Error)
 // Agents' browsers too (spec §24).
 const pages = new Map<string, { resolve: (r: BrowserReply) => void; reject: (e: Error) => void }>()
 process.parentPort.on('message', (e) => {
-  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; about?: unknown; email?: unknown; replace?: boolean; lang?: unknown; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; app?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown } | undefined
+  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; about?: unknown; email?: unknown; replace?: boolean; device?: unknown; lang?: unknown; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; app?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown } | undefined
   if (r?.type === 'flush-traces') return void (cleanQuit(), flushTelemetry())
   // The app is quitting: what usage data is queued gets a second, then the app goes on closing.
   if (r?.type === 'usage-flush') {
@@ -985,7 +985,8 @@ process.parentPort.on('message', (e) => {
   }
   if (r?.type === 'link-email' || r?.type === 'owner-email') {
     const owner = r.type === 'owner-email'
-    const data = people.linkEmail(owner ? db.ownerId() : r.person, r.email, owner && r.replace)
+    // In the language of the page that shows what it says (the way back from the sign-in).
+    const data = inLang(typeof r.lang === 'string' ? langOf(r.lang) : lang(), () => people.linkEmail(owner ? db.ownerId() : r.person, r.email, owner && r.replace, owner || typeof r.device !== 'string' ? undefined : r.device))
     if ('ok' in data) emitPeople()
     return process.parentPort.postMessage({ type: 'account-result', id: r.id, data })
   }
@@ -1035,6 +1036,8 @@ process.parentPort.on('message', (e) => {
   // A server's POST /pair: a one-time code it checked, spent for this person (none: the owner), becomes a key of a device's own.
   if (r?.type === 'device-key') {
     const matches = r.email === undefined || (typeof r.email === 'string' && db.personByEmail(r.email)?.id === r.person)
+    // Before the new key exists: whether a device of theirs from before the email was written can vouch for it.
+    if (matches && r.email !== undefined && typeof r.person === 'string') people.cameInByEmail(r.person)
     const out = matches ? people.deviceKey(r.person, r.label) : undefined
     if (out) emitPeople()
     return toMain({ type: 'device-key-result', id: r.id, data: out ?? {} })
@@ -1358,7 +1361,7 @@ const backups = join(dataDir, 'backups')
 // The runner runs routines, and agents schedule routines through the runner's tools.
 const routines = new Routines({
   db,
-  runner: { runRoutine: (r, when) => runner.runRoutine(r, when), retryRoutine: (r, when, id) => runner.retryRoutine(r, when, id) },
+  runner: { runRoutine: (r, when) => runner.runRoutine(r, when), retryRoutine: (r, when, id) => runner.retryRoutine(r, when, id), quietSince: (id) => runner.quietSince(id), planBack: (id) => runner.planBack(id) },
   connectors: { call: (id, tool, args) => connectors.call(id, tool, args), list: () => connectors.list() },
   connectorsReady: () => connectors.settled(),
   blocked: () => !!settings().paused || inQuietHours(settings().quietHours),
@@ -3032,6 +3035,17 @@ const api: Handlers = {
       demoServer: existsSync(demoPath) ? { command: 'node', args: [demoPath] } : undefined
     }, { server: serverMode })
     return { ...snap, messages: snap.messages.map(briefSteps) }
+  },
+  // The whole of what one step got back. A message's steps go to everyone who reads the conversation;
+  // this is what a command printed or a tool returned (a file of someone's computer, rows of a
+  // database), so it goes to whoever the reply was for and to admins, and to nobody else.
+  stepOutput: ({ messageId, stepId }, ctx) => {
+    reachMessage(ctx, messageId)
+    const run = db.message(messageId)?.run
+    if (!run || !(isAdmin(ctx.person) || run.by === ctx.person.id)) throw new Error(L('core.index.onlyWhoAskedAndAdminsSeeTheOutput'))
+    const text = db.stepOutput(messageId, stepId)
+    if (text === undefined) throw new Error(L('core.index.thatOutputWasntKept'))
+    return { text }
   },
   runSteps: ({ ids }, ctx) => {
     const out: Record<string, Step[]> = {}
@@ -4762,8 +4776,18 @@ const api: Handlers = {
     setTimeout(() => hub.closeFor(id), 200) // their open pages read the view again: a new role changes what they see
   },
   setPersonEmail: ({ id, email }, ctx) => {
-    people.setPersonEmail(ctx.person, id, email)
+    const p = people.setPersonEmail(ctx.person, id, email)
     emitPeople()
+    // The person hears of it on the devices they have: with that email, someone comes in as them.
+    notifyAll(L('core.index.nameWroteYourSignInEmail', { name: ctx.person.name }), L('core.index.openTucanoToSayIfEmailIsYours', { email: p.email ?? '' }), undefined, undefined, { to: [id] })
+  },
+  // My answer to an email someone wrote for me (the home's notice): it is mine, or it isn't (it goes,
+  // with the devices that came in since).
+  answerMyEmail: ({ mine }, ctx) => {
+    const { removed } = people.answerMyEmail(ctx.person, mine, ctx.device)
+    if (removed.length) toMain({ type: 'person-changed', id: ctx.person.id })
+    emitPeople()
+    for (const hash of removed) setTimeout(() => hub.closeDevice(hash), 200)
   },
   setPersonAccess: ({ id, access }, ctx) => {
     people.setPersonAccess(ctx.person, id, access)

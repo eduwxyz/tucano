@@ -23,7 +23,9 @@
     // Routines' addresses from outside: at most 10 addresses claimed a minute per caller (hook-relay.js).
     // The calls to an address are limited by its own object (about 30 a minute).
     { "name": "RELAY_LIMIT", "namespace_id": "1005", "simple": { "limit": 10, "period": 60 } },
-    { "name": "LOJA_LIMIT", "namespace_id": "1006", "simple": { "limit": 10, "period": 60 } }
+    { "name": "LOJA_LIMIT", "namespace_id": "1006", "simple": { "limit": 10, "period": 60 } },
+    // Opening a payment (checkout.js): the Business checkout and the AI top-up, per caller.
+    { "name": "PAY_LIMIT", "namespace_id": "1007", "simple": { "limit": 10, "period": 60 } }
   ],
   // The relay for routines' addresses from outside (hook-relay.js): one object per address, which keeps
   // the calls the app couldn't take yet, sealed, for 24 h at most. SQLite-backed, as new classes are.

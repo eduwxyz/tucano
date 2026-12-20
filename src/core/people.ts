@@ -15,7 +15,7 @@ import { can, isAdmin, isPersonalSetting, must } from './policy-people'
 import { maskSecrets } from './step-text'
 import { harnessSummary } from './mcp'
 import { agentsFor, assertAgentVisible, pairLabelFor, peopleFor, viewedConversations, withinAccess } from './access-policy'
-import { cleanAccess, covers, EVERYTHING, restricted, seesAgent, visibleAgentIds } from '../shared/access'
+import { cleanAccess, covers, EVERYTHING, restricted, seesAgent, sharedAccess, visibleAgentIds } from '../shared/access'
 import { requesterDecides } from '../shared/actions'
 
 export { isAdmin }
@@ -60,6 +60,14 @@ export function deciders(db: Db, agentId: string, now = Date.now()): string[] {
 export const routinePerson = (db: Db, r: Pick<Routine, 'scope' | 'owner'> | undefined): Person | undefined =>
   r && r.scope !== 'channel' && r.owner ? db.person(r.owner) : undefined
 
+// A reply for several people at once: nobody's own (no lent computer, personal keys or admin powers),
+// within what every one of them can see now. A removed one sees nothing.
+export function sharedPerson(db: Db, ids: string[]): Person {
+  const none: Person = { id: '', name: '', role: 'member', about: '', access: { mode: 'picked', sectors: [], agents: [], channels: [] } }
+  const people = [...new Set(ids)].map((id) => db.person(id) ?? none)
+  return { ...none, access: sharedAccess(people, db.agents()) ?? EVERYTHING }
+}
+
 // Whom a reply is for: a DM's person; in a channel, whoever wrote last in what it reads (a
 // routine's person for a routine run; a channel routine, the Tucano's owner); in the thread of work
 // an agent handed down (`delegate`) where no person wrote, the person that work was asked for, so a
@@ -72,6 +80,8 @@ export function requesterOf(db: Db, conv: Pick<Conversation, 'kind' | 'owner'>, 
   if (last?.author.kind === 'routine') return routinePerson(db, db.routine(last.author.id)) ?? owner
   if (last?.author.kind === 'person') return db.person(last.author.id) ?? owner
   const handed = threadId ? db.delegationAt(threadId) : undefined
+  // Work handed on from a reply for several people stays theirs: not the owner's, with everything.
+  if (handed && !handed.requestedBy && handed.askers?.length) return sharedPerson(db, handed.askers)
   return (handed && db.person(handed.requestedBy)) || owner
 }
 
@@ -88,7 +98,7 @@ export function namedRequester(db: Db, conv: Pick<Conversation, 'kind' | 'owner'
   }
   if (last?.author.kind === 'person') return last.author.id
   const handed = threadId ? db.delegationAt(threadId) : undefined
-  return handed?.requestedBy
+  return handed?.requestedBy || undefined
 }
 
 // A lent computer's person, when a connector is one (shared/node-link.ts): unset owner is the Tucano owner.
@@ -790,30 +800,77 @@ export class People {
     return typeof key === 'string' && /^p_[\w-]{43}$/.test(key) && this.db.removedKey(hashSecret(key))
   }
 
-  linkEmail(id: unknown, value: unknown, replace = false): { ok: true } | { error: string } {
+  // An email someone else wrote for a person (emailBy) is theirs only once they say so, and only a
+  // device they had before it was written can say it: whoever came in through that email can't vouch
+  // for it. No device named (the owner's own token, the server at its start): trusted.
+  private hadDevice(person: Person, device?: string): boolean {
+    if (!person.emailBy || device === undefined) return true
+    const made = this.db.keyCreatedAt(person.id, device)
+    return made !== undefined && made < (person.emailAt ?? 0)
+  }
+
+  // Someone came in with the email written for them. With no device of theirs from before it (they
+  // had lost access, which is what Pedir e-mail is for) there is nobody else to ask: it is theirs.
+  // With one, it waits for that device's yes.
+  cameInByEmail(id: string): void {
+    const p = this.db.person(id)
+    if (!p?.email || !p.emailBy) return
+    if (!this.db.personKeys(p.id).some((k) => k.createdAt < (p.emailAt ?? 0))) this.db.setEmail(p.id, p.email)
+  }
+
+  // The person showed the email is theirs (a ticket from the Tucano account). `device`: the key they
+  // are signed in with here. One they confirmed stays, unless `replace` (the owner's, from the CLI).
+  linkEmail(id: unknown, value: unknown, replace = false, device?: string): { ok: true } | { error: string } {
     const email = accountEmail(value)
     const person = typeof id === 'string' && this.db.person(id)
     if (!email || !person) return { error: L('core.people.invalidEmail') }
-    if (person.email === email) return { ok: true }
-    if ((!replace && person.email) || this.db.personByEmail(email)) return { error: L('core.people.emailTaken') }
+    if (!this.hadDevice(person, device)) return { error: L('core.people.confirmOnAnOlderDevice') }
+    if (person.email === email) {
+      if (person.emailBy) this.db.setEmail(person.id, email)
+      return { ok: true }
+    }
+    const other = this.db.personByEmail(email)
+    if ((!replace && person.email && !person.emailBy) || (other && other.id !== person.id)) return { error: L('core.people.emailTaken') }
     this.db.setEmail(person.id, email)
     return { ok: true }
   }
 
-  // Pessoas › Pedir e-mail: whoever looks after someone writes the email they'll sign in with, the same
-  // trust as an invite (which already says who comes in, and with which email). Their keys keep working.
+  // Pessoas › Pedir e-mail: whoever looks after someone writes the email they'll sign in with, for
+  // someone who has none, or to fix one written for them that they haven't confirmed. An email the
+  // person showed is theirs is never changed by anyone else: it would let whoever writes it come in
+  // as them. The person is told (index.ts), and what was written waits for their yes (answerMyEmail).
   // Never the owner's (the purchase's, or `server.js email`) and never one's own (confirmed by signing in).
-  setPersonEmail(by: Person, id: string, value: unknown): Person {
+  setPersonEmail(by: Person, id: string, value: unknown, now = Date.now()): Person {
     const p = this.db.person(id)
     if (!p) throw new Error(L('core.people.thatPersonIsNoLongerHere'))
     must(by, { kind: 'person', target: p })
     const email = accountEmail(value)
     if (!email) throw new Error(L('core.people.invalidEmail'))
+    if (p.email && !p.emailBy) throw new Error(L('core.people.theyConfirmedTheirEmail', { name: p.name }))
     const other = this.db.personByEmail(email)
     if (other && other.id !== p.id) throw new Error(L('core.people.emailTaken'))
-    this.db.setEmail(p.id, email)
-    this.db.addActivity({ personId: by.id, kind: 'person.email', target: id })
+    // Writing again over one still waiting (a typo fixed, or the same one saved twice) keeps when the
+    // first was written: a device that came in through it stays newer than it, so it can never pass for
+    // one she had before and say yes in her place.
+    this.db.setEmail(p.id, email, by.id, p.emailBy ? (p.emailAt ?? now) : now)
+    this.db.addActivity({ personId: by.id, kind: 'person.email', target: id, at: now })
     return this.db.person(id)!
+  }
+
+  // The person's answer to an email someone wrote for them. Yes: it is theirs. No: it goes, and so do
+  // the devices that came in since it was written (their hashes, for their lines to be closed).
+  answerMyEmail(person: Person, mine: boolean, device?: string): { removed: string[] } {
+    const p = this.db.person(person.id)
+    if (!p?.email || !p.emailBy) return { removed: [] }
+    if (!this.hadDevice(p, device)) throw new Error(L('core.people.confirmOnAnOlderDevice'))
+    if (mine) {
+      this.db.setEmail(p.id, p.email)
+      return { removed: [] }
+    }
+    const removed = this.db.removePersonKeysSince(p.id, p.emailAt ?? 0)
+    this.db.setEmail(p.id, null)
+    this.db.addActivity({ personId: p.id, kind: 'person.email.refused', target: p.id, detail: { by: p.emailBy } })
+    return { removed }
   }
 
   createInvite(by: Person, p: { role: Exclude<Role, 'owner'>; about?: string; name?: string; email?: string; restore?: string; access?: PersonAccess }, now = Date.now()): { code: string; expiresAt: number } {
@@ -917,7 +974,7 @@ export class People {
       const routines = back ? this.db.restorePerson(id, { name: clean, role: invite.role, about }) : undefined
       if (!back) this.db.addPerson({ id, name: clean, role: invite.role, about, ...(invite.access ? { access: invite.access } : {}) })
       else this.db.setPersonAccess(id, invite.access ?? EVERYTHING) // back: what this invite says, not what they had
-      if (invite.email) this.db.setEmail(id, invite.email)
+      if (invite.email) this.db.setEmail(id, invite.email) // shown to be theirs: the invite's ticket
       // Someone new starts on the Tuca's welcome (who invited them and for what, where to begin), once; the tour
       // picks up after the first request. They see the Tucano as whoever invited them does (Leve or Completo),
       // in the language they read the invite in; both can change in their settings.
