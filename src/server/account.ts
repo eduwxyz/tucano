@@ -62,9 +62,11 @@ export class Tickets {
 const pageLangOf = (req: IncomingMessage): Lang => langOf(String(req.headers['accept-language'] ?? '').split(',')[0]?.split(';')[0]?.trim() || 'pt')
 
 type Purpose = { type: 'entrar' } | { type: 'vincular'; person: string } | { type: 'convite'; code: string; name: string; about?: string; email: string }
-type Pending = { purpose: Purpose; lang: Lang; until: number }
+type Pending = { purpose: Purpose; lang: Lang; until: number; ip: string }
 const headers = { ...BASE_HEADERS, 'cache-control': 'no-store' }
 const MAX_PENDING = 5000
+// Per address, so one caller can't fill every slot and keep the whole team out for 15 minutes.
+const MAX_PENDING_PER_IP = 20
 
 // Where the Tucano account signs people in: TUCANO_ACCOUNT_SITE (a local one, for tests), else tucano.sh.
 export const accountSite = (): string => process.env['TUCANO_ACCOUNT_SITE'] || 'https://tucano.sh'
@@ -86,7 +88,8 @@ export class Accounts {
   constructor(
     private origin: string,
     private team: () => string,
-    private ask: <T>(msg: Record<string, unknown>) => Promise<T | undefined>
+    private ask: <T>(msg: Record<string, unknown>) => Promise<T | undefined>,
+    private ipOf: (req: IncomingMessage) => string = () => ''
   ) {}
 
   private cookie(req: IncomingMessage, nonce = ''): string {
@@ -100,8 +103,11 @@ export class Accounts {
     const now = Date.now()
     for (const [key, entry] of this.pending) if (entry.until <= now) this.pending.delete(key)
     if (this.pending.size >= MAX_PENDING) return undefined
+    const ip = this.ipOf(req)
+    let mine = 0
+    if (ip) for (const entry of this.pending.values()) if (entry.ip === ip && ++mine >= MAX_PENDING_PER_IP) return undefined
     const estado = randomBytes(32).toString('base64url')
-    this.pending.set(estado, { purpose, lang, until: now + 900_000 })
+    this.pending.set(estado, { purpose, lang, until: now + 900_000, ip })
     res.setHeader('set-cookie', this.cookie(req, estado))
     const url = new URL(lang === 'en' ? '/en/sign-in/' : '/entrar/', accountSite())
     url.search = new URLSearchParams({ para: this.origin, volta: this.origin + '/conta/volta', estado, ...(this.team() ? { nome: this.team() } : {}) }).toString()

@@ -1943,6 +1943,8 @@
   "core.runs.sensitiveActionItDoesntRun": "Sensitive action: it doesn't run right away. It becomes an approval request for {workspaceName}, with exactly these arguments.",
   "core.runs.sent": "Sent.",
   "core.runs.settledThisGoesOnInYourDirect": "Settled: this goes on in your direct conversation with {me}, where {me}'s account is used, and you have started there. End your reply here now with one short sentence saying you go on with {me} in your direct conversation, calling no other tool. Nothing you find there comes back here: when you finish, the app leaves only a line here saying it is done.",
+  "core.runs.severalAskedNameAChannel": "This reply is for several people, so it has no one person's direct conversation with {name} to put the request in. Name one of {name}'s channels with `channel` ({channels}), or hand it on here if {name} is in this conversation.",
+  "core.runs.severalAskedNoPersonalMemory": "This reply is for several people: there is no one person to save something about. Save only your own note (about: \"agent\"), or don't save it.",
   "core.runs.shortTheStepAsItShowsOnThe": "Short: the step, as it shows on the box.",
   "core.runs.shortWhatShowsOnTheButton": "Short: what shows on the button.",
   "core.runs.showsAgainAnImageAttached": "Shows again an image attached to an earlier message of this conversation. Each attached image goes to you as an image only in the reply to the message that brought it; after that it shows only by name, as [attached image: name]. A message without that mark has no image: don't comment on an old image as if it just arrived. Use it only when you need to look at the image again to answer.",

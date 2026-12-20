@@ -1943,6 +1943,8 @@
   "core.runs.sensitiveActionItDoesntRun": "Ação sensível: não roda na hora. Vira um pedido de aprovação pra {workspaceName}, com exatamente estes argumentos.",
   "core.runs.sent": "Enviada.",
   "core.runs.settledThisGoesOnInYourDirect": "Combinado: isso continua na sua conversa direta com {me}, onde a conta de {me} vale, e lá você já começou. Encerre sua resposta aqui agora com uma frase curta dizendo que segue com {me} na conversa direta de vocês, sem chamar mais nenhuma ferramenta. Nada do que você achar lá volta pra cá: quando terminar, o app deixa aqui só uma linha dizendo que está pronto.",
+  "core.runs.severalAskedNameAChannel": "Esta resposta é pra várias pessoas, então não há a conversa direta de uma só com {name} pra pôr o pedido. Diga um dos canais de {name} em `channel` ({channels}), ou passe aqui mesmo se {name} está nesta conversa.",
+  "core.runs.severalAskedNoPersonalMemory": "Esta resposta é pra várias pessoas: não há uma pessoa só sobre quem guardar algo. Guarde só uma nota sua (about: \"agent\"), ou não guarde.",
   "core.runs.shortTheStepAsItShowsOnThe": "Curto: o passo, como aparece na caixa.",
   "core.runs.shortWhatShowsOnTheButton": "Curto: o que aparece no botão.",
   "core.runs.showsAgainAnImageAttached": "Mostra de novo uma imagem anexada numa mensagem anterior desta conversa. Cada imagem anexada vai pra você como imagem só na resposta à mensagem que a trouxe; depois ela aparece só pelo nome, como [imagem anexada: nome]. Uma mensagem sem essa marca não tem imagem: não comente uma imagem antiga como se tivesse chegado agora. Use só quando precisar olhar a imagem de novo pra responder.",

@@ -129,6 +129,8 @@ export const browserTools = (): ToolDef[] => {
 }
 
 export const BROWSER_TOOL_NAMES = new Set(['browser_open', BROWSER_CLICK, 'browser_type', 'browser_key', 'browser_scroll', 'browser_back', 'browser_read', 'browser_screenshot', 'browser_wait', BROWSER_DOWNLOADS, BROWSER_ATTACH, LOGIN])
+// The ones that only go somewhere, look or wait: a job that does nothing else isn't moving (jobs.ts).
+export const BROWSER_LOOKS: ReadonlySet<string> = new Set(['browser_open', 'browser_scroll', 'browser_back', 'browser_read', 'browser_screenshot', 'browser_wait', BROWSER_DOWNLOADS])
 
 // ---------- pure helpers (tested on their own) ----------
 

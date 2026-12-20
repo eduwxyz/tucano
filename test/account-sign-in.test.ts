@@ -81,6 +81,21 @@ it('redirects only HTML navigations, leaving clients, links and offline servers 
   expect(redirects('/')).toBe(false) // a server someone runs on their own: off unless asked for
 })
 
+it('one address can hold only so many sign-ins waiting: someone else still gets in', () => {
+  let ip = '203.0.113.9'
+  const accounts = new Accounts(origin, () => 'Team', async () => undefined, () => ip)
+  const open = (): number => {
+    const res = new ServerResponse(request())
+    const head = vi.spyOn(res, 'writeHead')
+    accounts.start(request(), res, 'pt', { type: 'entrar' })
+    return head.mock.calls[0]?.[0] as number
+  }
+  for (let i = 0; i < 20; i++) expect(open()).toBe(302)
+  expect(open()).toBe(503)
+  ip = '198.51.100.4'
+  expect(open()).toBe(302)
+})
+
 function setup() {
   const db = new Db(':memory:')
   const people = new People(db)
@@ -323,6 +338,29 @@ it('an email written for someone waits for their yes, from a device they already
   expect(bia.get().email).toBeUndefined()
   expect(people.authenticate(intruder.key)).toBeUndefined()
   expect(db.keyCreatedAt(bia.id, bia.device)).toBeTypeOf('number')
+  vi.useRealTimers()
+})
+
+it('writing it again does not turn a device that came in through it into one she had before', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const { people, start, admin, bia } = team()
+  vi.setSystemTime(Date.now() + 60_000)
+  const written = Date.now()
+  people.setPersonEmail(admin.get(), bia.id, 'rui.outro@example.org')
+  vi.setSystemTime(Date.now() + 60_000)
+  people.cameInByEmail(bia.id)
+  const intruder = people.deviceKey(bia.id, 'browser')!
+  const newDevice = createHash('sha256').update(intruder.key).digest('base64url')
+  // The same address saved again, then another one: still written at the first time.
+  vi.setSystemTime(Date.now() + 60_000)
+  people.setPersonEmail(admin.get(), bia.id, 'rui.outro@example.org')
+  people.setPersonEmail(admin.get(), bia.id, 'rui.outro2@example.org')
+  expect(bia.get().emailAt).toBe(written)
+  expect(() => people.answerMyEmail(bia.get(), true, newDevice)).toThrow(/aparelho que você já usava/)
+  expect((await start({ type: 'vincular', person: bia.id }).finish('rui.outro2@example.org', bia.id, undefined, {}, newDevice)).status).toBe(403)
+  // Her no still signs that device out.
+  expect(people.answerMyEmail(bia.get(), false, bia.device)).toEqual({ removed: [newDevice] })
+  expect(people.authenticate(intruder.key)).toBeUndefined()
   vi.useRealTimers()
 })
 

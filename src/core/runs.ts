@@ -13,7 +13,7 @@ import { ACCESS_REQUEST, reservesOf, CONNECT_ACCOUNT, REQUEST_ACCOUNT, CONTINUE_
 import { SEARCH_THREADS, clock, HISTORY_LIMIT, READ_THREAD, liveContext, mentioned, NO_LIVE, snip, systemPrompt, transcript, transcriptBlocks, type GitHubAccess, type PromptOpts } from './context'
 import { SEARCH_MEMORIES, contextWindow, REMEMBER, searchThreads, type Memories } from './memory'
 import { WIKI_TOOL_NAMES, WIKI_TOOLS, wikiCall, type Wiki } from './wiki'
-import { BROWSER_TOOL_NAMES, browserStep, browserTools, NAVEGADOR, type Browser } from './browser'
+import { BROWSER_LOOKS, BROWSER_TOOL_NAMES, browserStep, browserTools, NAVEGADOR, type Browser } from './browser'
 import { APP_TOOL_NAMES, APPS, appStep, appTools, type DesktopApps } from './apps'
 import { chatKey, WHATSAPP, WHATSAPP_TOOL_NAMES, type WhatsApp } from './whatsapp'
 import { artifactKind, COMPUTER_TOOL_NAMES, computerTools, folderToLend, stepFor, type Computers } from './computer'
@@ -47,11 +47,11 @@ import { JEV_MODEL, routeJev } from './jev'
 import { chimeIn, ROUTER_HISTORY, route, routerTurn, screenHandoff } from './router'
 import { allowed, approvalHash, callClass, canonical, neverAllowedForGood, permits, runnerAllowed, runnerRules } from './policy'
 import { checksLinks, forReaders, innerActions, linksAccounts, perCallTool } from '../shared/composio'
-import { agentOwner, computerOwner, deciders, namedRequester, dmOwner, mentionedPeople, People, personNamed, presentPeople, promptPeople, requesterOf, routineBehalf, routinePerson, toPeopleOnly } from './people'
+import { agentOwner, computerOwner, deciders, namedRequester, dmOwner, mentionedPeople, People, personNamed, presentPeople, promptPeople, requesterOf, routineBehalf, routinePerson, sharedPerson, toPeopleOnly } from './people'
 import { can, isAdmin } from './policy-people'
 import { UserError } from '../shared/errors'
 import { agentsFor, pairAgents } from './access-policy'
-import { covers, EVERYTHING, restricted, sharedAccess } from '../shared/access'
+import { covers, restricted } from '../shared/access'
 import { kindLabel, requesterDecides, actionMode, actionVerb, COMPUTADOR, gate, policyOf, shellActions, shellClass, toolActions, verdict, type ActionKind, type Policy, type Verdict } from '../shared/actions'
 import { awaitDone, idleSleepSeconds, isStatusTool, pendingOf, pollTool } from './waits'
 import { callError, contentText, errorReason } from './connectors'
@@ -1832,7 +1832,7 @@ export class Runner {
       // A steer's row is the person's, not the reply's thinking: it keeps its own label and only the
       // reply's work closes it (runs.ts, `steerIn`).
       // A tool call the reply ended under keeps no time: it never came back.
-      return msg.run!.steps.map((s) => (s.status === 'running' && s.kind !== 'steer' && (!thought || thoughts.has(s.id)) ? { ...s, status, label, ...(s.tool ? {} : { ms: Date.now() - stepStarted }), ...(note ? { note } : {}) } : s))
+      return msg.run!.steps.map((s) => (s.status === 'running' && s.kind !== 'steer' && (!thought || thoughts.has(s.id)) ? { ...s, status, label, ...(s.tool ? {} : { ms: Date.now() - stepStarted }), ...(thought ? {} : { work: s.work ?? 'look' }), ...(note ? { note } : {}) } : s))
     }
 
     // Checked before anything is spawned: no tokens are spent past the limit.
@@ -1931,6 +1931,11 @@ export class Runner {
     const requester = resolved ? resolved.person : requesterOf(db, conv, windowAll, msg.threadId)
     // The owner stands in for a channel routine, but that doesn't make it their personal request.
     const namedId = resolved ? resolved.namedId : namedRequester(db, conv, windowAll, msg.threadId)
+    // A reply for several people (nobody's own): the ones still here, to hear when it's done and to keep
+    // what it hands on within what they all see. Work handed down from such a reply carries them too.
+    const handedHere = !opts.for?.length && !requester.id && msg.threadId ? db.delegationAt(msg.threadId) : undefined
+    const sharedAskers = requester.id ? [] : [...new Set(opts.for?.length ? opts.for : (handedHere?.askers ?? []))].filter((id) => !!db.person(id))
+    const tellTo = requester.id ? [requester.id] : sharedAskers
     // Kept on the reply: the whole of what its steps got back goes to this person (and to admins) only.
     if (namedId && msg.run && msg.run.by !== namedId) msg.run = { ...msg.run, by: namedId }
     // The whole output of a step, kept apart from the message. False when it couldn't be kept.
@@ -2555,7 +2560,7 @@ ${note}`,
             // The same rule on a follow-up: one asked before in a channel doesn't take what is said in a DM there.
             if (fromDm && there.kind !== 'dm' && there.id !== conv.id && !saidChannel(there)) return textResult(L('core.runs.requestCodeofIsInPlaceof', { codeOf: codeOf(before), placeOf: placeOf(there), workspaceName: settings.workspaceName }), true)
             channel = there
-            d = before.state === 'open' ? this.addTo(before, agent, to, channel, ask) : this.reopen(before, agent, to, channel, ask, msg, requester, settings.workspaceName)
+            d = before.state === 'open' ? this.addTo(before, agent, to, channel, ask) : this.reopen(before, agent, to, channel, ask, msg, requester, settings.workspaceName, sharedAskers)
           } else {
             // Only channels the person this reply is for can see: handing work never reaches further than they do.
             const channels = channelsOf(db.conversations(), to.id).filter((c) => sees.canSeeConversation(requester, c))
@@ -2566,11 +2571,14 @@ ${note}`,
             // message); the channel named, when one was; otherwise a private conversation of theirs with this
             // person (their DM), which the person opens from the request's line.
             const here = !wanted && conv.members.includes(to.id) && sees.canSeeConversation(requester, conv) ? conv : undefined
-            const picked = here ?? (kept ? this.dmWith(to.id, requester.id) : wantsDm(wanted) ? this.dmWith(to.id, requester.id) : wanted ? named : this.dmWith(to.id, requester.id))
+            // A reply for several people has no one person's DM to put it in: here, or a channel named.
+            const dm = (): Conversation | undefined => (requester.id ? this.dmWith(to.id, requester.id) : undefined)
+            const picked = here ?? (kept ? dm() : wantsDm(wanted) ? dm() : wanted ? named : dm())
+            if (!picked && !requester.id) return textResult(L('core.runs.severalAskedNameAChannel', { name: to.name, channels: channels.map((c) => `#${c.name}`).join(', ') || '—' }), true)
             if (!picked && !channels.length) return textResult(L('core.runs.nameIsNotInWantedNorInAny', { name: to.name, wanted }), true)
             if (!picked) return textResult(L('core.runs.nameIsNotInWantedTheirChannels', { name: to.name, wanted, channels: channels.map((c) => `#${c.name}`).join(', ') }), true)
             channel = picked
-            d = this.delegate(agent, to, channel, ask, msg, requester, settings.workspaceName)
+            d = this.delegate(agent, to, channel, ask, msg, requester, settings.workspaceName, false, sharedAskers)
             // The parts already under way learn of this one at their next step: no one does another's part.
             for (const x of db.delegationsFrom(agent.id, d.originConversationId, d.originThreadId)) if (x.id !== d.id && x.state === 'open') this.noteFor(x.id, teammateNote('asked', to.name, ask.text))
           }
@@ -3025,6 +3033,8 @@ ${note}`,
         if (name === REMEMBER.name && canRemember) {
           const current = db.agent(agent.id) ?? agent // the mode may have changed mid-turn
           if (current.memory === 'read') return textResult(L('core.runs.yourMemoryIsReadOnlyRight'), true)
+          // For several people at once there is no one person to save something about.
+          if (!requester.id && args['about'] !== 'agent') return textResult(L('core.runs.severalAskedNoPersonalMemory'), true)
           const r = memory!.remember(current, conv, args, requester.id)
           if (!r.memory) return textResult(r.reply, r.error)
           memoryIds.push(r.memory.id)
@@ -3224,7 +3234,7 @@ ${note}`,
           const used = picked.keys.length ? { keys: picked.keys.map((k) => k.name) } : {}
           const step: Step = command
             ? { id: randomUUID(), label: command.sql ? L('core.runs.ranSql') : label, detail: command.detail, input: command.input, tool: name, status: 'running', ...used, ...(describedAs(args) ? { what: describedAs(args) } : {}) }
-            : { id: randomUUID(), label, detail: maskSecrets(detail), tool: name, status: 'running', ...(name === 'read_file' ? { work: 'look' as const } : {}), ...used }
+            : { id: randomUUID(), label, detail: maskSecrets(detail), tool: name, status: 'running', ...(name === 'read_file' || name === 'screenshot' ? { work: 'look' as const } : {}), ...used }
           flush()
           msg.run = { ...msg.run!, steps: [...closeThinking('done', THOUGHT()), step] }
           save()
@@ -3271,7 +3281,7 @@ ${note}`,
           const t0 = Date.now()
           const { label, detail } = browserStep(name, args)
           // In a person's own profile the step says whose, as a call on their own account does (the chat reads "seu perfil").
-          const step: Step = { id: randomUUID(), label, detail, tool: name, status: 'running', ...(profileOf ? { account: profileOf } : {}) }
+          const step: Step = { id: randomUUID(), label, detail, tool: name, status: 'running', ...(BROWSER_LOOKS.has(name) ? { work: 'look' as const } : {}), ...(profileOf ? { account: profileOf } : {}) }
           flush()
           msg.run = { ...msg.run!, browser: true, steps: [...closeThinking('done', THOUGHT()), step] }
           save()
@@ -3353,7 +3363,7 @@ ${note}`,
           if (!current?.apps?.length) return textResult(L('core.runs.yourAppsWereTurnedOff'), true)
           const t0 = Date.now()
           const { label, detail } = appStep(name, args)
-          const step: Step = { id: randomUUID(), label, detail, tool: name, status: 'running' }
+          const step: Step = { id: randomUUID(), label, detail, tool: name, status: 'running', ...(name === 'app_list' || name === 'app_read' ? { work: 'look' as const } : {}) }
           flush()
           msg.run = { ...msg.run!, steps: [...closeThinking('done', THOUGHT()), step] }
           save()
@@ -3423,7 +3433,7 @@ ${note}`,
         if (whatsapp && WHATSAPP_TOOL_NAMES.has(name)) {
           const t0 = Date.now()
           // The step shows right away (a send waits a few seconds on purpose); its words come with the outcome.
-          const step: Step = { id: randomUUID(), label: 'WhatsApp', detail: '', status: 'running' }
+          const step: Step = { id: randomUUID(), label: 'WhatsApp', detail: '', status: 'running', ...(name === 'whatsapp_read' || name === 'whatsapp_chats' ? { work: 'look' as const } : {}) }
           flush()
           msg.run = { ...msg.run!, steps: [...closeThinking('done', THOUGHT()), step] }
           save()
@@ -3729,7 +3739,8 @@ ${note}`,
         save()
         // A failure keeps its reason on the step: a bare ✗ leaves nobody knowing why.
         const finish = (status: 'done' | 'error', why?: string, output?: string, whole?: string): void => {
-          const error = why && maskSecrets(why)
+          // An error can quote what was sent (a URL with a key, a header): the Cofre's values go too.
+          const error = why && maskSecrets(this.deps.vault ? this.deps.vault.mask(agent.id, why) : why)
           if (error) console.warn(`[connector] ${detail} failed: ${error}`)
           const reason = error ? { error: error.length > STEP_ERROR_MAX ? `${error.slice(0, STEP_ERROR_MAX)}…` : error } : output ? { output, ...(whole && keepOutput(step.id, whole) ? { outputMore: true as const } : {}) } : {}
           msg.run = { ...msg.run!, steps: andThink(msg.run!.steps.map((s) => (s.id === step.id ? { ...s, status, ms: Date.now() - t0, ...reason } : s))) }
@@ -4218,7 +4229,7 @@ ${note}`,
           if (delegated.length || (answeredUp && !msg.text.trim())) return
           // The job's last reply: the answer. The person hears it once, here.
           this.endJob(job)
-          if (!opts.routine) this.deps.notify?.(L('core.runs.nameIsDone', { name: agent.name }), outcome(msg) || L('core.runs.repliedInTheConversation'), conv.id, 'done', msg.threadId, [requester.id])
+          if (!opts.routine) this.deps.notify?.(L('core.runs.nameIsDone', { name: agent.name }), outcome(msg) || L('core.runs.repliedInTheConversation'), conv.id, 'done', msg.threadId, tellTo)
         }
         this.callPeople(conv, msg, agent.name)
         // On handed work, naming whoever asked ("@lia, pronto") calls no one: the answer already goes back to them.
@@ -4264,7 +4275,7 @@ ${note}`,
     const retrying = st === 'failed' && !!msg.run?.retryAt
     const short = !goesOn && !retrying && (st === 'failed' || st === 'limit_reached' || st === 'paused' || st === 'stopped') ? this.handedIn(msg) : undefined
     if (short) this.settle(short, st === 'stopped' ? 'cancelled' : 'failed', msg)
-    else if (!opts.routine && !retrying && (st === 'failed' || st === 'limit_reached')) this.deps.notify?.(L('core.runs.nameStopped', { name: agent.name }), outcome(msg), conv.id, 'done', msg.threadId, [requester.id])
+    else if (!opts.routine && !retrying && (st === 'failed' || st === 'limit_reached')) this.deps.notify?.(L('core.runs.nameStopped', { name: agent.name }), outcome(msg), conv.id, 'done', msg.threadId, tellTo)
 
     if (goesOn) void this.continue(msg.id, 'cap')
 
@@ -5197,7 +5208,8 @@ ${note}`,
   }
 
   // `priv`: the agent handing the work to itself, in its DM with whoever asked (continue_in_dm).
-  private delegate(from: Agent, to: Agent, channel: Conversation, ask: { text: string; done?: string; dueAt?: number }, reply: Message, requester: Person, me: string, priv = false): Delegation {
+  private delegate(from: Agent, to: Agent, channel: Conversation, ask: { text: string; done?: string; dueAt?: number }, reply: Message, requester: Person, me: string, priv = false, askers: string[] = []): Delegation {
+    const forMany = !requester.id && askers.length ? { askers } : {}
     const id = randomUUID()
     const rootId = randomUUID()
     // Asked from inside a thread, of someone in the same conversation: it stays in that thread, so
@@ -5206,7 +5218,7 @@ ${note}`,
     const said = priv ? followMessage(fromPlace(this.deps.db.conversation(reply.conversationId)), ask.text) : askMessage(to, ask)
     const root = this.say(from.id, channel.id, inside, said, { id, to: to.id, conversationId: channel.id, rootId, ...(inside ? { threadId: inside } : {}), ...(priv ? { private: true as const, person: requester.id } : {}) }, rootId)
     const origin = this.originThread(reply)
-    const d: Delegation = { id, from: from.id, to: to.id, conversationId: channel.id, rootId: root.id, ...(inside ? { threadId: inside } : {}), originConversationId: reply.conversationId, ...(origin ? { originThreadId: origin } : {}), originMessageId: reply.id, requestedBy: requester.id, text: ask.text, ...(ask.done ? { done: ask.done } : {}), ...(ask.dueAt ? { dueAt: ask.dueAt } : {}), state: 'open', ...(priv ? { private: true as const } : {}), createdAt: Date.now() }
+    const d: Delegation = { id, from: from.id, to: to.id, conversationId: channel.id, rootId: root.id, ...(inside ? { threadId: inside } : {}), originConversationId: reply.conversationId, ...(origin ? { originThreadId: origin } : {}), originMessageId: reply.id, requestedBy: requester.id, ...forMany, text: ask.text, ...(ask.done ? { done: ask.done } : {}), ...(ask.dueAt ? { dueAt: ask.dueAt } : {}), state: 'open', ...(priv ? { private: true as const } : {}), createdAt: Date.now() }
     this.keep(d)
     this.startAsked(d, from, to, channel, ask.done, me)
     return d
@@ -5214,10 +5226,10 @@ ${note}`,
 
   // A follow-up on a request that came back: the same one opens again, asked in its own thread, where the
   // one who did it sees what it already did; what it ends with goes back to where it is asked from now.
-  private reopen(d: Delegation, from: Agent, to: Agent, channel: Conversation, ask: { text: string; done?: string; dueAt?: number }, reply: Message, requester: Person, me: string): Delegation {
+  private reopen(d: Delegation, from: Agent, to: Agent, channel: Conversation, ask: { text: string; done?: string; dueAt?: number }, reply: Message, requester: Person, me: string, askers: string[] = []): Delegation {
     const origin = this.originThread(reply)
-    const { asking: _asking, result: _result, endedAt: _ended, approval: _approval, nudges: _nudges, done: _done, dueAt: _due, originThreadId: _thread, ...rest } = d
-    const next: Delegation = { ...rest, originConversationId: reply.conversationId, ...(origin ? { originThreadId: origin } : {}), originMessageId: reply.id, requestedBy: requester.id, text: ask.text, ...(ask.done ? { done: ask.done } : {}), ...(ask.dueAt ? { dueAt: ask.dueAt } : {}), state: 'open', askingTold: false, parkedTold: false, told: false, lateTold: false, createdAt: Date.now() }
+    const { askers: _askers, asking: _asking, result: _result, endedAt: _ended, approval: _approval, nudges: _nudges, done: _done, dueAt: _due, originThreadId: _thread, ...rest } = d
+    const next: Delegation = { ...rest, originConversationId: reply.conversationId, ...(origin ? { originThreadId: origin } : {}), originMessageId: reply.id, requestedBy: requester.id, ...(!requester.id && askers.length ? { askers } : {}), text: ask.text, ...(ask.done ? { done: ask.done } : {}), ...(ask.dueAt ? { dueAt: ask.dueAt } : {}), state: 'open', askingTold: false, parkedTold: false, told: false, lateTold: false, createdAt: Date.now() }
     this.keep(next)
     this.say(from.id, channel.id, workThread(d), askMessage(to, ask), refOf(next))
     this.startAsked(next, from, to, channel, ask.done, me, true)
@@ -5336,14 +5348,8 @@ ${note}`,
   // (no one's lent computer, personal keys or admin powers), within what every asker can see.
   private sharedRequester(ids: string[]): { person: Person; namedId?: string } {
     const uniq = [...new Set(ids)]
-    const none: Person = { id: '', name: '', role: 'member', about: '', access: { mode: 'picked', sectors: [], agents: [], channels: [] } }
-    if (uniq.length === 1) {
-      const p = this.deps.db.person(uniq[0]!)
-      return p ? { person: p, namedId: p.id } : { person: none }
-    }
-    const people = uniq.map((id) => this.deps.db.person(id) ?? none)
-    const shared = sharedAccess(people, this.deps.db.agents())
-    return { person: { ...none, access: shared ?? EVERYTHING } }
+    const one = uniq.length === 1 ? this.deps.db.person(uniq[0]!) : undefined
+    return one ? { person: one, namedId: one.id } : { person: sharedPerson(this.deps.db, uniq) }
   }
 
   private tellAsker(from: string, conversationId: string, threadId: string | undefined, now = Date.now()): void {
@@ -5381,7 +5387,7 @@ ${note}`,
       if (open.some((o) => !o.asking && !this.onApproval(o)) && returned.every((r) => r.what === 'done' || r.what === 'cancelled')) return
       for (const r of returned) this.keep(r.what === 'asking' ? { ...r.d, askingTold: true } : r.what === 'late' ? { ...r.d, lateTold: true } : { ...r.d, told: true })
       // The person(s) the work was asked for, even if the owner wrote there since.
-      const askers = [...new Set(returned.map((r) => r.d.requestedBy).filter(Boolean))]
+      const askers = [...new Set(returned.flatMap((r) => (r.d.requestedBy ? [r.d.requestedBy] : (r.d.askers ?? []))))]
       const behalf = askers.length ? this.sharedRequester(askers) : undefined
       const requester = behalf?.person ?? requesterOf(db, conv, [], threadId)
       const me = !requester.id || requester.id === db.ownerId() ? undefined : requester.name

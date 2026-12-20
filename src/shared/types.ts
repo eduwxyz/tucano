@@ -410,7 +410,8 @@ export interface Delegation {
   originConversationId: string // where it was asked from
   originThreadId?: string
   originMessageId: string // the reply that asked
-  requestedBy: string // the person that reply was for
+  requestedBy: string // the person that reply was for ('' when it was for several people)
+  askers?: string[] // a reply for several people: who they were, so what's handed on stays within what they all see
   text: string // what to do
   done?: string // what counts as finished
   dueAt?: number

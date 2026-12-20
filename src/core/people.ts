@@ -15,7 +15,7 @@ import { can, isAdmin, isPersonalSetting, must } from './policy-people'
 import { maskSecrets } from './step-text'
 import { harnessSummary } from './mcp'
 import { agentsFor, assertAgentVisible, pairLabelFor, peopleFor, viewedConversations, withinAccess } from './access-policy'
-import { cleanAccess, covers, EVERYTHING, restricted, seesAgent, visibleAgentIds } from '../shared/access'
+import { cleanAccess, covers, EVERYTHING, restricted, seesAgent, sharedAccess, visibleAgentIds } from '../shared/access'
 import { requesterDecides } from '../shared/actions'
 
 export { isAdmin }
@@ -60,6 +60,14 @@ export function deciders(db: Db, agentId: string, now = Date.now()): string[] {
 export const routinePerson = (db: Db, r: Pick<Routine, 'scope' | 'owner'> | undefined): Person | undefined =>
   r && r.scope !== 'channel' && r.owner ? db.person(r.owner) : undefined
 
+// A reply for several people at once: nobody's own (no lent computer, personal keys or admin powers),
+// within what every one of them can see now. A removed one sees nothing.
+export function sharedPerson(db: Db, ids: string[]): Person {
+  const none: Person = { id: '', name: '', role: 'member', about: '', access: { mode: 'picked', sectors: [], agents: [], channels: [] } }
+  const people = [...new Set(ids)].map((id) => db.person(id) ?? none)
+  return { ...none, access: sharedAccess(people, db.agents()) ?? EVERYTHING }
+}
+
 // Whom a reply is for: a DM's person; in a channel, whoever wrote last in what it reads (a
 // routine's person for a routine run; a channel routine, the Tucano's owner); in the thread of work
 // an agent handed down (`delegate`) where no person wrote, the person that work was asked for, so a
@@ -72,6 +80,8 @@ export function requesterOf(db: Db, conv: Pick<Conversation, 'kind' | 'owner'>, 
   if (last?.author.kind === 'routine') return routinePerson(db, db.routine(last.author.id)) ?? owner
   if (last?.author.kind === 'person') return db.person(last.author.id) ?? owner
   const handed = threadId ? db.delegationAt(threadId) : undefined
+  // Work handed on from a reply for several people stays theirs: not the owner's, with everything.
+  if (handed && !handed.requestedBy && handed.askers?.length) return sharedPerson(db, handed.askers)
   return (handed && db.person(handed.requestedBy)) || owner
 }
 
@@ -88,7 +98,7 @@ export function namedRequester(db: Db, conv: Pick<Conversation, 'kind' | 'owner'
   }
   if (last?.author.kind === 'person') return last.author.id
   const handed = threadId ? db.delegationAt(threadId) : undefined
-  return handed?.requestedBy
+  return handed?.requestedBy || undefined
 }
 
 // A lent computer's person, when a connector is one (shared/node-link.ts): unset owner is the Tucano owner.
@@ -839,7 +849,10 @@ export class People {
     if (p.email && !p.emailBy) throw new Error(L('core.people.theyConfirmedTheirEmail', { name: p.name }))
     const other = this.db.personByEmail(email)
     if (other && other.id !== p.id) throw new Error(L('core.people.emailTaken'))
-    this.db.setEmail(p.id, email, by.id, now)
+    // Writing again over one still waiting (a typo fixed, or the same one saved twice) keeps when the
+    // first was written: a device that came in through it stays newer than it, so it can never pass for
+    // one she had before and say yes in her place.
+    this.db.setEmail(p.id, email, by.id, p.emailBy ? (p.emailAt ?? now) : now)
     this.db.addActivity({ personId: by.id, kind: 'person.email', target: id, at: now })
     return this.db.person(id)!
   }

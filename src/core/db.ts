@@ -952,6 +952,8 @@ const COLUMNS: [string, string, string][] = [
   ['approvals', 'account', 'TEXT'],
   // A request an agent hands to itself, in its DM with whoever asked (continue_in_dm): nothing of it goes back (1).
   ['delegations', 'private', 'INTEGER NOT NULL DEFAULT 0'],
+  // A request handed on from a reply for several people (requested_by ''): their ids, as JSON.
+  ['delegations', 'askers', 'TEXT'],
   // Custom per-call timeout in seconds (custom connectors only); unset falls back to CALL_TIMEOUT_MS (120 s).
   ['connectors', 'timeout_seconds', 'INTEGER']
 ]
@@ -1004,6 +1006,15 @@ function parseAccess(v: unknown): PersonAccess | undefined {
 // countedTokens, in SQL: cache reads count CACHE_READ_WEIGHT, and more of them than input came apart from it.
 const COUNTED = `(CASE WHEN cache_read_tokens > input_tokens THEN input_tokens + cache_read_tokens * ${CACHE_READ_WEIGHT} ELSE input_tokens - cache_read_tokens * ${1 - CACHE_READ_WEIGHT} END) + output_tokens`
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+// A JSON list of ids kept in a column; anything else reads as none.
+const idList = (v: unknown): string[] => {
+  try {
+    const out: unknown = JSON.parse(str(v))
+    return Array.isArray(out) ? out.filter((x): x is string => typeof x === 'string' && !!x) : []
+  } catch {
+    return []
+  }
+}
 
 // The message search (⌘K) reads only the SEARCH_SCAN_ROWS newest messages of the person's conversations
 // (besides core/message-search.ts's window of days). Older ones don't show, and the screen doesn't say so:
@@ -3570,6 +3581,7 @@ export class Db {
       ...(r['late_told'] === 1 ? { lateTold: true } : {}),
       ...(r['approval'] ? { approval: str(r['approval']) } : {}),
       ...(r['private'] === 1 ? { private: true as const } : {}),
+      ...(r['askers'] ? { askers: idList(r['askers']) } : {}),
       createdAt: Number(r['created_at']),
       ...(r['ended_at'] ? { endedAt: Number(r['ended_at']) } : {})
     }
@@ -3583,7 +3595,7 @@ export class Db {
          ON CONFLICT (id) DO UPDATE SET origin_conversation_id = excluded.origin_conversation_id, origin_thread_id = excluded.origin_thread_id, origin_message_id = excluded.origin_message_id, requested_by = excluded.requested_by, text = excluded.text, done = excluded.done, due_at = excluded.due_at, state = excluded.state, asking = excluded.asking, asking_told = excluded.asking_told, parked_told = excluded.parked_told, nudges = excluded.nudges, result = excluded.result, told = excluded.told, late_told = excluded.late_told, approval = excluded.approval, created_at = excluded.created_at, ended_at = excluded.ended_at`
       )
       .run(d.id, d.from, d.to, d.conversationId, d.rootId, d.threadId ?? null, d.originConversationId, d.originThreadId ?? null, d.originMessageId, d.requestedBy, d.text, d.done ?? null, d.dueAt ?? null, d.state, d.asking ?? null, d.asking && d.askingTold ? 1 : 0, d.parkedTold ? 1 : 0, d.nudges ?? 0, d.result ?? null, d.told ? 1 : 0, d.lateTold ? 1 : 0, d.approval ?? null, d.private ? 1 : 0, d.createdAt, d.endedAt ?? null)
-    this.db.prepare('UPDATE delegations SET blocked = ? WHERE id = ?').run(d.blocked?.trim() || null, d.id)
+    this.db.prepare('UPDATE delegations SET blocked = ?, askers = ? WHERE id = ?').run(d.blocked?.trim() || null, d.askers?.length ? JSON.stringify(d.askers) : null, d.id)
   }
 
   delegation(id: string): Delegation | undefined {

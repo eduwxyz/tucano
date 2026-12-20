@@ -203,7 +203,7 @@ let ownerId: string | undefined
 let ownerName = ''
 let teamName = ''
 // The team's name for the sign-in pages; none yet, and they show the address instead (never the owner's name).
-const accounts = new Accounts(new URL(publicUrl).origin, () => teamName, ask)
+const accounts = new Accounts(new URL(publicUrl).origin, () => teamName, ask, (req) => clientIp(req, trustProxy))
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

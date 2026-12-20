@@ -478,6 +478,31 @@ describe('hand-offs wait their turn; a person\'s messages, routines, retries and
     expect(exposedTools.at(-1)?.some((name) => name.includes('read_file'))).toBe(false)
   })
 
+  it('a joined follow-up for several people tells each of them when it is done', async () => {
+    db.addPerson({ id: 'ana', name: 'Ana', role: 'member', about: '', access: { mode: 'picked', agents: ['a1', 'a2', 'a3'], sectors: [], channels: ['c3'] } })
+    db.addPerson({ id: 'rui', name: 'Rui', role: 'member', about: '', access: { mode: 'picked', agents: ['a1', 'a2'], sectors: [], channels: ['c3'] } })
+    let release!: () => void
+    const t = slowTheo(new Promise<void>((resolve) => (release = resolve)))
+    claude = counted(t.engine)
+    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
+    const notes: { kind?: string; to?: string[]; conversationId?: string }[] = []
+    const r = new Runner({ db, engines, settings: async () => settings, emit: (e) => events.push(e), workDir: mkdtempSync(join(tmpdir(), 'ad-work-')), notify: (_t, _b, conversationId, kind, _th, to) => void notes.push({ kind, to, conversationId }) })
+    await r.send('c3', '@theo começa', [], undefined, undefined, { id: 'root' })
+    await vi.waitFor(() => expect(t.active()).toBe(1))
+    await r.send('c3', '@lia, peça uma revisão', [], 'root', 'ana')
+    await vi.waitFor(() => expect(by('a1')[0]?.run?.steps.some((s) => s.detail?.includes('já está respondendo'))).toBe(true))
+    await r.send('c3', '@lia, peça outra revisão', [], 'root', 'rui')
+    await vi.waitFor(() => expect(by('a1')[1]?.run?.steps.some((s) => s.detail?.includes('já está respondendo'))).toBe(true))
+    const before = notes.length
+    release()
+    await r.idle()
+
+    expect(by('a2')[1]!.run?.by).toBeUndefined()
+    const told = notes.slice(before).filter((n) => n.kind === 'done' && n.to && !n.to.includes(db.ownerId()))
+    expect(told.some((n) => n.to!.includes('ana') && n.to!.includes('rui'))).toBe(true)
+    expect(notes.every((n) => !n.to?.includes(''))).toBe(true)
+  })
+
   it('re-reads the asker when a queued follow-up starts (restricted or removed while waiting)', async () => {
     db.saveAgent(agent('a4', 'caio', { reportsTo: 'a1' }))
     db.setMembers('c3', ['a1', 'a2', 'a3', 'a4'])
