@@ -7312,6 +7312,7 @@
         }
       }
     },
+    "Decoração de Natal": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Christmas decorations"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Decoração de Natal"}}}},
     "Idioma do Tucano": {
       "localizations": {
         "en": {
