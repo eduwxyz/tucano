@@ -4,7 +4,7 @@
 // whoever asks while one runs shares it instead of starting another.
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { ENGINE_IDS, type EngineId, type EngineStatus } from '../shared/types'
-import { codexModels, detectClaude, detectCodex, detectCursor, detectAntigravity, detectGrok, detectCline, detectHermes, detectCopilot, detectOpenCode, detectPi, type CodexModel } from './engines/detect'
+import { codexModels, detectClaude, detectCodex, detectCursor, detectAntigravity, detectGrok, detectCline, detectHermes, detectCopilot, detectDsh, detectOpenCode, detectPi, type CodexModel } from './engines/detect'
 import { withInstallDirs } from './platform'
 
 export interface AccountLogin {
@@ -122,7 +122,7 @@ function readKept(file: string): EngineFindings | undefined {
 }
 
 // One harness's own check, the same detectEngines runs for each.
-export async function detectEngine(engine: EngineId, codexHome: string, clineLogin: string): Promise<OneFinding> {
+export async function detectEngine(engine: EngineId, codexHome: string, clineLogin: string, shellEnv: () => Promise<NodeJS.ProcessEnv> = async () => ({})): Promise<OneFinding> {
   // A CLI installed while the app is open may have created its folder just now.
   process.env['PATH'] = withInstallDirs(process.env['PATH'] ?? '')
   switch (engine) {
@@ -152,6 +152,8 @@ export async function detectEngine(engine: EngineId, codexHome: string, clineLog
       return { status: { installed: false, loggedIn: false } } // nothing to find: it's set up in Settings (see the core's settings())
     case 'copilot':
       return found(await detectCopilot())
+    case 'dsh':
+      return found(await detectDsh(await shellEnv()))
   }
 }
 const found = (r: { status: EngineStatus; models: string[] }): OneFinding => ({ status: r.status, listed: r.models })

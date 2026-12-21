@@ -37,6 +37,8 @@ export function loginCommand(engine: EngineId): { args: string[]; env: Record<st
       return { args: ['login'], env: { NO_OPEN_BROWSER: '1' } }
     case 'copilot':
       return { args: ['login'], env: {} }
+    case 'dsh':
+      return { args: ['web'], env: {}, hint: L('core.loginTerminal.dshAddYourDeepseekKey') }
     case 'cline':
       return { args: ['auth'], env: {}, hint: L('core.loginTerminal.pickTheProviderWithTheArrows2') }
     case 'opencode':

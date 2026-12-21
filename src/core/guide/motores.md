@@ -7,7 +7,7 @@ Os agentes não têm modelo próprio: cada resposta roda num endpoint seu ou num
 Sem instalar nada: em **Configurações › Modelos**, **Endpoint próprio** › **Configurar**. Cole o endereço no padrão da OpenAI (OpenRouter, OmniRoute, Ollama, LM Studio, vLLM; os atalhos preenchem) e a chave, **Buscar os modelos**, marque os que os agentes podem usar e **Salvar**. A chave fica guardada cifrada no Tucano. O modelo precisa saber chamar ferramentas. Com **Web** ligada, o agente busca na web (pela Exa) e lê páginas com as ferramentas do Tucano. Cobra por token, no endpoint.
 
 ## Os harnesses
-Claude Code, Codex, OpenCode, Pi, Antigravity CLI, Cursor CLI, Grok, Cline CLI e Hermes. Cada um aparece em **Configurações › Modelos** (Settings › Models), no card **Harnesses**, com o estado: **Pronto**, **Falta entrar** ou **Não instalado**.
+Claude Code, Codex, OpenCode, Pi, Antigravity CLI, Cursor CLI, Grok, Cline CLI, Hermes e DeepSeek Harness. Cada um aparece em **Configurações › Modelos** (Settings › Models), no card **Harnesses**, com o estado: **Pronto**, **Falta entrar** ou **Não instalado**.
 
 - **Instalar**: abre um terminal que instala pra você. Alguns precisam do Node.js antes.
 - **Entrar**: abre um terminal com o comando de login (por exemplo `claude auth login`, `codex login`, `grok login`). Quando o login termina, o app percebe sozinho.
@@ -15,6 +15,8 @@ Claude Code, Codex, OpenCode, Pi, Antigravity CLI, Cursor CLI, Grok, Cline CLI e
 - **Verificar de novo**: procura de novo depois de instalar ou entrar.
 
 O **Cline CLI** entra num login só do Tucano (**Entrar** abre o `cline auth`); o seu `~/.cline` não é tocado, e o agente só usa as ferramentas do Tucano. Outro modelo vai em **Outro modelo…** como `<provedor>/<modelo>`. Imagens não vão pro Cline.
+
+**DeepSeek Harness**: **Entrar** abre o `dsh web`; cole a chave em **Models**.
 
 Dos harnesses, o Tucano só lê a configuração; nunca vê nem guarda suas senhas e chaves. Cada um pode rodar de três jeitos, conforme você configurou: no **plano** (o login do Claude, do ChatGPT etc., sem cobrança por uso), por **chave de API** (cobrado por token) ou pelo **gateway** da empresa (o proxy que está no `settings.json` do Claude Code ou no `config.toml` do Codex). Pelo gateway, os agentes usam o mesmo e a telemetria fica desligada.
 
