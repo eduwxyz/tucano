@@ -22012,6 +22012,139 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
 .study-add { margin-top: 4px; }
 .composer-off--study { display: flex; align-items: center; gap: 12px; margin: 0 auto 18px; padding: 12px 16px; max-width: var(--chat-w); width: calc(100% - 48px); box-sizing: border-box; border-radius: 12px; background: var(--bubble); font-size: 14px; color: var(--text); }
 
+/* ---------- trajectory ---------- */
+/* What a reply did, step by step, and the comments on it. A rail of nodes, as the steps in a reply
+   are (.steps__list): the tools and the payloads stay to the left edge, one under the other. */
+.traj__title { display: inline-flex; align-items: center; gap: 9px; }
+.traj__bar { display: flex; align-items: center; gap: 10px; margin: 4px 0 0; }
+.traj__tabs { display: flex; gap: 22px; }
+.traj__tab {
+  padding: 6px 0;
+  border-bottom: 2px solid transparent;
+  font-size: 13.5px;
+  color: var(--text-2);
+  transition: var(--transition-ui);
+}
+.traj__tab:hover { color: var(--text); }
+.traj__tab.is-active { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+.traj__search { width: 220px; }
+.traj__counts { margin: 10px 0 12px; font-size: 12.5px; color: var(--text-3); }
+.traj__tree { display: flex; flex-direction: column; gap: 1px; }
+.traj__older { margin-top: 14px; }
+.traj-node { padding: 0; }
+.traj-node__head { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 8px; }
+.traj-node__head:hover { background: var(--hover); }
+.traj-node__check { flex: none; margin: 0; }
+.traj-node__fold {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+}
+.traj-node__fold:disabled { cursor: default; }
+.traj-node__chev { display: inline-flex; flex: none; color: var(--text-3); transition: transform var(--dur-base) var(--ease-out); }
+.traj-node__fold.is-open .traj-node__chev { transform: rotate(90deg); }
+.traj-node__label {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+.traj-node__label strong { font-weight: 600; }
+.traj-node--job .traj-node__label strong,
+.traj-node--reply .traj-node__label strong { font-weight: 650; }
+.traj-node__detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.traj-node__tool {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--code-bg);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+.traj-node__meta { flex: none; display: flex; align-items: center; gap: 9px; font-size: 11.5px; }
+/* Its count sits beside the bubble: an icon button is a one-cell grid, which would put it below. */
+.traj-node__note-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 22px;
+  height: 22px;
+  gap: 3px;
+  padding: 0 5px;
+}
+.traj-node__note-btn.has-notes { color: var(--accent); }
+.traj-node__count { font-size: 10px; font-variant-numeric: tabular-nums; line-height: 1; }
+.traj-node__body { margin: 0 0 6px 34px; padding-left: 12px; border-left: 2px solid var(--border); }
+.traj-node__full { margin: 2px 0 6px; font-size: 12.5px; color: var(--text-2); }
+.traj-node__kids { display: flex; flex-direction: column; gap: 1px; }
+.traj-status { font-size: 11.5px; }
+.traj-status.is-ok { color: var(--ok); }
+.traj-status.is-warn { color: var(--warn); }
+.traj-status.is-danger { color: var(--danger); }
+.traj-payload { margin: 6px 0; }
+.traj-payload pre {
+  margin: 0;
+  max-height: 340px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--code-bg);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.traj-payload__foot { display: flex; align-items: center; gap: 10px; padding: 4px 2px 0; }
+.traj-node__notes { margin: 2px 0 8px 34px; display: flex; flex-direction: column; gap: 6px; }
+.traj-note {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.traj-note + .traj-note { margin-top: 0; }
+.traj-note__head { display: flex; align-items: baseline; gap: 8px; }
+.traj-note__head .grow { display: inline-flex; gap: 10px; justify-content: flex-end; }
+.traj-note__text { margin: 4px 0 0; font-size: 13px; line-height: 1.55; white-space: pre-wrap; }
+.traj-note__where { margin: 4px 0 0; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.traj-note__compose { display: flex; flex-direction: column; gap: 6px; }
+.traj-note__compose textarea { width: 100%; resize: vertical; font-size: 13px; line-height: 1.5; }
+.traj-notes__filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
+/* The filters sit on one line, each as wide as its name (a Select is 100% wide by itself). */
+.traj-notes__filters .select { flex: 0 1 auto; width: auto; min-width: 160px; max-width: 220px; }
+.traj-notes__check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+.traj-day { margin-top: 18px; }
+.traj-day__title {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.traj-note--list + .traj-note--list { margin-top: 8px; }
 /* Every mini-app (MiniApp.tsx MiniAppsPage): the sidebar's "Ver todos", and Leve's Apps. */
 .mapp-seeall {
   font: inherit;

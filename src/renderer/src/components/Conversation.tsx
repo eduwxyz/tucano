@@ -126,6 +126,7 @@ import { PersonAvatar } from './PersonPicture'
 import { PersonFace } from './leve/team/bits'
 import { AttachButton, AttachedList, DropOverlay, isFile, pastedFiles, touchScreen, MessageDraft, useAttachments, useFileDrop, type Attached } from './Attachments'
 import { AgentAvatar, Icon, type IconName, MeAvatar, ago, ownColor, duration, time, tokens, usd, useJustEnded } from './ui'
+import { TrajectoryButton } from './TrajectoryButton'
 import { WhatsAppBody, WhatsAppTitle, whatsappCanAlways } from './WhatsAppApproval'
 import { KeyRequestCard } from './Vault'
 import { ConnectAccountCard, isConnectRequest } from './ConnectorStore'
@@ -362,6 +363,7 @@ export function ConversationView({ id }: { id: string }): ReactNode {
             <button className={`btn btn--ghost ${showSummary ? 'is-active' : ''}`} title={L('ui.conversation.whatThisConversationHasCovered')} onClick={() => setShowSummary(!showSummary)}>
               <Icon name="book" size={14} /> {L('ui.conversation.summary')}
             </button>
+            <TrajectoryButton conversationId={id} />
             {dmAgent && (
               <button className="icon-btn" title={L('ui.conversation.nameSSettings', { name: dmAgent.name })} aria-label={L('ui.conversation.nameSSettings', { name: dmAgent.name })} onClick={() => navigate({ kind: 'agent', id: dmAgent.id })}>
                 <Icon name="gear" size={16} />
@@ -2234,6 +2236,7 @@ function ThreadPanel({ rootId, conv, title, members, focusId, focusKey, onJump }
             <Icon name="book" size={14} />
           </button>
         )}
+        <TrajectoryButton conversationId={conv.id} threadId={rootId} compact />
         <WidenButton />
         <button className="icon-btn" title={L('ui.conversation.close')} aria-label={L('ui.conversation.closeTheThread')} onClick={() => openPanel(null)}>
           <Icon name="x" size={14} />

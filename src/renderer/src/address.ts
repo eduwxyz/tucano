@@ -30,6 +30,12 @@ export function viewToHash(view: View): string | undefined {
       return view.folder ? `#/documents/${part(view.folder)}` : '#/documents'
     case 'store':
       return view.item ? `#/store/item/${part(view.item)}` : view.tab === 'teams' ? '#/store/teams' : view.tab === 'mine' ? '#/store/mine' : '#/store'
+    case 'trajectory':
+      // The page opens on a conversation (and a thread), or on the whole operation; a comment's
+      // "see the step" keeps the node it is about.
+      if (view.conversationId && view.threadId) return `#/trajectory/thread/${part(view.conversationId)}/${part(view.threadId)}`
+      if (view.conversationId) return `#/trajectory/c/${part(view.conversationId)}`
+      return '#/trajectory'
     case 'tuca':
     case 'decide':
     case 'espera':
@@ -70,6 +76,12 @@ export function hashToView(hash: string): View | undefined {
   if (kind === 'store') {
     if (a === 'item' && rest[0]) return { kind: 'store', item: rest[0] }
     return a === 'teams' ? { kind: 'store', tab: 'teams' } : a === 'mine' ? { kind: 'store', tab: 'mine' } : { kind: 'store' }
+  }
+  if (kind === 'trajectory') {
+    if (!a) return { kind: 'trajectory' }
+    if (a === 'c' && rest[0]) return { kind: 'trajectory', conversationId: rest[0] }
+    if (a === 'thread' && rest[0] && rest[1]) return { kind: 'trajectory', conversationId: rest[0], threadId: rest[1] }
+    return { kind: 'trajectory' }
   }
   if ((SIMPLE as readonly string[]).includes(kind ?? '') && !tail) return { kind: kind as Simple }
   return undefined

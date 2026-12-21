@@ -100,6 +100,7 @@ export type View =
   | { kind: 'skills' }
   | { kind: 'documents'; folder?: string; doc?: string; q?: string } // Documentos: the home, a folder, or a document (components/docs)
   | { kind: 'report' }
+  | { kind: 'trajectory'; conversationId?: string; threadId?: string; messageId?: string; node?: string; tab?: 'tree' | 'notes' } // what a reply did, step by step, and the comments on it (components/Trajectory.tsx); no conversation: the whole operation
   | { kind: 'org' } // who answers to whom (src/shared/org.ts)
   | { kind: 'board' } // every agent's work as cards (components/Board.tsx)
   | { kind: 'settings' }
