@@ -56,6 +56,14 @@
           npm prune --omit=dev --ignore-scripts --offline --no-audit --no-fund
           cp -r node_modules $out/lib/tucano/node_modules
 
+          # Desktop entry and hicolor icons, so installing the package (for
+          # example with home-manager or nix profile) adds it to launchers.
+          install -Dm644 build/tucano.desktop $out/share/applications/tucano.desktop
+          for icon in build/icons/*.png; do
+            size=$(basename "$icon" .png)
+            install -Dm644 "$icon" "$out/share/icons/hicolor/$size/apps/tucano.png"
+          done
+
           makeWrapper "${electron}/bin/electron" "$out/bin/tucano" \
             --add-flags "$out/lib/tucano" \
             --set-default ELECTRON_OVERRIDE_DIST_PATH "${electron}/libexec/electron" \
