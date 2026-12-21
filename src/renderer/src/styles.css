@@ -3872,7 +3872,7 @@ p.group-start__title {
   color: var(--text);
 }
 /* Open, its reply draws over the ones below (and an older row, painted on its own, doesn't clip it). */
-.messages > .msg:has(.note-pill[aria-expanded='true']) {
+.messages .msg:has(.note-pill[aria-expanded='true']) {
   content-visibility: visible;
   position: relative;
   z-index: 2;

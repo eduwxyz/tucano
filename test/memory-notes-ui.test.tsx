@@ -25,7 +25,7 @@ vi.mock('../src/renderer/src/store', async (original) => {
 })
 const { decideMemory, forgetMemory, navigate, removeRoutine } = await import('../src/renderer/src/store')
 const { createRoot } = await import('react-dom/client')
-const { MemoryNotes, RoutineNotes } = await import('../src/renderer/src/components/Conversation')
+const { MemoryNotes, RoutineNotes, escTakenAbove } = await import('../src/renderer/src/components/Conversation')
 
 const memory = (id: string, text: string, state: Memory['state'] = 'active'): Memory => ({ id, scope: 'global', text, state, origin: 'agent', messageIds: [], createdAt: 1, confirmedAt: 1 })
 const routine = (id: string, name: string): Routine => ({ id, name, agentId: 'a1', conversationId: 'dm', prompt: '', schedule: { days: [1], time: '09:00' }, enabled: false, createdAt: 1 }) as Routine
@@ -115,6 +115,17 @@ describe('memories kept in a reply', () => {
     await show(<MemoryNotes ids={['m1']} />)
     expect(pill()).toBeNull()
     expect(text()).toContain('Quer guardar')
+  })
+
+  it('open, Esc closes the pill first, not the thread around it', async () => {
+    memories = [memory('m1', 'Primeira')]
+    await show(<MemoryNotes ids={['m1']} />)
+    expect(escTakenAbove()).toBe(false)
+    await click(pill())
+    expect(escTakenAbove()).toBe(true)
+    await act(async () => window.dispatchEvent(Object.assign(new window.Event('keydown'), { key: 'Escape' })))
+    expect(document.querySelector('.note-pop')).toBeNull()
+    expect(escTakenAbove()).toBe(false)
   })
 
   it('a memory that is gone leaves nothing', async () => {

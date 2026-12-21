@@ -2047,6 +2047,9 @@ function ThreadLink({ message, replies, noReply }: { message: Message; replies: 
 
 // A thread on the side: the message that started it, set apart, then its replies and a
 // field that answers there.
+// Something open over a thread that Esc closes first: a menu, a window, a popover (a reply's pill).
+export const escTakenAbove = (): boolean => document.querySelector('.modal, .menu, .mention-menu, .lightbox, .popover__panel') != null
+
 function ThreadPanel({ rootId, conv, title, members, focusId, focusKey, onJump }: { rootId: string; conv: Conversation; title: string; members: Agent[]; focusId?: string; focusKey?: number; onJump?: (messageId: string, threadId?: string) => void }): ReactNode {
   const root = useStore((s) => messageById(s, rootId, conv.id))
   const replies = useStore((s) => repliesOf(s, conv.id, rootId))
@@ -2069,7 +2072,7 @@ function ThreadPanel({ rootId, conv, title, members, focusId, focusKey, onJump }
   // Esc closes it, unless something on top (a menu, a window) takes the key first.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.modal, .menu, .mention-menu, .lightbox')) return
+      if (e.key !== 'Escape' || e.defaultPrevented || escTakenAbove()) return
       // Over the whole page, the first Esc brings the conversation back; the next one closes it.
       if (getState().panelWide) widenPanel(false)
       else openPanel(null)
@@ -2408,11 +2411,10 @@ export function MemoryNotes({ ids }: { ids: string[] }): ReactNode {
   const all = useStore((s) => s.memories)
   const memories = ids.flatMap((id) => all.filter((m) => m.id === id)) // gone ones (discarded, deleted) drop out
   const kept = memories.filter((m) => m.state !== 'pending')
-  const label = kept.every((m) => m.state === 'forgotten') ? L('ui.conversation.forgotNMemories', { n: kept.length }) : L('ui.conversation.keptNMemories', { n: kept.length })
   return (
     <>
       {kept.length > 0 && (
-        <NotePill icon="book" label={label}>
+        <NotePill icon="book" label={kept.every((m) => m.state === 'forgotten') ? L('ui.conversation.forgotNMemories', { n: kept.length }) : L('ui.conversation.keptNMemories', { n: kept.length })}>
           {kept.map((m) => (
             <div key={m.id} className={`note-pop__item note-pop__item--${m.state}`}>
               <p className="note-pop__text">{m.text}</p>
