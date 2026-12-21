@@ -6,6 +6,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 > **Em português:**
 > - **Novo:** a documentação do servidor mostra como rodar vários workspaces no mesmo servidor, um subdomínio para cada.
+> - **Novo:** modo espectador: um workspace pode ser aberto só para assistir, com as conversas, as rotinas e o uso visíveis e nada que mude alguma coisa.
 > - **Melhorado:** em Uso e limites, o total do mês e o gráfico diário mostram os tokens reais, com a porcentagem relida do cache logo abaixo. Os limites de cada agente continuam contando o cache a 10%.
 > - **Melhorado:** quando um agente guarda uma memória ou agenda uma rotina, a conversa mostra só uma etiqueta discreta ("Guardou na memória", "Agendou uma rotina"). Um clique abre o texto, com Desfazer.
 > - **Corrigido:** o custo de API das respostas do Claude Code em conversas longas agora conta só o de cada resposta, sem somar de novo o que já tinha sido gasto na sessão. Os custos já gravados não mudam.
@@ -15,6 +16,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 ### Added
 
 - **Several workspaces on one server.** `docs/server.md` shows how to run one container per workspace behind a reverse proxy, with one subdomain each, and what to set for it to work (`TUCANO_URL`, `TUCANO_TRUST_PROXY`, the `Host` header). (#978)
+- **Spectator mode.** When a proxy in front of the server marks the snapshot `spectator: true`, the app opens read-only: only conversations, routines and usage, a "watching live · read-only" bar instead of the message field, no steer, stop or retry, and question and approval cards shown with their buttons disabled. Only reads leave the app; every other call resolves without going out. Without the flag nothing changes.
 
 ### Changed
 

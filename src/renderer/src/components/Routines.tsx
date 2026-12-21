@@ -53,6 +53,7 @@ import { Modal } from './Modal'
 import { Select } from './Select'
 import { calledWords, FAILED, failedWords, finished, firstLine, isOff, listSections, markOf, nextWords, quietWords, routineWords, waitWords, WAITS, type Need, type Occ } from './routines-view'
 import { RoutinePrompt } from './RoutinePrompt'
+import { isSpectator } from '../spectator-mode'
 
 // Sunday first, seven separated by commas in each catalog.
 const DAYS = (): string[] => L('ui.routines.dayInitials').split(',')
@@ -160,6 +161,8 @@ export function RoutinesPage(): ReactNode {
   const [problems, setProblems] = useState(false)
   const [showOff, setShowOff] = useState(false)
   const now = useNow()
+  // Watching (spectator-mode.ts): the week and the list to read; nothing made, edited, run or switched.
+  const readOnly = isSpectator()
 
   const show = (v: View): void => {
     lastView = v
@@ -176,12 +179,12 @@ export function RoutinesPage(): ReactNode {
     ...patch
   })
   const create = (patch: Partial<Draft> = {}): void => {
-    if (agents.length === 0) return
+    if (agents.length === 0 || readOnly) return
     setOpen(null)
     setDraft(blank(patch))
   }
   const fromExample = (ex: Example): void => {
-    if (agents.length === 0) return
+    if (agents.length === 0 || readOnly) return
     setOpen(null)
     setDraft(blank({}, ex))
   }
@@ -232,9 +235,11 @@ export function RoutinesPage(): ReactNode {
       fill
       title={L('ui.routines.routines')}
       actions={
-        <button className="btn btn--primary btn--sm" disabled={agents.length === 0} title={L('ui.routines.newRoutineN')} onClick={() => create()}>
-          <Icon name="plus" size={14} /> {L('ui.routines.newRoutine')}
-        </button>
+        !readOnly && (
+          <button className="btn btn--primary btn--sm" disabled={agents.length === 0} title={L('ui.routines.newRoutineN')} onClick={() => create()}>
+            <Icon name="plus" size={14} /> {L('ui.routines.newRoutine')}
+          </button>
+        )
       }
     >
       <div className="rt-bar">
@@ -321,7 +326,7 @@ export function RoutinesPage(): ReactNode {
             now={now}
             dim={dim}
             selected={open?.occ.key}
-            empty={routines.length === 0}
+            empty={routines.length === 0 && !readOnly}
             onPick={pick}
             onSlot={(day, time) => create({ schedule: { days: [new Date(day).getDay()], time } })}
             onExample={fromExample}
@@ -344,10 +349,14 @@ export function RoutinesPage(): ReactNode {
                     <strong className="truncate">{r.name}</strong>
                     <span className="muted small truncate">{describeRoutine(r)}</span>
                     <span className="grow" />
-                    <button className="text-btn" onClick={() => setDraft({ ...r })}>
-                      {L('ui.routines.edit')}
-                    </button>
-                    <Toggle on={r.enabled} onChange={(enabled) => turn(r, enabled)} />
+                    {!readOnly && (
+                      <>
+                        <button className="text-btn" onClick={() => setDraft({ ...r })}>
+                          {L('ui.routines.edit')}
+                        </button>
+                        <Toggle on={r.enabled} onChange={(enabled) => turn(r, enabled)} />
+                      </>
+                    )}
                   </div>
                 )
               })}
@@ -360,7 +369,7 @@ export function RoutinesPage(): ReactNode {
 
       {open && <Popover occ={open.occ} rect={open.rect} onClose={() => setOpen(null)} onEdit={(r) => (setOpen(null), setDraft({ ...r }))} onDuplicate={(r) => (setOpen(null), setDraft(duplicateDraft(r)))} />}
 
-      {draft && (
+      {draft && !readOnly && (
         <Modal title={draft.id ? L('ui.routines.editRoutine') : L('ui.routines.newRoutine')} variant="form" onClose={() => setDraft(null)}>
           <RoutineForm key={draft.id ?? 'new'} draft={draft} onChange={setDraft} onClose={() => setDraft(null)} />
         </Modal>
@@ -565,7 +574,8 @@ function Calendar({
               <div
                 key={d}
                 className={`cal__col ${isToday ? 'is-today' : ''}`}
-                onMouseMove={(e) => e.target === e.currentTarget && setGhost({ day: d, min: slot(e) })}
+                // Watching (spectator-mode.ts), an empty slot makes nothing: no ghost of a new routine there.
+                onMouseMove={(e) => !isSpectator() && e.target === e.currentTarget && setGhost({ day: d, min: slot(e) })}
                 onMouseLeave={() => setGhost(null)}
                 onClick={(e) => e.target === e.currentTarget && onSlot(d, time(slot(e)))}
               >
@@ -637,7 +647,7 @@ function Examples({ onExample }: { onExample: (ex: Example) => void }): ReactNod
 // ---------- the list ----------
 
 // Someone else's own routine, or the channel's for a member: seen, not changed here (the editor says why).
-const mayChangeIn = (admin: boolean, you: string | undefined) => (r: Routine): boolean => admin || (r.scope !== 'channel' && (!r.owner || r.owner === you))
+const mayChangeIn = (admin: boolean, you: string | undefined) => (r: Routine): boolean => !isSpectator() && (admin || (r.scope !== 'channel' && (!r.owner || r.owner === you)))
 
 // What a row opens the card on: its last run, or the next one, or the routine itself.
 const occOf = (r: Routine, last: Occ | undefined, next: number | undefined): Occ =>
@@ -668,6 +678,7 @@ function RoutineList({
   const admin = useStore(amAdmin)
   const you = useStore((s) => s.you)
   const mayChange = mayChangeIn(admin, you)
+  const watching = isSpectator()
   const { needs, next, off } = useMemo(() => listSections(routines, runs, now), [routines, runs, now])
   // One problem is open at a time: the first, until another is picked (or it's closed).
   const [picked, setPicked] = useState<string | null | undefined>(undefined)
@@ -695,8 +706,8 @@ function RoutineList({
       <div className="rt-list">
         <div className="rt-empty">
           <strong>{L('ui.routines.noRoutinesYet')}</strong>
-          <span>{L('ui.routines.createARoutineWithNewRoutine')}</span>
-          <Examples onExample={onExample} />
+          {!watching && <span>{L('ui.routines.createARoutineWithNewRoutine')}</span>}
+          {!watching && <Examples onExample={onExample} />}
         </div>
       </div>
     )
@@ -732,7 +743,7 @@ function RoutineList({
                         {L('ui.routines.runNow')}
                       </button>
                     )}
-                    <Toggle on={r.enabled} label={L('ui.routines.turnNameOnOrOff', { name: r.name })} onChange={(enabled) => turn(r, enabled)} />
+                    {!watching && <Toggle on={r.enabled} label={L('ui.routines.turnNameOnOrOff', { name: r.name })} onChange={(enabled) => turn(r, enabled)} />}
                   </span>
                   <span className={`rt-row__next ${r.trigger ? 'is-watch' : ''}`}>
                     {r.trigger ? (
@@ -762,10 +773,12 @@ function RoutineList({
                     <span className="rt-row__last" />
                   </button>
                   <span className="rt-row__acts is-shown">
-                    <button className="text-btn" onClick={() => onEdit(r)}>
-                      {L('ui.routines.edit')}
-                    </button>
-                    {finished(r) ? <span className="rt-row__done">{L('ui.routines.ranWhen', { when: when(r.lastAt!) })}</span> : <Toggle on={r.enabled} label={L('ui.routines.turnNameOn', { name: r.name })} onChange={(enabled) => turn(r, enabled)} />}
+                    {!watching && (
+                      <button className="text-btn" onClick={() => onEdit(r)}>
+                        {L('ui.routines.edit')}
+                      </button>
+                    )}
+                    {finished(r) ? <span className="rt-row__done">{L('ui.routines.ranWhen', { when: when(r.lastAt!) })}</span> : !watching && <Toggle on={r.enabled} label={L('ui.routines.turnNameOn', { name: r.name })} onChange={(enabled) => turn(r, enabled)} />}
                   </span>
                 </div>
               ))}
@@ -843,7 +856,8 @@ function Popover({ occ, rect, onClose, onEdit, onDuplicate }: { occ: Occ; rect: 
   const connector = useStore((s) => (r?.trigger?.kind === 'poll' ? s.connectors.find((c) => c.id === (r.trigger as { connectorId: string }).connectorId) : undefined))
   const [confirm, setConfirm] = useState(false)
   // Someone else's own routine, or the channel's for a member: seen, not changed here (the editor says why).
-  const mayChange = useStore((s) => !r || amAdmin(s) || (r.scope !== 'channel' && (!r.owner || r.owner === s.you)))
+  const watching = isSpectator()
+  const mayChange = useStore((s) => !watching && (!r || amAdmin(s) || (r.scope !== 'channel' && (!r.owner || r.owner === s.you))))
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   // A long request opened whole: the panel grows, and places itself again to stay inside the window.
@@ -882,7 +896,7 @@ function Popover({ occ, rect, onClose, onEdit, onDuplicate }: { occ: Occ; rect: 
           {agent?.name ?? L('ui.routines.agent')} · {where}
         </span>
         <span className="grow" />
-        {r && !(r.schedule.once && !r.enabled && r.lastAt) && <Toggle on={r.enabled} onChange={(enabled) => turn(r, enabled)} />}
+        {r && !watching && !(r.schedule.once && !r.enabled && r.lastAt) && <Toggle on={r.enabled} onChange={(enabled) => turn(r, enabled)} />}
         <button className="icon-btn" title={L('ui.routines.closeEsc')} onClick={onClose}>
           <Icon name="x" size={14} />
         </button>
@@ -947,7 +961,7 @@ function Popover({ occ, rect, onClose, onEdit, onDuplicate }: { occ: Occ; rect: 
               </button>
             )}
             <span className="grow" />
-            {r && (
+            {r && !watching && (
               <>
                 <button className="icon-btn" title={L('ui.routines.duplicate')} onClick={() => onDuplicate(r)}>
                   <Icon name="copy" size={14} />

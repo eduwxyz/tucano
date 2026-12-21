@@ -8,6 +8,7 @@ import { Executions, toExecutions } from './Executions'
 import { Sheet } from './Pages'
 import { AdminOnly } from './People'
 import { AgentAvatar, duration, Icon, shortTime, tokens, usd } from './ui'
+import { isSpectator } from '../spectator-mode'
 
 const DAY = 86_400_000
 const APP = 'app' // the chart's one color for the app's own turns: router, memory, the Tuca
@@ -50,7 +51,9 @@ export function UsagePage(): ReactNode {
   // Execuções also catches up when a reply ends with no receipt (one that failed before any usage).
   const ended = useStore((s) => `${count}:${[...workingOn(s).values()].map((m) => m.id).join()}`)
   // What the team spends is the admins' (a member can still land here from the search).
-  const admin = useStore(amAdmin)
+  // Someone watching (spectator-mode.ts) sees it too: the proxy that let them in decides what's shown.
+  const watching = isSpectator()
+  const admin = useStore(amAdmin) || watching
   useEffect(() => void (admin && loadUsage().then(setU)), [count, admin])
   // Brought here for the executions (the Report's link): straight to them, already filtered.
   const wanted = useStore((s) => (s.view?.kind === 'usage' ? s.view.executions : undefined))
@@ -85,9 +88,11 @@ export function UsagePage(): ReactNode {
         <p className="read-empty">{L('ui.usage.doingTheMath')}</p>
       ) : (
         <>
-          <button className="btn btn--ghost btn--sm usage-jump" onClick={toExecutions}>
-            {L('ui.usage.seeExecutions')}
-          </button>
+          {!watching && (
+            <button className="btn btn--ghost btn--sm usage-jump" onClick={toExecutions}>
+              {L('ui.usage.seeExecutions')}
+            </button>
+          )}
           <Month u={u} claude={billing.find((b) => b.id === 'claude')?.status} />
           {billing.find((b) => b.id === 'claude')?.status.route === 'plan' && <Quota />}
           {billing.find((b) => b.id === 'codex')?.status.route === 'plan' && <CodexQuota />}
@@ -98,7 +103,8 @@ export function UsagePage(): ReactNode {
             <Models u={u} />
             <Backstage u={u} />
           </div>
-          <Executions key={JSON.stringify(wanted ?? {})} filter={wanted} refresh={ended} />
+          {/* The list of executions is read on its own (not one of a spectator's reads): left out there. */}
+          {!watching && <Executions key={JSON.stringify(wanted ?? {})} filter={wanted} refresh={ended} />}
         </>
       )}
     </Sheet>
@@ -423,7 +429,7 @@ function AgentRow({ agent: a, stats, elapsed, daysInMonth, monthStart }: { agent
   }
 
   return (
-    <button className={`usage-agent ${tone}`} onClick={() => navigate({ kind: 'agent', id: a.id })}>
+    <button className={`usage-agent ${tone}`} disabled={isSpectator()} onClick={() => navigate({ kind: 'agent', id: a.id })}>
       <AgentAvatar agent={a} size={30} />
       <span className="usage-agent__who">
         <strong>{a.name}</strong>
