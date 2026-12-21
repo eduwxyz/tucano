@@ -4,6 +4,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Fixed
+
+- **Routines list describes "When the conversation goes quiet" correctly.** A routine with that trigger was listed as "when something new shows up in a connector"; it now reads "when the conversation is quiet for 30 min", the same as in the form. (#980)
+
 ## [0.8.0] - 2026-12-20
 
 > **Em português:**
