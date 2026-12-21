@@ -246,6 +246,7 @@
   "core.chrome.onlyHttpAndHttpsAddresses": "Só endereços http e https.",
   "core.chrome.pageDidntAnswer": "a página não respondeu",
   "core.chrome.pageDidntLoadIn30S": "a página não carregou em 30 s",
+  "core.chrome.profileInUse": "Este perfil do Chrome já está em uso. Feche-o e tente de novo.",
   "core.chrome.takeTheBrowserOverBefore": "Assuma o navegador antes de usar.",
   "core.chrome.thatElementIsNoLongerOnThe": "Esse elemento não está mais na página. Leia a página de novo.",
   "core.chrome.thatFieldIsNoLongerOnThe": "Esse campo não está mais na página. Leia a página de novo.",

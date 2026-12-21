@@ -7,11 +7,11 @@
 // screen streams to the app while it changes, so the panel is a live view.
 import { spawn, type ChildProcess } from 'node:child_process'
 import type { Readable, Writable } from 'node:stream'
-import { existsSync, mkdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { L } from '../shared/lang'
 import { cookieOfSite, onSite, siteOrigins } from '../shared/lane'
-import { chromeKeyringFlags, findChrome, userAgentPlatform } from './platform'
+import { chromeKeyringFlags, chromeProfileLink, findChrome, isWin, sweepChromeProfileLinks, userAgentPlatform } from './platform'
 import { fillRefused, FILL, HIDE_SECRETS, POINT, PICK, SNAPSHOT, TEXT } from '../shared/page'
 import { MAX_FILE_BYTES, type BrowserInput, type BrowserOp, type BrowserReply } from '../shared/types'
 import { land, partialFolder, refuse } from './downloads'
@@ -55,6 +55,14 @@ const alive = (pid: number): boolean => {
 }
 const exited = (proc: ChildProcess, ms: number): Promise<unknown> =>
   Promise.race([proc.exitCode !== null || proc.signalCode !== null ? Promise.resolve() : new Promise((r) => proc.once('exit', r)), wait(ms)])
+
+// Windows Chrome holds lockfile until exit. Check the real directory before writing preferences
+// or clearing anything, even when Chrome was started under a different name for that directory.
+function checkProfile(profile: string): void {
+  if (isWin && ['lockfile', 'SingletonLock'].some((name) => lstatSync(join(profile, name), { throwIfNoEntry: false }))) {
+    throw new Error(L('core.chrome.profileInUse'))
+  }
+}
 
 // Chrome takes a moment to let go of its profile; a new one started before that just hands over to it.
 async function gone(proc: ChildProcess, ms = 10_000): Promise<void> {
@@ -277,7 +285,7 @@ export class ChromeBrowsers {
   private wallHeaded = new Set<string>()
   private wallTried = new Map<string, Set<string>>()
   private relaunching = new Map<string, Promise<BrowserReply>>() // one switch to a window at a time, shared
-  private procs = new Set<ChildProcess>() // every Chrome started, including one still opening when the app quits
+  private procs = new Map<ChildProcess, string | undefined>() // every Chrome started and its temporary junction, if any
   private quits = 0 // a switch to a window under way when the app quits opens nothing more
 
   constructor(
@@ -299,6 +307,7 @@ export class ChromeBrowsers {
     // stands: wait, use another source, or ask the person to take the browser over.
     private wallWindows = process.platform !== 'darwin'
   ) {
+    sweepChromeProfileLinks(dir)
     process.on('exit', () => this.quit())
     if (idleMs) setInterval(() => void this.closeIdle(), Math.min(60_000, Math.max(100, idleMs / 2))).unref()
   }
@@ -327,9 +336,21 @@ export class ChromeBrowsers {
 
   quit(): void {
     this.quits++
-    for (const proc of this.procs) proc.kill()
-    this.procs.clear()
+    for (const proc of this.procs.keys()) {
+      proc.kill()
+      this.release(proc)
+    }
     this.tabs.clear()
+  }
+
+  private release(proc: ChildProcess): void {
+    const link = this.procs.get(proc)
+    this.procs.delete(proc)
+    if (link) {
+      try {
+        unlinkSync(link) // only the junction, never its contents
+      } catch {}
+    }
   }
 
   private profile(agentId: string): string {
@@ -338,19 +359,21 @@ export class ChromeBrowsers {
 
   private async launch(agentId: string, headed: boolean, url?: string, offscreen = false): Promise<Tab> {
     const profile = this.profile(agentId)
+    checkProfile(profile)
     mkdirSync(profile, { recursive: true })
     const downloads = agentId.startsWith('.shot-') ? undefined : this.downloads?.(agentId)
     if (downloads) pdfsDownload(profile)
     // A Chrome left behind (the app crashed) still holds the profile: a new one would just hand over to it.
     try {
-      const pid = Number(readlinkSync(join(profile, 'SingletonLock')).split('-').pop())
+      const pid = !isWin && Number(readlinkSync(join(profile, 'SingletonLock')).split('-').pop())
       if (pid && alive(pid)) {
         process.kill(pid)
         for (let i = 0; i < 50 && alive(pid); i++) await wait(200)
       }
     } catch {}
+    const link = chromeProfileLink(profile)
     const args = [
-      `--user-data-dir=${profile}`,
+      `--user-data-dir=${link ?? profile}`,
       '--remote-debugging-pipe',
       '--disable-blink-features=AutomationControlled', // navigator.webdriver stays false, as in any Chrome
       '--no-first-run',
@@ -367,14 +390,21 @@ export class ChromeBrowsers {
       ...(headed ? ['--new-window', `--window-position=${offscreen ? `${OFF_SCREEN},${OFF_SCREEN}` : `${IN_VIEW},${IN_VIEW}`}`] : ['--headless=new', '--mute-audio']),
       url && /^https?:/.test(url) ? url : 'about:blank'
     ]
-    const proc = spawn(this.bin, args, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
-    this.procs.add(proc)
-    proc.once('exit', () => this.procs.delete(proc))
+    let proc: ChildProcess
+    try {
+      proc = spawn(this.bin, args, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
+    } catch (error) {
+      if (link) unlinkSync(link)
+      throw error
+    }
+    this.procs.set(proc, link)
+    proc.once('exit', () => this.release(proc))
     const onFrame = this.onFrame
     const tab = new Tab(proc, headed, onFrame && ((jpeg) => onFrame(agentId, jpeg)))
     tab.offscreen = offscreen
     let timer: ReturnType<typeof setTimeout> | undefined
     const failed = new Promise<never>((_, reject) => {
+      proc.once('error', reject)
       proc.once('exit', () => reject(new Error(L('core.chrome.chromeClosedRightAfterOpening'))))
       // The first open on a computer can be slow, with nothing of Chrome in memory yet. As long as any other answer gets (see send).
       // 90 s, not 30: a cold Chrome with a brand-new profile took 22 s on GitHub's Windows runner and
@@ -387,7 +417,8 @@ export class ChromeBrowsers {
       await this.watchDownloads(tab, downloads)
       if (offscreen) await this.placeWindow(tab, OFF_SCREEN) // the flag alone doesn't hold on macOS
     } catch (e) {
-      proc.kill()
+      if (proc.pid) proc.kill()
+      else this.release(proc) // a failed spawn never emits exit
       throw e
     } finally {
       clearTimeout(timer)
@@ -583,7 +614,11 @@ export class ChromeBrowsers {
         await gone(t.proc)
       }
       if (op === 'clear') {
-        rmSync(this.profile(agentId), { recursive: true, force: true })
+        if (isWin) await this.closing.get(agentId)
+        const profile = this.profile(agentId)
+        checkProfile(profile)
+        // Windows can keep individual files open briefly after Chrome releases the profile.
+        rmSync(profile, { recursive: true, force: true, maxRetries: isWin ? 5 : 0 })
       }
       return { url: '', title: '' }
     }
