@@ -16,7 +16,7 @@ import { grokLogin, parseGrokModels } from './grok'
 import { readClineLogins } from './cline'
 import { userHermesProviders } from './hermes'
 import { parseCopilotModels } from './copilot'
-import { DSH_MODELS, dshKey, userDshHome } from './dsh'
+import { DSH_GO, DSH_MODELS, dshGoCatalog, dshKeys, userDshHome } from './dsh'
 
 // The app waits for these answers before anything can run, so the limit has to hold whatever the
 // command does. execFile's own timeout only sends SIGTERM, which an interactive zsh ignores, and it
@@ -451,26 +451,30 @@ export async function detectCopilot(): Promise<{ status: EngineStatus; models: s
   }
 }
 
-// DeepSeek Harness. Its models are the CLI's own catalog. It has no sign-in command and no
-// command that says whether a key is set, so the key is looked for where dsh reads it: the
-// credential store `dsh web` writes, its home's .env, and the environment (the person's shell's
-// too, which an app opened from Finder doesn't get). Whether DeepSeek takes it shows on the
-// first reply.
+// DeepSeek Harness, on DeepSeek's API, on OpenCode Go, or both. Its models: DeepSeek's are the CLI's
+// own catalog, OpenCode Go's the pi-ai catalog the installed CLI carries ("opencode-go/<id>"). It
+// has no sign-in command and no command that says whether a key is set, so each route's key is
+// looked for where dsh reads it: the credential store `dsh web` writes, its home's .env, and the
+// environment (the person's shell's too, which an app opened from Finder doesn't get). Whether the
+// provider takes the key shows on the first reply.
 export async function detectDsh(shell: NodeJS.ProcessEnv = {}): Promise<{ status: EngineStatus; models: string[] }> {
   const path = await which('dsh')
   if (!path) return { status: { installed: false, loggedIn: false }, models: [] }
   const env = { ...process.env, ...shell }
   const v = await run(path, ['--version'], 15_000, env)
-  const key = dshKey(env, userDshHome(env))
+  const keys = dshKeys(env, userDshHome(env))
+  const go = keys.go ? Object.keys(dshGoCatalog(path) ?? {}).map((id) => `${DSH_GO}/${id}`) : []
+  const models = [...(keys.deepseek ? DSH_MODELS : []), ...go]
+  const routes = [...(keys.deepseek ? [`DeepSeek API · ${DSH_MODELS.length} ${L('core.engines.detect.models')}`] : []), ...(keys.go ? [`OpenCode Go · ${go.length} ${L('core.engines.detect.models')}`] : [])]
   return {
     status: {
       installed: true,
       path,
       version: version(v.stdout),
-      loggedIn: !!key,
-      ...(key ? { route: 'apikey' as const, account: `DeepSeek API · ${DSH_MODELS.length} ${L('core.engines.detect.models')}` } : { account: L('core.engines.detect.noDeepseekKeyOpenDshWeb') })
+      loggedIn: models.length > 0,
+      ...(models.length ? { route: keys.deepseek ? ('apikey' as const) : ('plan' as const), account: routes.join(' + ') } : { account: L('core.engines.detect.noDeepseekKeyOpenDshWeb') })
     },
-    models: key ? DSH_MODELS : []
+    models
   }
 }
 

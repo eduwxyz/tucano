@@ -1,14 +1,15 @@
 import { randomBytes } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { GATEWAY_NAME } from './claude'
 import { lastLines, num, parseJson, runCli, type Parser } from './cli'
 import type { Engine, EngineEvent, Turn, Usage } from './types'
 import type { Effort } from '../../shared/types'
 import { L } from '../../shared/lang'
 
-// DeepSeek Harness, the `dsh` CLI (@deepseek-ai/dsh), on the DeepSeek API. A turn is its
+// DeepSeek Harness, the `dsh` CLI (@deepseek-ai/dsh), on the DeepSeek API or on OpenCode Go
+// (OpenCode's subscription, which serves DeepSeek's models and others). A turn is its
 // headless profile, one shot: `dsh --profile headless --patch <turn.yml> --json -`, the prompt
 // on stdin, one JSON event per line on stdout. dsh is a tree of plugins ("rows") put together
 // from patch layers; the turn's own layer (dshPatch) comes last and wins:
@@ -21,7 +22,7 @@ import { L } from '../../shared/lang'
 // Each turn runs with a DSH_HOME of its own: none of the person's AGENTS.md, profiles, patches,
 // settings, skills or sessions loads. The key stays the person's: their credential store
 // (~/.dsh/.credentials.yaml, what `dsh web` writes) is read where it is, their ~/.dsh/.env is
-// copied in, and DEEPSEEK_API_KEY in the environment works as dsh's own fallback.
+// copied in, and DEEPSEEK_API_KEY or OPENCODE_API_KEY in the environment works as dsh's own fallback.
 
 // --json (dsh 0.3): session {sessionId, cwd} first; status {phase: turn_start | step_start |
 // step_end (with usage, when every attempt reported it) | turn_end (with reason)}; thinking
@@ -33,14 +34,61 @@ import { L } from '../../shared/lang'
 
 export const DSH_MODELS = ['deepseek-flash', 'deepseek-v4-pro'] // the CLI's own catalog (dsh-llm-deepseek)
 export const DSH_PROVIDER = 'deepseek-official' // the API-key route (dsh-llm-deepseek-api-key)
+// OpenCode Go, a route of dsh's pi-ai adapter: its models are in pi-ai's catalog, the key in OPENCODE_API_KEY.
+export const DSH_GO = 'opencode-go'
 
 const charsToTokens = (chars: number): number => Math.ceil(chars / 4)
 
 // DeepSeek takes off, low, high or max.
 export const dshEffort = (effort: Effort): 'low' | 'high' | 'max' => (effort === 'low' ? 'low' : effort === 'xhigh' ? 'max' : 'high')
 
-// A model as the app keeps it ("dsh:deepseek-flash" when it went by name), as the CLI takes it.
-export const dshModel = (model: string): string => (model.startsWith('dsh:') ? model.slice(4) : model)
+// A model as the app keeps it, as the CLI takes it: the route and the model. "deepseek-flash" is
+// DeepSeek's own API, "opencode-go/kimi-k3" OpenCode Go ("dsh:…" when it went by name).
+export function dshRoute(model: string): { provider: string; model: string } {
+  const name = model.startsWith('dsh:') ? model.slice(4) : model
+  return name.startsWith(`${DSH_GO}/`) ? { provider: DSH_GO, model: name.slice(DSH_GO.length + 1) } : { provider: DSH_PROVIDER, model: name }
+}
+
+// pi-ai's levels, low to high, and the ones a model takes, as pi-ai counts them
+// (getSupportedThinkingLevels): a level the model's map sets to null is refused, and xhigh and max
+// only when the map names them. A model with no map takes the rest.
+const LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+export type GoLevels = Record<string, string | null> | null
+export const goSupported = (map: GoLevels): string[] => LEVELS.filter((l) => (map?.[l] === null ? false : l === 'xhigh' || l === 'max' ? map?.[l] !== undefined : true))
+
+// The agent's effort on an OpenCode Go model: the same level when the model takes it, else the
+// nearest above, else the nearest below (pi-ai's clamp). dsh refuses a level the model doesn't take.
+export function goEffort(effort: Effort, map: GoLevels): string | undefined {
+  const can = goSupported(map).filter((l) => l !== 'off')
+  const at = LEVELS.indexOf(effort)
+  return LEVELS.slice(at).find((l) => can.includes(l)) ?? [...LEVELS.slice(0, at)].reverse().find((l) => can.includes(l))
+}
+
+// OpenCode Go's models in the pi-ai catalog the installed dsh carries, with the levels each takes:
+// { "chat:<id>": { id, thinkingLevelMap } } under each wire protocol. Found from the CLI's own
+// path (the npm package's folder, its own node_modules or the one it was hoisted to). Read each
+// time (a small file): an update of dsh brings its new models.
+export function dshGoCatalog(bin: string): Record<string, GoLevels> | undefined {
+  const data = join('@earendil-works', 'pi-ai', 'dist', 'providers', 'data', 'opencode-go.json')
+  let real = bin
+  try {
+    real = realpathSync(bin)
+  } catch {
+    // a path that's gone: no catalog
+  }
+  const pkg = /\.(cmd|ps1)$/i.test(real) ? join(dirname(real), 'node_modules', '@deepseek-ai', 'dsh') : dirname(dirname(real))
+  for (const file of [join(pkg, 'node_modules', data), join(pkg, '..', '..', data)]) {
+    try {
+      const body = JSON.parse(readFileSync(file, 'utf8')) as Record<string, Record<string, { id?: unknown; thinkingLevelMap?: GoLevels }>>
+      const found: Record<string, GoLevels> = {}
+      for (const models of Object.values(body)) for (const [key, m] of Object.entries(models ?? {})) if (key.startsWith('chat:') && typeof m.id === 'string') found[m.id] = m.thinkingLevelMap ?? null
+      return found
+    } catch {
+      // not here
+    }
+  }
+  return undefined
+}
 
 export function dshParser(sent = 0): Parser {
   let text = ''
@@ -155,16 +203,24 @@ export interface DshTurnDirs {
 }
 
 // The turn's patch layer, as YAML (each row in JSON, which YAML reads as it is).
-export function dshPatch(turn: Pick<Turn, 'model' | 'effort' | 'system' | 'web' | 'mcpUrl'>, dirs: Pick<DshTurnDirs, 'root'>, credentials: string): string {
+// `go`: OpenCode Go's catalog (dshGoCatalog), for the levels its model takes; without it the effort stays
+// out, and dsh runs the model with its thinking off rather than refuse the turn.
+export function dshPatch(turn: Pick<Turn, 'model' | 'effort' | 'system' | 'web' | 'mcpUrl'>, dirs: Pick<DshTurnDirs, 'root'>, credentials: string, go?: Record<string, GoLevels>): string {
+  const route = dshRoute(turn.model)
+  const effort = route.provider === DSH_GO ? (go && route.model in go ? goEffort(turn.effort, go[route.model] ?? null) : undefined) : dshEffort(turn.effort)
+  const inserts: Record<string, unknown>[] = []
+  // pi-ai's adapter serves no route until one is declared: the turn declares OpenCode Go's, from its catalog.
+  if (route.provider === DSH_GO) inserts.push({ id: `llm-pi-ai-${DSH_GO}`, name: '@deepseek-ai/dsh-llm-pi-ai/provider', config: { provider: DSH_GO, apiKeyEnv: 'OPENCODE_API_KEY' } })
+  if (turn.mcpUrl) inserts.push({ id: `mcp-${GATEWAY_NAME}`, name: '@deepseek-ai/dsh-mcp-client', config: { serverName: GATEWAY_NAME, transport: 'streamable-http', url: turn.mcpUrl, startupTimeoutMs: 30_000 } })
   const rows: Record<string, unknown>[] = [
     { id: 'credentials', disabled: false, config: { path: credentials, watch: false } },
     { id: 'session-persistence-jsonl', config: { root: join(dirs.root, 'sessions') } },
     { id: 'storage-json', config: { root: join(dirs.root, 'storages') } },
-    { id: 'agent-default-model', config: { provider: DSH_PROVIDER, model: dshModel(turn.model), reasoningEffort: dshEffort(turn.effort) } },
+    { id: 'agent-default-model', config: { ...route, ...(effort ? { reasoningEffort: effort } : {}) } },
     { id: 'system-prompt', config: { personaPrefix: dshLiteral(turn.system), personaSuffix: '' } },
     ...[...OFF, ...(turn.web ? [] : ['tool-web'])].map((id) => ({ id, disabled: true }))
   ]
-  if (turn.mcpUrl) rows.push({ insert: [{ id: `mcp-${GATEWAY_NAME}`, name: '@deepseek-ai/dsh-mcp-client', config: { serverName: GATEWAY_NAME, transport: 'streamable-http', url: turn.mcpUrl, startupTimeoutMs: 30_000 } }] })
+  if (inserts.length) rows.push({ insert: inserts })
   return rows.map((r) => `- ${JSON.stringify(r)}`).join('\n') + '\n'
 }
 
@@ -194,7 +250,7 @@ export function dshEnv(dirs: Pick<DshTurnDirs, 'root' | 'home'>, base: NodeJS.Pr
   const env: NodeJS.ProcessEnv = { ...base, DSH_HOME: dirs.home, DSH_AGENTS_HOME: join(dirs.home, 'agents'), DSH_TELEMETRY_MODE: 'DISABLED', GIT_CEILING_DIRECTORIES: dirs.root }
   delete env['DSH_PERMISSION_MODE']
   // An empty key exported in the shell would hide the one in .env (dsh reads the environment first).
-  if (!env['DEEPSEEK_API_KEY']?.trim()) delete env['DEEPSEEK_API_KEY']
+  for (const k of ['DEEPSEEK_API_KEY', 'OPENCODE_API_KEY']) if (!env[k]?.trim()) delete env[k]
   return env
 }
 
@@ -216,9 +272,11 @@ export function sweepDshTurns(appDir: string, now = Date.now()): void {
   }
 }
 
-// Where the DeepSeek API key is, if anywhere: the credential store `dsh web` writes, the home's
-// .env, or the environment. dsh has no command that says, and asking the API would cost a request.
-export function dshKey(env: NodeJS.ProcessEnv, userHome: string): 'store' | 'env-file' | 'env' | undefined {
+// Which routes have a key, and where it is: the credential store `dsh web` writes (OpenCode Go's
+// also as a sign-in record, llm-pi-ai/opencode-go), the home's .env, or the environment. dsh has
+// no command that says, and asking the API would cost a request.
+export type KeySource = 'store' | 'env-file' | 'env'
+export function dshKeys(env: NodeJS.ProcessEnv, userHome: string): { deepseek?: KeySource; go?: KeySource } {
   const read = (p: string): string => {
     try {
       return readFileSync(p, 'utf8')
@@ -226,10 +284,19 @@ export function dshKey(env: NodeJS.ProcessEnv, userHome: string): 'store' | 'env
       return ''
     }
   }
-  if (/^\s+DEEPSEEK_API_KEY:\s*\S/m.test(read(join(userHome, '.credentials.yaml')))) return 'store'
-  if (/^\s*(export\s+)?DEEPSEEK_API_KEY\s*=\s*\S/m.test(read(join(userHome, '.env')))) return 'env-file'
-  if (env['DEEPSEEK_API_KEY']?.trim()) return 'env'
-  return undefined
+  const store = read(join(userHome, '.credentials.yaml'))
+  const dotenv = read(join(userHome, '.env'))
+  const find = (name: string, record?: string): KeySource | undefined =>
+    new RegExp(`^\\s+${name}:\\s*\\S`, 'm').test(store) || (record && new RegExp(`^\\s+${record.replace('/', '\\/')}:\\s*$`, 'm').test(store))
+      ? 'store'
+      : new RegExp(`^\\s*(export\\s+)?${name}\\s*=\\s*\\S`, 'm').test(dotenv)
+        ? 'env-file'
+        : env[name]?.trim()
+          ? 'env'
+          : undefined
+  const deepseek = find('DEEPSEEK_API_KEY')
+  const go = find('OPENCODE_API_KEY', `llm-pi-ai/${DSH_GO}`)
+  return { ...(deepseek ? { deepseek } : {}), ...(go ? { go } : {}) }
 }
 
 export function dshEngine(bin: () => string | undefined, appDir: string, shellEnv: () => Promise<NodeJS.ProcessEnv> = async () => ({})): Engine {
@@ -249,7 +316,7 @@ export function dshEngine(bin: () => string | undefined, appDir: string, shellEn
       const userHome = userDshHome(base)
       const dirs = dshTurnDirs(appDir, userHome)
       try {
-        writeFileSync(dirs.patch, dshPatch(turn, dirs, join(userHome, '.credentials.yaml')))
+        writeFileSync(dirs.patch, dshPatch(turn, dirs, join(userHome, '.credentials.yaml'), dshRoute(turn.model).provider === DSH_GO ? dshGoCatalog(path) : undefined))
         yield* runCli({ bin: path, args: dshArgs(dirs.patch), stdin: turn.prompt, cwd: dirs.work, signal: turn.signal, parser: dshParser(turn.system.length + turn.prompt.length), env: dshEnv(dirs, base) })
       } finally {
         try {

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Parser } from '../src/core/engines/cli'
-import { DSH_MODELS, dshArgs, dshEffort, dshEngine, dshEnv, dshKey, dshLiteral, dshModel, dshParser, dshPatch, dshTurnDirs, sweepDshTurns, userDshHome } from '../src/core/engines/dsh'
+import { DSH_MODELS, dshArgs, dshEffort, dshEngine, dshEnv, dshGoCatalog, dshKeys, dshLiteral, dshParser, dshPatch, dshRoute, dshTurnDirs, goEffort, goSupported, sweepDshTurns, userDshHome } from '../src/core/engines/dsh'
 import type { EngineEvent } from '../src/core/engines/types'
 import { explainEngineError } from '../src/shared/engine-errors'
 
@@ -95,8 +95,10 @@ describe('DeepSeek Harness turn', () => {
 
   it("maps the app's efforts to DeepSeek's and takes a model kept by name", () => {
     expect(['low', 'medium', 'high', 'xhigh'].map((e) => dshEffort(e as 'low'))).toEqual(['low', 'high', 'high', 'max'])
-    expect(dshModel('dsh:deepseek-flash')).toBe('deepseek-flash')
-    expect(dshModel('deepseek-v4-pro')).toBe('deepseek-v4-pro')
+    expect(dshRoute('dsh:deepseek-flash')).toEqual({ provider: 'deepseek-official', model: 'deepseek-flash' })
+    expect(dshRoute('deepseek-v4-pro')).toEqual({ provider: 'deepseek-official', model: 'deepseek-v4-pro' })
+    expect(dshRoute('opencode-go/kimi-k3')).toEqual({ provider: 'opencode-go', model: 'kimi-k3' })
+    expect(dshRoute('dsh:opencode-go/glm-5.4')).toEqual({ provider: 'opencode-go', model: 'glm-5.4' })
     expect(dshLiteral('a {{b}} {c} }}')).toBe('a {​{b}} {c} }}')
     expect(DSH_MODELS).toContain('deepseek-flash')
   })
@@ -114,15 +116,45 @@ describe('DeepSeek Harness turn', () => {
     expect(userDshHome({}, '/h')).toBe(join('/h', '.dsh'))
   })
 
-  it('finds the key in the credential store, the home .env or the environment', () => {
+  it("finds each route's key in the credential store, the home .env or the environment", () => {
     const home = mkdtempSync(join(tmpdir(), 'tucano-dsh-key-'))
-    expect(dshKey({}, home)).toBeUndefined()
-    expect(dshKey({ DEEPSEEK_API_KEY: 'sk' }, home)).toBe('env')
-    expect(dshKey({ DEEPSEEK_API_KEY: '  ' }, home)).toBeUndefined()
-    writeFileSync(join(home, '.env'), 'export DEEPSEEK_API_KEY=sk\n')
-    expect(dshKey({}, home)).toBe('env-file')
+    expect(dshKeys({}, home)).toEqual({})
+    expect(dshKeys({ DEEPSEEK_API_KEY: 'sk', OPENCODE_API_KEY: '  ' }, home)).toEqual({ deepseek: 'env' })
+    expect(dshKeys({ OPENCODE_API_KEY: 'go' }, home)).toEqual({ go: 'env' })
+    writeFileSync(join(home, '.env'), 'export DEEPSEEK_API_KEY=sk\nOPENCODE_API_KEY=go\n')
+    expect(dshKeys({}, home)).toEqual({ deepseek: 'env-file', go: 'env-file' })
     writeFileSync(join(home, '.credentials.yaml'), 'version: 1\nrefs:\n  DEEPSEEK_API_KEY: sk-store\n')
-    expect(dshKey({}, home)).toBe('store')
+    expect(dshKeys({}, home)).toEqual({ deepseek: 'store', go: 'env-file' })
+    // OpenCode Go signed in through pi-ai's login: a record, not a ref.
+    writeFileSync(join(home, '.credentials.yaml'), 'version: 1\nrecords:\n  llm-pi-ai/opencode-go:\n    kind: api-key\n')
+    expect(dshKeys({}, join(home, 'none'))).toEqual({})
+    expect(dshKeys({}, home).go).toBe('store')
+  })
+
+  it("runs an OpenCode Go model on pi-ai's route, at the nearest effort the model takes", () => {
+    const go = { 'deepseek-v4-pro': { minimal: null, low: null, medium: null, high: 'high', max: 'max' }, 'kimi-k3': { off: null, minimal: null, low: null, medium: null, high: null, xhigh: null, max: 'max' }, 'qwen3.8-max': null }
+    const r = rows(dshPatch({ ...turn, model: 'opencode-go/deepseek-v4-pro', effort: 'low' }, { root: '/t' }, '/c', go))
+    expect(r.find((x) => x['id'] === 'agent-default-model')).toEqual({ id: 'agent-default-model', config: { provider: 'opencode-go', model: 'deepseek-v4-pro', reasoningEffort: 'high' } })
+    expect((r.at(-1)!['insert'] as unknown[])[0]).toEqual({ id: 'llm-pi-ai-opencode-go', name: '@deepseek-ai/dsh-llm-pi-ai/provider', config: { provider: 'opencode-go', apiKeyEnv: 'OPENCODE_API_KEY' } })
+    expect(['low', 'medium', 'high', 'xhigh'].map((e) => goEffort(e as 'low', go['deepseek-v4-pro']))).toEqual(['high', 'high', 'high', 'max'])
+    expect(['low', 'xhigh'].map((e) => goEffort(e as 'low', go['kimi-k3']))).toEqual(['max', 'max'])
+    expect(['low', 'medium', 'high', 'xhigh'].map((e) => goEffort(e as 'low', null))).toEqual(['low', 'medium', 'high', 'high'])
+    expect(goSupported(go['deepseek-v4-pro'])).toEqual(['off', 'high', 'max'])
+    // A model the catalog doesn't know: the effort stays out rather than have dsh refuse the turn.
+    const unknown = rows(dshPatch({ ...turn, model: 'opencode-go/new-model' }, { root: '/t' }, '/c', go))
+    expect(unknown.find((x) => x['id'] === 'agent-default-model')).toEqual({ id: 'agent-default-model', config: { provider: 'opencode-go', model: 'new-model' } })
+  })
+
+  it("reads OpenCode Go's catalog from the installed CLI's package", () => {
+    const root = mkdtempSync(join(tmpdir(), 'tucano-dsh-pkg-'))
+    const pkg = join(root, 'lib', 'node_modules', '@deepseek-ai', 'dsh')
+    const data = join(pkg, 'node_modules', '@earendil-works', 'pi-ai', 'dist', 'providers', 'data')
+    mkdirSync(join(pkg, 'lib'), { recursive: true })
+    mkdirSync(data, { recursive: true })
+    writeFileSync(join(pkg, 'lib', 'bin.js'), '')
+    writeFileSync(join(data, 'opencode-go.json'), JSON.stringify({ 'openai-completions': { 'chat:kimi-k3': { id: 'kimi-k3', thinkingLevelMap: { max: 'max' } }, 'image:x': { id: 'x' } }, 'anthropic-messages': { 'chat:qwen3.8-max': { id: 'qwen3.8-max' } } }))
+    expect(dshGoCatalog(join(pkg, 'lib', 'bin.js'))).toEqual({ 'kimi-k3': { max: 'max' }, 'qwen3.8-max': null })
+    expect(dshGoCatalog(join(root, 'nowhere', 'bin.js'))).toBeUndefined()
   })
 
   it('clears the turn folders left from a day ago, and keeps the newer ones', () => {
