@@ -13,6 +13,8 @@ const { window, document } = parseHTML('<!doctype html><html><body><div id="root
 Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Node: window.Node, IS_REACT_ACT_ENVIRONMENT: true })
 Object.assign(window, { tucano: {} })
 Object.assign(globalThis, { ResizeObserver: class { observe(): void {} unobserve(): void {} disconnect(): void {} } })
+// The page moves focus to a step after the frame, once its node is in the page.
+Object.assign(globalThis, { requestAnimationFrame: (f: () => void) => setTimeout(f, 0) as unknown as number, cancelAnimationFrame: (id: number) => clearTimeout(id) })
 // linkedom has no attachEvent, and React's input-event polyfill calls it on the active element.
 for (const proto of [window.HTMLElement.prototype, window.HTMLInputElement.prototype, window.HTMLTextAreaElement.prototype] as unknown as { attachEvent?: () => void; detachEvent?: () => void }[]) {
   proto.attachEvent ??= () => {}
@@ -56,6 +58,7 @@ const real = await vi.importActual<typeof import('../src/renderer/src/store')>('
 const { createRoot } = await import('react-dom/client')
 const { TrajectoryPage } = await import('../src/renderer/src/components/Trajectory')
 const { TrajectoryButton } = await import('../src/renderer/src/components/TrajectoryButton')
+const { Hub } = await import('../src/renderer/src/components/Hubs')
 
 const ana: Person = { id: 'ana', name: 'Ana', role: 'owner', about: '' }
 const lia = { id: 'a1', name: 'Lia', handle: 'lia', role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 0, grants: {} } as unknown as Agent
@@ -313,6 +316,20 @@ describe('the tree', () => {
   })
 })
 
+describe('in the hub', () => {
+  it('shows the Trajectory tab to a member who is not an admin, without the admin-only tabs', async () => {
+    const bia: Person = { id: 'bia', name: 'Bia', role: 'member', about: '' }
+    fake = { ...fake, you: 'bia', people: [ana, bia], settings: { ...fake.settings, onboarding: { done: true } } } as State
+    await render(<Hub tab="trajectory">{null}</Hub>)
+    const labels = (): string[] => [...document.querySelectorAll('.hub__tab')].map((x) => x.textContent ?? '')
+    expect(labels()).toContain('Trajectory')
+    expect(labels()).not.toContain('Report')
+    expect(labels()).not.toContain('Usage and limits')
+    await click([...document.querySelectorAll('.hub__tab')].find((x) => x.textContent === 'Trajectory'))
+    expect(navigate).toHaveBeenCalledWith({ kind: 'trajectory' })
+  })
+})
+
 describe('comments', () => {
   it('writes one on a node, shows it there, and counts it', async () => {
     await render(<TrajectoryPage />)
@@ -335,6 +352,32 @@ describe('comments', () => {
     for (const shown of ['foi aqui que quebrou', 'Ana', 'npm test', '#geral', 'Lia', 'See the step →']) expect(text()).toContain(shown)
     await click(button('See the step →'))
     expect(navigate).toHaveBeenCalledWith({ kind: 'trajectory', conversationId: 'c1', messageId: 'm1', node: 'call', tab: 'tree' })
+  })
+
+  it('moves focus to the step a comment points to and brings it into view', async () => {
+    const seen: Element[] = []
+    const scrolled: Element[] = []
+    const proto = window.HTMLElement.prototype as unknown as { focus: (opts?: unknown) => void; scrollIntoView?: (opts?: unknown) => void }
+    const hadFocus = proto.focus
+    const hadScroll = proto.scrollIntoView
+    proto.focus = function (this: Element): void {
+      seen.push(this)
+    }
+    proto.scrollIntoView = function (this: Element): void {
+      scrolled.push(this)
+    }
+    try {
+      fake = { ...fake, view: { kind: 'trajectory', conversationId: 'c1', node: 'call', tab: 'tree' } } as State
+      await render(<TrajectoryPage />)
+      await act(async () => new Promise((r) => setTimeout(r, 10)))
+      const target = document.querySelector('[data-trajectory-node="call"]')
+      expect(target).toBeTruthy()
+      expect(seen).toContain(target)
+      expect(scrolled).toContain(target)
+    } finally {
+      proto.focus = hadFocus
+      proto.scrollIntoView = hadScroll
+    }
   })
 
   it('filters the list, asking the core again', async () => {

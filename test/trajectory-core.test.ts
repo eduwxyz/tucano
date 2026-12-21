@@ -111,10 +111,10 @@ describe('the Trajectory through the core', () => {
 
     const tree = await member.call<TrajectoryTree>('trajectory', { conversationId: 'tr-channel' })
     expect(tree.nodes.map((n) => n.id)).toEqual(expect.arrayContaining([publicId, public2Id]))
-    expect(tree.nodes.find((n) => n.id === publicId)?.hasBlob).toBe(true)
-    expect(tree.nodes.find((n) => n.id === public2Id)?.hasBlob).toBe(false)
+    expect(tree.nodes.find((n) => n.id === publicId)).toMatchObject({ hasBlob: true })
+    expect(tree.nodes.find((n) => n.id === public2Id)).toMatchObject({ hasBlob: false, blobBytes: null, blobCut: false })
     const checked = await member.call<{ node: TrajectoryNode }>('trajectoryCheck', { nodeId: public2Id, checked: true })
-    expect(checked.node).toMatchObject({ id: public2Id, checkedBy: 'tr-member', hasBlob: false, blobBytes: null })
+    expect(checked.node).toMatchObject({ id: public2Id, checkedBy: 'tr-member', hasBlob: false, blobBytes: null, blobCut: false })
     await member.call('trajectoryCheck', { nodeId: public2Id, checked: false })
     const added = await member.call<{ note: TrajectoryNote }>('trajectoryNoteAdd', { nodeId: public2Id, text: 'olhei o passo' })
     expect(added.note.nodeId).toBe(public2Id)
