@@ -191,7 +191,10 @@ async function code(request, env) {
   const lang = b?.lang === 'en' ? 'en' : 'pt'
   const email = clip(b?.email, 254).toLowerCase()
   if (!EMAIL.test(email)) return json(400, { error: words(lang, 'Esse e-mail não parece certo.', "That email doesn't look right.") })
-  if (!(await allowed(env.LOJA_LIMIT, request, ':code')) || !(await allowed(env.LOJA_LIMIT, new Request('https://x', { headers: { 'cf-connecting-ip': email } }), ':code')))
+  // Per caller and, tighter, per address: one code a minute to the same inbox, so nobody fills someone
+  // else's inbox with codes. The site's own limits are all there is in front of this route (no
+  // browser challenge: servers and apps call it).
+  if (!(await allowed(env.LOJA_LIMIT, request, ':code')) || (env.CODE_LIMIT && !(await env.CODE_LIMIT.limit({ key: email })).success))
     return json(429, { error: words(lang, 'Muitos pedidos de código. Espere um minuto.', 'Too many code requests. Wait a minute.') })
   const banned = await rows(env, `accounts?email=eq.${q(email)}&select=banned`)
   if (banned?.[0]?.banned) return json(200, { ok: true }) // says nothing about who is banned
