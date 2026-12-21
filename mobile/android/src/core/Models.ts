@@ -2296,11 +2296,14 @@ export namespace BrowserView {
 export type UsageReportInit = Init<UsageReport>
 
 export class UsageReport {
-  readonly total: number | null
+  readonly total: number | null // counted for limits: cache reads weigh 0.1
+  readonly raw: number | null // every token; missing from servers before it
+  readonly cacheRead: number | null
   readonly replies: number | null
   readonly apiUsd: number | null
   readonly avgMs: number | null
   readonly lastMonth: number | null
+  readonly lastMonthRaw: number | null
   readonly daysInMonth: number | null
   readonly days: Record<string, number>[] | null
   readonly who: UsageReport.Who[] | null
@@ -2308,10 +2311,13 @@ export class UsageReport {
 
   constructor(f: UsageReportInit = {}) {
     this.total = f.total ?? null
+    this.raw = f.raw ?? null
+    this.cacheRead = f.cacheRead ?? null
     this.replies = f.replies ?? null
     this.apiUsd = f.apiUsd ?? null
     this.avgMs = f.avgMs ?? null
     this.lastMonth = f.lastMonth ?? null
+    this.lastMonthRaw = f.lastMonthRaw ?? null
     this.daysInMonth = f.daysInMonth ?? null
     this.days = f.days ?? null
     this.who = f.who ?? null
@@ -2330,15 +2336,33 @@ export class UsageReport {
     const c = keyed(json, true)
     return new UsageReport({
       total: c.dbl('total'),
+      raw: c.dbl('raw'),
+      cacheRead: c.dbl('cacheRead'),
       replies: c.dbl('replies'),
       apiUsd: c.dbl('apiUsd'),
       avgMs: c.dbl('avgMs'),
       lastMonth: c.dbl('lastMonth'),
+      lastMonthRaw: c.dbl('lastMonthRaw'),
       daysInMonth: c.int('daysInMonth'),
       days: c.maybe('days', listOf(dictOf(Decodable.double))),
       who: c.maybe('who', UsageReport.Who.list),
       models: c.maybe('models', UsageReport.ModelUse.list),
     })
+  }
+
+  /** The month in every token, as the CLI counts them; a server from before `raw` sends only the weighted total. */
+  get month(): number {
+    return this.raw ?? this.total ?? 0
+  }
+
+  /** The same stretch of last month, counted like `month`. */
+  get monthBefore(): number | null {
+    return this.raw != null ? this.lastMonthRaw : this.lastMonth
+  }
+
+  /** Of `month`, the percent re-read from the cache; null from a server from before `raw`. */
+  get cacheShare(): number | null {
+    return this.raw != null && this.cacheRead != null && this.month > 0 ? Math.round((this.cacheRead / this.month) * 100) : null
   }
 
   static list: Decodable<UsageReport[]> = (json) => listOf(UsageReport)(json)

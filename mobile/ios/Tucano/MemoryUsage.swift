@@ -147,15 +147,16 @@ struct UsageScreen: View {
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Este mês").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text3)
-                        Text("\(UsageBar.tokens(r.total ?? 0)) tokens").font(.system(size: 34, weight: .heavy, design: .rounded))
+                        Text("\(UsageBar.tokens(r.month)) tokens").font(.system(size: 34, weight: .heavy, design: .rounded))
+                        if let cache = r.cacheShare { Text("\(cache)% relido do cache").font(.caption).foregroundStyle(Theme.text3) }
                         HStack(spacing: 14) {
                             Label("\(Int(r.replies ?? 0)) respostas", systemImage: "bubble.left")
                             if let ms = r.avgMs, ms > 0 { Label("\(When.duration(ms)) em média", systemImage: "clock") }
                         }
                         .font(.caption).foregroundStyle(Theme.text2)
                         if let usd = r.apiUsd, usd > 0 { Text("Pela API custaria uns US$ \(usd.formatted(.number.precision(.fractionLength(2))))").font(.caption).foregroundStyle(Theme.text3) }
-                        if let last = r.lastMonth, last > 0, let total = r.total {
-                            let change = (total - last) / last * 100
+                        if let last = r.monthBefore, last > 0 {
+                            let change = (r.month - last) / last * 100
                             Text("\(change >= 0 ? "+" : "")\(Int(change))% em relação ao mesmo período do mês passado").font(.caption).foregroundStyle(change > 0 ? Theme.warn : Theme.good)
                         }
                     }
