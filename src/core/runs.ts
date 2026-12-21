@@ -19,7 +19,7 @@ import { chatKey, WHATSAPP, WHATSAPP_TOOL_NAMES, type WhatsApp } from './whatsap
 import { artifactKind, COMPUTER_TOOL_NAMES, computerTools, folderToLend, stepFor, type Computers } from './computer'
 import type { Vault } from './vault'
 import { COFRE, keyNameError, loginOrigin, REQUEST_KEY } from '../shared/vault'
-import { extractFile } from './wiki-extract'
+import { extractAttachment, looksLikeText } from './wiki-extract'
 import type { Docs } from './docs'
 import { DOCS_TOOL_NAMES, DOCS_TOOLS, docsCall } from './docs-tools'
 import { SEARCH_WEB, formatResults, READ_WEB_PAGE, pagePart, readPage, searchWeb, type WebResult } from './web-tools'
@@ -1180,11 +1180,10 @@ export class Runner {
     this.deps.emit({ type: 'artifact', artifact })
     let read: { text: string } | { error: string }
     try {
-      read = { text: await extractFile(name, data) }
+      read = { text: await extractAttachment(name, data) }
     } catch (e) {
       // Not a kind the wiki reads: plain text (code, a config, a log) still is, as it is.
-      const head = data.subarray(0, 8192)
-      read = !head.includes(0) && !head.toString('utf8').includes('\uFFFD') ? { text: data.toString('utf8') } : { error: e instanceof Error ? e.message : String(e) }
+      read = looksLikeText(data) ? { text: data.toString('utf8') } : { error: e instanceof Error ? e.message : String(e) }
     }
     writeFileSync(join(dir, FILE_TEXT_NAME), JSON.stringify(read))
   }
