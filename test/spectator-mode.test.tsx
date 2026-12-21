@@ -16,6 +16,7 @@ const { getState } = await import('../src/renderer/src/store')
 const { Composer, RunSteps, ApprovalCard } = await import('../src/renderer/src/components/Conversation')
 const { connect, call } = await import('../src/renderer/src/rpc')
 const { setSpectator, isSpectator, SPECTATOR_READS } = await import('../src/renderer/src/spectator-mode')
+const { hits } = await import('../src/renderer/src/components/Dialogs')
 
 // A window and a core port, enough for rpc.connect(): what goes out is what reaches postMessage.
 const sent: Method[] = []
@@ -40,6 +41,10 @@ afterEach(() => setSpectator(false))
 const WRITES = ['sendMessage', 'answerQuestion', 'answerDecision', 'decideApproval', 'stopRun', 'updateSettings', 'saveRoutine', 'saveAgent', 'deleteAgent', 'markRead'] satisfies Method[]
 
 describe('the calls that leave the renderer', () => {
+  it('the reads a spectator may make are these seven, and no more', () => {
+    expect([...SPECTATOR_READS].sort()).toEqual(['olderMessages', 'routineCalls', 'runSteps', 'searchMessages', 'snapshot', 'threadMessages', 'usage'])
+  })
+
   it('watching, only the reads go out, and a write resolves quietly without leaving', async () => {
     setSpectator(true)
     for (const m of WRITES) await expect((call as (m: Method) => Promise<unknown>)(m)).resolves.toBeUndefined()
@@ -113,5 +118,29 @@ describe('what acts on screen', () => {
     expect(field).not.toContain('watching-bar')
     expect(field).toContain('<textarea')
     expect(renderToStaticMarkup(<RunSteps message={working} />)).toContain('steps__stop')
+  })
+})
+
+describe('⌘K while watching', () => {
+  const geral = { id: 'c1', kind: 'channel', name: 'geral', members: ['a1'] }
+  const dm = { id: 'd1', kind: 'dm', name: 'a1', members: ['a1'] }
+  beforeEach(() => {
+    fake = { ...getState(), ready: true, people: [ana], agents: [lia, { ...lia, id: 'a2', name: 'Bia', handle: 'bia' }], you: 'ana', conversations: [geral, dm] } as State
+  })
+
+  it('offers only channels, existing DMs, Routines and Usage, and a DM opens by its id', () => {
+    setSpectator(true)
+    const found = hits(fake)
+    expect(found.map((h) => h.label)).toEqual(['#geral', 'Lia', 'Rotinas', 'Uso e limites'])
+    found[1]!.go()
+    expect(getState().view).toEqual({ kind: 'conversation', id: 'd1' })
+    expect(sent).toEqual([]) // no openDm
+  })
+
+  it('without the flag, it still offers new channel, settings and every agent', () => {
+    const labels = hits(fake).map((h) => h.label)
+    expect(labels).toContain('Novo canal')
+    expect(labels).toContain('Bia')
+    expect(labels.some((l) => /Lia/.test(l) && l !== 'Lia')).toBe(true) // her settings
   })
 })
