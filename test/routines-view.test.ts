@@ -125,6 +125,7 @@ describe('words', () => {
     const poll = { kind: 'poll' as const, connectorId: 'g', tool: 'search', args: {}, everyMinutes: 5 }
     expect(routineWords({ schedule: { days: [], time: '' }, trigger: poll }, 'Gmail')).toBe('quando chega um e-mail')
     expect(routineWords({ schedule: { days: [], time: '' }, trigger: poll }, 'Linear')).toBe('quando aparece algo novo em Linear')
+    expect(routineWords({ schedule: { days: [], time: '' }, trigger: { kind: 'quiet', minutes: 30 } })).toBe('quando a conversa fica parada por 30 min')
   })
 
   it('says when it runs next and when it failed', () => {
