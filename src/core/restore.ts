@@ -24,7 +24,7 @@ const RESTORE_LIMITS = { file: 700 * 1024 * 1024, total: 1536 * 1024 * 1024 }
 const MAX_MANIFEST = 1024 * 1024
 
 const restoreDir = (dataDir: string): string => join(dataDir, 'restore')
-const PARTS = ['tucano.db', 'tucano.db-wal', 'tucano.db-shm', 'wiki.db', 'wiki.db-wal', 'wiki.db-shm', 'wiki', 'artifacts', 'docs.db', 'docs.db-wal', 'docs.db-shm', 'documents']
+const PARTS = ['tucano.db', 'tucano.db-wal', 'tucano.db-shm', 'wiki.db', 'wiki.db-wal', 'wiki.db-shm', 'wiki', 'artifacts', 'docs.db', 'docs.db-wal', 'docs.db-shm', 'documents', 'trajectory.db', 'trajectory.db-wal', 'trajectory.db-shm']
 const partsIn = (dir: string): string[] => PARTS.filter((name) => existsSync(join(dir, name)))
 
 function writeMarker(file: string, value: object): void {
@@ -109,12 +109,13 @@ function snapshot(file: string, to: string): void {
 }
 
 // The backup: Settings › Geral › Exportar tudo. `out` is the .zip to write.
-export function writeBackup(p: { db: Db; dataDir: string; wikiDir: string; wikiIndex: string; docsDir?: string; docsIndex?: string; out: string; app: string }, limits = RESTORE_LIMITS): BackupSummary {
+export function writeBackup(p: { db: Db; dataDir: string; wikiDir: string; wikiIndex: string; docsDir?: string; docsIndex?: string; trajectoryIndex?: string; out: string; app: string }, limits = RESTORE_LIMITS): BackupSummary {
   const staging = join(p.dataDir, 'backups')
   mkdirSync(staging, { recursive: true, mode: 0o700 })
   const dbCopy = join(staging, `.export-${randomUUID()}.db`)
   const wikiCopy = join(staging, `.export-${randomUUID()}-wiki.db`)
   const docsCopy = join(staging, `.export-${randomUUID()}-docs.db`)
+  const trajectoryCopy = join(staging, `.export-${randomUUID()}-trajectory.db`)
   const temp = p.out + '.' + randomUUID() + '.tmp'
   const zip = new ZipWriter(temp)
   let closed = false
@@ -160,6 +161,10 @@ export function writeBackup(p: { db: Db; dataDir: string; wikiDir: string; wikiI
       add('docs.db', docsCopy)
     }
     if (p.docsDir) for (const f of walk(p.docsDir, true)) add(`documents/${f.rel}`, f.path)
+    if (p.trajectoryIndex && existsSync(p.trajectoryIndex)) {
+      snapshot(p.trajectoryIndex, trajectoryCopy)
+      add('trajectory.db', trajectoryCopy)
+    }
     for (const f of files) {
       if (add(`artifacts/${f.rel}`, f.path, true)) summary.files++
       else summary.filesLeftOut++
@@ -175,6 +180,7 @@ export function writeBackup(p: { db: Db; dataDir: string; wikiDir: string; wikiI
     rmSync(dbCopy, { force: true })
     rmSync(wikiCopy, { force: true })
     rmSync(docsCopy, { force: true })
+    rmSync(trajectoryCopy, { force: true })
   }
 }
 
@@ -219,7 +225,7 @@ export function stageRestore(p: { file: string; dataDir: string; schemaMax: numb
       }
     }
     const db = join(incoming, 'tucano.db')
-    for (const name of ['tucano.db', 'wiki.db', 'docs.db']) {
+    for (const name of ['tucano.db', 'wiki.db', 'docs.db', 'trajectory.db']) {
       const file = join(incoming, name)
       if (name !== 'tucano.db' && !existsSync(file)) continue
       const check = new DatabaseSync(file, { readOnly: true })

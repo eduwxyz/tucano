@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { Db, MIGRATIONS } from '../src/core/db'
 import { applyRestore, cancelRestore, finishRestore, markRestoreReady, stageRestore, staged, writeBackup } from '../src/core/restore'
 import { initializeWorkspace } from '../src/core/seed'
+import { TrajectoryIndex } from '../src/core/trajectory-db'
 import { zipFromBuffer, zipFromFile } from '../src/core/zip'
 import { ZipWriter } from '../src/core/zip-write'
 
@@ -149,6 +150,38 @@ it("takes a computer's Tucano to a server whole, keeping the server's logins", (
   expect(one<{ n: number }>(d, 'SELECT count(*) AS n FROM messages').n).toBe(made.messages)
   expect(one<{ value: string }>(d, "SELECT value FROM meta WHERE key = 'restoredRoutines'").value).toBe('1')
   d.close()
+})
+
+it('carries the Trajectory database, notes and all, into a restore', () => {
+  const mac = tmp()
+  const srv = tmp()
+  const db = desktop(mac)
+  // A note is what has to outlive a restore: it is written once and never rebuilt from the reply.
+  const index = new TrajectoryIndex(join(mac, 'trajectory.db'))
+  const node = index.putNode({ key: 'reply:m1', kind: 'reply', conversationId: 'c1', messageId: 'm1', agentId: 'a1', title: 'Lia', status: 'done', at: 1 })
+  index.putBlob(node.id, '{"text":"no canal"}', 16, false)
+  index.putNote({ id: 'note-1', nodeId: node.id, personId: 'p1', text: 'conferir isso', at: 2, editedAt: null })
+  index.close()
+
+  const out = join(mac, 'Tucano-backup.zip')
+  writeBackup({ db, dataDir: mac, wikiDir: join(mac, 'wiki'), wikiIndex: join(mac, 'wiki.db'), trajectoryIndex: join(mac, 'trajectory.db'), out, app: '0.2.26' })
+  db.close()
+  const archive = zipFromFile(out)
+  expect([...archive.entries.keys()]).toContain('trajectory.db')
+  archive.close()
+
+  server(srv)
+  mkdirSync(join(srv, 'uploads'))
+  const up = join(srv, 'uploads', 'x-Tucano-backup.zip')
+  writeFileSync(up, readFileSync(out))
+  const found = stageRestore({ file: up, dataDir: srv, schemaMax: MIGRATIONS.length, app: '0.2.26' })
+  markRestoreReady(srv, found.restoreId)
+  expect(applyRestore(srv)).toBe(true)
+
+  const restored = new TrajectoryIndex(join(srv, 'trajectory.db'))
+  expect(restored.nodeByKey('reply:m1')).toMatchObject({ title: 'Lia' })
+  expect(restored.notes({}).notes).toMatchObject([{ id: 'note-1', text: 'conferir isso' }])
+  restored.close()
 })
 
 it("refuses a backup from a newer Tucano than the server's, and a file that isn't one", () => {

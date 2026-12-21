@@ -92,6 +92,13 @@ export const NEEDS: Record<Method, Need> = {
   threadMessages: 'anyone',
   runSteps: 'anyone', // each id is checked against what the person reaches (reachMessage)
   stepOutput: 'anyone', // whoever the reply was for, and admins (the core checks)
+  trajectory: 'anyone', // each node and note is checked against the reply's own access
+  trajectoryNode: 'anyone',
+  trajectoryCheck: 'anyone',
+  trajectoryNoteAdd: 'anyone',
+  trajectoryNoteEdit: 'anyone', // the author's only, in the core
+  trajectoryNoteDelete: 'anyone', // the author's only, in the core
+  trajectoryNotes: 'anyone',
   stopRun: 'anyone',
   cancelRequest: 'anyone',
   retryRun: 'anyone',

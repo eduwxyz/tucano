@@ -12,6 +12,7 @@ import type { Lang } from './lang'
 import type { HookCheck, HookService, RoutineCalls, ExecutionFilter, ExecutionPage, ExecutionStep, TracesTest, TracesView, MessageHit, Specialty } from './types'
 import type { BackupSummary, RestorePreview, WikiChange, WikiGitSetup, WikiGitStatus, WikiGitTest, WikiHit, WikiPage, WikiImport, WikiPageInfo, WikiReview, WikiSource, WikiVersion, NodeInfo, NodeLogEntry } from './types'
 import type { Doc, DocAnswer, DocEvent, DocFolder, DocHit, DocsTree, DocVersion, FolderAccess } from './docs'
+import type { TrajectoryNode, TrajectoryNote, TrajectoryNotesPage, TrajectoryTree } from './trajectory'
 import type { AppProvider, CatalogCategory, CatalogView, OwnAppGuide } from './connector-catalog'
 import type { WhatsAppAccess, WhatsAppChat, WhatsAppNumber, WhatsAppNumberInput, WhatsAppSettings, WhatsAppState, WhatsAppTemplate } from './whatsapp'
 import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } from './harness-keys'
@@ -283,6 +284,14 @@ export interface Api {
   usage(): UsageReport
   executions(p: { days: number; agentId?: string; status?: ExecutionFilter; beforeAt?: number; beforeId?: string }): ExecutionPage // finished replies the viewer may read, a page at a time
   executionSteps(p: { messageId: string }): ExecutionStep[]
+  // The Trajectory: the tree of what each reply did, without the payloads; each one opens on demand.
+  trajectory(p: { conversationId?: string; threadId?: string; messageId?: string; limit?: number; before?: number }): TrajectoryTree
+  trajectoryNode(p: { nodeId: string }): { node: TrajectoryNode; blob: string | null }
+  trajectoryCheck(p: { nodeId: string; checked: boolean }): { node: TrajectoryNode }
+  trajectoryNoteAdd(p: { nodeId: string; text: string }): { note: TrajectoryNote }
+  trajectoryNoteEdit(p: { noteId: string; text: string }): { note: TrajectoryNote }
+  trajectoryNoteDelete(p: { noteId: string }): { ok: true }
+  trajectoryNotes(p: { conversationId?: string; agentId?: string; personId?: string; checkedOnly?: boolean; since?: number; limit?: number; before?: number }): TrajectoryNotesPage
   traces(): TracesView // Settings › Connections › Traces
   setTraces(p: { on: boolean; endpoint: string; text?: boolean; headers?: string | null }): Promise<TracesView> // headers: one per line, "Name: value"; left out, the saved ones stay; null removes them
   testTraces(p: { endpoint: string; headers?: string }): Promise<TracesTest> // one test trace with the form's values; headers left out: the saved ones
