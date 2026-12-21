@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
 
-it.skipIf(!existsSync(chromium.executablePath()))('shares the routine entrance animation with dialogs and respects reduced motion', async () => {
+it.skipIf(!existsSync(chromium.executablePath()))('opens dialogs with the pop entrance animation and respects reduced motion', async () => {
   const browser = await chromium.launch({ headless: true })
   try {
     const page = await browser.newPage()
@@ -12,7 +12,7 @@ it.skipIf(!existsSync(chromium.executablePath()))('shares the routine entrance a
       const style = getComputedStyle(el)
       return { name: style.animationName, seconds: parseFloat(style.animationDuration) }
     }))
-    expect(await animations()).toEqual([{ name: 'cal-pop', seconds: 0.18 }, { name: 'cal-pop', seconds: 0.18 }])
+    expect(await animations()).toEqual([{ name: 'pop', seconds: 0.25 }, { name: 'pop', seconds: 0.25 }])
     await page.emulateMedia({ reducedMotion: 'reduce' })
     for (const animation of await animations()) expect(animation.seconds).toBeLessThanOrEqual(0.001)
   } finally { await browser.close() }
