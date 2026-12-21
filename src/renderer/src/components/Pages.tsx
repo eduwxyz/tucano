@@ -1930,9 +1930,12 @@ export function ApprovalsPage(): ReactNode {
 export function Popover({ label, title, className = '', panelClass = '', disabled, children }: { label: ReactNode; title?: string; className?: string; panelClass?: string; disabled?: boolean; children: (close: () => void) => ReactNode }): ReactNode {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
   const id = useId()
   useEffect(() => {
     if (!open) return
+    // Opened near the bottom of a scrolled list (the last message, over the composer), it scrolls in whole.
+    panel.current?.scrollIntoView?.({ block: 'nearest' })
     const out = (e: MouseEvent): void => {
       // A select's menu opens in a portal, outside the box: picking from it isn't a click away.
       if (e.target instanceof Element && e.target.closest('.select__menu')) return
@@ -1954,7 +1957,7 @@ export function Popover({ label, title, className = '', panelClass = '', disable
         {label}
       </button>
       {open && (
-        <div id={id} role="dialog" aria-label={title} className={`popover__panel ${panelClass}`}>
+        <div ref={panel} id={id} role="dialog" aria-label={title} className={`popover__panel ${panelClass}`}>
           {children(() => setOpen(false))}
         </div>
       )}
