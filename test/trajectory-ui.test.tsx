@@ -182,6 +182,7 @@ describe('the tree', () => {
     expect(loadTrajectory).toHaveBeenCalledWith({ conversationId: 'c1', limit: 200 })
     // A step comes open (what kept a payload starts folded: it is read on the click).
     for (const shown of ['Conserte o login', 'Lia', 'bash', 'npm test', '48s', 'What was sent', '1 step · marked: 0 · 0 comments', 'in #geral']) expect(text()).toContain(shown)
+    expect(document.querySelector('[data-trajectory-node="call"]')?.getAttribute('tabindex')).toBe('-1')
   })
 
   it('opens a node that kept a payload, asking for it only then, and shows it with its size', async () => {
@@ -216,6 +217,75 @@ describe('the tree', () => {
 
     await setField(search, 'zzz')
     expect(text()).toContain('Nothing matches “zzz”.')
+  })
+
+  it('says it is opening instead of zero counts while the tree loads', async () => {
+    let resolve!: (page: TrajectoryTree) => void
+    loadTrajectory.mockReturnValueOnce(new Promise((r) => (resolve = r)))
+    await render(<TrajectoryPage />)
+
+    expect(text()).toContain('Opening…')
+    expect(text()).not.toContain('0 steps')
+
+    await act(async () => resolve({ nodes: tree(), nextBefore: null }))
+    expect(text()).toContain('1 step · marked: 0 · 0 comments')
+  })
+
+  it('walks the tabs with the keyboard and labels the panel', async () => {
+    await render(<TrajectoryPage />)
+    const tabs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.traj__tab')]
+    expect(tabs().map((t) => t.getAttribute('tabindex'))).toEqual(['0', '-1'])
+    expect(tabs()[0]!.getAttribute('aria-controls')).toBe('traj-panel-tree')
+    expect(document.querySelector('[role="tabpanel"]')?.getAttribute('aria-labelledby')).toBe('traj-tab-tree')
+
+    const press = async (key: string): Promise<void> => {
+      await act(async () => {
+        const e = new window.Event('keydown', { bubbles: true, cancelable: true })
+        Object.assign(e, { key })
+        tabs().find((t) => t.getAttribute('aria-selected') === 'true')!.dispatchEvent(e)
+      })
+    }
+    await press('ArrowRight')
+    expect(tabs()[1]!.getAttribute('aria-selected')).toBe('true')
+    expect(tabs().map((t) => t.getAttribute('tabindex'))).toEqual(['-1', '0'])
+    expect(document.querySelector('[role="tabpanel"]')?.getAttribute('aria-labelledby')).toBe('traj-tab-notes')
+    await press('Home')
+    expect(tabs()[0]!.getAttribute('aria-selected')).toBe('true')
+    await press('End')
+    expect(tabs()[1]!.getAttribute('aria-selected')).toBe('true')
+    await press('ArrowLeft')
+    expect(tabs()[0]!.getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('tries again when a payload fails to open', async () => {
+    loadTrajectoryNode.mockRejectedValueOnce(new Error('offline'))
+    await render(<TrajectoryPage />)
+
+    await click(document.querySelector('[data-trajectory-node="req"] button[aria-expanded]'))
+    expect(text()).toContain("Couldn't open what was kept here.")
+
+    await click(button('Try again'))
+    expect(loadTrajectoryNode).toHaveBeenCalledTimes(2)
+    expect(text()).toContain('"system":"you are Lia"')
+  })
+
+  it('keeps folds for this visit only, without writing settings', async () => {
+    await render(<TrajectoryPage />)
+
+    await click(document.querySelector('[data-trajectory-node="req"] button[aria-expanded]'))
+    expect(updateSettings).not.toHaveBeenCalled()
+
+    await click(button('Fold everything'))
+    expect(updateSettings).not.toHaveBeenCalled()
+  })
+
+  it('offers nothing to open when a node has no payload for this person', async () => {
+    loadTrajectory.mockResolvedValue({ nodes: [node('req2', { key: 'request:y', kind: 'request', title: '', hasBlob: false })], nextBefore: null })
+    await render(<TrajectoryPage />)
+
+    expect(document.querySelector('[data-trajectory-node="req2"] .traj-node__fold')?.hasAttribute('disabled')).toBe(true)
+    expect(document.querySelector('[data-trajectory-node="req2"] .traj-payload')).toBeNull()
+    expect(loadTrajectoryNode).not.toHaveBeenCalled()
   })
 
   it('says so when there is nothing yet', async () => {
@@ -282,6 +352,19 @@ describe('comments', () => {
 
     await click(button('Comments'))
 
+    expect(text()).toContain('No comments yet.')
+  })
+
+  it('waits for the answer before saying there are no comments', async () => {
+    let resolve!: (page: TrajectoryNotesPage) => void
+    loadTrajectoryNotes.mockReturnValue(new Promise((r) => (resolve = r)))
+    await render(<TrajectoryPage />)
+
+    await click(button('Comments'))
+    expect(text()).toContain('Opening…')
+    expect(text()).not.toContain('No comments yet.')
+
+    await act(async () => resolve({ notes: [], nextBefore: null }))
     expect(text()).toContain('No comments yet.')
   })
 

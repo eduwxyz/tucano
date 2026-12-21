@@ -8,13 +8,12 @@
 //
 // A comment is kept by the core (node id, who, when): everything here is a view of it, and a node's id
 // survives a "try again" — which is what makes a comment outlive the attempt it was written on.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { L, locale } from '../../../shared/lang'
 import { TRAJECTORY_NOTES_PAGE, TRAJECTORY_PAGE, type TrajectoryNode, type TrajectoryNote } from '../../../shared/trajectory'
-import { agentById, getState, navigate, toast, updateSettings, useStore } from '../store'
+import { agentById, navigate, toast, useStore } from '../store'
 import { addTrajectoryNote, checkTrajectoryNode, editTrajectoryNote, loadTrajectory, loadTrajectoryNode, loadTrajectoryNotes, matches, removeTrajectoryNote, tally, treeOf } from '../trajectory'
 import { confirmDialog } from './Dialogs'
-import { useFold } from './Fold'
 import { Sheet } from './Pages'
 import { Select } from './Select'
 import { AgentAvatar, ago, durationOrDash, Icon, time } from './ui'
@@ -22,6 +21,8 @@ import { AgentAvatar, ago, durationOrDash, Icon, time } from './ui'
 // ---------- the page ----------
 
 type Tab = 'tree' | 'notes'
+
+const TABS: Tab[] = ['tree', 'notes']
 
 const ALL = 'all'
 const TRAJ_DAYS: (number | undefined)[] = [7, 30, undefined]
@@ -80,6 +81,8 @@ export function TrajectoryPage(): ReactNode {
   const [notes, setNotes] = useState<TrajectoryNote[]>([])
   const [notesNext, setNotesNext] = useState<number | null>(null)
   const [notesFailed, setNotesFailed] = useState(false)
+  const [notesLoading, setNotesLoading] = useState(false)
+  const [notesLoaded, setNotesLoaded] = useState(false)
   const [personFilter, setPersonFilter] = useState<string>(ALL)
   const [agentFilter, setAgentFilter] = useState<string>(ALL)
   const [conversationFilter, setConversationFilter] = useState<string>(ALL)
@@ -94,8 +97,10 @@ export function TrajectoryPage(): ReactNode {
   )
   const asked = useRef(0) // only the newest page counts
   const askedNotes = useRef(0)
-  const notesLoaded = useRef(new Set<string>()) // conversations whose comments are here
+  const notesLoadedRef = useRef(new Set<string>()) // conversations whose comments are here
   const notesInFlight = useRef(new Map<string, Promise<void>>())
+  const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ tree: null, notes: null })
+  const focused = useRef<string | null>(null)
 
   // Opened on a step from a comment ("see the step"), or plain: the tab is the view's, not a memory
   // of the last one, so coming back to a node lands on the tree.
@@ -153,10 +158,10 @@ export function TrajectoryPage(): ReactNode {
   // The comments of one conversation, once: a node shows what was said on it, and the count it brings
   // is the core's.
   const ensureNotes = useCallback((id: string | null | undefined): void => {
-    if (!id || notesLoaded.current.has(id) || notesInFlight.current.has(id)) return
+    if (!id || notesLoadedRef.current.has(id) || notesInFlight.current.has(id)) return
     const p = loadTrajectoryNotes({ conversationId: id, limit: TRAJECTORY_NOTES_PAGE })
       .then((page) => {
-        notesLoaded.current.add(id)
+        notesLoadedRef.current.add(id)
         setByNode((had) => {
           const next = { ...had }
           for (const note of page.notes) {
@@ -182,6 +187,7 @@ export function TrajectoryPage(): ReactNode {
   const loadNotes = useCallback(
     (before?: number): void => {
       const n = ++askedNotes.current
+      if (!before) setNotesLoading(true)
       loadTrajectoryNotes({
         ...(conversationFilter !== ALL ? { conversationId: conversationFilter } : {}),
         ...(agentFilter !== ALL ? { agentId: agentFilter } : {}),
@@ -196,11 +202,15 @@ export function TrajectoryPage(): ReactNode {
           setNotes((had) => (before ? [...had, ...page.notes] : page.notes))
           setNotesNext(page.nextBefore)
           setNotesFailed(false)
+          setNotesLoading(false)
+          setNotesLoaded(true)
         },
         () => {
           if (n !== askedNotes.current) return
           setNotesFailed(true)
           if (!before) setNotes([])
+          setNotesLoading(false)
+          setNotesLoaded(true)
         }
       )
     },
@@ -212,12 +222,22 @@ export function TrajectoryPage(): ReactNode {
     if (tab === 'notes') loadNotes()
   }, [tab, loadNotes])
 
-  // Opened on one node (a comment's "see the step"): it is brought into view once its page is here.
+  // Opened on one node (a comment's "see the step"): it is brought into view and focused once its page
+  // is here, so the keyboard lands there too; reduced motion skips the smooth scroll.
   useEffect(() => {
-    if (!loaded || !focus) return
+    if (!focus) {
+      focused.current = null
+      return
+    }
+    if (!loaded || focused.current === focus) return
     if (!nodes.some((n) => n.id === focus)) return
     const frame = requestAnimationFrame(() => {
-      document.querySelector<HTMLElement>(`[data-trajectory-node="${focus}"]`)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+      const el = document.querySelector<HTMLElement>(`[data-trajectory-node="${focus}"]`)
+      if (!el) return
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false
+      el.scrollIntoView?.({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
+      el.focus?.({ preventScroll: true })
+      focused.current = focus
     })
     return () => cancelAnimationFrame(frame)
   }, [loaded, nodes, focus])
@@ -326,13 +346,8 @@ export function TrajectoryPage(): ReactNode {
     }
   }
 
-  // Fold everything: remembered in settings, as every fold in the app is (Fold.tsx), and obeyed now.
-  const collapseAll = (): void => {
-    const folded = getState().settings.folded ?? []
-    const add = nodes.map((n) => `traj:${n.key}`).filter((k) => !folded.includes(k))
-    if (add.length) updateSettings({ folded: [...folded, ...add] })
-    setCollapsedAt((n) => n + 1)
-  }
+  // Fold everything, for this visit: the fold lives on each row, not in settings.
+  const collapseAll = (): void => setCollapsedAt((n) => n + 1)
 
   const shown = useMemo(() => (query.trim() ? nodes.filter((n) => matches(n, query)) : nodes), [nodes, query])
   const counts = useMemo(() => tally(nodes), [nodes])
@@ -344,6 +359,16 @@ export function TrajectoryPage(): ReactNode {
     const ids = new Set(shown.map((n) => n.id))
     return shown.filter((n) => !n.parentId || !ids.has(n.parentId))
   }, [shown])
+
+  const onTabKey = (e: KeyboardEvent<HTMLButtonElement>): void => {
+    const at = TABS.indexOf(tab)
+    const next: Tab | undefined =
+      e.key === 'ArrowRight' ? TABS[(at + 1) % TABS.length] : e.key === 'ArrowLeft' ? TABS[(at - 1 + TABS.length) % TABS.length] : e.key === 'Home' ? TABS[0] : e.key === 'End' ? TABS[TABS.length - 1] : undefined
+    if (!next) return
+    e.preventDefault()
+    setTab(next)
+    tabRefs.current[next]?.focus?.()
+  }
 
   const ctx: RowCtx = {
     children,
@@ -385,10 +410,34 @@ export function TrajectoryPage(): ReactNode {
       <div className="traj">
         <div className="traj__bar">
           <div className="traj__tabs" role="tablist" aria-label={L('ui.trajectory.title')}>
-            <button role="tab" aria-selected={tab === 'tree'} className={`traj__tab ${tab === 'tree' ? 'is-active' : ''}`} onClick={() => setTab('tree')}>
+            <button
+              ref={(el) => {
+                tabRefs.current.tree = el
+              }}
+              id="traj-tab-tree"
+              role="tab"
+              aria-selected={tab === 'tree'}
+              aria-controls="traj-panel-tree"
+              tabIndex={tab === 'tree' ? 0 : -1}
+              className={`traj__tab ${tab === 'tree' ? 'is-active' : ''}`}
+              onClick={() => setTab('tree')}
+              onKeyDown={onTabKey}
+            >
               {L('ui.trajectory.tree')}
             </button>
-            <button role="tab" aria-selected={tab === 'notes'} className={`traj__tab ${tab === 'notes' ? 'is-active' : ''}`} onClick={() => setTab('notes')}>
+            <button
+              ref={(el) => {
+                tabRefs.current.notes = el
+              }}
+              id="traj-tab-notes"
+              role="tab"
+              aria-selected={tab === 'notes'}
+              aria-controls="traj-panel-notes"
+              tabIndex={tab === 'notes' ? 0 : -1}
+              className={`traj__tab ${tab === 'notes' ? 'is-active' : ''}`}
+              onClick={() => setTab('notes')}
+              onKeyDown={onTabKey}
+            >
               {L('ui.trajectory.comments')}
             </button>
           </div>
@@ -403,54 +452,72 @@ export function TrajectoryPage(): ReactNode {
           )}
         </div>
 
-        {tab === 'tree' ? (
-          <>
-            <p className="traj__counts">{L('ui.trajectory.stepsCheckedComments', { steps: counts.steps, checked: counts.checked, notes: counts.notes })}</p>
-            {failed && <p className="read-empty">{L('ui.trajectory.couldntLoadTheTrajectory')}</p>}
-            {!failed && loaded && !nodes.length && <p className="read-empty">{L('ui.trajectory.nothingHereYet')}</p>}
-            {!failed && loaded && !!nodes.length && !shown.length && <p className="read-empty">{L('ui.trajectory.nothingMatchesThat', { query })}</p>}
-            <div className="traj__tree">
-              {tops.map((n) => (
-                <TrajectoryRow key={n.id} node={n} depth={0} ctx={ctx} />
-              ))}
-            </div>
-            {nextBefore !== null && (
-              <button className="btn btn--ghost btn--sm traj__older" onClick={older}>
-                {L('ui.trajectory.loadOlder')}
-              </button>
-            )}
-          </>
-        ) : (
-          <Comments
-            notes={notes}
-            failed={notesFailed}
-            next={notesNext}
-            onOlder={() => notesNext !== null && loadNotes(notesNext)}
-            personFilter={personFilter}
-            setPersonFilter={setPersonFilter}
-            agentFilter={agentFilter}
-            setAgentFilter={setAgentFilter}
-            conversationFilter={conversationFilter}
-            setConversationFilter={setConversationFilter}
-            days={days}
-            setDays={setDays}
-            checkedOnly={checkedOnly}
-            setCheckedOnly={setCheckedOnly}
-            onSaveEdit={saveEdit}
-            onDelete={(note) => void removeNote(note)}
-            personName={personName}
-            me={me}
-            onSee={(note) =>
-              navigate({
-                kind: 'trajectory',
-                ...(note.conversationId ? { conversationId: note.conversationId } : {}),
-                ...(note.messageId ? { messageId: note.messageId } : {}),
-                node: note.nodeId,
-                tab: 'tree'
-              })
-            }
-          />
-        )}
+        <div
+          className="traj__panel"
+          id={`traj-panel-${tab}`}
+          role="tabpanel"
+          aria-labelledby={`traj-tab-${tab}`}
+          aria-busy={tab === 'tree' ? !loaded : notesLoading || !notesLoaded}
+        >
+          {tab === 'tree' ? (
+            <>
+              {!failed && (
+                <p className="traj__counts" role={loaded ? undefined : 'status'}>
+                  {loaded ? L('ui.trajectory.stepsCheckedComments', { steps: counts.steps, checked: counts.checked, notes: counts.notes }) : L('ui.trajectory.opening')}
+                </p>
+              )}
+              {failed && (
+                <p className="read-empty" role="alert">
+                  {L('ui.trajectory.couldntLoadTheTrajectory')}
+                </p>
+              )}
+              {!failed && loaded && !nodes.length && <p className="read-empty">{L('ui.trajectory.nothingHereYet')}</p>}
+              {!failed && loaded && !!nodes.length && !shown.length && <p className="read-empty">{L('ui.trajectory.nothingMatchesThat', { query })}</p>}
+              <div className="traj__tree">
+                {tops.map((n) => (
+                  <TrajectoryRow key={n.id} node={n} depth={0} ctx={ctx} />
+                ))}
+              </div>
+              {nextBefore !== null && (
+                <button className="btn btn--ghost btn--sm traj__older" onClick={older}>
+                  {L('ui.trajectory.loadOlder')}
+                </button>
+              )}
+            </>
+          ) : (
+            <Comments
+              notes={notes}
+              loading={notesLoading}
+              loaded={notesLoaded}
+              failed={notesFailed}
+              next={notesNext}
+              onOlder={() => notesNext !== null && loadNotes(notesNext)}
+              personFilter={personFilter}
+              setPersonFilter={setPersonFilter}
+              agentFilter={agentFilter}
+              setAgentFilter={setAgentFilter}
+              conversationFilter={conversationFilter}
+              setConversationFilter={setConversationFilter}
+              days={days}
+              setDays={setDays}
+              checkedOnly={checkedOnly}
+              setCheckedOnly={setCheckedOnly}
+              onSaveEdit={saveEdit}
+              onDelete={(note) => void removeNote(note)}
+              personName={personName}
+              me={me}
+              onSee={(note) =>
+                navigate({
+                  kind: 'trajectory',
+                  ...(note.conversationId ? { conversationId: note.conversationId } : {}),
+                  ...(note.messageId ? { messageId: note.messageId } : {}),
+                  node: note.nodeId,
+                  tab: 'tree'
+                })
+              }
+            />
+          )}
+        </div>
       </div>
     </Sheet>
   )
@@ -482,15 +549,14 @@ interface RowCtx {
 
 function TrajectoryRow({ node, depth, ctx }: { node: TrajectoryNode; depth: number; ctx: RowCtx }): ReactNode {
   // A step starts open; what kept a payload starts closed, so nothing heavy is read until it is asked.
-  const fold = useFold(`traj:${node.key}`, node.hasBlob)
-  // Opened here, now: the fold remembers it for the next time, but the tree doesn't wait for the core.
-  const [here, setHere] = useState<boolean | null>(null)
+  // The fold lives on this visit only: no node key goes into settings.folded.
+  const [folded, setFolded] = useState<boolean>(() => node.hasBlob)
   const kids = ctx.children.get(node.id) ?? []
   // Searching shows what it found, wherever it sits (but a payload still waits for its click).
-  const open = (ctx.searching && !node.hasBlob) || (here ?? fold.open)
+  const open = (ctx.searching && !node.hasBlob) || !folded
   // "Fold everything" closes what is open, including what was opened by hand since the page opened.
   useEffect(() => {
-    if (ctx.collapsedAt) setHere(false)
+    if (ctx.collapsedAt) setFolded(true)
   }, [ctx.collapsedAt])
   const noted = ctx.notesOf(node)
   const status = statusOf(node.status)
@@ -500,13 +566,12 @@ function TrajectoryRow({ node, depth, ctx }: { node: TrajectoryNode; depth: numb
   const hasBody = kids.length > 0 || node.hasBlob
 
   const toggle = (): void => {
-    setHere(!open)
-    fold.toggle()
+    setFolded(open)
     if (!open && node.hasBlob) ctx.openPayload(node)
   }
 
   return (
-    <div className={`traj-node traj-node--${node.kind}`} data-trajectory-node={node.id} style={depth ? { marginLeft: `${Math.min(depth, 6) * 16}px` } : undefined}>
+    <div className={`traj-node traj-node--${node.kind}`} data-trajectory-node={node.id} tabIndex={-1} style={depth ? { marginLeft: `${Math.min(depth, 6) * 16}px` } : undefined}>
       <div className="traj-node__head">
         <input
           type="checkbox"
@@ -597,19 +662,28 @@ function TrajectoryRow({ node, depth, ctx }: { node: TrajectoryNode; depth: numb
   )
 }
 
-// What was sent to the model, or what came back: read when opened, never with the tree.
+// What was sent to the model, or what came back: read when opened, never with the tree. A payload the
+// person may not see arrives with `hasBlob: false`, like one that was never kept: nothing to open.
 function Payload({ node, blob, asked, onOpen }: { node: TrajectoryNode; blob: string | null | undefined; asked?: 'loading' | 'failed'; onOpen: () => void }): ReactNode {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (blob === undefined && asked === undefined) onOpen()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blob, asked])
-  if (asked === 'failed') return <p className="read-empty">{L('ui.trajectory.couldntOpenThisPayload')}</p>
+  if (asked === 'failed')
+    return (
+      <p className="read-empty" role="alert">
+        {L('ui.trajectory.couldntOpenThisPayload')}{' '}
+        <button type="button" className="link small" onClick={onOpen}>
+          {L('ui.conversation.tryAgain')}
+        </button>
+      </p>
+    )
   if (blob === undefined) return <p className="read-empty">{L('ui.trajectory.opening')}</p>
   if (blob === null) return <p className="read-empty">{L('ui.trajectory.thisPayloadIsGone')}</p>
   return (
     <div className="traj-payload">
-      <pre>{blob}</pre>
+      <pre className="step__output-full">{blob}</pre>
       <div className="traj-payload__foot">
         {node.blobCut && <span className="muted small">{L('ui.trajectory.cutWhenItWasKept')}</span>}
         {node.blobBytes !== null && <span className="muted small">{L('ui.trajectory.bytesKept', { size: sizeOf(node.blobBytes ?? 0) })}</span>}
@@ -631,6 +705,8 @@ function Payload({ node, blob, asked, onOpen }: { node: TrajectoryNode; blob: st
 
 function Comments(p: {
   notes: TrajectoryNote[]
+  loading: boolean
+  loaded: boolean
   failed: boolean
   next: number | null
   onOlder: () => void
@@ -655,6 +731,7 @@ function Comments(p: {
   const conversations = useStore((s) => s.conversations)
   const [editing, setEditing] = useState<string | null>(null)
   const [text, setText] = useState('')
+  const busy = p.loading || !p.loaded
   const where = (note: TrajectoryNote): string => {
     const conv = conversations.find((c) => c.id === note.conversationId)
     if (!conv) return ''
@@ -697,74 +774,84 @@ function Comments(p: {
         </label>
       </div>
 
-      {p.failed && <p className="read-empty">{L('ui.trajectory.couldntLoadTheComments')}</p>}
-      {!p.failed && !p.notes.length && <p className="read-empty">{L('ui.trajectory.noCommentsYet')}</p>}
-      {days.map((day) => (
-        <section key={day.at} className="traj-day">
-          <h3 className="traj-day__title">{new Date(day.at).toLocaleDateString(locale(), { day: '2-digit', month: 'long', year: 'numeric' })}</h3>
-          {day.notes.map((note) => (
-            <article key={note.id} className="traj-note traj-note--list">
-              <div className="traj-note__head">
-                <strong>{p.personName(note.personId)}</strong>
-                <span className="muted small">
-                  {time(note.at)}
-                  {note.editedAt ? ` · ${L('ui.trajectory.edited')}` : ''}
-                </span>
-                <span className="grow">
-                  {note.personId === p.me && editing !== note.id && (
-                    <>
-                      <button
-                        className="link small"
-                        onClick={() => {
-                          setEditing(note.id)
-                          setText(note.text)
-                        }}
-                      >
-                        {L('ui.trajectory.edit')}
-                      </button>
-                      <button className="link small" onClick={() => p.onDelete(note)}>
-                        {L('ui.trajectory.delete')}
-                      </button>
-                    </>
-                  )}
-                </span>
-              </div>
-              {editing === note.id ? (
-                <div className="traj-note__compose">
-                  <textarea rows={3} value={text} aria-label={L('ui.trajectory.editTheComment')} onChange={(e) => setText(e.target.value)} />
-                  <div className="row row--between">
-                    <button className="link small" onClick={() => setEditing(null)}>
-                      {L('ui.trajectory.cancel')}
-                    </button>
-                    <button
-                      className="btn btn--sm btn--primary"
-                      disabled={!text.trim()}
-                      onClick={() =>
-                        void p.onSaveEdit(note, text).then((ok) => {
-                          if (ok) setEditing(null)
-                        })
-                      }
-                    >
-                      {L('ui.trajectory.saveChanges')}
-                    </button>
-                  </div>
+      {p.failed && (
+        <p className="read-empty" role="alert">
+          {L('ui.trajectory.couldntLoadTheComments')}
+        </p>
+      )}
+      {!p.failed && busy && (
+        <p className="read-empty" role="status">
+          {L('ui.trajectory.opening')}
+        </p>
+      )}
+      {!p.failed && !busy && !p.notes.length && <p className="read-empty">{L('ui.trajectory.noCommentsYet')}</p>}
+      {!busy &&
+        days.map((day) => (
+          <section key={day.at} className="traj-day">
+            <h3 className="traj-day__title">{new Date(day.at).toLocaleDateString(locale(), { day: '2-digit', month: 'long', year: 'numeric' })}</h3>
+            {day.notes.map((note) => (
+              <article key={note.id} className="traj-note traj-note--list">
+                <div className="traj-note__head">
+                  <strong>{p.personName(note.personId)}</strong>
+                  <span className="muted small">
+                    {time(note.at)}
+                    {note.editedAt ? ` · ${L('ui.trajectory.edited')}` : ''}
+                  </span>
+                  <span className="grow">
+                    {note.personId === p.me && editing !== note.id && (
+                      <>
+                        <button
+                          className="link small"
+                          onClick={() => {
+                            setEditing(note.id)
+                            setText(note.text)
+                          }}
+                        >
+                          {L('ui.trajectory.edit')}
+                        </button>
+                        <button className="link small" onClick={() => p.onDelete(note)}>
+                          {L('ui.trajectory.delete')}
+                        </button>
+                      </>
+                    )}
+                  </span>
                 </div>
-              ) : (
-                <p className="traj-note__text">{note.text}</p>
-              )}
-              <p className="traj-note__where muted small">
-                {note.nodeTitle && <span>{note.nodeTitle}</span>}
-                {where(note) && <span>{note.nodeTitle ? ' · ' : ''}{where(note)}</span>}
-                {note.agentId && <span> · {agents.find((a) => a.id === note.agentId)?.name ?? ''}</span>}
-                <button className="link small" onClick={() => p.onSee(note)}>
-                  {L('ui.trajectory.seeTheStep')}
-                </button>
-              </p>
-            </article>
-          ))}
-        </section>
-      ))}
-      {!p.failed && p.next !== null && (
+                {editing === note.id ? (
+                  <div className="traj-note__compose">
+                    <textarea rows={3} value={text} aria-label={L('ui.trajectory.editTheComment')} onChange={(e) => setText(e.target.value)} />
+                    <div className="row row--between">
+                      <button className="link small" onClick={() => setEditing(null)}>
+                        {L('ui.trajectory.cancel')}
+                      </button>
+                      <button
+                        className="btn btn--sm btn--primary"
+                        disabled={!text.trim()}
+                        onClick={() =>
+                          void p.onSaveEdit(note, text).then((ok) => {
+                            if (ok) setEditing(null)
+                          })
+                        }
+                      >
+                        {L('ui.trajectory.saveChanges')}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="traj-note__text">{note.text}</p>
+                )}
+                <p className="traj-note__where muted small">
+                  {note.nodeTitle && <span>{note.nodeTitle}</span>}
+                  {where(note) && <span>{note.nodeTitle ? ' · ' : ''}{where(note)}</span>}
+                  {note.agentId && <span> · {agents.find((a) => a.id === note.agentId)?.name ?? ''}</span>}
+                  <button className="link small" onClick={() => p.onSee(note)}>
+                    {L('ui.trajectory.seeTheStep')}
+                  </button>
+                </p>
+              </article>
+            ))}
+          </section>
+        ))}
+      {!p.failed && !busy && p.next !== null && (
         <button className="btn btn--ghost btn--sm traj__older" onClick={p.onOlder}>
           {L('ui.trajectory.loadOlder')}
         </button>

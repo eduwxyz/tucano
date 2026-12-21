@@ -22016,7 +22016,7 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
 /* What a reply did, step by step, and the comments on it. A rail of nodes, as the steps in a reply
    are (.steps__list): the tools and the payloads stay to the left edge, one under the other. */
 .traj__title { display: inline-flex; align-items: center; gap: 9px; }
-.traj__bar { display: flex; align-items: center; gap: 10px; margin: 4px 0 0; }
+.traj__bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 4px 0 0; }
 .traj__tabs { display: flex; gap: 22px; }
 .traj__tab {
   padding: 6px 0;
@@ -22027,7 +22027,8 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
 }
 .traj__tab:hover { color: var(--text); }
 .traj__tab.is-active { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
-.traj__search { width: 220px; }
+.traj__search { flex: 1 1 140px; width: auto; max-width: 220px; min-width: 0; }
+.traj__panel { min-width: 0; }
 .traj__counts { margin: 10px 0 12px; font-size: 12.5px; color: var(--text-3); }
 .traj__tree { display: flex; flex-direction: column; gap: 1px; }
 .traj__older { margin-top: 14px; }
@@ -22080,7 +22081,8 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
   font-size: 11.5px;
   color: var(--text-2);
 }
-.traj-node__meta { flex: none; display: flex; align-items: center; gap: 9px; font-size: 11.5px; }
+.traj-node__meta { flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; display: flex; align-items: center; gap: 9px; font-size: 11.5px; }
+.traj-node:focus-visible, .traj-node__fold:focus-visible, .traj-node__note-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 /* Its count sits beside the bubble: an icon button is a one-cell grid, which would put it below. */
 .traj-node__note-btn {
   display: inline-flex;
@@ -22093,7 +22095,7 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
   padding: 0 5px;
 }
 .traj-node__note-btn.has-notes { color: var(--accent); }
-.traj-node__count { font-size: 10px; font-variant-numeric: tabular-nums; line-height: 1; }
+.traj-node__count { font-size: 11px; font-variant-numeric: tabular-nums; line-height: 1; }
 .traj-node__body { margin: 0 0 6px 34px; padding-left: 12px; border-left: 2px solid var(--border); }
 .traj-node__full { margin: 2px 0 6px; font-size: 12.5px; color: var(--text-2); }
 .traj-node__kids { display: flex; flex-direction: column; gap: 1px; }
@@ -22102,20 +22104,7 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
 .traj-status.is-warn { color: var(--warn); }
 .traj-status.is-danger { color: var(--danger); }
 .traj-payload { margin: 6px 0; }
-.traj-payload pre {
-  margin: 0;
-  max-height: 340px;
-  overflow: auto;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--code-bg);
-  font-family: var(--mono);
-  font-size: 11.5px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
+.traj-payload pre { margin: 0; max-height: 340px; border: 1px solid var(--border); border-radius: 10px; }
 .traj-payload__foot { display: flex; align-items: center; gap: 10px; padding: 4px 2px 0; }
 .traj-node__notes { margin: 2px 0 8px 34px; display: flex; flex-direction: column; gap: 6px; }
 .traj-note {

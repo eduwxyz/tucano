@@ -56,9 +56,9 @@ export function useHubTabs(hub: HubId): Tab[] {
     routines: parts.shows('routines'),
     report: admin && parts.shows('report'),
     usage: admin && parts.shows('usage'),
-    // What the agents did, step by step: it comes with Boletim (the admin's own view of the work), and
-    // the sidebar doesn't open the hub for it alone.
-    trajectory: parts.shows('report')
+    // What the agents did, step by step: any member sees it, as the button in a reply does; it rides
+    // with the hub's other tabs and doesn't open the hub by itself.
+    trajectory: parts.shows('routines') || parts.shows('report')
   }
   const badges: Partial<Record<HubTab, number>> = { memory: suggestions, skills: proposals }
   const open = TABS[hub].some((t) => shows[t] || t === current)
