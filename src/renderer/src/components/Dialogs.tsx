@@ -11,6 +11,7 @@ import { LoginHost } from './LoginTerminal'
 import { FeedbackDialog } from './Feedback'
 import { STORE } from '../../../shared/store'
 import { call } from '../rpc'
+import { isSpectator, SPECTATOR_VIEWS } from '../spectator-mode'
 import type { MessageHit } from '../../../shared/types'
 
 const message = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '') : String(e))
@@ -512,10 +513,21 @@ export const PAGES = (admin = true): { label: string; view: View; icon: IconName
   { label: L('ui.dialogs.settings'), view: { kind: 'settings' }, icon: 'gear' }
 ]
 
-function hits(s: State): Hit[] {
+export function hits(s: State): Hit[] {
   const agents = s.agents.filter(isTeam)
+  const channels = s.conversations.filter((c) => c.kind === 'channel' && !c.pair && !c.archived).map((c): Hit => ({ key: c.id, label: `#${c.name}`, detail: c.topic ?? L('ui.dialogs.channel'), icon: 'hash', go: () => navigate({ kind: 'conversation', id: c.id }) }))
+  // Watching: only where there is to watch. A DM that already exists, opened by its id (openDm would make one),
+  // and the pages a spectator sees; nothing that creates or edits.
+  if (isSpectator()) {
+    const dms = s.conversations.filter((c) => c.kind === 'dm').flatMap((c): Hit[] => {
+      const a = agents.find((x) => x.id === c.name && !x.deleted)
+      return a ? [{ key: `dm-${a.id}`, label: a.name, detail: `${L('ui.dialogs.conversation')}${a.role ? ` · ${a.role}` : ''}`, agent: a.id, go: () => navigate({ kind: 'conversation', id: c.id }) }] : []
+    })
+    const pages = PAGES(true).filter((p) => SPECTATOR_VIEWS.includes(p.view.kind)).map((p): Hit => ({ key: p.label, label: p.label, detail: L('ui.dialogs.page'), icon: p.icon, go: () => navigate(p.view) }))
+    return [...channels, ...dms, ...pages]
+  }
   return [
-    ...s.conversations.filter((c) => c.kind === 'channel' && !c.pair && !c.archived).map((c): Hit => ({ key: c.id, label: `#${c.name}`, detail: c.topic ?? L('ui.dialogs.channel'), icon: 'hash', go: () => navigate({ kind: 'conversation', id: c.id }) })),
+    ...channels,
     ...agents.map((a): Hit => ({ key: `dm-${a.id}`, label: a.name, detail: `${L('ui.dialogs.conversation')}${a.role ? ` · ${a.role}` : ''}`, agent: a.id, go: () => void openDm(a.id) })),
     ...agents.map((a): Hit => ({ key: `agent-${a.id}`, label: L('ui.dialogs.nameSettings2', { name: a.name }), detail: `@${a.handle}`, icon: 'edit', go: () => navigate({ kind: 'agent', id: a.id }) })),
     ...PAGES(amAdmin(s)).map((p): Hit => ({ key: p.label, label: p.label, detail: L('ui.dialogs.page'), icon: p.icon, go: () => navigate(p.view) })),
