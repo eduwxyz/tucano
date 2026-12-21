@@ -148,6 +148,7 @@ import { AgentCardButton } from './AgentCard'
 import { RequestRow, isRequestRow, requestState } from './RequestRows'
 import { DelegationActions } from './DelegationActions'
 import { toolName } from '../../../shared/tool-aliases'
+import { isSpectator } from '../spectator-mode'
 
 // Something exact a person may want to check (the raw error, a tool's arguments), folded until asked.
 export function Details({ label, initiallyOpen = false, children }: { label: string; initiallyOpen?: boolean; children: ReactNode }): ReactNode {
@@ -256,6 +257,8 @@ export function ConversationView({ id }: { id: string }): ReactNode {
     return a?.deleted ? a : undefined
   })
 
+  // Only watching (spectator-mode.ts): nothing up here opens a setting, and there's no box to write in.
+  const watching = isSpectator()
   if (!conv)
     return (
       <div className="empty">
@@ -313,6 +316,11 @@ export function ConversationView({ id }: { id: string }): ReactNode {
                 <Icon name="user" />
                 <h1>{title}</h1>
               </span>
+            ) : watching ? (
+              <span className="topbar__name">
+                <Icon name={conv.people ? 'lock' : 'hash'} />
+                <h1>{title}</h1>
+              </span>
             ) : (
               <button className="topbar__name" title={L('ui.conversation.channelSettings')} onClick={() => openDialog({ kind: 'settings', id })}>
                 <Icon name={conv.people ? 'lock' : 'hash'} />
@@ -320,7 +328,7 @@ export function ConversationView({ id }: { id: string }): ReactNode {
               </button>
             )}
             {conv.pair && <span className="tag">{L('ui.conversation.onlyTheTwoOfYouReadIt')}</span>}
-            {conv.kind === 'channel' && !conv.pair && conv.people && (
+            {conv.kind === 'channel' && !conv.pair && conv.people && !watching && (
               <button className="tag" title={L('ui.conversation.onlyThesePeopleReadThisChannel')} onClick={() => openDialog({ kind: 'channel-people', id })}>
                 <Icon name="lock" size={12} /> {conv.people.length} {L('ui.conversation.people', { peopleCount: conv.people.length })}
               </button>
@@ -347,7 +355,7 @@ export function ConversationView({ id }: { id: string }): ReactNode {
                   </AgentCardButton>
                 ))}
                 <span className="stack__count">{members.length} {L('ui.conversation.agents', { membersCount: members.length })}</span>
-                {editsChannel && (
+                {editsChannel && !watching && (
                   <button className="icon-btn stack__add" title={L('ui.conversation.addOrRemoveAgents')} onClick={() => openDialog({ kind: 'members', id })}>
                     <Icon name="plus" size={14} />
                   </button>
@@ -359,10 +367,12 @@ export function ConversationView({ id }: { id: string }): ReactNode {
                 <Icon name="clock" size={14} /> {L('ui.conversation.routineshereRoutines', { routinesHere })}
               </button>
             )}
-            <button className={`btn btn--ghost ${showSummary ? 'is-active' : ''}`} title={L('ui.conversation.whatThisConversationHasCovered')} onClick={() => setShowSummary(!showSummary)}>
-              <Icon name="book" size={14} /> {L('ui.conversation.summary')}
-            </button>
-            {dmAgent && (
+            {!watching && (
+              <button className={`btn btn--ghost ${showSummary ? 'is-active' : ''}`} title={L('ui.conversation.whatThisConversationHasCovered')} onClick={() => setShowSummary(!showSummary)}>
+                <Icon name="book" size={14} /> {L('ui.conversation.summary')}
+              </button>
+            )}
+            {dmAgent && !watching && (
               <button className="icon-btn" title={L('ui.conversation.nameSSettings', { name: dmAgent.name })} aria-label={L('ui.conversation.nameSSettings', { name: dmAgent.name })} onClick={() => navigate({ kind: 'agent', id: dmAgent.id })}>
                 <Icon name="gear" size={16} />
               </button>
@@ -394,7 +404,7 @@ export function ConversationView({ id }: { id: string }): ReactNode {
         {showSummary && <SummaryPanel conv={conv} messages={timeline} onClose={() => setShowSummary(false)} />}
 
         <MessageList messages={timeline} replies={chat ? undefined : replies} older={older} conversationId={id} empty={conv.kind === 'channel' && !conv.pair && members.length === 0} focus={jump ? (jump.rootId ? undefined : jump.id) : focus} focusKey={jump && !jump.rootId ? jump.n : undefined} />
-        {dmAgent?.kind === 'tuca' && <GuestStart conversationId={id} />}
+        {dmAgent?.kind === 'tuca' && !watching && <GuestStart conversationId={id} />}
         {gone ? (
           <p className="composer-off muted small">{L('ui.conversation.nameWasDeletedTheConversation', { name: gone.name })}</p>
         ) : dmAgent?.specialty?.state === 'studying' ? (
@@ -951,8 +961,10 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
   const copyable = canCopyMarkdown(message)
   const stoppedAnswer = message.author.kind === 'agent' && message.run?.status === 'stopped' && !!message.text.trim() && answered(message.run)
   const hasFooter = stoppedAnswer || !!message.run?.receipt || (message.run?.status === 'done' && message.text.trim() && !message.run.wikiChanges?.length && !message.run.delegation)
-  const resumable = !!message.run && (message.run.status === 'paused' || (CUT.includes(message.run.status) && canContinue(message.run)))
-  const retryable = !!message.run && (['failed', 'stopped', 'interrupted'].includes(message.run.status) || (message.run.status === 'limit_reached' && (!agent || !overMonthlyLimit(agent.used, agent.limit))))
+  // Someone only watching (spectator-mode.ts) can't go on with a reply, nor ask for it again.
+  const watching = isSpectator()
+  const resumable = !watching && !!message.run && (message.run.status === 'paused' || (CUT.includes(message.run.status) && canContinue(message.run)))
+  const retryable = !watching && !!message.run && (['failed', 'stopped', 'interrupted'].includes(message.run.status) || (message.run.status === 'limit_reached' && (!agent || !overMonthlyLimit(agent.used, agent.limit))))
 
   // A decided approval reads on the step it was for (step-view.ts): the line under the reply would say it twice.
   const decidedInSteps = useMemo(
@@ -1047,8 +1059,8 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           {run?.appId && <MiniAppCard appId={run.appId} />}
           {questionsOf(run).length > 0 && (hasOpenSteps(run) ? <NextStepsCard message={message} agentName={agent?.name} /> : run?.stepsReplaced ? null : run?.status === 'waiting_input' ? <AnswersSummary message={message} /> : <LeveAnswered message={message} />)}
           {approval?.state === 'pending' && <LeveApproval approval={approval} agent={agent} />}
-          {(run?.agentDraft || proposalsOf(run).some((p) => p.state !== 'applied')) && <Proposals message={message} />}
-          {run?.feedbackDraft && <FeedbackDraftCard message={message} />}
+          {!watching && (run?.agentDraft || proposalsOf(run).some((p) => p.state !== 'applied')) && <Proposals message={message} />}
+          {!watching && run?.feedbackDraft && <FeedbackDraftCard message={message} />}
           {run && <LeveArranged message={message} />}
           {run?.artifactIds && (
             <div className="artifacts">
@@ -1203,8 +1215,8 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
             <AnswersSummary message={message} />
           ))}
         {approval && (approval.state === 'pending' ? <ApprovalCard approval={approval} /> : decidedInSteps ? null : <DecidedApproval approval={approval} />)}
-        {(message.run?.agentDraft || proposalsOf(message.run).length > 0) && <Proposals message={message} />}
-        {message.run?.feedbackDraft && <FeedbackDraftCard message={message} />}
+        {!watching && (message.run?.agentDraft || proposalsOf(message.run).length > 0) && <Proposals message={message} />}
+        {!watching && message.run?.feedbackDraft && <FeedbackDraftCard message={message} />}
         {message.run?.memoryIds?.length ? <MemoryNotes ids={message.run.memoryIds} /> : null}
         {message.run?.routineIds?.length ? <RoutineNotes ids={message.run.routineIds} /> : null}
         {stillOut.map((d) => <DelegationChip key={d.id} at={d} from={agent?.id} asked />)}
@@ -1234,7 +1246,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
             <span className="muted">{L('ui.conversation.ceilingPerReplyIsSetInSettings')}</span>
           </div>
         )}
-        {message.run?.status === 'limit_reached' && agent && overMonthlyLimit(agent.used, agent.limit) && (
+        {message.run?.status === 'limit_reached' && agent && overMonthlyLimit(agent.used, agent.limit) && !watching && (
           <button className="steps__ask-pill retry msg__hire" onClick={() => (setTab('agent', 'perfil'), navigate({ kind: 'agent', id: agent.id }))}>
             {L('ui.conversation.raiseNameSLimit', { name: agent.name })}
           </button>
@@ -1253,7 +1265,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
               // Copy, the receipt and keeping it in the wiki show when the reply is pointed at (always on the last one).
               <span className="msg__tools">
                 {copyable && <CopyMarkdown text={message.text} />}
-                {message.run?.status === 'done' && message.text.trim() && !message.run.wikiChanges?.length && (!message.run.delegation || message.run.receipt) && <KeepInWiki messageId={message.id} icon />}
+                {!watching && message.run?.status === 'done' && message.text.trim() && !message.run.wikiChanges?.length && (!message.run.delegation || message.run.receipt) && <KeepInWiki messageId={message.id} icon />}
                 {message.run?.receipt && <ReceiptLine receipt={message.run.receipt} />}
               </span>
             )}
@@ -1888,9 +1900,11 @@ function StopNote({ message }: { message: Message }): ReactNode {
       <Icon name="spark" size={13} />
       <div className="system-line__body md">
         <Markdown urlTransform={safeUrl}>{message.text}</Markdown>
-        <button className="btn btn--xs retry" onClick={() => continueJob(message.id)}>
-          {L('ui.conversation.continue')}
-        </button>
+        {!isSpectator() && (
+          <button className="btn btn--xs retry" onClick={() => continueJob(message.id)}>
+            {L('ui.conversation.continue')}
+          </button>
+        )}
       </div>
       <span className="muted">{time(message.at)}</span>
     </div>
@@ -2103,7 +2117,7 @@ function ThreadPanel({ rootId, conv, title, members, focusId, focusKey, onJump }
         <strong className="side-panel__title">{L('ui.conversation.thread')}</strong>
         <span className="side-panel__where">{L('ui.conversation.inTitle', { title })}</span>
         <span className="grow" />
-        {root && (
+        {root && !isSpectator() && (
           <button
             className={`icon-btn ${showSummary ? 'is-active' : ''}`}
             title={L('ui.conversation.whatThisThreadHasCovered')}
@@ -2411,6 +2425,8 @@ export function MemoryNotes({ ids }: { ids: string[] }): ReactNode {
   const all = useStore((s) => s.memories)
   const memories = ids.flatMap((id) => all.filter((m) => m.id === id)) // gone ones (discarded, deleted) drop out
   const kept = memories.filter((m) => m.state !== 'pending')
+  // Watching (spectator-mode.ts): what was kept, to read; no undoing it, and no deciding one that waits.
+  const watching = isSpectator()
   return (
     <>
       {kept.length > 0 && (
@@ -2419,9 +2435,11 @@ export function MemoryNotes({ ids }: { ids: string[] }): ReactNode {
             <div key={m.id} className={`note-pop__item note-pop__item--${m.state}`}>
               <p className="note-pop__text">{m.text}</p>
               {m.state === 'active' ? (
-                <button className="link" onClick={() => forgetMemory(m.id)}>
-                  {L('ui.conversation.undo')}
-                </button>
+                !watching && (
+                  <button className="link" onClick={() => forgetMemory(m.id)}>
+                    {L('ui.conversation.undo')}
+                  </button>
+                )
               ) : (
                 <span className="muted small">{m.state === 'archived' ? L('ui.conversation.laterUpdated') : L('ui.conversation.forgotten')}</span>
               )}
@@ -2436,12 +2454,16 @@ export function MemoryNotes({ ids }: { ids: string[] }): ReactNode {
             <Icon name="book" size={13} />
             <span className="memory-chip__label">{L('ui.conversation.wantsToKeep')}:</span>
             <span className="memory-chip__text">{m.text}</span>
-            <button className="btn btn--xs btn--primary" onClick={() => decideMemory(m.id, true)}>
-              {L('ui.conversation.keep')}
-            </button>
-            <button className="btn btn--xs btn--ghost" onClick={() => decideMemory(m.id, false)}>
-              {L('ui.conversation.discard')}
-            </button>
+            {!watching && (
+              <>
+                <button className="btn btn--xs btn--primary" onClick={() => decideMemory(m.id, true)}>
+                  {L('ui.conversation.keep')}
+                </button>
+                <button className="btn btn--xs btn--ghost" onClick={() => decideMemory(m.id, false)}>
+                  {L('ui.conversation.discard')}
+                </button>
+              </>
+            )}
           </div>
         ))}
     </>
@@ -2659,9 +2681,11 @@ export function RoutineNotes({ ids }: { ids: string[] }): ReactNode {
             <button className="link" onClick={() => navigate({ kind: 'routines' })}>
               {L('ui.conversation.see')}
             </button>
-            <button className="link" onClick={() => removeRoutine(r.id)}>
-              {L('ui.conversation.undo')}
-            </button>
+            {!isSpectator() && (
+              <button className="link" onClick={() => removeRoutine(r.id)}>
+                {L('ui.conversation.undo')}
+              </button>
+            )}
           </span>
         </div>
       ))}
@@ -2698,6 +2722,14 @@ function TextQuestion({ id, agentName, askedTo, question, answered, answeredBy, 
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
   const who = agentName ?? L('ui.conversation.agent4')
+  // Watching (spectator-mode.ts): the question, whom it's for, and no way to answer or let it go.
+  if (isSpectator() && !answered)
+    return (
+      <div className="question">
+        <span className="question__label">{target ? L('ui.conversation.whoAsksName', { who, name: target.name }) : L('ui.spectator.waitingForAnAnswer')}</span>
+        <p>{question}</p>
+      </div>
+    )
   if (!team || !target)
     return (
       <div className={`question ${answered ? 'is-answered' : ''}`}>
@@ -2785,6 +2817,8 @@ function TeamAsk({ id, agentName, askedTo, decisions, answers, answeredInText, c
   const who = agentName ?? L('ui.conversation.agent4')
   const card = { id, questions: decisions, saved: answers }
   if (cancelled) return <AskCard {...card} mode="done" badge={L('ui.conversation.cancelled2')} cancelled />
+  // Watching (spectator-mode.ts): the live card, its options there and disabled (Decisions.tsx).
+  if (isSpectator() && !answered) return <AskCard {...card} mode="answer" badge={L('ui.spectator.waitingForAnAnswer')} {...(target ? { byline: L('ui.conversation.whoAsksName', { who, name: target.name }) } : {})} />
   if (!team || !target) return <AskCard {...card} mode={answered ? 'done' : 'answer'} badge={answered ? L('ui.conversation.answered2') : L('ui.conversation.waitingForYou')} answeredInText={!!answeredInText} />
   const toMe = target.id === you
   const asked = toMe ? L('ui.conversation.whoAsksYou', { who }) : L('ui.conversation.whoAsksName', { who, name: target.name })
@@ -2956,18 +2990,23 @@ export function RunSteps({ message, initiallyOpen = false }: { message: Message;
               )}
             </span>
             {!blocked && <span className="steps__elapsed">{duration(Math.max(0, now - message.at))}</span>}
-            <button
-              type="button"
-              className="steps__steer-pill"
-              aria-expanded={steerOpen}
-              title={L('ui.conversation.sayHowToGoOnWithoutStopping')}
-              onClick={() => setSteerOpen((v) => !v)}
-            >
-              <Icon name="pointer" size={11} /> {L('ui.conversation.steer')}
-            </button>
-            <button type="button" className="btn btn--xs btn--ghost steps__stop" onClick={() => stopRun(message.id)}>
-              <Icon name="stop" size={11} /> {L('ui.conversation.stop')}
-            </button>
+            {/* Watching (spectator-mode.ts), a reply is only followed: no steering it, no stopping it. */}
+            {!isSpectator() && (
+              <>
+                <button
+                  type="button"
+                  className="steps__steer-pill"
+                  aria-expanded={steerOpen}
+                  title={L('ui.conversation.sayHowToGoOnWithoutStopping')}
+                  onClick={() => setSteerOpen((v) => !v)}
+                >
+                  <Icon name="pointer" size={11} /> {L('ui.conversation.steer')}
+                </button>
+                <button type="button" className="btn btn--xs btn--ghost steps__stop" onClick={() => stopRun(message.id)}>
+                  <Icon name="stop" size={11} /> {L('ui.conversation.stop')}
+                </button>
+              </>
+            )}
           </div>
         ) : (
           <button className="steps__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -3393,6 +3432,8 @@ function approvalStatus(approval: Approval, mayDecide: boolean): { text: string;
 }
 
 export function ApprovalCard({ approval, compact }: { approval: Approval; compact?: boolean }): ReactNode {
+  // Watching (spectator-mode.ts): one card for every kind, with its buttons there but disabled.
+  if (isSpectator()) return <CallApprovalCard approval={approval} {...(compact ? { compact } : {})} />
   // A key or a login asked for (request_key): pasted in its own card, never approved like a call.
   if (approval.connectorId === COFRE) return <KeyRequestCard approval={approval} {...(compact ? { compact } : {})} />
   // A person asked to connect their own account (request_account): connected in its own card, never approved by hand.
@@ -3517,6 +3558,8 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
   const accountOf = useStore((s) => (approval.account ? personById(s, approval.account) : undefined))
   // A click in a person's own profile of the agent's browser is theirs the same way, and says so about the profile.
   const inProfile = !!approval.account && approval.connectorId === 'navegador'
+  // Watching (spectator-mode.ts): the buttons a decision would take, there and disabled, for anyone.
+  const watching = isSpectator()
   const [refusing, setRefusing] = useState(false)
   const [reason, setReason] = useState('')
   // One decision at a time: the controls stay disabled until the core acknowledges it, and when it
@@ -3709,7 +3752,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
           {approval.reason ? ` · “${approval.reason}”` : ''}
           {approval.outcome ? ` · ${approval.outcome}` : ''}
         </div>
-      ) : !mayDecide ? (
+      ) : !mayDecide && !watching ? (
         <div className="approval__decided">
           {approval.account
             ? inProfile
@@ -3735,10 +3778,10 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
             onChange={(e) => setReason(e.target.value)}
           />
           <div className="row">
-            <button type="button" className="btn btn--ghost" disabled={asking} onClick={() => setRefusing(false)}>
+            <button type="button" className="btn btn--ghost" disabled={asking || watching} onClick={() => setRefusing(false)}>
               {L('ui.conversation.cancel')}
             </button>
-            <button type="submit" className="btn btn--danger" disabled={asking}>
+            <button type="submit" className="btn btn--danger" disabled={asking || watching}>
               {asking ? L('ui.conversation.submitting') : L('ui.conversation.refuse')}
             </button>
           </div>
@@ -3752,7 +3795,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
             // off fires them too. Capture keeps the release, and pointercancel is the real interruption.
             <button
               className={`btn btn--primary btn--hold approval__approve ${holding ? 'is-holding' : ''}`}
-              disabled={asking}
+              disabled={asking || watching}
               onPointerDown={(e) => {
                 e.currentTarget.setPointerCapture(e.pointerId)
                 startHold()
@@ -3769,22 +3812,22 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
             </button>
           ) : (
             <>
-              <button className="btn btn--primary approval__approve" disabled={asking} onClick={() => decide('approved')}>
+              <button className="btn btn--primary approval__approve" disabled={asking || watching} onClick={() => decide('approved')}>
                 {asking ? L('ui.conversation.submitting') : L('ui.conversation.approve')}
               </button>
-              <button className="btn approval__refuse-btn" disabled={asking} onClick={() => setRefusing(true)}>
+              <button className="btn approval__refuse-btn" disabled={asking || watching} onClick={() => setRefusing(true)}>
                 {L('ui.conversation.refuse')}
               </button>
               {(canAlways || forGood) && <span className="approval__grow" />}
               {canAlways && (
-                <button className="btn approval__allow" disabled={asking} title={alwaysTitle} onClick={() => decide('approved', undefined, true)}>
+                <button className="btn approval__allow" disabled={asking || watching} title={alwaysTitle} onClick={() => decide('approved', undefined, true)}>
                   <span className="approval__allow-label">{everyChat ? L('ui.conversation.approveAndAlwaysSendAlone') : whatsapp ? L('ui.conversation.approveAndAlwaysSendInThis') : L('ui.conversation.approveAndAlwaysAllow')}</span>
                 </button>
               )}
               {forGood && (
                 <button
                   className="btn approval__allow"
-                  disabled={asking}
+                  disabled={asking || watching}
                   title={L('ui.conversation.allowTheAgentToRunForgood', { name: agent?.name, hasName: agent?.name != null, forGood: forGood.join(', '), connectorName: approval.connectorName })}
                   onClick={() => decide('approved', undefined, true)}
                 >
@@ -3794,7 +3837,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
             </>
           )}
           {approval.highRisk && (
-            <button className="btn approval__refuse-btn" disabled={asking} onClick={() => setRefusing(true)}>
+            <button className="btn approval__refuse-btn" disabled={asking || watching} onClick={() => setRefusing(true)}>
               {L('ui.conversation.refuse')}
             </button>
           )}
@@ -3866,6 +3909,7 @@ export function dropOnChat(id: string, files: File[]): void {
   void draftFor(id).add(files, window.tucano?.upload)
 }
 export function chatDrop(id: string) {
+  if (isSpectator()) return {} // nothing to drop into: someone watching has no message box
   return {
     'data-drop-chat': id,
     onDragOver(e: DragEvent<HTMLElement>) {
@@ -4134,7 +4178,23 @@ const TYPE = ['font-family', 'font-size', 'font-weight', 'line-height', 'letter-
 // `tools`: a screen's own control in the bar (the Tuca's model, on his builder screen), in place of the hint.
 // notice: one quiet line tucked above the field (a computer its agent uses is off).
 // plain: Leve's field, one line with the send button at its end: no work drawer and no hint under it.
-export function Composer({ conversationId, threadId, members, placeholder, tools, notice, onJump, plain = false }: { conversationId: string; threadId?: string; members: Agent[]; placeholder: string; tools?: ReactNode; notice?: ReactNode; onJump?: (messageId: string, threadId?: string) => void; plain?: boolean }): ReactNode {
+type ComposerProps = { conversationId: string; threadId?: string; members: Agent[]; placeholder: string; tools?: ReactNode; notice?: ReactNode; onJump?: (messageId: string, threadId?: string) => void; plain?: boolean }
+
+// Someone only watching (spectator-mode.ts) has no box to write in: a bar says what this is instead.
+export function Composer(props: ComposerProps): ReactNode {
+  return isSpectator() ? <WatchingBar /> : <LiveComposer {...props} />
+}
+
+export function WatchingBar(): ReactNode {
+  return (
+    <div className="watching-bar" role="status">
+      <span className="pulse" aria-hidden />
+      <span>{L('ui.spectator.watchingLiveReadOnly')}</span>
+    </div>
+  )
+}
+
+function LiveComposer({ conversationId, threadId, members, placeholder, tools, notice, onJump, plain = false }: ComposerProps): ReactNode {
   const key = threadId ?? conversationId // the draft's
   const draft = draftFor(key)
   const [mention, setMention] = useState<{ query: string; start: number } | null>(null)

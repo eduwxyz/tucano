@@ -10,6 +10,7 @@ import { lentComputersOf } from '../lent'
 import { agentById, canDecide, modelById, navigate, openDialog, openDm, personName, useStore, windowless } from '../store'
 import { agentChannels, agentNow, cardState, placeCard, scrollMovesAnchor, type AgentNow, type CardOpen, type CardOptions } from '../agent-card'
 import { AgentAvatar, Icon, ago, ownColor } from './ui'
+import { isSpectator } from '../spectator-mode'
 
 type Open = CardOpen<HTMLElement>
 
@@ -237,7 +238,8 @@ function AgentCard({ open }: { open: Open }): ReactNode {
         )}
       </dl>
 
-      <div className="agent-card__actions">
+      {/* Watching (spectator-mode.ts): the card to read, without the ways to message, edit or set it. */}
+      {!isSpectator() && <div className="agent-card__actions">
         {!inItsDm && !agent.archived && (
           <button type="button" className="btn btn--primary btn--sm" onClick={() => go(() => void openDm(agent.id))}>
             <Icon name="send" size={13} /> {L('ui.agentCard.message')}
@@ -255,7 +257,7 @@ function AgentCard({ open }: { open: Open }): ReactNode {
             <Icon name="gear" size={15} />
           </button>
         )}
-      </div>
+      </div>}
     </div>
   )
 }

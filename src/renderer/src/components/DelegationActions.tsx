@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
 import type { Delegation } from '../../../shared/types'
 import { cancelRequest, useStore } from '../store'
+import { isSpectator } from '../spectator-mode'
 
 export function DelegationActions({ delegation, board, label }: { delegation?: Delegation; board?: boolean; label?: string }): ReactNode {
   const allowed = useStore((s) => {
@@ -11,7 +12,7 @@ export function DelegationActions({ delegation, board, label }: { delegation?: D
     return delegation?.requestedBy === s.you || role === 'owner' || role === 'admin'
   })
   const [busy, setBusy] = useState(false)
-  if (delegation?.state !== 'open' || !allowed) return null
+  if (delegation?.state !== 'open' || !allowed || isSpectator()) return null
 
   const cancel = async (): Promise<void> => {
     setBusy(true)

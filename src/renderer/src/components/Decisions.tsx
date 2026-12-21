@@ -14,6 +14,7 @@ import { Icon } from './ui'
 import { RecordingClock, useDictation, VoiceButton } from './Conversation'
 import { canRecord } from '../voice'
 import { decisionKey } from './decision-keys'
+import { isSpectator } from '../spectator-mode'
 
 type Step = number | 'review'
 
@@ -149,6 +150,8 @@ function Answering({ id, questions, saved, badge, byline, steps, extra }: { id: 
   const [sending, setSending] = useState(false)
   // Once used, moving to the next decision keeps the keyboard on the card.
   const [engaged, setEngaged] = useState(false)
+  // Watching (spectator-mode.ts): the card as it waits, to read and page through; nothing on it answers.
+  const watching = isSpectator()
 
   const send = (): void => {
     if (sending) return
@@ -178,7 +181,7 @@ function Answering({ id, questions, saved, badge, byline, steps, extra }: { id: 
   // With one decision, clicking the recommended option (already highlighted) is the same thing:
   // the button only earns its place when it answers several at once.
   const recommend = recommended && questions.length > 1 && (
-    <button className="btn btn--sm" disabled={sending} onKeyDown={(e) => e.stopPropagation()} onClick={goRecommended}>
+    <button className="btn btn--sm" disabled={sending || watching} onKeyDown={(e) => e.stopPropagation()} onClick={goRecommended}>
       <Icon name="check" size={12} /> {L('ui.decisions.goWithTheRecommendation')}
     </button>
   )
@@ -216,7 +219,7 @@ function Answering({ id, questions, saved, badge, byline, steps, extra }: { id: 
     setStep(to)
   }
   const position = step === 'review' ? questions.length : step
-  const canGoNext = step !== 'review' && (step < questions.length - 1 || allAnswered(answers))
+  const canGoNext = step !== 'review' && (step < questions.length - 1 || (allAnswered(answers) && !watching))
   const nav =
     questions.length > 1 ? (
       <div className="ask__nav">
@@ -230,7 +233,7 @@ function Answering({ id, questions, saved, badge, byline, steps, extra }: { id: 
       </div>
     ) : undefined
   // Closing without answering: nothing is sent and the agent isn't woken.
-  const close = (
+  const close = watching ? undefined : (
     <button className="icon-btn icon-btn--sm ask__close" disabled={sending} title={L('ui.decisions.closeWithoutAnswering')} aria-label={L('ui.decisions.closeWithoutAnswering')} onClick={cancelAsk}>
       <Icon name="x" size={13} />
     </button>
@@ -247,7 +250,7 @@ function Answering({ id, questions, saved, badge, byline, steps, extra }: { id: 
         </div>
       )}
       {step === 'review' ? (
-        <Review takeFocus={engaged} questions={questions} answers={answers} onEdit={(i) => (setEngaged(true), setStep(i))} onSend={send} sending={sending} recommend={recommend} />
+        <Review takeFocus={engaged} questions={questions} answers={answers} onEdit={(i) => (setEngaged(true), setStep(i))} onSend={send} sending={sending || watching} recommend={recommend} />
       ) : (
         <DecisionStep key={step} draftId={draftKey(id, step)} question={questions[step]!} answer={answers[step] ?? null} last={questions.length === 1} takeFocus={engaged} onAnswer={(a) => commit(step, a)} recommend={recommend} />
       )}
@@ -265,7 +268,12 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, re
     drafts.set(draftId, next)
     setDraft(next)
   }
-  const [focus, setFocus] = useState<number | null>(null)
+  const [focus, setFocusState] = useState<number | null>(null)
+  // Watching (spectator-mode.ts): every option there and disabled, nothing to pick, type or say.
+  const watching = isSpectator()
+  const setFocus = (i: number | null): void => {
+    if (!watching) setFocusState(i)
+  }
   // "Something else" opens a field in its row; open from the start when it already has an answer.
   const [writing, setWriting] = useState(() => !!(drafts.get(draftId)?.other ?? answer?.other))
   const otherField = useRef<HTMLTextAreaElement>(null)
@@ -306,7 +314,7 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, re
   }
   const [voice, voiceControls] = useDictation(insert, setNote, draftId)
   const speaks = question.kind === 'text' || writing // a field to write into is showing
-  const mic = <VoiceButton controls={voiceControls} state={voice} clock={false} />
+  const mic = watching ? null : <VoiceButton controls={voiceControls} state={voice} clock={false} />
 
   const typed = draftAnswer(question, draft)
   const confirm = (): void => {
@@ -316,6 +324,7 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, re
   const skip = (): void => onAnswer({ skipped: true })
 
   const keys = (e: KeyboardEvent): void => {
+    if (watching) return
     if (speaks && e.code === 'Space' && (platform === 'mac' ? e.altKey : e.ctrlKey) && canRecord()) {
       e.preventDefault()
       if (!e.repeat) voiceControls.press()
@@ -348,15 +357,16 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, re
   const steps = isNextSteps(question)
   // The keys on the options teach themselves. Left to say: Enter and Shift+Enter while writing, and on
   // next steps, why "Do these" starts disabled.
-  const keyHint =
-    question.kind === 'text' || writing ? L('ui.decisions.enterConfirmsShiftEnterFor') : steps ? L('ui.decisions.tickWith1ToOptionscountNothing', { optionsCount: options.length + 1 }) : ''
+  const keyHint = watching
+    ? ''
+    : question.kind === 'text' || writing ? L('ui.decisions.enterConfirmsShiftEnterFor') : steps ? L('ui.decisions.tickWith1ToOptionscountNothing', { optionsCount: options.length + 1 }) : ''
 
   return (
     <div className="ask__body" ref={body} tabIndex={-1} onKeyDown={keys}>
       <Title q={question} />
       {question.kind === 'text' ? (
         <div className="ask__field">
-          <textarea ref={textField} className="ask__text" rows={2} value={text} placeholder={L('ui.decisions.yourAnswer')} onChange={(e) => edit({ text: e.target.value })} />
+          <textarea ref={textField} className="ask__text" rows={2} disabled={watching} value={text} placeholder={L('ui.decisions.yourAnswer')} onChange={(e) => edit({ text: e.target.value })} />
           <span className="ask__mic">{mic}</span>
         </div>
       ) : (
@@ -364,7 +374,7 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, re
           {options.map((o, i) => {
             const on = chosen.includes(i) || (!multiple && !!answer?.chosen?.includes(i))
             return (
-              <button key={i} role={multiple ? 'checkbox' : 'radio'} aria-checked={on} className={`ask-option ${on ? 'is-on' : ''} ${focus === i ? 'is-focus' : ''}`} onMouseEnter={() => setFocus(i)} onClick={() => pick(i)}>
+              <button key={i} role={multiple ? 'checkbox' : 'radio'} aria-checked={on} disabled={watching} className={`ask-option ${on ? 'is-on' : ''} ${focus === i ? 'is-focus' : ''}`} onMouseEnter={() => setFocus(i)} onClick={() => pick(i)}>
                 <span className="ask-option__key">{i + 1}</span>
                 <span className="ask-option__text">
                   <span className="ask-option__label">
@@ -387,7 +397,7 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, re
               <span className="ask__mic ask__mic--inline">{mic}</span>
             </label>
           ) : (
-            <button className={`ask-option ask-option--other ${focus === options.length ? 'is-focus' : ''}`} onMouseEnter={() => setFocus(options.length)} onClick={openOther}>
+            <button disabled={watching} className={`ask-option ask-option--other ${focus === options.length ? 'is-focus' : ''}`} onMouseEnter={() => setFocus(options.length)} onClick={openOther}>
               <span className="ask-option__key">{options.length + 1}</span>
               <span className="ask-option__text">
                 <span className="ask-option__label">{steps ? L('ui.decisions.anotherStep') : L('ui.decisions.somethingElse')}</span>
@@ -410,12 +420,12 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, re
         <span className="ask__hint">{voice === 'recording' ? <RecordingClock since={voiceControls.startedAt()} /> : voice === 'idle' ? keyHint : ''}</span>
         {/* Skipping would wake the agent just to say so: a next-steps card only has Cancel, which closes it quietly. */}
         {!steps && (
-          <button className="btn btn--ghost btn--sm" onClick={skip}>
+          <button className="btn btn--ghost btn--sm" disabled={watching} onClick={skip}>
             {L('ui.decisions.skip')}
           </button>
         )}
         {(question.kind !== 'single' || writing) && (
-          <button className="btn btn--primary btn--sm" disabled={!typed} onClick={confirm}>
+          <button className="btn btn--primary btn--sm" disabled={!typed || watching} onClick={confirm}>
             {steps && last ? L('ui.decisions.doThese') : last ? L('ui.decisions.send') : L('ui.decisions.next')}
           </button>
         )}
@@ -436,7 +446,7 @@ function Review({ takeFocus, questions, answers, onEdit, onSend, sending, recomm
       <ol className="ask-review">
         {questions.map((q, i) => (
           <li key={i}>
-            <button className="ask-review__row" title={L('ui.decisions.changeThisAnswer')} onClick={() => onEdit(i)}>
+            <button className="ask-review__row" title={L('ui.decisions.changeThisAnswer')} disabled={isSpectator()} onClick={() => onEdit(i)}>
               <span className="ask-review__q">{isLong(q) ? L('ui.decisions.question') : q.question}</span>
               <span className={`ask-review__a ${answers[i]?.skipped ? 'is-muted' : ''}`}>{answers[i] ? answerLabel(q, answers[i]) : ''}</span>
               <Icon name="edit" size={12} />
@@ -446,7 +456,7 @@ function Review({ takeFocus, questions, answers, onEdit, onSend, sending, recomm
       </ol>
       <div className="ask__foot">
         {recommend && <div className="ask__recommend ask__recommend--foot">{recommend}</div>}
-        <span className="ask__hint">{L('ui.decisions.clickAnAnswerToChangeIt')}</span>
+        <span className="ask__hint">{isSpectator() ? '' : L('ui.decisions.clickAnAnswerToChangeIt')}</span>
         <button ref={sendButton} className="btn btn--primary btn--sm" disabled={sending} onClick={onSend}>
           <Icon name="send" size={12} /> {L('ui.decisions.send')}
         </button>
@@ -461,7 +471,7 @@ export function AnswersSummary({ message }: { message: Message }): ReactNode {
   if (!questions.length) return null
   const waiting = message.run?.status === 'waiting_input'
   const cancelled = !!message.run?.cancelled
-  return <AskCard id={message.id} questions={questions} saved={message.run?.answers} mode={waiting ? 'answer' : 'done'} badge={waiting ? L('ui.decisions.waitingForYou') : cancelled ? L('ui.decisions.cancelled2') : L('ui.decisions.answered')} answeredInText={!!message.run?.answeredInText} cancelled={cancelled} />
+  return <AskCard id={message.id} questions={questions} saved={message.run?.answers} mode={waiting ? 'answer' : 'done'} badge={waiting ? (isSpectator() ? L('ui.spectator.waitingForAnAnswer') : L('ui.decisions.waitingForYou')) : cancelled ? L('ui.decisions.cancelled2') : L('ui.decisions.answered')} answeredInText={!!message.run?.answeredInText} cancelled={cancelled} />
 }
 
 // Next steps still open, under a reply that's done: a suggestion, so it says "optional" and never
