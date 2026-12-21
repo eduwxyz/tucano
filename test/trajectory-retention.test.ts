@@ -4,8 +4,10 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { TrajectoryIndex } from '../src/core/trajectory-db'
+import { TrajectoryRecorder } from '../src/core/trajectory'
+import type { Message } from '../src/shared/types'
 import { TRAJECTORY_PAYLOAD_TTL_MS } from '../src/shared/trajectory'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -86,5 +88,56 @@ describe('trajectory payload retention', () => {
     expect(index.prunePayloads(t0 - TRAJECTORY_PAYLOAD_TTL_MS)).toBe(1)
     expect(index.nodes({}).nodes).toHaveLength(3)
     index.close()
+  })
+
+  it('writes the response payload once, so a late update neither restarts its 30 days nor brings it back', () => {
+    vi.useFakeTimers()
+    try {
+      const path = fresh()
+      const t0 = 1_700_000_000_000
+      vi.setSystemTime(t0)
+      let index = new TrajectoryIndex(path)
+      let recorder = new TrajectoryRecorder({ index })
+      const msg = {
+        id: 'm-late',
+        conversationId: 'c1',
+        author: { kind: 'agent', id: 'a1' },
+        text: 'a resposta',
+        at: t0,
+        run: { startedAt: t0, status: 'done', endedAt: t0, steps: [] }
+      } as unknown as Message
+      recorder.startReply(msg, { jobId: 'job-1', agentId: 'a1', agentName: 'Lia', engine: 'claude', model: 'sonnet' })
+      recorder.finish(msg)
+      const response = index.nodes({ messageId: 'm-late' }).nodes.find((n) => n.kind === 'response')!
+      const blobAt = (): unknown => {
+        const raw = new DatabaseSync(path)
+        try {
+          return (raw.prepare('SELECT at FROM trajectory_blobs WHERE node_id = ?').get(response.id) as { at?: number } | undefined)?.at
+        } finally {
+          raw.close()
+        }
+      }
+      expect(index.blob(response.id)).toContain('a resposta')
+      expect(blobAt()).toBe(t0)
+
+      // The reply is updated much later: finish runs again from the attempt's persisted row.
+      vi.setSystemTime(t0 + 40 * DAY)
+      recorder.finish(msg)
+      expect(blobAt()).toBe(t0)
+
+      // Past the TTL the blob is pruned at open; the late finish does not recreate it.
+      index.close()
+      vi.setSystemTime(t0 + 41 * DAY)
+      index = new TrajectoryIndex(path)
+      recorder = new TrajectoryRecorder({ index })
+      expect(index.blob(response.id)).toBeNull()
+      expect(index.node(response.id)).toMatchObject({ hasBlob: false, blobBytes: null, blobCut: false })
+      recorder.finish(msg)
+      expect(index.blob(response.id)).toBeNull()
+      expect(index.node(response.id)).toMatchObject({ hasBlob: false, blobBytes: null, blobCut: false })
+      index.close()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

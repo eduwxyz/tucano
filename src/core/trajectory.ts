@@ -291,8 +291,10 @@ export class TrajectoryRecorder {
     const at = msg.run.endedAt ?? now
     const agentId = msg.author.kind === 'agent' ? msg.author.id : null
     const body = this.payload(agentId, { text: msg.text, status: msg.run.status, error: msg.run.error ?? null, reason: msg.run.cutReason ?? null, receipt: msg.run.receipt ?? null }, TRAJECTORY_RESPONSE_MAX)
+    const key = trajectoryKey.response(msg.id, attempt.startedAt)
+    const kept = this.deps.index.nodeByKey(key)
     const response = this.deps.index.putNode({
-      key: trajectoryKey.response(msg.id, attempt.startedAt),
+      key,
       parentId: attempt.id,
       kind: 'response',
       conversationId: msg.conversationId,
@@ -304,7 +306,9 @@ export class TrajectoryRecorder {
       at,
       endedAt: at
     })
-    this.deps.index.putBlob(response.id, body.text, body.bytes, body.cut, now)
+    // The response payload is written once, when the reply first ends: a later update to a reply
+    // that already ended neither restarts its 30 days nor brings back one that was pruned.
+    if (!kept || kept.status === 'running') this.deps.index.putBlob(response.id, body.text, body.bytes, body.cut, now)
     this.deps.index.closeNode(attempt.key, status, at)
     this.deps.index.setStatus(trajectoryKey.reply(msg.id), status, at)
     // A call the reply ended under never came back: it keeps its error, not a forever spinner.
