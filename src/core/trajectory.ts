@@ -23,7 +23,7 @@ export interface TrajectoryRecorderDeps {
   mask?: (agentId: string, text: string) => string
 }
 
-type Attempt = { id: string; key: string; startedAt: number; request: number }
+type Attempt = { id: string; key: string; startedAt: number; request: number; usedSteps: Set<string>; steps: Map<string, string> }
 type OpenCall = { key: string; messageId: string; agentId: string; at: number; arguments: Record<string, unknown>; stepId?: string }
 
 const START: Record<RunStatus, TrajectoryStatus> = {
@@ -42,7 +42,10 @@ const START: Record<RunStatus, TrajectoryStatus> = {
 function cut(text: string, max: number): { text: string; bytes: number; cut: boolean } {
   const bytes = Buffer.byteLength(text, 'utf8')
   if (bytes <= max) return { text, bytes, cut: false }
-  const kept = Buffer.from(text, 'utf8').subarray(0, max).toString('utf8').replace(/\uFFFD+$/g, '')
+  // Only the head is encoded: a UTF-8 character takes at most 4 bytes, so the first max bytes never
+  // reach past the first max UTF-16 units. The byte cut can split a character, and the U+FFFD it
+  // leaves at the end is dropped.
+  const kept = Buffer.from(text.slice(0, max), 'utf8').subarray(0, max).toString('utf8').replace(/\uFFFD+$/g, '')
   return { text: kept, bytes, cut: true }
 }
 
@@ -60,6 +63,20 @@ export class TrajectoryRecorder {
   private usedSteps = new Set<string>()
 
   constructor(private deps: TrajectoryRecorderDeps) {}
+
+  // The attempt being recorded, or, for a reply that already ended, the row it left in the index:
+  // later updates (a retry scheduled, a step added by the core) still belong to that attempt, and are
+  // not kept in the process once the reply is over.
+  private attemptOf(msg: Message): Attempt | undefined {
+    const known = this.attempts.get(msg.id)
+    if (known) return known
+    if (!msg.run) return undefined
+    const startedAt = msg.run.startedAt ?? msg.at
+    const key = trajectoryKey.attempt(msg.id, startedAt)
+    const id = this.deps.index.nodeId(key)
+    if (!id) return undefined
+    return { id, key, startedAt, request: 0, usedSteps: new Set(), steps: new Map() }
+  }
 
   private clean(agentId: string | null, text: string): string {
     const masked = agentId && this.deps.mask ? this.deps.mask(agentId, text) : text
@@ -114,7 +131,7 @@ export class TrajectoryRecorder {
       status: 'running',
       at: startedAt
     })
-    this.attempts.set(msg.id, { id: node.id, key, startedAt, request: 0 })
+    this.attempts.set(msg.id, { id: node.id, key, startedAt, request: 0, usedSteps: new Set(), steps: new Map() })
   }
 
   // What was sent to the model this turn: the system prompt and the blocks. Written once per engine
@@ -182,10 +199,10 @@ export class TrajectoryRecorder {
     const open = this.calls.get(token)
     if (!open) return
     this.calls.delete(token)
-    const node = this.deps.index.nodeByKey(token)
-    if (!node) return
+    const nodeId = this.deps.index.nodeId(token)
+    if (!nodeId) return
     const body = this.payload(open.agentId, { arguments: open.arguments, result }, TRAJECTORY_CALL_MAX)
-    this.deps.index.putBlob(node.id, body.text, body.bytes, body.cut)
+    this.deps.index.putBlob(nodeId, body.text, body.bytes, body.cut)
     // The call under the step runs.ts gave it, by id. The step's node is written here when the step's own pass
     // hasn't come yet (runs.ts saves a step before the call runs, so this is a guard for any order), and a call
     // never lands beside its step as a sibling. One call per step: a step already taken is never taken again.
@@ -193,49 +210,65 @@ export class TrajectoryRecorder {
     if (open.stepId && !this.usedSteps.has(open.stepId)) {
       const attempt = this.attempts.get(msg.id)
       const step = msg.run?.steps.find((s) => s.id === open.stepId)
-      const stepNode =
-        this.deps.index.nodeByKey(trajectoryKey.step(open.stepId)) ?? (attempt && step ? this.putStep(msg, attempt, step) : undefined)
-      if (stepNode) {
+      const stepNodeId = this.deps.index.nodeId(trajectoryKey.step(open.stepId)) ?? (attempt && step ? this.putStep(msg, attempt, step).id : undefined)
+      if (stepNodeId) {
         this.usedSteps.add(open.stepId)
-        this.deps.index.setParent(token, stepNode.id)
+        attempt?.usedSteps.add(open.stepId)
+        this.deps.index.setParent(token, stepNodeId)
       }
     }
     this.deps.index.closeNode(token, isError ? 'error' : 'done', Date.now())
   }
 
-  // One step's node, as both the reply's own pass and a call that comes back early write it.
-  private putStep(msg: Message, attempt: Attempt, s: Step): TrajectoryNode {
+  // What a step says, cleaned, and the line that tells whether it changed since the last write.
+  private stepFields(msg: Message, s: Step): { agentId: string | null; title: string; detail: string | null; tool: string | null; ms: number | null; sig: string } {
     const agentId = msg.author.kind === 'agent' ? msg.author.id : null
+    const title = this.clean(agentId, s.label)
+    const detail = s.detail ? this.clean(agentId, s.detail) : null
+    const tool = s.tool ?? null
+    const ms = s.ms ?? null
+    return { agentId, title, detail, tool, ms, sig: JSON.stringify([agentId, title, detail, tool, s.status, ms]) }
+  }
+
+  // One step's node, as both the reply's own pass and a call that comes back early write it.
+  private putStep(msg: Message, attempt: Attempt, s: Step, fields = this.stepFields(msg, s)): TrajectoryNode {
     const ended = s.status === 'running' ? null : Date.now()
-    return this.deps.index.putNode({
+    const node = this.deps.index.putNode({
       key: trajectoryKey.step(s.id),
       parentId: attempt.id,
       kind: 'step',
       conversationId: msg.conversationId,
       threadId: msg.threadId ?? null,
       messageId: msg.id,
-      agentId,
-      title: this.clean(agentId, s.label),
-      detail: s.detail ? this.clean(agentId, s.detail) : null,
-      tool: s.tool ?? null,
+      agentId: fields.agentId,
+      title: fields.title,
+      detail: fields.detail,
+      tool: fields.tool,
       status: s.status,
       at: msg.at,
       endedAt: ended,
-      ms: s.ms ?? null
+      ms: fields.ms
     })
+    attempt.steps.set(s.id, fields.sig)
+    return node
   }
 
   // The reply's steps as they are now: what it thought, what it said, the calls that came before
-  // the gateway. A tool call is its own node, so those steps aren't repeated here.
+  // the gateway. A tool call is its own node, so those steps aren't repeated here. A step that has
+  // not changed since its last write is not written again.
   syncSteps(msg: Message): void {
-    const attempt = this.attempts.get(msg.id)
+    const attempt = this.attemptOf(msg)
     if (!attempt || !msg.run) return
-    for (const s of msg.run.steps) this.putStep(msg, attempt, s)
+    for (const s of msg.run.steps) {
+      const fields = this.stepFields(msg, s)
+      if (attempt.steps.get(s.id) === fields.sig) continue
+      this.putStep(msg, attempt, s, fields)
+    }
   }
 
   // The reply ended, however it ended: what it answered, and the attempt's own end.
   finish(msg: Message): void {
-    const attempt = this.attempts.get(msg.id)
+    const attempt = this.attemptOf(msg)
     if (!attempt || !msg.run) return
     const status = START[msg.run.status]
     const at = msg.run.endedAt ?? Date.now()
@@ -263,5 +296,8 @@ export class TrajectoryRecorder {
       this.calls.delete(call.key)
       this.deps.index.closeNode(call.key, 'error', at)
     }
+    // Nothing more is written for this attempt: what the process kept for it is released here.
+    for (const id of attempt.usedSteps) this.usedSteps.delete(id)
+    if (this.attempts.get(msg.id) === attempt) this.attempts.delete(msg.id)
   }
 }
