@@ -9740,6 +9740,7 @@
   "ui.usage.perLabelAtAt": "segundo o {label} às {at}",
   "ui.usage.perOpencodeAtAt": "segundo o OpenCode às {at}",
   "ui.usage.percentOfTheMonth": ": {percent} do mês",
+  "ui.usage.percentReReadFromTheCache": "{percent} relido do cache",
   "ui.usage.picksWhoRepliesInChannels": "escolhe quem responde nos canais",
   "ui.usage.replies": "Respostas",
   "ui.usage.replies2": "respostas",

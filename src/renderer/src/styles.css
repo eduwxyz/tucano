@@ -7675,6 +7675,10 @@ kbd {
   color: var(--text-2);
   font-size: 15px;
 }
+.usage-month__cache {
+  display: block;
+  margin-bottom: 2px;
+}
 .usage-delta {
   display: inline-flex;
   align-items: center;

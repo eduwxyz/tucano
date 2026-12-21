@@ -127,7 +127,8 @@ function Month({ u, claude }: { u: UsageReport; claude?: EngineStatus }): ReactN
   const legend = order.map((k) => (k === APP ? { key: k, name: L('ui.usage.behindTheScenes'), color: 'var(--text-3)' } : whoOf(k, agents)))
   const color = (k: string): string => legend.find((l) => l.key === k)?.color ?? 'var(--text-3)'
 
-  const delta = u.lastMonth ? Math.round(((u.total - u.lastMonth) / u.lastMonth) * 100) : undefined
+  // The big number counts every token, as the CLI does; limits weigh cache reads a tenth (countedTokens).
+  const delta = u.lastMonthRaw ? Math.round(((u.raw - u.lastMonthRaw) / u.lastMonthRaw) * 100) : undefined
   const shown = hover !== null ? days[hover] : undefined
 
   return (
@@ -136,9 +137,10 @@ function Month({ u, claude }: { u: UsageReport; claude?: EngineStatus }): ReactN
         <div>
           <span className="usage-eyebrow">{name}</span>
           <div className="usage-month__total">
-            <strong>{tokens(u.total)}</strong>
+            <strong>{tokens(u.raw)}</strong>
             <span>tokens</span>
           </div>
+          {u.raw > 0 && <span className="usage-month__cache muted small">{L('ui.usage.percentReReadFromTheCache', { percent: percent(u.cacheRead / u.raw) })}</span>}
           <span className="muted small">
             {delta === undefined ? (
               L('ui.usage.firstMonthWithRecordedUsage')
