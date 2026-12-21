@@ -63,7 +63,7 @@ export default async function story() {
   if (offSettings.enabled || offSettings.hasDays || offSettings.export || offSettings.remove) throw new Error(`trajectory: the settings section is not off by default (${JSON.stringify(offSettings)})`)
   if (offSettings.dbCreated) throw new Error('trajectory: a fresh install with the switch off already created trajectory.db')
   const settingsOffRow = { ...(await measure(win, '#settings-trajectory-settings'))[0], data: { part: 'settings-off', ...offSettings } }
-  settingsOffRow.frame = await shot(t, '04-settings-off')
+  settingsOffRow.frame = await shot(t, '04-settings-off', '#settings-trajectory-settings')
 
   await win.locator('#settings-trajectory-settings [role="switch"]').click()
   await until(win, '#settings-trajectory-settings input[type="number"]')
@@ -73,7 +73,7 @@ export default async function story() {
   if (!onSettings.enabled || !onSettings.hasDays || !onSettings.export || !onSettings.remove) throw new Error(`trajectory: the settings section did not show its controls (${JSON.stringify(onSettings)})`)
   if (onSettings.days !== '30') throw new Error(`trajectory: retention days started at ${onSettings.days}, expected 30`)
   const settingsOnRow = { ...(await measure(win, '#settings-trajectory-settings'))[0], data: { part: 'settings-on', ...onSettings } }
-  settingsOnRow.frame = await shot(t, '05-settings-on')
+  settingsOnRow.frame = await shot(t, '05-settings-on', '#settings-trajectory-settings')
 
   // 1. A channel, and replies that really use tools. "lembre que …" makes the fake engine call
   // `remember` through the gateway the Trajectory records from, and it needs no borrowed computer, so
