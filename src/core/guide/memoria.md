@@ -9,7 +9,7 @@ O **Contexto** em **Configurações › Geral** é outra coisa: um texto fixo qu
 
 ## Como entram
 1. Você ensina: em **Memória** (Memory), no campo **Ensinar algo sobre você**, escreva e Enter guarda.
-2. Um agente guarda durante a conversa, conforme o modo dele (aba **Memória** na página do agente): **Grava sozinho** (guarda e avisa na mensagem, com **Desfazer**), **Pede aprovação** (espera você guardar) ou **Só lê** (usa as memórias, mas não guarda novas).
+2. Um agente guarda durante a conversa, conforme o modo dele (aba **Memória** na página do agente): **Grava sozinho** (guarda e avisa com **Guardou na memória** sob a mensagem; clique pra ler o texto e usar **Desfazer**), **Pede aprovação** (espera você guardar) ou **Só lê** (usa as memórias, mas não guarda novas).
 3. O modelo da memória aprende das conversas. Em **Configurações › Modelos** › **Memória**, **O que ele aprende sobre você**: **Vira sugestão pra você aprovar**, **Grava sozinho** ou **Nada (só resume)**. Só conta o que você disse, nunca o que um agente supôs.
 
 ## A tela Memória

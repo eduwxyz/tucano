@@ -4,8 +4,27 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Novo:** a documentação do servidor mostra como rodar vários workspaces no mesmo servidor, um subdomínio para cada.
+> - **Melhorado:** em Uso e limites, o total do mês e o gráfico diário mostram os tokens reais, com a porcentagem relida do cache logo abaixo. Os limites de cada agente continuam contando o cache a 10%.
+> - **Melhorado:** quando um agente guarda uma memória ou agenda uma rotina, a conversa mostra só uma etiqueta discreta ("Guardou na memória", "Agendou uma rotina"). Um clique abre o texto, com Desfazer.
+> - **Corrigido:** o custo de API das respostas do Claude Code em conversas longas agora conta só o de cada resposta, sem somar de novo o que já tinha sido gasto na sessão. Os custos já gravados não mudam.
+> - **Corrigido:** a rotina "Quando a conversa parar" se desliga sozinha quando as rodadas não mexem em nada, mesmo num time: só uma pessoa escrevendo ou decidindo uma aprovação zera a contagem. Enquanto espera alguém, ela não é mais gravada a cada 30 segundos, e uma janela do plano quase cheia não segura mais o agente até a semana virar.
+> - **Corrigido:** a lista de Rotinas descreve certo a rotina "Quando a conversa parar".
+
+### Added
+
+- **Several workspaces on one server.** `docs/server.md` shows how to run one container per workspace behind a reverse proxy, with one subdomain each, and what to set for it to work (`TUCANO_URL`, `TUCANO_TRUST_PROXY`, the `Host` header). (#978)
+
+### Changed
+
+- **Usage shows the month's real tokens.** The big number and the daily chart in Uso e limites now show the raw token total, matching what Claude Code reports, with the share re-read from the cache underneath. Each agent's limit still counts cache reads at 10%, so per-agent rows no longer add up to the month's total. (#976)
+- **Quieter notice for saved memories and scheduled routines.** Under an agent's reply, the boxed "Guardou: …" and "Agendou: …" become one small grey pill ("Guardou na memória" / "Guardou N memórias", "Agendou uma rotina" / "Agendou N rotinas"). Click it to read the text and use Desfazer (and Ver for routines). "Quer guardar" is unchanged. (#975)
+
 ### Fixed
 
+- **Claude Code's API cost in long conversations.** Each reply in a kept or resumed Claude Code session now records only its own API cost, instead of adding the whole session's running total on every turn. Costs already recorded are not changed. (#974)
+- **"When the conversation goes quiet" stops when nothing moves, even in a team.** Only a person writing or deciding an approval resets the count of runs that moved nothing, so a teammate's reply no longer keeps such a routine going. A routine waiting on someone is no longer saved every 30 seconds, and a plan window read at 98–99% no longer holds the agent until the week resets. (#959)
 - **Routines list describes "When the conversation goes quiet" correctly.** A routine with that trigger was listed as "when something new shows up in a connector"; it now reads "when the conversation is quiet for 30 min", the same as in the form. (#980)
 
 ## [0.8.0] - 2026-12-20
