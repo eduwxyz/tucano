@@ -242,7 +242,6 @@
   "core.chrome.chromeReturnedNoImage": "o Chrome não devolveu a imagem",
   "core.chrome.didntOpenErrortext": "não abriu: {errorText}",
   "core.chrome.errorOnThePage": "erro na página",
-  "core.chrome.noShortPath": "O Windows não conseguiu criar um caminho curto para este perfil do Chrome.",
   "core.chrome.onlyHttpAndHttps": "só http e https",
   "core.chrome.onlyHttpAndHttpsAddresses": "Só endereços http e https.",
   "core.chrome.pageDidntAnswer": "a página não respondeu",

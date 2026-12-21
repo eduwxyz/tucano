@@ -11,7 +11,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, u
 import { dirname, join } from 'node:path'
 import { L } from '../shared/lang'
 import { cookieOfSite, onSite, siteOrigins } from '../shared/lane'
-import { chromeKeyringFlags, chromeProfileLink, findChrome, isWin, userAgentPlatform } from './platform'
+import { chromeKeyringFlags, chromeProfileLink, findChrome, isWin, sweepChromeProfileLinks, userAgentPlatform } from './platform'
 import { fillRefused, FILL, HIDE_SECRETS, POINT, PICK, SNAPSHOT, TEXT } from '../shared/page'
 import { MAX_FILE_BYTES, type BrowserInput, type BrowserOp, type BrowserReply } from '../shared/types'
 import { land, partialFolder, refuse } from './downloads'
@@ -307,6 +307,7 @@ export class ChromeBrowsers {
     // stands: wait, use another source, or ask the person to take the browser over.
     private wallWindows = process.platform !== 'darwin'
   ) {
+    sweepChromeProfileLinks(dir)
     process.on('exit', () => this.quit())
     if (idleMs) setInterval(() => void this.closeIdle(), Math.min(60_000, Math.max(100, idleMs / 2))).unref()
   }

@@ -242,7 +242,6 @@
   "core.chrome.chromeReturnedNoImage": "Chrome returned no image",
   "core.chrome.didntOpenErrortext": "didn't open: {errorText}",
   "core.chrome.errorOnThePage": "error on the page",
-  "core.chrome.noShortPath": "Windows couldn't create a short path to this Chrome profile.",
   "core.chrome.onlyHttpAndHttps": "only http and https",
   "core.chrome.onlyHttpAndHttpsAddresses": "Only http and https addresses.",
   "core.chrome.pageDidntAnswer": "the page didn't answer",

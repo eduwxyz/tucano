@@ -3,12 +3,11 @@
 // CLI?", and never checks the platform itself. Most answers are a plain function
 // of the system, so they're tested for every system on any machine.
 import { randomBytes } from 'node:crypto'
-import { accessSync, constants, existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { execFile, spawn } from 'node:child_process'
 import { homedir, tmpdir, userInfo } from 'node:os'
-import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
-import { L } from '../shared/lang'
 import type { Os } from '../shared/types'
 
 export type { Os }
@@ -95,13 +94,15 @@ export const findChrome = (os: Os = osOf(), exists: (p: string) => boolean = exi
 // file works and 260 fails (#263). Give only Chrome a short name for the lifetime of its process.
 // The junction points to the original workspace and full lane, so even an existing login stays put.
 const MAX_CHROME_DIR = 259 - 133
+const LINK_NAME = /^tc-[0-9a-f]{24}$/
+// TEMP itself can be long or on a drive that doesn't support junctions.
+const linkDirs = (): string[] => [tmpdir(), homedir()]
 export function chromeProfileLink(profile: string, os: Os = osOf()): string | undefined {
   if (os !== 'windows') return
   const target = resolve(profile)
   if (target.length <= MAX_CHROME_DIR) return
   const name = `tc-${randomBytes(12).toString('hex')}`
-  // TEMP itself can be long or on a drive that doesn't support junctions.
-  for (const dir of [tmpdir(), homedir()]) {
+  for (const dir of linkDirs()) {
     const link = resolve(dir, name)
     if (link.length > MAX_CHROME_DIR) continue
     try {
@@ -109,7 +110,34 @@ export function chromeProfileLink(profile: string, os: Os = osOf()): string | un
       return link
     } catch {}
   }
-  throw new Error(L('core.chrome.noShortPath'))
+  // No junction here (a network share, a drive without them): Chrome opens the profile under its
+  // own long name, as before #263. Most sites work; only a long CacheStorage entry can't be written.
+  return undefined
+}
+
+// A junction outlives a Tucano that crashed or was killed, still pointing at a profile with its
+// logins. Before any Chrome starts, remove the ones that point into this browser folder: only the
+// link, never what it points to. Links for other folders (another Tucano) are left alone.
+export function sweepChromeProfileLinks(dir: string, os: Os = osOf()): void {
+  if (os !== 'windows') return
+  const root = resolve(dir)
+  for (const parent of linkDirs()) {
+    let names: string[]
+    try {
+      names = readdirSync(parent)
+    } catch {
+      continue
+    }
+    for (const name of names) {
+      if (!LINK_NAME.test(name)) continue
+      const link = join(parent, name)
+      try {
+        if (!lstatSync(link).isSymbolicLink()) continue
+        const inside = relative(root, resolve(parent, readlinkSync(link).replace(/^\\\\\?\\/, '')))
+        if (inside && !inside.startsWith('..') && !isAbsolute(inside)) unlinkSync(link)
+      } catch {}
+    }
+  }
 }
 
 // On Linux, Chrome keeps the key to its cookies in the desktop's keyring (the D-Bus Secret Service)

@@ -1,11 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ChromeBrowsers, hasChrome } from '../src/core/chrome'
-import { chromeProfileLink } from '../src/core/platform'
+import { chromeProfileLink, sweepChromeProfileLinks } from '../src/core/platform'
 import { laneKey, TEAM_LANE } from '../src/shared/lane'
 
 const agent = '01234567-1234-7777-8345-000000000001'
@@ -30,6 +30,48 @@ it('points each short name at the full lane in its own workspace, even with shar
     }
   } finally {
     for (const link of links) unlinkSync(link)
+  }
+})
+
+it('opens the profile under its own name when no short link can be made', () => {
+  const root = mkdtempSync(join(tmpdir(), 'custom Tucano data-'))
+  const profile = join(root, 'workspaces', agent, 'navegador', laneKey(agent, TEAM_LANE))
+  mkdirSync(profile, { recursive: true })
+  const env = { TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP, HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }
+  const missing = join(root, 'missing')
+  try {
+    for (const name of Object.keys(env)) process.env[name] = missing
+    expect(chromeProfileLink(profile, 'windows')).toBeUndefined()
+  } finally {
+    for (const [name, value] of Object.entries(env)) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+  }
+})
+
+it('removes links left by a crash into its own browser folder, and nothing else', () => {
+  const root = mkdtempSync(join(tmpdir(), 'custom Tucano data-'))
+  const mine = join(root, 'a', 'workspaces', agent, 'navegador')
+  const theirs = join(root, 'b', 'workspaces', agent, 'navegador')
+  const profile = join(mine, laneKey(agent, TEAM_LANE))
+  const other = join(theirs, laneKey(agent, TEAM_LANE))
+  for (const dir of [profile, other]) mkdirSync(join(dir, 'Default'), { recursive: true })
+  writeFileSync(join(profile, 'Default', 'Cookies'), 'kept')
+  const left = chromeProfileLink(profile, 'windows')!
+  const foreign = chromeProfileLink(other, 'windows')!
+  const unrelated = join(tmpdir(), 'tc-not-a-link')
+  mkdirSync(unrelated)
+  try {
+    sweepChromeProfileLinks(mine, 'mac')
+    expect(lstatSync(left, { throwIfNoEntry: false })).toBeDefined()
+    sweepChromeProfileLinks(mine, 'windows')
+    expect(lstatSync(left, { throwIfNoEntry: false })).toBeUndefined()
+    expect(readFileSync(join(profile, 'Default', 'Cookies'), 'utf8')).toBe('kept')
+    expect(realpathSync(foreign)).toBe(realpathSync(other))
+    expect(existsSync(unrelated)).toBe(true)
+  } finally {
+    unlinkSync(foreign)
   }
 })
 
