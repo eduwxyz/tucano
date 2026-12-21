@@ -42,7 +42,7 @@ import { freesUpAt, outUntil, planWindowsOf } from '../shared/plan-reset'
 import { ALWAYS_LOAD, missingArgs, textResult, type Gateway, type Session, type ToolDef } from './gateway'
 import { Followups, replyKey } from './followups'
 import { sessionConfig, Sessions, type SessionPlan, type Shown } from './sessions'
-import { formatAnswers, MAX_DESCRIPTION_LENGTH, MAX_LABEL_LENGTH, MAX_OPTIONS, MAX_QUESTION_LENGTH, MAX_QUESTIONS, MAX_STEPS, MIN_OPTIONS, hasOpenSteps, isNextSteps, parseNextSteps, parseQuestions, questionHeadline, questionsAsText, questionsOf, type Answer, type Decision } from '../shared/questions'
+import { formatAnswers, MAX_CONTEXT_LENGTH, MAX_DESCRIPTION_LENGTH, MAX_LABEL_LENGTH, MAX_OPTIONS, MAX_QUESTION_LENGTH, MAX_QUESTIONS, MAX_STEPS, MIN_OPTIONS, hasOpenSteps, isNextSteps, parseNextSteps, parseQuestions, questionHeadline, questionsAsText, questionsOf, type Answer, type Decision } from '../shared/questions'
 import { classifierFor, providerSpec, type ClassifierJob, type ClassifierConfig } from '../shared/classifiers'
 import { JEV_MODEL, routeJev } from './jev'
 import { chimeIn, ROUTER_HISTORY, route, routerTurn, screenHandoff } from './router'
@@ -214,6 +214,7 @@ export const ASK_USER: ToolDef = {
             type: 'object',
             properties: {
               question: { type: 'string', maxLength: MAX_QUESTION_LENGTH, description: L('core.runs.questionShortAndDirect') },
+              context: { type: 'string', maxLength: MAX_CONTEXT_LENGTH, description: L('core.runs.contextWhyYouAskAndWhatChanges') },
               kind: { type: 'string', enum: ['single', 'multiple', 'text'] },
               options: {
                 type: 'array',

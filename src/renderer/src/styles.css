@@ -22757,3 +22757,17 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
+
+/* A decision's context: why it's asked and what changes with each answer, between the question and the options. */
+.ask__context {
+  margin: 2px 0 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ask__context p {
+  margin: 0;
+}

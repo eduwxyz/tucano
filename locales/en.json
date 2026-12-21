@@ -1635,7 +1635,7 @@
   "core.runs.askedYou": "Asked you",
   "core.runs.asksFirstItDoesntRunRight": "Asks first: it doesn't run right away. It becomes an approval request for {workspaceName}, with exactly these arguments.",
   "core.runs.asksForYouDontHaveInTheCofre": "Asks for {hasAsksKeys, select, true {a key (an API key, a token) by name} other {}}{hasAsksKeys2, select, true { or } other {}}{hasAsksLogins, select, true {a site's login} other {}} you don't have in the Cofre, when the task needs it. It becomes a card in the conversation: {workspaceName} (or someone on the team) pastes it there and saves it in the Cofre, without the value going through you. Never ask anyone to paste a key or a password in the conversation. If it's given, you go on in a new message.",
-  "core.runs.asksTheUserForTheDecisions": "Asks the user for the decisions missing to go on. Write your analysis and proposal in your reply's text, before calling; here go only the decisions, each with a short question and, when possible, short options (detail in description). Kinds: single (one option), multiple (several), text (free answer). 1 to 4 decisions; 1 to 3 options per decision, the likeliest ones: the app always adds \"Something else\", with a free answer, so don't include that option. After calling it, end your reply: the answers come in the next message.",
+  "core.runs.asksTheUserForTheDecisions": "Asks the user for the decisions missing to go on. Write your analysis and proposal in your reply's text, before calling; here go only the decisions, each with a short question and, when possible, short options (detail in description). Kinds: single (one option), multiple (several), text (free answer). 1 to 4 decisions; 1 to 3 options per decision, the likeliest ones: the app always adds \"Something else\", with a free answer, so don't include that option. After calling it, end your reply: the answers come in the next message. Before asking, read what was already asked here: don't ask again what you or another agent asked and is still open or was answered; if the person didn't get a question, explain it with an example and ask once more.",
   "core.runs.asksWorkspacenameForAccess": "Asks {workspaceName} for access to a connector you don't have (or only read), when the task needs it. It becomes an approval request; if granted, you go on in a new message.",
   "core.runs.asksWorkspacenameToConnect": "Asks {workspaceName} to connect their own account on a service that is each person's and that {workspaceName} hasn't connected yet (or has to sign in to again), when the task needs it. It becomes a card in this conversation: {workspaceName} connects the account there, in the app, with nothing going through you. Never ask for a password, a code or a token in the conversation. As soon as the account connects, you go on by yourself in a new message, with its tools.",
   "core.runs.attachedFileName": "[attached file: {name}]",
@@ -10556,5 +10556,8 @@
   "ui.conversation.workDone": "Done",
   "ui.conversation.dmOfName": "{name}'s DM",
   "ui.conversation.whatNameDidLately": "What {name} did in the last 24 hours",
-  "ui.conversation.nRequests": "{n, plural, one {# request} other {# requests}}"
+  "ui.conversation.nRequests": "{n, plural, one {# request} other {# requests}}",
+  "core.runs.contextWhyYouAskAndWhatChanges": "Optional. Why you ask and what changes with each answer, in one or two sentences, with an example when it helps (a number, a before and after). It's what lets the person decide without asking back.",
+  "ui.decisions.explainBetter": "Didn't get it",
+  "ui.decisions.explainBetterAnswer": "I didn't get the question. Explain it again in plain words, with an example of what changes with each option, and ask again."
 }
