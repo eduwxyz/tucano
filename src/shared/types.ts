@@ -807,6 +807,8 @@ export interface Settings {
     teamNameSkipped?: true // "Agora não" to the team's name before the first invite (Completo): not asked again
     loneCardHidden?: true // "Agora não" on the Leve's "Trabalhe com o seu time aqui": alone on a server on purpose
   }
+  trajectoryEnabled?: boolean // the Trajectory records each reply step by step; unset: off
+  trajectoryRetentionDays?: number // how many days a Trajectory payload is kept (1 to 365); unset or invalid: 30
   folded?: string[] // the ids of what I folded in the sidebar
   sidebarHidden?: string[] // what I took out of the sidebar: top items (sidebar-top.ts TOP_ITEMS) and channels as `channel:<id>`; unset: none
   lastImageFolder?: string // the folder the last picture was saved to, so the next one goes there in one click

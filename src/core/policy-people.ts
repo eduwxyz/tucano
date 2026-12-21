@@ -99,6 +99,9 @@ export const NEEDS: Record<Method, Need> = {
   trajectoryNoteEdit: 'anyone', // the author's only, in the core
   trajectoryNoteDelete: 'anyone', // the author's only, in the core
   trajectoryNotes: 'anyone',
+  trajectoryStats: 'admin',
+  trajectoryDelete: 'admin',
+  trajectoryExport: 'admin',
   stopRun: 'anyone',
   cancelRequest: 'anyone',
   retryRun: 'anyone',

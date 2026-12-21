@@ -85,7 +85,17 @@ export const TRAJECTORY_RESPONSE_MAX = 32_000
 export const TRAJECTORY_CALL_MAX = 16_000
 export const TRAJECTORY_NOTE_MAX = 4_000
 // How long a payload is kept: past this the text is dropped and the tree stays (nodes, steps, notes).
-export const TRAJECTORY_PAYLOAD_TTL_MS = 30 * 24 * 60 * 60 * 1000
+// It is a setting (1 to 365 days): blank, invalid or out of range falls back to the 30-day default.
+const DAY_MS = 24 * 60 * 60 * 1000
+export const TRAJECTORY_RETENTION_DEFAULT_DAYS = 30
+export const TRAJECTORY_RETENTION_MIN_DAYS = 1
+export const TRAJECTORY_RETENTION_MAX_DAYS = 365
+export const TRAJECTORY_PAYLOAD_TTL_MS = TRAJECTORY_RETENTION_DEFAULT_DAYS * DAY_MS
+export const trajectoryRetentionDays = (value: unknown): number => {
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value
+  return typeof n === 'number' && Number.isInteger(n) && n >= TRAJECTORY_RETENTION_MIN_DAYS && n <= TRAJECTORY_RETENTION_MAX_DAYS ? n : TRAJECTORY_RETENTION_DEFAULT_DAYS
+}
+export const trajectoryRetentionMs = (value: unknown): number => trajectoryRetentionDays(value) * DAY_MS
 
 // A node's stable name: built only from ids that already exist and don't change. Writing the same
 // key twice updates the node (and keeps its id), so a retry never duplicates the tree.

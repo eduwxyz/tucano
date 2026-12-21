@@ -292,6 +292,9 @@ export interface Api {
   trajectoryNoteEdit(p: { noteId: string; text: string }): { note: TrajectoryNote }
   trajectoryNoteDelete(p: { noteId: string }): { ok: true }
   trajectoryNotes(p: { conversationId?: string; agentId?: string; personId?: string; checkedOnly?: boolean; since?: number; limit?: number; before?: number }): TrajectoryNotesPage
+  trajectoryStats(): { sizeBytes: number } // trajectory.db on disk, 0 when missing (admins)
+  trajectoryDelete(): { sizeBytes: number } // closes and removes trajectory.db; 0 (admins)
+  trajectoryExport(): { filename: string; content: string; sizeBytes: number } // the whole tree, notes, checks and payloads as JSON (admins)
   traces(): TracesView // Settings › Connections › Traces
   setTraces(p: { on: boolean; endpoint: string; text?: boolean; headers?: string | null }): Promise<TracesView> // headers: one per line, "Name: value"; left out, the saved ones stay; null removes them
   testTraces(p: { endpoint: string; headers?: string }): Promise<TracesTest> // one test trace with the form's values; headers left out: the saved ones
