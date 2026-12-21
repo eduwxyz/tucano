@@ -740,7 +740,7 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
           <Icon name="users" size={22} />
           <p>{L('ui.conversation.noAgentsInThisChannelYet')}</p>
           <p className="muted">{L('ui.conversation.whoeverIsInTheChannelReads')}</p>
-          {editsChannel && (
+          {editsChannel && !isSpectator() && (
             <button className="btn btn--primary btn--sm" onClick={() => openDialog({ kind: 'members', id: conversationId })}>
               <Icon name="plus" size={14} /> {L('ui.conversation.addAgents')}
             </button>
