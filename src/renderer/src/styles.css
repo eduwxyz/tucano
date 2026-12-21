@@ -22543,3 +22543,31 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
 .email-banner > div {
   flex: 1 1 260px;
 }
+/* Spectator mode (spectator-mode.ts): a bar where the message box would be, and what can't act doesn't look clickable. */
+.watching-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 auto 18px;
+  padding: 12px 16px;
+  max-width: var(--chat-w);
+  width: calc(100% - 48px);
+  box-sizing: border-box;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.sidebar--watching .workspace__where .pulse {
+  display: inline-block;
+}
+.ask-option:disabled,
+.ask-review__row:disabled,
+.usage-agent:disabled {
+  cursor: default;
+}
+.ask-option:disabled:not(.is-on):hover {
+  background: var(--panel);
+  border-color: var(--border);
+}

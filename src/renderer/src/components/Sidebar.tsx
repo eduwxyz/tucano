@@ -58,7 +58,9 @@ import { ContextMenu, confirmDialog, type MenuItem, type MenuState } from './Dia
 import { FoldToggle, useFold } from './Fold'
 import { MissionsCard, useSidebarParts } from './Missions'
 import { UpdateNote } from './Update'
-import { SidebarFoot, WorkspaceMenu } from './Workspaces'
+import { SidebarFoot, WorkspaceMark, WorkspaceMenu } from './Workspaces'
+import { workspaceLabel } from '../../../shared/workspaces'
+import { isSpectator } from '../spectator-mode'
 import { useDesktopLayout } from './DesktopBar'
 import { ActivityButton } from './Activity'
 import { chatDrop } from './Conversation'
@@ -320,6 +322,84 @@ function groupAgents(agents: Agent[], agentOrder?: string[], sectorOrder?: strin
 }
 
 export function Sidebar(): ReactNode {
+  return isSpectator() ? <WatchSidebar /> : <FullSidebar />
+}
+
+// Someone only watching (spectator-mode.ts): the workspace's name, the routines and the usage, the
+// channels in their order and the agents' DMs, each a row to open. Nothing here makes, edits, moves
+// or hides anything, so none of the full sidebar's menus, buttons or drag and drop.
+function WatchSidebar(): ReactNode {
+  const name = useStore((s) => workspaceLabel(s.settings))
+  const picture = useStore((s) => s.settings.workspacePicture || undefined)
+  const conversations = useStore((s) => s.conversations)
+  const agents = useStore((s) => s.agents)
+  const layout = useStore((s) => s.settings.channelLayout)
+  const channels = conversations.filter((c) => c.kind === 'channel' && !c.pair && !c.archived)
+  const arranged = arrange(channels, layout)
+  const ordered = [...arranged.loose, ...arranged.groups.flatMap((g) => g.channels)]
+  const dms = conversations.filter((c) => c.kind === 'dm' && agents.some((a) => a.id === c.name && isTeam(a) && !a.deleted))
+  return (
+    <aside className="sidebar sidebar--watching">
+      <div className="sidebar__drag" />
+      <div className="workspace">
+        <div className="workspace-picker">
+          <span className="workspace-picker__button">
+            <WorkspaceMark className="workspace__logo" name={name} picture={picture} />
+            <span className="workspace__text">
+              <span className="workspace__name">{name}</span>
+              <span className="workspace__where">
+                <span className="pulse" aria-hidden /> {L('ui.spectator.watchingLive')}
+              </span>
+            </span>
+          </span>
+        </div>
+      </div>
+      <nav className="sidebar__scroll">
+        <NavItem view={{ kind: 'routines' }} icon="clock" label={L('ui.hubs.routines')} />
+        <NavItem view={{ kind: 'usage' }} icon="chart" label={L('ui.hubs.usageAndLimits')} />
+        <Section id="channels" label={L('ui.sidebar.channels')} unread={unreadIn(channels)}>
+          {ordered.map((c) => (
+            <div key={c.id} className="channel-row">
+              <ChannelItem id={c.id} name={c.name} unread={c.unread} closed={!!c.people} />
+            </div>
+          ))}
+        </Section>
+        {dms.length > 0 && (
+          <Section id="agents" label={L('ui.sidebar.agents')} unread={unreadIn(dms)}>
+            {dms.map((c) => (
+              <div key={c.id} className="agent-row">
+                <WatchAgentRow agentId={c.name} dm={c.id} unread={c.unread} />
+              </div>
+            ))}
+          </Section>
+        )}
+      </nav>
+    </aside>
+  )
+}
+
+// An agent's DM, as its row in the full sidebar draws it, without the gear to its page.
+function WatchAgentRow({ agentId, dm, unread }: { agentId: string; dm: string; unread?: number }): ReactNode {
+  const agent = useStore((s) => agentById(s, agentId))
+  const active = useStore((s) => s.view?.kind === 'conversation' && s.view.id === dm)
+  const working = useStore((s) => isWorking(s, dm))
+  if (!agent) return null
+  return (
+    <button className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''}`} onClick={() => navigate({ kind: 'conversation', id: dm })}>
+      <AgentAvatar agent={agent} size={18} busy={working} />
+      <span className="nav-item__label">{agent.name}</span>
+      <RoleMeta role={agent.role} />
+      <WorkingDots working={working} />
+      {unread ? (
+        <span key={unread} className="badge badge--soft">
+          {unread}
+        </span>
+      ) : null}
+    </button>
+  )
+}
+
+function FullSidebar(): ReactNode {
   const desktop = useDesktopLayout()
   // Only what it draws: the whole state changes with every step an agent takes.
   const conversations = useStore((s) => s.conversations)

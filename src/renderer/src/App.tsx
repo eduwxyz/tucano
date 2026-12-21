@@ -33,6 +33,7 @@ import { Icon } from './components/ui'
 import { NameModal } from './components/People'
 import { InviteDialogs, JoinedNotice } from './components/InviteFlow'
 import { paintOmarchy, useOmarchy } from './omarchy'
+import { isSpectator, SPECTATOR_VIEWS } from './spectator-mode'
 
 const BoardPage = lazy(() => import('./components/Board').then((m) => ({ default: m.BoardPage })))
 const OrgPage = lazy(() => import('./components/OrgChart').then((m) => ({ default: m.OrgPage })))
@@ -47,7 +48,9 @@ export function App(): ReactNode {
   const atHome = home.kind === view?.kind && (home.kind !== 'conversation' || (view.kind === 'conversation' && home.id === view.id))
   const theme = useStore((s) => s.settings.theme)
   const language = useStore((s) => s.settings.language)
-  const intro = useStore((s) => s.ready && s.settings.onboarding?.done === false)
+  // Only watching (spectator-mode.ts): the conversations, the routines and the usage, nothing that acts.
+  const watching = isSpectator()
+  const intro = useStore((s) => s.ready && s.settings.onboarding?.done === false) && !watching
   // A server's page in the desktop app on a Mac: the window's buttons are over it, as over the app's own.
   const mac = useStore((s) => s.platform === 'mac') || window.tucano?.places?.os === 'darwin'
   const navOpen = useStore((s) => s.navOpen)
@@ -61,6 +64,15 @@ export function App(): ReactNode {
   useEffect(() => {
     if (leveOnly) navigate(completoStart(getState()))
   }, [leveOnly])
+  // Watching, a link, a search result or the address may point at a screen there is nothing to watch on.
+  const offLimits = watching && !!view && !SPECTATOR_VIEWS.includes(view.kind)
+  useEffect(() => {
+    const start = completoStart(getState())
+    if (offLimits && start.kind === 'conversation') navigate(start)
+  }, [offLimits])
+  useEffect(() => {
+    if (watching) document.documentElement.dataset['spectator'] = 'on'
+  }, [watching])
 
   useEffect(() => {
     document.documentElement.lang = tagOf(language)
@@ -100,8 +112,8 @@ export function App(): ReactNode {
       if (e.code === 'Slash' && !e.shiftKey && !isLeve(s)) openDialog(s.dialog?.kind === 'shortcuts' ? null : { kind: 'shortcuts' })
       else if (e.key.toLowerCase() === 'f' && !e.shiftKey && s.view?.kind === 'conversation' && !s.dialog) openDialog({ kind: 'search', conversationId: s.view.id })
       else if (e.key === 'k') openDialog(s.dialog?.kind === 'search' ? null : { kind: 'search' })
-      else if (e.key === 'n' && !e.shiftKey && !isLeve(s)) openDialog({ kind: 'new-channel' })
-      else if (e.key === ',') navigate({ kind: 'settings' })
+      else if (e.key === 'n' && !e.shiftKey && !isLeve(s) && !watching) openDialog({ kind: 'new-channel' })
+      else if (e.key === ',' && !watching) navigate({ kind: 'settings' })
       else if (e.key === '[') goBack()
       else if (e.key === ']') goForward()
       else if (channel && !isLeve(s)) channel.click()
@@ -110,7 +122,7 @@ export function App(): ReactNode {
     }
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
-  }, [intro, mac])
+  }, [intro, mac, watching])
 
   // Alt+← / Alt+→ off a Mac, the mouse's side buttons and a Mac's page swipe: back and forward too (nav-keys.ts).
   useEffect(() => {
@@ -165,7 +177,7 @@ export function App(): ReactNode {
         <Snowfall />
       </>
     )
-  if (view.kind === 'tuca')
+  if (view.kind === 'tuca' && !watching)
     return (
       <>
         <Onboarding key={view.byHand ? 'by-hand' : view.making ? 'making' : 'tuca'} build from={view.from} making={view.making} byHand={view.byHand} />
@@ -190,8 +202,8 @@ export function App(): ReactNode {
       <main className="main">
         {view.kind !== 'conversation' && <DesktopCornerControls />}
         {!layout.focus && <HolidayLights />}
-        {atHome && <EmailBanner />}
-        <Suspense fallback={<div role="status" className="muted small">{L('ui.workspaceManager.loading')}</div>}>
+        {atHome && !watching && <EmailBanner />}
+        {!offLimits && <Suspense fallback={<div role="status" className="muted small">{L('ui.workspaceManager.loading')}</div>}>
           {view.kind === 'conversation' && <ConversationView key={view.id} id={view.id} />}
           {view.kind === 'agent' && <AgentPage key={view.id} id={view.id} />}
           {view.kind === 'new-agent' && <AgentPage key={view.fromMessage ?? 'new'} draft={view.draft} fromMessage={view.fromMessage} />}
@@ -218,19 +230,23 @@ export function App(): ReactNode {
           {view.kind === 'app' && <MiniAppPage key={view.id} id={view.id} />}
           {view.kind === 'apps' && <MiniAppsPage />}
           {view.kind === 'store' && <StorePage item={view.item} tab={view.tab} />}
-        </Suspense>
+        </Suspense>}
       </main>
-      <CoachLayer />
+      {!watching && <CoachLayer />}
       <AgentCardLayer />
       <Snowfall />
       <Dialogs />
-      <InviteDialogs />
-      <NameModal />
-      <WhatsNew />
-      <UsageAsk />
+      {!watching && (
+        <>
+          <InviteDialogs />
+          <NameModal />
+          <WhatsNew />
+          <UsageAsk />
+        </>
+      )}
       <Lightbox />
-      <ImageMenu />
-      <JoinedNotice />
+      {!watching && <ImageMenu />}
+      {!watching && <JoinedNotice />}
       <Toasts />
       <CoreDown />
     </div>

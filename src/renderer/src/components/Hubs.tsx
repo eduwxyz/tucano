@@ -8,6 +8,7 @@ import type { SidebarPart } from '../../../shared/onboarding'
 import { amAdmin, navigate, pendingMemories, useStore, type View } from '../store'
 import { InHub } from './hub-context'
 import { useSidebarParts } from './Missions'
+import { isSpectator } from '../spectator-mode'
 
 export type HubId = 'knowledge' | 'operations'
 export type HubTab = 'memory' | 'wiki' | 'skills' | 'documents' | 'routines' | 'report' | 'usage'
@@ -48,6 +49,8 @@ export function useHubTabs(hub: HubId): Tab[] {
   const suggestions = useStore((s) => pendingMemories(s).length)
   const proposals = useStore((s) => s.skills.filter((k) => k.state === 'pending').length)
   const current = useStore((s) => hubTab(s.view))
+  // Watching (spectator-mode.ts): the routines and the usage, and nothing else to open.
+  if (isSpectator()) return hub === 'operations' ? (['routines', 'usage'] as const).map((t) => ({ tab: t, label: tabLabel(t), badge: 0, fresh: false })) : []
   const shows: Record<HubTab, boolean> = {
     memory: parts.shows('memory') || suggestions > 0,
     wiki: parts.shows('wiki'),
