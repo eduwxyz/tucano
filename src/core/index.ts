@@ -57,7 +57,7 @@ import { ConnectorManager, notAuthorized } from './connectors'
 import { harnessMcps, publicMcp, type FoundMcp } from './harness-mcp'
 import { Gateway } from './gateway'
 import { createServer } from 'node:http'
-import { classifierFor, classifierJobsOf, classifierList, cleanClassifierJobs, cleanClassifiers, JEV_CLASSIFIER, type ClassifierConfig } from '../shared/classifiers'
+import { classifierFor, classifierJobsOf, classifierList, cleanClassifierJobs, cleanClassifiers, JEV_CLASSIFIER, keyOptional, type ClassifierConfig } from '../shared/classifiers'
 import { checkClassifierKey, classifierSecret } from './classifiers'
 import { checkJevKey, JEV_MODEL, JEV_SECRET } from './jev'
 import { report } from './report'
@@ -439,8 +439,9 @@ const ready = gateway.start()
 // Classifiers kept Jev's under the old name, and that one still counts.
 const classifierKeySaved = (c: ClassifierConfig): boolean =>
   db.getSecret(classifierSecret(c.id)) !== undefined || (c.id === JEV_CLASSIFIER.id && db.getSecret(JEV_SECRET) !== undefined)
+// A gateway of the person's own may take no key: with none saved it's called with '' (no header).
 const classifierKeyOf = async (c: ClassifierConfig): Promise<string | undefined> =>
-  (await secrets.get(classifierSecret(c.id))) ?? (c.id === JEV_CLASSIFIER.id ? await secrets.get(JEV_SECRET) : undefined)
+  (await secrets.get(classifierSecret(c.id))) ?? (c.id === JEV_CLASSIFIER.id ? await secrets.get(JEV_SECRET) : keyOptional(c) ? '' : undefined)
 // The stored settings as the classifier helpers read them: whether Jev has a key lives in the secret
 // store, and an install whose only trace of Jev is that key still gets its row.
 const classifierSettings = (s: Omit<Settings, 'engines'> = db.getSettings(DEFAULTS)): Omit<Settings, 'engines'> => ({ ...s, jevKey: classifierKeySaved(JEV_CLASSIFIER) })
@@ -3924,7 +3925,7 @@ const api: Handlers = {
     if (k) await checkClassifierKey(c, k)
     await secrets.set(classifierSecret(c.id), k || undefined)
     if (c.id === JEV_CLASSIFIER.id) await secrets.set(JEV_SECRET, undefined) // one home for the key
-    if (!k) stopRoutingOn(c.id)
+    if (!k && !keyOptional(c)) stopRoutingOn(c.id) // a gateway that takes no key keeps working without one
     emit({ type: 'settings', settings: settings() })
   },
 
