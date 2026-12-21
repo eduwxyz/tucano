@@ -61,6 +61,7 @@ const engineNames: Record<string, string> = {
   antigravity: 'Antigravity CLI',
   cline: 'Cline CLI',
   hermes: 'Hermes',
+  dsh: 'DeepSeek Harness',
 }
 const testModel: Record<string, string> = { claude: 'sonnet', codex: 'gpt-5.6-luna' }
 

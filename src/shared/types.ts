@@ -15,7 +15,7 @@ export type AvatarFinish = 'fluffy' | 'glass'
 export const AVATAR_FINISHES: readonly AvatarFinish[] = ['fluffy', 'glass']
 export type GrantLevel = 'none' | 'read' | 'read_write'
 export type ToolClass = 'read' | 'write' | 'sensitive'
-export type EngineId = 'claude' | 'codex' | 'opencode' | 'pi' | 'antigravity' | 'cursor' | 'grok' | 'cline' | 'hermes' | 'endpoint' | 'copilot'
+export type EngineId = 'claude' | 'codex' | 'opencode' | 'pi' | 'antigravity' | 'cursor' | 'grok' | 'cline' | 'hermes' | 'endpoint' | 'copilot' | 'dsh'
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh'
 export type MemoryMode = 'auto' | 'approve' | 'read' // how an agent's `remember` calls land
 
@@ -1026,7 +1026,10 @@ export const ENGINES: Record<EngineId, { label: string; cli: string; login: stri
   // No program to install: the app itself talks to an address in OpenAI's format (OpenRouter, OmniRoute,
   // Ollama, LM Studio, vLLM…) with a key, and runs each reply's tools itself (src/core/engines/endpoint.ts).
   endpoint: { label: 'Endpoint', cli: '', login: '', install: '', site: 'https://openrouter.ai' },
-  copilot: { label: 'GitHub Copilot', cli: 'copilot', login: 'copilot login', install: 'npm install -g @github/copilot', site: 'https://github.com/features/copilot/cli' }
+  copilot: { label: 'GitHub Copilot', cli: 'copilot', login: 'copilot login', install: 'npm install -g @github/copilot', site: 'https://github.com/features/copilot/cli' },
+  // No sign-in command: the DeepSeek API key, or OpenCode Go's, goes in `dsh web` (Models), or DEEPSEEK_API_KEY /
+  // OPENCODE_API_KEY in the environment.
+  dsh: { label: 'DeepSeek Harness', cli: 'dsh', login: 'dsh web', install: 'npm install -g @deepseek-ai/dsh', site: 'https://github.com/deepseek-ai/deepseek-harness' }
 }
 export const ENGINE_IDS = Object.keys(ENGINES) as EngineId[]
 

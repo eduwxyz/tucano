@@ -24,7 +24,7 @@ const PROVIDERS: [RegExp, string][] = [
   [/\bcline\b/i, 'Cline']
 ]
 
-const LOGIN = /invalid_grant|refresh[_ ]?token|token (has )?expired|expired token|oauth|\b401\b|unauthori[sz]ed|not (logged|signed) in|not authenticated|authentication (failed|required|error)|login required|please (log|sign) ?in|(log|sign) ?in again|invalid (api[_ ]?key|x-api-key|credentials)|credentials? (expired|invalid)/i
+const LOGIN = /invalid_grant|refresh[_ ]?token|token (has )?expired|expired token|oauth|\b401\b|unauthori[sz]ed|not (logged|signed) in|not authenticated|authentication (failed|required|error)|login required|please (log|sign) ?in|(log|sign) ?in again|invalid (api[_ ]?key|x-api-key|credentials)|credentials? (expired|invalid)|missing_credential|invalid_credential|no api key/i
 const EXPIRED = /expired|invalid_grant|refresh/i
 const LIMIT = /\b429\b|rate.?limit|usage limit|hit your limit|quota|too many requests/i
 const TIMEOUT = /timed? ?out|timeout|aborted|ETIMEDOUT|ECONNRESET/i
