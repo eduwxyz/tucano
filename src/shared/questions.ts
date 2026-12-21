@@ -12,6 +12,9 @@ export interface DecisionOption {
 }
 export interface Decision {
   question: string
+  // Why it is asked and what changes with each answer, in a sentence or two (with an example when it helps):
+  // what lets a person decide without asking back. Shown on the card above the options.
+  context?: string
   kind: DecisionKind
   options?: DecisionOption[]
   nextSteps?: true // a list of next steps, not a question: nothing starts ticked, and the card sends what the person ticks as a to-do
@@ -40,6 +43,7 @@ export const MAX_STEPS = 6
 export const MAX_QUESTION_LENGTH = 200
 export const MAX_LABEL_LENGTH = 80
 export const MAX_DESCRIPTION_LENGTH = 200
+export const MAX_CONTEXT_LENGTH = 600
 
 const KINDS: DecisionKind[] = ['single', 'multiple', 'text']
 
@@ -95,8 +99,12 @@ export function parseQuestions(args: Record<string, unknown>): { questions: Deci
     if (question.length > MAX_QUESTION_LENGTH) return { error: tooLong(question) }
     const kind = item['kind'] as DecisionKind
     if (!KINDS.includes(kind)) return { error: L('shared.questions.questionKindMustBeSingle', { question }) }
+    // Past its limit the context is cut, not refused: it only helps the person, the decision stands without it.
+    const said = trimmed(item['context'])
+    const context = said.length > MAX_CONTEXT_LENGTH ? `${said.slice(0, MAX_CONTEXT_LENGTH - 1).trimEnd()}…` : said
+    const why = context ? { context } : {}
     if (kind === 'text') {
-      questions.push({ question, kind })
+      questions.push({ question, ...why, kind })
       continue
     }
     // Past the limit, the first ones are kept: "Something else" covers the rest.
@@ -115,7 +123,7 @@ export function parseQuestions(args: Record<string, unknown>): { questions: Deci
       const recommended = (o['recommended'] === true || o['recomendada'] === true) && !options.some((x) => x.recommended)
       options.push({ label, ...(description ? { description } : {}), ...(recommended ? { recommended: true as const } : {}) })
     }
-    questions.push({ question, kind, options })
+    questions.push({ question, ...why, kind, options })
   }
   return { questions }
 }

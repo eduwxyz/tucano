@@ -759,6 +759,7 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
           )}
           <p className="muted">{dmName ? L('ui.conversation.whatDoYouNeed') : L('ui.conversation.writeAndWhoeverIsInTheChannel')}</p>
         </div>
+        {dmAgent && <AgentWorkList agent={dmAgent} />}
       </div>
     )
   }
@@ -1090,7 +1091,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
   // A question stays, open: it is the one thing here waiting on me.
   if (message.author.kind === 'agent' && from && !from.private && from.to === message.author.id && message.conversationId !== from.conversationId) return from.back === 'result' ? null : <ReturnedLine message={message} at={from} agent={agent} text={text} components={agentMarkdown} />
 
-  if (folded) return <RequestRow message={message} replies={replies ?? NO_REPLIES} />
+  if (folded) return <RequestRow message={message} replies={replies ?? NO_REPLIES} inThread={!!message.threadId} />
 
   // An agent the server hides from this member (restricted view): a neutral voice, never my own name.
   const ghost = message.author.kind === 'agent' && !agent
@@ -1333,6 +1334,22 @@ function ThreadResponseCard({ message, replies, asked }: { message: Message; rep
     .map((d) => (d.state === 'open' && d.approval ? approvals.find((a) => a.id === d.approval && a.state === 'pending') : undefined))
     .filter((a): a is Approval => !!a)
 
+  // How the whole piece of work stands, in one word on the card: what a person reads first.
+  const anyOpen = asked.some((d) => d.state === 'open')
+  const unfinished = asked.some((d) => d.state === 'failed')
+  const standing = asks || pendingApprovals.length > 0
+    ? { tone: 'is-warn', text: asks?.run?.status === 'waiting_input' ? L('ui.conversation.workNeedsYou') : L('ui.conversation.workWaitingApproval') }
+    : busy.length > 0 || anyOpen
+      ? { tone: 'is-live', text: L('ui.conversation.workUnderWay') }
+      : unfinished
+        ? { tone: 'is-warn', text: L('ui.conversation.workNotFinished') }
+        : asked.some((d) => d.state === 'cancelled')
+          ? { tone: '', text: L('ui.conversation.workStopped') }
+        : asked.length > 0 || done.length > 0
+          ? { tone: 'is-done', text: L('ui.conversation.workDone') }
+          : null
+  const steps = useMemo(() => [...asked].sort((a, b) => a.createdAt - b.createdAt), [asked])
+
   const go = (): void => openThread(message.id)
   const aria = done.length > 0 ? L('ui.conversation.openTheThreadReplieslabel', { repliesLabel: repliesLabel(done.length) }) : L('ui.conversation.openTheThread')
 
@@ -1350,10 +1367,27 @@ function ThreadResponseCard({ message, replies, asked }: { message: Message; rep
             )}
           </span>
           <span className="thread-reply__body">
+            {message.title && (
+              <span className="thread-reply__title-row">
+                <span className="thread-reply__title">{message.title}</span>
+                {standing && (
+                  <span className={`work-state ${standing.tone}`}>
+                    <i />
+                    {standing.text}
+                  </span>
+                )}
+              </span>
+            )}
             <span className="thread-reply__head">
               {fresh > 0 && <span className="thread-link__dot" aria-label={L('ui.conversation.freshNew', { fresh })} />}
               <span className="thread-reply__name">{leadName}</span>
               {!busy.length && last && <span className="thread-reply__ago">{ago(saidAt(last))}</span>}
+              {!message.title && standing && (
+                <span className={`work-state ${standing.tone}`}>
+                  <i />
+                  {standing.text}
+                </span>
+              )}
               <span className="thread-reply__cta">
                 {open ? (
                   L('ui.conversation.threadOpen')
@@ -1390,15 +1424,15 @@ function ThreadResponseCard({ message, replies, asked }: { message: Message; rep
             ) : null}
           </span>
         </button>
-        {asked.length > 0 && (
-          <div className="thread-reply__dels asked-here">
-            {asked.map((d) => (
-              <span className="delegation-row" key={d.id}>
+        {steps.length > 0 && (
+          <ol className="thread-reply__dels asked-here work-steps">
+            {steps.map((d) => (
+              <li className="delegation-row" key={d.id}>
                 <DelegationTag d={d} />
                 <DelegationActions delegation={d} />
-              </span>
+              </li>
             ))}
-          </div>
+          </ol>
         )}
         {pendingApprovals.map((a) => (
           <div key={a.id} className="thread-reply__approval">
@@ -1410,12 +1444,20 @@ function ThreadResponseCard({ message, replies, asked }: { message: Message; rep
   )
 }
 
+// What a request asked, in a few words, when it has no title yet: its first sentence, without the "@x, um pedido:".
+function askedInShort(text: string): string {
+  const plain = text.replace(/^@\S+?,\s*(um pedido|a request):\s*/i, '').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim()
+  const first = plain.split(/(?<=[.!?:])\s/)[0] ?? plain
+  return first.length > 70 ? `${first.slice(0, 68).trimEnd()}…` : first
+}
+
 function DelegationTag({ d }: { d: Delegation }): ReactNode {
   const to = useStore((s) => agentById(s, d.to))
   const channel = useStore((s) => s.conversations.find((c) => c.id === d.conversationId))
   const person = useStore((s) => (d.private && d.requestedBy ? personName(s, d.requestedBy).split(' ')[0] : undefined))
   const approval = useStore((s) => (d.state === 'open' && d.approval ? s.approvals.find((a) => a.id === d.approval && a.state === 'pending') : undefined))
   const step = useStore((s) => (d.state === 'open' ? runStep(repliesOf(s, d.conversationId, d.threadId ?? d.rootId).findLast((m) => m.author.kind === 'agent' && m.author.id === d.to)?.run) : undefined))
+  const what = useStore((s) => messageById(s, d.rootId, d.conversationId)?.title) || askedInShort(d.text)
 
   if (d.private) {
     const mine = !!channel
@@ -1477,9 +1519,13 @@ function DelegationTag({ d }: { d: Delegation }): ReactNode {
         openThread(d.threadId ?? d.rootId)
       }}
     >
-      {to ? <AgentAvatar agent={to} size={16} still /> : <Icon name="users" size={12} />}
-      <span className="thread-reply__del-name">{to?.name ?? L('ui.conversation.agent2')}</span>
-      {channel.kind !== 'dm' && <span className="thread-reply__del-ch">#{channel.name}</span>}
+      <span className={`work-step__mark ${state.tone}`} aria-hidden />
+      {to ? <AgentAvatar agent={to} size={18} still /> : <Icon name="users" size={12} />}
+      <span className="work-step__what">
+        <span className="thread-reply__del-name">{to?.name ?? L('ui.conversation.agent2')}</span>
+        {what && <span className="work-step__ask"> · {what}</span>}
+        {channel.kind !== 'dm' && channel.id !== d.originConversationId && <span className="thread-reply__del-ch">#{channel.name}</span>}
+      </span>
       <span className={`thread-reply__del-state ${state.tone}`}><i />{state.text}</span>
       <span className="thread-reply__del-arrow" aria-hidden>↗</span>
     </button>
@@ -1734,6 +1780,72 @@ function NoNewsRun({ pair, open, onToggle, replies }: { pair: RoutineRunPair; op
 // In an agent's DM, while it works on something another agent asked: one line over the message box, so the person
 // who opens the DM knows why it's busy, and a way in. Gone once it's done: the work lives with whoever asked, and in
 // Execuções. An approval it waits on is the person's to give, so that one says so.
+const DAY_MS = 24 * 60 * 60 * 1000
+
+// In an agent's DM with nothing said in it yet, what it did for the team lately: each request it got, from
+// where, how it stands, and a click to the thread where it was done. Without it, a DM where the agent worked
+// all day read as empty ("O que você precisa?").
+function AgentWorkList({ agent }: { agent: Agent }): ReactNode {
+  const now = useNow(false)
+  const work = useStore((s) => s.delegations.filter((d) => d.to === agent.id && !d.private && now - (d.endedAt ?? d.createdAt) < DAY_MS))
+  const conversations = useStore((s) => s.conversations)
+  const agents = useStore((s) => s.agents)
+  const titles = useStore((s) => work.map((d) => messageById(s, d.rootId, d.conversationId)?.title))
+  if (!work.length) return null
+  const rows = work.map((d, i) => ({ d, title: titles[i] })).sort((a, b) => (b.d.endedAt ?? b.d.createdAt) - (a.d.endedAt ?? a.d.createdAt)).slice(0, 12)
+  const placeOf = (d: Delegation): string => {
+    const c = conversations.find((x) => x.id === d.originConversationId)
+    if (!c) return ''
+    if (c.kind !== 'dm') return `#${c.name}`
+    const owner = agents.find((a) => a.id === c.members[0])
+    return owner ? L('ui.conversation.dmOfName', { name: owner.name }) : ''
+  }
+  const stateOf = (d: Delegation): { tone: string; text: string } =>
+    d.state === 'open'
+      ? { tone: 'is-live', text: L('ui.conversation.workUnderWay') }
+      : d.state === 'done'
+        ? { tone: 'is-done', text: L('ui.conversation.workDone') }
+        : d.state === 'cancelled'
+          ? { tone: '', text: L('ui.conversation.cancelled') }
+          : { tone: 'is-warn', text: L('ui.conversation.workNotFinished') }
+  return (
+    <section className="agent-work" aria-label={L('ui.conversation.whatNameDidLately', { name: agent.name })}>
+      <h3 className="agent-work__head">
+        {L('ui.conversation.whatNameDidLately', { name: agent.name })}
+        <span>{L('ui.conversation.nRequests', { n: work.length })}</span>
+      </h3>
+      <ul className="agent-work__list">
+        {rows.map(({ d, title }) => {
+          const st = stateOf(d)
+          return (
+            <li key={d.id}>
+              <button
+                type="button"
+                className="agent-work__row"
+                onClick={() => {
+                  navigate({ kind: 'conversation', id: d.conversationId, message: d.threadId ?? d.rootId })
+                  openThread(d.threadId ?? d.rootId)
+                }}
+              >
+                <span className="agent-work__what">
+                  <b>{title || askedInShort(d.text)}</b>
+                  {d.blocked && <small>{d.blocked}</small>}
+                </span>
+                {placeOf(d) && <span className="agent-work__from">{placeOf(d)}</span>}
+                <span className={`work-state ${st.tone}`}>
+                  <i />
+                  {st.text}
+                </span>
+                <span className="agent-work__when">{time(d.endedAt ?? d.createdAt)}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
 function TeamWorkStrip({ agent }: { agent: Agent }): ReactNode {
   const open = useStore((s) => s.delegations.filter((d) => d.to === agent.id && d.state === 'open' && !d.private))
   const askers = useStore((s) => s.agents)
@@ -1798,6 +1910,14 @@ const foldsAway = (m: Message): boolean => {
   return !!run && run.status === 'done' && !run.result && !run.appId && !run.agentDraft && !run.feedbackDraft && !proposalsOf(run).length && !questionsOf(run).length && !run.artifactIds?.length && !run.services?.length && !run.memoryIds?.length && !run.routineIds?.length
 }
 
+// Steps that errored: red only when the reply itself didn't end well. On one that did, they were part of
+// the way there (a command run again, a file looked for elsewhere), so they're said plainly, in grey.
+function FailedNote({ failed, settled }: { failed: number; settled: boolean }): ReactNode {
+  if (failed <= 0) return null
+  if (settled) return <span className="steps__note">{L('ui.conversation.stepsErroredOnTheWay', { n: failed })}</span>
+  return <span className="steps__failed">{failed} {L('ui.conversation.failed2')}</span>
+}
+
 // What a reply did to get there, one click under it: its steps, and the replies it went on from with what they
 // wrote on the way and the work they handed on. Folded by default: the answer is what's read.
 function Activity({ message, earlier, quiet, ended }: { message: Message; earlier: Message[]; quiet: boolean; ended: string[] }): ReactNode {
@@ -1817,7 +1937,7 @@ function Activity({ message, earlier, quiet, ended }: { message: Message; earlie
       <button type="button" className="activity__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span>{took > 0 ? L('ui.conversation.workedForTime', { time: roughly(took) }) : L('ui.conversation.seeActivity')}</span>
         <Icon name="chevron" size={11} />
-        {failed > 0 && <span className="steps__failed">{failed} {L('ui.conversation.failed2')}</span>}
+        <FailedNote failed={failed} settled={run.status === 'done'} />
       </button>
       {open && (
         <ol className="activity__body">
@@ -2984,7 +3104,7 @@ export function RunSteps({ message, initiallyOpen = false }: { message: Message;
               {leve ? `${L('ui.conversation.seeHowItWasDone')} · ${rows} ${L('ui.conversation.steps', { rows })}` : summary || L('ui.conversation.rowsSteps', { rows })}
               {total > 0 && !leve && ` · ${roughly(total)}`}
             </span>
-            {failed > 0 && <span className="steps__failed">{failed} {L('ui.conversation.failed2')}</span>}
+            <FailedNote failed={failed} settled={run.status === 'done'} />
           </button>
         )}
         {said && !open && <p className="steps__said">{said}</p>}

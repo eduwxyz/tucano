@@ -20,13 +20,15 @@ export function requestState(d: Delegation | undefined): { tone: string; text: s
   return { tone: 'is-warn', text: L('ui.requestRows.didNotFinish') }
 }
 
-// In a DM, a request another agent made to this one reads as a folded line where it came in the conversation,
-// not as that agent talking here. Anything else (an ordinary message, or any message outside a DM): false.
+// A request one agent wrote another reads as a folded line where it sits, not as that agent talking: in a DM
+// (where it came in), and in a channel or a thread too, where its whole brief in the asker's words was most
+// of what a person had to read. Anything else (an ordinary message): false.
 export function isRequestRow(s: State, message: Message): boolean {
   const at = message.run?.delegation
-  if (!at || at.rootId !== message.id || message.author.kind !== 'agent') return false
+  if (!at || at.rootId !== message.id || message.author.kind !== 'agent' || at.back) return false
   const conv = s.conversations.find((c) => c.id === message.conversationId)
-  return conv?.kind === 'dm' && conv.members[0] !== message.author.id
+  if (conv?.kind === 'dm') return conv.members[0] !== message.author.id
+  return !!conv && message.author.id !== at.to
 }
 
 const clock = (at: number): string => new Date(at).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -38,7 +40,8 @@ const Face = ({ agent, size }: { agent: Agent | undefined; size: number }): Reac
 
 // A request as one folded line: who asked whom, how it stands, the start of what was asked. Open, the whole of it
 // and a way to the thread where it is answered. `replies`: that thread's messages.
-export const RequestRow = memo(function RequestRow({ message, replies }: { message: Message; replies: Message[] }): ReactNode {
+// `inThread`: it sits inside a thread, where the work it asked for goes on right below it.
+export const RequestRow = memo(function RequestRow({ message, replies, inThread = false }: { message: Message; replies: Message[]; inThread?: boolean }): ReactNode {
   const at = message.run?.delegation
   const d = useStore((s) => (at ? s.delegations.find((x) => x.id === at.id) : undefined))
   const asker = useStore((s) => (message.author.kind === 'agent' ? agentById(s, message.author.id) : undefined))
@@ -110,9 +113,11 @@ export const RequestRow = memo(function RequestRow({ message, replies }: { messa
             </Markdown>
           </div>
           <div className="request-row__acts">
-            <button className="btn btn--primary btn--sm" onClick={() => openThread(at?.rootId ?? message.id)}>
-              {label}
-            </button>
+            {!inThread && (
+              <button className="btn btn--primary btn--sm" onClick={() => openThread(at?.rootId ?? message.id)}>
+                {label}
+              </button>
+            )}
             <span className="request-row__hint">{due ? `${back} · ${L('ui.requestRows.dueClock', { clock: clock(due) })}` : back}</span>
           </div>
         </div>

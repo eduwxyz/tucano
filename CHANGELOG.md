@@ -4,6 +4,26 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- **Agents post in another channel.** A new `post_in_channel` tool lets an agent post a message of its own at the root of another channel it's in (a PR ready to merge in #pra-merge), instead of asking a colleague to post it. Offered from a channel, or in a workspace of one person.
+- **Answer cards say why.** `ask_user` takes an optional context per decision (why it's asked and what changes with each answer), shown above the options, and the card has a "Não entendi" button that asks the agent to explain again with an example.
+- **An agent's DM shows what it did.** An agent's DM with nothing said in it yet lists the requests it worked on in the last 24 hours, where each came from and how it ended, each opening the thread where it was done.
+
+### Changed
+
+- **The thread card is a work card.** Under a request, the card shows the request's title, how the whole work stands (under way, needs you, done, stopped) and its steps as a timeline of who did what, instead of a stack of chips.
+- **Requests between agents fold into one line** in channels and threads too, as they already did in DMs: who asked whom, how it stands, and the whole request one click away.
+- **Steps that errored on a reply that ended well show in grey** ("1 passo deu erro no caminho"), not as a red "com falha".
+- **The auto-join note says who called the agent in:** "O Tucano chamou **Rev**: …" instead of "**Rev** entrou: …".
+- **The channel name stays in the header** when a thread is open beside it; the "runs on your computer" tag gives way first.
+
+### Fixed
+
+- **A message to an agent that's working goes into that work.** Written in a thread where its agent has a reply running, a message is read by that reply at its next tool call, instead of starting a second reply of the same agent beside it (a "stop" answered by a new reply while the running one kept pushing). If the reply ends before reading it, the message gets its own reply after it.
+- **A reply that worked and ended without a word isn't counted as done.** It goes on once by itself to write the answer, told not to redo what it did; a second time it fails and says so, so a request handed to it no longer closes empty.
+- **The reply after an approval goes on in the same job,** so the job that asked no longer stays "running" forever.
+
 ## [0.8.1] - 2026-12-21
 
 > **Em português:**
