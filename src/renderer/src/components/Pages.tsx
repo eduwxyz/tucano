@@ -4,11 +4,17 @@ import { useWorkspacePicture } from './PersonPicture'
 import { SidebarParts, WorkspaceMark } from './Workspaces'
 import { useDesktopLayout, type Density } from './DesktopBar'
 import { isHolidaySeason } from '../../../shared/holiday'
-import { L, LANGS, langName, locale } from '../../../shared/lang'
+import { L, LANGS, langName, locale, lang } from '../../../shared/lang'
 import { nodeOf } from '../../../shared/node-link'
 import { hasMonthlyLimit, safeLimit, SUGGESTED_LIMIT } from '../../../shared/limits'
 import { instructionLengthNote } from '../../../shared/instructions'
 import { skillGroup, skillOrigin } from '../../../shared/skill-groups'
+import Markdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import { parseQuestionsText } from '../../../shared/questions'
+import type { Answer, Decision } from '../../../shared/questions'
+import type { AskEntry } from '../../../shared/types'
+import { dismissQuestion, questionsHistory } from '../store'
 import { Fragment, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { InHub } from './hub-context'
@@ -1917,6 +1923,260 @@ export function Field({ label, hint, error, group, children }: { label: string; 
     </label>
   )
 }
+
+// ---------- Asks ----------
+
+// Every agent's question to the person, in one place, the way Approvals gathers the approvals:
+// without it a question only exists as a card inside the reply that made it, which in a long
+// session is pages up (see the placement issue) or on a DM nobody opened.
+type InboxQuestion = AskEntry & { decisions?: Decision[]; answers?: (Answer | null)[]; recommended?: (number | null)[] }
+
+// Bilingual helper for this ported component (0.7.x L() is key-based).
+const t = (pt: string, en: string): string => (lang() === 'pt-BR' ? pt : en)
+
+
+export function AsksPage(): ReactNode {
+  const inbox = useStore((s) => s.inbox)
+  const conversations = useStore((s) => s.conversations)
+  const agents = useStore((s) => s.agents)
+  // Which one is being dismissed, and the two steps it takes: an ask left unanswered is gone for
+  // good, and the only list that showed it was this one.
+  const [dropping, setDropping] = useState<string | null>(null)
+  // The one history row whose text is open. One at a time: the list is for scanning, the text for
+  // reading the one you picked.
+  const [opened, setOpened] = useState<string | null>(null)
+  const [past, setPast] = useState<InboxQuestion[]>([])
+  const questions = inbox.questions
+  // What left the list: answered and closed asks, newest first. Reloaded when the open ones change,
+  // which is exactly when one of them moved down here.
+  const open = questions.length
+  useEffect(() => {
+    let live = true
+    questionsHistory(30).then(
+      (rows) => live && setPast(rows),
+      () => {}
+    )
+    return () => {
+      live = false
+    }
+  }, [open])
+  const where = (conversationId: string | undefined, agentId: string): string => {
+    const conv = conversations.find((c) => c.id === conversationId)
+    const who = agents.find((x) => x.id === agentId)?.name
+    if (!conv) return t('numa conversa que você não vê', "in a conversation you don't see")
+    if (conv.kind === 'channel') return t(`em #${conv.name}`, `in #${conv.name}`)
+    return who ? t(`na sua DM com ${who}`, `in your DM with ${who}`) : t('na sua DM', 'in your DM')
+  }
+
+  return (
+    <Page
+      title={t('Perguntas', 'Asks')}
+      subtitle={t('O que os agentes perguntaram a você e ainda espera resposta, de todos eles, num lugar só.', 'What the agents asked you and is still waiting for an answer, from all of them, in one place.')}
+    >
+      {questions.length === 0 ? (
+        <div className="empty empty--rest">
+          <SleepingToucan />
+          <p>{t('Nenhuma pergunta esperando.', 'No questions waiting.')}</p>
+          <p className="muted">{t('Quando um agente precisar de uma decisão sua, a pergunta aparece aqui e na conversa.', 'When an agent needs a decision from you, the question shows up here and in the conversation.')}</p>
+        </div>
+      ) : (
+        <div className="stack-list">
+          {questions.map((q) => (
+            <div key={q.id}>
+              <div className="row row--between small muted list-meta">
+                <span>
+                  {where(q.conversationId, q.agentId)} · {time(q.createdAt)}
+                </span>
+                <span className="row">
+                  {q.conversationId && conversations.some((c) => c.id === q.conversationId) && (
+                    <button className="link" onClick={() => navigate({ kind: 'conversation', id: q.conversationId! })}>
+                      {t('Ver na conversa', 'See in the conversation')}
+                    </button>
+                  )}
+                  {dropping === q.id ? (
+                    <>
+                      <span>{t('Deixar sem resposta?', 'Leave it unanswered?')}</span>
+                      <button className="link" onClick={() => (setDropping(null), dismissQuestion(q.id))}>
+                        {t('Sim, dispensar', 'Yes, dismiss')}
+                      </button>
+                      <button className="link" onClick={() => setDropping(null)}>
+                        {t('Manter', 'Keep it')}
+                      </button>
+                    </>
+                  ) : (
+                    <button className="link" onClick={() => setDropping(q.id)} title={t('Some perguntas não precisam de resposta: esta some daqui, fecha, e o agente segue sem ela.', "Some questions don't need an answer: this one leaves the page, closes, and the agent goes on without it.")}>
+                      {t('Dispensar', 'Dismiss')}
+                    </button>
+                  )}
+                </span>
+              </div>
+              <QuestionCard
+                id={q.id}
+                agentName={agents.find((x) => x.id === q.agentId)?.name}
+                askedTo={q.askedTo}
+                question={q.text}
+                {...(q.decisions ? { decisions: q.decisions, ...(q.answers ? { answers: q.answers } : {}) } : {})}
+                answered={false}
+                inbox
+              />
+            </div>
+          ))}
+        </div>
+      )}
+      {past.length > 0 && (
+        <>
+          <h3 className="section-title">{t('Histórico', 'History')}</h3>
+          <div className="table">
+            {past.map((q) => (
+              <AskedRow
+                key={q.id}
+                q={q}
+                place={where(q.conversationId, q.agentId)}
+                open={opened === q.id}
+                onToggle={() => setOpened(opened === q.id ? null : q.id)}
+              />
+            ))}
+          </div>
+        </>
+      )}
+    </Page>
+  )
+}
+
+// One answered or closed ask, in the same table the approvals keep their history in: the agent, the
+// ask flattened to a single line, how it ended, when. Clicking the row opens the ask itself, which
+// is stored as numbered lines whose options sit behind pipes and reads as a wall of text unshaped.
+const askSummary = (text: string): string =>
+  parseQuestionsText(text)
+    .map((q) => q.question)
+    .join(' · ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+// The same text as markdown: one bullet per question, and one under it per option it offered.
+const askMarkdown = (text: string): string =>
+  parseQuestionsText(text)
+    .map((q) =>
+      q.options && q.options.length > 0 ? [`- ${q.question}`, ...q.options.map((o) => `  - ${o.label}`)].join('\n') : `- ${q.question}`
+    )
+    .join('\n')
+
+export function AskedRow({
+  q,
+  place,
+  open,
+  onToggle
+}: {
+  q: InboxQuestion
+  place: string
+  open: boolean
+  onToggle: () => void
+}): ReactNode {
+  const agent = useStore((s) => s.agents.find((x) => x.id === q.agentId))
+  const you = useStore((s) => s.you)
+  const people = useStore((s) => s.people)
+  const by = q.answeredBy ? people.find((p) => p.id === q.answeredBy) : undefined
+  const there = useStore((s) => s.conversations.some((c) => c.id === q.conversationId))
+  const ended =
+    q.state !== 'answered'
+      ? t('sem resposta', 'no answer')
+      : q.answeredBy === you
+        ? t('por você', 'by you')
+        : by
+          ? t(`por ${by.name}`, `by ${by.name}`)
+          : t('respondida', 'answered')
+  const line = askSummary(q.text)
+  return (
+    <div className={`history-row ${q.state === 'answered' ? 'history-row--approved' : ''} ${open ? 'is-open' : ''}`}>
+      <button type="button" className="history-row__line" onClick={onToggle} aria-expanded={open}>
+        {agent ? <AgentAvatar agent={agent} size={20} /> : <span className="history-row__noone" />}
+        <span className="history-row__what">
+          <span className="grow truncate" title={line}>
+            {line}
+          </span>
+          <span className="history-row__who">{agent?.name ?? t('Agente', 'Agent')}</span>
+        </span>
+        <span className="history-row__at">{time(q.answeredAt ?? q.createdAt)}</span>
+        <span className="history-row__state">{ended}</span>
+      </button>
+      {open && (
+        <ul className="history-row__more">
+          <li>
+            <div className="grow">
+              {q.decisions?.length ? (
+                <div className="history-questions">
+                  {q.decisions.map((question, i) => {
+                    const answer = q.answers?.[i] ?? undefined
+                    const taken = answer?.chosen ?? []
+                    return (
+                      <div key={i} className="history-question">
+                        <p className="history-question__title">{question.question}</p>
+                        <div className="history-question__options">
+                          {(question.options ?? []).map((option, j) => (
+                            <span
+                              key={j}
+                              className={`history-question__option ${taken.includes(j) ? 'is-answered' : ''} ${q.recommended?.[i] === j ? 'is-recommended' : ''}`}
+                            >
+                              <span className="history-question__number">{j + 1}</span>
+                              {/* The answer is running text beside the number, not a row of items:
+                                  a long label wraps inside the card, and the agent's tag follows the
+                                  last line of it instead of being pinned to the right of one line. */}
+                              <span className="history-question__body">
+                                <span className="history-question__label">{option.label}</span>
+                                {option.description && (
+                                  <>
+                                    {' '}
+                                    <span className="history-question__detail">{option.description}</span>
+                                  </>
+                                )}
+                                {q.recommended?.[i] === j && (
+                                  <>
+                                    {' '}
+                                    <span className="history-question__pill">{t('Recomendado', 'Recommended')}</span>
+                                  </>
+                                )}
+                              </span>
+                            </span>
+                          ))}
+                          {answer?.other && (
+                            <span className="history-question__option history-question__option--said is-answered">
+                              <span className="history-question__number">…</span>
+                              <span className="history-question__label">{answer.other}</span>
+                            </span>
+                          )}
+                          {answer?.text && (
+                            <span className="history-question__option history-question__option--said is-answered">
+                              <span className="history-question__number">…</span>
+                              <span className="history-question__label">{answer.text}</span>
+                            </span>
+                          )}
+                          {!answer?.other && !answer?.text && (answer?.skipped || !(question.options?.length ?? 0)) && (
+                            <span className="history-question__option history-question__option--none">{t('sem resposta', 'no answer')}</span>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : (
+                <Markdown remarkPlugins={[remarkGfm]}>{askMarkdown(q.text)}</Markdown>
+              )}
+              <span className="hint">
+                {place} · {time(q.createdAt)}
+              </span>
+            </div>
+            {there && (
+              <button className="link link--quiet" onClick={() => navigate({ kind: 'conversation', id: q.conversationId! })}>
+                {t('Ver na conversa', 'See in the conversation')}
+              </button>
+            )}
+          </li>
+        </ul>
+      )}
+    </div>
+  )
+}
+
 
 // ---------- Approvals ----------
 
@@ -4375,6 +4635,26 @@ export function SettingsPage(): ReactNode {
                     <SidebarParts />
                   </div>
                 </div>
+              )}
+              {settings.viewMode !== 'leve' && (
+                <>
+                  <div className="key-row">
+                    <Icon name="ask" />
+                    <div className="grow">
+                      <strong>{L('ui.pages.hideAsksWhenEmpty')}</strong>
+                      <p className="muted small">{L('ui.pages.hideAsksWhenEmptyHint')}</p>
+                    </div>
+                    <Toggle on={!!settings.hideEmptyAsks} onChange={(v) => updateSettings({ hideEmptyAsks: v })} label={L('ui.pages.hideAsksWhenEmpty')} />
+                  </div>
+                  <div className="key-row">
+                    <Icon name="shield" />
+                    <div className="grow">
+                      <strong>{L('ui.pages.hideApprovalsWhenEmpty')}</strong>
+                      <p className="muted small">{L('ui.pages.hideApprovalsWhenEmptyHint')}</p>
+                    </div>
+                    <Toggle on={!!settings.hideEmptyApprovals} onChange={(v) => updateSettings({ hideEmptyApprovals: v })} label={L('ui.pages.hideApprovalsWhenEmpty')} />
+                  </div>
+                </>
               )}
               {/* A Mac's desktop app only: the server's page and Linux or Windows have no Dock. */}
               {platform === 'mac' && defaultWorkspace && !!window.tucano.workspaces && (
