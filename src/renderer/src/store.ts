@@ -878,10 +878,13 @@ export async function start(): Promise<void> {
   })
   let viewing: string | null = null
   subscribe(() => {
+    // Watching, the core never hears where this window is: that would mark the conversation read for
+    // whoever the snapshot belongs to. Nothing is said before the snapshot either, so that's known first.
+    if (!state.ready || isSpectator()) return
     const id = state.view?.kind === 'conversation' ? state.view.id : null
     if (id !== viewing) {
       window.tucano.viewing((viewing = id))
-      if (id && state.ready) markRead(id)
+      if (id) markRead(id)
     }
   })
   // In a browser the screen rides in the address, so a reload (a phone bringing the tab back)
