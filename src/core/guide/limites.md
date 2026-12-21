@@ -2,7 +2,7 @@
 > Limite mensal de cada agente, teto por resposta, quando um trabalho para, respostas cortadas ou que tentam de novo, Uso e limites, Boletim, pausar tudo e horário de silêncio.
 
 ## Limite do mês
-Cada agente tem um **Limite mensal (milhões de tokens)** na página dele (aba **Perfil**). O padrão pra agentes novos fica em **Configurações › Agentes** › **Limites** › **Limite padrão por agente** (2 milhões por padrão). Conferido antes de cada resposta; ler do cache conta 10%. Passou de 80%, aparece uma linha na conversa (sem notificação). Bateu, o agente para até o mês virar ou você subir o limite; na resposta aparece **Aumentar o limite de …**.
+Por padrão, um agente não tem limite no mês. Pra pôr, ligue **Pôr limite no mês** na aba **Perfil** dele (sugere 2 milhões de tokens). Pra agentes novos: **Configurações › Agentes** › **Limites** › **Limite padrão por agente**. Conferido antes de cada resposta; ler do cache conta 10%. Passou de 80%, aparece uma linha na conversa (sem notificação). Bateu, o agente para até o mês virar ou você subir o limite, por **Aumentar o limite de …**.
 
 ## Teto por resposta
 **Limite por resposta (% do limite do mês)**, 10% por padrão. Chegou nele, o agente pausa. Se estava avançando, segue sozinho até 10 vezes seguidas, enquanto o mês tiver espaço; depois pergunta: **Continuar** segue de onde parou. Desligue em **Continuar sozinho**, no mesmo lugar.
@@ -19,11 +19,11 @@ Aí fica a nota **Parei este trabalho**: por quê, o que ficou pronto e onde par
 ## Respostas cortadas
 - **Considerar travado após (min sem sinal)**, 20 min por padrão: sem texto nem ferramenta terminando nesse tempo, a resposta é cortada. Trabalho longo que anda não é cortado.
 - Um agente que repete a mesma coisa, com o mesmo resultado, várias vezes, é parado ("Parecia um loop").
-- Uma falha que passa (sem internet, serviço ocupado, a janela do plano, o computador dele desligado): a resposta espera e tenta de novo sozinha, por umas 2 horas, com o passo **Esperando pra tentar de novo** e a hora. As outras voltam na hora pra quem pediu.
+- Falha passageira (sem internet, serviço ocupado, janela do plano, computador desligado): a resposta espera e tenta de novo por umas 2 horas, em **Esperando pra tentar de novo**. Outros erros voltam na hora.
 - O app fechou no meio: ao abrir, o trabalho continua, faça o tempo que for (com **Continuar sozinho** ligado).
 
 ## Uso e limites
-A tela **Uso e limites** (Usage and limits) mostra quanto cada agente gastou no mês e onde vai fechar no ritmo atual, o uso por modelo, os **Bastidores** (o que o próprio app gasta: o roteador, a memória e o Tuca) e os **Recibos recentes**. Com o Claude ou o Codex na assinatura, mostra a **Janela de 5 horas** e a **Semana** de cada conta. **Valeria na API** é quanto custaria pagando a API; na assinatura, não é cobrado.
+A tela **Uso e limites** (Usage and limits) mostra o total bruto de tokens do mês e do gráfico diário (com a parte relida do cache), o uso por agente e onde vai fechar, o uso por modelo, os **Bastidores** (roteador, memória e Tuca) e os **Recibos recentes**. Como o limite conta o cache a 10%, as linhas dos agentes não somam o total do mês. Na assinatura do Claude ou do Codex, mostra a **Janela de 5 horas** e a **Semana**. **Valeria na API** estima o custo na API; na assinatura, não é cobrado.
 
 ## Boletim
 O **Boletim** (Report) mostra a semana: quantas respostas terminaram bem, por agente e por tarefa, e o que falhou, foi cortado ou recusado, com link pra resposta. Setas ← → trocam a semana.

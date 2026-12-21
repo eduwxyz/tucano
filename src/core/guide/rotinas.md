@@ -19,18 +19,17 @@ Num time, uma rotina **Só pra mim** usa as contas do dono dela, na conversa del
    - **Quando a conversa parar**: acorda o agente pra seguir o trabalho após **Parada por** esse tempo sem nada acontecer; se desliga após 3 rodadas sem nada andar.
 4. **Onde postar** e **Criar rotina**.
 
-Os agentes também agendam pra si quando você pede algo pra depois ("todo dia às 9h"); na conversa aparece **Agendou:** com **Desfazer**.
+Os agentes também agendam pra si quando você pede algo pra depois ("todo dia às 9h"); a conversa mostra **Agendou uma rotina**; clique pra ver **Ver** e **Desfazer**.
 
 ## No calendário
-Clique numa rotina pra ver **Rodou** / **Vai rodar**, **Rodar agora**, **Ver a resposta**, **Editar** e **Apagar**. Setas ← → trocam a semana, T volta pra esta. **Mostrar só as de um agente** filtra.
+Clique numa rotina: **Rodou** / **Vai rodar**, **Rodar agora**, **Ver a resposta**, **Editar** e **Apagar**. Setas ← → trocam a semana, T volta pra esta. **Mostrar só as de um agente** filtra.
 
 ## Quando roda (e quando não)
 - As rotinas rodam enquanto o app está aberto, mesmo com a janela fechada. Pra não depender de abrir, ligue **Abrir ao ligar o computador** em **Configurações › Agentes** › **Rotinas** (só no app instalado).
 - App fechado no horário: roda quando abrir, até 12 h depois, marcada como atrasada.
 - **Horário de silêncio** (mesmo lugar): rotinas e gatilhos esperam e rodam quando ele acaba. O que você mandar continua sendo respondido.
 - Agentes pausados (botão no topo da barra lateral): nenhuma rotina roda, e uma chamada pelo endereço avisa disso.
-- Uma resposta que falha é tentada de novo, depois de 1 e de 5 minutos.
-- Se a anterior ainda roda, a nova pula.
+- Resposta que falha: nova tentativa após 1 e 5 minutos; se a anterior ainda roda, a nova pula.
 - Cada agente tem um **Máx. rotinas ligadas** (na página dele, 10 por padrão).
 
 ## Quando dá errado
