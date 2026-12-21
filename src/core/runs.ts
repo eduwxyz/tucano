@@ -1,5 +1,5 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { L, locale } from '../shared/lang'
 import { monthlyCeiling } from '../shared/limits'
@@ -1182,8 +1182,9 @@ export class Runner {
     try {
       read = { text: await extractAttachment(name, data) }
     } catch (e) {
-      // Not a kind the wiki reads: plain text (code, a config, a log) still is, as it is.
-      read = looksLikeText(data) ? { text: data.toString('utf8') } : { error: e instanceof Error ? e.message : String(e) }
+      // Not a kind the wiki reads: plain text (code, a config, a log) still is, as it is. Not a .zip that
+      // didn't open: that one says it's broken, or a renamed text file would pass as a zip that was read.
+      read = extname(name).toLowerCase() !== '.zip' && looksLikeText(data) ? { text: data.toString('utf8') } : { error: e instanceof Error ? e.message : String(e) }
     }
     writeFileSync(join(dir, FILE_TEXT_NAME), JSON.stringify(read))
   }
