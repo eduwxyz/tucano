@@ -9,6 +9,7 @@
 // tab in the Operação hub. The story fails when the tree comes back empty, when no payload can be
 // read, when the database does not hold what the page shows, or (through the runner) when either
 // window logs a page or console error.
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { close, idle, measure, openApp, settle, shot, until, writeFrames } from './screens/lib.mjs'
@@ -24,6 +25,56 @@ export default async function story() {
   await until(win, '.sidebar')
   await settle(win, 800)
 
+  // 0. Fresh install: the Trajectory is off by default. Settings › Workspace › Trajectory shows only
+  // the switch, no trajectory.db was created, and turning it on shows the retention days, the size
+  // and the export and delete actions.
+  const dbFile = join(t.data, 'trajectory.db')
+  const openTrajectorySettings = async () => {
+    const gear = win.locator('.sidebar__gear, button[aria-label="Settings"]').first()
+    await gear.waitFor({ state: 'visible' })
+    await gear.click()
+    await until(win, '.settings-groups')
+    await win.locator('.settings-groups__bar button', { hasText: 'Workspace' }).first().click()
+    const section = await until(win, '#settings-trajectory-settings')
+    await section.scrollIntoViewIfNeeded()
+    await settle(win, 500)
+  }
+  const settingsState = () =>
+    win.evaluate(() => {
+      const section = document.querySelector('#settings-trajectory-settings')
+      if (!section) return null
+      const sw = section.querySelector('[role="switch"]')
+      const days = section.querySelector('input[type="number"]')
+      const size = section.querySelector('[data-trajectory-size]')
+      const buttons = [...section.querySelectorAll('button')].map((b) => (b.textContent ?? '').trim())
+      return {
+        enabled: sw?.getAttribute('aria-checked') === 'true',
+        hasDays: !!days,
+        days: days instanceof HTMLInputElement ? days.value : null,
+        size: size?.textContent?.trim() ?? null,
+        sizeBytes: size?.getAttribute('data-trajectory-size') ?? null,
+        export: buttons.includes('Export as JSON'),
+        remove: buttons.includes('Delete trajectory data')
+      }
+    })
+
+  await openTrajectorySettings()
+  const offSettings = { ...(await settingsState()), dbCreated: existsSync(dbFile) }
+  if (offSettings.enabled || offSettings.hasDays || offSettings.export || offSettings.remove) throw new Error(`trajectory: the settings section is not off by default (${JSON.stringify(offSettings)})`)
+  if (offSettings.dbCreated) throw new Error('trajectory: a fresh install with the switch off already created trajectory.db')
+  const settingsOffRow = { ...(await measure(win, '#settings-trajectory-settings'))[0], data: { part: 'settings-off', ...offSettings } }
+  settingsOffRow.frame = await shot(t, '04-settings-off')
+
+  await win.locator('#settings-trajectory-settings [role="switch"]').click()
+  await until(win, '#settings-trajectory-settings input[type="number"]')
+  await until(win, '#settings-trajectory-settings [data-trajectory-size]')
+  await settle(win, 600)
+  const onSettings = await settingsState()
+  if (!onSettings.enabled || !onSettings.hasDays || !onSettings.export || !onSettings.remove) throw new Error(`trajectory: the settings section did not show its controls (${JSON.stringify(onSettings)})`)
+  if (onSettings.days !== '30') throw new Error(`trajectory: retention days started at ${onSettings.days}, expected 30`)
+  const settingsOnRow = { ...(await measure(win, '#settings-trajectory-settings'))[0], data: { part: 'settings-on', ...onSettings } }
+  settingsOnRow.frame = await shot(t, '05-settings-on')
+
   // 1. A channel, and replies that really use tools. "lembre que …" makes the fake engine call
   // `remember` through the gateway the Trajectory records from, and it needs no borrowed computer, so
   // it works on any host the app runs on. Two messages, one call each: the tree has to show both
@@ -32,6 +83,7 @@ export default async function story() {
   // install that second call never reaches the app — see src/core/runs.ts, `canSearch`.)
   await win.locator('.sidebar').getByText('engineering', { exact: false }).first().click()
   await settle(win, 500)
+  await win.locator('.topbar__actions button', { hasText: 'Trajectory' }).first().waitFor({ state: 'visible' })
   const send = async (text, replies) => {
     await win.fill('.composer textarea', text)
     await win.keyboard.press('Enter')
@@ -178,6 +230,49 @@ export default async function story() {
   const notesRow = { ...(await measure(win, '.traj-notes'))[0], data: { part: 'comments', ...notes } }
   notesRow.frame = await shot(t, '03-comments')
 
-  writeFrames(t.out, [...channelRows, hubRow, notesRow], { data: { inChannel, inHub, notes } })
+  // 5. The kept database shows its real size on the same section, then off again: the conversation
+  // button and the hub tab disappear, and the kept data stays.
+  await openTrajectorySettings()
+  await until(win, '#settings-trajectory-settings [data-trajectory-size]')
+  await settle(win, 500)
+  const withData = await settingsState()
+  if (!withData.sizeBytes || Number(withData.sizeBytes) <= 0) throw new Error(`trajectory: the settings section reports ${withData.sizeBytes} bytes after replies were recorded`)
+  const settingsDataRow = { ...(await measure(win, '#settings-trajectory-settings'))[0], data: { part: 'settings-data', ...withData } }
+  settingsDataRow.frame = await shot(t, '06-settings-data', '#settings-trajectory-settings')
+
+  await win.locator('#settings-trajectory-settings [role="switch"]').click()
+  await until(win, '#settings-trajectory-settings [role="switch"][aria-checked="false"]')
+  await settle(win, 500)
+  const offAgain = await settingsState()
+  if (offAgain.enabled || offAgain.hasDays) throw new Error('trajectory: turning the switch off did not close the section')
+  const settingsOffAgainRow = { ...(await measure(win, '#settings-trajectory-settings'))[0], data: { part: 'settings-off-again', ...offAgain } }
+  settingsOffAgainRow.frame = await shot(t, '07-settings-off-again', '#settings-trajectory-settings')
+
+  await win.locator('.sidebar').getByText('engineering', { exact: false }).first().click()
+  await until(win, '.topbar__actions')
+  await settle(win, 500)
+  const conversationButtons = await win.locator('.topbar__actions button', { hasText: 'Trajectory' }).count()
+  if (conversationButtons !== 0) throw new Error(`trajectory: the conversation still shows the Trajectory button while off (${conversationButtons})`)
+  const offConvRow = { ...(await measure(win, '.topbar__actions'))[0], data: { part: 'off-conversation', trajectoryButtons: conversationButtons } }
+  offConvRow.frame = await shot(t, '08-off-conversation')
+
+  await win.locator('.nav-item[data-hub="operations"]').click()
+  await until(win, '.hub__tabs')
+  await settle(win, 500)
+  const hubTabsOff = await win.evaluate(() => ({
+    trajectory: document.querySelectorAll('.hub__tab[data-tab="trajectory"]').length,
+    tabs: [...document.querySelectorAll('.hub__tab')].map((tab) => tab.textContent ?? '')
+  }))
+  if (hubTabsOff.trajectory !== 0) throw new Error('trajectory: the hub still shows the Trajectory tab while off')
+  const offHubRow = { ...(await measure(win, '.hub__tabs'))[0], data: { part: 'off-hub', ...hubTabsOff } }
+  offHubRow.frame = await shot(t, '09-off-hub')
+  const kept = fromDb()
+  if (kept.notes !== 1 || kept.checked !== 1) throw new Error(`trajectory: turning it off lost the kept notes or marks (notes ${kept.notes}, checked ${kept.checked})`)
+
+  writeFrames(
+    t.out,
+    [...channelRows, hubRow, notesRow, settingsOffRow, settingsOnRow, settingsDataRow, settingsOffAgainRow, offConvRow, offHubRow],
+    { data: { inChannel, inHub, notes, offSettings, onSettings, withData, offAgain, hubTabsOff, kept } }
+  )
   await close(t)
 }
