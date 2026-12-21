@@ -4,6 +4,8 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-21
+
 > **Em português:**
 > - **Novo:** a documentação do servidor mostra como rodar vários workspaces no mesmo servidor, um subdomínio para cada.
 > - **Melhorado:** em Uso e limites, o total do mês e o gráfico diário mostram os tokens reais, com a porcentagem relida do cache logo abaixo. Os limites de cada agente continuam contando o cache a 10%.
