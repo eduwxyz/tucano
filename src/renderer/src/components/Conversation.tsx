@@ -125,7 +125,7 @@ import { LeveReplyLink } from './leve/team/ReplyLink'
 import { PersonAvatar } from './PersonPicture'
 import { PersonFace } from './leve/team/bits'
 import { AttachButton, AttachedList, DropOverlay, isFile, pastedFiles, touchScreen, MessageDraft, useAttachments, useFileDrop, type Attached } from './Attachments'
-import { AgentAvatar, Icon, MeAvatar, ago, ownColor, duration, time, tokens, usd, useJustEnded } from './ui'
+import { AgentAvatar, Icon, type IconName, MeAvatar, ago, ownColor, duration, time, tokens, usd, useJustEnded } from './ui'
 import { WhatsAppBody, WhatsAppTitle, whatsappCanAlways } from './WhatsAppApproval'
 import { KeyRequestCard } from './Vault'
 import { ConnectAccountCard, isConnectRequest } from './ConnectorStore'
@@ -137,6 +137,7 @@ import { useVoice, VoicePopover } from './VoiceSetup'
 import { ArtifactCard, ArtifactGallery, BrowserCard, ServiceCard, SidePanel, WidenButton } from './Panel'
 import { onComposerImages } from '../composer-attach'
 import { describeRoutine, when } from './Routines'
+import { Popover } from './Pages'
 import { idsOf, shownMessages, spanOf, type RoutineRunPair, type Shown } from '../routine-runs'
 import { Proposals } from './Tuca'
 import { FoldToggle } from './Fold'
@@ -1204,8 +1205,8 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
         {approval && (approval.state === 'pending' ? <ApprovalCard approval={approval} /> : decidedInSteps ? null : <DecidedApproval approval={approval} />)}
         {(message.run?.agentDraft || proposalsOf(message.run).length > 0) && <Proposals message={message} />}
         {message.run?.feedbackDraft && <FeedbackDraftCard message={message} />}
-        {message.run?.memoryIds?.map((mid) => <MemoryChip key={mid} id={mid} />)}
-        {message.run?.routineIds?.map((rid) => <RoutineChip key={rid} id={rid} />)}
+        {message.run?.memoryIds?.length ? <MemoryNotes ids={message.run.memoryIds} /> : null}
+        {message.run?.routineIds?.length ? <RoutineNotes ids={message.run.routineIds} /> : null}
         {stillOut.map((d) => <DelegationChip key={d.id} at={d} from={agent?.id} asked />)}
         {message.run?.delegation && message.conversationId !== message.run.delegation.conversationId && <DelegationChip at={message.run.delegation} from={agent?.id} />}
         {message.run?.delegation && message.id === message.run.delegation.rootId && <RequestNote at={message.run.delegation} from={agent?.name} />}
@@ -2390,36 +2391,61 @@ function SummaryBox(p: {
   )
 }
 
-// A memory saved or proposed in this reply, with what I can do about it.
-function MemoryChip({ id }: { id: string }): ReactNode {
-  const memory = useStore((s) => s.memories.find((m) => m.id === id))
-  if (!memory) return null // discarded or deleted
-  const label = { active: L('ui.conversation.kept'), pending: L('ui.conversation.wantsToKeep'), archived: L('ui.conversation.keptLaterUpdated'), forgotten: L('ui.conversation.forgotten') }[memory.state]
+// What an agent kept or scheduled in a reply: one small pill, with what's in it (and its undo) a click away.
+function NotePill({ icon, label, children }: { icon: IconName; label: string; children: ReactNode }): ReactNode {
   return (
-    <div className={`memory-chip memory-chip--${memory.state}`}>
-      <Icon name="book" size={13} />
-      <span className="memory-chip__label">{label}:</span>
-      <span className="memory-chip__text">{memory.text}</span>
-      {memory.state === 'active' && (
-        <button className="link" onClick={() => forgetMemory(id)}>
-          {L('ui.conversation.undo')}
-        </button>
-      )}
-      {memory.state === 'pending' && (
-        <>
-          <button className="btn btn--xs btn--primary" onClick={() => decideMemory(id, true)}>
-            {L('ui.conversation.keep')}
-          </button>
-          <button className="btn btn--xs btn--ghost" onClick={() => decideMemory(id, false)}>
-            {L('ui.conversation.discard')}
-          </button>
-        </>
-      )}
+    <div className="note-pill-row">
+      <Popover label={<><Icon name={icon} size={12} />{label}</>} className="note-pill" panelClass="note-pop">
+        {() => children}
+      </Popover>
     </div>
   )
 }
 
-// A routine the agent scheduled in this reply.
+// The memories saved in this reply, under one pill. One waiting for my yes stays a card of its own:
+// it needs me.
+export function MemoryNotes({ ids }: { ids: string[] }): ReactNode {
+  const all = useStore((s) => s.memories)
+  const memories = ids.flatMap((id) => all.filter((m) => m.id === id)) // gone ones (discarded, deleted) drop out
+  const kept = memories.filter((m) => m.state !== 'pending')
+  const label = kept.every((m) => m.state === 'forgotten') ? L('ui.conversation.forgotNMemories', { n: kept.length }) : L('ui.conversation.keptNMemories', { n: kept.length })
+  return (
+    <>
+      {kept.length > 0 && (
+        <NotePill icon="book" label={label}>
+          {kept.map((m) => (
+            <div key={m.id} className={`note-pop__item note-pop__item--${m.state}`}>
+              <p className="note-pop__text">{m.text}</p>
+              {m.state === 'active' ? (
+                <button className="link" onClick={() => forgetMemory(m.id)}>
+                  {L('ui.conversation.undo')}
+                </button>
+              ) : (
+                <span className="muted small">{m.state === 'archived' ? L('ui.conversation.laterUpdated') : L('ui.conversation.forgotten')}</span>
+              )}
+            </div>
+          ))}
+        </NotePill>
+      )}
+      {memories
+        .filter((m) => m.state === 'pending')
+        .map((m) => (
+          <div key={m.id} className="memory-chip memory-chip--pending">
+            <Icon name="book" size={13} />
+            <span className="memory-chip__label">{L('ui.conversation.wantsToKeep')}:</span>
+            <span className="memory-chip__text">{m.text}</span>
+            <button className="btn btn--xs btn--primary" onClick={() => decideMemory(m.id, true)}>
+              {L('ui.conversation.keep')}
+            </button>
+            <button className="btn btn--xs btn--ghost" onClick={() => decideMemory(m.id, false)}>
+              {L('ui.conversation.discard')}
+            </button>
+          </div>
+        ))}
+    </>
+  )
+}
+
 // Work handed to an agent below (src/shared/org.ts): where it went, and a way there. `asked`: on the
 // Under a request, where it was delivered: how it stands, and where its answer goes. One quiet line.
 function RequestNote({ at, from }: { at: DelegationRef; from?: string }): ReactNode {
@@ -2614,25 +2640,30 @@ function HandedChip({ at, asked, from }: { at: DelegationRef; asked?: boolean; f
   )
 }
 
-function RoutineChip({ id }: { id: string }): ReactNode {
-  const r = useStore((s) => s.routines.find((x) => x.id === id))
-  if (!r) return null // deleted
-  const state = r.enabled && r.nextAt ? L('ui.conversation.nextWhen', { when: when(r.nextAt) }) : r.schedule.once && r.lastAt ? L('ui.conversation.alreadyRan') : L('ui.conversation.off')
+// The routines scheduled in this reply, under one pill.
+export function RoutineNotes({ ids }: { ids: string[] }): ReactNode {
+  const all = useStore((s) => s.routines)
+  const routines = ids.flatMap((id) => all.filter((r) => r.id === id)) // deleted ones drop out
+  if (!routines.length) return null
   return (
-    <div className="memory-chip routine-chip">
-      <Icon name="clock" size={13} />
-      <span className="memory-chip__label">{L('ui.conversation.scheduled')}</span>
-      <span className="memory-chip__text">{r.name}</span>
-      <span className="muted small">
-        {describeSchedule(r.schedule)} · {state}
-      </span>
-      <button className="link" onClick={() => navigate({ kind: 'routines' })}>
-        {L('ui.conversation.see')}
-      </button>
-      <button className="link" onClick={() => removeRoutine(id)}>
-        {L('ui.conversation.undo')}
-      </button>
-    </div>
+    <NotePill icon="clock" label={L('ui.conversation.scheduledNRoutines', { n: routines.length })}>
+      {routines.map((r) => (
+        <div key={r.id} className="note-pop__item">
+          <p className="note-pop__text">{r.name}</p>
+          <span className="muted small">
+            {describeSchedule(r.schedule)} · {r.enabled && r.nextAt ? L('ui.conversation.nextWhen', { when: when(r.nextAt) }) : r.schedule.once && r.lastAt ? L('ui.conversation.alreadyRan') : L('ui.conversation.off')}
+          </span>
+          <span className="note-pop__actions">
+            <button className="link" onClick={() => navigate({ kind: 'routines' })}>
+              {L('ui.conversation.see')}
+            </button>
+            <button className="link" onClick={() => removeRoutine(r.id)}>
+              {L('ui.conversation.undo')}
+            </button>
+          </span>
+        </div>
+      ))}
+    </NotePill>
   )
 }
 
