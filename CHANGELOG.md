@@ -4,6 +4,18 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Melhorado:** em Uso e limites, o total do mês e o gráfico diário mostram os tokens reais, com a porcentagem relida do cache logo abaixo. Os limites de cada agente continuam contando o cache a 10%.
+> - **Corrigido:** o custo de API das respostas do Claude Code em conversas longas agora conta só o de cada resposta, sem somar de novo o que já tinha sido gasto na sessão. Os custos já gravados não mudam.
+
+### Changed
+
+- **Usage shows the month's real tokens.** The big number and the daily chart in Uso e limites now show the raw token total, matching what Claude Code reports, with the share re-read from the cache underneath. Each agent's limit still counts cache reads at 10%, so per-agent rows no longer add up to the month's total. (#976)
+
+### Fixed
+
+- **Claude Code's API cost in long conversations.** Each reply in a kept or resumed Claude Code session now records only its own API cost, instead of adding the whole session's running total on every turn. Costs already recorded are not changed. (#974)
+
 ## [0.8.0] - 2026-12-20
 
 > **Em português:**
