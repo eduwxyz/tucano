@@ -51,7 +51,7 @@ import { Card, Field, Sheet, Toggle } from './Pages'
 import { AgentAvatar, Icon, ownColor, shiftWeek, startOfWeek, weekRange } from './ui'
 import { Modal } from './Modal'
 import { Select } from './Select'
-import { calledWords, FAILED, failedWords, finished, firstLine, isOff, listSections, markOf, nextWords, routineWords, waitWords, WAITS, type Need, type Occ } from './routines-view'
+import { calledWords, FAILED, failedWords, finished, firstLine, isOff, listSections, markOf, nextWords, quietWords, routineWords, waitWords, WAITS, type Need, type Occ } from './routines-view'
 import { RoutinePrompt } from './RoutinePrompt'
 
 // Sunday first, seven separated by commas in each catalog.
@@ -108,7 +108,7 @@ export function describeRoutine(r: Pick<Routine, 'schedule' | 'trigger'>, connec
   const t = r.trigger
   if (!t) return describeSchedule(r.schedule)
   if (t.kind === 'webhook') return webhookWhen(t.outside)
-  if (t.kind === 'quiet') return L('ui.routines.whenQuietForMinutes', { minutes: t.minutes })
+  if (t.kind === 'quiet') return capital(quietWords(t.minutes))
   return L('ui.routines.everyEveryminutesMinWhen', { everyMinutes: t.everyMinutes, connectorName, hasConnectorName: connectorName != null, tool: t.tool })
 }
 
