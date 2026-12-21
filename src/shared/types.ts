@@ -1747,6 +1747,7 @@ export interface UsageReport {
   replies: number // agent replies with a receipt
   apiUsd: number // what the same usage would cost on the API, where the CLI tells
   avgMs: number // per agent reply
+  lastMonth?: number // counted tokens in the same stretch of last month: phones from before `raw` still read it
   lastMonthRaw?: number // raw tokens in the same stretch of last month; undefined before the first receipt then
   days: Record<string, number>[] // one per day so far, raw tokens by who
   who: { id: string; tokens: number; replies: number; avgMs: number }[] // biggest first

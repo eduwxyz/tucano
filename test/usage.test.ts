@@ -56,6 +56,7 @@ describe('Uso e limites', () => {
     expect(u.cacheRead).toBe(13_000)
     expect(u.days).toEqual([{ lia: 10_500 }, { dora: 5_200 }])
     expect(u.lastMonthRaw).toBe(2_000)
+    expect(u.lastMonth).toBe(1_100) // weighted, for phones from before `raw`
     expect(u.total).toBe(4_000)
     expect(u.who.map((w) => [w.id, w.tokens])).toEqual([
       ['lia', 2_400],

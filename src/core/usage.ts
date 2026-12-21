@@ -57,6 +57,7 @@ export function usage(db: Db, now = new Date()): UsageReport {
     avgMs: replies.size ? Math.round(ms / replies.size) : 0,
     raw,
     cacheRead,
+    lastMonth: before.length ? before.filter((r) => r.at < lastUntil).reduce((acc, r) => acc + countedTokens(r), 0) : undefined,
     lastMonthRaw: before.length ? before.filter((r) => r.at < lastUntil).reduce((acc, r) => acc + rawTokens(r), 0) : undefined,
     days,
     who: [...who].map(([id, w]) => ({ id, tokens: w.tokens, replies: w.replies.size, avgMs: w.replies.size ? Math.round(w.ms / w.replies.size) : 0 })).sort((a, b) => b.tokens - a.tokens),
