@@ -3,7 +3,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CoreEvent } from '../src/shared/rpc'
 import { QUIET_DAY_MAX, QUIET_IDLE_STOP, type Agent, type EngineId, type Message, type Routine, type Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
@@ -283,19 +283,56 @@ describe('what counts as a person acting, and what holding costs', () => {
     expect(db.routine(r.id)?.trigger).toMatchObject({ idle: 2 })
     db.decideApproval('ok', 'approved', undefined, db.ownerId())
     await pass()
-    expect(db.routine(r.id)?.trigger).toMatchObject({ idle: 1 }) // the count started over, then this run judged
+    expect(db.routine(r.id)?.trigger).toMatchObject({ idle: 0 }) // the count started over, the run just judged included
     expect(counts.runs).toBe(4)
   })
 
-  it('saves nothing while it holds for something that waits on a person', async () => {
-    const { counts, pass } = setup()
+  it('saves the hold once when it starts, then nothing while it holds for something that waits on a person', async () => {
+    const { counts, r, pass } = setup()
     db.saveMessage({ id: 'asked', conversationId: 'c1', author: { kind: 'agent', id: 'a1' }, text: 'Posso?', at: clock - 40 * MIN, run: { status: 'waiting_approval', depth: 1, steps: [] } })
     db.createApproval({ id: 'ap', hash: 'h', agentId: 'a1', conversationId: 'c1', messageId: 'asked', connectorId: 'computer', connectorName: 'Computador', tool: 'bash', args: {}, why: '', highRisk: false, state: 'pending', createdAt: clock - 40 * MIN, expiresAt: clock + 24 * 3_600_000 })
-    for (let i = 0; i < QUIET_IDLE_STOP + 1; i++) await pass() // the last one holds, and keeps that once
-    const held = counts.saves
+    for (let i = 0; i < QUIET_IDLE_STOP; i++) await pass()
+    const before = counts.saves
+    const saved = vi.spyOn(db, 'saveRoutine')
+    await pass() // judges the last run: holds, and keeps that once
+    expect(counts.saves).toBe(before + 1)
+    expect(saved).toHaveBeenCalledTimes(1)
+    expect(db.routine(r.id)).toMatchObject({ enabled: true, trigger: { idle: QUIET_IDLE_STOP, judged: `r-${QUIET_IDLE_STOP}` } })
     for (let i = 0; i < 20; i++) await pass()
     expect(counts.runs).toBe(QUIET_IDLE_STOP)
-    expect(counts.saves).toBe(held)
+    expect(counts.saves).toBe(before + 1)
+    expect(saved).toHaveBeenCalledTimes(1)
+  })
+
+  it(`resumes once a person decides what it held for, with ${QUIET_IDLE_STOP} full runs before it stops again`, async () => {
+    clock = Date.now() - 10 * 3_600_000 // an approval is decided at the real time: the runs come before it
+    const { counts, r, pass } = setup()
+    db.saveMessage({ id: 'asked', conversationId: 'c1', author: { kind: 'agent', id: 'a1' }, text: 'Posso?', at: clock - 40 * MIN, run: { status: 'waiting_approval', depth: 1, steps: [] } })
+    db.createApproval({ id: 'ap', hash: 'h', agentId: 'a1', conversationId: 'c1', messageId: 'asked', connectorId: 'computer', connectorName: 'Computador', tool: 'bash', args: {}, why: '', highRisk: false, state: 'pending', createdAt: clock - 40 * MIN, expiresAt: clock + 48 * 3_600_000 })
+    for (let i = 0; i < QUIET_IDLE_STOP + 3; i++) await pass() // three runs, then held
+    expect(counts.runs).toBe(QUIET_IDLE_STOP)
+    expect(db.routine(r.id)).toMatchObject({ enabled: true, trigger: { idle: QUIET_IDLE_STOP } })
+
+    db.decideApproval('ap', 'approved', undefined, db.ownerId())
+    clock = Date.now() + MIN // the runs from here come after the decision
+    await pass()
+    expect(counts.runs).toBe(QUIET_IDLE_STOP + 1)
+    expect(db.routine(r.id)?.trigger).toMatchObject({ idle: 0 })
+    for (let i = 0; i < 5; i++) await pass()
+    expect(counts.runs).toBe(2 * QUIET_IDLE_STOP)
+    expect(db.routine(r.id)?.enabled).toBe(false)
+  })
+
+  it(`gives the agent ${QUIET_IDLE_STOP} full runs when a person writes before the last run is judged`, async () => {
+    const { counts, r, pass } = setup()
+    await pass()
+    await pass() // two runs that moved nothing
+    db.saveMessage({ id: 'p-1', conversationId: 'c1', author: { kind: 'person', id: db.ownerId() }, text: 'Segue.', at: clock + 1000 })
+    await pass() // judges run 2 with the person after it: the count starts over at 0
+    expect(db.routine(r.id)?.trigger).toMatchObject({ idle: 0, judged: 'r-2' })
+    for (let i = 0; i < 5; i++) await pass()
+    expect(counts.runs).toBe(2 + QUIET_IDLE_STOP)
+    expect(db.routine(r.id)?.enabled).toBe(false)
   })
 })
 
@@ -306,9 +343,11 @@ describe('the conversation, as the runner sees it', () => {
   let turns: Turn[]
   let runner: Runner
   let routines: Routines
+  let quota: Settings['quota']
 
   beforeEach(async () => {
     turns = []
+    quota = undefined
     const base = fakeEngine('claude', { delayMs: 1 })
     const claude: Engine = { id: 'claude', run: (t) => (turns.push(t), base.run(t)) }
     const engines = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') } as Record<EngineId, Engine>
@@ -316,7 +355,7 @@ describe('the conversation, as the runner sees it', () => {
     gateway = new Gateway()
     await gateway.start()
     routines = new Routines({ db, runner: { runRoutine: (r, when) => runner.runRoutine(r, when), quietSince: (id) => runner.quietSince(id), planBack: (id) => runner.planBack(id) }, emit, now: () => Date.now() })
-    runner = new Runner({ db, engines, settings: async () => settings, emit, workDir: mkdtempSync(join(tmpdir(), 'ad-quiet-w-')), gateway, routines })
+    runner = new Runner({ db, engines, settings: async () => ({ ...settings, quota }), emit, workDir: mkdtempSync(join(tmpdir(), 'ad-quiet-w-')), gateway, routines })
   })
 
   afterEach(async () => {
@@ -336,6 +375,33 @@ describe('the conversation, as the runner sees it', () => {
     const reply = db.messages().at(-1)!
     db.saveMessage({ ...reply, run: { ...reply.run!, status: 'failed', retryAt: Date.now() + MIN } })
     expect(runner.quietSince('c1')).toBeUndefined()
+  })
+
+  const day = 24 * 3_600_000
+  const wake = async (): Promise<number> => {
+    routines.tick()
+    await settle(routines)
+    await runner.idle()
+    return turns.length
+  }
+  const quietOne = () => routines.save({ name: 'Seguir', agentId: 'a1', conversationId: 'c1', prompt: 'Continue.', schedule: { days: [], time: '09:00' }, trigger: { kind: 'quiet', minutes: 30 }, enabled: true })
+
+  it('does not hold for a week only nearly full', async () => {
+    quota = { fiveHour: { utilization: 0.4, resetsAt: Date.now() + 3_600_000 }, sevenDay: { utilization: 0.99, resetsAt: Date.now() + 5 * day }, at: Date.now() }
+    expect(await runner.planBack('a1')).toBeUndefined()
+    quietOne()
+    expect(await wake()).toBe(1)
+  })
+
+  it('holds for a week at 100% until it resets', async () => {
+    const sevenDay = { utilization: 1, resetsAt: Date.now() + 5 * day }
+    quota = { fiveHour: { utilization: 0.99, resetsAt: Date.now() + 3_600_000 }, sevenDay, at: Date.now() }
+    expect(await runner.planBack('a1')).toBe(sevenDay.resetsAt)
+    quietOne()
+    expect(await wake()).toBe(0)
+    quota = { ...quota, sevenDay: { utilization: 1, resetsAt: Date.now() - 1 } } // the week reset
+    expect(await runner.planBack('a1')).toBeUndefined()
+    expect(await wake()).toBe(1)
   })
 
   it('tells the agent it was woken to keep the work going', async () => {

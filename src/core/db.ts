@@ -825,6 +825,10 @@ export const MIGRATIONS = [
     text TEXT NOT NULL,
     PRIMARY KEY (message_id, step_id)
   );
+  `,
+  // A person's decisions in a conversation since a time (personActedSince), without reading every approval there.
+  `
+  CREATE INDEX IF NOT EXISTS approvals_decided_by_person ON approvals (conversation_id, decided_at) WHERE decided_by IS NOT NULL;
   `
 ]
 

@@ -26,3 +26,10 @@ export function freesUpAt(q: CodexQuota | undefined, now: number): number | unde
   if (out.length) return Math.max(...out.map((w) => w.resetsAt))
   return full.length ? Math.min(...full.map((w) => w.resetsAt)) : undefined
 }
+
+// When a login is known to be out, before trying it: the latest reset among windows at 100% only. A
+// nearly full one may still take a reply, so checking ahead (a quiet routine) doesn't wait on it.
+export function outUntil(q: CodexQuota | undefined, now: number): number | undefined {
+  const out = (q?.windows ?? []).filter((w) => w.utilization >= 1 && w.resetsAt > now)
+  return out.length ? Math.max(...out.map((w) => w.resetsAt)) : undefined
+}
