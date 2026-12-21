@@ -45,6 +45,8 @@ const RULES: Partial<Record<keyof Settings, { kind: Kind; max: number; nullable?
   classifierJobs: { kind: 'object', max: 5_000 },
   primaryAccounts: { kind: 'object', max: 2_000, nullable: true },
   onboarding: { kind: 'object', max: 2_000, nullable: true },
+  trajectoryEnabled: { kind: 'boolean', max: 10 },
+  trajectoryRetentionDays: { kind: 'number', max: 30 },
   folded: { kind: 'array', max: 200_000, nullable: true },
   sidebarHidden: { kind: 'array', max: 20_000, nullable: true }, // the top items and the channels taken out (by id)
   navOrder: { kind: 'array', max: 500, nullable: true },

@@ -64,6 +64,9 @@ import { checkJevKey, JEV_MODEL, JEV_SECRET } from './jev'
 import { report } from './report'
 import { usage } from './usage'
 import { executions, executionSteps, type CanRead } from './executions'
+import { TrajectoryStore, trajectoryRetentionDays } from './trajectory-store'
+import { TrajectoryRecorder, readerFor } from './trajectory'
+import { TRAJECTORY_NOTE_MAX, TRAJECTORY_PAGE, TRAJECTORY_PAGE_MAX, type TrajectoryNode } from '../shared/trajectory'
 import { Skills } from './skills'
 import { Specializer } from './specialty'
 import { cleanTitle, pageKey, Wiki, type WikiView } from './wiki'
@@ -1437,6 +1440,9 @@ const docs = new Docs({
   }
 })
 docs.init() // the folder is read behind: `docs.loaded`
+// The Trajectory: what each reply did, in its own database (src/core/trajectory.ts, trajectory-db.ts).
+const trajectoryIndex = new TrajectoryStore(join(dataDir, 'trajectory.db'), () => db.getSettings(DEFAULTS))
+const trajectory = new TrajectoryRecorder({ index: trajectoryIndex, mask: (agentId, text) => vault.mask(agentId, text), enabled: () => trajectoryIndex.enabled() })
 people.docsInbox = (person) => ({ documents: docs.waitingFor(person), docDates: docs.datesFor(person) })
 // What never goes to the wiki's repository: the pages held for someone, the sources that came from a
 // DM (or may have: a conversation gone), and Tucano's own index and log, which name every page.
@@ -1665,6 +1671,7 @@ const whatsapp = new WhatsApp({
 
 const runner = new Runner({
   db,
+  trajectory,
   feedbackOn: () => feedback.on,
   engines: engineImpls,
   settings: () => enginesReady.then(settings),
@@ -2795,6 +2802,16 @@ const readsFor = (person: Person): CanRead => {
   }
 }
 const readsReply = (ctx: Ctx): CanRead => readsFor(ctx.person)
+// A Trajectory node is read by whoever reads the reply it belongs to (the same rule as Execuções).
+const seesTrajectory = (ctx: Ctx, n: Pick<TrajectoryNode, 'conversationId' | 'at'>): boolean =>
+  people.canSeeConversation(ctx.person, db.conversation(n.conversationId)) && people.visibleAt(ctx.person, n)
+function trajectoryNodeFor(ctx: Ctx, nodeId: string): TrajectoryNode {
+  const node = trajectoryIndex.node(nodeId)
+  if (!node) throw new UserError(L('core.index.thatReplyIsntAvailable'))
+  reach(ctx, node.conversationId)
+  if (!people.visibleAt(ctx.person, node)) throw new UserError(L('core.index.thatMessageNoLongerExists'))
+  return readerFor(ctx.person.id, isAdmin(ctx.person), (id) => db.message(id)?.run?.by)(node)
+}
 // What the wiki made of a source is seen by whoever sees the source: one from someone's DM, by
 // them alone. A change or version whose source is gone went with it.
 const seesSource = (ctx: Ctx) => (sourceId: string): boolean => {
@@ -3788,7 +3805,7 @@ const api: Handlers = {
     const day = new Date().toISOString().slice(0, 10)
     let out = join(dir, `Tucano-backup-${day}.zip`)
     for (let n = 2; existsSync(out); n++) out = join(dir, `Tucano-backup-${day} (${n}).zip`)
-    const summary = writeBackup({ db, dataDir, wikiDir: wiki.dir, wikiIndex: wikiIndex(wiki.dir), docsDir: docs.root, docsIndex: join(dataDir, 'docs.db'), out, app: appVersion })
+    const summary = writeBackup({ db, dataDir, wikiDir: wiki.dir, wikiIndex: wikiIndex(wiki.dir), docsDir: docs.root, docsIndex: join(dataDir, 'docs.db'), trajectoryIndex: join(dataDir, 'trajectory.db'), out, app: appVersion })
     toMain({ type: 'open_local', path: out, how: 'reveal' })
     return { path: out, ...summary }
   },
@@ -3854,6 +3871,55 @@ const api: Handlers = {
     if (!steps) throw new UserError(L('core.index.thatReplyIsntAvailable'))
     return steps
   },
+  trajectory: (q, ctx) => {
+    if (q.messageId) reachMessage(ctx, q.messageId)
+    else if (q.threadId) reachMessage(ctx, q.threadId)
+    else if (q.conversationId) reach(ctx, q.conversationId)
+    const limit = Math.min(Math.max(1, Math.trunc(q.limit ?? TRAJECTORY_PAGE)), TRAJECTORY_PAGE_MAX)
+    const page = trajectoryIndex.nodes({ ...q, limit })
+    return { nodes: page.nodes.filter((n) => seesTrajectory(ctx, n)).map(readerFor(ctx.person.id, isAdmin(ctx.person), (id) => db.message(id)?.run?.by)), nextBefore: page.nextBefore }
+  },
+  trajectoryNode: ({ nodeId }, ctx) => {
+    const node = trajectoryNodeFor(ctx, nodeId)
+    return { node, blob: node.hasBlob ? trajectoryIndex.blob(node.id) : null }
+  },
+  trajectoryCheck: ({ nodeId, checked }, ctx) => {
+    const node = trajectoryNodeFor(ctx, nodeId)
+    return { node: readerFor(ctx.person.id, isAdmin(ctx.person), (id) => db.message(id)?.run?.by)(trajectoryIndex.setChecked(node.id, checked ? ctx.person.id : null, checked ? Date.now() : null) ?? node) }
+  },
+  trajectoryNoteAdd: ({ nodeId, text }, ctx) => {
+    const node = trajectoryNodeFor(ctx, nodeId)
+    const body = cleanTaskText(text, TRAJECTORY_NOTE_MAX)
+    if (!body) throw new UserError(L('core.index.writeWhatIsToBeDone'))
+    const note = trajectoryIndex.putNote({ id: randomUUID(), nodeId: node.id, personId: ctx.person.id, text: body, at: Date.now(), editedAt: null })
+    return { note }
+  },
+  trajectoryNoteEdit: ({ noteId, text }, ctx) => {
+    const note = trajectoryIndex.note(noteId)
+    // Someone else's note is out of reach, and says so as if it were gone.
+    if (!note || note.personId !== ctx.person.id) throw new UserError(L('core.index.thatMessageNoLongerExists'))
+    trajectoryNodeFor(ctx, note.nodeId)
+    const body = cleanTaskText(text, TRAJECTORY_NOTE_MAX)
+    if (!body) throw new UserError(L('core.index.writeWhatIsToBeDone'))
+    return { note: trajectoryIndex.editNote(note.id, body, Date.now()) ?? note }
+  },
+  trajectoryNoteDelete: ({ noteId }, ctx) => {
+    const note = trajectoryIndex.note(noteId)
+    if (!note || note.personId !== ctx.person.id) throw new UserError(L('core.index.thatMessageNoLongerExists'))
+    trajectoryNodeFor(ctx, note.nodeId)
+    trajectoryIndex.dropNote(note.id)
+    return { ok: true as const }
+  },
+  trajectoryNotes: (q, ctx) => {
+    if (q.conversationId) reach(ctx, q.conversationId)
+    const limit = Math.min(Math.max(1, Math.trunc(q.limit ?? TRAJECTORY_PAGE)), TRAJECTORY_PAGE_MAX)
+    const page = trajectoryIndex.notes({ ...q, limit })
+    const notes = page.notes.filter((n) => !!n.conversationId && seesTrajectory(ctx, { conversationId: n.conversationId, at: n.nodeAt ?? n.at }))
+    return { notes, nextBefore: page.nextBefore }
+  },
+  trajectoryStats: () => ({ sizeBytes: trajectoryIndex.sizeBytes() }),
+  trajectoryDelete: () => ({ sizeBytes: trajectoryIndex.remove() }),
+  trajectoryExport: () => trajectoryIndex.exportJson(),
   unpairTelegram: () => void (telegram && bg(telegram.unpair(), 'unpairTelegram')),
 
   nodeInfo: async () => nodeInfo(),
@@ -3978,6 +4044,7 @@ const api: Handlers = {
 
   updateSettings: ({ patch: { jevKey: _computed, classifierKeys: _computedKeys, telegram: _phone, accounts: _own, endpoint: _endpoint, telemetryOn: _usageOn, telemetryLock: _usageLock, ...all } }, ctx) => {
     // Only the settings there are, each of its kind and size: what's kept goes to everyone, every snapshot.
+    if (all.trajectoryRetentionDays !== undefined) all.trajectoryRetentionDays = trajectoryRetentionDays(all.trajectoryRetentionDays)
     const bad = settingsPatchError(all)
     if (bad) throw new Error(bad)
     must(ctx.person, { kind: 'settings', keys: Object.keys(all) })
@@ -4006,6 +4073,7 @@ const api: Handlers = {
     if (patch.actionRules) patch.actionRules = cleanRules(patch.actionRules)
     const removedClassifiers = settleClassifiers(patch)
     db.setSettings(patch)
+    if (patch.trajectoryEnabled !== undefined || patch.trajectoryRetentionDays !== undefined) trajectoryIndex.refresh()
     for (const c of removedClassifiers) {
       db.setSecret(classifierSecret(c.id), undefined)
       if (c.id === JEV_CLASSIFIER.id) db.setSecret(JEV_SECRET, undefined)
@@ -5143,6 +5211,7 @@ process.parentPort.on('message', (e) => {
 process.on('exit', () => {
   for (const e of Object.values(engineImpls)) e.dispose?.() // the Claude Code processes kept open between replies
   void whatsapp.stop() // each number's link program is told to shut down (and its input closes with this process anyway)
+  trajectoryIndex.close()
   db.close()
 })
 // The app stops the core with SIGTERM, which by default skips the 'exit' handlers

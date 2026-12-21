@@ -10,11 +10,11 @@ import { InHub } from './hub-context'
 import { useSidebarParts } from './Missions'
 
 export type HubId = 'knowledge' | 'operations'
-export type HubTab = 'memory' | 'wiki' | 'skills' | 'documents' | 'routines' | 'report' | 'usage'
+export type HubTab = 'memory' | 'wiki' | 'skills' | 'documents' | 'routines' | 'report' | 'usage' | 'trajectory'
 
 const TABS: Record<HubId, HubTab[]> = {
   knowledge: ['memory', 'wiki', 'skills', 'documents'],
-  operations: ['routines', 'report', 'usage']
+  operations: ['routines', 'report', 'usage', 'trajectory']
 }
 
 // The hub a view is a tab of. The wiki's editor is a page of its own (its title says what is being
@@ -30,7 +30,7 @@ const hubLede = (hub: HubId): string =>
   hub === 'knowledge' ? L('ui.hubs.whatTheTeamKnowsAndChecks') : L('ui.hubs.whatRunsOnItsOwnAndHowThe')
 
 const tabLabel = (tab: HubTab): string =>
-  ({ memory: L('ui.hubs.memory'), wiki: 'Wiki', skills: 'Skills', documents: L('ui.hubs.documents'), routines: L('ui.hubs.routines'), report: L('ui.hubs.report'), usage: L('ui.hubs.usageAndLimits') })[tab]
+  ({ memory: L('ui.hubs.memory'), wiki: 'Wiki', skills: 'Skills', documents: L('ui.hubs.documents'), routines: L('ui.hubs.routines'), report: L('ui.hubs.report'), usage: L('ui.hubs.usageAndLimits'), trajectory: L('ui.hubs.trajectory') })[tab]
 
 export interface Tab {
   tab: HubTab
@@ -48,6 +48,7 @@ export function useHubTabs(hub: HubId): Tab[] {
   const suggestions = useStore((s) => pendingMemories(s).length)
   const proposals = useStore((s) => s.skills.filter((k) => k.state === 'pending').length)
   const current = useStore((s) => hubTab(s.view))
+  const trajectoryOn = useStore((s) => s.settings.trajectoryEnabled === true)
   const shows: Record<HubTab, boolean> = {
     memory: parts.shows('memory') || suggestions > 0,
     wiki: parts.shows('wiki'),
@@ -55,13 +56,16 @@ export function useHubTabs(hub: HubId): Tab[] {
     documents: parts.shows('wiki'), // it comes with the wiki: it doesn't open the hub on a short sidebar by itself
     routines: parts.shows('routines'),
     report: admin && parts.shows('report'),
-    usage: admin && parts.shows('usage')
+    usage: admin && parts.shows('usage'),
+    // What the agents did, step by step: any member sees it, as the button in a reply does; it rides
+    // with the hub's other tabs and doesn't open the hub by itself.
+    trajectory: trajectoryOn && (parts.shows('routines') || parts.shows('report'))
   }
   const badges: Partial<Record<HubTab, number>> = { memory: suggestions, skills: proposals }
   const open = TABS[hub].some((t) => shows[t] || t === current)
-  const allowed: Record<HubTab, boolean> = { memory: true, wiki: true, skills: true, documents: true, routines: true, report: admin, usage: admin }
+  const allowed: Record<HubTab, boolean> = { memory: true, wiki: true, skills: true, documents: true, routines: true, report: admin, usage: admin, trajectory: trajectoryOn }
   return TABS[hub]
-    .filter((t) => open && (allowed[t] || t === current))
+    .filter((t) => open && (allowed[t] || t === current) && (t !== 'trajectory' || trajectoryOn))
     .map((t) => ({ tab: t, label: tabLabel(t), badge: badges[t] ?? 0, fresh: parts.fresh(t as SidebarPart) }))
 }
 

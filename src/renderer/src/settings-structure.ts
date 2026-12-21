@@ -55,6 +55,7 @@ export function settingsStructure({ admin, owner, team, servers }: SettingsAcces
     { id: 'workspace-team', page: 'workspace', label: L('ui.settingsStructure.moveTheTeam'), icon: 'folder', color: 'var(--c-teal)', keys: [], scope: 'workspace', visible: admin },
     { id: 'workspace-backups', page: 'workspace', label: L('ui.settingsStructure.backups'), icon: 'archive', color: 'var(--c-teal)', keys: [], scope: 'workspace', visible: owner },
     { id: 'app-updates', page: 'workspace', label: L('ui.settingsStructure.updates'), icon: 'down', color: 'var(--c-green)', keys: [], scope: 'computer', visible: admin },
+    { id: 'trajectory-settings', page: 'workspace', label: L('ui.trajectory.title'), icon: 'route', color: 'var(--c-sky)', keys: ['trajectoryEnabled', 'trajectoryRetentionDays'], scope: 'workspace', visible: admin },
     { id: 'workspace-danger', page: 'workspace', label: L('ui.settingsStructure.dataAndDeletion'), icon: 'trash', color: 'var(--danger)', keys: [], scope: 'workspace', visible: owner }
   ] as const satisfies readonly Section[]
 }
@@ -70,7 +71,7 @@ const tabSections: Readonly<Record<string, readonly SettingsSectionId[]>> = {
   agentes: ['agents-permissions', 'agents-replies', 'agents-limits', 'agents-routines', 'agents-tuca', 'agents-browser'],
   modelos: ['models-agents', 'models-runtimes', 'models-accounts', 'models-classifiers', 'models-router', 'knowledge-memory'],
   conexoes: ['connections-phone', 'connections-servers', 'connections-traces', 'harnesses-keys'],
-  workspace: ['workspace-people', 'workspace-activity', 'workspace-team', 'workspace-backups', 'app-updates', 'workspace-danger']
+  workspace: ['workspace-people', 'workspace-activity', 'workspace-team', 'workspace-backups', 'app-updates', 'trajectory-settings', 'workspace-danger']
 }
 
 export const settingsGroupLabel = (page: SettingsPageId): string =>
@@ -130,6 +131,7 @@ function settingsTerms(): Readonly<Record<SettingsSectionId, readonly string[]>>
     'workspace-team': [L('ui.settingsStructure.exportTheTeam'), L('ui.settingsStructure.importATeam'), 'Hermes', 'OpenBot', 'Grok Bot'],
     'workspace-backups': [L('ui.settingsStructure.backup'), L('ui.settingsStructure.restore')],
     'app-updates': [L('ui.settingsStructure.version'), L('ui.settingsStructure.releaseNotes'), L('ui.settingsStructure.checkForUpdates')],
+    'trajectory-settings': [L('ui.trajectory.title'), L('ui.trajectory.retentionDays'), L('ui.trajectory.databaseSize'), L('ui.trajectory.exportData'), L('ui.trajectory.deleteData'), 'retention', 'export', 'delete'],
     'workspace-danger': [L('ui.settingsStructure.deleteTheWorkspace'), L('ui.settingsStructure.dangerArea')]
   }
 }
