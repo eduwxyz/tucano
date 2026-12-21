@@ -48,7 +48,8 @@ describe('the Tucano account', () => {
     fetch.mockResolvedValueOnce(reply({ token: 'session-token', account }))
     await open().enter('ana', account.email, '001234', 'pt')
     const { name } = sent(0).tucano as { name: string }
-    expect(name).toMatch(/^sjc22 bt150 .+ · Pessoal$/)
+    // A Mac's host name turns its hyphens into spaces; elsewhere they stay.
+    expect(name).toMatch(/^sjc22[- ]bt150[- ].+ · Pessoal$/)
     expect(name.length).toBeLessThanOrEqual(60)
     // A workspace name with no room left for the computer's goes alone.
     os.host = 'MacBook-Pro.local'
