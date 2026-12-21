@@ -10,7 +10,8 @@ import {
   TRAJECTORY_NOTES_PAGE,
   TRAJECTORY_PAGE,
   TRAJECTORY_PAGE_MAX,
-  TRAJECTORY_PAYLOAD_TTL_MS,
+  TRAJECTORY_RETENTION_DEFAULT_DAYS,
+  trajectoryRetentionMs,
   type TrajectoryNode,
   type TrajectoryNodeInput,
   type TrajectoryNodeKind,
@@ -92,7 +93,7 @@ export class TrajectoryIndex {
   private stmts = new Map<string, Stmt>()
   private lastPrune = 0
 
-  constructor(path: string, private now: () => number = Date.now) {
+  constructor(path: string, private now: () => number = Date.now, private days: () => unknown = () => TRAJECTORY_RETENTION_DEFAULT_DAYS) {
     this.db = new DatabaseSync(path)
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS trajectory_nodes (
@@ -138,8 +139,24 @@ export class TrajectoryIndex {
     if (this.ensureColumn('trajectory_blobs', 'at', 'INTEGER'))
       this.db.exec('UPDATE trajectory_blobs SET at = COALESCE((SELECT n.at FROM trajectory_nodes n WHERE n.id = trajectory_blobs.node_id), 0) WHERE at IS NULL')
     this.db.exec('CREATE INDEX IF NOT EXISTS trajectory_blobs_by_at ON trajectory_blobs (at)')
-    this.prunePayloads(this.now() - TRAJECTORY_PAYLOAD_TTL_MS)
+    this.sweepExpired()
     this.lastPrune = this.now()
+  }
+
+  // How long a payload is kept, from the configured days (1 to 365, default 30).
+  private ttl(): number {
+    return trajectoryRetentionMs(this.days())
+  }
+
+  // Drops the payloads past the configured days; `limit` bounds one batch.
+  sweepExpired(limit?: number): number {
+    return this.prunePayloads(this.now() - this.ttl(), limit)
+  }
+
+  // The retention days changed: sweep right away with the new cutoff (one bounded batch).
+  retentionChanged(limit: number = PRUNE_BATCH): number {
+    this.lastPrune = this.now()
+    return this.sweepExpired(limit)
   }
 
   private stmt(sql: string): Stmt {
@@ -283,7 +300,7 @@ export class TrajectoryIndex {
     const now = this.now()
     if (now - this.lastPrune < PRUNE_INTERVAL_MS) return
     this.lastPrune = now
-    this.prunePayloads(now - TRAJECTORY_PAYLOAD_TTL_MS, PRUNE_BATCH)
+    this.sweepExpired(PRUNE_BATCH)
   }
 
   blob(nodeId: string): string | null {
@@ -373,5 +390,26 @@ export class TrajectoryIndex {
     const page = this.stmt('PRAGMA page_count').get() as Row | undefined
     const size = this.stmt('PRAGMA page_size').get() as Row | undefined
     return Number(page?.['page_count'] ?? 0) * Number(size?.['page_size'] ?? 0)
+  }
+
+  // Everything the people kept, for an export: the whole tree, the notes, the checks and the raw
+  // payloads, with no paging.
+  exportData(): {
+    nodes: TrajectoryNode[]
+    notes: TrajectoryNote[]
+    checks: { nodeId: string; by: string; at: number | null }[]
+    payloads: { nodeId: string; text: string; bytes: number; cut: boolean; at: number }[]
+  } {
+    const nodes = (this.db.prepare(`${this.selectNode()} ORDER BY n.seq`).all() as Row[]).map(toNode)
+    const notes = (this.db.prepare('SELECT * FROM trajectory_notes ORDER BY at, id').all() as Row[]).map(toNote)
+    const payloads = (this.db.prepare('SELECT node_id, text, bytes, cut, at FROM trajectory_blobs ORDER BY at, node_id').all() as Row[]).map((r) => ({
+      nodeId: text(r['node_id']),
+      text: text(r['text']),
+      bytes: Number(r['bytes'] ?? 0),
+      cut: Number(r['cut'] ?? 0) === 1,
+      at: Number(r['at'] ?? 0)
+    }))
+    const checks = nodes.filter((n) => n.checkedBy).map((n) => ({ nodeId: n.id, by: n.checkedBy!, at: n.checkedAt }))
+    return { nodes, notes, checks, payloads }
   }
 }

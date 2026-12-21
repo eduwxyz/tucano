@@ -17,10 +17,15 @@ import type { Message, RunStatus, Step } from '../shared/types'
 import { keyArg, maskSecrets } from './step-text'
 import type { TrajectoryIndex } from './trajectory-db'
 
+// The index methods the recorder writes through: a TrajectoryIndex, or the store's lazy one.
+export type TrajectorySink = Pick<TrajectoryIndex, 'putNode' | 'putBlob' | 'nodeByKey' | 'nodeId' | 'closeNode' | 'setStatus' | 'setParent'>
+
 export interface TrajectoryRecorderDeps {
-  index: TrajectoryIndex
+  index: TrajectorySink
   // The Cofre's own values for this agent, masked before anything is written (src/core/vault.ts).
   mask?: (agentId: string, text: string) => string
+  // Whether the Trajectory is on (the opt-in setting): while off, nothing is written.
+  enabled?: () => boolean
 }
 
 type Attempt = { id: string; key: string; startedAt: number; request: number; usedSteps: Set<string>; steps: Map<string, string> }
@@ -79,6 +84,11 @@ export class TrajectoryRecorder {
 
   constructor(private deps: TrajectoryRecorderDeps) {}
 
+  // Off (a fresh install, or turned off in Settings): nothing is written. What was recorded stays.
+  private recording(): boolean {
+    return this.deps.enabled?.() !== false
+  }
+
   // The attempt being recorded, or, for a reply that already ended, the row it left in the index:
   // later updates (a retry scheduled, a step added by the core) still belong to that attempt, and are
   // not kept in the process once the reply is over.
@@ -105,6 +115,7 @@ export class TrajectoryRecorder {
 
   // A reply starts: the work it belongs to, the reply itself, and its first attempt.
   startReply(msg: Message, opts: { jobId: string; jobTitle?: string; agentId: string; agentName: string; engine: string; model: string }): void {
+    if (!this.recording()) return
     const threadId = msg.threadId ?? null
     const job = this.deps.index.putNode({
       key: trajectoryKey.job(opts.jobId),
@@ -152,7 +163,7 @@ export class TrajectoryRecorder {
   // What was sent to the model this turn: the system prompt and the blocks. Written once per engine
   // turn (a reserve or another account starts another one).
   request(msg: Message, opts: { engine: string; model: string; system: string; prompt: string }): void {
-    const attempt = this.attempts.get(msg.id)
+    const attempt = this.recording() ? this.attempts.get(msg.id) : undefined
     if (!attempt) return
     attempt.request++
     const at = Date.now()
@@ -176,7 +187,7 @@ export class TrajectoryRecorder {
   // A tool call, from just before it runs: an answer that never comes back is closed when the reply
   // ends, instead of staying "running" forever.
   callStart(msg: Message, agentId: string, name: string, args: Record<string, unknown>): string | undefined {
-    const attempt = this.attempts.get(msg.id)
+    const attempt = this.recording() ? this.attempts.get(msg.id) : undefined
     if (!attempt) return undefined
     const key = trajectoryKey.call(randomUUID())
     const at = Date.now()
@@ -205,12 +216,12 @@ export class TrajectoryRecorder {
   // made), and the pairing is then by id: two calls of the same tool in parallel each keep their own step,
   // whatever order they come back in.
   callStep(token: string | undefined, stepId: string): void {
-    const open = token ? this.calls.get(token) : undefined
+    const open = token && this.recording() ? this.calls.get(token) : undefined
     if (open) open.stepId = stepId
   }
 
   callEnd(token: string | undefined, msg: Message, result: string, isError: boolean): void {
-    if (!token) return
+    if (!token || !this.recording()) return
     const open = this.calls.get(token)
     if (!open) return
     this.calls.delete(token)
@@ -273,7 +284,7 @@ export class TrajectoryRecorder {
   // the gateway. A tool call is its own node, so those steps aren't repeated here. A step that has
   // not changed since its last write is not written again.
   syncSteps(msg: Message): void {
-    const attempt = this.attemptOf(msg)
+    const attempt = this.recording() ? this.attemptOf(msg) : undefined
     if (!attempt || !msg.run) return
     for (const s of msg.run.steps) {
       const fields = this.stepFields(msg, s)
@@ -284,6 +295,15 @@ export class TrajectoryRecorder {
 
   // The reply ended, however it ended: what it answered, and the attempt's own end.
   finish(msg: Message): void {
+    if (!this.recording()) {
+      const known = this.attempts.get(msg.id)
+      if (known) {
+        for (const id of known.usedSteps) this.usedSteps.delete(id)
+        this.attempts.delete(msg.id)
+      }
+      for (const call of [...this.calls.values()]) if (call.messageId === msg.id) this.calls.delete(call.key)
+      return
+    }
     const attempt = this.attemptOf(msg)
     if (!attempt || !msg.run) return
     const status = START[msg.run.status]

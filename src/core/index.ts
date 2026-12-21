@@ -64,7 +64,7 @@ import { checkJevKey, JEV_MODEL, JEV_SECRET } from './jev'
 import { report } from './report'
 import { usage } from './usage'
 import { executions, executionSteps, type CanRead } from './executions'
-import { TrajectoryIndex } from './trajectory-db'
+import { TrajectoryStore, trajectoryRetentionDays } from './trajectory-store'
 import { TrajectoryRecorder, readerFor } from './trajectory'
 import { TRAJECTORY_NOTE_MAX, TRAJECTORY_PAGE, TRAJECTORY_PAGE_MAX, type TrajectoryNode } from '../shared/trajectory'
 import { Skills } from './skills'
@@ -1441,8 +1441,8 @@ const docs = new Docs({
 })
 docs.init() // the folder is read behind: `docs.loaded`
 // The Trajectory: what each reply did, in its own database (src/core/trajectory.ts, trajectory-db.ts).
-const trajectoryIndex = new TrajectoryIndex(join(dataDir, 'trajectory.db'))
-const trajectory = new TrajectoryRecorder({ index: trajectoryIndex, mask: (agentId, text) => vault.mask(agentId, text) })
+const trajectoryIndex = new TrajectoryStore(join(dataDir, 'trajectory.db'), () => db.getSettings(DEFAULTS))
+const trajectory = new TrajectoryRecorder({ index: trajectoryIndex, mask: (agentId, text) => vault.mask(agentId, text), enabled: () => trajectoryIndex.enabled() })
 people.docsInbox = (person) => ({ documents: docs.waitingFor(person), docDates: docs.datesFor(person) })
 // What never goes to the wiki's repository: the pages held for someone, the sources that came from a
 // DM (or may have: a conversation gone), and Tucano's own index and log, which name every page.
@@ -3917,6 +3917,9 @@ const api: Handlers = {
     const notes = page.notes.filter((n) => !!n.conversationId && seesTrajectory(ctx, { conversationId: n.conversationId, at: n.nodeAt ?? n.at }))
     return { notes, nextBefore: page.nextBefore }
   },
+  trajectoryStats: () => ({ sizeBytes: trajectoryIndex.sizeBytes() }),
+  trajectoryDelete: () => ({ sizeBytes: trajectoryIndex.remove() }),
+  trajectoryExport: () => trajectoryIndex.exportJson(),
   unpairTelegram: () => void (telegram && bg(telegram.unpair(), 'unpairTelegram')),
 
   nodeInfo: async () => nodeInfo(),
@@ -4041,6 +4044,7 @@ const api: Handlers = {
 
   updateSettings: ({ patch: { jevKey: _computed, classifierKeys: _computedKeys, telegram: _phone, accounts: _own, endpoint: _endpoint, telemetryOn: _usageOn, telemetryLock: _usageLock, ...all } }, ctx) => {
     // Only the settings there are, each of its kind and size: what's kept goes to everyone, every snapshot.
+    if (all.trajectoryRetentionDays !== undefined) all.trajectoryRetentionDays = trajectoryRetentionDays(all.trajectoryRetentionDays)
     const bad = settingsPatchError(all)
     if (bad) throw new Error(bad)
     must(ctx.person, { kind: 'settings', keys: Object.keys(all) })
@@ -4069,6 +4073,7 @@ const api: Handlers = {
     if (patch.actionRules) patch.actionRules = cleanRules(patch.actionRules)
     const removedClassifiers = settleClassifiers(patch)
     db.setSettings(patch)
+    if (patch.trajectoryEnabled !== undefined || patch.trajectoryRetentionDays !== undefined) trajectoryIndex.refresh()
     for (const c of removedClassifiers) {
       db.setSecret(classifierSecret(c.id), undefined)
       if (c.id === JEV_CLASSIFIER.id) db.setSecret(JEV_SECRET, undefined)
