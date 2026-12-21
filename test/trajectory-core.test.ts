@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { Db } from '../src/core/db'
 import { TrajectoryIndex } from '../src/core/trajectory-db'
-import type { Agent } from '../src/shared/types'
+import type { Agent, Message } from '../src/shared/types'
 import type { TrajectoryNode, TrajectoryNote, TrajectoryNotesPage, TrajectoryTree } from '../src/shared/trajectory'
 import { bootCore, type Client } from './helpers/core'
 
@@ -13,6 +13,7 @@ let admin: Client
 let member: Client
 let privateId: string
 let publicId: string
+let public2Id: string
 
 beforeAll(async () => {
   const core = await bootCore({ server: true })
@@ -22,15 +23,20 @@ beforeAll(async () => {
   db.saveAgent({ id: 'tr-a', name: 'Lia', handle: 'traj-a', role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 0, grants: {} } as unknown as Agent)
   db.createConversation({ id: 'tr-channel', kind: 'channel', name: 'geral', members: ['tr-a'] })
   db.createConversation({ id: 'tr-owner-dm', kind: 'dm', name: 'tr-a', members: ['tr-a'], owner: db.ownerId() })
+  const at = Date.now()
+  const ownerId = db.ownerId()
+  db.saveMessage({ id: 'pub', conversationId: 'tr-channel', author: { kind: 'person', id: 'tr-member' }, text: 'oi', at, run: { status: 'done', steps: [], by: 'tr-member', startedAt: at, endedAt: at } } as unknown as Message)
+  db.saveMessage({ id: 'pub2', conversationId: 'tr-channel', author: { kind: 'person', id: ownerId }, text: 'oi', at, run: { status: 'done', steps: [], by: ownerId, startedAt: at, endedAt: at } } as unknown as Message)
   db.close()
 
   // What the recorder would have written, before anyone asks for it.
   const index = new TrajectoryIndex(join(core.dataDir, 'trajectory.db'))
-  const at = Date.now()
   publicId = index.putNode({ key: 'reply:pub', kind: 'reply', conversationId: 'tr-channel', messageId: 'pub', agentId: 'tr-a', title: 'Lia', status: 'done', at }).id
+  public2Id = index.putNode({ key: 'reply:pub2', kind: 'reply', conversationId: 'tr-channel', messageId: 'pub2', agentId: 'tr-a', title: 'Lia', status: 'done', at }).id
   privateId = index.putNode({ key: 'reply:priv', kind: 'reply', conversationId: 'tr-owner-dm', messageId: 'priv', agentId: 'tr-a', title: 'Lia', status: 'done', at }).id
   index.putNode({ key: 'step:pub', parentId: publicId, kind: 'call', conversationId: 'tr-channel', messageId: 'pub', agentId: 'tr-a', title: 'bash', tool: 'bash', status: 'done', at: at + 1 })
   index.putBlob(publicId, '{"text":"no canal"}', 16, false)
+  index.putBlob(public2Id, '{"text":"do owner"}', 15, false)
   index.putBlob(privateId, '{"text":"na DM"}', 13, false)
   index.putNote({ id: 'tr-note-public', nodeId: publicId, personId: db.ownerId(), text: 'rever isso', at, editedAt: null })
   index.putNote({ id: 'tr-note-private', nodeId: privateId, personId: db.ownerId(), text: 'só minha', at, editedAt: null })
@@ -88,5 +94,20 @@ describe('the Trajectory through the core', () => {
     const adminNotes = await admin.call<TrajectoryNotesPage>('trajectoryNotes', {})
     expect(adminNotes.notes.map((n) => n.id)).toEqual(['tr-note-public'])
     expect(adminNotes.notes[0]).toMatchObject({ conversationId: 'tr-channel', agentId: 'tr-a', messageId: 'pub' })
+  })
+
+  it('gives a payload only to whoever asked for the reply or an admin, and the tree to everyone', async () => {
+    const asked = await member.call<{ node: TrajectoryNode; blob: string | null }>('trajectoryNode', { nodeId: publicId })
+    expect(asked.blob).toContain('no canal')
+    const other = await member.call<{ node: TrajectoryNode; blob: string | null }>('trajectoryNode', { nodeId: public2Id })
+    expect(other.node.id).toBe(public2Id)
+    expect(other.blob).toBeNull()
+    expect((await admin.call<{ node: TrajectoryNode; blob: string | null }>('trajectoryNode', { nodeId: public2Id })).blob).toContain('do owner')
+
+    const tree = await member.call<TrajectoryTree>('trajectory', { conversationId: 'tr-channel' })
+    expect(tree.nodes.map((n) => n.id)).toEqual(expect.arrayContaining([publicId, public2Id]))
+    const added = await member.call<{ note: TrajectoryNote }>('trajectoryNoteAdd', { nodeId: public2Id, text: 'olhei o passo' })
+    expect(added.note.nodeId).toBe(public2Id)
+    await member.call('trajectoryNoteDelete', { noteId: added.note.id })
   })
 })

@@ -3881,7 +3881,7 @@ const api: Handlers = {
   },
   trajectoryNode: ({ nodeId }, ctx) => {
     const node = trajectoryNodeFor(ctx, nodeId)
-    return { node, blob: trajectoryIndex.blob(node.id) }
+    return { node, blob: isAdmin(ctx.person) || (node.messageId ? db.message(node.messageId)?.run?.by : undefined) === ctx.person.id ? trajectoryIndex.blob(node.id) : null }
   },
   trajectoryCheck: ({ nodeId, checked }, ctx) => {
     const node = trajectoryNodeFor(ctx, nodeId)

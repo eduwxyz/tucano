@@ -10,6 +10,7 @@ import {
   TRAJECTORY_NOTES_PAGE,
   TRAJECTORY_PAGE,
   TRAJECTORY_PAGE_MAX,
+  TRAJECTORY_PAYLOAD_TTL_MS,
   type TrajectoryNode,
   type TrajectoryNodeInput,
   type TrajectoryNodeKind,
@@ -33,6 +34,10 @@ const orNumber = (v: unknown): number | null => (v == null ? null : Number(v))
 const kindOf = (v: unknown): TrajectoryNodeKind => (KIND.has(String(v)) ? (String(v) as TrajectoryNodeKind) : 'step')
 const statusOf = (v: unknown): TrajectoryStatus | null => (STATUS.has(String(v)) ? (String(v) as TrajectoryStatus) : null)
 const pageSize = (n: number | undefined, max: number): number => Math.min(Math.max(1, Math.trunc(n ?? max)), max)
+
+// On a running app: how often, and how many rows at most, an expired payload is swept (prunePayloads).
+const PRUNE_INTERVAL_MS = 60 * 60 * 1000
+const PRUNE_BATCH = 500
 
 const NODE_COLUMNS = 'n.id, n.key, n.parent_id, n.kind, n.conversation_id, n.thread_id, n.message_id, n.agent_id, n.attempt, n.title, n.detail, n.tool, n.status, n.at, n.ended_at, n.ms, n.seq, n.checked_by, n.checked_at'
 
@@ -85,8 +90,9 @@ export class TrajectoryIndex {
   // instead of parsed again on every call. The set of texts is bounded: the fixed ones here plus
   // the filter shapes of nodes and notes.
   private stmts = new Map<string, Stmt>()
+  private lastPrune = 0
 
-  constructor(path: string) {
+  constructor(path: string, private now: () => number = Date.now) {
     this.db = new DatabaseSync(path)
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS trajectory_nodes (
@@ -115,7 +121,7 @@ export class TrajectoryIndex {
       CREATE INDEX IF NOT EXISTS trajectory_by_message ON trajectory_nodes (message_id, seq);
       CREATE INDEX IF NOT EXISTS trajectory_by_parent ON trajectory_nodes (parent_id, seq);
       CREATE INDEX IF NOT EXISTS trajectory_by_seq ON trajectory_nodes (seq);
-      CREATE TABLE IF NOT EXISTS trajectory_blobs (node_id TEXT PRIMARY KEY, text TEXT NOT NULL, bytes INTEGER NOT NULL, cut INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS trajectory_blobs (node_id TEXT PRIMARY KEY, text TEXT NOT NULL, bytes INTEGER NOT NULL, cut INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS trajectory_notes (id TEXT PRIMARY KEY, node_id TEXT NOT NULL, person_id TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, edited_at INTEGER);
       CREATE INDEX IF NOT EXISTS trajectory_notes_by_node ON trajectory_notes (node_id, at);
       CREATE INDEX IF NOT EXISTS trajectory_notes_by_at ON trajectory_notes (at);
@@ -128,6 +134,12 @@ export class TrajectoryIndex {
       ['checked_at', 'INTEGER']
     ] as const)
       this.ensureColumn('trajectory_nodes', c, t)
+    // Payloads written before the column existed take the time of the node they belong to.
+    if (this.ensureColumn('trajectory_blobs', 'at', 'INTEGER'))
+      this.db.exec('UPDATE trajectory_blobs SET at = COALESCE((SELECT n.at FROM trajectory_nodes n WHERE n.id = trajectory_blobs.node_id), 0) WHERE at IS NULL')
+    this.db.exec('CREATE INDEX IF NOT EXISTS trajectory_blobs_by_at ON trajectory_blobs (at)')
+    this.prunePayloads(this.now() - TRAJECTORY_PAYLOAD_TTL_MS)
+    this.lastPrune = this.now()
   }
 
   private stmt(sql: string): Stmt {
@@ -139,9 +151,11 @@ export class TrajectoryIndex {
     return s
   }
 
-  private ensureColumn(table: string, column: string, type: string): void {
+  private ensureColumn(table: string, column: string, type: string): boolean {
     const cols = this.db.prepare(`PRAGMA table_info(${table})`).all() as Row[]
-    if (!cols.some((c) => c['name'] === column)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+    if (cols.some((c) => c['name'] === column)) return false
+    this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+    return true
   }
 
   close(): void {
@@ -248,9 +262,28 @@ export class TrajectoryIndex {
     return this.node(id)
   }
 
-  // Payloads are cut when written (src/core/trajectory.ts) and served whole when opened.
-  putBlob(nodeId: string, body: string, bytes: number, cut: boolean): void {
-    this.stmt('INSERT INTO trajectory_blobs (node_id, text, bytes, cut) VALUES (?, ?, ?, ?) ON CONFLICT (node_id) DO UPDATE SET text = excluded.text, bytes = excluded.bytes, cut = excluded.cut').run(nodeId, body, bytes, cut ? 1 : 0)
+  // Payloads are cut when written (src/core/trajectory.ts) and served whole when opened. Past the TTL
+  // the text goes (prunePayloads); the node, its tree and its notes stay.
+  putBlob(nodeId: string, body: string, bytes: number, cut: boolean, at: number = this.now()): void {
+    this.stmt('INSERT INTO trajectory_blobs (node_id, text, bytes, cut, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (node_id) DO UPDATE SET text = excluded.text, bytes = excluded.bytes, cut = excluded.cut, at = excluded.at').run(nodeId, body, bytes, cut ? 1 : 0, at)
+    this.maybePrune()
+  }
+
+  // Drops payloads kept before `before`, never a node or a note. `hasBlob` and `blob()` read as they
+  // do for a node that never had one. `limit` bounds one batch so a sweep never spikes a reply.
+  prunePayloads(before: number, limit?: number): number {
+    const r = limit
+      ? this.stmt('DELETE FROM trajectory_blobs WHERE node_id IN (SELECT node_id FROM trajectory_blobs WHERE at < ? LIMIT ?)').run(before, limit)
+      : this.stmt('DELETE FROM trajectory_blobs WHERE at < ?').run(before)
+    return Number(r.changes)
+  }
+
+  // On a running app: at most one short batch an hour, only when a payload is written.
+  private maybePrune(): void {
+    const now = this.now()
+    if (now - this.lastPrune < PRUNE_INTERVAL_MS) return
+    this.lastPrune = now
+    this.prunePayloads(now - TRAJECTORY_PAYLOAD_TTL_MS, PRUNE_BATCH)
   }
 
   blob(nodeId: string): string | null {

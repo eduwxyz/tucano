@@ -84,6 +84,8 @@ export const TRAJECTORY_REQUEST_MAX = 16_000
 export const TRAJECTORY_RESPONSE_MAX = 32_000
 export const TRAJECTORY_CALL_MAX = 16_000
 export const TRAJECTORY_NOTE_MAX = 4_000
+// How long a payload is kept: past this the text is dropped and the tree stays (nodes, steps, notes).
+export const TRAJECTORY_PAYLOAD_TTL_MS = 30 * 24 * 60 * 60 * 1000
 
 // A node's stable name: built only from ids that already exist and don't change. Writing the same
 // key twice updates the node (and keeps its id), so a retry never duplicates the tree.

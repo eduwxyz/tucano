@@ -155,7 +155,7 @@ export class TrajectoryRecorder {
       at,
       endedAt: at
     })
-    this.deps.index.putBlob(node.id, body.text, body.bytes, body.cut)
+    this.deps.index.putBlob(node.id, body.text, body.bytes, body.cut, at)
   }
 
   // A tool call, from just before it runs: an answer that never comes back is closed when the reply
@@ -181,7 +181,7 @@ export class TrajectoryRecorder {
       status: 'running',
       at
     })
-    this.deps.index.putBlob(node.id, body.text, body.bytes, body.cut)
+    this.deps.index.putBlob(node.id, body.text, body.bytes, body.cut, at)
     this.calls.set(key, { key, messageId: msg.id, agentId, at, arguments: args })
     return key
   }
@@ -201,8 +201,9 @@ export class TrajectoryRecorder {
     this.calls.delete(token)
     const nodeId = this.deps.index.nodeId(token)
     if (!nodeId) return
+    const at = Date.now()
     const body = this.payload(open.agentId, { arguments: open.arguments, result }, TRAJECTORY_CALL_MAX)
-    this.deps.index.putBlob(nodeId, body.text, body.bytes, body.cut)
+    this.deps.index.putBlob(nodeId, body.text, body.bytes, body.cut, at)
     // The call under the step runs.ts gave it, by id. The step's node is written here when the step's own pass
     // hasn't come yet (runs.ts saves a step before the call runs, so this is a guard for any order), and a call
     // never lands beside its step as a sibling. One call per step: a step already taken is never taken again.
@@ -217,7 +218,7 @@ export class TrajectoryRecorder {
         this.deps.index.setParent(token, stepNodeId)
       }
     }
-    this.deps.index.closeNode(token, isError ? 'error' : 'done', Date.now())
+    this.deps.index.closeNode(token, isError ? 'error' : 'done', at)
   }
 
   // What a step says, cleaned, and the line that tells whether it changed since the last write.
@@ -271,7 +272,8 @@ export class TrajectoryRecorder {
     const attempt = this.attemptOf(msg)
     if (!attempt || !msg.run) return
     const status = START[msg.run.status]
-    const at = msg.run.endedAt ?? Date.now()
+    const now = Date.now()
+    const at = msg.run.endedAt ?? now
     const agentId = msg.author.kind === 'agent' ? msg.author.id : null
     const body = this.payload(agentId, { text: msg.text, status: msg.run.status, error: msg.run.error ?? null, reason: msg.run.cutReason ?? null, receipt: msg.run.receipt ?? null }, TRAJECTORY_RESPONSE_MAX)
     const response = this.deps.index.putNode({
@@ -287,7 +289,7 @@ export class TrajectoryRecorder {
       at,
       endedAt: at
     })
-    this.deps.index.putBlob(response.id, body.text, body.bytes, body.cut)
+    this.deps.index.putBlob(response.id, body.text, body.bytes, body.cut, now)
     this.deps.index.closeNode(attempt.key, status, at)
     this.deps.index.setStatus(trajectoryKey.reply(msg.id), status, at)
     // A call the reply ended under never came back: it keeps its error, not a forever spinner.
