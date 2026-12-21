@@ -1283,6 +1283,7 @@
   "core.wikiExtract.zipSkipCount": "okunmadı: yalnızca ilk {max} dosya okunur",
   "core.wikiExtract.zipSkipEmpty": "boş",
   "core.wikiExtract.zipSkipImage": "okunmadı: bir görsel",
+  "core.wikiExtract.zipSkipLocked": "okunmadı: parola korumalı",
   "core.wikiExtract.zipSkipPath": "okunmadı: yolu .zip'in dışını gösteriyor",
   "core.wikiExtract.zipSkipTotal": "okunmadı: bir .zip'ten okunabilecek sınıra ulaşıldı",
   "core.wikiExtract.zipSkipZip": "açılmadı: .zip içinde bir .zip",

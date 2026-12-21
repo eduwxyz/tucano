@@ -130,6 +130,18 @@ describe('a .zip attached to a message', () => {
     expect(await extractAttachment('a.zip', await zipOf({}))).toBe(L('core.wikiExtract.zipIsEmpty'))
   })
 
+  it('lists a password-protected file as not read, and still reads the rest', async () => {
+    const zip = Buffer.from(await zipOf({ 'segredo.txt': 'não sai', 'aberto.txt': 'sai' }))
+    for (let at = 0; at + 46 <= zip.length; at++) {
+      if (zip.readUInt32LE(at) !== 0x02014b50) continue
+      if (zip.subarray(at + 46, at + 46 + zip.readUInt16LE(at + 28)).toString('utf8') === 'segredo.txt') zip.writeUInt16LE(zip.readUInt16LE(at + 8) | 1, at + 8)
+    }
+    const text = await extractAttachment('a.zip', zip)
+    expect(text).toContain(`- segredo.txt (8 B) — ${L('core.wikiExtract.zipSkipLocked')}`)
+    expect(text).not.toContain('não sai')
+    expect(text).toContain('## aberto.txt\n\nsai')
+  })
+
   it('leaves every other file to extractFile, and the wiki still refuses a .zip', async () => {
     expect(await extractAttachment('n.md', Buffer.from('# Nota'))).toBe('# Nota')
     await expect(extractFile('a.zip', await zipOf({ 'a.txt': 'x' }))).rejects.toThrow('.zip')

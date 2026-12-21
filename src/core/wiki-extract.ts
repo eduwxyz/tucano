@@ -138,13 +138,14 @@ export async function extractAttachment(name: string, data: Buffer): Promise<str
   let read = 0
   let unzipped = 0
   let chars = 0
-  for (const e of zip.entries.values()) {
+  for (const e of [...zip.entries.values(), ...zip.locked]) {
     const path = e.name.replace(/\\/g, '/')
     if (path.startsWith('__MACOSX/') || /(^|\/)\.DS_Store$/.test(path)) continue
     const ext = extname(path).toLowerCase()
     // Why this one isn't read, decided from the table of contents alone; undefined: read it.
     const skip = (): string | undefined => {
       if (path.startsWith('/') || /^[A-Za-z]:/.test(path) || path.split('/').includes('..')) return L('core.wikiExtract.zipSkipPath')
+      if (zip.locked.includes(e)) return L('core.wikiExtract.zipSkipLocked')
       if (ext === '.zip') return L('core.wikiExtract.zipSkipZip')
       if (IMAGES.has(ext)) return L('core.wikiExtract.zipSkipImage')
       if (e.size > MAX_FILE) return L('core.wikiExtract.fileIsOverMaxfileMb', { maxFile: MAX_FILE / 1024 / 1024 })

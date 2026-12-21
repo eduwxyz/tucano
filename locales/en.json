@@ -2900,6 +2900,7 @@
   "core.wikiExtract.zipSkipCount": "not read: only the first {max} files are read",
   "core.wikiExtract.zipSkipEmpty": "empty",
   "core.wikiExtract.zipSkipImage": "not read: an image",
+  "core.wikiExtract.zipSkipLocked": "not read: password-protected",
   "core.wikiExtract.zipSkipPath": "not read: its path points outside the .zip",
   "core.wikiExtract.zipSkipTotal": "not read: the limit of what is read from one .zip was reached",
   "core.wikiExtract.zipSkipZip": "not opened: a .zip inside the .zip",
