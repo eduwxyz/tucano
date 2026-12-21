@@ -6,11 +6,14 @@
 // Sheet (Pages.tsx), and Pages.tsx already imports from Conversation.tsx.
 import type { ReactNode } from 'react'
 import { L } from '../../../shared/lang'
-import { navigate } from '../store'
+import { navigate, useStore } from '../store'
 import { Icon } from './ui'
 
 export function TrajectoryButton({ conversationId, threadId, compact }: { conversationId: string; threadId?: string; compact?: boolean }): ReactNode {
+  // Hidden while the Trajectory is off (Settings › Workspace › Trajectory, off by default).
+  const on = useStore((s) => s.settings.trajectoryEnabled === true)
   const open = (): void => navigate({ kind: 'trajectory', conversationId, ...(threadId ? { threadId } : {}) })
+  if (!on) return null
   if (compact)
     return (
       <button className="icon-btn" title={L('ui.trajectory.title')} aria-label={L('ui.trajectory.openTheTrajectory')} onClick={open}>

@@ -48,6 +48,7 @@ export function useHubTabs(hub: HubId): Tab[] {
   const suggestions = useStore((s) => pendingMemories(s).length)
   const proposals = useStore((s) => s.skills.filter((k) => k.state === 'pending').length)
   const current = useStore((s) => hubTab(s.view))
+  const trajectoryOn = useStore((s) => s.settings.trajectoryEnabled === true)
   const shows: Record<HubTab, boolean> = {
     memory: parts.shows('memory') || suggestions > 0,
     wiki: parts.shows('wiki'),
@@ -58,13 +59,13 @@ export function useHubTabs(hub: HubId): Tab[] {
     usage: admin && parts.shows('usage'),
     // What the agents did, step by step: any member sees it, as the button in a reply does; it rides
     // with the hub's other tabs and doesn't open the hub by itself.
-    trajectory: parts.shows('routines') || parts.shows('report')
+    trajectory: trajectoryOn && (parts.shows('routines') || parts.shows('report'))
   }
   const badges: Partial<Record<HubTab, number>> = { memory: suggestions, skills: proposals }
   const open = TABS[hub].some((t) => shows[t] || t === current)
-  const allowed: Record<HubTab, boolean> = { memory: true, wiki: true, skills: true, documents: true, routines: true, report: admin, usage: admin, trajectory: true }
+  const allowed: Record<HubTab, boolean> = { memory: true, wiki: true, skills: true, documents: true, routines: true, report: admin, usage: admin, trajectory: trajectoryOn }
   return TABS[hub]
-    .filter((t) => open && (allowed[t] || t === current))
+    .filter((t) => open && (allowed[t] || t === current) && (t !== 'trajectory' || trajectoryOn))
     .map((t) => ({ tab: t, label: tabLabel(t), badge: badges[t] ?? 0, fresh: parts.fresh(t as SidebarPart) }))
 }
 
