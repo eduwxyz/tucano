@@ -1068,8 +1068,6 @@ dialog.aihow .aiact .fine { margin-top: 10px; }
 .night-t .appbadge a:hover { transform: translateY(-1px); }
 .night-t .appbadge img { display: block; width: auto; height: 44px; }
 .night-t .appbadge .cap { font: 500 14px/1.4 var(--sans); color: #CFC6B8; }
-.mobile-mail .appnote { margin-top: 12px; font-size: 13.5px; color: var(--ink-2); }
-.mobile-mail .appnote a { color: var(--ink); font-weight: 650; }
 .faq details code { overflow-wrap: anywhere; }
 
 /* review round: demo from the top, the demo's next step, privacy by the plans, partnering below the questions */
@@ -1404,6 +1402,43 @@ header .btn--beak:hover { background: #FF9A3D; }
 .hero .btn--ghost { padding: 0 22px; box-shadow: inset 0 0 0 1.5px #D3CCBB; }
 .hero .btn--ghost:hover { text-decoration: none; box-shadow: inset 0 0 0 1.5px var(--ink); }
 .dlsplit { position: relative; display: inline-flex; }
+/* Two ways in, each with its terms right under it: the download is free, the cloud is paid (with the
+   7-day refund the terms give, and the way to compare the plans). Notes hang under their own button. */
+.hero .actions { margin-bottom: 30px; align-items: flex-start; column-gap: 28px; }
+.hero .actions .dlbox, .hero .actions .cloudbox { position: relative; }
+.hero .actions .cloud { height: 52px; gap: 8px; }
+.hero .actions .cloud small { font-size: 14px; font-weight: 500; color: var(--ink-2); }
+.hero .hnote { position: absolute; top: calc(100% + 9px); left: 50%; transform: translateX(-50%); margin: 0; white-space: nowrap; font-size: 13px; color: var(--ink-3); }
+.hero .hnote a { color: var(--ink); font-weight: 650; text-decoration: none; }
+.hero .hnote a:hover { text-decoration: underline; }
+.hero .hproof { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 22px 0 0; font-size: 14px; color: var(--ink-2); }
+.hero .hproof + .actions { margin-top: 24px; }
+.hero .hproof b { color: var(--ink); font-weight: 650; }
+.hero .hproof .faces { display: inline-flex; }
+.hero .hproof .faces img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--cream); }
+.hero .hproof .faces img + img { margin-left: -9px; }
+/* On a phone there's nothing to download (the email box sends the link): the cloud plan is the button,
+   full width, its note in the flow under it. */
+@media (max-width: 640px) {
+  .hero .actions { margin-bottom: 0; }
+  .hero .actions .dlbox { display: none; }
+  .hero .hproof { flex-direction: column; gap: 6px; margin-top: 18px; }
+  .hero .hproof + .actions { margin-top: 20px; }
+  .hero .actions .cloudbox { flex-basis: 100%; }
+  .hero .actions .cloud { display: flex; width: 100%; justify-content: center; }
+  .hero .hnote { position: static; transform: none; margin-top: 9px; text-align: center; white-space: normal; }
+  .hero .hnote .sep { display: none; }
+  .hero .hnote a { display: block; margin-top: 4px; }
+}
+html.on-phone .hero .actions { margin-bottom: 0; }
+html.on-phone .hero .actions .dlbox { display: none; }
+html.on-phone .hero .hproof { flex-direction: column; gap: 6px; margin-top: 18px; }
+html.on-phone .hero .hproof + .actions { margin-top: 20px; }
+html.on-phone .hero .actions .cloudbox { flex-basis: 100%; }
+html.on-phone .hero .actions .cloud { display: flex; width: 100%; justify-content: center; }
+html.on-phone .hero .hnote { position: static; transform: none; margin-top: 9px; text-align: center; white-space: normal; }
+html.on-phone .hero .hnote .sep { display: none; }
+html.on-phone .hero .hnote a { display: block; margin-top: 4px; }
 .dlsplit .dl-main { border-radius: 99px 0 0 99px; padding: 0 20px 0 26px; }
 .dlmore summary { list-style: none; display: grid; place-items: center; width: 46px; height: 52px; border-radius: 0 99px 99px 0; background: var(--beak); color: var(--ink); box-shadow: inset 1px 0 0 rgba(20, 15, 5, .16); cursor: pointer; }
 .dlmore summary::-webkit-details-marker { display: none; }
@@ -1444,11 +1479,7 @@ header .btn--beak:hover { background: #FF9A3D; }
   .does { padding-top: 60px; }
 }
 html.on-phone .dlsplit { display: none; }
-.hero .trigger { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 20px; margin: 18px 0 0; padding: 0; list-style: none; font-size: 14px; font-weight: 550; color: var(--ink-2); }
-.hero .trigger li { display: inline-flex; align-items: center; gap: 7px; }
-.hero .trigger li::before { content: ''; width: 16px; height: 16px; border-radius: 50%; background: rgba(31, 157, 85, .14) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.2 2.2 4.8-4.8' fill='none' stroke='%231F9D55' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 16px no-repeat; }
-html.on-phone .hero .trigger { display: none; }
-.hero .trigger b, .hero .join-pitch b { color: var(--leaf); font-weight: 700; }
+.hero .join-pitch b { color: var(--leaf); font-weight: 700; }
 .hero h1 { margin-top: 8px; }
 .hero { padding-top: 124px; }
 @media (max-width: 640px) { .hero { padding-top: 100px; } .hero h1 { margin-top: 0; } }
@@ -1498,7 +1529,7 @@ if (/(^|\.)tucano\.sh$/.test(location.hostname)) {
     <a class="brand" href="#"><svg><use href="#mark"/></svg><span>tucano</span></a>
     <nav class="links">
       <a href="#ao-vivo"><span lang="pt-BR">Como funciona</span><span lang="en">How it works</span></a>
-      <a href="#precos"><span lang="pt-BR">Preços</span><span lang="en">Pricing</span></a>
+      <a href="#precos" data-pro-where="nav_pricing"><span lang="pt-BR">Preços</span><span lang="en">Pricing</span></a>
       <a href="#perguntas"><span lang="pt-BR">Perguntas</span><span lang="en">FAQ</span></a>
     </nav>
     <div class="right">
@@ -1515,7 +1546,11 @@ if (/(^|\.)tucano\.sh$/.test(location.hostname)) {
   <div class="wrap opening">
     <h1 class="display"><span lang="pt-BR">Seu time de IA.<br>Eles trabalham. <em>Você aprova.</em></span><span lang="en">Your AI team.<br>They work. <em>You approve.</em></span></h1>
     <p class="lead"><span lang="pt-BR">Agentes que atendem seus clientes no WhatsApp, cobram quem atrasou e cuidam da rotina da empresa. Use a assinatura do Claude ou do ChatGPT que você já paga, ou comece com a IA incluída.</span><span lang="en">Agents that answer your customers on WhatsApp, chase late payments and handle your company’s routine. Use the Claude or ChatGPT subscription you already pay for, or start with the AI included.</span></p>
+    <!-- Proof right above the buttons: real faces (the people quoted further down) and two numbers the
+         page already shows. The stars come from data-stars, kept fresh by the script below. -->
+    <p class="hproof"><span class="faces" aria-hidden="true"><img src="assets/proof/mini/rodrigo.jpg" alt="" width="30" height="30"><img src="assets/proof/mini/igororkestrax.jpg" alt="" width="30" height="30"><img src="assets/proof/mini/FeSendreteTV.jpg" alt="" width="30" height="30"><img src="assets/proof/mini/lucasalpes.jpg" alt="" width="30" height="30"><img src="assets/proof/mini/gbrancaglione_.jpg" alt="" width="30" height="30"></span><span><span lang="pt-BR">Usado em <b>40 países</b> · <b>★ <span data-stars>560</span></b> no GitHub</span><span lang="en">Used in <b>40 countries</b> · <b>★ <span data-stars>560</span></b> on GitHub</span></span></p>
     <div class="actions">
+      <div class="dlbox">
       <div class="dlsplit">
         <a class="btn btn--beak dl-main" data-dl href="https://github.com/eduwxyz/tucano/releases/latest/download/tucano-mac-arm64.dmg"><span lang="pt-BR">Baixar pro Mac</span><span lang="en">Download for Mac</span></a>
         <details class="dlmore">
@@ -1529,6 +1564,12 @@ if (/(^|\.)tucano\.sh$/.test(location.hostname)) {
           </div>
         </details>
       </div>
+        <p class="hnote"><span lang="pt-BR">Grátis, sem cadastro</span><span lang="en">Free, no sign-up</span></p>
+      </div>
+      <div class="cloudbox">
+        <a class="btn btn--ghost cloud" data-pro-checkout data-pro-location="hero" data-pro-period="m" href="https://buy.stripe.com/6oUeVebTCfgl5k58Zt6g805"><span lang="pt-BR">Usar na nuvem <small>R$ 99/mês</small></span><span lang="en">Use it in the cloud <small>US$19/mo</small></span></a>
+        <p class="hnote"><span lang="pt-BR">Reembolso total em 7 dias<span class="sep"> · </span><a href="#precos" data-pro-where="hero_compare">Compare os planos ›</a></span><span lang="en">Full refund within 7 days<span class="sep"> · </span><a href="#precos" data-pro-where="hero_compare">Compare plans ›</a></span></p>
+      </div>
         <div class="mobile-mail">
           <p class="join-pitch"><span lang="pt-BR">Receba o link pra instalar <b>grátis</b> no computador.</span><span lang="en">Get the link to install <b>for free</b> on your computer.</span></p>
           <form class="join" data-send="download" data-source="mobile-link" novalidate>
@@ -1539,10 +1580,8 @@ if (/(^|\.)tucano\.sh$/.test(location.hostname)) {
           </form>
           <p class="join-msg" hidden></p>
           <p class="join-fine"><span lang="pt-BR">Um e-mail só, com o link. Veja a <a href="/privacidade/">privacidade</a>.</span><span lang="en">One email, with the link. See the <a href="/en/privacy/">privacy policy</a>.</span></p>
-          <p class="appnote"><span lang="pt-BR">Não quer instalar nada? </span><span lang="en">Rather not install anything? </span><a href="#precos" data-pro-where="hero_phone_plans"><span lang="pt-BR">Veja os planos na nuvem ›</span><span lang="en">See the cloud plans ›</span></a></p>
         </div>
     </div>
-    <ul class="trigger"><li><span lang="pt-BR">Grátis</span><span lang="en">Free</span></li><li><span lang="pt-BR">Sem cadastro</span><span lang="en">No sign-up</span></li><li><span lang="pt-BR">Primeiro agente em minutos</span><span lang="en">First agent in minutes</span></li></ul>
   </div>
   <div class="wrap showcase" id="ao-vivo">
       <div class="canopy" aria-hidden="true">
@@ -2762,7 +2801,7 @@ setLang(LANG)
     const period = a.dataset.proPeriod || (/^(pro_)?pricing(_ai|_team)?$/.test(loc) ? currentPeriod() : 'm')
     const dev = deviceKind()
     if (team) { e.preventDefault(); teamCheckout(a, period) }
-    window.posthog?.capture?.('checkout_started', { location: loc, period, lang: document.documentElement.lang, device: dev, ...(a.dataset.seats ? { seats: +a.dataset.seats, ai: !!a.dataset.ai } : {}) })
+    window.posthog?.capture?.('checkout_started', { location: loc, plan: a.dataset.proPlan || 'pro', period, lang: document.documentElement.lang, device: dev, ...(a.dataset.seats ? { seats: +a.dataset.seats, ai: !!a.dataset.ai } : {}) })
     window.posthog?.capture?.('pro_hero_click', { where: loc, location: loc, period, device: dev })
   }))
   document.querySelectorAll('[data-pro-where]').forEach((a) => a.addEventListener('click', () => window.posthog?.capture?.('pro_hero_click', { where: a.dataset.proWhere, location: a.dataset.proWhere, device: deviceKind() })))
