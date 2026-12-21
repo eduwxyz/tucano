@@ -237,3 +237,57 @@ describe('a reply that worked and ended without a word', () => {
     expect(n).toBe(1) // no work to go on from: it doesn't go on
   })
 })
+
+describe('post_in_channel', () => {
+  // Posts with the tool, then answers with what the tool said back.
+  const posting = (channel: string, text: string, back: string[]): Engine => ({
+    id: 'claude',
+    async *run(turn: Turn) {
+      let reply = 'sem ferramenta'
+      if (turn.mcpUrl) {
+        const client = new Client({ name: 'scripted', version: '0' })
+        await client.connect(new StreamableHTTPClientTransport(new URL(turn.mcpUrl)))
+        const tool = (await client.listTools()).tools.map((t) => t.name).find((n) => n.endsWith('post_in_channel'))
+        if (tool) {
+          const r = await client.callTool({ name: tool, arguments: { channel, text } })
+          back.push(allText(r))
+          reply = 'postei'
+        }
+        await client.close()
+      }
+      yield { type: 'text' as const, delta: reply }
+      yield { type: 'done' as const, text: reply, usage: { inputTokens: 10, cacheReadTokens: 0, outputTokens: 2 } }
+    }
+  })
+
+  it('posts a message of the agent\'s own at the root of another channel it is in', async () => {
+    db.saveAgent(agent())
+    db.createConversation({ id: 'dev', kind: 'channel', name: 'dev', members: ['a1'], threads: true })
+    db.createConversation({ id: 'pm', kind: 'channel', name: 'pra-merge', members: ['a1'] })
+    const back: string[] = []
+    const r = runnerWith(posting('#pra-merge', '[#982](https://github.com/x/y/pull/982) — roda os testes do guia', back))
+    await r.send('dev', '@lia poste o #982 no pra-merge')
+    await r.idle()
+    const posted = db.messages().filter((m) => m.conversationId === 'pm')
+    expect(posted).toHaveLength(1)
+    expect(posted[0]!.author).toEqual({ kind: 'agent', id: 'a1' })
+    expect(posted[0]!.threadId).toBeUndefined() // a message of its own, not a reply in a thread
+    expect(posted[0]!.text).toContain('#982')
+    expect(back[0]).toContain('Postado em #pra-merge')
+    const reply = agentMessages().find((m) => m.conversationId === 'dev')!
+    expect(reply.run?.steps.some((s) => s.label === 'Postou em #pra-merge')).toBe(true)
+  })
+
+  it('only in a channel the agent is in', async () => {
+    db.saveAgent(agent())
+    db.createConversation({ id: 'dev', kind: 'channel', name: 'dev', members: ['a1'], threads: true })
+    db.createConversation({ id: 'pm', kind: 'channel', name: 'pra-merge', members: ['a1'] })
+    db.createConversation({ id: 'x', kind: 'channel', name: 'vendas', members: [] })
+    const back: string[] = []
+    const r = runnerWith(posting('vendas', 'oi', back))
+    await r.send('dev', '@lia poste em vendas')
+    await r.idle()
+    expect(db.messages().filter((m) => m.conversationId === 'x')).toHaveLength(0)
+    expect(back[0]).toContain('#pra-merge') // says where it can post instead
+  })
+})

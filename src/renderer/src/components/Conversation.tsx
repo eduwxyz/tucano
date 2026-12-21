@@ -1343,6 +1343,8 @@ function ThreadResponseCard({ message, replies, asked }: { message: Message; rep
       ? { tone: 'is-live', text: L('ui.conversation.workUnderWay') }
       : unfinished
         ? { tone: 'is-warn', text: L('ui.conversation.workNotFinished') }
+        : asked.some((d) => d.state === 'cancelled')
+          ? { tone: '', text: L('ui.conversation.workStopped') }
         : asked.length > 0 || done.length > 0
           ? { tone: 'is-done', text: L('ui.conversation.workDone') }
           : null

@@ -241,6 +241,27 @@ export const ASK_USER: ToolDef = {
   }
 }
 
+// A message of the agent's own in another channel it is in: a line a person should find where they look for
+// it (a PR ready to merge in #pra-merge), instead of asking a colleague to post it there. Root of that
+// channel, in the agent's name; only channels it is a member of.
+export const POST_IN_CHANNEL: ToolDef = {
+  name: 'post_in_channel',
+  get description() {
+    return L('core.runs.postsAMessageOfYoursInAnother')
+  },
+  get inputSchema() {
+    return {
+      type: 'object' as const,
+      properties: {
+        channel: { type: 'string', description: L('core.runs.theChannelsNameOneYouAreIn') },
+        text: { type: 'string', maxLength: POST_MAX, description: L('core.runs.whatToPostWholeAndShort') }
+      },
+      required: ['channel', 'text']
+    }
+  }
+}
+const POST_MAX = 4_000
+
 // With more than one person, ask_user can ask someone in particular: `para`, by name.
 export const askUserFor = (names: string[]): ToolDef =>
   names.length < 2
@@ -2261,7 +2282,7 @@ export class Runner {
     const services: string[] = []
     const routineIds: string[] = []
     const exposed = new Map<string, Exposed>()
-    const taken = new Set<string>([ASK_USER.name, NEXT_STEPS.name, DELIVER_RESULT.name, DO_IT_MYSELF.name, VIEW_IMAGE.name, READ_ATTACHMENT.name, ACCESS_REQUEST, REQUEST_KEY, REQUEST_ACCOUNT, CONTINUE_IN_DM, CANT_DO.name, REMEMBER.name, SEARCH_THREADS.name, READ_THREAD.name, ...COMPUTER_TOOL_NAMES, ...BROWSER_TOOL_NAMES, ...APP_TOOL_NAMES, ...WHATSAPP_TOOL_NAMES, ...ROUTINE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...DOCS_TOOL_NAMES, ...DELEGATION_TOOL_NAMES, ...MINI_APP_TOOL_NAMES])
+    const taken = new Set<string>([ASK_USER.name, POST_IN_CHANNEL.name, NEXT_STEPS.name, DELIVER_RESULT.name, DO_IT_MYSELF.name, VIEW_IMAGE.name, READ_ATTACHMENT.name, ACCESS_REQUEST, REQUEST_KEY, REQUEST_ACCOUNT, CONTINUE_IN_DM, CANT_DO.name, REMEMBER.name, SEARCH_THREADS.name, READ_THREAD.name, ...COMPUTER_TOOL_NAMES, ...BROWSER_TOOL_NAMES, ...APP_TOOL_NAMES, ...WHATSAPP_TOOL_NAMES, ...ROUTINE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...DOCS_TOOL_NAMES, ...DELEGATION_TOOL_NAMES, ...MINI_APP_TOOL_NAMES])
     // How far this agent goes on its own (src/shared/actions.ts): read again at each call, since it may change mid-turn.
     const kindsOf = (t: Pick<ConnectorTool, 'cls' | 'name'>): ActionKind[] => (t.cls === 'read' ? [] : toolActions(t.name))
     const policy: Policy = policyOf(agent, settings)
@@ -2452,6 +2473,11 @@ ${note}`,
     const makesApps = !!this.deps.gateway && !!this.deps.dataDir && !boss && !opts.routine && !routineAskId
     const myApps = makesApps ? db.miniApps().filter((a) => a.agentId === agent.id && a.conversationId === conv.id) : []
     let readAppGuide = false // a new app is made from the guide, read in this turn
+    // Channels it can post in: its own, other than this one. Only from a channel, or where one person is all there
+    // is: what's said in a private conversation doesn't get carried into a channel others read.
+    const postTargets = (conv.kind === 'channel' && !conv.people) || db.people().length <= 1
+      ? db.conversations().filter((c) => c.kind === 'channel' && !c.archived && c.id !== conv.id && c.members.includes(agent.id))
+      : []
     const ownTools: ToolDef[] = [
       askUserFor(others.map((p) => (p.id === db.ownerId() ? ownerName || p.name : p.name))),
       // Only where a person reads the reply: a routine's run has no one there, and handed work goes back to an agent.
@@ -2471,6 +2497,7 @@ ${note}`,
       ...(proposes ? [PROPOSE_AGENT, PROPOSE_TEAM, ...PROPOSAL_TOOLS()] : []),
       ...(helps ? [READ_GUIDE, WORKSPACE_STATE, ...READ_TOOLS(), ...TUCA_PROPOSAL_TOOLS(), ...(leaveAsks ? [DO_IT_MYSELF] : []), ...(this.deps.feedbackOn?.() ? [PROPOSE_FEEDBACK] : [])] : []),
       ...(team.length ? DELEGATION_TOOLS : []),
+      ...(postTargets.length ? [POST_IN_CHANNEL] : []),
       ...(computers ? computerTools(agent).map((t) => withKeys(t.name === 'bash' ? withRules(t) : t)) : []),
       ...(browser ? browserTools() : []),
       ...(apps ? appTools(agent) : []),
@@ -2591,6 +2618,19 @@ ${note}`,
           return textResult(
             L('core.runs.questionSentToWorkspacename', { workspaceName: settings.workspaceName })
           )
+        }
+
+        if (name === POST_IN_CHANNEL.name && postTargets.length) {
+          const where = channelNamed(postTargets, args['channel'])
+          if (!where) return textResult(L('core.runs.youArentInChannelYouCanPostIn', { channel: String(args['channel'] ?? ''), channels: postTargets.map((c) => `#${c.name}`).join(', ') }), true)
+          const said = typeof args['text'] === 'string' ? args['text'].trim().slice(0, POST_MAX) : ''
+          if (!said) return textResult(L('core.runs.sayWhatToPost'), true)
+          const at = Date.now()
+          const posted: Message = { id: randomUUID(), conversationId: where.id, author: { kind: 'agent', id: agent.id }, text: said, at, run: { status: 'done', steps: [], endedAt: at, postedFrom: { conversationId: conv.id, messageId: msg.id } } }
+          db.saveMessage(posted)
+          emit({ type: 'message', message: posted })
+          addSteps({ id: randomUUID(), label: L('core.runs.postedInChannel', { channel: where.name }), detail: snip(said, 140), status: 'done', work: 'look' })
+          return textResult(L('core.runs.postedInChannelDone', { channel: where.name }))
         }
 
         if (name === DELEGATE.name && team.length) {

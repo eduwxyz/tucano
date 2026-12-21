@@ -2,7 +2,7 @@
 
 A design reference for how work that starts from a person's request should look and behave in Tucano. It comes from a full review of one real working morning in a development workspace: 20 requests, traced from the message the person wrote to every reply, hand-off, answer card and conversation they touched, and how each one looked in the app.
 
-Nothing here is implemented yet. Each case below describes the real screen and two proposals for the same screen. **Proposal A** is the first version. **Proposal B** refines it. Both were mocked up on the app's own saved DOM and CSS, with the real data of that morning, changing only what the proposal changes.
+Each case below describes the real screen and two proposals for the same screen; [What this PR builds](#what-this-pr-builds) says which parts are in the app now. **Proposal A** is the first version. **Proposal B** refines it. Both were mocked up on the app's own saved DOM and CSS, with the real data of that morning, changing only what the proposal changes.
 
 ## What the morning showed
 
@@ -101,3 +101,16 @@ The team shipped 9 good PRs in about 3 hours. The problem was the way there:
 | Keep the channel name visible when a thread is open. | S | `src/renderer/src/styles.css` |
 
 The first three are the ones to do first: they decide whether the person can trust what the screen says.
+
+## What this PR builds
+
+- **Stop and steering.** A message written in a thread where its agent is working goes into that work at the reply's next tool call; no second reply of the same agent starts beside it. If the reply ends first, the message gets its own reply after it (case 10).
+- **True status.** A reply that worked and ended without a word goes on once by itself to write the answer, and fails the second time. The reply after an approval stays in the same job. Steps that errored on a reply that ended well show in grey (cases 1, 2, 8, 9).
+- **The work card.** The thread card shows the request's title, one state for the whole work and its steps as a timeline (cases 1, 7, 9).
+- **Folded requests.** Requests between agents fold into one line in channels and threads, as in DMs (cases 2, 4, 6).
+- **Answer cards.** An optional context per decision and a "Não entendi" button (case 3).
+- **The agent's DM** lists what it did in the last 24 hours (case 5).
+- **Posting in another channel.** `post_in_channel` lets an agent post its own message in a channel it's in, so a merge line is a real message there (case 6).
+- **Plain notes and header.** "O Tucano chamou X: motivo"; the channel name stays visible with a thread open (cases 2, 7, 8).
+
+Not in this PR: a hand-off landing in the origin conversation when the receiver isn't a member there (today it goes to the receiver's DM, which keeps private conversations private), a merge queue with its own Merge buttons, and deduplicating open questions across agents beyond the tool's instruction.

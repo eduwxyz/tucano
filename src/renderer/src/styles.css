@@ -16273,7 +16273,26 @@ button.agent-card__now:hover {
   align-items: center;
   gap: 5px;
   padding: 2px 8px;
+  /* When the header is tight (a thread open beside it), this tag gives way down to its icon before the name does. */
+  flex: 0 1 auto;
+  min-width: 26px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.topbar__mac > .icon {
   flex: none;
+}
+/* The conversation's name is the last thing in the header to give way: never down to nothing. */
+.topbar__title > .topbar__name {
+  flex-shrink: 0;
+  max-width: 60%;
+}
+.topbar__title > .topbar__name h1 {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 /* A routine's reply: the routine rides by the name as a chip, and opens what it asked. */
 .msg__head:has(.routine-tag) {
