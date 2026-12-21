@@ -145,6 +145,7 @@ beforeEach(() => {
   addTrajectoryNote.mockResolvedValue({ note: note('n1') })
   fake = {
     ...real.getState(),
+    settings: { ...real.getState().settings, trajectoryEnabled: true },
     ready: true,
     people: [ana],
     you: 'ana',

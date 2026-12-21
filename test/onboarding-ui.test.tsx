@@ -520,7 +520,7 @@ describe('the sidebar and the missions', () => {
   it('shows a hub once one of its tabs is unlocked, and then with all its tabs', async () => {
     // Something on autopilot: Rotinas is unlocked, so Operação shows whole; nothing of Conhecimento is.
     const routine = { id: 'r1' } as State['routines'][number]
-    fake = state({ agents: [lia], conversations: [geral], routines: [routine], settings: { onboarding: { done: true, fresh: true } } })
+    fake = state({ agents: [lia], conversations: [geral], routines: [routine], settings: { onboarding: { done: true, fresh: true }, trajectoryEnabled: true } })
     await render(<Sidebar />)
     expect(labels()).toEqual(['Aprovações', 'Operação', 'Loja', 'geral', 'Tuca', 'Lia', 'Organograma'])
     expect(document.querySelector('[data-hub="operations"]')?.textContent).toContain('NOVO')
@@ -533,7 +533,7 @@ describe('the sidebar and the missions', () => {
 
   it('is whole for someone who already used Tucano, and after "Mostrar tudo de uma vez"', async () => {
     for (const onboarding of [undefined, { done: true }, { done: true, fresh: true, showAll: true }]) {
-      fake = state({ agents: [lia], conversations: [geral], settings: { onboarding } })
+      fake = state({ agents: [lia], conversations: [geral], settings: { onboarding, trajectoryEnabled: true } })
       await render(<Sidebar />)
       expect(labels()).toEqual(expect.arrayContaining(['Conhecimento', 'Operação']))
       expect(document.querySelector('.sidebar__tool--connectors')?.textContent).toBe('Conectores')
