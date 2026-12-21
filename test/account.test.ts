@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+
+// The computer's name goes in the Tucano's name: the test picks it, so the machine running it doesn't matter.
+const os = vi.hoisted(() => ({ host: 'Estudio.local' }))
+vi.mock('node:os', async (actual) => ({ ...(await actual<typeof import('node:os')>()), hostname: () => os.host }))
 import { Account, INSTALL_KEY } from '../src/core/account'
 import { plainCipher } from '../src/core/secrets'
 
@@ -15,7 +19,10 @@ function setup(workspace = '') {
   const sent = (n: number) => JSON.parse(String(fetch.mock.calls[n]![1]?.body))
   return { notes, fetch, open, sent }
 }
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  os.host = 'Estudio.local'
+})
 
 describe('the Tucano account', () => {
   it('links this Tucano when its owner signs in, with a random id of its own and nothing else of it', async () => {
@@ -27,12 +34,29 @@ describe('the Tucano account', () => {
     expect(Object.keys(tucano).sort()).toEqual(['install', 'name', 'platform', 'version'])
     expect(tucano.install).toBe(notes.get(INSTALL_KEY))
     expect(tucano.install).toMatch(/^[A-Za-z0-9_-]{24}$/)
-    expect(tucano.name).toMatch(/ · Pessoal$/)
+    expect(tucano.name).toBe('Estudio · Pessoal')
     expect(tucano.version).toBe('0.5.1')
     // The same Tucano keeps the same id.
     fetch.mockResolvedValueOnce(reply({ token: 'other', account }))
     await open().enter('ana', account.email, '001234', 'pt')
     expect(sent(1).tucano.install).toBe(tucano.install)
+  })
+
+  it("keeps the workspace's name whole when the computer's name is long: the computer's is cut", async () => {
+    os.host = 'sjc22-bt150-27a375c6-9b65-40aa-8bca-b1f3a9c1d2e4-a1b2c3d4e5f6.local'
+    const { fetch, open, sent } = setup('Pessoal')
+    fetch.mockResolvedValueOnce(reply({ token: 'session-token', account }))
+    await open().enter('ana', account.email, '001234', 'pt')
+    const { name } = sent(0).tucano as { name: string }
+    // A Mac's host name turns its hyphens into spaces; elsewhere they stay.
+    expect(name).toMatch(/^sjc22[- ]bt150[- ].+ · Pessoal$/)
+    expect(name.length).toBeLessThanOrEqual(60)
+    // A workspace name with no room left for the computer's goes alone.
+    os.host = 'MacBook-Pro.local'
+    const long = setup('W'.repeat(70))
+    long.fetch.mockResolvedValueOnce(reply({ token: 'session-token', account }))
+    await long.open().enter('ana', account.email, '001234', 'pt')
+    expect((long.sent(0).tucano as { name: string }).name).toBe('W'.repeat(60))
   })
 
   it('signs someone who isn’t the owner in for themselves: the Tucano stays out of their account', async () => {

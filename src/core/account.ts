@@ -20,6 +20,7 @@ export const API = (() => {
 })()
 export const sessionKey = (person: string): string => `accountSession:${person}`
 export const INSTALL_KEY = 'accountInstall'
+const NAME_MAX = 60 // what tucano.sh keeps of a Tucano's name
 const PLATFORMS: TucanoPlatform[] = ['mac', 'windows', 'linux', 'server']
 
 const unavailable = (): Error => new Error(L('core.account.couldntReachTucanoShCheck'))
@@ -64,8 +65,12 @@ export class Account {
     const host = hostname().replace(/\.(local|lan|home)$/i, '').trim()
     const computer = platform === 'mac' ? host.replace(/-/g, ' ') : host
     const workspace = this.deps.workspace().trim()
-    const name = (this.deps.server ? workspace || computer : workspace && computer ? `${computer} · ${workspace}` : computer || workspace) || 'Tucano'
-    return { install, name: name.slice(0, 60), platform, version: this.deps.version.slice(0, 30) }
+    // Up to 60 characters, cut from the computer's name: a long one (a cloud Mac's) would otherwise
+    // take the workspace's out of it, and that's the part that tells two Tucanos of one person apart.
+    const room = NAME_MAX - workspace.length - 3
+    const both = room > 0 ? `${computer.slice(0, room).trim()} · ${workspace}` : workspace
+    const name = (this.deps.server ? workspace || computer : workspace && computer ? both : computer || workspace) || 'Tucano'
+    return { install, name: name.slice(0, NAME_MAX), platform, version: this.deps.version.slice(0, 30) }
   }
 
   // A call to tucano.sh (path: 'conta/eu', 'loja/minhas'…), signed in as the person when given. A 401
