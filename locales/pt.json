@@ -10543,5 +10543,18 @@
   "ui.workspaces.settingsShortcut": "Configurações ({shortcut})",
   "ui.workspaces.showTheMissions": "Mostrar as missões",
   "ui.workspaces.unread": "Não lidas",
-  "ui.workspaces.vault": "Cofre"
+  "ui.workspaces.vault": "Cofre",
+  "core.runs.answeredInTheNextReply": "Respondido na resposta seguinte",
+  "core.runs.yourLastReplyEndedWithoutText": "Sua última resposta terminou sem nenhuma palavra: o trabalho foi feito, mas quem pediu não recebeu nada. Não faça de novo nada do que já fez. Escreva agora a resposta: o que fez, o que achou e o que falta. {me} lê.",
+  "core.runs.endedWithoutAnAnswer": "Terminou sem resposta",
+  "core.runs.iEndedWithoutWritingTheAnswer": "Terminei sem escrever a resposta.",
+  "ui.conversation.stepsErroredOnTheWay": "{n, plural, one {# passo deu erro no caminho} other {# passos deram erro no caminho}}",
+  "ui.conversation.workNeedsYou": "Precisa de você",
+  "ui.conversation.workWaitingApproval": "Espera aprovação",
+  "ui.conversation.workUnderWay": "Em andamento",
+  "ui.conversation.workNotFinished": "Não terminou",
+  "ui.conversation.workDone": "Pronto",
+  "ui.conversation.dmOfName": "DM do {name}",
+  "ui.conversation.whatNameDidLately": "O que {name} fez nas últimas 24 horas",
+  "ui.conversation.nRequests": "{n, plural, one {# pedido} other {# pedidos}}"
 }

@@ -1685,7 +1685,8 @@ p.group-start__title {
 /* Done: the label crossfades from the shimmer to the count, the chevron comes back. */
 .steps__chev,
 .steps__summary,
-.steps__failed {
+.steps__failed,
+.steps__note {
   animation: fade var(--dur-base) var(--ease-out) backwards;
 }
 .steps.is-open .steps__chev {
@@ -1723,6 +1724,10 @@ p.group-start__title {
 }
 .steps__failed {
   color: var(--danger);
+}
+/* Steps that errored on the way to a reply that ended well: worth knowing, nothing to act on. */
+.steps__note {
+  color: var(--text-3);
 }
 .steps__stop {
   margin-left: 2px;
@@ -4865,27 +4870,149 @@ body.is-resizing webview {
   flex-shrink: 0;
   animation: fade-pulse var(--dur-loop) var(--ease-in-out) infinite;
 }
+/* The work card's steps: who did what, oldest first, on a rail, each a row that opens where it was done. */
 .thread-reply__dels {
+  position: relative;
   display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 0 12px 10px 50px;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 4px 12px 8px 12px;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+/* The steps run the card's width, left to right: not the chips stacked to the right that `.asked-here` makes. */
+.thread-reply__dels.asked-here {
+  align-items: stretch;
+  gap: 0;
+}
+.thread-reply__dels .delegation-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+}
+/* The rail joining one step's mark to the next. */
+.thread-reply__dels .delegation-row + .delegation-row::before {
+  content: '';
+  position: absolute;
+  left: 14px;
+  top: -9px;
+  height: 14px;
+  border-left: 1.5px solid var(--border-strong);
 }
 .thread-reply__del {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 6px 5px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text-2);
+  text-align: left;
+  transition: var(--transition-ui);
+}
+.work-step__mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  background: var(--panel);
+}
+.work-step__mark.is-done {
+  border-color: var(--ok);
+  background: var(--ok);
+  box-shadow: inset 0 0 0 2px var(--panel);
+}
+.work-step__mark.is-live {
+  border-color: var(--accent);
+  border-right-color: transparent;
+  animation: spin 1s linear infinite;
+}
+.work-step__mark.is-warn,
+.work-step__mark.is-bad {
+  border-color: var(--warn);
+  background: var(--warn);
+  box-shadow: inset 0 0 0 2px var(--panel);
+}
+.work-step__mark.is-muted {
+  border-style: dashed;
+}
+@media (prefers-reduced-motion: reduce) {
+  .work-step__mark.is-live {
+    animation: none;
+  }
+}
+.work-step__what {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.work-step__ask {
+  color: var(--text-2);
+}
+.work-step__what .thread-reply__del-ch {
+  margin-left: 6px;
+}
+/* The work card's title and how the whole work stands. */
+.thread-reply__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.thread-reply__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.work-state {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  max-width: 100%;
-  padding: 3px 8px 3px 5px;
-  border: 1px solid var(--border);
+  margin-left: auto;
+  padding: 1px 8px;
   border-radius: 999px;
-  background: var(--hover);
   font-size: 11.5px;
-  line-height: 16px;
+  font-weight: 600;
+  line-height: 18px;
   color: var(--text-2);
-  transition: var(--transition-ui);
+  background: var(--active);
+}
+.work-state i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.work-state.is-live {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.work-state.is-done {
+  color: var(--ok);
+  background: var(--ok-soft);
+}
+.work-state.is-warn {
+  color: var(--warn);
+  background: var(--warn-soft);
 }
 .thread-reply__del.is-clickable {
   cursor: pointer;
@@ -22542,4 +22669,91 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
 }
 .email-banner > div {
   flex: 1 1 260px;
+}
+
+/* An agent's DM with nothing said yet: what it did for the team lately (AgentWorkList). */
+.agent-work {
+  width: min(100%, 620px);
+  margin: 22px auto 0;
+  display: grid;
+  gap: 8px;
+  text-align: left;
+}
+.agent-work__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+}
+.agent-work__head span {
+  font-weight: 500;
+  color: var(--text-3);
+}
+.agent-work__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  overflow: hidden;
+}
+.agent-work__list li + li {
+  border-top: 1px solid var(--border);
+}
+.agent-work__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: var(--transition-ui);
+}
+.agent-work__row:hover {
+  background: var(--hover);
+}
+.agent-work__what {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.agent-work__what b {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-work__what small {
+  color: var(--text-3);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-work__from {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-2);
+  background: var(--bg);
+  border-radius: 6px;
+  padding: 1px 7px;
+}
+.agent-work__row .work-state {
+  margin-left: 0;
+}
+.agent-work__when {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
 }

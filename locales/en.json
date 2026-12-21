@@ -10543,5 +10543,18 @@
   "ui.workspaces.settingsShortcut": "Settings ({shortcut})",
   "ui.workspaces.showTheMissions": "Show the missions",
   "ui.workspaces.unread": "Unread",
-  "ui.workspaces.vault": "Vault"
+  "ui.workspaces.vault": "Vault",
+  "core.runs.answeredInTheNextReply": "Answered in the next reply",
+  "core.runs.yourLastReplyEndedWithoutText": "Your last reply ended without a single word: the work was done, but whoever asked got nothing back. Don't do again anything you already did. Write the answer now: what you did, what you found and what is left. {me} reads it.",
+  "core.runs.endedWithoutAnAnswer": "Ended without an answer",
+  "core.runs.iEndedWithoutWritingTheAnswer": "I ended without writing the answer.",
+  "ui.conversation.stepsErroredOnTheWay": "{n, plural, one {# step errored on the way} other {# steps errored on the way}}",
+  "ui.conversation.workNeedsYou": "Needs you",
+  "ui.conversation.workWaitingApproval": "Waiting for approval",
+  "ui.conversation.workUnderWay": "Under way",
+  "ui.conversation.workNotFinished": "Didn't finish",
+  "ui.conversation.workDone": "Done",
+  "ui.conversation.dmOfName": "{name}'s DM",
+  "ui.conversation.whatNameDidLately": "What {name} did in the last 24 hours",
+  "ui.conversation.nRequests": "{n, plural, one {# request} other {# requests}}"
 }
