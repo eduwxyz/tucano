@@ -3894,7 +3894,10 @@ function ClassifierKey({ classifier, saved }: { classifier: ClassifierConfig; sa
           <span className="tag tag--ok">
             {source?.kind === 'file' ? L('ui.pages.tokenFromFile') : source?.kind === 'command' ? L('ui.pages.tokenFromCommand') : L('ui.pages.keySaved')}
           </span>
-          <span className={source ? 'muted small mono grow' : 'muted small grow'}>
+          <span
+            className={source ? 'muted small mono key-row__source' : 'muted small grow'}
+            title={source ? (source.kind === 'file' ? source.path : source.command) : undefined}
+          >
             {source?.kind === 'file' ? source.path : source?.kind === 'command' ? source.command : L('ui.pages.keptInTheSystemsVault')}
           </span>
           <button className="btn btn--sm btn--ghost" disabled={busy} onClick={() => save(null, { source: null })}>
@@ -4039,7 +4042,11 @@ export function ClassifiersCard(): ReactNode {
                   <span className="tag tag--ok">
                     {source?.kind === 'file' ? L('ui.pages.tokenFromFile') : source?.kind === 'command' ? L('ui.pages.tokenFromCommand') : L('ui.pages.keySaved')}
                   </span>
-                  {source && <span className="muted small mono grow">{source.kind === 'file' ? source.path : source.command}</span>}
+                  {source && (
+                    <span className="muted small mono key-row__source" title={source.kind === 'file' ? source.path : source.command}>
+                      {source.kind === 'file' ? source.path : source.command}
+                    </span>
+                  )}
                   <button
                     className="btn btn--sm btn--ghost"
                     disabled={busy}
