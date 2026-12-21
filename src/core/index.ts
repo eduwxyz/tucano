@@ -65,7 +65,7 @@ import { report } from './report'
 import { usage } from './usage'
 import { executions, executionSteps, type CanRead } from './executions'
 import { TrajectoryIndex } from './trajectory-db'
-import { TrajectoryRecorder } from './trajectory'
+import { TrajectoryRecorder, readerFor } from './trajectory'
 import { TRAJECTORY_NOTE_MAX, TRAJECTORY_PAGE, TRAJECTORY_PAGE_MAX, type TrajectoryNode } from '../shared/trajectory'
 import { Skills } from './skills'
 import { Specializer } from './specialty'
@@ -2810,7 +2810,7 @@ function trajectoryNodeFor(ctx: Ctx, nodeId: string): TrajectoryNode {
   if (!node) throw new UserError(L('core.index.thatReplyIsntAvailable'))
   reach(ctx, node.conversationId)
   if (!people.visibleAt(ctx.person, node)) throw new UserError(L('core.index.thatMessageNoLongerExists'))
-  return node
+  return readerFor(ctx.person.id, isAdmin(ctx.person), (id) => db.message(id)?.run?.by)(node)
 }
 // What the wiki made of a source is seen by whoever sees the source: one from someone's DM, by
 // them alone. A change or version whose source is gone went with it.
@@ -3877,15 +3877,15 @@ const api: Handlers = {
     else if (q.conversationId) reach(ctx, q.conversationId)
     const limit = Math.min(Math.max(1, Math.trunc(q.limit ?? TRAJECTORY_PAGE)), TRAJECTORY_PAGE_MAX)
     const page = trajectoryIndex.nodes({ ...q, limit })
-    return { nodes: page.nodes.filter((n) => seesTrajectory(ctx, n)), nextBefore: page.nextBefore }
+    return { nodes: page.nodes.filter((n) => seesTrajectory(ctx, n)).map(readerFor(ctx.person.id, isAdmin(ctx.person), (id) => db.message(id)?.run?.by)), nextBefore: page.nextBefore }
   },
   trajectoryNode: ({ nodeId }, ctx) => {
     const node = trajectoryNodeFor(ctx, nodeId)
-    return { node, blob: isAdmin(ctx.person) || (node.messageId ? db.message(node.messageId)?.run?.by : undefined) === ctx.person.id ? trajectoryIndex.blob(node.id) : null }
+    return { node, blob: node.hasBlob ? trajectoryIndex.blob(node.id) : null }
   },
   trajectoryCheck: ({ nodeId, checked }, ctx) => {
     const node = trajectoryNodeFor(ctx, nodeId)
-    return { node: trajectoryIndex.setChecked(node.id, checked ? ctx.person.id : null, checked ? Date.now() : null) ?? node }
+    return { node: readerFor(ctx.person.id, isAdmin(ctx.person), (id) => db.message(id)?.run?.by)(trajectoryIndex.setChecked(node.id, checked ? ctx.person.id : null, checked ? Date.now() : null) ?? node) }
   },
   trajectoryNoteAdd: ({ nodeId, text }, ctx) => {
     const node = trajectoryNodeFor(ctx, nodeId)

@@ -57,6 +57,21 @@ function deepMask(value: unknown, mask: (text: string) => string): unknown {
   return value
 }
 
+// How one person reads the nodes: a payload belongs to whoever asked for the reply or an admin
+// (#940's rule, like stepOutput). For anyone else the node arrives as one that kept none, like
+// one past its days: the tree, the steps and the notes stay, and there is nothing to open.
+export function readerFor(person: string, admin: boolean, askedBy: (messageId: string) => string | undefined): (node: TrajectoryNode) => TrajectoryNode {
+  const owners = new Map<string, string | undefined>()
+  const none = (n: TrajectoryNode): TrajectoryNode => ({ ...n, hasBlob: false, blobBytes: null, blobCut: false })
+  return (node) => {
+    if (!node.hasBlob || admin) return node
+    const id = node.messageId
+    if (!id) return none(node)
+    if (!owners.has(id)) owners.set(id, askedBy(id))
+    return owners.get(id) === person ? node : none(node)
+  }
+}
+
 export class TrajectoryRecorder {
   private attempts = new Map<string, Attempt>()
   private calls = new Map<string, OpenCall>()
