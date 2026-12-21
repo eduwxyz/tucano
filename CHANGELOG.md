@@ -4,12 +4,14 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-20
+
 > **Em português:**
 > - **Novo:** no Tucano em servidor que a gente cuida (Pro, Pro + IA, Empresas), você entra com o seu e-mail: chega um código e pronto, sem link novo quando troca de navegador.
 > - **Novo:** o convite em servidor pede o e-mail da pessoa, e só esse e-mail entra por ele.
 > - **Novo:** quem ainda não tem e-mail vê um aviso pra confirmar o seu, sem perder o acesso.
-> - **Novo:** em Pessoas, "Pedir e-mail" grava o e-mail com que alguém do time vai entrar e mostra uma mensagem pronta pra mandar pra ela.
-> - **Novo:** um passo da conversa mostra a saída inteira de um comando ou ferramenta num clique em "Expandir", com as senhas e as chaves do Cofre mascaradas.
+> - **Novo:** em Pessoas, "Pedir e-mail" grava o e-mail com que alguém do time que ainda não confirmou o seu vai entrar e mostra uma mensagem pronta pra mandar pra ela. A pessoa confirma num aparelho que já usava antes.
+> - **Novo:** um passo da conversa mostra a saída inteira de um comando ou ferramenta num clique em "Expandir", só pra quem pediu e pros admins, com as senhas e as chaves do Cofre mascaradas.
 > - **Novo:** o navegador do agente rola para os lados, e o gesto do trackpad para os lados funciona quando você assume o navegador.
 > - **Novo:** no celular, o filtro "Não lidas" ao lado de "Tudo" nas conversas.
 > - **Novo:** no celular, fixar uma conversa ou canal no topo, pelo menu da conversa.
@@ -21,17 +23,27 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Novo:** no celular, a aparência "Preto OLED", com fundo preto de verdade.
 > - **Novo:** no celular, as conversas silenciadas mostram um sino cortado na lista.
 > - **Novo:** quem usa NixOS pode rodar e desenvolver o Tucano com o flake do repositório.
+> - **Novo:** o DeepSeek Harness (`dsh`) como harness, na API da DeepSeek ou no OpenCode Go (DeepSeek, Kimi, GLM, Qwen, MiniMax e outros).
+> - **Novo:** a rotina "Quando a conversa parar" acorda o agente pra continuar o trabalho quando nada acontece na conversa por um tempo.
+> - **Novo:** os agentes sabem o que ainda espera por alguém na conversa (aprovações e perguntas sem resposta) e não pedem de novo.
+> - **Novo:** os classificadores (quem responde no canal, o que o agente clica) podem rodar no gateway da sua empresa.
 > - **Melhorado:** no celular, as dicas pequenas ficaram mais legíveis nos temas claro e escuro.
+> - **Melhorado:** uma resposta que esgotou o plano em todas as contas espera o plano voltar, na hora que ele volta, em vez de desistir depois de duas horas.
+> - **Melhorado:** o Cursor CLI começa a responder mais rápido e mostra o raciocínio enquanto pensa.
+> - **Melhorado:** o Tucano acha os CLIs instalados pelo npm numa pasta própria do usuário (o `prefix` do `~/.npmrc`).
 > - **Corrigido:** no celular, um agente com cor própria aparece com ela no editor, e escolher uma das cores prontas tira a cor própria.
 > - **Corrigido:** o app não sai mais sem o ditado quando o Whisper não foi preparado antes do build.
+> - **Corrigido:** no Windows, o navegador do agente abre sites com cache de service worker mesmo quando a pasta do usuário tem um nome comprido.
+> - **Corrigido:** o espaçamento do card de chaves do Cofre na aba Ferramentas do agente.
+> - **Segurança:** uma resposta juntada de pedidos de várias pessoas roda só com o que todas elas podem, e não com a identidade de uma delas; e o pedido na fila guarda o acesso de quem pediu.
 
 ### Added
 
 - **Sign in to a Tucano server with your email.** Opening a Tucano server without being signed in now goes to the Tucano account's sign-in on tucano.sh: type your email, get a 6-digit code, and you're back in, as yourself. Lost your browser or changed devices? Sign in again with the same email, no new link needed. A browser already signed in on tucano.sh goes straight back. The owner's email comes from the purchase (`TUCANO_OWNER_EMAIL`) or from `node out/main/server.js email <address>`. It's on for the servers Tucano runs (`TUCANO_ACCOUNT=on`); a server you run yourself stays as before unless you set it; the owner's token link, pair codes and the phone's QR code still work.
 - **Invites by email.** On a server, an invite asks for the person's email and works only with it: whoever opens the link signs in with that email to come in. Invites made before keep working.
 - **"Confirme seu e-mail".** Someone on a server with no email yet sees a card on the home to confirm one; "Agora não" hides it for a week. People lists show each person's email to admins and to the person, and "Sem e-mail" for whoever has none.
-- **"Pedir e-mail".** In People, whoever looks after someone writes the email they'll sign in with (admins for members, the owner for admins too; never the owner's). Their devices stay signed in, and the app hands over a message to send them. It's how someone who lost access before confirming their email gets back in, without leaving the team.
-- **Expand a step's output.** A command or tool step that summed up its output ("→ 10 lines of text") has an Expand button that shows the whole of it, masked like the rest of the step and clipped at 16,000 characters. (#940)
+- **"Pedir e-mail".** In People, whoever looks after someone writes the email they'll sign in with (admins for members, the owner for admins too; never the owner's), for someone with no email or one written for them that they haven't confirmed. An email the person confirmed is never changed by anyone else. The person is told, and says yes from a device they had before; a no takes the email away along with the devices that came in through it. Their devices stay signed in, and the app hands over a message to send them. It's how someone who lost access before confirming their email gets back in, without leaving the team. (#955)
+- **Expand a step's output.** A command or tool step that summed up its output ("→ 10 lines of text") has an Expand button that shows the whole of it, masked like the rest of the step and clipped at 16,000 characters. The full output stays out of the message: it's served when asked, only to whoever made the request and to admins. (#940, #955)
 - **The agent's browser scrolls sideways.** `browser_scroll` takes `left` and `right`, and a sideways trackpad gesture reaches the page when you take over the browser. (#888)
 - **Unread filter on the phone.** Chats on Android and iPhone have "Não lidas" next to "Tudo", using the same count as the unread badge. (#897)
 - **Pinned chats on the phone.** Pin a chat or channel from its menu to keep it at the top of Chats, on Android and iPhone. Pins stay on the device. (#898)
@@ -43,15 +55,30 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **OLED black on the phone.** Appearance on Android and iPhone has "Preto OLED" next to System, Light and Dark: the dark palette on a true black background. (#893)
 - **Muted chats show it on the phone.** A muted chat has a crossed-out bell next to its unread count in Chats, on Android and iPhone. (#900)
 - **Linear can start a routine.** "Quando um serviço chamar" has Linear next to GitHub and Stripe: create a webhook in Linear's Settings › API with the routine's address, paste its signing secret, and each issue, comment or project change Linear sends runs the routine, shown as "Linear · Issue create". Linear signs its calls its own way (`Linear-Signature`, the body's `webhookTimestamp`), which none of the existing choices took: every call was refused, and "Outro serviço" turned its secret down when saving. (#879)
+- **DeepSeek Harness.** `dsh` (`npm install -g @deepseek-ai/dsh`) joins the harnesses in Settings › Models. It runs on DeepSeek's API (`deepseek-flash`, `deepseek-v4-pro`) or on OpenCode Go (`opencode-go/<model>`: DeepSeek, Kimi, GLM, Qwen, MiniMax and more), with each key where dsh keeps it: `dsh web` › Models, or `DEEPSEEK_API_KEY` / `OPENCODE_API_KEY`. Each reply runs in a folder of its own with only Tucano's tools (and dsh's web search with the web on); dsh's own shell, files, subagents and skills stay off, and so do the session log it sends DeepSeek by default and its telemetry. An agent's effort goes to the nearest level the model takes. (#966)
+- **"Quando a conversa parar".** A routine trigger that wakes its agent once nothing has run and no message has come in its conversation for the chosen time, to keep the work going there. It waits while a reply runs and while every login is out of its plan, runs at most 48 times a day, and turns itself off (saying so in the conversation) after three runs in a row that moved nothing. (#956)
+- **Agents know what still waits on people.** Approvals not decided and questions not answered stay in the agent's context while they wait (the newest eight), so the next reply doesn't ask again and goes on with what doesn't depend on them. (#956)
+- **Classifiers on your own gateway.** Settings › Classifiers has a provider for a company gateway: its address, the API it speaks (TypeSafe's, OpenAI's or Google's), the model and an optional key, checked before saving. It decides who replies in a channel and what an agent clicks, like the others. (#967)
 
 ### Changed
 
 - **Small hints on the phone are easier to read.** The faintest text color on Android and iPhone reaches at least 4.5:1 contrast on every surface, in light and dark. (#889)
+- **A reply waits for the plan to come back.** A reply that runs out of its plan on every login it could use waits until the earliest of those plans resets, as their windows tell, and tries again then, instead of giving up after about two hours. A login that ran out sits out until its own reset. (#956)
+- **Cursor CLI starts faster and thinks out loud.** Turns share the plugin cache and stream the model's thinking as it goes, and each turn keeps its own folder, so an agent can answer in parallel. (#881)
+- **npm CLIs under your own prefix are found.** A harness installed with `npm install -g` into a user-level prefix (`prefix=` in `~/.npmrc`, or `NPM_CONFIG_PREFIX`) shows as installed, even when the app opens from the Dock. (#924)
 
 ### Fixed
 
 - **An agent's own color on the phone.** The editor on Android and iPhone shows the agent's custom color as its own swatch instead of the preset under it, and picking a preset clears the custom color even when it is the same base. (#890)
+- **The agent's browser on Windows with a long user folder.** Chrome needs 133 more characters for a service worker's cache: above a 126-character profile path, each Chrome gets a short junction to its folder, and falls back to the long path where there are no junctions. (#957)
+- **The Cofre keys card on an agent's Tools tab** has its padding back. (#965)
 - **Dictation can't go missing from a build.** Packaging stops when Whisper wasn't prepared for the target or is older than the script that prepares it, and checks the copy in the app. Local Mac and Windows builds prepare it like the releases do, the Linux ARM64 package keeps its CPU library, and the Debian package depends on `libgomp1`. (#938)
+
+### Security
+
+- **A reply made of several people's requests** runs with only what all of them can see, never as one of them or as the owner: it saves no one's personal memory and opens no one's DM, and work it hands on stays within the same bounds. A queued follow-up keeps the access of whoever asked, so a later message can't change it, and re-reads the person when it starts. (#937, #955)
+- **Secrets in step outputs and connector results.** More secret patterns are masked (`PASSWORD=`, `TOKEN=`, `API_KEY=`, Stripe keys, PEM blocks), and connector results and errors get the Cofre's masking. (#955)
+- **Server sign-in.** Sign-in tickets are bound to the sign-in that asked for them, linking an email asks for confirmation, and one address can hold at most 20 sign-ins waiting. (#955)
 
 ## [0.7.1] - 2026-12-17
 
