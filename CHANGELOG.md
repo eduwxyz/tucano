@@ -4,6 +4,13 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Melhorado:** quando um agente guarda uma memória ou agenda uma rotina, a conversa mostra só uma etiqueta discreta ("Guardou na memória", "Agendou uma rotina"). Um clique abre o texto, com Desfazer.
+
+### Changed
+
+- **Quieter notice for saved memories and scheduled routines.** Under an agent's reply, the boxed "Guardou: …" and "Agendou: …" become one small grey pill ("Guardou na memória" / "Guardou N memórias", "Agendou uma rotina" / "Agendou N rotinas"). Click it to read the text and use Desfazer (and Ver for routines). "Quer guardar" is unchanged. (#975)
+
 ## [0.8.0] - 2026-12-20
 
 > **Em português:**
