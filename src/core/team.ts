@@ -10,6 +10,7 @@ import { overlongSkillNote } from '../shared/skills'
 import { bossOf, possibleBosses } from '../shared/org'
 import { describeSchedule, MAX_AGENT_ROUTINES, modelInfo, QUIET_MAX, QUIET_MIN, type Agent, type AgentColor, type Effort, type GrantLevel, type Routine, type Schedule, type Trigger } from '../shared/types'
 import { cleanLook } from './agent-look'
+import { skillName } from './skills'
 import type { Db } from './db'
 
 const FENCE = 'tucano-team'
@@ -193,11 +194,14 @@ export function importTeam(db: Db, text: string, defaultLimit: number, by = db.o
   }
 
   for (const k of data.skills ?? []) {
-    if (db.skills().some((x) => x.state === 'active' && x.name === k.name)) continue
-    const note = overlongSkillNote(k.name, k.body.length)
+    // A file written by hand may name a skill as a title ("Release checklist"): it's kept under the name
+    // agents read it by (read_skill looks a skill up by skillName), as a skill made here would be.
+    const name = skillName(k.name ?? '')
+    if (!name || db.skills().some((x) => x.state === 'active' && x.name === name)) continue
+    const note = overlongSkillNote(name, k.body.length)
     if (note) longSkills.push(note)
     const at = Date.now()
-    db.saveSkill({ id: randomUUID(), name: k.name, description: k.description, body: k.body, agents: k.agents.flatMap((h) => byHandle(h) ?? []), state: 'active', createdAt: at, updatedAt: at })
+    db.saveSkill({ id: randomUUID(), name, description: k.description, body: k.body, agents: k.agents.flatMap((h) => byHandle(h) ?? []), state: 'active', createdAt: at, updatedAt: at })
     added.skills++
   }
 

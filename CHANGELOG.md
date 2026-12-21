@@ -4,6 +4,13 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Corrigido:** uma skill que chega num time importado com nome de título ("Checklist de Lançamento") agora abre para os agentes. Antes o agente via a skill na lista, mas o app dizia que ela não existia. As que já tinham sido importadas assim também passam a abrir.
+
+### Fixed
+
+- **Skills from an imported team can be read.** A team file that names a skill as a title ("Release checklist") now keeps it under the name agents read it by, as a skill made in the app is. Before, the agent saw the skill in its list but reading it said there was no such skill. Skills already imported that way open too.
+
 ## [0.8.1] - 2026-12-21
 
 > **Em português:**

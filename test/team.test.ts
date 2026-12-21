@@ -8,6 +8,7 @@ import { Db } from '../src/core/db'
 import { claudeParser } from '../src/core/engines/claude'
 import { report } from '../src/core/report'
 import { backup, exportTeam, importTeam } from '../src/core/team'
+import { Skills } from '../src/core/skills'
 
 const agent = (id: string, handle: string, extra: Partial<Agent> = {}): Agent => ({
   id, name: handle[0]!.toUpperCase() + handle.slice(1), handle, role: 'Engenharia', color: 'sky', instructions: 'Dev do app.', modelId: 'opus', effort: 'high', limit: 10_000_000, used: 0, grants: {}, memory: 'auto', computer: true, archived: false, ...extra
@@ -43,6 +44,32 @@ describe('the team as a file', () => {
     expect(b.routines()[0]).toMatchObject({ enabled: false, trigger: { kind: 'poll', connectorId: 'lin2' } })
     expect(importTeam(b, md, 2_000_000)).toBe('Nada novo: tudo já existia aqui.')
     expect(() => importTeam(b, '# outro arquivo', 1)).toThrow('não é um time exportado')
+  })
+
+  it('keeps a skill a file names as a title under the name agents read it by', () => {
+    const file = (name: string): string =>
+      ['```json tucano-team', JSON.stringify({ version: 1, agents: [{ handle: 'dev', name: 'Dev', role: '', color: 'sky', instructions: '', model: 'opus', effort: 'medium', limit: 0, web: true, computer: false, grants: {} }], skills: [{ name, description: 'Antes de lançar', body: 'Confira tudo.', agents: ['dev'] }], channels: [], routines: [] }), '```'].join('\n')
+    const db = fresh()
+    importTeam(db, file('Checklist de Lançamento'), 1_000_000)
+    expect(db.skills()[0]?.name).toBe('checklist-de-lancamento')
+    // The same skill again, by its title: already there, not a second one.
+    expect(importTeam(db, file('Checklist de Lançamento'), 1_000_000)).toBe('Nada novo: tudo já existia aqui.')
+    const dev = db.agents().find((a) => a.handle === 'dev')!
+    const skills = new Skills({ db, emit: () => {} })
+    for (const asked of ['Checklist de Lançamento', 'checklist-de-lancamento']) {
+      const out = skills.read(dev, { name: asked })
+      expect(out.error).toBeUndefined()
+      expect(out.skill?.name).toBe('checklist-de-lancamento')
+    }
+  })
+
+  it('still reads a skill an earlier import kept under its title', () => {
+    const db = fresh()
+    db.saveAgent(agent('d', 'dev'))
+    db.saveSkill({ id: 'k', name: 'Checklist de Lançamento', description: 'Antes de lançar', body: 'Confira tudo.', agents: ['d'], state: 'active', createdAt: 1, updatedAt: 1 })
+    const out = new Skills({ db, emit: () => {} }).read(db.agent('d')!, { name: 'Checklist de Lançamento' })
+    expect(out.error).toBeUndefined()
+    expect(out.reply).toContain('Confira tudo.')
   })
 
   it('imports a long team skill whole and reports the excess over the recommendation', () => {

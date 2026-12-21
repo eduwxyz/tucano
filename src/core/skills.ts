@@ -160,7 +160,9 @@ export class Skills {
   // `read_skill`: a linked one is read from its file now, and can open its other files.
   read(agent: Agent, args: Record<string, unknown>): Outcome {
     const name = skillName(String(args['name'] ?? ''))
-    const k = this.forAgent(agent.id).find((s) => s.name === name)
+    // By the stored name read the same way too: a team imported before names were normalized there kept
+    // them as written ("Release checklist"), and no name the agent passes would find it otherwise.
+    const k = this.forAgent(agent.id).find((s) => s.name === name) ?? this.forAgent(agent.id).find((s) => skillName(s.name) === name)
     if (!k) return { reply: L('core.skills.youDontHaveASkillCalledName', { name }), error: true }
     if (!k.source) return { reply: `# ${k.name}\n${L('core.skills.whenToUse')}: ${k.description}\n\n${k.body}`, skill: k }
     const file = typeof args['file'] === 'string' && args['file'].trim() ? args['file'].trim() : undefined
