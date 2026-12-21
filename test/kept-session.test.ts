@@ -665,6 +665,44 @@ describe('a Claude Code process kept open', () => {
     engine.dispose!()
   }, 30_000)
 
+  // Claude Code's result reports total_cost_usd for the whole process so far, while its usage is the
+  // turn's own: a reply in a kept process costs that total less what the process had cost before.
+  const costs = (events: EngineEvent[]): (number | undefined)[] => events.flatMap((e) => (e.type === 'done' ? [e.usage?.apiCostUsd] : []))
+
+  it('counts the cost of each reply in a kept process, not what the process cost since it opened', async () => {
+    const engine = claudeEngine(() => bin, async () => ({ env: {} }))
+    const turn = (resume: boolean): Turn => ({ model: 'haiku', effort: 'low', system: 'x', prompt: 'oi', cwd: dir, account: cfg, signal: new AbortController().signal, session: { id: 's1', resume, keep: true } })
+    const first = await collect(engine.run(turn(false)))
+    const second = await collect(engine.run(turn(true)))
+    expect(textOf(second).split(' ')[0]).toBe(textOf(first).split(' ')[0]) // the same process
+    expect(costs(first)[0]).toBeCloseTo(0.01, 10)
+    expect(costs(second)[0]).toBeCloseTo(0.02, 10) // the process reported 0.03: both replies
+    engine.dispose!()
+  }, 30_000)
+
+  it('counts a kept session resumed in a new process from that process’s start', async () => {
+    const before = claudeEngine(() => bin, async () => ({ env: {} }))
+    const turn = (resume: boolean): Turn => ({ model: 'haiku', effort: 'low', system: 'x', prompt: 'oi', cwd: dir, account: cfg, signal: new AbortController().signal, session: { id: 's1', resume, keep: true } })
+    expect(costs(await collect(before.run(turn(false))))[0]).toBeCloseTo(0.01, 10)
+    before.dispose!()
+    const after = claudeEngine(() => bin, async () => ({ env: {} }))
+    const resumed = await collect(after.run(turn(true)))
+    expect(textOf(resumed)).toMatch(/turn=1 resume=true/)
+    expect(costs(resumed)[0]).toBeCloseTo(0.01, 10)
+    after.dispose!()
+  }, 30_000)
+
+  it('keeps the cost of a reply with no session, one process each, as Claude Code reports it', async () => {
+    const engine = claudeEngine(() => bin, async () => ({ env: {} }))
+    const turn = (): Turn => ({ model: 'haiku', effort: 'low', system: 'x', prompt: 'oi', cwd: dir, account: cfg, signal: new AbortController().signal })
+    const first = await collect(engine.run(turn()))
+    const second = await collect(engine.run(turn()))
+    expect(textOf(second).split(' ')[0]).not.toBe(textOf(first).split(' ')[0]) // a process each
+    expect(costs(first)[0]).toBeCloseTo(0.01, 10)
+    expect(costs(second)[0]).toBeCloseTo(0.01, 10)
+    engine.dispose!()
+  }, 30_000)
+
   it('takes a session back after a restart only while its file is there, and its clean leaves that file', async () => {
     const work = join(dir, 'agents')
     const cwd = join(work, 'a1')
