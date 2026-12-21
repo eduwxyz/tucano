@@ -6,6 +6,7 @@ import { extname } from 'node:path'
 import { L, locale } from '../shared/lang'
 import { MAX_WIKI_FILE } from '../shared/rpc-shapes'
 import { safeFetch } from './safe-fetch'
+import { zipFromBuffer } from './zip'
 
 export const MAX_FILE = MAX_WIKI_FILE
 export const MAX_TEXT = 400_000 // characters kept from one source
@@ -54,7 +55,7 @@ export function parseCsv(text: string): string[][] {
 
 // A .docx or .xlsx is a zip. Before handing one to a parser, its own table of contents says how big it
 // gets once opened: a few kilobytes can unpack into gigabytes and take the whole app down with them.
-const MAX_UNZIPPED = 200 * 1024 * 1024
+export const MAX_UNZIPPED = 200 * 1024 * 1024
 const MAX_ZIP_ENTRIES = 5000
 export function checkZip(data: Buffer): void {
   const tooBig = (): Error => new Error(L('core.wikiExtract.thisFileIsTooBigInsideTo'))
@@ -112,6 +113,69 @@ export async function extractFile(name: string, data: Buffer): Promise<string> {
   if (ext === '.csv') return clip(table(parseCsv(data.toString('utf8'))))
   if (TEXT.has(ext) || !ext) return clip(data.toString('utf8'))
   throw new Error(L('core.wikiExtract.iCantReadExtFilesYetPdfWord', { ext }))
+}
+
+// What has no known kind but reads as plain text (code, a config, a log): no NUL byte and valid UTF-8 at the start.
+export const looksLikeText = (data: Buffer): boolean => {
+  const head = data.subarray(0, 8192)
+  return !head.includes(0) && !head.toString('utf8').includes('\uFFFD')
+}
+
+// A file attached to a message, as text for the agent. A .zip is opened in memory: first the list of what's in
+// it, then the text of each file extractFile reads (or that is plain text). Every cap is checked against the
+// zip's own table of contents before an entry is inflated, and a zip inside the zip is only listed, never opened.
+// The wiki and Documents don't take a .zip: they call extractFile.
+export const MAX_ZIP_READ = 200 // entries read from one .zip
+const IMAGES = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.heic', '.heif', '.bmp', '.tif', '.tiff', '.ico'])
+const size = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
+
+export async function extractAttachment(name: string, data: Buffer): Promise<string> {
+  if (extname(name).toLowerCase() !== '.zip') return extractFile(name, data)
+  if (data.length > MAX_FILE) throw new Error(L('core.wikiExtract.fileIsOverMaxfileMb', { maxFile: MAX_FILE / 1024 / 1024 }))
+  const zip = zipFromBuffer(data) // throws, saying the zip is broken
+  const list: string[] = []
+  const parts: string[] = []
+  let read = 0
+  let unzipped = 0
+  let chars = 0
+  for (const e of [...zip.entries.values(), ...zip.locked]) {
+    const path = e.name.replace(/\\/g, '/')
+    if (path.startsWith('__MACOSX/') || /(^|\/)\.DS_Store$/.test(path)) continue
+    const ext = extname(path).toLowerCase()
+    // Why this one isn't read, decided from the table of contents alone; undefined: read it.
+    const skip = (): string | undefined => {
+      if (path.startsWith('/') || /^[A-Za-z]:/.test(path) || path.split('/').includes('..')) return L('core.wikiExtract.zipSkipPath')
+      if (zip.locked.includes(e)) return L('core.wikiExtract.zipSkipLocked')
+      if (ext === '.zip') return L('core.wikiExtract.zipSkipZip')
+      if (IMAGES.has(ext)) return L('core.wikiExtract.zipSkipImage')
+      if (e.size > MAX_FILE) return L('core.wikiExtract.fileIsOverMaxfileMb', { maxFile: MAX_FILE / 1024 / 1024 })
+      if (read >= MAX_ZIP_READ) return L('core.wikiExtract.zipSkipCount', { max: MAX_ZIP_READ })
+      if (unzipped + e.size > MAX_UNZIPPED || chars >= MAX_TEXT) return L('core.wikiExtract.zipSkipTotal')
+      return undefined
+    }
+    let why = skip()
+    if (!why) {
+      read++
+      unzipped += e.size
+      try {
+        const bytes = zip.read(e.name, MAX_FILE)!
+        // A kind extractFile reads goes through it (a scanned PDF says why it can't); anything else only as plain text.
+        let text: string
+        if (ACCEPTS.includes(ext)) text = await extractFile(path, bytes)
+        else if (looksLikeText(bytes)) text = bytes.toString('utf8')
+        else throw new Error(L('core.wikiExtract.zipSkipBinary'))
+        if (text.trim()) {
+          parts.push(`## ${path}\n\n${text.trim()}`)
+          chars += text.length
+        } else why = L('core.wikiExtract.zipSkipEmpty')
+      } catch (err) {
+        why = (err instanceof Error ? err.message : String(err)).split('\n')[0]!.slice(0, 160)
+      }
+    }
+    list.push(`- ${path} (${size(e.size)})${why ? ` — ${why}` : ''}`)
+  }
+  if (!list.length) return L('core.wikiExtract.zipIsEmpty')
+  return clip([L('core.wikiExtract.zipFiles', { n: list.length }), list.join('\n'), ...parts].join('\n\n'))
 }
 
 export type Fetcher = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<Response>

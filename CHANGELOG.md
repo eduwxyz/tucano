@@ -4,6 +4,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- **Read a .zip attached to a message.** The agent gets the list of the files inside it and the text of each one it can read (PDF, Word, spreadsheets, CSV, text and code), all in memory, with caps on the number of files and on what is unpacked. A .zip inside it and files behind a password are only listed. Works for files attached in a conversation and documents that arrive on WhatsApp.
+
 ## [0.8.2] - 2026-12-21
 
 > **Em português:**
