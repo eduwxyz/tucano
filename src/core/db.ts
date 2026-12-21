@@ -825,6 +825,10 @@ export const MIGRATIONS = [
     text TEXT NOT NULL,
     PRIMARY KEY (message_id, step_id)
   );
+  `,
+  // A person's decisions in a conversation since a time (personActedSince), without reading every approval there.
+  `
+  CREATE INDEX IF NOT EXISTS approvals_decided_by_person ON approvals (conversation_id, decided_at) WHERE decided_by IS NOT NULL;
   `
 ]
 
@@ -1929,6 +1933,14 @@ export class Db {
   lastMessageAt(conversationId: string): number {
     const r = this.db.prepare('SELECT MAX(at) AS at FROM messages WHERE conversation_id = ?').get(conversationId) as { at: number | null } | undefined
     return Number(r?.at ?? 0)
+  }
+
+  // Whether a person did something in a conversation after `at`: wrote there, or decided an approval
+  // asked there (an expired one decides itself, and isn't a person).
+  personActedSince(conversationId: string, at: number): boolean {
+    return !!this.db
+      .prepare("SELECT 1 FROM messages WHERE conversation_id = ? AND at > ? AND author_kind = 'person' UNION ALL SELECT 1 FROM approvals WHERE conversation_id = ? AND decided_at > ? AND decided_by IS NOT NULL LIMIT 1")
+      .get(conversationId, at, conversationId, at)
   }
 
   // Whether a reply in a conversation waits to try again by itself (Runner.waitToRetry).

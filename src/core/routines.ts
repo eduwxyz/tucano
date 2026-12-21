@@ -539,17 +539,21 @@ export class Routines {
     if (now - afterActivity < lt.minutes * 60_000 || firedLatest.length >= QUIET_DAY_MAX) return
     const last = latest.lastMessageId
     const judged = !last || last === lt.judged
-    // A message posted in the conversation after our last run (a person replying or an approval running) resets the idle count.
+    // A person who wrote here or decided an approval since the last run starts the count over, that
+    // run included: the agent gets QUIET_IDLE_STOP runs from there. Only a person: the teammates the run
+    // called in, and the note of a job that stopped, are that run's own work, and counting them would
+    // keep a run that moves nothing from ever stopping.
     const lastAt = last ? (this.deps.db.message(last)?.at ?? 0) : 0
-    const newActivity = !!last && this.deps.db.lastMessageAt(r.conversationId) > lastAt
-    const baseIdle = newActivity ? 0 : (lt.idle ?? 0)
-    const idle = judged ? baseIdle : this.movedNothing(last) ? baseIdle + 1 : 0
+    const personActed = !!last && this.deps.db.personActedSince(r.conversationId, lastAt)
+    const idle = personActed ? 0 : judged ? (lt.idle ?? 0) : this.movedNothing(last) ? (lt.idle ?? 0) + 1 : 0
     const trigger = { ...lt, fired: [...firedLatest, now], idle, ...(last ? { judged: last } : {}) }
     if (idle >= QUIET_IDLE_STOP) {
       // While approvals or questions still wait on a person here, hold off without turning the routine off:
       // it stays quiet until a person answers or writes here, then resumes on its own.
+      // Kept only when it changes: held, it's looked at every tick, and each save goes to every screen.
       if (this.hasWaiting(r.conversationId, now)) {
-        this.store({ ...latest, trigger: { ...trigger, fired: firedLatest } })
+        const held = { ...trigger, fired: firedLatest }
+        if (JSON.stringify(held) !== JSON.stringify(lt)) this.store({ ...latest, trigger: held })
         return
       }
       return this.tired({ ...latest, trigger: { ...trigger, fired: firedLatest } })

@@ -15,10 +15,21 @@ export function planWindowsOf(settings: Pick<Settings, 'quota' | 'codexQuota' | 
   return undefined
 }
 
-// When the plan lets the login work again: the latest reset among its full windows. With both the
-// five-hour and weekly windows full, the login stays out until the weekly window resets too.
+// When the plan lets the login work again. Windows at 100% all have to reset, so it's the latest of
+// those. Windows only nearly full (FULL, or a reading from before the last replies) may not be out
+// at all: then it's the earliest, since a try that finds the plan still out costs nothing, while
+// sitting out until a week's window resets on a stale reading would stop the agent for days.
 // undefined: no full window that resets later, so nothing says it's out, or until when.
 export function freesUpAt(q: CodexQuota | undefined, now: number): number | undefined {
   const full = (q?.windows ?? []).filter((w) => w.utilization >= FULL && w.resetsAt > now)
-  return full.length ? Math.max(...full.map((w) => w.resetsAt)) : undefined
+  const out = full.filter((w) => w.utilization >= 1)
+  if (out.length) return Math.max(...out.map((w) => w.resetsAt))
+  return full.length ? Math.min(...full.map((w) => w.resetsAt)) : undefined
+}
+
+// When a login is known to be out, before trying it: the latest reset among windows at 100% only. A
+// nearly full one may still take a reply, so checking ahead (a quiet routine) doesn't wait on it.
+export function outUntil(q: CodexQuota | undefined, now: number): number | undefined {
+  const out = (q?.windows ?? []).filter((w) => w.utilization >= 1 && w.resetsAt > now)
+  return out.length ? Math.max(...out.map((w) => w.resetsAt)) : undefined
 }

@@ -38,7 +38,7 @@ import { accountDir } from './engines/detect'
 import { ANTIGRAVITY_TOOL_OUTPUT } from './engines/antigravity'
 import { outOfQuota } from './engines/cli'
 import { hasAccounts, loginsInOrder, nextLogin, noLoginLeft, Spent, SPENT_MS, USUAL_LOGIN } from '../shared/primary-login'
-import { freesUpAt, planWindowsOf } from '../shared/plan-reset'
+import { freesUpAt, outUntil, planWindowsOf } from '../shared/plan-reset'
 import { ALWAYS_LOAD, missingArgs, textResult, type Gateway, type Session, type ToolDef } from './gateway'
 import { Followups, replyKey } from './followups'
 import { sessionConfig, Sessions, type SessionPlan, type Shown } from './sessions'
@@ -1034,9 +1034,10 @@ export class Runner {
   }
 
   // When an agent's plan is back, while every login its replies could run on is out of it (backAt).
+  // Asked before anything ran, so only windows at 100% say a login is out (outUntil).
   async planBack(agentId: string): Promise<number | undefined> {
     const agent = this.deps.db.agent(agentId)
-    return agent ? this.backAt(agent, await this.deps.settings(), Date.now()) : undefined
+    return agent ? this.backAt(agent, await this.deps.settings(), Date.now(), outUntil) : undefined
   }
 
   // A steer goes to the reply running in that conversation, which reads it at its next tool call.
@@ -5178,7 +5179,8 @@ ${note}`,
   // When this agent can reply again, once every login its replies could run on is out of its plan: the
   // earliest one back, by that plan's windows. undefined: one of them isn't known to be out (another
   // harness, an API key, windows not reported yet), so there's no time to wait for.
-  private backAt(agent: Agent, settings: Settings, now: number): number | undefined {
+  // `until`: when one login is back by its windows; freesUpAt after a reply failed on the plan.
+  private backAt(agent: Agent, settings: Settings, now: number, until = freesUpAt): number | undefined {
     const logins: { engine: EngineId; id: string }[] = []
     const main = modelInfo(agent.modelId)
     if (main) {
@@ -5196,7 +5198,7 @@ ${note}`,
     }
     let back: number | undefined
     for (const l of logins) {
-      const at = freesUpAt(planWindowsOf(settings, l.engine, l.id), now)
+      const at = until(planWindowsOf(settings, l.engine, l.id), now)
       if (at === undefined) return undefined
       back = back === undefined ? at : Math.min(back, at)
     }
