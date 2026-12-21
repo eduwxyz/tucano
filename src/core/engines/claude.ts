@@ -94,7 +94,14 @@ export function claudeInput(turn: Pick<Turn, 'prompt' | 'blocks' | 'images' | 's
   return `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`
 }
 
-export function claudeParser(): Parser {
+// A kept session's result reports in total_cost_usd what the whole session has cost so far: the
+// process kept open adds each reply to it, and one started with --resume picks it up where the
+// last one left it. A reply's own cost is that total less the one reported before it.
+export interface SessionCost {
+  spent: number
+}
+
+export function claudeParser(session?: SessionCost): Parser {
   let doneTokens = 0 // tokens of model calls already finished in this turn
   let doneCache = 0
   let callInput = 0
@@ -173,7 +180,7 @@ export function claudeParser(): Parser {
               inputTokens: num(u['input_tokens']) + cacheRead + num(u['cache_creation_input_tokens']),
               cacheReadTokens: cacheRead,
               outputTokens: num(u['output_tokens']),
-              apiCostUsd: typeof ev['total_cost_usd'] === 'number' ? ev['total_cost_usd'] : undefined,
+              apiCostUsd: costOf(ev['total_cost_usd'], session),
               ...(model ? { responseModel: model } : {})
             }
           })
@@ -187,6 +194,16 @@ export function claudeParser(): Parser {
       return [{ type: 'error', message: L('core.engines.claude.claudeCodeExitedWithoutA', { code, hasCode: code != null }) + (detail ? `\n${detail}` : '') }]
     }
   }
+}
+
+// What a reply cost, from its result's total: past the session's earlier total when there is one.
+// A total lower than that (never seen) is taken as it came.
+function costOf(total: unknown, session?: SessionCost): number | undefined {
+  if (typeof total !== 'number') return undefined
+  if (!session) return total
+  const own = total >= session.spent ? total - session.spent : total
+  session.spent = total
+  return own
 }
 
 // Without CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC the CLI makes one more model call after the
@@ -212,7 +229,7 @@ const configDirOf = (account?: string): string => account || process.env['CLAUDE
 // A kept session that grew too big, summed up by Claude Code itself before the turn: /compact is
 // one more message to the same process, answered with a compact_boundary and an empty result. Only
 // what it says of the sizes comes out (its result reports no usage); a compaction that fails leaves
-// the session as it was, and the turn goes on with it.
+// the session as it was, and the turn goes on with it. What it cost lands in the next reply's.
 async function* compacted(cli: LiveCli, session: NonNullable<Turn['session']>, signal: AbortSignal): AsyncIterable<EngineEvent> {
   for await (const ev of cli.turn(claudeInput({ prompt: '/compact', session }), claudeParser(), signal)) {
     if (ev.type === 'compacted') yield ev
@@ -247,6 +264,7 @@ export function claudeEngine(bin: () => string | undefined, provider: () => Prom
   const kept = new Map<string, Kept>() // by session id
   const files = new Map<string, string>() // session id → its file
   const shapes = new Map<string, TurnShape>() // session id → the settings of its last turn, to start it again
+  const costs = new Map<string, SessionCost>() // session id → its total so far, as Claude Code reported it
   const spares = new Map<string, { cli: LiveCli; timer: NodeJS.Timeout; at: number }>() // by flags and provider
 
   const removing = new Set<Promise<void>>() // session files waiting for their process to exit
@@ -285,15 +303,17 @@ export function claudeEngine(bin: () => string | undefined, provider: () => Prom
     id: 'claude',
     sessions: true,
     compacts: true,
-    // Its file: the next start resumes it from there, while the file is still there.
+    // Its file: the next start resumes it from there, while the file is still there. And its cost so
+    // far, which the resumed process reports again in its first reply's total.
     saved(id) {
       const file = files.get(id)
-      return file ? { file } : undefined
+      return file ? { file, spent: costs.get(id)?.spent ?? 0 } : undefined
     },
     restore(id, state) {
-      const file = (state as { file?: unknown } | undefined)?.file
+      const { file, spent } = (state ?? {}) as { file?: unknown; spent?: unknown }
       if (typeof file !== 'string' || !SESSION_ID.test(id) || !existsSync(file)) return false
       files.set(id, file)
+      if (typeof spent === 'number') costs.set(id, { spent })
       return true
     },
     async *run(turn) {
@@ -326,6 +346,8 @@ export function claudeEngine(bin: () => string | undefined, provider: () => Prom
 
       const { prompt: _p, blocks: _b, images: _i, signal: _s, session: _n, ...shape } = turn
       shapes.set(session.id, shape)
+      const cost = (session.resume && costs.get(session.id)) || { spent: 0 }
+      costs.set(session.id, cost)
       files.set(session.id, join(claudeProjectDir(configDirOf(turn.account), turn.cwd), `${session.id}.jsonl`))
       const key = keptKey(path, turn, session.id, p)
       let k = kept.get(session.id)
@@ -345,7 +367,7 @@ export function claudeEngine(bin: () => string | undefined, provider: () => Prom
           yield* compacted(current.cli, session, turn.signal)
           if (turn.signal.aborted) return
         }
-        for await (const ev of current.cli.turn(claudeInput(turn), claudeParser(), turn.signal)) {
+        for await (const ev of current.cli.turn(claudeInput(turn), claudeParser(cost), turn.signal)) {
           if (ev.type === 'done') ended = true
           yield ev
         }
@@ -430,6 +452,7 @@ export function claudeEngine(bin: () => string | undefined, provider: () => Prom
       const open = kept.get(id)?.cli
       close(id)
       shapes.delete(id)
+      costs.delete(id)
       const file = files.get(id)
       files.delete(id)
       if (!file) return
