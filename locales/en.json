@@ -9740,6 +9740,7 @@
   "ui.usage.perLabelAtAt": "per {label} at {at}",
   "ui.usage.perOpencodeAtAt": "per OpenCode at {at}",
   "ui.usage.percentOfTheMonth": ": {percent} of the month",
+  "ui.usage.percentReReadFromTheCache": "{percent} re-read from the cache",
   "ui.usage.picksWhoRepliesInChannels": "picks who replies in channels",
   "ui.usage.replies": "Replies",
   "ui.usage.replies2": "replies",

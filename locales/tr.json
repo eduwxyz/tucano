@@ -8059,6 +8059,7 @@
   "ui.usage.perLabelAtAt": "{label} başına, {at}",
   "ui.usage.perOpencodeAtAt": "OpenCode başına, {at}",
   "ui.usage.percentOfTheMonth": ": ayın {percent} kadarı",
+  "ui.usage.percentReReadFromTheCache": "{percent} önbellekten yeniden okundu",
   "ui.usage.picksWhoRepliesInChannels": "kanallarda kimin yanıt vereceğini seçer",
   "ui.usage.replies": "Yanıtlar",
   "ui.usage.replies2": "yanıt",

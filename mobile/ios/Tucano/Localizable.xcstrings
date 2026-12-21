@@ -826,6 +826,7 @@
         }
       }
     },
+    "%lld%% relido do cache": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%lld%% re-read from the cache"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "%lld%% relido do cache"}}}},
     "%@, %lld esperando": {
       "localizations": {
         "en": {

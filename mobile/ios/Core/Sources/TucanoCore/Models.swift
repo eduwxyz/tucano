@@ -933,15 +933,27 @@ public struct BrowserView: Decodable, Hashable, Sendable {
 // MARK: usage
 
 public struct UsageReport: Decodable, Sendable {
-    public var total: Double?
+    public var total: Double? // counted for limits: cache reads weigh 0.1
+    public var raw: Double? // every token; missing from servers before it
+    public var cacheRead: Double?
     public var replies: Double?
     public var apiUsd: Double?
     public var avgMs: Double?
     public var lastMonth: Double?
+    public var lastMonthRaw: Double?
     public var daysInMonth: Int?
     public var days: [[String: Double]]?
     public var who: [Who]?
     public var models: [ModelUse]?
+    /// The month in every token, as the CLI counts them; a server from before `raw` sends only the weighted total.
+    public var month: Double { raw ?? total ?? 0 }
+    /// The same stretch of last month, counted like `month`.
+    public var monthBefore: Double? { raw != nil ? lastMonthRaw : lastMonth }
+    /// Of `month`, the percent re-read from the cache; nil from a server from before `raw`.
+    public var cacheShare: Int? {
+        guard raw != nil, let cacheRead, month > 0 else { return nil }
+        return Int((cacheRead / month * 100).rounded())
+    }
     public struct Who: Decodable, Hashable, Sendable { public var id: String; public var tokens: Double; public var replies: Double?; public var avgMs: Double? }
     public struct ModelUse: Decodable, Hashable, Sendable { public var model: String; public var engine: String?; public var tokens: Double }
 }
