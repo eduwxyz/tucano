@@ -136,6 +136,7 @@ import { hasServers, NodeCard, ServersCard } from './Servers'
 import { HomePhoneCard } from './HomePhone'
 import { useWorkspaceList } from './Workspaces'
 import { AccountCard } from './Account'
+import { TrajectorySettings } from './TrajectorySettings'
 import { SettingsGroups, SettingsJumps, SettingsResults, SettingsSubject, SettingsSubjectTitle, glideTo } from './SettingsLayout'
 import { searchSettings, settingsGroups, settingsGroupLabel, settingsStructure, settingsTabAliases, settingsTabStructure, type SettingsPageId, type SettingsSection, type SettingsSectionId } from '../settings-structure'
 import { workspaceLabel } from '../../../shared/workspaces'
@@ -4767,6 +4768,7 @@ export function SettingsPage(): ReactNode {
             </Card>
           </SectionAnchor>
         )}
+        {on('workspace') && admin && <SectionAnchor id="trajectory-settings" sections={structure}><TrajectorySettings /></SectionAnchor>}
         {on('workspace') && owner && <SectionAnchor id="workspace-danger" sections={structure}><WorkspaceDangerArea /></SectionAnchor>}
       </div>
     </Page>

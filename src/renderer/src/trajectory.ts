@@ -1,6 +1,6 @@
 // Trajetória: what a reply did, step by step, and the comments people leave on it.
 //
-// This module is the window's only door to the core's trajectory: the seven calls, and the small
+// This module is the window's only door to the core's trajectory: its calls, and the small
 // readings of the tree the page does on its own (children, counting, search). Nothing outside this
 // file names a method or a field, so a change in src/shared/trajectory.ts stops here.
 import type { TrajectoryNode, TrajectoryNote, TrajectoryNotesPage, TrajectoryNotesQuery, TrajectoryQuery, TrajectoryTree } from '../../shared/trajectory'
@@ -13,6 +13,10 @@ export const addTrajectoryNote = (nodeId: string, text: string): Promise<{ note:
 export const editTrajectoryNote = (noteId: string, text: string): Promise<{ note: TrajectoryNote }> => call('trajectoryNoteEdit', { noteId, text })
 export const removeTrajectoryNote = (noteId: string): Promise<{ ok: true }> => call('trajectoryNoteDelete', { noteId })
 export const loadTrajectoryNotes = (q: TrajectoryNotesQuery): Promise<TrajectoryNotesPage> => call('trajectoryNotes', q)
+// Settings › Workspace › Trajectory: the database's size, deleting it, and exporting it as JSON (admins).
+export const trajectoryStats = (): Promise<{ sizeBytes: number }> => call('trajectoryStats')
+export const deleteTrajectory = (): Promise<{ sizeBytes: number }> => call('trajectoryDelete')
+export const exportTrajectory = (): Promise<{ filename: string; content: string; sizeBytes: number }> => call('trajectoryExport')
 
 // The nodes as a tree, in the order they happened: children by `seq`, roots first, and a node whose
 // parent is on another page reads as a root (the page still makes sense from where it starts).
