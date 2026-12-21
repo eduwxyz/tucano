@@ -121,6 +121,45 @@ By default the server only listens on the server itself (`127.0.0.1`), because a
 
 Never expose port 7337 on a public address without HTTPS.
 
+## Several workspaces on one server
+
+Run one container per workspace, each on its own local port and named volume, behind a reverse proxy with **one subdomain per workspace**. Cookies, sign-in links and live updates (SSE) stay separate per subdomain, and the desktop app can connect to all of them at once (**Settings › Servers**).
+
+```bash
+docker run -d --name tucano-a --restart unless-stopped \
+  -p 127.0.0.1:7337:7337 -v tucano-a:/home/tucano \
+  -e TUCANO_URL=https://a.tucano.example.com -e TUCANO_TRUST_PROXY=1 \
+  ghcr.io/eduwxyz/tucano:latest
+docker run -d --name tucano-b --restart unless-stopped \
+  -p 127.0.0.1:7338:7337 -v tucano-b:/home/tucano \
+  -e TUCANO_URL=https://b.tucano.example.com -e TUCANO_TRUST_PROXY=1 \
+  ghcr.io/eduwxyz/tucano:latest
+docker exec tucano-a node out/main/server.js link
+docker exec tucano-b node out/main/server.js link
+```
+
+With Caddy:
+
+```
+a.tucano.example.com {
+  reverse_proxy 127.0.0.1:7337 {
+    flush_interval -1
+  }
+}
+b.tucano.example.com {
+  reverse_proxy 127.0.0.1:7338 {
+    flush_interval -1
+  }
+}
+```
+
+- **`TUCANO_URL` is required** on each container (`https://<its subdomain>`): without it, `link` and `pair` print `http://localhost:7337`.
+- **`TUCANO_TRUST_PROXY=1` is recommended**: without it, every visitor appears with the proxy's address, so the wrong-token lockout hits the whole workspace.
+- **Keep the `Host` header** in the proxy (Caddy does by default; in nginx, `proxy_set_header Host $host`). If `Host` changes, `/rpc` and `/events` return `403`. Use `flush_interval -1` in Caddy so live updates (SSE) aren't buffered.
+- **No path prefixes** (`example.com/a/`): the desktop and mobile apps only keep the origin of a server address, so use subdomains.
+- **Everything stays separate**: each workspace has its own token, sign-in link and harness logins. Give each workspace a name so they don't all show up as "Tucano" in the browser.
+- **Volume names in Compose**: avoid single-letter names (`a:/home/tucano` is read as a Windows drive); use names like `tucano-a`.
+
 ## Keeping it running
 
 Run Tucano as a systemd service, under your own user. Save this as `/etc/systemd/system/tucano.service` and change the user and the path:
