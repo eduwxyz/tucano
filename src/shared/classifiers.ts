@@ -2,14 +2,20 @@
 // fixed set, a yes or no, a position on a scale. It never writes a sentence, so it answers in a few
 // hundred milliseconds and hands back a probability for every option, which is what a decision made
 // in code needs. TypeSafe's Jev was the first one Tucano used; the same job is done by OpenAI's
-// Luna (Decisions API), Google's Gemini Decision 1, and Jev itself through OpenRouter.
+// Luna (Decisions API), Google's Gemini Decision 1, Jev itself through OpenRouter, and a company's
+// own gateway that speaks one of those three APIs at an address of its own.
 //
 // One classifier is chosen per job (src/shared/classifiers.ts `ClassifierJob`): who replies in a
 // channel, and what an agent should click in a page.
 import { L } from './lang'
 import type { Settings } from './types'
 
-export type ClassifierProvider = 'typesafe' | 'openrouter' | 'openai' | 'gemini'
+export type ClassifierProvider = 'typesafe' | 'openrouter' | 'openai' | 'gemini' | 'custom'
+
+// The API a gateway of the person's own speaks: TypeSafe's (POST …/systemone), OpenAI's Decisions
+// (POST …/decisions) or Google's (POST …/decisions). The request and the answer are those providers'.
+export type ClassifierFormat = 'typesafe' | 'openai' | 'gemini'
+export const CLASSIFIER_FORMATS: readonly ClassifierFormat[] = ['typesafe', 'openai', 'gemini']
 
 // Where a classifier is used. A job has at most one classifier, and unassigned means off.
 export type ClassifierJob = 'routing' | 'browser'
@@ -19,11 +25,13 @@ export interface ClassifierConfig {
   name: string
   provider: ClassifierProvider
   model: string
+  baseUrl?: string // a gateway of the person's own: where it answers, up to the path the API adds
+  format?: ClassifierFormat // a gateway of the person's own: which API it speaks
 }
 
 export interface ProviderSpec {
   provider: ClassifierProvider
-  label: string // the vendor, as the person knows it
+  readonly label: string // the vendor, as the person knows it
   defaultName: string // what a new classifier of this provider is called until the person renames it
   model: string // the model a new classifier of this provider starts with
   models: string[] // the ones worth offering, the default first
@@ -67,6 +75,19 @@ export const PROVIDERS: readonly ProviderSpec[] = [
     models: ['gemini-decision-1'],
     box: false,
     keyHint: () => L('shared.classifiers.googleAiStudioKeyWithThe')
+  },
+  {
+    provider: 'custom',
+    get label() {
+      return L('shared.classifiers.yourGateway')
+    },
+    get defaultName() {
+      return L('shared.classifiers.yourGateway')
+    },
+    model: '', // the gateway's own name for it: the person types it
+    models: [],
+    box: false, // a screenshot goes only to TypeSafe itself
+    keyHint: () => L('shared.classifiers.gatewayKeyIsOptional')
   }
 ]
 
@@ -76,6 +97,44 @@ export const providerSpec = (p: ClassifierProvider): ProviderSpec => PROVIDERS.f
 export const JEV_CLASSIFIER: ClassifierConfig = { id: 'jev', name: 'Jev', provider: 'typesafe', model: 'jev-latest' }
 
 const MAX_CLASSIFIERS = 20
+
+// A gateway's address as people paste it: with or without a trailing slash, or with the path of the
+// call they copied (…/systemone, …/decisions, …/models). What stays is the base the paths go after;
+// undefined when it isn't an http(s) address, or carries a login (the key has its own field).
+export function gatewayUrl(raw: string): string | undefined {
+  const s = raw.trim().replace(/\/+$/, '').replace(/\/(systemone|decisions|models)$/i, '')
+  let u: URL
+  try {
+    u = new URL(s)
+  } catch {
+    return undefined
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return undefined
+  if (u.username || u.password || u.search || u.hash) return undefined
+  return s
+}
+
+// The API a classifier's request is written in: TypeSafe's for TypeSafe and OpenRouter's copy of it.
+export const formatOf = (c: ClassifierConfig): ClassifierFormat =>
+  c.provider === 'custom' ? (c.format ?? 'typesafe') : c.provider === 'openrouter' ? 'typesafe' : c.provider
+
+// A gateway of the person's own may need no key (one inside the company's network, say).
+export const keyOptional = (c: Pick<ClassifierConfig, 'provider'>): boolean => c.provider === 'custom'
+
+// Who a classifier's calls go to, as it reads in a sentence: the vendor, or a gateway's own host.
+export function vendorName(c: ClassifierConfig): string {
+  if (c.provider === 'custom' && c.baseUrl) {
+    try {
+      return new URL(c.baseUrl).host
+    } catch {
+      // shown as the provider
+    }
+  }
+  return providerSpec(c.provider).label
+}
+
+export const formatLabel = (f: ClassifierFormat): string =>
+  f === 'typesafe' ? 'TypeSafe · /systemone' : f === 'openai' ? 'OpenAI · /decisions' : 'Google · /decisions'
 
 // The jobs the Classifier Uses card offers, one selector each.
 export const CLASSIFIER_JOBS: readonly ClassifierJob[] = ['routing', 'browser']
@@ -123,7 +182,7 @@ export function cleanClassifiers(raw: unknown, before: readonly ClassifierConfig
   if (!Array.isArray(raw) || raw.length > MAX_CLASSIFIERS) throw new Error('Invalid classifiers')
   const seen = new Set<string>()
   return raw.map((row: unknown) => {
-    const { id, name, provider, model } = (row ?? {}) as Record<string, unknown>
+    const { id, name, provider, model, baseUrl, format } = (row ?? {}) as Record<string, unknown>
     if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) || seen.has(id)) throw new Error('Invalid classifier id')
     if (!PROVIDERS.some((p) => p.provider === provider)) throw new Error('Invalid classifier provider')
     if (typeof name !== 'string' || !name.trim() || name.length > 80) throw new Error('Invalid classifier name')
@@ -131,7 +190,14 @@ export function cleanClassifiers(raw: unknown, before: readonly ClassifierConfig
     const saved = before.find((c) => c.id === id)
     if (saved && saved.provider !== provider) throw new Error('A classifier keeps its provider')
     seen.add(id)
-    return { id, name: name.trim(), provider: provider as ClassifierProvider, model: model.trim() }
+    const clean: ClassifierConfig = { id, name: name.trim(), provider: provider as ClassifierProvider, model: model.trim() }
+    if (provider !== 'custom') return clean
+    // A gateway's key was saved for its address: it never goes to another one by editing the row.
+    const url = typeof baseUrl === 'string' ? gatewayUrl(baseUrl) : undefined
+    if (!url || url.length > 500) throw new Error('Invalid classifier address')
+    if (saved && saved.baseUrl !== url) throw new Error('A classifier keeps its address')
+    if (!CLASSIFIER_FORMATS.includes(format as ClassifierFormat)) throw new Error('Invalid classifier format')
+    return { ...clean, baseUrl: url, format: format as ClassifierFormat }
   })
 }
 
@@ -149,16 +215,18 @@ export function cleanClassifierJobs(raw: unknown, list: readonly ClassifierConfi
 // A row's name, with the provider's when the person renamed it to something of their own.
 export function classifierLabel(c: ClassifierConfig): string {
   const spec = providerSpec(c.provider)
-  return c.name === spec.label ? `${spec.label} · ${c.model}` : `${c.name} · ${spec.label}`
+  const vendor = vendorName(c)
+  return c.name === spec.label ? `${vendor} · ${c.model}` : `${c.name} · ${vendor}`
 }
 
 // What a job sends out and to whom, in a phrase that reads after "Outside the gateway:" too. Only a
 // provider that reads screenshots is ever sent one.
 export function jobNotice(job: ClassifierJob, c: ClassifierConfig): string {
   const spec = providerSpec(c.provider)
+  const label = vendorName(c)
   if (job === 'routing')
-    return L('shared.classifiers.everyMessageWithoutAnMention', { label: spec.label })
+    return L('shared.classifiers.everyMessageWithoutAnMention', { label })
   return spec.box
-    ? L('shared.classifiers.everyClickTextCantResolve', { label: spec.label })
-    : L('shared.classifiers.everyClickTextCantResolve2', { label: spec.label })
+    ? L('shared.classifiers.everyClickTextCantResolve', { label })
+    : L('shared.classifiers.everyClickTextCantResolve2', { label })
 }

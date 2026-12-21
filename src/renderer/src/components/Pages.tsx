@@ -1,4 +1,4 @@
-import { CLASSIFIER_JOBS, classifierFor, classifierJobsOf, classifierLabel, classifierList, JEV_CLASSIFIER, jobAbout, jobLabel, jobNotice, PROVIDERS, providerSpec, type ClassifierConfig, type ClassifierJob, type ClassifierProvider } from '../../../shared/classifiers'
+import { CLASSIFIER_FORMATS, CLASSIFIER_JOBS, classifierFor, classifierJobsOf, classifierLabel, classifierList, formatLabel, formatOf, gatewayUrl, JEV_CLASSIFIER, jobAbout, jobLabel, jobNotice, keyOptional, PROVIDERS, providerSpec, vendorName, type ClassifierConfig, type ClassifierFormat, type ClassifierJob, type ClassifierProvider } from '../../../shared/classifiers'
 import { squarePicture } from '../picture-file'
 import { useWorkspacePicture } from './PersonPicture'
 import { SidebarParts, WorkspaceMark } from './Workspaces'
@@ -3791,7 +3791,7 @@ function ClassifierKey({ classifier, saved }: { classifier: ClassifierConfig; sa
           </button>
         </div>
       ) : (
-        <Field label={L('ui.pages.labelKey', { label: spec.label })} hint={`${spec.keyHint()} ${L('ui.pages.appChecksItBeforeSaving')}`}>
+        <Field label={L('ui.pages.labelKey', { label: vendorName(classifier) })} hint={`${spec.keyHint()} ${L('ui.pages.appChecksItBeforeSaving')}`}>
           <div className="row">
             <input className="grow" type="password" value={key} placeholder={L('ui.pages.pasteTheKeyHere')} onChange={(e) => setKey(e.target.value)} />
             <button className="btn" disabled={busy || !key.trim()} onClick={() => save(key)}>
@@ -3829,6 +3829,8 @@ export function ClassifiersCard(): ReactNode {
   const [provider, setProvider] = useState<ClassifierProvider>('typesafe')
   const [name, setName] = useState('')
   const [model, setModel] = useState('')
+  const [baseUrl, setBaseUrl] = useState('') // a gateway of the person's own: where it answers
+  const [format, setFormat] = useState<ClassifierFormat>('typesafe') // …and which API it speaks
   const [open, setOpen] = useState<string | null>(null) // the row whose key field is open
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
@@ -3846,16 +3848,23 @@ export function ClassifiersCard(): ReactNode {
     setProvider(p)
     setName(spec.defaultName)
     setModel(spec.model)
+    setError('')
   }
+  const custom = provider === 'custom'
   const add = (): void => {
     const spec = providerSpec(provider)
+    const url = custom ? gatewayUrl(baseUrl) : undefined
+    if (custom && !url) return setError(L('ui.pages.gatewayAddressInvalid'))
     const id = `c-${Math.random().toString(36).slice(2, 10)}`
-    const made: ClassifierConfig = { id, name: name.trim() || spec.defaultName, provider, model: model.trim() || spec.model }
+    const made: ClassifierConfig = { id, name: name.trim() || spec.defaultName, provider, model: model.trim() || spec.model, ...(url ? { baseUrl: url, format } : {}) }
     updateSettings({ classifiers: [...list, made] })
     setAdding(false)
     setName('')
     setModel('')
-    setOpen(id) // the key is the next thing it needs
+    setBaseUrl('')
+    setFormat('typesafe')
+    setError('')
+    setOpen(id) // the key is the next thing it needs (a gateway's, if it asks for one)
   }
   const remove = async (c: ClassifierConfig): Promise<void> => {
     const ok = await confirmDialog({
@@ -3901,7 +3910,7 @@ export function ClassifiersCard(): ReactNode {
             <div className="grow">
               <strong>{classifierLabel(c)}</strong>
               <p className="muted small">
-                {spec.label} · {c.model}
+                {c.provider === 'custom' ? `${vendorName(c)} · ${formatLabel(formatOf(c))}` : spec.label} · {c.model}
                 {on ? ` · ${on}` : ` · ${L('ui.pages.notUsed')}`}
               </p>
               {open === c.id ? (
@@ -3959,8 +3968,18 @@ export function ClassifiersCard(): ReactNode {
           <div className="grow">
             <div className="grid2">
               <Field label={L('ui.pages.provider')}>
-                <Select value={provider} onChange={(v) => pickProvider(v as ClassifierProvider)} options={PROVIDERS.map((p) => ({ value: p.provider, label: p.label, hint: p.model }))} />
+                <Select value={provider} onChange={(v) => pickProvider(v as ClassifierProvider)} options={PROVIDERS.map((p) => ({ value: p.provider, label: p.label, hint: p.model || L('ui.pages.yourAddress') }))} />
               </Field>
+              {custom && (
+                <>
+                  <Field label={L('ui.pages.gatewayAddress')} hint={L('ui.pages.gatewayAddressHint')}>
+                    <input value={baseUrl} placeholder="https://gateway.example.com/v1" onChange={(e) => setBaseUrl(e.target.value)} />
+                  </Field>
+                  <Field label={L('ui.pages.gatewayApi')} hint={L('ui.pages.gatewayApiHint')}>
+                    <Select value={format} onChange={(v) => setFormat(v as ClassifierFormat)} options={CLASSIFIER_FORMATS.map((f) => ({ value: f, label: formatLabel(f) }))} />
+                  </Field>
+                </>
+              )}
               <Field label={L('ui.pages.name')} hint={L('ui.pages.howItReadsInTheChoicesBelow')}>
                 <input value={name} onChange={(e) => setName(e.target.value)} />
               </Field>
@@ -3968,7 +3987,7 @@ export function ClassifiersCard(): ReactNode {
                 <input value={model} onChange={(e) => setModel(e.target.value)} />
               </Field>
               <div className="row">
-                <button className="btn" onClick={add} disabled={!model.trim()}>
+                <button className="btn" onClick={add} disabled={!model.trim() || (custom && !baseUrl.trim())}>
                   {L('ui.pages.add')}
                 </button>
                 <button className="btn btn--ghost" onClick={() => setAdding(false)}>
@@ -4022,11 +4041,11 @@ export function ClassifierUsesCard(): ReactNode {
                   <Select
                     value={jobs[job] ?? ''}
                     onChange={(v) => assign(job, v)}
-                    options={[{ value: '', label: L('ui.pages.off2') }, ...list.map((c) => ({ value: c.id, label: classifierLabel(c), hint: providerSpec(c.provider).label }))]}
+                    options={[{ value: '', label: L('ui.pages.off2') }, ...list.map((c) => ({ value: c.id, label: classifierLabel(c), hint: vendorName(c) }))]}
                   />
                 </Field>
                 {c && <ClassifierNotice job={job} classifier={c} work={work} />}
-                {c && !settings.classifierKeys?.[c.id] && (
+                {c && !settings.classifierKeys?.[c.id] && !keyOptional(c) && (
                   <p className="hint hint--warn">
                     {L('ui.pages.joblabelNameHasNoKeyYetUntil', { jobLabel: jobLabel(job), name: c.name, label: providerSpec(c.provider).label })}
                   </p>
@@ -4086,7 +4105,7 @@ export function BrowserClickCard(): ReactNode {
             onChange={(v) => choose(v ?? JEV_CLASSIFIER.id)}
             options={[
               { value: JEV_CLASSIFIER.id, label: 'Jev (TypeSafe)', hint: providerSpec(JEV_CLASSIFIER.provider).label },
-              ...list.filter((c) => c.id !== JEV_CLASSIFIER.id).map((c) => ({ value: c.id, label: classifierLabel(c), hint: providerSpec(c.provider).label }))
+              ...list.filter((c) => c.id !== JEV_CLASSIFIER.id).map((c) => ({ value: c.id, label: classifierLabel(c), hint: vendorName(c) }))
             ]}
           />
         )}

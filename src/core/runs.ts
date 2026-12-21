@@ -1434,7 +1434,8 @@ export class Runner {
       if (routing) {
         const key = await this.deps.jev?.key('routing')
         const missing = routing.provider === 'typesafe' ? L('core.runs.typesafeKeyIsMissing') : L('core.runs.labelKeyIsMissing', { label: providerSpec(routing.provider).label })
-        const j = key ? await during({ operation: 'classifier', sessionId: trigger, conversationId: conv.id }, () => routeJev({ ...input, key, target: this.deps.jev?.target?.('routing') ?? routing, fetch: this.deps.jev?.fetch })) : { error: missing }
+        // A gateway of the person's own saved with no key gets '' here: it's called with none.
+        const j = key !== undefined ? await during({ operation: 'classifier', sessionId: trigger, conversationId: conv.id }, () => routeJev({ ...input, key, target: this.deps.jev?.target?.('routing') ?? routing, fetch: this.deps.jev?.fetch })) : { error: missing }
         if (!('error' in j)) return this.routed(conv, note, j.agents, trigger, `${j.reason}, ${(j.ms / 1000).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`, parallel)
         // How the pick was made is for the log, not for whoever is talking in the channel.
         console.warn(`[router] ${routing.name} failed (${j.error}); the router model decided`)

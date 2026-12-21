@@ -565,7 +565,7 @@ export class Browser {
     const classifier = this.deps.jev?.on() ? (this.deps.jev.target?.() ?? JEV_CLASSIFIER) : undefined
     const key = classifier ? await this.deps.jev!.key() : undefined
     let why = ''
-    if (key && classifier) {
+    if (key !== undefined && classifier) { // '': a gateway of the person's own that takes no key
       const ordered = [...els.filter((e) => e.inView), ...els.filter((e) => !e.inView)].slice(0, 300)
       const j = await jevElement({ key, target, classifier, page, elements: ordered, fetch: this.deps.jev?.fetch })
       if ('ref' in j && j.p >= 0.4) return { ref: j.ref, el: els.find((e) => e.ref === j.ref)!, via: 'jev' }

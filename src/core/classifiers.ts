@@ -8,10 +8,11 @@
 // - OpenRouter    POST https://openrouter.ai/api/v1/systemone            the same body, model typesafe/jev-1.13
 // - OpenAI        POST https://api.openai.com/v1/decisions               { model, input, questions: [ { type, name, instructions, choices|levels } ] }
 // - Google        POST https://generativelanguage.googleapis.com/v1beta/decisions  { model, input, questions: { id: { type, instructions, criteria } } }
+// - Your gateway  POST <its address>/systemone or /decisions           one of the three bodies above, as the person chose
 // TypeSafe and OpenRouter answer under the question ids; OpenAI answers an array in question order.
 import { L } from '../shared/lang'
 import type { ClassifierConfig, ClassifierProvider } from '../shared/classifiers'
-import { providerSpec } from '../shared/classifiers'
+import { formatOf, providerSpec, vendorName } from '../shared/classifiers'
 import { classifierCall } from './telemetry'
 
 type Fetch = typeof fetch
@@ -34,22 +35,24 @@ export interface ClassifierAnswer {
 
 export type ClassifierAnswers = Record<string, ClassifierAnswer>
 
-export const API: Record<ClassifierProvider, string> = {
+export const API: Record<Exclude<ClassifierProvider, 'custom'>, string> = {
   typesafe: 'https://api.typesafe.ai/v1',
   openrouter: 'https://openrouter.ai/api/v1',
   openai: 'https://api.openai.com/v1',
   gemini: 'https://generativelanguage.googleapis.com/v1beta'
 }
 
-// The vendor as it reads in a sentence: TypeSafe, OpenRouter, OpenAI, Google.
-const vendorOf = (p: ClassifierProvider): string => providerSpec(p).label
+// The vendor as it reads in a sentence: TypeSafe, OpenRouter, OpenAI, Google, your gateway.
+// A row names a gateway of the person's own by its host; a provider alone, by its label.
+type Who = ClassifierProvider | ClassifierConfig
+const vendorOf = (p: Who): string => (typeof p === 'string' ? providerSpec(p).label : vendorName(p))
 
-export const noAnswer = (p: ClassifierProvider): string => L('core.classifiers.vendorofDidntAnswer', { vendorOf: vendorOf(p) })
+export const noAnswer = (p: Who): string => L('core.classifiers.vendorofDidntAnswer', { vendorOf: vendorOf(p) })
 
-export const badFormat = (p: ClassifierProvider): string =>
+export const badFormat = (p: Who): string =>
   L('core.classifiers.vendorofSResponseWasNotIn', { vendorOf: vendorOf(p) })
 
-export function failure(status: number, p: ClassifierProvider): string {
+export function failure(status: number, p: Who): string {
   const v = vendorOf(p)
   if (status === 401 || status === 403) return L('core.classifiers.vKeyIsNoLongerValid', { v })
   if (status === 429) return L('core.classifiers.vAskedToWaitUsageLimit', { v })
@@ -101,29 +104,23 @@ const asOpenAiQuestions = (questions: ClassifierQuestion[]): unknown[] =>
     }
   })
 
+// Where a classifier's calls go: the provider's API, or the address of the person's own gateway.
+const baseOf = (target: ClassifierConfig): string => (target.provider === 'custom' ? (target.baseUrl ?? '').replace(/\/+$/, '') : API[target.provider])
+
+// The key goes where each API reads it. A gateway saved with no key is called with none.
+const authOf = (target: ClassifierConfig, key: string): Record<string, string> =>
+  !key ? {} : formatOf(target) === 'gemini' ? { 'x-goog-api-key': key } : { Authorization: `Bearer ${key}` }
+
 function request(target: ClassifierConfig, key: string, state: unknown, questions: ClassifierQuestion[]): Request {
   const spec = providerSpec(target.provider)
   const model = target.model || spec.model
-  if (target.provider === 'openai') {
-    return {
-      url: `${API.openai}/decisions`,
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      payload: { model, input: asText(state), questions: asOpenAiQuestions(questions) }
-    }
-  }
-  if (target.provider === 'gemini') {
-    return {
-      url: `${API.gemini}/decisions`,
-      headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
-      payload: { model, input: asText(state), questions: asMap(questions) }
-    }
-  }
-  // TypeSafe, and OpenRouter's mirror of it: the same body, a different base URL.
-  return {
-    url: `${API[target.provider]}/systemone`,
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    payload: { model, state, questions: asMap(questions) }
-  }
+  const base = baseOf(target)
+  const headers = { ...authOf(target, key), 'Content-Type': 'application/json' }
+  const format = formatOf(target)
+  if (format === 'openai') return { url: `${base}/decisions`, headers, payload: { model, input: asText(state), questions: asOpenAiQuestions(questions) } }
+  if (format === 'gemini') return { url: `${base}/decisions`, headers, payload: { model, input: asText(state), questions: asMap(questions) } }
+  // TypeSafe, OpenRouter's mirror of it and a gateway that speaks it: the same body, a different base URL.
+  return { url: `${base}/systemone`, headers, payload: { model, state, questions: asMap(questions) } }
 }
 
 // ---------- the answer, per provider ----------
@@ -171,12 +168,12 @@ async function askProvider(opts: Asking): Promise<ClassifierAnswers | { error: s
   try {
     res = await (opts.fetch ?? fetch)(req.url, { method: 'POST', headers: req.headers, body: JSON.stringify(req.payload), signal: AbortSignal.timeout(opts.timeoutMs) })
   } catch {
-    return { error: noAnswer(target.provider) }
+    return { error: noAnswer(target) }
   }
-  if (!res.ok) return { error: failure(res.status, target.provider) }
+  if (!res.ok) return { error: failure(res.status, target) }
   const body = (await res.json().catch(() => null)) as { answers?: unknown } | null
   const answers = body?.answers
-  if (!answers) return { error: badFormat(target.provider) }
+  if (!answers) return { error: badFormat(target) }
   const out: ClassifierAnswers = {}
   if (Array.isArray(answers)) {
     // OpenAI: one answer per question, in the order asked; its name when it carries one.
@@ -188,13 +185,14 @@ async function askProvider(opts: Asking): Promise<ClassifierAnswers | { error: s
   } else if (typeof answers === 'object') {
     for (const [name, raw] of Object.entries(answers as Record<string, RawAnswer | null>)) if (raw && typeof raw === 'object') out[name] = answerOf(raw)
   }
-  return Object.keys(out).length ? out : { error: badFormat(target.provider) }
+  return Object.keys(out).length ? out : { error: badFormat(target) }
 }
 
 // ---------- checking a key before it's saved ----------
 
 // Each provider has one cheap call that says whether the key works: its own key or model listing.
 export async function checkClassifierKey(target: ClassifierConfig, key: string, f: Fetch = fetch): Promise<void> {
+  if (target.provider === 'custom') return checkGatewayKey(target, key, f)
   const spec = providerSpec(target.provider)
   const v = spec.label
   const url =
@@ -222,4 +220,18 @@ export async function checkClassifierKey(target: ClassifierConfig, key: string, 
     if (typesafe) throw new Error(res.status === 401 || res.status === 403 ? L('core.classifiers.typesafeRefusedThatKey') : L('core.classifiers.typesafeAnsweredStatus', { status: res.status }))
     throw new Error(res.status === 401 || res.status === 403 ? L('core.classifiers.vRefusedThatKey', { v }) : L('core.classifiers.vAnsweredStatus2', { v, status: res.status }))
   }
+}
+
+// A gateway of the person's own has no call every one of them answers. Its model list is tried: a
+// key it refuses, or an address that doesn't answer, stops the save; anything else (a gateway with
+// no /models, say) lets the key in, and the first real call says the rest.
+async function checkGatewayKey(target: ClassifierConfig, key: string, f: Fetch): Promise<void> {
+  const v = vendorName(target)
+  let res: Response
+  try {
+    res = await f(`${baseOf(target)}/models`, { headers: authOf(target, key), signal: AbortSignal.timeout(10_000) })
+  } catch {
+    throw new Error(L('core.classifiers.iCouldntReachTheGateway', { v }))
+  }
+  if (res.status === 401 || res.status === 403) throw new Error(L('core.classifiers.vRefusedThatKey', { v }))
 }

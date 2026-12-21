@@ -149,6 +149,17 @@ describe('the classifier uses', () => {
   })
 })
 
+describe("a gateway of the person's own", () => {
+  it('is named by its host, and saved with no key it asks for none', async () => {
+    const gw: ClassifierConfig = { id: 'gw-1', name: 'Interno', provider: 'custom', model: 'router-v2', baseUrl: 'https://ai.acme.internal/v1', format: 'typesafe' }
+    await act(async () => root.render(<div />))
+    settings = { ...settings, classifiers: [gw], classifierJobs: { routing: 'gw-1' }, classifierKeys: {} }
+    await act(async () => root.render(<ClassifierUsesCard />))
+    expect(text()).toContain('sends the channel’s recent messages to ai.acme.internal')
+    expect(text()).not.toContain('has no key yet')
+  })
+})
+
 describe('the settings page', () => {
   const pages = readFileSync(join(__dirname, '../src/renderer/src/components/Pages.tsx'), 'utf8')
 
