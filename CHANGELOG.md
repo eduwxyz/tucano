@@ -4,25 +4,40 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-21
+
+> **Em português:**
+> - **Novo:** um agente pode postar no próprio nome em outro canal de que participa (por exemplo, um PR pronto em #pra-merge), em vez de pedir a um colega.
+> - **Novo:** os cartões de pergunta dizem por que cada decisão é pedida e têm um botão "Não entendi".
+> - **Novo:** a DM de um agente, ainda vazia, lista o que ele fez nas últimas 24 horas.
+> - **Melhorado:** o cartão de uma thread vira um cartão de trabalho: título do pedido, como está o trabalho todo e os passos em linha do tempo. Pedidos entre agentes viram uma linha só também nos canais e threads.
+> - **Melhorado:** as janelas (busca, novo canal, confirmações) abrem crescendo e fecham suavemente, os avisos saem pelo mesmo caminho por onde entraram e menus e dicas aparecem crescendo de leve.
+> - **Corrigido:** uma mensagem para um agente que está trabalhando entra nesse trabalho, em vez de abrir uma segunda resposta ao lado.
+> - **Corrigido:** uma resposta que trabalhou e terminou sem dizer nada não conta mais como pronta: ela continua uma vez para escrever a resposta.
+> - **Corrigido:** a resposta depois de uma aprovação continua no mesmo trabalho, que não fica mais "em andamento" para sempre.
+> - **Corrigido:** o aviso de núcleo fora do ar não pula mais para o lado ao aparecer.
+
 ### Added
 
-- **Agents post in another channel.** A new `post_in_channel` tool lets an agent post a message of its own at the root of another channel it's in (a PR ready to merge in #pra-merge), instead of asking a colleague to post it. Offered from a channel, or in a workspace of one person.
-- **Answer cards say why.** `ask_user` takes an optional context per decision (why it's asked and what changes with each answer), shown above the options, and the card has a "Não entendi" button that asks the agent to explain again with an example.
-- **An agent's DM shows what it did.** An agent's DM with nothing said in it yet lists the requests it worked on in the last 24 hours, where each came from and how it ended, each opening the thread where it was done.
+- **Agents post in another channel.** A new `post_in_channel` tool lets an agent post a message of its own at the root of another channel it's in (a PR ready to merge in #pra-merge), instead of asking a colleague to post it. Offered from a channel, or in a workspace of one person. (#990)
+- **Answer cards say why.** `ask_user` takes an optional context per decision (why it's asked and what changes with each answer), shown above the options, and the card has a "Não entendi" button that asks the agent to explain again with an example. (#990)
+- **An agent's DM shows what it did.** An agent's DM with nothing said in it yet lists the requests it worked on in the last 24 hours, where each came from and how it ended, each opening the thread where it was done. (#990)
 
 ### Changed
 
-- **The thread card is a work card.** Under a request, the card shows the request's title, how the whole work stands (under way, needs you, done, stopped) and its steps as a timeline of who did what, instead of a stack of chips.
-- **Requests between agents fold into one line** in channels and threads too, as they already did in DMs: who asked whom, how it stands, and the whole request one click away.
-- **Steps that errored on a reply that ended well show in grey** ("1 passo deu erro no caminho"), not as a red "com falha".
-- **The auto-join note says who called the agent in:** "O Tucano chamou **Rev**: …" instead of "**Rev** entrou: …".
-- **The channel name stays in the header** when a thread is open beside it; the "runs on your computer" tag gives way first.
+- **The thread card is a work card.** Under a request, the card shows the request's title, how the whole work stands (under way, needs you, done, stopped) and its steps as a timeline of who did what, instead of a stack of chips. (#990)
+- **Requests between agents fold into one line** in channels and threads too, as they already did in DMs: who asked whom, how it stands, and the whole request one click away. (#990)
+- **Steps that errored on a reply that ended well show in grey** ("1 passo deu erro no caminho"), not as a red "com falha". (#990)
+- **The auto-join note says who called the agent in:** "O Tucano chamou **Rev**: …" instead of "**Rev** entrou: …". (#990)
+- **The channel name stays in the header** when a thread is open beside it; the "runs on your computer" tag gives way first. (#990)
+- **Dialogs open and close with motion.** Search, new channel, confirmations and forms grow in from 96% (they had pointed at an animation that didn't exist, so they appeared at once) and fade out in 150ms on Esc, a click outside or the X, instead of vanishing. Toasts leave the way they came, menus and popovers grow in from 97%, hints from 98%, and a hovered button lights up quickly and fades out slowly. Every timing now comes from one motion scale. (#995)
 
 ### Fixed
 
-- **A message to an agent that's working goes into that work.** Written in a thread where its agent has a reply running, a message is read by that reply at its next tool call, instead of starting a second reply of the same agent beside it (a "stop" answered by a new reply while the running one kept pushing). If the reply ends before reading it, the message gets its own reply after it.
-- **A reply that worked and ended without a word isn't counted as done.** It goes on once by itself to write the answer, told not to redo what it did; a second time it fails and says so, so a request handed to it no longer closes empty.
-- **The reply after an approval goes on in the same job,** so the job that asked no longer stays "running" forever.
+- **A message to an agent that's working goes into that work.** Written in a thread where its agent has a reply running, a message is read by that reply at its next tool call, instead of starting a second reply of the same agent beside it (a "stop" answered by a new reply while the running one kept pushing). If the reply ends before reading it, the message gets its own reply after it. (#990)
+- **A reply that worked and ended without a word isn't counted as done.** It goes on once by itself to write the answer, told not to redo what it did; a second time it fails and says so, so a request handed to it no longer closes empty. (#990)
+- **The reply after an approval goes on in the same job,** so the job that asked no longer stays "running" forever. (#990)
+- **The "core is down" banner no longer jumps sideways** as it appears. (#995)
 
 ## [0.8.1] - 2026-12-21
 
