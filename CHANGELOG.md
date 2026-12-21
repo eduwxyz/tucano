@@ -16,7 +16,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 ### Added
 
 - **Several workspaces on one server.** `docs/server.md` shows how to run one container per workspace behind a reverse proxy, with one subdomain each, and what to set for it to work (`TUCANO_URL`, `TUCANO_TRUST_PROXY`, the `Host` header). (#978)
-- **Spectator mode.** When a proxy in front of the server marks the snapshot `spectator: true`, the app opens read-only: only conversations, routines and usage, a "watching live · read-only" bar instead of the message field, no steer, stop or retry, and question and approval cards shown with their buttons disabled. Only reads leave the app; every other call resolves without going out. Without the flag nothing changes.
+- **Spectator mode.** A workspace can be opened only to watch: conversations, routines and usage are visible, the message field becomes a "watching live · read-only" bar, and nothing can be changed. It is switched on by a proxy in front of the server; without it nothing changes. (#985)
 
 ### Changed
 
