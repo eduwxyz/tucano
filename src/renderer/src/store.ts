@@ -78,6 +78,7 @@ import type { StoreAdded, StoreReview } from '../../shared/store-plan'
 import { laneSuffix, TEAM_LANE } from '../../shared/lane'
 import { requesterDecides } from '../../shared/actions'
 import { call, connect, disconnect } from './rpc'
+import { isSpectator, setSpectator, SPECTATOR_VIEWS } from './spectator-mode'
 import { restoredIds, scopeSession, readSession, writeSession } from './session'
 import { hashToView, viewToHash } from './address'
 
@@ -904,6 +905,8 @@ export async function start(): Promise<void> {
   const workspace = !web && window.tucano.workspaces?.list().then((w) => w.selected, () => undefined)
   await connect(apply)
   const snap = await call('snapshot')
+  // Before anything shows: a window that only watches never draws, or sends, what acts.
+  setSpectator(!!snap.spectator)
   setStore((snap.storeCatalog ?? []).map(fromData))
   scopeSession(workspace ? await workspace : undefined, snap.you)
   const resume = !web && !state.view && stillThere(hashToView(readSession('route')), snap)
@@ -924,6 +927,8 @@ export async function start(): Promise<void> {
     const first = snap.conversations.find((c) => c.kind === 'channel') ?? snap.conversations[0]
     const there = web ? stillThere(hashToView(location.hash), snap) : resume || undefined
     const view: View = s.view ?? arrival ?? there ?? (snap.settings.viewMode === 'leve' ? { kind: 'home' } : first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' })
+    // Watching, it's one of the screens there is to watch: the first channel, else where it was going.
+    const watched: View = !snap.spectator || SPECTATOR_VIEWS.includes(view.kind) || !first ? view : { kind: 'conversation', id: first.id }
     return {
       ...withSettings({ ...s, you: snap.you, people: snap.people }, snap.settings),
       ready: true,
@@ -931,8 +936,8 @@ export async function start(): Promise<void> {
       needsName: !!snap.needsName,
       webhookPort: snap.webhookPort ?? 47717,
       defaultWorkspace: snap.defaultWorkspace ?? true,
-      view,
-      ...(view === resume && view.kind === 'conversation' && thread ? { panel: { kind: 'thread' as const, id: thread } } : {}),
+      view: watched,
+      ...(watched === resume && view.kind === 'conversation' && thread ? { panel: { kind: 'thread' as const, id: thread } } : {}),
       agents: snap.agents,
       conversations: snap.conversations,
       messages: byConversation(snap.messages),
@@ -1226,7 +1231,8 @@ export function updateSettings(patch: Partial<Omit<Settings, 'engines'>>): void 
 // Leve or Completo, for this person (settings.viewMode). The screens of one don't exist in the
 // other: switching lands on Leve's Início, or on Completo's first channel.
 export const LEVE_KINDS: readonly View['kind'][] = ['home', 'pedidos', 'feito', 'arquivos', 'decide', 'conversas', 'time', 'pessoas', 'espera', 'pergunta', 'rotina']
-export const isLeve = (s: Pick<State, 'settings'>): boolean => s.settings.viewMode === 'leve'
+// Someone watching sees the conversations as Completo draws them, whatever the workspace uses.
+export const isLeve = (s: Pick<State, 'settings'>): boolean => s.settings.viewMode === 'leve' && !isSpectator()
 export function completoStart(s: Pick<State, 'conversations'>): View {
   const first = s.conversations.find((c) => c.kind === 'channel' && !c.pair && !c.archived) ?? s.conversations[0]
   return first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' }

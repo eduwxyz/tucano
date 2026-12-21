@@ -4,6 +4,7 @@ import type { UpdateState } from '../../shared/types'
 import type { OmarchyState } from '../../shared/omarchy'
 import type { WorkspaceList, WorkspaceParts } from '../../shared/workspaces'
 import type { DesktopPlaces, Place } from '../../shared/servers'
+import { mayCall } from './spectator-mode'
 
 // Seu iPhone: on, where the phone finds this computer, and how many are on the line now.
 export type NotifyState = 'on' | 'ask' | 'blocked' | 'insecure' | 'unsupported'
@@ -136,6 +137,8 @@ export function disconnect(): void {
 }
 
 export function call<M extends Method>(method: M, ...params: Params<M> extends undefined ? [] : [Params<M>]): Promise<Result<M>> {
+  // Watching only (spectator-mode.ts): anything but a read goes nowhere, and says nothing went wrong.
+  if (!mayCall(method)) return Promise.resolve(undefined as Result<M>)
   if (!port) return Promise.reject(down ? downError() : new Error(L('ui.rpc.tucanoIsStillStartingTry')))
   const id = ++seq
   const req: Request = { id, method, params: params[0] }

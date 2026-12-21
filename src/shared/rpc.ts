@@ -51,6 +51,9 @@ export interface Snapshot {
   inbox: Inbox // what waits on this person: approvals they can decide, questions to them
   delegations?: Delegation[] // work handed down the tree (src/shared/org.ts) that is open, or ended in the last day, in channels this person sees
   leaves?: TucaLeave[] // what this person let the Tuca do himself (src/core/tuca-leave.ts)
+  // Only to watch (src/renderer/src/spectator-mode.ts). The core never sets it: a proxy in front of the
+  // server puts it in the snapshot it passes on.
+  spectator?: true
 }
 
 // A model id is `<prefix>/<name>`; without a prefix the group names the harness alone.
