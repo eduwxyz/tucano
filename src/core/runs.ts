@@ -349,7 +349,7 @@ export interface RunnerDeps {
   notify?: (title: string, body: string, conversationId?: string, kind?: 'approval' | 'question' | 'done', threadId?: string, to?: string[]) => void // threadId: a click opens that thread too; to: the people it's for (unset: everyone who sees the conversation)
   // The classifier that picks who replies, when one is chosen in Settings › Classifiers. `key` and
   // `target` are asked per job: a job with no classifier is off.
-  jev?: { key(job?: ClassifierJob): Promise<string | undefined>; target?(job?: ClassifierJob): ClassifierConfig | undefined; fetch?: typeof fetch }
+  jev?: { key(job?: ClassifierJob): Promise<string | undefined>; refreshKey?(job?: ClassifierJob): Promise<string | undefined>; target?(job?: ClassifierJob): ClassifierConfig | undefined; fetch?: typeof fetch }
   onBusy?: (busy: boolean) => void // some reply is running (the Mac shouldn't sleep) or none is
   onQuota?: (q: Quota, accountId?: string) => void // the subscription's windows, as the CLI reports them; accountId: the added login it ran on, unset: the usual one
   skills?: Pick<Skills, 'forAgent' | 'read' | 'propose'> // without it, agents have no skills
@@ -1434,8 +1434,9 @@ export class Runner {
       if (routing) {
         const key = await this.deps.jev?.key('routing')
         const missing = routing.provider === 'typesafe' ? L('core.runs.typesafeKeyIsMissing') : L('core.runs.labelKeyIsMissing', { label: providerSpec(routing.provider).label })
+        const refreshKey = this.deps.jev?.refreshKey ? () => this.deps.jev!.refreshKey!('routing') : undefined
         // A gateway of the person's own saved with no key gets '' here: it's called with none.
-        const j = key !== undefined ? await during({ operation: 'classifier', sessionId: trigger, conversationId: conv.id }, () => routeJev({ ...input, key, target: this.deps.jev?.target?.('routing') ?? routing, fetch: this.deps.jev?.fetch })) : { error: missing }
+        const j = key !== undefined ? await during({ operation: 'classifier', sessionId: trigger, conversationId: conv.id }, () => routeJev({ ...input, key, refreshKey, target: this.deps.jev?.target?.('routing') ?? routing, fetch: this.deps.jev?.fetch })) : { error: missing }
         if (!('error' in j)) return this.routed(conv, note, j.agents, trigger, `${j.reason}, ${(j.ms / 1000).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`, parallel)
         // How the pick was made is for the log, not for whoever is talking in the channel.
         console.warn(`[router] ${routing.name} failed (${j.error}); the router model decided`)

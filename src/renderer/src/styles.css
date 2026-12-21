@@ -3157,6 +3157,12 @@ p.group-start__title {
   width: 28px;
   flex: none;
 }
+.key-row__editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
 
 /* An error arrives calm: it rises in on a red tint that fades, no shake. */
 .note--error {

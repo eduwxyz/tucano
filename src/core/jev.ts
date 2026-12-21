@@ -38,6 +38,7 @@ export async function checkJevKey(key: string, f: Fetch = fetch): Promise<void> 
 
 export async function routeJev(opts: {
   key: string
+  refreshKey?: () => Promise<string | undefined>
   target?: ClassifierConfig
   messages: Message[]
   agents: Agent[]
@@ -68,7 +69,7 @@ export async function routeJev(opts: {
       criteria
     }
   ]
-  const answers = await ask({ target, key: opts.key, state, questions, timeoutMs: TIMEOUT_MS, fetch: opts.fetch })
+  const answers = await ask({ target, key: opts.key, refreshKey: opts.refreshKey, state, questions, timeoutMs: TIMEOUT_MS, fetch: opts.fetch })
   if (failed(answers)) return { error: answers.error, ms: ms() }
 
   const who = answers['who']
@@ -108,6 +109,7 @@ const describe = (e: PageElement): string =>
 
 export async function jevElement(opts: {
   key: string
+  refreshKey?: () => Promise<string | undefined>
   target: string // what the agent asked for, in words
   classifier?: ClassifierConfig // the model pair that looks; Jev when unset
   page: { url: string; title: string }
@@ -126,7 +128,7 @@ export async function jevElement(opts: {
       criteria
     }
   ]
-  const answers = await ask({ target: classifier, key: opts.key, state: { page: opts.page.title, address: opts.page.url, request: opts.target }, questions, timeoutMs: BROWSER_TIMEOUT_MS, fetch: opts.fetch })
+  const answers = await ask({ target: classifier, key: opts.key, refreshKey: opts.refreshKey, state: { page: opts.page.title, address: opts.page.url, request: opts.target }, questions, timeoutMs: BROWSER_TIMEOUT_MS, fetch: opts.fetch })
   if (failed(answers)) return { error: answers.error }
   const answer = answers['target']
   const choice = answer?.choice

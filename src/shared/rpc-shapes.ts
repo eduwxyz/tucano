@@ -157,7 +157,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   addNodeFolder: { path: 's' },
   removeNodeFolder: { path: 's' },
   nodeLog: { limit: 'n?' },
-  setClassifierKey: { id: 's', key: 's|null' },
+  setClassifierKey: { id: 's', key: 's|null?', source: 'o|null?', authHeader: '[bearer,x-goog-api-key]?' },
   engineModels: { engine: 's' },
   testEngine: { model: 's' },
   saveSkill: { skill: 'o' },

@@ -27,12 +27,14 @@ Object.assign(globalThis, {
 const luna: ClassifierConfig = { id: 'luna-01', name: 'Luna', provider: 'openai', model: 'gpt-6-luna' }
 let settings: Partial<Settings>
 const save = vi.fn(async (_patch: Partial<Settings>) => {})
+const saveClassifierKey = vi.fn(async () => {})
 vi.mock('../src/renderer/src/store', async (original) => {
   const real = await original<typeof import('../src/renderer/src/store')>()
   return {
     ...real,
     useStore: (select: (s: { settings: Partial<Settings> }) => unknown) => select({ settings }),
     updateSettings: save,
+    setClassifierKey: saveClassifierKey,
     setJevKey: async () => {}
   }
 })
@@ -41,13 +43,14 @@ const engines = (route?: 'gateway'): Settings['engines'] =>
   Object.fromEntries(ENGINE_IDS.map((id) => [id, { installed: true, loggedIn: true, ...(route ? { route } : {}) }])) as unknown as Settings['engines']
 
 const { createRoot } = await import('react-dom/client')
-const { ClassifierUsesCard } = await import('../src/renderer/src/components/Pages')
+const { ClassifiersCard, ClassifierUsesCard } = await import('../src/renderer/src/components/Pages')
 let root: ReturnType<typeof createRoot>
 
 beforeEach(async () => {
   setLang('en')
   settings = { classifiers: [JEV_CLASSIFIER], classifierJobs: {}, engines: engines(), language: 'en' }
   save.mockClear()
+  saveClassifierKey.mockClear()
   root = createRoot(document.getElementById('root')!)
   await act(async () => root.render(<ClassifierUsesCard />))
 })
@@ -157,6 +160,71 @@ describe("a gateway of the person's own", () => {
     await act(async () => root.render(<ClassifierUsesCard />))
     expect(text()).toContain('sends the channel’s recent messages to ai.acme.internal')
     expect(text()).not.toContain('has no key yet')
+  })
+
+  it('offers File and Command token sources and Auth header selection on custom gateways, not vendor rows', async () => {
+    const gw: ClassifierConfig = { id: 'gw-1', name: 'iFood', provider: 'custom', model: 'gemini-decision-1', baseUrl: 'https://ai.acme.internal/v1', format: 'gemini' }
+    await act(async () => root.render(<div />))
+    settings = { ...settings, classifiers: [luna, gw], classifierJobs: {}, classifierKeys: {} }
+    await act(async () => root.render(<ClassifiersCard />))
+
+    const click = async (el: Element): Promise<void> => {
+      await act(async () => void el.dispatchEvent(new window.Event('click', { bubbles: true })))
+    }
+    const typeIn = async (el: HTMLInputElement, value: string): Promise<void> => {
+      let proto = Object.getPrototypeOf(el)
+      let set: ((v: string) => void) | undefined
+      while (proto && !set) (set = Object.getOwnPropertyDescriptor(proto, 'value')?.set), (proto = Object.getPrototypeOf(proto))
+      // linkedom has no "input" event support React trusts: React's polyfill watches the focused field's keyup.
+      const p = window.HTMLInputElement.prototype as unknown as { attachEvent?: () => void; detachEvent?: () => void }
+      p.attachEvent ??= () => {}
+      p.detachEvent ??= () => {}
+      await act(async () => void el.dispatchEvent(new window.Event('focusin', { bubbles: true })))
+      await act(async () => {
+        set!.call(el, value)
+        el.dispatchEvent(new window.Event('input', { bubbles: true }))
+        el.dispatchEvent(new window.Event('keyup', { bubbles: true }))
+      })
+    }
+
+    const rows = [...document.querySelectorAll('.key-row')]
+    // Vendor row (Luna): opening Save key shows only the fixed password input, no File/Command switcher.
+    const lunaSaveBtn = [...rows[0]!.querySelectorAll('button')].find((b) => b.textContent === 'Save key')!
+    await click(lunaSaveBtn)
+    expect(rows[0]!.querySelectorAll('[role="radio"]').length).toBe(0)
+
+    // Custom gateway row: opening Save key shows Fixed key / File / Command + Auth header selector.
+    const gwSaveBtn = [...rows[1]!.querySelectorAll('button')].find((b) => b.textContent === 'Save key')!
+    await click(gwSaveBtn)
+    const radios = [...rows[1]!.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+    expect(radios.map((r) => r.textContent)).toEqual(['Fixed key', 'File', 'Command'])
+
+    // Pick File, enter path, switch auth header to Authorization: Bearer, and save.
+    await click(radios[1]!)
+    await typeIn(rows[1]!.querySelector('input') as HTMLInputElement, '~/.config/tompero/requester_token')
+    await click(rows[1]!.querySelector('[role="combobox"]')!)
+    const bearerOpt = options().find((o) => o.querySelector('.select__label')?.textContent === 'Authorization: Bearer')!
+    await click(bearerOpt)
+    const submitBtn = [...rows[1]!.querySelectorAll('button')].find((b) => b.textContent === 'Save')!
+    await click(submitBtn)
+
+    expect(saveClassifierKey).toHaveBeenCalledWith('gw-1', null, {
+      source: { kind: 'file', path: '~/.config/tompero/requester_token' },
+      authHeader: 'bearer'
+    })
+  })
+
+  it('displays the configured file or command token source on saved custom gateways', async () => {
+    const fileGw: ClassifierConfig = { id: 'gw-f', name: 'iFood', provider: 'custom', model: 'gemini-decision-1', baseUrl: 'https://ai.acme.internal/v1', format: 'gemini', authHeader: 'bearer', keySource: { kind: 'file', path: '~/.config/tompero/requester_token' } }
+    const cmdGw: ClassifierConfig = { id: 'gw-c', name: 'GCP', provider: 'custom', model: 'gemini-decision-1', baseUrl: 'https://gcp.internal/v1', format: 'gemini', keySource: { kind: 'command', command: 'gcloud auth print-access-token' } }
+    await act(async () => root.render(<div />))
+    settings = { ...settings, classifiers: [fileGw, cmdGw], classifierJobs: {}, classifierKeys: { 'gw-f': true, 'gw-c': true } }
+    await act(async () => root.render(<ClassifiersCard />))
+    expect(text()).toContain('Token from file')
+    expect(text()).toContain('~/.config/tompero/requester_token')
+    expect(text()).toContain('Authorization: Bearer')
+    expect(text()).toContain('Token from command')
+    expect(text()).toContain('gcloud auth print-access-token')
   })
 })
 
