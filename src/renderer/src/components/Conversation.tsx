@@ -148,7 +148,7 @@ import { AgentCardButton } from './AgentCard'
 import { RequestRow, isRequestRow, requestState } from './RequestRows'
 import { DelegationActions } from './DelegationActions'
 import { BackstageLine, WorkLine, lineOf, partsOfDelegations, partsOfSteps } from './Backstage'
-import { foldBackstage, onlyWords, spokenIn, workIn } from '../backstage'
+import { foldBackstage, onlyWords, resultsIn, spokenIn, workIn } from '../backstage'
 import { firstSentence, plainText } from '../plain'
 import { toolName } from '../../../shared/tool-aliases'
 
@@ -1328,15 +1328,15 @@ function ThreadResponseCard({ message, replies, asked }: { message: Message; rep
   const atWork = busy.length > 0 || line?.tone === 'is-live'
   const asks = said.findLast((m) => m.run?.status === 'waiting_input' || m.run?.status === 'waiting_approval')
   const last = done.at(-1)
-  // What the work came to: what was said once it was back, the result first (a later word about it goes on from there).
-  const workOver = steps.length ? Math.max(...partsOfSteps(steps).map((p) => p.until)) : Infinity
+  // What the work came to, by whoever asked for it; a thread with none shows the last thing said.
   const worded = done.filter((m) => threadPreviewText(m.text).length > 0)
-  const closing = worded.filter((m) => m.author.kind === 'agent' && saidAt(m) >= workOver)
+  const closing = steps.length ? resultsIn(worded, steps) : []
   const lastWithText = worded.at(-1)
   const fresh = open ? 0 : done.filter((m) => !mine(m.author) && saidAt(m) > seen).length
 
   // Lead speaker: prefer the currently working agent, else the latest agent who spoke, else latest author, else delegator.
-  const leadMsg = working.findLast((m) => m.author.kind === 'agent') ?? said.findLast((m) => m.author.kind === 'agent') ?? said.at(-1)
+  // (On work done between agents, the one that brings the result, whoever else spoke after it.)
+  const leadMsg = working.findLast((m) => m.author.kind === 'agent') ?? closing.at(-1) ?? said.findLast((m) => m.author.kind === 'agent') ?? said.at(-1)
   const leadAuthor = leadMsg?.author
   const leadAgent =
     leadAuthor?.kind === 'agent'

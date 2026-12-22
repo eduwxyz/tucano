@@ -1,7 +1,7 @@
 // What the agents do between themselves inside a person's thread: who asked whom, what came back, and what the one
 // who asked said on the way. A person asks one thing and used to read all of it, request by request. Here each
-// stretch of that work becomes one line in the thread (components/Backstage.tsx), with everything one click under
-// it, and only what needs the person stays out: a question, an approval, something that didn't finish.
+// stretch of that work, from the first request to the result, becomes one line in the thread (components/Backstage.tsx),
+// with everything one click under it, and only what needs the person stays out: a question, an approval, something that didn't finish.
 // Read off the messages as they are: nothing is kept for it.
 import { proposalsOf, saidAt, type Delegation, type Message, type RunStatus } from '../../shared/types'
 import { questionsOf } from '../../shared/questions'
@@ -120,46 +120,45 @@ export function foldBackstage(shown: Shown[], rootId: string, delegations: reado
     asked.set(at, [...(asked.get(at) ?? []), s])
   }
 
+  // A stretch goes on until the agent that asked comes back with what it all came to, or stops to ask: a word from the
+  // person on the way ("how is it going?") and the answers to it don't cut the work in pieces.
+  const closes = (m: Message, so: Step[]): boolean => isSaid(m) && (!m.run?.replyTo || questionsOf(m.run).length > 0) && so.every((s) => settled(s.state) && endOf(s) <= saidAt(m))
+
   const rows: Shown[] = []
-  const lines: Line[] = []
+  const lines: { line: Line; before?: Shown }[] = [] // `before`: the reply that closed it
   let current: Line | undefined
-  let before: Shown[] = [] // notes with no request yet: they go with the one they announce
+  let early: Shown[] = [] // notes with no request yet: they go with the one they announce
   const flush = (): void => {
-    rows.push(...before)
-    before = []
+    rows.push(...early)
+    early = []
   }
   for (let i = 0; i <= items.length; i++) {
     for (const s of asked.get(i) ?? []) {
       if (!current) {
         current = { kind: 'backstage', key: `backstage:${s.request.id}`, stretch: { key: s.request.id, steps: [] }, shown: [] }
-        lines.push(current)
-        rows.push(current)
+        lines.push({ line: current })
       }
       current.stretch.steps.push(s)
-      for (const x of before) if (x.kind === 'message') s.notes.push(x.message)
-      before = []
+      for (const x of early) if (x.kind === 'message') s.notes.push(x.message)
+      early = []
     }
     const x = items[i]
     if (!x) break
-    if (x.kind !== 'message') {
-      flush()
-      current = undefined
-      rows.push(x)
-      continue
+    if (x.kind === 'message') {
+      const m = x.message
+      if (stepOf.has(m.id)) continue
+      if (isNote(m)) {
+        if (current) current.stretch.steps.at(-1)!.notes.push(m)
+        else early.push(x)
+        continue
+      }
+      if (isSaid(m)) said.add(m.id)
+      if (current && closes(m, current.stretch.steps)) {
+        lines.at(-1)!.before = x
+        current = undefined
+      }
     }
-    const m = x.message
-    if (stepOf.has(m.id)) continue
-    if (isNote(m)) {
-      if (current) current.stretch.steps.at(-1)!.notes.push(m)
-      else before.push(x)
-      continue
-    }
-    if (isSaid(m)) said.add(m.id)
-    // The router's own lines don't break a stretch in two; anything said does.
-    if (m.author.kind !== 'system') {
-      flush()
-      current = undefined
-    }
+    flush()
     rows.push(x)
   }
   flush()
@@ -168,8 +167,8 @@ export function foldBackstage(shown: Shown[], rootId: string, delegations: reado
   // the last answer when the agent that asked never came back with its own.
   const coming = (s: Step): boolean => delegations.some((d) => d.id === s.work && d.state !== 'open' && !d.told)
   const askerBusy = messages.some((m) => isSaid(m) && m.run?.status === 'working')
-  for (const row of lines) {
-    const all = row.stretch.steps
+  for (const { line, before } of lines) {
+    const all = line.stretch.steps
     const out: Message[] = []
     for (const s of all) {
       const last = s.replies.at(-1)
@@ -178,8 +177,13 @@ export function foldBackstage(shown: Shown[], rootId: string, delegations: reado
       if (s.state === 'waiting' || (s.state === 'failed' && !pickedUp)) out.push(last)
       else if (s === all.at(-1) && s.state === 'done' && !pickedUp && all.every((x) => settled(x.state))) out.push(last)
     }
-    row.shown = out.map((m) => m.id)
-    if (out.length) rows.splice(rows.indexOf(row) + 1, 0, ...out.map((message): Shown => ({ kind: 'message', message })))
+    line.shown = out.map((m) => m.id)
+    // Right above the reply that brings the result. Until there is one: at the end while it goes on, since it's what
+    // is happening now, and where it ended once it's over.
+    const over = all.every((s) => settled(s.state))
+    const until = Math.max(...all.map(endOf))
+    const at = before ? rows.indexOf(before) : rows.findIndex((x) => x.kind === 'message' && (x.message.run?.status === 'working' || (over && saidAt(x.message) > until)))
+    rows.splice(at < 0 ? rows.length : at, 0, line, ...out.map((message): Shown => ({ kind: 'message', message })))
   }
   return { rows, said }
 }
@@ -187,4 +191,11 @@ export function foldBackstage(shown: Shown[], rootId: string, delegations: reado
 // The replies of a thread a person reads there: all but the requests, the work on them and the notes on the way.
 export function spokenIn(messages: Message[], rootId: string, delegations: readonly Delegation[]): Message[] {
   return foldBackstage(messages.map((message) => ({ kind: 'message', message })), rootId, delegations).rows.flatMap((x) => (x.kind === 'message' ? [x.message] : []))
+}
+
+// What a thread's work came to, in the words of whoever asked for it: what it said once it was all back.
+export function resultsIn(messages: Message[], steps: Step[]): Message[] {
+  const askers = new Set(steps.map((s) => (s.request.author.kind === 'agent' ? s.request.author.id : '')))
+  const until = Math.max(...steps.map(endOf))
+  return messages.filter((m) => m.author.kind === 'agent' && askers.has(m.author.id) && !m.run?.replyTo && !m.run?.delegation && m.run?.status !== 'working' && saidAt(m) >= until)
 }

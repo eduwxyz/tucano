@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { foldBackstage, spokenIn, workIn } from '../src/renderer/src/backstage'
+import { foldBackstage, resultsIn, spokenIn, workIn } from '../src/renderer/src/backstage'
 import { firstSentence, plainText } from '../src/renderer/src/plain'
 import { idsOf, type Shown } from '../src/renderer/src/routine-runs'
 import { asSaid, type Delegation, type Message, type Run } from '../src/shared/types'
@@ -104,11 +104,47 @@ describe('what stays out of the line', () => {
       reply('measured', 'qa', 76, 200, { handed: 'q' }),
       person('how is it going', 210)
     ]
-    expect(read(asked, [open('q', 'qa', { state: 'done' })])).toEqual(['[qa:stopped]', 'stop that', 'sorry', '[qa:done]', 'how is it going'])
+    expect(read(asked, [open('q', 'qa', { state: 'done' })])).toEqual(['stop that', 'sorry', '[qa:stopped qa:done]', 'how is it going'])
   })
   it('a note that carries more than words', () => {
     const withFile = whole.map((m) => (m.id === 'sent-back' ? { ...m, run: { ...m.run!, artifactIds: ['report'] } } : m))
-    expect(read(withFile)).toEqual(['[dev:done rev:done qa:done]', 'sent-back', '[dev:done rev:done]', 'ready', 'posted'])
+    expect(read(withFile)).toEqual(['sent-back', '[dev:done rev:done qa:done dev:done rev:done]', 'ready', 'posted'])
+  })
+})
+
+describe('a stretch of work', () => {
+  // As it was in a real thread: three requests in a row, and "how is it going?" in the middle, which everyone answered.
+  const interrupted: Message[] = [
+    reply('sent-dev', 'tl', 0, 35, { replyTo: ROOT, ...hands(['d', 'dev']) }),
+    asks('names', 'd', 'dev', 25),
+    reply('three-names', 'dev', 25, 44, { handed: 'd' }),
+    reply('sent-rev', 'tl', 44, 71, { continues: 'sent-dev', ...hands(['r', 'rev']) }),
+    person('how is it going', 51),
+    asks('pick', 'r', 'rev', 60),
+    reply('picked', 'rev', 60, 82, { handed: 'r' }),
+    reply('step-two', 'tl', 68, 94, { replyTo: 'how is it going' }),
+    reply('sent-qa', 'tl', 94, 124, { continues: 'sent-rev', ...hands(['q', 'qa']) }),
+    reply('dev-status', 'dev', 94, 113, { replyTo: 'how is it going' }),
+    asks('how-to-test', 'q', 'qa', 111),
+    reply('like-this', 'qa', 111, 139, { handed: 'q' }),
+    reply('qa-status', 'qa', 113, 139, { replyTo: 'how is it going' }),
+    reply('result', 'tl', 139, 174, { continues: 'sent-qa' }),
+    reply('docs-status', 'docs', 171, 189, { replyTo: 'how is it going' })
+  ]
+  it('is not cut by the person asking how it goes: one line, right above the result', () => {
+    expect(read(interrupted)).toEqual(['how is it going', 'step-two', 'dev-status', 'qa-status', '[dev:done rev:done qa:done]', 'result', 'docs-status'])
+  })
+  it('is the last thing in the thread while it goes on', () => {
+    const now = interrupted.slice(0, 11)
+    expect(read(now, [open('q', 'qa')])).toEqual(['how is it going', 'step-two', 'dev-status', '[dev:done rev:done qa:live]'])
+  })
+  it('ends with the result or a question: what is asked after that is another one', () => {
+    const asking = reply('which-way', 'tl', 100, 112, { continues: 'sent-dev', question: 'Fix it now?' })
+    const more = [...whole.slice(0, 3), asking, person('yes', 120), reply('on-it', 'tl', 120, 130, { replyTo: 'yes', ...hands(['r', 'rev']) }), asks('review', 'r', 'rev', 125), reply('fine', 'rev', 125, 200, { handed: 'r' }), reply('done', 'tl', 200, 210, { continues: 'on-it' })]
+    expect(read(more)).toEqual(['[dev:done]', 'which-way', 'yes', 'on-it', '[rev:done]', 'done'])
+  })
+  it('gives the result in the words of whoever asked, not of the last one to speak', () => {
+    expect(resultsIn(interrupted, workIn(interrupted, ROOT, [])).map((m) => m.id)).toEqual(['result'])
   })
 })
 
@@ -125,6 +161,7 @@ describe('plain text', () => {
   })
   it('takes the first sentence', () => {
     expect(firstSentence('Abri o PR [#1001](https://x.y/1). O CI começou.')).toBe('Abri o PR #1001.')
+    expect(firstSentence('**Três nomes** para o botão:\n\n- Executar\n- Iniciar')).toBe('Três nomes para o botão')
     expect(firstSentence('a'.repeat(50), 20)).toBe(`${'a'.repeat(19)}…`)
   })
 })

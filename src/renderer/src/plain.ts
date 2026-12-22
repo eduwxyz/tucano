@@ -10,9 +10,9 @@ export const plainText = (text: string): string =>
     .replace(/\s+/g, ' ')
     .trim()
 
-// Its first sentence, cut when even that is long.
+// Its first sentence, cut when even that is long. A line that only opens a list ("Three names:") stands without it.
 export function firstSentence(text: string, max = 140): string {
-  const plain = plainText(text)
+  const plain = (text.split('\n').map(plainText).find(Boolean) ?? '').replace(/:$/, '')
   const first = plain.split(/(?<=[.!?])\s/)[0] ?? plain
   return first.length > max ? `${first.slice(0, max - 1).trimEnd()}…` : first
 }
