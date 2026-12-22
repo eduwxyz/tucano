@@ -4,7 +4,7 @@
 // the sources, what needs care, and the pages by kind) and, beside it, the map of the pages,
 // a page with what links to it, the sources, the review; the editor takes the whole screen.
 import { L, locale } from '../../../shared/lang'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { used } from '../usage'
 import { repelGrouped } from './wiki-quadtree'
 import { createPortal } from 'react-dom'
@@ -14,6 +14,7 @@ import remarkGfm from 'remark-gfm'
 import { call } from '../rpc'
 import { agentById, amAdmin, navigate, openExternal, personName, setTab, updateSettings, useStore, type State, type View, type WikiChange, type WikiFinding, type WikiGitStatus, type WikiGitTest, type WikiHit, type WikiImport, type WikiPage, type WikiPageInfo, type WikiReview, type WikiSource, type WikiVersion } from '../store'
 import { Sheet, Toggle } from './Pages'
+import { HubTools } from './hub-context'
 import { AdminOnly } from './People'
 import { confirmDialog } from './Dialogs'
 import { AgentAvatar, Icon, type IconName } from './ui'
@@ -923,47 +924,67 @@ function WikiShell({ view }: { view: WikiViewState }): ReactNode {
   const curating = admin ? (view.tab === 'pending' ? <WikiPending /> : view.tab === 'review' ? <WikiReviewPane /> : null) : view.tab === 'pending' || view.tab === 'review' ? <AdminOnly>{L('ui.wiki.onlyAnAdminDecidesTheCurators')}</AdminOnly> : null
   const content = view.source ? <WikiSourceView key={view.source} id={view.source} /> : view.title ? <WikiPageView key={view.title} title={view.title} data={data} /> : view.tab === 'sources' ? <WikiSources errors={dropError} /> : curating
 
-  return (
-    <Sheet
-      fill
-      title={L('ui.wiki.wiki')}
-      lede={
-        count > 0
-          ? [count === 1 ? L('ui.wiki.n1Page') : L('ui.wiki.countPages', { count }), links === 1 ? L('ui.wiki.n1Link') : L('ui.wiki.linksLinks', { links })].join(' · ')
-          : L('ui.wiki.whatYouAndYourTeamKnowAs')
-      }
-      actions={
-        <>
-          {kinds.length > 1 && (
-            <div className="wk-kinds" role="group" aria-label={L('ui.wiki.showOnlyOneKind')}>
-              {kinds.slice(0, 6).map(([k, n]) => (
-                <button key={k} className={only === k ? 'is-on' : only ? 'is-dim' : ''} style={{ ['--k' as string]: kindColor(k) }} title={only === k ? L('ui.wiki.showAll2') : `${k} · ${n}`} onClick={() => setOnly(only === k ? null : k)}>
-                  <i />
-                  {k}
-                </button>
-              ))}
-            </div>
-          )}
-          <button className="wk-search-btn" title={L('ui.wiki.searchSearchkey', { searchKey: SEARCH_KEY })} onClick={() => setSearching(true)}>
-            <Icon name="search" size={14} />
-            <kbd>{SEARCH_KEY}</kbd>
-          </button>
-          {admin && (
-            <button className="btn btn--ghost btn--sm wk-icon-btn" title={L('ui.wiki.wikiSettings')} onClick={() => setSettings(true)}>
-              <Icon name="gear" size={15} />
+  // The line under the Wiki tab: how much there is. It rides with the controls, on the right of the
+  // hub's tab row when the page is inside one.
+  const lede =
+    count > 0
+      ? [count === 1 ? L('ui.wiki.n1Page') : L('ui.wiki.countPages', { count }), links === 1 ? L('ui.wiki.n1Link') : L('ui.wiki.linksLinks', { links })].join(' · ')
+      : L('ui.wiki.whatYouAndYourTeamKnowAs')
+  // The hub's tab row hands the page an element to draw its controls in; standalone, the page draws
+  // them in its own head.
+  const tools = useContext(HubTools)
+
+  // The controls this page owns, drawn either in its own head (standalone) or in the hub's tab
+  // row (inside a hub), which is the same node in one of two places.
+  const controls = (
+    <>
+      {kinds.length > 1 && (
+        <div className="wk-kinds" role="group" aria-label={L('ui.wiki.showOnlyOneKind')}>
+          {kinds.slice(0, 6).map(([k, n]) => (
+            <button key={k} className={only === k ? 'is-on' : only ? 'is-dim' : ''} style={{ ['--k' as string]: kindColor(k) }} title={only === k ? L('ui.wiki.showAll2') : `${k} · ${n}`} onClick={() => setOnly(only === k ? null : k)}>
+              <i />
+              {k}
             </button>
-          )}
-          {data?.git?.readOnly && (
-            <span className="wk-ro" title={L('ui.wiki.repositoryKeyIsReadOnlyWiki')}>
-              <Icon name="lock" size={12} /> {L('ui.wiki.readOnly')}
-            </span>
-          )}
-          <button className="btn btn--primary btn--sm" disabled={!!data?.git?.readOnly} title={data?.git?.readOnly ? L('ui.wiki.wikiIsReadOnly') : L('ui.wiki.newPageN')} onClick={() => navigate({ kind: 'wiki', edit: true, title: '' })}>
-            <Icon name="plus" size={14} /> {L('ui.wiki.newPage')}
-          </button>
-        </>
-      }
-    >
+          ))}
+        </div>
+      )}
+      <button className="wk-search-btn" title={L('ui.wiki.searchSearchkey', { searchKey: SEARCH_KEY })} onClick={() => setSearching(true)}>
+        <Icon name="search" size={14} />
+        <kbd>{SEARCH_KEY}</kbd>
+      </button>
+      {admin && (
+        <button className="btn btn--ghost btn--sm wk-icon-btn" title={L('ui.wiki.wikiSettings')} onClick={() => setSettings(true)}>
+          <Icon name="gear" size={15} />
+        </button>
+      )}
+      {data?.git?.readOnly && (
+        <span className="wk-ro" title={L('ui.wiki.repositoryKeyIsReadOnlyWiki')}>
+          <Icon name="lock" size={12} /> {L('ui.wiki.readOnly')}
+        </span>
+      )}
+      <button className="btn btn--primary btn--sm" disabled={!!data?.git?.readOnly} title={data?.git?.readOnly ? L('ui.wiki.wikiIsReadOnly') : L('ui.wiki.newPageN')} onClick={() => navigate({ kind: 'wiki', edit: true, title: '' })}>
+        <Icon name="plus" size={14} /> {L('ui.wiki.newPage')}
+      </button>
+    </>
+  )
+
+  return (
+    <>
+      {tools &&
+        createPortal(
+          <>
+            <span className="hub__tools-note">{lede}</span>
+            {controls}
+          </>,
+          tools
+        )}
+      <Sheet
+        fill
+        headless={!!tools}
+        title={L('ui.wiki.wiki')}
+        lede={lede}
+        actions={tools ? undefined : controls}
+      >
       {admin && (pending.length > 0 || reading.length > 0 || (data?.findings ?? 0) > 0) && (
         <div className="cal-watch wk-watch">
           {pending.length > 0 && <span className="cal-watch__label">{L('ui.wiki.waitingForYou')}</span>}
@@ -1045,7 +1066,8 @@ function WikiShell({ view }: { view: WikiViewState }): ReactNode {
       {searching && <WikiSearch pages={data?.pages ?? []} onClose={() => setSearching(false)} />}
       {settings && <WikiSettingsDialog data={data} onClose={() => setSettings(false)} onImport={startImport} />}
       {imported && <ImportResult result={imported} onClose={() => setImported(null)} />}
-    </Sheet>
+      </Sheet>
+    </>
   )
 }
 
