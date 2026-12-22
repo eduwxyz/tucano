@@ -86,4 +86,34 @@ describe('Linear webhook: the same delivery twice fires the routine once', () =>
     await settle()
     expect(fired()).toBe(1)
   })
+
+  it('a known id with a new body is a duplicate that leaves that body free to run later', async () => {
+    const { id, raw, sig } = await setup()
+    const other = Buffer.from(JSON.stringify({ action: 'create', type: 'Issue', data: { id: 'i2', title: 'Outro bug' }, webhookTimestamp: NOW - 1_000 }))
+    const h = (body: Buffer, d: string) => ({ 'linear-event': 'Issue', 'linear-signature': createHmac('sha256', SECRET).update(body).digest('hex'), 'linear-delivery': d })
+    expect((await hooks.receive(id, 'server', { headers: { ...h(raw, 'd-1'), 'linear-signature': sig }, body: raw })).status).toBe(202)
+    expect((await hooks.receive(id, 'server', { headers: h(other, 'd-1'), body: other })).status).toBe(200)
+    expect((await hooks.receive(id, 'server', { headers: h(other, 'd-2'), body: other })).status).toBe(202)
+    await settle()
+    expect(fired()).toBe(2)
+  })
+
+  it('a Standard Webhooks routine goes by its own id, whatever other headers come along', async () => {
+    const r: Routine = routines.save({ name: 'Standard', agentId: 'a1', conversationId: 'c1', prompt: 'Veja.', schedule: { days: [], time: '' }, trigger: { kind: 'webhook', token: '' }, enabled: true })
+    await hooks.turn(r.id, true, 'standard')
+    const key = Buffer.from('standard-secret-0123456789abcdef')
+    await hooks.setSecret(r.id, 'standard', 'whsec_' + key.toString('base64'))
+    const t = db.routine(r.id)!.trigger
+    const id = t?.kind === 'webhook' ? t.outside!.id : ''
+    const body = Buffer.from('{"event":"ping"}')
+    const send = (msg: string) => {
+      const ts = String(Math.floor(clock / 1000))
+      const sig = createHmac('sha256', key).update(`${msg}.${ts}.${body.toString()}`).digest('base64')
+      return hooks.receive(id, 'server', { headers: { 'webhook-id': msg, 'webhook-timestamp': ts, 'webhook-signature': `v1,${sig}`, 'linear-signature': 'x' }, body })
+    }
+    expect((await send('m1')).status).toBe(202)
+    expect((await send('m2')).status).toBe(202)
+    await settle()
+    expect(fired()).toBe(2)
+  })
 })

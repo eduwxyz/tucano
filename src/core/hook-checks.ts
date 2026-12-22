@@ -37,11 +37,11 @@ export function sourceOf(h: Headers, raw: Buffer): string | undefined {
 }
 
 // The ids a service gives one delivery, the same when it sends it again. Empty: none to go by. Any one
-// already seen makes it a duplicate. Linear's own id is a header its signature doesn't cover, so the
-// signed body counts as well: the same body fires once whatever Linear-Delivery says.
-export function deliveriesOf(h: Headers, raw: Buffer): string[] {
+// already seen makes it a duplicate. Linear's own id is a header its signature doesn't cover, so for a
+// routine checked by Linear's signature the signed body counts as well.
+export function deliveriesOf(h: Headers, raw: Buffer, check: HookCheck): string[] {
   const pick = (k: string, v: string | undefined): string | undefined => (v && v.length <= 200 ? `${k}:${v}` : undefined)
-  const linearBody = h['linear-signature'] ? `linear-body:${createHash('sha256').update(raw).digest('hex')}` : undefined
+  const linearBody = check === 'linear' ? `linear-body:${createHash('sha256').update(raw).digest('hex')}` : undefined
   const id =
     pick('github', h['x-github-delivery']) ??
     (h['stripe-signature'] ? pick('stripe', jsonField(raw, 'id')) : undefined) ??

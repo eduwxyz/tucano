@@ -102,17 +102,18 @@ describe('signatures, with the services’ own examples', () => {
   })
 
   it('finds each service’s delivery ids', () => {
-    expect(deliveriesOf({ 'x-github-delivery': 'abc' }, Buffer.from(''))).toEqual(['github:abc'])
-    expect(deliveriesOf({ 'stripe-signature': 't=1' }, Buffer.from('{"id":"evt_9"}'))).toEqual(['stripe:evt_9'])
-    expect(deliveriesOf({}, Buffer.from('{"id":"evt_9"}'))).toEqual([]) // an id in the body counts only from Stripe
-    expect(deliveriesOf({ 'webhook-id': 'msg_1' }, Buffer.from(''))).toEqual(['standard:msg_1'])
-    expect(deliveriesOf({ 'svix-id': 'msg_2' }, Buffer.from(''))).toEqual(['standard:msg_2'])
-    expect(deliveriesOf({ 'idempotency-key': 'k-1' }, Buffer.from(''))).toEqual(['key:k-1'])
-    expect(deliveriesOf({ 'linear-delivery': '234d1a4e-b617-4388-90fe-adc3633d6b72' }, Buffer.from(''))).toEqual(['linear:234d1a4e-b617-4388-90fe-adc3633d6b72'])
+    expect(deliveriesOf({ 'x-github-delivery': 'abc' }, Buffer.from(''), 'github')).toEqual(['github:abc'])
+    expect(deliveriesOf({ 'stripe-signature': 't=1' }, Buffer.from('{"id":"evt_9"}'), 'stripe')).toEqual(['stripe:evt_9'])
+    expect(deliveriesOf({}, Buffer.from('{"id":"evt_9"}'), 'bearer')).toEqual([]) // an id in the body counts only from Stripe
+    expect(deliveriesOf({ 'webhook-id': 'msg_1' }, Buffer.from(''), 'standard')).toEqual(['standard:msg_1'])
+    expect(deliveriesOf({ 'svix-id': 'msg_2' }, Buffer.from(''), 'standard')).toEqual(['standard:msg_2'])
+    expect(deliveriesOf({ 'idempotency-key': 'k-1' }, Buffer.from(''), 'bearer')).toEqual(['key:k-1'])
+    expect(deliveriesOf({ 'linear-delivery': '234d1a4e-b617-4388-90fe-adc3633d6b72' }, Buffer.from(''), 'bearer')).toEqual(['linear:234d1a4e-b617-4388-90fe-adc3633d6b72'])
     // Linear: its id and the signed body, which counts with or without the id
     const body = createHash('sha256').update('{"a":1}').digest('hex')
-    expect(deliveriesOf({ 'linear-signature': 'ab', 'linear-delivery': 'd-1' }, Buffer.from('{"a":1}'))).toEqual(['linear:d-1', `linear-body:${body}`])
-    expect(deliveriesOf({ 'linear-signature': 'ab' }, Buffer.from('{"a":1}'))).toEqual([`linear-body:${body}`])
+    expect(deliveriesOf({ 'linear-signature': 'ab', 'linear-delivery': 'd-1' }, Buffer.from('{"a":1}'), 'linear')).toEqual(['linear:d-1', `linear-body:${body}`])
+    expect(deliveriesOf({ 'linear-signature': 'ab' }, Buffer.from('{"a":1}'), 'linear')).toEqual([`linear-body:${body}`])
+    expect(deliveriesOf({ 'linear-signature': 'ab', 'webhook-id': 'msg_3' }, Buffer.from('{"a":1}'), 'standard')).toEqual(['standard:msg_3']) // only when Linear's signature is the check
   })
 })
 

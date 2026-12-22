@@ -252,7 +252,7 @@ export class OutsideHooks {
       this.log(r.id, { ...entry, result: 'refused' })
       return { status: 401, text: L('core.hooksOutside.wrongOrMissingSignature') }
     }
-    const deliveries = deliveriesOf(call.headers, call.body)
+    const deliveries = deliveriesOf(call.headers, call.body, o.check)
     const relay = call.relayId && `relay:${call.relayId}`
     const text = call.body.toString('utf8').trim()
     const db = this.deps.db
@@ -262,7 +262,12 @@ export class OutsideHooks {
       const current = this.byAddress(id)?.trigger.outside
       if (!current || current.pausedAt || current.check !== o.check) return 'off'
       if (relay && !db.firstDelivery(r.id, relay, now, DEDUPE_MS)) return 'replayed'
-      if (deliveries.map((d) => db.firstDelivery(r.id, d, now, DEDUPE_MS)).includes(false)) return 'duplicate'
+      // A duplicate keeps none of the ids it just reserved: only the ones seen before stay.
+      const fresh = deliveries.filter((d) => db.firstDelivery(r.id, d, now, DEDUPE_MS))
+      if (fresh.length < deliveries.length) {
+        for (const d of fresh) db.forgetDelivery(r.id, d)
+        return 'duplicate'
+      }
       const result = this.deps.routines.fromOutside(r.id, {
         source: from ?? L('core.hooksOutside.callFromOutside'),
         title: text.split('\n')[0]!.slice(0, 120) || L('core.hooksOutside.callWithNoContent'),
