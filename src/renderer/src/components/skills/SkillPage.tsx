@@ -30,6 +30,7 @@ export const from = (k: Skill): string => {
 export function SkillPage({ skill: k, stat, onBack, onEdit }: { skill: Skill; stat?: SkillReport; onBack: () => void; onEdit: () => void }): ReactNode {
   const [picking, setPicking] = useState(false)
   const admin = useStore(amAdmin)
+  const inBatch = useStore((s) => !!s.skillArchive && s.selectedSkills.has(k.id))
   const setAgents = (agents: string[]): void => void saveSkill({ id: k.id, name: k.name, description: k.description, body: k.body, agents, source: k.source })
   const changed = stat?.changedAt && stat.before && stat.since && stat.before.replies + stat.since.replies > 0
   const pct = (r: { replies: number; ok: number }): string => (r.replies ? `${Math.round((r.ok / r.replies) * 100)}%` : '—')
@@ -44,7 +45,7 @@ export function SkillPage({ skill: k, stat, onBack, onEdit }: { skill: Skill; st
             <button className="text-btn" onClick={onEdit}>
               {L('ui.skills.skillPage.edit')}
             </button>
-            <button className="text-btn" onClick={() => (archiveSkill(k.id, true), onBack())}>
+            <button className="text-btn" disabled={inBatch} onClick={() => (archiveSkill(k.id, true), onBack())}>
               {L('ui.skills.skillPage.archive')}
             </button>
           </>

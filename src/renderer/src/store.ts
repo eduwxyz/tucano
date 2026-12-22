@@ -3,6 +3,7 @@ import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, Va
 // is kept in sync by its events; actions go to the core over RPC.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ThoughtCache, type RetainedThought } from './thoughts'
+import { archiveSelectedSkills } from './skill-archive'
 import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } from '../../shared/harness-keys'
 import { L, setLang } from '../../shared/lang'
 import type { Answer } from '../../shared/questions'
@@ -77,7 +78,7 @@ import { fromData } from '../../shared/store-data'
 import type { StoreAdded, StoreReview } from '../../shared/store-plan'
 import { laneSuffix, TEAM_LANE } from '../../shared/lane'
 import { requesterDecides } from '../../shared/actions'
-import { call, connect, disconnect } from './rpc'
+import { call, callWithTimeout, connect, disconnect } from './rpc'
 import { restoredIds, scopeSession, readSession, writeSession } from './session'
 import { hashToView, viewToHash } from './address'
 
@@ -157,6 +158,8 @@ export interface State {
   browsers: BrowserView[]
   routines: Routine[]
   skills: Skill[]
+  selectedSkills: ReadonlySet<string>
+  skillArchive: { ids: ReadonlySet<string>; phase: 'confirming' | 'archiving' } | null
   wikiRev: number // goes up when a wiki page changes: the wiki screens read again
   whatsappRev: number // goes up when a WhatsApp number changes: its screen reads again
   docsRev: number // goes up when a folder or a document changes: Documentos reads again
@@ -262,6 +265,8 @@ let state: State = {
   browsers: [],
   routines: [],
   skills: [],
+  selectedSkills: new Set(),
+  skillArchive: null,
   platform: 'mac',
   packaged: false,
   isolatedComputers: true,
@@ -729,6 +734,15 @@ function withSettings(s: State, settings: Settings): State {
   return withMe({ ...s, settings })
 }
 
+// Prune on the event itself. A page can be unmounted, or React can batch an
+// archive and a reactivation into one render that only sees the active row.
+function deselectSkill(s: State, id: string): ReadonlySet<string> {
+  if (!s.selectedSkills.has(id)) return s.selectedSkills
+  const selected = new Set(s.selectedSkills)
+  selected.delete(id)
+  return selected
+}
+
 function apply(e: CoreEvent): void {
   // Streamed words and the browser's screen come many times a second: they wake only what shows them.
   if (e.type === 'delta') return stream(e.id, e.text)
@@ -830,9 +844,12 @@ function apply(e: CoreEvent): void {
       case 'routine_removed':
         return { ...s, routines: s.routines.filter((r) => r.id !== e.id) }
       case 'skill':
-        return { ...s, skills: upsert(s.skills, e.skill).sort((a, b) => a.name.localeCompare(b.name)) }
+        return {
+          ...s, skills: upsert(s.skills, e.skill).sort((a, b) => a.name.localeCompare(b.name)),
+          selectedSkills: e.skill.state === 'active' ? s.selectedSkills : deselectSkill(s, e.skill.id)
+        }
       case 'skill_removed':
-        return { ...s, skills: s.skills.filter((k) => k.id !== e.id) }
+        return { ...s, skills: s.skills.filter((k) => k.id !== e.id), selectedSkills: deselectSkill(s, e.id) }
       case 'wiki':
         return { ...s, wikiRev: s.wikiRev + 1 }
       case 'whatsapp':
@@ -843,8 +860,10 @@ function apply(e: CoreEvent): void {
         return { ...s, invitesRev: s.invitesRev + 1 }
       case 'voice':
         return { ...s, voiceRev: s.voiceRev + 1 }
-      case 'people':
-        return withMe({ ...s, people: e.people, ...(e.former ? { former: e.former } : {}) })
+      case 'people': {
+        const next = withMe({ ...s, people: e.people, ...(e.former ? { former: e.former } : {}) })
+        return amAdmin(next) ? next : { ...next, selectedSkills: new Set<string>() }
+      }
       case 'inbox':
         return { ...s, inbox: e.inbox ?? s.inbox }
       case 'delegations':
@@ -946,6 +965,8 @@ export async function start(): Promise<void> {
       browsers: snap.browsers,
       routines: snap.routines,
       skills: snap.skills,
+      selectedSkills: new Set(),
+      skillArchive: null,
       platform: snap.platform,
       packaged: snap.packaged,
       isolatedComputers: snap.isolatedComputers,
@@ -1654,6 +1675,36 @@ export const decideSkill = (id: string, approve: boolean): void =>
 export const restoreSkill = (skillId: string, versionId: number): void => void fire(L('ui.store.iCouldntRestoreTheVersion'), 'restoreSkill', { skillId, versionId })
 export const archiveSkill = (id: string, archived: boolean): void =>
   void fire(archived ? L('ui.store.iCouldntArchiveTheSkill') : L('ui.store.iCouldntBringTheSkillBack'), 'archiveSkill', { id, archived })
+export function selectSkills(ids: ReadonlySet<string>): void {
+  if (!amAdmin(state) || state.skillArchive) return
+  const selectedSkills = new Set(state.skills.filter((k) => k.state === 'active' && ids.has(k.id)).map((k) => k.id))
+  set((s) => ({ ...s, selectedSkills }))
+}
+
+// The dialog and the batch outlive SkillsPage. A replacement snapshot, on
+// the other hand, must never inherit a previous viewer's work or results.
+export async function archiveSkills(confirm: (count: number) => Promise<boolean>): Promise<void> {
+  const ids = state.selectedSkills
+  if (!amAdmin(state) || !ids.size || state.skillArchive) return
+  const current = (): boolean => state.skillArchive?.ids === ids
+  set((s) => ({ ...s, skillArchive: { ids, phase: 'confirming' } }))
+  try {
+    if (!await confirm(ids.size) || !current() || !amAdmin(state)) return
+    set((s) => ({ ...s, skillArchive: { ids, phase: 'archiving' } }))
+    const result = await archiveSelectedSkills(
+      ids,
+      () => current() && amAdmin(state) ? state : { skills: [], selectedSkills: new Set<string>() },
+      (id) => callWithTimeout(15_000, 'archiveSkill', { id, archived: true })
+    )
+    if (!current() || !amAdmin(state)) return
+    set((s) => ({ ...s, selectedSkills: result.failed }))
+    toast(L('ui.skills.archiveResult', {
+      archived: result.archived, failed: result.failed.size, skipped: result.skipped, unconfirmed: result.unconfirmed
+    }).trim())
+  } finally {
+    if (current()) set((s) => ({ ...s, skillArchive: null }))
+  }
+}
 export const removeSkill = (id: string): void => void fire(L('ui.store.iCouldntRemoveTheSkill'), 'removeSkill', { id })
 export const skillVersions = (skillId: string): Promise<SkillVersion[]> => call('skillVersions', { skillId })
 export const checkTrigger = (trigger: Trigger): Promise<string> => call('checkTrigger', { trigger })
