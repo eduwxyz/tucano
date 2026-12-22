@@ -6,7 +6,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
-- **A Linear delivery sent again fires its routine once.** The same signed body from Linear runs a webhook routine once within the dedupe window, whatever its Linear-Delivery header says.
+- **A Linear delivery sent again fires its routine once.** The same signed body from Linear runs a webhook routine once within the dedupe window, whatever its Linear-Delivery header says. (#1022)
 
 ## [0.8.4] - 2026-12-22
 
