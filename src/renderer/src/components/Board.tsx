@@ -16,6 +16,7 @@ import { ArtifactCard } from './Panel'
 import { ago, AgentAvatar, tokens as tokenWords } from './ui'
 import { DelegationActions } from './DelegationActions'
 import { DocBoardLine } from './docs/DocBoardLine'
+import { plainText } from '../plain'
 
 type Col = 'todo' | 'doing' | 'you' | 'done'
 type Group = 'none' | 'agent' | 'sector'
@@ -64,7 +65,7 @@ const span = (ms: number): string => {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ''}`.trim()
 }
 const names = (list: string[]): string => (list.length > 1 ? `${list.slice(0, -1).join(', ')} ${L('ui.board.and')} ${list.at(-1)}` : (list[0] ?? ''))
-const firstLine = (text: string): string => text.split('\n').map((l) => l.replace(/[*_`#>]+/g, '').trim()).find(Boolean) ?? ''
+const firstLine = (text: string): string => text.split('\n').map(plainText).find(Boolean) ?? ''
 const fold = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 function Where({ conv }: { conv: Conversation | undefined }): ReactNode {

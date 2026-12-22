@@ -168,6 +168,13 @@ describe('ping-pong thread response card under a user message', () => {
     // No duplicate "Ver a resposta" links
     expect(document.body.textContent).not.toContain('Ver a resposta')
 
+    // Each card says the work in one line; the requests are one click under it
+    const line = (i: number) => cards[i]!.querySelector('.backstage__line') as unknown as { textContent: string; click: () => void }
+    expect(cards[0]!.querySelector('.backstage__text')?.textContent).toBe('1 etapa com Flash · parou')
+    expect(line(1).textContent).toContain('1 etapa com Opus')
+    expect(document.querySelectorAll('.thread-reply__del')).toHaveLength(0)
+    await act(async () => (line(0).click(), line(1).click()))
+
     // Card 1: reply preview (markdown stripped) + muted cancelled Flash tag
     expect(cards[0]!.querySelector('.thread-reply__name')?.textContent).toBe('Tech Lead')
     expect(cards[0]!.querySelector('.thread-reply__preview')?.textContent).toBe('Beleza, cancelei o Flash e segui aqui direto com você.')

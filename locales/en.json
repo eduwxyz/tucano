@@ -10577,5 +10577,15 @@
   "core.runs.sayWhatToPost": "Say what to post, in text.",
   "core.runs.postedInChannel": "Posted in #{channel}",
   "core.runs.postedInChannelDone": "Posted in #{channel}. Say so in one line in your reply, without repeating it.",
-  "ui.conversation.workStopped": "Stopped"
+  "ui.conversation.workStopped": "Stopped",
+  "ui.backstage.steps": "{n} steps",
+  "ui.backstage.stepsWithAgents": "{n} step{n, plural, =1 {} other {s}} with {agents} agents",
+  "ui.backstage.stepsWithName": "{n} step{n, plural, =1 {} other {s}} with {name}",
+  "ui.backstage.waitsOnYou": "{names} {n, plural, =1 {is} other {are}} waiting for you",
+  "ui.backstage.waitsOnYouShort": "waiting for you",
+  "ui.backstage.atWork": "{names} {n, plural, =1 {is} other {are}} working",
+  "ui.backstage.didNotFinish": "{names} didn't finish",
+  "ui.backstage.stopped": "stopped",
+  "ui.backstage.now": "now",
+  "ui.backstage.files": "{n} file{n, plural, =1 {} other {s}}"
 }

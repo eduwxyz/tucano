@@ -18,7 +18,7 @@ const run = (r: string, h: number, run: Partial<Run> = { noNews: true }, day = D
   const a = ask(r, day + h * H)
   return [a, reply(a, day + h * H, run)]
 }
-const kinds = (shown: Shown[]): string[] => shown.map((s) => (s.kind === 'message' ? `msg:${s.message.author.kind}${s.ask ? '+ask' : ''}` : `line:${s.runs.length}`))
+const kinds = (shown: Shown[]): string[] => shown.map((s) => (s.kind === 'message' ? `msg:${s.message.author.kind}${s.ask ? '+ask' : ''}` : s.kind === 'no-news' ? `line:${s.runs.length}` : s.kind))
 
 describe('a routine’s runs in the conversation', () => {
   it('without routines, every message shows as it is', () => {

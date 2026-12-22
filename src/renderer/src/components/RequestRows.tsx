@@ -5,6 +5,7 @@ import { L, locale } from '../../../shared/lang'
 import { saidAt, type Agent, type Delegation, type Message } from '../../../shared/types'
 import { agentById, isMine, openThread, useStore, type State } from '../store'
 import { safeUrl } from '../links'
+import { plainText } from '../plain'
 import { AgentAvatar, Icon, MeAvatar, ago, time } from './ui'
 import { localLinkFor } from './LocalLink'
 import { DelegationActions } from './DelegationActions'
@@ -66,7 +67,7 @@ export const RequestRow = memo(function RequestRow({ message, replies, inThread 
     const text = (due ? clean.replace(DUE, '') : clean).trim()
     return text || message.text
   }, [message.text, due])
-  const summary = body.replace(/^\s*[-*•]\s+/gm, '').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim()
+  const summary = plainText(body)
 
   // A request still going shows its deadline; one that ended, how long ago.
   const when = d && d.state !== 'open' ? ago(d.endedAt ?? message.at) : due ? L('ui.requestRows.dueClock', { clock: clock(due) }) : ago(message.at)
