@@ -11,12 +11,12 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ### Changed
 
-- **Work between agents is one line in a thread.** The requests agents make of each other in a person's thread, the work on them and what the asking agent says on the way read as one line that says who is at work ("Dev and QA are working") and, once it's over, how many steps it took. It opens to the steps, and each step to the whole request, the replies with their files and activity, and those notes. What needs the person stays out of it: a question, an approval, a step that failed and nobody picked up. The replies count and the unread count leave that work out too. (#PRNUM)
-- **The thread's card says the result.** The card under a message in a channel shows more of the answer that closed the work and the same one line instead of a row per request; the requests open from it. Only what asks something of the person is in colour. (#PRNUM)
+- **Work between agents is one line in a thread.** The requests agents make of each other in a person's thread, the work on them and what the asking agent says on the way read as one line that says who is at work ("Dev and QA are working") and, once it's over, how many steps it took. It opens to the steps, and each step to the whole request, the replies with their files and activity, and those notes. What needs the person stays out of it: a question, an approval, a step that failed and nobody picked up. The replies count and the unread count leave that work out too. (#1017)
+- **The thread's card says the result.** The card under a message in a channel shows more of the answer that closed the work and the same one line instead of a row per request; the requests open from it. Only what asks something of the person is in colour. (#1017)
 
 ### Fixed
 
-- **One-line summaries show a link's text.** A request's row, the Board and the thread's card no longer show a Markdown link's address. (#PRNUM)
+- **One-line summaries show a link's text.** A request's row, the Board and the thread's card no longer show a Markdown link's address. (#1017)
 
 ## [0.8.3] - 2026-12-21
 
