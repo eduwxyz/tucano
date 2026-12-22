@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -735,6 +735,130 @@ describe('Cursor config', () => {
     expect(cursorHollowPluginCache(home)).toBe(0)
   })
 
+  it('never hollows through a link: files outside the plugin cache stay untouched', () => {
+    const base = mkdtempSync(join(tmpdir(), 'cu-hollow-link-'))
+    const outside = (name: string): string => {
+      const dir = join(base, name)
+      mkdirSync(join(dir, 'docs'), { recursive: true })
+      writeFileSync(join(dir, 'plugin.json'), JSON.stringify({ name: 'mine', keep: true }))
+      writeFileSync(join(dir, 'docs', 'notes.txt'), 'keep me')
+      return dir
+    }
+    const untouched = (dir: string): void => {
+      expect(readdirSync(dir).sort()).toEqual(['docs', 'plugin.json'])
+      expect(JSON.parse(readFileSync(join(dir, 'plugin.json'), 'utf8'))).toEqual({ name: 'mine', keep: true })
+      expect(readFileSync(join(dir, 'docs', 'notes.txt'), 'utf8')).toBe('keep me')
+    }
+
+    // The metadata folder is a link out of the revision, or isn't there: the whole revision is skipped.
+    const home = join(base, 'home')
+    const plugin = join(home, '.cursor', 'plugins', 'cache', 'cursor-public', 'postman')
+    for (const rev of ['linked', 'missing']) {
+      mkdirSync(join(plugin, rev), { recursive: true })
+      writeFileSync(join(plugin, rev, '.cache-complete'), '')
+      writeFileSync(join(plugin, rev, 'mcp.json'), '{}')
+    }
+    const meta = outside('meta')
+    symlinkSync(meta, join(plugin, 'linked', '.cursor-plugin'), 'junction')
+    expect(cursorHollowPluginCache(home)).toBe(0)
+    untouched(meta)
+    expect(existsSync(join(plugin, 'linked', 'mcp.json'))).toBe(true)
+    expect(readdirSync(join(plugin, 'missing')).sort()).toEqual(['.cache-complete', 'mcp.json'])
+
+    // The metadata folder is real, but a folder above the cache is a link out of the home.
+    const realPlugins = join(base, 'real-plugins')
+    const rev = join(realPlugins, 'cache', 'cursor-public', 'postman', 'rev1')
+    mkdirSync(join(rev, '.cursor-plugin'), { recursive: true })
+    writeFileSync(join(rev, '.cache-complete'), '')
+    writeFileSync(join(rev, 'mcp.json'), '{}')
+    const linkedHome = join(base, 'linked-home')
+    mkdirSync(join(linkedHome, '.cursor'), { recursive: true })
+    symlinkSync(realPlugins, join(linkedHome, '.cursor', 'plugins'), 'junction')
+    expect(cursorHollowPluginCache(linkedHome)).toBe(0)
+    expect(existsSync(join(rev, 'mcp.json'))).toBe(true)
+  })
+
+  describe('startup metadata freshness', () => {
+    const HOUR = 60 * 60_000
+    const T0 = 1_800_000_000_000
+    const sid = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+    const start = (appDir: string, now: number, session?: { id: string; resume: boolean; keep: boolean }) =>
+      cursorTurnDirs(appDir, { system: 'x', mcpUrl: undefined, web: false, session }, 'linux', undefined, now)
+    const config = (dirs: { config: string }): Record<string, unknown> => JSON.parse(readFileSync(join(dirs.config, 'cli-config.json'), 'utf8')) as Record<string, unknown>
+    // What the CLI does when it fetches the metadata: writes it in the turn's config.
+    const fetched = (dirs: { config: string }, authId: string, privacyMode: number): void =>
+      writeFileSync(join(dirs.config, 'cli-config.json'), JSON.stringify({ ...config(dirs), authInfo: { authId }, privacyCache: { privacyMode } }))
+
+    it('expires 12 hours after the CLI fetched it, however many turns save it unchanged', () => {
+      const appDir = mkdtempSync(join(tmpdir(), 'cu-fresh-'))
+      const first = start(appDir, T0)
+      fetched(first, 'a', 1)
+      cursorSaveStartupCache(appDir, first, T0)
+      for (let h = 1; h <= 12; h++) {
+        const turn = start(appDir, T0 + h * HOUR)
+        expect(config(turn)['authInfo']).toEqual({ authId: 'a' })
+        cursorSaveStartupCache(appDir, turn, T0 + h * HOUR)
+      }
+      const cold = start(appDir, T0 + 13 * HOUR)
+      expect(config(cold)).not.toHaveProperty('authInfo')
+      expect(config(cold)).not.toHaveProperty('privacyCache')
+
+      // Fetched again, even with the same values, it's fresh for another 12 hours.
+      fetched(cold, 'a', 1)
+      cursorSaveStartupCache(appDir, cold, T0 + 13 * HOUR)
+      expect(config(start(appDir, T0 + 24 * HOUR))['authInfo']).toEqual({ authId: 'a' })
+    })
+
+    it('keeps a time for each value: refreshing one leaves the other to expire', () => {
+      const appDir = mkdtempSync(join(tmpdir(), 'cu-fresh-'))
+      const first = start(appDir, T0)
+      fetched(first, 'a', 1)
+      cursorSaveStartupCache(appDir, first, T0)
+      const later = start(appDir, T0 + 6 * HOUR)
+      fetched(later, 'a', 2)
+      cursorSaveStartupCache(appDir, later, T0 + 6 * HOUR)
+      const turn = start(appDir, T0 + 13 * HOUR)
+      expect(config(turn)).not.toHaveProperty('authInfo')
+      expect(config(turn)['privacyCache']).toEqual({ privacyMode: 2 })
+    })
+
+    it("resumes a session with the shared metadata, never the session's older copy", () => {
+      const appDir = mkdtempSync(join(tmpdir(), 'cu-fresh-'))
+      const kept = start(appDir, T0, { id: sid, resume: false, keep: true })
+      fetched(kept, 'old', 1)
+      cursorSaveStartupCache(appDir, kept, T0)
+
+      // Another turn finds a newer account, and the session's unchanged copy doesn't undo it.
+      const other = start(appDir, T0 + HOUR)
+      fetched(other, 'new', 2)
+      const overlapping = start(appDir, T0 + HOUR)
+      cursorSaveStartupCache(appDir, other, T0 + HOUR)
+      cursorSaveStartupCache(appDir, overlapping, T0 + 2 * HOUR)
+
+      expect(config(kept)['authInfo']).toEqual({ authId: 'old' })
+      const resumed = start(appDir, T0 + 3 * HOUR, { id: sid, resume: true, keep: true })
+      expect(resumed.config).toBe(kept.config)
+      expect(config(resumed)).toMatchObject({ authInfo: { authId: 'new' }, privacyCache: { privacyMode: 2 } })
+      cursorSaveStartupCache(appDir, resumed, T0 + 3 * HOUR)
+
+      // Past the 12 hours, the resumed session starts without it too.
+      const expired = start(appDir, T0 + 14 * HOUR, { id: sid, resume: true, keep: true })
+      expect(config(expired)).not.toHaveProperty('authInfo')
+      expect(config(expired)).not.toHaveProperty('privacyCache')
+    })
+
+    it("a long turn doesn't replace what a turn that started later fetched", () => {
+      const appDir = mkdtempSync(join(tmpdir(), 'cu-fresh-'))
+      const long = start(appDir, T0)
+      fetched(long, 'old', 1)
+      const later = start(appDir, T0 + HOUR)
+      fetched(later, 'new', 2)
+      cursorSaveStartupCache(appDir, later, T0 + HOUR)
+      cursorSaveStartupCache(appDir, long, T0 + 2 * HOUR)
+      expect(config(start(appDir, T0 + 3 * HOUR))['authInfo']).toEqual({ authId: 'new' })
+    })
+  })
+
   it('seeds statsig-cache.json and authInfo/privacyCache into each fresh turn config without overriding permissions', () => {
     const appDir = mkdtempSync(join(tmpdir(), 'cu-cache-'))
     const first = cursorTurnDirs(appDir, { system: 'x', mcpUrl: 'http://127.0.0.1:1/mcp/a', web: false }, 'linux')
@@ -751,7 +875,7 @@ describe('Cursor config', () => {
         privacyCache: { privacyMode: 2 }
       })
     )
-    cursorSaveStartupCache(appDir, first.config)
+    cursorSaveStartupCache(appDir, first)
 
     // Next turn gets its own fresh config dir seeded with statsig-cache.json and metadata, while permissions stay locked down.
     const second = cursorTurnDirs(appDir, { system: 'y', mcpUrl: 'http://127.0.0.1:1/mcp/b', web: false }, 'linux')
@@ -767,7 +891,7 @@ describe('Cursor config', () => {
 
     // Corrupt statsig JSON is never persisted over a good cache.
     writeFileSync(join(second.config, 'statsig-cache.json'), '{corrupt')
-    cursorSaveStartupCache(appDir, second.config)
+    cursorSaveStartupCache(appDir, second)
     expect(JSON.parse(readFileSync(join(appDir, 'cache', 'statsig-cache.json'), 'utf8'))).toEqual({ user: { userID: 'u1' }, values: { a: 1 } })
   })
 

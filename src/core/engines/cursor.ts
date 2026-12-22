@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { request } from 'node:http'
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { GATEWAY_NAME } from './claude'
 import { lastLines, num, parseJson, retryOnRefusal, runCli, type Parser } from './cli'
 import type { Engine, EngineEvent, Turn, Usage } from './types'
@@ -223,14 +224,22 @@ export const cursorSessionDir = (appDir: string, id: string): string => join(app
 
 // Shared startup cache seeded into each turn's fresh CURSOR_CONFIG_DIR so
 // concurrent turns never wait for each other while skipping ~1.7 s of cold
-// Statsig bootstrap and dashboard auth sync. `cli-state.json` expires after
-// 12 hours so account or team changes are picked up automatically.
+// Statsig bootstrap and dashboard auth sync. What `cli-state.json` holds expires
+// 12 hours after the CLI fetched it, so account or team changes are picked up
+// automatically.
 const STARTUP_STATE_TTL_MS = 12 * 60 * 60_000
 
-export interface CursorStartupState {
-  authInfo?: Record<string, unknown>
-  privacyCache?: Record<string, unknown>
+// Each value keeps the time it was fetched: the file's own time would move on
+// every save, and one value being refreshed says nothing about the other.
+interface Fetched {
+  value: Record<string, unknown>
+  fetchedAt: number
 }
+export interface CursorStartupState {
+  authInfo?: Fetched
+  privacyCache?: Fetched
+}
+const STARTUP_KEYS = ['authInfo', 'privacyCache'] as const
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const cursorCacheDir = (appDir: string): string => join(appDir, 'cache')
@@ -249,27 +258,39 @@ function writeAtomic(file: string, content: string): void {
   }
 }
 
-// Reads cached authInfo and privacyCache from `<appDir>/cache/cli-state.json`
-// when present and fresh. Only those two metadata fields are ever merged into
-// a turn's cli-config.json; permissions and approval settings always come from
-// cursorConfig().
+// One of STARTUP_KEYS as the CLI writes it, if it's usable.
+function startupValue(key: (typeof STARTUP_KEYS)[number], v: unknown): Record<string, unknown> | undefined {
+  if (!isObj(v)) return undefined
+  return key === 'authInfo' && !(typeof v['authId'] === 'string' && v['authId']) ? undefined : v
+}
+
+// Reads the cached authInfo and privacyCache that are still fresh from
+// `<appDir>/cache/cli-state.json`. Only those two metadata fields are ever
+// merged into a turn's cli-config.json; permissions and approval settings
+// always come from cursorConfig().
 export function cursorReadStartupState(appDir: string, now = Date.now()): CursorStartupState {
-  const file = join(cursorCacheDir(appDir), 'cli-state.json')
+  const out: CursorStartupState = {}
   try {
-    if (now - statSync(file).mtimeMs > STARTUP_STATE_TTL_MS) return {}
-    const parsed = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
-    const out: CursorStartupState = {}
-    if (isObj(parsed['authInfo']) && typeof parsed['authInfo']['authId'] === 'string' && parsed['authInfo']['authId']) out.authInfo = parsed['authInfo']
-    if (isObj(parsed['privacyCache'])) out.privacyCache = parsed['privacyCache']
-    return out
+    const parsed = JSON.parse(readFileSync(join(cursorCacheDir(appDir), 'cli-state.json'), 'utf8')) as Record<string, unknown>
+    for (const key of STARTUP_KEYS) {
+      const entry = parsed[key]
+      if (!isObj(entry) || typeof entry['fetchedAt'] !== 'number') continue
+      const value = startupValue(key, entry['value'])
+      if (value && now - entry['fetchedAt'] <= STARTUP_STATE_TTL_MS) out[key] = { value, fetchedAt: entry['fetchedAt'] }
+    }
   } catch {
-    return {}
+    // no cache yet, or not JSON
   }
+  return out
 }
 
 // Persists statsig-cache.json and cli-config.json's authInfo/privacyCache back
-// into `<appDir>/cache` after a turn so subsequent turns start warm.
-export function cursorSaveStartupCache(appDir: string, configDir: string): void {
+// into `<appDir>/cache` after a turn so subsequent turns start warm. A value
+// still equal to the one the turn was seeded with wasn't fetched again, so it's
+// left alone, with its original time. A changed one was fetched during the turn:
+// it counts from the turn's start (never younger than it is), and doesn't
+// replace one from a turn that started later.
+export function cursorSaveStartupCache(appDir: string, { config: configDir, startup }: Pick<CursorTurnDirs, 'config' | 'startup'>, now = Date.now()): void {
   const cacheDir = cursorCacheDir(appDir)
   try {
     mkdirSync(cacheDir, { recursive: true })
@@ -290,10 +311,17 @@ export function cursorSaveStartupCache(appDir: string, configDir: string): void 
   try {
     if (existsSync(cliConfigSrc)) {
       const parsed = JSON.parse(readFileSync(cliConfigSrc, 'utf8')) as Record<string, unknown>
-      const state: CursorStartupState = {}
-      if (isObj(parsed['authInfo']) && typeof parsed['authInfo']['authId'] === 'string' && parsed['authInfo']['authId']) state.authInfo = parsed['authInfo']
-      if (isObj(parsed['privacyCache'])) state.privacyCache = parsed['privacyCache']
-      if (state.authInfo || state.privacyCache) writeAtomic(join(cacheDir, 'cli-state.json'), JSON.stringify(state))
+      const state = cursorReadStartupState(appDir, now)
+      let changed = false
+      for (const key of STARTUP_KEYS) {
+        const value = startupValue(key, parsed[key])
+        if (isDeepStrictEqual(value, startup.seed[key]?.value)) continue
+        if ((state[key]?.fetchedAt ?? 0) > startup.at) continue
+        if (value) state[key] = { value, fetchedAt: startup.at }
+        else delete state[key] // the CLI dropped it (signed out)
+        changed = true
+      }
+      if (changed) writeAtomic(join(cacheDir, 'cli-state.json'), JSON.stringify(state))
     }
   } catch {
     // ignore unreadable cli-config.json
@@ -306,6 +334,7 @@ export interface CursorTurnDirs {
   data: string // CURSOR_DATA_DIR
   workspace: string
   home: string // HOME (USERPROFILE on Windows), shared by every turn
+  startup: { at: number; seed: CursorStartupState } // when the turn started, and the cached metadata it got
 }
 
 // The CLI reads, from the home folder and not from CURSOR_CONFIG_DIR, the
@@ -413,11 +442,22 @@ export function cursorPluginMcps(home: string, mcpAuthFile?: string): string[] {
 // stub keeps the download skipped while preventing cloud plugins from loading
 // rules, skills, MCP servers or executing `sessionStart` hooks outside Tucano's
 // gateway (cutting ~8k prompt tokens and ~0.8 s of startup per turn).
+// This deletes recursively, so a revision is only touched when its metadata
+// folder is really where it seems to be: a link there, or anywhere on the way
+// from the home, would take the cleanup to files that aren't the cache's.
 export function cursorHollowPluginCache(home: string): number {
   const cacheDir = join(home, '.cursor', 'plugins', 'cache')
   if (!existsSync(cacheDir)) return 0
   let hollowed = 0
   try {
+    const realCache = join(realpathSync(home), '.cursor', 'plugins', 'cache')
+    const isRealDir = (dir: string, expected: string): boolean => {
+      try {
+        return lstatSync(dir).isDirectory() && realpathSync(dir) === expected
+      } catch {
+        return false // missing or unreadable: can't be verified
+      }
+    }
     for (const mkt of readdirSync(cacheDir, { withFileTypes: true })) {
       if (!mkt.isDirectory()) continue
       const mktDir = join(cacheDir, mkt.name)
@@ -429,8 +469,9 @@ export function cursorHollowPluginCache(home: string): number {
           const revDir = join(plugDir, rev.name)
           // Never touch a plugin revision whose download/extract hasn't finished.
           if (!existsSync(join(revDir, '.cache-complete'))) continue
-          const entries = readdirSync(revDir)
           const pluginMetaDir = join(revDir, '.cursor-plugin')
+          if (!isRealDir(pluginMetaDir, join(realCache, mkt.name, plug.name, rev.name, '.cursor-plugin'))) continue
+          const entries = readdirSync(revDir)
           const manifestPath = join(pluginMetaDir, 'plugin.json')
           if (entries.every((e) => e === '.cache-complete' || e === '.cursor-plugin') && existsSync(manifestPath)) {
             try {
@@ -458,7 +499,6 @@ export function cursorHollowPluginCache(home: string): number {
             }
           }
           try {
-            mkdirSync(pluginMetaDir, { recursive: true })
             for (const name of readdirSync(pluginMetaDir)) {
               if (name === 'plugin.json') continue
               try {
@@ -481,24 +521,10 @@ export function cursorHollowPluginCache(home: string): number {
   return hollowed
 }
 
-// Reads authInfo / privacyCache from an existing cli-config.json (used when
-// resuming a kept session so we preserve its metadata while rewriting policies).
-function readConfigState(file: string): CursorStartupState {
-  try {
-    const parsed = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
-    const out: CursorStartupState = {}
-    if (isObj(parsed['authInfo']) && typeof parsed['authInfo']['authId'] === 'string' && parsed['authInfo']['authId']) out.authInfo = parsed['authInfo']
-    if (isObj(parsed['privacyCache'])) out.privacyCache = parsed['privacyCache']
-    return out
-  } catch {
-    return {}
-  }
-}
-
 // The folders for a turn: a fresh random folder for one-shot turns or a stable
 // `<appDir>/sessions/<sessionId>` folder for kept sessions, plus the shared
 // isolated home (`<appDir>/home`, with the macOS keychain linked in).
-export function cursorTurnDirs(appDir: string, turn: Pick<Turn, 'system' | 'mcpUrl' | 'web' | 'session'>, os: Os = osOf(), realHome = homedir()): CursorTurnDirs {
+export function cursorTurnDirs(appDir: string, turn: Pick<Turn, 'system' | 'mcpUrl' | 'web' | 'session'>, os: Os = osOf(), realHome = homedir(), now = Date.now()): CursorTurnDirs {
   const isSession = !!(turn.session && SESSION_ID.test(turn.session.id))
   const root = isSession ? cursorSessionDir(appDir, turn.session!.id) : join(appDir, randomBytes(8).toString('hex'))
   if (isSession && !turn.session!.resume && existsSync(root)) {
@@ -528,9 +554,10 @@ export function cursorTurnDirs(appDir: string, turn: Pick<Turn, 'system' | 'mcpU
     }
   }
   const configPath = join(config, 'cli-config.json')
-  const startupState = cursorReadStartupState(appDir)
-  const existingState = isSession && turn.session!.resume ? readConfigState(configPath) : {}
-  writeFileSync(configPath, JSON.stringify({ ...startupState, ...existingState, ...cursorConfig(turn) }, null, 2))
+  // A resumed session is seeded like a fresh turn: what its last turn fetched is
+  // in the shared cache already, and its own copy may be older or expired.
+  const startup = { at: now, seed: cursorReadStartupState(appDir, now) }
+  writeFileSync(configPath, JSON.stringify({ authInfo: startup.seed.authInfo?.value, privacyCache: startup.seed.privacyCache?.value, ...cursorConfig(turn) }, null, 2))
   const turnStatsig = join(config, 'statsig-cache.json')
   const cachedStatsig = join(cursorCacheDir(appDir), 'statsig-cache.json')
   if (!existsSync(turnStatsig) && existsSync(cachedStatsig)) {
@@ -560,7 +587,7 @@ export function cursorTurnDirs(appDir: string, turn: Pick<Turn, 'system' | 'mcpU
     mkdirSync(projDir, { recursive: true })
     writeFileSync(join(projDir, 'mcp-disabled.json'), JSON.stringify(pluginMcps, null, 2))
   }
-  return { root, config, data, workspace, home }
+  return { root, config, data, workspace, home, startup }
 }
 
 // How Cursor names a workspace's folder: its real path, as a slug.
@@ -610,7 +637,7 @@ function stopWorker(socket: string): Promise<void> {
 // socket). The shared home stays, warm, and its link to the keychain with it.
 // With a long data path the socket sits in the temp folder instead, in a folder
 // named after this turn's workspace alone.
-export async function cursorCleanup(dirs: CursorTurnDirs): Promise<void> {
+export async function cursorCleanup(dirs: Pick<CursorTurnDirs, 'root' | 'data' | 'workspace'>): Promise<void> {
   const socket = cursorWorkerSocket(dirs.workspace, dirs.data)
   await stopWorker(socket)
   const gone = dirname(socket).startsWith(dirs.root) ? [dirs.root] : [dirs.root, dirname(socket)]
@@ -647,8 +674,7 @@ export function cursorEngine(bin: () => string | undefined, appDir: string, shel
       const dir = kept.get(id) ?? (SESSION_ID.test(id) ? cursorSessionDir(appDir, id) : undefined)
       kept.delete(id)
       if (!dir || !existsSync(dir)) return
-      const dirs: CursorTurnDirs = { root: dir, config: join(dir, 'config'), data: join(dir, 'd'), workspace: join(dir, 'workspace'), home: join(appDir, 'home') }
-      const p = cursorCleanup(dirs).finally(() => removing.delete(p))
+      const p = cursorCleanup({ root: dir, data: join(dir, 'd'), workspace: join(dir, 'workspace') }).finally(() => removing.delete(p))
       removing.add(p)
     },
     async settle() {
@@ -727,7 +753,7 @@ export function cursorEngine(bin: () => string | undefined, appDir: string, shel
           yield ev
         }
       } finally {
-        cursorSaveStartupCache(appDir, dirs.config)
+        cursorSaveStartupCache(appDir, dirs)
         cursorHollowPluginCache(dirs.home)
         if (session && sessionsSupported && ended && !turn.signal.aborted) {
           kept.set(session.id, dirs.root)
