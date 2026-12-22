@@ -1,7 +1,7 @@
 // What a call from outside carries, read from its headers and its body as they arrived (the raw
 // bytes: a signature is over exactly those). Which service sent it, whether its signature is right,
 // and the id it gives each delivery, so a service sending the same one twice fires the routine once.
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import type { HookCheck, HookService } from '../shared/types'
 
 export type Headers = Record<string, string> // names in lower case
@@ -36,16 +36,19 @@ export function sourceOf(h: Headers, raw: Buffer): string | undefined {
   return event ? `${SERVICE_NAMES[s]} · ${event.slice(0, 60)}` : SERVICE_NAMES[s]
 }
 
-// The id a service gives one delivery, the same when it sends it again. undefined: none to go by.
-export function deliveryOf(h: Headers, raw: Buffer): string | undefined {
+// The ids a service gives one delivery, the same when it sends it again. Empty: none to go by. Any one
+// already seen makes it a duplicate. Linear's own id is a header its signature doesn't cover, so the
+// signed body counts as well: the same body fires once whatever Linear-Delivery says.
+export function deliveriesOf(h: Headers, raw: Buffer): string[] {
   const pick = (k: string, v: string | undefined): string | undefined => (v && v.length <= 200 ? `${k}:${v}` : undefined)
-  return (
+  const linearBody = h['linear-signature'] ? `linear-body:${createHash('sha256').update(raw).digest('hex')}` : undefined
+  const id =
     pick('github', h['x-github-delivery']) ??
     (h['stripe-signature'] ? pick('stripe', jsonField(raw, 'id')) : undefined) ??
     pick('linear', h['linear-delivery']) ??
     pick('standard', h['webhook-id'] ?? h['svix-id']) ??
     pick('key', h['idempotency-key'])
-  )
+  return [id, linearBody].filter((d): d is string => !!d)
 }
 
 function jsonValue(raw: Buffer, key: string): unknown {
@@ -86,7 +89,7 @@ export function stripeOk(secret: string, raw: Buffer, header: string | undefined
 // Linear: Linear-Signature = the hex HMAC-SHA256 of the raw body with the webhook's signing secret, no
 // prefix. Its time is the body's webhookTimestamp (ms), which the signature covers; the Linear-Timestamp
 // header isn't signed, so it doesn't count. Linear suggests a minute; the same 5 minutes as the others
-// here, since a delivery sent again within 24 h fires once anyway (Linear-Delivery).
+// here, since the same body sent again within 24 h fires once anyway (deliveriesOf).
 export function linearOk(secret: string, raw: Buffer, header: string | undefined, nowMs: number): boolean {
   const m = /^\s*([0-9a-f]{64})\s*$/i.exec(header ?? '')
   if (!m || !same(Buffer.from(m[1]!.toLowerCase(), 'hex'), hmac(secret.trim(), raw))) return false
