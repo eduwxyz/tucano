@@ -92,16 +92,20 @@ it.skipIf(!browser)('drags the window from nothing in the page under a server’
     await page.setContent(`<style>${css}</style>
       <div class="topbar" id="topbar"><button id="topbar-button">Search</button></div>
       <div class="page__drag" id="strip"></div>
-      <div class="server-bar" id="bar"><button id="back">Back</button></div>`)
+      <div class="server-bar" id="bar"><svg id="icon"></svg><span class="server-bar__name" id="name">Tucano at <strong id="host">kobi</strong></span><button id="back"><svg id="back-icon"></svg> Back</button></div>`)
+    const ids = ['topbar', 'strip', 'bar', 'icon', 'name', 'host', 'back', 'back-icon']
     const regions = (): Promise<Record<string, string>> =>
-      page.evaluate(() => Object.fromEntries(['topbar', 'strip', 'bar', 'back'].map((id) => [id, getComputedStyle(document.getElementById(id)!).getPropertyValue('-webkit-app-region')])))
+      page.evaluate((ids) => Object.fromEntries(ids.map((id) => [id, getComputedStyle(document.getElementById(id)!).getPropertyValue('-webkit-app-region')])), ids)
 
     const before = await regions()
     expect(before.topbar).toBe('drag')
     expect(before.strip).toBe('drag')
 
+    // The bar's name and icon drag with it (nothing on them says otherwise); only its buttons don't.
     await page.evaluate(() => document.documentElement.setAttribute('data-server', ''))
-    expect(await regions()).toEqual({ topbar: 'no-drag', strip: 'no-drag', bar: 'drag', back: 'no-drag' })
+    expect(await regions()).toEqual({ ...before, topbar: 'no-drag', strip: 'no-drag' })
+    expect(before.back).toBe('no-drag')
+    expect(before.name).not.toBe('no-drag')
   } finally {
     await page.close()
   }
