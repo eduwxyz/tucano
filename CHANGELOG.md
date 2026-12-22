@@ -10,7 +10,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
-- **Clicks at the top of a server's page reach it.** On macOS, the drag strips of this computer's page, drawn under a server's page, caught the mouse there: the "‹ Chat with…" link at the top of an agent's settings didn't take a click. While a server's page is shown, only the app's bar over it moves the window (#970).
+- **This computer's page no longer drags the window from under a server's page.** On macOS, its drag strips, drawn under a server's page, could catch the mouse meant for the top of that page, such as the "‹ Chat with…" link of an agent's settings. While a server's page is shown, only its own strips and the app's bar over it move the window (#970).
 
 ## [0.8.2] - 2026-12-21
 
