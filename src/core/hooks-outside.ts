@@ -8,7 +8,7 @@
 //   - a secret, always: until its person says where the calls come from and saves one (GitHub's,
 //     Stripe's, Linear's or a Standard Webhooks signature, or a password in the header for Zapier, n8n or a
 //     script), the address takes no call at all, and a call without the right one is refused;
-//   - the same delivery id (or, from Linear, the same signed body) within 24 h fires once.
+//   - the same delivery id (or, from GitHub or Linear, the same signed body) within 24 h fires once.
 // What the call carries reaches the agent as an event from outside (runs.ts marks the reply as having
 // read something from outside, so sending, paying or publishing after it asks first).
 import { randomBytes } from 'node:crypto'

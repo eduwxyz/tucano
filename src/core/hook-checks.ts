@@ -37,18 +37,18 @@ export function sourceOf(h: Headers, raw: Buffer): string | undefined {
 }
 
 // The ids a service gives one delivery, the same when it sends it again. Empty: none to go by. Any one
-// already seen makes it a duplicate. Linear's own id is a header its signature doesn't cover, so for a
-// routine checked by Linear's signature the signed body counts as well.
+// already seen makes it a duplicate. GitHub's and Linear's own ids are headers their signatures don't
+// cover, so for a routine checked by either signature the signed body counts as well.
 export function deliveriesOf(h: Headers, raw: Buffer, check: HookCheck): string[] {
   const pick = (k: string, v: string | undefined): string | undefined => (v && v.length <= 200 ? `${k}:${v}` : undefined)
-  const linearBody = check === 'linear' ? `linear-body:${createHash('sha256').update(raw).digest('hex')}` : undefined
+  const signedBody = check === 'github' || check === 'linear' ? `${check}-body:${createHash('sha256').update(raw).digest('hex')}` : undefined
   const id =
     pick('github', h['x-github-delivery']) ??
     (h['stripe-signature'] ? pick('stripe', jsonField(raw, 'id')) : undefined) ??
     pick('linear', h['linear-delivery']) ??
     pick('standard', h['webhook-id'] ?? h['svix-id']) ??
     pick('key', h['idempotency-key'])
-  return [id, linearBody].filter((d): d is string => !!d)
+  return [id, signedBody].filter((d): d is string => !!d)
 }
 
 function jsonValue(raw: Buffer, key: string): unknown {
@@ -69,6 +69,8 @@ const same = (a: Buffer, b: Buffer): boolean => a.length === b.length && timingS
 const hmac = (key: string | Buffer, data: Buffer | string): Buffer => createHmac('sha256', key).update(data).digest()
 
 // GitHub: X-Hub-Signature-256 = "sha256=" + the hex HMAC-SHA256 of the raw body with the webhook's secret.
+// GitHub signs no time, so there's no window to check here: a delivery sent again is stopped by its
+// ids instead (deliveriesOf).
 export function githubOk(secret: string, raw: Buffer, header: string | undefined): boolean {
   const m = /^sha256=([0-9a-f]{64})$/i.exec(header?.trim() ?? '')
   return !!m && same(Buffer.from(m[1]!.toLowerCase(), 'hex'), hmac(secret, raw))

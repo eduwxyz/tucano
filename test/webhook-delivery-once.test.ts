@@ -1,6 +1,6 @@
-// The same Linear delivery arriving twice must run the routine once (src/core/hook-checks.ts,
-// src/core/hooks-outside.ts). The delivery is one signed body; Linear-Delivery is an unsigned header.
-// Fake engine only: no real agent, no call to Linear.
+// The same webhook delivery arriving twice runs the routine once (src/core/hook-checks.ts,
+// src/core/hooks-outside.ts): from GitHub and Linear, by its id and by the signed body.
+// Fake engine only: no real agent, no call to GitHub or Linear.
 import { createHmac } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -19,9 +19,10 @@ const NOW = 1_800_000_000_000
 const ready = { installed: true, loggedIn: true }
 const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
 const pm: Agent = { id: 'a1', name: 'PM', handle: 'pm', role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'read', computer: false, archived: false }
+const GH_SECRET = 'gh_wh_k9Qy3m0Zx7dW2pR5tV8bN1cL4fH6jS0a'
 const SECRET = 'lin_wh_k9Qy3m0Zx7dW2pR5tV8bN1cL4fH6jS0a'
 
-describe('Linear webhook: the same delivery twice fires the routine once', () => {
+describe('Webhook routines: the same delivery twice fires the routine once', () => {
   let db: Db
   let routines: Routines
   let runner: Runner
@@ -59,7 +60,7 @@ describe('Linear webhook: the same delivery twice fires the routine once', () =>
     return { id, raw, sig }
   }
 
-  it('control: the same body with the same Linear-Delivery runs it once', async () => {
+  it('Linear, control: the same body with the same Linear-Delivery runs it once', async () => {
     const { id, raw, sig } = await setup()
     const headers = { 'linear-delivery': 'd-1', 'linear-event': 'Issue', 'linear-signature': sig }
     expect((await hooks.receive(id, 'server', { headers, body: raw })).status).toBe(202)
@@ -68,7 +69,7 @@ describe('Linear webhook: the same delivery twice fires the routine once', () =>
     expect(fired()).toBe(1)
   })
 
-  it('the same signed body again, with the Linear-Delivery header changed, runs it once', async () => {
+  it('Linear: the same signed body again, with the Linear-Delivery header changed, runs it once', async () => {
     const { id, raw, sig } = await setup()
     const h = { 'linear-event': 'Issue', 'linear-signature': sig }
     await hooks.receive(id, 'server', { headers: { ...h, 'linear-delivery': 'd-1' }, body: raw })
@@ -77,7 +78,7 @@ describe('Linear webhook: the same delivery twice fires the routine once', () =>
     expect(fired()).toBe(1)
   })
 
-  it('the same signed body again, with no Linear-Delivery header, runs it once', async () => {
+  it('Linear: the same signed body again, with no Linear-Delivery header, runs it once', async () => {
     const { id, raw, sig } = await setup()
     const h = { 'linear-event': 'Issue', 'linear-signature': sig }
     await hooks.receive(id, 'server', { headers: { ...h, 'linear-delivery': 'd-1' }, body: raw })
@@ -87,7 +88,7 @@ describe('Linear webhook: the same delivery twice fires the routine once', () =>
     expect(fired()).toBe(1)
   })
 
-  it('a known id with a new body is a duplicate that leaves that body free to run later', async () => {
+  it('Linear: a known id with a new body is a duplicate that leaves that body free to run later', async () => {
     const { id, raw, sig } = await setup()
     const other = Buffer.from(JSON.stringify({ action: 'create', type: 'Issue', data: { id: 'i2', title: 'Outro bug' }, webhookTimestamp: NOW - 1_000 }))
     const h = (body: Buffer, d: string) => ({ 'linear-event': 'Issue', 'linear-signature': createHmac('sha256', SECRET).update(body).digest('hex'), 'linear-delivery': d })
@@ -115,5 +116,41 @@ describe('Linear webhook: the same delivery twice fires the routine once', () =>
     expect((await send('m2')).status).toBe(202)
     await settle()
     expect(fired()).toBe(2)
+  })
+
+  async function setupGithub() {
+    const r: Routine = routines.save({ name: 'GitHub', agentId: 'a1', conversationId: 'c1', prompt: 'Veja a issue.', schedule: { days: [], time: '' }, trigger: { kind: 'webhook', token: '' }, enabled: true })
+    await hooks.turn(r.id, true, 'github')
+    await hooks.setSecret(r.id, 'github', GH_SECRET)
+    const t = db.routine(r.id)!.trigger
+    const id = t?.kind === 'webhook' ? t.outside!.id : ''
+    const raw = Buffer.from(JSON.stringify({ action: 'opened', issue: { number: 7, title: 'Bug no login' } }))
+    const sig = 'sha256=' + createHmac('sha256', GH_SECRET).update(raw).digest('hex')
+    return { id, raw, h: { 'x-github-event': 'issues', 'x-hub-signature-256': sig } }
+  }
+
+  it('GitHub, control: the same body with the same X-GitHub-Delivery runs it once', async () => {
+    const { id, raw, h } = await setupGithub()
+    expect((await hooks.receive(id, 'server', { headers: { ...h, 'x-github-delivery': 'd-1' }, body: raw })).status).toBe(202)
+    expect((await hooks.receive(id, 'server', { headers: { ...h, 'x-github-delivery': 'd-1' }, body: raw })).status).toBe(200)
+    await settle()
+    expect(fired()).toBe(1)
+  })
+
+  it('GitHub: the same signed body again, with the X-GitHub-Delivery header changed, runs it once', async () => {
+    const { id, raw, h } = await setupGithub()
+    await hooks.receive(id, 'server', { headers: { ...h, 'x-github-delivery': 'd-1' }, body: raw })
+    await hooks.receive(id, 'server', { headers: { ...h, 'x-github-delivery': 'd-2' }, body: raw })
+    await settle()
+    expect(fired()).toBe(1)
+  })
+
+  it('GitHub: the same signed body again, with no X-GitHub-Delivery header, runs it once', async () => {
+    const { id, raw, h } = await setupGithub()
+    await hooks.receive(id, 'server', { headers: { ...h, 'x-github-delivery': 'd-1' }, body: raw })
+    await hooks.receive(id, 'server', { headers: h, body: raw })
+    await hooks.receive(id, 'server', { headers: h, body: raw })
+    await settle()
+    expect(fired()).toBe(1)
   })
 })

@@ -6,7 +6,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
-- **A Linear webhook delivery sent again fires its routine once.** (#1022)
+- **A GitHub or Linear webhook delivery sent again fires its routine once.** (#1022)
 
 ## [0.8.4] - 2026-12-22
 
