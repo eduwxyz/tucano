@@ -29,7 +29,7 @@ Clique no agente na barra lateral (ou **Ver perfil** na conversa). Ela tem quatr
 - **Computador**: **Nenhum**, **Linux isolado** (Docker) ou **Este computador**, mais as pastas emprestadas (veja **computadores**).
 - **Apps do computador**: Notas, Calendário, Mail… que ele usa como uma pessoa, com **Só ler** ou **Ler e mexer**. Precisa da permissão de Acessibilidade no Mac.
 
-**Memória** (Memory): como ele guarda memórias sobre você: **Grava sozinho**, **Pede aprovação** ou **Só lê** (usa as memórias, mas não guarda novas); e o acesso à wiki (**Lê a wiki** ou **Sem acesso**). As notas de trabalho são só dele.
+**Memória** (Memory): como ele guarda memórias sobre você: **Grava sozinho**, **Pede aprovação**, **Só lê** (não guarda novas) ou **Desativada** (nem usa); e o acesso à wiki (**Lê a wiki** ou **Sem acesso**). As notas de trabalho são só dele.
 
 ## Arquivar
 No menu do agente na barra lateral (clique com o botão direito), **Arquivar…**. Ele sai da barra lateral, para de responder e as rotinas desligam. Histórico e recibos ficam. Pra voltar: **Arquivados**, no fim da lista de agentes, **Reativar** (as rotinas você liga de novo em Rotinas).

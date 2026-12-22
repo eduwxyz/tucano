@@ -7713,6 +7713,8 @@
   "ui.pages.localServer": "Local",
   "ui.pages.loginsCookiesHistoryAndDownloaded": "Logins, cookies, history and downloaded files go. {name} will need to sign in to the accounts again (via Take over, or on its own with the saved logins, which stay).",
   "ui.pages.look": "Look",
+  "ui.pages.memoryOff": "Off",
+  "ui.pages.memoryOffHint": "Doesn’t use memories or keep new ones.",
   "ui.pages.mTokens": "M tokens",
   "ui.pages.makeACopyBeforeDeletingData": "Make a copy before deleting data. Automatic backup keeps the last 7 daily copies.",
   "ui.pages.manageLocalSettingsAndAgent": ". Manage local settings and agent lending in each computer’s Tucano app.",

@@ -2127,7 +2127,7 @@ export class Runner {
     // What this reply counts toward: given (a chain, a routine's issue), or an issue named in the message it answers.
     const asked = [...history].reverse().find((m) => m.author.kind === 'person' || m.author.kind === 'routine')
     const work = opts.work ?? opts.existing?.run?.work ?? (asked ? workIn(asked.text) : undefined)
-    const canRemember = !!memory && !!this.deps.gateway && agent.memory !== 'read'
+    const canRemember = !!memory && !!this.deps.gateway && agent.memory !== 'read' && agent.memory !== 'off'
     // Past the prompt's budget, the older memories are searched instead: the tool shows up only then.
     const present = presentPeople(db, conv, history, requester)
     const promptMemories = memory?.forPrompt(agent, present, conv)
@@ -3142,7 +3142,7 @@ ${note}`,
 
         if (name === REMEMBER.name && canRemember) {
           const current = db.agent(agent.id) ?? agent // the mode may have changed mid-turn
-          if (current.memory === 'read') return textResult(L('core.runs.yourMemoryIsReadOnlyRight'), true)
+          if (current.memory === 'read' || current.memory === 'off') return textResult(L('core.runs.yourMemoryIsReadOnlyRight'), true)
           // For several people at once there is no one person to save something about.
           if (!requester.id && args['about'] !== 'agent') return textResult(L('core.runs.severalAskedNoPersonalMemory'), true)
           const r = memory!.remember(current, conv, args, requester.id)
@@ -4057,8 +4057,9 @@ ${note}`,
     // thread) with only what's new since. Not while another agent is still writing a message this
     // reply would see half of: that one goes the usual way, and the session takes it all next time.
     const sessionKey = replyKey(agent.id, conv.id, msg.threadId)
+    // Memory turned off starts a new one: the old one still holds the memories it was given.
     // Which tools come loaded (_meta) stays out: a tool used for the first time in this reply mustn't end the session.
-    const config = sessionConfig({ engine: engineId, model: modelName, effort: agent.effort, account: account?.id ?? '', web: agent.web !== false, system, tools: toolDefs.map(({ _meta: _m, ...t }) => t), gateway: !!this.deps.gateway })
+    const config = sessionConfig({ engine: engineId, model: modelName, effort: agent.effort, account: account?.id ?? '', web: agent.web !== false, system, tools: toolDefs.map(({ _meta: _m, ...t }) => t), gateway: !!this.deps.gateway, ...(agent.memory === 'off' ? { memory: 'off' } : {}) })
     const shown: Shown[] = [...blockOf].map(([id, i]) => ({ id, block: blocks[i]! }))
     const writing = history.some((m) => m.author.kind === 'agent' && m.run?.status === 'working')
     // Its session being compacted after the last reply. Awaited only then: an await costs the reply a

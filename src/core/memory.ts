@@ -273,7 +273,11 @@ export class Memories {
 
   // Whose memories a stretch may hold: the people who wrote in it (a DM's person in a DM). With
   // nobody, the DM's person or the owner: the prompt reads as it always did.
-  private learners(conv: Pick<Conversation, 'kind' | 'owner'>, stretch: Message[]): string[] {
+  // Nobody where every agent has its memory off: nothing is learned there, and its summary, which those
+  // agents read, is made without the memories.
+  private learners(conv: Pick<Conversation, 'kind' | 'owner'> & Partial<Pick<Conversation, 'members'>>, stretch: Message[]): string[] {
+    const agents = (conv.members ?? []).flatMap((id) => this.deps.db.agent(id) ?? [])
+    if (agents.length && agents.every((a) => a.memory === 'off')) return []
     const ids = [...new Set(stretch.flatMap((m) => (m.author.kind === 'person' ? [m.author.id] : [])))]
     const dm = conv.kind === 'dm' ? (conv.owner ?? this.deps.db.ownerId()) : undefined
     const kept = dm ? ids.filter((id) => id === dm) : ids
@@ -302,6 +306,7 @@ export class Memories {
   // only where they alone read the reply (their DM, or anywhere when they're the Tucano's one person).
   // A memory about someone learned in their DM comes in the same way: only where they alone read it.
   forPrompt(agent: Agent, people: string[] = [this.deps.db.ownerId()], conv?: Pick<Conversation, 'kind' | 'owner'>): { aboutMe: Memory[]; own: Memory[]; searchable: number } {
+    if (agent.memory === 'off') return { aboutMe: [], own: [], searchable: 0 }
     const me = splitForPrompt(this.about(people, conv))
     const own = splitForPrompt(this.notes(agent, conv))
     return { aboutMe: me.prompt, own: own.prompt, searchable: me.searchable.length + own.searchable.length }
@@ -509,7 +514,7 @@ export class Memories {
     const cwd = join(this.deps.workDir, '_memory')
     mkdirSync(cwd, { recursive: true })
     const where = db.conversationOwner(root.conversationId) ?? { kind: 'channel' as const }
-    const learners = this.learners(where, stretch)
+    const learners = this.learners({ ...where, members: db.conversation(root.conversationId)?.members }, stretch)
     const prompt = consolidationPrompt({
       summary: root.threadSummary?.text,
       messages: stretch,

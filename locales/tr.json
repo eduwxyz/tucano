@@ -6048,6 +6048,8 @@
   "ui.pages.localServer": "Yerel",
   "ui.pages.loginsCookiesHistoryAndDownloaded": "Giriş bilgileri, çerezler, geçmiş ve indirilen dosyalar gider. {name} hesaplara yeniden oturum açmak zorunda kalır (Devral ile ya da kayıtlı giriş bilgileriyle kendi başına, bunlar kalır).",
   "ui.pages.look": "Görünüm",
+  "ui.pages.memoryOff": "Kapalı",
+  "ui.pages.memoryOffHint": "Anıları kullanmaz ve yenilerini saklamaz.",
   "ui.pages.mTokens": "M token",
   "ui.pages.makeACopyBeforeDeletingData": "Veri silmeden önce bir kopya al. Otomatik yedekleme son 7 günlük kopyayı tutar.",
   "ui.pages.manageLocalSettingsAndAgent": ". Yerel ayarları ve ajan ödünç vermeyi her bilgisayarın Tucano uygulamasında yönet.",

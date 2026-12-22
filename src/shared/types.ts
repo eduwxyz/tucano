@@ -17,7 +17,7 @@ export type GrantLevel = 'none' | 'read' | 'read_write'
 export type ToolClass = 'read' | 'write' | 'sensitive'
 export type EngineId = 'claude' | 'codex' | 'opencode' | 'pi' | 'antigravity' | 'cursor' | 'grok' | 'cline' | 'hermes' | 'endpoint' | 'copilot' | 'dsh'
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh'
-export type MemoryMode = 'auto' | 'approve' | 'read' // how an agent's `remember` calls land
+export type MemoryMode = 'auto' | 'approve' | 'read' | 'off' // how an agent's `remember` calls land; 'off': it gets no memories either
 
 export interface Model {
   id: string // the value passed to the CLI's --model

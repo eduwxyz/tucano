@@ -7713,6 +7713,8 @@
   "ui.pages.localServer": "Local",
   "ui.pages.loginsCookiesHistoryAndDownloaded": "Saem os logins, os cookies, o histórico e os arquivos baixados. {name} vai precisar entrar de novo nas contas (pelo Assumir, ou sozinho nos logins salvos, que ficam).",
   "ui.pages.look": "Aparência",
+  "ui.pages.memoryOff": "Desativada",
+  "ui.pages.memoryOffHint": "Não usa memórias nem guarda novas.",
   "ui.pages.mTokens": "mi de tokens",
   "ui.pages.makeACopyBeforeDeletingData": "Faça uma cópia antes de apagar dados. O backup automático guarda as últimas 7 cópias diárias.",
   "ui.pages.manageLocalSettingsAndAgent": " e valem lá, de qualquer computador. O que é só do seu computador, como emprestá-lo aos agentes, fica no app do Tucano nele.",

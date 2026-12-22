@@ -248,6 +248,35 @@ describe('remember (long term)', () => {
     expect(db.memories()).toHaveLength(0)
   })
 
+  it('an agent with memory off gets no memories and no tool, and the others still do', async () => {
+    memory.add(personScope(db.ownerId()), 'Prefere PR pequeno')
+    memory.add('a1', 'O deploy é na sexta')
+    db.saveAgent(agent('a1', 'lia', { memory: 'off' }))
+    await runner.send('d1', 'lembra que eu uso o Linear')
+    await runner.send('c1', '@theo oi')
+    await settle()
+    const [lia] = agentTurns('lia')
+    expect(lia!.prompt).not.toMatch(/PR pequeno|deploy é na sexta/)
+    expect(agentTurns('theo')[0]!.prompt).toContain('PR pequeno')
+    expect(active()).toEqual(['Prefere PR pequeno']) // nothing saved, nothing lost
+    expect(active('a1')).toEqual(['O deploy é na sexta'])
+  })
+
+  it('turning memory off ends the session that still holds the memories', async () => {
+    setup(true)
+    memory.add(personScope(db.ownerId()), 'Prefere PR pequeno')
+    db.saveAgent(agent('a1', 'lia', { memory: 'read' }))
+    await runner.send('d1', 'oi')
+    await settle()
+    db.saveAgent(agent('a1', 'lia', { memory: 'off' }))
+    await runner.send('d1', 'e agora?')
+    await settle()
+    const [before, after] = agentTurns('lia')
+    expect(before!.prompt).toContain('PR pequeno')
+    expect(after!.session!.resume).toBe(false)
+    expect(after!.prompt).not.toContain('PR pequeno')
+  })
+
   it('updating keeps the old version archived', async () => {
     await runner.send('d1', 'lembra que eu uso o projeto Checkout no Linear')
     await settle()
@@ -270,6 +299,21 @@ describe('extraction', () => {
     chat()
     await memory.consolidate('c1', true)
     expect(db.memories().map((m) => [m.text, m.state])).toEqual([['Prefere café sem açúcar', 'pending']])
+  })
+
+  it('learns nothing where every agent has memory off, and still summarizes', async () => {
+    db.saveAgent(agent('a1', 'lia', { memory: 'off' }))
+    memory.add(personScope(db.ownerId()), 'Usa o Linear')
+    chat()
+    put('d1', { kind: 'person', id: db.ownerId() }, 'eu prefiro chá sem açúcar')
+    for (let i = 0; i < WINDOW; i++) put('d1', { kind: 'person', id: db.ownerId() }, `mensagem ${i}`)
+    await memory.consolidate('d1', true)
+    expect(db.memories().map((m) => m.text)).toEqual(['Usa o Linear'])
+    expect(db.conversation('d1')!.summary).toBeTruthy()
+    expect(turns.at(-1)!.prompt).not.toContain('Usa o Linear') // its summary is made without them
+
+    await memory.consolidate('c1', true) // Theo is there too, with memory on
+    expect(db.memories().map((m) => m.text)).toContain('Prefere café sem açúcar')
   })
 
   it('with "gravar sozinho" it becomes active right away', async () => {
