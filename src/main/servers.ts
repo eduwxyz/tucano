@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { L } from '../shared/lang'
 import { isOutsideLink } from '../shared/links'
 import { frameMayLeave } from '../shared/mini-app-kit'
-import { CALM_MS, isPreviewOf, onServer, pairProblem, parsePairing, retryIn, serverMayHave, serverName, unreachablePage, type ServerNote } from '../shared/servers'
+import { CALM_MS, isPreviewOf, isServerFile, onServer, pairProblem, parsePairing, retryIn, serverMayHave, serverName, unreachablePage, type ServerNote } from '../shared/servers'
 import { redeemCode, thisDevice } from './redeem'
 
 interface Saved {
@@ -259,13 +259,14 @@ export class Servers {
     const view = new WebContentsView({ webPreferences: { ...webPreferences, preload: join(import.meta.dirname, '../preload/server.cjs') } })
     const wc = view.webContents
     this.views.set(s.id, view)
-    // Only the server's own pages in this view. Web and mail links open in the system; anything
-    // else (a local file, the app's own tucano: pages, another server) goes nowhere.
+    // Only the server's own pages in this view. Web and mail links, and the server's files
+    // (/artifact/, /doc/, /local/: a PDF would replace the page, with no way back), open in the
+    // system; anything else (a local file, the app's own tucano: pages, another server) goes nowhere.
     // An agent's page, opened from the panel: in a window of this server's own session, where its
     // sign-in is (the system's browser hasn't signed in to the server).
     wc.setWindowOpenHandler(({ url }) => {
       if (onServer(url, s.origin) && new URL(url).pathname.startsWith('/preview/')) return { action: 'allow', overrideBrowserWindowOptions: { width: 1100, height: 760, title: `Tucano · ${name}`, webPreferences } }
-      if (isOutsideLink(url) && !onServer(url, s.origin)) void shell.openExternal(url)
+      if (isOutsideLink(url) && (!onServer(url, s.origin) || isServerFile(url, s.origin))) void shell.openExternal(url)
       return { action: 'deny' }
     })
     // That window goes only to the server and its preview addresses; the rest opens in the system.
@@ -283,7 +284,7 @@ export class Servers {
       })
     })
     const stay = (event: { preventDefault: () => void }, url: string): void => {
-      if (onServer(url, s.origin)) return
+      if (onServer(url, s.origin) && !isServerFile(url, s.origin)) return
       event.preventDefault()
       if (isOutsideLink(url)) void shell.openExternal(url)
     }
