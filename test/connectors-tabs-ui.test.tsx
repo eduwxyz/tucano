@@ -181,6 +181,15 @@ describe('Import MCP', () => {
     expect(dialog()).toContain('Procurando servidores MCP')
   })
 
+  it('says so when the harnesses cannot be read, instead of looking forever or finding none', async () => {
+    answers['harnessMcps'] = () => Promise.reject(new Error('disconnected'))
+    await show({ tabs: { connectors: 'market' } })
+    await click(button('Importar MCP'))
+    expect(dialog()).toContain('Não consegui procurar os servidores MCP')
+    expect(dialog()).not.toContain('Procurando servidores MCP')
+    expect(dialog()).not.toContain('Nenhum servidor MCP encontrado')
+  })
+
   it('with none set up in any harness, says what it imports and how to add one', async () => {
     await show({ tabs: { connectors: 'market' } })
     await click(button('Importar MCP'))

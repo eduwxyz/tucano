@@ -548,11 +548,13 @@ export function OutsideGateway({ what }: { what: string }): ReactNode {
 export function HarnessMcps({ onAdded }: { onAdded: (id: string) => void }): ReactNode {
   const connectors = useStore((s) => s.connectors.length)
   const [found, setFound] = useState<HarnessMcp[] | null>(null)
+  const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState<{ key: string; message: string } | null>(null)
   useEffect(() => {
     let live = true
-    void harnessMcps().then((f) => live && setFound(f))
+    setFailed(false)
+    void harnessMcps().then((f) => live && setFound(f), () => live && setFailed(true))
     return () => {
       live = false
     }
@@ -570,6 +572,7 @@ export function HarnessMcps({ onAdded }: { onAdded: (id: string) => void }): Rea
     }
   }
 
+  if (!found && failed) return <p className="hint hint--warn">{L('ui.harness.couldntLookForMcpServers')}</p>
   if (!found) return <p className="muted">{L('ui.harness.lookingForMcpServers')}</p>
   if (!found.length) return <p className="muted">{L('ui.harness.noMcpServersFound', { button: L('ui.pages.addCustom') })}</p>
   return (

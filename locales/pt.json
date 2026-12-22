@@ -4949,6 +4949,7 @@
   "ui.harness.checking": "Conferindo…",
   "ui.harness.comingSoon": "em breve",
   "ui.harness.couldntGetTheList": "Não deu pra pegar a lista",
+  "ui.harness.couldntLookForMcpServers": "Não consegui procurar os servidores MCP. Feche e tente de novo.",
   "ui.harness.edit": "Editar",
   "ui.harness.engine": "Motor",
   "ui.harness.enterAnOpenaiCompatibleAddress": "Um endereço no padrão da OpenAI (/chat/completions) e a chave dele. Os agentes rodam direto nele, sem Claude Code nem Codex, e cada um usa um dos modelos que você marcar.",

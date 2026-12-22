@@ -4949,6 +4949,7 @@
   "ui.harness.checking": "Checking…",
   "ui.harness.comingSoon": "coming soon",
   "ui.harness.couldntGetTheList": "Couldn’t get the list",
+  "ui.harness.couldntLookForMcpServers": "Couldn’t look for MCP servers. Close this and try again.",
   "ui.harness.edit": "Edit",
   "ui.harness.engine": "Engine",
   "ui.harness.enterAnOpenaiCompatibleAddress": "Enter an OpenAI-compatible address (/chat/completions) and its key. Agents run directly on the selected models, without Claude Code or Codex.",
