@@ -147,7 +147,7 @@ import { hasOpenSteps, questionsOf, type Answer, type Decision } from '../../../
 import { AgentCardButton } from './AgentCard'
 import { RequestRow, isRequestRow, requestState } from './RequestRows'
 import { DelegationActions } from './DelegationActions'
-import { BackstageLine, WorkLine, lineOf, partsOfDelegations, partsOfSteps } from './Backstage'
+import { BackstageLine, WorkLine, lineOf, partsOfDelegations, partsOfSteps, useMine } from './Backstage'
 import { foldBackstage, onlyWords, resultsIn, spokenIn, workIn } from '../backstage'
 import { firstSentence, plainText } from '../plain'
 import { toolName } from '../../../shared/tool-aliases'
@@ -1310,11 +1310,20 @@ function ThreadResponseCard({ message, replies, asked }: { message: Message; rep
   // What the agents did between themselves for it is one line, here as in the thread; the rest is said to the person.
   const steps = useMemo(() => workIn(replies, message.id, asked), [replies, message.id, asked])
   const spoken = useMemo(() => (steps.length ? spokenIn(replies, message.id, asked) : replies), [steps, replies, message.id, asked])
+  const team = useStore(teamMode)
+  const inbox = useStore((s) => s.inbox)
+  const mineToAnswer = useMine()
   const elsewhere = useMemo(() => asked.filter((d) => d.threadId !== message.id), [asked, message.id])
   const line = useMemo(() => {
-    const parts = [...partsOfSteps(steps), ...partsOfDelegations(elsewhere, (id) => approvals.some((a) => a.id === id && a.state === 'pending'))]
+    const pending = (d: Delegation): 'you' | 'other' | undefined => {
+      const asks = d.asking && !d.askingTold ? d.asking : undefined
+      const approval = d.approval && approvals.some((a) => a.id === d.approval && a.state === 'pending') ? d.approval : undefined
+      if (!asks && !approval) return undefined
+      return !team || inbox.questions.some((q) => q.id === asks) || inbox.approvals.some((a) => a.id === approval) ? 'you' : 'other'
+    }
+    const parts = [...partsOfSteps(steps, mineToAnswer), ...partsOfDelegations(elsewhere, pending)]
     return parts.length ? lineOf(parts, (id) => agents.find((a) => a.id === id)?.name ?? L('ui.conversation.agent')) : undefined
-  }, [steps, elsewhere, approvals, agents])
+  }, [steps, elsewhere, approvals, agents, team, inbox, mineToAnswer])
   const [showSteps, setShowSteps] = useState(false)
 
   const said = spoken.filter((m) => m.author.kind !== 'system')
@@ -1422,7 +1431,7 @@ function ThreadResponseCard({ message, replies, asked }: { message: Message; rep
               </span>
             </span>
             {/* (A step that waits on the person says so on the work's line, right below.) */}
-            {line?.tone === 'is-warn' && (asks || pendingApprovals.length > 0) ? null : asks ? (
+            {line?.waitsOnYou && (!asks || steps.some((x) => x.replies.includes(asks))) ? null : asks ? (
               <span className="thread-reply__status is-asking">
                 {asks.run!.status === 'waiting_input'
                   ? asks.run!.askedTo && asks.run!.askedTo !== you
@@ -2199,9 +2208,10 @@ function ThreadPanel({ rootId, conv, title, members, focusId, focusKey, onJump }
   }, [rootId, !root])
   const agents = useStore((s) => s.agents)
   const [showSummary, setShowSummary] = useState(false)
-  const delegations = useStore((s) => (isLeve(s) ? NO_DELEGATIONS : s.delegations))
+  const delegations = useStore((s) => s.delegations)
+  const leve = useStore(isLeve)
   // Agents at work for each other are on their line (BackstageLine), not in the count or in who is replying.
-  const spoken = useMemo(() => spokenIn(replies, rootId, delegations), [replies, rootId, delegations])
+  const spoken = useMemo(() => (leve ? replies : spokenIn(replies, rootId, delegations)), [leve, replies, rootId, delegations])
   const said = spoken.filter((m) => m.author.kind !== 'system' && m.run?.status !== 'working').length
   const replying = [...new Set(spoken.flatMap((m) => (m.run?.status === 'working' && m.author.kind === 'agent' ? [m.author.id] : [])))].map((id) => agents.find((a) => a.id === id)?.name ?? L('ui.conversation.agent3'))
   // Open, the thread is seen as it goes; closed, up to when it closed.

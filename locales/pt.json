@@ -10587,5 +10587,7 @@
   "ui.backstage.didNotFinish": "{names} não {n, plural, =1 {terminou} other {terminaram}}",
   "ui.backstage.stopped": "parou",
   "ui.backstage.now": "agora",
-  "ui.backstage.files": "{n} arquivo{n, plural, =1 {} other {s}}"
+  "ui.backstage.files": "{n} arquivo{n, plural, =1 {} other {s}}",
+  "ui.backstage.waitsOnSomeone": "{names} {n, plural, =1 {espera} other {esperam}} outra pessoa",
+  "ui.backstage.waitsOnSomeoneShort": "espera outra pessoa"
 }

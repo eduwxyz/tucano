@@ -6,8 +6,9 @@ import type { Step, StepState } from '../backstage'
 import { runStep } from '../board'
 import { firstSentence } from '../plain'
 import type { Shown } from '../routine-runs'
-import { agentById, useStore, type Agent } from '../store'
+import { agentById, teamMode, useStore, type Agent } from '../store'
 import { AgentAvatar, Icon, roughly } from './ui'
+import { mineIn } from './waiting'
 
 // One agent's part of the work, for a line to add up: from a step of a thread, or from work asked in another place.
 export interface Part {
@@ -16,16 +17,26 @@ export interface Part {
   from: number
   until: number
   doing?: string
+  someoneElse?: true // waiting, but on another person here
 }
-export const partsOfSteps = (steps: Step[]): Part[] =>
-  steps.map((s) => ({ to: s.to, state: s.state, from: s.request.at, until: Math.max(...[s.request, ...s.replies].map(saidAt)), doing: runStep(s.replies.at(-1)?.run) }))
-// `approval`: whether the approval a piece of work stopped on still waits on the person.
-export const partsOfDelegations = (list: Delegation[], approval: (id: string) => boolean): Part[] =>
+// Whether what an agent stopped on is this person's to answer. Alone, everything is; with a team, what is in their inbox.
+export function useMine(): (m: Message) => boolean {
+  const team = useStore(teamMode)
+  const inbox = useStore((s) => s.inbox)
+  return useMemo(() => (team ? mineIn(inbox) : () => true), [team, inbox])
+}
+const onOther = (step: Step, mine: (m: Message) => boolean): boolean => step.state === 'waiting' && !mine(step.replies.at(-1)!)
+
+export const partsOfSteps = (steps: Step[], mine: (m: Message) => boolean): Part[] =>
+  steps.map((s) => ({ to: s.to, state: s.state, from: s.request.at, until: Math.max(...[s.request, ...s.replies].map(saidAt)), doing: runStep(s.replies.at(-1)?.run), ...(onOther(s, mine) ? { someoneElse: true as const } : {}) }))
+// `pending`: whether the approval or the question a piece of work stopped on still waits, and on whom.
+export const partsOfDelegations = (list: Delegation[], pending: (d: Delegation) => 'you' | 'other' | undefined): Part[] =>
   list.map((d) => ({
     to: d.to,
-    state: d.state === 'open' ? ((d.asking && !d.askingTold) || (d.approval && approval(d.approval)) ? 'waiting' : 'live') : d.state === 'cancelled' ? 'stopped' : d.state,
+    state: d.state === 'open' ? (pending(d) ? 'waiting' : 'live') : d.state === 'cancelled' ? 'stopped' : d.state,
     from: d.createdAt,
-    until: d.endedAt ?? d.createdAt
+    until: d.endedAt ?? d.createdAt,
+    ...(d.state === 'open' && pending(d) === 'other' ? { someoneElse: true as const } : {})
   }))
 
 const lower = (t: string): string => (/^\p{Lu}\p{Ll}/u.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t)
@@ -36,6 +47,7 @@ export interface LineText {
   agents: string[] // the faces: who it is about right now, or everyone once it's over
   text: string
   side: string
+  waitsOnYou?: true
 }
 
 // The whole work in a few words: who it waits on, who is at it, or how many steps it took. A step that didn't
@@ -45,8 +57,10 @@ export function lineOf(parts: Part[], nameOf: (agentId: string) => string): Line
   const names = (ids: string[]): string => listed(ids.map(nameOf))
   const n = parts.length
   const count = n > 1 ? L('ui.backstage.steps', { n }) : ''
-  const waiting = of('waiting')
-  if (waiting.length) return { tone: 'is-warn', agents: waiting, text: L('ui.backstage.waitsOnYou', { names: names(waiting), n: waiting.length }), side: count }
+  const waiting = [...new Set(parts.filter((p) => p.state === 'waiting' && !p.someoneElse).map((p) => p.to))]
+  if (waiting.length) return { tone: 'is-warn', agents: waiting, text: L('ui.backstage.waitsOnYou', { names: names(waiting), n: waiting.length }), side: count, waitsOnYou: true }
+  const other = of('waiting')
+  if (other.length) return { tone: '', agents: other, text: L('ui.backstage.waitsOnSomeone', { names: names(other), n: other.length }), side: count }
   const live = of('live')
   if (live.length) {
     const doing = live.length === 1 ? parts.findLast((p) => p.state === 'live')?.doing : undefined
@@ -116,14 +130,15 @@ export const BackstageLine = memo(function BackstageLine({ line, focus, row }: {
     setShown(target)
   }, [target])
   const agents = useStore((s) => s.agents)
-  const text = useMemo(() => lineOf(partsOfSteps(steps), (id) => agents.find((a) => a.id === id)?.name ?? L('ui.conversation.agent')), [steps, agents])
+  const mine = useMine()
+  const text = useMemo(() => lineOf(partsOfSteps(steps, mine), (id) => agents.find((a) => a.id === id)?.name ?? L('ui.conversation.agent')), [steps, agents, mine])
   return (
     <div className={`backstage ${open ? 'is-open' : ''}`} data-id={line.key}>
       <WorkLine line={text} open={open} onToggle={() => setOpen(!open)} />
       {open && (
         <ol className="backstage__steps">
           {steps.map((s) => (
-            <StepRow key={s.request.id} step={s} shown={line.shown} open={shown === s.request.id} onToggle={() => setShown(shown === s.request.id ? undefined : s.request.id)} row={row} />
+            <StepRow key={s.request.id} step={s} shown={line.shown} other={onOther(s, mine)} open={shown === s.request.id} onToggle={() => setShown(shown === s.request.id ? undefined : s.request.id)} row={row} />
           ))}
         </ol>
       )}
@@ -139,13 +154,13 @@ export function stepSaid(step: Step): string {
   return answer ? firstSentence(readable(answer)) : step.request.title ? firstSentence(step.request.title) : firstSentence(step.request.text.replace(LEAD, ''))
 }
 
-function StepRow({ step, shown, open, onToggle, row }: { step: Step; shown: string[]; open: boolean; onToggle: () => void; row: (message: Message) => ReactNode }): ReactNode {
+function StepRow({ step, shown, other, open, onToggle, row }: { step: Step; shown: string[]; other: boolean; open: boolean; onToggle: () => void; row: (message: Message) => ReactNode }): ReactNode {
   const agent = useStore((s): Agent | undefined => agentById(s, step.to))
   const last = step.replies.at(-1)
   const files = step.replies.reduce((n, m) => n + (m.run?.artifactIds?.length ?? 0), 0)
   const side = {
     live: L('ui.backstage.now'),
-    waiting: L('ui.backstage.waitsOnYouShort'),
+    waiting: other ? L('ui.backstage.waitsOnSomeoneShort') : L('ui.backstage.waitsOnYouShort'),
     failed: L('ui.conversation.didNotFinish'),
     stopped: L('ui.backstage.stopped'),
     done: new Date(saidAt(last ?? step.request)).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
@@ -162,7 +177,7 @@ function StepRow({ step, shown, open, onToggle, row }: { step: Step; shown: stri
             {files}
           </span>
         )}
-        <span className={`backstage__side ${step.state === 'waiting' || step.state === 'failed' ? 'is-warn' : ''}`}>{side}</span>
+        <span className={`backstage__side ${(step.state === 'waiting' && !other) || step.state === 'failed' ? 'is-warn' : ''}`}>{side}</span>
         <span className="backstage__chev" aria-hidden>
           <Icon name="chevron" size={12} />
         </span>
