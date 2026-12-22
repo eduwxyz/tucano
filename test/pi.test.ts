@@ -1,8 +1,9 @@
-import { mkdtempSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
-import { piArgs, piExtension, piParser } from '../src/core/engines/pi'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { piArgs, piEngine, piExtension, piKeepsSessions, piParser } from '../src/core/engines/pi'
+import type { Engine, EngineEvent, Turn } from '../src/core/engines/types'
 
 // Lines recorded from `pi -p --mode json` (0.84), trimmed.
 const lines = [
@@ -23,7 +24,7 @@ describe('pi', () => {
     const events = lines.flatMap((l) => p.line(l))
     expect(events).toContainEqual({ type: 'web', action: 'fetch', detail: 'https://example.com' })
     expect(events.filter((e) => e.type === 'text').map((e) => (e as { delta: string }).delta).join('')).toBe('O título é Example Domain.')
-    expect(p.end(0, '')).toEqual([{ type: 'done', text: 'O título é Example Domain.', usage: { inputTokens: 450, cacheReadTokens: 100, outputTokens: 35 } }])
+    expect(p.end(0, '')).toEqual([{ type: 'done', text: 'O título é Example Domain.', usage: { inputTokens: 450, cacheReadTokens: 100, outputTokens: 35 }, context: 265 }]) // the last call alone: 150 + 100 + 15
   })
 
   it('sends what the model is thinking apart from what it says', () => {
@@ -60,7 +61,7 @@ describe('pi', () => {
     ].flatMap((line) => p.line(line))
     expect(events).toContainEqual({ type: 'text', delta: 'Recovered.' })
     expect(p.end(0, '')).toEqual([
-      { type: 'done', text: 'Recovered.', usage: { inputTokens: 12, cacheReadTokens: 0, outputTokens: 3 } }
+      { type: 'done', text: 'Recovered.', usage: { inputTokens: 12, cacheReadTokens: 0, outputTokens: 3 }, context: 15 }
     ])
   })
 
@@ -91,5 +92,104 @@ describe('pi', () => {
     const path = piExtension(mkdtempSync(join(tmpdir(), 'pi-')))
     const mod = (await import(path)) as { default: unknown }
     expect(typeof mod.default).toBe('function')
+  })
+})
+
+// ---------- kept sessions (a stand-in for Pi) ----------
+
+describe('a kept Pi session', () => {
+  const A = '11111111-1111-4111-8111-111111111111'
+  const B = '22222222-2222-4222-8222-222222222222'
+  let dir: string
+  let app: string
+  let bin: string
+
+  // Says which session it was given and how many turns its file holds, this one included.
+  const FAKE = `
+import { appendFileSync, readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+const arg = (n) => process.argv[process.argv.indexOf(n) + 1]
+let input = ''
+for await (const c of process.stdin) input += c
+let turns = 0
+if (process.argv.includes('--session-id')) {
+  const dir = arg('--session-dir')
+  const file = join(dir, readdirSync(dir)[0] ?? 'now_' + arg('--session-id') + '.jsonl')
+  appendFileSync(file, JSON.stringify(input) + '\\n')
+  turns = readFileSync(file, 'utf8').trim().split('\\n').length
+}
+const say = (o) => console.log(JSON.stringify(o))
+say({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'turns=' + turns + ' got=' + input } })
+say({ type: 'message_end', message: { role: 'assistant', stopReason: 'stop', usage: { input: 10, cacheRead: 90, output: 5 } } })
+`
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'pi-kept-'))
+    app = join(dir, 'app')
+    mkdirSync(app)
+    writeFileSync(join(dir, 'fake-pi.mjs'), FAKE)
+    if (process.platform === 'win32') {
+      bin = join(dir, 'pi.cmd')
+      writeFileSync(bin, '@node "%~dp0\\fake-pi.mjs" %*\r\n')
+    } else {
+      bin = join(dir, 'pi')
+      writeFileSync(bin, `#!/bin/sh\nexec "${process.execPath}" "${join(dir, 'fake-pi.mjs')}" "$@"\n`)
+      chmodSync(bin, 0o755)
+    }
+  })
+
+  const pi = (version = '1.11.0'): Engine => piEngine(() => bin, app, async () => ({}), () => version)
+  const ask = async (e: Engine, prompt: string, session?: Turn['session']): Promise<EngineEvent> => {
+    let last: EngineEvent | undefined
+    for await (const ev of e.run({ model: 'x/y', effort: 'low', system: 's', prompt, cwd: dir, signal: new AbortController().signal, session })) last = ev
+    return last!
+  }
+
+  it('goes on with the session it started, sending only what it is given', async () => {
+    const e = pi()
+    expect(await ask(e, 'everything', { id: A, resume: false })).toMatchObject({ type: 'done', text: 'turns=1 got=everything', context: 105 })
+    expect(await ask(e, 'new', { id: A, resume: true })).toMatchObject({ type: 'done', text: 'turns=2 got=new' })
+    expect(await ask(e, 'other', { id: B, resume: false })).toMatchObject({ text: 'turns=1 got=other' }) // a file of its own
+    expect(await ask(e, 'none')).toMatchObject({ text: 'turns=0 got=none' }) // the router's, say: nothing kept
+    expect(readdirSync(join(app, 'sessions')).sort()).toEqual([A, B])
+  })
+
+  it("lets go of a session's file, and never of another folder", async () => {
+    const e = pi()
+    await ask(e, 'oi', { id: A, resume: false })
+    e.release!('..')
+    e.release!(B) // another engine's: not here
+    expect(existsSync(join(app, 'sessions', A))).toBe(true)
+    e.release!(A)
+    expect(existsSync(join(app, 'sessions', A))).toBe(false)
+  })
+
+  it('says the conversation is gone instead of answering without it', async () => {
+    const e = pi()
+    await ask(e, 'oi', { id: A, resume: false })
+    rmSync(join(app, 'sessions', A), { recursive: true })
+    expect(await ask(e, 'e aí?', { id: A, resume: true })).toMatchObject({ type: 'error', message: expect.stringContaining('Pi') })
+    expect(e.saved!(A)).toBeUndefined()
+  })
+
+  it('takes a session back after a restart while its file is there, and cleans the others', async () => {
+    const before = pi()
+    await ask(before, 'oi', { id: A, resume: false })
+    await ask(before, 'oi', { id: B, resume: false })
+    const state = before.saved!(A)
+    expect(state).toBeDefined()
+    const after = pi()
+    expect(after.restore!(A, state)).toBe(true)
+    expect(after.restore!('33333333-3333-4333-8333-333333333333', {})).toBe(false)
+    after.clean!('')
+    expect(readdirSync(join(app, 'sessions'))).toEqual([A])
+    expect(await ask(after, 'de novo', { id: A, resume: true })).toMatchObject({ text: 'turns=2 got=de novo' })
+  })
+
+  it('keeps none on a Pi without --session-id', () => {
+    expect(['0.75.9', undefined].map(piKeepsSessions)).toEqual([false, false])
+    expect(['0.76.0', '1.0.0'].map(piKeepsSessions)).toEqual([true, true])
+    expect(pi('0.75.9').sessions).toBe(false)
+    expect(pi().sessions).toBe(true)
   })
 })

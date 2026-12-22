@@ -348,6 +348,7 @@
   "core.engines.pi.piEndedWithAnError": "Pi bir hatayla bitti.",
   "core.engines.pi.piExitedWithoutAReplyCode": "Pi yanıt vermeden çıktı (kod {hasCode, select, true {{code}} other {?}}).",
   "core.engines.pi.piIsntInstalledSeeSettings": "Pi kurulu değil. Ayarlar'a bak.",
+  "core.engines.pi.piNoLongerHasThisConversation": "Pi'de bu konuşma artık yok; bir sonraki yanıtta baştan başlar.",
   "core.engines.relocate.iCouldntFindLabelWasItMoved": "{label} bulunamadı{hasP, select, true { ({p})} other {}}. Taşınmış ya da kaldırılmış olabilir mi? Yeniden kur ya da Ayarlar › Harnesses bölümüne bak.",
   "core.feedback.iCouldntSendItRightNowCheck": "Şu an gönderemedim. İnternetini kontrol edip yeniden dene.",
   "core.feedback.iCouldntSendItRightNowTry": "Şu an gönderemedim. Bir dakika sonra yeniden dene.",
