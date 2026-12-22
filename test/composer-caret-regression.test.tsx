@@ -14,7 +14,7 @@ Object.assign(globalThis, {
 })
 Object.assign(window, { tucano: {} })
 Object.assign(globalThis, { ResizeObserver: class { observe(): void {} unobserve(): void {} disconnect(): void {} } })
-Object.assign(globalThis, { requestAnimationFrame: (cb: () => void): number => (cb(), 0), cancelAnimationFrame: () => {} })
+Object.assign(globalThis, { requestAnimationFrame: (cb: () => void): number => setTimeout(cb, 0) as unknown as number, cancelAnimationFrame: () => {} })
 
 let fake: State
 vi.mock('../src/renderer/src/store', async (original) => {
