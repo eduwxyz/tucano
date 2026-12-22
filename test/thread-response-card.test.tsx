@@ -68,7 +68,7 @@ const mkAgent = (id: string, name: string, handle: string): Agent => ({
 })
 
 let root: Root | undefined
-beforeEach(() => {
+beforeEach(async () => {
   setLang('pt')
   openThread.mockClear()
   navigate.mockClear()
@@ -87,8 +87,8 @@ beforeEach(() => {
     ]
   }
   const el = document.getElementById('root')!
+  await act(async () => root?.unmount()) // before its container is emptied
   el.innerHTML = ''
-  root?.unmount()
   root = createRoot(el)
 })
 
@@ -168,6 +168,13 @@ describe('ping-pong thread response card under a user message', () => {
     // No duplicate "Ver a resposta" links
     expect(document.body.textContent).not.toContain('Ver a resposta')
 
+    // Each card says the work in one line; the requests are one click under it
+    const line = (i: number) => cards[i]!.querySelector('.backstage__line') as unknown as { textContent: string; click: () => void }
+    expect(cards[0]!.querySelector('.backstage__text')?.textContent).toBe('1 etapa com Flash · parou')
+    expect(line(1).textContent).toContain('1 etapa com Opus')
+    expect(document.querySelectorAll('.thread-reply__del')).toHaveLength(0)
+    await act(async () => (line(0).click(), line(1).click()))
+
     // Card 1: reply preview (markdown stripped) + muted cancelled Flash tag
     expect(cards[0]!.querySelector('.thread-reply__name')?.textContent).toBe('Tech Lead')
     expect(cards[0]!.querySelector('.thread-reply__preview')?.textContent).toBe('Beleza, cancelei o Flash e segui aqui direto com você.')
@@ -188,5 +195,36 @@ describe('ping-pong thread response card under a user message', () => {
     await act(async () => (cards[1]!.querySelector('.thread-reply__del') as unknown as { click: () => void }).click())
     expect(navigate).toHaveBeenCalledWith({ kind: 'conversation', id: 'dm-op', message: 'or1' })
     expect(openThread).toHaveBeenCalledWith('or1')
+  })
+
+  describe('who a stopped step waits on', () => {
+    const ask: Message = { id: 'u', conversationId: 'c1', author: { kind: 'person', id: 'edu' }, text: 'Corrige', at: 1 }
+    const ref = { id: 'd', to: 'fl', conversationId: 'c1', rootId: 'req', threadId: 'u' }
+    const req: Message = { id: 'req', conversationId: 'c1', threadId: 'u', author: { kind: 'agent', id: 'tl' }, text: '@flash, um pedido:\n\nCorrige', at: 2, run: { status: 'done', steps: [], delegation: ref } }
+    const stopped: Message = { id: 'q', conversationId: 'c1', threadId: 'u', author: { kind: 'agent', id: 'fl' }, text: 'Posso?', at: 3, run: { status: 'waiting_input', steps: [], handed: 'd', question: 'Posso?', askedTo: 'bia' } }
+    const work: Delegation = { ...ref, from: 'tl', originConversationId: 'c1', originThreadId: 'u', originMessageId: 'x', requestedBy: 'bia', text: '', state: 'open', createdAt: 2, asking: 'q' }
+    const bia: Person = { id: 'bia', name: 'Bia', role: 'member', about: '' }
+    const line = (): string | null | undefined => document.querySelector('.thread-reply .backstage__text')?.textContent
+
+    it('is me when I am alone here', async () => {
+      fake = { ...fake, messages: { c1: [ask, req, stopped] }, delegations: [work] }
+      await render(<ConversationView id="c1" />)
+      expect(line()).toBe('Flash espera você')
+    })
+    it('is someone else when the question is for another person of the team', async () => {
+      fake = { ...fake, people: [edu, bia], inbox: { approvals: [], questions: [] }, messages: { c1: [ask, req, stopped] }, delegations: [work] }
+      await render(<ConversationView id="c1" />)
+      expect(line()).toBe('Flash espera outra pessoa')
+      // The card still says who was asked.
+      expect(document.querySelector('.thread-reply__status')?.textContent).toContain('Bia')
+    })
+    it('keeps a question of the agent that asked when a step of its did not finish', async () => {
+      const failed: Message = { ...stopped, id: 'f', run: { status: 'failed', steps: [], handed: 'd', error: 'x', endedAt: 4 } }
+      const asks: Message = { id: 'tq', conversationId: 'c1', threadId: 'u', author: { kind: 'agent', id: 'tl' }, text: 'E agora?', at: 5, run: { status: 'waiting_input', steps: [], question: 'E agora?' } }
+      fake = { ...fake, messages: { c1: [ask, req, failed, asks] }, delegations: [{ ...work, state: 'failed', asking: undefined, endedAt: 4 }] }
+      await render(<ConversationView id="c1" />)
+      expect(line()).toContain('não terminou')
+      expect(document.querySelector('.thread-reply__status.is-asking')?.textContent).toContain('Tech Lead')
+    })
   })
 })

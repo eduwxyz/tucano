@@ -4487,6 +4487,9 @@ body.is-resizing webview {
 .side-panel--thread .system-line {
   padding: 4px 16px 4px 62px;
 }
+.side-panel--thread .messages > .backstage {
+  padding: 4px 16px 4px 62px;
+}
 .side-panel--thread .composer-wrap {
   padding-inline: 16px;
 }
@@ -4897,8 +4900,8 @@ body.is-resizing webview {
   border-color: var(--border-strong);
 }
 .thread-reply.is-open {
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
-  background: color-mix(in srgb, var(--accent-soft) 50%, var(--panel));
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--bubble) 50%, var(--panel));
 }
 .thread-reply.is-asking {
   border-color: color-mix(in srgb, var(--warn) 45%, var(--border));
@@ -4952,8 +4955,8 @@ body.is-resizing webview {
   align-items: center;
   gap: 3px;
   font-size: 12px;
-  font-weight: 600;
-  color: var(--accent);
+  font-weight: 500;
+  color: var(--text-3);
   white-space: nowrap;
 }
 .thread-reply__cta .icon {
@@ -4966,11 +4969,11 @@ body.is-resizing webview {
 }
 .thread-reply__preview {
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 5;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: 12.5px;
-  line-height: 1.45;
+  font-size: 13px;
+  line-height: 1.5;
   color: var(--text-2);
 }
 .thread-reply__status {
@@ -4994,6 +4997,103 @@ body.is-resizing webview {
   background: var(--accent);
   flex-shrink: 0;
   animation: fade-pulse var(--dur-loop) var(--ease-in-out) infinite;
+}
+/* What the agents did between themselves (Backstage.tsx): one line in the thread and on the card, the steps under it. */
+.backstage {
+  max-width: var(--chat-w);
+  margin: 0 auto;
+  padding: 3px 28px 3px 74px;
+}
+.backstage__line,
+.backstage__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  color: var(--text-2);
+  transition: var(--transition-ui);
+}
+.backstage > .backstage__line {
+  margin-left: -8px;
+  width: calc(100% + 16px);
+}
+button.backstage__line:hover,
+.backstage__head:hover {
+  background: var(--hover);
+}
+.backstage__faces {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+}
+.backstage__text,
+.backstage__said {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.backstage__text.is-live {
+  color: var(--text);
+}
+.backstage__text.is-warn,
+.backstage__side.is-warn {
+  color: var(--warn);
+  font-weight: 600;
+}
+.backstage__side,
+.backstage__files {
+  flex: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+.backstage__files {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.backstage__chev {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-3);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+[aria-expanded='true'] > .backstage__chev {
+  transform: rotate(90deg);
+}
+.backstage__steps {
+  margin: 2px -8px 6px;
+  padding: 0;
+  list-style: none;
+}
+.backstage__name {
+  flex: none;
+  font-weight: 600;
+  color: var(--text);
+}
+.backstage__body {
+  margin: 2px 0 10px 17px;
+  padding-left: 11px;
+  border-left: 1px solid var(--border);
+}
+.backstage__body .msg {
+  padding-inline: 0;
+}
+.backstage__body .md {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.thread-reply__work {
+  padding: 4px;
+  border-top: 1px solid var(--border);
 }
 /* The work card's steps: who did what, oldest first, on a rail, each a row that opens where it was done. */
 .thread-reply__dels {
@@ -5127,13 +5227,12 @@ body.is-resizing webview {
   border-radius: 50%;
   background: currentColor;
 }
-.work-state.is-live {
-  color: var(--accent);
-  background: var(--accent-soft);
+/* Under way and done are only read; what asks something of the person is what gets the colour. */
+.work-state.is-live i {
+  animation: fade-pulse var(--dur-loop) var(--ease-in-out) infinite;
 }
-.work-state.is-done {
-  color: var(--ok);
-  background: var(--ok-soft);
+.work-state.is-done i {
+  background: var(--ok);
 }
 .work-state.is-warn {
   color: var(--warn);

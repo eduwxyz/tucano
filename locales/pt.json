@@ -10577,5 +10577,17 @@
   "core.runs.sayWhatToPost": "Diga o que postar, em texto.",
   "core.runs.postedInChannel": "Postou em #{channel}",
   "core.runs.postedInChannelDone": "Postado em #{channel}. Diga isso numa linha na sua resposta, sem repetir o texto.",
-  "ui.conversation.workStopped": "Parado"
+  "ui.conversation.workStopped": "Parado",
+  "ui.backstage.steps": "{n} etapas",
+  "ui.backstage.stepsWithAgents": "{n} etapa{n, plural, =1 {} other {s}} com {agents} agentes",
+  "ui.backstage.stepsWithName": "{n} etapa{n, plural, =1 {} other {s}} com {name}",
+  "ui.backstage.waitsOnYou": "{names} {n, plural, =1 {espera} other {esperam}} você",
+  "ui.backstage.waitsOnYouShort": "espera você",
+  "ui.backstage.atWork": "{names} {n, plural, =1 {está} other {estão}} trabalhando",
+  "ui.backstage.didNotFinish": "{names} não {n, plural, =1 {terminou} other {terminaram}}",
+  "ui.backstage.stopped": "parou",
+  "ui.backstage.now": "agora",
+  "ui.backstage.files": "{n} arquivo{n, plural, =1 {} other {s}}",
+  "ui.backstage.waitsOnSomeone": "{names} {n, plural, =1 {espera} other {esperam}} outra pessoa",
+  "ui.backstage.waitsOnSomeoneShort": "espera outra pessoa"
 }
