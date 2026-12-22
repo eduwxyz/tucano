@@ -1,14 +1,14 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { saidAt, type Agent, type EngineId, type Message, type Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, EngineEvent, Turn } from '../src/core/engines/types'
 import { Runner } from '../src/core/runs'
 import { applyOp, Wiki } from '../src/core/wiki'
-import { curatorSystem, parseCuration, WikiCurator } from '../src/core/wiki-curator'
+import { ASKED_QUIET_MS, curatorSystem, FULL, parseCuration, QUIET_MS, WikiCurator } from '../src/core/wiki-curator'
 
 const fresh = (): Wiki => {
   const root = mkdtempSync(join(tmpdir(), 'tucano-wiki-'))
@@ -346,7 +346,7 @@ describe('the curator and replies that overlap', () => {
   it("doesn't let what came while a reply worked push it out of the stretch", async () => {
     const { db, curator, calls } = world()
     db.saveMessage(message('longa', 1, { status: 'done', steps: [], endedAt: 100 }))
-    for (let k = 2; k <= 21; k++) db.saveMessage(message(`m${k}`, k))
+    for (let k = 2; k <= 41; k++) db.saveMessage(message(`m${k}`, k))
     await curator.read('c')
     expect(calls[0]).toContain('longa')
     db.close()
@@ -375,6 +375,130 @@ describe('the curator and replies that overlap', () => {
     db.saveMessage(message('trabalhando', 21, { status: 'working', steps: [] }))
     expect(db.messagesSaidAfter('c', 10).map((m) => m.id)).toEqual(['longa', 'rapida', 'depois', 'trabalhando'])
     db.close()
+  })
+})
+
+describe('when the curator reads', () => {
+  const NOTHING = JSON.stringify({ worth: false, changes: [] })
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+  const setup = (w = fresh(), messages: Message[] = []) => {
+    const calls: string[] = []
+    const settings: Partial<Settings> = {}
+    const state = { fail: false, captured: true, slow: 0 }
+    const curator = new WikiCurator({
+      wiki: w,
+      db: {
+        conversation: (id) => ({ id, kind: 'channel', name: 'geral', ...(state.captured ? {} : { wikiCapture: false }) }),
+        messagesAfter: (_c, at) => messages.filter((m) => m.at > at),
+        messagesSaidAfter: (_c, at) => messages.filter((m) => saidAt(m) > at),
+        message: (id) => messages.find((m) => m.id === id),
+        saveMessage: () => {},
+        agents: () => []
+      },
+      settings: () => settings as Settings,
+      llm: async (_s, prompt) => {
+        calls.push(prompt)
+        if (state.slow) await new Promise((done) => setTimeout(done, state.slow))
+        if (state.fail) throw new Error('no model')
+        return NOTHING
+      },
+      emitMessage: () => {}
+    })
+    // A question and its reply; the runner tells the curator once the reply is done.
+    const exchange = (text: string): void => {
+      const at = messages.length + 1
+      messages.push({ id: `p${at}`, conversationId: 'c', author: { kind: 'person', id: 'me' }, text, at } as Message)
+      messages.push({ id: `a${at}`, conversationId: 'c', author: { kind: 'agent', id: 'lia' }, text: `re: ${text} ${'z'.repeat(200)}`, at: at + 1, run: { status: 'done', steps: [] } } as unknown as Message)
+      curator.afterReply('c')
+    }
+    return { w, messages, calls, settings, state, curator, exchange }
+  }
+
+  it('reads a conversation with pauses once, when it is over', async () => {
+    const { w, calls, exchange } = setup()
+    for (const text of ['one', 'two', 'three']) {
+      exchange(text)
+      await vi.advanceTimersByTimeAsync(QUIET_MS - 1_000)
+    }
+    expect(calls).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(calls).toHaveLength(1)
+    for (const text of ['re: one', 're: two', 're: three']) expect(calls[0]).toContain(text)
+    expect(w.dueReadings()).toEqual([])
+  })
+
+  it('reads without waiting once enough is waiting, all of it', async () => {
+    const { calls, exchange } = setup()
+    for (let k = 1; k < FULL / 2; k++) exchange(`n${k};`)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(calls).toHaveLength(0)
+    exchange('last;')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toContain('re: n1;')
+    expect(calls[0]).toContain('re: last;')
+  })
+
+  it.each(['Guarda isso, por favor', 'anota na wiki que o prazo mudou', 'Please save this', 'put it in the wiki', 'Bunu kaydet'])('reads soon when asked to keep something: %s', async (text) => {
+    const { calls, exchange } = setup()
+    exchange(text)
+    await vi.advanceTimersByTimeAsync(ASKED_QUIET_MS)
+    expect(calls).toHaveLength(1)
+  })
+
+  it('reads after the app comes back what it closed on, in the time that was left', async () => {
+    const before = setup()
+    before.exchange('one')
+    await vi.advanceTimersByTimeAsync(60_000)
+    const closedAt = Date.now()
+    vi.clearAllTimers() // the app closes (this also puts the fake clock back)
+    vi.setSystemTime(closedAt)
+    const after = setup(before.w, before.messages)
+    after.curator.resume()
+    await vi.advanceTimersByTimeAsync(QUIET_MS - 61_000)
+    expect(after.calls).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(after.calls).toHaveLength(1)
+    expect(after.w.dueReadings()).toEqual([])
+  })
+
+  it('keeps a reading that failed for the next start', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { w, state, exchange } = setup()
+    state.fail = true
+    exchange('one')
+    await vi.advanceTimersByTimeAsync(QUIET_MS)
+    expect(w.dueReadings()).toHaveLength(1)
+    expect(w.mark('c')).toBe(0)
+    logged.mockRestore()
+  })
+
+  it('reads what came while it was reading, after', async () => {
+    const { w, calls, state, exchange } = setup()
+    state.slow = QUIET_MS + 60_000
+    exchange('one')
+    await vi.advanceTimersByTimeAsync(QUIET_MS)
+    exchange('two')
+    await vi.advanceTimersByTimeAsync(QUIET_MS)
+    expect(calls).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(state.slow * 2)
+    expect(calls).toHaveLength(2)
+    expect(calls[1]).toContain('re: two')
+    expect(calls[1]).not.toContain('re: one')
+    expect(w.dueReadings()).toEqual([])
+  })
+
+  it('does not read when capture is turned off during the wait', async () => {
+    const all = setup()
+    all.exchange('one')
+    all.settings.wikiCapture = false
+    const here = setup()
+    here.exchange('one')
+    here.state.captured = false
+    await vi.advanceTimersByTimeAsync(QUIET_MS)
+    expect([...all.calls, ...here.calls]).toHaveLength(0)
+    expect([...all.w.dueReadings(), ...here.w.dueReadings()]).toEqual([])
   })
 })
 
