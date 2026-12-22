@@ -857,6 +857,62 @@ describe('Cursor config', () => {
       cursorSaveStartupCache(appDir, long, T0 + 2 * HOUR)
       expect(config(start(appDir, T0 + 3 * HOUR))['authInfo']).toEqual({ authId: 'new' })
     })
+
+    // What the CLI does on sign-out: drops the metadata from the turn's config.
+    const signedOut = (dirs: { config: string }): void => {
+      const { authInfo: _auth, privacyCache: _privacy, ...rest } = config(dirs)
+      writeFileSync(join(dirs.config, 'cli-config.json'), JSON.stringify(rest))
+    }
+    const expectCold = (dirs: { config: string }): void => {
+      expect(config(dirs)).not.toHaveProperty('authInfo')
+      expect(config(dirs)).not.toHaveProperty('privacyCache')
+    }
+
+    it("a long turn doesn't put back what a later turn removed on sign-out", () => {
+      const appDir = mkdtempSync(join(tmpdir(), 'cu-fresh-'))
+      const long = start(appDir, T0)
+      const short = start(appDir, T0)
+      fetched(long, 'a', 1)
+      fetched(short, 'a', 1)
+      cursorSaveStartupCache(appDir, short, T0 + HOUR)
+
+      const leaving = start(appDir, T0 + 2 * HOUR)
+      expect(config(leaving)['authInfo']).toEqual({ authId: 'a' })
+      // Started after the turn that signs out, but before the sign-out is saved.
+      const between = start(appDir, T0 + 3 * HOUR)
+      fetched(between, 'a', 2)
+      signedOut(leaving)
+      cursorSaveStartupCache(appDir, leaving, T0 + 4 * HOUR)
+      expectCold(start(appDir, T0 + 4 * HOUR))
+
+      cursorSaveStartupCache(appDir, long, T0 + 5 * HOUR)
+      cursorSaveStartupCache(appDir, between, T0 + 5 * HOUR)
+      expect(cursorReadStartupState(appDir, T0 + 5 * HOUR)).toEqual({})
+      const next = start(appDir, T0 + 6 * HOUR)
+      expectCold(next)
+
+      // Signed in again after the removal, the metadata is cached as usual.
+      fetched(next, 'b', 1)
+      cursorSaveStartupCache(appDir, next, T0 + 6 * HOUR)
+      expect(config(start(appDir, T0 + 7 * HOUR))).toMatchObject({ authInfo: { authId: 'b' }, privacyCache: { privacyMode: 1 } })
+    })
+
+    it('keeps the removal time for each value: removing one leaves the other', () => {
+      const appDir = mkdtempSync(join(tmpdir(), 'cu-fresh-'))
+      const long = start(appDir, T0)
+      const short = start(appDir, T0)
+      fetched(long, 'a', 1)
+      fetched(short, 'a', 1)
+      cursorSaveStartupCache(appDir, short, T0)
+      const turn = start(appDir, T0 + HOUR)
+      const { authInfo: _auth, ...rest } = config(turn)
+      writeFileSync(join(turn.config, 'cli-config.json'), JSON.stringify(rest))
+      cursorSaveStartupCache(appDir, turn, T0 + HOUR)
+      cursorSaveStartupCache(appDir, long, T0 + 2 * HOUR)
+      const next = start(appDir, T0 + 3 * HOUR)
+      expect(config(next)).not.toHaveProperty('authInfo')
+      expect(config(next)['privacyCache']).toEqual({ privacyMode: 1 })
+    })
   })
 
   it('seeds statsig-cache.json and authInfo/privacyCache into each fresh turn config without overriding permissions', () => {

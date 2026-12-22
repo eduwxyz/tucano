@@ -240,6 +240,9 @@ export interface CursorStartupState {
   privacyCache?: Fetched
 }
 const STARTUP_KEYS = ['authInfo', 'privacyCache'] as const
+// What `cli-state.json` holds for each value: the value, or when it was removed
+// (signed out), so a turn that started before that can't put it back.
+type StoredStartupState = Partial<Record<(typeof STARTUP_KEYS)[number], Fetched | { removedAt: number }>>
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const cursorCacheDir = (appDir: string): string => join(appDir, 'cache')
@@ -264,17 +267,20 @@ function startupValue(key: (typeof STARTUP_KEYS)[number], v: unknown): Record<st
   return key === 'authInfo' && !(typeof v['authId'] === 'string' && v['authId']) ? undefined : v
 }
 
-// Reads the cached authInfo and privacyCache that are still fresh from
-// `<appDir>/cache/cli-state.json`. Only those two metadata fields are ever
-// merged into a turn's cli-config.json; permissions and approval settings
-// always come from cursorConfig().
-export function cursorReadStartupState(appDir: string, now = Date.now()): CursorStartupState {
-  const out: CursorStartupState = {}
+// Reads `<appDir>/cache/cli-state.json`: the values and removals that are still
+// fresh.
+function readStoredStartupState(appDir: string, now: number): StoredStartupState {
+  const out: StoredStartupState = {}
   try {
     const parsed = JSON.parse(readFileSync(join(cursorCacheDir(appDir), 'cli-state.json'), 'utf8')) as Record<string, unknown>
     for (const key of STARTUP_KEYS) {
       const entry = parsed[key]
-      if (!isObj(entry) || typeof entry['fetchedAt'] !== 'number') continue
+      if (!isObj(entry)) continue
+      if (typeof entry['removedAt'] === 'number') {
+        if (now - entry['removedAt'] <= STARTUP_STATE_TTL_MS) out[key] = { removedAt: entry['removedAt'] }
+        continue
+      }
+      if (typeof entry['fetchedAt'] !== 'number') continue
       const value = startupValue(key, entry['value'])
       if (value && now - entry['fetchedAt'] <= STARTUP_STATE_TTL_MS) out[key] = { value, fetchedAt: entry['fetchedAt'] }
     }
@@ -284,12 +290,29 @@ export function cursorReadStartupState(appDir: string, now = Date.now()): Cursor
   return out
 }
 
+// The cached authInfo and privacyCache a turn is seeded with; a removed one is
+// left out. Only those two metadata fields are ever merged into a turn's
+// cli-config.json; permissions and approval settings always come from
+// cursorConfig().
+export function cursorReadStartupState(appDir: string, now = Date.now()): CursorStartupState {
+  const out: CursorStartupState = {}
+  const stored = readStoredStartupState(appDir, now)
+  for (const key of STARTUP_KEYS) {
+    const entry = stored[key]
+    if (entry && 'value' in entry) out[key] = entry
+  }
+  return out
+}
+
 // Persists statsig-cache.json and cli-config.json's authInfo/privacyCache back
 // into `<appDir>/cache` after a turn so subsequent turns start warm. A value
 // still equal to the one the turn was seeded with wasn't fetched again, so it's
 // left alone, with its original time. A changed one was fetched during the turn:
 // it counts from the turn's start (never younger than it is), and doesn't
-// replace one from a turn that started later.
+// replace one from a turn that started later. A removed one (signed out) counts
+// from the save, the latest it can have happened: whatever a turn that started
+// before then fetched may be from before the sign-out, so it's dropped. At worst
+// the next turn starts cold.
 export function cursorSaveStartupCache(appDir: string, { config: configDir, startup }: Pick<CursorTurnDirs, 'config' | 'startup'>, now = Date.now()): void {
   const cacheDir = cursorCacheDir(appDir)
   try {
@@ -311,14 +334,15 @@ export function cursorSaveStartupCache(appDir: string, { config: configDir, star
   try {
     if (existsSync(cliConfigSrc)) {
       const parsed = JSON.parse(readFileSync(cliConfigSrc, 'utf8')) as Record<string, unknown>
-      const state = cursorReadStartupState(appDir, now)
+      const state = readStoredStartupState(appDir, now)
       let changed = false
       for (const key of STARTUP_KEYS) {
         const value = startupValue(key, parsed[key])
         if (isDeepStrictEqual(value, startup.seed[key]?.value)) continue
-        if ((state[key]?.fetchedAt ?? 0) > startup.at) continue
-        if (value) state[key] = { value, fetchedAt: startup.at }
-        else delete state[key] // the CLI dropped it (signed out)
+        const stored = state[key]
+        if (!value) state[key] = { removedAt: now }
+        else if (stored && ('removedAt' in stored ? stored.removedAt >= startup.at : stored.fetchedAt > startup.at)) continue
+        else state[key] = { value, fetchedAt: startup.at }
         changed = true
       }
       if (changed) writeAtomic(join(cacheDir, 'cli-state.json'), JSON.stringify(state))
