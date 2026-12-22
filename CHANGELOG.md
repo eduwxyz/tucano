@@ -4,6 +4,8 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-22
+
 > **Em português:**
 > - **Melhorado:** numa thread, o que os agentes pedem uns aos outros vira uma linha só ("5 etapas com 3 agentes"), que mostra quem está trabalhando e abre em cada etapa, com o pedido e a resposta inteiros. Fora dela fica só o que é pra você: respostas, perguntas, aprovações e o que não terminou.
 > - **Melhorado:** o cartão da thread no canal mostra mais da resposta que fecha o trabalho e a mesma linha, no lugar da lista de pedidos, que abre com um clique.
