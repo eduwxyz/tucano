@@ -4,13 +4,19 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-21
+
+> **Em português:**
+> - **Novo:** o agente lê um .zip anexado à mensagem: recebe a lista dos arquivos e o texto de cada um que consegue ler (PDF, Word, planilhas, CSV, texto e código). Um .zip dentro dele e arquivos com senha aparecem só na lista. Vale também para documentos que chegam pelo WhatsApp.
+> - **Corrigido:** no Mac, com um servidor aberto, a página deste computador não arrasta mais a janela quando você clica no topo da página do servidor, como no link "‹ Conversa com…" dos ajustes de um agente.
+
 ### Added
 
-- **Read a .zip attached to a message.** The agent gets the list of the files inside it and the text of each one it can read (PDF, Word, spreadsheets, CSV, text and code), all in memory, with caps on the number of files and on what is unpacked. A .zip inside it and files behind a password are only listed. Works for files attached in a conversation and documents that arrive on WhatsApp.
+- **Read a .zip attached to a message.** The agent gets the list of the files inside it and the text of each one it can read (PDF, Word, spreadsheets, CSV, text and code), all in memory, with caps on the number of files and on what is unpacked. A .zip inside it and files behind a password are only listed. Works for files attached in a conversation and documents that arrive on WhatsApp. (#999)
 
 ### Fixed
 
-- **This computer's page no longer drags the window from under a server's page.** On macOS, its drag strips, drawn under a server's page, could catch the mouse meant for the top of that page, such as the "‹ Chat with…" link of an agent's settings. While a server's page is shown, only its own strips and the app's bar over it move the window (#970).
+- **This computer's page no longer drags the window from under a server's page.** On macOS, its drag strips, drawn under a server's page, could catch the mouse meant for the top of that page, such as the "‹ Chat with…" link of an agent's settings. While a server's page is shown, only its own strips and the app's bar over it move the window. (#970, #1001)
 
 ## [0.8.2] - 2026-12-21
 
