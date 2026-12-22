@@ -137,6 +137,13 @@ export function useServers(): Server[] {
 export function ServerBar(): ReactNode {
   const servers = useServers()
   const on = servers.find((s) => s.open)
+  // This page stays drawn under the server's, and the window takes its drag strips from both, this
+  // one first: they'd catch the mouse meant for the server's page (#970). Only the bar drags then.
+  const shown = !!on
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-server', shown)
+    return () => document.documentElement.removeAttribute('data-server')
+  }, [shown])
   // A page that draws the way back in its own menu fills the window: no bar over it.
   if (!on || on.own) return null
   const api = window.tucano.servers!

@@ -1097,7 +1097,7 @@ export function conversationTitle(s: State, c: Conversation): string {
 // ---------- toasts ----------
 
 const TOAST_MS = 5_000
-const TOAST_EXIT_MS = 160 // the fade out, in styles.css
+const TOAST_EXIT_MS = 250 // the way out, in styles.css (--duration-fast)
 
 let toastSeq = 0
 const toastTimers = new Map<number, ReturnType<typeof setTimeout>>()

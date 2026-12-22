@@ -1,5 +1,6 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import JSZip from 'jszip'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -108,6 +109,46 @@ describe('an attached file', () => {
     await r.send('d1', 'o que tem de errado?', [], undefined, undefined, { files: [{ name: 'app.py', data: text('def soma(a, b):\n    return a - b') }] })
     await r.idle()
     expect(agentTurns()[0]!.prompt).toContain('return a - b')
+  })
+
+  it('opens a .zip: the agent gets the list of what is in it and the text of each file', async () => {
+    const zip = new JSZip()
+    zip.file('projeto/README.md', '# Projeto Tucano')
+    zip.file('projeto/foto.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0]))
+    const r = runner()
+    await r.send('d1', 'o que tem aqui?', [], undefined, undefined, { files: [{ name: 'projeto.zip', data: (await zip.generateAsync({ type: 'nodebuffer' })).toString('base64') }] })
+    await r.idle()
+    const prompt = agentTurns()[0]!.prompt
+    expect(prompt).toContain('[arquivo anexado: projeto.zip]')
+    expect(prompt).toContain('- projeto/foto.png (5 B)')
+    expect(prompt).toContain('## projeto/README.md\n\n# Projeto Tucano')
+  })
+
+  it('a .txt renamed to .zip is reported as broken, not read as text', async () => {
+    const r = runner()
+    await r.send('d1', 'leia', [], undefined, undefined, { files: [{ name: 'corrompido.zip', data: text('so um txt renomeado\ncom texto simples\n') }] })
+    await r.idle()
+    const prompt = agentTurns()[0]!.prompt
+    expect(prompt).not.toContain('so um txt renomeado')
+    expect(prompt).toContain('corrompido ou não é um .zip')
+  })
+
+  it('a password-protected .zip is not reported as empty', async () => {
+    const zip = new JSZip()
+    zip.file('a.txt', 'segredo')
+    const buf = await zip.generateAsync({ type: 'nodebuffer' })
+    // set the encryption flag (bit 0) on the local and central headers
+    for (let i = 0; i < buf.length - 8; i++) {
+      if (buf.readUInt32LE(i) === 0x04034b50) buf[i + 6] = buf[i + 6]! | 1
+      if (buf.readUInt32LE(i) === 0x02014b50) buf[i + 8] = buf[i + 8]! | 1
+    }
+    const r = runner()
+    await r.send('d1', 'leia', [], undefined, undefined, { files: [{ name: 'senha.zip', data: buf.toString('base64') }] })
+    await r.idle()
+    const prompt = agentTurns()[0]!.prompt
+    expect(prompt).not.toContain('está vazio')
+    expect(prompt).toContain('- a.txt (7 B) — não lido: protegido por senha')
+    expect(prompt).not.toContain('segredo')
   })
 
   it('tells the agent when a file couldn’t be read, so it can say so', async () => {

@@ -193,7 +193,9 @@ export class Servers {
     let view = this.views.get(id)
     if (!view || view.webContents.isDestroyed()) {
       const made = await this.making(s)
-      if (!made) return
+      // Not made again (its access can't be opened any more) while it was the one on screen, its
+      // page crashed: back to this computer, not a window that still says a server is shown (#970).
+      if (!made) return void (this.active === id && this.showLocal())
       view = made
     }
     this.active = id

@@ -185,8 +185,8 @@
 .fv-reading { font-family: var(--font); font-size: 13.5px; line-height: 1.6; }
 
 /* what is behind a file */
-@keyframes dc-side-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
-.dc-side { animation: dc-side-in 180ms var(--ease-out) both; flex: none; width: 300px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); background: var(--bg); }
+@keyframes dc-side-in { from { opacity: 0; transform: translateX(16px); filter: blur(var(--blur-small)); } to { opacity: 1; transform: none; filter: none; } } /* a panel (transitions.dev panel reveal) */
+.dc-side { animation: dc-side-in var(--duration-fast) var(--ease-smooth-out) both; flex: none; width: 300px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); background: var(--bg); }
 .dc-side__body { padding: 22px 18px 28px; overflow: auto; }
 .dc-side__head { display: flex; align-items: center; justify-content: space-between; margin: -4px -4px 10px 0; }
 .dc-side__body .dc-side__head h5 { margin: 0; }

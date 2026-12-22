@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest'
 import type { Settings } from '../src/shared/types'
 import { Wiki } from '../src/core/wiki'
 import { WikiCurator } from '../src/core/wiki-curator'
-import { extractFile, extractLink, parseCsv } from '../src/core/wiki-extract'
+import { L } from '../src/shared/lang'
+import { extractAttachment, extractFile, extractLink, MAX_FILE, MAX_ZIP_READ, parseCsv } from '../src/core/wiki-extract'
 
 // The smallest PDF with one line of text (pdf.js rebuilds the missing cross-reference table).
 const pdf = (line: string): Buffer => {
@@ -52,6 +53,98 @@ describe('reading files and links', () => {
     expect(page.text).toContain('- Prazo médio: 45 dias')
     expect(page.text).not.toContain('Rodapé')
     await expect(extractLink('ftp://x')).rejects.toThrow('http')
+  })
+})
+
+// A .zip built in the test; `claim` rewrites what its table of contents says an entry unpacks to.
+const zipOf = async (files: Record<string, string | Buffer>): Promise<Buffer> => {
+  const zip = new JSZip()
+  for (const [name, data] of Object.entries(files)) zip.file(name, data)
+  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+}
+const claim = (zip: Buffer, sizes: Record<string, number>): Buffer => {
+  const out = Buffer.from(zip)
+  for (let at = 0; at + 46 <= out.length; at++) {
+    if (out.readUInt32LE(at) !== 0x02014b50) continue
+    const name = out.subarray(at + 46, at + 46 + out.readUInt16LE(at + 28)).toString('utf8')
+    if (name in sizes) out.writeUInt32LE(sizes[name]!, at + 24)
+  }
+  return out
+}
+
+describe('a .zip attached to a message', () => {
+  it('lists what is in it and reads the files it can, in memory', async () => {
+    const zip = await zipOf({
+      'relatorio/notas.txt': 'Reunião às 15h com a Ana',
+      'relatorio/gastos.csv': 'mês;valor\noutubro;1390\n',
+      'relatorio/app.py': 'def soma(a, b):\n    return a - b',
+      'relatorio/foto.png': Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2]),
+      'relatorio/dados.bin': Buffer.from([0, 1, 2, 3, 0, 255]),
+      'relatorio/velho.zip': await zipOf({ 'dentro.txt': 'não abre' }),
+      '__MACOSX/relatorio/._notas.txt': Buffer.from([0, 5, 22, 7]),
+      'relatorio/.DS_Store': Buffer.from([0, 0, 0, 1])
+    })
+    const text = await extractAttachment('relatorio.zip', zip)
+    expect(text).toContain(L('core.wikiExtract.zipFiles', { n: 6 }))
+    expect(text).toContain('## relatorio/notas.txt\n\nReunião às 15h com a Ana')
+    expect(text).toContain('| outubro | 1390 |')
+    expect(text).toContain('return a - b') // code reads as plain text, as an attached file does
+    expect(text).toContain(`- relatorio/foto.png (7 B) — ${L('core.wikiExtract.zipSkipImage')}`)
+    expect(text).toContain(`- relatorio/dados.bin (6 B) — ${L('core.wikiExtract.zipSkipBinary')}`)
+    expect(text).toContain(`relatorio/velho.zip (`)
+    expect(text).toContain(L('core.wikiExtract.zipSkipZip'))
+    expect(text).not.toContain('não abre') // a zip inside the zip is never opened
+    expect(text).not.toMatch(/__MACOSX|DS_Store/)
+  })
+
+  it('refuses an entry over the cap from its table of contents, without inflating it', async () => {
+    const big = claim(await zipOf({ 'grande.txt': 'pequeno de verdade', 'ok.txt': 'lido' }), { 'grande.txt': MAX_FILE + 1 })
+    const text = await extractAttachment('a.zip', big)
+    expect(text).toContain(`grande.txt (20.0 MB) — ${L('core.wikiExtract.fileIsOverMaxfileMb', { maxFile: MAX_FILE / 1024 / 1024 })}`)
+    expect(text).not.toContain('pequeno de verdade')
+    expect(text).toContain('## ok.txt\n\nlido')
+  })
+
+  it('stops reading past the total unpacked and past the number of files, and still lists them', async () => {
+    const files: Record<string, string> = {}
+    for (let k = 0; k < 11; k++) files[`parte${k}.txt`] = `parte ${k}`
+    const sizes = Object.fromEntries(Object.keys(files).map((n) => [n, 19 * 1024 * 1024]))
+    const total = await extractAttachment('a.zip', claim(await zipOf(files), sizes))
+    expect(total).toContain(`parte10.txt (19.0 MB) — ${L('core.wikiExtract.zipSkipTotal')}`)
+
+    const many: Record<string, string> = {}
+    for (let k = 0; k <= MAX_ZIP_READ; k++) many[`f${String(k).padStart(3, '0')}.txt`] = `arquivo ${k}`
+    const count = await extractAttachment('a.zip', await zipOf(many))
+    expect(count).toContain(`arquivo ${MAX_ZIP_READ - 1}`)
+    expect(count).toContain(`f${MAX_ZIP_READ}.txt (`)
+    expect(count).toContain(L('core.wikiExtract.zipSkipCount', { max: MAX_ZIP_READ }))
+    expect(count).not.toContain(`arquivo ${MAX_ZIP_READ}\n`)
+  })
+
+  it('says a broken zip is broken, and an empty one is empty', async () => {
+    await expect(extractAttachment('a.zip', Buffer.from('isto não é um zip'))).rejects.toThrow(L('core.zip.thatZipFileIsCorruptedOr'))
+    const zip = await zipOf({ 'a.txt': 'texto' })
+    const cut = Buffer.from(zip)
+    cut.fill(0, 0, 40) // the entry's own bytes, not the table of contents
+    expect(await extractAttachment('a.zip', cut)).toContain(`a.txt (5 B) — ${L('core.zip.thatZipFileIsCorruptedOr')}`)
+    expect(await extractAttachment('a.zip', await zipOf({}))).toBe(L('core.wikiExtract.zipIsEmpty'))
+  })
+
+  it('lists a password-protected file as not read, and still reads the rest', async () => {
+    const zip = Buffer.from(await zipOf({ 'segredo.txt': 'não sai', 'aberto.txt': 'sai' }))
+    for (let at = 0; at + 46 <= zip.length; at++) {
+      if (zip.readUInt32LE(at) !== 0x02014b50) continue
+      if (zip.subarray(at + 46, at + 46 + zip.readUInt16LE(at + 28)).toString('utf8') === 'segredo.txt') zip.writeUInt16LE(zip.readUInt16LE(at + 8) | 1, at + 8)
+    }
+    const text = await extractAttachment('a.zip', zip)
+    expect(text).toContain(`- segredo.txt (8 B) — ${L('core.wikiExtract.zipSkipLocked')}`)
+    expect(text).not.toContain('não sai')
+    expect(text).toContain('## aberto.txt\n\nsai')
+  })
+
+  it('leaves every other file to extractFile, and the wiki still refuses a .zip', async () => {
+    expect(await extractAttachment('n.md', Buffer.from('# Nota'))).toBe('# Nota')
+    await expect(extractFile('a.zip', await zipOf({ 'a.txt': 'x' }))).rejects.toThrow('.zip')
   })
 })
 

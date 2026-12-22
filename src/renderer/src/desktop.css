@@ -561,3 +561,10 @@
   pointer-events: none;
   overflow-anchor: none;
 }
+
+/* A server's page covers the window (src/main/servers.ts), but the window still takes this page's
+   drag strips, and before the server page's own: they'd swallow its clicks (#970). While it's shown,
+   nothing here drags but the bar over it. */
+:root[data-server] :not(.server-bar, .server-bar *) {
+  -webkit-app-region: no-drag !important;
+}

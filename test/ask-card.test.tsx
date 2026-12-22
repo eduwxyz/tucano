@@ -39,6 +39,16 @@ describe('the decisions card', () => {
     expect(html).not.toContain('Pra quando?') // the next decision comes after this one
   })
 
+  it('shows why a decision is asked, above its options, and offers to have it explained again', () => {
+    const why: Decision[] = [{ question: 'Qual número mostrar?', context: 'Hoje o cache conta 1/10: 100 mil tokens aparecem como 28 mil.', kind: 'single', options: [{ label: 'Total real', recommended: true }, { label: 'Ponderado' }] }]
+    const html = renderToStaticMarkup(<AskCard id="m1" questions={why} mode="answer" badge="Esperando você" />)
+    expect(html).toContain('class="ask__context')
+    expect(html.indexOf('ask__context')).toBeLessThan(html.indexOf('ask-option'))
+    expect(html).toContain('100 mil tokens aparecem como 28 mil')
+    expect(html).toContain('Não entendi')
+    // Without a context, nothing extra shows.
+    expect(renderToStaticMarkup(<AskCard id="m1" questions={decisions} mode="answer" badge="Esperando você" />)).not.toContain('ask__context')
+  })
   it('marks the recommended option, and goes with the recommendations only when every decision has one', () => {
     const picks: Decision[] = [
       { question: 'Paginação no menu?', kind: 'single', options: [{ label: 'Busca remota', recommended: true }, { label: 'Paginar' }] },

@@ -175,7 +175,7 @@
   border-radius: 16px;
   background: var(--lv-card);
   box-shadow: var(--lv-ring-soft);
-  transition: background 0.15s ease;
+  transition: background var(--duration-quick) var(--ease-out);
 }
 .lv-side__top .workspace-picker__button:hover,
 .lv-side__top .workspace-picker__button[aria-expanded='true'] {
@@ -1014,7 +1014,7 @@
   border-radius: 6px;
   background: transparent;
   cursor: pointer;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--duration-quick) var(--ease-out);
 }
 .lv-bar.is-dim {
   opacity: 0.3;
@@ -2324,7 +2324,7 @@ button.lv-grow-row:hover {
   flex-direction: column;
   gap: 24px;
   border-radius: 18px;
-  transition: box-shadow 0.15s ease;
+  transition: box-shadow var(--duration-quick) var(--ease-out);
 }
 .lv-drop.is-over {
   box-shadow: 0 0 0 2px var(--lv-go), 0 0 0 10px color-mix(in srgb, var(--lv-go) 10%, transparent);
@@ -2353,7 +2353,7 @@ button.lv-grow-row:hover {
   padding: 4px 0 4px 12px !important;
   background: var(--lv-page) !important;
   opacity: 0;
-  transition: opacity 0.12s ease;
+  transition: opacity var(--duration-quick) var(--ease-out);
 }
 .lv-fact > .lv-muted {
   font-size: 12.5px;
@@ -2899,7 +2899,7 @@ button.lv-grow-row:hover {
 }
 .lvh__chev {
   display: inline-flex;
-  transition: transform 0.18s ease;
+  transition: transform var(--duration-fast) var(--ease-out);
 }
 .lvh__chev.is-open {
   transform: rotate(90deg);
@@ -4647,7 +4647,7 @@ a.lv-btn {
 .lv-acc__head > svg {
   flex: none;
   color: var(--lv-ink-3);
-  transition: transform 0.15s ease;
+  transition: transform var(--duration-fast) var(--ease-out);
 }
 .lv-acc.is-open .lv-acc__head > svg {
   transform: rotate(90deg);
@@ -4721,7 +4721,7 @@ a.lv-btn {
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.12s ease;
+  transition: opacity var(--duration-quick) var(--ease-out);
 }
 .lv-tip__pop.is-open {
   opacity: 1;
@@ -4830,7 +4830,7 @@ a.lv-btn {
   background: transparent;
   line-height: 0;
   cursor: pointer;
-  transition: box-shadow 0.15s ease-out;
+  transition: box-shadow var(--duration-quick) var(--ease-out);
 }
 .lv-job__face:hover {
   box-shadow: 0 0 0 4px var(--lv-fill);

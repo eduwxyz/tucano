@@ -1169,21 +1169,22 @@ label.lj-line {
 @keyframes lj-settle { from { opacity: 0; transform: scale(.96) translateY(6px); } }
 .lj-page, .lj-login .lj-form { animation: lj-fade var(--dur-base) var(--ease-out); }
 .lj-grid .lj-card:hover { box-shadow: var(--shadow); }
-.lj-live .lj-card :is(.lj-cover__title, h3, p) { animation: lj-ink 160ms var(--ease-out); }
+.lj-live .lj-card :is(.lj-cover__title, h3, p) { animation: lj-ink var(--duration-quick) var(--ease-out); }
 @media (prefers-reduced-motion: no-preference) {
   .lj-item, .lj-shelf .lj-feature, .lj-listing { animation: lj-rise var(--dur-enter) var(--ease-out); }
-  .lj-grid .lj-card { animation: lj-rise 220ms var(--ease-out) 120ms backwards; }
-  .lj-grid .lj-card:first-child { animation-delay: 20ms; }
-  .lj-grid .lj-card:nth-child(2) { animation-delay: 50ms; }
-  .lj-grid .lj-card:nth-child(3) { animation-delay: 80ms; }
+  /* One by one, --duration-stagger apart (transitions.dev stagger): the first three, then the rest together. */
+  .lj-grid .lj-card { animation: lj-rise var(--duration-fast) var(--ease-smooth-out) calc(var(--duration-stagger) * 3) backwards; }
+  .lj-grid .lj-card:first-child { animation-delay: 0ms; }
+  .lj-grid .lj-card:nth-child(2) { animation-delay: var(--duration-stagger); }
+  .lj-grid .lj-card:nth-child(3) { animation-delay: calc(var(--duration-stagger) * 2); }
   .lj-grid .lj-card:hover { transform: translateY(-3px); }
   .lj-work, .lj-login .lj-form { animation: lj-slide var(--dur-enter) var(--ease-out); }
   .lj-success .lj-card, .lj .modal > [role=dialog] { animation: lj-settle var(--dur-enter) var(--ease-out); }
-  .lj-check svg { stroke-dasharray: 32; animation: lj-draw 320ms var(--ease-out); }
+  .lj-check svg { stroke-dasharray: 32; animation: lj-draw var(--duration-very-slow) var(--ease-smooth-out); } /* a success check */
 }
 @media (prefers-reduced-motion: reduce) {
   .lj *, .lj *::before, .lj *::after { transition-property: opacity !important; }
-  .lj .modal > [role=dialog], .lj-work { animation: lj-fade 150ms ease-out; }
+  .lj .modal > [role=dialog], .lj-work { animation: lj-fade var(--duration-quick) var(--ease-out); }
   .lj-cta:active:not(:disabled) { transform: none; }
 }
 
