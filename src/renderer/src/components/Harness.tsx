@@ -570,7 +570,8 @@ export function HarnessMcps({ onAdded }: { onAdded: (id: string) => void }): Rea
     }
   }
 
-  if (!found?.length) return null
+  if (!found) return <p className="muted">{L('ui.harness.lookingForMcpServers')}</p>
+  if (!found.length) return <p className="muted">{L('ui.harness.noMcpServersFound', { button: L('ui.pages.addCustom') })}</p>
   return (
     <section className="card from-harness">
       <div className="from-harness__head">
