@@ -13,6 +13,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Novo:** por agente, as skills que ele propõe podem entrar sozinhas, com aviso e Desfazer. Se ele leu algo de fora antes, ainda espera o seu ok.
 > - **Mudou:** um agente **Sem travas** não pergunta mais nada. A proteção "depois de ler algo de fora, pedir antes" fazia ele pedir em quase tudo; agora ela vem desligada nesse nível, inclusive nos agentes que já estavam nele. Continua pedindo só o que você marcou pra pedir (alto risco, uma regra sua). Pra ter a proteção de volta, ligue na página do agente, em Autonomia. Num time, isso vale quando quem pede é quem cuida do agente, quem cobre essa pessoa ou um admin: num pedido de outra pessoa, o que é sensível continua esperando o ok de quem cuida.
 > - **Melhorado:** os agentes em feltro agora são de pelúcia: pelo comprido, na cor de cada um, no rosto padrão e nos 22 personagens. Quem já usava feltro muda sozinho.
+> - **Melhorado:** os agentes de pelúcia reagem a você: notam o mouse, pulam quando você clica e comemoram um visual novo. Na barra lateral também.
 > - **Melhorado:** o gorro de Natal fica vestido na cabeça de cada personagem, com o pelo saindo por baixo da aba.
 > - **Corrigido:** dá para tirar o Tuca de "Quem usa" numa skill que ele propôs.
 > - **Corrigido:** "Aprovar e sempre permitir" num comando (publicar, por exemplo) voltava a pedir depois que o agente lia algo de fora. Agora vale sempre, naquele computador.
@@ -36,6 +37,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 - **No guardrails means no questions.** The guard that asks before what can't be undone after reading something from outside is off for an agent with no guardrails, including the ones already at that level: any page, app or connector answer counted as outside, so it asked nearly every time. It still asks for what the person marked to ask: a high-risk tool, a rule by kind of action, a connector given asking before each use. A Composio call that can't be placed (code, a raw request) runs too, unless a rule asks about or turns off some kind of action. The prompt no longer tells such an agent that a send or a post is the person's to decide. The guard can be switched back on, on the agent's page or in Settings. With several people, it holds for whoever may approve the agent's actions (its person, whoever covers for them, admins): on anyone else's request the agent acts as at Normal, and what's sensitive waits for its person's ok.
 - **Agents in plush.** The felt finish is now long fur, in the agent's color, on the default face and all 22 characters, and it is called Plush. Agents in felt change by themselves.
+- **Agents answer you.** In plush, an agent notices the pointer, jumps at a click and celebrates a new color or character, in the sidebar too.
 - **The Christmas hat is worn.** It is made for each character's head, with fur coming out from under the rim, instead of one picture laid on top.
 - **The introduction's previews show the new faces.**
 

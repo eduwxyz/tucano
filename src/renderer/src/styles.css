@@ -10893,6 +10893,20 @@ kbd {
 .felt.is-idle.is-hop .felt__body {
   animation: felt-hop 1.1s ease-in-out;
 }
+/* The person's pointer is on it: it stands up a little. A click: it jumps, higher when small, to be seen. */
+.felt__body {
+  transition: translate var(--dur-enter) var(--ease-out);
+}
+.felt.is-idle.is-noticing .felt__body {
+  translate: 0 -3%;
+}
+.felt.is-idle.is-jump .felt__body {
+  animation: felt-jump 0.95s ease-out;
+  --jump: -15%;
+}
+.felt.is-idle.is-small.is-jump .felt__body {
+  --jump: -20%;
+}
 /* At work it reads, line after line. */
 .felt.is-working .felt__body {
   animation: felt-bob 0.64s ease-in-out infinite;
@@ -10937,6 +10951,14 @@ kbd {
   15% { transform: scale(1.05, 0.93); }
   45% { transform: translateY(-11%) rotate(5deg); }
   75% { transform: scale(1.05, 0.94); }
+}
+@keyframes felt-jump {
+  0%, 100% { transform: none; }
+  12% { transform: scale(1.08, 0.88); }
+  34% { transform: translateY(var(--jump)) scale(0.96, 1.05) rotate(-6deg); }
+  56% { transform: scale(1.07, 0.9); }
+  74% { transform: translateY(calc(var(--jump) * 0.3)) rotate(3deg); }
+  88% { transform: scale(1.02, 0.97); }
 }
 @keyframes felt-bob {
   50% { transform: translateY(-2%) scale(1.01, 0.985); }

@@ -349,7 +349,7 @@ export function AgentAvatar({ agent, size = 32, busy, still, asks }: { agent: Pi
     return (
       <span className="avatar avatar--drawn" style={{ width: size, height: size }}>
         {inFelt ? (
-          <FeltAvatar definition={agent.avatar} color={agentHex(agent)} size={size} busy={busy} happy={happy} asks={asks} still={still} />
+          <FeltAvatar name={agent.name} definition={agent.avatar} color={agentHex(agent)} size={size} busy={busy} happy={happy} asks={asks} still={still} />
         ) : (
           <>
             <DrawnAvatar definition={agent.avatar} color={agentHex(agent)} finish={agent.avatarFinish === 'felt' ? undefined : agent.avatarFinish} size={size} busy={busy} happy={happy} still={still} />

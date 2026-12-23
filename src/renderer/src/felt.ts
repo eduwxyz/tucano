@@ -70,6 +70,7 @@ const LOOKS = {
   curious: [[8, 17, -9, 0, 0], [6.6, 12.5, -9, 0, -2]],
   wink: [[7.6, 16, 5, 0, 0], [13.5, 4, -7, 0, 1]],
   puzzled: [[7.4, 16, -6, 0, 0], [10, 6.6, 22, 0, 1]],
+  noticing: [[9, 19, 0, 0, -1], [9, 19, 0, 0, -1]],
   excited: [[11.5, 15, -5, 0, 0], [11.5, 15, 8, 0, 0]],
   wide: [[11, 14, 8, 0, 0], [14, 14, 0, 1, -1]],
   sleepy: [[13, 4.4, 6, 0, 0], [13, 4.4, -6, 0, 0]]
@@ -94,7 +95,12 @@ export function eyesOf(eyes: { x: number; y: number; spacing: number; scale: num
 }
 
 // The little things a resting face does now and then: a look, and how the body goes with it (styles.css, is-…).
-export const MOMENTS: readonly { look: Look; move: string; ms: number }[] = [
+export interface Moment {
+  look: Look
+  move: string
+  ms: number
+}
+export const MOMENTS: readonly Moment[] = [
   { look: 'calm', move: 'glance-left', ms: 1500 },
   { look: 'calm', move: 'glance-right', ms: 1500 },
   { look: 'calm', move: 'blink', ms: 700 },
@@ -102,5 +108,11 @@ export const MOMENTS: readonly { look: Look; move: string; ms: number }[] = [
   { look: 'curious', move: 'tilt', ms: 1900 },
   { look: 'excited', move: 'hop', ms: 1100 },
   { look: 'sleepy', move: 'doze', ms: 2200 }
+]
+// Clicked, or just given a new look: it jumps, with one of these.
+export const REACTIONS: readonly Moment[] = [
+  { look: 'excited', move: 'jump', ms: 1000 },
+  { look: 'wink', move: 'jump', ms: 1000 },
+  { look: 'curious', move: 'jump', ms: 1000 }
 ]
 export const CHEER_MS = 1500

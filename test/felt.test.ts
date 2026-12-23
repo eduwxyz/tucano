@@ -46,7 +46,7 @@ describe('plush', () => {
   it('keeps both eyes apart and inside the picture in every look, small faces too', () => {
     for (const a of ALL)
       for (const size of [18, 24, 40, 96])
-        for (const look of ['calm', 'wide', ...MOMENTS.map((m) => m.look)] as const) {
+        for (const look of ['calm', 'wide', 'noticing', ...MOMENTS.map((m) => m.look)] as const) {
           const [l, r] = eyesOf(a.eyes as Parameters<typeof eyesOf>[0], look, size)
           expect(l!.x - l!.w / 2, `${a.id} ${look} ${size}`).toBeGreaterThan(5)
           expect(r!.x + r!.w / 2, `${a.id} ${look} ${size}`).toBeLessThan(95)
