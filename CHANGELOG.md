@@ -8,6 +8,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 - **An access approved "asking before each use" counts where it was approved.** The one change it lets go without a card now has to come from the same conversation (and thread) where the access was approved; anywhere else, the change waits for its own card. (#1021)
 - **A GitHub or Linear webhook delivery sent again fires its routine once.** (#1022)
+- **Skills from an imported team can be read.** A team file that names a skill as a title ("Release checklist") now keeps it under the name agents read it by, as a skill made in the app is. Before, the agent saw the skill in its list but reading it said there was no such skill. Skills already imported that way open too. (#988)
 
 ## [0.8.4] - 2026-12-22
 
