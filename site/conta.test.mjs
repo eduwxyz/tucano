@@ -31,6 +31,16 @@ test('the code speaks of the Tucano account, not only the Loja', async () => {
   assert.match(mails[1].subject, /^Your Tucano code: \d{6}$/)
 })
 
+test('one code a minute to the same address, whoever asks', async () => {
+  const used = new Set()
+  const CODE_LIMIT = { limit: async ({ key }) => ({ success: !used.has(key) && !!used.add(key) }) }
+  const ask = (email) => worker.fetch(new Request('https://tucano.sh/api/conta/codigo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }) }), { ...env, CODE_LIMIT }, {})
+  assert.equal((await ask('ana@exemplo.com')).status, 200)
+  assert.equal((await ask('Ana@Exemplo.com')).status, 429)
+  assert.equal((await ask('bia@exemplo.com')).status, 200)
+  assert.equal(mails.length, 2)
+})
+
 test('signing in from a Tucano links it to the account; without one, nothing is linked', async () => {
   const browser = await signIn('ana@exemplo.com')
   assert.equal(tables.account_tucanos.length, 0)
