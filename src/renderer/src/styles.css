@@ -17859,11 +17859,6 @@ button.agent-card__now:hover {
   color: var(--danger);
   background: var(--danger-soft);
 }
-.onb-tc__conv-remove.is-armed,
-.onb-tc__conv-remove.is-armed:hover {
-  color: #fff;
-  background: var(--danger);
-}
 .onb-tc__conv-title {
   flex: 1;
   min-width: 0;

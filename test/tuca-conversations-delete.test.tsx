@@ -1,5 +1,5 @@
-// The Tuca's Conversations menu removes an older conversation only on the second press, and never
-// offers that control on the open one or on a person-to-person channel.
+// The Tuca's Conversations menu deletes an older conversation only once the person confirms, and never
+// offers that on the open one or on a person-to-person channel.
 import { parseHTML } from 'linkedom'
 import { act } from 'react'
 import type { Root } from 'react-dom/client'
@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { State } from '../src/renderer/src/store'
 import { setLang } from '../src/shared/lang'
 
-const mocks = vi.hoisted(() => ({ remove: vi.fn(async (_id: string): Promise<void> => {}) }))
+const mocks = vi.hoisted(() => ({ remove: vi.fn(async (_id: string): Promise<void> => {}), confirm: vi.fn(async (_o: { title: string }): Promise<boolean> => true) }))
 const { window, document } = parseHTML('<!doctype html><html><body><div id="root"></div></body></html>')
 Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Node: window.Node, IS_REACT_ACT_ENVIRONMENT: true })
 Object.assign(window, { tucano: {}, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) })
@@ -18,6 +18,7 @@ vi.mock('../src/renderer/src/store', async (original) => {
   const real = await original<typeof import('../src/renderer/src/store')>()
   return { ...real, useStore: <T,>(select: (s: State) => T): T => select(fake), getState: () => fake, deleteConversation: mocks.remove }
 })
+vi.mock('../src/renderer/src/components/Dialogs', async (original) => ({ ...(await original<object>()), confirmDialog: mocks.confirm }))
 const real = await vi.importActual<typeof import('../src/renderer/src/store')>('../src/renderer/src/store')
 const { createRoot } = await import('react-dom/client')
 const { TucaConversations } = await import('../src/renderer/src/components/Onboarding')
@@ -26,6 +27,7 @@ let root: Root
 beforeEach(() => {
   setLang('en')
   mocks.remove.mockReset().mockResolvedValue(undefined)
+  mocks.confirm.mockReset().mockResolvedValue(true)
   root = createRoot(document.getElementById('root')!)
   fake = {
     ...real.getState(),
@@ -47,20 +49,23 @@ const press = async (el: Element): Promise<void> => act(async () => { el.dispatc
 const openMenu = async (): Promise<void> => press(document.querySelector('.onb-tc__convs > button')!)
 const removeFor = (title: string): Element => [...document.querySelectorAll('.onb-tc__conv-remove')].find((b) => b.getAttribute('aria-label')?.includes(title))!
 
-it('arms on the first press and removes on the second', async () => {
+it('deletes an older conversation once confirmed, and closes the menu', async () => {
   await render()
   await openMenu()
-  const removals = [...document.querySelectorAll('.onb-tc__conv-remove')]
-  expect(removals).toHaveLength(1) // not on the current one, not on a pair
-  const old = removeFor('Older request')
-  expect(old.classList.contains('is-armed')).toBe(false)
-  expect(old.getAttribute('title')).toBe('Remove conversation')
-  await press(old)
-  expect(mocks.remove).not.toHaveBeenCalled()
-  expect(old.classList.contains('is-armed')).toBe(true)
-  expect(old.getAttribute('title')).toBe('Click again to remove')
-  await press(old)
+  expect(document.querySelectorAll('.onb-tc__conv-remove')).toHaveLength(1) // not on the current one, not on a pair
+  await press(removeFor('Older request'))
+  expect(mocks.confirm.mock.calls[0]![0].title).toContain('Older request')
   expect(mocks.remove).toHaveBeenCalledWith('old')
+  expect(document.querySelector('.onb-tc__convs-pop')).toBeNull()
+})
+
+it('keeps it when the person says no', async () => {
+  mocks.confirm.mockResolvedValue(false)
+  await render()
+  await openMenu()
+  await press(removeFor('Older request'))
+  expect(mocks.confirm).toHaveBeenCalledTimes(1)
+  expect(mocks.remove).not.toHaveBeenCalled()
 })
 
 it('has no remove control on the current conversation', async () => {
@@ -70,17 +75,4 @@ it('has no remove control on the current conversation', async () => {
   const current = rows.find((r) => r.querySelector('[aria-checked="true"]'))!
   expect(current.querySelector('.onb-tc__conv-remove')).toBeNull()
   expect(rows.every((r) => !!r.querySelector('.onb-tc__conv-open'))).toBe(true)
-})
-
-it('disarms on blur and on mouseleave', async () => {
-  await render()
-  await openMenu()
-  const old = removeFor('Older request')
-  await press(old)
-  expect(old.classList.contains('is-armed')).toBe(true)
-  await act(async () => old.dispatchEvent(new window.Event('focusout', { bubbles: true })))
-  expect(old.classList.contains('is-armed')).toBe(false)
-  await press(old)
-  await act(async () => old.dispatchEvent(new window.Event('mouseout', { bubbles: true })))
-  expect(old.classList.contains('is-armed')).toBe(false)
 })
