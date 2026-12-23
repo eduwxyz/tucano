@@ -4367,14 +4367,24 @@ export function SettingsPage(): ReactNode {
               </div>
               {/* The Completo sidebar's parts, taken out and brought back (sidebar-top.ts): Leve has no such sidebar. */}
               {settings.viewMode !== 'leve' && (
-                <div className="key-row sidebar-parts-row">
-                  <Icon name="panel" />
-                  <div className="grow">
-                    <strong>{L('ui.pages.inTheSidebar')}</strong>
-                    <p className="muted small">{L('ui.pages.whatShowsInTheSidebarUnticked')}</p>
-                    <SidebarParts />
+                <>
+                  <div className="key-row">
+                    <Icon name="eye" />
+                    <div className="grow">
+                      <strong>{L('ui.pages.hiddenOptionsInDropdown')}</strong>
+                      <p className="muted small">{L('ui.pages.hiddenOptionsInDropdownHint')}</p>
+                    </div>
+                    <Toggle on={settings.hiddenOptionsInDropdown !== false} onChange={(v) => updateSettings({ hiddenOptionsInDropdown: v })} label={L('ui.pages.hiddenOptionsInDropdown')} />
                   </div>
-                </div>
+                  <div className="key-row sidebar-parts-row">
+                    <Icon name="panel" />
+                    <div className="grow">
+                      <strong>{L('ui.pages.inTheSidebar')}</strong>
+                      <p className="muted small">{L('ui.pages.whatShowsInTheSidebarUnticked')}</p>
+                      <SidebarParts />
+                    </div>
+                  </div>
+                </>
               )}
               {/* A Mac's desktop app only: the server's page and Linux or Windows have no Dock. */}
               {platform === 'mac' && defaultWorkspace && !!window.tucano.workspaces && (

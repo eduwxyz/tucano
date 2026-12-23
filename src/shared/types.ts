@@ -809,6 +809,7 @@ export interface Settings {
   }
   folded?: string[] // the ids of what I folded in the sidebar
   sidebarHidden?: string[] // what I took out of the sidebar: top items (sidebar-top.ts TOP_ITEMS) and channels as `channel:<id>`; unset: none
+  hiddenOptionsInDropdown?: boolean // whether the tucked "N hidden" line in the sidebar opens the hidden items; unset: on
   lastImageFolder?: string // the folder the last picture was saved to, so the next one goes there in one click
   navOrder?: string[] // my order for the items at the top of the sidebar (sidebar-top.ts TOP_ITEMS); unset: as they come
   agentOrder?: string[] // my order for the agents in the sidebar, by agent id, kept within each sector; unset: as they come
