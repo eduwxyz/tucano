@@ -3,6 +3,8 @@
 // takes back only what the card changed. One core for the whole file.
 import { randomUUID } from 'node:crypto'
 import { rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Agent, Conversation, Message, Person, Proposal, Settings } from '../src/shared/types'
 import { proposalsOf } from '../src/shared/types'
@@ -185,6 +187,72 @@ describe('C. applying right away turned off', () => {
     expect(await card(m)).toMatchObject({ error: expect.stringContaining('#garden') })
     expect((await card(m))?.state).toBeUndefined()
   })
+
+  // A real failure half way through the write: the second channel's insert is refused by the database.
+  it('rolls the first channel back when the second one fails to be written, and applies on a new try', async () => {
+    const m = await reply(call([{ channel: 'general', add: ['nora'] }, { channel: 'random', add: ['nora'] }]), ana, false)
+    const sql = (statement: string): void => {
+      const db = new DatabaseSync(join(core.dataDir, 'tucano.db'))
+      db.exec(statement)
+      db.close()
+    }
+    sql(`CREATE TRIGGER fail_second BEFORE INSERT ON members WHEN NEW.conversation_id = '${ids['#random']}' BEGIN SELECT RAISE(ABORT, 'second write failed'); END`)
+    try {
+      expect(await err(ana.call('applyProposal', { messageId: m.id }))).not.toBe('ok') // told in the app's own words
+      expect(await members('general')).toEqual(who('max', 'otis'))
+      expect(await members('random')).toEqual(who('otis'))
+      expect((await card(m))?.state).toBeUndefined()
+    } finally {
+      sql('DROP TRIGGER fail_second')
+    }
+    await ana.call('applyProposal', { messageId: m.id })
+    expect((await card(m))?.state).toBe('applied')
+    expect(await members('general')).toEqual(who('max', 'otis', 'nora'))
+    expect(await members('random')).toEqual(who('otis', 'nora'))
+    await ana.call('undoProposal', { messageId: m.id })
+    expect(await members('general')).toEqual(who('max', 'otis'))
+    expect(await members('random')).toEqual(who('otis'))
+  })
+
+  it('a double click applies it once, and one Undo takes it all back', async () => {
+    const m = await reply(call([{ channel: 'general', add: ['nora'], remove: ['otis'] }]), ana, false)
+    const clicks = await Promise.all([err(ana.call('applyProposal', { messageId: m.id })), err(ana.call('applyProposal', { messageId: m.id }))])
+    expect(clicks[0]).toBe('ok')
+    expect(clicks[1]).toMatch(/já foi aplicada|already applied/)
+    expect(await members('general')).toEqual(who('max', 'nora'))
+    expect((await card(m))?.state).toBe('applied')
+    await Promise.all([ana.call('undoProposal', { messageId: m.id }), ana.call('undoProposal', { messageId: m.id })])
+    expect(await members('general')).toEqual(who('max', 'otis'))
+    expect((await card(m))?.state).toBe('undone')
+  })
+
+  it('refuses the whole card when an agent to add was archived after it was proposed', async () => {
+    const m = await reply(call([{ channel: 'general', add: ['max', 'nora'] }, { channel: 'random', add: ['max'] }]), ana, false)
+    await ana.call('archiveAgent', { id: ids['nora'], archived: true })
+    try {
+      expect(await err(ana.call('applyProposal', { messageId: m.id }))).toContain('Nora')
+      expect(await members('general')).toEqual(who('max', 'otis'))
+      expect(await members('random')).toEqual(who('otis'))
+      expect((await card(m))?.state).toBeUndefined()
+    } finally {
+      await ana.call('archiveAgent', { id: ids['nora'], archived: false })
+    }
+  })
+
+  // Chosen on purpose (#1040): taking an archived agent out does no harm and is what was asked.
+  it('still takes out an agent that was archived after its removal was proposed', async () => {
+    const m = await reply(call([{ channel: 'general', remove: ['otis'] }]), ana, false)
+    await ana.call('archiveAgent', { id: ids['otis'], archived: true })
+    try {
+      await ana.call('applyProposal', { messageId: m.id })
+      expect((await card(m))?.state).toBe('applied')
+      expect(await members('general')).toEqual(who('max'))
+      await ana.call('undoProposal', { messageId: m.id })
+      expect(await members('general')).toEqual(who('max', 'otis'))
+    } finally {
+      await ana.call('archiveAgent', { id: ids['otis'], archived: false })
+    }
+  })
 })
 
 describe('D. who may change which channel', () => {
@@ -266,5 +334,31 @@ describe('D. who may change which channel', () => {
     expect(await err(paula.call('applyProposal', { messageId: m.id }))).toContain('#general')
     expect(await members('general')).toEqual(who('max', 'otis'))
     await applyNow(true)
+  })
+
+  it('refuses the Undo once the person may no longer change the channel', async () => {
+    await ana.call('setRole', { id: paulaId, role: 'admin' })
+    await reconnect()
+    const m = await reply(call([{ channel: 'general', add: ['nora'] }]), paula)
+    expect((await card(m, paula))?.state).toBe('applied')
+    await ana.call('setRole', { id: paulaId, role: 'member' })
+    await reconnect()
+    expect(await err(paula.call('undoProposal', { messageId: m.id }))).toContain('#general')
+    expect(await members('general')).toEqual(who('max', 'otis', 'nora'))
+    expect((await card(m, paula))?.state).toBe('applied')
+    await setMembers('general', ['max', 'otis'])
+  })
+
+  it("an admin inside a closed channel someone else keeps can't change it", async () => {
+    await ana.call('setRole', { id: paulaId, role: 'admin' })
+    await reconnect()
+    await newChannel('boardroom', ['max'], ana, { people: [paulaId] })
+    expect((await snap(paula)).conversations.some((c) => c.id === ids['#boardroom'])).toBe(true)
+    const m = await reply(call([{ channel: 'boardroom', add: ['nora'] }]), paula)
+    expect(proposalsOf(m.run)).toEqual([])
+    expect(m.text).toContain('#boardroom')
+    expect(await members('boardroom')).toEqual(who('max'))
+    await ana.call('setRole', { id: paulaId, role: 'member' })
+    await reconnect()
   })
 })

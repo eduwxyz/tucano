@@ -13,6 +13,7 @@ import { answerLabel, isAnswered, questionsOf } from '../../../../shared/questio
 import { proposalsOf, type Agent, type Approval, type DelegationRef, type Message, type Step } from '../../../../shared/types'
 import { AnswersSummary } from '../Decisions'
 import { DelegationActions } from '../DelegationActions'
+import { message as errorText } from '../Invite'
 import { describeRoutine } from '../Routines'
 import { asksAccount, asksKey, leveService, leveWhat, noWayBack, ownService, verbOf } from './what'
 import { agentById, browserProfiles, canDecide, decideApproval, forgetMemory, isPersonal, navigate, personName, removeRoutine, repliesOf, sharesConnectors, stopRun, teamMode, undoProposal, useStore, type State } from '../../store'
@@ -271,7 +272,7 @@ export function LeveArranged({ message }: { message: Message }): ReactNode {
     .map((p, index) => ({ p, index }))
     .filter(({ p }) => p.state === 'applied')
   const nameOf = (id?: string): string => agents.find((a) => a.id === id)?.name ?? L('ui.leve.message.someoneOnTheTeam2')
-  const items: { key: string; icon: 'clock' | 'doc' | 'user' | 'users'; text: string; undo?: () => void; open?: () => void }[] = [
+  const items: ArrangedItem[] = [
     ...applied.map(({ p, index }) => ({
       key: `p${index}`,
       icon: p.kind === 'routine' || p.kind === 'routines' ? ('clock' as const) : p.kind === 'team' || p.kind === 'archive' || p.kind === 'members' ? ('users' as const) : ('user' as const),
@@ -289,7 +290,7 @@ export function LeveArranged({ message }: { message: Message }): ReactNode {
                   : p.kind === 'members'
                     ? L('ui.leve.message.iChangedWhoIsInChanges', { changes: p.channels.map((c) => `${channelLabel(c)}: ${membersPhrase(c, (id) => agents.find((a) => a.id === id)?.name)}`).join('; ') })
                     : L('ui.leve.message.iOpenedTheNameConversation', { name: p.name }),
-      ...(p.undo && Date.now() < p.undo.until ? { undo: () => void undoProposal(message.id, index) } : {})
+      ...(p.undo && Date.now() < p.undo.until ? { undo: () => undoProposal(message.id, index) } : {})
     })),
     ...routines.map((r) => ({ key: r.id, icon: 'clock' as const, text: L('ui.leve.message.capitalFirstline', { capital: capital(describeRoutine(r)), firstLine: firstLine(r.prompt, 80) || r.name }), undo: () => removeRoutine(r.id), open: () => navigate({ kind: 'feito', tab: 'rotinas' }) })),
     ...memories.map((m) => ({ key: m.id, icon: 'doc' as const, text: L('ui.leve.message.notedText', { text: m.text }), undo: () => forgetMemory(m.id) }))
@@ -299,22 +300,45 @@ export function LeveArranged({ message }: { message: Message }): ReactNode {
     <div className="lva">
       <p className="lva__lead">{L('ui.leve.message.onTheWayISetUp')}</p>
       {items.map((it) => (
-        <div key={it.key} className="lva__row">
-          <Icon name={it.icon} size={16} />
-          <span className="grow">{it.text}</span>
-          {it.open && (
-            <button className="lva__btn" onClick={it.open}>
-              {L('ui.leve.message.open')}
-            </button>
-          )}
-          {it.undo && (
-            <button className="lva__btn" onClick={it.undo}>
-              {L('ui.leve.message.undo')}
-            </button>
-          )}
-        </div>
+        <ArrangedRow key={it.key} item={it} />
       ))}
     </div>
+  )
+}
+type ArrangedItem = { key: string; icon: 'clock' | 'doc' | 'user' | 'users'; text: string; undo?: () => void | Promise<unknown>; open?: () => void }
+// A refused Undo says why under its own line, as Complete's UndoButton does.
+function ArrangedRow({ item }: { item: ArrangedItem }): ReactNode {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const undo = (): void => {
+    setBusy(true)
+    setError('')
+    void Promise.resolve(item.undo?.())
+      .catch((e: unknown) => setError(errorText(e)))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <>
+      <div className="lva__row">
+        <Icon name={item.icon} size={16} />
+        <span className="grow">{item.text}</span>
+        {item.open && (
+          <button className="lva__btn" onClick={item.open}>
+            {L('ui.leve.message.open')}
+          </button>
+        )}
+        {item.undo && (
+          <button className="lva__btn" disabled={busy} onClick={undo}>
+            {busy ? L('ui.tuca.undoing') : L('ui.leve.message.undo')}
+          </button>
+        )}
+      </div>
+      {error && (
+        <p className="note note--error lva__error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
   )
 }
 const capital = (t: string): string => t.charAt(0).toLocaleUpperCase(locale()) + t.slice(1)

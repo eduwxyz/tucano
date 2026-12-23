@@ -2866,6 +2866,14 @@ button.lv-grow-row:hover {
 .lva__btn:hover {
   background: var(--lv-fill-2);
 }
+.lva__btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* why an Undo was refused, lined up with the text of the row above it */
+.lva__error {
+  margin: 0 0 0 28px;
+}
 
 /* an approval waiting, where it happened */
 .lvq {
