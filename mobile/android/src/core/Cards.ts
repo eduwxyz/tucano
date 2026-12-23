@@ -75,6 +75,23 @@ export function strings(value: JSON | undefined): string[] {
   return (arr(value) ?? []).filter((x): x is string => typeof x === 'string')
 }
 
+// Triggered routines keep a dormant schedule. Compare the actual start condition
+// on each side of an edit, including a switch between a trigger and the clock.
+export function routineReview(input: JSON | undefined): Record<string, JSON> | undefined {
+  const routine = obj(input)
+  if (!routine) return
+  const { schedule, trigger, ...fields } = routine
+  const start = obj(trigger)
+  if (start?.kind === 'webhook') {
+    // Keep the scope in the review, never the local token or the public URL.
+    const when: Record<string, JSON> = { kind: 'webhook' }
+    if (obj(start.outside)) when.outside = true
+    if (typeof start.includeHistory === 'boolean') when.includeHistory = start.includeHistory
+    return { ...fields, when }
+  }
+  return { ...fields, when: trigger ?? schedule ?? null }
+}
+
 const text = (v: JSON | undefined) => !!str(v)?.trim()
 const list = (v: JSON | undefined) => Array.isArray(v) && v.every(text)
 

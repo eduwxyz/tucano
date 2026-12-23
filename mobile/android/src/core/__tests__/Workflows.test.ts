@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { resolveTarget } from '../Workflows'
-import { Agent, Approval, Conversation, Inbox, Snapshot } from '../Models'
+import { Agent, Approval, Conversation, Inbox, Person, Snapshot } from '../Models'
 import { data, cardMessage } from './decisions'
 import { Event } from '../Wire'
 import { RoutineClock } from '../RoutineClock'
@@ -233,6 +233,41 @@ test('merges inbox and approval events in either order and cannot re-open a deci
   expect(store.waitingCount).toBe(0)
   expect(store.approvals[0].result).toBe('done')
   await expect(store.decide(a, true)).rejects.toThrow()
+})
+
+test.each([
+  ['admin', true], ['owner', true], ['cover', true], ['expired cover', false], ['restricted cover', false],
+  ['former owner', false], ['requester', false],
+] as const)('permanent approval rights for %s match the server', async (role, allowed) => {
+  const approval = { ...data.access, tool: 'send_email', requestedBy: 'me', args: { subject: 'Review' } }
+  const me = { id: 'me', role: role === 'admin' ? 'admin' : 'member', access: { mode: role === 'restricted cover' ? 'picked' : 'all' } }
+  const owner = { id: 'keeper', role: 'member', delegateTo: role === 'requester' ? 'other' : 'me', delegateUntil: role === 'expired cover' ? 1 : 4102444800000 }
+  const store = await decisionStore(Snapshot.decode({
+    you: 'me', people: role === 'former owner' ? [me] : [me, owner], former: role === 'former owner' ? [owner] : [],
+    agents: [{ id: approval.agentId, owner: role === 'owner' ? 'me' : 'keeper' }], inbox: { approvals: [approval] },
+  }))
+  const a = store.pendingApprovals[0]
+  expect(store.canRemember(a)).toBe(allowed)
+  call.mockResolvedValueOnce(null)
+  await store.decide(a, true, null, true)
+  expect(call).toHaveBeenCalledWith('decideApproval', { id: a.id, decision: 'approved', ...(allowed ? { always: true } : {}) })
+})
+
+test('checks coverage again when a decision is sent and refuses outdated evidence', async () => {
+  const a = new Approval({ id: 'event', tool: 'send_email', agentId: 'lia', checked: 'Reviewed' })
+  const me = new Person({ id: 'me' })
+  const keeper = new Person({ id: 'keeper', delegateTo: me.id, delegateUntil: 4102444800000 })
+  const store = await decisionStore(new Snapshot({
+    you: me.id, people: [me, keeper], agents: [Agent.decode({ id: 'lia', owner: keeper.id })], inbox: new Inbox({ approvals: [a] }),
+  }))
+  expect(store.canRemember(a)).toBe(true)
+  await expect(store.decide(a.copy({ checked: 'Old check' }), true)).rejects.toThrow()
+  await expect(store.decide(a.copy({ sources: [{ name: 'Old source' }] }), true)).rejects.toThrow()
+  expect(call).not.toHaveBeenCalled()
+  store.people = [me, keeper.copy({ delegateUntil: 1 })]
+  call.mockResolvedValueOnce(null)
+  await store.decide(a, true, null, true)
+  expect(call).toHaveBeenCalledWith('decideApproval', { id: a.id, decision: 'approved' })
 })
 
 test('a personal account card connects through its own RPC and only for its owner', async () => {

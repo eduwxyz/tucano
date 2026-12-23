@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { Refusal, useStore, type Store } from '../app/Store'
-import { adminCard, orderedIndexes, replacedCards, requirements, strings, supported, target, type BatchAction, type BatchResult, type SingleAction } from '../core/Cards'
+import { adminCard, orderedIndexes, replacedCards, requirements, routineReview, strings, supported, target, type BatchAction, type BatchResult, type SingleAction } from '../core/Cards'
 import { arr, deepEqual, obj, str, type InboxProposal, type JSON, type Message, type Proposal } from '../core/Models'
 import { card, Field, Pill, QuietButton, SoftButton } from '../ui/Design'
 import { t } from '../ui/L10n'
@@ -31,7 +31,7 @@ function label(key: string): string {
     modelId: t('Modelo'), fallbackModelId: t('Modelo reserva'), effort: t('Esforço'), grants: t('Conectores'),
     limit: t('Limite mensal'), computer: t('Computador'), computerKind: t('Tipo de computador'), browser: t('Navegador'),
     folders: t('Pastas'), web: 'Web', agentId: t('Agente'), conversationId: t('Conversa'), prompt: t('Pedido'),
-    enabled: t('Ativada'), schedule: t('Quando'), trigger: t('Gatilho'), scope: t('Quem vê'), topic: t('Assunto'),
+    enabled: t('Ativada'), when: t('Quando'), scope: t('Quem vê'), topic: t('Assunto'),
     threads: t('Respostas em threads'), maxRoutines: t('Rotinas simultâneas'), task: t('Primeira tarefa'),
     rehearsal: t('Exemplo'), reason: t('Motivo'), delegationLimits: t('Limites de delegação'),
   }
@@ -61,14 +61,14 @@ function value(key: string, v: JSON | undefined, store: Store): string {
   const o = obj(v)
   if (key === 'delegationLimits' && o)
     return t('Por resposta: %lld · Em aberto: %lld · Profundidade: %lld', o.perReply ?? 5, o.open ?? 12, o.depth ?? 5)
-  if (key === 'schedule' && o) {
+  if (key === 'when' && o && !o.kind) {
     const days = [t('dom'), t('seg'), t('ter'), t('qua'), t('qui'), t('sex'), t('sáb')]
     const when = str(o.date) ?? (typeof o.monthDay === 'number' ? t('Dia %lld de cada mês', o.monthDay)
       : (arr(o.days) ?? []).map((d) => days[Number(d)]).join(', '))
     const time = strings(o.times).join(', ') || str(o.time)
     return [when, time, o.once ? t('Uma vez') : null].filter(Boolean).join(' · ')
   }
-  if (key === 'trigger' && o) {
+  if (key === 'when' && o) {
     if (o.kind === 'quiet') return t('Após %lld min de silêncio', o.minutes)
     const context = typeof o.includeHistory !== 'boolean' ? null : o.includeHistory ? t('Com histórico da conversa') : t('Sem histórico da conversa')
     if (o.kind === 'webhook') return [o.outside ? t('Webhook externo') : t('Webhook local'), context].filter(Boolean).join(' · ')
@@ -109,8 +109,8 @@ function Details({ proposal: p }: { proposal: Proposal }) {
   const before = { ...(!p.state ? agent?.raw : undefined), ...obj(o.before) }
   const team = arr(o.agents) ?? []
   const channel = obj(o.channel)
-  const routine = obj(o.routine)
-  const prior = obj(o.was)
+  const routine = routineReview(o.routine)
+  const prior = routineReview(o.was)
   const row = [body(15), { color: T.text }]
   return (
     <View style={{ gap: 12 }}>
@@ -126,7 +126,7 @@ function Details({ proposal: p }: { proposal: Proposal }) {
         </>
       )}
       {p.kind === 'routine' && routine && (
-        <Facts fields={routine} before={prior} only={['name', 'agentId', 'conversationId', 'prompt', 'schedule', 'trigger', 'scope', 'enabled']} />
+        <Facts fields={routine} before={prior} only={['name', 'agentId', 'conversationId', 'prompt', 'when', 'scope', 'enabled']} />
       )}
       {p.kind === 'channel' && (
         <>

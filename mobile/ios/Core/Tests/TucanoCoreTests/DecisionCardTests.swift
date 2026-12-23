@@ -173,6 +173,28 @@ struct DecisionCardTests {
         #expect(!request.belongs(to: wrong))
     }
 
+    @Test("Only admins, the agent's person and their current substitute can set a standing rule")
+    func standingRule() throws {
+        var request = try fixture("access", as: Approval.self)
+        request.tool = "send_email"
+        var owner = Person(id: "owner", name: "Alex")
+        let admin = Person(id: "admin", name: "Lee", role: "admin")
+        let member = Person(id: "member", name: "Kim")
+        let now = Date(timeIntervalSince1970: 100)
+        #expect(request.canRemember(viewer: admin, owner: nil))
+        #expect(request.canRemember(viewer: owner, owner: owner))
+        #expect(!request.canRemember(viewer: member, owner: owner))
+        #expect(!request.canRemember(viewer: member, owner: nil))
+        owner.delegateTo = "member"
+        owner.delegateUntil = 101_000
+        #expect(request.canRemember(viewer: member, owner: owner, at: now))
+        let picked = try JSONDecoder().decode(Person.self, from: Data(#"{"id":"member","role":"member","access":{"mode":"picked"}}"#.utf8))
+        #expect(!request.canRemember(viewer: picked, owner: owner, at: now))
+        #expect(!request.canRemember(viewer: member, owner: owner, at: now.addingTimeInterval(1)))
+        request.tool = "request_access"
+        #expect(!request.canRemember(viewer: admin, owner: owner))
+    }
+
     @Test("A write grant has two choices, neither of which remembers a generic tool approval")
     func access() throws {
         var request = try fixture("access", as: Approval.self)

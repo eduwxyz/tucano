@@ -3,7 +3,7 @@ import { ActivityIndicator, Keyboard, LayoutAnimation, Platform, Pressable, Scro
 import * as Haptics from 'expo-haptics';
 import { delay } from '../core/L';
 import { type Approval, type JSON, type Message, encodeJSON, plain } from '../core/Models';
-import { accessChoices, approvalsFor, isOpen, mayRemember, needsFullApp, type AccessChoice } from '../core/Cards';
+import { accessChoices, approvalsFor, isOpen, needsFullApp, type AccessChoice } from '../core/Cards';
 import { youOpenInApp } from './YouForms';
 import { Route, useNav } from '../app/Nav';
 import { Refusal, useStore, type Store } from '../app/Store';
@@ -264,7 +264,7 @@ export function ApprovalSheet({
 
   // Decided elsewhere (another phone, the page, someone covering): nothing left to do here.
   const open = store.canDecide(approval) && !specialApproval(approval);
-  const canAlways = mayRemember(approval) && (store.isAdmin || agent?.raw.owner === store.you);
+  const canAlways = store.canRemember(approval);
   useEffect(() => {
     if (!open) onDismiss();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -319,6 +319,17 @@ export function ApprovalSheet({
         </View>
         <Text style={[display(28, 'black'), { color: T.text, marginTop: 16 }]}>{t('%@ quer %@', name, approval.toolWords)}</Text>
         {approval.why.length > 0 ? <Text style={[body(15, 'normal', 21), { color: T.text2, paddingTop: 8 }]}>{approval.why}</Text> : null}
+        {approval.checked && <Text selectable style={[body(15, 'normal', 21), { color: T.text2, paddingTop: 8 }]}>{approval.checked}</Text>}
+        {approval.sources.length > 0 && (
+          <View style={{ marginTop: 10, gap: 4 }}>
+            <Text style={[body(13, 'semibold'), { color: T.text2 }]}>{t('Fontes')}</Text>
+            {approval.sources.map((source, i) => (
+              <Text key={i} selectable style={[body(14), { color: T.text2 }]}>
+                {source.link ? source.name + ' · ' + source.link : source.name}
+              </Text>
+            ))}
+          </View>
+        )}
         {args.length > 0 ? (
           <ArgsCard
             all={args}

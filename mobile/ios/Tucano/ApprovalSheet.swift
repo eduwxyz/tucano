@@ -59,7 +59,7 @@ struct ApprovalSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.sunk, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                         .padding(.top, 14)
-                } else if approval.mayRemember {
+                } else if store.canRemember(approval) {
                     Toggle(isOn: $always) {
                         Text("Não perguntar mais pra \(approval.toolWords)").font(.system(size: 14)).foregroundStyle(Theme.text)
                     }

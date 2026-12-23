@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { data, cardMessage } from './decisions'
-import { accessChoices, adminCard, approvalParams, approvalsFor, batchResult, forwardedCards, keepSettled, mayDecide, mergeApprovals, orderedIndexes, pendingApprovals, replacedCards, requirements, supported, target, wasForwarded } from '../Cards'
-import { Approval, Inbox, Message, Proposal, Run } from '../Models'
+import { accessChoices, adminCard, approvalParams, approvalsFor, batchResult, forwardedCards, keepSettled, mayDecide, mergeApprovals, orderedIndexes, pendingApprovals, replacedCards, requirements, routineReview, supported, target, wasForwarded } from '../Cards'
+import { Approval, Inbox, type JSON, Message, Proposal, Run } from '../Models'
 import { Incoming } from '../Wire'
 
 describe('proposal cards on the wire', () => {
@@ -36,6 +36,23 @@ describe('proposal cards on the wire', () => {
     expect(supported(new Proposal({ kind: 'agent', agentId: 'lia', changes: { grants: { issues: 'unknown' } } }))).toBe(false)
     expect(supported(new Proposal({ kind: 'agent', agentId: 'lia', changes: { folders: [{ path: '/private' }] } }))).toBe(false)
     expect(supported(new Proposal({ kind: 'routine', routine: { name: 'Daily', conversationId: '', agentId: 'lia', prompt: 'Prepare', schedule: { time: '09:00' } } }))).toBe(true)
+  })
+
+  test('compares the active timing on each side of a routine edit without the inactive schedule', () => {
+    const schedule = { days: [1, 3], time: '09:00' }
+    const scheduled = { name: 'Review', schedule }
+    expect(routineReview(scheduled)).toEqual({ name: 'Review', when: schedule })
+    const triggers: JSON[] = [{ kind: 'quiet', minutes: 35 }, { kind: 'poll', everyMinutes: 5 }, { kind: 'webhook' }]
+    for (const trigger of triggers) {
+      const triggered = { ...scheduled, trigger }
+      expect(routineReview(triggered)).toEqual({ name: 'Review', when: trigger })
+      expect(routineReview({ ...triggered, schedule: { time: '10:00' } })).toEqual(routineReview(triggered))
+    }
+    const webhook = { kind: 'webhook', token: 'hidden', outside: { url: 'hidden' }, includeHistory: false }
+    expect(routineReview({ ...scheduled, trigger: webhook })).toEqual({
+      name: 'Review', when: { kind: 'webhook', outside: true, includeHistory: false },
+    })
+    expect(routineReview(undefined)).toBeUndefined()
   })
 
   test('keeps a draft alongside the proposals and cannot reopen a settled card or an undone draft', () => {
@@ -81,6 +98,22 @@ describe('approval cards', () => {
     const explicit = message.copy({ run: new Run({ approvalId: a.id }) })
     expect(approvalsFor(explicit, [a.copy({ messageId: '' })])).toHaveLength(1)
     expect(approvalsFor(explicit, [a.copy({ messageId: 'other' })])).toEqual([])
+  })
+
+  test('keeps the check and named sources, with only web URLs without credentials or internal ids', () => {
+    const approval = Approval.decode({
+      ...data.access, tool: 'delete_task', checked: 'The task was delivered yesterday.',
+      sources: [null, { name: '' }, { name: 'Tasks' }, { name: 'Page', link: 'https://example.com/tasks' },
+        { name: 'Research', link: 'doc_123' }, { name: 'Unknown', link: 'javascript:alert(1)' },
+        { name: 'Private', link: 'https://person:password@example.com/' }],
+    })
+    expect(approval.checked).toBe('The task was delivered yesterday.')
+    expect(approval.sources).toEqual([
+      { name: 'Tasks' }, { name: 'Page', link: 'https://example.com/tasks' },
+      { name: 'Research', link: 'doc_123' }, { name: 'Unknown' }, { name: 'Private' },
+    ])
+    expect(a.sources).toEqual([])
+    expect(a.checked).toBeNull()
   })
 
   test('prefers the terminal event over a stale inbox on reconnect, without retaining missing rows', () => {

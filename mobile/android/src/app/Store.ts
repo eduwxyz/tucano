@@ -4,7 +4,7 @@ import { createContext, useContext, useSyncExternalStore } from 'react'
 import { delay } from '../core/L'
 import { Link } from '../core/Link'
 import { MessageIndex } from '../core/MessageIndex'
-import { adminCard, approvalParams, batchResult, cardKey, forwardedCards, keepSettled, mayDecide, mergeApprovals, pendingApprovals, replacedCards, sameCard, supported, target, wasForwarded, type BatchAction, type BatchResult, type SingleAction } from '../core/Cards'
+import { adminCard, approvalParams, batchResult, cardKey, forwardedCards, keepSettled, mayDecide, mayRemember, mergeApprovals, pendingApprovals, replacedCards, sameCard, supported, target, wasForwarded, type BatchAction, type BatchResult, type SingleAction } from '../core/Cards'
 import { pushHandle } from '../core/Push'
 import { Outgoing } from '../core/Outgoing'
 import {
@@ -738,8 +738,23 @@ export class Store {
    */
   canDecide(a: Approval): boolean {
     const current = this.approvals.find((x) => x.id === a.id)
-    return !!current && current.tool === a.tool && current.connectorId === a.connectorId && current.account === a.account &&
-      current.highRisk === a.highRisk && deepEqual(current.args, a.args) && mayDecide(current, this.you, this.inbox)
+    return !!current && current.agentId === a.agentId && current.tool === a.tool && current.connectorId === a.connectorId &&
+      current.account === a.account && current.computerOwner === a.computerOwner && current.why === a.why &&
+      current.highRisk === a.highRisk && deepEqual(current.args, a.args) && current.checked === a.checked &&
+      deepEqual(current.sources, a.sources) && mayDecide(current, this.you, this.inbox)
+  }
+
+  // An agent may let the requester answer once. Only its keeper, an active substitute
+  // or an admin may change future approvals. Former people cannot delegate decisions.
+  canRemember(a: Approval): boolean {
+    if (!mayRemember(a) || !this.canDecide(a)) return false
+    if (this.you == null) return true // legacy single-user server
+    const me = this.people.find((p) => p.id === this.you)
+    if (!me) return false
+    if (me.isAdmin) return true
+    const ownerId = this.agent(a.agentId)?.raw.owner
+    const owner = this.people.find((p) => p.id === ownerId)
+    return owner?.id === me.id || (!me.restricted && owner?.covering() === me.id)
   }
 
   get pendingProposals(): InboxProposal[] {
@@ -853,7 +868,7 @@ export class Store {
   }
 
   async decide(a: Approval, approve: boolean, reason: string | null = null, always = false, askEach = false): Promise<void> {
-    const params = approvalParams(a, approve, reason, always, askEach)
+    const params = approvalParams(a, approve, reason, always && this.canRemember(a), askEach)
     if (!params || !this.canDecide(a)) throw new Refusal(t('Este pedido não está mais disponível.'))
     await this.once('approval:' + a.id, async () => {
       await this.request('decideApproval', params)

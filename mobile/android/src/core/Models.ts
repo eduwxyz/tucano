@@ -1,5 +1,6 @@
 import { L } from './L'
 import { Answer, Decision } from './Questions'
+import { parseURI } from './URI'
 
 // What the server's core sends, as its own page reads it (src/shared/types.ts). Read leniently:
 // a field the app doesn't know is skipped, one that's missing takes a default, so a newer server
@@ -905,6 +906,23 @@ export class Message {
   static list: Decodable<Message[]> = (json) => listOf(Message)(json)
 }
 
+export type ApprovalSource = { name: string; link?: string }
+
+// The server accepts web links or a document id (src/core/result-card.ts). Show them as
+// selectable text, never an automatic navigation or a URL containing credentials.
+function approvalSources(value: JSON | undefined): ApprovalSource[] {
+  return (arr(value) ?? []).flatMap((entry): ApprovalSource[] => {
+    const source = obj(entry)
+    const name = str(source?.name)?.trim()
+    if (!name) return []
+    const link = str(source?.link)?.trim()
+    if (!link || link.length > 500) return [{ name }]
+    if (/^[A-Za-z0-9_-]{6,80}$/.test(link)) return [{ name, link }]
+    const uri = parseURI(link)
+    return uri?.host && uri.rawUserInfo == null && /^https?$/i.test(uri.scheme ?? '') ? [{ name, link }] : [{ name }]
+  }).slice(0, 5)
+}
+
 export type ApprovalInit = Init<Approval, 'id', 'isPending' | 'toolWords' | 'decidable'>
 
 export class Approval {
@@ -918,6 +936,8 @@ export class Approval {
   readonly tool: string
   readonly args: Record<string, JSON>
   readonly why: string
+  readonly checked: string | null
+  readonly sources: ApprovalSource[]
   readonly highRisk: boolean
   /** pending | approved | refused | expired … */
   readonly state: string
@@ -945,6 +965,8 @@ export class Approval {
     this.tool = f.tool ?? ''
     this.args = f.args ?? {}
     this.why = f.why ?? ''
+    this.checked = f.checked ?? null
+    this.sources = f.sources ?? []
     this.highRisk = f.highRisk ?? false
     this.state = f.state ?? 'pending'
     this.outcome = f.outcome ?? null
@@ -1006,6 +1028,8 @@ export class Approval {
       tool: c.str('tool', ''),
       args: c.value('args', {}, dictOf(Decodable.json)),
       why: c.str('why', ''),
+      checked: c.str('checked')?.trim() || null,
+      sources: approvalSources(c.o.sources),
       highRisk: c.bool('highRisk', false),
       state: c.str('state', 'pending'),
       outcome: c.str('outcome'),
@@ -1742,6 +1766,8 @@ export class Person {
   /** owner | admin | member ("" for someone who left) */
   readonly role: string
   readonly about: string
+  /** A member with picked access can never cover for another person. */
+  readonly restricted: boolean
   /** Someone answering and approving for them… */
   readonly delegateTo: string | null
   /** …until then. */
@@ -1754,6 +1780,7 @@ export class Person {
     this.name = f.name ?? ''
     this.role = f.role ?? 'member'
     this.about = f.about ?? ''
+    this.restricted = f.restricted ?? false
     this.delegateTo = f.delegateTo ?? null
     this.delegateUntil = f.delegateUntil ?? null
     this.seenAt = f.seenAt ?? null
@@ -1807,6 +1834,7 @@ export class Person {
       name: c.str('name', ''),
       role: c.str('role', ''),
       about: c.str('about', ''),
+      restricted: c.str('role') === 'member' && obj(c.o.access)?.mode === 'picked',
       delegateTo: c.str('delegateTo'),
       delegateUntil: c.dbl('delegateUntil'),
       seenAt: c.dbl('seenAt'),

@@ -756,10 +756,11 @@ public struct Person: Decodable, Identifiable, Hashable, Sendable {
     public var about: String
     public var delegateTo: String? // someone answering and approving for them…
     public var delegateUntil: Double? // …until then
+    public private(set) var restricted = false
     public var seenAt: Double?
     public var devices: Int?
 
-    enum K: String, CodingKey { case id, name, role, about, delegateTo, delegateUntil, seenAt, devices }
+    enum K: String, CodingKey { case id, name, role, about, delegateTo, delegateUntil, seenAt, devices, access }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         id = try c.decode(String.self, forKey: .id)
@@ -768,6 +769,8 @@ public struct Person: Decodable, Identifiable, Hashable, Sendable {
         about = c.value(.about, "")
         delegateTo = c.maybe(.delegateTo)
         delegateUntil = c.maybe(.delegateUntil)
+        let access: [String: JSON]? = c.maybe(.access)
+        restricted = role == "member" && access?["mode"] == .string("picked")
         seenAt = c.maybe(.seenAt)
         devices = c.maybe(.devices)
     }

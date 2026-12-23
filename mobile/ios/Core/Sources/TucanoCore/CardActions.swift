@@ -49,6 +49,13 @@ extension Approval {
         !["open_pr", "composio_remote_workbench", "composio_remote_bash_tool", "node_approved"].contains(tool.lowercased())
     }
 
+    /// A requester may approve their own action without being allowed to change the agent's rules.
+    public func canRemember(viewer: Person?, owner: Person?, at date: Date = .now) -> Bool {
+        guard mayRemember, let viewer else { return false }
+        if viewer.isAdmin || owner?.id == viewer.id { return true }
+        return !viewer.restricted && owner?.covering(now: date) == viewer.id
+    }
+
     public func isOpen(at date: Date = .now) -> Bool {
         !id.isEmpty && isPending && (expiresAt == 0 || expiresAt > date.timeIntervalSince1970 * 1000)
     }

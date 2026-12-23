@@ -484,6 +484,11 @@ final class Store {
     /// (an agent's go to its person, whoever covers for them, and the admins).
     var pendingApprovals: [Approval] { approvals.filter { canDecide($0) }.sorted { $0.createdAt > $1.createdAt } }
     func canDecide(_ a: Approval) -> Bool { a.canDecide(you: you, inbox: inbox) }
+    func canRemember(_ a: Approval) -> Bool {
+        guard you != nil else { return a.mayRemember }
+        let ownerID = agent(a.agentId)?.raw["owner"]?.plain
+        return a.canRemember(viewer: me, owner: people.first { $0.id == ownerID })
+    }
     var pendingProposals: [InboxProposal] {
         guard isAdmin else { return [] }
         return (inbox?.proposals ?? []).filter { item in
@@ -596,7 +601,7 @@ final class Store {
     func decide(_ a: Approval, approve: Bool, reason: String? = nil, always: Bool = false, askEach: Bool = false) async throws {
         try beginDecision(a)
         defer { decidingApprovals.remove(a.id) }
-        guard let p = a.decision(approve: approve, reason: reason, always: always, askEach: askEach) else {
+        guard let p = a.decision(approve: approve, reason: reason, always: always && canRemember(a), askEach: askEach) else {
             throw Refusal(String(localized: "Essa decisão não está mais disponível."))
         }
         try await request("decideApproval", p)
