@@ -544,6 +544,22 @@ describe('Cursor stream', () => {
     expect(multi).toMatchObject({ context: 20_200 })
   })
 
+  it('counts the model calls by their tool calls too, so a reply with several tools is not taken for a long session', () => {
+    // Recorded from cursor-agent 2026.10.22 (trimmed): only the first call says text before its tool,
+    // and the one that ends the turn has no id.
+    const tool = (call: string): string[] => ['started', 'completed'].map((subtype) => `{"type":"tool_call","subtype":"${subtype}","tool_call":{"mcpToolCall":{}},"model_call_id":"${call}","timestamp_ms":2}`)
+    const events = feed(cursorParser(), [
+      '{"type":"assistant","message":{"content":[{"type":"text","text":"Calling it."}]},"model_call_id":"c-0","timestamp_ms":1}',
+      ...tool('c-0'),
+      ...tool('c-1'),
+      ...tool('c-2'),
+      ...tool('c-3'),
+      '{"type":"assistant","message":{"content":[{"type":"text","text":"Three codes."}]},"timestamp_ms":9}',
+      '{"type":"result","subtype":"success","is_error":false,"result":"Three codes.","usage":{"inputTokens":21843,"outputTokens":297,"cacheReadTokens":40576,"cacheWriteTokens":0}}'
+    ])
+    expect(events.find((e) => e.type === 'done')).toMatchObject({ context: Math.round((21_843 + 40_576) / 5) + 297 })
+  })
+
   it("reports a web search that ran, not the gateway's tools", () => {
     const web = feed(cursorParser(), fixture('cursor-stream.jsonl')).filter((e) => e.type === 'web')
     expect(web).toEqual([{ type: 'web', action: 'search', detail: 'Node.js current LTS version' }])

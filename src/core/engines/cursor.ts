@@ -64,7 +64,15 @@ export function cursorParser(sent = 0): Parser {
   let newCall = false
   let streamed = false // deltas came in this model call
   let finished = false
-  const calls = new Set<string>()
+  const calls = new Set<string>() // the model calls seen, by id
+  let unnamed = false // a tool ran, and the call that reads its result hasn't said its id
+
+  // Each model call names itself on its tool calls, and on its text when it says any before them.
+  const sawCall = (id: unknown): void => {
+    if (typeof id !== 'string' || !id || calls.has(id)) return
+    calls.add(id)
+    unnamed = false
+  }
 
   const estimate = (): Usage => ({ inputTokens: charsToTokens(sent) * 2, cacheReadTokens: 0, outputTokens: charsToTokens(text.length) })
 
@@ -79,7 +87,7 @@ export function cursorParser(sent = 0): Parser {
           out.push({ type: 'thinking', delta: ev['text'] })
         }
       } else if (type === 'assistant') {
-        if (typeof ev['model_call_id'] === 'string' && ev['model_call_id']) calls.add(ev['model_call_id'])
+        sawCall(ev['model_call_id'])
         // The deltas; the whole message that comes after them only when this model
         // call had none (an older CLI, or no partial output), and never the last
         // repeat of it (no timestamp).
@@ -96,6 +104,8 @@ export function cursorParser(sent = 0): Parser {
         text += sep + delta
         out.push({ type: 'text', delta: sep + delta })
       } else if (type === 'tool_call') {
+        sawCall(ev['model_call_id'])
+        if (ev['subtype'] === 'completed') unnamed = true
         newCall = true
         streamed = false
         // A web search or read shows once it ran: one the permissions refused didn't.
@@ -123,9 +133,11 @@ export function cursorParser(sent = 0): Parser {
         const usage: Usage = told
           ? { inputTokens: totalIn, cacheReadTokens: cacheRead, outputTokens: num(u['outputTokens']) }
           : estimate()
-        // Result usage sums all model calls in the turn; dividing by the distinct
-        // model calls gives a close estimate of the session's current context size.
-        const context = told ? Math.round(totalIn / Math.max(1, calls.size)) + num(u['outputTokens']) : undefined
+        // Result usage sums all model calls in the turn; dividing by how many there
+        // were gives a close estimate of the session's current context size. The call
+        // that ends the turn, after the last tool, usually comes with no id.
+        const modelCalls = calls.size + (unnamed ? 1 : 0)
+        const context = told ? Math.round(totalIn / Math.max(1, modelCalls)) + num(u['outputTokens']) : undefined
         out.push({ type: 'done', text, usage, ...(context !== undefined ? { context } : {}) })
       }
       return out
