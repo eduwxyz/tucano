@@ -126,6 +126,9 @@ const providerOf = (value: string): string => {
   return L('ui.harness.others')
 }
 
+// The full label a picker shows for a listed model, hint included.
+const modelLabel = (o: ModelOption): string => (o.hint ? `${o.label} · ${o.hint}` : o.label)
+
 // A model to run with: the harness, then its model from the list, or another by name.
 // jev adds TypeSafe's Jev (the router). Engines limits the harnesses offered.
 export function ModelPicker({ value, onChange, engines, jev }: { value: string; onChange: (v: string) => void; engines?: EngineId[]; jev?: boolean }): ReactNode {
@@ -148,13 +151,15 @@ export function ModelPicker({ value, onChange, engines, jev }: { value: string; 
   // The models, grouped by provider (part before "/", or before ":") when there's more than one;
   // "Other model…" last either way.
   const modelChoices = useMemo((): { groups?: Record<string, Record<string, string>>; options?: { value: string; label: string }[] } => {
-    const label = (o: (typeof options)[number]): string => (o.hint ? `${o.label} · ${o.hint}` : o.label)
     const otherOne = { value: OTHER, label: L('ui.harness.otherModel') }
     const byProvider: Record<string, Record<string, string>> = {}
-    for (const o of options) (byProvider[providerOf(o.value)] ??= {})[o.value] = label(o)
-    if (Object.keys(byProvider).length < 2) return { options: [...options.map((o) => ({ value: o.value, label: label(o) })), otherOne] }
+    for (const o of options) (byProvider[providerOf(o.value)] ??= {})[o.value] = modelLabel(o)
+    if (Object.keys(byProvider).length < 2) return { options: [...options.map((o) => ({ value: o.value, label: modelLabel(o) })), otherOne] }
     return { groups: { ...byProvider, [otherOne.label]: { [OTHER]: otherOne.label } } }
   }, [options])
+  // The exact chosen name, for the tooltip when the trigger has to ellipsize it.
+  const listed = options.find((o) => o.value === value)
+  const tooltipModelName = listed ? modelLabel(listed) : other ? name : undefined
 
   // A harness's own card passes just that harness: it's already chosen there, so no select.
   const fixed = engines?.length === 1 && !jev
@@ -187,6 +192,7 @@ export function ModelPicker({ value, onChange, engines, jev }: { value: string; 
           <Select
             className="grow"
             value={other ? OTHER : inList ? value : null}
+            tooltip={tooltipModelName || undefined}
             searchable
             {...modelChoices}
             placeholder={loading ? L('ui.harness.fetchingTheModels') : options.length ? L('ui.harness.pickAModel') : L('ui.harness.noListUseOtherModel')}
