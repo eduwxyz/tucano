@@ -199,9 +199,9 @@ export function AgentEditor({ existing, onDismiss, created = () => {} }: { exist
       : !/^[a-z0-9][a-z0-9_-]{1,31}$/.test(handle) ? t('Use 2 a 32 letras minúsculas, números, - ou _.')
         : store.agents.some((x) => x.handle === handle && x.id !== existing?.id) ? t('@%@ já existe.', handle)
           : null;
-  // The monthly limit typed, in millions of tokens; null when it isn't a number above zero (0 would stop the agent).
+  // The monthly limit typed, in millions of tokens; null when it isn't a number. 0 is no limit, as everywhere else.
   const typed = toDoubleOrNull(limit.trim().replace(/,/g, '.'));
-  const limitMi: number | null = typed != null && Number.isFinite(typed) && typed > 0 ? typed : null;
+  const limitMi: number | null = typed != null && Number.isFinite(typed) && typed >= 0 ? typed : null;
   // Whom it may answer to: not itself, nor anyone below it, nor the Tuca.
   const bosses: Agent[] = existing != null ? Org.bosses(existing.id, store.agents) : store.team;
   const canSave = name.trim().length > 0 && handle.length > 0 && handleError == null && limitMi != null;
@@ -320,7 +320,7 @@ export function AgentEditor({ existing, onDismiss, created = () => {} }: { exist
           <FormSection header={t('Como trabalha')}>
             <FormField value={instructions} onValueChange={setInstructions} placeholder={t('O que ele faz, como, o que evita…')} singleLine={false} minLines={6} />
           </FormSection>
-          <FormSection header={t('Modelo')} footer={limitMi == null ? t('Use um número maior que zero.') : null} footerColor={T.danger}>
+          <FormSection header={t('Modelo')} footer={limitMi == null ? t('Use um número, ou 0 pra não ter limite.') : null} footerColor={T.danger}>
             <FormPicker title={t('Modelo')} selected={modelId} options={models} onSelect={setModelId} />
             <FormPicker title={t('Esforço')} selected={effort} options={Models.efforts} onSelect={setEffort} />
             <FormRow>
