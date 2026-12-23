@@ -390,6 +390,9 @@ export const tokens = (n: number): string =>
 /** A month's limit as it reads to a person: a figure, or "no limit" when there isn't one (0). */
 export const monthlyLimitText = (limit: number): string => (hasMonthlyLimit(limit) ? tokens(limit) : L('ui.ui.noLimit'))
 
+// The same without the seconds, for a line that only gives the size of it.
+export const roughly = (ms: number): string => (ms >= 60_000 ? `${Math.round(ms / 60_000)} min` : duration(ms))
+
 export function duration(ms: number): string {
   if (ms < 1000) return `${ms} ms`
   const s = Math.round(ms / 1000)

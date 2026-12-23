@@ -16330,18 +16330,18 @@
         }
       }
     },
-    "Use um número maior que zero.": {
+    "Use um número, ou 0 pra não ter limite.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use a number above zero."
+            "value": "Use a number, or 0 for no limit."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use um número maior que zero."
+            "value": "Use um número, ou 0 pra não ter limite."
           }
         }
       }

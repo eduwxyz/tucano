@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CALM_MS, isPreviewOf, onServer, pairingLink, parsePairing, retryIn, serverMayHave, serverName, serverNote, unreachablePage } from '../src/shared/servers'
+import { CALM_MS, isPreviewOf, isServerFile, onServer, pairingLink, parsePairing, retryIn, serverMayHave, serverName, serverNote, unreachablePage } from '../src/shared/servers'
 
 const token = 'Zx9-abc_DEF0123456789xyzQ'
 
@@ -65,6 +65,32 @@ describe('pairing with a Tucano on a server', () => {
     expect(isPreviewOf('http://5173-ana.example.com/', o)).toBe(false)
     expect(isPreviewOf('https://5173-anaxexample.com/', o)).toBe(false)
     expect(isPreviewOf('https://evil-ana.example.com/', o)).toBe(false)
+  })
+
+  it("knows a server's files from its pages", () => {
+    const o = 'https://ana.example.com'
+    const id = '0193b6a0-1111-7aaa-8bbb-cccccccccccc'
+    // Shown in the app's window, a PDF (or any file) would replace the page: these open in a window of their own.
+    expect(isServerFile(`https://ana.example.com/artifact/${id}/sample.pdf`, o)).toBe(true)
+    expect(isServerFile(`https://ana.example.com/doc/${id}/Contract.pdf?v=2`, o)).toBe(true)
+    expect(isServerFile(`https://ana.example.com/doc/${id}/Notes.html`, o)).toBe(true) // /doc/ has no download mode
+    expect(isServerFile('https://ana.example.com/local/signed.sample.pdf', o)).toBe(true)
+    // ?download on artifact and /local/ is a download, not a page: the app's page stays.
+    expect(isServerFile(`https://ana.example.com/artifact/${id}/sample.pdf?download=1`, o)).toBe(false)
+    expect(isServerFile('https://ana.example.com/local/signed.sample.pdf?download', o)).toBe(false)
+    for (const not of [
+      'https://ana.example.com/',
+      'https://ana.example.com/index.html',
+      'https://ana.example.com/#/artifact/x',
+      'https://ana.example.com/preview/5173/',
+      'https://ana.example.com/artifactish/x',
+      'https://ana.example.com/artifacts/x',
+      `https://bruno.example.com/artifact/${id}/sample.pdf`,
+      `http://ana.example.com/artifact/${id}/sample.pdf`,
+      'file:///etc/hosts',
+      'not a url'
+    ])
+      expect(isServerFile(not, o), not).toBe(false)
   })
 })
 

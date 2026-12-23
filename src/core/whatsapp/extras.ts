@@ -10,7 +10,7 @@ import { UserError } from '../../shared/errors'
 import { MAX_IMAGE_BYTES } from '../../shared/types'
 import { MAX_WIKI_FILE } from '../../shared/rpc-shapes'
 import { accessFor, dayStart, EDIT_WINDOW_MS, MAX_TEXT, MEDIA_OUT_MAX, REACTIONS_PER_DAY, windowOpen, type WhatsAppAccess, type WhatsAppChat, type WhatsAppMessage } from '../../shared/whatsapp'
-import { extractFile } from '../wiki-extract'
+import { extractAttachment } from '../wiki-extract'
 import type { Hold, Host, Scope, ToolOutcome } from './agent'
 import { kindOf, mimeOfFile } from './media'
 import type { QrDriver } from './qr'
@@ -153,13 +153,13 @@ export class Extras {
       return done(L('core.whatsapp.extras.imageFromSenderText', { sender: chat.name, text: m.text }), { image: { data: data.toString('base64'), mimeType: type } })
     }
     if (m.media === 'document') {
-      // extractFile reads up to MAX_WIKI_FILE: a bigger file is said to be too large, not that its kind can't be read.
+      // extractAttachment reads up to MAX_WIKI_FILE: a bigger file is said to be too large, not that its kind can't be read.
       if (data.length > MAX_WIKI_FILE) return done(L('core.whatsapp.extras.fileNameMegabytesIsTooLarge', { name, megabytes: megabytes(data.length), megabytes2: megabytes(MAX_WIKI_FILE) }))
       // The extension decides how it is read: the name the sender gave may have none.
       const named = m.fileName && extname(m.fileName) ? m.fileName : `${m.fileName ?? 'file'}${extname(m.file)}`
       let text: string
       try {
-        text = await extractFile(named, data)
+        text = await extractAttachment(named, data)
       } catch {
         return done(L('core.whatsapp.extras.iCouldntReadThisKindOfFile', { about }))
       }

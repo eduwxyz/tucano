@@ -10,8 +10,13 @@ import { asSaid, saidAt, type Agent, type Message, type Person, type Settings, t
 import { cleanTitle, ftsQuery } from './wiki'
 import type { Wiki } from './wiki'
 
-const QUIET_MS = 20_000 // a conversation that went quiet this long gets read
-const MAX_MESSAGES = 14
+// Each reading sends the rules, the index and the related pages again, so a conversation is read
+// once it's over, not at each pause: the model also sees a fact and its correction together.
+export const QUIET_MS = 10 * 60_000 // a conversation that went quiet this long gets read
+export const ASKED_QUIET_MS = 20_000 // the person asked to keep something: they expect to see it soon
+export const FULL = 12 // this many messages waiting are read without waiting for the quiet
+const MAX_MESSAGES = 24 // what one reading takes: past FULL, room for those that came along with the reply
+const ASKED = /(?:^|[^\p{L}])(?:guard[ae]|anot[ae]|salv[ae]|registr[ae]|save|keep|note|put|add|kaydet|not al|ekle)(?=$|[^\p{L}])[^.!?\n]{0,60}?(?:^|[^\p{L}])(?:isso|isto|this|that|bunu|wiki\p{L}*)(?=$|[^\p{L}])|(?:^|[^\p{L}])(?:bunu|wiki['’]?\p{L}*)\s(?:[^.!?\n]{0,40}\s)?(?:kaydet|not al|ekle)/iu
 const MIN_CHARS = 160 // less than this said since the last read: nothing to keep
 const MAX_PAGE_CHARS = 3_000
 const DOC_PART = 30_000 // a long document is read in parts this size, one after the other
@@ -85,18 +90,36 @@ export class WikiCurator {
 
   constructor(private deps: CuratorDeps) {}
 
-  // After a reply: read the conversation once it goes quiet, if capture is on.
-  afterReply(conversationId: string, quietMs = QUIET_MS): void {
-    if (this.deps.settings().wikiCapture === false) return
-    const t = this.timers.get(conversationId)
-    if (t) clearTimeout(t)
-    this.timers.set(
-      conversationId,
-      setTimeout(() => {
-        this.timers.delete(conversationId)
-        void this.read(conversationId)
-      }, quietMs)
-    )
+  // After a reply: read the conversation once it goes quiet, if capture is on. Sooner when a lot is
+  // waiting already, or when the person asked to keep something.
+  afterReply(conversationId: string): void {
+    if (this.deps.settings().wikiCapture === false || !this.captures(conversationId)) return
+    const waiting = this.unread(conversationId).fresh
+    if (!waiting.length) return
+    const asked = waiting.some((m) => m.author.kind === 'person' && ASKED.test(m.text))
+    this.schedule(conversationId, waiting.length >= FULL ? 0 : asked ? ASKED_QUIET_MS : QUIET_MS)
+  }
+
+  // The readings the app closed on: each goes on with the time it had left.
+  resume(now = Date.now()): void {
+    for (const d of this.deps.wiki.dueReadings()) this.schedule(d.conversationId, Math.min(QUIET_MS, Math.max(0, d.at - now)))
+  }
+
+  private schedule(conversationId: string, ms: number): void {
+    clearTimeout(this.timers.get(conversationId))
+    // Written down too: the wait is long enough for the app to close on it.
+    this.deps.wiki.setDueReading(conversationId, Date.now() + ms)
+    const t = setTimeout(() => {
+      this.timers.delete(conversationId)
+      // One already reading took what there was when it began: this one goes after it.
+      void (this.running.get(conversationId) ?? Promise.resolve()).then(() => {
+        // Capture turned off during the wait: what was waiting isn't read.
+        if (this.deps.settings().wikiCapture === false) return this.deps.wiki.clearDueReading(conversationId)
+        return this.read(conversationId)
+      })
+    }, ms)
+    t.unref?.()
+    this.timers.set(conversationId, t)
   }
 
   // Reads what came since the last time; one at a time per conversation.
@@ -104,6 +127,10 @@ export class WikiCurator {
     const cur = this.running.get(conversationId)
     if (cur) return cur
     const p = this.doRead(conversationId)
+      // One that failed stays due, for the next reply or the next start. A reply that came meanwhile made its own.
+      .then(() => {
+        if (!this.timers.has(conversationId)) this.deps.wiki.clearDueReading(conversationId)
+      })
       .catch((e: unknown) => console.error('[wiki]', e))
       .finally(() => this.running.delete(conversationId))
     this.running.set(conversationId, p)
@@ -126,22 +153,32 @@ export class WikiCurator {
     return messages.map((m) => `**${this.name(m)}** (${new Date(saidAt(m)).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}): ${m.text.trim()}`).join('\n\n')
   }
 
-  private async doRead(conversationId: string): Promise<void> {
-    const { db, wiki } = this.deps
+  // Whether what is said there may go into the wiki on its own.
+  private captures(conversationId: string): boolean {
+    const { db } = this.deps
     const conv = db.conversation(conversationId)
-    if (!conv || conv.wikiCapture === false) return // a conversation kept out of the wiki
+    if (!conv || conv.wikiCapture === false) return false // a conversation kept out of the wiki
     // A DM is its person's alone: once the Tucano is a team (its first invite on), no DM (the owner's
     // either) goes into the team's wiki on its own. One person alone keeps what it always did.
-    if (conv.kind === 'dm' && ((db.teamMode?.() ?? (db.people?.({}).length ?? 1) > 1) || (conv.owner && db.ownerId && conv.owner !== db.ownerId()))) return
+    if (conv.kind === 'dm' && ((db.teamMode?.() ?? (db.people?.({}).length ?? 1) > 1) || (conv.owner && db.ownerId && conv.owner !== db.ownerId()))) return false
     // A closed channel, or a conversation between two people, is its people's: it never goes into the team's wiki on its own either.
-    if (conv.people) return
-    const since = wiki.mark(conversationId)
-    // what was already kept on purpose ("Keep in the wiki") isn't read a second time
+    return !conv.people
+  }
+
+  // What was said since the last reading; `fresh` leaves out what was kept on purpose, which isn't read a second time.
+  private unread(conversationId: string): { all: Message[]; fresh: Message[] } {
+    const { db, wiki } = this.deps
     const kept = wiki.readMessages(conversationId)
     // In the order things were said, and the mark goes by that too: a reply still at work when the
     // conversation was last read comes after what was read then, however early it started.
-    const all = asSaid(db.messagesSaidAfter(conversationId, since)).filter((m) => (m.author.kind === 'person' || m.author.kind === 'agent') && m.text.trim() && m.run?.status !== 'working')
-    const fresh = all.filter((m) => !kept.has(m.id))
+    const all = asSaid(db.messagesSaidAfter(conversationId, wiki.mark(conversationId))).filter((m) => (m.author.kind === 'person' || m.author.kind === 'agent') && m.text.trim() && m.run?.status !== 'working')
+    return { all, fresh: all.filter((m) => !kept.has(m.id)) }
+  }
+
+  private async doRead(conversationId: string): Promise<void> {
+    const { wiki } = this.deps
+    if (!this.captures(conversationId)) return
+    const { all, fresh } = this.unread(conversationId)
     if (!fresh.length) return all.length ? wiki.setMark(conversationId, saidAt(all.at(-1)!)) : undefined
     const stretch = fresh.slice(-MAX_MESSAGES)
     const last = stretch.at(-1)!

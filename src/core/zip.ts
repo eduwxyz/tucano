@@ -1,6 +1,7 @@
 // Reads a .zip without a library: the central directory for the list, then only the entries asked for,
 // stored or deflated. Nothing is written to disk (extractZip, below, is the one that does). Each entry has a cap, checked before inflating, so a
-// small file that claims to unpack into gigabytes is refused. No ZIP64 (files over 4 GB), no encryption.
+// small file that claims to unpack into gigabytes is refused. No ZIP64 (files over 4 GB), no encryption:
+// an encrypted file is never read, only named in `locked`.
 import { closeSync, fstatSync, mkdirSync, openSync, readSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import { crc32, inflateRawSync } from 'node:zlib'
@@ -17,6 +18,7 @@ export interface ZipEntry {
 
 export interface Zip {
   entries: Map<string, ZipEntry>
+  locked: ZipEntry[] // files protected by a password: listed, never in `entries`, never read
   // The entry's bytes; undefined when it isn't there. Throws over `max` bytes.
   read(name: string, max: number): Buffer | undefined
   close(): void
@@ -45,6 +47,7 @@ function open(size: number, at: At, close: () => void): Zip {
   if (count > MAX_ENTRIES || dirOffset + dirSize > size) throw broken()
   const dir = at(dirOffset, dirSize)
   const entries = new Map<string, ZipEntry>()
+  const locked: ZipEntry[] = []
   let p = 0
   for (let i = 0; i < count; i++) {
     if (p + 46 > dir.length || dir.readUInt32LE(p) !== CENTRAL) throw broken()
@@ -59,11 +62,14 @@ function open(size: number, at: At, close: () => void): Zip {
     const offset = dir.readUInt32LE(p + 42)
     const name = dir.subarray(p + 46, p + 46 + nameLen).toString(flags & 0x800 ? 'utf8' : 'latin1')
     p += 46 + nameLen + extraLen + commentLen
-    if (flags & 1) continue // encrypted: never read
-    if (!name.endsWith('/')) entries.set(name, { name, size: usize, compressed, crc, method, offset })
+    if (name.endsWith('/')) continue
+    const entry = { name, size: usize, compressed, crc, method, offset }
+    if (flags & 1) locked.push(entry) // encrypted: never read
+    else entries.set(name, entry)
   }
   return {
     entries,
+    locked,
     read(name, max) {
       const z = entries.get(name)
       if (!z) return undefined

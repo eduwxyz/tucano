@@ -60,6 +60,21 @@ export function onServer(url: string, origin: string): boolean {
   }
 }
 
+// A file the server serves at an address of its own: an artifact, a document, a file an agent cited
+// (/artifact/, /doc/, /local/). Shown in the app's window it would replace the server's page with the
+// file (a PDF, say) and there's no way back, so the app opens it in a window of its own.
+// With ?download on the artifact and /local/ routes it's saved, not shown, and the page stays.
+export function isServerFile(url: string, origin: string): boolean {
+  try {
+    const u = new URL(url)
+    if (u.origin !== origin) return false
+    const m = /^\/(artifact|doc|local)\//.exec(u.pathname)
+    return !!m && (m[1] === 'doc' || !u.searchParams.has('download'))
+  } catch {
+    return false
+  }
+}
+
 // What a server's page already has, asked by the page (Notification.permission). Electron gives
 // the origin with a slash at the end (https://ana.example.com/): compared as an origin, or the page
 // is told no to all of these, notifications included.

@@ -6,7 +6,7 @@ import { GATEWAY_NAME } from './claude'
 import { num, parseJson, runCli } from './cli'
 import { opencodeParser, userOpencodeProviders } from './opencode'
 import type { EngineEvent, Turn, Usage } from './types'
-import type { CodexQuota } from '../../shared/types'
+import type { CodexQuota, Effort } from '../../shared/types'
 import { L } from '../../shared/lang'
 import { isWin, killTree, spawnable } from '../platform'
 
@@ -32,9 +32,34 @@ export function opencodeV2Config(turn: Pick<Turn, 'system' | 'mcpUrl' | 'web'>, 
 
 // The turn runs on a private server of its own (see runOpencodeV2), so it never starts or
 // fights over the person's background service. The app picks the session id, so the
-// session can be read and deleted even when the turn is stopped early.
-export function opencodeV2Args(turn: Pick<Turn, 'model' | 'images'>, session: string, server: string): string[] {
-  return ['run', '--server', server, '--thinking', '--format', 'json', '--agent', 'tucano', '-m', turn.model, '--session', session, ...(turn.images ?? []).filter((i) => existsSync(i.path)).flatMap((i) => ['-f', i.path])]
+// session can be read and deleted even when the turn is stopped early. The agent's effort
+// goes with the model, as one of its variants (see opencodeVariant).
+export function opencodeV2Args(turn: Pick<Turn, 'model' | 'images'>, session: string, server: string, variant?: string): string[] {
+  return ['run', '--server', server, '--thinking', '--format', 'json', '--agent', 'tucano', '-m', variant ? `${turn.model}#${variant}` : turn.model, '--session', session, ...(turn.images ?? []).filter((i) => existsSync(i.path)).flatMap((i) => ['-f', i.path])]
+}
+
+// The effort is a variant of the model ("<provider>/<model>#max"), and each model has its own:
+// low, high and max; low to xhigh; only none and thinking; none at all. OpenCode refuses the turn
+// on one the model doesn't have ("Variant unavailable"), so the turn reads the model's first.
+const EFFORT_VARIANTS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+
+// A model's variants in the server's list (GET /api/model): [{ id, providerID, variants: [{ id }] }].
+export function modelVariants(body: unknown, model: string): string[] {
+  const list = (body as { data?: unknown } | null)?.data
+  if (!Array.isArray(list)) return []
+  const found = (list as ({ id?: unknown; providerID?: unknown; variants?: unknown } | null)[]).find((m) => `${String(m?.providerID)}/${String(m?.id)}` === model)
+  return Array.isArray(found?.variants) ? (found.variants as ({ id?: unknown } | null)[]).flatMap((v) => (typeof v?.id === 'string' ? [v.id] : [])) : []
+}
+
+// The agent's effort as a variant the model has: the same level, else the nearest above (xhigh is
+// max where there is no xhigh), else the nearest below, as dsh's goEffort. Medium with no variant
+// of its own is the model as OpenCode runs it with none.
+export function opencodeVariant(effort: Effort, variants: string[]): string | undefined {
+  const can = EFFORT_VARIANTS.filter((l) => variants.includes(l))
+  if (can.includes(effort)) return effort
+  if (effort === 'medium') return undefined
+  const at = EFFORT_VARIANTS.indexOf(effort)
+  return EFFORT_VARIANTS.slice(at).find((l) => can.includes(l)) ?? EFFORT_VARIANTS.slice(0, at).reverse().find((l) => can.includes(l))
 }
 
 // V2 keeps its logins in its database, in the data dir, so the data dir stays the
@@ -143,8 +168,9 @@ async function startServer(bin: string, env: NodeJS.ProcessEnv, cwd: string): Pr
 // comes a moment before the tools reach the turn's list; against v2.2.0, 300 ms after it
 // was enough in every try, so the turn waits a little more than that.
 const MCP_SETTLE_MS = 500
+const basicAuth = (password: string): string => `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`
 async function mcpReady(server: string, password: string, cwd: string, signal: AbortSignal): Promise<void> {
-  const auth = `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`
+  const auth = basicAuth(password)
   for (let i = 0; i < 70 && !signal.aborted; i++) {
     try {
       const res = await fetch(`${server}/api/mcp?directory=${encodeURIComponent(cwd)}`, { headers: { authorization: auth }, signal })
@@ -159,6 +185,26 @@ async function mcpReady(server: string, password: string, cwd: string, signal: A
   }
 }
 
+// The variant the turn runs its model with. A server still loading its providers answers 503
+// (seen on v2.3.2, on a busy machine): asked again for a while. With no answer, or for a model
+// that already names its variant, none: the turn runs the model as it is.
+const VARIANT_WAIT_MS = 15_000
+async function turnVariant(server: string, password: string, turn: Pick<Turn, 'model' | 'effort' | 'cwd' | 'signal'>): Promise<string | undefined> {
+  if (turn.model.includes('#')) return undefined
+  const until = Date.now() + VARIANT_WAIT_MS
+  while (!turn.signal.aborted && Date.now() < until) {
+    try {
+      const res = await fetch(`${server}/api/model?directory=${encodeURIComponent(turn.cwd)}`, { headers: { authorization: basicAuth(password) }, signal: AbortSignal.any([turn.signal, AbortSignal.timeout(Math.max(1, until - Date.now()))]) })
+      if (res.ok) return opencodeVariant(turn.effort, modelVariants(await res.json(), turn.model))
+      if (res.status !== 503) return undefined // a server without this list: waiting won't bring it
+    } catch {
+      return undefined // the server is gone, or never answered
+    }
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  return undefined
+}
+
 export async function* runOpencodeV2(path: string, turn: Turn, appDir: string, shellEnv: NodeJS.ProcessEnv): AsyncIterable<EngineEvent> {
   const password = randomBytes(24).toString('hex')
   const env = { ...process.env, ...shellEnv, ...opencodeV2Env(appDir), PWD: turn.cwd, OPENCODE_SERVER_PASSWORD: password, OPENCODE_CONFIG_CONTENT: JSON.stringify(opencodeV2Config(turn, userOpencodeProviders(undefined, true))) }
@@ -170,9 +216,10 @@ export async function* runOpencodeV2(path: string, turn: Turn, appDir: string, s
       return
     }
     if (turn.mcpUrl) await mcpReady(server.url, password, turn.cwd, turn.signal)
+    const variant = await turnVariant(server.url, password, turn)
     if (turn.signal.aborted) return
     let done: Extract<EngineEvent, { type: 'done' }> | undefined
-    for await (const ev of runCli({ bin: path, args: opencodeV2Args(turn, session, server.url), stdin: turn.prompt, cwd: turn.cwd, signal: turn.signal, parser: opencodeParser(), env })) {
+    for await (const ev of runCli({ bin: path, args: opencodeV2Args(turn, session, server.url, variant), stdin: turn.prompt, cwd: turn.cwd, signal: turn.signal, parser: opencodeParser(), env })) {
       if (ev.type === 'done') done = ev
       // Stopped, V2 reports the dropped connection to its server: not the turn's error.
       else if (!(ev.type === 'error' && turn.signal.aborted)) yield ev

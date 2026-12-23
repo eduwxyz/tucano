@@ -131,7 +131,7 @@ struct AgentEditor: View {
                         TextField("20", text: $limit).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 80)
                         Text("mi de tokens").foregroundStyle(Theme.text3)
                     }
-                    if limitMi == nil { Text("Use um número maior que zero.").font(.caption).foregroundStyle(Theme.danger) }
+                    if limitMi == nil { Text("Use um número, ou 0 pra não ter limite.").font(.caption).foregroundStyle(Theme.danger) }
                 }
                 Section {
                     Picker("Computador", selection: $computer) {
@@ -241,10 +241,10 @@ struct AgentEditor: View {
 
     private var canSave: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && !handle.isEmpty && handleError == nil && limitMi != nil }
 
-    /// The monthly limit typed, in millions of tokens; nil when it isn't a number above zero (0 would stop the agent).
+    /// The monthly limit typed, in millions of tokens; nil when it isn't a number. 0 is no limit, as everywhere else.
     private var limitMi: Double? {
         let typed = limit.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
-        guard let n = Double(typed), n.isFinite, n > 0 else { return nil }
+        guard let n = Double(typed), n.isFinite, n >= 0 else { return nil }
         return n
     }
 

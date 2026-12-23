@@ -4,12 +4,76 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Fixed
+
+- **An access approved "asking before each use" counts where it was approved.** The one change it lets go without a card now has to come from the same conversation (and thread) where the access was approved; anywhere else, the change waits for its own card. (#1021)
+- **A GitHub or Linear webhook delivery sent again fires its routine once.** (#1022)
+- **Skills from an imported team can be read.** A team file that names a skill as a title ("Release checklist") now keeps it under the name agents read it by, as a skill made in the app is. Before, the agent saw the skill in its list but reading it said there was no such skill. Skills already imported that way open too. (#988)
+
+## [0.8.4] - 2026-12-22
+
 > **Em português:**
-> - **Corrigido:** uma skill que chega num time importado com nome de título ("Checklist de Lançamento") agora abre para os agentes. Antes o agente via a skill na lista, mas o app dizia que ela não existia. As que já tinham sido importadas assim também passam a abrir.
+> - **Melhorado:** numa thread, o que os agentes pedem uns aos outros vira uma linha só ("5 etapas com 3 agentes"), que mostra quem está trabalhando e abre em cada etapa, com o pedido e a resposta inteiros. Fora dela fica só o que é pra você: respostas, perguntas, aprovações e o que não terminou.
+> - **Melhorado:** o cartão da thread no canal mostra mais da resposta que fecha o trabalho e a mesma linha, no lugar da lista de pedidos, que abre com um clique.
+> - **Corrigido:** resumos de mensagens mostram o texto de um link, não o endereço.
+
+### Changed
+
+- **Work between agents is one line in a thread.** The requests agents make of each other in a person's thread, the work on them and what the asking agent says on the way read as one line that says who is at work ("Dev and QA are working") and, once it's over, how many steps it took. It opens to the steps, and each step to the whole request, the replies with their files and activity, and those notes. What needs the person stays out of it: a question, an approval, a step that failed and nobody picked up. The replies count and the unread count leave that work out too. (#1017)
+- **The thread's card says the result.** The card under a message in a channel shows more of the answer that closed the work and the same one line instead of a row per request; the requests open from it. Only what asks something of the person is in colour. (#1017)
 
 ### Fixed
 
-- **Skills from an imported team can be read.** A team file that names a skill as a title ("Release checklist") now keeps it under the name agents read it by, as a skill made in the app is. Before, the agent saw the skill in its list but reading it said there was no such skill. Skills already imported that way open too. (#988)
+- **One-line summaries show a link's text.** A request's row, the Board and the thread's card no longer show a Markdown link's address. (#1017)
+
+## [0.8.3] - 2026-12-21
+
+> **Em português:**
+> - **Novo:** o agente lê um .zip anexado à mensagem: recebe a lista dos arquivos e o texto de cada um que consegue ler (PDF, Word, planilhas, CSV, texto e código). Um .zip dentro dele e arquivos com senha aparecem só na lista. Vale também para documentos que chegam pelo WhatsApp.
+> - **Corrigido:** no Mac, com um servidor aberto, a página deste computador não arrasta mais a janela quando você clica no topo da página do servidor, como no link "‹ Conversa com…" dos ajustes de um agente.
+
+### Added
+
+- **Read a .zip attached to a message.** The agent gets the list of the files inside it and the text of each one it can read (PDF, Word, spreadsheets, CSV, text and code), all in memory, with caps on the number of files and on what is unpacked. A .zip inside it and files behind a password are only listed. Works for files attached in a conversation and documents that arrive on WhatsApp. (#999)
+
+### Fixed
+
+- **This computer's page no longer drags the window from under a server's page.** On macOS, its drag strips, drawn under a server's page, could catch the mouse meant for the top of that page, such as the "‹ Chat with…" link of an agent's settings. While a server's page is shown, only its own strips and the app's bar over it move the window. (#970, #1001)
+
+## [0.8.2] - 2026-12-21
+
+> **Em português:**
+> - **Novo:** um agente pode postar no próprio nome em outro canal de que participa (por exemplo, um PR pronto em #pra-merge), em vez de pedir a um colega.
+> - **Novo:** os cartões de pergunta dizem por que cada decisão é pedida e têm um botão "Não entendi".
+> - **Novo:** a DM de um agente, ainda vazia, lista o que ele fez nas últimas 24 horas.
+> - **Melhorado:** o cartão de uma thread vira um cartão de trabalho: título do pedido, como está o trabalho todo e os passos em linha do tempo. Pedidos entre agentes viram uma linha só também nos canais e threads.
+> - **Melhorado:** as janelas (busca, novo canal, confirmações) abrem crescendo e fecham suavemente, os avisos saem pelo mesmo caminho por onde entraram e menus e dicas aparecem crescendo de leve.
+> - **Corrigido:** uma mensagem para um agente que está trabalhando entra nesse trabalho, em vez de abrir uma segunda resposta ao lado.
+> - **Corrigido:** uma resposta que trabalhou e terminou sem dizer nada não conta mais como pronta: ela continua uma vez para escrever a resposta.
+> - **Corrigido:** a resposta depois de uma aprovação continua no mesmo trabalho, que não fica mais "em andamento" para sempre.
+> - **Corrigido:** o aviso de núcleo fora do ar não pula mais para o lado ao aparecer.
+
+### Added
+
+- **Agents post in another channel.** A new `post_in_channel` tool lets an agent post a message of its own at the root of another channel it's in (a PR ready to merge in #pra-merge), instead of asking a colleague to post it. Offered from a channel, or in a workspace of one person. (#990)
+- **Answer cards say why.** `ask_user` takes an optional context per decision (why it's asked and what changes with each answer), shown above the options, and the card has a "Não entendi" button that asks the agent to explain again with an example. (#990)
+- **An agent's DM shows what it did.** An agent's DM with nothing said in it yet lists the requests it worked on in the last 24 hours, where each came from and how it ended, each opening the thread where it was done. (#990)
+
+### Changed
+
+- **The thread card is a work card.** Under a request, the card shows the request's title, how the whole work stands (under way, needs you, done, stopped) and its steps as a timeline of who did what, instead of a stack of chips. (#990)
+- **Requests between agents fold into one line** in channels and threads too, as they already did in DMs: who asked whom, how it stands, and the whole request one click away. (#990)
+- **Steps that errored on a reply that ended well show in grey** ("1 passo deu erro no caminho"), not as a red "com falha". (#990)
+- **The auto-join note says who called the agent in:** "O Tucano chamou **Rev**: …" instead of "**Rev** entrou: …". (#990)
+- **The channel name stays in the header** when a thread is open beside it; the "runs on your computer" tag gives way first. (#990)
+- **Dialogs open and close with motion.** Search, new channel, confirmations and forms grow in from 96% (they had pointed at an animation that didn't exist, so they appeared at once) and fade out in 150ms on Esc, a click outside or the X, instead of vanishing. Toasts leave the way they came, menus and popovers grow in from 97%, hints from 98%, and a hovered button lights up quickly and fades out slowly. Every timing now comes from one motion scale. (#995)
+
+### Fixed
+
+- **A message to an agent that's working goes into that work.** Written in a thread where its agent has a reply running, a message is read by that reply at its next tool call, instead of starting a second reply of the same agent beside it (a "stop" answered by a new reply while the running one kept pushing). If the reply ends before reading it, the message gets its own reply after it. (#990)
+- **A reply that worked and ended without a word isn't counted as done.** It goes on once by itself to write the answer, told not to redo what it did; a second time it fails and says so, so a request handed to it no longer closes empty. (#990)
+- **The reply after an approval goes on in the same job,** so the job that asked no longer stays "running" forever. (#990)
+- **The "core is down" banner no longer jumps sideways** as it appears. (#995)
 
 ## [0.8.1] - 2026-12-21
 

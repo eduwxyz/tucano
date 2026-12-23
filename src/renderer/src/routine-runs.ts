@@ -5,6 +5,7 @@
 // nothing is kept for it.
 import { L, locale } from '../../shared/lang'
 import { saidAt, type Message, type Routine } from '../../shared/types'
+import type { Stretch } from './backstage'
 
 export interface RoutineRunPair {
   reply: Message
@@ -14,6 +15,8 @@ export interface RoutineRunPair {
 export type Shown =
   | { kind: 'message'; message: Message; ask?: Message } // `ask`: the routine's message this reply answers, folded into it
   | { kind: 'no-news'; key: string; routineId: string; name: string; runs: RoutineRunPair[] }
+  // Work the agents did between themselves in a thread (backstage.ts), as one line; `shown`: its replies that stay out of it.
+  | { kind: 'backstage'; key: string; stretch: Stretch; shown: string[] }
 
 const failedRun = (m: Message): boolean => m.run?.status === 'failed' || m.run?.status === 'interrupted'
 
@@ -86,7 +89,14 @@ export function shownMessages(messages: Message[], routines: Pick<Routine, 'id' 
 }
 
 // The messages a shown item stands for: where to scroll when the app opens on one of them.
-export const idsOf = (s: Shown): string[] => (s.kind === 'message' ? (s.ask ? [s.message.id, s.ask.id] : [s.message.id]) : s.runs.flatMap((p) => [p.reply.id, p.ask.id]))
+export const idsOf = (s: Shown): string[] =>
+  s.kind === 'message'
+    ? s.ask
+      ? [s.message.id, s.ask.id]
+      : [s.message.id]
+    : s.kind === 'no-news'
+      ? s.runs.flatMap((p) => [p.reply.id, p.ask.id])
+      : s.stretch.steps.flatMap((x) => [x.request, ...x.replies, ...x.notes]).map((m) => m.id).filter((id) => !s.shown.includes(id))
 
 // "09:00–11:00", or with the day when it isn't today ("12 de nov. · 09:00–17:00"); one run, its time.
 export function spanOf(ats: number[], now = Date.now()): string {

@@ -1903,6 +1903,8 @@ void ready.then(async () => {
   routines.start()
   // A prompt of mine that was still queued when the app closed goes now (runs.ts, resumeQueued).
   void runner.resumeQueued()
+  // What the wiki's curator was about to read when the app closed.
+  curator.resume()
   // A study the app closed on goes on from the topic it was on; the ones kept weekly look for what changed.
   specializer.resume()
   setInterval(() => specializer.sweepWeekly(), 3_600_000).unref()

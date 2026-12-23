@@ -339,6 +339,7 @@ export class Wiki {
       CREATE TABLE IF NOT EXISTS sources (id TEXT PRIMARY KEY, file TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL, origin TEXT NOT NULL, added_by TEXT NOT NULL, added_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS changes (id TEXT PRIMARY KEY, source_id TEXT, at INTEGER NOT NULL, by TEXT NOT NULL, state TEXT NOT NULL, ops TEXT NOT NULL, base TEXT NOT NULL, before TEXT, reason TEXT, decided_at INTEGER);
       CREATE TABLE IF NOT EXISTS marks (conversation_id TEXT PRIMARY KEY, until INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS due_readings (conversation_id TEXT PRIMARY KEY, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS findings (id TEXT PRIMARY KEY, key TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, pages TEXT NOT NULL, text TEXT NOT NULL, name TEXT, change_id TEXT, state TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS provenance (title TEXT NOT NULL, at INTEGER NOT NULL, origin TEXT NOT NULL, private_to TEXT);
@@ -1291,6 +1292,17 @@ export class Wiki {
   }
   setMark(conversationId: string, until: number): void {
     this.db.prepare('INSERT INTO marks (conversation_id, until) VALUES (?, ?) ON CONFLICT (conversation_id) DO UPDATE SET until = excluded.until').run(conversationId, until)
+  }
+
+  // Conversations waiting for the curator to read them, and when (WikiCurator.resume).
+  dueReadings(): { conversationId: string; at: number }[] {
+    return this.db.prepare('SELECT conversation_id AS conversationId, at FROM due_readings ORDER BY at').all() as { conversationId: string; at: number }[]
+  }
+  setDueReading(conversationId: string, at: number): void {
+    this.db.prepare('INSERT INTO due_readings (conversation_id, at) VALUES (?, ?) ON CONFLICT (conversation_id) DO UPDATE SET at = excluded.at').run(conversationId, at)
+  }
+  clearDueReading(conversationId: string): void {
+    this.db.prepare('DELETE FROM due_readings WHERE conversation_id = ?').run(conversationId)
   }
 
   // ---------- change packages: what the curator wants to write, applied or waiting for you ----------
