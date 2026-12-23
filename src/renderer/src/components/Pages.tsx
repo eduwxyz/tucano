@@ -353,7 +353,8 @@ export function LookPicker({ agent, patch, tile = false }: { agent: Pick<Agent, 
 const MEMORY_MODES = (): { value: MemoryMode; label: string; hint: string }[] => [
   { value: 'auto', label: L('ui.pages.savesOnItsOwn'), hint: L('ui.pages.keepsItAndSaysSoInTheMessage') },
   { value: 'approve', label: L('ui.pages.asksForApproval'), hint: L('ui.pages.eachNewMemoryWaitsForYou') },
-  { value: 'read', label: L('ui.pages.readOnly'), hint: L('ui.pages.usesMemoriesButDoesntKeep') }
+  { value: 'read', label: L('ui.pages.readOnly'), hint: L('ui.pages.usesMemoriesButDoesntKeep') },
+  { value: 'off', label: L('ui.pages.memoryOff'), hint: L('ui.pages.memoryOffHint') }
 ]
 const LEVELS = (): PillOption<GrantLevel>[] => [
   { value: 'none', label: L('ui.pages.noAccess'), hint: L('ui.pages.levelNoneHint'), tone: 'off' },
