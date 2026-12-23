@@ -21,7 +21,7 @@ import { PROPOSE_AGENT, PROPOSE_TEAM } from '../src/core/tuca'
 import { DO_IT_MYSELF } from '../src/core/tuca-leave'
 import { READ_WEB_PAGE, SEARCH_WEB } from '../src/core/web-tools'
 import { PROPOSAL_TOOLS, PROPOSE_FEEDBACK, READ_TOOLS, TUCA_PROPOSAL_TOOLS, WORKSPACE_STATE } from '../src/core/tuca-help'
-import { WIKI_TOOLS } from '../src/core/wiki'
+import { WIKI_TOOLS, WIKI_WRITE_TOOLS } from '../src/core/wiki'
 import { TOOL_RENAMES, toolKey, toolName, upgradeCall } from '../src/shared/tool-aliases'
 import { ACCESS_REQUEST, CONNECT_ACCOUNT, CONTINUE_IN_DM, REQUEST_ACCOUNT } from '../src/shared/types'
 import { REQUEST_KEY } from '../src/shared/vault'
@@ -36,6 +36,14 @@ describe('a call under an old name', () => {
     expect(upgradeCall('propor_time', { agentes: [{ nome: 'Rafa', conectores: [{ conector: 'Linear', nivel: 'escrita' }] }], canal: { nome: 'suporte', tema: 'Clientes' } })).toEqual({
       name: 'propose_team',
       args: { agents: [{ name: 'Rafa', connectors: [{ connector: 'Linear', level: 'write' }] }], channel: { name: 'suporte', topic: 'Clientes' } }
+    })
+    expect(upgradeCall('wiki_escrever', { pagina: 'Morretes', texto: 'Trem em fevereiro.', secao: 'Viagens', tipo: 'Projeto' })).toEqual({
+      name: 'wiki_write',
+      args: { page: 'Morretes', text: 'Trem em fevereiro.', section: 'Viagens', kind: 'Projeto' }
+    })
+    expect(upgradeCall('wiki_editar', { pagina: 'Morretes', antigo: 'fevereiro', novo: 'março' })).toEqual({
+      name: 'wiki_edit',
+      args: { page: 'Morretes', old: 'fevereiro', new: 'março' }
     })
   })
 
@@ -77,6 +85,7 @@ describe('the old names', () => {
     ...DOCS_TOOLS.map((t) => t.name),
     ...DELEGATION_TOOLS.map((t) => t.name),
     ...WIKI_TOOLS.map((t) => t.name),
+    ...WIKI_WRITE_TOOLS.map((t) => t.name),
     ...PROPOSAL_TOOLS().map((t) => t.name),
     ...READ_TOOLS().map((t) => t.name),
     ...TUCA_PROPOSAL_TOOLS().map((t) => t.name),
