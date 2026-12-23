@@ -88,11 +88,14 @@ describe('a routine’s address from outside, on a server', () => {
 
   it('with the secret saved, an unsigned call is refused over HTTP', async () => {
     const o = (routine.trigger as { outside: { id: string } }).outside
-    const out = await ana.call<{ routine: Routine }>('routineHookSecret', { id: routine.id, check: 'github', secret: 'shh' })
-    expect(JSON.stringify(out.routine)).not.toContain('shh')
+    // A short string can occur in the random webhook token. The colons cannot.
+    const secret = 'test:github:webhook'
+    const out = await ana.call<{ routine: Routine }>('routineHookSecret', { id: routine.id, check: 'github', secret })
+    expect(JSON.stringify(out.routine)).not.toContain(secret)
+    expect(out.routine.trigger).toMatchObject({ kind: 'webhook', includeHistory: false })
     const raw = '{"action":"opened"}'
     expect((await fetch(`${base}/gatilho/${o.id}`, { method: 'POST', headers: { 'x-github-event': 'issues' }, body: raw })).status).toBe(401)
-    const sig = `sha256=${createHmac('sha256', 'shh').update(raw).digest('hex')}`
+    const sig = `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}`
     expect((await fetch(`${base}/gatilho/${o.id}`, { method: 'POST', headers: { 'x-github-event': 'issues', 'x-hub-signature-256': sig }, body: raw })).status).toBe(202)
   })
 
