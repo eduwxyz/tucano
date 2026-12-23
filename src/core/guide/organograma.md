@@ -4,13 +4,13 @@
 Qualquer agente pede trabalho a outro, e a resposta volta pra quem pediu. Quando um **responde a** outro, o de cima divide o trabalho com os de baixo: você fala com um só.
 
 ## Montar
-Em **Time**, na barra lateral, cada agente é um cartão num quadro: arraste o fundo pra andar, ⌘ e rolar (ou pinça) pro zoom. Sem ninguém ligado, escolha **Quem fica no topo**.
-- **Ligar**: puxe a bolinha de baixo de um cartão até quem vai responder a ele, ou a de cima até quem ele vai responder.
+Em **Time**, arraste o fundo pra mover o quadro. Use ⌘ e rolagem ou pinça pro zoom. Sem ligações, escolha **Quem fica no topo**.
+- **Ligar**: arraste a bolinha inferior de um cartão até quem responderá a ele, ou a superior até o chefe.
 - **Desligar**: clique na linha e no **×** (ou Delete). **Desfazer**: ⌘Z.
 - **Arrumar**: arrastar um cartão leva o time junto (⌥: só ele). **Organizar** volta ao desenho automático.
-- **Pedir**: a caixa de baixo fala com o agente clicado, ou com quem está no topo.
+- **Pedir**: a caixa de baixo chama o agente selecionado ou o do topo.
 
-Clicar num agente mostra canais, time e pedidos; **Agora** lista os abertos.
+Clique num agente pra ver canais, time e pedidos. Acima do quadro, filtre os pedidos em andamento, aguardando resposta, concluídos ou com falha nas últimas 24 horas.
 - Um agente responde a um só; não vale quem está abaixo dele, nem o Tuca. Arquivado um agente, o time dele responde a quem está acima.
 - O desenho diz a quem pensar primeiro, mas não cerca ninguém: uma pergunta ou uma parte pequena vai direto a quem sabe; trabalho grande de outro setor, de preferência ao chefe dele.
 
