@@ -4,21 +4,52 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-23
+
+> **Em português:**
+> - **Novo:** agentes em feltro. O rosto padrão e os 22 personagens ganham um acabamento de pelo, na cor do agente, com olhos que mostram o que ele está fazendo: lendo, esperando você, terminou. Agente novo já vem assim; os que você já tem não mudam, e dá para trocar em Aparência.
+> - **Novo:** o gorro de Natal foi refeito em feltro e agora está em todos os personagens.
+> - **Melhorado:** rostos maiores na barra lateral, com todos os nomes alinhados.
+> - **Melhorado:** ao criar o primeiro agente, a tela acompanha a cor dele.
+> - **Melhorado:** a wiki lê uma conversa quando ela termina (uns 10 minutos sem mensagem nova), e não a cada pausa, o que gasta bem menos tokens. Se a conversa for longa ou você pedir "guarda isso", ela lê antes.
+> - **Melhorado:** no Pi (0.76 ou mais novo), o agente continua de onde parou em vez de receber a conversa inteira a cada resposta, o que gasta menos tokens.
+> - **Melhorado:** no Cursor, a resposta começa antes e o agente continua de onde parou, em vez de receber a conversa inteira a cada vez.
+> - **Melhorado:** quando há memórias demais para o prompt, as antigas que têm a ver com a sua mensagem (até 3) voltam sozinhas naquela resposta.
+> - **Melhorado:** dá para apagar conversas antigas com o Tuca no menu de conversas dele, com confirmação.
+> - **Corrigido:** uma aprovação "perguntando antes de cada uso" vale só na conversa e na thread em que foi dada.
+> - **Corrigido:** uma entrega de webhook do GitHub ou do Linear que chega de novo dispara a rotina uma vez só.
+> - **Corrigido:** no app conectado a um servidor, um PDF ou outro arquivo do servidor abre numa janela própria, em vez de tomar o lugar da conversa sem ter como voltar.
+> - **Corrigido:** no OpenCode 2, o esforço escolhido para o agente chega ao modelo.
+> - **Corrigido:** "Importar MCP" diz quando está procurando, quando não achou nada e quando não conseguiu procurar, em vez de abrir uma janela vazia.
+> - **Corrigido:** uma skill que chega num time importado com nome de título ("Checklist de Lançamento") agora abre para os agentes, inclusive as que já tinham sido importadas assim.
+> - **Corrigido:** ao escolher um modelo, o nome que aparece cortado é mostrado inteiro ao passar o mouse.
+> - **Corrigido:** no celular, dá para salvar um agente sem limite mensal (chega com a próxima versão do app do celular).
+
 ### Added
 
-- **Agents in felt.** A new finish for the default face and all 22 drawn characters: a body of fur in the agent's color with two patches of cream felt for eyes. It reads while the agent works, calls when something waits on the person, hops when the work is done, and now and then blinks, winks or looks around. New agents come in it; the ones there are keep their look, and flat, fluffy, glass and a picture of your own are still a click away.
+- **Agents in felt.** A new finish for the default face and all 22 drawn characters: a body of fur in the agent's color with two patches of cream felt for eyes. It reads while the agent works, calls when something waits on the person, hops when the work is done, and now and then blinks, winks or looks around. New agents come in it; the ones there are keep their look, and flat, fluffy, glass and a picture of your own are still a click away. (#1032)
 
 ### Changed
 
-- **Larger faces in the sidebar.** Agents, the Tuca and people are drawn at 24 px instead of 18, and the names of every row line up.
-- **The agents' Christmas hat.** Drawn again in felt, with a fur rim and a bobble, and now on every drawn character and finish, set on each one's head; before, only the default face and pictures had it.
-- **The first agent's screen takes its color.** In the introduction, the background and what's picked follow the agent's color and change with it, instead of always being lilac. How much it does on its own marks only the answer picked: the one under the pointer gets a quiet gray edge.
+- **Larger faces in the sidebar.** Agents, the Tuca and people are drawn at 24 px instead of 18, and the names of every row line up. (#1032)
+- **The agents' Christmas hat.** Drawn again in felt, with a fur rim and a bobble, and now on every drawn character and finish, set on each one's head; before, only the default face and pictures had it. (#1032)
+- **The first agent's screen takes its color.** In the introduction, the background and what's picked follow the agent's color and change with it, instead of always being lilac. How much it does on its own marks only the answer picked: the one under the pointer gets a quiet gray edge. (#1032)
+- **The wiki reads a conversation once it's over.** The curator waits for 10 minutes of quiet instead of 20 seconds, so a conversation with pauses is read once, with far fewer tokens. Twelve waiting messages are read right away, and asking to keep something ("save this") is still read after 20 seconds. A reading the app closed on resumes at the next start. (#1010)
+- **Pi goes on from its last reply.** An agent on Pi 0.76 or later gets only what's new in the conversation instead of all of it at every reply, as on Claude Code and Codex. Its sessions are kept in the app's data and survive a restart. (#1006, #1007)
+- **Cursor starts sooner and goes on from its last reply.** An agent on Cursor gets only what's new in the conversation, and its sessions survive a restart. Each reply also skips start-up work that an agent here doesn't need, and Cursor's cloud plugins no longer load their rules and skills into it. (#984, #987)
+- **Older memories come back when a message is about them.** With more memories than fit in the prompt, an old one reached a reply only if the agent thought of searching. Now up to three that share words with the message come with it, under the same privacy rules. (#1011, #1013)
+- **Delete older conversations with the Tuca.** Each one in his conversation menu, but the open one, has a delete button that asks first. (#961, #963)
 
 ### Fixed
 
 - **An access approved "asking before each use" counts where it was approved.** The one change it lets go without a card now has to come from the same conversation (and thread) where the access was approved; anywhere else, the change waits for its own card. (#1021)
 - **A GitHub or Linear webhook delivery sent again fires its routine once.** (#1022)
 - **Skills from an imported team can be read.** A team file that names a skill as a title ("Release checklist") now keeps it under the name agents read it by, as a skill made in the app is. Before, the agent saw the skill in its list but reading it said there was no such skill. Skills already imported that way open too. (#988)
+- **A server's file opens in a window of its own.** In the desktop app connected to a server, a link to one of the server's files (a PDF an agent made) replaced the page, with no way back to the conversation. It now opens in a window with that server's sign-in. (#1019, #1004)
+- **The agent's effort reaches OpenCode 2.** Low, High and Extra high all ran on the model's default. The agent now runs on the nearest level the model has; Medium stays on the default when the model has no medium. (#1005, #1008)
+- **Import MCP is never an empty window.** It says when it's looking, when no harness has a server to import, and when it couldn't look. (#964, #1020)
+- **Read a long model name.** In a model picker, a name that is cut shows whole on hover and on keyboard focus. (#960, #962)
+- **Save an agent with no monthly limit on the phone.** The agent editor on Android and iPhone refused 0, which is no limit and what agents come with, so nothing on the screen could be saved. It arrives with the next version of the phone apps. (#1015, #1016)
 
 ## [0.8.4] - 2026-12-22
 
