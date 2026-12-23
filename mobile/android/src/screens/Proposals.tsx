@@ -5,7 +5,7 @@ import { adminCard, orderedIndexes, replacedCards, requirements, routineReview, 
 import { arr, deepEqual, obj, str, type InboxProposal, type JSON, type Message, type Proposal } from '../core/Models'
 import { card, Field, Pill, QuietButton, SoftButton } from '../ui/Design'
 import { t } from '../ui/L10n'
-import { Sheet } from '../ui/Scaffolds'
+import { Confirm, Sheet } from '../ui/Scaffolds'
 import { body, useTheme } from '../ui/Theme'
 import { Models } from './AgentEditor'
 import { FullAppButton } from './Approvals'
@@ -171,16 +171,18 @@ function ProposalCard({ id, index, proposal: p, by, replaced = false, blocked = 
   const store = useStore()
   const T = useTheme()
   const [review, setReview] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const [instructions, setInstructions] = useState<string>()
   const [error, setError] = useState<string>()
   const busy = store.isDeciding('proposal:' + id) || !!store.messageById(id)?.run?.isWorking
   const forward = adminCard(p) && !store.isAdmin
+  const destructive = !forward && (p.kind === 'archive' || (p.kind === 'routines' && p.raw.action === 'delete'))
   const state = status(p, replaced, store.forwarded(id, index, p))
   const undo = !forward && p.state === 'applied' && p.undoUntil > Date.now()
   const known = supported(p) && index >= 0 && !!id
   const suggested = str(obj(p.raw.changes)?.instructions)
   const heading = title(p, store)
-  const close = () => { setReview(false); setError(undefined); setInstructions(undefined) }
+  const close = () => { setReview(false); setConfirming(false); setError(undefined); setInstructions(undefined) }
   const act = (action: SingleAction) => {
     if (busy) return
     setError(undefined)
@@ -219,11 +221,17 @@ function ProposalCard({ id, index, proposal: p, by, replaced = false, blocked = 
             {!state && (
               <>
                 <SoftButton title={forward ? t('Pedir a um admin') : t('Aplicar')} color={T.action} text="#ffffff"
-                  enabled={!busy && !blocked.length && (instructions === undefined || !!instructions.trim())} onClick={() => act('applyProposal')} />
+                  enabled={!busy && !blocked.length && (instructions === undefined || !!instructions.trim())}
+                  onClick={() => destructive ? setConfirming(true) : act('applyProposal')} />
                 <QuietButton title={t('Descartar')} enabled={!busy} color={T.danger} onClick={() => act('dismissProposal')} />
               </>
             )}
           </ScrollView>
+          {confirming && destructive && !state && (
+            <Confirm title={heading} action={t('Confirmar')} destructive
+              message={p.kind === 'routines' ? strings(p.raw.names).join(', ') : null}
+              onDismiss={() => setConfirming(false)} onConfirm={() => act('applyProposal')} />
+          )}
         </Sheet>
       )}
     </View>
