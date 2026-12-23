@@ -2,6 +2,7 @@ import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlit
 import { cleanAskRequester, cleanRules, isAutonomy } from '../shared/actions'
 import { cleanAccess } from '../shared/access'
 import type { VaultKey, VaultLogin, VaultUse } from '../shared/vault'
+import { finishOf } from './agent-look'
 import type { StoredSession } from './sessions'
 import { MAX_MONTHLY_LIMIT, safeLimit } from '../shared/limits'
 import { randomUUID } from 'node:crypto'
@@ -16,7 +17,6 @@ import {
   routineCap,
   type Agent,
   type AwaitedAccess,
-  type AvatarFinish,
   type TucaLeave,
   type AgentApp,
   type AgentColor,
@@ -962,7 +962,7 @@ const COLUMNS: [string, string, string][] = [
   // The picture a connector wears: a small image as a data URL (src/renderer/src/connector-icon.ts).
   // Empty: the store's mark, or the icon of its kind.
   ['connectors', 'icon', 'TEXT'],
-  // A drawn avatar's finish: 'felt', 'fluffy' or 'glass'; empty: flat (AvatarFinish).
+  // A drawn avatar's finish: 'felt' (plush) or 'glass'; empty: flat (finishOf reads it).
   ['agents', 'avatar_finish', 'TEXT'],
   // A channel's name as it was typed; closed (1): only its people read it; pair (1): a conversation between two
   // people; archived (1): set aside by its last person (src/shared/types.ts Conversation).
@@ -1459,7 +1459,7 @@ export class Db {
       ...(r['custom_color'] ? { customColor: str(r['custom_color']) } : {}),
       ...(r['picture'] ? { picture: str(r['picture']) } : {}),
       ...(r['avatar'] ? { avatar: JSON.parse(str(r['avatar'])) as Agent['avatar'] } : {}),
-      ...(r['avatar'] && AVATAR_FINISHES.includes(str(r['avatar_finish']) as AvatarFinish) ? { avatarFinish: str(r['avatar_finish']) as AvatarFinish } : {}),
+      ...(r['avatar'] && finishOf(r['avatar_finish']) ? { avatarFinish: finishOf(r['avatar_finish']) } : {}),
       ...(r['wiki'] === 'none' || r['wiki'] === 'read' ? { wiki: r['wiki'] } : {}),
       autoApprove: (JSON.parse(str(r['auto_approve']) || '[]') as string[]).map(toolKey),
       ...(r['ask_first'] && (JSON.parse(str(r['ask_first'])) as string[]).length ? { askFirst: JSON.parse(str(r['ask_first'])) as string[] } : {}),

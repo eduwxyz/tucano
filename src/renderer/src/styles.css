@@ -10820,7 +10820,7 @@ kbd {
   inset: 0;
   display: block;
 }
-/* A character in felt (Felt.tsx): 1em is its size. The picture leaves air for the fur, so it is drawn a
+/* A character in plush (Felt.tsx): 1em is its size. The picture leaves air for the fur, so it is drawn a
    little over its box and the body fills it as the Tuca's square does. */
 .felt {
   position: absolute;
@@ -10852,6 +10852,19 @@ kbd {
   background: radial-gradient(circle at 42% 36%, #fbf5e8, #efe6d5 62%, #ddd2bd);
   box-shadow: 0.006em 0.014em 0.022em rgb(0 0 0 / 0.42);
   transition: left var(--dur-enter) var(--ease-out), top var(--dur-enter) var(--ease-out), width var(--dur-enter) var(--ease-out), height var(--dur-enter) var(--ease-out), rotate var(--dur-enter) var(--ease-out);
+}
+/* On a big face the eyes are plush too, a little over their edge; on a small one that would only blur them. */
+.felt:not(.is-small) .felt__eyes i {
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.felt:not(.is-small) .felt__eyes i::before {
+  content: '';
+  position: absolute;
+  inset: -9% -15%;
+  background: url('./assets/plush-eye.webp') no-repeat center / 100% 100%;
+  filter: drop-shadow(0 0.012em 0.012em rgb(0 0 0 / 0.38));
 }
 /* At rest, a big one breathes and blinks; a small one is still until its moment comes (MOMENTS). */
 .felt.is-idle:not(.is-small, .is-still) .felt__body {
@@ -21713,24 +21726,25 @@ button.agent-card__now:hover {
 :root[data-holiday] .tuca__hat {
   display: inline;
 }
-/* The agents' hat (AgentHat.tsx says where on each character): held by the middle of its rim. */
+/* The agents' hat (AgentHat.tsx): a picture as wide as the character and taller, with room for the hat over it. */
 .agent-hat,
 .avatar--agent::after {
   position: absolute;
   display: none;
-  aspect-ratio: 224 / 146;
-  translate: -43.8% -84.3%;
-  transform-origin: 43.8% 84.3%;
-  background: url('./assets/santa-hat.webp') no-repeat center / 100% 100%;
+  left: -10%;
+  top: -34%;
+  width: 120%;
+  height: 138%;
+  background: no-repeat center / 100% 100%;
+  scale: var(--hat-grow, 1);
+  transform-origin: 50% 61%;
   pointer-events: none;
 }
-/* On the plain square and on a picture, as on the default face in felt. */
+/* On the plain square and on a picture, as on the default face in plush. */
 .avatar--agent::after {
   content: '';
-  left: 57%;
-  top: 5%;
-  width: 75%;
-  rotate: 9deg;
+  --hat-grow: 1.056;
+  background-image: url('./assets/hats/tucano-face.webp');
 }
 :root[data-holiday] .agent-hat,
 :root[data-holiday] .avatar--agent::after {

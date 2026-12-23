@@ -296,26 +296,27 @@ export const HEX: Record<AgentColor, string> = { sky: '#3b9eea', indigo: '#5b6cf
 // An agent's color as a value, for what is drawn with it (Leve's numbers).
 export const agentHex = (agent: Pick<Agent, 'color'> & Partial<Pick<Agent, 'customColor'>>): string => agent.customColor ?? HEX[agent.color]
 
-// A drawn avatar's finish, loaded the first time one is drawn with it: a bundler keeps fur and glass out
-// of the app until someone picks them. Each draws on one WebGL canvas shared by every avatar that wears it,
+// A drawn avatar's finish, loaded the first time one is drawn with it: a bundler keeps glass out
+// of the app until someone picks it. It draws on one WebGL canvas shared by every avatar that wears it,
 // and falls back to flat without WebGL2.
 type Material = NonNullable<AvatarOptions['material']>
-type DrawnFinish = Exclude<AvatarFinish, 'felt'> // felt is Tucano's own (Felt.tsx)
+type DrawnFinish = Exclude<AvatarFinish, 'felt'> // the plush is Tucano's own (Felt.tsx)
 const FINISHES: Record<DrawnFinish, () => Promise<Material>> = {
-  fluffy: () => import('open-bot-avatar/materials/fluffy').then((m) => m.fluffy),
   glass: () => import('open-bot-avatar/materials/glass').then((m) => m.glass)
 }
 const loaded: Partial<Record<DrawnFinish, Material>> = {}
 function useMaterial(finish?: DrawnFinish): Material {
   const [material, setMaterial] = useState<Material>(() => (finish && loaded[finish]) || 'flat')
   useEffect(() => {
-    const ready = finish ? loaded[finish] : 'flat'
+    // A server on another version can name a finish this one doesn't have: flat.
+    const load = finish && (FINISHES[finish] as (typeof FINISHES)[DrawnFinish] | undefined)
+    const ready = load ? loaded[finish] : 'flat'
     if (ready) {
       setMaterial(ready)
       return
     }
     let live = true
-    FINISHES[finish!]().then((m) => ((loaded[finish!] = m), live && setMaterial(m)), () => live && setMaterial('flat'))
+    load!().then((m) => ((loaded[finish!] = m), live && setMaterial(m)), () => live && setMaterial('flat'))
     return () => void (live = false)
   }, [finish])
   return material
@@ -338,7 +339,7 @@ function DrawnAvatar({ definition, color, finish, size, busy, happy, still }: { 
 
 // busy: the face's eyes read, left to right, while the agent works, and a drawn avatar takes its working state.
 // Otherwise they blink now and then. Right after the work ends, a happy look. A picture wins over a drawn
-// avatar, and both over the face. asks: it is waiting on the person (only felt shows it).
+// avatar, and both over the face. asks: it is waiting on the person (only the plush shows it).
 export function AgentAvatar({ agent, size = 32, busy, still, asks }: { agent: Pick<Agent, 'name' | 'color'> & Partial<Pick<Agent, 'kind' | 'customColor' | 'picture' | 'avatar' | 'avatarFinish'>>; size?: number; busy?: boolean; still?: boolean; asks?: boolean }): ReactNode {
   const inFelt = !agent.picture && agent.avatarFinish === 'felt' && !!agent.avatar && hasFelt(agent.avatar.id)
   const happy = useJustEnded(!!busy, inFelt ? CHEER_MS : 600)

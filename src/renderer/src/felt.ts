@@ -1,13 +1,14 @@
-// The felt finish: each character's body is a picture of gray fur (assets/felt, made from the character's own
-// outline), dyed here in the agent's color. The eyes are not in it: Felt.tsx lays them on top, so they move.
+// The plush finish ('felt' in the code, as it is saved): each character's body is a picture of long gray fur
+// (assets/felt, drawn on the character's own outline by scripts/plush), dyed here in the agent's color. The
+// eyes are not in it: Felt.tsx lays them on top, so they move.
 
 // Inlined, not files: the desktop window is a file:// page, where a canvas can't read back a picture from a file.
 const FUR = import.meta.glob<string>('./assets/felt/*.webp', { query: '?inline', import: 'default' })
 const furOf = (id: string): (() => Promise<string>) | undefined => FUR[`./assets/felt/${id}.webp`]
 export const hasFelt = (id: string): boolean => !!furOf(id)
 
-const SMALL = 96 // enough for a list's face on a 2x screen; the full picture is 320
-const LARGE = 320
+const SMALL = 96 // enough for a list's face on a 2x screen; the full picture is 512
+const LARGE = 512
 const sizeFor = (size: number): number => (size <= 44 ? SMALL : LARGE)
 
 const channels = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -18,8 +19,8 @@ export function dye(data: Uint8ClampedArray, color: string): void {
   const tables = channels(color).map((c) =>
     Uint8ClampedArray.from({ length: 256 }, (_, i) => {
       const g = i / 255
-      const deep = c ** 1.35 * 0.42
-      const pale = (1 - c) * 0.58
+      const deep = c ** 1.5 * 0.5
+      const pale = (1 - c) * 0.4 + (c > 0.35 ? 0.06 : 0)
       return 255 * (g < 0.5 ? deep + (c - deep) * (g * 2) ** 0.85 : c + pale * (g * 2 - 1) ** 1.15 * 0.75)
     })
   )

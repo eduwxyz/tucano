@@ -12,12 +12,15 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Novo:** traga várias skills do Claude Code e do Codex de uma vez, com busca pelo começo do nome, e todos os servidores MCP encontrados com um clique.
 > - **Novo:** por agente, as skills que ele propõe podem entrar sozinhas, com aviso e Desfazer. Se ele leu algo de fora antes, ainda espera o seu ok.
 > - **Mudou:** um agente **Sem travas** não pergunta mais nada. A proteção "depois de ler algo de fora, pedir antes" fazia ele pedir em quase tudo; agora ela vem desligada nesse nível, inclusive nos agentes que já estavam nele. Continua pedindo só o que você marcou pra pedir (alto risco, uma regra sua). Pra ter a proteção de volta, ligue na página do agente, em Autonomia. Num time, isso vale quando quem pede é quem cuida do agente, quem cobre essa pessoa ou um admin: num pedido de outra pessoa, o que é sensível continua esperando o ok de quem cuida.
+> - **Melhorado:** os agentes em feltro agora são de pelúcia: pelo comprido, na cor de cada um, no rosto padrão e nos 22 personagens. Quem já usava feltro muda sozinho.
+> - **Melhorado:** o gorro de Natal fica vestido na cabeça de cada personagem, com o pelo saindo por baixo da aba.
 > - **Corrigido:** dá para tirar o Tuca de "Quem usa" numa skill que ele propôs.
 > - **Corrigido:** "Aprovar e sempre permitir" num comando (publicar, por exemplo) voltava a pedir depois que o agente lia algo de fora. Agora vale sempre, naquele computador.
 > - **Corrigido:** "Sempre permitir" era salvo e ignorado no nível Cuidadoso ou com uma regra de pedir antes. Agora vale em qualquer nível; só "Nunca" ainda impede.
 > - **Corrigido:** no celular, "Não perguntar mais" aparecia até onde não valia, como um clique no navegador (chega com a próxima versão do app do celular).
 > - **Corrigido:** na página do agente, a linha do conector dizia "1 pede aprovação" mesmo em Sem travas. Agora conta só o que pede de verdade.
 > - **Corrigido:** comentar, compartilhar e convidar por um conector seguem a regra de "enviar". Antes, "nunca enviar" não impedia um comentário.
+> - **Removido:** o acabamento Felpudo. Quem usava passa para a Pelúcia.
 
 ### Added
 
@@ -32,6 +35,9 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 ### Changed
 
 - **No guardrails means no questions.** The guard that asks before what can't be undone after reading something from outside is off for an agent with no guardrails, including the ones already at that level: any page, app or connector answer counted as outside, so it asked nearly every time. It still asks for what the person marked to ask: a high-risk tool, a rule by kind of action, a connector given asking before each use. A Composio call that can't be placed (code, a raw request) runs too, unless a rule asks about or turns off some kind of action. The prompt no longer tells such an agent that a send or a post is the person's to decide. The guard can be switched back on, on the agent's page or in Settings. With several people, it holds for whoever may approve the agent's actions (its person, whoever covers for them, admins): on anyone else's request the agent acts as at Normal, and what's sensitive waits for its person's ok.
+- **Agents in plush.** The felt finish is now long fur, in the agent's color, on the default face and all 22 characters, and it is called Plush. Agents in felt change by themselves.
+- **The Christmas hat is worn.** It is made for each character's head, with fur coming out from under the rim, instead of one picture laid on top.
+- **The introduction's previews show the new faces.**
 
 ### Fixed
 
@@ -41,6 +47,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **An agent's page counts the tools that really ask.** A connector's line said "1 asks for approval" at any level, even with no guardrails, and left out the writes that ask at Careful. The hints about sensitive tools, and the phones' warning before no guardrails, say what happens now too.
 - **Commenting, sharing and inviting count as sending.** A connector tool like `create_issue_comment` was sensitive but matched no kind of action, so the rule for sending didn't reach it: "Never" let it through on an agent with no guardrails, and "Automatic" still asked.
 - **Take the Tuca off a skill he proposed.** "Who uses it" lists him, so he can be unticked; an archived agent no longer holds the last place with nothing to untick.
+
+### Removed
+
+- **The Fluffy finish.** The plush takes its place, and agents in Fluffy wear it from now on.
 
 ## [0.8.5] - 2026-12-23
 

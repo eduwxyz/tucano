@@ -71,7 +71,7 @@ import { MiniAppMark } from './MiniApp'
 import { canRevoke } from './People'
 import { cancelInvite, inviteDates, inviteSummary, renewAndShow } from './InviteFlow'
 
-// Every face in the sidebar, the Tuca's and the people's too. Felt needs this much to show its eyes and its
+// Every face in the sidebar, the Tuca's and the people's too. The plush needs this much to show its eyes and its
 // fur; styles.css gives the icons of the other rows the same room.
 const FACE_SIZE = 24
 

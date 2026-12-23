@@ -11,8 +11,9 @@ import { L, locale, type Lang } from './lang'
 
 export type AgentColor = 'sky' | 'indigo' | 'violet' | 'rose' | 'amber' | 'green' | 'teal' | 'graphite'
 // A drawn avatar's finish: Tucano's felt, or one of open-bot-avatar's materials. Flat isn't stored.
-export type AvatarFinish = 'felt' | 'fluffy' | 'glass'
-export const AVATAR_FINISHES: readonly AvatarFinish[] = ['felt', 'fluffy', 'glass']
+// 'felt' is the plush one (its name from when it was felt, kept for what is already saved).
+export type AvatarFinish = 'felt' | 'glass'
+export const AVATAR_FINISHES: readonly AvatarFinish[] = ['felt', 'glass']
 export type GrantLevel = 'none' | 'read' | 'read_write'
 export type ToolClass = 'read' | 'write' | 'sensitive'
 export type EngineId = 'claude' | 'codex' | 'opencode' | 'pi' | 'antigravity' | 'cursor' | 'grok' | 'cline' | 'hermes' | 'endpoint' | 'copilot' | 'dsh'
@@ -85,7 +86,7 @@ export interface Agent {
   customColor?: string // a color of the person's own (#rrggbb), over `color`
   picture?: string // a small picture (data URL), over the face
   avatar?: AvatarDefinition // a drawn character (open-bot-avatar), over the face; a picture wins over it
-  avatarFinish?: AvatarFinish // the drawn character's finish: felt, fur or glass; unset: flat
+  avatarFinish?: AvatarFinish // the drawn character's finish: plush or glass; unset: flat
   wiki?: WikiAccess // what it can do with the wiki; 'read' when unset
   instructions: string
   modelId: string

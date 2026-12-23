@@ -1,4 +1,4 @@
-// A character in felt (felt.ts): a body of dyed fur and, on top, two patches for eyes. It moves by CSS
+// A character in plush (felt.ts): a body of dyed fur and, on top, two eyes. It moves by CSS
 // alone: working it reads, waiting on the person it calls, done it hops, and at rest it does something
 // small now and then.
 import type { AvatarDefinition } from 'open-bot-avatar'

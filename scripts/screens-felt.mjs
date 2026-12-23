@@ -1,10 +1,10 @@
-// The felt finish (shared/felt.ts) where people meet it: a team in the sidebar and in a channel, one at
-// work, the profile card, and the look picker of a new agent, with felt first.
+// The plush finish (shared/felt.ts) where people meet it: a team in the sidebar and in a channel, one at
+// work, the profile card, and the look picker of a new agent, with the plush first.
 //
 //   node scripts/screens.mjs felt
 import { close, openApp, settle, shot, until } from './screens/lib.mjs'
 
-export const title = 'Agents in felt'
+export const title = 'Agents in plush'
 export const size = '1280x860'
 
 export default async function story() {

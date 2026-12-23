@@ -287,16 +287,15 @@ export function LookPicker({ agent, patch, tile = false }: { agent: Pick<Agent, 
       }}
     />
   )
-  // The finish, each shown on the character itself, felt first. Flat, the default face is the plain square,
+  // The finish, each shown on the character itself, plush first. Flat, the default face is the plain square,
   // which is no drawn character at all.
   const finishes: { finish?: AvatarFinish; label: string }[] = [
     { finish: 'felt', label: L('ui.pages.felt') },
     { label: L('ui.pages.flat') },
-    { finish: 'fluffy', label: L('ui.pages.fluffy') },
     { finish: 'glass', label: L('ui.pages.glass') }
   ]
   const wearing = (avatar: AvatarDefinition, finish?: AvatarFinish): Pick<Agent, 'avatar' | 'avatarFinish'> => ({ avatar: avatar.id === FACE.id && !finish ? undefined : avatar, avatarFinish: finish })
-  // The characters are shown, and picked, in the finish the agent has; from a picture, in felt.
+  // The characters are shown, and picked, in the finish the agent has; from a picture, in plush.
   const finish = agent.picture ? 'felt' : agent.avatarFinish
   const chosen = agent.avatar ?? FACE
   return (
@@ -304,7 +303,7 @@ export function LookPicker({ agent, patch, tile = false }: { agent: Pick<Agent, 
       <div className="looks">
         {[FACE, ...AVATARS].map((a) => (
           <button key={a.id} type="button" className={`look ${!agent.picture && chosen.id === a.id ? 'is-active' : ''}`} title={a.id === FACE.id ? L('ui.pages.defaultFace2') : a.name} onClick={() => patch({ ...wearing(a, finish), picture: undefined })}>
-            {/* Fur and glass are drawn by the graphics card: one of each below is enough, not a whole grid. */}
+            {/* Glass is drawn by the graphics card: the one below is enough, not a whole grid. */}
             <AgentAvatar agent={{ ...base, ...wearing(a, finish === 'felt' ? 'felt' : undefined) }} size={30} still />
           </button>
         ))}

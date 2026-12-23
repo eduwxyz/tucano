@@ -2,7 +2,7 @@ import type { AvatarDefinition } from 'open-bot-avatar'
 import type { Agent } from './types'
 
 // The default face as a drawn character, so it can wear a finish as the others do. An app that doesn't
-// know felt draws it flat.
+// know the plush draws it flat.
 export const FACE: AvatarDefinition = {
   version: 1,
   id: 'tucano-face',
