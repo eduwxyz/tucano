@@ -567,6 +567,7 @@ const requestIcon = { working: 'clock', waiting: 'ask', done: 'check', failed: '
 // Only this strip looks back a day. The board, the sectors and the agent cards still show live work.
 function TeamRequests({ requests, agents, byId, on }: { requests: Delegation[]; agents: Agent[]; byId: Map<string, Agent>; on: Map<string, Message> }): ReactNode {
   const now = useVisibleClock(true, 60_000)
+  const approvals = useStore((s) => s.approvals)
   const [filter, setFilter] = useState<RequestState | null>(null)
   const label = {
     working: L('ui.orgChart.inProgress'),
@@ -580,7 +581,8 @@ function TeamRequests({ requests, agents, byId, on }: { requests: Delegation[]; 
     if (d.state === 'cancelled') continue
     const at = d.state === 'open' ? d.createdAt : d.endedAt
     if (at == null || (d.state !== 'open' && now - at >= 86_400_000)) continue
-    const state = d.state === 'open' ? (d.asking ? 'waiting' : 'working') : d.state
+    const waiting = d.asking || (d.approval && approvals.some((a) => a.id === d.approval && a.state === 'pending'))
+    const state = d.state === 'open' ? (waiting ? 'waiting' : 'working') : d.state
     count[state]++
     rows.push({ d, state, at })
   }

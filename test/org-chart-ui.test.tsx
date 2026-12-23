@@ -6,7 +6,7 @@ import type { State } from '../src/renderer/src/store'
 const { window, document } = parseHTML('<html><body><div id="root"></div></body></html>')
 Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Node: window.Node, IS_REACT_ACT_ENVIRONMENT: true })
 Object.assign(document, { oninput: null }) // so React takes the input event for typing, as a browser's document has it
-let fake: Pick<State, 'agents' | 'conversations' | 'me' | 'delegations'> & { settings: { orgLayout?: Record<string, { x: number; y: number }> } }
+let fake: Pick<State, 'agents' | 'conversations' | 'me' | 'delegations' | 'approvals'> & { settings: { orgLayout?: Record<string, { x: number; y: number }> } }
 let busy = new Map<string, Message>()
 let admin = true
 const save = vi.fn(async (_agent: Agent, _channels: string[]) => {})
@@ -41,7 +41,7 @@ const channel = (id: string, members: string[]) => ({ id, kind: 'channel', name:
 const render = async () => act(async () => root.render(<OrgPage />))
 beforeEach(async () => {
   busy = new Map()
-  fake = { settings: {}, delegations: [], me: { name: 'Edu', initials: 'E' }, agents: [bot('orion'), bot('clara', 'orion'), bot('bento', 'orion'), bot('nico', 'bento'), bot('solo'), bot('tuca', undefined, { kind: 'tuca' }), bot('old', 'orion', { archived: true })], conversations: [channel('clientes', ['clara']), channel('eng', ['bento']), channel('vendas', ['clara'])] }
+  fake = { settings: {}, delegations: [], approvals: [], me: { name: 'Edu', initials: 'E' }, agents: [bot('orion'), bot('clara', 'orion'), bot('bento', 'orion'), bot('nico', 'bento'), bot('solo'), bot('tuca', undefined, { kind: 'tuca' }), bot('old', 'orion', { archived: true })], conversations: [channel('clientes', ['clara']), channel('eng', ['bento']), channel('vendas', ['clara'])] }
   admin = true
   save.mockReset().mockResolvedValue(undefined)
   settings.mockReset()
@@ -417,6 +417,20 @@ it('filters team requests by status, keeping open work first and the latest outc
   expect(go).toHaveBeenCalledWith({ thread: 'outer' })
   await click(failed!)
   expect(requests()).toHaveLength(5)
+})
+
+it('counts a visible pending approval as waiting only while it needs an answer', async () => {
+  fake.delegations = [ask('approval', 'orion', 'clara', { approval: 'a' })]
+  await render()
+  expect(requests()[0]?.getAttribute('data-state')).toBe('working')
+  fake.approvals = [{ id: 'a', state: 'pending' } as State['approvals'][number]]
+  await render()
+  expect(requests()[0]?.getAttribute('data-state')).toBe('waiting')
+  await click(filters()[1]!)
+  fake.approvals = [{ ...fake.approvals[0]!, state: 'approved' }]
+  await render()
+  expect(requests()[0]?.getAttribute('data-state')).toBe('working')
+  expect(filters()[1]?.querySelector('b')?.textContent).toBe('0')
 })
 
 it('keeps a finished request visible when work stops, without reviving its line, card or a stale filter', async () => {
