@@ -2892,6 +2892,18 @@ export class Db {
     return { askId: String(row['ask_id']), scheduledAt: Number(row['at']), event: JSON.parse(String(row['event'])) }
   }
 
+  // The oldest call no run of the routine has taken yet (`taken`: the ones being started).
+  freeRoutineEvent(id: string, taken: ReadonlySet<string>): ReturnType<Db['nextRoutineEvent']> {
+    for (const row of this.db.prepare('SELECT * FROM routine_inbox WHERE routine_id = ? ORDER BY seq').all(id)) {
+      if (!taken.has(String(row['ask_id']))) return { askId: String(row['ask_id']), scheduledAt: Number(row['at']), event: JSON.parse(String(row['event'])) }
+    }
+    return undefined
+  }
+
+  routineEventWaits(askId: string): boolean {
+    return !!this.db.prepare('SELECT 1 FROM routine_inbox WHERE ask_id = ?').get(askId)
+  }
+
   consumeRoutineEvent(askId: string): void {
     this.db.prepare('DELETE FROM routine_inbox WHERE ask_id = ?').run(askId)
   }
