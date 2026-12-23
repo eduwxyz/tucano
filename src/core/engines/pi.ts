@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { lastLines, num, parseJson, runCli, type Parser } from './cli'
 import { L } from '../../shared/lang'
@@ -82,12 +82,13 @@ const THINKING: Record<Effort, string> = { low: 'low', medium: 'medium', high: '
 
 // Isolated like the others: no built-in tools (shell, files), none of the
 // user's extensions, skills, prompt templates or AGENTS.md/CLAUDE.md, nothing
-// project-local, no saved session. Only the app's extension, and its tools.
-export function piArgs(turn: Pick<Turn, 'model' | 'effort' | 'system' | 'images'>, extension: string): string[] {
+// project-local, no saved session unless the turn keeps one (in `sessionDir`, the app's own).
+// Only the app's extension, and its tools.
+export function piArgs(turn: Pick<Turn, 'model' | 'effort' | 'system' | 'images' | 'session'>, extension: string, sessionDir?: string): string[] {
   return [
     '-p',
     '--mode', 'json',
-    '--no-session',
+    ...(turn.session && sessionDir ? ['--session-id', turn.session.id, '--session-dir', sessionDir] : ['--no-session']),
     '--no-extensions',
     '-e', extension,
     '--no-builtin-tools',
@@ -111,6 +112,7 @@ export function piParser(): Parser {
   let input = 0
   let output = 0
   let cacheRead = 0
+  let context = 0 // what the last model call saw and wrote
   let error: string | undefined
   let newMessage = false
 
@@ -142,9 +144,11 @@ export function piParser(): Parser {
         const m = (ev['message'] ?? {}) as Record<string, unknown>
         if (m['role'] !== 'assistant') return []
         const u = (m['usage'] ?? {}) as Record<string, unknown>
+        const sent = num(u['input']) + num(u['cacheRead']) + num(u['cacheWrite'])
         cacheRead += num(u['cacheRead'])
-        input += num(u['input']) + num(u['cacheRead']) + num(u['cacheWrite'])
+        input += sent
         output += num(u['output'])
+        if (sent) context = sent + num(u['output']) // a failed call reports none
         out.push({ type: 'progress', tokens: input + output, cacheRead })
         if (m['stopReason'] === 'error' || m['stopReason'] === 'aborted') error ??= String(m['errorMessage'] ?? L('core.engines.pi.piEndedWithAnError'))
       }
@@ -152,26 +156,89 @@ export function piParser(): Parser {
     },
     end(code, stderr) {
       if (error) return [{ type: 'error', message: error }]
-      if (code === 0) return [{ type: 'done', text, usage: { inputTokens: input, cacheReadTokens: cacheRead, outputTokens: output } }]
+      if (code === 0) return [{ type: 'done', text, usage: { inputTokens: input, cacheReadTokens: cacheRead, outputTokens: output }, ...(context ? { context } : {}) }]
       const detail = lastLines(stderr)
       return [{ type: 'error', message: L('core.engines.pi.piExitedWithoutAReplyCode', { code, hasCode: code != null }) + (detail ? `\n${detail}` : '') }]
     }
   }
 }
 
+// --session-id came in Pi 0.76. An older one gets the whole conversation at every reply.
+export const piKeepsSessions = (version: string | undefined): boolean => {
+  const [major = 0, minor = 0] = (version ?? '').split('.').map(Number)
+  return major > 0 || minor >= 76
+}
+
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 // The model is "<provider>/<model>", as `pi --list-models` lists it.
-export function piEngine(bin: () => string | undefined, appDir: string, shellEnv: () => Promise<NodeJS.ProcessEnv> = async () => ({})): Engine {
+//
+// A kept session is a file Pi writes, each in a folder of its own under the app's data: away from the
+// person's own sessions (~/.pi), and gone with its folder. Pi's own compaction stays on: the app starts a
+// session over well before most models' windows fill, and on a small one a summary beats a failed reply.
+export function piEngine(bin: () => string | undefined, appDir: string, shellEnv: () => Promise<NodeJS.ProcessEnv> = async () => ({}), version: () => string | undefined = () => undefined): Engine {
+  const sessionsDir = join(appDir, 'sessions')
+  const dirOf = (id: string): string => join(sessionsDir, id)
+  const known = new Set<string>() // the sessions of this run of the app, for clean
+  const onDisk = (id: string): boolean => {
+    try {
+      return readdirSync(dirOf(id)).some((f) => f.endsWith('.jsonl'))
+    } catch {
+      return false
+    }
+  }
+  const remove = (id: string): void => {
+    try {
+      rmSync(dirOf(id), { recursive: true, force: true })
+    } catch {
+      /* in use (on Windows): the next start's clean takes it */
+    }
+  }
+
   return {
     id: 'pi',
+    get sessions() {
+      return piKeepsSessions(version())
+    },
+    saved: (id) => (onDisk(id) ? {} : undefined),
+    restore(id) {
+      if (!SESSION_ID.test(id) || !onDisk(id)) return false
+      known.add(id)
+      return true
+    },
     async *run(turn) {
       const path = bin()
       if (!path) {
         yield { type: 'error', message: L('core.engines.pi.piIsntInstalledSeeSettings') }
         return
       }
+      const id = turn.session?.id
+      if (id) {
+        // With its file gone Pi would start an empty session under the same id, and answer without the conversation.
+        if (turn.session?.resume && !onDisk(id)) {
+          yield { type: 'error', message: L('core.engines.pi.piNoLongerHasThisConversation') }
+          return
+        }
+        known.add(id)
+        mkdirSync(dirOf(id), { recursive: true, mode: 0o700 }) // the conversation is in it
+      }
       // Provider keys may live in the user's shell, which an app opened from Finder doesn't get.
       const env = { ...process.env, ...(await shellEnv()), TUCANO_MCP_URL: turn.mcpUrl ?? '', TUCANO_WEB: turn.web ? '1' : '0' }
-      yield* runCli({ bin: path, args: piArgs(turn, piExtension(appDir)), stdin: turn.prompt, cwd: turn.cwd, signal: turn.signal, parser: piParser(), env })
+      yield* runCli({ bin: path, args: piArgs(turn, piExtension(appDir), id && dirOf(id)), stdin: turn.prompt, cwd: turn.cwd, signal: turn.signal, parser: piParser(), env })
+    },
+    // Called for every engine's sessions: another's has no folder here.
+    release(id) {
+      known.delete(id)
+      if (SESSION_ID.test(id)) remove(id)
+    },
+    clean() {
+      let ids: string[]
+      try {
+        ids = readdirSync(sessionsDir)
+      } catch {
+        return // none yet
+      }
+      for (const id of ids) if (!known.has(id)) remove(id)
     }
   }
 }

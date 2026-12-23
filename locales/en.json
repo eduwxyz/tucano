@@ -1009,6 +1009,7 @@
   "core.engines.pi.piEndedWithAnError": "Pi ended with an error.",
   "core.engines.pi.piExitedWithoutAReplyCode": "Pi exited without a reply (code {hasCode, select, true {{code}} other {?}}).",
   "core.engines.pi.piIsntInstalledSeeSettings": "Pi isn't installed. See Settings.",
+  "core.engines.pi.piNoLongerHasThisConversation": "Pi no longer has this conversation; it starts over on the next reply.",
   "core.engines.pi.readsAWebPageAndReturnsIts": "Reads a web page and returns its text (no HTML). Use it to check sources and answer with current data.",
   "core.engines.pi.toolFailed": "The tool failed.",
   "core.engines.relocate.iCouldntFindLabelWasItMoved": "I couldn't find {label}{hasP, select, true { at {p}} other {}}. Was it moved or uninstalled? Install it again, or check Settings › Harnesses.",

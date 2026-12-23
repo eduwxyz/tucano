@@ -1009,6 +1009,7 @@
   "core.engines.pi.piEndedWithAnError": "O Pi terminou com erro.",
   "core.engines.pi.piExitedWithoutAReplyCode": "O Pi saiu sem resposta (código {hasCode, select, true {{code}} other {?}}).",
   "core.engines.pi.piIsntInstalledSeeSettings": "O Pi não está instalado. Veja em Configurações.",
+  "core.engines.pi.piNoLongerHasThisConversation": "O Pi não tem mais essa conversa; ela recomeça na próxima resposta.",
   "core.engines.pi.readsAWebPageAndReturnsIts": "Lê uma página da web e devolve o texto dela (sem HTML). Use pra conferir fontes e responder com dados atuais.",
   "core.engines.pi.toolFailed": "A ferramenta falhou.",
   "core.engines.relocate.iCouldntFindLabelWasItMoved": "Não encontrei o {label}{hasP, select, true { em {p}} other {}}. Ele foi movido ou desinstalado? Instale de novo, ou confira em Configurações › Motores.",
