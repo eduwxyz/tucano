@@ -524,8 +524,7 @@ type TurnStats = { engine: EngineId; model: string; runAt?: number; firstEventAt
 const studying = (a: Agent): boolean => a.specialty?.state === 'studying'
 
 // emptyRetried: this reply already goes on from one that ended without writing anything (see `continue`).
-type RoutedReply = { note: Message; byDefault: boolean }
-type ReplyOpts = { routed?: RoutedReply; routineCurrent?: () => boolean; study?: boolean; webhook?: boolean; askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; task?: string; work?: string; routine?: boolean; routineAsk?: string; continues?: string; threadId?: string; trigger?: string; replyTo?: string; for?: string[]; outside?: boolean; whatsapp?: string; handed?: string; emptyRetried?: boolean } // for: person id(s) it's for, read fresh when it starts (an answer back or follow-up); whatsapp: woken by messages of that WhatsApp conversation (chatKey)
+type ReplyOpts = { routineCurrent?: () => boolean; study?: boolean; webhook?: boolean; askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; task?: string; work?: string; routine?: boolean; routineAsk?: string; continues?: string; threadId?: string; trigger?: string; replyTo?: string; for?: string[]; outside?: boolean; whatsapp?: string; handed?: string; emptyRetried?: boolean } // for: person id(s) it's for, read fresh when it starts (an answer back or follow-up); whatsapp: woken by messages of that WhatsApp conversation (chatKey)
 
 // What a person wrote into a reply that was already running (`send` with mode 'steer'): the agent
 // reads it with its next tool result, and the reply's own chain carries it, in their words, from the
@@ -539,6 +538,11 @@ type SteerNote = { id: string; who: string; text: string; message?: string }
 // refusal, a browser hand-back): a message of theirs, a routine, a retry and a reply going on past
 // its budget start their own reply, beside whatever runs there.
 type Parked = { agent: Agent; conv: Conversation; opts: ReplyOpts; urgent: boolean; done: ((m: Message | undefined) => void)[] }
+
+// Added when a pending reply leaves the queue, after the router has decided who should answer.
+type RoutedReply = { note: Message; byDefault: boolean }
+type RunningReply = ReplyOpts & { reserved?: boolean; routed?: RoutedReply }
+
 // "Try with instructions": what the person wrote goes into the prompt as a direction for the new
 // attempt, and the model is told it outranks the course of what was asked before.
 const RETRY_NOTE = (): string =>
@@ -1812,7 +1816,7 @@ export class Runner {
   // is answered once, right after, when the reply ended well: otherwise the person acts on it anyway.
   // `reserved`: this reply was queued by handOff, which already holds its place.
   // A reply runs here from now on: a prompt marked as queued waits for these, whatever started it.
-  private async execute(agent: Agent, conv: Conversation, opts: ReplyOpts & { reserved?: boolean }): Promise<Message | undefined> {
+  private async execute(agent: Agent, conv: Conversation, opts: RunningReply): Promise<Message | undefined> {
     this.convRuns.set(conv.id, (this.convRuns.get(conv.id) ?? 0) + 1)
     this.began(conv.id, opts.replyTo ?? opts.trigger) // the prompt's slot on the way is this reply's now
     try {
@@ -1840,7 +1844,7 @@ export class Runner {
     }
   }
 
-  private async executeReply(agent: Agent, conv: Conversation, opts: ReplyOpts & { reserved?: boolean }): Promise<Message | undefined> {
+  private async executeReply(agent: Agent, conv: Conversation, opts: RunningReply): Promise<Message | undefined> {
     const threadId = opts.existing ? opts.existing.threadId : opts.threadId
     const key = replyKey(agent.id, conv.id, threadId)
     const { reserved, ...rest } = opts
@@ -1916,7 +1920,7 @@ export class Runner {
   }
 
   // `threadId`: the reply goes in that thread (an existing reply keeps its own).
-  private async reply(agent: Agent, conv: Conversation, opts: ReplyOpts, traced: { reply?: ReplyTrace | undefined; turn?: TurnStats }): Promise<Message | undefined> {
+  private async reply(agent: Agent, conv: Conversation, opts: RunningReply, traced: { reply?: ReplyTrace | undefined; turn?: TurnStats }): Promise<Message | undefined> {
     const { db, emit, engines } = this.deps
     let settings = await this.deps.settings()
     if (opts.routed && opts.trigger) {
