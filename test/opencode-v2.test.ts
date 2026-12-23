@@ -1,9 +1,11 @@
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { opencodeEngine } from '../src/core/engines/opencode'
-import { opencodeMajor, opencodeQuota, opencodeV2Args, opencodeV2Config, opencodeV2Env, sessionUsage, USAGE_LIMITS } from '../src/core/engines/opencode-v2'
+import { modelVariants, opencodeMajor, opencodeQuota, opencodeV2Args, opencodeV2Config, opencodeV2Env, opencodeVariant, sessionUsage, USAGE_LIMITS } from '../src/core/engines/opencode-v2'
 import type { EngineEvent, Turn } from '../src/core/engines/types'
 
 // Trimmed from a real OpenCode v2.2.0 run: the stream has no step_finish for the last step,
@@ -12,6 +14,16 @@ const STEP = '{"type":"step_start","sessionID":"ses_x","part":{"type":"step-star
 const TEXT = '{"type":"text","sessionID":"ses_x","part":{"type":"text","text":"oi"}}'
 // Recorded from `opencode run --thinking --format json` (2.5.1), trimmed: a whole thought per part.
 const THOUGHT = '{"type":"reasoning","sessionID":"ses_x","part":{"type":"reasoning","text":"Só cumprimentar.","time":{"start":1796914157748,"end":1796914158050}}}'
+// In the shape of `GET /api/model` on a v2.3.2 server (the first is trimmed from it): each model
+// with the variants it takes.
+const MODELS = {
+  data: [
+    { id: 'deepseek-v4.1-flash', providerID: 'opencode-go', variants: [{ id: 'low', settings: { reasoningEffort: 'low' } }, { id: 'high', settings: { reasoningEffort: 'high' } }, { id: 'max', settings: { reasoningEffort: 'max' } }] },
+    { id: 'deepseek-v4.1-flash', providerID: 'acme', variants: [{ id: 'low' }, { id: 'medium' }, { id: 'high' }] },
+    { id: 'anthropic/claude-haiku-5-5', providerID: 'openrouter', variants: [{ id: 'none' }, { id: 'thinking' }] },
+    { id: 'big-pickle', providerID: 'opencode', variants: [] }
+  ]
+}
 const EXPORT = JSON.stringify({ info: { id: 'ses_x', cost: 0, tokens: { input: 403, output: 5, reasoning: 0, cache: { read: 0, write: 0 } } }, messages: [] })
 
 describe('opencode v2', () => {
@@ -36,6 +48,30 @@ describe('opencode v2', () => {
 
   it("runs on the turn's own server, in a session the app names", () => {
     expect(opencodeV2Args({ model: 'acme/gpt-9' }, 'ses_tucano1', 'http://127.0.0.1:5')).toEqual(['run', '--server', 'http://127.0.0.1:5', '--thinking', '--format', 'json', '--agent', 'tucano', '-m', 'acme/gpt-9', '--session', 'ses_tucano1'])
+  })
+
+  it("sends the agent's effort as a variant of the model", () => {
+    expect(opencodeV2Args({ model: 'acme/gpt-9' }, 'ses_tucano1', 'http://127.0.0.1:5', 'max')).toContain('acme/gpt-9#max')
+  })
+
+  it("reads a model's variants from the server's list, by provider and model", () => {
+    expect(modelVariants(MODELS, 'opencode-go/deepseek-v4.1-flash')).toEqual(['low', 'high', 'max'])
+    expect(modelVariants(MODELS, 'acme/deepseek-v4.1-flash')).toEqual(['low', 'medium', 'high'])
+    expect(modelVariants(MODELS, 'openrouter/anthropic/claude-haiku-5-5')).toEqual(['none', 'thinking'])
+    expect(modelVariants(MODELS, 'opencode/big-pickle')).toEqual([])
+    expect(modelVariants(MODELS, 'nobody/gpt-9')).toEqual([])
+    for (const body of [undefined, null, 'nope', {}, { data: {} }, { data: [null, { id: 'x' }] }]) expect(modelVariants(body, 'acme/gpt-9')).toEqual([])
+  })
+
+  it('picks the variant the model has for the effort, and none for medium without one', () => {
+    const pick = (variants: string[]): (string | undefined)[] => (['low', 'medium', 'high', 'xhigh'] as const).map((e) => opencodeVariant(e, variants))
+    expect(pick(['low', 'high', 'max'])).toEqual(['low', undefined, 'high', 'max'])
+    expect(pick(['low', 'medium', 'high'])).toEqual(['low', 'medium', 'high', 'high'])
+    expect(pick(['none', 'low', 'medium', 'high', 'xhigh', 'max'])).toEqual(['low', 'medium', 'high', 'xhigh'])
+    expect(pick(['none', 'high'])).toEqual(['high', undefined, 'high', 'high'])
+    // Not levels of effort: a model with only these runs as it is.
+    expect(pick(['none', 'thinking'])).toEqual([undefined, undefined, undefined, undefined])
+    expect(pick([])).toEqual([undefined, undefined, undefined, undefined])
   })
 
   it("keeps the person's data dir, where V2 keeps the logins, and isolates the rest", () => {
@@ -87,7 +123,7 @@ describe("the OpenCode Go subscription's windows", () => {
 })
 
 // A stand-in `opencode` that logs every call and answers like v2.2.0 does.
-function fakeOpencode(opts: { hang?: boolean } = {}): { bin: string; calls: () => string[] } {
+function fakeOpencode(opts: { hang?: boolean; server?: string } = {}): { bin: string; calls: () => string[] } {
   const dir = mkdtempSync(join(tmpdir(), 'oc2-bin-'))
   const log = join(dir, 'calls.log')
   const bin = join(dir, 'opencode')
@@ -97,7 +133,7 @@ function fakeOpencode(opts: { hang?: boolean } = {}): { bin: string; calls: () =
 echo "$* | data=$XDG_DATA_HOME | claude=$OPENCODE_DISABLE_CLAUDE_CODE" >> "${log}"
 STOPPED='{"type":"error","error":{"message":"Transport: ECONNRESET"}}'
 case "$1 $2" in
-  "serve --hostname") echo "server listening on http://127.0.0.1:9"; exec sleep 30 ;;
+  "serve --hostname") echo "server listening on ${opts.server ?? 'http://127.0.0.1:9'}"; exec sleep 30 ;;
   "session export") echo '${EXPORT}' ;;
   "session delete") echo "Session $3 deleted" ;;
   "api --standalone") echo '${GO}' ;;
@@ -142,6 +178,52 @@ describe.skipIf(process.platform === 'win32')('the OpenCode engine on V2', () =>
     expect(exported).toMatch(new RegExp(`^session export ${session} --server http://127.0.0.1:9`))
     expect(deleted).toMatch(new RegExp(`^session delete ${session} --server http://127.0.0.1:9`))
   }, 20_000)
+
+  it("runs the model on the variant its server lists for the agent's effort", async () => {
+    // The turn's server, as far as the model list goes: it answers only with the turn's password,
+    // and the first time it is still loading its providers (503, as v2.3.2 does).
+    const asked: string[] = []
+    const http = createServer((req, res) => {
+      asked.push(req.url ?? '')
+      const ok = /^Basic /.test(req.headers.authorization ?? '') && req.url?.startsWith('/api/model?directory=')
+      const status = !ok ? 401 : asked.length === 1 ? 503 : 200
+      res.writeHead(status, { 'content-type': 'application/json' }).end(status === 200 ? JSON.stringify(MODELS) : '{}')
+    })
+    await new Promise<void>((r) => http.listen(0, '127.0.0.1', r))
+    try {
+      const oc = fakeOpencode({ server: `http://127.0.0.1:${(http.address() as AddressInfo).port}` })
+      const run = async (model: string, effort: Turn['effort']): Promise<string> => {
+        await collect(opencodeEngine(() => oc.bin, mkdtempSync(join(tmpdir(), 'oc2-app-')), async () => ({}), () => '2.3.2').run({ ...turn(), model, effort }))
+        return / -m (\S+)/.exec(oc.calls().findLast((c) => c.startsWith('run '))!)![1]!
+      }
+      expect(await run('opencode-go/deepseek-v4.1-flash', 'xhigh')).toBe('opencode-go/deepseek-v4.1-flash#max')
+      expect(await run('opencode-go/deepseek-v4.1-flash', 'low')).toBe('opencode-go/deepseek-v4.1-flash#low')
+      expect(await run('opencode-go/deepseek-v4.1-flash', 'medium')).toBe('opencode-go/deepseek-v4.1-flash')
+      // A model the list doesn't have, and one that names its variant already: as they are.
+      expect(await run('nobody/gpt-9', 'high')).toBe('nobody/gpt-9')
+      expect(await run('opencode-go/deepseek-v4.1-flash#low', 'xhigh')).toBe('opencode-go/deepseek-v4.1-flash#low')
+      expect(asked).toHaveLength(5)
+    } finally {
+      http.close()
+    }
+  }, 40_000)
+
+  it('runs the model as it is, without waiting, when the server has no model list', async () => {
+    let asked = 0
+    const http = createServer((_req, res) => {
+      asked++
+      res.writeHead(404).end()
+    })
+    await new Promise<void>((r) => http.listen(0, '127.0.0.1', r))
+    try {
+      const oc = fakeOpencode({ server: `http://127.0.0.1:${(http.address() as AddressInfo).port}` })
+      await collect(opencodeEngine(() => oc.bin, mkdtempSync(join(tmpdir(), 'oc2-app-')), async () => ({}), () => '2.0.0').run({ ...turn(), model: 'acme/gpt-9', effort: 'high' }))
+      expect(/ -m (\S+)/.exec(oc.calls().findLast((c) => c.startsWith('run '))!)![1]).toBe('acme/gpt-9')
+      expect(asked).toBe(1)
+    } finally {
+      http.close()
+    }
+  }, 40_000)
 
   it('counts what a stopped turn used and still deletes its session', async () => {
     const oc = fakeOpencode({ hang: true })
