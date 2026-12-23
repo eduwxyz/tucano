@@ -83,6 +83,7 @@ import { hashToView, viewToHash } from './address'
 
 import type { MiniApp } from '../../shared/types'
 import type { ExecutionPage, ExecutionQuery, ExecutionStep, HookCheck, HookService, Routine as RoutineRow, RoutineCalls, TracesTest, TracesView } from '../../shared/types'
+import { FELT_LOOK } from '../../shared/felt'
 export * from '../../shared/types'
 
 export type View =
@@ -1295,8 +1296,10 @@ export function saveAgent(agent: Agent, channelIds: string[]): Promise<void> {
 }
 
 export function newAgentDraft(): Agent {
+  const id = crypto.randomUUID()
   return {
-    id: crypto.randomUUID(),
+    id,
+    ...FELT_LOOK,
     name: '',
     handle: '',
     role: '',

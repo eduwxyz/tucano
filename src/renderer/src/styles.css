@@ -869,6 +869,13 @@ h3 {
   min-height: 31px;
   transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
+/* The faces are wider than the icons (Sidebar.tsx FACE_SIZE): an icon takes the same room, so every name lines up. */
+.sidebar .nav-item > .icon:first-child {
+  margin-inline: 4px;
+}
+.sidebar .sidebar__tool > .icon:first-child {
+  margin-inline: 5.5px;
+}
 .nav-item:hover {
   background: var(--hover);
   color: var(--text);
@@ -10526,6 +10533,130 @@ kbd {
   inset: 0;
   display: block;
 }
+/* A character in felt (Felt.tsx): 1em is its size. The picture leaves air for the fur, so it is drawn a
+   little over its box and the body fills it as the Tuca's square does. */
+.felt {
+  position: absolute;
+  inset: -9%;
+  display: block;
+}
+.felt__body,
+.felt__body > img,
+.felt__body > svg,
+.felt__eyes {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.felt__body {
+  transform-origin: 50% 90%;
+}
+/* The pointer moves the eyes by translate and the animations by transform, so both add up. */
+.felt__eyes {
+  translate: var(--gaze-x, 0) var(--gaze-y, 0);
+  transition: translate var(--dur-fast) var(--ease-out);
+}
+.felt__eyes i {
+  position: absolute;
+  translate: -50% -50%;
+  border-radius: 99em;
+  background: radial-gradient(circle at 42% 36%, #fbf5e8, #efe6d5 62%, #ddd2bd);
+  box-shadow: 0.006em 0.014em 0.022em rgb(0 0 0 / 0.42);
+  transition: left var(--dur-enter) var(--ease-out), top var(--dur-enter) var(--ease-out), width var(--dur-enter) var(--ease-out), height var(--dur-enter) var(--ease-out), rotate var(--dur-enter) var(--ease-out);
+}
+/* At rest, a big one breathes and blinks; a small one is still until its moment comes (MOMENTS). */
+.felt.is-idle:not(.is-small, .is-still) .felt__body {
+  animation: felt-breathe 3.6s ease-in-out infinite;
+}
+.felt.is-idle:not(.is-small, .is-still) .felt__eyes i {
+  animation: felt-blink 4.6s infinite;
+}
+.felt.is-glance-left .felt__eyes {
+  animation: felt-glance 1.5s ease-in-out;
+  --glance: -4.5%;
+}
+.felt.is-glance-right .felt__eyes {
+  animation: felt-glance 1.5s ease-in-out;
+  --glance: 4.5%;
+}
+.felt.is-idle.is-blink .felt__eyes i {
+  animation: felt-blink-twice 0.7s ease-in-out;
+}
+.felt.is-idle.is-tilt .felt__body {
+  animation: felt-tilt 1.2s ease-in-out;
+}
+.felt.is-idle.is-doze .felt__body {
+  animation: felt-doze 2.2s ease-in-out;
+}
+.felt.is-idle.is-hop .felt__body {
+  animation: felt-hop 1.1s ease-in-out;
+}
+/* At work it reads, line after line. */
+.felt.is-working .felt__body {
+  animation: felt-bob 0.64s ease-in-out infinite;
+}
+.felt.is-working .felt__eyes {
+  animation: felt-read 1.3s ease-in-out infinite;
+}
+/* Waiting on the person: it leans over and calls, then waits a while. */
+.felt.is-asking .felt__body {
+  rotate: -5deg;
+  animation: felt-call 3s ease-in-out infinite;
+}
+.felt.is-cheering .felt__body {
+  animation: felt-hop 0.75s ease-in-out 2;
+}
+@keyframes felt-breathe {
+  50% { transform: scale(0.992, 1.014); }
+}
+@keyframes felt-blink {
+  0%, 95%, 100% { scale: 1 1; }
+  97.5% { scale: 1 0.12; }
+}
+@keyframes felt-blink-twice {
+  0%, 50%, 100% { scale: 1 1; }
+  25%, 75% { scale: 1 0.12; }
+}
+@keyframes felt-glance {
+  0%, 100% { transform: none; }
+  25%, 75% { transform: translate(var(--glance), -1%); }
+}
+@keyframes felt-tilt {
+  0%, 100% { transform: none; }
+  30%, 70% { transform: rotate(7deg); }
+}
+@keyframes felt-doze {
+  0%, 100% { transform: none; }
+  55% { transform: translateY(2%) scale(1.03, 0.95); }
+  70% { transform: translateY(-2%); }
+}
+@keyframes felt-hop {
+  0%, 100% { transform: none; }
+  15% { transform: scale(1.05, 0.93); }
+  45% { transform: translateY(-11%) rotate(5deg); }
+  75% { transform: scale(1.05, 0.94); }
+}
+@keyframes felt-bob {
+  50% { transform: translateY(-2%) scale(1.01, 0.985); }
+}
+@keyframes felt-read {
+  0%, 100% { transform: translate(-4%, 3%); }
+  75% { transform: translate(4%, 3%); }
+}
+@keyframes felt-call {
+  0%, 30%, 100% { transform: none; }
+  8% { transform: translateY(-9%); }
+  15% { transform: scale(1.04, 0.94); }
+  22% { transform: translateY(-5%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .felt * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
 .avatar__photo {
   width: 100%;
   height: 100%;
@@ -18914,8 +19045,13 @@ button.agent-card__now:hover {
   padding: 14px;
 }
 .look-pop .looks {
-  max-height: 220px;
+  max-height: 230px;
   overflow-y: auto;
+}
+/* The finishes are one row: nothing to scroll. */
+.look-pop .looks[role='group'] {
+  flex: none;
+  overflow: visible;
 }
 /* A picker that brings its own label (the account): laid out as a row. */
 .lrow--picker:empty {
@@ -21277,16 +21413,33 @@ button.agent-card__now:hover {
 :root[data-holiday] .tuca__hat {
   display: inline;
 }
-/* The agents' hat sits on their square: as wide as it and a little more, a quarter of it above. */
-:root[data-holiday] .avatar--agent::after {
-  content: '';
+/* The agents' hat (AgentHat.tsx says where on each character): held by the middle of its rim. */
+.agent-hat,
+.avatar--agent::after {
   position: absolute;
-  left: 0;
-  top: -25%;
-  width: 110%;
-  height: 50%;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 -1 22 10'%3E%3Cpath d='M4 7 C 6 1, 13 -1, 18 2 L 21 6 C 18 4.5, 16 5, 16 7 Z' fill='%23C8302B'/%3E%3Crect x='3' y='5.5' width='14' height='3.4' rx='1.7' fill='%23fff'/%3E%3Ccircle cx='21' cy='6' r='2' fill='%23fff'/%3E%3C/svg%3E") no-repeat center / 100% 100%;
+  display: none;
+  aspect-ratio: 224 / 146;
+  translate: -43.8% -84.3%;
+  transform-origin: 43.8% 84.3%;
+  background: url('./assets/santa-hat.webp') no-repeat center / 100% 100%;
   pointer-events: none;
+}
+/* On the plain square and on a picture, as on the default face in felt. */
+.avatar--agent::after {
+  content: '';
+  left: 57%;
+  top: 5%;
+  width: 75%;
+  rotate: 9deg;
+}
+:root[data-holiday] .agent-hat,
+:root[data-holiday] .avatar--agent::after {
+  display: block;
+}
+/* Room over the first row, or the scrolling list would cut its hats. */
+:root[data-holiday] .look-pop .looks {
+  padding-top: 7px;
+  margin-top: -7px;
 }
 /* A line with no height at the top of the page: the lights hang over the header, take no room
    and no clicks. */

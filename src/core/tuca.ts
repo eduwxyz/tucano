@@ -11,6 +11,7 @@ import { channelName, codexValue, ENGINES, MAX_AGENT_ROUTINES, MODELS, routineCa
 import type { ToolDef } from './gateway'
 import { guideIndex } from './guide'
 import { SCREENS } from '../shared/screens'
+import { FELT_LOOK } from '../shared/felt'
 
 const COLORS: AgentColor[] = ['sky', 'indigo', 'violet', 'rose', 'amber', 'green', 'teal', 'graphite']
 const EFFORTS: Effort[] = ['low', 'medium', 'high']
@@ -257,6 +258,7 @@ export function agentFromDraft(d: AgentDraft, taken: string[], limit: number): A
     handle: freeHandle(d.name, taken),
     role: d.role,
     color: d.color,
+    ...FELT_LOOK,
     instructions: d.instructions,
     modelId: d.modelId,
     effort: d.effort,

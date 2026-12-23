@@ -4,6 +4,15 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- **Agents in felt.** A new finish for the default face and all 22 drawn characters: a body of fur in the agent's color with two patches of cream felt for eyes. It reads while the agent works, calls when something waits on the person, hops when the work is done, and now and then blinks, winks or looks around. New agents come in it; the ones there are keep their look, and flat, fluffy, glass and a picture of your own are still a click away.
+
+### Changed
+
+- **Larger faces in the sidebar.** Agents, the Tuca and people are drawn at 24 px instead of 18, and the names of every row line up.
+- **The agents' Christmas hat.** Drawn again in felt, with a fur rim and a bobble, and now on every drawn character and finish, set on each one's head; before, only the default face and pictures had it.
+
 ### Fixed
 
 - **An access approved "asking before each use" counts where it was approved.** The one change it lets go without a card now has to come from the same conversation (and thread) where the access was approved; anywhere else, the change waits for its own card. (#1021)

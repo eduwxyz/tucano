@@ -6,6 +6,7 @@ import { useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { autonomyChosen } from '../../../../shared/onboarding'
 import { proposalsOf, type Message } from '../../../../shared/types'
+import { FELT_LOOK } from '../../../../shared/felt'
 import { createFromDraft, messagesIn, navigate, openDm, sendMessage, undoProposal, useStore } from '../../store'
 import { describeRoutine } from '../Routines'
 import { AgentAvatar, Icon } from '../ui'
@@ -76,7 +77,7 @@ export function LeveDraft({ message }: { message: Message }): ReactNode {
     )}
     <div className={`lv-draft ${settled ? 'is-settled' : ''}`}>
       <div className="lv-draft__head">
-        <AgentAvatar agent={created ?? { name: d.name, color: d.color }} size={40} still />
+        <AgentAvatar agent={created ?? { name: d.name, color: d.color, ...FELT_LOOK }} size={40} still />
         <div className="grow">
           <strong>{L('ui.leve.draft.dealWithName', { name: created?.name ?? d.name })}</strong>
           {d.role && <span>{d.role}</span>}

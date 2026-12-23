@@ -6,6 +6,7 @@ import type { StoreAgent, StoreItem, StoreService } from '../../../../shared/sto
 import { agentsCount, routinesCount, routinesOf, worksWith } from './words'
 import { AgentAvatar, Icon, type IconName } from '../ui'
 import { NETWORK_NAMES, NETWORKS, linkOf } from '../../../../shared/social'
+import { FELT_LOOK } from '../../../../shared/felt'
 import { openExternal } from '../../store'
 import { SocialMark } from './Social'
 
@@ -14,7 +15,7 @@ import { SocialMark } from './Social'
 export function Face({ agent, size, still }: { agent: Pick<StoreAgent, 'name' | 'color'>; size: number; still?: boolean }): ReactNode {
   return (
     <span className="lj-face" style={{ '--lj-s': `${size}px` } as CSSProperties}>
-      <AgentAvatar agent={{ name: agent.name, color: agent.color }} size={size} still={still} />
+      <AgentAvatar agent={{ name: agent.name, color: agent.color, ...FELT_LOOK }} size={size} still={still} />
     </span>
   )
 }

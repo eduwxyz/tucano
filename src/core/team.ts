@@ -27,7 +27,7 @@ interface TeamFile {
     color: AgentColor
     customColor?: string
     avatar?: Agent['avatar'] // the drawn one; a picture stays on its computer
-    avatarFinish?: Agent['avatarFinish'] // the drawn one's finish (fur or glass)
+    avatarFinish?: Agent['avatarFinish'] // the drawn one's finish (felt, fur or glass)
     instructions: string
     model: string
     effort: Effort

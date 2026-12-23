@@ -49,6 +49,7 @@ import { describeRoutine } from './Routines'
 import { AutonomyPick } from './AutonomyPick'
 import { confirmDialog } from './Dialogs'
 import { autonomyChosen, FIRST_AUTONOMY, storedAutonomy } from '../../../shared/onboarding'
+import { FELT_LOOK } from '../../../shared/felt'
 import { AgentAvatar, ago, Icon, type IconName } from './ui'
 import { ConnectorTile } from './ConnectorStore'
 import { lastSaid, tucaConversations, tucaTitle } from '../tuca-conversations'
@@ -770,7 +771,7 @@ function ProposalSide({ message, model, onUse, onTeam }: { message?: Message; mo
   return (
     <div className={`onb-tc__card is-${stage}`}>
       <div className="onb-tc__card-head" key={d ? `${message?.id}-${stage}` : 'empty'}>
-        {d ? <AgentAvatar agent={created ?? { name: d.name, color: d.color }} size={36} /> : <span className="onb-tc__ghost" aria-hidden />}
+        {d ? <AgentAvatar agent={created ?? { name: d.name, color: d.color, ...FELT_LOOK }} size={36} /> : <span className="onb-tc__ghost" aria-hidden />}
         <div className="grow">
           <strong>{created?.name ?? d?.name ?? L('ui.onboarding.proposal')}</strong>
           <span className="muted small">

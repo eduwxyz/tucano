@@ -934,7 +934,7 @@ const COLUMNS: [string, string, string][] = [
   // The picture a connector wears: a small image as a data URL (src/renderer/src/connector-icon.ts).
   // Empty: the store's mark, or the icon of its kind.
   ['connectors', 'icon', 'TEXT'],
-  // A drawn avatar's finish, open-bot-avatar's material: 'fluffy' or 'glass'; empty: flat (AvatarFinish).
+  // A drawn avatar's finish: 'felt', 'fluffy' or 'glass'; empty: flat (AvatarFinish).
   ['agents', 'avatar_finish', 'TEXT'],
   // A channel's name as it was typed; closed (1): only its people read it; pair (1): a conversation between two
   // people; archived (1): set aside by its last person (src/shared/types.ts Conversation).

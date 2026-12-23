@@ -10,9 +10,9 @@ import type { PageSigns } from './wall'
 import { L, locale, type Lang } from './lang'
 
 export type AgentColor = 'sky' | 'indigo' | 'violet' | 'rose' | 'amber' | 'green' | 'teal' | 'graphite'
-// A drawn avatar's finish (open-bot-avatar's materials). Flat is the default and isn't stored.
-export type AvatarFinish = 'fluffy' | 'glass'
-export const AVATAR_FINISHES: readonly AvatarFinish[] = ['fluffy', 'glass']
+// A drawn avatar's finish: Tucano's felt, or one of open-bot-avatar's materials. Flat isn't stored.
+export type AvatarFinish = 'felt' | 'fluffy' | 'glass'
+export const AVATAR_FINISHES: readonly AvatarFinish[] = ['felt', 'fluffy', 'glass']
 export type GrantLevel = 'none' | 'read' | 'read_write'
 export type ToolClass = 'read' | 'write' | 'sensitive'
 export type EngineId = 'claude' | 'codex' | 'opencode' | 'pi' | 'antigravity' | 'cursor' | 'grok' | 'cline' | 'hermes' | 'endpoint' | 'copilot' | 'dsh'
@@ -85,7 +85,7 @@ export interface Agent {
   customColor?: string // a color of the person's own (#rrggbb), over `color`
   picture?: string // a small picture (data URL), over the face
   avatar?: AvatarDefinition // a drawn character (open-bot-avatar), over the face; a picture wins over it
-  avatarFinish?: AvatarFinish // the drawn character's finish: fur or glass; unset: flat, as it always was
+  avatarFinish?: AvatarFinish // the drawn character's finish: felt, fur or glass; unset: flat
   wiki?: WikiAccess // what it can do with the wiki; 'read' when unset
   instructions: string
   modelId: string

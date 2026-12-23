@@ -71,6 +71,10 @@ import { MiniAppMark } from './MiniApp'
 import { canRevoke } from './People'
 import { cancelInvite, inviteDates, inviteSummary, renewAndShow } from './InviteFlow'
 
+// Every face in the sidebar, the Tuca's and the people's too. Felt needs this much to show its eyes and its
+// fur; styles.css gives the icons of the other rows the same room.
+const FACE_SIZE = 24
+
 // The wiki stays lit on any of its pages, and the Loja on any of its own.
 const same = (a: View | null, b: View): boolean => (b.kind === 'wiki' || b.kind === 'store' ? a?.kind === b.kind : JSON.stringify(a) === JSON.stringify(b))
 
@@ -97,7 +101,7 @@ function NavItem({ view, icon, label, badge, fresh }: { view: View; icon: IconNa
 function TucaItem(): ReactNode {
   return (
     <button className="nav-item" data-coach="tuca" onClick={openTuca} title={L('ui.sidebar.askTucaHePassesItToWhoever')}>
-      <TucaMark size={18} />
+      <TucaMark size={FACE_SIZE} />
       <span className="nav-item__label">Tuca</span>
       <span className="nav-item__meta nav-item__role">{L('ui.sidebar.routesYourRequests')}</span>
     </button>
@@ -274,7 +278,7 @@ function Tucked({ items }: { items: TopItem[] }): ReactNode {
   const [open, setOpen] = useState(false)
   const team = useStore(teamMode)
   const glyph = (i: TopItem): ReactNode =>
-    i === 'tuca' ? <TucaMark size={18} /> : i === 'approvals' ? <Icon name="shield" /> : i === 'board' ? <Icon name="board" /> : i === 'store' ? <Icon name="store" /> : <Glyph name={i} />
+    i === 'tuca' ? <TucaMark size={FACE_SIZE} /> : i === 'approvals' ? <Icon name="shield" /> : i === 'board' ? <Icon name="board" /> : i === 'store' ? <Icon name="store" /> : <Glyph name={i} />
   return (
     <div className={`tucked ${open ? 'is-open' : ''}`}>
       <button type="button" className="tucked__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -869,7 +873,7 @@ function PersonItem({ person, pair, fresh }: { person: { id: string; name: strin
   const unread = pair?.unread ?? 0
   return (
     <button className={`nav-item person-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''}`} onClick={() => (pair ? navigate({ kind: 'conversation', id: pair.id }) : void openPair(person.id))}>
-      <MeAvatar initials={initials(person.name)} picture={person.picture} size={18} />
+      <MeAvatar initials={initials(person.name)} picture={person.picture} size={FACE_SIZE} />
       <span className="nav-item__label">{person.name}</span>
       {fresh ? <span className="person-item__new">{L('ui.sidebar.justJoined')}</span> : person.role !== 'member' && <span className="nav-item__meta person-item__role">{roleLabel(person.role)}</span>}
       {unread ? (
@@ -898,7 +902,7 @@ function InviteItem({ invite, mine, onMenu }: { invite: Invite; mine: boolean; o
     )
   return (
     <button className="nav-item invite-item" onClick={menu} onContextMenu={menu}>
-      <span className="avatar avatar--me invite-face" style={{ width: 18, height: 18, fontSize: 18 * 0.36 }} aria-hidden>
+      <span className="avatar avatar--me invite-face" style={{ width: FACE_SIZE, height: FACE_SIZE, fontSize: FACE_SIZE * 0.36 }} aria-hidden>
         {(who.slice(0, 1) || '?').toUpperCase()}
       </span>
       <span className="nav-item__label">{who || L('ui.invite.invite')}</span>
@@ -968,7 +972,7 @@ const AgentRow = memo(function AgentRow({ id, dm, unread, owner }: { id: string;
   return (
     <>
       <button {...(dm && chatDrop(dm))} className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => (dm ? navigate({ kind: 'conversation', id: dm }) : agent.archived ? navigate({ kind: 'agent', id }) : void openDm(id))}>
-        <AgentAvatar agent={agent} size={18} busy={working} />
+        <AgentAvatar agent={agent} size={FACE_SIZE} busy={working} asks={attention} />
         <span className="nav-item__label">{agent.name}</span>
         <RoleMeta role={agent.role} owner={owner} />
         {agent.specialty?.state === 'studying' && <span className="nav-item__studying">{L('ui.specialty.studying')}</span>}
