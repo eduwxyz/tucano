@@ -40,6 +40,8 @@ describe('reading just what is asked', () => {
     const db = seeded()
     expect(db.messagesWithRun(['working']).map((m) => m.id)).toEqual(['m1'])
     expect(db.messagesWithRun(['working', 'waiting_approval']).map((m) => m.id)).toEqual(['m1', 'm3'])
+    expect(db.messagesWithRun(['done']).map((m) => m.id)).toEqual(['m2'])
+    expect(db.messagesWithRun(['working', 'done']).map((m) => m.id)).toEqual(['m1', 'm2'])
     expect(db.messagesWithRun([])).toEqual([])
   })
 
@@ -129,5 +131,33 @@ describe('indexes for what runs often', () => {
     expect(inner.isTransaction).toBe(false)
     db.tx(() => db.saveMessage(msg('m5', 'c1', 5))) // a write right after a get still goes through
     expect(db.message('m5')?.text).toBe('m5')
+  })
+
+  it('hot message, delegation, approval, and receipt queries use their indexes even after ANALYZE', () => {
+    const db = seeded()
+    const inner = (db as unknown as { db: DatabaseSync }).db
+    // Populate enough finished rows so the planner chooses indexes instead of small-table scans.
+    db.tx(() => {
+      for (let i = 0; i < 60; i++) {
+        db.saveMessage(msg(`done-${i}`, 'c1', 100 + i, { run: { status: 'done', endedAt: 100 + i, steps: [] } }))
+        db.createApproval({ ...approval(`ap-${i}`, 'approved'), messageId: `done-${i}`, createdAt: 100 + i })
+        db.saveDelegation({ id: `del-${i}`, from: 'a1', to: 'a2', conversationId: 'c2', rootId: `root-${i}`, originConversationId: 'c1', originThreadId: 't1', originMessageId: `done-${i}`, requestedBy: db.ownerId(), text: `task ${i}`, state: 'done', createdAt: 100 + i, endedAt: 100 + i, told: true })
+        db.addReceipt({ messageId: `done-${i}`, agentId: 'a1', engine: 'claude', model: 'sonnet', inputTokens: 10, cacheReadTokens: 0, outputTokens: 5, ms: 10, at: 100 + i })
+      }
+      db.saveMessage(msg('long-reply', 'c1', 50, { run: { status: 'done', endedAt: 200, steps: [] } }))
+      db.saveMessage(msg('after-reply', 'c1', 180, { run: { status: 'done', endedAt: 185, steps: [] } }))
+    })
+    inner.exec('ANALYZE')
+
+    expect(plan(inner, "SELECT * FROM messages WHERE run IS NOT NULL AND json_extract(run, '$.status') <> 'done' AND json_extract(run, '$.status') IN ('working') ORDER BY at")).toContain('messages_active_run')
+    expect(plan(inner, "SELECT * FROM messages WHERE conversation_id = 'c1' AND COALESCE(json_extract(run, '$.endedAt'), at) > 155 ORDER BY COALESCE(json_extract(run, '$.endedAt'), at)")).toContain('messages_said_at')
+    expect(plan(inner, "SELECT * FROM messages WHERE send_mode = 'queue' ORDER BY at")).toContain('messages_queued')
+    expect(plan(inner, "SELECT * FROM approvals WHERE message_id = 'done-10' ORDER BY created_at DESC LIMIT 1")).toContain('approvals_by_message')
+    expect(plan(inner, "SELECT * FROM delegations WHERE from_agent = 'a1' AND origin_conversation_id = 'c1' AND origin_thread_id = 't1' ORDER BY created_at")).toContain('delegations_by_origin')
+    expect(plan(inner, "SELECT * FROM delegations WHERE state = 'open' OR ended_at >= 155 ORDER BY created_at DESC")).toContain('delegations_ended_at')
+    expect(plan(inner, 'SELECT * FROM receipts WHERE at >= 155 ORDER BY at')).toContain('receipts_by_at')
+
+    // messagesSaidAfter preserves `at` ordering even though SQL orders by saidAt to use `messages_said_at`.
+    expect(db.messagesSaidAfter('c1', 159).map((m) => m.id)).toEqual(['long-reply', 'after-reply'])
   })
 })
