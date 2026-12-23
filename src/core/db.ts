@@ -982,7 +982,16 @@ export function freshSchema(): Shape {
     `)
     for (const [table, column, type] of COLUMNS)
       if (!(mem.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column)) mem.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
-    mem.exec('CREATE UNIQUE INDEX IF NOT EXISTS people_email ON people(email COLLATE NOCASE) WHERE removed_at IS NULL')
+    mem.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS people_email ON people(email COLLATE NOCASE) WHERE removed_at IS NULL;
+      CREATE INDEX IF NOT EXISTS messages_active_run ON messages (json_extract(run, '$.status'), at) WHERE run IS NOT NULL AND json_extract(run, '$.status') <> 'done';
+      CREATE INDEX IF NOT EXISTS messages_said_at ON messages (conversation_id, COALESCE(json_extract(run, '$.endedAt'), at));
+      CREATE INDEX IF NOT EXISTS messages_queued ON messages (at) WHERE send_mode = 'queue';
+      CREATE INDEX IF NOT EXISTS approvals_by_message ON approvals (message_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS delegations_by_origin ON delegations (from_agent, origin_conversation_id, origin_thread_id, created_at);
+      CREATE INDEX IF NOT EXISTS delegations_ended_at ON delegations (ended_at) WHERE ended_at IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS receipts_by_at ON receipts (at);
+    `)
     const rows = mem.prepare("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid").all() as { type: string; name: string; sql: string }[]
     const tables = new Map(rows.filter((r) => r.type === 'table').map((r) => [r.name, r.sql]))
     freshShape = {
@@ -2009,8 +2018,15 @@ export class Db {
   }
 
   // What was said after `at`: a reply counts from when it ended (saidAt), so one that started before `at` is still here.
+  // Ordered by the indexed expression in SQL so SQLite uses `messages_said_at` even after ANALYZE, then returned in `at` order.
   messagesSaidAfter(conversationId: string, at: number): Message[] {
-    return (this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND COALESCE(json_extract(run, '$.endedAt'), at) > ? ORDER BY at`).all(conversationId, at) as Row[]).map((r) => this.toMessage(r))
+    return (
+      this.db
+        .prepare(`SELECT * FROM messages WHERE conversation_id = ? AND COALESCE(json_extract(run, '$.endedAt'), at) > ? ORDER BY COALESCE(json_extract(run, '$.endedAt'), at)`)
+        .all(conversationId, at) as Row[]
+    )
+      .map((r) => this.toMessage(r))
+      .sort((a, b) => a.at - b.at)
   }
 
   // What the window opens with: each conversation's latest `n` messages outside threads, the threads
@@ -2162,11 +2178,13 @@ export class Db {
   }
 
   // The replies whose run is in one of these states, oldest first. Found in SQL: the rest of
-  // the messages are never parsed.
+  // the messages are never parsed. Adding `<> 'done'` when 'done' isn't asked lets SQLite use
+  // the partial index `messages_active_run` instead of scanning every finished reply.
   messagesWithRun(statuses: Run['status'][]): Message[] {
     if (!statuses.length) return []
+    const active = !statuses.includes('done') ? " AND json_extract(run, '$.status') <> 'done'" : ''
     const rows = this.db
-      .prepare(`SELECT * FROM messages WHERE run IS NOT NULL AND json_extract(run, '$.status') IN (${statuses.map(() => '?').join(', ')}) ORDER BY at`)
+      .prepare(`SELECT * FROM messages WHERE run IS NOT NULL${active} AND json_extract(run, '$.status') IN (${statuses.map(() => '?').join(', ')}) ORDER BY at`)
       .all(...statuses) as Row[]
     return rows.map((r) => this.toMessage(r))
   }
