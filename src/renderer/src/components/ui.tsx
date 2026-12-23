@@ -6,6 +6,10 @@ import { useEffect, useRef, useState, type CSSProperties, type InputHTMLAttribut
 import type { Agent, AgentColor } from '../store'
 import type { AvatarFinish } from '../../../shared/types'
 import gallery from '../assets/bot-avatars.json'
+import { FACE } from '../../../shared/felt'
+import { CHEER_MS, hasFelt } from '../felt'
+import { AgentHat } from './AgentHat'
+import { FeltAvatar } from './Felt'
 
 const PATHS: Record<string, ReactNode> = {
   hash: <path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" />,
@@ -296,12 +300,13 @@ export const agentHex = (agent: Pick<Agent, 'color'> & Partial<Pick<Agent, 'cust
 // of the app until someone picks them. Each draws on one WebGL canvas shared by every avatar that wears it,
 // and falls back to flat without WebGL2.
 type Material = NonNullable<AvatarOptions['material']>
-const FINISHES: Record<AvatarFinish, () => Promise<Material>> = {
+type DrawnFinish = Exclude<AvatarFinish, 'felt'> // felt is Tucano's own (Felt.tsx)
+const FINISHES: Record<DrawnFinish, () => Promise<Material>> = {
   fluffy: () => import('open-bot-avatar/materials/fluffy').then((m) => m.fluffy),
   glass: () => import('open-bot-avatar/materials/glass').then((m) => m.glass)
 }
-const loaded: Partial<Record<AvatarFinish, Material>> = {}
-function useMaterial(finish?: AvatarFinish): Material {
+const loaded: Partial<Record<DrawnFinish, Material>> = {}
+function useMaterial(finish?: DrawnFinish): Material {
   const [material, setMaterial] = useState<Material>(() => (finish && loaded[finish]) || 'flat')
   useEffect(() => {
     const ready = finish ? loaded[finish] : 'flat'
@@ -318,7 +323,7 @@ function useMaterial(finish?: AvatarFinish): Material {
 
 // A drawn avatar. Big ones and busy ones move (busy: working, then a happy look); the rest are one still
 // picture, so a long chat stays light (a caller can ask for a still one). The biggest follow the pointer with their eyes.
-function DrawnAvatar({ definition, color, finish, size, busy, happy, still }: { definition: AvatarDefinition; color: string; finish?: AvatarFinish; size: number; busy?: boolean; happy?: boolean; still?: boolean }): ReactNode {
+function DrawnAvatar({ definition, color, finish, size, busy, happy, still }: { definition: AvatarDefinition; color: string; finish?: DrawnFinish; size: number; busy?: boolean; happy?: boolean; still?: boolean }): ReactNode {
   const host = useRef<HTMLSpanElement>(null)
   const avatar = useRef<MountedAvatar | null>(null)
   const material = useMaterial(finish)
@@ -333,14 +338,23 @@ function DrawnAvatar({ definition, color, finish, size, busy, happy, still }: { 
 
 // busy: the face's eyes read, left to right, while the agent works, and a drawn avatar takes its working state.
 // Otherwise they blink now and then. Right after the work ends, a happy look. A picture wins over a drawn
-// avatar, and both over the face.
-export function AgentAvatar({ agent, size = 32, busy, still }: { agent: Pick<Agent, 'name' | 'color'> & Partial<Pick<Agent, 'kind' | 'customColor' | 'picture' | 'avatar' | 'avatarFinish'>>; size?: number; busy?: boolean; still?: boolean }): ReactNode {
-  const happy = useJustEnded(!!busy, 600)
+// avatar, and both over the face. asks: it is waiting on the person (only felt shows it).
+export function AgentAvatar({ agent, size = 32, busy, still, asks }: { agent: Pick<Agent, 'name' | 'color'> & Partial<Pick<Agent, 'kind' | 'customColor' | 'picture' | 'avatar' | 'avatarFinish'>>; size?: number; busy?: boolean; still?: boolean; asks?: boolean }): ReactNode {
+  const inFelt = !agent.picture && agent.avatarFinish === 'felt' && !!agent.avatar && hasFelt(agent.avatar.id)
+  const happy = useJustEnded(!!busy, inFelt ? CHEER_MS : 600)
   if (agent.kind === 'tuca') return <TucaMark size={size} busy={busy} happy={happy} />
-  if (!agent.picture && agent.avatar)
+  // The default face without a finish is the plain square below, as it always was.
+  if (!agent.picture && agent.avatar && (agent.avatarFinish || agent.avatar.id !== FACE.id))
     return (
       <span className="avatar avatar--drawn" style={{ width: size, height: size }}>
-        <DrawnAvatar definition={agent.avatar} color={agent.customColor ?? HEX[agent.color]} finish={agent.avatarFinish} size={size} busy={busy} happy={happy} still={still} />
+        {inFelt ? (
+          <FeltAvatar definition={agent.avatar} color={agentHex(agent)} size={size} busy={busy} happy={happy} asks={asks} still={still} />
+        ) : (
+          <>
+            <DrawnAvatar definition={agent.avatar} color={agentHex(agent)} finish={agent.avatarFinish === 'felt' ? undefined : agent.avatarFinish} size={size} busy={busy} happy={happy} still={still} />
+            <AgentHat id={agent.avatar.id} />
+          </>
+        )}
         <span className="sr-only">{agent.name}</span>
       </span>
     )

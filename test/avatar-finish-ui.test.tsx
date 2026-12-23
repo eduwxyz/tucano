@@ -1,4 +1,5 @@
-// A drawn avatar's finish: the look picker offers flat, fur and glass once a drawn character is chosen,
+// A drawn avatar's finish: the look picker offers felt first, then flat, fur and glass, on any character and
+// on the default face; felt is Tucano's own (it says what the agent is doing by its state),
 // and a drawn avatar mounts with the chosen material (loaded only when used) and moves through the
 // open-bot-avatar states: working while its agent works, a happy mood right after.
 import { parseHTML } from 'linkedom'
@@ -7,6 +8,7 @@ import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { examples } from 'open-bot-avatar'
 import type { Agent } from '../src/shared/types'
+import { FACE, FELT_LOOK } from '../src/shared/felt'
 
 const { window, document } = parseHTML('<!doctype html><html><body><div id="root"></div></body></html>')
 Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Node: window.Node, IS_REACT_ACT_ENVIRONMENT: true })
@@ -34,21 +36,44 @@ const click = (label: string): Promise<void> => act(async () => void document.qu
 const settle = (): Promise<void> => act(async () => new Promise((r) => setTimeout(r, 0)))
 
 describe('a drawn avatar’s finish', () => {
-  it('is offered once a drawn character is chosen, and saved as fur or glass (flat clears it)', async () => {
+  it('is offered felt first, and saved with the character (flat clears it)', async () => {
     const patch = vi.fn()
     const agent: Pick<Agent, 'name' | 'color' | 'customColor' | 'picture' | 'avatar' | 'avatarFinish'> = { name: 'Lia', color: 'sky', avatar: cat }
     await act(async () => root.render(<LookPicker agent={agent} patch={patch} />))
-    await click('Felpudo')
-    expect(patch).toHaveBeenLastCalledWith({ avatarFinish: 'fluffy' })
+    expect([...document.querySelectorAll('[role="group"] .look')].map((el) => el.getAttribute('aria-label'))).toEqual(['Feltro', 'Liso', 'Felpudo', 'Vidro'])
+    await click('Feltro')
+    expect(patch).toHaveBeenLastCalledWith({ avatar: cat, avatarFinish: 'felt' })
     await click('Vidro')
-    expect(patch).toHaveBeenLastCalledWith({ avatarFinish: 'glass' })
+    expect(patch).toHaveBeenLastCalledWith({ avatar: cat, avatarFinish: 'glass' })
     await click('Liso')
-    expect(patch).toHaveBeenLastCalledWith({ avatarFinish: undefined })
+    expect(patch).toHaveBeenLastCalledWith({ avatar: cat, avatarFinish: undefined })
   })
 
-  it('is not offered without a drawn character', async () => {
-    await act(async () => root.render(<LookPicker agent={{ name: 'Lia', color: 'sky' }} patch={vi.fn()} />))
-    expect(document.querySelector('[aria-label="Felpudo"]')).toBeNull()
+  it('goes on the default face too, and flat brings back the plain square', async () => {
+    const patch = vi.fn()
+    await act(async () => root.render(<LookPicker agent={{ name: 'Lia', color: 'sky' }} patch={patch} />))
+    expect(document.querySelector('.felt')).not.toBeNull() // only the finish on offer
+    expect(document.querySelector('.looks .felt')?.closest('[role="group"]')).not.toBeNull()
+    await click('Feltro')
+    expect(patch).toHaveBeenLastCalledWith(FELT_LOOK)
+    await act(async () => root.render(<LookPicker agent={{ name: 'Lia', color: 'sky', ...FELT_LOOK }} patch={patch} />))
+    await click('Liso')
+    expect(patch).toHaveBeenLastCalledWith({ avatar: undefined, avatarFinish: undefined })
+  })
+
+  it('shows and picks the characters in the finish the agent has, and in felt from a picture', async () => {
+    const patch = vi.fn()
+    const pick = (title: string): Promise<void> => act(async () => void document.querySelector(`[title="${title}"]`)!.dispatchEvent(new window.Event('click', { bubbles: true })))
+    await act(async () => root.render(<LookPicker agent={{ name: 'Lia', color: 'sky', ...FELT_LOOK }} patch={patch} />))
+    expect(document.querySelector('.look')!.getAttribute('title')).toBe('Rosto padrão')
+    await pick(cat.name)
+    expect(patch).toHaveBeenLastCalledWith({ avatar: cat, avatarFinish: 'felt', picture: undefined })
+    await act(async () => root.render(<LookPicker agent={{ name: 'Lia', color: 'sky' }} patch={patch} />))
+    await pick(cat.name)
+    expect(patch).toHaveBeenLastCalledWith({ avatar: cat, avatarFinish: undefined, picture: undefined })
+    await act(async () => root.render(<LookPicker agent={{ name: 'Lia', color: 'sky', picture: 'data:image/png;base64,AA' }} patch={patch} />))
+    await pick(cat.name)
+    expect(patch).toHaveBeenLastCalledWith({ avatar: cat, avatarFinish: 'felt', picture: undefined })
   })
 
   it('mounts with the chosen material and works while its agent works', async () => {
@@ -70,6 +95,23 @@ describe('a drawn avatar’s finish', () => {
     await act(async () => root.render(<AgentAvatar agent={{ name: 'Lia', color: 'sky', avatar: cat, avatarFinish: 'fluffy' }} size={22} />))
     await settle()
     expect(mounted.at(-1)).toMatchObject({ material: 'FUR', still: true })
+  })
+
+  it('in felt: works, waits on the person, cheers when done and goes back to rest, never through the library', async () => {
+    const shown = async (props: { busy?: boolean; asks?: boolean }): Promise<string> => (await act(async () => root.render(<AgentAvatar agent={{ name: 'Lia', color: 'sky', ...FELT_LOOK }} size={24} {...props} />)), document.querySelector('.felt')!.className)
+    expect(await shown({})).toContain('is-idle')
+    expect(await shown({ asks: true })).toContain('is-asking')
+    expect(await shown({ busy: true, asks: true })).toContain('is-working')
+    expect(await shown({})).toContain('is-cheering')
+    expect(mounted).toEqual([])
+  })
+
+  it('a character with no felt of its own is drawn flat, and the default face with no finish is the plain square', async () => {
+    await act(async () => root.render(<AgentAvatar agent={{ name: 'Lia', color: 'sky', avatar: { ...cat, id: 'someone-elses' }, avatarFinish: 'felt' }} size={24} />))
+    await settle()
+    expect(mounted.at(-1)).toMatchObject({ material: 'flat' })
+    await act(async () => root.render(<AgentAvatar agent={{ name: 'Lia', color: 'sky', avatar: FACE }} size={24} />))
+    expect(document.querySelector('.avatar__eyes')).not.toBeNull()
   })
 
   it('stays flat without a finish', async () => {

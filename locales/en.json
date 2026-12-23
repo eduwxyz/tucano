@@ -7604,6 +7604,7 @@
   "ui.pages.fallbackModel": "Fallback model",
   "ui.pages.fallbackUsesTheSameModel": "The fallback uses the same model and account as the main model, so it will not be used.",
   "ui.pages.fallbackUsesTheSameRuntime": "The fallback uses the same runtime and account, so it also reaches the subscription limit.",
+  "ui.pages.felt": "Felt",
   "ui.pages.fileTooBigToSendThroughThe": "File too big to send through the browser. Import it in the desktop app, or export without the files.",
   "ui.pages.filesleftoutOfTheAgentsFiles": " {filesLeftOut, plural, =1 {1 of the agents’ files was} other {{filesLeftOut} of the agents' files were}} left out to fit in one upload.",
   "ui.pages.fillInWithTheDemoServerA": "Fill in with the demo server (a local task list)",

@@ -5939,6 +5939,7 @@
   "ui.pages.fallbackModel": "Yedek model",
   "ui.pages.fallbackUsesTheSameModel": "Yedek, ana modelle aynı model ve hesabı kullanıyor; bu yüzden hiç kullanılmayacak.",
   "ui.pages.fallbackUsesTheSameRuntime": "Yedek aynı çalışma ortamını ve hesabı kullanıyor; bu yüzden o da abonelik sınırına ulaşır.",
+  "ui.pages.felt": "Keçe",
   "ui.pages.fileTooBigToSendThroughThe": "Dosya tarayıcıdan göndermek için çok büyük. Masaüstü uygulamasında içe aktar ya da dosyalar olmadan dışa aktar.",
   "ui.pages.filesleftoutOfTheAgentsFiles": " Tek yüklemeye sığması için ajanların dosyalarından {filesLeftOut, plural, =1 {1 tanesi} other {{filesLeftOut} tanesi}} dışarıda bırakıldı.",
   "ui.pages.fillInWithTheDemoServerA": "Demo sunucuyla doldur (yerel bir görev listesi)",

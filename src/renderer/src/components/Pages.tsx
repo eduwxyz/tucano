@@ -125,6 +125,8 @@ import { accountLabel, ApprovalCard, QuestionCard, questionDrafts, toolWords } f
 import { ProposalCard } from './Tuca'
 import { confirmDeleteAgent, confirmDialog, ContextMenu, type MenuItem, type MenuState } from './Dialogs'
 import { Modal } from './Modal'
+import type { AvatarDefinition } from 'open-bot-avatar'
+import { FACE } from '../../../shared/felt'
 import { AgentAvatar, AVATARS, Icon, type IconName, NumberInput, SleepingToucan, time, tokens, UsageBar } from './ui'
 import { Select } from './Select'
 import { AccessPill, type PillOption, type PillTone } from './AccessPill'
@@ -258,7 +260,7 @@ export function ColorPicker({ agent, patch }: { agent: Pick<Agent, 'color' | 'cu
 
 // How an agent looks, in words: its color and its face (a drawn character's name, a picture, or the default).
 export function lookSummary(agent: Pick<Agent, 'color' | 'customColor' | 'picture' | 'avatar'>): [color: string, face: string] {
-  return [agent.customColor ? L('ui.pages.ownColor') : COLOR_NAME()[agent.color], agent.picture ? L('ui.pages.picture') : agent.avatar ? agent.avatar.name : L('ui.pages.defaultFace')]
+  return [agent.customColor ? L('ui.pages.ownColor') : COLOR_NAME()[agent.color], agent.picture ? L('ui.pages.picture') : agent.avatar && agent.avatar.id !== FACE.id ? agent.avatar.name : L('ui.pages.defaultFace')]
 }
 
 // How an agent looks, here and in the onboarding: the face, a drawn character or a picture
@@ -283,21 +285,25 @@ export function LookPicker({ agent, patch, tile = false }: { agent: Pick<Agent, 
       }}
     />
   )
-  // A drawn character's finish, each shown on the character itself: flat (as always), fur or glass.
+  // The finish, each shown on the character itself, felt first. Flat, the default face is the plain square,
+  // which is no drawn character at all.
   const finishes: { finish?: AvatarFinish; label: string }[] = [
+    { finish: 'felt', label: L('ui.pages.felt') },
     { label: L('ui.pages.flat') },
     { finish: 'fluffy', label: L('ui.pages.fluffy') },
     { finish: 'glass', label: L('ui.pages.glass') }
   ]
+  const wearing = (avatar: AvatarDefinition, finish?: AvatarFinish): Pick<Agent, 'avatar' | 'avatarFinish'> => ({ avatar: avatar.id === FACE.id && !finish ? undefined : avatar, avatarFinish: finish })
+  // The characters are shown, and picked, in the finish the agent has; from a picture, in felt.
+  const finish = agent.picture ? 'felt' : agent.avatarFinish
+  const chosen = agent.avatar ?? FACE
   return (
     <>
       <div className="looks">
-        <button type="button" className={`look ${!agent.picture && !agent.avatar ? 'is-active' : ''}`} title={L('ui.pages.defaultFace2')} onClick={() => patch({ avatar: undefined, picture: undefined })}>
-          <AgentAvatar agent={base} size={30} />
-        </button>
-        {AVATARS.map((a) => (
-          <button key={a.id} type="button" className={`look ${!agent.picture && agent.avatar?.id === a.id ? 'is-active' : ''}`} title={a.name} onClick={() => patch({ avatar: a, picture: undefined })}>
-            <AgentAvatar agent={{ ...base, avatar: a }} size={30} />
+        {[FACE, ...AVATARS].map((a) => (
+          <button key={a.id} type="button" className={`look ${!agent.picture && chosen.id === a.id ? 'is-active' : ''}`} title={a.id === FACE.id ? L('ui.pages.defaultFace2') : a.name} onClick={() => patch({ ...wearing(a, finish), picture: undefined })}>
+            {/* Fur and glass are drawn by the graphics card: one of each below is enough, not a whole grid. */}
+            <AgentAvatar agent={{ ...base, ...wearing(a, finish === 'felt' ? 'felt' : undefined) }} size={30} still />
           </button>
         ))}
         {tile && agent.picture && (
@@ -318,13 +324,13 @@ export function LookPicker({ agent, patch, tile = false }: { agent: Pick<Agent, 
           </span>
         )}
       </div>
-      {agent.avatar && !agent.picture && (
+      {!agent.picture && (
         <>
           <span className="field__label">{L('ui.pages.finish')}</span>
           <div className="looks" role="group" aria-label={L('ui.pages.finish')}>
             {finishes.map(({ finish, label }) => (
-              <button key={label} type="button" aria-label={label} title={label} className={`look ${agent.avatarFinish === finish ? 'is-active' : ''}`} onClick={() => patch({ avatarFinish: finish })}>
-                <AgentAvatar agent={{ ...base, avatar: agent.avatar, avatarFinish: finish }} size={30} />
+              <button key={label} type="button" aria-label={label} title={label} className={`look ${agent.avatarFinish === finish ? 'is-active' : ''}`} onClick={() => patch(wearing(chosen, finish))}>
+                <AgentAvatar agent={{ ...base, ...wearing(chosen, finish) }} size={30} />
               </button>
             ))}
           </div>

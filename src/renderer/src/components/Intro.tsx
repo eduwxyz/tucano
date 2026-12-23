@@ -5,6 +5,7 @@
 // how to see the app: the preview of that face grows into the real app, and in Completo the first
 // message types itself into #geral and goes (IntroHandoff.ts). The tour waits to be asked for
 // (Coach.tsx). Someone invited to a team skips it: the Tuca's welcome waits in their DM with him.
+import { FELT_LOOK } from '../../../shared/felt'
 import { L, LANGS, langName, locale } from '../../../shared/lang'
 import { CATALOG, entryOf } from '../../../shared/connector-catalog'
 import { agentModel, aiState, autonomyChosen, isFastModel, backgroundModel, FIRST_AUTONOMY, GOALS, goalForText, needsSignIn, storedAutonomy, type Goal } from '../../../shared/onboarding'
@@ -62,7 +63,7 @@ import { AutonomyPick } from './AutonomyPick'
 import { EngineProblem } from './EngineProblem'
 import { explainEngineError } from '../../../shared/engine-errors'
 import { ENGINE_LOGOS } from '../engine-logos'
-import { AgentAvatar, Icon, TucaMark } from './ui'
+import { AgentAvatar, Icon, ownColor, TucaMark } from './ui'
 import { finishOnboarding, onboardingStep } from '../usage-onboarding'
 import { UsageLockNote } from './UsageSetting'
 import { USAGE_PRIVACY_URL } from '../../../shared/usage-telemetry'
@@ -294,7 +295,7 @@ function Bubble({ children, strong }: { children: ReactNode; strong?: boolean })
 function Face({ color, size, tilt = 0, style }: { color: AgentColor; size: number; tilt?: number; style?: CSSProperties }): ReactNode {
   return (
     <span className="intro-face" style={{ ...style, transform: `rotate(${tilt}deg)` }} aria-hidden>
-      <AgentAvatar agent={{ name: '', color }} size={size} />
+      <AgentAvatar agent={{ name: '', color, ...FELT_LOOK }} size={size} />
     </span>
   )
 }
@@ -1436,7 +1437,8 @@ function Born(p: { agent: Agent; goal: Goal; patch: (a: Partial<Agent>) => void;
   const settingsLevel = useStore((s) => s.settings.autonomy)
   const guard = useStore((s) => s.settings.outsideGuard ?? true)
   return (
-    <div className="intro__split">
+    // The whole screen takes the agent's color (styles.css, .intro-tint), and changes with it.
+    <div className={`intro__split intro-tint c-${agent.color}`} style={ownColor(agent)}>
       <div className="intro-art intro-art--lilac">
         <div className="intro-art__say">
           <TucaMark size={44} />

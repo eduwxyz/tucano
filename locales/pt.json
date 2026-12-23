@@ -7604,6 +7604,7 @@
   "ui.pages.fallbackModel": "Modelo reserva",
   "ui.pages.fallbackUsesTheSameModel": "É o mesmo modelo, na mesma conta do principal: a reserva não vai ser usada.",
   "ui.pages.fallbackUsesTheSameRuntime": "É o mesmo programa, na mesma conta do principal: se o limite for da assinatura, ele também vai estar sem.",
+  "ui.pages.felt": "Feltro",
   "ui.pages.fileTooBigToSendThroughThe": "Arquivo grande demais pra mandar pelo navegador. Importe no app do computador, ou exporte sem os arquivos.",
   "ui.pages.filesleftoutOfTheAgentsFiles": " {filesLeftOut, plural, =1 {1 arquivo dos agentes ficou} other {{filesLeftOut} arquivos dos agentes ficaram}} de fora pra caber num envio só.",
   "ui.pages.fillInWithTheDemoServerA": "Preencher com o servidor de demonstração (lista de tarefas local)",

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { L } from '../shared/lang'
 import type { Agent } from '../shared/types'
+import { FELT_LOOK } from '../shared/felt'
 import type { Db } from './db'
 
 export function initializeWorkspace(db: Db, env: NodeJS.ProcessEnv = process.env): void {
@@ -16,7 +17,7 @@ export function initializeWorkspace(db: Db, env: NodeJS.ProcessEnv = process.env
 
 // First run: a small team and three channels, so there is someone to talk to.
 export function seed(db: Db): void {
-  const agent = (a: Omit<Agent, 'id' | 'used' | 'grants' | 'memory' | 'computer' | 'archived'>): Agent => ({ ...a, id: randomUUID(), used: 0, grants: {}, memory: 'auto', computer: false, archived: false })
+  const agent = (a: Omit<Agent, 'id' | 'used' | 'grants' | 'memory' | 'computer' | 'archived'>): Agent => ({ ...a, ...FELT_LOOK, id: randomUUID(), used: 0, grants: {}, memory: 'auto', computer: false, archived: false })
   const lia = agent({
     name: 'Lia',
     handle: 'lia',
