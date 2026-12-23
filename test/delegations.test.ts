@@ -1,5 +1,6 @@
 import { testDir } from './helpers/temp'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CoreEvent } from '../src/shared/rpc'
 import type { Agent, EngineId, Message, Settings } from '../src/shared/types'
@@ -112,6 +113,37 @@ describe('work handed down the tree', () => {
     expect(db.agent('orion')?.delegationLimits).toEqual({ perReply: 1, depth: 8 })
     db.saveAgent({ ...old, delegationLimits: {} })
     expect(db.agent('orion')?.delegationLimits).toBeUndefined()
+  })
+
+  it('opens a workspace from before the limits and keeps the caps after a restart or a damaged restore', () => {
+    const file = join(testDir('ad-upgrade-'), 'old.db')
+    const old = new Db(file)
+    old.saveAgent(agent('head'))
+    old.close()
+    const raw = new DatabaseSync(file)
+    raw.exec('ALTER TABLE agents DROP COLUMN delegation_limits')
+    raw.close()
+
+    const upgraded = new Db(file)
+    const head = upgraded.agent('head')!
+    expect(head.delegationLimits).toBeUndefined()
+    upgraded.saveAgent({ ...head, delegationLimits: { open: 20 } })
+    upgraded.close()
+    const restored = new Db(file)
+    try {
+      expect(restored.agent('head')?.delegationLimits).toEqual({ open: 20 })
+      const copy = new DatabaseSync(file)
+      try {
+        for (const bad of ['{', '{"open":0}', '{"depth":999}']) {
+          copy.prepare('UPDATE agents SET delegation_limits = ? WHERE id = ?').run(bad, 'head')
+          expect(delegationLimits(restored.agent('head')!.delegationLimits)).toEqual({ perReply: 5, open: 12, depth: 5 })
+        }
+      } finally {
+        copy.close()
+      }
+    } finally {
+      restored.close()
+    }
   })
 
   it('takes limits along in a v1 team file and a workspace copy, rejecting bad imports before saving anyone', () => {
