@@ -4,11 +4,31 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Melhorado:** a wiki lê uma conversa quando ela termina (uns 10 minutos sem mensagem nova), e não a cada pausa, o que gasta bem menos tokens. Se a conversa for longa ou você pedir "guarda isso", ela lê antes.
+> - **Melhorado:** no Pi (0.76 ou mais novo), o agente continua de onde parou em vez de receber a conversa inteira a cada resposta, o que gasta menos tokens.
+> - **Corrigido:** uma aprovação "perguntando antes de cada uso" vale só na conversa e na thread em que foi dada.
+> - **Corrigido:** uma entrega de webhook do GitHub ou do Linear que chega de novo dispara a rotina uma vez só.
+> - **Corrigido:** no app conectado a um servidor, um PDF ou outro arquivo do servidor abre numa janela própria, em vez de tomar o lugar da conversa sem ter como voltar.
+> - **Corrigido:** no OpenCode 2, o esforço escolhido para o agente chega ao modelo.
+> - **Corrigido:** "Importar MCP" diz quando está procurando, quando não achou nada e quando não conseguiu procurar, em vez de abrir uma janela vazia.
+> - **Corrigido:** uma skill que chega num time importado com nome de título ("Checklist de Lançamento") agora abre para os agentes, inclusive as que já tinham sido importadas assim.
+> - **Corrigido:** no celular, dá para salvar um agente sem limite mensal.
+
+### Changed
+
+- **The wiki reads a conversation once it's over.** The curator waits for 10 minutes of quiet instead of 20 seconds, so a conversation with pauses is read once, with far fewer tokens. Twelve waiting messages are read right away, and asking to keep something ("save this") is still read after 20 seconds. A reading the app closed on resumes at the next start. (#1010)
+- **Pi goes on from its last reply.** An agent on Pi 0.76 or later gets only what's new in the conversation instead of all of it at every reply, as on Claude Code and Codex. Its sessions are kept in the app's data and survive a restart. (#1006, #1007)
+
 ### Fixed
 
 - **An access approved "asking before each use" counts where it was approved.** The one change it lets go without a card now has to come from the same conversation (and thread) where the access was approved; anywhere else, the change waits for its own card. (#1021)
 - **A GitHub or Linear webhook delivery sent again fires its routine once.** (#1022)
 - **Skills from an imported team can be read.** A team file that names a skill as a title ("Release checklist") now keeps it under the name agents read it by, as a skill made in the app is. Before, the agent saw the skill in its list but reading it said there was no such skill. Skills already imported that way open too. (#988)
+- **A server's file opens in a window of its own.** In the desktop app connected to a server, a link to one of the server's files (a PDF an agent made) replaced the page, with no way back to the conversation. It now opens in a window with that server's sign-in. (#1019, #1004)
+- **The agent's effort reaches OpenCode 2.** Low, High and Extra high all ran on the model's default. The agent now runs on the nearest level the model has; Medium stays on the default when the model has no medium. (#1005, #1008)
+- **Import MCP is never an empty window.** It says when it's looking, when no harness has a server to import, and when it couldn't look. (#964, #1020)
+- **Save an agent with no monthly limit on the phone.** The agent editor on Android and iPhone refused 0, which is no limit and what agents come with, so nothing on the screen could be saved. (#1015, #1016)
 
 ## [0.8.4] - 2026-12-22
 
