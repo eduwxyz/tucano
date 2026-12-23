@@ -18972,6 +18972,16 @@ button.agent-card__now:hover {
   padding: 2px 14px 14px;
   animation: rise var(--dur-fast) var(--ease-out) backwards;
 }
+.delegation-limits .lrow-fold__body .lrow {
+  padding-inline: 0;
+}
+.delegation-limits input {
+  width: 72px;
+  font-variant-numeric: tabular-nums;
+}
+.delegation-limits .text-btn {
+  margin-top: 8px;
+}
 .lrow-fold__body .always {
   margin-top: 0;
 }

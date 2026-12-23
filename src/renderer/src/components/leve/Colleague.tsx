@@ -11,6 +11,7 @@ import { L } from '../../../../shared/lang'
 import { autonomyChosen, storedAutonomy } from '../../../../shared/onboarding'
 import { ENGINES, customModel, modelInfo, type EngineId } from '../../../../shared/types'
 import { amAdmin, browserProfiles, navigate, openDm, patchAgent, setAgentModels, teamMode, useStore, type View } from '../../store'
+import { DelegationSettings } from '../DelegationSettings'
 import { AutonomyPick } from '../AutonomyPick'
 import { usableEngines, useEngineModels } from '../Harness'
 import { message as errorText } from '../Invite'
@@ -271,6 +272,11 @@ export function Colleague({ id, from }: { id: string; from?: string }): ReactNod
               {L('ui.leve.colleague.seeEverythingItDid')}
             </button>
           </section>
+          {admin && !agent.deleted && (
+            <div className="lv-card">
+              <DelegationSettings agent={agent} onChange={(delegationLimits) => patchAgent(agent.id, { delegationLimits })} />
+            </div>
+          )}
           <BrainRow agentId={agent.id} modelId={agent.modelId} name={she} admin={admin} />
         </aside>
       </div>

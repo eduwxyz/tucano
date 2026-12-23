@@ -3,9 +3,11 @@
 // or the model's name. Pode mudar / Agora não; applied, Desfazer while it can be undone.
 import { useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
+import { hasMonthlyLimit } from '../../../../shared/limits'
+import { delegationRows } from '../DelegationSettings'
 import type { AgentChanges, GrantLevel, Message, Proposal } from '../../../../shared/types'
 import { amAdmin, applyProposal, dismissProposal, navigate, undoProposal, useStore } from '../../store'
-import { AgentAvatar, Icon } from '../ui'
+import { AgentAvatar, Icon, monthlyLimitText } from '../ui'
 import { serviceName } from './Services'
 
 type AgentProposal = Extract<Proposal, { kind: 'agent' }>
@@ -21,6 +23,10 @@ export function changeRows(c: AgentChanges, was: AgentChanges, name: (id: string
   if (c.name !== undefined && c.name !== was.name) rows.push([L('ui.leve.change.name'), c.name])
   if (c.handle !== undefined && c.handle !== was.handle) rows.push([L('ui.leve.change.calledWith'), `@${c.handle}`])
   if (c.role !== undefined && c.role !== was.role) rows.push([L('ui.leve.change.looksAfter'), c.role])
+  if (c.limit !== undefined) rows.push([L('ui.tuca.monthsLimit'), `${monthlyLimitText(was.limit ?? 0)} → ${monthlyLimitText(c.limit)}`])
+  if (c.delegationLimits !== undefined) {
+    for (const [label, from, to] of delegationRows(was.delegationLimits, c.delegationLimits)) rows.push([label, `${from} → ${to}`])
+  }
   if (c.grants !== undefined) {
     const before = was.grants ?? {}
     for (const [id, g] of Object.entries(c.grants)) {
@@ -51,7 +57,7 @@ export function LeveChange({ message, index, proposal: p }: { message: Message; 
   }
   const was: AgentChanges = { ...agent, ...p.before }
   const rows = changeRows(p.changes, was, name)
-  const access = p.changes.grants !== undefined || p.changes.limit !== undefined
+  const access = p.changes.grants !== undefined || p.changes.limit !== undefined || p.changes.delegationLimits !== undefined
   const go = (): void => {
     setBusy(true)
     setError('')
@@ -88,6 +94,9 @@ export function LeveChange({ message, index, proposal: p }: { message: Message; 
             {plainWords(p.changes.instructions)}
           </p>
         ))}
+      {p.changes.delegationLimits && !p.state && !hasMonthlyLimit(p.changes.limit ?? agent.limit) && (
+        <p className="lv-change__why">{L('ui.delegationLimits.noMonthlyLimit')}</p>
+      )}
       {p.reason && <p className="lv-change__why">{p.reason}</p>}
       {(error || p.error) && <p className="lv-draft__error">{error || p.error}</p>}
       <div className="lv-draft__foot">
@@ -112,7 +121,7 @@ export function LeveChange({ message, index, proposal: p }: { message: Message; 
             <span className="lv-draft__note">
               {access && (
                 <>
-                  <Icon name="lock" size={12} /> {L('ui.leve.change.givingAccessToAServiceIs')}
+                  <Icon name="lock" size={12} /> {p.changes.delegationLimits || p.changes.limit !== undefined ? L('ui.tuca.thisGrantsAccessOrChanges') : L('ui.leve.change.givingAccessToAServiceIs')}
                 </>
               )}
             </span>

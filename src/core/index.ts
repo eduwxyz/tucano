@@ -114,7 +114,7 @@ import { McpDoor, type McpCaller, type McpHttpOut, type RunLine } from './mcp'
 import { startMcpHttp } from './mcp-http'
 import { connectHarness as writeHarnessConfig } from './harness-connect'
 import { CONNECTABLE_LABEL, HARNESS_KEY, MAX_HARNESS_KEYS, MAX_HARNESS_NAME, mcpEntryName, type HarnessKey, type HarnessLevel, type McpInfo } from '../shared/harness-keys'
-import { accessCard, agentStamp, appliesNow, changedSince, renameMention, routineStamp, sameAgentSet, splitChange, UNDO_MS, undoErrors } from './tuca-apply'
+import { accessCard, agentStamp, appliesNow, changedSince, priorAgentChanges, renameMention, routineStamp, sameAgentSet, splitChange, UNDO_MS, undoErrors } from './tuca-apply'
 import { initializeWorkspace } from './seed'
 import { SearchGate, searchMessages as searchMessagesFor } from './message-search'
 import { workspacePorts } from './ports'
@@ -2321,6 +2321,10 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
   if (p.kind === 'agent') {
     const agent = db.agent(p.agentId)
     if (!agent || agent.archived) throw new Error(L('core.index.thatAgentNoLongerExists'))
+    // The card lists only changed caps, but its override object replaces all three. A newer edit
+    // must never be overwritten by an old card that didn't show it.
+    if (p.changes.delegationLimits && p.before?.delegationLimits && changedSince(agent, { delegationLimits: p.before.delegationLimits }).length)
+      throw new Error(L('core.index.delegationLimitsChanged'))
     // A skill is checked before the agent fields: a missing one refuses the card whole, instead of
     // leaving the fields applied and the skill not.
     const everyone = db.agents().filter(isTeam).map((a) => a.id)
@@ -2331,7 +2335,7 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
       if (!sc.on && lastFollower(k, agent.id, everyone)) throw new Error(lastFollowerError(agent.name, k.name))
     }
     const channelIds = db.conversations().filter((c) => c.kind === 'channel' && c.members.includes(agent.id)).map((c) => c.id)
-    const prior = Object.fromEntries(Object.keys(p.changes).map((k) => [k, agent[k as keyof AgentChanges]])) as AgentChanges
+    const prior = priorAgentChanges(agent, p.changes)
     // Instructions written before a rename in this same reply call the agent by its @ of now.
     const changes = p.changes.instructions !== undefined ? { ...p.changes, instructions: asNow(p.changes.instructions, renamesIn(messageId)) } : p.changes
     applyAgentChanges(agent, changes, channelIds, ctx, true)

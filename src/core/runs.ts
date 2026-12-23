@@ -58,8 +58,9 @@ import { awaitDone, idleSleepSeconds, isStatusTool, pendingOf, pollTool } from '
 import { callError, contentText, errorReason } from './connectors'
 import { commandStep, describedAs, execSummary, keyArg, maskSecrets, resultOutput, resultSummary } from './step-text'
 import { during, inReplyTool, traceReply, tracing, type ReplyText, type ReplyTrace, type SpanRef } from './telemetry'
-import { askMessage, askTask, followMessage, followTask, fromPlace, byCode, wantsDm, inPlace, placeOf, CANCEL_DELEGATION, channelNamed, codeOf, DELEGATION_TOOL_NAMES, DELEGATION_TOOLS, MAX_DELEGATIONS_PER_REPLY, MAX_OPEN_DELEGATIONS, parseAsk, DELEGATE, ANSWER_DELEGATION, returnTask, teamMember, teammateNote, teamSection, type AskContext, type Returned } from './delegations'
-import { anyoneOf, askKind, channelsOf, entriesOf, headsOf, MAX_CHAIN, sectorName, sectorOf } from '../shared/org'
+import { askMessage, askTask, followMessage, followTask, fromPlace, byCode, wantsDm, inPlace, placeOf, CANCEL_DELEGATION, channelNamed, codeOf, DELEGATION_TOOL_NAMES, DELEGATION_TOOLS, parseAsk, DELEGATE, ANSWER_DELEGATION, returnTask, teamMember, teammateNote, teamSection, type AskContext, type Returned } from './delegations'
+import { anyoneOf, askKind, channelsOf, entriesOf, headsOf, sectorName, sectorOf } from '../shared/org'
+import { delegationLimits } from '../shared/delegation-limits'
 import type { Delegation, DelegationRef } from '../shared/types'
 import type { Requester } from '../shared/doc-access'
 import { canContinue, isWorkless, workedOn } from '../shared/run-progress'
@@ -2638,7 +2639,8 @@ ${note}`,
         if (name === DELEGATE.name && team.length) {
           const ask = parseAsk(args)
           if ('error' in ask) return textResult(ask.error, true)
-          const now = agentsFor(db, requester, anyoneOf(db.agents(), agent.id)) // as the agents are now: they may have changed mid-turn
+          const all = db.agents() // The team and its limits can change mid-turn.
+          const now = agentsFor(db, requester, anyoneOf(all, agent.id))
           // A follow-up on a request that came back here: the same agent, in the same thread.
           const code = typeof args['continues'] === 'string' && args['continues'].trim() ? args['continues'] : undefined
           const before = code ? byCode(db.delegationsFrom(agent.id, conv.id, this.originThread(msg)), code) : undefined
@@ -2653,11 +2655,16 @@ ${note}`,
           // This reply is itself a request's work: nothing goes back to whoever is already waiting on it, and it only stacks so far.
           const chain = this.chainOf(this.handedIn(msg))
           if (chain.some((c) => c.from === to.id)) return textResult(L('core.runs.nameIsAlreadyWaitingOnThis', { name: to.name }), true)
-          if (chain.length >= MAX_CHAIN) return textResult(L('core.runs.thisWorkHasAlreadyGoneThrough', { maxChain: MAX_CHAIN }), true)
+          // Edits during a turn apply to the very next call. Only depth follows the original asker.
+          const limitsOf = (id: string) => delegationLimits(all.find((a) => a.id === id)?.delegationLimits)
+          const limits = limitsOf(agent.id)
+          const first = chain.at(-1)?.from
+          const depth = first ? limitsOf(first).depth : limits.depth
+          if (before?.state !== 'open' && chain.length >= depth) return textResult(L('core.runs.thisWorkHasAlreadyGoneThrough', { maxChain: depth }), true)
           if (this.paused) return textResult(L('core.runs.agentsArePausedNoRequest'), true)
           if (job.state === 'stopped') return textResult(L('core.runs.thisWorkStoppedOnItsBrakes'), true)
-          if (asks >= MAX_DELEGATIONS_PER_REPLY) return textResult(L('core.runs.thatsMaxdelegationsperreply', { maxDelegationsPerReply: MAX_DELEGATIONS_PER_REPLY }), true)
-          if (before?.state !== 'open' && myOpen().length >= MAX_OPEN_DELEGATIONS) return textResult(L('core.runs.youAlreadyHaveMaxopendelegations', { maxOpenDelegations: MAX_OPEN_DELEGATIONS }), true)
+          if (asks >= limits.perReply) return textResult(L('core.runs.thatsMaxdelegationsperreply', { maxDelegationsPerReply: limits.perReply }), true)
+          if (before?.state !== 'open' && myOpen().length >= limits.open) return textResult(L('core.runs.youAlreadyHaveMaxopendelegations', { maxOpenDelegations: limits.open }), true)
           let d: Delegation
           let channel: Conversation
           // A request never ends up more visible than where it was asked: from a DM, a closed channel or a
@@ -2723,14 +2730,16 @@ ${note}`,
           const me = settings.workspaceName
           // As they are now: someone who stopped seeing this agent meanwhile has no conversation with it to go on in.
           const person = db.person(requester.id)
-          if (!person || !agentsFor(db, person, db.agents()).some((a) => a.id === agent.id)) return textResult(L('core.runs.meDoesntReachYouInThisTucano', { me }), true)
+          const current = person && agentsFor(db, person, db.agents()).find((a) => a.id === agent.id)
+          if (!current) return textResult(L('core.runs.meDoesntReachYouInThisTucano', { me }), true)
           if (this.paused) return textResult(L('core.runs.agentsArePausedNothingStarts'), true)
           if (job.state === 'stopped') return textResult(L('core.runs.thisWorkStoppedOnItsBrakes2'), true)
           // One at a time from the same place, for the same person: a second would be the same work twice.
           const origin = this.originThread(msg)
           if (db.delegationsFrom(agent.id, conv.id, origin).some((d) => d.private && d.state === 'open' && d.requestedBy === requester.id))
             return textResult(L('core.runs.youAreAlreadyGoingOnWith', { me }), true)
-          if (myOpen().length >= MAX_OPEN_DELEGATIONS) return textResult(L('core.runs.youAlreadyHaveMaxopendelegations', { maxOpenDelegations: MAX_OPEN_DELEGATIONS }), true)
+          const { open } = delegationLimits(current.delegationLimits)
+          if (myOpen().length >= open) return textResult(L('core.runs.youAlreadyHaveMaxopendelegations', { maxOpenDelegations: open }), true)
           const d = this.delegate(agent, agent, this.dmWith(agent.id, requester.id), { text: ask.text }, msg, requester, me, true)
           delegated.push(refOf(d))
           msg.run = { ...msg.run!, delegations: [...delegated] }

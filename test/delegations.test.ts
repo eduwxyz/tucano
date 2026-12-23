@@ -1,6 +1,6 @@
 import { testDir } from './helpers/temp'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CoreEvent } from '../src/shared/rpc'
 import type { Agent, EngineId, Message, Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
@@ -9,6 +9,7 @@ import type { Engine, Turn } from '../src/core/engines/types'
 import { Gateway } from '../src/core/gateway'
 import { Runner } from '../src/core/runs'
 import { exportTeam, importTeam } from '../src/core/team'
+import { delegationLimits, validDelegationLimits } from '../src/shared/delegation-limits'
 import { People } from '../src/core/people'
 
 const ready = { installed: true, loggedIn: true }
@@ -95,6 +96,92 @@ describe('work handed down the tree', () => {
     expect(boss('orion')).toBeUndefined()
     expect(boss('solo')).toBeUndefined()
     other.close()
+  })
+
+  it('keeps only bounded integer overrides, preserving them on a save by an older client until explicitly reset', () => {
+    const old = db.agent('orion')!
+    expect(old.delegationLimits).toBeUndefined()
+    expect(delegationLimits()).toEqual({ perReply: 5, open: 12, depth: 5 })
+    for (const bad of [null, [], { extra: 1 }, { perReply: '2' }, { open: -1 }, { depth: 0 }, { perReply: 1.5 }, { perReply: 21 }, { open: 51 }, { depth: 9 }, { depth: NaN }, { open: Infinity }]) {
+      expect(validDelegationLimits(bad)).toBe(false)
+      expect(() => db.saveAgent({ ...old, name: 'Invalid', delegationLimits: bad as Agent['delegationLimits'] })).toThrow(/inteiros/)
+    }
+    expect(db.agent('orion')?.name).toBe('Orion')
+    db.saveAgent({ ...old, delegationLimits: { perReply: 1, open: 12, depth: 8 } })
+    db.saveAgent({ ...old, name: 'New name' })
+    expect(db.agent('orion')?.delegationLimits).toEqual({ perReply: 1, depth: 8 })
+    db.saveAgent({ ...old, delegationLimits: {} })
+    expect(db.agent('orion')?.delegationLimits).toBeUndefined()
+  })
+
+  it('takes limits along in a v1 team file and a workspace copy, rejecting bad imports before saving anyone', () => {
+    const limits = { perReply: 20, open: 50, depth: 8 }
+    db.saveAgent({ ...db.agent('bento')!, delegationLimits: limits })
+    const file = exportTeam(db)
+    const dir = testDir('ad-limits-')
+    const other = new Db(join(dir, 'team.db'))
+    try {
+      expect(() => importTeam(other, file.replace('"depth": 8', '"depth": 9'), 1000)).toThrow(/inteiros/)
+      expect(other.agents()).toHaveLength(0)
+      importTeam(other, file, 1000)
+      expect(other.agents().find((a) => a.handle === 'bento')?.delegationLimits).toEqual(limits)
+      expect(other.agents().find((a) => a.handle === 'clara')?.delegationLimits).toBeUndefined()
+    } finally {
+      other.close()
+    }
+    const copyFile = join(dir, 'copy.db')
+    db.duplicateTo(copyFile, 'Second workspace')
+    const copy = new Db(copyFile)
+    try {
+      expect(copy.agent('bento')?.delegationLimits).toEqual(limits)
+    } finally {
+      copy.close()
+    }
+  })
+
+  it('keeps the five-request default and allows broader replies when the asker raises it', async () => {
+    const r = runner()
+    const ask = (subject: string): string => ['clara', 'bento', 'nico', 'clara', 'bento', 'nico']
+      .map((who, i) => `delegue a ${who}: ${subject} ${i}`).join('\n')
+    await r.send('dm', ask('revise o item'))
+    await r.idle()
+    expect(db.liveDelegations(0)).toHaveLength(5)
+    expect(by('orion', 'dm').some((m) => m.text.includes('5 pedidos por resposta'))).toBe(true)
+    db.saveAgent({ ...db.agent('orion')!, delegationLimits: { perReply: 6 } })
+    await r.send('dm', ask('avalie o tópico'))
+    await r.idle()
+    expect(db.liveDelegations(0).filter((d) => d.text.startsWith('avalie'))).toHaveLength(6)
+  }, 15_000)
+
+  it('uses the current per-reply limit even if it changes between two calls in the same turn', async () => {
+    const r = runner()
+    const save = db.saveDelegation.bind(db)
+    const edit = vi.spyOn(db, 'saveDelegation').mockImplementation((d) => {
+      save(d)
+      if (d.from === 'orion' && d.state === 'open') db.saveAgent({ ...db.agent('orion')!, delegationLimits: { perReply: 1 } })
+    })
+    await r.send('dm', 'delegue a clara: leia a proposta\ndelegue a bento: confira a planilha')
+    await r.idle()
+    edit.mockRestore()
+    expect(db.liveDelegations(0).map((d) => d.to)).toEqual(['clara'])
+    expect(by('orion', 'dm').some((m) => m.text.includes('1 pedido por resposta') && m.text.includes('espere'))).toBe(true)
+  })
+
+  it('lowering the open limit keeps existing requests across conversations and raising it lets work resume', async () => {
+    const r = runner()
+    for (const id of ['one', 'two']) {
+      db.saveDelegation({ id, from: 'orion', to: 'clara', conversationId: 'clientes', rootId: id, originConversationId: 'vendas', originMessageId: 'msg-' + id, requestedBy: db.ownerId(), text: id, state: 'open', createdAt: Date.now() })
+    }
+    db.saveAgent({ ...db.agent('orion')!, delegationLimits: { open: 1 } })
+    await r.send('dm', 'delegue a bento: revise o código')
+    await r.idle()
+    expect(db.openDelegations().map((d) => d.id).sort()).toEqual(['one', 'two'])
+    expect(by('orion', 'dm').some((m) => m.text.includes('1 pedido em aberto') && m.text.includes('Espere'))).toBe(true)
+    db.saveAgent({ ...db.agent('orion')!, delegationLimits: { open: 3 } })
+    await r.send('dm', 'delegue a bento: revise o código agora')
+    await r.idle()
+    expect(db.liveDelegations(0).some((d) => d.to === 'bento' && d.state === 'done')).toBe(true)
+    expect(db.openDelegations().map((d) => d.id).sort()).toEqual(['one', 'two'])
   })
 
   it('opens a thread in the DM of whoever does it, when they are not in the conversation, and brings the answer back to where it was asked', async () => {
@@ -429,6 +516,28 @@ describe('work handed down the tree', () => {
     expect(db.openDelegations()).toEqual([])
   })
 
+  it('uses the initiating agent’s depth through the whole chain even when the next agents choose different limits', async () => {
+    db.saveAgent({ ...db.agent('orion')!, delegationLimits: { depth: 2 } })
+    db.saveAgent({ ...db.agent('clara')!, delegationLimits: { depth: 1 } })
+    db.saveAgent({ ...db.agent('bento')!, delegationLimits: { depth: 8 } })
+    const r = runner()
+    await r.send('dm', 'delegue a clara: delegue a bento: delegue a nico: analise a falha')
+    await r.idle()
+    expect(db.liveDelegations(0).map((d) => d.to).sort()).toEqual(['bento', 'clara'])
+    expect(by('bento').some((m) => m.text.includes('2 pedidos seguidos') && m.text.includes('Faça você'))).toBe(true)
+    expect(db.openDelegations()).toEqual([])
+  })
+
+  it('allows a sixth level only when the initiator raises its depth', async () => {
+    for (const id of ['duda', 'eva', 'fred', 'gil']) db.saveAgent(agent(id, { reportsTo: 'orion' }))
+    db.saveAgent({ ...db.agent('orion')!, delegationLimits: { depth: 6 } })
+    const r = runner()
+    await r.send('dm', 'delegue a clara: delegue a bento: delegue a duda: delegue a eva: delegue a fred: delegue a gil: termine')
+    await r.idle()
+    expect(db.liveDelegations(0).some((d) => d.to === 'gil' && d.state === 'done')).toBe(true)
+    expect(db.openDelegations()).toEqual([])
+  })
+
   it('delivers in the DM when told "dm", even to an agent that has channels', async () => {
     const r = runner()
     await r.send('dm', 'delegue a clara em #dm: me dê oi')
@@ -708,6 +817,8 @@ describe('work handed down the tree', () => {
     const [root] = by('orion', 'eng')
     const first = db.delegationAt(root!.id)!
     expect(first.state).toBe('open')
+    // At the limit, a follow-up still fits: nothing new opens.
+    db.saveAgent({ ...db.agent('orion')!, delegationLimits: { open: 1 } })
     // Orion is shown the request it has open, by its code, and adds to it.
     await r.send('dm', 'continue com bento: deixa a #459 de fora', [], asked!.id)
     await r.idle()

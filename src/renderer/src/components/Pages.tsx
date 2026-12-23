@@ -1,5 +1,6 @@
 import { CLASSIFIER_FORMATS, CLASSIFIER_JOBS, classifierFor, classifierJobsOf, classifierLabel, classifierList, formatLabel, formatOf, gatewayUrl, JEV_CLASSIFIER, jobAbout, jobLabel, jobNotice, keyOptional, PROVIDERS, providerSpec, vendorName, type ClassifierConfig, type ClassifierFormat, type ClassifierJob, type ClassifierProvider } from '../../../shared/classifiers'
 import { squarePicture } from '../picture-file'
+import { DelegationSettings } from './DelegationSettings'
 import { useWorkspacePicture } from './PersonPicture'
 import { SidebarParts, WorkspaceMark } from './Workspaces'
 import { useDesktopLayout, type Density } from './DesktopBar'
@@ -907,6 +908,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
               <Row label={L('ui.pages.maxEnabledRoutines')} sub={L('ui.pages.howManyRoutinesItCanHave')}>
                 <NumberInput aria-label={L('ui.pages.maxEnabledRoutines')} min={1} step={1} value={draft.maxRoutines ?? MAX_AGENT_ROUTINES} onChange={(n) => patch({ maxRoutines: routineCap(n) })} onBlur={() => timer.current && void flush()} className="input--short" />
               </Row>
+              <DelegationSettings agent={draft} onChange={(delegationLimits) => patch({ delegationLimits }, true)} />
               {/* On: its replies never run two at once, in any conversation (src/core/runs.ts, enqueue); stored only when on. */}
               <Row
                 label={L('ui.pages.oneReplyAtATime')}

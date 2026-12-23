@@ -103,6 +103,42 @@ describe('A. he reads what exists, whole', () => {
   })
 })
 
+describe('delegation limits on a proposal', () => {
+  it('does not overwrite a later edit to a field omitted from a pending card', async () => {
+    const old = await agent('lia')
+    const channelIds = (await snap()).conversations.filter((c) => c.kind === 'channel' && c.members.includes(old.id)).map((c) => c.id)
+    const m = await reply(call('propose_agent_change', { agent: 'lia', delegation_limits: { open: 20 } }), false)
+    await ana.call('saveAgent', { agent: { ...old, delegationLimits: { depth: 2 } }, channelIds })
+    expect(await err(ana.call('applyProposal', { messageId: m.id, index: 0 }))).toContain('limites de delegação mudaram')
+    expect((await agent('lia')).delegationLimits).toEqual({ depth: 2 })
+    await ana.call('saveAgent', { agent: { ...old, delegationLimits: {} }, channelIds })
+  })
+
+  it('waits for a click, survives an older client’s edit and undoes to an absent override', async () => {
+    const old = await agent('lia')
+    const channelIds = (await snap()).conversations.filter((c) => c.kind === 'channel' && c.members.includes(old.id)).map((c) => c.id)
+    const m = await reply(call('propose_agent_change', { agent: 'lia', delegation_limits: { per_reply: 7, open: 20, depth: 3 } }), false)
+    const expected = { perReply: 7, open: 20, depth: 3 }
+    expect(await card(m)).toMatchObject({ kind: 'agent', changes: { delegationLimits: expected }, before: { delegationLimits: {} } })
+    expect((await card(m)).state).toBeUndefined()
+    expect((await agent('lia')).delegationLimits).toBeUndefined()
+    await ana.call('applyProposal', { messageId: m.id, index: 0 })
+    expect((await agent('lia')).delegationLimits).toEqual(expected)
+    expect((await card(m)).undo?.prior?.delegationLimits).toEqual({})
+    await ana.call('saveAgent', { agent: old, channelIds })
+    expect((await agent('lia')).delegationLimits).toEqual(expected)
+    expect(await err(ana.call('saveAgent', { agent: { ...old, delegationLimits: { depth: 9 } }, channelIds }))).toContain('inteiros')
+    const reset = await reply(call('propose_agent_change', { agent: 'lia', delegation_limits: {} }), false)
+    await ana.call('applyProposal', { messageId: reset.id, index: 0 })
+    expect((await agent('lia')).delegationLimits).toBeUndefined()
+    expect(await err(ana.call('undoProposal', { messageId: m.id, index: 0 }))).toContain('limites de delegação')
+    await ana.call('undoProposal', { messageId: reset.id, index: 0 })
+    expect((await agent('lia')).delegationLimits).toEqual(expected)
+    await ana.call('undoProposal', { messageId: m.id, index: 0 })
+    expect((await agent('lia')).delegationLimits).toBeUndefined()
+  })
+})
+
 describe('B. a routine changed in place: 9h → 11h → 10h is still one routine', () => {
   const cards: Message[] = []
   it('changes the same routine each time, never a second one', async () => {

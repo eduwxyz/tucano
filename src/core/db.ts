@@ -3,6 +3,7 @@ import { cleanAskRequester, cleanRules, isAutonomy } from '../shared/actions'
 import { cleanAccess } from '../shared/access'
 import type { VaultKey, VaultLogin, VaultUse } from '../shared/vault'
 import type { StoredSession } from './sessions'
+import { delegationLimitsError, delegationOverrides, validDelegationLimits } from '../shared/delegation-limits'
 import { MAX_MONTHLY_LIMIT, safeLimit } from '../shared/limits'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
@@ -881,6 +882,8 @@ const COLUMNS: [string, string, string][] = [
   ['routines', 'times', 'TEXT'],
   // The agent an agent answers to (src/shared/org.ts); empty: no one.
   ['agents', 'reports_to', 'TEXT'],
+  // Optional limits on work handed on (JSON). Old workspaces use the defaults.
+  ['agents', 'delegation_limits', 'TEXT'],
   // A sector head's name for its sector and what it solves, in a line (src/shared/org.ts).
   ['agents', 'sector_name', 'TEXT'],
   ['agents', 'sector_does', 'TEXT'],
@@ -997,6 +1000,20 @@ export function freshSchema(): Shape {
 }
 
 type Row = Record<string, unknown>
+
+function readDelegationLimits(v: unknown): Agent['delegationLimits'] {
+  if (typeof v !== 'string') return
+  try {
+    const raw: unknown = JSON.parse(v)
+    if (validDelegationLimits(raw)) {
+      const limits = delegationOverrides(raw)
+      return Object.keys(limits).length ? limits : undefined
+    }
+  } catch {
+    // An unreadable override in a restored workspace must not turn the caps off.
+  }
+  return undefined
+}
 
 // A stored access back to its shape; anything unreadable is "everything".
 function parseAccess(v: unknown): PersonAccess | undefined {
@@ -1381,6 +1398,7 @@ export class Db {
   }
 
   private toAgent(r: Row, awaited = this.awaited()): Agent {
+    const delegationLimits = readDelegationLimits(r['delegation_limits'])
     return {
       id: str(r['id']),
       name: str(r['name']),
@@ -1396,6 +1414,7 @@ export class Db {
       effort: str(r['effort']) as Effort,
       limit: Number(r['limit_tokens']),
       maxRoutines: routineCap(Number(r['max_routines'])),
+      ...(delegationLimits ? { delegationLimits } : {}),
       used: this.usedThisMonth(str(r['id'])),
       grants: JSON.parse(str(r['grants']) || '{}') as Agent['grants'],
       memory: (str(r['memory_mode']) || 'auto') as MemoryMode,
@@ -1451,6 +1470,7 @@ export class Db {
   }
 
   saveAgent(a: Agent): void {
+    if (a.delegationLimits !== undefined && !validDelegationLimits(a.delegationLimits)) throw new Error(delegationLimitsError())
     this.db
       .prepare(
         `INSERT INTO agents (id, name, handle, role, color, instructions, model, fallback_model, fallback_account, account, effort, limit_tokens, max_routines, grants, memory_mode, computer, computer_kind, web, browser, apps, auto_approve, action_rules, autonomy, outside_guard, archived, kind, custom_color, picture, avatar, wiki, created_at)
@@ -1461,6 +1481,11 @@ export class Db {
            computer = excluded.computer, computer_kind = excluded.computer_kind, web = excluded.web, browser = excluded.browser, apps = excluded.apps, auto_approve = excluded.auto_approve, action_rules = excluded.action_rules, autonomy = excluded.autonomy, outside_guard = excluded.outside_guard, archived = excluded.archived, kind = COALESCE(excluded.kind, agents.kind), custom_color = excluded.custom_color, picture = excluded.picture, avatar = excluded.avatar, wiki = excluded.wiki`
       )
       .run(a.id, a.name, a.handle, a.role, a.color, a.instructions, a.modelId, a.fallbackModelId || null, a.fallbackAccountId || null, a.accountId || null, a.effort, safeLimit(a.limit), routineCap(a.maxRoutines), JSON.stringify(a.grants), a.memory ?? 'auto', a.computer ? 1 : 0, a.computerKind === 'mac' ? 'mac' : 'linux', a.web === false ? 0 : 1, a.browser ? 1 : 0, JSON.stringify(a.apps ?? []), JSON.stringify(a.autoApprove ?? []), JSON.stringify(cleanRules(a.actionRules)), isAutonomy(a.autonomy) ? a.autonomy : null, a.outsideGuard === undefined ? null : a.outsideGuard ? 1 : 0, a.archived ? 1 : 0, a.kind ?? null, a.customColor ?? null, a.picture ?? null, a.avatar ? JSON.stringify(a.avatar) : null, a.wiki ?? null, Date.now())
+    // A save from an older client omits this field. Only an explicit {} clears the overrides.
+    if (a.delegationLimits !== undefined) {
+      const limits = delegationOverrides(a.delegationLimits)
+      this.db.prepare('UPDATE agents SET delegation_limits = ? WHERE id = ?').run(Object.keys(limits).length ? JSON.stringify(limits) : null, a.id)
+    }
     // An agent made without one belongs to the Tucano's owner; a save that doesn't say keeps it.
     this.db.prepare('UPDATE agents SET owner = COALESCE(?, owner, (SELECT id FROM people WHERE role = ?)) WHERE id = ?').run(a.owner ?? null, 'owner', a.id)
     this.db.prepare('UPDATE agents SET ask_first = ? WHERE id = ?').run(a.askFirst?.length ? JSON.stringify([...new Set(a.askFirst)]) : null, a.id)

@@ -411,6 +411,19 @@ describe('from a channel to the DM of whoever asked (continue_in_dm)', () => {
     expect(JSON.stringify(db.messages().filter((m) => m.conversationId === 'par'))).not.toContain('SEGREDO')
   })
 
+  it('checks the current open limit before carrying on in a private DM', async () => {
+    db.saveDelegation({ id: 'old', from: 'a1', to: 'a1', conversationId: 'dm-ana', rootId: 'root', originConversationId: 'geral', originMessageId: 'other', originThreadId: 'other', requestedBy: 'ana', text: 'old', private: true, state: 'open', createdAt: Date.now() })
+    const r = runner(() => ({
+      before: () => db.saveAgent(agent({ delegationLimits: { open: 1 } })),
+      calls: [{ tool: 'continue_in_dm', args: { request: 'ler a caixa' } }]
+    }))
+    await r.send('geral', '@lia veja meu e-mail', [], undefined, 'ana')
+    await r.idle()
+    expect(failed(seen.results[0])).toBe(true)
+    expect(textOf(seen.results[0])).toContain('1 pedido em aberto')
+    expect(db.liveDelegations(0).map((d) => d.id)).toEqual(['old'])
+  })
+
   it('cannot hand off again from there, nor twice from the same place', async () => {
     const r = runner((_turn, tools) =>
       tools.includes('continue_in_dm')

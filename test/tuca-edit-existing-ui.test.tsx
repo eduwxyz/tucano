@@ -30,6 +30,16 @@ const html = (ps: Proposal[]): string => {
 const done = { state: 'applied' as const, auto: true as const, undo: { until: Date.now() + 3_600_000 } }
 
 describe("the Tuca's cards for what exists", () => {
+  it('shows the effective numbers before and after a delegation limit change, including a reset', () => {
+    const out = html([{ id: 'p1', kind: 'agent', agentId: 'lia', before: { delegationLimits: { depth: 3 } }, changes: { delegationLimits: { perReply: 8 } } }])
+    expect(out).toContain('Pedidos por resposta')
+    expect(out).toContain('<s class="muted">5</s> → <b>8</b>')
+    expect(out).toContain('Pedidos seguidos')
+    expect(out).toContain('<s class="muted">3</s> → <b>5</b>')
+    expect(out).not.toContain('Pedidos em aberto')
+    expect(out).toContain('só vale quando você confirmar')
+  })
+
   it('a routine changed in place: what changes, before and after, and a receipt that says it changed', () => {
     const p: Proposal = { id: 'p1', kind: 'routine', replaces: 'r1', was: { ...was }, routine: { ...was, schedule: { days: [1, 2, 3, 4, 5], time: '11:00' } }, ...done, appliedId: 'r1' }
     const out = html([p])
