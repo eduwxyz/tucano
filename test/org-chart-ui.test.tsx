@@ -29,7 +29,8 @@ vi.mock('../src/renderer/src/store', () => ({
   workingOn: () => busy,
   youPerson: () => undefined // my own picture on my card: none here
 }))
-vi.mock('../src/renderer/src/components/ui', () => ({ AgentAvatar: () => null, MeAvatar: () => null, Icon: () => null, ago: () => 'há 2 min', ownColor: () => ({}) }))
+const ago = vi.fn((_at: number, _now?: number) => 'há 2 min')
+vi.mock('../src/renderer/src/components/ui', () => ({ AgentAvatar: () => null, MeAvatar: () => null, Icon: () => null, ago, ownColor: () => ({}) }))
 vi.mock('../src/renderer/src/components/Select', () => ({ Select: ({ value, onChange, options, disabled }: { value: string | null; onChange: (v: string) => void; options: { value: string; label: string }[]; disabled?: boolean }) => <select aria-label="Responde a" disabled={disabled} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>{options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select> }))
 vi.mock('../src/renderer/src/components/Pages', () => ({ Sheet: ({ children, lede, actions }: { children: unknown; lede?: unknown; actions?: unknown }) => <main><p>{lede as never}</p>{actions as never}{children as never}</main> }))
 const { createRoot } = await import('react-dom/client')
@@ -376,10 +377,101 @@ it('shows what is under way: the request, the line it travels and what each one 
   expect(card('clara').textContent).toContain('esperando orion')
   expect(card('orion').textContent).toContain('2 pedidos com o time')
   expect(card('bento').querySelector('.org-card__team')?.getAttribute('title')).toBe('1 responde a ele')
-  expect(document.body.textContent).toContain('2 pedidos em andamento')
+  expect(document.body.textContent).toContain('2 pedidos em aberto')
   await pick('nico')
   await click(document.querySelector('.org-side__live')!)
   expect(go).toHaveBeenCalledWith({ kind: 'conversation', id: 'eng', message: 't1' })
+})
+
+const filters = () => [...document.querySelectorAll('.org-now__filters button')]
+const requests = () => [...document.querySelectorAll('.org-now .cal-watch__chip')]
+
+it('filters team requests by status, keeping open work first and the latest outcomes in closing order', async () => {
+  const now = Date.now()
+  fake.delegations = [
+    ask('done', 'orion', 'nico', { state: 'done', endedAt: now - 60_000, text: 'Relatório' }),
+    ask('working', 'orion', 'clara', { createdAt: now - 90_000_000 }),
+    ask('older', 'orion', 'nico', { state: 'done', endedAt: now - 180_000, createdAt: now - 240_000 }),
+    ask('failed', 'orion', 'nico', { state: 'failed', endedAt: now - 120_000, threadId: 'outer', text: 'Checkout' }),
+    ask('waiting', 'orion', 'clara', { asking: 'question', createdAt: now - 120_000 })
+  ]
+  await render()
+  expect(filters().map((b) => b.querySelector('b')?.textContent)).toEqual(['1', '1', '2', '1'])
+  expect(requests().map((b) => b.getAttribute('data-state'))).toEqual(['waiting', 'working', 'done', 'failed', 'done'])
+  expect(ago).toHaveBeenCalledWith(now - 180_000, expect.any(Number))
+  const [working, waiting, done, failed] = filters()
+  await click(working!)
+  expect(requests()).toHaveLength(1)
+  expect(requests()[0]?.getAttribute('data-state')).toBe('working')
+  await click(waiting!)
+  expect(requests()[0]?.getAttribute('aria-label')).toContain('Aguardando resposta')
+  await click(done!)
+  expect(requests()).toHaveLength(2)
+  expect(requests()[0]?.textContent).toContain('Relatório')
+  await click(failed!)
+  expect(failed?.getAttribute('aria-pressed')).toBe('true')
+  expect(requests()).toHaveLength(1)
+  expect(requests()[0]?.getAttribute('aria-label')).toContain('orion → nico · Checkout')
+  await click(requests()[0]!)
+  expect(go).toHaveBeenCalledWith({ kind: 'conversation', id: 'clientes', message: 'outer' })
+  expect(go).toHaveBeenCalledWith({ thread: 'outer' })
+  await click(failed!)
+  expect(requests()).toHaveLength(5)
+})
+
+it('keeps a finished request visible when work stops, without reviving its line, card or a stale filter', async () => {
+  const d = ask('a', 'orion', 'clara', { asking: 'question' })
+  fake.delegations = [d]
+  await render()
+  await click(filters()[1]!)
+  expect(filters()[1]?.getAttribute('aria-pressed')).toBe('true')
+  fake.delegations = [{ ...d, state: 'done', endedAt: Date.now() }]
+  await render()
+  expect(filters().map((b) => b.querySelector('b')?.textContent)).toEqual(['0', '0', '1', '0'])
+  expect(filters()[1]?.hasAttribute('disabled')).toBe(true)
+  expect(requests()[0]?.getAttribute('data-state')).toBe('done')
+  expect(document.querySelector('.orgb__dot')).toBeNull()
+  expect(card('clara').textContent).not.toContain('esperando')
+  expect(card('orion').textContent).not.toContain('pedido com o time')
+  fake.delegations = [...fake.delegations, ask('b', 'orion', 'clara', { asking: 'next' })]
+  await render()
+  expect(requests()).toHaveLength(2)
+})
+
+it('leaves private, cancelled, missing, archived and out-of-window work off the board', async () => {
+  const now = Date.now()
+  fake.delegations = [
+    ask('a', 'orion', 'nico', { state: 'done', private: true, endedAt: now }),
+    ask('b', 'orion', 'nico', { state: 'cancelled', endedAt: now }),
+    ask('c', 'missing', 'nico', { state: 'done', endedAt: now }),
+    ask('d', 'orion', 'old', { state: 'failed', endedAt: now }),
+    ask('e', 'orion', 'nico', { state: 'done', endedAt: now - 86_400_000 }),
+    ask('f', 'orion', 'nico', { state: 'failed', endedAt: now - 86_400_001 }),
+    ask('g', 'orion', 'nico', { state: 'failed' })
+  ]
+  await render()
+  expect(document.querySelector('.org-now')).toBeNull()
+})
+
+it('ages outcomes out of the last 24 hours while the board stays open, even without store updates', async () => {
+  vi.useFakeTimers()
+  try {
+    const cutoff = Date.now() - 86_400_000
+    fake.delegations = [
+      ask('a', 'orion', 'clara', { state: 'failed', endedAt: cutoff + 60_000 }),
+      ask('b', 'orion', 'nico', { state: 'done', endedAt: cutoff + 120_000 })
+    ]
+    await render()
+    await click(filters()[3]!)
+    expect(requests()[0]?.getAttribute('data-state')).toBe('failed')
+    await act(async () => { vi.advanceTimersByTime(60_000) })
+    expect(filters().map((b) => b.querySelector('b')?.textContent)).toEqual(['0', '0', '1', '0'])
+    expect(requests()[0]?.getAttribute('data-state')).toBe('done')
+    await act(async () => { vi.advanceTimersByTime(60_000) })
+    expect(document.querySelector('.org-now')).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('lets a member look without moving anyone', async () => {
