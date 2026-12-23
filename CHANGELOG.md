@@ -7,6 +7,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > **Em português:**
 > - **Melhorado:** a wiki lê uma conversa quando ela termina (uns 10 minutos sem mensagem nova), e não a cada pausa, o que gasta bem menos tokens. Se a conversa for longa ou você pedir "guarda isso", ela lê antes.
 > - **Melhorado:** no Pi (0.76 ou mais novo), o agente continua de onde parou em vez de receber a conversa inteira a cada resposta, o que gasta menos tokens.
+> - **Melhorado:** no Cursor, a resposta começa antes e o agente continua de onde parou, em vez de receber a conversa inteira a cada vez.
 > - **Corrigido:** uma aprovação "perguntando antes de cada uso" vale só na conversa e na thread em que foi dada.
 > - **Corrigido:** uma entrega de webhook do GitHub ou do Linear que chega de novo dispara a rotina uma vez só.
 > - **Corrigido:** no app conectado a um servidor, um PDF ou outro arquivo do servidor abre numa janela própria, em vez de tomar o lugar da conversa sem ter como voltar.
@@ -19,6 +20,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 - **The wiki reads a conversation once it's over.** The curator waits for 10 minutes of quiet instead of 20 seconds, so a conversation with pauses is read once, with far fewer tokens. Twelve waiting messages are read right away, and asking to keep something ("save this") is still read after 20 seconds. A reading the app closed on resumes at the next start. (#1010)
 - **Pi goes on from its last reply.** An agent on Pi 0.76 or later gets only what's new in the conversation instead of all of it at every reply, as on Claude Code and Codex. Its sessions are kept in the app's data and survive a restart. (#1006, #1007)
+- **Cursor starts sooner and goes on from its last reply.** An agent on Cursor gets only what's new in the conversation, and its sessions survive a restart. Each reply also skips start-up work that an agent here doesn't need, and Cursor's cloud plugins no longer load their rules and skills into it. (#984, #987)
 
 ### Fixed
 
