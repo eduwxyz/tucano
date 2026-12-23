@@ -1193,9 +1193,22 @@ export class Runner {
 
   stop(messageId: string): void {
     const c = this.controllers.get(messageId)
-    if (!c) return
-    c.reason = 'stopped'
-    c.ctl.abort()
+    if (c) {
+      c.reason = 'stopped'
+      c.ctl.abort()
+      return
+    }
+    // An orphaned working reply (no live controller in memory) can still be stopped from the UI.
+    const msg = this.deps.db.message(messageId)
+    if (msg?.run?.status !== 'working') return
+    this.update(msg, {
+      run: {
+        ...msg.run,
+        status: 'stopped',
+        endedAt: Date.now(),
+        steps: msg.run.steps.map((s) => (s.status === 'running' && s.kind !== 'steer' ? { ...s, status: 'error', label: L('core.runs.stopped2') } : s))
+      }
+    })
   }
 
   // Runs the same agent again in place of a reply that didn't finish. Beside whatever replies there,
@@ -2167,7 +2180,25 @@ export class Runner {
     // Docker was off last time: asked again now. Still off, the agent gets no computer tools and is told
     // why, so it says so in a sentence instead of spending a call on each tool to find out.
     let computerOff = computers ? await computers.unavailable?.(agent) : undefined
-    if (this.requestWorkedOn(msg)?.state === 'cancelled') return db.message(msg.id)
+    // If the open request this reply started for was cancelled while waiting above, stop cleanly
+    // instead of leaving the message stuck in working (direct messages in an already-cancelled
+    // delegation thread have `handed === undefined` and run normally).
+    if (handed && db.delegation(handed.id)?.state === 'cancelled') {
+      const stored = db.message(msg.id)
+      if (stored?.run?.status === 'working') {
+        save({
+          run: {
+            ...stored.run,
+            status: 'stopped',
+            cancelled: true,
+            endedAt: Date.now(),
+            steps: closeThinking('error', L('core.runs.stopped2'))
+          }
+        })
+      }
+      return db.message(msg.id)
+    }
+    if (db.message(msg.id)?.run?.status !== 'working') return db.message(msg.id)
     if (computerOff) computers = undefined
     // The Tuca's own computer is extra: without Docker he works without it, and doesn't bring it up.
     if (agent.kind === 'tuca') computerOff = undefined

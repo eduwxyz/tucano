@@ -988,6 +988,92 @@ describe('work handed down the tree', () => {
     r.cancelQuestion(q!.id, db.owner())
     expect(db.question(q!.id)?.state).toBe('closed')
   })
+
+  it('answers a direct message in a thread whose delegation was previously cancelled instead of getting stuck in working', async () => {
+    const r = runner()
+    const at = Date.now() - 5000
+    db.saveMessage({ id: 'cancelled-root', conversationId: 'vendas', author: { kind: 'agent', id: 'orion' }, text: '@clara, um pedido:\n\nfaça X', at })
+    db.saveDelegation({ id: 'del-cancelled', from: 'orion', to: 'clara', conversationId: 'vendas', rootId: 'cancelled-root', originConversationId: 'dm', originMessageId: 'orig-1', requestedBy: db.ownerId(), text: 'faça X', state: 'cancelled', createdAt: at, endedAt: at + 1000, told: true })
+    await r.send('vendas', '@clara continue na main', [], 'cancelled-root')
+    await r.idle()
+    const replies = by('clara', 'vendas').filter((m) => m.threadId === 'cancelled-root')
+    expect(replies).toHaveLength(1)
+    expect(replies[0]?.run?.status).toBe('done')
+    expect(replies[0]?.text.trim().length).toBeGreaterThan(0)
+    expect(db.delegation('del-cancelled')?.state).toBe('cancelled')
+  })
+
+  it('does not leave a reply stuck in working when an open delegation is cancelled while checking computer availability', async () => {
+    db.saveAgent({ ...db.agent('clara')!, computer: true })
+    let release!: () => void
+    let r!: Runner
+    const entered = new Promise<void>((resolve) => {
+      const gate = new Promise<void>((done) => { release = done })
+      const fake = fakeEngine('claude', { delayMs: 1 })
+      claude = counted(fake)
+      codex = counted(fakeEngine('codex', { delayMs: 1 }))
+      const engines: Record<EngineId, Engine> = { claude, codex, opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
+      r = new Runner({
+        db,
+        engines,
+        settings: async () => settings,
+        emit: (e) => events.push(e),
+        workDir: testDir('ad-work-'),
+        gateway,
+        computers: {
+          call: async () => ({ result: { content: [{ type: 'text', text: 'ok' }] } }),
+          unavailable: async () => {
+            resolve()
+            await gate
+            return undefined
+          }
+        }
+      })
+    })
+    const at = Date.now() - 5000
+    db.saveMessage({ id: 'open-root', conversationId: 'vendas', author: { kind: 'agent', id: 'orion' }, text: '@clara, um pedido:\n\nfaça X', at })
+    db.saveDelegation({ id: 'del-race', from: 'orion', to: 'clara', conversationId: 'vendas', rootId: 'open-root', originConversationId: 'dm', originMessageId: 'orig-2', requestedBy: db.ownerId(), text: 'faça X', state: 'open', createdAt: at + 60_000 })
+    const sent = r.send('vendas', '@clara siga com isso', [], 'open-root')
+    await entered
+    // Cancel the delegation directly while `computers.unavailable` is pending (simulating a race
+    // where `stopDelegationWork` skipped the working message, e.g. reopened `createdAt`).
+    db.saveDelegation({ ...db.delegation('del-race')!, state: 'cancelled', endedAt: Date.now() })
+    release()
+    await sent
+    await r.idle()
+    const replies = by('clara', 'vendas').filter((m) => m.threadId === 'open-root')
+    expect(replies).toHaveLength(1)
+    expect(replies[0]?.run?.status).toBe('stopped')
+    expect(replies[0]?.run?.cancelled).toBe(true)
+    expect(replies[0]?.run?.steps.some((s) => s.status === 'running')).toBe(false)
+    expect(claude.turns).toHaveLength(0)
+  })
+
+  it('resumes an interrupted reply in a cancelled delegation thread without leaving it stuck in working', async () => {
+    const r = runner()
+    const at = Date.now() - 60_000
+    db.saveMessage({ id: 'res-root', conversationId: 'vendas', author: { kind: 'agent', id: 'orion' }, text: '@clara, um pedido:\n\nfaça X', at })
+    db.saveDelegation({ id: 'del-res', from: 'orion', to: 'clara', conversationId: 'vendas', rootId: 'res-root', originConversationId: 'dm', originMessageId: 'orig-3', requestedBy: db.ownerId(), text: 'faça X', state: 'cancelled', createdAt: at, endedAt: at + 1000, told: true })
+    db.saveMessage({ id: 'person-ask', conversationId: 'vendas', threadId: 'res-root', author: { kind: 'person', id: db.ownerId() }, text: '@clara continue na main', at: at + 2000 })
+    db.saveMessage({
+      id: 'stuck-msg',
+      conversationId: 'vendas',
+      threadId: 'res-root',
+      author: { kind: 'agent', id: 'clara' },
+      text: '',
+      at: at + 2001,
+      run: { status: 'working', depth: 1, replyTo: 'person-ask', steps: [{ id: 'st-1', label: 'Pensando', status: 'running', work: 'think' }] }
+    })
+    const interrupted = db.interruptStaleRuns()
+    expect(interrupted).toEqual(['stuck-msg'])
+    r.resumeInterrupted(interrupted)
+    await until(() => db.message('stuck-msg')?.run?.status === 'done')
+    await r.idle()
+    const after = db.message('stuck-msg')
+    expect(after?.run?.status).toBe('done')
+    expect(after?.run?.startedAt).toBeGreaterThan(at + 2001)
+    expect(db.messagesWithRun(['working'])).toEqual([])
+  })
 })
 
 // Work handed on for someone who sees only part of the team stays within that part, however far it goes.

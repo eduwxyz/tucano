@@ -3048,7 +3048,7 @@ export function RunSteps({ message, initiallyOpen = false }: { message: Message;
   const finished = views.filter((v) => v.kind === 'step' && v.status !== 'running').length
   // Nothing it did out there (a reply that only thought and answered): no line at all.
   if (!working && rows === 0) return <Thought message={message} working={false} />
-  const total = run.endedAt ? run.endedAt - message.at : run.steps.reduce((acc, st) => acc + (st.ms ?? 0), 0)
+  const total = run.endedAt ? Math.max(0, run.endedAt - (run.startedAt ?? message.at)) : run.steps.reduce((acc, st) => acc + (st.ms ?? 0), 0)
   const failed = failedRows(views)
   const current = working ? doingNow(run.steps) : undefined
   const said = working && !blocked ? lastSaid(views) : undefined
@@ -3106,7 +3106,7 @@ export function RunSteps({ message, initiallyOpen = false }: { message: Message;
                 L('ui.conversation.thinking')
               )}
             </span>
-            {!blocked && <span className="steps__elapsed">{duration(Math.max(0, now - message.at))}</span>}
+            {!blocked && <span className="steps__elapsed">{duration(Math.max(0, now - (run.startedAt ?? message.at)))}</span>}
             <button
               type="button"
               className="steps__steer-pill"
