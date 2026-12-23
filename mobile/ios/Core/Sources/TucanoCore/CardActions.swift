@@ -41,6 +41,7 @@ extension Approval {
     public var noReadOnly: Bool { asksForWrite && args["noReadOnly"] == .bool(true) }
     public var needsFullApp: Bool {
         connectorId == "cofre" || tool == "request_key" || tool.isEmpty ||
+        ((isAccess || isConnection) && connectorId.isEmpty) ||
         (isAccess && !asksForWrite && (args["level"] != .string("read") || args["noReadOnly"] == .bool(true)))
     }
     public var mayRemember: Bool {

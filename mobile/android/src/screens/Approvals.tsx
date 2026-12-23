@@ -111,7 +111,7 @@ function AccessCard({ approval: a }: { approval: Approval }) {
       {!!a.why && <Text style={[body(15), { color: T.text }]}>{a.why}</Text>}
       {!mine ? <Text style={[body(14), { color: T.text2 }]}>{t('Esperando outra pessoa decidir.')}</Text> : (
         <>
-          {needsFullApp(a) || (connect && !a.connectorId) || (!connect && choices.length < 2) ? (
+          {needsFullApp(a) || (!connect && choices.length < 2) ? (
             <>
               <FullAppButton />
               <QuietButton title={labels.refuse} enabled={!busy} onClick={() => answer('refuse')} />

@@ -18,7 +18,7 @@ export function mergeApprovals(current: Approval[], incoming: Approval[], previo
 }
 
 export function isOpen(a: Approval, now = Date.now()): boolean {
-  return a.isPending && (a.expiresAt === 0 || a.expiresAt > now)
+  return !!a.id && a.isPending && (a.expiresAt === 0 || a.expiresAt > now)
 }
 
 export function approvalsFor(message: Message, all: Approval[]): Approval[] {
@@ -38,7 +38,8 @@ export function pendingApprovals(all: Approval[], you: string | null, inbox: Inb
 }
 
 export function needsFullApp(a: Approval): boolean {
-  return a.tool === 'request_key' || a.connectorId === 'cofre'
+  return !a.tool || a.tool === 'request_key' || a.connectorId === 'cofre' ||
+    ((a.tool === 'request_access' || a.tool === 'connect_account') && !a.connectorId)
 }
 
 export function mayRemember(a: Approval): boolean {
@@ -57,6 +58,7 @@ export function accessChoices(a: Approval): AccessChoice[] {
 export function approvalParams(a: Approval, approve: boolean, reason?: string | null, always = false, askEach = false): Record<string, JSON> | null {
   if (!isOpen(a) || (approve && (a.tool === 'connect_account' || needsFullApp(a)))) return null
   const access = a.tool === 'request_access'
+  if (approve && askEach && !access) return null
   if (approve && access && !accessChoices(a).includes(askEach ? 'ask' : a.args.level === 'read' ? 'read' : 'allow')) return null
   const params: Record<string, JSON> = { id: a.id, decision: approve ? 'approved' : 'refused' }
   if (approve && access && askEach) params.askEach = true

@@ -202,6 +202,8 @@ struct DecisionCardTests {
         let approve: [String: JSON] = ["id": .string("permission"), "decision": .string("approved")]
         #expect(request.decision(approve: true, always: true) == approve)
         #expect(request.decision(approve: true, askEach: true)?["askEach"] == .bool(true))
+        let missing = try decode(#"{"id":"bad","tool":"request_access","args":{"level":"read_write"},"state":"pending"}"#, as: Approval.self)
+        #expect(missing.needsFullApp && missing.decision(approve: true) == nil)
         #expect(request.decision(approve: false, reason: "Later") == ["id": .string("permission"), "decision": .string("refused"), "reason": .string("Later")])
         request.args = ["level": .string("read")]
         #expect(!request.asksForWrite && request.decision(approve: true) == approve)
