@@ -528,6 +528,34 @@ describe('work handed down the tree', () => {
     expect(db.openDelegations()).toEqual([])
   })
 
+  it('keeps the initiating depth when work comes back to an agent in the same channel thread', async () => {
+    db.createConversation({ id: 'trio', kind: 'channel', name: 'trio', members: ['orion', 'bento', 'nico'] })
+    db.saveAgent({ ...db.agent('orion')!, delegationLimits: { depth: 2 } })
+    db.saveAgent({ ...db.agent('bento')!, delegationLimits: { depth: 8 } })
+    const r = runner()
+    // Once Nico delivers, Bento tries to ask Clara too. The thread root is the person's
+    // message, not the request that Orion handed to Bento. Orion just lowered the limit.
+    const run = claude.run
+    let resumed = false
+    claude.run = (t) => {
+      if (!resumed && t.system.includes('Você é Bento') && t.prompt.includes('Voltou do que você pediu')) {
+        resumed = true
+        db.saveAgent({ ...db.agent('orion')!, delegationLimits: { depth: 1 } })
+        return run({ ...t, prompt: '[Equipe] delegue a clara: revise o resultado' })
+      }
+      return run(t)
+    }
+    await r.send('trio', '@orion delegue a bento: delegue a nico: veja o build')
+    await r.idle()
+    expect(resumed).toBe(true)
+    expect(db.liveDelegations(0).map((d) => d.to).sort()).toEqual(['bento', 'nico'])
+    const outer = db.liveDelegations(0).find((d) => d.to === 'bento')!
+    expect(outer).toMatchObject({ threadId: mine('trio')[0]!.id, state: 'done', told: true })
+    const answer = db.message(outer.result!)!
+    expect(answer.run?.handed).toBe(outer.id)
+    expect(answer.text).toContain('1 pedido, o limite de quem iniciou')
+  })
+
   it('allows a sixth level only when the initiator raises its depth', async () => {
     for (const id of ['duda', 'eva', 'fred', 'gil']) db.saveAgent(agent(id, { reportsTo: 'orion' }))
     db.saveAgent({ ...db.agent('orion')!, delegationLimits: { depth: 6 } })

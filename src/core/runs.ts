@@ -5598,7 +5598,12 @@ ${note}`,
       })
       if (!returned.length) return
       // Work that stopped on its brakes: nothing goes on until someone clicks Continuar; then it's told.
-      const jobId = db.message(returned[0]!.d.originMessageId)?.run?.job
+      const continues = returned[0]!.d.originMessageId
+      const origin = db.message(continues)
+      const jobId = origin?.run?.job
+      // A channel thread can contain several nested requests under the person's message.
+      // Resume the request the asking reply was working on, so its chain and limits survive.
+      const handed = origin && this.handedIn(origin)
       if (this.jobOf(jobId)?.state === 'stopped') return
       const open = all.filter((d) => d.state === 'open' && !returned.some((r) => r.d.id === d.id))
       // Answers alone wait for the rest, so the person hears it once. Not for one held on an approval:
@@ -5612,7 +5617,7 @@ ${note}`,
       const requester = behalf?.person ?? requesterOf(db, conv, [], threadId)
       const me = !requester.id || requester.id === db.ownerId() ? undefined : requester.name
       this.followups.reserve(key)
-      this.enqueue(async () => this.execute(agent, conv, { depth: 1, threadId, task: returnTask(returned, open.map((d) => ({ ...place(d), parked: this.onApproval(d) })), me ?? (await this.deps.settings()).workspaceName, agent.kind === 'tuca'), reserved: true, continues: returned[0]!.d.originMessageId, ...(askers.length ? { for: askers } : {}), ...(jobId ? { job: jobId } : {}) }), true, agent)
+      this.enqueue(async () => this.execute(agent, conv, { depth: 1, threadId, task: returnTask(returned, open.map((d) => ({ ...place(d), parked: this.onApproval(d) })), me ?? (await this.deps.settings()).workspaceName, agent.kind === 'tuca'), reserved: true, continues, ...(handed ? { handed: handed.id } : {}), ...(askers.length ? { for: askers } : {}), ...(jobId ? { job: jobId } : {}) }), true, agent)
     }
     if (this.followups.busy(key)) this.tells.set(key, go)
     else go()
