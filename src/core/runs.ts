@@ -1927,6 +1927,9 @@ export class Runner {
         return
       }
       conv = channel.conv
+      // The prompt's author was just checked. A routine may have posted while the router picked:
+      // the reply still uses this person's permissions, just as its transcript answers their prompt.
+      if (channel.message.author.kind === 'person') opts = { ...opts, for: [channel.message.author.id] }
     }
     const handedId = opts.handed ?? opts.existing?.run?.handed
     if (handedId && db.delegation(handedId)?.state === 'cancelled') return undefined

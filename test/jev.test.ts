@@ -194,6 +194,39 @@ describe('in a channel', () => {
     expect(db.queuedMessages()).toHaveLength(0)
   })
 
+  it.each(['channel', 'thread', 'new thread'])('keeps the queued requester when a team routine posts before the chosen agent answers (%s)', async (place) => {
+    const api = typesafe({ __ninguem: 0.35, lia: 0.34, nina: 0.31 })
+    decision = () => ({ handles: [], unassigned: true })
+    db.setChannelDefaultAgent('c1', nina.id)
+    db.setThreads('c1', place === 'new thread')
+    const at = Date.now() - 30_000
+    const by = db.ownerId()
+    const threadId = place === 'thread' ? 'root' : undefined
+    const replyThread = place === 'new thread' ? 'ask' : threadId
+    const person = { conversationId: 'c1', author: { kind: 'person' as const, id: by } }
+    db.saveMessage({ ...person, id: 'root', text: 'Reunião', at })
+    db.saveMessage({ ...person, id: 'ask', threadId, text: 'Preparem os slides', at: at + 1, sendMode: 'queue' })
+    // A channel routine has no named requester. It must not replace the person this reply is for.
+    const prompt = 'Confira o estoque'
+    db.saveRoutine({ id: 'daily', agentId: lia.id, conversationId: 'c1', name: 'Estoque', prompt, scope: 'channel', enabled: true, schedule: { days: [1], time: '09:00' }, createdAt: at })
+    db.saveMessage({ id: 'check', conversationId: 'c1', threadId: replyThread, author: { kind: 'routine', id: 'daily' }, text: prompt, at: at + 2 })
+
+    const r = runner(api.f, 'ts-key')
+    await r.resumeQueued()
+    await r.idle()
+
+    expect(api.requests).toHaveLength(1)
+    expect(api.body().state).not.toContain(prompt)
+    expect(routerTurns).toBe(1)
+    expect(seen).toHaveLength(1)
+    expect(seen[0]!.prompt).toContain('Preparem os slides')
+    expect(seen[0]!.prompt).not.toContain(prompt)
+    const replies = db.messages().filter((m) => m.author.kind === 'agent')
+    expect(replies).toMatchObject([{ author: { id: nina.id }, run: { by, replyTo: 'ask' } }])
+    expect(replies[0]!.threadId).toBe(replyThread)
+    expect(db.queuedMessages()).toHaveLength(0)
+  })
+
   it.each(['sender left', 'lost channel', 'lost agent', 'archived channel', 'empty channel', 'team joined'])('retires an ineligible prompt on restart (%s)', async (change) => {
     const api = typesafe({ __sem_responsavel: 1 })
     const r = runner(api.f, 'ts-key')
