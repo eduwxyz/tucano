@@ -69,6 +69,8 @@ import { APP_GUIDE, CREATE_APP, EDIT_APP_DATA, editMiniAppData, makeMiniApp, MIN
 
 // How long the use an access was approved for may still go without its own card (Runner.passOnce).
 const PASS_ONCE_MS = 10 * 60_000
+// Where that use was approved: the pass only counts there (that conversation, and that thread when there is one).
+const passKey = (agentId: string, connectorId: string, conversationId: string, threadId: string | undefined): string => `${agentId}:${connectorId}:${conversationId}:${threadId ?? ''}`
 const refOf = (d: Delegation): DelegationRef => ({ id: d.id, to: d.to, conversationId: d.conversationId, rootId: d.rootId, ...(d.threadId ? { threadId: d.threadId } : {}), ...(d.private ? { private: true as const, person: d.requestedBy } : {}) })
 // The thread a request is worked in: its own, or the one it was asked inside.
 const workThread = (d: Pick<Delegation, 'rootId' | 'threadId'>): string => d.threadId ?? d.rootId
@@ -3798,7 +3800,7 @@ ${note}`,
         if (judgedNow.off) return textResult(L('core.runs.iDidntRunItKindsIsTurned', { kinds: judgedNow.kinds.map((k) => kindLabel(k).toLowerCase()).join(', ') }), true)
         // A connector given "asking before each use": every change waits for a yes, whatever the class and the
         // level say, but one allowed for good from a card, and the use its access was just approved for.
-        const askKey = `${agent.id}:${hit.connector.id}`
+        const askKey = passKey(agent.id, hit.connector.id, conv.id, msg.threadId)
         if (judgedNow.run && cls !== 'read' && !always && db.agent(agent.id)?.askFirst?.includes(hit.connector.id)) {
           const pass = this.passOnce.get(askKey)
           if (pass && pass > Date.now()) this.passOnce.delete(askKey)
@@ -4652,7 +4654,7 @@ ${note}`,
         const asks = level === 'read_write' && !!askEach
         const askFirst = asks ? [...new Set([...(fresh.askFirst ?? []), ap.connectorId])] : (fresh.askFirst ?? []).filter((x) => x !== ap.connectorId)
         db.saveAgent({ ...fresh, grants: { ...fresh.grants, [ap.connectorId]: level }, ...(askFirst.length ? { askFirst } : { askFirst: [] }) })
-        if (asks) this.passOnce.set(`${agent.id}:${ap.connectorId}`, Date.now() + PASS_ONCE_MS)
+        if (asks) this.passOnce.set(passKey(agent.id, ap.connectorId, ap.conversationId, db.message(ap.messageId)?.threadId), Date.now() + PASS_ONCE_MS)
         emit({ type: 'agent', agent: db.agent(agent.id)! })
         ok = true
         outcome = asks ? L('core.runs.accessGrantedAskingEachUse') : L('core.runs.accessGrantedLabel', { label })
