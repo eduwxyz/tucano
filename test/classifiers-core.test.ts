@@ -1,6 +1,6 @@
 // The Classifiers section through the real core: an install from before it keeps its Jev and its key,
 // keys stay in the secret store, and only an admin touches them. No call leaves this process.
-import { rmSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Db } from '../src/core/db'
@@ -157,5 +157,58 @@ describe("a gateway of the person's own", () => {
     expect(db.getSecret('classifier:gw-1:key')).toBe('plain:gw-secret')
     await owner.call('setClassifierKey', { id: 'gw-1', key: null })
     expect((await settingsOf(owner)).classifierJobs).toEqual({ routing: 'gw-1' })
+  })
+
+  it('supports a token file and custom auth header, never leaks the token in snapshots, and refuses them on vendor rows', async () => {
+    const gwGemini: ClassifierConfig = { id: 'gw-g', name: 'iFood', provider: 'custom', model: 'gemini-decision-1', baseUrl: 'https://ai.acme.internal/v1', format: 'gemini' }
+    await owner.call('updateSettings', { patch: { classifiers: [luna, gw, gwGemini] } })
+
+    const tokenFile = join(core.dataDir, 'requester_token')
+    const FILE_SECRET = 'rotating-requester-token-xyz'
+    writeFileSync(tokenFile, `${FILE_SECRET}\n`)
+
+    const seen: Record<string, string>[] = []
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      seen.push((init?.headers ?? {}) as Record<string, string>)
+      return new Response('{}')
+    })
+
+    // Members cannot configure dynamic token sources, and vendor rows refuse them.
+    await expect(member.call('setClassifierKey', { id: 'gw-g', key: null, source: { kind: 'file', path: tokenFile } })).rejects.toThrow(/admin/i)
+    await expect(owner.call('setClassifierKey', { id: 'luna-1', key: null, source: { kind: 'file', path: tokenFile } })).rejects.toThrow()
+    await expect(owner.call('setClassifierKey', { id: 'luna-1', key: 'x', authHeader: 'bearer' })).rejects.toThrow()
+
+    await owner.call('setClassifierKey', { id: 'gw-g', key: null, source: { kind: 'file', path: tokenFile }, authHeader: 'bearer' })
+    expect(seen).toEqual([{ Authorization: `Bearer ${FILE_SECRET}` }])
+
+    const ownerSnap = JSON.stringify(await owner.call('snapshot'))
+    const memberSnap = JSON.stringify(await member.call('snapshot'))
+    expect(ownerSnap).not.toContain(FILE_SECRET)
+    expect(memberSnap).not.toContain(FILE_SECRET)
+    expect(memberSnap).not.toContain('requester_token')
+
+    const s = await settingsOf(owner)
+    expect(s.classifierKeys?.['gw-g']).toBe(true)
+    expect(s.classifiers?.find((c) => c.id === 'gw-g')).toMatchObject({
+      authHeader: 'bearer',
+      keySource: { kind: 'file', path: tokenFile }
+    })
+
+    // Switching to a command source replaces the file source and verifies stdout against the gateway.
+    const CMD_SECRET = 'cmd-token-secret-456'
+    const cmd = `${JSON.stringify(process.execPath)} -e "process.stdout.write(['cmd','token','secret','456'].join('-'))"`
+    await owner.call('setClassifierKey', { id: 'gw-g', key: null, source: { kind: 'command', command: cmd }, authHeader: 'x-goog-api-key' })
+    expect(seen.at(-1)).toEqual({ 'x-goog-api-key': CMD_SECRET })
+    expect(JSON.stringify(await owner.call('snapshot'))).not.toContain(CMD_SECRET)
+    expect((await settingsOf(owner)).classifiers?.find((c) => c.id === 'gw-g')).toMatchObject({
+      authHeader: 'x-goog-api-key',
+      keySource: { kind: 'command', command: cmd }
+    })
+
+    // Removing the credentials clears keySource too.
+    await owner.call('setClassifierKey', { id: 'gw-g', key: null, source: null })
+    const afterRemove = await settingsOf(owner)
+    expect(afterRemove.classifierKeys?.['gw-g']).toBe(false)
+    expect(afterRemove.classifiers?.find((c) => c.id === 'gw-g')?.keySource).toBeUndefined()
   })
 })

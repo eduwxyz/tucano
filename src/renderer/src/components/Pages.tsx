@@ -1,4 +1,4 @@
-import { CLASSIFIER_FORMATS, CLASSIFIER_JOBS, classifierFor, classifierJobsOf, classifierLabel, classifierList, formatLabel, formatOf, gatewayUrl, JEV_CLASSIFIER, jobAbout, jobLabel, jobNotice, keyOptional, PROVIDERS, providerSpec, vendorName, type ClassifierConfig, type ClassifierFormat, type ClassifierJob, type ClassifierProvider } from '../../../shared/classifiers'
+import { authHeaderLabel, authHeaderOf, CLASSIFIER_AUTH_HEADERS, CLASSIFIER_FORMATS, CLASSIFIER_JOBS, classifierFor, classifierJobsOf, classifierLabel, classifierList, defaultAuthHeader, formatLabel, formatOf, gatewayUrl, JEV_CLASSIFIER, jobAbout, jobLabel, jobNotice, keyOptional, PROVIDERS, providerSpec, vendorName, type ClassifierAuthHeader, type ClassifierConfig, type ClassifierFormat, type ClassifierJob, type ClassifierKeySource, type ClassifierProvider } from '../../../shared/classifiers'
 import { squarePicture } from '../picture-file'
 import { useWorkspacePicture } from './PersonPicture'
 import { SidebarParts, WorkspaceMark } from './Workspaces'
@@ -3768,39 +3768,148 @@ function PhoneCard({ info }: { info?: TelegramInfo }): ReactNode {
   )
 }
 
+type ClassifierCredentialMode = 'fixed' | 'file' | 'command'
+
+// Credential input for a classifier row: a fixed vault key for any provider, plus rotating token
+// sources (local file or shell command) and auth header selection for a custom gateway.
+function ClassifierCredentialEditor({
+  classifier,
+  busy,
+  compact,
+  onSave,
+  onCancel
+}: {
+  classifier: ClassifierConfig
+  busy: boolean
+  compact?: boolean
+  onSave: (key: string | null, extra?: { source?: ClassifierKeySource | null; authHeader?: ClassifierAuthHeader }) => void
+  onCancel?: () => void
+}): ReactNode {
+  const custom = classifier.provider === 'custom'
+  const savedMode: ClassifierCredentialMode = custom && classifier.keySource ? classifier.keySource.kind : 'fixed'
+  const savedSourceValue = (m: ClassifierCredentialMode): string =>
+    m === 'file' && classifier.keySource?.kind === 'file'
+      ? classifier.keySource.path
+      : m === 'command' && classifier.keySource?.kind === 'command'
+        ? classifier.keySource.command
+        : ''
+  const [mode, setMode] = useState<ClassifierCredentialMode>(savedMode)
+  const [value, setValue] = useState<string>(() => savedSourceValue(savedMode))
+  const [header, setHeader] = useState<ClassifierAuthHeader>(() => authHeaderOf(classifier))
+
+  const switchMode = (next: ClassifierCredentialMode): void => {
+    setMode(next)
+    setValue(savedSourceValue(next))
+  }
+  const submit = (): void => {
+    if (!custom) return onSave(value)
+    if (mode === 'fixed') return onSave(value, { source: null, authHeader: header })
+    if (mode === 'file') return onSave(null, { source: { kind: 'file', path: value }, authHeader: header })
+    return onSave(null, { source: { kind: 'command', command: value }, authHeader: header })
+  }
+  const btnClass = compact ? 'btn btn--sm' : 'btn'
+  const ghostClass = compact ? 'btn btn--sm btn--ghost' : 'btn btn--ghost'
+
+  if (!custom) {
+    return (
+      <div className="row">
+        <input className="grow" type="password" value={value} placeholder={L('ui.pages.pasteTheKeyHere')} onChange={(e) => setValue(e.target.value)} />
+        <button className={btnClass} disabled={busy || !value.trim()} onClick={submit}>
+          {busy ? L('ui.pages.checking') : L('ui.pages.save')}
+        </button>
+        {onCancel && (
+          <button className={ghostClass} disabled={busy} onClick={onCancel}>
+            {L('ui.pages.cancel')}
+          </button>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="key-row__editor">
+      <div className="row">
+        <div className="segmented segmented--quiet" role="radiogroup" aria-label={L('ui.pages.tokenSource')}>
+          <button type="button" role="radio" aria-checked={mode === 'fixed'} className={mode === 'fixed' ? 'is-active' : ''} disabled={busy} onClick={() => switchMode('fixed')}>
+            {L('ui.pages.fixedKey')}
+          </button>
+          <button type="button" role="radio" aria-checked={mode === 'file'} className={mode === 'file' ? 'is-active' : ''} disabled={busy} onClick={() => switchMode('file')}>
+            {L('ui.pages.tokenFile')}
+          </button>
+          <button type="button" role="radio" aria-checked={mode === 'command'} className={mode === 'command' ? 'is-active' : ''} disabled={busy} onClick={() => switchMode('command')}>
+            {L('ui.pages.tokenCommand')}
+          </button>
+        </div>
+        <Select
+          aria-label={L('ui.pages.gatewayAuthHeader')}
+          value={header}
+          onChange={(v) => setHeader(v as ClassifierAuthHeader)}
+          options={CLASSIFIER_AUTH_HEADERS.map((h) => ({ value: h, label: authHeaderLabel(h) }))}
+        />
+      </div>
+      <div className="row">
+        <input
+          className={mode === 'fixed' ? 'grow' : 'grow mono'}
+          type={mode === 'fixed' ? 'password' : 'text'}
+          value={value}
+          placeholder={
+            mode === 'fixed'
+              ? L('ui.pages.pasteTheKeyHere')
+              : mode === 'file'
+                ? '~/.config/tompero/requester_token'
+                : 'gcloud auth print-access-token'
+          }
+          onChange={(e) => setValue(e.target.value)}
+        />
+        <button className={btnClass} disabled={busy || !value.trim()} onClick={submit}>
+          {busy ? L('ui.pages.checking') : L('ui.pages.save')}
+        </button>
+        {onCancel && (
+          <button className={ghostClass} disabled={busy} onClick={onCancel}>
+            {L('ui.pages.cancel')}
+          </button>
+        )}
+      </div>
+      {mode === 'file' && <p className="muted small">{L('ui.pages.tokenFileHint')}</p>}
+      {mode === 'command' && <p className="muted small">{L('ui.pages.tokenCommandHint')}</p>}
+    </div>
+  )
+}
+
 // A classifier's key where a job is chosen: checked by the core with that provider, kept encrypted,
 // never shown again.
 function ClassifierKey({ classifier, saved }: { classifier: ClassifierConfig; saved: boolean }): ReactNode {
   const spec = providerSpec(classifier.provider)
-  const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const save = (value: string | null): void => {
+  const save = (value: string | null, extra?: { source?: ClassifierKeySource | null; authHeader?: ClassifierAuthHeader }): void => {
     setBusy(true)
     setError('')
-    setClassifierKey(classifier.id, value)
-      .then(() => setKey(''))
+    setClassifierKey(classifier.id, value, extra)
       .catch((e: unknown) => setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e)))
       .finally(() => setBusy(false))
   }
+  const source = classifier.keySource
   return (
     <>
       {saved ? (
         <div className="row">
-          <span className="tag tag--ok">{L('ui.pages.keySaved')}</span>
-          <span className="muted small grow">{L('ui.pages.keptInTheSystemsVault')}</span>
-          <button className="btn btn--sm btn--ghost" disabled={busy} onClick={() => save(null)}>
+          <span className="tag tag--ok">
+            {source?.kind === 'file' ? L('ui.pages.tokenFromFile') : source?.kind === 'command' ? L('ui.pages.tokenFromCommand') : L('ui.pages.keySaved')}
+          </span>
+          <span
+            className={source ? 'muted small mono key-row__source' : 'muted small grow'}
+            title={source ? (source.kind === 'file' ? source.path : source.command) : undefined}
+          >
+            {source?.kind === 'file' ? source.path : source?.kind === 'command' ? source.command : L('ui.pages.keptInTheSystemsVault')}
+          </span>
+          <button className="btn btn--sm btn--ghost" disabled={busy} onClick={() => save(null, { source: null })}>
             {L('ui.pages.removeKey')}
           </button>
         </div>
       ) : (
         <Field label={L('ui.pages.labelKey', { label: vendorName(classifier) })} hint={`${spec.keyHint()} ${L('ui.pages.appChecksItBeforeSaving')}`}>
-          <div className="row">
-            <input className="grow" type="password" value={key} placeholder={L('ui.pages.pasteTheKeyHere')} onChange={(e) => setKey(e.target.value)} />
-            <button className="btn" disabled={busy || !key.trim()} onClick={() => save(key)}>
-              {busy ? L('ui.pages.checking') : L('ui.pages.save')}
-            </button>
-          </div>
+          <ClassifierCredentialEditor classifier={classifier} busy={busy} onSave={save} />
         </Field>
       )}
       {error && <p className="note note--error">{error}</p>}
@@ -3834,8 +3943,8 @@ export function ClassifiersCard(): ReactNode {
   const [model, setModel] = useState('')
   const [baseUrl, setBaseUrl] = useState('') // a gateway of the person's own: where it answers
   const [format, setFormat] = useState<ClassifierFormat>('typesafe') // …and which API it speaks
+  const [authHeader, setAuthHeader] = useState<ClassifierAuthHeader>('bearer') // …and which header carries the token
   const [open, setOpen] = useState<string | null>(null) // the row whose key field is open
-  const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -3844,6 +3953,7 @@ export function ClassifiersCard(): ReactNode {
     setAdding(true)
     setName(spec.defaultName)
     setModel(spec.model)
+    setAuthHeader(defaultAuthHeader(format))
     setError('')
   }
   const pickProvider = (p: ClassifierProvider): void => {
@@ -3853,19 +3963,24 @@ export function ClassifiersCard(): ReactNode {
     setModel(spec.model)
     setError('')
   }
+  const pickFormat = (f: ClassifierFormat): void => {
+    setFormat(f)
+    setAuthHeader(defaultAuthHeader(f))
+  }
   const custom = provider === 'custom'
   const add = (): void => {
     const spec = providerSpec(provider)
     const url = custom ? gatewayUrl(baseUrl) : undefined
     if (custom && !url) return setError(L('ui.pages.gatewayAddressInvalid'))
     const id = `c-${Math.random().toString(36).slice(2, 10)}`
-    const made: ClassifierConfig = { id, name: name.trim() || spec.defaultName, provider, model: model.trim() || spec.model, ...(url ? { baseUrl: url, format } : {}) }
+    const made: ClassifierConfig = { id, name: name.trim() || spec.defaultName, provider, model: model.trim() || spec.model, ...(url ? { baseUrl: url, format, authHeader } : {}) }
     updateSettings({ classifiers: [...list, made] })
     setAdding(false)
     setName('')
     setModel('')
     setBaseUrl('')
     setFormat('typesafe')
+    setAuthHeader('bearer')
     setError('')
     setOpen(id) // the key is the next thing it needs (a gateway's, if it asks for one)
   }
@@ -3881,12 +3996,11 @@ export function ClassifiersCard(): ReactNode {
     updateSettings({ classifiers: list.filter((x) => x.id !== c.id), classifierJobs: left })
     if (open === c.id) setOpen(null)
   }
-  const saveKey = (id: string, value: string | null): void => {
+  const saveKey = (id: string, value: string | null, extra?: { source?: ClassifierKeySource | null; authHeader?: ClassifierAuthHeader }): void => {
     setBusy(true)
     setError('')
-    setClassifierKey(id, value)
+    setClassifierKey(id, value, extra)
       .then(() => {
-        setKey('')
         setOpen(null)
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e)))
@@ -3907,39 +4021,46 @@ export function ClassifiersCard(): ReactNode {
       {list.map((c) => {
         const spec = providerSpec(c.provider)
         const on = serves(c.id)
+        const source = c.keySource
         return (
           <div className="key-row" key={c.id}>
             <Icon name="spark" />
             <div className="grow">
               <strong>{classifierLabel(c)}</strong>
               <p className="muted small">
-                {c.provider === 'custom' ? `${vendorName(c)} · ${formatLabel(formatOf(c))}` : spec.label} · {c.model}
+                {c.provider === 'custom' ? `${vendorName(c)} · ${formatLabel(formatOf(c))} · ${authHeaderLabel(authHeaderOf(c))}` : spec.label} · {c.model}
                 {on ? ` · ${on}` : ` · ${L('ui.pages.notUsed')}`}
               </p>
               {open === c.id ? (
+                <ClassifierCredentialEditor
+                  key={`${c.id}:${source?.kind ?? 'fixed'}:${authHeaderOf(c)}`}
+                  classifier={c}
+                  busy={busy}
+                  compact
+                  onSave={(v, extra) => saveKey(c.id, v, extra)}
+                  onCancel={() => setOpen(null)}
+                />
+              ) : source || keys[c.id] ? (
                 <div className="row">
-                  <input className="grow" type="password" value={key} placeholder={L('ui.pages.pasteTheKeyHere')} onChange={(e) => setKey(e.target.value)} />
-                  <button className="btn btn--sm" disabled={busy || !key.trim()} onClick={() => saveKey(c.id, key)}>
-                    {busy ? L('ui.pages.checking') : L('ui.pages.save')}
-                  </button>
-                  <button className="btn btn--sm btn--ghost" disabled={busy} onClick={() => setOpen(null)}>
-                    {L('ui.pages.cancel')}
-                  </button>
-                </div>
-              ) : keys[c.id] ? (
-                <div className="row">
-                  <span className="tag tag--ok">{L('ui.pages.keySaved')}</span>
+                  <span className="tag tag--ok">
+                    {source?.kind === 'file' ? L('ui.pages.tokenFromFile') : source?.kind === 'command' ? L('ui.pages.tokenFromCommand') : L('ui.pages.keySaved')}
+                  </span>
+                  {source && (
+                    <span className="muted small mono key-row__source" title={source.kind === 'file' ? source.path : source.command}>
+                      {source.kind === 'file' ? source.path : source.command}
+                    </span>
+                  )}
                   <button
                     className="btn btn--sm btn--ghost"
                     disabled={busy}
                     onClick={() => {
                       setOpen(c.id)
-                      setKey('')
+                      setError('')
                     }}
                   >
                     {L('ui.pages.change2')}
                   </button>
-                  <button className="btn btn--sm btn--ghost" disabled={busy} onClick={() => saveKey(c.id, null)}>
+                  <button className="btn btn--sm btn--ghost" disabled={busy} onClick={() => saveKey(c.id, null, { source: null })}>
                     {L('ui.pages.removeKey')}
                   </button>
                 </div>
@@ -3949,7 +4070,7 @@ export function ClassifiersCard(): ReactNode {
                     className="btn btn--sm"
                     onClick={() => {
                       setOpen(c.id)
-                      setKey('')
+                      setError('')
                     }}
                   >
                     {L('ui.pages.saveKey')}
@@ -3979,7 +4100,10 @@ export function ClassifiersCard(): ReactNode {
                     <input value={baseUrl} placeholder="https://gateway.example.com/v1" onChange={(e) => setBaseUrl(e.target.value)} />
                   </Field>
                   <Field label={L('ui.pages.gatewayApi')} hint={L('ui.pages.gatewayApiHint')}>
-                    <Select value={format} onChange={(v) => setFormat(v as ClassifierFormat)} options={CLASSIFIER_FORMATS.map((f) => ({ value: f, label: formatLabel(f) }))} />
+                    <Select value={format} onChange={(v) => pickFormat(v as ClassifierFormat)} options={CLASSIFIER_FORMATS.map((f) => ({ value: f, label: formatLabel(f) }))} />
+                  </Field>
+                  <Field label={L('ui.pages.gatewayAuthHeader')} hint={L('ui.pages.gatewayAuthHeaderHint')}>
+                    <Select value={authHeader} onChange={(v) => setAuthHeader(v as ClassifierAuthHeader)} options={CLASSIFIER_AUTH_HEADERS.map((h) => ({ value: h, label: authHeaderLabel(h) }))} />
                   </Field>
                 </>
               )}

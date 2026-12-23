@@ -299,7 +299,7 @@ export interface BrowserDeps {
   dataDir: string
   emit: (e: CoreEvent) => void
   me: () => string
-  jev?: { key(): Promise<string | undefined>; on(): boolean; target?(): ClassifierConfig | undefined; fetch?: typeof fetch } // finds what to click, when chosen
+  jev?: { key(): Promise<string | undefined>; refreshKey?(): Promise<string | undefined>; on(): boolean; target?(): ClassifierConfig | undefined; fetch?: typeof fetch } // finds what to click, when chosen
   // The user handed the browser back; the runner resumes a pending ask_user. `person`: whose profile it was
   // (several people), so only a question asked in their own conversation with the agent goes on.
   onHandback?: (agentId: string, person?: string) => void
@@ -567,7 +567,7 @@ export class Browser {
     let why = ''
     if (key !== undefined && classifier) { // '': a gateway of the person's own that takes no key
       const ordered = [...els.filter((e) => e.inView), ...els.filter((e) => !e.inView)].slice(0, 300)
-      const j = await jevElement({ key, target, classifier, page, elements: ordered, fetch: this.deps.jev?.fetch })
+      const j = await jevElement({ key, refreshKey: this.deps.jev?.refreshKey, target, classifier, page, elements: ordered, fetch: this.deps.jev?.fetch })
       if ('ref' in j && j.p >= 0.4) return { ref: j.ref, el: els.find((e) => e.ref === j.ref)!, via: 'jev' }
       why = 'error' in j ? j.error : L('core.browser.notSure')
       if (page.frame && page.w && page.h) {

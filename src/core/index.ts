@@ -58,8 +58,8 @@ import { ConnectorManager, notAuthorized } from './connectors'
 import { harnessMcps, publicMcp, type FoundMcp } from './harness-mcp'
 import { Gateway } from './gateway'
 import { createServer } from 'node:http'
-import { classifierFor, classifierJobsOf, classifierList, cleanClassifierJobs, cleanClassifiers, JEV_CLASSIFIER, keyOptional, type ClassifierConfig } from '../shared/classifiers'
-import { checkClassifierKey, classifierSecret } from './classifiers'
+import { classifierFor, classifierJobsOf, classifierList, cleanClassifierJobs, cleanClassifiers, cleanKeySource, JEV_CLASSIFIER, keyOptional, type ClassifierConfig } from '../shared/classifiers'
+import { checkClassifierKey, classifierSecret, ClassifierTokenCache, resolveClassifierKeySource } from './classifiers'
 import { checkJevKey, JEV_MODEL, JEV_SECRET } from './jev'
 import { report } from './report'
 import { usage } from './usage'
@@ -438,11 +438,23 @@ const ready = gateway.start()
 
 // A classifier's key, as the page sees it: saved or not. An install from before Settings ›
 // Classifiers kept Jev's under the old name, and that one still counts.
+const classifierTokens = new ClassifierTokenCache()
 const classifierKeySaved = (c: ClassifierConfig): boolean =>
-  db.getSecret(classifierSecret(c.id)) !== undefined || (c.id === JEV_CLASSIFIER.id && db.getSecret(JEV_SECRET) !== undefined)
-// A gateway of the person's own may take no key: with none saved it's called with '' (no header).
-const classifierKeyOf = async (c: ClassifierConfig): Promise<string | undefined> =>
-  (await secrets.get(classifierSecret(c.id))) ?? (c.id === JEV_CLASSIFIER.id ? await secrets.get(JEV_SECRET) : keyOptional(c) ? '' : undefined)
+  c.keySource !== undefined || db.getSecret(classifierSecret(c.id)) !== undefined || (c.id === JEV_CLASSIFIER.id && db.getSecret(JEV_SECRET) !== undefined)
+// A gateway of the person's own may read a rotating token from a file or command, or take no key:
+// with none saved it's called with '' (no header). Runtime read failures return undefined so routing
+// falls back to the router model instead of breaking a turn.
+const classifierKeyOf = async (c: ClassifierConfig, force = false): Promise<string | undefined> => {
+  if (c.keySource) {
+    try {
+      return await classifierTokens.get(c.id, c.keySource, { force })
+    } catch (e) {
+      console.warn(`[classifiers] ${c.name}: ${e instanceof Error ? e.message : String(e)}`)
+      return undefined
+    }
+  }
+  return (await secrets.get(classifierSecret(c.id))) ?? (c.id === JEV_CLASSIFIER.id ? await secrets.get(JEV_SECRET) : keyOptional(c) ? '' : undefined)
+}
 // The stored settings as the classifier helpers read them: whether Jev has a key lives in the secret
 // store, and an install whose only trace of Jev is that key still gets its row.
 const classifierSettings = (s: Omit<Settings, 'engines'> = db.getSettings(DEFAULTS)): Omit<Settings, 'engines'> => ({ ...s, jevKey: classifierKeySaved(JEV_CLASSIFIER) })
@@ -1243,6 +1255,10 @@ const browser = new Browser({
   me: () => settings().workspaceName,
   jev: {
     key: () => classifierKeyOf(classifierFor(settings(), 'browser') ?? JEV_CLASSIFIER),
+    refreshKey: () => {
+      const c = classifierFor(settings(), 'browser')
+      return c?.keySource?.kind === 'command' ? classifierKeyOf(c, true) : Promise.resolve(undefined)
+    },
     on: () => !!classifierFor(settings(), 'browser'),
     target: () => classifierFor(settings(), 'browser')
   },
@@ -1734,6 +1750,10 @@ const runner = new Runner({
       // what an install from before the classifiers keeps using.
       const c = job ? classifierFor(settings(), job) : JEV_CLASSIFIER
       return c ? classifierKeyOf(c) : Promise.resolve(undefined)
+    },
+    refreshKey: (job) => {
+      const c = job ? classifierFor(settings(), job) : JEV_CLASSIFIER
+      return c?.keySource?.kind === 'command' ? classifierKeyOf(c, true) : Promise.resolve(undefined)
     },
     target: (job) => classifierFor(settings(), job ?? 'routing')
   },
@@ -3920,15 +3940,44 @@ const api: Handlers = {
     emit({ type: 'settings', settings: settings() })
   },
 
-  // A classifier's key, checked with its own provider before it's saved; null removes it. Each
-  // classifier keeps its own key, so two accounts of one provider never share one.
-  setClassifierKey: async ({ id, key }) => {
-    const c = classifierList(classifierSettings()).find((x) => x.id === id)
+  // A classifier's key (or a custom gateway's rotating token source and auth header), checked with
+  // its own provider before it's saved; null removes it. Each classifier keeps its own credentials,
+  // so two accounts of one provider never share one.
+  setClassifierKey: async ({ id, key, source, authHeader }) => {
+    const list = classifierList(classifierSettings())
+    const c = list.find((x) => x.id === id)
     if (!c) throw new Error(L('core.index.thatClassifierNoLongerExists'))
+    if (authHeader !== undefined && c.provider !== 'custom') throw new Error(L('core.index.onlyCustomGatewaysSupportDynamicTokens'))
+    const nextHeader = c.provider === 'custom' && authHeader !== undefined ? authHeader : c.authHeader
+    const target: ClassifierConfig = nextHeader !== undefined ? { ...c, authHeader: nextHeader } : c
+
+    if (source !== undefined && source !== null) {
+      if (c.provider !== 'custom') throw new Error(L('core.index.onlyCustomGatewaysSupportDynamicTokens'))
+      const clean = cleanKeySource(source)
+      const resolved = await resolveClassifierKeySource(clean)
+      await checkClassifierKey(target, resolved)
+      await secrets.set(classifierSecret(c.id), undefined)
+      classifierTokens.clear(c.id)
+      if (clean.kind === 'command') classifierTokens.seed(c.id, clean, resolved)
+      db.setSettings({ classifiers: list.map((x) => (x.id === c.id ? { ...target, keySource: clean } : x)) })
+      emit({ type: 'settings', settings: settings() })
+      return
+    }
+
     const k = key?.trim()
-    if (k) await checkClassifierKey(c, k)
+    if (k) await checkClassifierKey(target, k)
     await secrets.set(classifierSecret(c.id), k || undefined)
     if (c.id === JEV_CLASSIFIER.id) await secrets.set(JEV_SECRET, undefined) // one home for the key
+    classifierTokens.clear(c.id)
+    if (c.keySource !== undefined || nextHeader !== c.authHeader) {
+      db.setSettings({
+        classifiers: list.map((x) => {
+          if (x.id !== c.id) return x
+          const { keySource: _drop, ...rest } = target
+          return rest
+        })
+      })
+    }
     if (!k && !keyOptional(c)) stopRoutingOn(c.id) // a gateway that takes no key keeps working without one
     emit({ type: 'settings', settings: settings() })
   },
@@ -4009,6 +4058,7 @@ const api: Handlers = {
     const removedClassifiers = settleClassifiers(patch)
     db.setSettings(patch)
     for (const c of removedClassifiers) {
+      classifierTokens.clear(c.id)
       db.setSecret(classifierSecret(c.id), undefined)
       if (c.id === JEV_CLASSIFIER.id) db.setSecret(JEV_SECRET, undefined)
     }

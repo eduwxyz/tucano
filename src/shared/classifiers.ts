@@ -17,6 +17,18 @@ export type ClassifierProvider = 'typesafe' | 'openrouter' | 'openai' | 'gemini'
 export type ClassifierFormat = 'typesafe' | 'openai' | 'gemini'
 export const CLASSIFIER_FORMATS: readonly ClassifierFormat[] = ['typesafe', 'openai', 'gemini']
 
+// Which HTTP header carries a custom gateway's token. When unset, Google format uses x-goog-api-key
+// and the other formats use Authorization: Bearer.
+export type ClassifierAuthHeader = 'bearer' | 'x-goog-api-key'
+export const CLASSIFIER_AUTH_HEADERS: readonly ClassifierAuthHeader[] = ['bearer', 'x-goog-api-key']
+
+// How a custom gateway retrieves a rotating token instead of using a fixed key saved in the vault:
+// a local file (~ expands to the home folder) read on each call, or a command whose stdout prints
+// the token.
+export type ClassifierKeySource =
+  | { kind: 'file'; path: string }
+  | { kind: 'command'; command: string }
+
 // Where a classifier is used. A job has at most one classifier, and unassigned means off.
 export type ClassifierJob = 'routing' | 'browser'
 
@@ -27,6 +39,8 @@ export interface ClassifierConfig {
   model: string
   baseUrl?: string // a gateway of the person's own: where it answers, up to the path the API adds
   format?: ClassifierFormat // a gateway of the person's own: which API it speaks
+  authHeader?: ClassifierAuthHeader // a gateway of the person's own: which header carries the token
+  keySource?: ClassifierKeySource // a gateway of the person's own: dynamic token source (file or command)
 }
 
 export interface ProviderSpec {
@@ -118,8 +132,40 @@ export function gatewayUrl(raw: string): string | undefined {
 export const formatOf = (c: ClassifierConfig): ClassifierFormat =>
   c.provider === 'custom' ? (c.format ?? 'typesafe') : c.provider === 'openrouter' ? 'typesafe' : c.provider
 
+// The default header for a format: Google's API expects x-goog-api-key, the others Bearer.
+export const defaultAuthHeader = (f: ClassifierFormat): ClassifierAuthHeader => (f === 'gemini' ? 'x-goog-api-key' : 'bearer')
+
+// Which header carries a classifier's token. A custom gateway can override its format's default.
+export const authHeaderOf = (c: ClassifierConfig): ClassifierAuthHeader =>
+  c.provider === 'custom' && c.authHeader ? c.authHeader : defaultAuthHeader(formatOf(c))
+
+export const authHeaderLabel = (h: ClassifierAuthHeader): string => (h === 'bearer' ? 'Authorization: Bearer' : 'x-goog-api-key')
+
 // A gateway of the person's own may need no key (one inside the company's network, say).
 export const keyOptional = (c: Pick<ClassifierConfig, 'provider'>): boolean => c.provider === 'custom'
+
+const MAX_KEY_SOURCE_LEN = 500
+// An absolute path (POSIX, Windows drive or UNC) or one rooted at the user's home folder (~).
+const ABSOLUTE_OR_HOME = /^(~([\\/]|$)|\/|[A-Za-z]:[\\/]|\\\\)/
+
+// Validates a dynamic token source before it is run or saved: a non-empty single-line path or command.
+export function cleanKeySource(raw: unknown): ClassifierKeySource {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(L('shared.classifiers.invalidTokenSource'))
+  const { kind, path, command } = raw as Record<string, unknown>
+  if (kind === 'file') {
+    const p = typeof path === 'string' ? path.trim() : ''
+    if (!p || p.length > MAX_KEY_SOURCE_LEN || /[\0\r\n]/.test(p) || !ABSOLUTE_OR_HOME.test(p))
+      throw new Error(L('shared.classifiers.invalidTokenFilePath'))
+    return { kind: 'file', path: p }
+  }
+  if (kind === 'command') {
+    const cmd = typeof command === 'string' ? command.trim() : ''
+    if (!cmd || cmd.length > MAX_KEY_SOURCE_LEN || /[\0\r\n]/.test(cmd))
+      throw new Error(L('shared.classifiers.invalidTokenCommand'))
+    return { kind: 'command', command: cmd }
+  }
+  throw new Error(L('shared.classifiers.invalidTokenSource'))
+}
 
 // Who a classifier's calls go to, as it reads in a sentence: the vendor, or a gateway's own host.
 export function vendorName(c: ClassifierConfig): string {
@@ -182,7 +228,7 @@ export function cleanClassifiers(raw: unknown, before: readonly ClassifierConfig
   if (!Array.isArray(raw) || raw.length > MAX_CLASSIFIERS) throw new Error('Invalid classifiers')
   const seen = new Set<string>()
   return raw.map((row: unknown) => {
-    const { id, name, provider, model, baseUrl, format } = (row ?? {}) as Record<string, unknown>
+    const { id, name, provider, model, baseUrl, format, authHeader } = (row ?? {}) as Record<string, unknown>
     if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id) || seen.has(id)) throw new Error('Invalid classifier id')
     if (!PROVIDERS.some((p) => p.provider === provider)) throw new Error('Invalid classifier provider')
     if (typeof name !== 'string' || !name.trim() || name.length > 80) throw new Error('Invalid classifier name')
@@ -197,7 +243,16 @@ export function cleanClassifiers(raw: unknown, before: readonly ClassifierConfig
     if (!url || url.length > 500) throw new Error('Invalid classifier address')
     if (saved && saved.baseUrl !== url) throw new Error('A classifier keeps its address')
     if (!CLASSIFIER_FORMATS.includes(format as ClassifierFormat)) throw new Error('Invalid classifier format')
-    return { ...clean, baseUrl: url, format: format as ClassifierFormat }
+    if (authHeader !== undefined && !CLASSIFIER_AUTH_HEADERS.includes(authHeader as ClassifierAuthHeader)) throw new Error('Invalid classifier auth header')
+    // A dynamic token source is only configured through setClassifierKey (which verifies it against
+    // the gateway first), so an ordinary settings patch keeps whatever was already saved on the row.
+    return {
+      ...clean,
+      baseUrl: url,
+      format: format as ClassifierFormat,
+      ...(authHeader !== undefined ? { authHeader: authHeader as ClassifierAuthHeader } : {}),
+      ...(saved?.keySource ? { keySource: saved.keySource } : {})
+    }
   })
 }
 

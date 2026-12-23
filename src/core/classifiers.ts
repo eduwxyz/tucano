@@ -10,9 +10,14 @@
 // - Google        POST https://generativelanguage.googleapis.com/v1beta/decisions  { model, input, questions: { id: { type, instructions, criteria } } }
 // - Your gateway  POST <its address>/systemone or /decisions           one of the three bodies above, as the person chose
 // TypeSafe and OpenRouter answer under the question ids; OpenAI answers an array in question order.
+import { execFile } from 'node:child_process'
+import { readFile, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { L } from '../shared/lang'
-import type { ClassifierConfig, ClassifierProvider } from '../shared/classifiers'
-import { formatOf, providerSpec, vendorName } from '../shared/classifiers'
+import type { ClassifierConfig, ClassifierKeySource, ClassifierProvider } from '../shared/classifiers'
+import { authHeaderOf, formatOf, providerSpec, vendorName } from '../shared/classifiers'
+import { shellCommand } from './platform'
 import { classifierCall } from './telemetry'
 
 type Fetch = typeof fetch
@@ -63,6 +68,96 @@ export function failure(status: number, p: Who): string {
 // (a work TypeSafe and a personal one) don't share it.
 export const classifierSecret = (id: string): string => `classifier:${id}:key`
 
+// ---------- dynamic token sources (file or command) ----------
+
+const MAX_TOKEN_BYTES = 64 * 1024
+const COMMAND_TIMEOUT_MS = 5_000
+export const COMMAND_CACHE_TTL_MS = 5 * 60_000
+
+// Expands a leading "~" to the user's home folder so paths like ~/.config/tompero/requester_token
+// work on macOS, Linux and Windows alike.
+export const expandTokenPath = (raw: string, home = homedir()): string =>
+  raw === '~' ? home : /^~[\\/]/.test(raw) ? join(home, raw.slice(2)) : raw
+
+function validateTokenText(raw: string, emptyError: () => string): string {
+  const token = raw.trim()
+  if (!token) throw new Error(emptyError())
+  if (/[\r\n]/.test(token)) throw new Error(L('core.classifiers.tokenMustBeSingleLine'))
+  return token
+}
+
+export async function readTokenFile(path: string, home = homedir()): Promise<string> {
+  const resolved = expandTokenPath(path, home)
+  let info: Awaited<ReturnType<typeof stat>>
+  try {
+    info = await stat(resolved)
+  } catch {
+    throw new Error(L('core.classifiers.couldntReadTokenFile'))
+  }
+  if (!info.isFile()) throw new Error(L('core.classifiers.couldntReadTokenFile'))
+  if (info.size > MAX_TOKEN_BYTES) throw new Error(L('core.classifiers.tokenFileTooLarge'))
+  let raw: string
+  try {
+    raw = await readFile(resolved, 'utf8')
+  } catch {
+    throw new Error(L('core.classifiers.couldntReadTokenFile'))
+  }
+  return validateTokenText(raw, () => L('core.classifiers.tokenFileIsEmpty'))
+}
+
+export async function runTokenCommand(command: string, env: NodeJS.ProcessEnv = process.env): Promise<string> {
+  const cmd = shellCommand(command, env)
+  const stdout = await new Promise<string>((resolve, reject) => {
+    execFile(
+      cmd.file,
+      cmd.args,
+      { env: cmd.env, timeout: COMMAND_TIMEOUT_MS, maxBuffer: MAX_TOKEN_BYTES, windowsHide: true, windowsVerbatimArguments: cmd.verbatim },
+      (err, out) => {
+        if (err) reject(new Error(L('core.classifiers.tokenCommandFailed')))
+        else resolve(String(out ?? ''))
+      }
+    )
+  })
+  return validateTokenText(stdout, () => L('core.classifiers.tokenCommandReturnedEmpty'))
+}
+
+export async function resolveClassifierKeySource(
+  source: ClassifierKeySource,
+  opts: { home?: string; env?: NodeJS.ProcessEnv } = {}
+): Promise<string> {
+  if (source.kind === 'file') return readTokenFile(source.path, opts.home)
+  return runTokenCommand(source.command, opts.env)
+}
+
+// In-memory cache for command-backed tokens so every routed message doesn't spawn a subprocess.
+// File-backed tokens are read on every call (sub-millisecond and always fresh when rotated).
+export class ClassifierTokenCache {
+  private entries = new Map<string, { command: string; token: string; at: number }>()
+
+  constructor(
+    private ttlMs = COMMAND_CACHE_TTL_MS,
+    private resolve: (source: ClassifierKeySource) => Promise<string> = resolveClassifierKeySource
+  ) {}
+
+  async get(id: string, source: ClassifierKeySource, opts: { force?: boolean; now?: number } = {}): Promise<string> {
+    if (source.kind === 'file') return this.resolve(source)
+    const now = opts.now ?? Date.now()
+    const hit = this.entries.get(id)
+    if (!opts.force && hit && hit.command === source.command && now - hit.at < this.ttlMs) return hit.token
+    const token = await this.resolve(source)
+    this.entries.set(id, { command: source.command, token, at: now })
+    return token
+  }
+
+  seed(id: string, source: ClassifierKeySource, token: string, now = Date.now()): void {
+    if (source.kind === 'command') this.entries.set(id, { command: source.command, token, at: now })
+  }
+
+  clear(id: string): void {
+    this.entries.delete(id)
+  }
+}
+
 // ---------- the request, per provider ----------
 
 type Request = { url: string; headers: Record<string, string>; payload: unknown }
@@ -109,7 +204,7 @@ const baseOf = (target: ClassifierConfig): string => (target.provider === 'custo
 
 // The key goes where each API reads it. A gateway saved with no key is called with none.
 const authOf = (target: ClassifierConfig, key: string): Record<string, string> =>
-  !key ? {} : formatOf(target) === 'gemini' ? { 'x-goog-api-key': key } : { Authorization: `Bearer ${key}` }
+  !key ? {} : authHeaderOf(target) === 'x-goog-api-key' ? { 'x-goog-api-key': key } : { Authorization: `Bearer ${key}` }
 
 function request(target: ClassifierConfig, key: string, state: unknown, questions: ClassifierQuestion[]): Request {
   const spec = providerSpec(target.provider)
@@ -153,6 +248,7 @@ const answerOf = (raw: RawAnswer): ClassifierAnswer => ({
 type Asking = {
   target: ClassifierConfig
   key: string
+  refreshKey?: () => Promise<string | undefined> // retries once on 401/403 when a cached command token expires
   state: unknown
   questions: ClassifierQuestion[]
   timeoutMs: number
@@ -163,12 +259,22 @@ export const ask = (opts: Asking): Promise<ClassifierAnswers | { error: string }
 
 async function askProvider(opts: Asking): Promise<ClassifierAnswers | { error: string }> {
   const { target } = opts
-  const req = request(target, opts.key, opts.state, opts.questions)
-  let res: Response
-  try {
-    res = await (opts.fetch ?? fetch)(req.url, { method: 'POST', headers: req.headers, body: JSON.stringify(req.payload), signal: AbortSignal.timeout(opts.timeoutMs) })
-  } catch {
-    return { error: noAnswer(target) }
+  const send = async (key: string): Promise<Response | undefined> => {
+    const req = request(target, key, opts.state, opts.questions)
+    try {
+      return await (opts.fetch ?? fetch)(req.url, { method: 'POST', headers: req.headers, body: JSON.stringify(req.payload), signal: AbortSignal.timeout(opts.timeoutMs) })
+    } catch {
+      return undefined
+    }
+  }
+  let res = await send(opts.key)
+  if (!res) return { error: noAnswer(target) }
+  if ((res.status === 401 || res.status === 403) && opts.refreshKey) {
+    const fresh = await opts.refreshKey().catch(() => undefined)
+    if (fresh && fresh !== opts.key) {
+      res = await send(fresh)
+      if (!res) return { error: noAnswer(target) }
+    }
   }
   if (!res.ok) return { error: failure(res.status, target) }
   const body = (await res.json().catch(() => null)) as { answers?: unknown } | null

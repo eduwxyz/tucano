@@ -3271,6 +3271,7 @@ p.group-start__title {
 .key-row .grow {
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 /* The icon sits by the title line, not in the middle of a two-line text. */
 .key-row > svg {
@@ -3286,6 +3287,20 @@ p.group-start__title {
 .key-row__glyph {
   width: 28px;
   flex: none;
+}
+.key-row__editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.key-row__source {
+  flex: 1 1 0;
+  min-width: 0;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* An error arrives calm: it rises in on a red tint that fades, no shake. */

@@ -1,8 +1,11 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { classifierFor, classifierJobsOf, classifierList, cleanClassifiers, gatewayUrl, JEV_CLASSIFIER, jobNotice, PROVIDERS, type ClassifierConfig } from '../src/shared/classifiers'
+import { authHeaderOf, classifierFor, classifierJobsOf, classifierList, cleanClassifiers, cleanKeySource, gatewayUrl, JEV_CLASSIFIER, jobNotice, PROVIDERS, type ClassifierConfig } from '../src/shared/classifiers'
 import { setLang } from '../src/shared/lang'
 import type { Settings } from '../src/shared/types'
-import { ask, checkClassifierKey } from '../src/core/classifiers'
+import { ask, checkClassifierKey, ClassifierTokenCache, expandTokenPath, readTokenFile, runTokenCommand } from '../src/core/classifiers'
 import { jevBox, routeJev } from '../src/core/jev'
 
 const luna: ClassifierConfig = { id: 'luna', name: 'Luna', provider: 'openai', model: 'gpt-6-luna' }
@@ -257,7 +260,117 @@ describe("a gateway of the person's own", () => {
     expect(() => cleanClassifiers([{ ...gateway('typesafe'), baseUrl: 'https://evil.example/v1' }], saved)).toThrow('keeps its address')
     expect(() => cleanClassifiers([{ ...gateway('typesafe'), id: 'new', baseUrl: 'nope' }], saved)).toThrow('Invalid classifier address')
     expect(() => cleanClassifiers([{ ...gateway('typesafe'), id: 'new', format: 'xml' }], saved)).toThrow('Invalid classifier format')
-    // A vendor's row never carries an address of its own.
-    expect(cleanClassifiers([{ ...luna, baseUrl: 'https://evil.example' }], [])).toEqual([luna])
+    expect(() => cleanClassifiers([{ ...gateway('typesafe'), id: 'new', authHeader: 'cookie' }], saved)).toThrow('Invalid classifier auth header')
+    // A vendor's row never carries an address, auth header or dynamic source of its own.
+    expect(cleanClassifiers([{ ...luna, baseUrl: 'https://evil.example', authHeader: 'x-goog-api-key', keySource: { kind: 'file', path: '/etc/hosts' } }], [])).toEqual([luna])
+    // Dynamic token sources are only changed through setClassifierKey: an ordinary settings patch keeps what was saved and drops injected ones.
+    const withSource: ClassifierConfig = { ...gateway('gemini'), authHeader: 'bearer', keySource: { kind: 'file', path: '~/.config/tompero/requester_token' } }
+    expect(cleanClassifiers([{ ...gateway('gemini'), authHeader: 'bearer', keySource: { kind: 'command', command: 'whoami' } }], [withSource])).toEqual([withSource])
+    expect(cleanClassifiers([{ ...gateway('gemini'), id: 'gw-new', keySource: { kind: 'file', path: '/tmp/tok' } }], [])).toEqual([{ ...gateway('gemini'), id: 'gw-new' }])
+  })
+
+  it('sends the chosen auth header on a custom gateway, overriding the format default', async () => {
+    const geminiBearer: ClassifierConfig = { ...gateway('gemini'), authHeader: 'bearer' }
+    expect(authHeaderOf(gateway('gemini'))).toBe('x-goog-api-key')
+    expect(authHeaderOf(geminiBearer)).toBe('bearer')
+    expect(authHeaderOf({ ...gateway('openai'), authHeader: 'x-goog-api-key' })).toBe('x-goog-api-key')
+
+    const api = provider({ answers: { who: { choice: 'lia' } } })
+    await ask({ target: geminiBearer, key: 'req-tok', state: 'x', questions: [choiceQuestion], timeoutMs: 1000, fetch: api.f })
+    expect(api.requests[0]!.url).toBe('https://ai.acme.internal/v1/decisions')
+    expect(api.headers()).toMatchObject({ Authorization: 'Bearer req-tok' })
+    expect(api.headers()['x-goog-api-key']).toBeUndefined()
+
+    const check = provider({ models: [] })
+    await checkClassifierKey(geminiBearer, 'req-tok', check.f)
+    expect(check.headers()).toMatchObject({ Authorization: 'Bearer req-tok' })
+  })
+
+  it('validates dynamic token sources (file paths and commands)', () => {
+    expect(cleanKeySource({ kind: 'file', path: ' ~/.config/tompero/requester_token ' })).toEqual({ kind: 'file', path: '~/.config/tompero/requester_token' })
+    expect(cleanKeySource({ kind: 'file', path: '/var/run/secrets/token' })).toEqual({ kind: 'file', path: '/var/run/secrets/token' })
+    expect(cleanKeySource({ kind: 'file', path: 'C:\\tokens\\gateway.txt' })).toEqual({ kind: 'file', path: 'C:\\tokens\\gateway.txt' })
+    expect(cleanKeySource({ kind: 'command', command: ' gcloud auth print-access-token ' })).toEqual({ kind: 'command', command: 'gcloud auth print-access-token' })
+    for (const bad of [
+      null,
+      {},
+      { kind: 'env', name: 'API_KEY' },
+      { kind: 'file', path: '' },
+      { kind: 'file', path: 'relative/token' },
+      { kind: 'file', path: '/tmp/a\nb' },
+      { kind: 'command', command: '   ' },
+      { kind: 'command', command: 'echo a\necho b' }
+    ])
+      expect(() => cleanKeySource(bad)).toThrow()
+  })
+
+  it('reads rotating tokens from a file fresh on every call and expands ~', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tucano-tok-'))
+    try {
+      const file = join(dir, 'requester_token')
+      writeFileSync(file, '  token-v1\n')
+      expect(expandTokenPath('~/requester_token', dir)).toBe(file)
+      expect(await readTokenFile('~/requester_token', dir)).toBe('token-v1')
+
+      // External rotation updates the file on disk: the next read sees it immediately.
+      writeFileSync(file, 'token-v2\r\n')
+      expect(await readTokenFile(file)).toBe('token-v2')
+
+      writeFileSync(file, '   \n')
+      await expect(readTokenFile(file)).rejects.toThrow()
+      writeFileSync(file, 'line1\nline2\n')
+      await expect(readTokenFile(file)).rejects.toThrow()
+      writeFileSync(file, 'x'.repeat(70_000))
+      await expect(readTokenFile(file)).rejects.toThrow()
+      await expect(readTokenFile(join(dir, 'missing'))).rejects.toThrow()
+      await expect(readTokenFile(dir)).rejects.toThrow()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('runs a token command and rejects empty, multi-line or failing output', async () => {
+    const node = JSON.stringify(process.execPath)
+    expect(await runTokenCommand(`${node} -e "process.stdout.write('  cmd-token-1\\n')"`)).toBe('cmd-token-1')
+    await expect(runTokenCommand(`${node} -e "process.stdout.write('   ')"`)).rejects.toThrow()
+    await expect(runTokenCommand(`${node} -e "process.stdout.write('a\\nb')"`)).rejects.toThrow()
+    await expect(runTokenCommand(`${node} -e "process.exit(1)"`)).rejects.toThrow()
+  })
+
+  it('caches command tokens within TTL, refreshes on expiry or force, and never caches files', async () => {
+    let calls = 0
+    const cache = new ClassifierTokenCache(60_000, async (s) => `${s.kind}-${++calls}`)
+    expect(await cache.get('gw', { kind: 'file', path: '/tmp/tok' }, { now: 1000 })).toBe('file-1')
+    expect(await cache.get('gw', { kind: 'file', path: '/tmp/tok' }, { now: 1001 })).toBe('file-2')
+
+    const cmd = { kind: 'command' as const, command: 'print-token' }
+    expect(await cache.get('gw', cmd, { now: 10_000 })).toBe('command-3')
+    expect(await cache.get('gw', cmd, { now: 20_000 })).toBe('command-3') // cache hit
+    expect(await cache.get('gw', cmd, { now: 25_000, force: true })).toBe('command-4') // forced refresh
+    expect(await cache.get('gw', cmd, { now: 90_000 })).toBe('command-5') // TTL expired
+    cache.clear('gw')
+    expect(await cache.get('gw', cmd, { now: 90_001 })).toBe('command-6')
+  })
+
+  it('retries once with a refreshed token when a cached command token gets 401/403', async () => {
+    const headersSeen: string[] = []
+    const f = (async (_url: string, init: RequestInit) => {
+      const auth = (init.headers as Record<string, string>)['Authorization'] ?? ''
+      headersSeen.push(auth)
+      if (auth === 'Bearer stale') return new Response('', { status: 401 })
+      return Response.json({ answers: { who: { choice: 'lia', probabilities: { lia: 0.9 } } } })
+    }) as unknown as typeof fetch
+
+    const res = await ask({
+      target: gateway('typesafe'),
+      key: 'stale',
+      refreshKey: async () => 'fresh',
+      state: 'x',
+      questions: [choiceQuestion],
+      timeoutMs: 1000,
+      fetch: f
+    })
+    expect(res).toMatchObject({ who: { choice: 'lia' } })
+    expect(headersSeen).toEqual(['Bearer stale', 'Bearer fresh'])
   })
 })
