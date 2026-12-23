@@ -91,7 +91,8 @@ export const undoErrors = {
   routineGone: (routine: string): string => L('core.tucaApply.routineRoutineWasDeleted', { routine }),
   routineHome: (routine: string): string => L('core.tucaApply.routineRoutineHasNowhere', { routine }),
   deleted: (name: string): string => L('core.tucaApply.nameWasDeletedSinceItCant', { name }),
-  talked: (channel: string): string => L('core.tucaApply.theresAlreadyTalkInChannel', { channel })
+  talked: (channel: string): string => L('core.tucaApply.theresAlreadyTalkInChannel', { channel }),
+  membersChanged: (channel: string, agents: string[]): string => L('core.tucaApply.membersOfChannelChangedSince', { channel, names: list(agents) })
 }
 
 // ---------- a card is settled once ----------

@@ -495,10 +495,20 @@ export type Proposal = (
   | { kind: 'routines'; action: RoutinesAction; ids: string[]; names: string[] } // routines that exist, deleted or turned on or off at once; names: as they were, for the card
   | { kind: 'channel'; name: string; topic?: string; members: string[]; threads?: boolean }
   | { kind: 'archive'; agentIds: string[]; names: string[] } // agents archived at once; Desfazer brings them back, with the routines it turned off
+  | { kind: 'members'; channels: MembersChange[] } // who joins and who leaves channels that exist, all or nothing; once applied, only what it really changed
   | { kind: 'team'; agents: AgentDraft[]; channel?: { name: string; topic?: string; threads?: boolean }; agentIds?: string[] } // several agents at once, and a channel with them; agentIds: the ones it made, in order
 ) & { id?: string; reason?: string; state?: 'applied' | 'dismissed' | 'undone'; appliedId?: string; error?: string; needs?: string[]; auto?: true; undo?: UndoInfo } // id: given when proposed, the core applies a card once by it (unset on cards from before); auto: applied by itself, as the Tuca proposed it; undo: how to take it back
 
 export type RoutinesAction = 'delete' | 'enable' | 'disable'
+
+// One channel of a members card. Only who changes is named, never the whole member list, so a member
+// someone else added or took out meanwhile stays as they left it. Names are as proposed, for the card.
+export interface MembersChange {
+  channelId: string
+  name: string
+  add: { id: string; name: string }[]
+  remove: { id: string; name: string }[]
+}
 
 // What "apply all" did, card by card: applied, failed (with why), sent to the admins (a member's
 // agents and teams); `draft`: the reply's new-agent card, when it went too.
@@ -522,13 +532,15 @@ export function proposalKey(p: Proposal): string {
   if (p.kind === 'routines') return `routines:${p.action}:${[...p.ids].sort().join(',')}`
   if (p.kind === 'archive') return `archive:${[...p.agentIds].sort().join(',')}`
   if (p.kind === 'channel') return `channel:${p.name}`
+  // By everything it changes: two cards for different agents of one channel both stand.
+  if (p.kind === 'members') return `members:${p.channels.map((c) => `${c.channelId}+${c.add.map((a) => a.id).sort().join(',')}-${c.remove.map((a) => a.id).sort().join(',')}`).sort().join(';')}`
   return `team:${p.channel?.name ?? p.agents.map((a) => a.name.toLowerCase()).sort().join(',')}`
 }
 
 // The order "apply all" goes in: what makes agents first (a team), then changes to agents, then
 // channels and routines, which may need an agent made just before; then what turns routines on, off
 // or deletes them, and last what archives agents (which turns their routines off). Same kind: as proposed.
-const RANK: Record<Proposal['kind'], number> = { team: 0, agent: 1, channel: 2, routine: 3, routines: 4, archive: 5 }
+const RANK: Record<Proposal['kind'], number> = { team: 0, agent: 1, channel: 2, members: 3, routine: 4, routines: 5, archive: 6 }
 export const applyOrder = (ps: Proposal[]): number[] => ps.map((_, i) => i).sort((a, b) => RANK[ps[a]!.kind] - RANK[ps[b]!.kind] || a - b)
 
 export type Author = { kind: 'person'; id: string } | { kind: 'agent'; id: string } | { kind: 'system' } | { kind: 'routine'; id: string }

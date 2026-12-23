@@ -18,7 +18,7 @@ import { validateWorkspacePicture } from '../shared/workspace-picture'
 import { errorFor, errorKind, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
-import { ACCOUNT_ENGINES, ENGINE_IDS, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, type Account, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
+import { type MembersChange, ACCOUNT_ENGINES, ENGINE_IDS, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, type Account, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, personHandles, routineDetail, stripInvisible, type Purged } from './people'
 import { restricted, seesAgent } from '../shared/access'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
@@ -2122,7 +2122,7 @@ function nameTucaConversation(m: Message): void {
 
 // One of a reply's proposals changed: settled once (applied, with what it made or changed, or
 // dismissed), or told why applying it didn't work. A reply from before (one `proposal`) gets the list.
-type ProposalPatch = { state?: 'applied' | 'dismissed'; appliedId?: string; error?: string; agentIds?: string[]; auto?: true; undo?: UndoInfo; changes?: AgentChanges }
+type ProposalPatch = { state?: 'applied' | 'dismissed'; appliedId?: string; error?: string; agentIds?: string[]; auto?: true; undo?: UndoInfo; changes?: AgentChanges; channels?: MembersChange[] }
 function patchProposal(messageId: string, index: number, patch: ProposalPatch): void {
   restoreCards(messageId)
   const m = db.message(messageId)
@@ -2295,6 +2295,67 @@ class Forwarded extends Error {}
 // couldn't apply by clicking, they can't have applied for them either.
 class Skipped extends Error {}
 
+// A channel of a members card, as this person may change it now: the rules of setChannelMembers, with one
+// they don't see answered as one that is gone. `name`: as the card shows it.
+function channelForCard(ctx: Ctx, channelId: string, name: string): Conversation {
+  const conv = db.conversation(channelId)
+  const gone = (): Error => new Error(L('core.index.channelNameIsntAvailable', { name }))
+  if (!conv || conv.kind !== 'channel' || conv.pair) throw gone()
+  try {
+    assertChannelVisible(db, ctx.person, conv)
+  } catch {
+    throw gone()
+  }
+  if (!mayEditChannel(ctx.person, conv, db.ownerId())) throw new Error(L('core.tucaHelp.nameReason', { name, reason: channelEditError() }))
+  return conv
+}
+
+// Who joins and leaves each channel, written together: all of them or none. Only the agents named move,
+// so everyone else in the channel (unseen or archived too) stays. Not through setChannelMembers, which
+// takes the whole list and drops the archived members from it.
+function moveMembers(moves: { conv: Conversation; add: string[]; remove: string[] }[]): void {
+  db.tx(() => {
+    for (const { conv, add, remove } of moves) db.setMembers(conv.id, [...conv.members.filter((m) => !remove.includes(m)), ...add])
+  })
+  emitConversations(moves.map((m) => m.conv.id))
+}
+
+// A members card checked whole against the channels as they are now, then written: what it really
+// changed comes back, which is what the card shows and what Desfazer takes back.
+function applyMembers(ctx: Ctx, channels: MembersChange[]): MembersChange[] {
+  const checked = channels.map((change) => {
+    const conv = channelForCard(ctx, change.channelId, change.name)
+    for (const a of [...change.add, ...change.remove]) {
+      const agent = db.agent(a.id)
+      if (!agent || agent.deleted || agent.kind === 'tuca') throw new Error(L('core.index.thatAgentNoLongerExists2', { names: a.name, hasNames: true }))
+      assertAgentVisible(db, ctx.person, a.id)
+    }
+    const archived = change.add.find((a) => db.agent(a.id)!.archived)
+    if (archived) throw new Error(undoErrors.archived(archived.name))
+    return { conv, change: { ...change, add: change.add.filter((a) => !conv.members.includes(a.id)), remove: change.remove.filter((a) => conv.members.includes(a.id)) } }
+  })
+  const moves = checked.filter((x) => x.change.add.length || x.change.remove.length)
+  if (!moves.length) throw new Error(L('core.index.theChannelsAlreadyHaveThese'))
+  moveMembers(moves.map(({ conv, change }) => ({ conv, add: change.add.map((a) => a.id), remove: change.remove.map((a) => a.id) })))
+  return moves.map((x) => x.change)
+}
+
+// Taking a members card back: each agent it added must still be there, each it took out still out.
+// Other members changed by hand since are theirs to keep.
+function membersToUndo(ctx: Ctx, channels: MembersChange[]): { conv: Conversation; add: string[]; remove: string[] }[] {
+  return channels.map((change) => {
+    const conv = channelForCard(ctx, change.channelId, change.name)
+    for (const a of [...change.add, ...change.remove]) {
+      const agent = db.agent(a.id)
+      if (!agent || agent.deleted) throw new Error(undoErrors.deleted(a.name))
+      assertAgentVisible(db, ctx.person, a.id)
+    }
+    const moved = [...change.add.filter((a) => !conv.members.includes(a.id)), ...change.remove.filter((a) => conv.members.includes(a.id))]
+    if (moved.length) throw new Error(undoErrors.membersChanged(conv.name, moved.map((a) => a.name)))
+    return { conv, add: change.remove.map((a) => a.id), remove: change.add.map((a) => a.id) }
+  })
+}
+
 // One card of a reply, done the way the screens do it (and checked the same way). `batch`: part of
 // "apply all", which tells the admins once for everything a member sent them. `auto`: applied by
 // itself as the Tuca proposed it (applyNow), where a member's card for agents stays a card instead.
@@ -2403,6 +2464,10 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
     id = agents[0]!.id
     // Each agent and each routine as left, so Desfazer turns back on only what no one touched since.
     extra.undo = { until, routines: wereOn, stamps: Object.fromEntries([...agents.map((a) => [a.id, agentStamp(db.agent(a.id)!)]), ...wereOn.map((r) => [r.id, routineStamp(db.routine(r.id) ?? r)])]) }
+  } else if (p.kind === 'members') {
+    extra.channels = applyMembers(ctx, p.channels)
+    id = extra.channels[0]!.channelId
+    extra.undo = { until }
   } else if (p.kind === 'routine') {
     if (p.routine.conversationId) reach(ctx, p.routine.conversationId)
     const agentId = needed[0] ?? p.routine.agentId
@@ -2616,11 +2681,12 @@ function checkUndo(ctx: Ctx, p: Proposal, rs: Rename[] = []): void {
     if (!c) return
     if (!mayEditChannel(ctx.person, c, db.ownerId())) throw new Error(channelEditError())
     if (db.hasMessages(c.id)) throw new Error(undoErrors.talked(c.name))
-  }
+  } else if (p.kind === 'members') membersToUndo(ctx, p.channels)
 }
 // …and taking it back, once checked: what it made goes (gone already: nothing to do).
 function takeBack(ctx: Ctx, p: Proposal, rs: Rename[] = []): void {
-  if (p.kind === 'routine') {
+  if (p.kind === 'members') moveMembers(membersToUndo(ctx, p.channels))
+  else if (p.kind === 'routine') {
     const r = p.appliedId ? db.routine(p.appliedId) : undefined
     if (!r) return
     // Changed in place: back as it was (its request in the @s of now; off, if its agent was archived since). Made by the card: gone.
@@ -2652,7 +2718,7 @@ function takeBack(ctx: Ctx, p: Proposal, rs: Rename[] = []): void {
 
 // One card taken back: refused, saying why, when its time is up or what it touched changed since.
 // The same person may take it back who may apply it: agents and teams, the admins; a routine, by
-// its rules; a channel, whoever made it (or an admin).
+// its rules; a channel, whoever made it (or an admin); who is in channels, whoever may change each.
 function undoOne(ctx: Ctx, messageId: string, index: number): void {
   const p = proposalsOf(db.message(messageId)?.run)[index]
   if (!p) throw new Error(L('core.index.thatProposalNoLongerExists'))
