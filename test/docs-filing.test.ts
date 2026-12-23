@@ -416,6 +416,20 @@ describe('the folder changed outside Tucano', () => {
   })
 })
 
+it('skips disk sync for the disposable index and keeps it on for a normal workspace', async () => {
+  // PRAGMA synchronous belongs to the connection. Opening a second one would only read its default.
+  const sync = () => docs.index['db'].prepare('PRAGMA synchronous').get()?.['synchronous']
+  expect(sync()).toBe(0)
+  docs.close()
+  vi.stubEnv('TUCANO_DB_SYNC', undefined)
+  try {
+    docs = await open()
+    expect(sync()).toBeGreaterThan(0)
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
 describe('when something is wrong with the files or the index', () => {
   it('reads an index made before the newer columns existed, and saves in it', async () => {
     docs.close()
