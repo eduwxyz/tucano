@@ -70,7 +70,7 @@ describe('pairing with a Tucano on a server', () => {
   it("knows a server's files from its pages", () => {
     const o = 'https://ana.example.com'
     const id = '0193b6a0-1111-7aaa-8bbb-cccccccccccc'
-    // Shown in the app's window, a PDF (or any file) would replace the page: these open in the system.
+    // Shown in the app's window, a PDF (or any file) would replace the page: these open in a window of their own.
     expect(isServerFile(`https://ana.example.com/artifact/${id}/sample.pdf`, o)).toBe(true)
     expect(isServerFile(`https://ana.example.com/doc/${id}/Contract.pdf?v=2`, o)).toBe(true)
     expect(isServerFile(`https://ana.example.com/doc/${id}/Notes.html`, o)).toBe(true) // /doc/ has no download mode

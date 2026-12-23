@@ -62,7 +62,7 @@ export function onServer(url: string, origin: string): boolean {
 
 // A file the server serves at an address of its own: an artifact, a document, a file an agent cited
 // (/artifact/, /doc/, /local/). Shown in the app's window it would replace the server's page with the
-// file (a PDF, say) and there's no way back, so the app opens it in the system's browser instead.
+// file (a PDF, say) and there's no way back, so the app opens it in a window of its own.
 // With ?download on the artifact and /local/ routes it's saved, not shown, and the page stays.
 export function isServerFile(url: string, origin: string): boolean {
   try {
