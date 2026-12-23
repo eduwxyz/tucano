@@ -170,3 +170,31 @@ describe('Marketplace', () => {
     expect(call.mock.calls.filter((c) => c[0] === 'addConnector')).toHaveLength(1)
   })
 })
+
+describe('Import MCP', () => {
+  const dialog = (): string => text(document.querySelector('[role="dialog"]')!)
+
+  it('says so while the harnesses are still being read', async () => {
+    answers['harnessMcps'] = () => new Promise(() => {})
+    await show({ tabs: { connectors: 'market' } })
+    await click(button('Importar MCP'))
+    expect(dialog()).toContain('Procurando servidores MCP')
+  })
+
+  it('says so when the harnesses cannot be read, instead of looking forever or finding none', async () => {
+    answers['harnessMcps'] = () => Promise.reject(new Error('disconnected'))
+    await show({ tabs: { connectors: 'market' } })
+    await click(button('Importar MCP'))
+    expect(dialog()).toContain('Não consegui procurar os servidores MCP')
+    expect(dialog()).not.toContain('Procurando servidores MCP')
+    expect(dialog()).not.toContain('Nenhum servidor MCP encontrado')
+  })
+
+  it('with none set up in any harness, says what it imports and how to add one', async () => {
+    await show({ tabs: { connectors: 'market' } })
+    await click(button('Importar MCP'))
+    expect(dialog()).toContain('Nenhum servidor MCP encontrado')
+    expect(dialog()).toContain('Claude Code, Codex')
+    expect(dialog()).toContain('Adicionar personalizado')
+  })
+})
