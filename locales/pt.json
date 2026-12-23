@@ -7188,6 +7188,7 @@
   "ui.onboarding.createAndStartStudying": "Criar e começar o estudo",
   "ui.onboarding.createNameAndSend": "Criar {name} e enviar",
   "ui.onboarding.creating": "Criando…",
+  "ui.onboarding.deleteConversationTitle": "Apagar “{title}”?",
   "ui.onboarding.discard": "Descartar",
   "ui.onboarding.done": "Pronto",
   "ui.onboarding.eGINeedAShortNoticeToMyCustomers": "Ex.: preciso de um aviso curto pros meus clientes",

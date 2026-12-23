@@ -17843,25 +17843,44 @@ button.agent-card__now:hover {
 }
 .onb-tc__conv {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: center;
+  gap: 4px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 2px 6px 2px 10px;
   border: 0;
   border-radius: 9px;
   background: transparent;
   color: var(--text);
-  font: inherit;
   font-size: 13px;
-  text-align: left;
-  cursor: pointer;
 }
 .onb-tc__conv:hover,
-.onb-tc__conv:focus-visible {
+.onb-tc__conv:focus-within {
   background: var(--hover);
 }
 .onb-tc__conv.is-on {
   font-weight: 600;
+}
+.onb-tc__conv-open {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.onb-tc__conv-remove {
+  flex: none;
+  color: var(--text-2);
+}
+.onb-tc__conv-remove:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
 }
 .onb-tc__conv-title {
   flex: 1;
