@@ -804,23 +804,29 @@ struct ApprovalsScreen: View {
     var body: some View {
         List {
             ForEach(store.approvals.sorted { $0.createdAt > $1.createdAt }) { a in
-                HStack(spacing: 12) {
-                    AgentFace(agent: store.agent(a.agentId), size: 30)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(a.toolWords) · \(a.connectorName)").font(.subheadline.weight(.medium)).lineLimit(1)
-                        Text(a.outcome ?? a.why).font(.caption).foregroundStyle(Theme.text3).lineLimit(2)
-                    }
-                    Spacer()
-                    Pill(text: label(a.state), color: a.state == "approved" ? Theme.good : a.state == "pending" ? Theme.accent : Theme.text2)
+                if a.isPending {
+                    ApprovalCard(approval: a).listRowBackground(Theme.panel)
+                } else {
+                    history(a)
                 }
-                .listRowBackground(Theme.panel)
             }
         }
         .scrollContentBackground(.hidden).background(Theme.bg)
         .navigationTitle("Aprovações")
     }
 
-    private func label(_ s: String) -> String { ["approved": String(localized: "aprovada"), "refused": String(localized: "recusada"), "pending": String(localized: "esperando"), "expired": String(localized: "venceu")][s] ?? s }
+    private func history(_ a: Approval) -> some View {
+        HStack(spacing: 12) {
+            AgentFace(agent: store.agent(a.agentId), size: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(a.toolWords) · \(a.connectorName)").font(.subheadline.weight(.medium)).lineLimit(1)
+                Text(a.outcome ?? a.why).font(.caption).foregroundStyle(Theme.text3).lineLimit(2)
+            }
+            Spacer()
+            ApprovalStatus(approval: a)
+        }
+        .listRowBackground(Theme.panel)
+    }
 }
 
 /// Where a tap goes, inside a tab.

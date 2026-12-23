@@ -367,6 +367,7 @@ struct CharacterPicker: View {
 struct DraftCard: View {
     let message: Message
     let draft: AgentDraft
+    let replaced: Bool
     @Environment(Store.self) private var store
     @State private var open = false
     @State private var busy = false
@@ -374,7 +375,6 @@ struct DraftCard: View {
 
     var body: some View {
         let created = draft.agentId.flatMap(store.agent)
-        let replaced = store.timeline(message.conversationId).contains { $0.at > message.at && $0.run?.agentDraft != nil }
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Theme.agent(draft.color)).frame(width: 44, height: 44)
@@ -390,30 +390,48 @@ struct DraftCard: View {
             VStack(alignment: .leading, spacing: 5) {
                 Label("\(Models.label(draft.modelId)) · \(Models.efforts.first { $0.id == draft.effort }?.label ?? draft.effort)", systemImage: "sparkles")
                 Label(draft.web ? "Web ligada" : "Sem web", systemImage: "globe")
-                Label(access.isEmpty ? String(localized: "Sem conectores") : access, systemImage: "puzzlepiece.extension")
+                Label(store.proposedAccess(draft.grants), systemImage: "puzzlepiece.extension")
             }
             .font(.caption).foregroundStyle(Theme.text2)
             if let r = draft.reason, !r.isEmpty { Text(r).font(.caption).foregroundStyle(Theme.text3) }
+            if let max = draft.maxRoutines { Text("Máximo de rotinas: \(max)").font(.caption) }
+            if let rehearsal = draft.rehearsal {
+                DisclosureGroup("Ensaio (nada foi enviado)") { Text(rehearsal).font(.callout) }
+            }
             if let t = draft.task, !t.isEmpty { Text("Primeira tarefa: “\(t)”").font(.caption).foregroundStyle(Theme.text3) }
             if let error { Text(error).font(.caption).foregroundStyle(Theme.danger) }
-            if draft.state == "created" {
+            if !draft.supported {
+                FullAppDecision()
+            } else if draft.state == "created" {
                 HStack {
                     Pill(text: created.map { String(localized: "\($0.name) entrou no time") } ?? String(localized: "criado"), color: Theme.good)
                     Spacer()
                     if let created { Button("Abrir conversa") { Task { if let c = await store.dm(with: created) { store.go(.chat(c)) } } }.font(.subheadline.weight(.semibold)) }
                 }
+                if draft.auto { Text("Aplicado automaticamente").font(.caption).foregroundStyle(Theme.text2) }
+                if store.isAdmin && draft.undo?.available() == true {
+                    Button("Desfazer", systemImage: "arrow.uturn.backward") { Task { await settle(undo: true) } }.buttonStyle(.bordered)
+                }
+            } else if draft.state == "undone" {
+                Pill(text: String(localized: "Desfeito"))
             } else if draft.state == "dismissed" {
                 Pill(text: String(localized: "descartado"))
+            } else if draft.state != nil {
+                FullAppDecision()
             } else if replaced {
                 Text("Trocada por uma proposta mais nova.").font(.caption).foregroundStyle(Theme.text3)
-            } else {
+            } else if message.run?.isWorking != true {
+                if !store.isAdmin { Text("Só um admin pode criar este agente.").font(.caption).foregroundStyle(Theme.text2) }
                 HStack(spacing: 10) {
-                    Button { Task { await store.dismissDraft(message.id) } } label: { Text("Descartar").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
-                    Button { Task { await create() } } label: { Text("Criar \(draft.name)").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+                    Button { Task { await settle(undo: false) } } label: { Text("Descartar").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
+                    if store.isAdmin {
+                        Button { Task { await create() } } label: { Text("Criar \(draft.name)").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+                    }
                 }
-                .controlSize(.large).disabled(busy)
+                .controlSize(.large)
             }
         }
+        .disabled(busy || store.decidingProposals.contains(message.id))
         .padding(16)
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.accent.opacity(0.5), lineWidth: 1.5))
@@ -422,17 +440,24 @@ struct DraftCard: View {
 
     private var eye: some View { RoundedRectangle(cornerRadius: 3, style: .continuous).fill(.white).frame(width: 6, height: 10) }
 
-    private var access: String {
-        draft.grants.compactMap { id, level in
-            level == "none" ? nil : "\(store.connectors.first { $0.id == id }?.name ?? String(localized: "conector")) (\(level == "read_write" ? String(localized: "leitura e escrita") : String(localized: "leitura")))"
-        }.joined(separator: ", ")
+    private func settle(undo: Bool) async {
+        guard !busy, let run = message.run else { return }
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            if undo { try await store.changeProposal(message.id, .undoDraft, reviewed: .reply(run)) }
+            else { try await store.dismissDraft(message.id, reviewed: run) }
+        } catch { self.error = error.localizedDescription }
     }
 
     private func create() async {
+        guard !busy, store.isAdmin, let run = message.run else { return }
         busy = true
+        error = nil
         defer { busy = false }
         do {
-            guard let c = try await store.createFromDraft(message.id) else { return }
+            guard let c = try await store.createFromDraft(message.id, reviewed: run) else { return }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             if let t = draft.task, !t.isEmpty { await store.send(t, to: c) }
             store.go(.chat(c))

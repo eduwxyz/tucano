@@ -4,10 +4,12 @@ import { createContext, useContext, useSyncExternalStore } from 'react'
 import { delay } from '../core/L'
 import { Link } from '../core/Link'
 import { MessageIndex } from '../core/MessageIndex'
+import { adminCard, approvalParams, batchResult, cardKey, forwardedCards, keepSettled, mayDecide, mergeApprovals, pendingApprovals, replacedCards, sameCard, supported, target, wasForwarded, type BatchAction, type BatchResult, type SingleAction } from '../core/Cards'
 import { pushHandle } from '../core/Push'
 import { Outgoing } from '../core/Outgoing'
 import {
   Agent,
+  type AgentDraft,
   Approval,
   WaitingDocument,
   Artifact,
@@ -21,7 +23,10 @@ import {
   type DecodableLike,
   DecodingError,
   decodeWith,
+  deepEqual,
   Inbox,
+  type InboxProposal,
+  Proposal,
   type JSON,
   Memory,
   Message,
@@ -113,6 +118,10 @@ export class Store {
   private readonly link: Link
   private stopIncoming: (() => void) | null = null
   private closed = false
+  // Shared by the chat, Today and the inbox. Two visible copies must not send two decisions.
+  private deciding = new Set<string>()
+  private sentCards = new Set<string>()
+  private settledInboxCards = new Set<string>()
 
   // MARK: observation
   private listeners = new Set<() => void>()
@@ -184,6 +193,10 @@ export class Store {
       this.registeredToken = null
       this.s.inbox = null
       this.s.approvals = []
+      this.approvalView = undefined
+      this.deciding.clear()
+      this.sentCards.clear()
+      this.settledInboxCards.clear()
       this.s.agents = []
       this.s.conversations = []
       this.s.routines = []
@@ -204,7 +217,14 @@ export class Store {
   set agents(v: Agent[]) { this.set('agents', v) }
   get conversations(): Conversation[] { return this.s.conversations }
   set conversations(v: Conversation[]) { this.set('conversations', v) }
-  get approvals(): Approval[] { return this.s.approvals }
+  private approvalView?: { source: Approval[]; inbox: Inbox | null; you: string | null; rows: Approval[] }
+  get approvals(): Approval[] {
+    const cached = this.approvalView
+    if (cached && cached.source === this.s.approvals && cached.inbox === this.inbox && cached.you === this.you) return cached.rows
+    const rows = mergeApprovals(this.s.approvals, this.inbox?.approvals ?? []).filter((a) => !a.account || a.account === this.you)
+    this.approvalView = { source: this.s.approvals, inbox: this.inbox, you: this.you, rows }
+    return rows
+  }
   set approvals(v: Approval[]) { this.set('approvals', v) }
   get routines(): Routine[] { return this.s.routines }
   set routines(v: Routine[]) { this.set('routines', v) }
@@ -497,7 +517,11 @@ export class Store {
       this.s.settings = snap.settings
       this.s.agents = snap.agents
       this.s.conversations = snap.conversations
-      this.s.approvals = snap.approvals
+      const previous = this.approvals
+      // A pending inbox entry may be the only record on reconnect. Keep a known resolution
+      // for that id without retaining history the server stopped showing this person.
+      const incoming = new Set(snap.inbox?.approvals.map((a) => a.id))
+      this.s.approvals = mergeApprovals(previous.filter((a) => !a.isPending && incoming.has(a.id)), snap.approvals, previous)
       this.s.routines = snap.routines
       this.s.memories = snap.memories
       this.s.connectors = snap.connectors
@@ -507,7 +531,7 @@ export class Store {
       this.s.computers = Object.fromEntries(snap.computers.map((c) => [c.agentId, c]))
       this.s.browsers = Object.fromEntries(snap.browsers.map((b) => [b.agentId, b]))
       const fresh = new Map<string, Message>()
-      for (const m of snap.messages) fresh.set(m.id, m)
+      for (const m of snap.messages) fresh.set(m.id, keepSettled(m, this.stored.get(m.id)))
       // Only the continuous window is a cursor. Older active threads are outliers.
       const bounds = new Map(Object.entries(snap.since ?? {}))
       if (!snap.since) for (const m of snap.messages) bounds.set(m.conversationId, Math.min(bounds.get(m.conversationId) ?? Infinity, m.at))
@@ -555,7 +579,7 @@ export class Store {
   private apply(e: Event): void {
     switch (e.kind) {
       case 'message': {
-        const m = e.message
+        const m = keepSettled(e.message, this.stored.get(e.message.id))
         this.pendingText.delete(m.id)
         this.index.put(m)
         const live = this.lives.get(m.id)
@@ -572,7 +596,7 @@ export class Store {
       case 'agent': this.agents = upsert(this.agents, e.agent, (x) => x.id); break
       case 'conversation': this.conversations = upsert(this.conversations, e.conversation, (x) => x.id); break
       case 'conversationRemoved': this.conversations = this.conversations.filter((c) => c.id !== e.id); break
-      case 'approval': this.approvals = upsert(this.approvals, e.approval, (x) => x.id); break
+      case 'approval': this.approvals = mergeApprovals(this.s.approvals, [e.approval]); break
       case 'routine': this.routines = upsert(this.routines, e.routine, (x) => x.id); break
       case 'routineRemoved': this.routines = this.routines.filter((r) => r.id !== e.id); break
       case 'memory': this.memories = upsert(this.memories, e.memory, (x) => x.id); break
@@ -705,7 +729,7 @@ export class Store {
 
   /** The approvals this person can decide now. */
   get pendingApprovals(): Approval[] {
-    return (this.inbox?.approvals ?? this.approvals).filter((a) => a.isPending).sort((a, b) => b.createdAt - a.createdAt)
+    return pendingApprovals(this.approvals, this.you, this.inbox)
   }
 
   /**
@@ -713,7 +737,14 @@ export class Store {
    * computer only its person; elsewhere, what's in their inbox (see Approval.decidable).
    */
   canDecide(a: Approval): boolean {
-    return a.decidable(this.you, this.inbox)
+    const current = this.approvals.find((x) => x.id === a.id)
+    return !!current && current.tool === a.tool && current.connectorId === a.connectorId && current.account === a.account &&
+      current.highRisk === a.highRisk && deepEqual(current.args, a.args) && mayDecide(current, this.you, this.inbox)
+  }
+
+  get pendingProposals(): InboxProposal[] {
+    if (!this.isAdmin) return []
+    return forwardedCards(this.inbox?.proposals ?? [], this.stored).filter((p) => !this.settledInboxCards.has(cardKey(p.id, p.index, p.proposal)))
   }
 
   /** Questions agents asked this person. */
@@ -733,7 +764,7 @@ export class Store {
   }
 
   /** Everything that waits on this person. */
-  get waitingCount(): number { return this.pendingApprovals.length + this.asked.length + this.questions.length + this.waitingDocuments.length }
+  get waitingCount(): number { return this.pendingApprovals.length + this.asked.length + this.questions.length + this.waitingDocuments.length + this.pendingProposals.length }
 
   get working(): Message[] {
     return this.index.working
@@ -808,11 +839,124 @@ export class Store {
   retry(message: Message): Promise<void> { return this.act('retryRun', { messageId: message.id }, t('Não consegui tentar de novo.')) }
   continueRun(message: Message): Promise<void> { return this.act('continueRun', { messageId: message.id }, t('Não consegui continuar.')) }
 
-  async decide(a: Approval, approve: boolean, reason: string | null = null, always = false): Promise<void> {
-    const p: Record<string, JSON> = { id: a.id, decision: approve ? 'approved' : 'refused' }
-    if (always) p.always = true
-    if (reason) p.reason = reason
-    await this.request('decideApproval', p)
+  isDeciding(key: string): boolean { return this.deciding.has(key) }
+
+  private async once<T>(key: string, send: () => Promise<T>): Promise<T> {
+    if (this.deciding.has(key)) throw new Refusal(t('Aguarde a confirmação.'))
+    this.deciding.add(key)
+    this.changed()
+    try { return await send() }
+    finally {
+      this.deciding.delete(key)
+      this.changed()
+    }
+  }
+
+  async decide(a: Approval, approve: boolean, reason: string | null = null, always = false, askEach = false): Promise<void> {
+    const params = approvalParams(a, approve, reason, always, askEach)
+    if (!params || !this.canDecide(a)) throw new Refusal(t('Este pedido não está mais disponível.'))
+    await this.once('approval:' + a.id, async () => {
+      await this.request('decideApproval', params)
+      // The event can follow the RPC response. Do not offer the decision a second time meanwhile.
+      if (this.canDecide(a)) this.approvals = mergeApprovals(this.s.approvals, [a.copy({ state: approve ? 'approved' : 'refused' })])
+    })
+  }
+
+  async connectApproval(a: Approval, token?: string): Promise<string | null> {
+    if (a.tool !== 'connect_account' || !a.connectorId || !this.canDecide(a)) throw new Refusal(t('Este pedido não está mais disponível.'))
+    const params = { id: a.connectorId, approval: a.id }
+    return this.once('approval:' + a.id, async () => {
+      if (token != null) {
+        if (!token.trim()) throw new Refusal(t('Cole seu token'))
+        await this.request('setMyConnectorToken', { ...params, token: token.trim() })
+        return null
+      }
+      return str(obj(await this.request('connectMyAccount', params))?.url) ?? null
+    })
+  }
+
+  forwarded(id: string, index: number, card: Proposal): boolean {
+    return this.sentCards.has(cardKey(id, index, card))
+  }
+
+  private markForwarded(id: string, index: number, card: Proposal): void {
+    this.sentCards.add(cardKey(id, index, card))
+  }
+
+  async decideProposal(messageId: string, index: number, card: Proposal, action: SingleAction, instructions?: string): Promise<void> {
+    const message = this.stored.get(messageId)
+    const forwarded = this.pendingProposals.find((p) => p.id === messageId && p.index === index)
+    const current = message?.run?.proposals[index] ?? forwarded?.proposal
+    const undo = action === 'undoProposal'
+    const forAdmin = !this.isAdmin && adminCard(card)
+    if (!messageId || message?.run?.isWorking || !Number.isSafeInteger(index) || index < 0 || !current || !deepEqual(card.raw, current.raw) || !supported(current) ||
+      (undo ? current.state !== 'applied' || Date.now() >= current.undoUntil || forAdmin : !!current.state ||
+        this.forwarded(messageId, index, card) || (message && replacedCards(message, this.stored.values()).has(target(card)))))
+      throw new Refusal(t('Esta proposta não está mais disponível.'))
+    const params: Record<string, JSON> = { messageId, index }
+    if (instructions !== undefined && this.isAdmin && card.kind === 'agent' && action === 'applyProposal' &&
+        typeof obj(current.raw.changes)?.instructions === 'string' && instructions.trim()) params.instructions = instructions.trim()
+    await this.once('proposal:' + messageId, async () => {
+      try {
+        await this.request(action, params)
+      } catch (e) {
+        if (forAdmin && action === 'applyProposal' && e instanceof Refusal && wasForwarded(e.why)) {
+          this.markForwarded(messageId, index, card)
+          return
+        }
+        throw e
+      }
+      if (forwarded && this.inbox) {
+        this.settledInboxCards.add(cardKey(messageId, index, card))
+        this.inbox = this.inbox.copy({ proposals: this.inbox.proposals.filter((p) => p.id !== messageId || p.index !== index) })
+      }
+      this.settleCard(messageId, index, card, undo ? 'undone' : action === 'dismissProposal' ? 'dismissed' : 'applied')
+    })
+  }
+
+  private settleCard(id: string, index: number, card: Proposal, state: string): void {
+    const m = this.stored.get(id)
+    const current = m?.run?.proposals[index]
+    if (!m?.run || !current || !sameCard(card, current) || current.state === state || current.state === 'undone') return
+    const proposals = m.run.proposals.slice()
+    proposals[index] = new Proposal({ ...current.raw, state })
+    this.index.put(m.copy({ run: m.run.copy({ proposals }) }))
+    this.bump()
+  }
+
+  async decideProposals(message: Message, action: BatchAction, draft: boolean): Promise<BatchResult | null> {
+    const current = this.stored.get(message.id)
+    const cards = current?.run?.proposals
+    const undo = action === 'undoProposals'
+    if (!message.id || !current?.run || current.run.isWorking || !cards || !deepEqual(cards, message.run?.proposals) || !deepEqual(current.run.agentDraft, message.run?.agentDraft))
+      throw new Refusal(t('Esta proposta não está mais disponível.'))
+    const agentDraft = current.run.agentDraft
+    const appliedDraft = agentDraft?.state === 'created' && agentDraft.undoUntil > 0
+    if (undo ? !appliedDraft && !cards.some(p => p.state === 'applied' && p.undoUntil > 0) :
+      !(draft && agentDraft && !agentDraft.state) && !cards.some(p => !p.state))
+      throw new Refusal(t('Esta proposta não está mais disponível.'))
+    const replaced = replacedCards(current, this.stored.values())
+    // A batch RPC acts on the whole reply. Never include unknown, superseded or invisible changes.
+    if (cards.some((p, i) => !supported(p) || (!undo && !p.state && (replaced.has(target(p)) || this.forwarded(message.id, i, p))) ||
+      (undo && p.state === 'applied' && p.undoUntil > 0 && (!this.isAdmin && adminCard(p) || p.undoUntil <= Date.now()))) ||
+      (draft && (!agentDraft?.supported || replaced.has('draft') || !this.isAdmin && action === 'applyProposals')) ||
+      (undo && appliedDraft && (!this.isAdmin || !agentDraft.supported || agentDraft.undoUntil <= Date.now()))) throw new Refusal(t('Revise cada proposta separadamente.'))
+    return this.once('proposal:' + message.id, async () => {
+      const raw = await this.request(action, { messageId: message.id, ...(!undo ? { draft } : {}) })
+      if (action === 'dismissProposals') {
+        cards.forEach((p, i) => { if (!p.state) this.settleCard(message.id, i, p, 'dismissed') })
+        if (draft && agentDraft && !agentDraft.state) this.settleLocalDraft(message.id, agentDraft, 'dismissed')
+        return null
+      }
+      const result = batchResult(raw)
+      if (!result || (result.draft && !result.draft.error && !undo && !result.draft.agentId))
+        throw new Refusal(t('Resposta inesperada do servidor.'))
+      if (agentDraft && result.draft && !result.draft.error)
+        this.settleLocalDraft(message.id, agentDraft, undo ? 'undone' : 'created', result.draft.agentId)
+      for (const index of result.forwarded) if (cards[index]) this.markForwarded(message.id, index, cards[index])
+      for (const index of result.applied) if (cards[index]) this.settleCard(message.id, index, cards[index], undo ? 'undone' : 'applied')
+      return result
+    })
   }
 
   /**
@@ -1001,10 +1145,42 @@ export class Store {
     this.go(c.isChannel ? Route.Thread(conversationId, root) : Route.Chat(conversationId))
   }
   async archiveAgent(id: string, archived: boolean): Promise<void> { await this.request('archiveAgent', { id, archived }) }
-  async createFromDraft(messageId: string): Promise<string | null> {
-    return plain(obj(await this.request('createFromDraft', { messageId }))?.conversationId) ?? null
+  // Keep a successful reply closed while waiting for the server event with its undo window.
+  // If that event arrived first, keep its more complete record.
+  private settleLocalDraft(id: string, draft: AgentDraft, state: 'created' | 'dismissed' | 'undone', agentId?: string): void {
+    const m = this.stored.get(id)
+    if (!m?.run || !deepEqual(m.run.agentDraft, draft)) return
+    const agentDraft = draft.copy({ state, agentId: agentId ?? draft.agentId })
+    this.index.put(m.copy({ run: m.run.copy({ agentDraft }) }))
+    this.bump()
   }
-  dismissDraft(messageId: string): Promise<void> { return this.act('settleDraft', { messageId }, t('Não consegui descartar.')) }
+
+  async createFromDraft(messageId: string): Promise<string | null> {
+    const message = this.stored.get(messageId)
+    if (!messageId || !this.isAdmin || !message?.run?.agentDraft?.supported || message.run.isWorking || message.run.agentDraft.state || replacedCards(message, this.stored.values()).has('draft'))
+      throw new Refusal(t('Esta proposta não está mais disponível.'))
+    const draft = message.run.agentDraft
+    return this.once('proposal:' + messageId, async () => {
+      const created = obj(await this.request('createFromDraft', { messageId }))
+      const conversationId = str(created?.conversationId)
+      const agentId = str(created?.agentId)
+      if (!conversationId || !agentId) throw new Refusal(t('Resposta inesperada do servidor.'))
+      this.settleLocalDraft(messageId, draft, 'created', agentId)
+      return conversationId
+    })
+  }
+
+  async settleDraft(messageId: string, undo = false): Promise<void> {
+    const run = this.stored.get(messageId)?.run
+    const draft = run?.agentDraft
+    if (!messageId || run?.isWorking || !draft?.supported || (undo ? !this.isAdmin || draft.state !== 'created' || draft.undoUntil <= Date.now() : !!draft.state))
+      throw new Refusal(t('Esta proposta não está mais disponível.'))
+    await this.once('proposal:' + messageId, async () => {
+      if (undo) await this.request('undoProposal', { messageId, draft: true })
+      else await this.request('settleDraft', { messageId })
+      this.settleLocalDraft(messageId, draft, undo ? 'undone' : 'dismissed')
+    })
+  }
   /** The Tuca's conversation: where agents get made by talking. */
   async tuca(): Promise<string | null> { return plain(obj(await this.request('ensureTuca'))?.conversationId) ?? null }
 

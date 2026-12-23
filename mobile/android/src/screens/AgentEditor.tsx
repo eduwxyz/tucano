@@ -5,6 +5,7 @@ import { Route } from '../app/Nav';
 import { Refusal, useStore } from '../app/Store';
 import { at, deepEqual, obj, plain, randomUUID, type Agent, type JSON, type Message } from '../core/Models';
 import { Org } from '../core/Org';
+import { replacedCards } from '../core/Cards';
 import { avatars } from '../generated/avatar';
 import { AvatarArt, LiveAvatar } from '../ui/Avatars';
 import { Icon, Icons, Pill, SoftButton, type IconName } from '../ui/Design';
@@ -543,13 +544,27 @@ export function DraftCard({ message }: { message: Message }) {
   const draft = message.run?.agentDraft ?? null;
   if (draft == null) return null;
   const created = draft.agentId != null ? store.agent(draft.agentId) : null;
-  const replaced = store.timeline(message.conversationId).some((m) => m.at > message.at && m.run?.agentDraft != null);
+  const replaced = replacedCards(message, store.messages.values()).has('draft');
+  const locked = busy || message.run?.isWorking || store.isDeciding('proposal:' + message.id);
+  const settle = (undo: boolean) => {
+    if (locked) return;
+    setError(null);
+    store.launch(async () => {
+      try {
+        await store.settleDraft(message.id, undo);
+      } catch (e) {
+        setError(e instanceof Refusal ? e.why : String(e));
+      }
+    });
+  };
   const access = Object.entries(draft.grants)
     .filter(([, level]) => level !== 'none')
     .map(([id, level]) => `${store.connectors.find((c) => c.id === id)?.name ?? t('conector')} (${level === 'read_write' ? t('leitura e escrita') : t('leitura')})`)
     .join(', ');
 
   const create = () => {
+    if (locked) return;
+    setError(null);
     setBusy(true);
     store.launch(async () => {
       try {
@@ -589,10 +604,17 @@ export function DraftCard({ message }: { message: Message }) {
         <DraftLine icon={Icons.Language} text={draft.web ? t('Web ligada') : t('Sem web')} />
         <DraftLine icon={Icons.Extension} text={access.length === 0 ? t('Sem conectores') : access} />
       </View>
+      {draft.maxRoutines != null && <Text style={[body(14), { color: T.text2 }]}>{t('Rotinas simultâneas: %lld', draft.maxRoutines)}</Text>}
+      {!!draft.rehearsal && <Text style={[body(14), { color: T.text2 }]}>{draft.rehearsal}</Text>}
       {reason != null && reason.length > 0 ? <Text style={[body(12), { color: T.text3 }]}>{reason}</Text> : null}
       {task != null && task.length > 0 ? <Text style={[body(12), { color: T.text3 }]}>{t('Primeira tarefa: “%@”', task)}</Text> : null}
       {error != null ? <Text style={[body(12), { color: T.danger }]}>{error}</Text> : null}
-      {draft.state === 'created' ? (
+      {draft.state === 'created' && draft.auto && <Text style={[body(14), { color: T.good }]}>{t('Aplicado automaticamente')}</Text>}
+      {draft.supported && draft.state === 'created' && store.isAdmin && draft.undoUntil > Date.now() &&
+        <SoftButton title={t('Desfazer')} enabled={!locked} onClick={() => settle(true)} />}
+      {!draft.supported || !message.id ? (
+        <SoftButton title={t('Abrir no Tucano completo')} onClick={() => { store.page = store.server.origin; }} />
+      ) : draft.state === 'created' ? (
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <View style={{ flex: 1, alignItems: 'flex-start' }}>
             <Pill text={created != null ? t('%@ entrou no time', created.name) : t('criado')} color={T.good} />
@@ -609,12 +631,15 @@ export function DraftCard({ message }: { message: Message }) {
         </View>
       ) : draft.state === 'dismissed' ? (
         <View style={{ flexDirection: 'row' }}><Pill text={t('descartado')} /></View>
+      ) : draft.state === 'undone' ? (
+        <Text style={[body(14), { color: T.text2 }]}>{t('Desfeito')}</Text>
       ) : replaced ? (
         <Text style={[body(12), { color: T.text3 }]}>{t('Trocada por uma proposta mais nova.')}</Text>
       ) : (
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <SoftButton title={t('Descartar')} style={{ flex: 1 }} enabled={!busy} onClick={() => store.launch(() => store.dismissDraft(message.id))} />
-          <SoftButton title={t('Criar %@', draft.name)} style={{ flex: 1 }} color={T.action} text="#ffffff" enabled={!busy} onClick={create} />
+          <SoftButton title={t('Descartar')} style={{ flex: 1 }} enabled={!locked} onClick={() => settle(false)} />
+          {store.isAdmin ? <SoftButton title={t('Criar %@', draft.name)} style={{ flex: 1 }} color={T.action} text="#ffffff" enabled={!locked} onClick={create} />
+            : <Text style={[body(14), { flex: 1, color: T.text2 }]}>{t('Só um admin pode criar agentes.')}</Text>}
         </View>
       )}
     </View>

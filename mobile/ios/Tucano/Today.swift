@@ -159,12 +159,12 @@ struct TodayScreen: View {
     // MARK: what needs you, one card at a time
 
     private enum Need: Identifiable {
-        case approval(Approval), question(Message), ask(Question), document(WaitingDocument)
-        var id: String { switch self { case .document(let d): "d" + d.id; case .approval(let a): "a" + a.id; case .question(let m): "q" + m.id; case .ask(let q): "k" + q.id } }
+        case approval(Approval), proposal(InboxProposal), question(Message), ask(Question), document(WaitingDocument)
+        var id: String { switch self { case .document(let d): "d" + d.id; case .approval(let a): "a" + a.id; case .proposal(let p): "p" + p.id; case .question(let m): "q" + m.id; case .ask(let q): "k" + q.id } }
     }
 
     // Questions first: an agent is paused until someone answers.
-    private var needs: [Need] { store.asked.map(Need.ask) + store.pendingApprovals.map(Need.approval) + store.questions.map(Need.question) + store.waitingDocuments.map(Need.document) }
+    private var needs: [Need] { store.asked.map(Need.ask) + store.pendingApprovals.map(Need.approval) + store.questions.map(Need.question) + store.pendingProposals.map(Need.proposal) + store.waitingDocuments.map(Need.document) }
 
     private var index: Int { needs.firstIndex { $0.id == current } ?? 0 }
 
@@ -213,7 +213,10 @@ struct TodayScreen: View {
         case .document(let d): shell { DocumentReview(item: d) }
         case .ask(let q): questionCard(q)
         case .question(let m): legacyQuestionCard(m)
-        case .approval(let a): approvalCard(a)
+        case .proposal(let p): ForwardedCard(item: p)
+        case .approval(let a):
+            if a.isAccess || a.isConnection || a.needsFullApp { ApprovalCard(approval: a) }
+            else { approvalCard(a) }
         }
     }
 
@@ -510,6 +513,7 @@ struct InboxScreen: View {
                 }
                 ForEach(store.waitingDocuments) { DocumentReview(item: $0).card() }
                 ForEach(store.pendingApprovals) { ApprovalCard(approval: $0) }
+                ForEach(store.pendingProposals) { ForwardedCard(item: $0) }
                 ForEach(store.questions) { m in
                     let a = store.agent(m.author.agentId)
                     NavigationLink(value: Route.chat(m.conversationId)) {

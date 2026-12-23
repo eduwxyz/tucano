@@ -27,7 +27,8 @@ public struct MessageIndex {
         if m.run?.isWorking == true { active.insert(m.id) }
     }
 
-    public mutating func put(_ m: Message) {
+    public mutating func put(_ incoming: Message) {
+        let m = incoming.keepingDecisions(from: messages[incoming.id])
         guard let old = messages.updateValue(m, forKey: m.id) else { append(m); return }
         // A correction can move a reply or change which message is newest.
         if old.conversationId != m.conversationId || old.threadId != m.threadId || old.at != m.at {
@@ -43,6 +44,17 @@ public struct MessageIndex {
     public func lastAt(_ id: String) -> Double { conversations[id]?.at ?? 0 }
     public func replies(to root: String) -> Int { threads[root]?.ids.count ?? 0 }
     public func lastReply(to root: String) -> Message? { threads[root]?.latest.flatMap { messages[$0] } }
+
+    /// One scan of later replies, including threads, for all cards under this message.
+    public func replacements(for message: Message) -> Set<String> {
+        var result = Set<String>()
+        for id in conversations[message.conversationId]?.ids ?? [] {
+            guard let newer = messages[id], newer.at > message.at, let run = newer.run else { continue }
+            if run.agentDraft != nil { result.insert("draft") }
+            result.formUnion(run.proposals.compactMap(\.key))
+        }
+        return result
+    }
 
     public func timeline(_ id: String, flat: Bool) -> [Message] {
         (conversations[id]?.ids ?? []).compactMap { key in

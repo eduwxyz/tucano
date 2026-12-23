@@ -42,6 +42,15 @@ struct ApprovalSheet: View {
                     Text(approval.why).font(.system(size: 15)).foregroundStyle(Theme.text2).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 8)
                 }
+                if let checked = approval.checked, !checked.isEmpty {
+                    Text(checked).font(.callout).foregroundStyle(Theme.text2).padding(.top, 8)
+                }
+                ForEach(approval.sources.indices, id: \.self) { i in
+                    if case .object(let source) = approval.sources[i] {
+                        Text([source["name"]?.plain, source["link"]?.plain].compactMap { $0 }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(Theme.text3).textSelection(.enabled)
+                    }
+                }
                 if !args.isEmpty { argsCard.padding(.top, 16) }
                 if approval.highRisk {
                     Label("Vale só pra esta ação, com estes valores. Ações de alto risco sempre perguntam.", systemImage: "exclamationmark.shield.fill")
@@ -50,7 +59,7 @@ struct ApprovalSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.sunk, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                         .padding(.top, 14)
-                } else {
+                } else if approval.mayRemember {
                     Toggle(isOn: $always) {
                         Text("Não perguntar mais pra \(approval.toolWords)").font(.system(size: 14)).foregroundStyle(Theme.text)
                     }
@@ -76,7 +85,7 @@ struct ApprovalSheet: View {
         .animation(.spring(duration: 0.3), value: refusing)
         .animation(.spring(duration: 0.3), value: expanded)
         .interactiveDismissDisabled(busy)
-        .onAppear { if refusingAtStart { refusing = true } }
+        .onAppear { if !open { dismiss() } else if refusingAtStart { refusing = true } }
         // Decided elsewhere (another phone, the page, someone covering): nothing left to do here.
         .onChange(of: open) { if !$1 { dismiss() } }
     }
@@ -94,8 +103,8 @@ struct ApprovalSheet: View {
 
     /// Still waiting on a decision, as far as this phone knows.
     private var open: Bool {
-        let all = store.approvals + (store.inbox?.approvals ?? [])
-        return !all.contains { $0.id == approval.id && !$0.isPending }
+        !approval.isAccess && !approval.isConnection && !approval.needsFullApp &&
+            store.approvals.contains { $0.id == approval.id && store.canDecide($0) }
     }
 
     // MARK: the values
@@ -199,7 +208,7 @@ struct ApprovalSheet: View {
     /// The sheet stays, with a spinner, until the server took the decision; a refusal or no
     /// connection shows here, with the reason still typed.
     private func decide(approve: Bool) {
-        guard !busy else { return }
+        guard !busy, open else { return }
         busy = true
         error = nil
         Task {

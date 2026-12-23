@@ -233,7 +233,7 @@ struct HoldToApprove: View {
 
 /// An agent asking to do something, small: who wants what, and a tap opens the decision
 /// (ApprovalSheet). In a conversation's reply, and in the list of what needs you.
-struct ApprovalCard: View {
+struct CallApprovalCard: View {
     let approval: Approval
     @Environment(Store.self) private var store
     @State private var deciding = false
