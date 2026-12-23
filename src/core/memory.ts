@@ -776,7 +776,11 @@ const FILLER = new Set(
     'a o as os ao aos um uma uns umas de da do das dos em no na nos nas num numa para pra pro pras pros por pelo pela com sem sobre e ou mas que se me te lhe eu voce voces ele ela eles elas nos isso isto esse essa este esta aquele aquela meu minha seu sua qual quais quem quando onde como porque quanto quantos ' +
     'ja nao sim so tambem mais menos muito bem aqui ali agora hoje ontem amanha depois antes ainda entao oi ola obrigado obrigada favor e foi ser era sao esta estao tem ter tinha ha vai vou vamos ir pode posso poderia quero queria preciso precisa fazer faz faca fez ver veja diz dizer sabe acha coisa ' +
     'the an of to for in on at by with about and or but if then so this that these those it its i you he she we they my your his her our their what which who when where how why is are was were be been am do does did done have has had can could will would should may must not no yes just also more some any all there here now today tomorrow yesterday please thanks hi hello ok need want make get let know think thing ' +
-    'bir bu su ve veya ile icin ama de da ki mi ne nasil neden kim nerede hangi var yok ben sen biz siz onlar cok daha simdi bugun yarin dun lutfen tesekkurler merhaba evet hayir gibi kadar'
+    'bir bu su ve veya ile icin ama de da ki mi ne nasil neden kim nerede hangi var yok ben sen biz siz onlar cok daha simdi bugun yarin dun lutfen tesekkurler merhaba evet hayir gibi kadar' +
+    // Time and order: in most memories' text, and seldom what the message is about.
+    ' dia dias hora horas minuto minutos semana semanas mes meses ano anos vez vezes primeiro primeira ultimo ultima novo nova principal quer querem manda mandar ' +
+    'day days hour hours minute minutes week weeks month months year years time times first last new main wants send ' +
+    'gun gunler saat dakika hafta ay yil kez ilk son yeni ana istiyor gonder'
   ).split(' ')
 )
 

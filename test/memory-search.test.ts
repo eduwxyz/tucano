@@ -58,6 +58,13 @@ describe('recallMemories', () => {
     expect(ids('')).toEqual([])
   })
 
+  it('takes no memory for being about the message over a word of time or order', () => {
+    const dated = [mem('d', 'As notas vão pro contador até o dia 5', 3), mem('h', 'A reunião do time é terça às 10 horas', 2), mem('p', 'A cor principal é laranja', 1)]
+    const about = (message: string): string[] => recallMemories(dated, others, message).map((m) => m.id)
+    for (const m of ['faz um resumo do dia', 'me avisa em duas horas', 'qual a principal novidade?', 'send me the first one this week']) expect(about(m), m).toEqual([])
+    expect(about('que horas é a reunião?')).toEqual(['h'])
+  })
+
   it('asks a long message for more than one word in common', () => {
     const long = 'escreva um texto bonito contando nossa viagem pela Itália, com museus, trens, comida, vinho e praias'
     expect(ids(`${long} e um cupom`)).toEqual([])
