@@ -869,7 +869,15 @@ h3 {
   min-height: 31px;
   transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
-/* The faces are wider than the icons (Sidebar.tsx FACE_SIZE): an icon takes the same room, so every name lines up. */
+/* A row with a face (Sidebar.tsx FACE_SIZE) is taller than the menu's. The org chart closes their list, in their column. */
+.sidebar .nav-item:has(> .avatar):not(.tucked__item) {
+  gap: 11px;
+  min-height: 44px;
+}
+.sidebar .nav-item.agents-org > .icon:first-child {
+  margin-inline: 9px 11px;
+}
+/* The menu's icons take the room of the ones in its foot, so its names line up. */
 .sidebar .nav-item > .icon:first-child {
   margin-inline: 4px;
 }

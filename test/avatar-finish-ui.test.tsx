@@ -106,29 +106,38 @@ describe('a drawn avatar’s finish', () => {
   })
 
   it('in plush: notices the pointer and jumps at a click, on the row it is in, and cheers a new look but not another agent', async () => {
-    const show = (props: Partial<Parameters<typeof AgentAvatar>[0]['agent']>, busy = false, still = false): Promise<void> =>
-      act(async () => root.render(<button id="row"><AgentAvatar agent={{ name: 'Lia', color: 'sky', ...FELT_LOOK, ...props }} size={24} busy={busy} still={still} /></button>))
-    const fire = (type: string): Promise<void> => act(async () => void document.getElementById('row')!.dispatchEvent(new window.Event(type)))
-    const face = (): string => document.querySelector('.felt')!.className
-    const wait = (ms: number): Promise<void> => act(async () => new Promise((r) => setTimeout(r, ms)))
-    await show({})
-    await fire('pointerenter')
-    expect(face()).toContain('is-noticing')
-    await fire('pointerleave')
-    expect(face()).not.toContain('is-noticing')
-    await fire('click')
-    expect(face()).toContain('is-jump')
-    await wait(1050)
-    expect(face()).not.toContain('is-jump')
-    await show({ name: 'Theo', color: 'violet' })
-    await wait(250)
-    expect(face()).not.toContain('is-jump')
-    await show({ name: 'Theo', color: 'rose' })
-    await wait(250)
-    expect(face()).toContain('is-jump')
-    await show({ name: 'Theo', color: 'rose' }, true)
-    await fire('click')
-    expect(face()).not.toContain('is-jump')
+    vi.useFakeTimers()
+    try {
+      const show = (props: Partial<Parameters<typeof AgentAvatar>[0]['agent']>, busy = false, still = false): Promise<void> =>
+        act(async () => root.render(<button id="row"><AgentAvatar agent={{ name: 'Lia', color: 'sky', ...FELT_LOOK, ...props }} size={24} busy={busy} still={still} /></button>))
+      const fire = (type: string): Promise<void> => act(async () => void document.getElementById('row')!.dispatchEvent(new window.Event(type)))
+      const face = (): string => document.querySelector('.felt')!.className
+      const wait = (ms: number): Promise<void> => act(async () => void vi.advanceTimersByTime(ms))
+      await show({})
+      await fire('pointerenter')
+      expect(face()).toContain('is-noticing')
+      await fire('pointerleave')
+      expect(face()).not.toContain('is-noticing')
+      await fire('click')
+      expect(face()).toContain('is-jump')
+      await wait(1050)
+      expect(face()).not.toContain('is-jump')
+      await show({ name: 'Theo', color: 'violet' })
+      await wait(250)
+      expect(face()).not.toContain('is-jump')
+      for (const color of ['rose', 'green', 'teal'] as const) {
+        await show({ name: 'Theo', color })
+        await wait(250)
+        expect(face()).toContain('is-jump')
+        await wait(1050)
+        expect(face()).not.toContain('is-jump')
+      }
+      await show({ name: 'Theo', color: 'teal' }, true)
+      await fire('click')
+      expect(face()).not.toContain('is-jump')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('in plush: a small still one (a look to pick) stays put', async () => {

@@ -64,9 +64,9 @@ function useGaze(host: { current: HTMLElement | null }, on: boolean): void {
   }, [on])
 }
 
-// Any of them but the last one played.
+// Any of them but the last one played, unless it is the only one.
 function another(list: readonly Moment[], last: Moment | undefined): Moment {
-  const rest = list.filter((m) => m !== last)
+  const rest = list.length > 1 ? list.filter((m) => m !== last) : list
   return rest[Math.floor(Math.random() * rest.length)]!
 }
 

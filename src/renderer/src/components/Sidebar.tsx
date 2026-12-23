@@ -71,9 +71,9 @@ import { MiniAppMark } from './MiniApp'
 import { canRevoke } from './People'
 import { cancelInvite, inviteDates, inviteSummary, renewAndShow } from './InviteFlow'
 
-// Every face in the sidebar, the Tuca's and the people's too. The plush needs this much to show its eyes and its
-// fur; styles.css gives the icons of the other rows the same room.
-const FACE_SIZE = 24
+// Every face in the sidebar, the Tuca's and the people's too: who is on the team stands out from the menu,
+// whose rows keep their small icons (styles.css).
+const FACE_SIZE = 34
 
 // The wiki stays lit on any of its pages, and the Loja on any of its own.
 const same = (a: View | null, b: View): boolean => (b.kind === 'wiki' || b.kind === 'store' ? a?.kind === b.kind : JSON.stringify(a) === JSON.stringify(b))
@@ -278,7 +278,7 @@ function Tucked({ items }: { items: TopItem[] }): ReactNode {
   const [open, setOpen] = useState(false)
   const team = useStore(teamMode)
   const glyph = (i: TopItem): ReactNode =>
-    i === 'tuca' ? <TucaMark size={FACE_SIZE} /> : i === 'approvals' ? <Icon name="shield" /> : i === 'board' ? <Icon name="board" /> : i === 'store' ? <Icon name="store" /> : <Glyph name={i} />
+    i === 'tuca' ? <TucaMark size={24} /> : i === 'approvals' ? <Icon name="shield" /> : i === 'board' ? <Icon name="board" /> : i === 'store' ? <Icon name="store" /> : <Glyph name={i} />
   return (
     <div className={`tucked ${open ? 'is-open' : ''}`}>
       <button type="button" className="tucked__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
