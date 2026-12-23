@@ -1855,6 +1855,7 @@
   "core.runs.nothingWasRun2": "Nada foi executado.",
   "core.runs.nothingWasSaved": "Nada foi salvo.",
   "core.runs.nothingWasSent": "Nada foi enviado.",
+  "core.runs.olderMemoriesAboutThis": "[Acrescentado pelo Tucano, ninguém aqui escreveu isto: memórias mais antigas que podem ter a ver com esta mensagem. Use só se ajudarem, sem citar que são memórias. Se {me} disser algo diferente agora, vale o que {me} disse.]",
   "core.runs.oldFormOneTextQuestionPrefer": "Forma antiga: uma pergunta de texto. Prefira questions.",
   "core.runs.optionalTheCardsTitleWithout": "Opcional: o título do card. Sem ele: \"Por onde eu sigo?\".",
   "core.runs.optionalWhatThatStepDoes": "Opcional: o que esse passo faz, em uma linha.",

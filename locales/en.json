@@ -1855,6 +1855,7 @@
   "core.runs.nothingWasRun2": "Nothing was run.",
   "core.runs.nothingWasSaved": "Nothing was saved.",
   "core.runs.nothingWasSent": "Nothing was sent.",
+  "core.runs.olderMemoriesAboutThis": "[Added by Tucano, not written by anyone here: older memories that may be about this message. Use them only if they help, without mentioning they're memories. If {me} says something different now, what {me} said wins.]",
   "core.runs.oldFormOneTextQuestionPrefer": "Old form: one text question. Prefer questions.",
   "core.runs.optionalTheCardsTitleWithout": "Optional: the card’s title. Without it: \"What comes next?\".",
   "core.runs.optionalWhatThatStepDoes": "Optional: what that step does, in one line.",
