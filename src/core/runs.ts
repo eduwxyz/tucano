@@ -989,13 +989,23 @@ export class Runner {
     for (const m of db.queuedMessages()) {
       const conv = db.conversation(m.conversationId)
       const author = m.author.kind === 'person' ? db.person(m.author.id) : undefined
-      if (!conv || conv.archived || !author || !withinAccess(db, author, conv)) continue
-      const members = agentsFor(db, author, conv.pair ? this.pairAgents(conv) : this.members(conv))
-      if (!members.length) continue
-      const named = mentioned(m.text, members).slice(0, MAX_MENTIONS)
+      // A prompt that lost its audience or its author's access mustn't fire on a later restart.
+      if (!conv || conv.archived || !author || !withinAccess(db, author, conv)) {
+        this.clearWaiting(m.id)
+        continue
+      }
+      const allowed = agentsFor(db, author, conv.pair ? this.pairAgents(conv) : this.members(conv, true))
+      const called = mentioned(m.text, allowed)
       // With more than one person, a group's agents answer only when called, in the message's thread (send).
       const team = conv.kind === 'channel' && db.severalPeople()
-      if ((team || conv.pair) && !named.length) continue
+      if (!allowed.length || ((team || conv.pair) && !called.length)) {
+        this.clearWaiting(m.id)
+        continue
+      }
+      // Study is temporary. Leave a prompt for a studying agent queued instead of giving it to a colleague.
+      const members = allowed.filter((a) => !studying(a))
+      const named = called.filter((a) => !studying(a)).slice(0, MAX_MENTIONS)
+      if (!members.length || (called.length && !named.length)) continue
       const threadId = m.threadId ?? ((team && !conv.pair) || conv.threads ? m.id : undefined)
       if (!named.length && conv.kind !== 'dm' && members.length > 1) this.runIn(conv.id, () => this.routeAndRun(conv, threadId, m.id, true), m, cap)
       else for (const agent of named.length ? named : members) this.runIn(conv.id, () => this.startReply(agent, conv, { depth: 1, ...(threadId ? { threadId } : {}), replyTo: m.id }, { urgent: true, parallel: true }), m, cap)
@@ -1436,8 +1446,8 @@ export class Runner {
 
   // An agent still studying to be a specialist (src/core/specialty.ts) isn't there yet: it answers no one,
   // by name or through the router, until its study ends or is stopped.
-  private members(conv: Conversation): Agent[] {
-    return conv.members.map((id) => this.deps.db.agent(id)).filter((a): a is Agent => !!a && !a.archived && !studying(a))
+  private members(conv: Conversation, includeStudying = false): Agent[] {
+    return conv.members.map((id) => this.deps.db.agent(id)).filter((a): a is Agent => !!a && !a.archived && (includeStudying || !studying(a)))
   }
 
   // Who may be called into a conversation between two people (src/core/access-policy.ts).
@@ -1472,7 +1482,7 @@ export class Runner {
 
   // The author may have left, lost access or acquired teammates while the prompt was waiting.
   // Read the channel again before asking a router, committing a pick and starting the reply.
-  private routingChannel(id: string, trigger: string): { conv: Conversation; members: Agent[] } | undefined {
+  private routingChannel(id: string, trigger: string): { conv: Conversation; members: Agent[]; message: Message } | undefined {
     const { db } = this.deps
     const conv = db.conversation(id)
     if (!conv || conv.kind !== 'channel' || conv.archived || conv.pair || db.severalPeople()) return
@@ -1481,7 +1491,7 @@ export class Runner {
     const author = db.person(message.author.id)
     if (!author || !withinAccess(db, author, conv)) return
     const members = agentsFor(db, author, this.members(conv))
-    if (members.length) return { conv, members }
+    if (members.length) return { conv, members, message }
   }
 
   private defaultAgent(conv: Conversation, members: Agent[], settings: Settings): Agent | undefined {
@@ -1519,10 +1529,13 @@ export class Runner {
       const key = routing ? await this.deps.jev?.key('routing') : undefined
       const channel = this.routingChannel(conv.id, trigger)
       if (!channel) return this.unassigned(note)
-      const { members } = channel
-      const { messages, threads } = contextWindow(db, note, 20)
+      const { members, message } = channel
+      // A queued prompt can have newer messages by the time the picker starts. Keep its reply
+      // thread (it may be the root), but stop both routers at the prompt, even within the same ms.
+      const { messages, threads } = contextWindow(db, { ...note, at: message.at }, 20)
+      const end = messages.findIndex((m) => m.id === trigger)
       const input = {
-        messages,
+        messages: end < 0 ? [message] : messages.slice(0, end + 1),
         threads,
         thread: threadId ? db.message(threadId) : undefined,
         agents: members,

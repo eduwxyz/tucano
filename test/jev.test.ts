@@ -71,7 +71,7 @@ describe('in a channel', () => {
   const ready = { installed: true, loggedIn: true }
   let db: Db
   let routerTurns: number
-  let decision: (() => object) | undefined
+  let decision: ((prompt: string) => object) | undefined
   let seen: Turn[] // the agents' turns, in the order they started
   let settings: Settings
   // The router's turn that may call someone in after a reply (chimeSystem) isn't the routing: left out.
@@ -83,7 +83,7 @@ describe('in a channel', () => {
         if (t.system === routerSystem()) {
           routerTurns++
           if (decision) {
-            yield { type: 'done', text: JSON.stringify(decision()), usage: { inputTokens: 15, cacheReadTokens: 0, outputTokens: 3 } }
+            yield { type: 'done', text: JSON.stringify(decision(t.prompt)), usage: { inputTokens: 15, cacheReadTokens: 0, outputTokens: 3 } }
             return
           }
         } else if (t.system !== chimeSystem()) seen.push(t)
@@ -156,6 +156,86 @@ describe('in a channel', () => {
     expect(seen).toHaveLength(1)
     const noteId = db.messages().find((m) => m.author.kind === 'system')!.id
     expect(db.receiptsSince(0).filter((r) => r.messageId === noteId)).toMatchObject([{ agentId: 'router', inputTokens: 15, outputTokens: 3 }])
+  })
+
+  it.each(['channel', 'thread', 'new thread'])('routes each queued prompt with its own context (%s)', async (place) => {
+    const api = typesafe({ __ninguem: 0.35 })
+    const prompts: string[] = []
+    decision = (prompt) => {
+      prompts.push(prompt)
+      return { handles: [], unassigned: !prompt.includes('Muito obrigado!') }
+    }
+    settings.repliesAtOnce = 1
+    db.setChannelDefaultAgent('c1', nina.id)
+    db.setThreads('c1', place === 'new thread')
+    const at = Date.now() - 30_000
+    const person = { conversationId: 'c1', author: { kind: 'person' as const, id: db.ownerId() } }
+    const threadId = place === 'thread' ? 'root' : undefined
+    const replyThread = place === 'new thread' ? 'ask' : threadId
+    db.saveMessage({ ...person, id: 'root', text: 'Reunião de amanhã', at })
+    db.saveMessage({ ...person, id: 'ask', threadId, text: 'Preparem os slides', at: at + 1, sendMode: 'queue' })
+    db.saveMessage({ ...person, id: 'thanks', threadId: replyThread, text: 'Muito obrigado!', at: at + 2, sendMode: 'queue' })
+
+    const r = runner(api.f, 'ts-key')
+    await r.resumeQueued()
+    await r.idle()
+
+    expect(api.requests).toHaveLength(2)
+    expect(prompts).toHaveLength(2)
+    for (const first of [api.body(0).state, prompts[0]!]) {
+      expect(first).toContain('Reunião de amanhã')
+      expect(first.match(/Preparem os slides/g)).toHaveLength(1)
+      expect(first).not.toContain('Muito obrigado!')
+    }
+    for (const second of [api.body(1).state, prompts[1]!]) expect(second).toContain('Muito obrigado!')
+    const replies = db.messages().filter((m) => m.author.kind === 'agent')
+    expect(replies).toMatchObject([{ author: { id: nina.id }, run: { replyTo: 'ask' } }])
+    expect(replies[0]!.threadId).toBe(replyThread)
+    expect(db.queuedMessages()).toHaveLength(0)
+  })
+
+  it.each(['sender left', 'lost channel', 'lost agent', 'archived channel', 'empty channel', 'team joined'])('retires an ineligible prompt on restart (%s)', async (change) => {
+    const api = typesafe({ __sem_responsavel: 1 })
+    const r = runner(api.f, 'ts-key')
+    db.addPerson({ id: 'ana', role: 'member', name: 'Ana', about: '' })
+    const author = { kind: 'person' as const, id: 'ana' }
+    const text = change === 'team joined' ? 'Preparem os slides' : '@nina prepare os slides'
+    db.saveMessage({ id: 'ask', conversationId: 'c1', author, text, at: Date.now(), sendMode: 'queue' })
+    if (change === 'sender left') db.removePerson('ana')
+    if (change === 'lost channel') db.setPersonAccess('ana', { mode: 'picked', channels: [], agents: [nina.id], sectors: [] })
+    if (change === 'lost agent') db.setPersonAccess('ana', { mode: 'picked', channels: ['c1'], agents: [lia.id], sectors: [] })
+    if (change === 'archived channel') db.setArchived('c1', true)
+    if (change === 'empty channel') db.setMembers('c1', [])
+
+    await r.resumeQueued()
+    await r.idle()
+
+    expect(db.queuedMessages()).toHaveLength(0)
+    expect(db.messages()).toMatchObject([{ id: 'ask', text }])
+    expect(api.requests).toHaveLength(0)
+    expect(routerTurns).toBe(0)
+    expect(seen).toHaveLength(0)
+  })
+
+  it('keeps a paused or temporarily unavailable prompt for a later restart', async () => {
+    const r = runner(typesafe({ __sem_responsavel: 1 }).f, 'ts-key')
+    const author = { kind: 'person' as const, id: db.ownerId() }
+    db.saveMessage({ id: 'ask', conversationId: 'c1', author, text: '@nina prepare os slides', at: Date.now(), sendMode: 'queue' })
+    r.setPaused(true)
+    await r.resumeQueued()
+    expect(db.queuedMessages()).toHaveLength(1)
+    db.setSpecialty(nina.id, { area: 'Design', topics: [], sources: [], state: 'studying', startedAt: Date.now() })
+    r.setPaused(false)
+    await r.resumeQueued()
+    await r.idle()
+    expect(db.queuedMessages()).toHaveLength(1)
+    expect(seen).toHaveLength(0)
+
+    db.setSpecialty(nina.id, undefined)
+    await r.resumeQueued()
+    await r.idle()
+    expect(db.queuedMessages()).toHaveLength(0)
+    expect(db.messages().filter((m) => m.author.kind === 'agent')).toMatchObject([{ author: { id: nina.id }, run: { replyTo: 'ask' } }])
   })
 
   it('allows a confident thank-you to stay unanswered and keeps @ direct, even with a default', async () => {

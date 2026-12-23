@@ -1,18 +1,18 @@
 # Conversas, canais e threads
-> Canais, DMs, threads, menções, quem responde, o trabalho que segue até terminar, quem entra sozinho, parar e tentar de novo, imagens e ditado.
+> Canais, DMs, threads, menções, quem responde, trabalhos em curso, tentativas, imagens e ditado.
 
 ## Canais e DMs
 - **Canal**: o **+** ao lado de **Canais**, ⌘N (Ctrl+N) ou **Novo canal** no ⌘K.
-- **DM**: a conversa com um agente só. Ele sempre responde ali. No menu do agente, **Mandar mensagem**.
-- No menu do canal (botão direito nele na barra lateral): **Adicionar ou remover agentes…**, **Configurações do canal…**, **Marcar como lido**, mover e agrupar, **Excluir canal…**.
+- **DM** com um agente pelo menu **Mandar mensagem**. Ele sempre responde.
+- Clique direito no canal pra **Adicionar ou remover agentes…**, abrir **Configurações do canal…**, **Marcar como lido**, mover, agrupar ou **Excluir canal…**.
 
 ## Quem responde num canal
-- Com @handle, responde quem foi chamado.
-- Sem menção, o **Roteador** escolhe quem responde, pelo papel e pelos conectores de cada um.
-- Se o roteador reconhecer um pedido ou uma pergunta e não souber quem chamar, você pode escolher um **Agente padrão** nas configurações do canal. Sem um agente padrão disponível, aparece um aviso para chamar alguém com @. Um agradecimento pode ficar sem resposta.
-- Com mais de uma pessoa no Tucano, sem roteador: o agente só age quando marcado com @ e responde numa thread da mensagem, lendo o canal antes.
-- Mais de um: um depois do outro.
-- Quando um agente menciona outro, só é chamado quem tem algo a fazer.
+- @handle chama diretamente.
+- Sem menção, o **Roteador** escolhe por papel e conectores. Agradecimentos podem ficar sem resposta.
+- Em **Configurações do canal…**, escolha um **Agente padrão** pra pedidos sem responsável claro. Se ninguém puder assumir, você verá um aviso pra usar @.
+- Com várias pessoas, só @ chama agentes. Eles leem o canal e respondem na thread da mensagem.
+- Vários agentes respondem em sequência.
+- Menções entre agentes só chamam quem tiver trabalho.
 
 ## Até terminar
 Toda mensagem vira um trabalho que segue até ficar pronto, sem você empurrar. Só para quando não avança mais, com a nota **Parei este trabalho** e **Continuar** (veja **limites**).

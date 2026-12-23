@@ -27,7 +27,7 @@ Na página do agente, em **Onde roda e modelo**, você escolhe o motor e o model
 Pro Claude Code e o Codex dá pra ter mais de um login (ex.: "Trabalho"). Em **Configurações › Modelos** › **Contas**, **Adicionar e entrar**. A resposta começa na principal e, quando uma conta chega no limite, segue na próxima; acabaram todas, vai pro **Modelo reserva**. Um agente com **Conta** escolhida fica só nela.
 
 ## O roteador
-Em **Configurações › Modelos** › **Roteador** (Router), o modelo pequeno que lê a conversa e decide quem responde nos canais. Prefira um rápido. Uma opção é o Jev, da TypeSafe: decide em menos de 1 segundo, mas manda as últimas 10 mensagens do canal pra TypeSafe e precisa da **Chave do TypeSafe**. Se ele falhar ou disser que ninguém precisa responder com menos de 70% de confiança ou sem uma pontuação válida, o roteador de reserva decide.
+Em **Configurações › Modelos › Roteador** (Router), escolha um modelo rápido pra decidir quem responde nos canais. O Jev precisa da **Chave do TypeSafe** e envia as últimas 10 mensagens à TypeSafe. Se falhar ou dispensar resposta sem atingir 70% de confiança, o roteador de reserva decide.
 
 ## Quando dá errado
 - Agente não responde e o harness diz **Falta entrar**: clique em **Entrar** e faça o login no terminal.
