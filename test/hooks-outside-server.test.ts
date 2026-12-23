@@ -52,7 +52,7 @@ describe('a routine’s address from outside, on a server', () => {
     const lia = snap.agents.find((a) => a.handle === 'lia')!.id
     dm = await ana.call<string>('openDm', { agentId: lia })
     routine = await ana.call<Routine>('saveRoutine', { routine: { name: 'Deploys', agentId: lia, conversationId: dm, prompt: 'Resuma o deploy.', schedule: { days: [], time: '' }, trigger: { kind: 'webhook', token: '' }, enabled: true } })
-    expect(routine.trigger).toEqual({ kind: 'webhook', token: expect.any(String) })
+    expect(routine.trigger).toEqual({ kind: 'webhook', token: expect.any(String), includeHistory: false })
     routine = await ana.call<Routine>('routineOutside', { id: routine.id, on: true })
     const o = routine.trigger?.kind === 'webhook' ? routine.trigger.outside : undefined
     expect(o?.via).toBe('server')
@@ -125,7 +125,7 @@ describe('a routine’s address from outside, on a server', () => {
     const dmB = await bruno.call<string>('openDm', { agentId: lia })
     const own = await bruno.call<Routine>('saveRoutine', { routine: { name: 'Minha', agentId: lia, conversationId: dmB, prompt: 'x', schedule: { days: [], time: '' }, trigger: { kind: 'webhook', token: '' }, enabled: true } })
     const opened = await bruno.call<Routine>('routineOutside', { id: own.id, on: true })
-    expect(opened.trigger).toMatchObject({ outside: { via: 'server' } })
+    expect(opened.trigger).toMatchObject({ outside: { via: 'server' }, includeHistory: false })
     // And Ana's DM routine isn't his to see at all.
     await expect(bruno.call('routineCalls', { id: routine.id })).rejects.toThrow()
   })

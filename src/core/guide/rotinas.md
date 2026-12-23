@@ -19,6 +19,8 @@ Num time, uma rotina **Só pra mim** usa as contas do dono dela, na conversa del
    - **Quando a conversa parar**: acorda o agente pra seguir o trabalho após **Parada por** esse tempo sem nada acontecer; se desliga após 3 rodadas sem nada andar.
 4. **Onde postar** e **Criar rotina**.
 
+Quando um serviço chama ou aparece algo novo num conector, uma rotina nova recebe o pedido e o evento sem as mensagens, os anexos ou o resumo da conversa. Ligue **Incluir histórico da conversa** se o pedido depender do que já foi dito. Nas rotinas antigas essa opção já vem ligada. **Rodar agora** sem um evento continua usando o histórico.
+
 Os agentes também agendam pra si quando você pede algo pra depois ("todo dia às 9h"); a conversa mostra **Agendou uma rotina**; clique pra ver **Ver** e **Desfazer**.
 
 ## No calendário

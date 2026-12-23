@@ -137,7 +137,9 @@ export function duplicateDraft(r: Routine): Draft {
     conversationId: r.conversationId,
     schedule: { ...r.schedule, days: [...r.schedule.days] },
     enabled: false,
-    trigger: r.trigger?.kind === 'webhook' ? { kind: 'webhook', token: '' } : r.trigger ? { ...r.trigger } : undefined
+    trigger: r.trigger?.kind === 'webhook' ? { kind: 'webhook', token: '', includeHistory: r.trigger.includeHistory !== false }
+      : r.trigger?.kind === 'poll' ? { ...r.trigger, includeHistory: r.trigger.includeHistory !== false }
+      : r.trigger ? { ...r.trigger } : undefined
   }
 }
 
@@ -1048,7 +1050,7 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
     const tools = c?.tools.filter((x) => x.cls === 'read' && x.enabled) ?? []
     const prev = t?.kind === 'poll' ? t : undefined
     const tool = tools.some((x) => x.name === (patch.tool ?? prev?.tool)) ? (patch.tool ?? prev!.tool) : (tools.find((x) => /list|search/.test(x.name))?.name ?? tools[0]?.name ?? '')
-    return { kind: 'poll', connectorId: c?.id ?? '', tool, args: prev?.args ?? {}, everyMinutes: prev?.everyMinutes ?? 5, ...patch, ...(patch.connectorId ? { tool } : {}) }
+    return { kind: 'poll', connectorId: c?.id ?? '', tool, args: prev?.args ?? {}, everyMinutes: prev?.everyMinutes ?? 5, includeHistory: prev ? prev.includeHistory !== false : false, ...patch, ...(patch.connectorId ? { tool } : {}) }
   }
   let argsError = ''
   try {
@@ -1138,7 +1140,7 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
                 role="radio"
                 aria-checked={(t?.kind ?? 'clock') === k}
                 className={(t?.kind ?? 'clock') === k ? 'is-active' : ''}
-                onClick={() => (setPreview(null), set({ trigger: k === 'clock' ? undefined : k === 'poll' ? pollTrigger() : k === 'quiet' ? { kind: 'quiet', minutes: t?.kind === 'quiet' ? t.minutes : 30 } : { kind: 'webhook', token: '' } }))}
+                onClick={() => (setPreview(null), set({ trigger: k === 'clock' ? undefined : k === 'poll' ? pollTrigger() : k === 'quiet' ? { kind: 'quiet', minutes: t?.kind === 'quiet' ? t.minutes : 30 } : t?.kind === 'webhook' ? t : { kind: 'webhook', token: '', includeHistory: false } }))}
               >
                 {label}
               </button>
@@ -1214,6 +1216,16 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
               source && <p className="hint hint--text">{sourceHint(source, !draft.id)}</p>
             )}
           </Field>
+        )}
+        {(t?.kind === 'webhook' || t?.kind === 'poll') && (
+          <div className="key-row">
+            <Icon name="bubble" />
+            <div className="grow">
+              <strong>{L('ui.routines.includeHistory')}</strong>
+              <p className="muted small">{L('ui.routines.includeHistoryHint')}</p>
+            </div>
+            <Toggle label={L('ui.routines.includeHistory')} on={t.includeHistory !== false} disabled={locked || (team && !admin && t.kind === 'poll')} onChange={(includeHistory) => set({ trigger: { ...t, includeHistory } })} />
+          </div>
         )}
         {!t && (
           <div className="routine-when">
