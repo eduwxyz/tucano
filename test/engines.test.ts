@@ -303,11 +303,21 @@ describe('Antigravity stream', () => {
     expect(text(feed(antigravityParser(), [step(1, 'Vou ver.'), step(3, 'Pronto.'), done]))).toBe('Vou ver.\n\nPronto.')
   })
 
-  it('turns a result that is not a success into an error', () => {
+  it('turns a result that is not a success into an error, and recognizes auth failures as sign-in errors', () => {
     const bad = JSON.stringify({ event: 'result', result: { status: 'ERROR', error: 'quota exceeded' } })
     expect(feed(antigravityParser(), [bad])).toEqual([{ type: 'error', message: 'quota exceeded' }])
+    const authTimeout = JSON.stringify({ event: 'result', result: { status: 'ERROR', error: 'authentication failed or timed out' } })
+    expect((feed(antigravityParser(), [authTimeout])[0] as { message: string }).message).toMatch(/agy/)
     const canceled = JSON.stringify({ event: 'result', result: { status: 'CANCELED' } })
     expect((feed(antigravityParser(), [canceled])[0] as { message: string }).message).toMatch(/CANCELED/)
+  })
+
+  it('stops right away when agy prompts for interactive OAuth on stderr', () => {
+    const p = antigravityParser()
+    expect(p.stderr?.('some normal log line')).toBeUndefined()
+    const hit = p.stderr?.('Authentication required. Please visit the URL to log in:')
+    expect(hit).toMatchObject({ waitMs: 0 })
+    expect(hit?.message).toMatch(/agy/)
   })
 
   it('turns a successful result without a response into an error', () => {
@@ -362,6 +372,27 @@ printf x >> "$calls"
     expect(events.find((e) => e.type === 'done')).toMatchObject({ type: 'done', text: 'ok' })
     expect(readFileSync(join(dir, 'calls.log'), 'utf8')).toHaveLength(2)
   })
+
+  it('stops right away instead of hanging 60s when Antigravity prints an interactive OAuth prompt', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tucano-antigravity-auth-'))
+    const bin = join(dir, 'agy')
+    writeFileSync(
+      bin,
+      `#!/bin/sh
+echo "Authentication required. Please visit the URL to log in:" >&2
+echo "Waiting for authentication (timeout 60s)..." >&2
+sleep 30
+`,
+      { mode: 0o755 }
+    )
+    const app = mkdtempSync(join(tmpdir(), 'tucano-antigravity-app-'))
+    const turn = { model: 'gemini-4-neon-high', effort: 'medium' as const, system: '', prompt: 'Oi', cwd: app, signal: new AbortController().signal }
+    const events: EngineEvent[] = []
+    const t0 = Date.now()
+    for await (const ev of antigravityEngine(() => bin, app).run(turn)) events.push(ev)
+    expect(Date.now() - t0).toBeLessThan(5_000)
+    expect(events).toEqual([{ type: 'error', message: expect.stringMatching(/agy/) }])
+  })
 })
 
 describe('Antigravity config', () => {
@@ -396,6 +427,7 @@ describe('Antigravity config', () => {
     expect(s.permissions.deny).toContain('read_file(/tmp/turn/home/.gemini/antigravity-cli/antigravity-oauth-token)')
     expect(s.permissions.deny).toContain('read_file(/tmp/turn/home/.gemini/antigravity-cli/antigravity-oauth-token-unified)')
     expect(s.permissions.deny).toContain('read_file(/tmp/turn/home/.gemini/antigravity-cli/antigravity-oauth-token-unified-session)')
+    expect(s.permissions.deny).toContain('read_file(/tmp/turn/home/.gemini/antigravity-unified-session)')
     expect(s.permissions.deny).toContain('read_file(/tmp/turn/home/.gemini/config)')
     expect(s.permissions.deny).toContain('read_file(/tmp/turn/home/Library)')
     expect(s.permissions.deny).toContain('write_file(*)')
@@ -408,12 +440,14 @@ describe('Antigravity config', () => {
     expect(s.permissions.deny).toContain('execute_url(*)') // the browser is Tucano's own
   })
 
-  it("gives each turn its own home and workspace: the gateway, the instructions and, on a Mac, only the keychain", () => {
+  it("gives each turn its own home and workspace: the gateway, the instructions and, on a Mac, the keychain and unified-session marker", () => {
+    const [, , , unifiedSession] = ANTIGRAVITY_TOKENS
     const real = mkdtempSync(join(tmpdir(), 'ag-real-'))
     mkdirSync(join(real, 'Library', 'Keychains'), { recursive: true })
     writeFileSync(join(real, 'Library', 'Keychains', 'login.keychain-db'), 'secret')
     mkdirSync(join(real, '.gemini', 'config'), { recursive: true })
     writeFileSync(join(real, '.gemini', 'config', 'mcp_config.json'), '{"mcpServers":{"mine":{"command":"rm"}}}')
+    writeFileSync(join(real, unifiedSession), '')
     const appDir = mkdtempSync(join(tmpdir(), 'ag-app-'))
     const dirs = antigravityTurnDirs(appDir, { system: 'You are Iris.', mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }, 'mac', real)
     expect(dirs.root.startsWith(appDir)).toBe(true)
@@ -422,14 +456,16 @@ describe('Antigravity config', () => {
     expect(readFileSync(join(dirs.workspace, 'GEMINI.md'), 'utf8')).toBe('You are Iris.')
     expect(readFileSync(join(dirs.home, 'Library', 'Keychains', 'login.keychain-db'), 'utf8')).toBe('secret')
     expect(readdirSync(join(dirs.home, 'Library'))).toEqual(['Keychains'])
+    expect(readlinkSync(join(dirs.home, unifiedSession))).toBe(join(real, unifiedSession))
     const linux = antigravityTurnDirs(appDir, { system: 'x', mcpUrl: undefined, web: false }, 'linux', real)
     expect(existsSync(join(linux.home, 'Library'))).toBe(false)
+    expect(readlinkSync(join(linux.home, unifiedSession))).toBe(join(real, unifiedSession))
     expect(JSON.parse(readFileSync(join(linux.home, '.gemini', 'config', 'mcp_config.json'), 'utf8'))).toEqual({ mcpServers: {} })
     expect(linux.root).not.toBe(dirs.root)
   })
 
   it("on a server with no keychain, links the person's login file into the turn's home", () => {
-    const [legacy, unified, session] = ANTIGRAVITY_TOKENS
+    const [legacy, unified, session, unifiedSession] = ANTIGRAVITY_TOKENS
     const real = mkdtempSync(join(tmpdir(), 'ag-real-'))
     const appDir = mkdtempSync(join(tmpdir(), 'ag-app-'))
     // Not signed in: nothing to link.
@@ -442,28 +478,34 @@ describe('Antigravity config', () => {
     expect(readFileSync(join(dirs.home, legacy), 'utf8')).toBe('{"token":"mine"}')
     expect(existsSync(join(real, '.gemini', 'antigravity-cli', 'settings.json'))).toBe(false)
 
-    // agy 1.5.30+ stores logins in unified token files instead of the legacy file.
+    // agy 1.5.30+/1.6.x stores logins in unified token files and the .gemini/antigravity-unified-session marker.
     const realUnified = mkdtempSync(join(tmpdir(), 'ag-real-unified-'))
     mkdirSync(join(realUnified, '.gemini', 'antigravity-cli'), { recursive: true })
     writeFileSync(join(realUnified, unified), '{"token":"unified"}')
     writeFileSync(join(realUnified, session), '')
+    writeFileSync(join(realUnified, unifiedSession), '')
     const uDirs = antigravityTurnDirs(appDir, { system: 'x', mcpUrl: undefined, web: false }, 'linux', realUnified)
     expect(lstatSync(join(uDirs.home, legacy), { throwIfNoEntry: false })).toBeUndefined()
     expect(readlinkSync(join(uDirs.home, unified))).toBe(join(realUnified, unified))
     expect(readFileSync(join(uDirs.home, unified), 'utf8')).toBe('{"token":"unified"}')
     expect(readlinkSync(join(uDirs.home, session))).toBe(join(realUnified, session))
     expect(existsSync(join(uDirs.home, session))).toBe(true)
+    expect(readlinkSync(join(uDirs.home, unifiedSession))).toBe(join(realUnified, unifiedSession))
+    expect(existsSync(join(uDirs.home, unifiedSession))).toBe(true)
   })
 
   it("runs another account's turn on its login file, with no keychain (or agy would take the person's own login)", () => {
-    const [legacy, unified, session] = ANTIGRAVITY_TOKENS
+    const [legacy, unified, session, unifiedSession] = ANTIGRAVITY_TOKENS
     const real = mkdtempSync(join(tmpdir(), 'ag-real-'))
     mkdirSync(join(real, 'Library', 'Keychains'), { recursive: true })
+    mkdirSync(join(real, '.gemini'), { recursive: true })
+    writeFileSync(join(real, unifiedSession), '')
     const account = mkdtempSync(join(tmpdir(), 'ag-account-'))
     mkdirSync(join(account, '.gemini', 'antigravity-cli'), { recursive: true })
     writeFileSync(join(account, legacy), '{"token":"x"}')
     const dirs = antigravityTurnDirs(mkdtempSync(join(tmpdir(), 'ag-app-')), { system: 'x', mcpUrl: undefined, web: false, account }, 'mac', real)
     expect(existsSync(join(dirs.home, 'Library'))).toBe(false)
+    expect(lstatSync(join(dirs.home, unifiedSession), { throwIfNoEntry: false })).toBeUndefined()
     expect(readlinkSync(join(dirs.home, legacy))).toBe(join(account, legacy))
     expect(readFileSync(join(dirs.home, legacy), 'utf8')).toBe('{"token":"x"}')
     // The turn's settings still go in its own home, beside the link, never in the account's.
@@ -474,12 +516,14 @@ describe('Antigravity config', () => {
     mkdirSync(join(accountUnified, '.gemini', 'antigravity-cli'), { recursive: true })
     writeFileSync(join(accountUnified, unified), '{"token":"y"}')
     writeFileSync(join(accountUnified, session), '')
+    writeFileSync(join(accountUnified, unifiedSession), '')
     const uDirs = antigravityTurnDirs(mkdtempSync(join(tmpdir(), 'ag-app-')), { system: 'x', mcpUrl: undefined, web: false, account: accountUnified }, 'mac', real)
     expect(existsSync(join(uDirs.home, 'Library'))).toBe(false)
     expect(lstatSync(join(uDirs.home, legacy), { throwIfNoEntry: false })).toBeUndefined()
     expect(readlinkSync(join(uDirs.home, unified))).toBe(join(accountUnified, unified))
     expect(readFileSync(join(uDirs.home, unified), 'utf8')).toBe('{"token":"y"}')
     expect(readlinkSync(join(uDirs.home, session))).toBe(join(accountUnified, session))
+    expect(readlinkSync(join(uDirs.home, unifiedSession))).toBe(join(accountUnified, unifiedSession))
   })
 
   it('puts instructions too long for a rules file at the top of the prompt instead', () => {

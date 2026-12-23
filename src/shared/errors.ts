@@ -162,7 +162,7 @@ const status = (codes: string): string =>
 const AUTH = new RegExp(
   `${status(
     "401"
-  )}|\\b401 Unauthorized|authentication_error|invalid[ _-]?(x-)?api[ _-]?key|run \`?\\/login|not (logged|signed) in|log ?in again|oauth token has expired|token (has )?expired|invalid authentication credentials|no authentication information|authentication token validation failed|\\bunauthorized\\b`,
+  )}|\\b401 Unauthorized|authentication_error|invalid[ _-]?(x-)?api[ _-]?key|run \`?\\/login|not (logged|signed) in|log ?in again|oauth token has expired|token (has )?expired|invalid authentication credentials|no authentication information|authentication token validation failed|authentication (failed|required)|\\bunauthorized\\b`,
   "i"
 );
 // The plan ran out. The engines share it: a reserve model takes over on the same words.
@@ -349,8 +349,10 @@ export function errorKind(e: unknown): ErrorCode {
 }
 
 // No internet (or the other side didn't answer), as opposed to a refusal or a bug.
-export const offline = (e: unknown): boolean =>
-  OFFLINE.test(message(e)) || SLOW.test(message(e));
+export const offline = (e: unknown): boolean => {
+  const raw = message(e);
+  return !AUTH.test(raw) && (OFFLINE.test(raw) || SLOW.test(raw));
+};
 
 // The first sentence, for a notification: "O Claude Code saiu da sua conta."
 export function firstSentence(text: string): string {
