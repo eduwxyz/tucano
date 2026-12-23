@@ -12,6 +12,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 - **Larger faces in the sidebar.** Agents, the Tuca and people are drawn at 24 px instead of 18, and the names of every row line up.
 - **The agents' Christmas hat.** Drawn again in felt, with a fur rim and a bobble, and now on every drawn character and finish, set on each one's head; before, only the default face and pictures had it.
+- **The first agent's screen takes its color.** In the introduction, the background and what's picked follow the agent's color and change with it, instead of always being lilac. How much it does on its own marks only the answer picked: the one under the pointer gets a quiet gray edge.
 
 ### Fixed
 

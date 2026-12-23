@@ -13235,6 +13235,18 @@ button.agent-card__now:hover {
   justify-content: center;
   gap: 18px;
 }
+/* Where the agent is born, the lilac is the agent's own color instead: laid thin over the card for the
+   surfaces, and toward the text's ink where it is read. Mixed from both, so it holds in light and dark. */
+.intro-tint {
+  --i-lilac: color-mix(in oklab, var(--agent) 16%, var(--i-card));
+  --i-lilac-blob: color-mix(in oklab, var(--agent) 34%, var(--i-card));
+  --i-lilac-line: var(--agent);
+  --i-lilac-ink: color-mix(in oklab, var(--agent) 55%, var(--i-ink));
+  --i-lilac-tick: color-mix(in oklab, var(--agent) 75%, var(--i-ink));
+}
+.intro-tint :is(.intro-art, .intro-blob, .intro-tick, .autonomy-pick__row) {
+  transition: background-color var(--dur-slow) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
 .intro-blob {
   position: absolute;
   border-radius: 42% 58% 55% 45% / 48% 42% 58% 52%;
@@ -14068,8 +14080,9 @@ button.agent-card__now:hover {
   transition: var(--transition-ui);
   -webkit-app-region: no-drag;
 }
+/* Quieter than the one picked, which alone has the color. */
 .autonomy-pick__row:hover {
-  box-shadow: inset 0 0 0 2px var(--i-lilac-line);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--i-ink) 16%, transparent);
 }
 .autonomy-pick__row.is-on {
   background: var(--i-lilac);

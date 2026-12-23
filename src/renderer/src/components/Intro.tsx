@@ -63,7 +63,7 @@ import { AutonomyPick } from './AutonomyPick'
 import { EngineProblem } from './EngineProblem'
 import { explainEngineError } from '../../../shared/engine-errors'
 import { ENGINE_LOGOS } from '../engine-logos'
-import { AgentAvatar, Icon, TucaMark } from './ui'
+import { AgentAvatar, Icon, ownColor, TucaMark } from './ui'
 import { finishOnboarding, onboardingStep } from '../usage-onboarding'
 import { UsageLockNote } from './UsageSetting'
 import { USAGE_PRIVACY_URL } from '../../../shared/usage-telemetry'
@@ -1437,7 +1437,8 @@ function Born(p: { agent: Agent; goal: Goal; patch: (a: Partial<Agent>) => void;
   const settingsLevel = useStore((s) => s.settings.autonomy)
   const guard = useStore((s) => s.settings.outsideGuard ?? true)
   return (
-    <div className="intro__split">
+    // The whole screen takes the agent's color (styles.css, .intro-tint), and changes with it.
+    <div className={`intro__split intro-tint c-${agent.color}`} style={ownColor(agent)}>
       <div className="intro-art intro-art--lilac">
         <div className="intro-art__say">
           <TucaMark size={44} />
