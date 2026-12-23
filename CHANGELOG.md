@@ -6,7 +6,8 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
-- **An access approved "asking before each use" counts where it was approved.** The one change it lets go without a card now has to come from the same conversation (and thread) where the access was approved; anywhere else, the change waits for its own card.
+- **An access approved "asking before each use" counts where it was approved.** The one change it lets go without a card now has to come from the same conversation (and thread) where the access was approved; anywhere else, the change waits for its own card. (#1021)
+- **A GitHub or Linear webhook delivery sent again fires its routine once.** (#1022)
 
 ## [0.8.4] - 2026-12-22
 

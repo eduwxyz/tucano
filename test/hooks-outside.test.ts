@@ -1,6 +1,6 @@
 // "Receber de fora": a webhook routine's address on the internet (src/core/hooks-outside.ts), its
 // checks (signatures, the limit per minute, the same delivery once), and the relay's line (hook-relay.ts).
-import { createHmac, generateKeyPairSync } from 'node:crypto'
+import { createHash, createHmac, generateKeyPairSync } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,7 +9,7 @@ import type { Agent, EngineId, HookOutside, Routine, Settings } from '../src/sha
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
-import { bearerOk, deliveryOf, githubOk, linearOk, serviceOf, signatureOk, sourceOf, standardOk, stripeOk } from '../src/core/hook-checks'
+import { bearerOk, deliveriesOf, githubOk, linearOk, serviceOf, signatureOk, sourceOf, standardOk, stripeOk } from '../src/core/hook-checks'
 import { newCreds, openSealed, RelayLink, type RelayLinkOptions } from '../src/core/hook-relay'
 import { FLOOD, OutsideHooks, PER_MINUTE } from '../src/core/hooks-outside'
 import { Routines } from '../src/core/routines'
@@ -101,14 +101,21 @@ describe('signatures, with the services’ own examples', () => {
     expect(sourceOf({ 'linear-signature': 'ab', 'linear-event': 'Comment' }, Buffer.from('not json'))).toBe('Linear · Comment')
   })
 
-  it('finds each service’s delivery id', () => {
-    expect(deliveryOf({ 'x-github-delivery': 'abc' }, Buffer.from(''))).toBe('github:abc')
-    expect(deliveryOf({ 'stripe-signature': 't=1' }, Buffer.from('{"id":"evt_9"}'))).toBe('stripe:evt_9')
-    expect(deliveryOf({}, Buffer.from('{"id":"evt_9"}'))).toBeUndefined() // an id in the body counts only from Stripe
-    expect(deliveryOf({ 'webhook-id': 'msg_1' }, Buffer.from(''))).toBe('standard:msg_1')
-    expect(deliveryOf({ 'svix-id': 'msg_2' }, Buffer.from(''))).toBe('standard:msg_2')
-    expect(deliveryOf({ 'idempotency-key': 'k-1' }, Buffer.from(''))).toBe('key:k-1')
-    expect(deliveryOf({ 'linear-delivery': '234d1a4e-b617-4388-90fe-adc3633d6b72' }, Buffer.from(''))).toBe('linear:234d1a4e-b617-4388-90fe-adc3633d6b72')
+  it('finds each service’s delivery ids', () => {
+    expect(deliveriesOf({ 'x-github-delivery': 'abc' }, Buffer.from(''), 'bearer')).toEqual(['github:abc'])
+    expect(deliveriesOf({ 'stripe-signature': 't=1' }, Buffer.from('{"id":"evt_9"}'), 'stripe')).toEqual(['stripe:evt_9'])
+    expect(deliveriesOf({}, Buffer.from('{"id":"evt_9"}'), 'bearer')).toEqual([]) // an id in the body counts only from Stripe
+    expect(deliveriesOf({ 'webhook-id': 'msg_1' }, Buffer.from(''), 'standard')).toEqual(['standard:msg_1'])
+    expect(deliveriesOf({ 'svix-id': 'msg_2' }, Buffer.from(''), 'standard')).toEqual(['standard:msg_2'])
+    expect(deliveriesOf({ 'idempotency-key': 'k-1' }, Buffer.from(''), 'bearer')).toEqual(['key:k-1'])
+    expect(deliveriesOf({ 'linear-delivery': '234d1a4e-b617-4388-90fe-adc3633d6b72' }, Buffer.from(''), 'bearer')).toEqual(['linear:234d1a4e-b617-4388-90fe-adc3633d6b72'])
+    // GitHub and Linear: their id and the signed body, which counts with or without the id
+    const body = createHash('sha256').update('{"a":1}').digest('hex')
+    expect(deliveriesOf({ 'x-hub-signature-256': 'ab', 'x-github-delivery': 'g-1' }, Buffer.from('{"a":1}'), 'github')).toEqual(['github:g-1', `github-body:${body}`])
+    expect(deliveriesOf({ 'x-hub-signature-256': 'ab' }, Buffer.from('{"a":1}'), 'github')).toEqual([`github-body:${body}`])
+    expect(deliveriesOf({ 'linear-signature': 'ab', 'linear-delivery': 'd-1' }, Buffer.from('{"a":1}'), 'linear')).toEqual(['linear:d-1', `linear-body:${body}`])
+    expect(deliveriesOf({ 'linear-signature': 'ab' }, Buffer.from('{"a":1}'), 'linear')).toEqual([`linear-body:${body}`])
+    expect(deliveriesOf({ 'linear-signature': 'ab', 'webhook-id': 'msg_3' }, Buffer.from('{"a":1}'), 'standard')).toEqual(['standard:msg_3']) // only when Linear's signature is the check
   })
 })
 
