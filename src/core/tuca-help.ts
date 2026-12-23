@@ -8,8 +8,9 @@ import { L } from '../shared/lang'
 import { safeLimit } from '../shared/limits'
 import { usedShare } from '../shared/limits'
 import { RECOMMENDED_INSTRUCTION_LENGTH } from '../shared/instructions'
-import { channelName, describeSchedule, reservesOf, cleanTimes, dateAt, ENGINES, MAX_TIMES, modelInfo, nextRun, timesOf, validTime, skillAgentsFor, lastFollower, lastFollowerError, type RoutinesAction, type Schedule, type Agent, type AgentChanges, type AgentColor, type Approval, type Connector, type Conversation, type Effort, type GrantLevel, type LentFolder, type Routine, type RoutineInput, type Settings, type Skill, type SkillAssignment, type Proposal, type AgentDraft, proposalsOf } from '../shared/types'
+import { channelName, describeSchedule, reservesOf, cleanTimes, dateAt, ENGINES, MAX_TIMES, modelInfo, nextRun, timesOf, validTime, skillAgentsFor, lastFollower, lastFollowerError, type RoutinesAction, type Schedule, type Agent, type AgentChanges, type AgentColor, type Approval, type Connector, type Conversation, type Effort, type GrantLevel, type LentFolder, type MembersChange, type Routine, type RoutineInput, type Settings, type Skill, type SkillAssignment, type Proposal, type AgentDraft, proposalsOf } from '../shared/types'
 import type { ToolDef } from './gateway'
+import { channelEditError } from './people'
 import { dateArg } from './routines'
 
 const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh']
@@ -290,6 +291,28 @@ export const PROPOSE_CHANNEL: ToolDef = {
   }
 }
 
+// Who is in channels that exist. A delta per channel: the whole member list is never sent.
+export const PROPOSE_CHANNEL_MEMBERS: ToolDef = {
+  name: 'propose_channel_members',
+  get description() {
+    return L('core.tucaHelp.addsAndRemovesAgentsInChannels')
+  },
+  get inputSchema() {
+    const handles = { type: 'array', items: { type: 'string' } }
+    return {
+      type: 'object' as const,
+      properties: {
+        channels: {
+          type: 'array',
+          items: { type: 'object', properties: { channel: { type: 'string' }, add: handles, remove: handles }, required: ['channel'] }
+        },
+        ...reasonProp()
+      },
+      required: ['channels']
+    }
+  }
+}
+
 // Where the app runs: whether an isolated Linux can be had (Docker is there), and what "mac", right on
 // the machine, is there: this Mac, this computer (Windows, Linux), or the server (Tucano Pro, no Docker).
 export interface Machine {
@@ -300,6 +323,9 @@ export interface Machine {
 export interface ProposalCtx {
   agents: Agent[] // the team, not archived
   conversations: Conversation[]
+  // What the person may do with a channel: change who is in it, only read it, or nothing at all (they
+  // don't see it). Unset: nothing, so no channel is reached by leaving it out.
+  channelAccess?: (c: Conversation) => 'edit' | 'view' | undefined
   connectors: Connector[]
   skills?: Skill[] // active and pending, to resolve a skill asked for by name
   usable: (modelId: string) => boolean
@@ -577,7 +603,54 @@ function scheduleFrom(args: Record<string, unknown>, base?: Schedule): { schedul
 const routineInput = (r: Routine): RoutineInput => ({ id: r.id, name: r.name, agentId: r.agentId, conversationId: r.conversationId, prompt: r.prompt, schedule: r.schedule, enabled: r.enabled, ...(r.trigger ? { trigger: r.trigger } : {}), ...(r.scope ? { scope: r.scope } : {}) })
 const sameRoutine = (a: RoutineInput, b: RoutineInput): boolean => JSON.stringify([a.name, a.agentId, a.conversationId, a.prompt, a.schedule, a.enabled]) === JSON.stringify([b.name, b.agentId, b.conversationId, b.prompt, b.schedule, b.enabled])
 
-export function proposalFrom(tool: string, args: Record<string, unknown>, ctx: ProposalCtx): { proposal?: Proposal; error?: string } {
+// The members a propose_channel_members call asks to change, checked whole: one channel or agent that
+// can't be used refuses the call. What already is as asked is left out and said in `note`.
+function membersFrom(args: Record<string, unknown>, ctx: ProposalCtx): { channels?: MembersChange[]; note?: string; error?: string } {
+  const listed = (v: unknown): unknown[] => (v === undefined || v === null || v === '' ? [] : Array.isArray(v) ? v : [v])
+  // A channel listed twice is one channel with both asks.
+  const asked = new Map<Conversation, { add: Map<string, Agent>; remove: Map<string, Agent> }>()
+  for (const item of listed(args['channels'])) {
+    const o = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>
+    const raw = String(o['channel'] ?? '').trim().replace(/^#/, '')
+    const name = channelName(raw)
+    const conv = ctx.conversations.find((c) => c.kind === 'channel' && !c.pair && c.name === name)
+    const access = conv && ctx.channelAccess?.(conv)
+    // One they don't see is answered exactly as one that doesn't exist.
+    if (!conv || !access) return { error: L('core.tucaHelp.theresNoWhereChannel', { where: raw }) }
+    if (access !== 'edit') return { error: L('core.tucaHelp.nameReason', { name: conv.name, reason: channelEditError() }) }
+    const entry = asked.get(conv) ?? { add: new Map<string, Agent>(), remove: new Map<string, Agent>() }
+    asked.set(conv, entry)
+    for (const [list, into] of [[o['add'], entry.add], [o['remove'], entry.remove]] as const) {
+      for (const who of listed(list)) {
+        const a = findAgent(ctx, who)
+        const pending = a ? undefined : pendingAgent(ctx, who)
+        if (pending) return { error: L('core.tucaHelp.pendingDoesntExistYetAddIt', { pending }) }
+        if (!a) return { error: unknownAgent(who) }
+        into.set(a.id, a)
+      }
+    }
+    if (!entry.add.size && !entry.remove.size) return { error: L('core.tucaHelp.sayWhoToAddOrRemove', { name: conv.name }) }
+  }
+  if (!asked.size) return { error: L('core.tucaHelp.sayWhichChannels') }
+  const channels: MembersChange[] = []
+  const already: string[] = []
+  const ref = (a: Agent): { id: string; name: string } => ({ id: a.id, name: a.name })
+  for (const [conv, { add, remove }] of asked) {
+    const both = [...add.values()].find((a) => remove.has(a.id))
+    if (both) return { error: L('core.tucaHelp.agentIsBothAddedAndRemoved', { agent: both.name, name: conv.name }) }
+    const has = new Set(conv.members)
+    for (const a of add.values()) if (has.has(a.id)) already.push(L('core.tucaHelp.agentIsAlreadyInName', { agent: a.name, name: conv.name }))
+    for (const a of remove.values()) if (!has.has(a.id)) already.push(L('core.tucaHelp.agentIsntInName', { agent: a.name, name: conv.name }))
+    const change = { channelId: conv.id, name: conv.name, add: [...add.values()].filter((a) => !has.has(a.id)).map(ref), remove: [...remove.values()].filter((a) => has.has(a.id)).map(ref) }
+    if (change.add.length || change.remove.length) channels.push(change)
+  }
+  const said = already.join(' ')
+  if (!channels.length) return { error: L('core.tucaHelp.nothingWouldChangeInChannels', { already: said }) }
+  return { channels, ...(said ? { note: L('core.tucaHelp.leftOutOfTheCard', { already: said }) } : {}) }
+}
+
+// `note`: what the model should know about a proposal that was made (what was left out of it).
+export function proposalFrom(tool: string, args: Record<string, unknown>, ctx: ProposalCtx): { proposal?: Proposal; error?: string; note?: string } {
   const reason = text(args, 'reason', 300) || undefined
   if (tool === PROPOSE_AGENT_CHANGE.name) {
     const agent = findAgent(ctx, args['agent'])
@@ -729,6 +802,11 @@ export function proposalFrom(tool: string, args: Record<string, unknown>, ctx: P
     if (!ids.length) return { error: L('core.tucaHelp.sayWhichAgentsToArchiveBy') }
     return { proposal: { kind: 'archive', agentIds: ids, names, ...(reason ? { reason } : {}) } }
   }
+  if (tool === PROPOSE_CHANNEL_MEMBERS.name) {
+    const r = membersFrom(args, ctx)
+    if (!r.channels) return { error: r.error! }
+    return { proposal: { kind: 'members', channels: r.channels, ...(reason ? { reason } : {}) }, ...(r.note ? { note: r.note } : {}) }
+  }
   if (tool === PROPOSE_CHANNEL.name) {
     const name = channelName(text(args, 'name', 80))
     if (!name) return { error: L('core.tucaHelp.giveTheChannelAName') }
@@ -750,6 +828,6 @@ export function proposalFrom(tool: string, args: Record<string, unknown>, ctx: P
 }
 
 export const PROPOSAL_TOOLS = (): ToolDef[] => [PROPOSE_AGENT_CHANGE, PROPOSE_ROUTINE, PROPOSE_CHANNEL]
-// The Tuca's own: reading what exists, and changing it in bulk (deleting or turning routines on and off, archiving agents).
+// The Tuca's own: reading what exists, and changing it in bulk (deleting or turning routines on and off, archiving agents, who is in channels).
 export const READ_TOOLS = (): ToolDef[] => [READ_ROUTINES, READ_AGENT]
-export const TUCA_PROPOSAL_TOOLS = (): ToolDef[] => [PROPOSE_ROUTINE_ACTION, PROPOSE_ARCHIVE]
+export const TUCA_PROPOSAL_TOOLS = (): ToolDef[] => [PROPOSE_ROUTINE_ACTION, PROPOSE_ARCHIVE, PROPOSE_CHANNEL_MEMBERS]

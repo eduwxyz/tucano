@@ -16,6 +16,7 @@ import { DelegationActions } from '../DelegationActions'
 import { describeRoutine } from '../Routines'
 import { asksAccount, asksKey, leveService, leveWhat, noWayBack, ownService, verbOf } from './what'
 import { agentById, browserProfiles, canDecide, decideApproval, forgetMemory, isPersonal, navigate, personName, removeRoutine, repliesOf, sharesConnectors, stopRun, teamMode, undoProposal, useStore, type State } from '../../store'
+import { membersPhrase } from '../../members-change'
 import { LeveConnect } from './Connect'
 import { firstName } from './team/bits'
 import { keeperOf } from './team/home-data'
@@ -260,6 +261,12 @@ export function LeveArranged({ message }: { message: Message }): ReactNode {
   const routines = useStore((s) => (run.routineIds ?? []).flatMap((id) => s.routines.filter((r) => r.id === id)))
   const memories = useStore((s) => (run.memoryIds ?? []).flatMap((id) => s.memories.filter((m) => m.id === id && m.state === 'active')))
   const agents = useStore((s) => s.agents)
+  const conversations = useStore((s) => s.conversations)
+  // Leve calls a channel by what was typed, without the "#".
+  const channelLabel = (c: { channelId: string; name: string }): string => {
+    const now = conversations.find((x) => x.id === c.channelId)
+    return now ? (now.label ?? now.name) : c.name
+  }
   const applied = proposalsOf(run)
     .map((p, index) => ({ p, index }))
     .filter(({ p }) => p.state === 'applied')
@@ -267,7 +274,7 @@ export function LeveArranged({ message }: { message: Message }): ReactNode {
   const items: { key: string; icon: 'clock' | 'doc' | 'user' | 'users'; text: string; undo?: () => void; open?: () => void }[] = [
     ...applied.map(({ p, index }) => ({
       key: `p${index}`,
-      icon: p.kind === 'routine' || p.kind === 'routines' ? ('clock' as const) : p.kind === 'team' || p.kind === 'archive' ? ('users' as const) : ('user' as const),
+      icon: p.kind === 'routine' || p.kind === 'routines' ? ('clock' as const) : p.kind === 'team' || p.kind === 'archive' || p.kind === 'members' ? ('users' as const) : ('user' as const),
       text:
         p.kind === 'routine'
           ? L('ui.leve.message.capitalNameofDoesFirstline', { capital: capital(describeRoutine(p.routine)), nameOf: nameOf(p.routine.agentId), firstLine: firstLine(p.routine.prompt, 80) })
@@ -279,7 +286,9 @@ export function LeveArranged({ message }: { message: Message }): ReactNode {
                 ? { delete: L('ui.leve.message.iDeletedNames', { names: p.names.join(', ') }), enable: L('ui.leve.message.iTurnedBackOnNames', { names: p.names.join(', ') }), disable: L('ui.leve.message.iPausedNames', { names: p.names.join(', ') }) }[p.action]
                 : p.kind === 'archive'
                   ? L('ui.leve.message.iTookOffTheTeamForNowNames', { names: p.names.join(', ') })
-                  : L('ui.leve.message.iOpenedTheNameConversation', { name: p.name }),
+                  : p.kind === 'members'
+                    ? L('ui.leve.message.iChangedWhoIsInChanges', { changes: p.channels.map((c) => `${channelLabel(c)}: ${membersPhrase(c, (id) => agents.find((a) => a.id === id)?.name)}`).join('; ') })
+                    : L('ui.leve.message.iOpenedTheNameConversation', { name: p.name }),
       ...(p.undo && Date.now() < p.undo.until ? { undo: () => void undoProposal(message.id, index) } : {})
     })),
     ...routines.map((r) => ({ key: r.id, icon: 'clock' as const, text: L('ui.leve.message.capitalFirstline', { capital: capital(describeRoutine(r)), firstLine: firstLine(r.prompt, 80) || r.name }), undo: () => removeRoutine(r.id), open: () => navigate({ kind: 'feito', tab: 'rotinas' }) })),

@@ -470,7 +470,9 @@ export function transcriptBlocks(opts: TranscriptOpts): { blocks: string[]; bloc
                   ? L('core.context.archiveNames', { names: p.names.join(', ') })
                   : p.kind === 'channel'
                     ? `#${p.name}`
-                    : L('core.context.team')
+                    : p.kind === 'members'
+                      ? L('core.context.whoIsInChannels', { names: p.channels.map((c) => `#${c.name}`).join(', ') })
+                      : L('core.context.team')
         return `${what} (${state(p.state)})`
       })
     ]

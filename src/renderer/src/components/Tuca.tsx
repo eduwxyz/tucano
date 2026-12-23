@@ -47,6 +47,7 @@ import { instructionLengthNote } from '../../../shared/instructions'
 import { FELT_LOOK } from '../../../shared/felt'
 import { describeRoutine } from './Routines'
 import { LeveChange } from './leve/Change'
+import { membersPhrase } from '../members-change'
 import { LeveDraft } from './leve/Draft'
 
 export const EFFORT = (): Record<AgentDraft['effort'], string> => ({ low: L('ui.tuca.lowEffort'), medium: L('ui.tuca.mediumEffort'), high: L('ui.tuca.highEffort'), xhigh: L('ui.tuca.maxEffort') })
@@ -525,6 +526,34 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
         {L('ui.tuca.openChannel')}
       </button>
     ) : undefined
+  } else if (p.kind === 'members') {
+    // Channel by channel, only who changes; a channel renamed since shows as it is called now.
+    const rows = p.channels.map((c) => ({ ...c, name: conversations.find((x) => x.id === c.channelId)?.name ?? c.name }))
+    head = (
+      <>
+        <span className="proposal-icon">
+          <Icon name="users" size={18} />
+        </span>
+        <div className="grow">
+          <strong>{L('ui.tuca.changeWhoIsInChannels')}</strong>
+          <span className="muted small">{L('ui.tuca.channelscountChannels', { channelsCount: rows.length })}</span>
+        </div>
+      </>
+    )
+    body = (
+      <ul className="small proposal-list">
+        {rows.map((c) => (
+          <li key={c.channelId}>
+            <b>#{c.name}</b> {membersPhrase(c, (id) => agentOf(id)?.name)}
+          </li>
+        ))}
+      </ul>
+    )
+    done = rows.length === 1 && (
+      <button className="btn btn--primary btn--sm" onClick={() => navigate({ kind: 'conversation', id: rows[0]!.channelId })}>
+        {L('ui.tuca.openChannel')}
+      </button>
+    )
   } else {
     const members = [...p.members.map(agentOf).filter((a): a is Agent => !!a).map((a) => a.name), ...(p.needs ?? [])]
     head = (
@@ -560,6 +589,7 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
     if (p.kind === 'routines') return routinesLine(p) + '.'
     if (p.kind === 'archive') return L('ui.tuca.iArchivedNames', { names: p.names.join(', ') })
     if (p.kind === 'channel') return L('ui.tuca.iMadeTheNameChannel', { name: p.name })
+    if (p.kind === 'members') return L('ui.tuca.iChangedWhoIsInNames', { names: p.channels.map((c) => `#${c.name}`).join(', ') })
     const names = p.agents.map((a) => a.name).join(', ')
     return p.channel ? L('ui.tuca.iMadeTheTeamNamesInName', { names, name: p.channel.name }) : L('ui.tuca.iMadeTheTeamNames', { names })
   }
@@ -725,6 +755,7 @@ function ProposalGroup({ message, withDraft }: { message: Message; withDraft: bo
     }
     if (p.kind === 'team') return L('ui.tuca.createTheTeamAgents', { agents: p.agents.map((a) => a.name).join(', '), hasChannel: !!p.channel, name: p.channel ? p.channel.name : undefined }) + (admin ? '' : L('ui.tuca.goesToTheAdmins'))
     if (p.kind === 'channel') return L('ui.tuca.createTheNameChannel', { name: p.name })
+    if (p.kind === 'members') return p.channels.map((c) => `#${c.name}: ${membersPhrase(c, (id) => agents.find((a) => a.id === id)?.name)}`).join('; ')
     if (p.kind === 'routines') return routinesLine(p, true)
     if (p.kind === 'archive') return L('ui.tuca.archiveNames', { names: p.names.join(', ') }) + (admin ? '' : L('ui.tuca.goesToTheAdmins'))
     const who = p.routine.agentId ? nameOf(p.routine.agentId) : (p.needs?.[0] ?? L('ui.tuca.agent3'))

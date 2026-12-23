@@ -9,7 +9,7 @@ import { nodeOf } from '../shared/node-link'
 import type { CoreEvent } from '../shared/rpc'
 import { ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
-import { ACCESS_REQUEST, QUIET_IDLE_STOP, reservesOf, CONNECT_ACCOUNT, REQUEST_ACCOUNT, CONTINUE_IN_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges, personScope, type Memory } from '../shared/types'
+import { ACCESS_REQUEST, QUIET_IDLE_STOP, reservesOf, CONNECT_ACCOUNT, REQUEST_ACCOUNT, CONTINUE_IN_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Proposal, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges, personScope, type Memory } from '../shared/types'
 import { SEARCH_THREADS, clock, HISTORY_LIMIT, READ_THREAD, liveContext, mentioned, NO_LIVE, snip, systemPrompt, transcript, transcriptBlocks, type GitHubAccess, type PromptOpts, type Waiting } from './context'
 import { SEARCH_MEMORIES, contextWindow, REMEMBER, searchThreads, type Memories } from './memory'
 import { WIKI_TOOL_NAMES, WIKI_TOOLS, wikiCall, type Wiki } from './wiki'
@@ -48,7 +48,7 @@ import { JEV_MODEL, routeJev } from './jev'
 import { chimeIn, ROUTER_HISTORY, route, routerTurn, screenHandoff } from './router'
 import { allowed, approvalHash, callClass, canonical, neverAllowedForGood, permits, runnerAllowed, runnerRules } from './policy'
 import { checksLinks, forReaders, innerActions, linksAccounts, perCallTool } from '../shared/composio'
-import { agentOwner, computerOwner, deciders, namedRequester, dmOwner, mentionedPeople, People, personNamed, presentPeople, promptPeople, requesterOf, routineBehalf, routinePerson, sharedPerson, toPeopleOnly } from './people'
+import { agentOwner, computerOwner, deciders, namedRequester, dmOwner, mentionedPeople, People, personNamed, presentPeople, promptPeople, requesterOf, routineBehalf, routinePerson, sharedPerson, toPeopleOnly, mayEditChannel } from './people'
 import { can, isAdmin } from './policy-people'
 import { UserError } from '../shared/errors'
 import { agentsFor, pairAgents } from './access-policy'
@@ -2977,10 +2977,10 @@ ${note}`,
         if ((name === PROPOSE_TEAM.name || PROPOSAL_TOOLS().some((t) => t.name === name) || (helps && TUCA_PROPOSAL_TOOLS().some((t) => t.name === name))) && proposes) {
           const now = await this.deps.settings()
           const usable = (id: string): boolean => { const m = modelInfo(id); return !!m?.id && now.engines[m.engine].loggedIn }
-          const r =
+          const r: { proposal?: Proposal; error?: string; note?: string } =
             name === PROPOSE_TEAM.name
               ? teamFrom(args, { usable, fallbackModel: (db.agent(agent.id) ?? agent).modelId, connectors: this.deps.connectors?.list() ?? [], channels: db.conversations().filter((c) => c.kind === 'channel').map((c) => c.name) })
-              : proposalFrom(name, args, { agents: agentsFor(db, requester, db.agents()).filter((a) => !a.archived && a.kind !== 'tuca'), conversations: db.conversations().filter((c) => (dmOwner(c, db.ownerId()) ?? requester.id) === requester.id), connectors: this.deps.connectors?.list() ?? [], skills: db.skills(), usable, pending: pendingAgents(msg.run), routines: ((seen) => db.routines().filter((r) => seen.canSeeFrom(requester, r.conversationId)))(new People(db)), everyone: db.agents(), renames: proposalsOf(msg.run).flatMap((q) => (q.kind === 'agent' && q.changes.handle && q.state !== 'dismissed' && q.state !== 'undone' ? [{ agentId: q.agentId, to: q.changes.handle }] : [])), ...(this.deps.dataDir ? { folder: (path: string) => folderToLend(path, this.deps.dataDir!) } : {}), ...(this.deps.machine ? { machine: this.deps.machine } : {}) })
+              : proposalFrom(name, args, { agents: agentsFor(db, requester, db.agents()).filter((a) => !a.archived && a.kind !== 'tuca'), conversations: db.conversations().filter((c) => (dmOwner(c, db.ownerId()) ?? requester.id) === requester.id), channelAccess: ((seen) => (c: Conversation) => (!seen.canSeeConversation(requester, c) ? undefined : mayEditChannel(requester, c, db.ownerId()) ? 'edit' : 'view'))(new People(db)), connectors: this.deps.connectors?.list() ?? [], skills: db.skills(), usable, pending: pendingAgents(msg.run), routines: ((seen) => db.routines().filter((r) => seen.canSeeFrom(requester, r.conversationId)))(new People(db)), everyone: db.agents(), renames: proposalsOf(msg.run).flatMap((q) => (q.kind === 'agent' && q.changes.handle && q.state !== 'dismissed' && q.state !== 'undone' ? [{ agentId: q.agentId, to: q.changes.handle }] : [])), ...(this.deps.dataDir ? { folder: (path: string) => folderToLend(path, this.deps.dataDir!) } : {}), ...(this.deps.machine ? { machine: this.deps.machine } : {}) })
           if (!r.proposal) return textResult(r.error!, true)
           // Its cards as they are now: the person may have applied or discarded one meanwhile.
           msg.run = keepDecided(msg.run!, db.message(msg.id)?.run)
@@ -3016,8 +3016,10 @@ ${note}`,
                     ? L('core.runs.proposedArchivingAgents')
                     : p.kind === 'team'
                       ? L('core.runs.proposedATeam')
-                      : L('core.runs.proposedAChannel')
-          const detail = p.kind === 'routine' ? p.routine.name : p.kind === 'routines' || p.kind === 'archive' ? p.names.join(', ') : p.kind === 'channel' ? `#${p.name}` : p.kind === 'team' ? p.agents.map((a) => a.name).join(', ') : Object.keys(p.changes).join(', ')
+                      : p.kind === 'members'
+                        ? L('core.runs.proposedChangingWhoIsInChannels')
+                        : L('core.runs.proposedAChannel')
+          const detail = p.kind === 'routine' ? p.routine.name : p.kind === 'routines' || p.kind === 'archive' ? p.names.join(', ') : p.kind === 'channel' ? `#${p.name}` : p.kind === 'members' ? p.channels.map((c) => `#${c.name}`).join(', ') : p.kind === 'team' ? p.agents.map((a) => a.name).join(', ') : Object.keys(p.changes).join(', ')
           addSteps({ id: randomUUID(), label: what, detail, status: 'done' })
           const needs = p.needs?.length ? L('core.runs.itDependsOnNeedsProposed', { needs: p.needs.join(', ') }) : ''
           const access = p.kind === 'team' ? p.agents.some((a) => Object.keys(a.grants).length) : p.kind === 'agent' && Object.keys(p.changes).some(isAccessChange)
@@ -3025,11 +3027,10 @@ ${note}`,
           // what grants access (connectors, the month's limit) always waits on its card.
           const onlyAccess = p.kind === 'agent' && !p.skills?.length && onlyAccessChanges(p.changes)
           const auto = helps && !!this.deps.applyNow && appliesNow(now) && !onlyAccess && (isAdmin(requester) || (p.kind !== 'agent' && p.kind !== 'team' && p.kind !== 'archive'))
-          return textResult(
-            auto
-              ? L('core.runs.notedTheAppAppliesItAsSoon', { needs, hasAccess: !!access })
-              : L('core.runs.proposalIsInTheCardWithApply', { needs })
-          )
+          const said = auto
+            ? L('core.runs.notedTheAppAppliesItAsSoon', { needs, hasAccess: !!access })
+            : L('core.runs.proposalIsInTheCardWithApply', { needs })
+          return textResult(r.note ? `${r.note}\n${said}` : said)
         }
 
         if (name === PROPOSE_AGENT.name && proposes) {
