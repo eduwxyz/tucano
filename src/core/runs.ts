@@ -5351,15 +5351,24 @@ ${note}`,
 
   // The open request this reply works on: the one it was started for, or else the one whose thread it is
   // in, when its author is the one doing it (another agent called there works on nobody's request).
-  private handedIn(msg: Pick<Message, 'threadId' | 'run' | 'author'>): Delegation | undefined {
+  private handedIn(msg: Pick<Message, 'threadId' | 'run' | 'author' | 'at'>): Delegation | undefined {
     const d = this.requestWorkedOn(msg)
     return d?.state === 'open' ? d : undefined
   }
 
-  private requestWorkedOn(msg: Pick<Message, 'threadId' | 'run' | 'author'>): Delegation | undefined {
+  private requestWorkedOn(msg: Pick<Message, 'threadId' | 'run' | 'author' | 'at'>): Delegation | undefined {
     const { db } = this.deps
-    const d = msg.run?.handed ? db.delegation(msg.run.handed) : msg.threadId ? db.delegationAt(msg.threadId) : undefined
-    return d && msg.author.kind === 'agent' && msg.author.id === d.to ? d : undefined
+    if (msg.author.kind !== 'agent') return undefined
+    if (msg.run?.handed) {
+      const d = db.delegation(msg.run.handed)
+      return d && msg.author.id === d.to ? d : undefined
+    }
+    const d = msg.threadId ? db.delegationAt(msg.threadId) : undefined
+    if (!d || msg.author.id !== d.to) return undefined
+    // A direct follow-up started after this thread's delegation already ended is a separate
+    // conversation there, not part of the closed request.
+    if (d.state !== 'open' && d.endedAt !== undefined && (msg.run?.startedAt ?? msg.at) > d.endedAt) return undefined
+    return d
   }
 
   // The last reply of whoever does a request, in the thread it is worked in, since it was asked.
