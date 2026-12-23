@@ -104,11 +104,16 @@ export function pairLabelFor<T extends Partial<Pick<Conversation, 'pair' | 'peop
 // A restricted viewer's channels, with the members they can't see left out (a DM is its one agent's, decided
 // elsewhere). A conversation between two people has no agents of its own: what it shows as members is who may be
 // called in there.
-export function viewedConversations<T extends Pick<Conversation, 'kind' | 'members'> & Partial<Pick<Conversation, 'pair' | 'people'>>>(db: Db, person: Who | undefined, cs: T[]): T[] {
+export function viewedConversations<T extends Pick<Conversation, 'kind' | 'members'> & Partial<Pick<Conversation, 'pair' | 'people' | 'defaultAgentId'>>>(db: Db, person: Who | undefined, cs: T[]): T[] {
   const withPairs = cs.map((c) => (c.pair ? { ...c, members: pairAgents(db, c).map((a) => a.id) } : c))
   if (!restricted(person)) return withPairs
   const seen = visibleAgentIds(person, db.agents())!
-  return withPairs.map((c) => (c.kind === 'dm' ? c : { ...c, members: c.members.filter((m) => seen.has(m)) }))
+  return withPairs.map((c) => {
+    if (c.kind === 'dm') return c
+    const visible = { ...c, members: c.members.filter((m) => seen.has(m)) }
+    if (visible.defaultAgentId && !seen.has(visible.defaultAgentId)) delete visible.defaultAgentId
+    return visible
+  })
 }
 
 // Changing a channel (its name, topic, agents): only one this person still sees, even one they made.

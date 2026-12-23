@@ -9,6 +9,7 @@
 ## Quem responde num canal
 - Com @handle, responde quem foi chamado.
 - Sem menção, o **Roteador** escolhe quem responde, pelo papel e pelos conectores de cada um.
+- Se o roteador reconhecer um pedido ou uma pergunta e não souber quem chamar, você pode escolher um **Agente padrão** nas configurações do canal. Sem um agente padrão disponível, aparece um aviso para chamar alguém com @. Um agradecimento pode ficar sem resposta.
 - Com mais de uma pessoa no Tucano, sem roteador: o agente só age quando marcado com @ e responde numa thread da mensagem, lendo o canal antes.
 - Mais de um: um depois do outro.
 - Quando um agente menciona outro, só é chamado quem tem algo a fazer.

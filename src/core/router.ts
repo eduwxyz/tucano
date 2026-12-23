@@ -12,6 +12,11 @@ import type { ThreadDigest } from './memory'
 export const ROUTER_HISTORY = 10
 export const MAX_ROUTED = 2
 
+// A request with no suitable assignee must not be mistaken for a deliberate silence.
+export type RoutingDecision =
+  | { kind: 'picked'; agents: Agent[]; reason: string }
+  | { kind: 'silent' | 'unassigned' | 'inconclusive'; agents: []; reason: string }
+
 export const routerSystem = (): string =>
   L('core.router.youDecideWhichAgentsInAWork', { maxRouted: MAX_ROUTED })
 
@@ -173,7 +178,7 @@ export function handoffPrompt(opts: { reply: string; author: Agent; candidates: 
 }
 
 // Lenient: models sometimes wrap JSON in a code fence or add a line around it.
-export function parseRoute(text: string, agents: Agent[], max = MAX_ROUTED): { agents: Agent[]; reason: string } | null {
+export function parseRoute(text: string, agents: Agent[], max = MAX_ROUTED): RoutingDecision | null {
   const json = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)
   if (!json) return null
   let data: unknown
@@ -183,18 +188,20 @@ export function parseRoute(text: string, agents: Agent[], max = MAX_ROUTED): { a
     return null
   }
   if (!data || typeof data !== 'object') return null
-  const { handles, reason, todos, everyone } = data as { handles?: unknown; reason?: unknown; todos?: unknown; everyone?: unknown }
+  const { handles, reason, todos, everyone, unassigned } = data as Record<string, unknown>
   const why = typeof reason === 'string' ? reason.trim() : ''
   // A message for the whole group: every agent in the channel answers.
-  if (todos === true || everyone === true) return { agents: [...agents], reason: why }
-  if (!Array.isArray(handles)) return null
+  if (todos === true || everyone === true) return { kind: 'picked', agents: [...agents], reason: why }
+  if (!Array.isArray(handles) || (unassigned !== undefined && typeof unassigned !== 'boolean')) return null
   const picked: Agent[] = []
   for (const h of handles) {
     if (typeof h !== 'string') continue
     const a = agents.find((x) => x.handle.toLowerCase() === h.replace(/^@/, '').toLowerCase())
     if (a && !picked.includes(a)) picked.push(a)
   }
-  return { agents: picked.slice(0, max), reason: why }
+  if (picked.length) return { kind: 'picked', agents: picked.slice(0, max), reason: why }
+  // An empty list still means “no reply” for older routers. A list of unknown handles never does.
+  return { kind: unassigned ? 'unassigned' : handles.length ? 'inconclusive' : 'silent', agents: [], reason: why }
 }
 
 // The router's turn without its prompt: the same for every message, so its process can start ahead.
@@ -213,7 +220,7 @@ export async function route(opts: {
   team?: boolean
   cwd: string
   account?: string // the folder of the login it runs on (unset: the harness's usual one)
-}): Promise<{ agents: Agent[]; reason: string; usage?: Usage; ms: number } | { error: string; usage?: Usage; ms: number }> {
+}): Promise<(RoutingDecision | { error: string }) & { usage?: Usage; ms: number }> {
   const started = Date.now()
   let text = ''
   let usage: Usage | undefined

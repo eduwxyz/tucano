@@ -23,6 +23,7 @@ import {
   repliesOf,
   restoreChannel,
   seeThread,
+  setChannelDefaultAgent,
   setChannelMembers,
   setChannelPeople,
   setThreads,
@@ -35,6 +36,7 @@ import {
   watchRoutine
 } from '../../../store'
 import { AgentAvatar, Icon } from '../../ui'
+import { ChannelDefaultAgent } from '../../ChannelDefaultAgent'
 import { Composer, MessageList, MessageRow } from '../../Conversation'
 import { message as errorText } from '../../Invite'
 import { scheduleWords } from '../../routines-view'
@@ -399,6 +401,7 @@ function Replies({ conv, rootId, members }: { conv: Conversation; rootId: string
 function GroupSettings({ conv, onClose, onLeave }: { conv: Conversation; onClose: () => void; onLeave: () => void }): ReactNode {
   const [name, setName] = useState(channelTitle(conv))
   const [topic, setTopicText] = useState(conv.topic ?? '')
+  const [defaultAgent, setDefaultAgent] = useState<string | null>()
   const [way, setWay] = useState<'chat' | 'each'>(conv.threads ? 'each' : 'chat')
   const calledOnly = useStore(mentionsOnly)
   const [busy, setBusy] = useState(false)
@@ -410,6 +413,7 @@ function GroupSettings({ conv, onClose, onLeave }: { conv: Conversation; onClose
     if (name.trim() !== channelTitle(conv)) jobs.push(renameChannel(conv.id, '', name.trim()))
     if (topic.trim() !== (conv.topic ?? '')) jobs.push(setTopic(conv.id, topic.trim()))
     if ((way === 'each') !== !!conv.threads) jobs.push(setThreads(conv.id, way === 'each'))
+    if (!calledOnly && defaultAgent !== undefined && defaultAgent !== (conv.defaultAgentId ?? null)) jobs.push(setChannelDefaultAgent(conv.id, defaultAgent))
     Promise.all(jobs)
       .then(onClose)
       .catch((e: unknown) => {
@@ -427,6 +431,7 @@ function GroupSettings({ conv, onClose, onLeave }: { conv: Conversation; onClose
         <span>{L('ui.leve.team.group.whatTheGroupIsAbout')}</span>
         <input value={topic} maxLength={200} onChange={(e) => setTopicText(e.target.value)} />
       </label>
+      {!calledOnly && <ChannelDefaultAgent conv={conv} value={defaultAgent} onChange={setDefaultAgent} />}
       {calledOnly ? (
         <div className="lvt-group">
           <span className="lvt-group__label">{L('ui.leve.team.group.whereTheRepliesShow')}</span>

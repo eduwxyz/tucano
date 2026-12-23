@@ -9,7 +9,7 @@ import { nodeOf } from '../shared/node-link'
 import type { CoreEvent } from '../shared/rpc'
 import { ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
-import { ACCESS_REQUEST, QUIET_IDLE_STOP, reservesOf, CONNECT_ACCOUNT, REQUEST_ACCOUNT, CONTINUE_IN_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges, personScope, type Memory } from '../shared/types'
+import { ACCESS_REQUEST, QUIET_IDLE_STOP, reservesOf, CONNECT_ACCOUNT, REQUEST_ACCOUNT, CONTINUE_IN_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges, eligibleChannelDefault, personScope, type Memory } from '../shared/types'
 import { SEARCH_THREADS, clock, HISTORY_LIMIT, READ_THREAD, liveContext, mentioned, NO_LIVE, snip, systemPrompt, transcript, transcriptBlocks, type GitHubAccess, type PromptOpts, type Waiting } from './context'
 import { SEARCH_MEMORIES, contextWindow, REMEMBER, searchThreads, type Memories } from './memory'
 import { WIKI_TOOL_NAMES, WIKI_TOOLS, wikiCall, type Wiki } from './wiki'
@@ -45,13 +45,13 @@ import { sessionConfig, Sessions, type SessionPlan, type Shown } from './session
 import { formatAnswers, MAX_CONTEXT_LENGTH, MAX_DESCRIPTION_LENGTH, MAX_LABEL_LENGTH, MAX_OPTIONS, MAX_QUESTION_LENGTH, MAX_QUESTIONS, MAX_STEPS, MIN_OPTIONS, hasOpenSteps, isNextSteps, parseNextSteps, parseQuestions, questionHeadline, questionsAsText, questionsOf, type Answer, type Decision } from '../shared/questions'
 import { classifierFor, providerSpec, type ClassifierJob, type ClassifierConfig } from '../shared/classifiers'
 import { JEV_MODEL, routeJev } from './jev'
-import { chimeIn, ROUTER_HISTORY, route, routerTurn, screenHandoff } from './router'
+import { chimeIn, ROUTER_HISTORY, route, routerTurn, screenHandoff, type RoutingDecision } from './router'
 import { allowed, approvalHash, callClass, canonical, neverAllowedForGood, permits, runnerAllowed, runnerRules } from './policy'
 import { checksLinks, forReaders, innerActions, linksAccounts, perCallTool } from '../shared/composio'
 import { agentOwner, computerOwner, deciders, namedRequester, dmOwner, mentionedPeople, People, personNamed, presentPeople, promptPeople, requesterOf, routineBehalf, routinePerson, sharedPerson, toPeopleOnly } from './people'
 import { can, isAdmin } from './policy-people'
 import { UserError } from '../shared/errors'
-import { agentsFor, pairAgents } from './access-policy'
+import { agentsFor, pairAgents, withinAccess } from './access-policy'
 import { covers, restricted } from '../shared/access'
 import { kindLabel, requesterDecides, actionMode, actionVerb, COMPUTADOR, gate, policyOf, shellActions, shellClass, toolActions, verdict, type ActionKind, type Policy, type Verdict } from '../shared/actions'
 import { awaitDone, idleSleepSeconds, isStatusTool, pendingOf, pollTool } from './waits'
@@ -524,7 +524,8 @@ type TurnStats = { engine: EngineId; model: string; runAt?: number; firstEventAt
 const studying = (a: Agent): boolean => a.specialty?.state === 'studying'
 
 // emptyRetried: this reply already goes on from one that ended without writing anything (see `continue`).
-type ReplyOpts = { routineCurrent?: () => boolean; study?: boolean; webhook?: boolean; askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; task?: string; work?: string; routine?: boolean; routineAsk?: string; continues?: string; threadId?: string; trigger?: string; replyTo?: string; for?: string[]; outside?: boolean; whatsapp?: string; handed?: string; emptyRetried?: boolean } // for: person id(s) it's for, read fresh when it starts (an answer back or follow-up); whatsapp: woken by messages of that WhatsApp conversation (chatKey)
+type RoutedReply = { note: Message; byDefault: boolean }
+type ReplyOpts = { routed?: RoutedReply; routineCurrent?: () => boolean; study?: boolean; webhook?: boolean; askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; task?: string; work?: string; routine?: boolean; routineAsk?: string; continues?: string; threadId?: string; trigger?: string; replyTo?: string; for?: string[]; outside?: boolean; whatsapp?: string; handed?: string; emptyRetried?: boolean } // for: person id(s) it's for, read fresh when it starts (an answer back or follow-up); whatsapp: woken by messages of that WhatsApp conversation (chatKey)
 
 // What a person wrote into a reply that was already running (`send` with mode 'steer'): the agent
 // reads it with its next tool result, and the reply's own chain carries it, in their words, from the
@@ -584,7 +585,7 @@ export class Runner {
   // Routed replies not started yet, by agent and place: a newer routing that picks the same agent
   // there moves the reply's trigger to its message instead of queueing a second reply. One whose
   // agent is still replying there starts when that reply ends (it reads what that reply said).
-  private waiting = new Map<string, { trigger: string; queued: boolean; start: () => void }>()
+  private waiting = new Map<string, { trigger: string; routed: RoutedReply; queued: boolean; start: () => void }>()
   // What came back from an agent's team while it was replying where it asked: told when that reply ends.
   private tells = new Map<string, () => void>()
   // What waits for the agent to finish there: a prompt the person marked as queued, and what goes on
@@ -948,7 +949,7 @@ export class Runner {
     if (responders.length === 0) {
       if (conv.kind === 'dm' || may.length === 1) responders = may
       else if (may.length > 1) {
-        this.runIn(conv.id, () => this.routeAndRun(conv, may, replyIn, mine.id, true), mine, cap)
+        this.runIn(conv.id, () => this.routeAndRun(conv, replyIn, mine.id, true), mine, cap)
         return
       }
     }
@@ -987,14 +988,16 @@ export class Runner {
     const cap = await this.repliesAtOnce()
     for (const m of db.queuedMessages()) {
       const conv = db.conversation(m.conversationId)
-      const members = conv ? this.members(conv) : []
-      if (!conv || !members.length || m.author.kind !== 'person') continue
+      const author = m.author.kind === 'person' ? db.person(m.author.id) : undefined
+      if (!conv || conv.archived || !author || !withinAccess(db, author, conv)) continue
+      const members = agentsFor(db, author, conv.pair ? this.pairAgents(conv) : this.members(conv))
+      if (!members.length) continue
       const named = mentioned(m.text, members).slice(0, MAX_MENTIONS)
       // With more than one person, a group's agents answer only when called, in the message's thread (send).
       const team = conv.kind === 'channel' && db.severalPeople()
-      if (team && !named.length) continue
+      if ((team || conv.pair) && !named.length) continue
       const threadId = m.threadId ?? ((team && !conv.pair) || conv.threads ? m.id : undefined)
-      if (!named.length && conv.kind !== 'dm' && members.length > 1) this.runIn(conv.id, () => this.routeAndRun(conv, members, m.threadId, m.id, true), m, cap)
+      if (!named.length && conv.kind !== 'dm' && members.length > 1) this.runIn(conv.id, () => this.routeAndRun(conv, threadId, m.id, true), m, cap)
       else for (const agent of named.length ? named : members) this.runIn(conv.id, () => this.startReply(agent, conv, { depth: 1, ...(threadId ? { threadId } : {}), replyTo: m.id }, { urgent: true, parallel: true }), m, cap)
     }
   }
@@ -1467,20 +1470,56 @@ export class Runner {
     this.deps.emit({ type: 'message', message: { ...m }, ...(attemptStart ? { attemptStart: true } : {}) })
   }
 
+  // The author may have left, lost access or acquired teammates while the prompt was waiting.
+  // Read the channel again before asking a router, committing a pick and starting the reply.
+  private routingChannel(id: string, trigger: string): { conv: Conversation; members: Agent[] } | undefined {
+    const { db } = this.deps
+    const conv = db.conversation(id)
+    if (!conv || conv.kind !== 'channel' || conv.archived || conv.pair || db.severalPeople()) return
+    const message = db.message(trigger)
+    if (message?.conversationId !== id || message.author.kind !== 'person') return
+    const author = db.person(message.author.id)
+    if (!author || !withinAccess(db, author, conv)) return
+    const members = agentsFor(db, author, this.members(conv))
+    if (members.length) return { conv, members }
+  }
+
+  private defaultAgent(conv: Conversation, members: Agent[], settings: Settings): Agent | undefined {
+    const agent = members.find((a) => a.id === conv.defaultAgentId)
+    if (!agent || !eligibleChannelDefault(conv, agent) || agent.used >= monthlyCeiling(agent.limit)) return
+    const model = usable(modelInfo(agent.modelId))
+    if (!model || !settings.engines[model.engine]?.installed) return
+    const logins = loginsInOrder(settings, model.engine)
+    const chain = agent.accountId ? logins.filter((login) => login.id === agent.accountId) : logins
+    if (nextLogin(chain, { engine: model.engine, spent: this.spent, now: Date.now() })) return agent
+    // An unpinned agent with multiple logins can start on its reserve, just as in reply().
+    if (!agent.accountId && hasAccounts(settings, model.engine) && this.reserveFor(agent, settings, { modelId: agent.modelId, account: undefined }, new Set())) return agent
+  }
+
+  private unassigned(note: Message): void {
+    if (this.deps.db.message(note.id)) this.update(note, { text: L('core.runs.couldNotAssignRequest'), run: undefined })
+  }
+
   // The router reads the thread it picks for, and the conversation's other threads in a line each.
   // `parallel`: the prompt was sent beside the reply running there, so the reply the router picks goes
   // beside it too (see `routed`), instead of waiting for that reply to end.
-  private async routeAndRun(conv: Conversation, members: Agent[], threadId: string | undefined, trigger: string, parallel = false): Promise<void> {
+  private async routeAndRun(conv: Conversation, threadId: string | undefined, trigger: string, parallel = false): Promise<void> {
     const { db, engines } = this.deps
     if (this.paused) return // nobody starts working while paused
     this.routing++
     const note = this.post(conv.id, threadId, L('core.runs.pickingWhoAnswers'), { status: 'working', steps: [] })
     const fail = (why: string): void => {
+      if (!db.message(note.id)) return
       const reason = why.trim().replace(/[.\s]+$/, '') // one sentence: the reason may carry parentheses of its own
       this.update(note, { text: L('core.runs.iCouldntPickWhoAnswersReason', { reason }), run: undefined })
     }
     try {
       const settings = await this.deps.settings()
+      const routing = classifierFor(settings, 'routing')
+      const key = routing ? await this.deps.jev?.key('routing') : undefined
+      const channel = this.routingChannel(conv.id, trigger)
+      if (!channel) return this.unassigned(note)
+      const { members } = channel
       const { messages, threads } = contextWindow(db, note, 20)
       const input = {
         messages,
@@ -1493,33 +1532,52 @@ export class Runner {
         team: db.people().length > 1
       }
 
-      // A classifier first when one is chosen for this job; if it fails, Haiku decides, so the
-      // channel never goes quiet.
-      const routing = classifierFor(settings, 'routing')
+      const finish = (decision: RoutingDecision, reason = decision.reason): void => {
+        const current = this.routingChannel(conv.id, trigger)
+        if (!current) return this.unassigned(note)
+        if (decision.kind === 'silent')
+          return void this.update(note, { text: L('core.runs.noOneNeedsToAnswer') + (reason ? ` · ${reason}` : ''), run: undefined })
+        if (decision.kind === 'unassigned' || decision.kind === 'inconclusive') {
+          const agent = this.defaultAgent(current.conv, current.members, settings)
+          if (!agent) return this.unassigned(note)
+          return this.routed(current.conv, note, [agent], trigger, L('core.runs.channelDefaultAgent'), parallel, true)
+        }
+        const picked = decision.agents.flatMap((a) => current.members.filter((m) => m.id === a.id))
+        if (!picked.length) return this.unassigned(note)
+        this.routed(current.conv, note, picked, trigger, reason, parallel)
+      }
+
+      // A weak “no one” or a choice outside the roster gets the same second opinion as a failed call.
       if (routing) {
-        const key = await this.deps.jev?.key('routing')
         const missing = routing.provider === 'typesafe' ? L('core.runs.typesafeKeyIsMissing') : L('core.runs.labelKeyIsMissing', { label: providerSpec(routing.provider).label })
         // A gateway of the person's own saved with no key gets '' here: it's called with none.
         const j = key !== undefined ? await during({ operation: 'classifier', sessionId: trigger, conversationId: conv.id }, () => routeJev({ ...input, key, target: this.deps.jev?.target?.('routing') ?? routing, fetch: this.deps.jev?.fetch })) : { error: missing }
-        if (!('error' in j)) return this.routed(conv, note, j.agents, trigger, `${j.reason}, ${(j.ms / 1000).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`, parallel)
+        if (!('error' in j) && j.kind !== 'inconclusive') return finish(j, `${j.reason}, ${(j.ms / 1000).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`)
         // How the pick was made is for the log, not for whoever is talking in the channel.
-        console.warn(`[router] ${routing.name} failed (${j.error}); the router model decided`)
+        if ('error' in j) console.warn(`[router] ${routing.name} failed (${j.error}); the router model decided`)
       }
 
       const model = usable(modelInfo(settings.routerModel)) ?? modelInfo('haiku')!
       const status = settings.engines[model.engine]
       const cwd = join(this.deps.workDir, '_router')
       mkdirSync(cwd, { recursive: true })
+      const askRouter = async (which: typeof model, account?: string): Promise<Awaited<ReturnType<typeof route>> | undefined> => {
+        const current = this.routingChannel(conv.id, trigger)
+        if (!current) return
+        const result = await during({ operation: 'router', sessionId: trigger, conversationId: conv.id }, () => route({ ...input, agents: current.members, engine: engines[which.engine], model: which.id, cwd, account }))
+        if (result.usage) db.addReceipt({ ...result.usage, model: which.id, ms: result.ms, messageId: note.id, agentId: 'router', engine: which.engine, at: Date.now() })
+        return result
+      }
       // The router's model out of quota or not ready: the channel's agents' reserve models pick
       // instead, as their replies would move to them, so a channel doesn't go quiet while a DM still answers.
       const onReserve = async (why: string): Promise<void> => {
         const reserves = routerReserves(members, settings, model.engine)
         for (const alt of reserves) {
-          const rr = await during({ operation: 'router', sessionId: trigger, conversationId: conv.id }, () => route({ ...input, engine: engines[alt.engine], model: alt.id, cwd }))
-          if (rr.usage) db.addReceipt({ ...rr.usage, model: alt.id, ms: rr.ms, messageId: note.id, agentId: 'router', engine: alt.engine, at: Date.now() })
+          const rr = await askRouter(alt)
+          if (!rr) return this.unassigned(note)
           if (!('error' in rr)) {
             console.warn(`[router] ${ENGINES[model.engine].label} couldn't pick; ${alt.label} decided`)
-            return this.routed(conv, note, rr.agents, trigger, rr.reason, parallel)
+            return finish(rr)
           }
         }
         fail(why)
@@ -1533,8 +1591,8 @@ export class Runner {
       for (let login = nextLogin(logins, { engine: model.engine, spent: this.spent, now: Date.now(), tried }); login; login = nextLogin(logins, { engine: model.engine, spent: this.spent, now: Date.now(), tried })) {
         tried.add(login.id)
         const account = login.account && this.deps.dataDir ? accountDir(this.deps.dataDir, login.account.id) : undefined
-        r = await during({ operation: 'router', sessionId: trigger, conversationId: conv.id }, () => route({ ...input, engine: engines[model.engine], model: model.id, cwd, account }))
-        if (r.usage) db.addReceipt({ ...r.usage, model: model.id, ms: r.ms, messageId: note.id, agentId: 'router', engine: model.engine, at: Date.now() })
+        r = await askRouter(model, account)
+        if (!r) return this.unassigned(note)
         if (!('error' in r) || !outOfQuota(r.error)) break
         this.spent.mark(model.engine, login.id, Date.now())
       }
@@ -1543,7 +1601,7 @@ export class Runner {
       if ('error' in r && outOfQuota(r.error)) return await onReserve(tried.size > 1 ? noLoginLeft(logins, { engine: model.engine, label, spent: this.spent, now: Date.now() }) : friendly(r.error, { engine: label, doing: L('core.runs.pickingWhoAnswers2') }).text)
       // In the words an agent's failure uses (the plan's limit, a login, the network), not the CLI's own.
       if ('error' in r) return fail(friendly(r.error, { engine: ENGINES[model.engine].label, doing: L('core.runs.pickingWhoAnswers2') }).text)
-      this.routed(conv, note, r.agents, trigger, r.reason, parallel)
+      finish(r)
     } catch (e) {
       fail(e instanceof Error ? e.message : String(e))
     } finally {
@@ -1574,9 +1632,9 @@ export class Runner {
   // reads what it answered (routedHistory), so a part that needs another's result has it.
   // `parallel`: each one goes beside whatever is running there, as the person asked of their own
   // prompt, instead of waiting for that reply to end (a queued prompt waits; see `runIn`).
-  private routed(conv: Conversation, note: Message, agents: Agent[], trigger: string, reason: string, parallel = false): void {
+  private routed(conv: Conversation, note: Message, agents: Agent[], trigger: string, reason: string, parallel: boolean, byDefault = false): void {
     const why = reason ? ` · ${reason}` : ''
-    if (agents.length === 0) return void this.update(note, { text: `${L('core.runs.noOneNeedsToAnswer')}${why}`, run: undefined })
+    const routed = { note, byDefault }
     this.update(note, { text: `${L('core.runs.called')} ${agents.map((a) => `**${a.name}**`).join(agents.length > 1 ? L('core.runs.then') : '')}${why}`, run: undefined })
     let before: Promise<void> | undefined // the first starts right away, as one alone always did
     for (const agent of agents) {
@@ -1586,6 +1644,7 @@ export class Runner {
         // This message takes over the one already waiting for this reply: one prompt, one mark.
         this.clearWaiting(waiting.trigger)
         waiting.trigger = trigger
+        waiting.routed = routed
         continue
       }
       let ended!: () => void
@@ -1593,6 +1652,7 @@ export class Runner {
       let held = !!before // until the one before it has answered
       const slot = {
         trigger,
+        routed,
         queued: false,
         start: (): void => {
           if (slot.queued || held) return
@@ -1600,7 +1660,7 @@ export class Runner {
           this.followups.reserve(key) // taken now: what comes meanwhile waits for this reply
           this.enqueue(() => {
             if (this.waiting.get(key) === slot) this.waiting.delete(key)
-            return this.execute(agent, conv, { depth: 1, threadId: note.threadId, trigger: slot.trigger, reserved: true }).finally(ended)
+            return this.execute(agent, conv, { depth: 1, threadId: note.threadId, trigger: slot.trigger, routed: slot.routed, reserved: true }).finally(ended)
           }, true, agent)
         }
       }
@@ -1846,6 +1906,15 @@ export class Runner {
   private async reply(agent: Agent, conv: Conversation, opts: ReplyOpts, traced: { reply?: ReplyTrace | undefined; turn?: TurnStats }): Promise<Message | undefined> {
     const { db, emit, engines } = this.deps
     let settings = await this.deps.settings()
+    if (opts.routed && opts.trigger) {
+      const channel = this.routingChannel(conv.id, opts.trigger)
+      if (!channel || !channel.members.some((a) => a.id === agent.id) ||
+        (opts.routed.byDefault && this.defaultAgent(channel.conv, channel.members, settings)?.id !== agent.id)) {
+        this.unassigned(opts.routed.note)
+        return
+      }
+      conv = channel.conv
+    }
     const handedId = opts.handed ?? opts.existing?.run?.handed
     if (handedId && db.delegation(handedId)?.state === 'cancelled') return undefined
     agent = db.agent(agent.id) ?? agent // limits or instructions may have changed while queued

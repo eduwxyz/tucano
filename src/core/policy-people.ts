@@ -105,6 +105,7 @@ export const NEEDS: Record<Method, Need> = {
   restoreChannel: 'anyone',
   openPair: 'anyone',
   setTopic: 'anyone',
+  setChannelDefaultAgent: 'anyone',
   setChannelMembers: 'anyone',
   deleteConversation: 'target', // one's DM; a channel, admins
   openDm: 'anyone',
