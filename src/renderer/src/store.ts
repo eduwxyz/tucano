@@ -58,6 +58,8 @@ import {
   type SkillVersion,
   type Report,
   type UsageReport,
+  type ProviderQuota,
+  type QuotasSnapshot,
   type Trigger,
   type ImageUpload,
   type FileUpload,
@@ -1677,6 +1679,9 @@ export const backupNow = (): Promise<string> => call('backupNow')
 export const openBackups = (): void => void fire(L('ui.store.iCouldntOpenTheBackupsFolder'), 'openBackups')
 export const loadReport = (week?: number): Promise<Report> => call('report', { week })
 export const loadUsage = (): Promise<UsageReport> => call('usage')
+// The last quota read, which arrives before any network does, then a read of its own.
+export const loadQuotas = (): Promise<QuotasSnapshot> => call('quotas')
+export const refreshQuotas = (): Promise<QuotasSnapshot> => call('quotasRefresh')
 export const loadExecutions = (q: ExecutionQuery): Promise<ExecutionPage> => call('executions', q)
 export const loadExecutionSteps = (messageId: string): Promise<ExecutionStep[]> => call('executionSteps', { messageId })
 // Settings › Connections › Traces (admins).

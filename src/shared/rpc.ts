@@ -10,12 +10,12 @@ export type MiniAppDataChange = { op: 'put'; id: string; value: unknown; by?: st
 import type { HermesPreview } from './hermes-import'
 import type { Lang } from './lang'
 import type { HookCheck, HookService, RoutineCalls, ExecutionFilter, ExecutionPage, ExecutionStep, TracesTest, TracesView, MessageHit, Specialty } from './types'
-import type { BackupSummary, RestorePreview, WikiChange, WikiGitSetup, WikiGitStatus, WikiGitTest, WikiHit, WikiPage, WikiImport, WikiPageInfo, WikiReview, WikiSource, WikiVersion, NodeInfo, NodeLogEntry } from './types'
+import type { BackupSummary, RestorePreview, WikiChange, WikiGitSetup, WikiGitStatus, WikiGitTest, WikiHit, WikiPage, WikiImport, WikiPageInfo, WikiReview, WikiSource, WikiVersion, NodeInfo, NodeLogEntry, QuotasSnapshot } from './types'
 import type { Doc, DocAnswer, DocEvent, DocFolder, DocHit, DocsTree, DocVersion, FolderAccess } from './docs'
 import type { AppProvider, CatalogCategory, CatalogView, OwnAppGuide } from './connector-catalog'
 import type { WhatsAppAccess, WhatsAppChat, WhatsAppNumber, WhatsAppNumberInput, WhatsAppSettings, WhatsAppState, WhatsAppTemplate } from './whatsapp'
 import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } from './harness-keys'
-import type { TucaLeave, Task, TaskInput, Os, Account, AccountEngine, ActivityEntry, Delegation, Device, Inbox, Agent, BrowserInput, BrowserSessions, Approval, Artifact, ImageUpload, FileUpload, BrowserView, ComputerInfo, Connector, ConnectorInput, ConnectorScope, ConnectorTool, HarnessMcp, Conversation, EngineId, Invite, Memory, Person, PersonAccess, Role, MemoryScope, Message, Step, Routine, RoutineInput, Report, Settings, SetupState, LoginKey, LoginScreen, LocalSkill, Skill, SkillInput, SkillVersion, Trigger, UsageReport, LocalInfo, VoiceModelId, VoiceStatus, ProposalsResult, AgentApp } from './types'
+import type { TucaLeave, Task, TaskInput, Os, Account, AccountEngine, ActivityEntry, Delegation, Device, Inbox, Agent, BrowserInput, BrowserSessions, Approval, Artifact, ImageUpload, FileUpload, BrowserView, ComputerInfo, Connector, ConnectorInput, ConnectorScope, ConnectorTool, HarnessMcp, Conversation, EngineId, Invite, Memory, Person, PersonAccess, Role, MemoryScope, Message, Step, Routine, RoutineInput, Report, Settings, SetupState, LoginKey, LoginScreen, LocalSkill, Skill, SkillInput, SkillVersion, Trigger, UsageReport, LocalInfo, VoiceModelId, VoiceStatus, ProposalsResult, AgentApp, ProviderQuota } from './types'
 import type { AccountState } from './account'
 import type { SocialLinks } from './social'
 import type { StoreAccount, StoreEntry, StoreLang, StorePublication, StoreSubmission } from './store-data'
@@ -281,6 +281,9 @@ export interface Api {
   openBackups(): void
   report(p: { week?: number }): Report // the calendar week starting at `week` (a Monday); this one by default
   usage(): UsageReport
+  // What each provider Tucano is signed in to reports left: the last read at once, then a fresh one.
+  quotas(): Promise<QuotasSnapshot>
+  quotasRefresh(): Promise<QuotasSnapshot> // a read now, for the page's own timer and its button
   executions(p: { days: number; agentId?: string; status?: ExecutionFilter; beforeAt?: number; beforeId?: string }): ExecutionPage // finished replies the viewer may read, a page at a time
   executionSteps(p: { messageId: string }): ExecutionStep[]
   traces(): TracesView // Settings › Connections › Traces

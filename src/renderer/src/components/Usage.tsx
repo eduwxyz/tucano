@@ -1,9 +1,9 @@
 // Uso e limites: this month at a glance (by day, by agent, by model), the
 // Claude and Codex subscriptions' windows, and where each agent will end the month.
 import { L, locale } from '../../../shared/lang'
-import { resetsIn, windowNow } from '../../../shared/quota-window'
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { amAdmin, ENGINES, isTeam, loadUsage, modelInfo, navigate, receipts, useStore, workingOn, type Agent, type EngineId, type EngineStatus, type UsageReport } from '../store'
+import { resetsIn } from '../../../shared/quota-window'
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { amAdmin, ENGINES, isTeam, loadQuotas, refreshQuotas, loadUsage, modelInfo, navigate, receipts, useStore, workingOn, type Account, type Agent, type CodexQuota, type EngineId, type EngineStatus, type ProviderQuota, type Quota, type QuotasSnapshot, type QuotaWindow, type UsageReport } from '../store'
 import { Executions, toExecutions } from './Executions'
 import { Sheet } from './Pages'
 import { AdminOnly } from './People'
@@ -88,11 +88,11 @@ export function UsagePage(): ReactNode {
           <button className="btn btn--ghost btn--sm usage-jump" onClick={toExecutions}>
             {L('ui.usage.seeExecutions')}
           </button>
+          {/* The providers' own windows sit above the month's chart: what is left now, against what
+              the month has spent. The panel also carries the per-account and OpenCode Go readings
+              the subscriptions page used to show in separate cards. */}
+          <Quotas />
           <Month u={u} claude={billing.find((b) => b.id === 'claude')?.status} />
-          {billing.find((b) => b.id === 'claude')?.status.route === 'plan' && <Quota />}
-          {billing.find((b) => b.id === 'codex')?.status.route === 'plan' && <CodexQuota />}
-          <AccountQuotas />
-          <OpencodeQuota />
           <Agents u={u} />
           <div className="usage-grid">
             <Models u={u} />
@@ -237,146 +237,237 @@ function ApiCost({ usd: v, claude }: { usd: number; claude: EngineStatus }): Rea
   )
 }
 
-// ---------- the Claude subscription ----------
+// ---------- folding the other quota readings into the providers panel ----------
 
-// Its own windows, as the last reply reported them.
-function Quota(): ReactNode {
-  const q = useStore((s) => s.settings.quota)
-  if (!q || (!q.fiveHour && !q.sevenDay)) return null
-  const at = new Date(q.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
-  return (
-    <section className="read-group">
-      <h2>
-        {L('ui.usage.yourClaudeSubscription')}<span>{L('ui.usage.perClaudeCodeAtAt', { at })}</span>
-      </h2>
-      <div className="usage-quota">
-        {q.fiveHour && <Ring label={L('ui.usage.n5HourWindow')} w={q.fiveHour} />}
-        {q.sevenDay && <Ring label={L('ui.usage.week')} w={q.sevenDay} />}
-      </div>
-    </section>
-  )
+// Upstream's Usage page gives each added account and OpenCode Go its own card. Here they are
+// columns in the same provider panel as the CLI logins: one place to read what is left, with no
+// second card repeating Codex or Claude. The reader keeps the same windows, plan and reset times.
+function fromWindows(windows: CodexQuota['windows']): Record<'session' | 'week' | 'month', QuotaWindow | undefined> {
+  const out: Record<'session' | 'week' | 'month', QuotaWindow | undefined> = { session: undefined, week: undefined, month: undefined }
+  for (const w of windows) {
+    const span = w.name === 'month' || w.minutes >= 20_160 ? 'month' : w.minutes === 10_080 ? 'week' : 'session'
+    const used = Math.min(1, Math.max(0, w.utilization))
+    out[span] ??= { used, remaining: 1 - used, limit: 1, unit: '%', resetsAt: w.resetsAt }
+  }
+  return out
 }
 
-// ---------- the Codex subscription ----------
-
-// Its windows, as Codex told when this page asked: how many and how long depends on the plan.
-function CodexQuota(): ReactNode {
-  const q = useStore((s) => s.settings.codexQuota)
-  if (!q?.windows.length) return null
-  const at = new Date(q.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
-  const plan = q.plan ? ` ${cap(q.plan)}` : ''
-  return (
-    <section className="read-group">
-      <h2>
-        {L('ui.usage.yourCodexPlanSubscription', { plan })}<span>{L('ui.usage.perCodexAtAt', { at })}</span>
-      </h2>
-      <div className="usage-quota">
-        {q.windows.map((w) => (
-          <Ring key={w.name ?? w.minutes} label={windowLabel(w)} w={w} />
-        ))}
-      </div>
-    </section>
-  )
+// An account's last reading from Settings › Models › Accounts. Its id keeps the account apart from
+// the CLI login that may be signed in to the same provider.
+function accountQuotas(accounts: Account[], quotas: Record<string, CodexQuota> | undefined): ProviderQuota[] {
+  return accounts
+    .filter((a) => quotas?.[a.id]?.windows.length)
+    .map((a) => {
+      const q = quotas![a.id]!
+      return { id: `account:${a.id}`, label: a.name, via: ENGINES[a.engine]?.label ?? a.engine, plan: q.plan, at: q.at, ...fromWindows(q.windows) }
+    })
 }
 
-// ---------- the other logins ----------
-
-// Each added account's windows (Settings › Models › Accounts): a Codex one's read when this page asks,
-// a Claude one's from the last reply that ran on it. An account with none yet stays out.
-function AccountQuotas(): ReactNode {
-  const accounts = useStore((s) => s.settings.accounts) ?? []
-  const quotas = useStore((s) => s.settings.accountQuotas) ?? {}
-  const shown = accounts.filter((a) => quotas[a.id]?.windows.length)
-  if (!shown.length) return null
-  return (
-    <>
-      {shown.map((a) => {
-        const q = quotas[a.id]!
-        const at = new Date(q.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
-        const label = ENGINES[a.engine].label
-        const plan = q.plan ? ` ${cap(q.plan)}` : ''
-        return (
-          <section key={a.id} className="read-group">
-            <h2>
-              {L('ui.usage.labelPlanAccountName', { name: a.name, label, plan })}
-              <span>{L('ui.usage.perLabelAtAt', { label, at })}</span>
-            </h2>
-            <div className="usage-quota">
-              {q.windows.map((w) => (
-                <Ring key={w.name ?? w.minutes} label={windowLabel(w)} w={w} />
-              ))}
-            </div>
-          </section>
-        )
-      })}
-    </>
-  )
+// OpenCode Go's own reading, used only when the disk reader found no login to ask.
+function fallback(id: string, label: string, via: string, q: CodexQuota | undefined): ProviderQuota[] {
+  return q?.windows.length ? [{ id, label, via, at: q.at, ...fromWindows(q.windows) }] : []
 }
 
-// ---------- the OpenCode Go subscription ----------
+// ---------- what each provider has left ----------
 
-// Its windows, as OpenCode 2 told when this page asked: only signed in through the OpenCode Console.
-function OpencodeQuota(): ReactNode {
-  const q = useStore((s) => s.settings.opencodeQuota)
-  if (!q?.windows.length) return null
-  const at = new Date(q.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
-  return (
-    <section className="read-group">
-      <h2>
-        {L('ui.usage.yourOpencodeGoSubscription')}<span>{L('ui.usage.perOpencodeAtAt', { at })}</span>
-      </h2>
-      <div className="usage-quota">
-        {q.windows.map((w) => (
-          <Ring key={w.name ?? w.minutes} label={windowLabel(w)} w={w} />
-        ))}
-      </div>
-    </section>
-  )
+// The three rows of a provider's column, the short window first. Every column has all three, so
+// they line up and a missing one reads as a dash instead of moving its neighbours.
+const ROWS = [
+  { key: 'session', label: () => L('ui.usage.quotaNow'), hint: () => L('ui.usage.quotaNowHint') },
+  { key: 'week', label: () => L('ui.usage.week'), hint: () => L('ui.usage.quotaWeekHint') },
+  { key: 'month', label: () => L('ui.usage.month'), hint: () => L('ui.usage.quotaMonthHint') }
+] as const
+type Row = (typeof ROWS)[number]['key']
+
+// The number a window is left at, in its own unit: a fraction for a percentage, the count otherwise.
+export function leftValue(w: QuotaWindow): number {
+  if (w.unit !== '%') return w.remaining ?? 0
+  return w.used !== undefined ? (w.limit ? 1 - w.used : (w.remaining ?? 0)) : (w.remaining ?? 0)
 }
 
-const windowLabel = ({ minutes, name }: { minutes: number; name?: 'rolling' | 'month' }): string =>
-  name === 'rolling'
-    ? L('ui.usage.rollingWindow')
-    : name === 'month'
-    ? L('ui.usage.month')
-    : minutes === 10_080
-    ? L('ui.usage.week')
-    : minutes === 1440
-      ? L('ui.usage.day')
-      : minutes % 1440 === 0
-      ? L('ui.usage.minutesDayWindow', { minutes: minutes / 1440 })
-      : minutes % 60 === 0
-        ? L('ui.usage.minutesHourWindow', { minutes: minutes / 60 })
-        : L('ui.usage.minutesMinuteWindow', { minutes })
+// …and that number as the panel writes it. Split out so a value on its way to the next read is drawn
+// in the same words the settled one will be.
+export function leftText(w: QuotaWindow, value: number): string {
+  if (w.unit === '%') return value > 0 && value < 0.01 ? '<1%' : `${Math.round(value * 100)}%`
+  if (w.unit === 'usd') return usd(value)
+  return tokens(value)
+}
 
-function Ring({ label, w }: { label: string; w: { utilization: number; resetsAt: number } }): ReactNode {
-  // Draw again when the window resets, so a page left open doesn't keep the old window's share.
-  const [, tick] = useState(0)
+// What the provider says is left, in its own unit.
+export function left(w: QuotaWindow): string {
+  return leftText(w, leftValue(w))
+}
+
+// A number on its way from the last read to the new one: the panel counts between them instead of
+// swapping the figure, so a refresh is something the eye can follow rather than a jump it has to spot.
+function useTween(value: number, ms = 520): number {
+  const [shown, setShown] = useState(value)
+  const from = useRef(value)
   useEffect(() => {
-    const left = w.resetsAt - Date.now()
-    if (left <= 0 || left > 2 ** 31 - 1) return
-    const t = setTimeout(() => tick((n) => n + 1), left + 1000)
-    return () => clearTimeout(t)
-  }, [w.resetsAt])
-  const { used: pct, reset } = windowNow(w)
-  const r = 22
-  const c = 2 * Math.PI * r
-  const tone = pct >= 0.9 ? 'is-danger' : pct >= 0.7 ? 'is-warn' : ''
+    if (value === from.current) return
+    const a = from.current
+    from.current = value
+    if (typeof requestAnimationFrame !== 'function') return setShown(value)
+    const started = performance.now()
+    let raf = requestAnimationFrame(function tick(now) {
+      const t = Math.min(1, (now - started) / ms)
+      const eased = 1 - Math.pow(1 - t, 3)
+      setShown(t < 1 ? a + (value - a) * eased : value)
+      if (t < 1) raf = requestAnimationFrame(tick)
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [value, ms])
+  return shown
+}
+export const share = (w: QuotaWindow): number | undefined => (w.limit && w.limit > 0 && w.remaining !== undefined ? Math.min(1, Math.max(0, w.remaining / w.limit)) : undefined)
+
+// The CLI's own reading of the subscription, when its credentials aren't on disk (or are expired):
+// the last reply already told Tucano where those windows stand.
+function withReported(list: ProviderQuota[], reported: Quota | undefined): ProviderQuota[] {
+  if (!reported || (!reported.fiveHour && !reported.sevenDay)) return list
+  const win = (w: { utilization: number; resetsAt: number }): QuotaWindow => {
+    const used = Math.min(1, Math.max(0, w.utilization))
+    return { used, remaining: 1 - used, limit: 1, unit: '%', resetsAt: w.resetsAt }
+  }
+  const from: Pick<ProviderQuota, 'session' | 'week'> = { ...(reported.fiveHour ? { session: win(reported.fiveHour) } : {}), ...(reported.sevenDay ? { week: win(reported.sevenDay) } : {}) }
+  const i = list.findIndex((p) => p.id === 'anthropic-claude-code')
+  if (i < 0) return [...list, { id: 'anthropic-claude-code', label: 'Claude Code', via: L('ui.usage.quotaLastReply'), at: reported.at, ...from }]
+  return list.map((p, n) => {
+    if (n !== i) return p
+    const merged = { ...p, session: p.session ?? from.session, week: p.week ?? from.week }
+    return merged.session || merged.week ? { ...merged, error: undefined } : p
+  })
+}
+
+// How often the open page asks for a new read: the core polls on its own every twenty minutes, so this
+// only keeps what is on screen in step with it.
+const QUOTA_POLL_MS = 20 * 60_000
+
+export function Quotas(): ReactNode {
+  const reported = useStore((s) => s.settings.quota)
+  // The readings the other panels on this page used to draw: added accounts, Codex when its CLI
+  // credentials aren't on disk, and OpenCode Go. They join the same grid instead of repeating it.
+  const accounts = useStore((s) => s.settings.accounts ?? [])
+  const perAccount = useStore((s) => s.settings.accountQuotas)
+  const codex = useStore((s) => s.settings.codexQuota)
+  const opencode = useStore((s) => s.settings.opencodeQuota)
+  // Whose logins these are: an admin's, like the rest of the page. A member's app never asks.
+  const admin = useStore(amAdmin)
+  const [snap, setSnap] = useState<QuotasSnapshot | null>(null)
+  const [busy, setBusy] = useState(false)
+  // The panel draws from the last read the core holds, so it is there on the first paint; the read
+  // behind it is what moves the numbers, and the tween makes that movement visible.
+  const load = (force: boolean): void => {
+    setBusy(true)
+    const answer = force ? refreshQuotas() : loadQuotas()
+    answer
+      .then((s) => setSnap(s))
+      .catch(() => setSnap((was) => was ?? { list: [], at: Date.now() }))
+      .finally(() => setBusy(false))
+  }
+  useEffect(() => {
+    if (!admin) return
+    let alive = true
+    loadQuotas()
+      .then((s) => {
+        if (!alive) return
+        setSnap(s)
+        // A snapshot from this second came from a read that just happened; an older one is followed
+        // by a new read, which lands on the tween.
+        if (Date.now() - s.at > 5_000) refreshQuotas().then((fresh) => alive && setSnap(fresh)).catch(() => {})
+      })
+      .catch(() => alive && setSnap({ list: [], at: Date.now() }))
+    const timer = setInterval(() => {
+      refreshQuotas()
+        .then((fresh) => alive && setSnap(fresh))
+        .catch(() => {})
+    }, QUOTA_POLL_MS)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [admin])
+  const list = snap ? withReported(snap.list, reported) : null
+  // A provider already read from its login keeps its column; the other readings fill the gaps.
+  const ids = new Set(list?.map((p) => p.id))
+  const cols = list
+    ? [
+        ...list,
+        ...(ids.has('openai-codex') ? [] : fallback('openai-codex', 'Codex', 'Codex', codex)),
+        ...(ids.has('opencode-go') ? [] : fallback('opencode-go', 'OpenCode Go', 'OpenCode', opencode)),
+        ...accountQuotas(accounts as Account[], perAccount)
+      ]
+    : []
   return (
-    <div className={`usage-ring ${tone}`}>
-      <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden>
-        <circle cx="28" cy="28" r={r} className="usage-ring__track" />
-        <circle cx="28" cy="28" r={r} className="usage-ring__fill" strokeDasharray={c} strokeDashoffset={c * (1 - pct)} />
-      </svg>
-      <div>
-        <span className="muted small">{label}</span>
-        <strong>{L('ui.usage.roundUsed', { round: Math.round(pct * 100) })}</strong>
-        <span className="muted small">{reset ? resetAt(w.resetsAt) : `${L('ui.usage.resets')} ${resetsIn(w.resetsAt)}`}</span>
+    <section className="read-group usage-card">
+      <h2>
+        {L('ui.usage.quotaProvidersTitle')}
+        <span>{L('ui.usage.quotaProvidersLede')}</span>
+      </h2>
+      <div className="usage-quotas__bar">
+        {cols.length > 0 && (
+          <span className="muted small">
+            {L('ui.usage.quotaCount', { count: cols.length })}
+            {snap && cols.length > 0 ? L('ui.usage.quotaReadAt', { at: shortTime(snap.at) }) : ''}
+          </span>
+        )}
+        <button className="btn btn--ghost btn--sm" onClick={() => load(true)} disabled={busy}>
+          {busy ? L('ui.usage.quotaReading') : L('ui.usage.quotaReadAgain')}
+        </button>
       </div>
+      {cols.length === 0 ? (
+        <p className="muted small">
+          {L('ui.usage.quotaNoLogins')}
+        </p>
+      ) : (
+        <div className="usage-quotas">
+          <div className="usage-quotas__grid" style={{ gridTemplateColumns: `84px repeat(${cols.length}, minmax(148px, 1fr))` }}>
+            <span />
+            {cols.map((p) => (
+              <div key={p.id} className={`usage-quota__head ${p.error ? 'is-off' : ''}`} title={p.error ?? `${p.label} · ${p.via}`}>
+                <strong className="truncate">{p.label}</strong>
+                <span className="muted small truncate">{p.error ?? p.plan ?? p.via}</span>
+              </div>
+            ))}
+            {ROWS.map((row) => (
+              <Fragment key={row.key}>
+                <div className="usage-quotas__row" title={row.hint()}>
+                  {row.label()}
+                </div>
+                {cols.map((p) => (
+                  <Cell key={`${p.id}:${row.key}`} id={p.id} row={row.key} w={p[row.key as Row]} error={p.error} />
+                ))}
+              </Fragment>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Cell({ id, row, w, error }: { id: string; row: Row; w?: QuotaWindow; error?: string }): ReactNode {
+  if (!w) return <div className="usage-quota__cell is-empty" data-provider={id} data-row={row}>—</div>
+  return <CellBody id={id} row={row} w={w} error={error} />
+}
+
+function CellBody({ id, row, w, error }: { id: string; row: Row; w: QuotaWindow; error?: string }): ReactNode {
+  const s = share(w)
+  // The figure counted from the last read to this one; the bar follows it through its own transition.
+  const shown = useTween(leftValue(w))
+  const tone = s === undefined ? '' : s <= 0.1 ? 'is-danger' : s <= 0.3 ? 'is-warn' : ''
+  return (
+    <div className={`usage-quota__cell ${tone}`} data-provider={id} data-row={row} title={w.resetsAt ? L('ui.usage.quotaResets', { when: resetsIn(w.resetsAt) }) : undefined}>
+      <strong>{leftText(w, shown)}</strong>
+      {s !== undefined && (
+        <span className="usage-quota__track">
+          <i style={{ width: `${Math.round(s * 100)}%` }} />
+        </span>
+      )}
+      <span className="muted small truncate">{w.resetsAt ? L('ui.usage.quotaResets', { when: resetsIn(w.resetsAt) }) : w.unit === 'usd' ? L('ui.usage.quotaBalance') : ''}</span>
     </div>
   )
 }
-
 // ---------- agents and their limits ----------
 
 function Agents({ u }: { u: UsageReport }): ReactNode {

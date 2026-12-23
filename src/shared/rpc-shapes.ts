@@ -212,6 +212,8 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   openBackups: {},
   report: { week: 'n?' },
   usage: {},
+  quotas: {},
+  quotasRefresh: {},
   executions: { days: 'n', agentId: 's?', status: '[ok,failed,stopped]?', beforeAt: 'n?', beforeId: 's?' },
   executionSteps: { messageId: 's' },
   traces: {},
