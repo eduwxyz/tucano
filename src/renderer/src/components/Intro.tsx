@@ -5,6 +5,7 @@
 // how to see the app: the preview of that face grows into the real app, and in Completo the first
 // message types itself into #geral and goes (IntroHandoff.ts). The tour waits to be asked for
 // (Coach.tsx). Someone invited to a team skips it: the Tuca's welcome waits in their DM with him.
+import { FELT_LOOK } from '../../../shared/felt'
 import { L, LANGS, langName, locale } from '../../../shared/lang'
 import { CATALOG, entryOf } from '../../../shared/connector-catalog'
 import { agentModel, aiState, autonomyChosen, isFastModel, backgroundModel, FIRST_AUTONOMY, GOALS, goalForText, needsSignIn, storedAutonomy, type Goal } from '../../../shared/onboarding'
@@ -294,7 +295,7 @@ function Bubble({ children, strong }: { children: ReactNode; strong?: boolean })
 function Face({ color, size, tilt = 0, style }: { color: AgentColor; size: number; tilt?: number; style?: CSSProperties }): ReactNode {
   return (
     <span className="intro-face" style={{ ...style, transform: `rotate(${tilt}deg)` }} aria-hidden>
-      <AgentAvatar agent={{ name: '', color }} size={size} />
+      <AgentAvatar agent={{ name: '', color, ...FELT_LOOK }} size={size} />
     </span>
   )
 }
