@@ -208,6 +208,23 @@ describe.skipIf(process.platform === 'win32')('the OpenCode engine on V2', () =>
     }
   }, 40_000)
 
+  it('runs the model as it is, without waiting, when the server has no model list', async () => {
+    let asked = 0
+    const http = createServer((_req, res) => {
+      asked++
+      res.writeHead(404).end()
+    })
+    await new Promise<void>((r) => http.listen(0, '127.0.0.1', r))
+    try {
+      const oc = fakeOpencode({ server: `http://127.0.0.1:${(http.address() as AddressInfo).port}` })
+      await collect(opencodeEngine(() => oc.bin, mkdtempSync(join(tmpdir(), 'oc2-app-')), async () => ({}), () => '2.0.0').run({ ...turn(), model: 'acme/gpt-9', effort: 'high' }))
+      expect(/ -m (\S+)/.exec(oc.calls().findLast((c) => c.startsWith('run '))!)![1]).toBe('acme/gpt-9')
+      expect(asked).toBe(1)
+    } finally {
+      http.close()
+    }
+  }, 40_000)
+
   it('counts what a stopped turn used and still deletes its session', async () => {
     const oc = fakeOpencode({ hang: true })
     const stop = new AbortController()

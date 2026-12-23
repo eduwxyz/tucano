@@ -196,6 +196,7 @@ async function turnVariant(server: string, password: string, turn: Pick<Turn, 'm
     try {
       const res = await fetch(`${server}/api/model?directory=${encodeURIComponent(turn.cwd)}`, { headers: { authorization: basicAuth(password) }, signal: AbortSignal.any([turn.signal, AbortSignal.timeout(Math.max(1, until - Date.now()))]) })
       if (res.ok) return opencodeVariant(turn.effort, modelVariants(await res.json(), turn.model))
+      if (res.status !== 503) return undefined // a server without this list: waiting won't bring it
     } catch {
       return undefined // the server is gone, or never answered
     }
