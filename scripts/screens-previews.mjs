@@ -39,7 +39,7 @@ function fill(data, words) {
   const set = db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)')
   set.run('workspaceName', JSON.stringify('Ana'))
   set.run('holidayDecor', 'false') // good for any month
-  set.run('telemetryAsked', 'true') // its question would cover the picture
+  set.run('telemetryInvited', 'true') // its question would cover the picture
   db.prepare('UPDATE people SET name = ? WHERE id = ?').run('Ana', me)
   db.close()
 }

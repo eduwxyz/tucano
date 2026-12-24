@@ -190,6 +190,7 @@ export function Intro(): ReactNode {
         viewMode: mode,
         // Saved either way, ticked or not: the answer is the person's, not a default.
         telemetry: share,
+        telemetryInvited: true,
         onboarding: { ...o, done: true, channel: channelId }
       })
       finishOnboarding(share && !getState().settings.telemetryLock, mode, modelInfo(agent.modelId)?.engine)

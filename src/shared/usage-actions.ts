@@ -448,7 +448,6 @@ export type Door = (typeof DOORS)[number]
 export const WINDOWS = [
   'looks',
   'news',
-  'usage_ask',
   'workspace',
   'workspace_new',
   'workspace_manage',

@@ -70,10 +70,10 @@ describe('the usage data, from the real core', () => {
     await owner.call('sendMessage', { conversationId: (await owner.call<{ conversations: { id: string; kind: string }[] }>('snapshot')).conversations.find((c) => c.kind === 'channel')!.id, text: `antes ${MARK}` })
     await flush()
     expect(captured).toEqual([])
-    // "Agora não" on the one-time ask: asked, and still off.
-    await owner.call('updateSettings', { patch: { telemetryAsked: true } })
+    // "Agora não" on the invitation: answered, and still off.
+    await owner.call('updateSettings', { patch: { telemetryInvited: true } })
     const after = (await owner.call<{ settings: Settings }>('snapshot')).settings
-    expect(after).toMatchObject({ telemetryAsked: true, telemetryOn: false })
+    expect(after).toMatchObject({ telemetryInvited: true, telemetryOn: false })
     expect(after.telemetry).toBeUndefined()
   })
 

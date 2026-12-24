@@ -22,6 +22,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Melhorado:** num canal, uma coluna à direita mostra quem está nele: os agentes e as pessoas. O ícone de pessoas no alto abre e fecha.
 > - **Melhorado:** num time, a barra lateral não lista mais todas as pessoas. Um colega aparece embaixo dos canais quando te escreve, e a busca (Cmd+K ou Ctrl+K) acha qualquer um. "Convidar pessoas" fica sempre à vista, no pé da barra. Os convites enviados estão em Configurações › Workspace › Pessoas.
 > - **Melhorado:** os dados de uso, para quem deixou ligado, agora também contam quais telas e botões são usados, para a gente ver onde as pessoas se perdem. Nunca o que você escreve, procura ou o nome de nada. Para desligar: Configurações › Você › Conversas.
+> - **Melhorado:** quem ainda não ligou os dados de uso vê um convite discreto no canto, uma vez só, no lugar da pergunta em tela cheia.
 > - **Melhorado:** o menu da sua conta começa por você e diz em palavras o que há de novo nos outros workspaces. O lápis abre a janela do workspace, onde você muda o nome e a imagem, pausa, duplica ou exclui, mesmo sem trocar para ele.
 > - **Melhorado:** o sino virou Notificações: o que espera por você em cima, e embaixo o que os agentes fizeram, por dia, com o rosto de cada um. Os arquivos entregues abrem e salvam dali.
 > - **Melhorado:** "Enviar feedback" agora fica no menu da sua conta, no pé da barra lateral.
@@ -74,6 +75,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **What waits on you is a ticket.** Approvals, questions and requests for access share one design: the reason leads, the action and its target are right under it, and the rest is behind "See details". Commands and high-risk calls still show in full. The line over the message field only shows while the card is off the screen.
 - **Green only means it worked.** "Approve" on the Board and switches that are on take the look's color.
 - **Usage data shows where people get lost.** For whoever left it on: which screens, windows and buttons are used, by which way and for how long, which actions and settings, and signs of not finding something, such as a search with no result. Ids from closed lists, never what anyone wrote, searched or named. Turn it off in Settings › You › Conversations ([the full list](docs/telemetry.md)).
+- **Turning the usage data on is a card in the corner.** Whoever has it off is invited once, over nothing, instead of by a full-screen question; "Not now" is the last time.
 - **Usage data counts the looks.** For whoever left it on: which of the eight looks and whether light or dark, once a day, and when a person picks another. Still nothing anyone wrote or named ([the full list](docs/telemetry.md)).
 
 ### Fixed

@@ -860,9 +860,9 @@ export interface Settings {
   telemetry?: boolean
   telemetryLock?: 'do_not_track' | 'env' // computed: the environment keeps it off (DO_NOT_TRACK, TUCANO_TELEMETRY=off)
   telemetryOn?: boolean // computed: whether it is on now (the setting, its default and the environment together)
-  // The owner of an install that updated was asked once, in a window over the app (UsageAsk), whatever they said.
-  // Only that it was asked: it says nothing about consent, which is `telemetry` alone.
-  telemetryAsked?: boolean
+  // The owner answered, whatever they said: on the card in the corner (UsageInvite), in the introduction or with the
+  // switch. Only that they won't be asked again: consent is `telemetry` alone.
+  telemetryInvited?: boolean
   tucaApplyNow?: boolean // what the Tuca changes inside the app (agents, teams, channels, routines) applies at once, with Desfazer; access waits for a click. Unset: on
 }
 

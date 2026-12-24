@@ -27,7 +27,7 @@ import { Dialogs } from './components/Dialogs'
 import { AgentCardLayer } from './components/AgentCard'
 import { LooksWindow } from './components/Looks'
 import { WhatsNew } from './components/Update'
-import { UsageAsk } from './components/UsageSetting'
+import { UsageInvite } from './components/UsageSetting'
 import { startUsage } from './usage'
 import { CoreDown, Toasts } from './components/Toast'
 import { BOOT_SLOW_MS, bootScreen } from '../../shared/boot-screen'
@@ -238,7 +238,7 @@ export function App(): ReactNode {
       <NameModal />
       <LooksWindow />
       <WhatsNew />
-      <UsageAsk />
+      <UsageInvite />
       <Lightbox />
       <ImageMenu />
       <JoinedNotice />
