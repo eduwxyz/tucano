@@ -6,6 +6,7 @@ import { Fragment, useLayoutEffect, useEffect, useRef, useState, useSyncExternal
 import { pairOther, personName, conversationTitle, agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openPair, openThread, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, teamMode, useStore, type Agent, type Conversation, type State, type View } from '../store'
 import { AgentAvatar, Icon, MeAvatar, type IconName } from './ui'
 import { WorkspaceManager } from './WorkspaceManager'
+import { WorkspacePage } from './WorkspacePage'
 import { Modal } from './Modal'
 import { LoginHost } from './LoginTerminal'
 import { FeedbackDialog } from './Feedback'
@@ -94,7 +95,12 @@ function DialogBody(): ReactNode {
   const dialog = useStore((s) => s.dialog)
   const conv = useStore((s) => (s.dialog && 'id' in s.dialog ? s.conversations.find((c) => c.id === (s.dialog as { id: string }).id) : undefined))
   const close = (): void => openDialog(null)
-  if (dialog?.kind === 'workspaces') return <WorkspaceManager onClose={close} create={dialog.create} />
+  if (dialog?.kind === 'workspaces') {
+    const { edit, copy } = dialog
+    if (edit) return <WorkspacePage key={edit} id={edit} onClose={close} />
+    // Not copying after all goes back to the workspace it was asked from.
+    return <WorkspaceManager onClose={copy ? () => openDialog({ kind: 'workspaces', edit: copy }) : close} create={dialog.create} copy={copy} />
+  }
   if (dialog?.kind === 'shortcuts') return <Shortcuts onClose={close} />
   if (dialog?.kind === 'search') return <Search key={dialog.conversationId} conversationId={dialog.conversationId} onClose={close} />
   if (dialog?.kind === 'archived') return <Archived onClose={close} />
@@ -655,7 +661,7 @@ function Search({ onClose, conversationId }: { onClose: () => void; conversation
   const active = state.view?.kind === 'conversation' ? state.view.id : undefined
   const quick: Hit[] = [
     ...(active ? [{ key: 'find', label: L('ui.desktop.find'), detail: shortcut(state.platform, 'F'), icon: 'search' as IconName, go: () => openDialog({ kind: 'search', conversationId: active }) }] : []),
-    { key: 'activity', label: L('ui.desktop.activity'), detail: '', icon: 'bell', go: () => window.dispatchEvent(new CustomEvent('tucano:open-activity')) },
+    { key: 'notices', label: L('ui.notices.notifications'), detail: '', icon: 'bell', go: () => window.dispatchEvent(new CustomEvent('tucano:open-notices')) },
     { key: 'keys', label: L('ui.desktop.keys'), detail: shortcut(state.platform, '/'), icon: 'keyboard', go: () => openDialog({ kind: 'shortcuts' }) }
   ]
   const recent = state.recents.flatMap((id): Hit[] => {

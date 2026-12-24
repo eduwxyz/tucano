@@ -21,8 +21,9 @@ const PARTS = (): Record<WorkspacePart, { label: string; about: string }> => ({
 // Creating and duplicating are the same: a name, and what comes along from a workspace.
 type Draft = { from: { id: string; name: string }; name: string; parts: WorkspaceParts; duplicate: boolean }
 
-// `create`: opened from the switcher's +, straight to naming the new workspace.
-export function WorkspaceManager({ onClose, create = false }: { onClose: () => void; create?: boolean }): ReactNode {
+// `create`: opened from the switcher's +, straight to naming the new workspace. `copy`: from a workspace's
+// own window, straight to naming its copy.
+export function WorkspaceManager({ onClose, create = false, copy }: { onClose: () => void; create?: boolean; copy?: string }): ReactNode {
   const { list, error: loadError } = useWorkspaceList()
   const selectedId = list?.selected
   const workspaces = sortWorkspaces(list?.workspaces)
@@ -41,18 +42,23 @@ export function WorkspaceManager({ onClose, create = false }: { onClose: () => v
     const here = list?.workspaces.find((w) => w.id === list.selected)
     return here ? { from: { id: here.id, name: here.name }, name: '', parts: workspaceParts({ general: true }), duplicate: false } : null
   }
-  // From the switcher's +: the form as soon as the list says which workspace this is.
+  const copyOf = (w: { id: string; name: string }): Draft => ({ from: { id: w.id, name: w.name }, name: suggestWorkspaceCopyName(w.name, (list?.workspaces ?? []).map((workspace) => workspace.name)), parts: ALL_PARTS, duplicate: true })
+  // From the switcher's +, or to copy one: the form as soon as the list says which workspace it is about.
+  const straight = create || !!copy
   useEffect(() => {
-    if (create && list && !draft) setDraft(newDraft())
+    if (!list || draft) return
+    const from = copy && list.workspaces.find((w) => w.id === copy)
+    if (from) setDraft(copyOf(from))
+    else if (straight) setDraft(newDraft())
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [create, list])
+  }, [create, copy, list])
   const perform = async (action: () => Promise<unknown>): Promise<void> => {
     setBusy(true)
     setError('')
     try { await action() } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
     finally { setBusy(false) }
   }
-  const back = (): void => { if (create) onClose(); else { setDraft(null); setError('') } }
+  const back = (): void => { if (straight) onClose(); else { setDraft(null); setError('') } }
   const close = (): void => { if (!busy) { if (draft) back(); else onClose() } }
   const save = (): Promise<void> => perform(async () => {
     if (!api || !draft || !draft.name.trim()) return
@@ -61,7 +67,7 @@ export function WorkspaceManager({ onClose, create = false }: { onClose: () => v
     await api.switch(id)
   })
   if (!api) return null
-  if (create && !draft) return null // waiting for the list
+  if (straight && !draft) return null // waiting for the list
   if (draft) {
     const info = PARTS()
     const nothing = !WORKSPACE_PARTS.some((p) => draft.parts[p])
@@ -129,7 +135,7 @@ export function WorkspaceManager({ onClose, create = false }: { onClose: () => v
           <div className="row">
             <button className="icon-btn workspace-manager__switch" disabled={busy || selected} aria-pressed={selected} title={switchTitle} aria-label={switchTitle} onClick={() => void perform(() => api.switch(w.id))}><Icon name="check" size={16} /></button>
             <button className="icon-btn workspace-manager__pause" disabled={busy || w.status !== 'ready'} aria-pressed={w.paused} title={pauseTitle} aria-label={pauseTitle} onClick={() => void perform(() => api.setPaused(!w.paused, w.id))}><Icon name={w.paused ? 'play' : 'pause'} size={16} /></button>
-            <button className="icon-btn" disabled={busy || w.status !== 'ready'} title={duplicateTitle} aria-label={duplicateTitle} onClick={() => { setError(''); setDraft({ from: { id: w.id, name: w.name }, name: suggestWorkspaceCopyName(w.name, (list?.workspaces ?? []).map((workspace) => workspace.name)), parts: ALL_PARTS, duplicate: true }) }}><Icon name="copy" size={16} /></button>
+            <button className="icon-btn" disabled={busy || w.status !== 'ready'} title={duplicateTitle} aria-label={duplicateTitle} onClick={() => { setError(''); setDraft(copyOf(w)) }}><Icon name="copy" size={16} /></button>
             <button className="icon-btn workspace-manager__delete" disabled={busy || w.isDefault} title={deleteTitle} aria-label={deleteTitle} onClick={() => void perform(() => api.delete(w.id))}><Icon name="trash" size={16} /></button>
           </div>
         </div>

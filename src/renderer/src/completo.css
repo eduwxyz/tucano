@@ -1294,3 +1294,567 @@ button.agent-hero__face {
   border: 0;
   background: none;
 }
+
+/* ---------- the account's menu (AccountMenu.tsx) ---------- */
+:root[data-skin] .bar-account .workspace-picker__menu {
+  width: 312px;
+  max-height: min(78vh, 640px);
+  padding: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 20px;
+  background: var(--field);
+}
+.acct__me,
+.acct__place > button:first-child,
+.acct__new {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.acct__me {
+  gap: 13px;
+  padding: 14px;
+  border-radius: 14px;
+  background: linear-gradient(120deg, var(--ticket-pale), var(--ticket));
+}
+.acct__who {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.acct__who > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.acct__who strong {
+  font-size: 14.5px;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+}
+.acct__who > span {
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.acct__who > .is-waiting {
+  color: var(--accent);
+  font-weight: 550;
+}
+.acct__me .acct__who strong {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.acct__edit {
+  flex: none;
+  padding: 5px 11px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--field) 80%, transparent);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.acct__me:hover .acct__edit {
+  background: var(--field);
+}
+.acct__places {
+  display: grid;
+  gap: 2px;
+  padding: 10px 0 8px;
+}
+.acct__label {
+  padding: 2px 10px 5px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.acct__place {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 14px;
+}
+.acct__place > button:first-child {
+  padding: 8px 46px 8px 10px;
+  border-radius: inherit;
+}
+.acct__place:hover,
+.acct__new:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.acct__place.is-here {
+  background: color-mix(in srgb, var(--text) 5%, var(--field));
+}
+.acct__logo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 15%, var(--field));
+  color: var(--accent);
+  font-size: 16px;
+  font-weight: 700;
+}
+.acct__logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.is-here .acct__logo {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+.acct__me > .acct__logo {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  font-size: 21px;
+}
+.acct__pencil {
+  position: absolute;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.acct__place:not(.is-here, :hover, :focus-within) .acct__pencil {
+  opacity: 0;
+}
+.acct__pencil:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+.acct__new {
+  padding: 6px 10px;
+  border-radius: 14px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.acct__logo.is-new {
+  height: 30px;
+  background: none;
+  color: var(--text-3);
+}
+:root[data-skin] .bar-account .workspace-picker__menu > .menu__item {
+  gap: 12px;
+  min-height: 38px;
+  padding: 0 10px;
+  border-radius: 12px;
+  color: var(--text);
+  font-size: 14px;
+}
+
+:root[data-skin] .bar-account .workspace-picker__menu > .menu__item > .icon {
+  flex: none;
+  width: 38px;
+  height: 17px;
+  color: var(--text-3);
+}
+:root[data-skin] .bar-account .workspace-picker__menu > .menu__item:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text);
+}
+:root[data-skin] .bar-account .workspace-picker__menu > .menu__sep {
+  margin: 0 10px 8px;
+}
+.acct__me + .menu__sep {
+  margin-top: 8px !important;
+}
+
+/* ---------- a workspace, in its window (WorkspacePage.tsx) ---------- */
+.modal__card.ws-page {
+  width: min(500px, calc(100vw - 32px));
+}
+:root[data-skin] .ws-page > .modal__head > strong {
+  color: var(--text-3);
+  font-size: 13.5px;
+  font-weight: 550;
+  letter-spacing: 0;
+}
+.ws-page__top {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 6px 0 18px;
+  border-radius: 24px;
+}
+.ws-page__top.is-over {
+  outline: 2px dashed var(--accent);
+  outline-offset: 8px;
+}
+.ws-page__pic {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: var(--primary);
+  color: var(--primary-text);
+  font: inherit;
+  font-size: 34px;
+  font-weight: 720;
+  cursor: pointer;
+}
+.ws-page__pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+.ws-page__pic i {
+  position: absolute;
+  right: -6px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--field);
+  color: var(--text-2);
+  box-shadow: 0 0 0 1px var(--border), 0 2px 6px rgb(0 0 0 / 0.13);
+}
+.ws-page__who {
+  flex: 1;
+  min-width: 0;
+}
+.ws-page__who .form-title {
+  margin-bottom: 0;
+}
+.ws-page__who > span {
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+.ws-page__draw {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--soft);
+}
+.ws-page__draw small {
+  flex-basis: 100%;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.ws-page__link {
+  flex: 1 1 100%;
+  display: flex;
+  gap: 8px;
+}
+.ws-page__link input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+}
+.ws-page :is(.ws-page__draw, .ws-page__rows) .btn {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+.ws-page__rows {
+  border-radius: 16px;
+  background: var(--soft);
+}
+.ws-page__rows > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 66px;
+  padding: 11px 16px;
+}
+.ws-page__rows > div + div {
+  border-top: 1px solid var(--soft-line, var(--border));
+}
+.ws-page__rows > div > .icon {
+  flex: none;
+  color: var(--text-3);
+}
+.ws-page__top > .btn {
+  flex: none;
+  height: 38px;
+  padding: 0 17px;
+  border-radius: 11px;
+}
+.ws-page__rows > div > span {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.ws-page__rows strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.ws-page__rows small {
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.ws-page__rows .is-off strong {
+  color: var(--text-2);
+}
+.ws-page__rows .ws-page__del {
+  color: var(--danger);
+}
+
+/* What goes to a new workspace: soft blocks, and only the check says which. */
+:root[data-skin] .workspace-manager__parts {
+  gap: 8px;
+}
+:root[data-skin] .workspace-manager__carry,
+:root[data-skin] .workspace-manager__carry:has(input:checked) {
+  gap: 11px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--soft);
+  box-shadow: none;
+}
+:root[data-skin] .workspace-manager__carry strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+:root[data-skin] .workspace-manager__carry input {
+  accent-color: var(--primary);
+}
+
+/* ---------- the bell (Notices.tsx) ---------- */
+/* A dot: the number is beside "Pra você". */
+.notices {
+  position: fixed;
+  left: 12px;
+  bottom: 70px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: min(430px, calc(100vw - 24px));
+  max-height: min(74vh, 680px);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 22px;
+  background: var(--field, var(--panel));
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+  transform-origin: 200px 100%;
+  animation: menu-in var(--duration-quick) var(--ease-smooth-out) backwards;
+}
+.notices:focus {
+  outline: none;
+}
+.notices > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 16px 10px 20px;
+}
+.notices > header strong {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.028em;
+}
+.notices__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 10px 10px;
+}
+.notices h3 {
+  margin: 0;
+  padding: 14px 10px 5px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.notices h3::first-letter {
+  text-transform: uppercase;
+}
+.notices__waits {
+  padding: 2px 2px 4px;
+  border: 1px solid var(--ticket-line);
+  border-radius: 17px;
+  background: linear-gradient(110deg, var(--ticket-pale), var(--ticket));
+}
+.notices__waits h3 {
+  padding: 10px 9px 3px;
+  color: var(--accent);
+  font-weight: 630;
+}
+.notice > button {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.notices__waits .notice > button {
+  padding: 8px 7px;
+}
+.notice > button:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.notice__text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.notice__title {
+  font-size: 14px;
+  line-height: 1.35;
+}
+.notice__title b {
+  font-weight: 640;
+}
+.notice__say {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.notice.is-failed .notice__say {
+  color: var(--danger);
+}
+.notice time {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 2px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.notice time i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.notice time .is-live {
+  margin-top: 5px;
+  animation: fade-pulse var(--dur-loop) var(--ease-in-out) infinite;
+}
+.notices__all,
+.notices__more {
+  width: 100%;
+  height: 34px;
+  padding: 0 0 0 55px;
+  text-align: left;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 580;
+  cursor: pointer;
+}
+:is(.notices__all, .notices__more):hover {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.notice__file {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 10px 8px 58px;
+}
+.notice__file button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 5%, var(--field));
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.notice__file button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notice__file .notice__save {
+  flex: none;
+  background: none;
+  color: var(--accent);
+  font-weight: 580;
+}
+.notices > footer {
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+}
+.notices > footer button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.notices > footer button:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text);
+}
+.notices__empty {
+  margin: 0;
+  padding: 26px 24px 34px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.55;
+  text-align: center;
+}

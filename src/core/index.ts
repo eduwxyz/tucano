@@ -915,6 +915,16 @@ process.parentPort.on('message', (e) => {
     }
     return
   }
+  if (r?.type === 'workspace-rename') {
+    try {
+      if (closing || typeof r.name !== 'string') throw new Error('Workspace cannot be renamed right now')
+      api.updateSettings({ patch: { workspaceLabel: r.name } }, ownerCtx())
+      process.parentPort.postMessage({ type: 'workspace-renamed' })
+    } catch (error) {
+      process.parentPort.postMessage({ type: 'workspace-renamed', error: error instanceof Error ? error.message : String(error) })
+    }
+    return
+  }
   // The tray's Show in Dock (a Mac): the same setting as Settings › General › Menu bar only.
   if (r?.type === 'menu-bar-only' && typeof r.on === 'boolean') {
     api.updateSettings({ patch: { menuBarOnly: r.on } }, ownerCtx())
