@@ -25,8 +25,10 @@ import { Hub, hubTab } from './components/Hubs'
 import { CoachLayer } from './components/Coach'
 import { Dialogs } from './components/Dialogs'
 import { AgentCardLayer } from './components/AgentCard'
+import { LooksWindow } from './components/Looks'
 import { WhatsNew } from './components/Update'
 import { UsageAsk } from './components/UsageSetting'
+import { startUsage } from './usage'
 import { CoreDown, Toasts } from './components/Toast'
 import { BOOT_SLOW_MS, bootScreen } from '../../shared/boot-screen'
 import { Icon } from './components/ui'
@@ -56,6 +58,7 @@ export function App(): ReactNode {
   const omarchy = useOmarchy()
   const leve = useStore(isLeve)
   const layout = useLayout(!!view && !intro && !leve, mac)
+  useEffect(startUsage, [])
   useEffect(() => { layout.hide() }, [view])
   // A Leve screen left in the history (or the address) after switching to Completo: its first channel.
   const leveOnly = !leve && !!view && LEVE_KINDS.includes(view.kind)
@@ -233,6 +236,7 @@ export function App(): ReactNode {
       <Dialogs />
       <InviteDialogs />
       <NameModal />
+      <LooksWindow />
       <WhatsNew />
       <UsageAsk />
       <Lightbox />

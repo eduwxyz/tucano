@@ -362,7 +362,7 @@ export function RoutinesPage(): ReactNode {
       {open && <Popover occ={open.occ} rect={open.rect} onClose={() => setOpen(null)} onEdit={(r) => (setOpen(null), setDraft({ ...r }))} onDuplicate={(r) => (setOpen(null), setDraft(duplicateDraft(r)))} />}
 
       {draft && (
-        <Modal title={draft.id ? L('ui.routines.editRoutine') : L('ui.routines.newRoutine')} variant="form" onClose={() => setDraft(null)}>
+        <Modal usage="routine" title={draft.id ? L('ui.routines.editRoutine') : L('ui.routines.newRoutine')} variant="form" onClose={() => setDraft(null)}>
           <RoutineForm key={draft.id ?? 'new'} draft={draft} onChange={setDraft} onClose={() => setDraft(null)} />
         </Modal>
       )}

@@ -10,6 +10,7 @@ import { NoticesButton } from './Notices'
 import { Icon, MeAvatar } from './ui'
 import { useServers } from './Servers'
 import { useSidebarParts } from './Missions'
+import { used } from '../usage'
 import { openFeedback } from './Feedback'
 import { setChannelHidden, topLabel, setHidden, useAvailable, useHidden, useHiddenChannels } from './sidebar-top'
 import { followOmarchy, useOmarchy } from '../omarchy'
@@ -128,7 +129,7 @@ export function WorkspaceMenu({ leve, account, me }: { leve?: { face: ReactNode;
   }
   return (
     <div className="workspace-picker ws-menu" ref={root}>
-      <button ref={button} className="workspace-picker__button" title={name} aria-label={L('ui.workspaces.nameWorkspacesAndSettings', { name })} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button ref={button} className="workspace-picker__button" title={name} aria-label={L('ui.workspaces.nameWorkspacesAndSettings', { name })} aria-haspopup="menu" aria-expanded={open} onClick={() => (open || used('account_menu'), setOpen(!open))}>
         {me ? <MeAvatar initials={initials(me.name)} picture={me.picture} size={30} /> : <WorkspaceMark key={selectedPicture ?? ''} className="workspace__logo" name={name} picture={selectedPicture} />}
         {me ? (
           <span className="workspace__text">
@@ -242,7 +243,7 @@ export function WorkspaceMenu({ leve, account, me }: { leve?: { face: ReactNode;
           </button>
         )}
         {account && api && workspaces.length > 1 && (
-          <button className="menu__item" role="menuitem" disabled={busy} onClick={() => void perform(() => api.setPaused(!allPaused)).then(() => setOpen(false))}>
+          <button className="menu__item" data-use="workspace_pause_all" role="menuitem" disabled={busy} onClick={() => void perform(() => api.setPaused(!allPaused)).then(() => setOpen(false))}>
             <Icon name={allPaused ? 'play' : 'pause'} size={15} />
             <span className="grow">{allPaused ? L('ui.workspaces.resumeEveryWorkspace') : L('ui.workspaces.pauseEveryWorkspace')}</span>
           </button>
@@ -356,11 +357,11 @@ export function SidebarAccount({ me }: { me?: Person }): ReactNode {
       {desktop && <NoticesButton />}
       {/* Following an Omarchy desktop's theme, the side is the desktop's. */}
       {!omarchy?.on && (
-        <button className="icon-btn" title={side} aria-label={side} onClick={() => updateSettings({ theme: dark ? 'light' : 'dark' })}>
+        <button className="icon-btn" data-use="theme_side" title={side} aria-label={side} onClick={() => updateSettings({ theme: dark ? 'light' : 'dark' })}>
           <Icon name={dark ? 'sun' : 'moon'} size={16} />
         </button>
       )}
-      <button className={`icon-btn sidebar__gear ${onSettings ? 'is-active' : ''}`} title={L('ui.workspaces.settingsShortcut', { shortcut: shortcut(platform, ',') })} aria-label={L('ui.workspaces.settings')} onClick={() => navigate({ kind: 'settings' })}>
+      <button data-use="settings_gear" className={`icon-btn sidebar__gear ${onSettings ? 'is-active' : ''}`} title={L('ui.workspaces.settingsShortcut', { shortcut: shortcut(platform, ',') })} aria-label={L('ui.workspaces.settings')} onClick={() => navigate({ kind: 'settings' })}>
         <Icon name="gear" size={16} />
       </button>
     </div>

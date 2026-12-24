@@ -224,7 +224,7 @@ export function LoginEditor({ l, mine, agentId, onClose, onSaved }: { l?: VaultL
   }
   const toggle = (id: string): void => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]))
   return (
-    <Modal title={l ? L('ui.vault.editTheLoginForHost', { host: host(l.origin) }) : mine ? L('ui.vault.newPersonalLogin2') : L('ui.vault.newLogin')} onClose={onClose}>
+    <Modal usage="vault_login" title={l ? L('ui.vault.editTheLoginForHost', { host: host(l.origin) }) : mine ? L('ui.vault.newPersonalLogin2') : L('ui.vault.newLogin')} onClose={onClose}>
       <form
         className="vault-editor"
         onSubmit={(e) => {
@@ -332,7 +332,7 @@ function KeyEditor({ k, mine, onClose, onSaved }: { k?: VaultKey; mine: boolean;
   }
   const toggle = (id: string): void => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]))
   return (
-    <Modal title={k ? L('ui.vault.editName', { name: k.name }) : mine ? L('ui.vault.newPersonalKey2') : L('ui.vault.newKey')} onClose={onClose}>
+    <Modal usage="vault_key" title={k ? L('ui.vault.editName', { name: k.name }) : mine ? L('ui.vault.newPersonalKey2') : L('ui.vault.newKey')} onClose={onClose}>
       <form
         className="vault-editor"
         onSubmit={(e) => {
@@ -407,7 +407,7 @@ function ImportEnv({ have, mine, onClose, onSaved }: { have: VaultKey[]; mine: b
       .finally(() => setBusy(false))
   }
   return (
-    <Modal title={L('ui.vault.importEnv')} onClose={onClose}>
+    <Modal usage="vault_import" title={L('ui.vault.importEnv')} onClose={onClose}>
       <p className="small modal__lead">{L('ui.vault.pasteTheFileContentsEach')}</p>
       <textarea className="vault-import__text" rows={6} spellCheck={false} autoFocus value={text} placeholder={'STRIPE_KEY=sk_live_…\nDATABASE_URL=postgres://…'} onChange={(e) => setText(e.target.value)} />
       {lines.length > 0 && (

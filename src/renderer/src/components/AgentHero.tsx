@@ -56,7 +56,7 @@ export function AgentHero({
       </div>
       <div className="agent-hero__body">
         {edits ? (
-          <button type="button" className="agent-hero__face" title={L('ui.pages.changeTheLook')} aria-label={L('ui.pages.changeTheLook')} aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
+          <button type="button" className="agent-hero__face" data-use="agent_face" title={L('ui.pages.changeTheLook')} aria-label={L('ui.pages.changeTheLook')} aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
             {face}
             <span className="agent-hero__pencil" aria-hidden>
               <Icon name="edit" size={14} />

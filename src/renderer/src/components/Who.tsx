@@ -6,6 +6,7 @@ import { L } from '../../../shared/lang'
 import { seesChannel } from '../../../shared/access'
 import { canEditChannel, initials, openDialog, openPair, openPanel, teamMode, useStore, type Agent, type Conversation, type Person } from '../store'
 import { readSession, writeSession } from '../session'
+import { used } from '../usage'
 import { AgentCardButton } from './AgentCard'
 import { AgentAvatar, Icon, MeAvatar } from './ui'
 
@@ -35,7 +36,8 @@ export function useWho(on: boolean): Who {
     setSaved(next ? 'open' : 'closed')
     writeSession(KEY, next ? 'open' : 'closed')
   }
-  return { open, toggle: () => set(!open), close: () => set(false) }
+  const press = (next: boolean): void => (used(next ? 'channel_people_show' : 'channel_people_hide'), set(next))
+  return { open, toggle: () => press(!open), close: () => press(false) }
 }
 
 // Who reads a channel: its own people when it's closed; otherwise everyone who may see it. Me first.

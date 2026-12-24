@@ -7,7 +7,7 @@ import type { Db } from './db'
 
 export function initializeWorkspace(db: Db, env: NodeJS.ProcessEnv = process.env): void {
   if (!db.created) return
-  db.setSettings({ skin: NEW_INSTALL_SKIN })
+  db.setSettings({ skin: NEW_INSTALL_SKIN, looksSeen: true })
   // Demo seeding belongs to the original test install, never a workspace made
   // from the switcher. Even in fake mode those follow the normal introduction.
   const demo = env['TUCANO_DEFAULT_WORKSPACE'] !== '0' &&

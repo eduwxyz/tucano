@@ -1521,7 +1521,7 @@ function Born(p: { agent: Agent; goal: Goal; patch: (a: Partial<Agent>) => void;
         </div>
       </section>
       {connecting && goal.connector && (
-        <Modal title={L('ui.intro.connectAnAccount')} className="intro-connect" onClose={() => setConnecting(false)}>
+        <Modal usage="connector_setup" title={L('ui.intro.connectAnAccount')} className="intro-connect" onClose={() => setConnecting(false)}>
           <ConnectorGrid status={STATUS()} query={goal.connector.id.startsWith('google-') ? `Google ${goal.connector.id.slice(7)}` : goal.connector.id} onManage={() => setConnecting(false)} />
         </Modal>
       )}

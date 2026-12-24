@@ -130,6 +130,27 @@ describe('the usage data, from the real core', () => {
     expect(captured.filter((c) => c.event.payload.name === 'skin_chosen').map((c) => c.event.payload.properties['skin'])).toEqual(['olinda'])
   })
 
+  it('counts screens, actions and settings by name, never what they carried', async () => {
+    const seen = { name: 'screen_viewed', props: { screen: 'board', door: 'sidebar', seconds: 3, used: false, name: MARK } }
+    await owner.call('trackUsage', { events: [seen, { name: 'action_done', props: { action: 'deleteAgent' } }, { name: 'agent_created', props: {} }] })
+    await owner.call('createChannel', { name: `dois-${MARK}` })
+    await owner.call('updateSettings', { patch: { context: `contexto ${MARK}`, folded: ['x'] } })
+    await owner.call('createChannel', { name: '' }).catch(() => {})
+    for (const name of ['screen_viewed', 'action_done', 'setting_changed']) await arrive(name)
+    const props = (name: string): Record<string, unknown>[] => captured.filter((c) => c.event.payload.name === name).map((c) => c.event.payload.properties)
+    expect(props('screen_viewed')).toEqual([expect.objectContaining({ screen: 'board', door: 'sidebar', seconds: 3, used: false })])
+    expect(props('screen_viewed')[0]).not.toHaveProperty('name')
+    // Each once a minute, however many times; and a window can't say something was done: the core sees that for itself.
+    const done = props('action_done').map((p) => p['action'])
+    expect(done.filter((a) => a === 'createChannel')).toHaveLength(1)
+    expect(done).toEqual(expect.arrayContaining(['saveAgent', 'saveRoutine', 'runRoutine']))
+    expect(done).not.toContain('deleteAgent')
+    expect(props('setting_changed').map((p) => p['setting'])).toEqual(['context'])
+    await flush()
+    expect(props('error_shown').at(-1)).toMatchObject({ area: 'action', action: 'createChannel' })
+    for (const c of captured) expect(c.body.toLowerCase()).not.toContain(MARK)
+  })
+
   it("names a person by their own id for this, never their internal one, and no call hands it out", async () => {
     const theirs = db.telemetryId(db.ownerId())
     const byPerson = captured.filter((c) => c.event.payload.profileId)

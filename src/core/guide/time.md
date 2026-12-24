@@ -4,7 +4,7 @@
 Um time só existe num Tucano num servidor (o seu ou o Cloud), ligado pra todos. O do computador é de uma pessoa só.
 
 ## Convidar
-**Convidar pessoas**, no pé da barra lateral: nome, o que faz e papel; sai uma mensagem pronta. O link vale uma vez, por 7 dias; enquanto isso, **Configurações › Workspace › Pessoas** tem **Gerar outro link** e **Cancelar convite**. Quem convidou é avisado.
+**Convidar pessoas**, no pé da barra: nome, o que faz e papel; sai a mensagem pronta. O link vale uma vez, por 7 dias; enquanto isso, **Configurações › Workspace › Pessoas** tem **Gerar outro link** e **Cancelar convite**. Quem convidou é avisado.
 
 ## Papéis
 - **Dono**: tudo, inclusive mudar admins.

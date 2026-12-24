@@ -97,7 +97,8 @@ export const settingsTabAliases: Readonly<Record<string, SettingsSectionId>> = {
   harnesses: 'harnesses-keys',
   pessoas: 'workspace-people',
   atividade: 'workspace-activity',
-  conta: 'app-account'
+  conta: 'app-account',
+  aparencia: 'app-appearance'
 }
 
 // What the search finds besides a subject's name: the controls in it, as a person would call them.

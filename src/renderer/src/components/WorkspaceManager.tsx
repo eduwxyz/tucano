@@ -73,7 +73,7 @@ export function WorkspaceManager({ onClose, create = false, copy }: { onClose: (
     const nothing = !WORKSPACE_PARTS.some((p) => draft.parts[p])
     const pick = (p: WorkspacePart, on: boolean): void => setDraft({ ...draft, parts: workspaceParts({ ...draft.parts, [p]: on }) })
     const title = draft.duplicate ? L('ui.workspaceManager.duplicateWorkspace') : L('ui.workspaceManager.createWorkspace')
-    return <Modal key="draft" title={title} onClose={close} className="workspace-manager">
+    return <Modal usage="workspace_new" key="draft" title={title} onClose={close} className="workspace-manager">
       <div className="workspace-manager__body">
         <label className="field">
           <span className="field__label">{L('ui.workspaceManager.workspaceName')}</span>
@@ -110,7 +110,7 @@ export function WorkspaceManager({ onClose, create = false, copy }: { onClose: (
   }
   const editing = workspaces.find((w) => w.id === editingId)
   return <>
-    <Modal key="manager" title={L('ui.workspaceManager.manageWorkspaces')} onClose={close} className="workspace-manager" actions={
+    <Modal usage="workspace_manage" key="manager" title={L('ui.workspaceManager.manageWorkspaces')} onClose={close} className="workspace-manager" actions={
     <button className="btn btn--sm" disabled={busy || !available.length} title={allPaused ? L('ui.workspaceManager.resumeAllRoutines') : L('ui.workspaceManager.pauseAllRoutines')} aria-label={allPaused ? L('ui.workspaceManager.resumeAllRoutines') : L('ui.workspaceManager.pauseAllRoutines')} onClick={() => void perform(() => api.setPaused(!allPaused))}>
       <Icon name={allPaused ? 'play' : 'pause'} size={14} />{allPaused ? L('ui.workspaceManager.resumeAll') : L('ui.workspaceManager.pauseAll')}
     </button>

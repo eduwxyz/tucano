@@ -133,6 +133,7 @@ import { readMiniAppDataOp } from '../shared/mini-app-kit'
 import { BUILD_SECRET, consentOf, usageLock, usageTransport, UsageTelemetry } from './usage-telemetry'
 import { DEFAULT_SKIN } from '../shared/skins'
 import { attachmentKind, CLIENT_EVENTS, CLIENTS, modelForUsage, type Client, type Surface } from '../shared/usage-telemetry'
+import { COUNTED, USAGE_SETTINGS } from '../shared/usage-actions'
 
 // Before any child process: the OTEL_* settings can hold a backend's key, and agents inherit this environment.
 const otelEnv = takeOtelEnv(process.env)
@@ -829,7 +830,27 @@ const cleanQuit = (): void => rmSync(RUNNING_MARK, { force: true })
   if (appVersion) db.setMeta('telemetry.version', appVersion)
 }
 // An error a person was shown, by its kind (never its text).
-const usageError = (area: 'turn' | 'action' | 'connector' | 'engine', e: unknown, person?: string): void => usageData.track('error_shown', { area, code: errorKind(e) }, person)
+const usageError = (area: 'turn' | 'action' | 'connector' | 'engine', e: unknown, person?: string, action?: string): void => usageData.track('error_shown', { area, code: errorKind(e), ...(action ? { action } : {}) }, person)
+// A person did something, by the name of the call and nothing it carried; the same thing again within a minute (a
+// page that saves as it's typed) is one. A change of settings says which ones, never to what.
+const DID_EVERY_MS = 60_000
+const lastDid = new Map<string, number>()
+function usageDid(person: Person, method: Method, params: unknown): void {
+  try {
+    const settingsChanged = method === 'updateSettings'
+    if ((!settingsChanged && !COUNTED[method]) || !usageData.on) return
+    const once = (what: string): boolean => {
+      const key = `${person.id}:${what}`
+      const now = Date.now()
+      if (now - (lastDid.get(key) ?? 0) < DID_EVERY_MS) return false
+      lastDid.set(key, now)
+      return true
+    }
+    if (!settingsChanged) return void (once(method) && usageData.track('action_done', { action: method }, person.id))
+    const patch = (params as { patch?: Record<string, unknown> } | null)?.patch ?? {}
+    for (const setting of USAGE_SETTINGS) if (Object.hasOwn(patch, setting) && once(`setting:${setting}`)) usageData.track('setting_changed', { setting }, person.id)
+  } catch {} // the call went through: counting it never gets in its way
+}
 // The first time today a person opens a window (or the phone) on this Tucano.
 function usageOpened(person: Person, data: unknown): void {
   if (!usageData.firstToday(`open:${person.id}`)) return
@@ -5302,13 +5323,16 @@ function handle(port: MessagePortMain, req: Request): void {
   Promise.resolve()
     .then(() => (admit(person, req.method as Method), fn(req.params ?? {}, { person, device: hub.deviceOf(port) })))
     .then(
-      (result) => reply({ result }),
+      (result) => {
+        reply({ result })
+        usageDid(person, req.method as Method, req.params)
+      },
       (e: unknown) => {
         console.error(`[core] ${req.method}`, e)
         // The page shows it as it comes: in people's words, the raw text stays in the log above
         // (and for anyone but the owner, no path on this machine).
         reply({ error: errorFor(e, person.role === 'owner') })
-        usageError(/connector/i.test(req.method) ? 'connector' : /engine|login|account|endpoint/i.test(req.method) ? 'engine' : 'action', e, person.id)
+        usageError(/connector/i.test(req.method) ? 'connector' : /engine|login|account|endpoint/i.test(req.method) ? 'engine' : 'action', e, person.id, req.method)
       }
     )
 }

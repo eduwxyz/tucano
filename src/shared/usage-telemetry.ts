@@ -6,6 +6,7 @@ import { LANGS } from './lang'
 import { SKINS } from './skins'
 import { CATALOG } from './connector-catalog'
 import { ENGINE_IDS, MODELS } from './types'
+import { DOORS, FEATURES, LOST_SIGNS, SCREENS, USAGE_ACTIONS, USAGE_SETTINGS, WINDOWS } from './usage-actions'
 
 export const USAGE_SCHEMA = 1
 
@@ -70,6 +71,7 @@ const oneOf = (values: readonly string[]): Rule => ({ kind: 'enum', values })
 const count = (max: number): Rule => ({ kind: 'count', max })
 const HOUR_MS = 60 * 60_000
 const MS = count(24 * HOUR_MS) // a day, at most: a reply or a run longer than that is not a number worth sending
+const SECONDS = count(24 * 60 * 60)
 const TOKENS = count(1_000_000_000)
 
 const engines = (): readonly string[] => ENGINE_IDS
@@ -114,7 +116,7 @@ function eventRules(): Record<string, Record<string, Rule>> {
     },
     routine_run: { trigger: oneOf(TRIGGERS), status: oneOf(END_STATES), duration_ms: MS },
     connector_added: { type: oneOf([...CATALOG.map((c) => c.id), 'custom']), result: oneOf(['ok', 'failed']) },
-    error_shown: { area: oneOf(ERROR_AREAS), code: oneOf(ERROR_CODES) },
+    error_shown: { area: oneOf(ERROR_AREAS), code: oneOf(ERROR_CODES), action: oneOf(USAGE_ACTIONS) },
     inventory_daily: {
       agents: count(100_000),
       channels: count(100_000),
@@ -126,6 +128,12 @@ function eventRules(): Record<string, Record<string, Rule>> {
       mode: oneOf(MODES)
     },
     app_updated: { from_version: { kind: 'version' }, to_version: { kind: 'version' } },
+    action_done: { action: oneOf(USAGE_ACTIONS) },
+    setting_changed: { setting: oneOf(USAGE_SETTINGS) },
+    screen_viewed: { screen: oneOf(SCREENS), from: oneOf(SCREENS), door: oneOf(DOORS), seconds: SECONDS, used: { kind: 'bool' }, mode: oneOf(MODES) },
+    window_closed: { window: oneOf(WINDOWS), screen: oneOf(SCREENS), seconds: SECONDS, used: { kind: 'bool' } },
+    feature_used: { feature: oneOf(FEATURES), screen: oneOf(SCREENS) },
+    lost_signal: { sign: oneOf(LOST_SIGNS), screen: oneOf(SCREENS) },
     unclean_exit: {},
     telemetry_disabled: {}
   })
@@ -145,13 +153,19 @@ export type UsageEventName =
   | 'error_shown'
   | 'inventory_daily'
   | 'app_updated'
+  | 'action_done'
+  | 'setting_changed'
+  | 'screen_viewed'
+  | 'window_closed'
+  | 'feature_used'
+  | 'lost_signal'
   | 'unclean_exit'
   | 'telemetry_disabled'
 
 export const isUsageEvent = (name: unknown): name is UsageEventName => typeof name === 'string' && Object.hasOwn(eventRules(), name)
 
 // The only events a window may hand the core (trackUsage): the rest the core sees for itself.
-export const CLIENT_EVENTS: readonly UsageEventName[] = ['onboarding_step', 'onboarding_completed']
+export const CLIENT_EVENTS: readonly UsageEventName[] = ['onboarding_step', 'onboarding_completed', 'screen_viewed', 'window_closed', 'feature_used', 'lost_signal']
 
 export type UsageProps = Record<string, string | number | boolean | string[]>
 

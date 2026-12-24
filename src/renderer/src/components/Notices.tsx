@@ -8,6 +8,7 @@ import { dayLabel, midnight } from '../approval-history'
 import { plainText } from '../plain'
 import { readSession, writeSession } from '../session'
 import { agentById, amAdmin, canSaveArtifact, conversationTitle, navigate, openPanel, openThread, saveArtifact, saveLabel, useStore, type State } from '../store'
+import { used } from '../usage'
 import { AgentAvatar, Icon } from './ui'
 
 const FAILED = ['failed', 'limit_reached', 'interrupted']
@@ -150,13 +151,13 @@ function Notices({ seen, onClose }: { seen: number; onClose: () => void }): Reac
             <h3>{L('ui.notices.waitingForYou')}</h3>
             {(allWaiting ? waiting : waiting.slice(0, SHOWN_WAITING)).map((r) => (
               <div key={r.key} className="notice">
-                <button onClick={go(r.open)}>
+                <button data-use="notice_waiting" onClick={go(r.open)}>
                   {line(r.agent, r.what, r.text)}
                   <time>{hour(r.at)}</time>
                 </button>
               </div>
             ))}
-            {!allWaiting && waiting.length > SHOWN_WAITING && <button className="notices__all" onClick={() => showAll(true)}>{L('ui.notices.seeNMore', { n: waiting.length - SHOWN_WAITING })}</button>}
+            {!allWaiting && waiting.length > SHOWN_WAITING && <button className="notices__all" data-use="notices_more" onClick={() => showAll(true)}>{L('ui.notices.seeNMore', { n: waiting.length - SHOWN_WAITING })}</button>}
           </section>
         )}
         {!waiting.length && !news.length && <p className="notices__empty">{L('ui.notices.nothingHereYet')}</p>}
@@ -164,7 +165,7 @@ function Notices({ seen, onClose }: { seen: number; onClose: () => void }): Reac
           <div key={r.key}>
             {(!i || dayAt(news[i - 1]!) !== dayAt(r)) && <h3>{dayLabel(dayAt(r))}</h3>}
             <div className={`notice is-${r.state}`}>
-              <button onClick={go(r.open)}>
+              <button data-use="notice_news" onClick={go(r.open)}>
                 {line(r.agent, r.what, r.text)}
                 <time>
                   {r.state === 'working' ? <i className="is-live" /> : hour(r.at)}
@@ -173,18 +174,18 @@ function Notices({ seen, onClose }: { seen: number; onClose: () => void }): Reac
               </button>
               {r.files.map((f) => (
                 <div key={f.id} className="notice__file">
-                  <button onClick={go(() => (r.open(), openPanel({ kind: 'artifact', id: f.id })))}><Icon name="doc" size={14} /> <span>{f.name}</span></button>
+                  <button data-use="notice_file" onClick={go(() => (r.open(), openPanel({ kind: 'artifact', id: f.id })))}><Icon name="doc" size={14} /> <span>{f.name}</span></button>
                   {canSaveArtifact(s) && <button className="notice__save" onClick={() => saveArtifact(f)}>{saveLabel()}</button>}
                 </div>
               ))}
             </div>
           </div>
         ))}
-        {more && <button className="notices__more" onClick={() => setLimit(limit + PAGE)}>{L('ui.desktop.more')}</button>}
+        {more && <button className="notices__more" data-use="notices_more" onClick={() => setLimit(limit + PAGE)}>{L('ui.desktop.more')}</button>}
       </div>
       {admin && (
         <footer>
-          <button onClick={go(() => navigate({ kind: 'report' }))}><Icon name="report" size={14} /> {L('ui.notices.howTheWeekWent')}</button>
+          <button data-use="notices_report" onClick={go(() => navigate({ kind: 'report' }))}><Icon name="report" size={14} /> {L('ui.notices.howTheWeekWent')}</button>
         </footer>
       )}
     </div>,
@@ -195,6 +196,7 @@ function Notices({ seen, onClose }: { seen: number; onClose: () => void }): Reac
 // The number of what waits is beside "Pra você"; here a dot says there is something to look at.
 export function NoticesButton(): ReactNode {
   const [open, setOpen] = useState(false)
+  useEffect(() => void (open && used('notices_open')), [open])
   // Never opened: what was said before now is no news.
   const [seen, setSeen] = useState(() => Number(readSession('notices')) || Date.now())
   const waiting = useStore((s) => s.inbox.questions.length + s.inbox.approvals.length)

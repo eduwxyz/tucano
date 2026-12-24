@@ -103,7 +103,7 @@ function TucaItem(): ReactNode {
 function OrgButton(): ReactNode {
   const active = useStore((s) => s.view?.kind === 'org')
   return (
-    <button className={`icon-btn icon-btn--sm agents-org ${active ? 'is-active' : ''}`} title={L('ui.sidebar.orgChartWhoAnswersToWhom')} aria-label={L('ui.sidebar.orgChart')} onClick={() => navigate({ kind: 'org' })}>
+    <button data-use="org_chart" className={`icon-btn icon-btn--sm agents-org ${active ? 'is-active' : ''}`} title={L('ui.sidebar.orgChartWhoAnswersToWhom')} aria-label={L('ui.sidebar.orgChart')} onClick={() => navigate({ kind: 'org' })}>
       <Glyph name="org" size={15} />
     </button>
   )

@@ -5,6 +5,7 @@ import { L } from '../../../shared/lang'
 import type { WorkspaceSummary } from '../../../shared/workspaces'
 import { iconFromFile, imageFromClipboard } from '../connector-icon'
 import { openDialog, toast } from '../store'
+import { used } from '../usage'
 import { Modal } from './Modal'
 import { Icon, type IconName } from './ui'
 import { pastedImage, PICTURES, useWorkspacePictureSave } from './WorkspacePicture'
@@ -41,10 +42,11 @@ function Page({ workspace: w, here, onClose }: { workspace: WorkspaceSummary; he
   const rename = (): void => {
     const clean = name.trim()
     if (!clean) return setName(w.name)
+    if (clean !== w.name) used('workspace_rename')
     if (clean !== w.name) void api.rename(w.id, clean).catch((e: unknown) => (pic.notice(e), setName(w.name)))
   }
   // A picture that went in closes the ways to pick one; one that didn't leaves them there, with the reason in a toast.
-  const draw = (value: Promise<string> | string): void => void pic.save(value).then((ok) => ok && (setDrawing(false), setLinking(false)))
+  const draw = (value: Promise<string> | string): void => void pic.save(value).then((ok) => ok && (used('workspace_picture'), setDrawing(false), setLinking(false)))
 
   const row = (icon: IconName, title: string, about: string, button?: ReactNode): ReactNode => (
     <div className={button ? '' : 'is-off'}>
@@ -58,7 +60,7 @@ function Page({ workspace: w, here, onClose }: { workspace: WorkspaceSummary; he
   )
 
   return (
-    <Modal title={L('ui.workspacePage.workspace')} onClose={onClose} className="ws-page">
+    <Modal usage="workspace" title={L('ui.workspacePage.workspace')} onClose={onClose} className="ws-page">
       <div
         onPaste={(e) => {
           const image = pastedImage(e)
@@ -136,19 +138,19 @@ function Page({ workspace: w, here, onClose }: { workspace: WorkspaceSummary; he
             w.paused ? 'play' : 'pause',
             w.paused ? L('ui.workspacePage.teamIsPaused') : L('ui.workspacePage.pauseTheTeam'),
             w.paused ? L('ui.workspacePage.nothingRunsUntilYouResume') : L('ui.workspacePage.noAgentStartsUntilYouResume'),
-            <button className={`btn ${w.paused ? 'btn--primary' : ''}`} disabled={busy || !ready} onClick={() => void perform(() => api.setPaused(!w.paused, w.id))}>{w.paused ? L('ui.workspacePage.resume') : L('ui.workspacePage.pause')}</button>
+            <button data-use="workspace_pause" className={`btn ${w.paused ? 'btn--primary' : ''}`} disabled={busy || !ready} onClick={() => void perform(() => api.setPaused(!w.paused, w.id))}>{w.paused ? L('ui.workspacePage.resume') : L('ui.workspacePage.pause')}</button>
           )}
           {row(
             'copy',
             L('ui.workspacePage.duplicate'),
             L('ui.workspacePage.anotherWithTheSameAgents'),
-            <button className="btn" disabled={busy || !ready} onClick={() => openDialog({ kind: 'workspaces', copy: w.id })}>{L('ui.workspacePage.duplicateIt')}</button>
+            <button className="btn" data-use="workspace_duplicate" disabled={busy || !ready} onClick={() => openDialog({ kind: 'workspaces', copy: w.id })}>{L('ui.workspacePage.duplicateIt')}</button>
           )}
           {row(
             'trash',
             L('ui.workspacePage.delete'),
             w.isDefault ? L('ui.workspacePage.theFirstOneStays') : L('ui.workspacePage.deletesWhatIsInIt'),
-            w.isDefault ? undefined : <button className="btn ws-page__del" disabled={busy} onClick={() => void perform(() => api.delete(w.id))}>{L('ui.workspacePage.deleteIt')}</button>
+            w.isDefault ? undefined : <button className="btn ws-page__del" data-use="workspace_delete" disabled={busy} onClick={() => void perform(() => api.delete(w.id))}>{L('ui.workspacePage.deleteIt')}</button>
           )}
         </div>
       </div>

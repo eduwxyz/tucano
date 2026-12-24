@@ -851,6 +851,7 @@ export interface Settings {
   // meets a reply's guts unless they went looking for them (it is the agent's, not the answer's).
   showThinking?: boolean
   seenVersion?: string // the last version whose news I closed; an update past it shows what's new once
+  looksSeen?: boolean // I was shown the looks once (components/Looks.tsx), or came after they existed
   accounts?: Account[] // more logins of Claude Code or Codex, beside the one each already has
   primaryAccounts?: Partial<Record<AccountEngine, string>> // the primary login of a harness with accounts (its id, or unset: the usual login); the reply goes there first
   surveys?: boolean // the owner sees the small surveys in the sidebar's foot (core/feedback.ts); unset: on

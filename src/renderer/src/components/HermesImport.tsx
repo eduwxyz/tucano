@@ -70,7 +70,7 @@ export function HermesImport({ onClose, onDone }: { onClose: () => void; onDone:
   const leftOut = preview?.profiles.flatMap((p) => p.routinesAsNames.map((r) => L('ui.hermesImport.rRoutineItsScheduleDoesnt', { r }))) ?? []
 
   return (
-    <Modal title={L('ui.hermesImport.importFromHermes')} onClose={onClose} className="hermes-import">
+    <Modal usage="import_team" title={L('ui.hermesImport.importFromHermes')} onClose={onClose} className="hermes-import">
       <div className="hermes-import__where">
         <span className="small muted mono">{preview?.path ?? (busy ? L('ui.hermesImport.lookingForTheHermesFolder') : '')}</span>
         <button className="btn btn--ghost btn--sm" onClick={pick} disabled={busy}>

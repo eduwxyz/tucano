@@ -351,7 +351,7 @@ export function ConversationView({ id }: { id: string }): ReactNode {
                 <Icon name="clock" size={14} /> {L('ui.conversation.routineshereRoutines', { routinesHere })}
               </button>
             )}
-            <button className={`btn btn--ghost ${showSummary ? 'is-active' : ''}`} title={L('ui.conversation.whatThisConversationHasCovered')} onClick={() => setShowSummary(!showSummary)}>
+            <button data-use="conversation_summary" className={`btn btn--ghost ${showSummary ? 'is-active' : ''}`} title={L('ui.conversation.whatThisConversationHasCovered')} onClick={() => setShowSummary(!showSummary)}>
               <Icon name="book" size={14} /> {L('ui.conversation.summary')}
             </button>
             {dmAgent && (
@@ -3893,7 +3893,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
             </>
           )}
         </span>
-        <button type="button" className="approval__more" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button type="button" className="approval__more" data-use="ticket_details" aria-expanded={open} onClick={() => setOpen(!open)}>
           {L('ui.conversation.seeDetails')}
           <Icon name="caret" size={13} />
         </button>

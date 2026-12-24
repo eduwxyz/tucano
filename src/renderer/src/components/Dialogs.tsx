@@ -5,6 +5,7 @@ import { L } from '../../../shared/lang'
 import { Fragment, useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
 import { pairOther, personName, conversationTitle, agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openPair, openThread, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, teamMode, useStore, type Agent, type Conversation, type State, type View } from '../store'
 import { AgentAvatar, Icon, MeAvatar, type IconName } from './ui'
+import { searchClosed, used } from '../usage'
 import { WorkspaceManager } from './WorkspaceManager'
 import { WorkspacePage } from './WorkspacePage'
 import { Modal } from './Modal'
@@ -66,7 +67,7 @@ function ConfirmBody({ ask }: { ask: Ask }): ReactNode {
     ask.resolve(ok)
   }
   return (
-    <Modal title={ask.title} onClose={() => answer(false)}>
+    <Modal usage="confirm" title={ask.title} onClose={() => answer(false)}>
       {ask.body?.split('\n\n').map((p, i) => (
         <p key={i} className="small modal__lead">
           {p}
@@ -147,7 +148,7 @@ function SettingsDialog({ conv, onClose }: { conv?: Conversation; onClose: () =>
   ]
   const title = !conv ? L('ui.dialogs.newChannel') : channel ? L('ui.dialogs.nameSettings', { name: conv.name }) : L('ui.dialogs.conversationWithTheAgent', { dmName, hasDmName: dmName != null })
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal usage="channel" title={title} onClose={onClose}>
       {channel && (
         <label className="field">
           <span className="field__label">{L('ui.dialogs.name')}</span>
@@ -238,7 +239,7 @@ function ChannelPeopleDialog({ conv, onClose }: { conv: Conversation; onClose: (
       if (rest.length) navigate(completoStart(getState()))
     }, fail)
   return (
-    <Modal title={L('ui.dialogs.whoReadsName', { name: conv.name })} onClose={onClose}>
+    <Modal usage="channel_people" title={L('ui.dialogs.whoReadsName', { name: conv.name })} onClose={onClose}>
       <p className="muted small modal__lead">
         {conv.people
           ? L('ui.dialogs.onlyThePeoplePickedReadThis')
@@ -316,7 +317,7 @@ function MembersDialog({ id, name, members, onClose }: { id: string; name: strin
   // Archived agents can't be shown, so they don't show up in the count either (they stay picked: saving keeps them in the channel).
   const inRoom = picked.filter((a) => agents.some((x) => x.id === a))
   return (
-    <Modal title={L('ui.dialogs.agentsInName', { name })} onClose={onClose}>
+    <Modal usage="channel_agents" title={L('ui.dialogs.agentsInName', { name })} onClose={onClose}>
       <p className="muted small modal__lead">{L('ui.dialogs.whoeverIsInTheChannelReads')}</p>
       <div className="member-list">
         {agents.map((a) => {
@@ -387,7 +388,7 @@ function OAuthDialog({ id, url, onClose }: { id: string; url: string; onClose: (
     )
   }
   return (
-    <Modal title={L('ui.dialogs.connectName', { name })} onClose={onClose}>
+    <Modal usage="sign_in" title={L('ui.dialogs.connectName', { name })} onClose={onClose}>
       <p className="small modal__lead">
         {L('ui.dialogs.n1OpenTheAuthorizationPage')}
       </p>
@@ -444,7 +445,7 @@ function Archived({ onClose }: { onClose: () => void }): ReactNode {
   const agents = useStore((s) => s.agents.filter((a) => a.archived && !a.deleted))
   const admin = useStore(amAdmin)
   return (
-    <Modal title={L('ui.dialogs.archivedAgents')} onClose={onClose}>
+    <Modal usage="archived_agents" title={L('ui.dialogs.archivedAgents')} onClose={onClose}>
       <p className="muted small modal__lead">{L('ui.dialogs.theyDontReplyDontRunRoutines')}</p>
       {agents.length === 0 ? (
         <p className="muted small">{L('ui.dialogs.noArchivedAgents')}</p>
@@ -625,7 +626,7 @@ function Shortcuts({ onClose }: { onClose: () => void }): ReactNode {
     }
   ]
   return (
-    <Modal title={L('ui.desktop.keys')} onClose={onClose}>
+    <Modal usage="shortcuts" title={L('ui.desktop.keys')} onClose={onClose}>
       <div className="desk-keys">
         {groups.map((g, gi) => (
           <section key={g.label} className="desk-keys__group">
@@ -680,8 +681,16 @@ function Search({ onClose, conversationId }: { onClose: () => void; conversation
   useLayoutEffect(() => {
     document.getElementById('hit-' + at)?.scrollIntoView?.({ block: 'nearest' })
   }, [at, q, list.length])
+  // How the search ended, once it does: led somewhere, matched nothing, or was given up on (usage.ts).
+  const ended = useRef<Parameters<typeof searchClosed>[0]>('empty')
+  if (ended.current !== 'picked') ended.current = !q.trim() ? 'empty' : !list.length && !pending ? 'nothing' : 'left'
+  useEffect(() => {
+    used('search_open')
+    return () => searchClosed(ended.current)
+  }, [])
   const pick = (h: Hit | undefined): void => {
     if (!h) return
+    ended.current = 'picked'
     onClose()
     h.go()
   }
@@ -752,6 +761,7 @@ export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () =>
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   useEffect(() => {
     if (!menu) return
+    used('context_menu')
     // Keep it on screen.
     const r = ref.current?.getBoundingClientRect()
     setPos({ x: Math.min(menu.x, window.innerWidth - (r?.width ?? 220) - 8), y: Math.min(menu.y, window.innerHeight - (r?.height ?? 200) - 8) })

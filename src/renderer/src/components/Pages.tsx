@@ -756,7 +756,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                   </button>
                 )
               : !archived && (
-                  <button className="btn btn--primary" onClick={() => void openDm(draft.id)}>
+                  <button className="btn btn--primary" data-use="agent_talk" onClick={() => void openDm(draft.id)}>
                     <Icon name="bubble" size={15} /> {L('ui.pages.talk')}
                   </button>
                 )
@@ -2602,7 +2602,7 @@ export function ConnectorsPage(): ReactNode {
       {tab === 'agents' && <AgentsAccess query={query} onOpen={setAgentId} onBrowse={() => go('market')} />}
       {market && <ConnectorMarket onManage={setOpenId} />}
       {importing && (
-        <Modal title={L('ui.pages.importMcp')} onClose={() => setImporting(false)} className="connector-modal">
+        <Modal usage="connector_import" title={L('ui.pages.importMcp')} onClose={() => setImporting(false)} className="connector-modal">
           <HarnessMcps onAdded={(id) => (setImporting(false), setOpenId(id))} />
         </Modal>
       )}
@@ -2694,7 +2694,7 @@ function AgentAccessModal({ agentId, onOpen, onClose }: { agentId: string; onOpe
   const connectors = useStore((s) => accessConnectors(s.connectors))
   if (!agent) return null
   return (
-    <Modal title={agent.name} onClose={onClose} className="connector-modal">
+    <Modal usage="agent_connectors" title={agent.name} onClose={onClose} className="connector-modal">
       <div className="connector-modal__body">
         <p className="muted small">{L('ui.pages.whatNameCanUseInEachService', { name: agent.name })}</p>
         <div className="conn-access">
@@ -2735,7 +2735,7 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
   const retryBeside = !leve && !personal && !!c.error && c.status === 'error' && !c.setupRequired
   const needsSignIn = !personal && !c.setupRequired && (c.status === 'needs_auth' || (c.status === 'error' && c.auth === 'oauth'))
   return (
-    <Modal title={c.name} onClose={onClose} className="connector-modal">
+    <Modal usage="connector" title={c.name} onClose={onClose} className="connector-modal">
       <div className="connector-modal__body">
         <div className="conn-head">
           <ConnectorTile c={c} size={leve ? 42 : 52} />

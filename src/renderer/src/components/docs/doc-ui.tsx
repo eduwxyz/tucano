@@ -161,7 +161,7 @@ export function NameDialog({ title, label, initial = '', hint, confirm, onSubmit
     onSubmit(clean).then(onClose, (e: unknown) => (setError(message(e)), setBusy(false)))
   }
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal usage="document" title={title} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -235,7 +235,7 @@ export function FolderPicker({ title, confirm, suggest, current, onPick, onClose
   const name = tree && chosen ? pathText(tree, chosen) : ''
 
   return (
-    <Modal title={title} onClose={onClose} className="dc-picker">
+    <Modal usage="document" title={title} onClose={onClose} className="dc-picker">
       {loading && <DocsLoading label={L('ui.docs.docUi.lookingForTheFolders')} />}
       {error && <DocsError text={error} onRetry={retry} />}
       {tree && rows.length === 0 && !made.size && (

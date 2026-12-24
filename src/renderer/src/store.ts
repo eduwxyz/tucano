@@ -295,7 +295,7 @@ function set(update: (s: State) => State): void {
   listeners.forEach((l) => l())
 }
 
-const subscribe = (l: () => void): (() => void) => {
+export const subscribe = (l: () => void): (() => void) => {
   listeners.add(l)
   return () => listeners.delete(l)
 }

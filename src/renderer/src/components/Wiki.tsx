@@ -5,6 +5,7 @@
 // a page with what links to it, the sources, the review; the editor takes the whole screen.
 import { L, locale } from '../../../shared/lang'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { used } from '../usage'
 import { repelGrouped } from './wiki-quadtree'
 import { createPortal } from 'react-dom'
 import Markdown from 'react-markdown'
@@ -755,7 +756,7 @@ export function WikiCanvas({ graph: whole, selected, pending, only, panel }: { g
         const dy = e.clientY - d.y
         if (!d.moved && Math.hypot(dx, dy) > 4) {
           d.moved = true
-          if (d.page) setHolding(d.page)
+          if (d.page) (used('wiki_map_drag'), setHolding(d.page))
           else setPanning(true)
         }
         if (!d.moved) return
@@ -784,6 +785,7 @@ export function WikiCanvas({ graph: whole, selected, pending, only, panel }: { g
           kick(0.5)
         } else if (!d.moved) {
           // a click: on a page opens it; on the empty map closes what's open
+          if (d.page) used('wiki_map_page')
           if (d.page) navigate({ kind: 'wiki', title: d.page, ...(d.missing ? { edit: true } : {}) })
           else if (panel) navigate({ kind: 'wiki' })
         }
@@ -802,7 +804,7 @@ export function WikiCanvas({ graph: whole, selected, pending, only, panel }: { g
           )}
         </svg>
       )}
-      <div className="wk-zoom" onPointerDown={(e) => e.stopPropagation()} style={{ right: panel && size.w > 980 ? PANEL + 40 : 16 }}>
+      <div className="wk-zoom" data-use="wiki_map_zoom" onPointerDown={(e) => e.stopPropagation()} style={{ right: panel && size.w > 980 ? PANEL + 40 : 16 }}>
         <button title={L('ui.wiki.zoomOut')} onClick={() => zoom(1 / 1.3)}>
           −
         </button>

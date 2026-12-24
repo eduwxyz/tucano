@@ -11,6 +11,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Novo:** edite um conector adicionado à mão (endereço, comando, argumentos, variáveis) sem remover e adicionar de novo. Os agentes continuam com o acesso.
 > - **Novo:** traga várias skills do Claude Code e do Codex de uma vez, com busca pelo começo do nome, e todos os servidores MCP encontrados com um clique.
 > - **Novo:** por agente, as skills que ele propõe podem entrar sozinhas, com aviso e Desfazer. Se ele leu algo de fora antes, ainda espera o seu ok.
+> - **Novo:** na primeira vez que você abre esta versão, uma janela mostra os temas no seu próprio Tucano. Clique para experimentar, fique com o que gostar e veja onde mudar depois.
 > - **Novo:** o Tucano tem 8 temas: Mata, Praia, Ipê, Sertão, Serra, Cidade, Olinda e Papel. Cada um traz as suas cores e uma paisagem no alto da barra lateral, com um lado claro e um escuro. Escolha o seu em Configurações › Aparência. Quem já usa o Tucano começa no Papel, o mais parecido com o de antes.
 > - **Mudou:** um agente **Sem travas** não pergunta mais nada. A proteção "depois de ler algo de fora, pedir antes" fazia ele pedir em quase tudo; agora ela vem desligada nesse nível, inclusive nos agentes que já estavam nele. Continua pedindo só o que você marcou pra pedir (alto risco, uma regra sua). Pra ter a proteção de volta, ligue na página do agente, em Autonomia. Num time, isso vale quando quem pede é quem cuida do agente, quem cobre essa pessoa ou um admin: num pedido de outra pessoa, o que é sensível continua esperando o ok de quem cuida.
 > - **Melhorado:** a barra lateral foi redesenhada: o papel de cada agente fica sempre à vista, a sua conta fica no pé, e o organograma virou um ícone ao lado de "Agentes".
@@ -20,6 +21,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Melhorado:** Configurações ficou mais limpa: sem caixa dentro de caixa e com uma cor só, a do tema. Em Modelos, cada agente é uma linha, e trocar vários de uma vez fica guardado logo abaixo.
 > - **Melhorado:** num canal, uma coluna à direita mostra quem está nele: os agentes e as pessoas. O ícone de pessoas no alto abre e fecha.
 > - **Melhorado:** num time, a barra lateral não lista mais todas as pessoas. Um colega aparece embaixo dos canais quando te escreve, e a busca (Cmd+K ou Ctrl+K) acha qualquer um. "Convidar pessoas" fica sempre à vista, no pé da barra. Os convites enviados estão em Configurações › Workspace › Pessoas.
+> - **Melhorado:** os dados de uso, para quem deixou ligado, agora também contam quais telas e botões são usados, para a gente ver onde as pessoas se perdem. Nunca o que você escreve, procura ou o nome de nada. Para desligar: Configurações › Você › Conversas.
 > - **Melhorado:** o menu da sua conta começa por você e diz em palavras o que há de novo nos outros workspaces. O lápis abre a janela do workspace, onde você muda o nome e a imagem, pausa, duplica ou exclui, mesmo sem trocar para ele.
 > - **Melhorado:** o sino virou Notificações: o que espera por você em cima, e embaixo o que os agentes fizeram, por dia, com o rosto de cada um. Os arquivos entregues abrem e salvam dali.
 > - **Melhorado:** "Enviar feedback" agora fica no menu da sua conta, no pé da barra lateral.
@@ -49,6 +51,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **Edit a connector added by hand.** Its address and sign-in, or its command, arguments and variables, change in Connectors › the connector › Settings. Agents keep their access and tools their classes. Saved values never show; on another server's address, what was saved to sign in is dropped, never sent there.
 - **Bring many skills at once.** "Find existing skills" ticks several, or all that match a search ("bmad-"), says what they add to every message, and brings them for the same agents. "Import MCP" has "Add all" too.
 - **An agent's skills can apply on their own.** Per agent (Channels and skills), off by default: a new skill or a change is in use right away, you are told, and the reply carries a tag with Undo. After the agent reads something from outside (a page, an email), it still waits for a yes.
+- **A window that shows the looks.** The first time an install from before them opens in Completo, its own Tucano, small, wears each look as it is clicked, and so does the app behind. Nothing is saved until "Keep", and then it shows the way back: Settings › You › Appearance.
 - **Eight looks.** Forest, Beach, Ipe, Backlands, Highlands, City, Olinda and Paper, in Settings › Appearance: each has its own colors and a landscape over the sidebar, with a light and a dark side, and is each person's own choice. A new install starts in Forest; one you already have starts in Paper, the closest to what it was.
 
 ### Changed
@@ -70,6 +73,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **The bell is Notifications.** One list instead of four tabs and a filter: what waits on you, then what the agents did, by day, each with its face, and the files they delivered to open or save. The bell shows a dot, since the number is beside "For you".
 - **What waits on you is a ticket.** Approvals, questions and requests for access share one design: the reason leads, the action and its target are right under it, and the rest is behind "See details". Commands and high-risk calls still show in full. The line over the message field only shows while the card is off the screen.
 - **Green only means it worked.** "Approve" on the Board and switches that are on take the look's color.
+- **Usage data shows where people get lost.** For whoever left it on: which screens, windows and buttons are used, by which way and for how long, which actions and settings, and signs of not finding something, such as a search with no result. Ids from closed lists, never what anyone wrote, searched or named. Turn it off in Settings › You › Conversations ([the full list](docs/telemetry.md)).
 - **Usage data counts the looks.** For whoever left it on: which of the eight looks and whether light or dark, once a day, and when a person picks another. Still nothing anyone wrote or named ([the full list](docs/telemetry.md)).
 
 ### Fixed

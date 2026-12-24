@@ -373,7 +373,7 @@ function OutsideDialog({ r, made, pick, onClose }: { r: Routine; made?: string; 
     )
   }
   return (
-    <Modal title={L('ui.routineOutside.receiveFromTheInternet')} variant="form" onClose={onClose}>
+    <Modal usage="routine_outside" title={L('ui.routineOutside.receiveFromTheInternet')} variant="form" onClose={onClose}>
       <div className="agent-form routine-form">
         {stage === 'pick' ? (
           <div className="card hook-set">

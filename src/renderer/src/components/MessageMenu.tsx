@@ -48,7 +48,7 @@ export function MessageMenu({ message, alone, onEdit }: { message: Message; alon
   return (
     <span className={`msg__more ${alone ? 'msg__more--alone' : ''} ${menu ? 'is-open' : ''}`}>
       {edit && (
-        <button type="button" className="icon-btn icon-btn--sm" title={L('ui.messageMenu.editMessage')} aria-label={L('ui.messageMenu.editMessage')} onClick={onEdit}>
+        <button type="button" className="icon-btn icon-btn--sm" data-use="message_edit" title={L('ui.messageMenu.editMessage')} aria-label={L('ui.messageMenu.editMessage')} onClick={onEdit}>
           <Icon name="edit" size={13} />
         </button>
       )}
@@ -56,6 +56,7 @@ export function MessageMenu({ message, alone, onEdit }: { message: Message; alon
       <button
         type="button"
         className="icon-btn icon-btn--sm"
+        data-use="message_menu"
         title={L('ui.messageMenu.messageOptions')}
         aria-label={L('ui.messageMenu.messageOptions')}
         aria-haspopup="menu"

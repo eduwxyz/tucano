@@ -93,11 +93,11 @@ export function UsageAsk(): ReactNode {
     setOpen(false)
     updateSettings({ telemetry: true, telemetryAsked: true, telemetryOn: true })
   }
-  const goes = [L('ui.usageSetting.howManyAgentsChannelsAnd'), L('ui.usageSetting.howManyTasksTheAgentsDoThe'), L('ui.usageSetting.whichEngineAndModel'), L('ui.usageSetting.whatKindOfErrorShowedUp'), L('ui.usageSetting.countryAndCityTheIpIsntKept')]
+  const goes = [L('ui.usageSetting.howManyAgentsChannelsAnd'), L('ui.usageSetting.howManyTasksTheAgentsDoThe'), L('ui.usageSetting.whichEngineAndModel'), L('ui.usageSetting.whichScreensAndButtons'), L('ui.usageSetting.whatKindOfErrorShowedUp'), L('ui.usageSetting.countryAndCityTheIpIsntKept')]
   const never = [L('ui.usageSetting.whatYouOrTheAgentsWrite'), L('ui.usageSetting.namesOfAgentsChannelsAnd'), L('ui.usageSetting.emailPhoneOrWhoYouAre'), L('ui.usageSetting.passwordsKeysAndLogins')]
   const title = L('ui.usageSetting.willYouHelpUsImproveTucano')
   return (
-    <Modal title={title} onClose={later} variant="form" className="usage-ask">
+    <Modal usage="usage_ask" title={title} onClose={later} variant="form" className="usage-ask">
       <div className="usage-ask__head">
         <TucaMark size={64} />
         <h2>{title}</h2>

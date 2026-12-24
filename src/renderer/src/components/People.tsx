@@ -71,7 +71,7 @@ export function NameModal(): ReactNode {
     setMyName(name.trim()).then(doneNaming, (e: unknown) => setError(message(e)))
   }
   return (
-    <Modal title={L('ui.people.whatShouldTheAgentsCallYou')} onClose={doneNaming}>
+    <Modal usage="name" title={L('ui.people.whatShouldTheAgentsCallYou')} onClose={doneNaming}>
       <p className="small modal__lead">{L('ui.people.itsTheNameTheAgentsUseWith')}</p>
       <label className="field">
         <span className="field__label">{L('ui.people.yourName')}</span>

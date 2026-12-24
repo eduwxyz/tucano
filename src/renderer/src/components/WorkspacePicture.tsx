@@ -81,7 +81,7 @@ export function WorkspacePictureModal({ workspace, onClose }: { workspace: Subje
   const { picture, url, setUrl, busy, save, pasted, notice } = useWorkspacePictureSave(workspace)
   const file = useRef<HTMLInputElement>(null)
   return (
-    <Modal title={L('ui.workspacePicture.workspacePicture')} onClose={onClose} className="workspace-picture">
+    <Modal usage="workspace_picture" title={L('ui.workspacePicture.workspacePicture')} onClose={onClose} className="workspace-picture">
       <div
         className="workspace-picture__body"
         onPaste={(e) => {

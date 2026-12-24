@@ -10,7 +10,7 @@ import { WorkspaceMark } from './Workspaces'
 
 export function AccountHead({ me, onOpen }: { me: Person; onOpen: () => void }): ReactNode {
   return (
-    <button className="acct__me" role="menuitem" title={L('ui.sidebar.yourNameAndWhoCoversForYou')} onClick={onOpen}>
+    <button className="acct__me" data-use="my_profile" role="menuitem" title={L('ui.sidebar.yourNameAndWhoCoversForYou')} onClick={onOpen}>
       <MeAvatar initials={initials(me.name)} picture={me.picture} size={52} />
       <span className="acct__who">
         <strong>{me.name}</strong>
@@ -37,7 +37,7 @@ export function workspaceNote(w: WorkspaceSummary, here: boolean): { text: strin
 function Place({ name, mark, note, here, waits, busy, onOpen, onEdit }: { name: string; mark: ReactNode; note: string; here?: boolean; waits?: boolean; busy?: boolean; onOpen: () => void; onEdit?: () => void }): ReactNode {
   return (
     <div className={`acct__place ${here ? 'is-here' : ''}`}>
-      <button role="menuitemradio" aria-checked={!!here} disabled={busy} onClick={onOpen}>
+      <button data-use="workspace_switch" role="menuitemradio" aria-checked={!!here} disabled={busy} onClick={onOpen}>
         {mark}
         <span className="acct__who">
           <strong>{name}</strong>
@@ -45,7 +45,7 @@ function Place({ name, mark, note, here, waits, busy, onOpen, onEdit }: { name: 
         </span>
       </button>
       {onEdit && (
-        <button className="acct__pencil" role="menuitem" title={L('ui.workspaces.editName', { name })} aria-label={L('ui.workspaces.editName', { name })} onClick={onEdit}>
+        <button className="acct__pencil" data-use="workspace_edit" role="menuitem" title={L('ui.workspaces.editName', { name })} aria-label={L('ui.workspaces.editName', { name })} onClick={onEdit}>
           <Icon name="edit" size={15} />
         </button>
       )}
@@ -87,7 +87,7 @@ export function AccountPlaces({ workspaces, selected, servers, busy, onSwitch, o
         )
       })}
       {servers.map((s) => <Place key={s.id} name={s.name} mark={globe} note={L('ui.workspaces.onAServer')} here={s.open} busy={busy} onOpen={() => onServer(s.id)} />)}
-      <button className="acct__new" role="menuitem" disabled={busy} onClick={onCreate}>
+      <button className="acct__new" data-use="workspace_new" role="menuitem" disabled={busy} onClick={onCreate}>
         <span className="acct__logo is-new" aria-hidden="true"><Icon name="plus" size={15} /></span>
         {L('ui.workspaces.createWorkspace')}
       </button>
