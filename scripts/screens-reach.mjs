@@ -73,4 +73,25 @@ export default async function story() {
   await settle(win, 400)
   await shot(t, '04-settings')
   await close(t)
+  await simple(first.data, name)
+}
+
+// The same message in the simple mode, which has its own look for a conversation.
+async function simple(data, name) {
+  const db = new DatabaseSync(join(data, 'tucano.db'))
+  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('viewMode', ?)").run(JSON.stringify('leve'))
+  db.close()
+  const t = await openApp({ locale: 'pt-BR', data })
+  const { win } = t
+  await until(win, '.lv-row, .lv-page')
+  await settle(win, 2000)
+  await win.locator('button', { hasText: name }).first().click()
+  await until(win, '.reach')
+  await win.locator('.reach__link', { hasText: 'Por que agora?' }).click()
+  for (const v of ['light', 'dark']) {
+    await win.evaluate((x) => document.documentElement.setAttribute('data-theme', x), v)
+    await settle(win, 400)
+    await shot(t, `05-simple-${v}`)
+  }
+  await close(t)
 }
