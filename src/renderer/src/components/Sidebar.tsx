@@ -2,7 +2,7 @@ import { L } from '../../../shared/lang'
 import { usedShare } from '../../../shared/limits'
 import { headsOf, sectorName, sectorOf } from '../../../shared/org'
 import { isWaiting, mineIn, notWentUp, waitingIn, waitingTitle, type Waiting } from './waiting'
-import { memo, useCallback, useId, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
+import { memo, useCallback, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import {
   agentById,
   archiveAgent,
@@ -58,9 +58,10 @@ import { ContextMenu, confirmDialog, type MenuItem, type MenuState } from './Dia
 import { FoldToggle, useFold } from './Fold'
 import { MissionsCard, useSidebarParts } from './Missions'
 import { UpdateNote } from './Update'
-import { SidebarFoot, WorkspaceMenu } from './Workspaces'
+import { SidebarAccount, SidebarFoot } from './Workspaces'
+import { Landscape } from './Landscape'
+import { useSkin } from '../skin'
 import { useDesktopLayout } from './DesktopBar'
-import { ActivityButton } from './Activity'
 import { chatDrop } from './Conversation'
 import { Glyph, hubOf, hubTab, hubTitle, openHub, useHubTabs, type HubId } from './Hubs'
 import { AgentAvatar, Icon, MeAvatar, TucaMark, useJustEnded, type IconName } from './ui'
@@ -97,7 +98,7 @@ function NavItem({ view, icon, label, badge, fresh }: { view: View; icon: IconNa
 }
 
 // The Tuca is a screen, not one of the agents, but he sits first in their list: the one who passes
-// a request to whoever does it. Its role shows on hover, like theirs.
+// a request to whoever does it. What he does shows on hover: his row stays the quietest.
 function TucaItem(): ReactNode {
   return (
     <button className="nav-item" data-coach="tuca" onClick={openTuca} title={L('ui.sidebar.askTucaHePassesItToWhoever')}>
@@ -108,13 +109,12 @@ function TucaItem(): ReactNode {
   )
 }
 
-// The org chart, as the agents list's last row: quiet, like a way to see them rather than one of them.
-function OrgItem(): ReactNode {
+// The org chart, on the agents' heading: a way to see them all, not one of them.
+function OrgButton(): ReactNode {
   const active = useStore((s) => s.view?.kind === 'org')
   return (
-    <button className={`nav-item nav-item--quiet agents-org ${active ? 'is-active' : ''}`} title={L('ui.sidebar.orgChartWhoAnswersToWhom')} onClick={() => navigate({ kind: 'org' })}>
-      <Glyph name="org" size={16} />
-      <span className="nav-item__label">{L('ui.sidebar.orgChart')}</span>
+    <button className={`icon-btn icon-btn--sm agents-org ${active ? 'is-active' : ''}`} title={L('ui.sidebar.orgChartWhoAnswersToWhom')} aria-label={L('ui.sidebar.orgChart')} onClick={() => navigate({ kind: 'org' })}>
+      <Glyph name="org" size={15} />
     </button>
   )
 }
@@ -163,22 +163,8 @@ function GroupFold({ id, label, unread, waiting, head, naming, children }: { id:
 const unreadIn = (conversations: { unread?: number }[]): number => conversations.reduce((sum, c) => sum + (c.unread ?? 0), 0)
 
 // An agent waits on me there (a question, an approval): it shows instead of the working dot, since it's my turn.
-// A solid speech bubble with the "?" cut out of it, so it reads on any row (hovered, active).
-function WaitingMark({ title }: { title: string }): ReactNode {
-  const mask = `waiting-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
-  return (
-    <span className="waiting-mark" title={title} aria-label={title}>
-      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
-        <mask id={mask}>
-          <rect width="24" height="24" fill="white" />
-          <path d="M9.6 9.2a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7" fill="none" stroke="black" strokeWidth="2.1" strokeLinecap="round" />
-          <circle cx="12" cy="16.3" r="1.2" fill="black" />
-        </mask>
-        <path mask={`url(#${mask})`} fill="currentColor" d="M12 2.5c5.5 0 9.5 3.9 9.5 8.8s-4 8.8-9.5 8.8c-1.2 0-2.4-.2-3.5-.5L3.5 21.5l1.4-4.3C3.4 15.7 2.5 13.6 2.5 11.3 2.5 6.4 6.5 2.5 12 2.5Z" />
-      </svg>
-    </span>
-  )
-}
+// A still dot in the look's bright color, the one that means "you" all over the bar.
+const WaitingMark = ({ title }: { title: string }): ReactNode => <span className="waiting-mark" role="img" title={title} aria-label={title} />
 
 // Who waits on me in a conversation, as the hint says it: a string, so the sidebar redraws only when it changes.
 // With a team, only what waits on me (my inbox), not a question to someone else or an approval for them.
@@ -325,6 +311,7 @@ function groupAgents(agents: Agent[], agentOrder?: string[], sectorOrder?: strin
 
 export function Sidebar(): ReactNode {
   const desktop = useDesktopLayout()
+  const skin = useSkin()
   // Only what it draws: the whole state changes with every step an agent takes.
   const conversations = useStore((s) => s.conversations)
   const agents = useStore((s) => s.agents)
@@ -579,42 +566,24 @@ export function Sidebar(): ReactNode {
 
   return (
     <aside className="sidebar">
-      <div className="sidebar__drag" />
       {/* Back and forward are the keyboard's (⌘[ and ⌘], Alt+arrows) and the mouse's side buttons (App.tsx). */}
-      <div className="workspace">
-        <WorkspaceMenu />
+      <div className={`bar-head ${skin && skin !== 'papel' ? 'has-landscape' : ''}`}>
+        <Landscape skin={skin} />
+        <div className="bar-head__brand">
+          <TucaMark size={31} />
+          <span aria-hidden>tucano</span>
+        </div>
         {desktop && (
-          <div className="workspace__actions">
-            <ActivityButton />
-            <button
-              className="icon-btn icon-btn--sm"
-              aria-label={L('ui.dialogs.goTo')}
-              title={`${L('ui.dialogs.goTo')} · ${shortcut(platform, 'K')}`}
-              onClick={() => openDialog({ kind: 'search' })}
-            >
-              <Icon name="search" size={14} />
+          <div className="bar-head__actions">
+            <button className="icon-btn" aria-label={L('ui.dialogs.goTo')} title={`${L('ui.dialogs.goTo')} · ${shortcut(platform, 'K')}`} onClick={() => openDialog({ kind: 'search' })}>
+              <Icon name="search" size={17} />
             </button>
-            <button
-              className="icon-btn icon-btn--sm"
-              aria-label={sidebarToggleLabel}
-              title={`${sidebarToggleLabel} · ${shortcut(platform, 'Shift+B')}`}
-              onClick={desktop.toggle}
-            >
-              <Icon name="panel" size={15} />
+            <button className="icon-btn" aria-label={sidebarToggleLabel} title={`${sidebarToggleLabel} · ${shortcut(platform, 'Shift+B')}`} onClick={desktop.toggle}>
+              <Icon name="panel" size={17} />
             </button>
           </div>
         )}
       </div>
-
-      {team && me && (
-        <button className="me-row" title={L('ui.sidebar.yourNameAndWhoCoversForYou')} onClick={() => (setTab('settings', 'pessoas'), navigate({ kind: 'settings' }))}>
-          <MeAvatar initials={initials(me.name)} picture={me.picture} size={24} />
-          <span className="me-row__who">
-            <strong>{me.name}</strong>
-            <span>{roleLabel(me.role)}</span>
-          </span>
-        </button>
-      )}
       {settings.paused && (
         <button className="paused-banner" disabled={!admin} onClick={() => updateSettings({ paused: false })}>
           <Icon name="pause" size={13} /> {L('ui.sidebar.agentsPaused')}{admin && <> · <u>{L('ui.sidebar.resume')}</u></>}
@@ -773,6 +742,7 @@ export function Sidebar(): ReactNode {
           waiting={dmsWaiting}
           action={
             <span className="section__actions">
+              {teamAgents.length > 0 && <OrgButton />}
               {admin && (
                 <button className="icon-btn icon-btn--sm" title={L('ui.sidebar.newAgent')} aria-label={L('ui.sidebar.newAgent')} onClick={makeAgent}>
                   <Icon name="plus" size={14} />
@@ -804,7 +774,6 @@ export function Sidebar(): ReactNode {
               <DropZone sort={agentSort} id="end:agents" className="agent-sector__drop" />
             </>
           )}
-          {teamAgents.length > 0 && <OrgItem />}
           {archived.length > 0 && (
             <SectorGroup id="archived" label={L('ui.sidebar.archived')} startFolded count={archived.length} unread={unreadIn(archived.map((a) => dmOf.get(a.id) ?? {}))} dms={archived.map((a) => dmOf.get(a.id)?.id ?? '').join(' ')}>
               {archived.map((a) => agentRow(a))}
@@ -825,6 +794,7 @@ export function Sidebar(): ReactNode {
         <UpdateNote />
         <SidebarFoot />
       </div>
+      <SidebarAccount me={team ? me : undefined} />
     </aside>
   )
 }
@@ -955,8 +925,8 @@ function RoleMeta({ role, owner }: { role: string; owner?: string }): ReactNode 
 
 // An agent's row: it opens its DM (made the first time), and is lit there and on the agent's page.
 // Unread makes the name bold with a count; working shows three dots; waiting on me, a shield with how
-// many; the laptop (it runs on this computer) stays last, in one place. The role and the gear (the
-// agent's page) show on hover or focus. `owner`: with a team, whose agent it is (its approvals go to
+// many; the laptop (it runs on this computer) stays last, in one place. The role is at the end of the
+// row; on hover or focus the gear (the agent's page) takes its place. `owner`: with a team, whose agent it is (its approvals go to
 // them), when it isn't mine.
 const AgentRow = memo(function AgentRow({ id, dm, unread, owner }: { id: string; dm?: string; unread?: number; owner?: string }): ReactNode {
   const agent = useStore((s) => agentById(s, id))

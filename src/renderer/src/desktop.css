@@ -67,13 +67,12 @@
     visibility: hidden;
   }
   .app:is(.is-collapsed, .is-focused) .main {
-    margin: 8px;
+    margin: 0;
   }
 
-  /* On macOS, traffic lights sit at x: 16..68, y: 18..30 in the window (x: 8..60 inside .main).
-     Leave 28px of crisp breathing room before the topbar's sidebar toggle & title. */
+  /* On macOS, traffic lights sit at x: 16..68, y: 18..30 in the window. Leave 28px of crisp breathing room before the topbar's sidebar toggle & title. */
   :root[data-os='mac'] .app:is(.is-collapsed, .is-focused) .topbar {
-    padding-left: 88px;
+    padding-left: 96px;
   }
 
   /* Focus mode simplifies the single conversation topbar to title, sidebar toggle, and exit focus. */
@@ -129,7 +128,7 @@
   .app.is-peeking .sidebar {
     position: absolute;
     inset: 0 auto 0 0;
-    width: var(--sidebar-w, 248px);
+    width: var(--sidebar-w, 260px);
     z-index: 7;
     border-right: 1px solid var(--border);
     box-shadow: var(--shadow-lg);
@@ -200,7 +199,7 @@
       gap: 8px;
     }
     :root[data-os='mac'] .app:is(.is-collapsed, .is-focused) .topbar {
-      padding-left: 88px;
+      padding-left: 96px;
     }
     .app .topbar__actions .btn {
       font-size: 0;

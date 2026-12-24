@@ -182,11 +182,9 @@
 
 /* ---------- Christmas (shared/holiday.ts) ----------
    Dec 1 to Jan 6, unless the person turned it off: App.tsx sets data-holiday on the root.
-   Red takes the orange's place; the snow and the lights get their own colors. */
+   Red takes the orange's place where no look (skins.css) says otherwise; the snow gets its own color. */
 :root {
   --snow: rgba(140, 160, 185, 0.6);
-  --lights-wire: #8a8073;
-  --lights-glow: none;
 }
 :root[data-holiday='natal'] {
   --accent: #c22f2a;
@@ -197,16 +195,12 @@
     --accent: #ff6f61;
     --accent-soft: rgba(255, 111, 97, 0.14);
     --snow: rgba(255, 255, 255, 0.75);
-    --lights-wire: #5b544b;
-    --lights-glow: drop-shadow(0 0 2.5px rgba(255, 214, 140, 0.75));
   }
 }
 :root[data-holiday='natal'][data-theme='dark'] {
   --accent: #ff6f61;
   --accent-soft: rgba(255, 111, 97, 0.14);
   --snow: rgba(255, 255, 255, 0.75);
-  --lights-wire: #5b544b;
-  --lights-glow: drop-shadow(0 0 2.5px rgba(255, 214, 140, 0.75));
 }
 
 /* ---------- base ---------- */
@@ -366,7 +360,7 @@ h3 {
   position: relative;
   display: grid;
   /* --sidebar-w: the width the person dragged the sidebar to (SidebarResize). */
-  grid-template-columns: var(--sidebar-w, 248px) 1fr;
+  grid-template-columns: var(--sidebar-w, 260px) 1fr;
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
@@ -375,7 +369,7 @@ h3 {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: calc(var(--sidebar-w, 248px) - 5px);
+  left: calc(var(--sidebar-w, 260px) - 5px);
   width: 9px;
   z-index: 5;
   cursor: col-resize;
@@ -409,10 +403,6 @@ h3 {
   display: flex;
   flex-direction: column;
   background: var(--panel);
-  /* The content floats on the canvas: rounded, lifted, the sidebar around it. */
-  margin: 8px 8px 8px 0;
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-panel);
 }
 /* A page arriving: a short rise, no blur (pages change all day long), in --duration-fast.
    backwards, not both: a transform or filter left on the page after it rises
@@ -567,11 +557,124 @@ h3 {
 
 /* ---------- sidebar ---------- */
 .sidebar {
-  background: var(--sidebar);
+  /* The bar has its own colors (skins.css): everything in it that asks for the app's gets them. */
+  --text: var(--bar-strong);
+  --text-2: var(--bar-text);
+  --text-3: var(--bar-dim);
+  --hover: var(--bar-hover);
+  --active: var(--bar-on);
+  --panel: var(--bar-on);
+  --bg: var(--bar);
+  --border: var(--bar-line);
+  --border-strong: var(--bar-line);
+  --accent: var(--notice);
+  --accent-soft: var(--bar-hover);
+  position: relative;
+  z-index: 3;
+  background: var(--bar);
+  color: var(--bar-text);
   display: flex;
   flex-direction: column;
   min-height: 0;
   user-select: none;
+}
+/* With no look, or the one of paper, the bar and the page are nearly the same color: a line parts them. */
+:root:is([data-skin='papel'], [data-skin='desktop']) .sidebar {
+  box-shadow: inset -1px 0 0 var(--bar-line);
+}
+/* The top of the bar: the look's place (Landscape.tsx), Tucano's name and two buttons. It moves the window. On a
+   Mac the window's buttons are over it, and its sky goes up behind them. */
+.bar-head {
+  --sky: 0px;
+  position: relative;
+  flex: none;
+  height: calc(66px + var(--sky));
+  color: var(--art-logo);
+  -webkit-app-region: drag;
+}
+.bar-head.has-landscape {
+  height: calc(128px + var(--sky));
+  margin-bottom: -1px;
+  background: var(--art-sky);
+}
+:root[data-os='mac'] .bar-head {
+  --sky: 20px;
+}
+.landscape {
+  display: block;
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 128px;
+}
+:root[data-theme='dark'] .landscape__day,
+:root[data-theme='light'] .landscape__night {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .landscape__day {
+    display: none;
+  }
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) .landscape__night {
+    display: none;
+  }
+}
+.bar-head__brand {
+  position: absolute;
+  left: 18px;
+  top: calc(20px + var(--sky));
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 26px;
+  font-weight: 850;
+  letter-spacing: -0.055em;
+  line-height: 1;
+}
+.bar-head__actions {
+  position: absolute;
+  right: 11px;
+  top: calc(20px + var(--sky));
+  display: flex;
+  -webkit-app-region: no-drag;
+}
+.sidebar .bar-head__actions .icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: inherit;
+}
+.sidebar .bar-head__actions .icon-btn:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+/* A short window gives the list the room. */
+@media (max-height: 700px) {
+  .bar-head.has-landscape {
+    height: calc(100px + var(--sky));
+  }
+  .landscape {
+    height: 100px;
+  }
+  .bar-head__brand,
+  .bar-head__actions {
+    top: calc(12px + var(--sky));
+  }
+}
+/* What opens from the bar is the page's, not the bar's. */
+.sidebar :is(.menu, .workspace-picker__menu, .survey__card) {
+  --text: var(--page-ink);
+  --text-2: var(--page-ink-2);
+  --text-3: var(--page-ink-3);
+  --hover: var(--page-hover);
+  --active: var(--page-hover);
+  --panel: var(--field);
+  --border: var(--page-line);
+  --border-strong: var(--page-line-strong);
+  --accent: var(--page-accent);
+  --accent-soft: var(--page-accent-soft);
+  color: var(--text);
 }
 .sidebar__drag {
   height: 40px;
@@ -672,10 +775,11 @@ h3 {
 .sidebar__scroll {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 8px 12px;
+  padding: 6px 12px 10px;
+  scrollbar-width: none;
 }
 .sidebar__foot {
-  padding: 8px;
+  padding: 7px 12px 8px;
   border-top: 1px solid var(--border);
 }
 /* A survey (components/Feedback.tsx): a quiet line above the foot, and the card it opens upward. */
@@ -873,16 +977,71 @@ h3 {
 .sidebar .nav-item:has(> .avatar):not(.tucked__item) {
   gap: 11px;
   min-height: 44px;
-}
-.sidebar .nav-item.agents-org > .icon:first-child {
-  margin-inline: 9px 11px;
+  padding-left: 8px;
 }
 /* The menu's icons take the room of the ones in its foot, so its names line up. */
-.sidebar .nav-item > .icon:first-child {
-  margin-inline: 4px;
+.sidebar .nav-item,
+.sidebar .sidebar__tool {
+  gap: 12px;
+  padding-inline: 11px;
+  font-size: 14px;
 }
-.sidebar .sidebar__tool > .icon:first-child {
-  margin-inline: 5.5px;
+.sidebar :is(.nav-item, .sidebar__tool) > .icon:first-child {
+  width: 18px;
+  height: 18px;
+  color: var(--bar-icon);
+}
+.sidebar .nav-item.is-active > .icon:first-child {
+  color: inherit;
+}
+.sidebar .nav-item.is-active {
+  background: var(--bar-on);
+  font-weight: 600;
+  box-shadow: none;
+}
+:root[data-skin='papel'] .sidebar .nav-item.is-active {
+  box-shadow: 0 0 0 1px var(--bar-line);
+}
+/* What waits on the person is the look's own bright color; a message not read yet is only light. */
+.sidebar .badge {
+  border-radius: 7px;
+  background: var(--notice);
+  color: var(--on-notice);
+  font-weight: 700;
+  line-height: 19px;
+  min-width: 19px;
+}
+.sidebar .badge--soft {
+  background: var(--bar-unread);
+  color: var(--on-bar-unread);
+}
+.sidebar .waiting-pill {
+  background: var(--notice);
+  color: var(--on-notice);
+}
+.sidebar :is(.pulse, .working-dots i):not(.is-done) {
+  background: var(--bar-icon);
+}
+.sidebar .working-dots.is-done i {
+  background: var(--ok);
+}
+.sidebar .section__head .fold-toggle {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+}
+.sidebar .section__head .fold-toggle svg {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-base) var(--ease-out);
+}
+.sidebar .section__head .fold-toggle:is(:hover, :focus-visible, [aria-expanded='false']) svg {
+  opacity: 1;
+}
+.sidebar .section__head {
+  min-height: 28px;
+  padding: 0 5px 2px 11px;
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: 0;
 }
 .nav-item:hover {
   background: var(--hover);
@@ -965,9 +1124,11 @@ h3 {
 /* An agent waits on me in that conversation: it arrives with a short pop, then stays still. */
 .waiting-mark {
   flex: none;
-  display: grid;
-  place-items: center;
-  color: var(--accent);
+  width: 8px;
+  height: 8px;
+  margin-inline: 5px;
+  border-radius: 50%;
+  background: var(--accent);
   animation: rise var(--dur-enter) var(--ease-spring) backwards;
 }
 .section__head .waiting-mark,
@@ -1320,8 +1481,7 @@ h3 {
   .lj-picks label:hover,
   .topbar__focus:hover,
   .topbar__peek:hover,
-  .desk-corner .icon-btn:hover,
-  .workspace__actions .icon-btn:hover {
+  .desk-corner .icon-btn:hover {
     transition-duration: var(--dur-fast);
   }
 }
@@ -12880,35 +13040,6 @@ button.agent-card__now:hover {
 .workspace-picker__head--servers { margin-top: 6px; border-top: 1px solid var(--border); padding-top: 8px; }
 
 /* ---------- Tucano with a team: who I am, people, activity ---------- */
-.me-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 10px 8px;
-  padding: 5px 8px;
-  border-radius: 8px;
-  text-align: left;
-  color: var(--text);
-}
-.me-row:hover {
-  background: var(--hover);
-}
-.me-row__who {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.2;
-}
-.me-row__who strong {
-  font-size: 12.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.me-row__who span {
-  font-size: 11px;
-  color: var(--text-3);
-}
 .row--end {
   justify-content: flex-end;
 }
@@ -14766,19 +14897,15 @@ button.agent-card__now:hover {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* New here: said, in the quiet color. The bright one is for what waits on the person. */
 .nav-item__new {
   margin-left: auto;
-  font-size: 10.5px;
-  font-weight: 800;
-  padding: 2px 7px;
-  border-radius: 99px;
-  background: var(--i-accent);
-  color: var(--on-solid);
-}
-.nav-item.is-fresh {
-  background: var(--i-peach);
-  color: var(--i-link);
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--text-3) 45%, transparent);
+  border-radius: 6px;
+  color: var(--text-3);
 }
 .missions {
   flex: 1;
@@ -17482,7 +17609,7 @@ button.agent-card__now:hover {
   line-height: 1.4;
   color: var(--text-3);
 }
-/* The foot: the update note when there is one, then Conectores by name and the Settings gear. */
+/* The foot: the update note when there is one, then Conectores and Cofre by name. */
 .sidebar__foot:empty {
   display: none;
 }
@@ -17491,29 +17618,57 @@ button.agent-card__now:hover {
   flex-direction: column;
   gap: 1px;
 }
-.sidebar__tools {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
 .sidebar__tool {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 30px;
-  padding: 0 8px;
-  border-radius: 7px;
+  min-height: 31px;
+  border-radius: 8px;
   color: var(--text-2);
-  font-size: 13px;
   text-align: left;
 }
-.sidebar__tool:hover, .sidebar__tool.is-active { background: var(--hover); color: var(--text); }
-.sidebar__gear { color: var(--text-2); }
-.sidebar__gear.is-active { background: var(--hover); color: var(--text); }
+.sidebar__tool:hover { background: var(--hover); color: var(--text); }
+.sidebar__tool.is-active { background: var(--bar-on); color: var(--text); font-weight: 600; }
+/* The last line: whose this is, what happened, light or dark, the settings. */
+.bar-account {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: 58px;
+  padding: 0 10px 0 14px;
+  background: var(--bar-foot);
+}
+.bar-account > .workspace-picker {
+  margin-right: 6px;
+}
+.bar-account > .icon-btn {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--bar-icon);
+}
+.bar-account > .icon-btn.is-active {
+  background: var(--bar-on);
+  color: var(--text);
+}
+.bar-account .workspace__name {
+  color: var(--bar-text);
+}
+.bar-account .workspace__logo {
+  background: var(--bar-unread);
+  color: var(--on-bar-unread);
+}
+.bar-account .workspace-picker__menu {
+  top: auto;
+  bottom: calc(100% + 12px);
+  transform-origin: bottom left;
+}
 
-/* The AGENTES header: the org chart and the "+". */
+/* The agents' heading: the org chart and the "+". */
 .section__actions {
   display: flex;
   align-items: center;
@@ -17552,7 +17707,8 @@ button.agent-card__now:hover {
   display: none;
 }
 
-/* An agent's row: the name, and on the right only what changed. The role and the gear come on hover or focus. */
+/* An agent's row: the name, the role at the end and after it only what changed. The gear comes on hover or
+   focus, and the role moves by the name to leave it the room. */
 .agent-row {
   position: relative;
 }
@@ -17564,12 +17720,12 @@ button.agent-card__now:hover {
 .agent-row .nav-item__role {
   flex: 1 1 0;
   max-width: none;
-  opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease-out);
+  text-align: right;
+  font-size: 12px;
 }
 .agent-row:hover .nav-item__role,
 .agent-row:focus-within .nav-item__role {
-  opacity: 1;
+  text-align: left;
 }
 .agent-row:hover > .nav-item:not(.is-active) {
   background: var(--hover);
@@ -21749,7 +21905,7 @@ button.agent-card__now:hover {
   color: var(--text);
 }
 
-/* ---------- Christmas: the hat, the lights, the snow (Holiday.tsx) ---------- */
+/* ---------- Christmas: the hat and the snow (Holiday.tsx) ---------- */
 .tuca__hat {
   display: none;
 }
@@ -21785,50 +21941,7 @@ button.agent-card__now:hover {
   padding-top: 7px;
   margin-top: -7px;
 }
-/* A line with no height at the top of the page: the lights hang over the header, take no room
-   and no clicks. */
-.holiday-lights {
-  position: relative;
-  flex: none;
-  height: 0;
-  z-index: 3;
-  pointer-events: none;
-}
-.holiday-lights svg {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 18px;
-  display: block;
-}
-.holiday-lights__wire {
-  fill: none;
-  stroke: var(--lights-wire);
-  stroke-width: 1.2;
-}
-.holiday-lights__cap {
-  fill: var(--lights-wire);
-}
-.holiday-lights__bulb {
-  filter: var(--lights-glow);
-  animation: twinkle 2.4s var(--ease-in-out) infinite;
-}
-.holiday-lights__bulb.is-beat-1 {
-  animation-delay: -0.8s;
-}
-.holiday-lights__bulb.is-beat-2 {
-  animation-delay: -1.6s;
-}
-@keyframes twinkle {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
-}
+
 .snow {
   position: fixed;
   inset: 0;
@@ -21866,11 +21979,6 @@ button.agent-card__now:hover {
   }
   to {
     transform: translate(0, calc(100vh + 24px)) rotate(180deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .holiday-lights__bulb {
-    animation: none;
   }
 }
 
@@ -22221,9 +22329,105 @@ button.agent-card__now:hover {
 .section.is-folded .tuca-row {
   display: none;
 }
-/* The org chart closes the agents list, quieter than an agent. */
-.agents-org .nav-item__label {
-  font-size: 13px;
+.agents-org.is-active {
+  background: var(--bar-on);
+  color: var(--text);
+}
+/* Configurações › Aparência: the looks (SkinPicker.tsx), each a small window in its own colors. */
+.skins {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.skins > p {
+  margin: 2px 0 14px;
+}
+.skins__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 16px 12px;
+}
+.skins__one {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  border-radius: 12px;
+  text-align: left;
+}
+.skins__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 2px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.skin-tile {
+  display: flex;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 0 0 1px rgba(var(--black-tint), 0.12);
+}
+.skins__one[aria-checked='true'] .skin-tile {
+  outline: 3px solid var(--page-ink);
+  outline-offset: 2px;
+}
+.skins__one:focus-visible {
+  outline: none;
+}
+.skins__one:focus-visible .skin-tile {
+  outline: 3px solid var(--page-accent);
+  outline-offset: 2px;
+}
+.skin-tile__bar {
+  position: relative;
+  width: 58%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 5px;
+  padding-bottom: 11%;
+  background: var(--bar);
+}
+.skin-tile .landscape {
+  inset: 0 0 auto;
+  height: 53%;
+}
+.skin-tile__bar i {
+  height: 4px;
+  margin: 0 26% 0 10%;
+  border-radius: 9px;
+  background: var(--bar-dim);
+  opacity: 0.6;
+}
+.skin-tile__bar i.is-on {
+  margin-right: 42%;
+  background: var(--notice);
+  opacity: 1;
+}
+.skin-tile__page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 5px;
+  padding: 9px 8px;
+}
+.skin-tile__page i {
+  height: 4px;
+  border-radius: 9px;
+  background: var(--border-strong);
+}
+.skin-tile__page i + i {
+  margin-right: 35%;
+}
+.skin-tile__page b {
+  width: 62%;
+  height: 12px;
+  margin-top: 2px;
+  border-radius: 5px;
+  background: var(--primary);
 }
 /* Configurações › Aparência: what the sidebar shows, ticked while it's in it. */
 .sidebar-parts-row {

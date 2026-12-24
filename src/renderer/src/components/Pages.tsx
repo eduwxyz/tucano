@@ -2,6 +2,7 @@ import { CLASSIFIER_FORMATS, CLASSIFIER_JOBS, classifierFor, classifierJobsOf, c
 import { squarePicture } from '../picture-file'
 import { useWorkspacePicture } from './PersonPicture'
 import { SidebarParts, WorkspaceMark } from './Workspaces'
+import { SkinPicker } from './SkinPicker'
 import { useDesktopLayout, type Density } from './DesktopBar'
 import { isHolidaySeason } from '../../../shared/holiday'
 import { L, LANGS, langName, locale } from '../../../shared/lang'
@@ -4363,6 +4364,8 @@ export function SettingsPage(): ReactNode {
                   ))}
                 </div>
               </div>
+              {/* Leve has a look of its own. */}
+              {settings.viewMode !== 'leve' && <SkinPicker />}
               {settings.viewMode !== 'leve' && <DensityRow />}
               {/* Only while it lasts: out of season there's nothing to turn off. */}
               {isHolidaySeason(new Date()) && (

@@ -30,7 +30,7 @@ export function settingsStructure({ admin, owner, team, servers }: SettingsAcces
   return [
     { id: 'workspace-context', page: 'geral', label: L('ui.settingsStructure.general'), icon: 'gear', color: 'var(--c-graphite)', keys: ['workspaceLabel', 'workspaceName', 'context', 'onboarding'], scope: 'workspace', visible: admin },
     { id: 'app-account', page: 'geral', label: L('ui.settingsStructure.tucanoAccount'), icon: 'user', color: 'var(--c-indigo)', keys: [], scope: 'personal', visible: admin },
-    { id: 'app-appearance', page: 'geral', label: L('ui.settingsStructure.appearance'), icon: 'sun', color: 'var(--c-amber)', keys: ['theme', 'holidayDecor', 'language', 'viewMode', 'menuBarOnly', 'sidebarHidden'], scope: 'mixed', visible: true },
+    { id: 'app-appearance', page: 'geral', label: L('ui.settingsStructure.appearance'), icon: 'sun', color: 'var(--c-amber)', keys: ['theme', 'skin', 'holidayDecor', 'language', 'viewMode', 'menuBarOnly', 'sidebarHidden'], scope: 'mixed', visible: true },
     { id: 'app-notifications', page: 'geral', label: L('ui.settingsStructure.notifications'), icon: 'bell', color: 'var(--c-rose)', keys: ['sounds', 'reachOut'], scope: 'personal', visible: true },
     { id: 'app-dictation', page: 'geral', label: L('ui.settingsStructure.dictation'), icon: 'mic', color: 'var(--c-sky)', keys: ['voice'], scope: 'mixed', visible: admin },
     { id: 'app-conversation', page: 'geral', label: L('ui.settingsStructure.conversations'), icon: 'thread', color: 'var(--c-indigo)', keys: ['stepsOpen', 'showThinking'], scope: 'personal', visible: true },

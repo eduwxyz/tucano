@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { L, tagOf } from '../../shared/lang'
-import { HolidayLights, Snowfall, useHoliday } from './components/Holiday'
+import { Snowfall, useHoliday } from './components/Holiday'
 import { EmailBanner } from './components/EmailBanner'
 import { completoStart, getState, goBack, goForward, isLeve, LEVE_KINDS, navigate, openDialog, setNav, useStore } from './store'
 import { LeveApp } from './components/leve/Leve'
@@ -32,6 +32,7 @@ import { BOOT_SLOW_MS, bootScreen } from '../../shared/boot-screen'
 import { Icon } from './components/ui'
 import { NameModal } from './components/People'
 import { InviteDialogs, JoinedNotice } from './components/InviteFlow'
+import { useSkin } from './skin'
 import { paintOmarchy, useOmarchy } from './omarchy'
 
 const BoardPage = lazy(() => import('./components/Board').then((m) => ({ default: m.BoardPage })))
@@ -71,6 +72,13 @@ export function App(): ReactNode {
   }, [mac])
 
   useEffect(() => paintOmarchy(omarchy, theme), [omarchy, theme])
+
+  // The look (skins.css) is Completo's: the introduction and Leve have their own. Before the first frame is painted.
+  const skin = useSkin()
+  useLayoutEffect(() => {
+    if (intro || leve) delete document.documentElement.dataset['skin']
+    else document.documentElement.dataset['skin'] = skin ?? 'desktop'
+  }, [skin, intro, leve])
 
   // Christmas: the hat and the red come from styles.css under this mark.
   const holiday = useHoliday()
@@ -189,7 +197,6 @@ export function App(): ReactNode {
       <SidebarResize />
       <main className="main">
         {view.kind !== 'conversation' && <DesktopCornerControls />}
-        {!layout.focus && <HolidayLights />}
         {atHome && <EmailBanner />}
         <Suspense fallback={<div role="status" className="muted small">{L('ui.workspaceManager.loading')}</div>}>
           {view.kind === 'conversation' && <ConversationView key={view.id} id={view.id} />}
