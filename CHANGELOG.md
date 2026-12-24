@@ -58,6 +58,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **No list of everyone in the sidebar.** In a team, a colleague is under the channels while they wrote something new or your conversation is open. Cmd+K finds everyone, including what was said with someone who left. "Invite people" is always at the sidebar's foot, and the invites waiting are in Settings › Workspace › People.
 - **What waits on you is a ticket.** Approvals, questions and requests for access share one design: the reason leads, the action and its target are right under it, and the rest is behind "See details". Commands and high-risk calls still show in full. The line over the message field only shows while the card is off the screen.
 - **Green only means it worked.** "Approve" on the Board and switches that are on take the look's color.
+- **Usage data counts the looks.** For whoever left it on: which of the eight looks and whether light or dark, once a day, and when a person picks another. Still nothing anyone wrote or named ([the full list](docs/telemetry.md)).
 
 ### Fixed
 

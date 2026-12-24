@@ -81,6 +81,8 @@ describe('the usage data, from the real core', () => {
     await owner.call('updateSettings', { patch: { telemetry: true } })
     expect((await owner.call<{ settings: Settings }>('snapshot')).settings.telemetryOn).toBe(true)
     core.connect() // the window opening again today: the first time since it was turned on
+    await owner.call('updateSettings', { patch: { skin: 'olinda' } })
+    await owner.call('updateSettings', { patch: { skin: 'olinda' } }) // the one already on: no choice
     const lia = (await owner.call<{ agents: Agent[] }>('snapshot')).agents.find((a) => a.handle === 'lia')!
     await owner.call('saveAgent', { agent: { ...lia, id: `agent-${MARK}`, name: `Agente ${MARK}`, handle: 'marcador', role: `papel ${MARK}`, instructions: `instruções ${MARK}`, modelId: 'codex:modelo-da-empresa' }, channelIds: [] })
     const channel = await owner.call<string>('createChannel', { name: `canal-${MARK}` })
@@ -93,7 +95,7 @@ describe('the usage data, from the real core', () => {
     await owner.call('addConnector', { input: { name: `Conector ${MARK}`, kind: 'remote', url: `http://127.0.0.1:9/${MARK}` } }).catch(() => {})
     await owner.call('createChannel', { name: '' }).catch(() => {}) // an error a person is shown
 
-    for (const name of ['app_opened', 'agent_created', 'person_action', 'turn_completed', 'routine_run', 'connector_added', 'error_shown']) await arrive(name)
+    for (const name of ['app_opened', 'skin_chosen', 'agent_created', 'person_action', 'turn_completed', 'routine_run', 'connector_added', 'error_shown']) await arrive(name)
 
     for (const c of captured) {
       expect(c.body.toLowerCase()).not.toContain(MARK)
@@ -124,7 +126,8 @@ describe('the usage data, from the real core', () => {
     expect(Object.keys(turn).sort()).toEqual(expect.arrayContaining(['engine', 'model', 'origin', 'status', 'duration_ms', 'tool_calls', 'compacted']))
     expect(captured.find((c) => c.event.payload.name === 'routine_run')!.event.payload.properties).toMatchObject({ trigger: 'manual' })
     expect(captured.find((c) => c.event.payload.name === 'connector_added')!.event.payload.properties).toMatchObject({ type: 'custom' })
-    expect(captured.find((c) => c.event.payload.name === 'app_opened')!.event.payload.properties).toMatchObject({ client: 'desktop', lang: expect.any(String) })
+    expect(captured.find((c) => c.event.payload.name === 'app_opened')!.event.payload.properties).toMatchObject({ client: 'desktop', lang: expect.any(String), theme: 'system', skin: 'mata' })
+    expect(captured.filter((c) => c.event.payload.name === 'skin_chosen').map((c) => c.event.payload.properties['skin'])).toEqual(['olinda'])
   })
 
   it("names a person by their own id for this, never their internal one, and no call hands it out", async () => {

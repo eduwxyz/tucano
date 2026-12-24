@@ -57,7 +57,7 @@ describe('who is asked', () => {
     const t = card()?.textContent ?? ''
     expect(t).toContain('Ajuda a gente a melhorar o Tucano?')
     expect(t).toContain('Hoje a gente quase não sabe como o Tucano é usado: onde as pessoas travam, quais engines importam, o que mais quebra. Com os números de uso, cada versão nova corrige primeiro o que mais atrapalha você.')
-    expect([...document.querySelectorAll('.usage-ask__col--yes li')].map((li) => li.textContent)).toEqual(['✓Quantos agentes, canais e rotinas você tem', '✓Quantas tarefas os agentes fazem, o tempo e os tokens', '✓Qual engine e modelo', '✓Que tipo de erro apareceu', '✓País e cidade (o IP não é guardado)'])
+    expect([...document.querySelectorAll('.usage-ask__col--yes li')].map((li) => li.textContent)).toEqual(['✓Quantos agentes, canais e rotinas você tem', '✓Quantas tarefas os agentes fazem, o tempo e os tokens', '✓Qual engine, modelo e tema', '✓Que tipo de erro apareceu', '✓País e cidade (o IP não é guardado)'])
     expect([...document.querySelectorAll('.usage-ask__col--no li')].map((li) => li.textContent)).toEqual(['✕O que você ou os agentes escrevem', '✕Nomes de agentes, canais e arquivos', '✕E-mail, telefone ou quem você é', '✕Senhas, chaves e logins'])
     expect([...document.querySelectorAll('.usage-ask__actions button')].map((b) => b.textContent)).toEqual(['Agora não', 'Ligar'])
     // No footnote: the owner asked for it out.

@@ -92,7 +92,8 @@ catalog as `custom`.
 
 | Event | Sent by | When | Properties |
 |---|---|---|---|
-| `app_opened` | core | A person's window or phone connects, at most once per person per local day | `client` (desktop, web, ios, android, unknown), `mode` (leve, completo), `lang` |
+| `app_opened` | core | A person's window or phone connects, at most once per person per local day | `client` (desktop, web, ios, android, unknown), `mode` (leve, completo), `lang`, `theme` (system, light, dark), `skin` (the look: mata, praia, ipe, sertao, serra, cidade, olinda, papel; only in completo) |
+| `skin_chosen` | core | A person picks another look in Settings › Appearance. A new install already starts in one, so this tells a choice from the default | `skin` |
 | `person_action` | core | A person sends a message (from the app, Telegram or a harness over MCP), decides an approval, or answers a question. This is what "active" means | `kind` (message, approval, answer), `where` (dm, channel, thread, telegram, other; `whatsapp` and `phone` are reserved), `attachment_kinds` (image, document, spreadsheet, zip, audio, other) |
 | `onboarding_step` | window → core | Each introduction screen seen and left, sent only on a yes at the end | `step` (welcome, ai, goal, agent, adjust, manual, view), `action` (viewed, next, back; `skipped` reserved), `flow` (leve, completo: what the person picked at the end) |
 | `onboarding_completed` | window → core | The introduction ends with a yes | `flow`, `engine` (the first agent's harness, or none) |

@@ -3,6 +3,7 @@
 // anything else is dropped, so a name, a text, a path, an id or an error message can't get through even
 // by mistake. docs/telemetry.md lists the same, for people.
 import { LANGS } from './lang'
+import { SKINS } from './skins'
 import { CATALOG } from './connector-catalog'
 import { ENGINE_IDS, MODELS } from './types'
 
@@ -15,6 +16,7 @@ export const SURFACES = ['desktop', 'server', 'pro'] as const
 export const OSES = ['mac', 'windows', 'linux'] as const
 export const CLIENTS = ['desktop', 'web', 'ios', 'android', 'unknown'] as const
 export const MODES = ['leve', 'completo'] as const
+export const THEMES = ['system', 'light', 'dark'] as const
 export const ACTION_KINDS = ['message', 'approval', 'answer'] as const
 export const WHERES = ['dm', 'channel', 'thread', 'whatsapp', 'telegram', 'phone', 'other'] as const
 export const ATTACHMENT_KINDS = ['image', 'document', 'spreadsheet', 'zip', 'audio', 'other'] as const
@@ -86,7 +88,8 @@ const COMMON: Record<string, Rule> = {
 let events: Record<string, Record<string, Rule>> | undefined
 function eventRules(): Record<string, Record<string, Rule>> {
   return (events ??= {
-    app_opened: { client: oneOf(CLIENTS), mode: oneOf(MODES), lang: oneOf(LANGS) },
+    app_opened: { client: oneOf(CLIENTS), mode: oneOf(MODES), lang: oneOf(LANGS), skin: oneOf(SKINS), theme: oneOf(THEMES) },
+    skin_chosen: { skin: oneOf(SKINS) },
     person_action: { kind: oneOf(ACTION_KINDS), where: oneOf(WHERES), attachment_kinds: { kind: 'set', values: ATTACHMENT_KINDS } },
     onboarding_step: { step: oneOf(ONBOARDING_STEPS), action: oneOf(ONBOARDING_ACTIONS), flow: oneOf(MODES) },
     onboarding_completed: { flow: oneOf(MODES), engine: oneOf([...engines(), 'none']) },
@@ -130,6 +133,7 @@ function eventRules(): Record<string, Record<string, Rule>> {
 
 export type UsageEventName =
   | 'app_opened'
+  | 'skin_chosen'
   | 'person_action'
   | 'onboarding_step'
   | 'onboarding_completed'

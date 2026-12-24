@@ -131,6 +131,7 @@ import { briefSteps } from '../shared/run-brief'
 import { callMiniApp, dataMiniApp, miniAppDir, removeMiniAppPagesIn } from './mini-apps'
 import { readMiniAppDataOp } from '../shared/mini-app-kit'
 import { BUILD_SECRET, consentOf, usageLock, usageTransport, UsageTelemetry } from './usage-telemetry'
+import { DEFAULT_SKIN } from '../shared/skins'
 import { attachmentKind, CLIENT_EVENTS, CLIENTS, modelForUsage, type Client, type Surface } from '../shared/usage-telemetry'
 
 // Before any child process: the OTEL_* settings can hold a backend's key, and agents inherit this environment.
@@ -835,7 +836,14 @@ function usageOpened(person: Person, data: unknown): void {
   const said = (data as { client?: unknown } | null | undefined)?.client
   const client = CLIENTS.includes(said as Client) ? (said as Client) : serverMode ? 'unknown' : 'desktop'
   const s = people.settingsFor(person, db.getSettings(DEFAULTS) as Settings)
-  usageData.track('app_opened', { client, mode: s.viewMode ?? 'completo', lang: s.language }, person.id)
+  const mode = s.viewMode ?? 'completo'
+  // Leve wears no look.
+  usageData.track('app_opened', { client, mode, lang: s.language, theme: s.theme, ...(mode === 'completo' ? { skin: s.skin ?? DEFAULT_SKIN } : {}) }, person.id)
+}
+// A person picked another look: apart from the one an install starts in, which app_opened counts too.
+function usageSkin(person: Person, skin: unknown): void {
+  const now = people.settingsFor(person, db.getSettings(DEFAULTS) as Settings).skin ?? DEFAULT_SKIN
+  if (typeof skin === 'string' && skin !== now) usageData.track('skin_chosen', { skin }, person.id)
 }
 // A person did something here: wrote, decided an approval, answered a question.
 function usageAction(person: string | undefined, kind: 'message' | 'approval' | 'answer', where: 'dm' | 'channel' | 'thread' | 'telegram' | 'other', attachments: { name: string; mime?: string }[] = []): void {
@@ -4161,6 +4169,7 @@ const api: Handlers = {
     if (all.theme !== undefined && !isTheme(all.theme)) throw new Error('Invalid theme')
     if (typeof all.timeZone === 'string' && !isZone(all.timeZone)) throw new Error('Invalid timeZone')
     if (all.language !== undefined && !isLang(all.language)) throw new Error('Invalid language')
+    if (all.skin !== undefined) usageSkin(ctx.person, all.skin)
     // Someone else's display preferences are theirs: kept on them, the rest is the Tucano's.
     const patch = people.takePrefs(ctx.person, all)
     if (Object.keys(patch).length === 0) return void emit({ type: 'settings', settings: settings() })
