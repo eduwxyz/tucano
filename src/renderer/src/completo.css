@@ -411,3 +411,398 @@ button.in-room__row:is(:hover, [aria-expanded='true']) {
     border-left: 0;
   }
 }
+
+/* ---------- what is edited: one recipe ----------
+   A soft block where a thin box was, a title that reads as one, a line between rows that stops short of the
+   edge, and the fields on the page's own paper. For an agent's page, Settings and the windows. */
+:root[data-skin] {
+  --soft: color-mix(in srgb, var(--text) 4%, var(--panel));
+  --soft-line: color-mix(in srgb, var(--text) 8%, transparent);
+}
+:root[data-skin] .agent-sections {
+  gap: 34px;
+  max-width: 780px;
+}
+:root[data-skin] .lgroup__head {
+  margin-bottom: 11px;
+}
+:root[data-skin] .lgroup__head h2 {
+  font-size: 17px;
+  font-weight: 680;
+  letter-spacing: -0.022em;
+}
+:root[data-skin] .lgroup__box {
+  padding: 5px 0;
+  border: 0;
+  border-radius: 18px;
+  background: var(--soft);
+}
+:root[data-skin] .lgroup__box > * + * {
+  position: relative;
+  border-top: 0;
+}
+:root[data-skin] .lgroup__box > * + *::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 20px;
+  right: 20px;
+  height: 1px;
+  background: var(--soft-line);
+}
+:root[data-skin] .lgroup__box > p:not(.lrow-note),
+:root[data-skin] .lgroup__pad {
+  margin: 0;
+  padding: 14px 20px;
+}
+:root[data-skin] .lrow {
+  min-height: 58px;
+  padding: 10px 20px;
+}
+:root[data-skin] .lrow-note {
+  padding: 12px 20px;
+}
+:root[data-skin] .lrow-fold > summary {
+  border-radius: 0;
+}
+:root[data-skin] .lrow-fold__body {
+  padding: 2px 20px 16px;
+}
+:root[data-skin] .lrow__name {
+  font-size: 14.5px;
+  font-weight: 540;
+}
+:root[data-skin] .lrow__sub {
+  font-size: 12.5px;
+}
+:root[data-skin] .lrow__ctl :is(.select__trigger, input:not([type='checkbox'], [type='radio'])) {
+  height: 36px;
+  border-radius: 11px;
+  background: var(--field);
+}
+:root[data-skin] .lrow__channel {
+  gap: 12px;
+}
+/* What a switch between a few choices looks like: a groove, and the chosen one on the page's paper. */
+:root[data-skin] .segmented {
+  padding: 3px;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+:root[data-skin] .segmented button {
+  border-radius: 9px;
+}
+:root[data-skin] .segmented button.is-active {
+  background: var(--field);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.1);
+  font-weight: 600;
+}
+/* Folded rows: one line that says what is in it. */
+.more-box {
+  border-radius: 18px;
+  background: var(--soft, var(--bg));
+}
+.more-box > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 17px 20px;
+  border-radius: 18px;
+  list-style: none;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.more-box > summary::-webkit-details-marker {
+  display: none;
+}
+.more-box > summary:hover {
+  background: var(--hover);
+}
+.more-box__sub {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.more-box > summary .icon {
+  color: var(--text-3);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.more-box[open] > summary .icon {
+  transform: rotate(180deg);
+}
+:root[data-skin] .more-box > .lgroup__box {
+  background: none;
+}
+
+/* ---------- an agent's page (AgentHero.tsx) ---------- */
+.agent-hero {
+  max-width: 780px;
+  margin-bottom: 24px;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--soft);
+}
+.agent-hero__band {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  height: 112px;
+  padding: 14px;
+  background: radial-gradient(120% 150% at 12% 0%, color-mix(in srgb, var(--agent, var(--accent)) 46%, var(--panel)), color-mix(in srgb, var(--agent, var(--accent)) 20%, var(--panel)) 62%, color-mix(in srgb, var(--agent, var(--accent)) 12%, var(--panel)));
+}
+.agent-hero__band :is(.agent-hero__back, .agent-hero__more, .save-state, .field__error) {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+}
+.agent-hero__band :is(.save-state.is-error, .field__error) {
+  height: auto;
+  min-height: 30px;
+  background: var(--panel);
+  color: var(--danger);
+}
+.agent-hero__band :is(.agent-hero__back, .agent-hero__more) {
+  cursor: pointer;
+}
+.agent-hero__band :is(.agent-hero__back, .agent-hero__more):hover {
+  background: var(--panel);
+}
+.agent-hero__more {
+  padding: 0 8px !important;
+}
+.agent-hero__body {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  margin-top: -58px;
+  padding: 0 24px 22px;
+}
+.agent-hero__face {
+  position: relative;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 28px;
+  background: none;
+  line-height: 0;
+}
+button.agent-hero__face {
+  cursor: pointer;
+}
+.agent-hero__pencil {
+  position: absolute;
+  right: -5px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--field, var(--panel));
+  color: var(--text-2);
+  box-shadow: 0 0 0 1px var(--border), 0 2px 6px rgb(0 0 0 / 0.13);
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.agent-hero__face:is(:hover, [aria-expanded='true']) .agent-hero__pencil {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+.agent-hero__who {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  padding-top: 62px;
+}
+.agent-hero__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.agent-hero__line input {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: -8px;
+  padding: 1px 8px;
+  field-sizing: content;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  opacity: 1;
+  text-overflow: ellipsis;
+}
+.agent-hero__line input:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.agent-hero__line input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--field, var(--panel));
+}
+.agent-hero__line input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.agent-hero__line .agent-hero__name {
+  color: var(--text);
+  font-size: 32px;
+  font-weight: 740;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+.agent-hero__sub {
+  gap: 4px;
+  color: var(--text-2);
+  font-size: 15px;
+}
+.agent-hero__sub > input {
+  margin-right: -6px;
+}
+.agent-hero__sub label {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+.agent-hero__sub label input {
+  margin-left: -1px;
+  padding-left: 1px;
+}
+.agent-hero__sub > span {
+  color: var(--text-3);
+}
+.agent-hero__body > .btn {
+  flex: none;
+  height: 38px;
+  padding: 0 17px;
+  border-radius: 11px;
+  font-size: 14px;
+}
+.agent-hero__look {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 24px 24px;
+  padding: 18px 20px 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--field, var(--panel));
+  animation: rise var(--dur-fast) var(--ease-out) backwards;
+}
+@media (max-width: 560px) {
+  .agent-hero__body {
+    padding: 0 16px 18px;
+  }
+  .agent-hero__who {
+    padding-top: 0;
+    flex-basis: 100%;
+  }
+  .agent-hero__look {
+    margin: 0 12px 14px;
+  }
+}
+/* What it does: the page's main thing, on paper, as tall as what is written. */
+:root[data-skin] .lgroup__bare > textarea.instructions {
+  min-height: 104px;
+  padding: 18px 20px;
+  field-sizing: content;
+  resize: none;
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  background: var(--field);
+  font-size: 16px;
+  line-height: 1.6;
+}
+:root[data-skin] .lgroup__bare > .hint {
+  margin: 9px 4px 0;
+}
+.agent-usage {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.agent-usage .budget {
+  width: 130px;
+  height: 6px;
+}
+:root[data-skin] .agent-usage .budget--ok .budget__fill {
+  background: var(--primary);
+}
+/* The channels it is in: a press turns each on or off. */
+.room-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding: 16px 20px;
+}
+.room-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  height: 38px;
+  padding: 0 15px;
+  border: 1px solid var(--border-strong);
+  border-radius: 99px;
+  background: var(--field, var(--panel));
+  color: var(--text-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.room-pick:hover:not(:disabled) {
+  color: var(--text);
+}
+.room-pick.is-on {
+  border-color: transparent;
+  background: var(--primary);
+  color: var(--primary-text);
+  font-weight: 620;
+}
+.room-pick.is-on:hover:not(:disabled) {
+  color: var(--primary-text);
+}
+/* Skills, each on its own soft block. */
+:root[data-skin] .checks--skills {
+  display: grid;
+  gap: 8px;
+}
+:root[data-skin] .check--skill {
+  margin: 0;
+  padding: 13px 18px;
+  border: 0;
+  border-radius: 15px;
+  background: var(--soft);
+}
+:root[data-skin] .check--skill:has(input:checked) {
+  background: color-mix(in srgb, var(--accent) 9%, var(--soft));
+}
+:root[data-skin] .chip.is-on .muted {
+  color: inherit;
+  opacity: 0.75;
+}
+/* The card beside a name: what doesn't fit on one line goes to the next, never off its edge. */
+.agent-card__actions {
+  flex-wrap: wrap;
+}

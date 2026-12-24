@@ -114,6 +114,7 @@ import { useVoice, VOICE_CHOICES, VOICE_WHERE, VoiceSetup } from './VoiceSetup'
 import { HermesImport } from './HermesImport'
 import { ConnectorEdit } from './ConnectorEdit'
 import { AccountPicker, AccountsCard, HarnessList, HarnessMcps, ModelPicker, onGateway, OutsideGateway, usableEngines } from './Harness'
+import { AgentHero } from './AgentHero'
 import { AppsCard } from './Apps'
 import { AgentModelsPanel } from './AgentModelsPanel'
 import { emptyChoice, specialistIn, specialize, SpecialtyFields, SpecialtyStatus, SpecializeDialog, StudyScreen, type SpecialtyChoice } from './SpecialtyParts'
@@ -183,14 +184,15 @@ export function PageHead({ title, lede, actions, back }: { title: ReactNode; led
 
 // A page: no bar on top any more (a strip still drags the window), the head in the content.
 // Lists and forms keep to a readable width, left-aligned at the same place on every page.
-export function Page({ title, subtitle, actions, back, children }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; back?: { label: string; onClick: () => void }; children: ReactNode }): ReactNode {
+// `head`: a page that draws its own (an agent's).
+export function Page({ title, subtitle, actions, back, head, children }: { title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; back?: { label: string; onClick: () => void }; head?: ReactNode; children: ReactNode }): ReactNode {
   const hub = useContext(InHub)
   return (
     <section className={`page page--head ${hub ? 'is-in-hub' : ''}`}>
       {!hub && <div className="page__drag" />}
       <div className="page__scroll">
         <div className="page-body">
-          <PageHead title={title} lede={subtitle} actions={actions} back={back} />
+          {head ?? <PageHead title={title} lede={subtitle} actions={actions} back={back} />}
           {children}
         </div>
       </div>
@@ -385,6 +387,20 @@ export function Section({ title, help, aside, lead, bare, children }: { title: s
   )
 }
 
+// Rows few people change, folded under one line that says what they are.
+export function MoreBox({ title, sub, children }: { title: string; sub: string; children: ReactNode }): ReactNode {
+  return (
+    <details className="more-box">
+      <summary>
+        {title}
+        <span className="more-box__sub">{sub}</span>
+        <Icon name="caret" size={16} />
+      </summary>
+      <div className="lgroup__box">{children}</div>
+    </details>
+  )
+}
+
 // The "?" by a title: the explanation in a small bubble, opened by click (or keyboard) and closed by
 // a click elsewhere or Escape. A summary isn't a form control, so it opens for someone who only looks.
 export function Help({ about, children }: { about: string; children: ReactNode }): ReactNode {
@@ -498,7 +514,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   // …and the agent's browser has a profile per person and one for the team.
   const profiles = useStore(browserProfiles)
   const everyone = useStore((s) => s.people.length)
-  const channels = useStore((s) => s.conversations.filter((c) => c.kind === 'channel'))
+  // A conversation between two people is no channel to put it in.
+  const channels = useStore((s) => s.conversations.filter((c) => c.kind === 'channel' && !c.pair))
   const handles = agents.map((a) => [a.id, a.handle] as const)
   const notes = useStore((s) => (id ? s.memories.filter((m) => m.scope === id && m.state === 'active').length : 0))
   // An agent from the Loja waiting for a service: its routines came off and stay off when the access arrives.
@@ -677,7 +694,6 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
     ...(admin && !isNew && !archived ? [{ label: L('ui.pages.archive'), icon: 'archive' as const, onClick: archive }] : [])
   ]
   const used = existing?.used ?? 0
-  const limit = existing?.limit ?? draft.limit
   const month = new Date().toLocaleDateString(locale(), { month: 'long' })
 
   const saveLine =
@@ -702,69 +718,72 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   const always = draft.autoApprove ?? []
   return (
     <Page
-      back={!isNew && !archived ? { label: L('ui.pages.chatWithName', { name: draft.name }), onClick: () => void openDm(draft.id) } : undefined}
-      title={
-        <span className="agent-head">
-          <AgentAvatar agent={{ ...draft, name: draft.name || '?' }} size={36} />
-          <span className="agent-head__name">{isNew ? draft.name || L('ui.pages.newAgent') : draft.name}</span>
-          {!isNew && (
-            <span className="agent-head__sub">
-              @{draft.handle}
-              {draft.role ? ` · ${draft.role}` : ''}
-            </span>
-          )}
-          {existing?.specialty && existing.specialty.state !== 'stopped' && (
-            <span className={`spec-badge ${existing.specialty.state === 'studying' ? 'is-studying' : ''}`}>
-              {existing.specialty.state === 'studying' ? L('ui.specialty.studying') : specialistIn(existing.specialty.area)}
-            </span>
-          )}
-        </span>
-      }
-      actions={
-        <>
-          {!isNew && (
-            <span className="agent-head__model" title={L('ui.pages.whereItRunsAndTheModelUnder')}>
-              {ENGINES[engine].label}
-              {model?.label ? ` · ${model.label}` : ''}
-            </span>
-          )}
-          {!isNew && (
-            <span className="agent-head__usage" title={hasMonthlyLimit(limit) ? L('ui.pages.usageInMonthTokensOfTokens2', { month, tokens: tokens(used), tokens2: tokens(limit) }) : L('ui.pages.usageInMonthTokensTokens', { month, tokens: tokens(used) })}>
-              {hasMonthlyLimit(limit) && <UsageBar used={used} limit={limit} />}
-              {hasMonthlyLimit(limit) ? L('ui.pages.tokensOfTokens2', { tokens: tokens(used), tokens2: tokens(limit) }) : L('ui.pages.tokensThisMonth', { tokens: tokens(used) })}
-            </span>
-          )}
-          {admin && !isNew && saveLine}
-          {isNew && saveError && (
-            <span className="field__error" role="alert">
-              {saveError}
-            </span>
-          )}
-          {isNew && admin && (
-            <button className="btn btn--primary" disabled={!!problem} onClick={() => void create()}>
-              {L('ui.pages.createAgent')}
-            </button>
-          )}
-          {menuItems.length > 0 && (
-            <button
-              className="agent-head__more"
-              aria-label={L('ui.pages.moreActions')}
-              aria-haspopup="menu"
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect()
-                setMenu({ x: r.right - 230, y: r.bottom + 4, items: menuItems })
-              }}
-            >
-              •••
-            </button>
-          )}
-          {/* On the page's body, not in the head: the tabs bar, on top, would cover it. */}
-          {menu && createPortal(<ContextMenu menu={menu} onClose={() => setMenu(null)} />, document.body)}
-          {specOpen && existing && createPortal(<SpecializeDialog agent={existing} onClose={() => (setSpecOpen(false), setStudyOpen(true))} />, document.body)}
-          {studyOpen && existing?.specialty && createPortal(<StudyScreen agentId={existing.id} onClose={() => setStudyOpen(false)} />, document.body)}
-        </>
+      head={
+        <AgentHero
+          agent={draft}
+          isNew={isNew}
+          edits={admin && !existing?.deleted}
+          handleError={handleError}
+          back={!isNew && !archived ? { label: L('ui.pages.chatWithName', { name: draft.name }), onClick: () => void openDm(draft.id) } : undefined}
+          badge={
+            existing?.specialty &&
+            existing.specialty.state !== 'stopped' && (
+              <span className={`spec-badge ${existing.specialty.state === 'studying' ? 'is-studying' : ''}`}>
+                {existing.specialty.state === 'studying' ? L('ui.specialty.studying') : specialistIn(existing.specialty.area)}
+              </span>
+            )
+          }
+          saying={
+            isNew
+              ? saveError && (
+                  <span className="field__error" role="alert">
+                    {saveError}
+                  </span>
+                )
+              : admin && saveLine
+          }
+          action={
+            isNew
+              ? admin && (
+                  <button className="btn btn--primary" disabled={!!problem} onClick={() => void create()}>
+                    {L('ui.pages.createAgent')}
+                  </button>
+                )
+              : !archived && (
+                  <button className="btn btn--primary" onClick={() => void openDm(draft.id)}>
+                    <Icon name="bubble" size={15} /> {L('ui.pages.talk')}
+                  </button>
+                )
+          }
+          onMore={
+            menuItems.length > 0
+              ? (button) => {
+                  const r = button.getBoundingClientRect()
+                  setMenu({ x: r.right - 230, y: r.bottom + 4, items: menuItems })
+                }
+              : undefined
+          }
+          onType={(field, value) => {
+            if (field === 'handle') setHandleTyped(true)
+            // A new agent's @handle follows the name until you type one yourself.
+            patch({ [field]: value, ...(field === 'name' && isNew && !handleTyped ? { handle: slug(value) } : {}) })
+          }}
+          onLeave={() => timer.current && void flush()}
+          look={
+            <>
+              <span className="field__label">{L('ui.pages.color')}</span>
+              <ColorPicker agent={draft} patch={patch} />
+              <span className="field__label">{L('ui.pages.face')}</span>
+              <LookPicker agent={draft} patch={patch} />
+            </>
+          }
+        />
       }
     >
+      {/* On the page's body, not in the head: the tabs bar, on top, would cover it. */}
+      {menu && createPortal(<ContextMenu menu={menu} onClose={() => setMenu(null)} />, document.body)}
+      {specOpen && existing && createPortal(<SpecializeDialog agent={existing} onClose={() => (setSpecOpen(false), setStudyOpen(true))} />, document.body)}
+      {studyOpen && existing?.specialty && createPortal(<StudyScreen agentId={existing.id} onClose={() => setStudyOpen(false)} />, document.body)}
       <span ref={below} aria-hidden />
       {!isNew && <Tabs page="agent" tabs={AGENT_TABS()} aside={admin && headAway ? saveLine : undefined} />}
       {existing?.deleted ? (
@@ -796,55 +815,17 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
       <fieldset className="member-lock" disabled={!admin || !!existing?.deleted}>
         <div className="agent-sections">
           {pane('perfil') && (
-            <Section title={L('ui.pages.identity')} help={L('ui.pages.agentsNameAndAppearanceIdentify')}>
-              <label className="lrow lrow--field">
-                <span className="lrow__key">{L('ui.pages.name')}</span>
-                {/* A new agent's @handle follows the name until you type one yourself. */}
-                <input value={draft.name} placeholder={L('ui.pages.eGLia')} onChange={(e) => patch({ name: e.target.value, ...(isNew && !handleTyped ? { handle: slug(e.target.value) } : {}) })} onBlur={() => timer.current && void flush()} />
-              </label>
-              <label className={`lrow lrow--field ${handleError ? 'has-error' : ''}`}>
-                <span className="lrow__key">@handle</span>
-                <span className="lrow__input">
-                  <input value={draft.handle} placeholder={L('ui.pages.eGLia2')} onChange={(e) => (setHandleTyped(true), patch({ handle: e.target.value.toLowerCase().replace(/\s/g, '') }))} onBlur={() => timer.current && void flush()} />
-                  {handleError && <span className="field__error">{handleError}</span>}
-                </span>
-              </label>
-              <label className="lrow lrow--field">
-                <span className="lrow__key">{L('ui.pages.role')}</span>
-                <input value={draft.role} placeholder={L('ui.pages.eGEngineering')} onChange={(e) => patch({ role: e.target.value })} onBlur={() => timer.current && void flush()} />
-              </label>
-              <div className="lrow lrow--field">
-                <span className="lrow__key">{L('ui.pages.look')}</span>
-                <span className="look-sum">
-                  <AgentAvatar agent={{ ...draft, name: draft.name || '?' }} size={24} still />
-                  <span>{lookSummary(draft).join(' · ')}</span>
-                </span>
-                <Popover label={L('ui.pages.change')} title={L('ui.pages.look')} className="text-btn" panelClass="popover__panel--end look-pop" disabled={!admin}>
-                  {() => (
-                    <>
-                      <span className="field__label">{L('ui.pages.color')}</span>
-                      <ColorPicker agent={draft} patch={patch} />
-                      <span className="field__label">{L('ui.pages.face')}</span>
-                      <LookPicker agent={draft} patch={patch} />
-                    </>
-                  )}
-                </Popover>
-              </div>
-            </Section>
-          )}
-
-          {pane('perfil') && (
-            <Section bare title={L('ui.pages.instructions')} help={L('ui.pages.writeItAsYouWouldForANew')}>
+            <Section bare title={L('ui.pages.whatNameDoes', { name: draft.name, hasName: !!draft.name })} help={L('ui.pages.workspaceContextIsIncluded', { hasName: !!draft.name, name: draft.name, hasName2: !!draft.name })}>
               <textarea
                 className="instructions"
-                rows={9}
+                rows={3}
                 value={draft.instructions}
                 aria-label={L('ui.pages.instructions')}
                 placeholder={L('ui.pages.eGAnswersQuestionsInSupport')}
                 onChange={(e) => patch({ instructions: e.target.value })}
                 onBlur={() => timer.current && void flush()}
               />
-              <p className="hint">{L('ui.pages.workspaceContextIsIncluded', { hasName: !!draft.name, name: draft.name, hasName2: !!draft.name })}</p>
+              <p className="hint">{L('ui.pages.writeItAsYouWouldForANew')}</p>
               {instructionLengthNote(draft.instructions.length) && <p className="hint hint--warn">{instructionLengthNote(draft.instructions.length)}</p>}
             </Section>
           )}
@@ -863,7 +844,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
 
           {pane('perfil') && (
             <Section
-              title={L('ui.pages.whereItRunsAndModel')}
+              title={L('ui.pages.modelAndLimit')}
               help={L('ui.pages.agentRunsInClaudeCodeCodex')}
             >
               <Row label={L('ui.pages.model')} className="lrow--wide">
@@ -888,18 +869,31 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
               {/* Cursor's models carry the effort in the name (…-high, …-xhigh): no separate pick. */}
               {engine !== 'cursor' && (
                 <Row label={L('ui.pages.reasoningEffort')} sub={L('ui.pages.moreEffortMeansLongerReasoning')}>
-                  <Select
-                    aria-label={L('ui.pages.reasoningEffort')}
-                    value={draft.effort ?? null}
-                    onChange={(v) => {
-                      if (v) patch({ effort: v as Agent['effort'] }, true)
-                    }}
-                    options={EFFORTS.map((ef) => ({ value: ef.id, label: ef.label }))}
-                    placeholder={L('ui.pages.pickAnEffort')}
-                  />
+                  <div className="segmented" role="radiogroup" aria-label={L('ui.pages.reasoningEffort')}>
+                    {EFFORTS.map((ef) => (
+                      <button key={ef.id} type="button" role="radio" aria-checked={draft.effort === ef.id} className={draft.effort === ef.id ? 'is-active' : ''} onClick={() => patch({ effort: ef.id }, true)}>
+                        {ef.label}
+                      </button>
+                    ))}
+                  </div>
                 </Row>
               )}
-              <Row label={L('ui.pages.monthlyLimit')} sub={hasMonthlyLimit(draft.limit) ? L('ui.pages.checkedBeforeEveryTurnAt', { name }) : L('ui.pages.noLimitNameUsesWhatItNeeds', { name })}>
+              <Row
+                label={L('ui.pages.monthlyLimit')}
+                help={L('ui.pages.checkedBeforeEveryTurnAt', { name })}
+                sub={
+                  hasMonthlyLimit(draft.limit) ? (
+                    <span className="agent-usage">
+                      <UsageBar used={used} limit={draft.limit} />
+                      {L('ui.pages.usedOfLimitInMonth', { used: tokens(used), limit: tokens(draft.limit), month })}
+                    </span>
+                  ) : (
+                    <>
+                      {L('ui.pages.noLimitNameUsesWhatItNeeds', { name })} {!isNew && L('ui.pages.usedInMonth', { used: tokens(used), month })}
+                    </>
+                  )
+                }
+              >
                 {/* No limit unless the person sets one: a switch, and the figure only once it's on. */}
                 <span className="limit-field">
                   <Toggle label={L('ui.pages.capTheMonth')} on={hasMonthlyLimit(draft.limit)} onChange={(v) => patch({ limit: v ? SUGGESTED_LIMIT : 0 }, true)} />
@@ -913,6 +907,12 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                   )}
                 </span>
               </Row>
+            </Section>
+          )}
+
+          {/* What few people change, folded: it says what is in it. */}
+          {pane('perfil') && (
+            <MoreBox title={L('ui.pages.moreSettings')} sub={L('ui.pages.moreSettingsOfAnAgent')}>
               <Row label={L('ui.pages.maxEnabledRoutines')} sub={L('ui.pages.howManyRoutinesItCanHave')}>
                 <NumberInput aria-label={L('ui.pages.maxEnabledRoutines')} min={1} step={1} value={draft.maxRoutines ?? MAX_AGENT_ROUTINES} onChange={(n) => patch({ maxRoutines: routineCap(n) })} onBlur={() => timer.current && void flush()} className="input--short" />
               </Row>
@@ -924,24 +924,25 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                 <Toggle label={L('ui.pages.oneReplyAtATime')} on={draft.oneAtATime === true} onChange={(v) => patch({ oneAtATime: v ? true : undefined }, true)} />
               </Row>
               <ReserveModel draft={draft} patch={patch} />
-            </Section>
+            </MoreBox>
           )}
 
           {pane('canais') && (
             <Section title={L('ui.pages.whereItTakesPart')} help={L('ui.pages.inEnabledChannelsNameReads', { name, handle: draft.handle, hasHandle: !!draft.handle })}>
               {channels.length === 0 && <Row label={<span className="muted">{L('ui.pages.noChannelsYet')}</span>} />}
-              {channels.map((c) => (
-                <Row
-                  key={c.id}
-                  label={
-                    <span className="lrow__channel">
-                      <Icon name="hash" size={14} /> {c.name}
-                    </span>
-                  }
-                >
-                  <Toggle label={`#${c.name}`} on={chosen.includes(c.id)} onChange={(on) => pickChannels(on ? [...chosen, c.id] : chosen.filter((x) => x !== c.id))} />
-                </Row>
-              ))}
+              {channels.length > 0 && (
+                <div className="room-picks">
+                  {channels.map((c) => {
+                    const on = chosen.includes(c.id)
+                    return (
+                      <button key={c.id} type="button" className={`room-pick ${on ? 'is-on' : ''}`} role="switch" aria-checked={on} aria-label={`#${c.name}`} onClick={() => pickChannels(on ? chosen.filter((x) => x !== c.id) : [...chosen, c.id])}>
+                        <Icon name={on ? 'check' : c.people ? 'lock' : 'hash'} size={14} />
+                        {c.name}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
               {/* Off: the router never calls it in on its own (src/core/router.ts chimeIn); stored only when off. */}
               {draft.kind !== 'tuca' && (
                 <Row
@@ -998,7 +999,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                     key={c.id}
                     label={
                       <span className="lrow__channel">
-                        <ConnectorTile c={c} size={18} /> {c.name}
+                        <ConnectorTile c={c} size={30} /> {c.name}
                         {whose && <span className={`tag ${personal ? 'tag--agent' : ''}`}>{personal ? L('ui.pages.eachPersons') : L('ui.pages.teams')}</span>}
                       </span>
                     }

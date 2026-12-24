@@ -15,6 +15,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Mudou:** um agente **Sem travas** não pergunta mais nada. A proteção "depois de ler algo de fora, pedir antes" fazia ele pedir em quase tudo; agora ela vem desligada nesse nível, inclusive nos agentes que já estavam nele. Continua pedindo só o que você marcou pra pedir (alto risco, uma regra sua). Pra ter a proteção de volta, ligue na página do agente, em Autonomia. Num time, isso vale quando quem pede é quem cuida do agente, quem cobre essa pessoa ou um admin: num pedido de outra pessoa, o que é sensível continua esperando o ok de quem cuida.
 > - **Melhorado:** a barra lateral foi redesenhada: o papel de cada agente fica sempre à vista, a sua conta fica no pé, e o organograma virou um ícone ao lado de "Agentes".
 > - **Melhorado:** o que espera por você virou um bilhete: aprovações, perguntas e pedidos de acesso têm o mesmo desenho, com o motivo em destaque, a ação e o alvo logo abaixo e o resto em "Ver detalhes". Comandos e ações de alto risco continuam aparecendo inteiros.
+> - **Melhorado:** a página de um agente começa por ele: o rosto grande, numa faixa da cor dele, com o nome, o papel e o @ editados ali mesmo. O que ele faz vem logo abaixo, e o que quase ninguém muda fica em "Mais ajustes".
 > - **Melhorado:** num canal, uma coluna à direita mostra quem está nele: os agentes e as pessoas. O ícone de pessoas no alto abre e fecha.
 > - **Melhorado:** num time, a barra lateral não lista mais todas as pessoas. Um colega aparece embaixo dos canais quando te escreve, e a busca (Cmd+K ou Ctrl+K) acha qualquer um. "Convidar pessoas" fica sempre à vista, no pé da barra. Os convites enviados estão em Configurações › Workspace › Pessoas.
 > - **Melhorado:** "Enviar feedback" agora fica no menu da sua conta, no pé da barra lateral.
@@ -29,6 +30,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Corrigido:** no celular, "Não perguntar mais" aparecia até onde não valia, como um clique no navegador (chega com a próxima versão do app do celular).
 > - **Corrigido:** na página do agente, a linha do conector dizia "1 pede aprovação" mesmo em Sem travas. Agora conta só o que pede de verdade.
 > - **Corrigido:** comentar, compartilhar e convidar por um conector seguem a regra de "enviar". Antes, "nunca enviar" não impedia um comentário.
+> - **Corrigido:** uma conversa entre duas pessoas não aparece mais como canal na página e no cartão de um agente.
 > - **Corrigido:** o nome de um canal ou agente não aparece mais cortado no alto da conversa.
 > - **Removido:** o acabamento Felpudo. Quem usava passa para a Pelúcia.
 > - **Removido:** as luzinhas de Natal na barra lateral. O gorro e a neve ficam.
@@ -54,6 +56,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **The Christmas hat is worn.** It is made for each character's head, with fur coming out from under the rim, instead of one picture laid on top.
 - **The search finds people.** In a team, Cmd+K (Ctrl+K) lists everyone by name and opens your conversation with them.
 - **The introduction's previews show the new faces.**
+- **An agent's page starts with the agent.** Its face is large, over a band of its color, and its name, role and @handle are typed right there; the face opens how it looks. What it does comes next, as tall as what is written, the channels are pressed on and off, and what few people change is folded in "More settings".
 - **Who is in a channel, beside it.** A column lists its agents and the people who read it, with a way to add to it; the icon in the header opens and closes it. It takes the place of the faces in the header.
 - **No list of everyone in the sidebar.** In a team, a colleague is under the channels while they wrote something new or your conversation is open. Cmd+K finds everyone, including what was said with someone who left. "Invite people" is always at the sidebar's foot, and the invites waiting are in Settings › Workspace › People.
 - **What waits on you is a ticket.** Approvals, questions and requests for access share one design: the reason leads, the action and its target are right under it, and the rest is behind "See details". Commands and high-risk calls still show in full. The line over the message field only shows while the card is off the screen.
@@ -69,6 +72,8 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **Commenting, sharing and inviting count as sending.** A connector tool like `create_issue_comment` was sensitive but matched no kind of action, so the rule for sending didn't reach it: "Never" let it through on an agent with no guardrails, and "Automatic" still asked.
 - **Take the Tuca off a skill he proposed.** "Who uses it" lists him, so he can be unticked; an archived agent no longer holds the last place with nothing to untick.
 - **A short channel or agent name is no longer cut in the conversation's header.**
+- **A conversation between two people is no channel.** It showed as one on an agent's page and card.
+- **An agent's card keeps its buttons inside**, and the count on a picked filter of the skills can be read.
 
 ### Removed
 
