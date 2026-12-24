@@ -1,13 +1,14 @@
 // Skills (spec §18): recipes an agent follows for a kind of task. Each agent
 // sees the names and when to use them in its prompt, and reads a body with
 // read_skill when a task matches. Agents propose new skills and changes with
-// propose_skill; those wait for me, with a diff, and every change keeps the
-// version before it, so any can be undone.
+// propose_skill; those wait for me, with a diff, unless I let that agent's apply
+// on their own (Agent.skillsAuto). Every change keeps the version before it, so
+// any can be undone.
 import { randomUUID } from 'node:crypto'
 import { L } from '../shared/lang'
 import { MAX_SKILL_BODY_LENGTH, skillLengthNote, tooLongSkill } from '../shared/skills'
 import type { CoreEvent } from '../shared/rpc'
-import { skillApplies, type Agent, type Skill, type SkillInput } from '../shared/types'
+import { skillApplies, type Agent, type Skill, type SkillChange, type SkillInput } from '../shared/types'
 import type { Db } from './db'
 import type { ToolDef } from './gateway'
 import { frontmatter, readLinked } from './local-skills'
@@ -87,7 +88,14 @@ export const skillName = (s: string): string =>
     .replace(/^-+|-+$/g, '')
     .slice(0, 40)
 
-type Outcome = { reply: string; error?: boolean; skill?: Skill }
+// The skills a reply changed, with one more. The same one again keeps where the first change started from, so
+// Desfazer takes back all the reply did to it.
+export const withSkillChange = (list: SkillChange[] = [], c: SkillChange): SkillChange[] => {
+  const first = list.find((x) => x.id === c.id)
+  return first ? list.map((x) => (x === first ? { ...x, at: c.at } : x)) : [...list, c]
+}
+
+type Outcome = { reply: string; error?: boolean; skill?: Skill; change?: SkillChange } // change: it applied on its own
 
 export class Skills {
   constructor(private deps: { db: Db; emit: (e: CoreEvent) => void; notify?: (title: string, body: string) => void; now?: () => number }) {}
@@ -134,8 +142,22 @@ export class Skills {
     return this.store({ ...prev, id: prev?.id ?? randomUUID(), name, description, body, agents: [...new Set(input.agents)], state: 'active', replaces: undefined, proposedBy: undefined, reason: undefined, createdAt: prev?.createdAt ?? at, updatedAt: at })
   }
 
-  private keep(k: Skill, by: string): void {
-    this.deps.db.addSkillVersion({ skillId: k.id, name: k.name, description: k.description, body: k.body, by, at: this.now() })
+  private keep(k: Skill, by: string): number {
+    return this.deps.db.addSkillVersion({ skillId: k.id, name: k.name, description: k.description, body: k.body, by, at: this.now() })
+  }
+
+  // Several at once, for the same agents: one that can't come (its name is taken, its file is gone) says why, and
+  // the others come.
+  linkMany(sources: string[], agents: string[]): { linked: Skill[]; failed: { source: string; error: string }[] } {
+    const linked: Skill[] = []
+    const failed: { source: string; error: string }[] = []
+    for (const source of new Set(sources))
+      try {
+        linked.push(this.link(source, agents))
+      } catch (e) {
+        failed.push({ source, error: e instanceof Error ? e.message : String(e) })
+      }
+    return { linked, failed }
   }
 
   // Me: a skill of my Claude Code or Codex, linked to its file (for all agents unless I pick some).
@@ -183,7 +205,8 @@ export class Skills {
   }
 
   // `propose_skill`: a new skill, or a change to one of its own, waiting for me.
-  propose(agent: Agent, args: Record<string, unknown>): Outcome {
+  // `auto`: this agent's apply on their own; I'm told, and can undo.
+  propose(agent: Agent, args: Record<string, unknown>, opts: { auto?: boolean } = {}): Outcome {
     const text = (k: string): string => (typeof args[k] === 'string' ? (args[k] as string).trim() : '')
     const name = skillName(text('name'))
     const description = text('when_to_use')
@@ -191,7 +214,7 @@ export class Skills {
     if (!name || !description || !body) return { reply: L('core.skills.missingNomeQuandoUsarOrReceita'), error: true }
     if (body.length > MAX_SKILL_BODY_LENGTH) return { reply: tooLongSkill(), error: true }
     const all = this.deps.db.skills()
-    if (all.filter((s) => s.state === 'pending' && s.proposedBy === agent.id).length >= MAX_PENDING)
+    if (!opts.auto && all.filter((s) => s.state === 'pending' && s.proposedBy === agent.id).length >= MAX_PENDING)
       return { reply: L('core.skills.youAlreadyHaveMaxpending', { maxPending: MAX_PENDING }), error: true }
     const current = this.active(name)
     if (current?.source)
@@ -204,6 +227,20 @@ export class Skills {
     // A second proposal for the same thing replaces the first one still waiting.
     const waiting = all.find((s) => s.state === 'pending' && s.proposedBy === agent.id && s.name === name)
     const at = this.now()
+    if (opts.auto) {
+      if (waiting) this.drop(waiting.id) // one still waiting from before is out of date now
+      const version = current ? this.keep(current, agent.id) : undefined
+      const saved = this.store(
+        current ? { ...current, description, body, updatedAt: at } : { id: randomUUID(), name, description, body, agents: [agent.id], state: 'active', proposedBy: agent.id, reason: text('reason') || undefined, createdAt: at, updatedAt: at }
+      )
+      this.deps.notify?.(L('core.skills.nameSavedASkill', { name: agent.name, hasCurrent: !!current }), `${name}: ${description.replace(/[.\s]+$/, '')}. ${L('core.skills.undoItInSkills')}`)
+      const note = skillLengthNote(body.length)
+      return {
+        reply: `${L('core.skills.skillNameIsInUse', { hasCurrent: !!current, name })}${note ? `\n\n${note}` : ''}`,
+        skill: saved,
+        change: { id: saved.id, at, ...(version !== undefined ? { version } : {}) }
+      }
+    }
     const k = this.store({
       id: waiting?.id ?? randomUUID(),
       name,

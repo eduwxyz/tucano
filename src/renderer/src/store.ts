@@ -1,3 +1,4 @@
+import { answersInThread, tailOf } from '../../shared/message-versions'
 import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from '../../shared/vault'
 // Renderer state. Everything except the current view comes from the core and
 // is kept in sync by its events; actions go to the core over RPC.
@@ -30,6 +31,7 @@ import {
   type ConnectorInput,
   type ConnectorScope,
   type ConnectorTool,
+  type ConnectorPatch,
   type HarnessMcp,
   type Conversation,
   type GrantLevel,
@@ -425,6 +427,24 @@ export function timelineOf(s: State, conversationId: string): Message[] {
 }
 
 export const repliesOf = (s: State, conversationId: string, rootId: string): Message[] => conversationIndex(s, conversationId).replies.get(rootId) ?? NO_MESSAGES
+
+// What follows a message where it was written, and goes with the version of it that is shown
+// (src/shared/message-versions.ts). Kept while the conversation's list is the same one: rows ask at every change.
+const followed = new WeakMap<Message[], Map<string, Message[]>>()
+export const answersApart = (s: State, conversationId: string): boolean => {
+  const c = s.conversations.find((x) => x.id === conversationId)
+  return !!c && answersInThread(c, mentionsOnly(s))
+}
+export function tailIn(s: State, m: Message): Message[] {
+  const list = messagesIn(s, m.conversationId)
+  const apart = answersApart(s, m.conversationId)
+  const key = `${m.id}:${apart}`
+  let had = followed.get(list)
+  if (!had) followed.set(list, (had = new Map()))
+  let tail = had.get(key)
+  if (!tail) had.set(key, (tail = tailOf(m, list, apart)))
+  return tail
+}
 
 export function messageById(s: State, id: string, conversationId?: string): Message | undefined {
   if (conversationId) return conversationIndex(s, conversationId).byId.get(id)
@@ -826,6 +846,18 @@ function apply(e: CoreEvent): void {
           view: here ? (first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' }) : s.view,
           panel: here ? null : s.panel,
           panelWide: here ? false : s.panelWide
+        }
+      }
+      case 'messages_removed': {
+        thoughts.clear(e.ids)
+        const gone = new Set(e.ids)
+        // Its thread closes with it, and the files that went leave the lists.
+        const open = s.panel?.kind === 'thread' && gone.has(s.panel.id)
+        return {
+          ...s,
+          messages: { ...s.messages, [e.conversationId]: messagesIn(s, e.conversationId).filter((m) => !gone.has(m.id)) },
+          artifacts: s.artifacts.filter((a) => !e.artifacts.includes(a.id)),
+          ...(open ? { panel: null, panelWide: false } : {})
         }
       }
       case 'routine_removed':
@@ -1385,6 +1417,7 @@ export const removeConnector = (id: string): void => void fire(L('ui.store.iCoul
 export const reconnectConnector = (id: string): void => void fire(L('ui.store.iCouldntReconnect'), 'reconnectConnector', { id })
 export const setConnectorToken = (id: string, token: string): Promise<void> => call('setConnectorToken', { id, token })
 export const setConnectorIcon = (id: string, icon: string): Promise<void> => call('setConnectorIcon', { id, icon })
+export const updateConnector = (id: string, patch: ConnectorPatch): Promise<void> => call('updateConnector', { id, patch })
 export const setConnectorTimeout = (id: string, timeoutSeconds: number | null): Promise<void> => call('setConnectorTimeout', { id, timeoutSeconds })
 export const ownApp = (provider: AppProvider): Promise<{ clientId?: string; redirectUrl: string }> => call('ownApp', { provider })
 export const setOwnApp = (provider: AppProvider, clientId: string, clientSecret: string): Promise<void> => call('setOwnApp', { provider, clientId, clientSecret })
@@ -1480,6 +1513,23 @@ export const typing = (conversationId: string, threadId?: string, opened = false
 }
 
 export const stopRun = (messageId: string): void => void fire(L('ui.store.iCouldntStopTheReply'), 'stopRun', { messageId })
+// A message of mine sent again with other words, or shown in another of its versions; one gone for good, with its
+// thread (src/shared/message-rights.ts says who may).
+export const editMessage = (messageId: string, text: string): Promise<void> => call('editMessage', { messageId, text })
+export const showVersion = (messageId: string, n: number): Promise<void> => fire(L('ui.store.iCouldntSwitchVersions'), 'showVersion', { messageId, n })
+export const deleteMessage = (messageId: string): Promise<void> => fire(L('ui.store.iCouldntDeleteTheMessage'), 'deleteMessage', { messageId })
+// A thread set aside: one line in the conversation, until something new is said in it. Its panel closes, and a
+// click on the notice brings it back.
+export const archiveThread = async (rootId: string, archived: boolean): Promise<void> => {
+  try {
+    await call('archiveThread', { rootId, archived })
+  } catch (e) {
+    return toast(`${L('ui.store.iCouldntArchiveTheThread')} ${e instanceof Error && e.message ? e.message : L('ui.store.tryAgain')}`)
+  }
+  if (!archived) return
+  if (state.panel?.kind === 'thread' && state.panel.id === rootId) openPanel(null)
+  toast(L('ui.store.threadArchived'), { label: L('ui.store.undo'), run: () => void archiveThread(rootId, false) })
+}
 export const cancelRequest = (id: string): Promise<void> => fire(L('ui.delegationActions.couldNotCancel'), 'cancelRequest', { id })
 export const retryRun = (messageId: string, note?: string): void =>
   void fire(L('ui.store.iCouldntTryAgain'), 'retryRun', { messageId, ...(note ? { note } : {}) })
@@ -1655,6 +1705,8 @@ export const testEngine = (model: string): Promise<{ ok: boolean; message: strin
 export const saveSkill = (skill: SkillInput): Promise<Skill> => call('saveSkill', { skill })
 export const localSkills = (): Promise<LocalSkill[]> => call('localSkills')
 export const importSkill = (name: string, data: string): Promise<Skill> => call('importSkill', { name, data })
+// Several at once, for the same agents: what couldn't come says why.
+export const linkSkills = (sources: string[], agents: string[]): Promise<{ linked: number; failed: { source: string; error: string }[] }> => call('linkSkills', { sources, agents })
 export const linkSkill = (source: string, agents: string[] = []): Promise<Skill> => call('linkSkill', { source, agents })
 export const decideSkill = (id: string, approve: boolean): void =>
   void fire(approve ? L('ui.store.iCouldntApproveTheSkill') : L('ui.store.iCouldntRefuseTheSkill'), 'decideSkill', { id, approve })

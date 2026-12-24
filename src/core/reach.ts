@@ -242,7 +242,7 @@ export class Reach {
       const threadId = m.threadId ?? (conv.threads ? m.id : undefined)
       return [
         {
-          key: `deadline:${m.id}`,
+          key: `deadline:${m.id}${m.version && m.version.n > 1 ? `:${m.version.n}` : ''}`, // other words of the same message set another day
           ...(agent ? { agent, conversationId: conv.id, ...(threadId ? { threadId } : {}) } : {}),
           since: m.at,
           day: due.day,
@@ -375,6 +375,7 @@ export class Reach {
   private answered(r: ReachRow): boolean {
     const { db } = this.deps
     if (r.state !== 'sent') return true
+    if (!db.message(r.messageId!)) return true // deleted, or gone with the words it was about when they edited them
     if (r.conversationId && db.personActedSince(r.conversationId, r.at)) return true
     return (db.message(r.messageId!)?.run?.reach?.sources ?? []).some((s) => (s.kind === 'question' && db.question(s.messageId ?? '')?.state !== 'open') || (s.kind === 'routine' && !FAILED.has(db.routineReplies(s.routineId ?? '', 1)[0]?.run?.status ?? 'done')))
   }
