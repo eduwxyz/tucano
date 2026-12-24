@@ -568,6 +568,7 @@ h3 {
   --border: var(--bar-line);
   --border-strong: var(--bar-line);
   --accent: var(--notice);
+  --warn: var(--notice);
   --accent-soft: var(--bar-hover);
   position: relative;
   z-index: 3;
@@ -17708,7 +17709,7 @@ button.agent-card__now:hover {
 }
 
 /* An agent's row: the name, the role at the end and after it only what changed. The gear comes on hover or
-   focus, and the role moves by the name to leave it the room. */
+   focus, and the row keeps it the room. */
 .agent-row {
   position: relative;
 }
@@ -17722,10 +17723,6 @@ button.agent-card__now:hover {
   max-width: none;
   text-align: right;
   font-size: 12px;
-}
-.agent-row:hover .nav-item__role,
-.agent-row:focus-within .nav-item__role {
-  text-align: left;
 }
 .agent-row:hover > .nav-item:not(.is-active) {
   background: var(--hover);
@@ -23245,18 +23242,18 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
   box-shadow: none;
   padding: 16px;
 }
-/* Christmas leaves the card orange: in red, a question reads as an error. */
-:root[data-holiday='natal'] .conversation .ask {
+/* Christmas leaves the card orange: in red, a question reads as an error. (A look has its own color for it.) */
+:root[data-holiday='natal']:not([data-skin]) .conversation .ask {
   --accent: #d9581a;
   --accent-soft: rgba(228, 99, 28, 0.12);
 }
 @media (prefers-color-scheme: dark) {
-  :root[data-holiday='natal']:not([data-theme='light']) .conversation .ask {
+  :root[data-holiday='natal']:not([data-theme='light'], [data-skin]) .conversation .ask {
     --accent: #ff8a3d;
     --accent-soft: rgba(255, 138, 61, 0.14);
   }
 }
-:root[data-holiday='natal'][data-theme='dark'] .conversation .ask {
+:root[data-holiday='natal'][data-theme='dark']:not([data-skin]) .conversation .ask {
   --accent: #ff8a3d;
   --accent-soft: rgba(255, 138, 61, 0.14);
 }

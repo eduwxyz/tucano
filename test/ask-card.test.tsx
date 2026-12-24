@@ -113,15 +113,14 @@ describe('cancelling a decisions card', () => {
     expect(renderToStaticMarkup(<AskCard id="m1" questions={decisions} mode="done" badge="Respondida" />)).not.toContain('ask__close')
   })
 
-  it('waiting on me shows a live dot and no keyboard hint until I write', () => {
+  it('waiting on me is a ticket, with no keyboard hint until I write', () => {
     const single = renderToStaticMarkup(<AskCard id="m1" questions={[decisions[0]!]} mode="answer" badge="Esperando você" />)
-    expect(single).toContain('ask__pulse')
+    expect(single).toContain('ask--answer ticket')
     expect(single).not.toContain('escolhe')
     expect(single).not.toContain('Enter confirma')
     // A written answer: Enter and Shift+Enter are worth saying.
     expect(renderToStaticMarkup(<AskCard id="m1" questions={[decisions[1]!]} mode="answer" badge="Esperando você" />)).toContain('Enter confirma')
-    // Answered: no dot.
-    expect(renderToStaticMarkup(<AskCard id="m1" questions={decisions} mode="done" badge="Respondida" />)).not.toContain('ask__pulse')
+    expect(renderToStaticMarkup(<AskCard id="m1" questions={decisions} mode="done" badge="Respondida" />)).not.toContain('ticket')
   })
 
   it('cancelled, says so on every decision and does not claim it was answered', () => {

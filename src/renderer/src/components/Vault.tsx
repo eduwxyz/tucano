@@ -771,7 +771,7 @@ export function KeyRequestCard({ approval, compact }: { approval: Approval; comp
   const ready = keyName ? !!value.trim() : !!username.trim() && !!password
   const ownWords = !team ? '' : admin && forTeam ? L('ui.vault.savedWithTheTeamsItems') : approval.requestedBy && approval.requestedBy !== you ? L('ui.vault.savedWithYourItemsWhoCan', { who, requester }) : L('ui.vault.savedWithYourItemsWhoCan2', { who })
   return (
-    <div className={`approval approval--${approval.state} key-request ${compact ? 'approval--compact' : ''}`}>
+    <div className={`approval approval--${approval.state} key-request ${pending ? 'ticket' : ''} ${compact ? 'approval--compact' : ''}`}>
       <div className="approval__head">
         <span className="approval__badge">
           <Icon name={keyName ? 'key' : 'lock'} size={13} />

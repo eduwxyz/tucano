@@ -46,6 +46,9 @@
   --active: color-mix(in srgb, var(--text) 9%, transparent);
   --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
   --accent-text: var(--panel);
+  /* What waits on the person is said in the look's own color. */
+  --warn: var(--accent);
+  --warn-soft: var(--ticket);
   --code-bg: var(--bubble);
   --toast-bg: var(--field);
   --toast-ink: var(--accent);

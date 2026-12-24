@@ -19,6 +19,7 @@ import './leve-team-org.css'
 import './leve-team-people.css'
 import './leve-team-shared.css'
 import './store.css'
+import './completo.css'
 
 paintOmarchyEarly()
 void start()

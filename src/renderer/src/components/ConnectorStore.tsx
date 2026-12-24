@@ -756,7 +756,7 @@ export function ConnectAccountCard({ approval, compact }: { approval: Approval; 
     </button>
   )
   return (
-    <div className={`approval approval--${approval.state} connect-account ${compact ? 'approval--compact' : ''}`} data-approval={approval.id}>
+    <div className={`approval approval--${approval.state} connect-account ${pending && mine ? 'ticket' : ''} ${compact ? 'approval--compact' : ''}`} data-approval={approval.id}>
       <div className="approval__head">
         <span className="approval__badge">
           <Icon name="plug" size={13} />

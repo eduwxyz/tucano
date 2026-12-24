@@ -1,0 +1,308 @@
+/* Completo in its look (skins.css), beyond the sidebar: the conversation, what waits on the person, and the
+   pages. Last of the styles, and only under data-skin, so Leve and the introduction keep theirs. */
+
+/* ---------- a ticket: what waits on me ----------
+   An approval, a question, a request for access or for a key: the same paper, torn along the line over
+   what I press. The tear is one box, drawn over the card's own border: the dashes, and a notch at each end
+   in the color of what is behind the card (--behind). */
+:root[data-skin] .ticket,
+:root[data-skin] .conversation .ticket {
+  --behind: var(--panel);
+  --ticket-x: 22px;
+  position: relative;
+  max-width: 660px;
+  padding: 16px var(--ticket-x) 14px;
+  border: 1px solid var(--ticket-line);
+  border-radius: 17px;
+  background: linear-gradient(110deg, var(--ticket-pale), var(--ticket));
+  box-shadow: none;
+}
+:root[data-skin] .ticket::after {
+  content: none;
+}
+:root[data-skin] .ticket .ticket__foot {
+  position: relative;
+  margin: 17px calc(var(--ticket-x) * -1) 0;
+  padding: 14px var(--ticket-x) 0;
+}
+:root[data-skin] .ticket .ticket__foot::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: -1px;
+  right: -1px;
+  height: 16px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 0 50%, var(--behind) 6.5px, var(--ticket-line) 7px 7.6px, transparent 8.2px) left / 9px 100% no-repeat,
+    radial-gradient(circle at 100% 50%, var(--behind) 6.5px, var(--ticket-line) 7px 7.6px, transparent 8.2px) right / 9px 100% no-repeat,
+    repeating-linear-gradient(90deg, var(--ticket-dash) 0 4px, transparent 4px 8px) center / calc(100% - 22px) 1px no-repeat;
+}
+:root[data-skin] .ticket :is(.approval__badge, .ask__badge) {
+  gap: 7px;
+  color: var(--accent);
+  font-size: 13.5px;
+  line-height: 20px;
+  font-weight: 630;
+}
+:root[data-skin] .ticket :is(.approval__badge, .ask__badge) .icon {
+  width: 17px;
+  height: 17px;
+}
+:root[data-skin] .ticket .ask__head {
+  margin: 0;
+}
+:root[data-skin] .ticket :is(.approval__title, .ask__title, .access-ask__title) {
+  margin: 9px 0 7px;
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 670;
+  letter-spacing: -0.025em;
+}
+:root[data-skin] .ticket .ask__title {
+  margin-bottom: 14px;
+}
+:root[data-skin] .ticket .btn:not(.approval__allow) {
+  height: 38px;
+  padding-inline: 16px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+:root[data-skin] .ticket .btn:not(.btn--primary, .btn--ghost, .btn--danger, .approval__allow) {
+  background: var(--field);
+}
+:root[data-skin] .ticket .approval__approve:not(.btn--hold) {
+  flex: none;
+  min-width: 0;
+  padding-inline: 20px;
+  font-weight: 680;
+}
+:root[data-skin] .ticket .approval__refuse-btn {
+  min-width: 0;
+}
+:root[data-skin] .ticket .btn:not(.btn--primary, .btn--ghost, .btn--danger):hover {
+  border-color: var(--ticket-dash);
+}
+:root[data-skin] .ticket :is(textarea, input:not([type='checkbox'])) {
+  background: var(--field);
+}
+:root[data-skin] .ticket :is(.approval__call, .approval__command, .access-ask__run, .ask__context) {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+:root[data-skin] .ticket .tag:not(.tag--danger) {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+/* The line under the title: where, what exactly, and the way to the rest. */
+.approval__ref {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 20px;
+}
+.approval__ref > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.approval__ref strong {
+  color: var(--text);
+  font-weight: 580;
+}
+.approval__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 2px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.approval__more:hover {
+  color: var(--text);
+}
+.approval__more .icon {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.approval__more[aria-expanded='true'] .icon {
+  transform: rotate(180deg);
+}
+.approval__details {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.approval__details > :last-child {
+  margin-bottom: 0;
+}
+/* The question's options are written on the paper. */
+:root[data-skin] .ticket .ask-options {
+  gap: 7px;
+}
+:root[data-skin] .ticket .ask-option {
+  min-height: 46px;
+  border: 1px solid var(--ticket-line);
+  border-radius: 11px;
+  background: var(--field);
+}
+:root[data-skin] .ticket .ask-option:is(:hover, .is-focus),
+:root[data-skin] .ticket .ask-options:not(:has(.ask-option:hover, .ask-option.is-focus)) .ask-option:not(.is-on):has(.ask-option__tag) {
+  border-color: var(--ticket-dash);
+  background: var(--field);
+}
+:root[data-skin] .ticket .ask-option.is-on {
+  border-color: var(--accent);
+  background: var(--ticket);
+}
+:root[data-skin] .ticket .ask-option__key {
+  border-color: transparent;
+  border-radius: 7px;
+  background: var(--ticket);
+  color: var(--accent);
+}
+:root[data-skin] .ticket .ask-option.is-on .ask-option__key {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+:root[data-skin] .ticket .ask-option__label {
+  font-size: 14.5px;
+}
+:root[data-skin] .ticket .ask-option__detail {
+  font-size: 13px;
+}
+@media (max-width: 560px) {
+  :root[data-skin] .ticket {
+    --ticket-x: 16px;
+  }
+}
+
+/* ---------- a conversation ---------- */
+/* The name's 60% is of the whole room the header has, not of what the name itself takes: a short one with
+   nothing beside it was being cut. */
+:root[data-skin] .topbar__title {
+  flex: 1;
+}
+:root[data-skin] .topbar__title h1 {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+:root[data-skin] .topbar__topic {
+  font-size: 13.5px;
+}
+@media (min-width: 761px) {
+  :root[data-skin] .app:not([data-density='compact']) .topbar {
+    height: 60px;
+  }
+}
+:root[data-skin] .conversation .msg__author {
+  font-size: 15.5px;
+  font-weight: 670;
+}
+:root[data-skin] .conversation .msg__time {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin] .conversation .msg .md {
+  font-size: 15.5px;
+}
+:root[data-skin] .app:not([data-density='roomy']) .conversation .msg .md {
+  line-height: 1.52;
+}
+:root[data-skin] .composer-wrap .composer {
+  border-color: var(--border-strong);
+  background: var(--field);
+}
+:root[data-skin] .composer-wrap :is(.ask-strip, .approval-reminder, .team-work) {
+  border-color: var(--border-strong);
+  background: var(--ticket-pale);
+}
+:root[data-skin] .composer-wrap :is(.ask-strip, .approval-reminder) .icon {
+  color: var(--accent);
+}
+
+/* ---------- the pages ---------- */
+:root[data-skin] .main :is(.btn, .bd-btn) {
+  border-radius: 10px;
+}
+/* A switch that is on, and "Aprovar" on the Quadro, are things to press: green is for what worked. */
+:root[data-skin] .toggle.is-on {
+  background: var(--primary);
+}
+:root[data-skin] .bd .bd-btn.go {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+:root[data-skin] :is(.bd-btn.go, .bd-btn.ink) kbd {
+  background: none;
+  box-shadow: inset 0 0 0 1px currentColor;
+  color: inherit;
+  opacity: 0.75;
+}
+:root[data-skin] .cal__day.is-today b {
+  color: var(--accent-text);
+}
+:root[data-skin] .bd {
+  --bd-warn-ink: var(--accent);
+  background: var(--panel);
+}
+:root[data-skin] .bd-card {
+  border-radius: 14px;
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+:root[data-skin] .bd-col.wait-col {
+  border-radius: 18px;
+  background: var(--bg);
+}
+:root[data-skin] .bd-col.wait-col .bd-card {
+  background: linear-gradient(110deg, var(--ticket-pale), var(--ticket));
+  box-shadow: inset 0 0 0 1px var(--ticket-line);
+}
+/* The Loja's banner and headings: the app's own type, and the look's button. */
+:root[data-skin] :is(.lj, .lj-dialog) {
+  --lj-display: var(--font);
+}
+:root[data-skin] .lj-cta--beak {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+:root[data-skin] :is(.modal__card, .menu, .search) {
+  background: var(--field);
+}
+
+/* "Pra você": where a request came from reads over its card, as over a question's. */
+:root[data-skin] .approval-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 660px;
+}
+:root[data-skin] .approval-slot__meta {
+  position: static;
+  order: -1;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0 2px;
+  font-size: 12.5px;
+}
+
+/* The person's card on the org chart: the color of the bar, where their account is. */
+:root[data-skin] .org-card--me {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+:root[data-skin] .org-card--me .org-card__who span {
+  color: var(--on-ink-dim);
+  opacity: 1;
+}

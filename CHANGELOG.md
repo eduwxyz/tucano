@@ -14,6 +14,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Novo:** o Tucano tem 8 temas: Mata, Praia, Ipê, Sertão, Serra, Cidade, Olinda e Papel. Cada um traz as suas cores e uma paisagem no alto da barra lateral, com um lado claro e um escuro. Escolha o seu em Configurações › Aparência. Quem já usa o Tucano começa no Papel, o mais parecido com o de antes.
 > - **Mudou:** um agente **Sem travas** não pergunta mais nada. A proteção "depois de ler algo de fora, pedir antes" fazia ele pedir em quase tudo; agora ela vem desligada nesse nível, inclusive nos agentes que já estavam nele. Continua pedindo só o que você marcou pra pedir (alto risco, uma regra sua). Pra ter a proteção de volta, ligue na página do agente, em Autonomia. Num time, isso vale quando quem pede é quem cuida do agente, quem cobre essa pessoa ou um admin: num pedido de outra pessoa, o que é sensível continua esperando o ok de quem cuida.
 > - **Melhorado:** a barra lateral foi redesenhada: o papel de cada agente fica sempre à vista, a sua conta fica no pé, e o organograma virou um ícone ao lado de "Agentes".
+> - **Melhorado:** o que espera por você virou um bilhete: aprovações, perguntas e pedidos de acesso têm o mesmo desenho, com o motivo em destaque, a ação e o alvo logo abaixo e o resto em "Ver detalhes". Comandos e ações de alto risco continuam aparecendo inteiros.
 > - **Melhorado:** "Enviar feedback" agora fica no menu da sua conta, no pé da barra lateral.
 > - **Melhorado:** os agentes em feltro agora são de pelúcia: pelo comprido, na cor de cada um, no rosto padrão e nos 22 personagens. Quem já usava feltro muda sozinho.
 > - **Melhorado:** os agentes de pelúcia reagem a você: notam o mouse, pulam quando você clica e comemoram um visual novo. Na barra lateral também.
@@ -26,6 +27,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Corrigido:** no celular, "Não perguntar mais" aparecia até onde não valia, como um clique no navegador (chega com a próxima versão do app do celular).
 > - **Corrigido:** na página do agente, a linha do conector dizia "1 pede aprovação" mesmo em Sem travas. Agora conta só o que pede de verdade.
 > - **Corrigido:** comentar, compartilhar e convidar por um conector seguem a regra de "enviar". Antes, "nunca enviar" não impedia um comentário.
+> - **Corrigido:** o nome de um canal ou agente não aparece mais cortado no alto da conversa.
 > - **Removido:** o acabamento Felpudo. Quem usava passa para a Pelúcia.
 > - **Removido:** as luzinhas de Natal na barra lateral. O gorro e a neve ficam.
 
@@ -50,6 +52,8 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **The Christmas hat is worn.** It is made for each character's head, with fur coming out from under the rim, instead of one picture laid on top.
 - **The search finds people.** In a team, Cmd+K (Ctrl+K) lists everyone by name and opens your conversation with them.
 - **The introduction's previews show the new faces.**
+- **What waits on you is a ticket.** Approvals, questions and requests for access share one design: the reason leads, the action and its target are right under it, and the rest is behind "See details". Commands and high-risk calls still show in full. The line over the message field only shows while the card is off the screen.
+- **Green only means it worked.** "Approve" on the Board and switches that are on take the look's color.
 
 ### Fixed
 
@@ -59,6 +63,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **An agent's page counts the tools that really ask.** A connector's line said "1 asks for approval" at any level, even with no guardrails, and left out the writes that ask at Careful. The hints about sensitive tools, and the phones' warning before no guardrails, say what happens now too.
 - **Commenting, sharing and inviting count as sending.** A connector tool like `create_issue_comment` was sensitive but matched no kind of action, so the rule for sending didn't reach it: "Never" let it through on an agent with no guardrails, and "Automatic" still asked.
 - **Take the Tuca off a skill he proposed.** "Who uses it" lists him, so he can be unticked; an archived agent no longer holds the last place with nothing to untick.
+- **A short channel or agent name is no longer cut in the conversation's header.**
 
 ### Removed
 
