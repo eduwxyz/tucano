@@ -31,4 +31,8 @@ test('snapshot, history and streaming', () => {
   expect(index.last('next')).toEqual(reply)
   expect(index.timeline('c', true).map((m) => m.id)).toEqual(['old', 'r', 'b'])
   expect(index.last('missing')).toBeNull()
+  index.remove(['b', 'missing'])
+  expect(index.messages.has('b')).toBe(false)
+  expect(index.replies('r')).toBe(0)
+  expect(index.timeline('c', true).map((m) => m.id)).toEqual(['old', 'r'])
 })

@@ -34,5 +34,9 @@ struct MessageIndexTests {
         #expect(index.last(in: "next") == reply)
         #expect(index.timeline("c", flat: true).map(\.id) == ["old", "r", "b"])
         #expect(index.last(in: "missing") == nil)
+        index.remove(["b", "missing"])
+        #expect(index.messages["b"] == nil)
+        #expect(index.replies(to: "r") == 0)
+        #expect(index.timeline("c", flat: true).map(\.id) == ["old", "r"])
     }
 }

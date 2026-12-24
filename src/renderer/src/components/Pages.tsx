@@ -110,6 +110,7 @@ import { voiceRefusal } from '../../../shared/voice'
 import { ACTION_KINDS, actionHint, actionMode, AUTONOMY_LEVELS, autonomyHint, autonomyLabel, COMPUTADOR, kindLabel, modeLabel, shellActions, type ActionKind, type ActionMode, type ActionRules, type Autonomy, type Policy } from '../../../shared/actions'
 import { useVoice, VOICE_CHOICES, VOICE_WHERE, VoiceSetup } from './VoiceSetup'
 import { HermesImport } from './HermesImport'
+import { ConnectorEdit } from './ConnectorEdit'
 import { AccountPicker, AccountsCard, HarnessList, HarnessMcps, ModelPicker, onGateway, OutsideGateway, usableEngines } from './Harness'
 import { AppsCard } from './Apps'
 import { AgentModelsPanel } from './AgentModelsPanel'
@@ -953,7 +954,13 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
 
           {pane('canais') && draft.kind !== 'tuca' && <ReportsTo draft={draft} patch={patch} />}
 
-          {!isNew && pane('canais') && <AgentSkills agentId={draft.id} name={draft.name} />}
+          {!isNew && pane('canais') && (
+            <AgentSkills agentId={draft.id} name={draft.name}>
+              <Row label={L('ui.pages.itsSkillsApplyOnTheirOwn')} sub={draft.skillsAuto ? L('ui.pages.itsSkillsApplyOnTheirOwnOn') : L('ui.pages.itsSkillsApplyOnTheirOwnOff')}>
+                <Toggle label={L('ui.pages.itsSkillsApplyOnTheirOwn')} on={!!draft.skillsAuto} onChange={(v) => patch({ skillsAuto: v || undefined }, true)} />
+              </Row>
+            </AgentSkills>
+          )}
 
           {/* Where it answers on WhatsApp: read and saved through admin-only calls, so only an admin sees it. */}
           {!isNew && admin && pane('canais') && existing && !existing.deleted && isTeam(existing) && <AgentWhatsApp agent={existing} />}
@@ -2848,11 +2855,15 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
               </button>
             </div>
           )}
-          <div className="conn-modal__how">
-            <strong className="small">{L('ui.pages.howItRuns')}</strong>
-            <span className="mono small conn-modal__address">{address(c)}</span>
-            {c.kind === 'stdio' && <span className="muted small">{L('ui.pages.localConnectorRunsAProcess')}</span>}
-          </div>
+          {!entry && !node ? (
+            <ConnectorEdit c={c} address={address(c)} />
+          ) : (
+            <div className="conn-modal__how">
+              <strong className="small">{L('ui.pages.howItRuns')}</strong>
+              <span className="mono small conn-modal__address">{address(c)}</span>
+              {c.kind === 'stdio' && <span className="muted small">{L('ui.pages.localConnectorRunsAProcess')}</span>}
+            </div>
+          )}
           {entry?.warning && <ThirdPartyWarning text={entry.warning()} />}
         </div>
       </div>
@@ -3096,7 +3107,8 @@ export function AddConnector({ onDone }: { onDone: (id?: string) => void }): Rea
 }
 
 // The skills this agent follows: a box per active skill. Changes save right away.
-function AgentSkills({ agentId, name }: { agentId: string; name: string }): ReactNode {
+// `children`: what goes under the list (whether the ones it proposes wait for a yes).
+function AgentSkills({ agentId, name, children }: { agentId: string; name: string; children?: ReactNode }): ReactNode {
   const skills = useStore((s) => s.skills.filter((k) => k.state === 'active'))
   const everyone = useStore((s) => s.agents.filter(isTeam).map((a) => a.id))
   const [q, setQ] = useState('')
@@ -3207,6 +3219,7 @@ function AgentSkills({ agentId, name }: { agentId: string; name: string }): Reac
           )}
         </>
       )}
+      {children && <div className="lgroup__box skill-filter__own">{children}</div>}
     </Section>
   )
 }

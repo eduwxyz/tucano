@@ -974,7 +974,12 @@ const COLUMNS: [string, string, string][] = [
   // A request handed on from a reply for several people (requested_by ''): their ids, as JSON.
   ['delegations', 'askers', 'TEXT'],
   // Custom per-call timeout in seconds (custom connectors only); unset falls back to CALL_TIMEOUT_MS (120 s).
-  ['connectors', 'timeout_seconds', 'INTEGER']
+  ['connectors', 'timeout_seconds', 'INTEGER'],
+  // When a person changed a message of theirs, and when a thread was set aside (on the message that started it).
+  ['messages', 'edited_at', 'INTEGER'],
+  ['messages', 'thread_archived_at', 'INTEGER'],
+  // An agent whose skill proposals apply on their own (Agent.skillsAuto): 1; unset, each waits for a yes.
+  ['agents', 'skills_auto', 'INTEGER']
 ]
 
 // What a file that ran every migration has, read once per process from the list run on an empty
@@ -1443,6 +1448,7 @@ export class Db {
       ...(r['entry'] ? { entry: true as const } : {}),
       ...(r['proactive'] === 0 ? { proactive: false } : {}),
       ...(r['one_at_a_time'] === 1 ? { oneAtATime: true as const } : {}),
+      ...(r['skills_auto'] === 1 ? { skillsAuto: true as const } : {}),
       ...(awaited[str(r['id'])] ? { awaits: awaited[str(r['id'])] } : {}),
       ...(() => {
         const sp = specialtyOf(r['specialty'])
@@ -1479,6 +1485,7 @@ export class Db {
       .run(a.id, a.name, a.handle, a.role, a.color, a.instructions, a.modelId, a.fallbackModelId || null, a.fallbackAccountId || null, a.accountId || null, a.effort, safeLimit(a.limit), routineCap(a.maxRoutines), JSON.stringify(a.grants), a.memory ?? 'auto', a.computer ? 1 : 0, a.computerKind === 'mac' ? 'mac' : 'linux', a.web === false ? 0 : 1, a.browser ? 1 : 0, JSON.stringify(a.apps ?? []), JSON.stringify(a.autoApprove ?? []), JSON.stringify(cleanRules(a.actionRules)), isAutonomy(a.autonomy) ? a.autonomy : null, a.outsideGuard === undefined ? null : a.outsideGuard ? 1 : 0, a.archived ? 1 : 0, a.kind ?? null, a.customColor ?? null, a.picture ?? null, a.avatar ? JSON.stringify(a.avatar) : null, a.wiki ?? null, Date.now())
     // An agent made without one belongs to the Tucano's owner; a save that doesn't say keeps it.
     this.db.prepare('UPDATE agents SET owner = COALESCE(?, owner, (SELECT id FROM people WHERE role = ?)) WHERE id = ?').run(a.owner ?? null, 'owner', a.id)
+    this.db.prepare('UPDATE agents SET skills_auto = ? WHERE id = ?').run(a.skillsAuto ? 1 : null, a.id)
     this.db.prepare('UPDATE agents SET ask_first = ? WHERE id = ?').run(a.askFirst?.length ? JSON.stringify([...new Set(a.askFirst)]) : null, a.id)
     this.db.prepare('UPDATE agents SET ask_requester = ? WHERE id = ?').run(cleanAskRequester(a.askRequester).length ? JSON.stringify(cleanAskRequester(a.askRequester)) : null, a.id)
     this.db.prepare('UPDATE agents SET reports_to = ?, sector_name = ?, sector_does = ?, entry = ?, proactive = ?, one_at_a_time = ?, avatar_finish = ?, more_reserves = ? WHERE id = ?').run(a.reportsTo || null, a.sectorName || null, a.sectorDoes || null, a.entry ? 1 : null, a.proactive === false ? 0 : null, a.oneAtATime ? 1 : null, a.avatar && a.avatarFinish && AVATAR_FINISHES.includes(a.avatarFinish) ? a.avatarFinish : null, a.fallbackModelId && a.moreReserves?.length ? JSON.stringify(cleanReserves(a.moreReserves)) : null, a.id)
@@ -1900,7 +1907,9 @@ export class Db {
       ...(r['send_mode'] === 'queue' ? { sendMode: 'queue' as const } : {}),
       ...(r['title'] ? { title: str(r['title']) } : {}),
       ...(r['via'] ? { via: str(r['via']) } : {}),
-      ...(r['stop_job'] ? { stop: { job: str(r['stop_job']) } } : {})
+      ...(r['stop_job'] ? { stop: { job: str(r['stop_job']) } } : {}),
+      ...(r['edited_at'] ? { editedAt: Number(r['edited_at']) } : {}),
+      ...(r['thread_archived_at'] ? { threadArchivedAt: Number(r['thread_archived_at']) } : {})
     }
   }
 
@@ -2133,7 +2142,51 @@ export class Db {
     this.db.prepare('UPDATE messages SET thread_id = ? WHERE id = ? AND thread_id IS NULL').run(threadId, id)
   }
 
+  // Messages deleted since the app opened. A reply that was still running when its message was deleted saves
+  // itself once more on its way out, and a note may still be posted in a deleted thread: neither comes back.
+  private readonly deletedMessages = new Set<string>()
+
+  messageDeleted(m: { id: string; threadId?: string }): boolean {
+    return this.deletedMessages.has(m.id) || (!!m.threadId && this.deletedMessages.has(m.threadId))
+  }
+
+  // These messages and what only made sense on them, for good: their unread marks and step outputs (foreign
+  // keys), questions, the requests worked in their threads and their files. Returns the files, to delete from
+  // disk. What stays is what others count on: receipts, decided approvals, and memories already kept.
+  deleteMessages(ids: string[]): { artifacts: { id: string; name: string }[] } {
+    const these = JSON.stringify(ids)
+    const among = 'IN (SELECT value FROM json_each(?))'
+    return this.tx(() => {
+      for (const id of ids) this.deletedMessages.add(id)
+      this.db.prepare(`DELETE FROM messages WHERE id ${among}`).run(these)
+      this.db.prepare(`DELETE FROM questions WHERE id ${among}`).run(these)
+      this.db.prepare(`DELETE FROM delegations WHERE root_id ${among}`).run(these)
+      // A file another message still shows (the Tuca hands on what a colleague made) stays with that one.
+      const files = (this.db.prepare(`SELECT id, name FROM artifacts WHERE message_id ${among}`).all(these) as Row[]).map((r) => ({ id: str(r['id']), name: str(r['name']) }))
+      const shown = this.db.prepare("SELECT 1 FROM messages WHERE run IS NOT NULL AND instr(run, ?) > 0 LIMIT 1")
+      const artifacts = files.filter((f) => !shown.get(f.id))
+      this.db.prepare(`DELETE FROM artifacts WHERE id ${among}`).run(JSON.stringify(artifacts.map((f) => f.id)))
+      return { artifacts }
+    })
+  }
+
+  // What a person's message says now, and when they changed it. Its short title was made from the old words.
+  editMessage(id: string, text: string, at: number): void {
+    this.db.prepare('UPDATE messages SET text = ?, edited_at = ?, title = NULL WHERE id = ?').run(text, at, id)
+  }
+
+  // A thread set aside, or back (null), on the message that started it.
+  setThreadArchived(rootId: string, at: number | null): void {
+    this.db.prepare('UPDATE messages SET thread_archived_at = ? WHERE id = ? AND thread_id IS NULL').run(at, rootId)
+  }
+
+  // The replies in a message's thread.
+  threadReplyIds(rootId: string): string[] {
+    return (this.db.prepare('SELECT id FROM messages WHERE thread_id = ? ORDER BY at').all(rootId) as Row[]).map((r) => str(r['id']))
+  }
+
   saveMessage(m: Message): void {
+    if (this.messageDeleted(m)) return
     this.db
       .prepare(
         `INSERT INTO messages (id, conversation_id, author_kind, author_id, text, at, run, routine, thread_id, via, stop_job, send_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -3096,8 +3149,9 @@ export class Db {
     }))
   }
 
-  addSkillVersion(v: Omit<SkillVersion, 'id'>): void {
-    this.db.prepare('INSERT INTO skill_versions (skill_id, name, description, body, by, at) VALUES (?, ?, ?, ?, ?, ?)').run(v.skillId, v.name, v.description, v.body, v.by, v.at)
+  addSkillVersion(v: Omit<SkillVersion, 'id'>): number {
+    const r = this.db.prepare('INSERT INTO skill_versions (skill_id, name, description, body, by, at) VALUES (?, ?, ?, ?, ?, ?)').run(v.skillId, v.name, v.description, v.body, v.by, v.at)
+    return Number(r.lastInsertRowid)
   }
 
   // ---------- people ----------
@@ -3113,6 +3167,7 @@ export class Db {
   }
 
   saveStepOutput(messageId: string, stepId: string, text: string): void {
+    if (this.deletedMessages.has(messageId)) return
     this.db.prepare('INSERT INTO step_outputs (message_id, step_id, text) VALUES (?, ?, ?) ON CONFLICT (message_id, step_id) DO UPDATE SET text = excluded.text').run(messageId, stepId, text)
   }
 

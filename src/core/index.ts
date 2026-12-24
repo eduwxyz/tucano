@@ -21,6 +21,7 @@ import { limitError, paramsError } from '../shared/rpc-shapes'
 import { ACCOUNT_ENGINES, ENGINE_IDS, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, type Account, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, personHandles, routineDetail, stripInvisible, type Purged } from './people'
 import { restricted, seesAgent } from '../shared/access'
+import { mayDeleteMessage, mayEditMessage } from '../shared/message-rights'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
 import { adminError, admit, admitComputer, can, isAdmin, must, ownerError } from './policy-people'
 import { cleanRules, isAutonomy } from '../shared/actions'
@@ -677,10 +678,13 @@ function workspaceSummary(): void {
 // The requests' short titles (the board's cards), made once a reply starts on them.
 let titles: Titles | undefined
 function emit(event: CoreEvent): void {
+  // The last words of a reply whose message was deleted while it ran: no page hears of it again.
+  if ((event.type === 'message' && db.messageDeleted(event.message)) || ((event.type === 'delta' || event.type === 'thinking') && db.messageDeleted(event))) return
   const more = event.type === 'message' && db.recordActivity(event.message, viewing)
   hub.emit(event)
   if (event.type === 'message') titles?.forReply(event.message)
   if (event.type === 'message') nameTucaConversation(event.message)
+  if (event.type === 'message') bringThreadBack(event.message)
   // An approval asked or decided changes what waits on its deciders.
   if (event.type === 'approval') hub.emit({ type: 'inbox' })
   toPhone(event)
@@ -688,6 +692,16 @@ function emit(event: CoreEvent): void {
   const conversation = more ? db.conversation(event.message.conversationId) : undefined
   if (conversation) hub.emit({ type: 'conversation', conversation })
   if (['message', 'conversation', 'conversation_removed', 'approval', 'settings'].includes(event.type)) workspaceSummary()
+}
+
+// A thread set aside comes back when something new is said in it, or when an agent there needs someone. What was
+// already under way when it was set aside (a reply ending well) leaves it where it is.
+function bringThreadBack(m: Message): void {
+  if (!m.threadId || m.author.kind === 'system') return
+  const archivedAt = db.message(m.threadId)?.threadArchivedAt
+  if (!archivedAt || (m.at <= archivedAt && m.run?.status !== 'waiting_input' && m.run?.status !== 'waiting_approval')) return
+  db.setThreadArchived(m.threadId, null)
+  emit({ type: 'message', message: db.message(m.threadId)! })
 }
 
 // The phone gets each new approval and question as it happens (spec §19).
@@ -2561,6 +2575,24 @@ function dropConversation(ctx: Ctx, c: Conversation): void {
   emit({ type: 'conversation_removed', id, ...(c.kind === 'dm' ? { for: dmOwner(c, db.ownerId()) } : {}) })
 }
 
+// A message gone for good, with its thread: what was going on for it stops, its open questions and approvals
+// close, and its files leave the disk. Its mini-apps stay: they have a page of their own.
+function dropMessages(ctx: Ctx, c: Conversation, messageId: string): void {
+  const threaded = db.threadReplyIds(messageId)
+  const gone = new Set(runner.letGo([messageId, ...threaded], ctx.person))
+  for (const id of [...gone]) for (const reply of db.threadReplyIds(id)) gone.add(reply) // what stopping them just said there
+  const ids = [...gone]
+  runner.forgetSessions({ conversationId: c.id }) // the harness's own transcript of it, on disk, goes too: the next reply reads what is left
+  const { artifacts } = db.deleteMessages(ids)
+  for (const a of artifacts) rmSync(join(dataDir, 'artifacts', a.id), { recursive: true, force: true })
+  // A channel's people may ask where a message went; a DM, and what two people say to each other, is theirs alone.
+  if (c.kind === 'channel' && !c.pair) record(ctx, 'message.deleted', c.id, c.people ? { closed: true } : { name: c.name })
+  emit({ type: 'messages_removed', conversationId: c.id, ids, artifacts: artifacts.map((a) => a.id) })
+  emit({ type: 'inbox' })
+  emit({ type: 'delegations' })
+  emitConversations([c.id])
+}
+
 // A card taken back: its state, and nothing else changes on it.
 function markUndone(messageId: string, index: number): void {
   const m = db.message(messageId)
@@ -3126,6 +3158,39 @@ const api: Handlers = {
   },
 
   stopRun: ({ messageId }, ctx) => (reachMessage(ctx, messageId), runner.stop(messageId)),
+
+  // Corrected where it is, marked as edited. No one is called again: the agents read the new words from their next
+  // reply on (a kept session that saw the old ones starts over, sessions.ts).
+  editMessage: ({ messageId, text }, ctx) => {
+    reachMessage(ctx, messageId)
+    const m = db.message(messageId)
+    if (!m) throw new Error(L('core.index.thatMessageNoLongerExists'))
+    if (!mayEditMessage(ctx.person, m)) throw new Error(L('core.index.onlyWhoWroteItCanEditIt'))
+    const said = text.trim()
+    if (!said) throw new Error(L('core.index.writeSomethingOrDeleteIt'))
+    if (said === m.text) return
+    db.editMessage(messageId, said, Date.now())
+    emit({ type: 'message', message: db.message(messageId)! })
+  },
+  deleteMessage: ({ messageId }, ctx) => {
+    reachMessage(ctx, messageId)
+    assertReplyVisible(db, ctx.person, messageId)
+    const m = db.message(messageId)
+    const c = m && db.conversation(m.conversationId)
+    if (!m || !c) throw new Error(L('core.index.thatMessageNoLongerExists'))
+    const answers = m.run?.replyTo ? db.message(m.run.replyTo) : undefined
+    if (!mayDeleteMessage(ctx.person, m, c, db.ownerId(), answers)) throw new Error(L('core.index.youCantDeleteThatMessage'))
+    dropMessages(ctx, c, messageId)
+  },
+  // Kept on the thread's first message, so it is set aside for everyone who reads the conversation.
+  archiveThread: ({ rootId, archived }, ctx) => {
+    reachMessage(ctx, rootId)
+    const root = db.message(rootId)
+    if (!root || root.threadId) throw new Error(L('core.index.thatMessageNoLongerExists'))
+    if (!!root.threadArchivedAt === archived) return
+    db.setThreadArchived(rootId, archived ? Date.now() : null)
+    emit({ type: 'message', message: db.message(rootId)! })
+  },
   cancelRequest: ({ id }, ctx) => runner.cancelRequest(id, ctx.person),
 
   retryRun: ({ messageId, note }, ctx) => (reachMessage(ctx, messageId), assertReplyVisible(db, ctx.person, messageId), runner.retry(messageId, note ?? undefined)),
@@ -3178,6 +3243,7 @@ const api: Handlers = {
     if (typeof clean.outsideGuard !== 'boolean') delete clean.outsideGuard
     if (clean.proactive !== false) delete clean.proactive // on unless turned off
     if (clean.oneAtATime !== true) delete clean.oneAtATime // as many at once unless turned on
+    if (clean.skillsAuto !== true) delete clean.skillsAuto // its skills wait for a yes unless turned on
     // Whom it answers to (src/shared/org.ts): another agent that isn't itself, below it, archived or the Tuca. Anything else: no one.
     // One that already answered to the same agent keeps doing so: only a change is checked.
     if (!clean.reportsTo || clean.kind === 'tuca' || (db.agent(clean.id)?.reportsTo !== clean.reportsTo && !possibleBosses(db.agents(), clean.id).some((a) => a.id === clean.reportsTo))) delete clean.reportsTo
@@ -3623,6 +3689,12 @@ const api: Handlers = {
     const linked = skills.link(source, agents)
     record(ctx, 'skill.created', linked.id, { name: linked.name, source })
     return linked
+  },
+  linkSkills: ({ sources, agents }, ctx) => {
+    const found = new Set(findLocalSkills().map((k) => k.source))
+    const { linked, failed } = skills.linkMany(sources.filter((s) => found.has(s)), agents)
+    for (const k of linked) record(ctx, 'skill.created', k.id, { name: k.name, source: k.source })
+    return { linked: linked.length, failed: [...failed, ...sources.filter((s) => !found.has(s)).map((source) => ({ source, error: L('core.index.thatSkillIsNoLongerInYour') }))] }
   },
   // A .skill file (Claude's export: a zip with <name>/SKILL.md and its files) or a bare SKILL.md, unpacked
   // into the app's folder and linked like a Claude Code skill, so its scripts and references come along.
@@ -4104,6 +4176,10 @@ const api: Handlers = {
     return done
   },
 
+  updateConnector: async ({ id, patch }, ctx) => {
+    await connectors.update(id, patch)
+    record(ctx, 'connector.updated', id, { name: connectors.get(id)?.name })
+  },
   removeConnector: ({ id }, ctx) => (record(ctx, 'connector.removed', id, { name: connectors.list().find((c) => c.id === id)?.name }), bg(connectors.remove(id), 'removeConnector')),
   reconnectConnector: ({ id }) => {
     if (!connectors.list().some((c) => c.id === id)) throw new Error(L('core.index.thatConnectorNoLongerExists'))

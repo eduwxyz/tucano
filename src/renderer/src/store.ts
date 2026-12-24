@@ -30,6 +30,7 @@ import {
   type ConnectorInput,
   type ConnectorScope,
   type ConnectorTool,
+  type ConnectorPatch,
   type HarnessMcp,
   type Conversation,
   type GrantLevel,
@@ -828,6 +829,18 @@ function apply(e: CoreEvent): void {
           panelWide: here ? false : s.panelWide
         }
       }
+      case 'messages_removed': {
+        thoughts.clear(e.ids)
+        const gone = new Set(e.ids)
+        // Its thread closes with it, and the files that went leave the lists.
+        const open = s.panel?.kind === 'thread' && gone.has(s.panel.id)
+        return {
+          ...s,
+          messages: { ...s.messages, [e.conversationId]: messagesIn(s, e.conversationId).filter((m) => !gone.has(m.id)) },
+          artifacts: s.artifacts.filter((a) => !e.artifacts.includes(a.id)),
+          ...(open ? { panel: null, panelWide: false } : {})
+        }
+      }
       case 'routine_removed':
         return { ...s, routines: s.routines.filter((r) => r.id !== e.id) }
       case 'skill':
@@ -1385,6 +1398,7 @@ export const removeConnector = (id: string): void => void fire(L('ui.store.iCoul
 export const reconnectConnector = (id: string): void => void fire(L('ui.store.iCouldntReconnect'), 'reconnectConnector', { id })
 export const setConnectorToken = (id: string, token: string): Promise<void> => call('setConnectorToken', { id, token })
 export const setConnectorIcon = (id: string, icon: string): Promise<void> => call('setConnectorIcon', { id, icon })
+export const updateConnector = (id: string, patch: ConnectorPatch): Promise<void> => call('updateConnector', { id, patch })
 export const setConnectorTimeout = (id: string, timeoutSeconds: number | null): Promise<void> => call('setConnectorTimeout', { id, timeoutSeconds })
 export const ownApp = (provider: AppProvider): Promise<{ clientId?: string; redirectUrl: string }> => call('ownApp', { provider })
 export const setOwnApp = (provider: AppProvider, clientId: string, clientSecret: string): Promise<void> => call('setOwnApp', { provider, clientId, clientSecret })
@@ -1480,6 +1494,21 @@ export const typing = (conversationId: string, threadId?: string, opened = false
 }
 
 export const stopRun = (messageId: string): void => void fire(L('ui.store.iCouldntStopTheReply'), 'stopRun', { messageId })
+// A message of mine corrected; one gone for good, with its thread (src/shared/message-rights.ts says who may).
+export const editMessage = (messageId: string, text: string): Promise<void> => call('editMessage', { messageId, text })
+export const deleteMessage = (messageId: string): Promise<void> => fire(L('ui.store.iCouldntDeleteTheMessage'), 'deleteMessage', { messageId })
+// A thread set aside: one line in the conversation, until something new is said in it. Its panel closes, and a
+// click on the notice brings it back.
+export const archiveThread = async (rootId: string, archived: boolean): Promise<void> => {
+  try {
+    await call('archiveThread', { rootId, archived })
+  } catch (e) {
+    return toast(`${L('ui.store.iCouldntArchiveTheThread')} ${e instanceof Error && e.message ? e.message : L('ui.store.tryAgain')}`)
+  }
+  if (!archived) return
+  if (state.panel?.kind === 'thread' && state.panel.id === rootId) openPanel(null)
+  toast(L('ui.store.threadArchived'), { label: L('ui.store.undo'), run: () => void archiveThread(rootId, false) })
+}
 export const cancelRequest = (id: string): Promise<void> => fire(L('ui.delegationActions.couldNotCancel'), 'cancelRequest', { id })
 export const retryRun = (messageId: string, note?: string): void =>
   void fire(L('ui.store.iCouldntTryAgain'), 'retryRun', { messageId, ...(note ? { note } : {}) })
@@ -1655,6 +1684,8 @@ export const testEngine = (model: string): Promise<{ ok: boolean; message: strin
 export const saveSkill = (skill: SkillInput): Promise<Skill> => call('saveSkill', { skill })
 export const localSkills = (): Promise<LocalSkill[]> => call('localSkills')
 export const importSkill = (name: string, data: string): Promise<Skill> => call('importSkill', { name, data })
+// Several at once, for the same agents: what couldn't come says why.
+export const linkSkills = (sources: string[], agents: string[]): Promise<{ linked: number; failed: { source: string; error: string }[] }> => call('linkSkills', { sources, agents })
 export const linkSkill = (source: string, agents: string[] = []): Promise<Skill> => call('linkSkill', { source, agents })
 export const decideSkill = (id: string, approve: boolean): void =>
   void fire(approve ? L('ui.store.iCouldntApproveTheSkill') : L('ui.store.iCouldntRefuseTheSkill'), 'decideSkill', { id, approve })

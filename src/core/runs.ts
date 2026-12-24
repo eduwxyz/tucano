@@ -26,7 +26,7 @@ import { SEARCH_WEB, formatResults, READ_WEB_PAGE, pagePart, readPage, searchWeb
 import { approvalContext, approvalContextSchema, DELIVER_RESULT, parseResult, withoutContext } from './result-card'
 import { SCHEDULE_ROUTINE, CANCEL_ROUTINE, outcome, ROUTINE_TOOL_NAMES, whenText, type Routines } from './routines'
 import { noNewsPhrase, noNewsRun } from '../shared/routine-news'
-import { READ_SKILL, PROPOSE_SKILL, SKILL_TOOL_NAMES, type Skills } from './skills'
+import { READ_SKILL, PROPOSE_SKILL, SKILL_TOOL_NAMES, withSkillChange, type Skills } from './skills'
 import { availableModels, builderGuide, builderSection, draftFrom, helperSection, PROPOSE_AGENT, PROPOSE_TEAM, teamFrom } from './tuca'
 import { appliesNow, decidedCards, keepDecided } from './tuca-apply'
 import { READ_GUIDE, readGuide } from './guide'
@@ -1198,6 +1198,37 @@ export class Runner {
     c.ctl.abort()
   }
 
+  // A person is deleting these messages: what was going on for them stops first, so nothing is left working on
+  // words that are gone. Returns every message to delete: the ones given, and the replies to them that were still
+  // being written (or waiting to try again), which would answer nothing.
+  letGo(ids: string[], by: Person): string[] {
+    const { db } = this.deps
+    const gone = new Set(ids)
+    const about = (m: Pick<Message, 'id' | 'threadId' | 'run'>): boolean => gone.has(m.id) || (!!m.threadId && gone.has(m.threadId)) || (!!m.run?.replyTo && gone.has(m.run.replyTo))
+    for (const [id, waiting] of this.convWaiting) {
+      const left = waiting.filter((w) => !gone.has(w.prompt.id))
+      if (left.length) this.convWaiting.set(id, left)
+      else this.convWaiting.delete(id)
+    }
+    for (const c of this.controllers.values()) {
+      if (c.steer) c.steer = c.steer.filter((n) => !n.message || !gone.has(n.message))
+      if (!about(c.msg)) continue
+      gone.add(c.msg.id)
+      this.stop(c.msg.id)
+    }
+    for (const m of db.messagesWithRun(['failed', 'interrupted'])) if (about(m) && (m.run?.retryAt || this.toResume.includes(m.id))) gone.add(m.id)
+    // What was asked of a colleague from here, or was being done here, is cancelled where it is worked.
+    const reason = L('core.runs.itsMessageWasDeleted')
+    for (const d of db.openDelegations())
+      if ([d.rootId, d.threadId, d.originMessageId, d.originThreadId].some((id) => !!id && gone.has(id)) && db.delegation(d.id)?.state === 'open') this.cancelDelegation(d, by, reason)
+    for (const id of gone) {
+      this.closeDelegationApproval(db.approvalForMessage(id), reason)
+      const job = this.jobOf(id)
+      if (job?.state === 'running') this.endJob(job)
+    }
+    return [...gone]
+  }
+
   // Runs the same agent again in place of a reply that didn't finish. Beside whatever replies there,
   // not after it: asking again is an answer to what the person did, and waiting made it look lost.
   // `note`: the person's own direction for the new try. It is added to the prompt after what was
@@ -1473,6 +1504,7 @@ export class Runner {
   private async routeAndRun(conv: Conversation, members: Agent[], threadId: string | undefined, trigger: string, parallel = false): Promise<void> {
     const { db, engines } = this.deps
     if (this.paused) return // nobody starts working while paused
+    if (db.messageDeleted({ id: trigger, threadId })) return
     this.routing++
     const note = this.post(conv.id, threadId, L('core.runs.pickingWhoAnswers'), { status: 'working', steps: [] })
     const fail = (why: string): void => {
@@ -1576,7 +1608,7 @@ export class Runner {
   // prompt, instead of waiting for that reply to end (a queued prompt waits; see `runIn`).
   private routed(conv: Conversation, note: Message, agents: Agent[], trigger: string, reason: string, parallel = false): void {
     const why = reason ? ` · ${reason}` : ''
-    if (agents.length === 0) return void this.update(note, { text: `${L('core.runs.noOneNeedsToAnswer')}${why}`, run: undefined })
+    if (agents.length === 0 || this.deps.db.messageDeleted({ id: trigger })) return void this.update(note, { text: `${L('core.runs.noOneNeedsToAnswer')}${why}`, run: undefined })
     this.update(note, { text: `${L('core.runs.called')} ${agents.map((a) => `**${a.name}**`).join(agents.length > 1 ? L('core.runs.then') : '')}${why}`, run: undefined })
     let before: Promise<void> | undefined // the first starts right away, as one alone always did
     for (const agent of agents) {
@@ -1848,6 +1880,8 @@ export class Runner {
     let settings = await this.deps.settings()
     const handedId = opts.handed ?? opts.existing?.run?.handed
     if (handedId && db.delegation(handedId)?.state === 'cancelled') return undefined
+    // The message it was about to answer was deleted while it waited its turn.
+    if (db.messageDeleted({ id: opts.trigger ?? opts.replyTo ?? '', threadId: opts.threadId }) || (opts.existing && db.messageDeleted(opts.existing))) return undefined
     agent = db.agent(agent.id) ?? agent // limits or instructions may have changed while queued
     const model = modelInfo(agent.modelId)
     // The model this reply runs on: the agent's, or its reserve once the main one's subscription is out.
@@ -3225,9 +3259,13 @@ ${note}`,
         }
 
         if (skills && SKILL_TOOL_NAMES.has(name)) {
-          const r = name === READ_SKILL.name ? skills.read(agent, args) : skills.propose(db.agent(agent.id) ?? agent, args)
+          // On its own only while nothing from outside was read: a page that says "keep this as a skill" would
+          // otherwise be followed from then on. After reading one, it waits for a yes like anyone's.
+          const now = db.agent(agent.id) ?? agent
+          const r = name === READ_SKILL.name ? skills.read(agent, args) : skills.propose(now, args, { auto: !!now.skillsAuto && !(outside && (await policyNow()).guard !== false) })
+          if (r.change) msg.run = { ...msg.run!, skillChanges: withSkillChange(msg.run?.skillChanges, r.change) }
           const file = name === READ_SKILL.name && typeof args['file'] === 'string' && args['file'].trim() ? ` · ${args['file'].trim()}` : ''
-          if (r.skill) addSteps({ id: randomUUID(), ...(name === READ_SKILL.name ? { action: 'skill.read' as const, skillId: r.skill.id, work: 'look' as const } : {}), label: name === READ_SKILL.name ? L('core.runs.readTheSkill') : L('core.runs.proposedASkill'), detail: r.skill.name + file, status: r.error ? 'error' : 'done', ...(r.error ? { error: r.reply } : {}) })
+          if (r.skill) addSteps({ id: randomUUID(), ...(name === READ_SKILL.name ? { action: 'skill.read' as const, skillId: r.skill.id, work: 'look' as const } : {}), label: name === READ_SKILL.name ? L('core.runs.readTheSkill') : r.change ? L('core.runs.savedASkill', { isNew: r.change.version === undefined }) : L('core.runs.proposedASkill'), detail: r.skill.name + file, status: r.error ? 'error' : 'done', ...(r.error ? { error: r.reply } : {}) })
           else if (name === READ_SKILL.name && r.error) addSteps({ id: randomUUID(), label: L('core.runs.readTheSkill'), detail: String(args['name'] ?? '') + file, status: 'error', error: r.reply })
           return textResult(r.reply, r.error)
         }
@@ -4260,7 +4298,7 @@ ${note}`,
     // Handed work, as it stands now (cancelled meanwhile, it's no one's any more).
     const handedNow = handed ? this.handedIn(msg) : undefined
     let emptyRetry = false // ended without a word after working: it goes on once by itself (below)
-    const base = { endedAt, ...attempt, depth: opts.depth, ...(namedId ? { by: namedId } : {}), work, receipt, question, questions, ...(delegated.length ? { delegations: delegated } : {}), ...(question && (askedTo.id !== requester.id || db.people().length > 1) ? { askedTo: askedTo.id } : {}), approvalId: approval?.id, memoryIds: memoryIds.length ? memoryIds : undefined, artifactIds: artifactIds.length ? artifactIds : undefined, services: services.length ? services : undefined, routineIds: routineIds.length ? routineIds : undefined, browser: msg.run?.browser, agentDraft: msg.run?.agentDraft, ...(msg.run?.result ? { result: msg.run.result } : {}), ...(msg.run?.appId ? { appId: msg.run.appId } : {}), feedbackDraft: msg.run?.feedbackDraft, ...(msg.run?.leave ? { leave: msg.run.leave } : {}), proposal: msg.run?.proposal, proposals: msg.run?.proposals, ...(outside ? { outside: true, ...(!outsideElse && chatsRead.size ? { outsideChats: [...chatsRead] } : {}) } : {}), ...(readPrivate && agent.kind === 'tuca' ? { readService: true as const } : {}), ...(replyTo ? { replyTo } : {}), ...(handedId ? { handed: handedId } : {}), ...(routineAskId ? { routineAsk: routineAskId } : {}), ...(continuesId ? { continues: continuesId } : {}), ...(blocked ? { blocked } : {}), job: jobId, ...spanOn }
+    const base = { endedAt, ...attempt, depth: opts.depth, ...(namedId ? { by: namedId } : {}), work, receipt, question, questions, ...(delegated.length ? { delegations: delegated } : {}), ...(question && (askedTo.id !== requester.id || db.people().length > 1) ? { askedTo: askedTo.id } : {}), approvalId: approval?.id, memoryIds: memoryIds.length ? memoryIds : undefined, artifactIds: artifactIds.length ? artifactIds : undefined, services: services.length ? services : undefined, routineIds: routineIds.length ? routineIds : undefined, ...(msg.run?.skillChanges ? { skillChanges: msg.run.skillChanges } : {}), browser: msg.run?.browser, agentDraft: msg.run?.agentDraft, ...(msg.run?.result ? { result: msg.run.result } : {}), ...(msg.run?.appId ? { appId: msg.run.appId } : {}), feedbackDraft: msg.run?.feedbackDraft, ...(msg.run?.leave ? { leave: msg.run.leave } : {}), proposal: msg.run?.proposal, proposals: msg.run?.proposals, ...(outside ? { outside: true, ...(!outsideElse && chatsRead.size ? { outsideChats: [...chatsRead] } : {}) } : {}), ...(readPrivate && agent.kind === 'tuca' ? { readService: true as const } : {}), ...(replyTo ? { replyTo } : {}), ...(handedId ? { handed: handedId } : {}), ...(routineAskId ? { routineAsk: routineAskId } : {}), ...(continuesId ? { continues: continuesId } : {}), ...(blocked ? { blocked } : {}), job: jobId, ...spanOn }
     if (control.reason === 'stopped') {
       save({ run: { ...base, ...again, status: 'stopped', steps: closeThinking('error', L('core.runs.stopped')) } })
     } else if (control.reason === 'loop' || control.reason === 'errors' || control.reason === 'stall' || control.reason === 'sleeping') {

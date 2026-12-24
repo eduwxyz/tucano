@@ -125,6 +125,7 @@ export interface Agent {
   sectorDoes?: string // on a sector's head: what the sector handles, in one line, read by the other heads
   entry?: boolean // the person chose it as an entry point (src/shared/org.ts entriesOf): it answers to no agent, is in no sector, and the teams below it are sectors
   proactive?: boolean // false: the router never calls it in on its own when something is its to do (src/core/router.ts chimeIn), and it never writes to a person first (src/core/reach.ts); on unless false
+  skillsAuto?: true // the skills it proposes, and its changes to them, apply on their own (src/core/skills.ts); unset: each waits for a yes
   oneAtATime?: true // its replies go one at a time, wherever they are: the next waits for the one running (src/core/runs.ts, enqueue)
   awaits?: AwaitedAccess[] // what it came from the store needing and nothing here serves yet; kept by the core apart from its row, so saving an agent never changes it
   specialty?: Specialty // what it studied to be a specialist in (src/core/specialty.ts); kept apart from the rest, so saving the agent never touches it
@@ -340,6 +341,7 @@ export interface Run {
   answerTyped?: string // what that message had beyond them, written in the message box
   askedTo?: string // the person the question is for (unset with one person: whoever asked the agent)
   memoryIds?: string[] // memories saved or proposed with `remember` in this reply
+  skillChanges?: SkillChange[] // skills it made or changed on its own in this reply (Agent.skillsAuto)
   wikiChanges?: string[] // what the wiki's curator kept from this exchange (change packages)
   artifactIds?: string[] // files and screenshots shown in this reply
   services?: string[] // services started in this reply, by name, on the author's computer
@@ -706,6 +708,8 @@ export interface Message {
   // goes one at a time): 'queue' while it waits, unset once its reply goes. Kept in the database, so it
   // outlives a restart (runs.ts, resumeQueued).
   sendMode?: 'queue'
+  editedAt?: number // its person changed what it says after sending it
+  threadArchivedAt?: number // on the message that started a thread: set aside, one line in the conversation until something new is said in it
 }
 
 // When a message was said: a reply when it ended, anything else when it was written. `at` stays when it
@@ -1204,6 +1208,17 @@ export interface ConnectorInput {
   timeoutSeconds?: number
 }
 
+// What changes in a connector added by hand (ConnectorManager.update). Its kind never does.
+export interface ConnectorPatch {
+  name?: string
+  url?: string
+  auth?: ConnectorAuth
+  token?: string
+  command?: string
+  args?: string[]
+  env?: Record<string, string | null> // the whole list: null keeps a saved value, a name left out goes
+}
+
 // An MCP server found in a harness's own setup (Claude Code, Codex,
 // OpenCode), to add as a connector. Names only: its secrets stay in the core.
 export interface HarnessMcp {
@@ -1681,6 +1696,14 @@ export interface LocalSkill {
   origin: string // "Claude Code", "Plugin <name>", "Codex"
   files: string[] // its other text files, relative to its folder
   scripts: boolean // it has scripts: an agent needs a computer to run them
+}
+
+// A skill an agent made or changed without waiting for a yes (Agent.skillsAuto), as the reply keeps it for
+// Desfazer: back to `version`, or archived when it was new. `at`: its updatedAt then, so a later change is told apart.
+export interface SkillChange {
+  id: string
+  at: number
+  version?: number
 }
 
 export interface SkillVersion {

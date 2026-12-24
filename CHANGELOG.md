@@ -4,9 +4,26 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Novo:** no "…" de cada mensagem, dá para editar a sua (fica marcada como editada) ou apagar. Apagar leva junto a thread inteira e os arquivos dela, e para o agente que ainda estava respondendo.
+> - **Novo:** arquive uma thread resolvida. Ela vira uma linha na conversa e volta sozinha quando alguém escreve nela ou um agente precisa de você ali.
+> - **Novo:** edite um conector adicionado à mão (endereço, comando, argumentos, variáveis) sem remover e adicionar de novo. Os agentes continuam com o acesso.
+> - **Novo:** traga várias skills do Claude Code e do Codex de uma vez, com busca pelo começo do nome, e todos os servidores MCP encontrados com um clique.
+> - **Novo:** por agente, as skills que ele propõe podem entrar sozinhas, com aviso e Desfazer. Se ele leu algo de fora antes, ainda espera o seu ok.
+> - **Corrigido:** dá para tirar o Tuca de "Quem usa" numa skill que ele propôs.
+
 ### Added
 
 - **Agents write to you first.** When a deadline you set arrives with no sign it was met, a question of an agent's waits for more than a day, or a routine of yours keeps failing, the agent whose conversation it lives in writes to you there, with the next step it can take. At most three messages a day for the whole team, between 9am and 7pm, never twice about the same thing, never in the middle of a conversation of yours, and never where someone else reads. **Why now?** under the message shows your own words it goes on, and **Don't bring this up again** closes the subject. Private matters and what you told in confidence are left alone, an email or a page can't make a reminder, and the message is written with no tools: nothing is done until you answer. Finding what is stopped uses no model. If the messages go unanswered for more than a day, agents stop on their own and say so. On by default; each person turns it off in **Settings › Notifications**.
+- **Edit or delete a message.** The "…" on a message corrects your own (it is marked as edited, and agents read the new text from their next reply on) or deletes it for good. Deleting takes its whole thread and the files in it, stops a reply still being written to it and cancels what was asked of colleagues from there. Each person deletes their own messages and the answers to them; in an open channel, admins delete any.
+- **Archive a thread.** From the "…" or the thread's header, a thread that is done becomes one line in the conversation, for everyone who reads it. It comes back by hand, when something new is said in it, or when an agent there needs an answer.
+- **Edit a connector added by hand.** Its address and sign-in, or its command, arguments and variables, change in Connectors › the connector › Settings. Agents keep their access and tools their classes. Saved values never show; on another server's address, what was saved to sign in is dropped, never sent there.
+- **Bring many skills at once.** "Find existing skills" ticks several, or all that match a search ("bmad-"), says what they add to every message, and brings them for the same agents. "Import MCP" has "Add all" too.
+- **An agent's skills can apply on their own.** Per agent (Channels and skills), off by default: a new skill or a change is in use right away, you are told, and the reply carries a tag with Undo. After the agent reads something from outside (a page, an email), it still waits for a yes.
+
+### Fixed
+
+- **Take the Tuca off a skill he proposed.** "Who uses it" lists him, so he can be unticked; an archived agent no longer holds the last place with nothing to untick.
 
 ## [0.8.5] - 2026-12-23
 
