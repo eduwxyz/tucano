@@ -7565,6 +7565,22 @@
         }
       }
     },
+    "Incluir histórico da conversa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include conversation history"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incluir histórico da conversa"
+          }
+        }
+      }
+    },
     "Instalar": {
       "localizations": {
         "en": {
@@ -7956,6 +7972,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ligar uma ferramenta: Gmail, Drive, Agenda"
+          }
+        }
+      }
+    },
+    "Ligue se o agente precisar das mensagens anteriores, dos anexos ou do resumo da conversa pra lidar com o evento.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn this on if the agent needs earlier messages, attachments or the conversation summary to handle the event."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ligue se o agente precisar das mensagens anteriores, dos anexos ou do resumo da conversa pra lidar com o evento."
           }
         }
       }
