@@ -548,6 +548,7 @@ type Control = {
   ctl: AbortController
   msg: Message
   reason?: 'stopped' | 'limit' | 'budget' | 'loop' | 'errors' | 'stall' | 'computer' | 'sleeping'
+  cut?: string[] // the calls under way when the person stopped it, in words
   steer?: SteerNote[] // what the person wrote while this reply ran, handed over at the next tool call
   flush?: () => void // the reply's streamed text, sent before a full message of it: the window's order (`execute`)
 }
@@ -1205,6 +1206,8 @@ export class Runner {
     const c = this.controllers.get(messageId)
     if (!c) return
     c.reason = 'stopped'
+    // Read now: what was under way closes as "Stopped", whatever became of it.
+    c.cut = (c.msg.run?.steps ?? []).filter((s) => s.status === 'running' && s.kind !== 'steer' && s.work !== 'think').map((s) => maskSecrets([s.what ?? s.label, s.detail].filter(Boolean).join(': ').replace(/\s+/g, ' ')).slice(0, 200))
     c.ctl.abort()
   }
 
@@ -2535,7 +2538,11 @@ ${note}`,
     const answered = history.reduce((at, m, i) => (m.id !== msg.id && m.author.kind === 'agent' && m.author.id === agent.id && m.run?.status === 'done' ? i : at), -1)
     const unanswered = new Set(history.slice(answered + 1).map((m) => m.id))
     const fresh = attached.filter((a) => unanswered.has(a.messageId))
-    const canSeeImages = !!this.deps.gateway && attached.length > 0
+    // Where the engine keeps sessions, looking at an attachment again is there from the first reply, by
+    // name until there is one: a tool that turned up with the first screenshot was a new list of tools,
+    // and the session, with all the agent had read and done, started over.
+    const keepsSessions = !!engines[engineId].sessions
+    const canSeeImages = !!this.deps.gateway && (attached.length > 0 || keepsSessions)
     // Files I attached, the same way: their text goes in until this agent has answered them; then by name.
     const filed = this.deps.dataDir ? db.artifacts().filter((a) => a.agentId === '' && a.kind !== 'image' && a.conversationId === conv.id && ids.has(a.messageId)) : []
     const fileNames = new Map<string, string[]>()
@@ -2547,7 +2554,8 @@ ${note}`,
         return { error: L('core.runs.itsTextWasntRead') }
       }
     }
-    const canReadFiles = !!this.deps.gateway && filed.length > 0
+    const canReadFiles = !!this.deps.gateway && (filed.length > 0 || keepsSessions)
+    const unused = new Set([...(attached.length ? [] : [VIEW_IMAGE.name]), ...(filed.length ? [] : [READ_ATTACHMENT.name])]) // nothing to use them on yet
     // The app's own web tools, for an agent with Web on. On an endpoint there's no harness to search the web: the
     // search and the page read. On Antigravity the page read alone: the CLI searches by itself, and hands the model
     // nothing that reads a page (engines/antigravity.ts).
@@ -2604,7 +2612,7 @@ ${note}`,
         .slice(0, PRELOAD_TOOLS)
     )
     const toolDefs: ToolDef[] = [
-      ...ownTools.map((t) => ({ ...t, _meta: { ...t._meta, ...ALWAYS_LOAD } })),
+      ...ownTools.map((t) => (unused.has(t.name) ? t : { ...t, _meta: { ...t._meta, ...ALWAYS_LOAD } })),
       ...[...exposed].map(([name, { connector, tool, account }]): ToolDef => {
         const schema = tool.inputSchema as ToolDef['inputSchema']
         const perCall = perCallTool(connector.url, tool.name)
@@ -4018,6 +4026,8 @@ ${note}`,
     const tools: Session = {
       tools: toolDefs,
       call: async (name, args) => {
+        // Stopped: the harness may still ask for one more while it takes the stop, and nothing more is done.
+        if (control.ctl.signal.aborted) return textResult(L('core.runs.replyWasStoppedNothingElseRuns'), true)
         if (overBudget) {
           if (++refusedOver > OVER_CALLS_GRACE) halt('budget')
           return textResult(
@@ -4050,7 +4060,8 @@ ${note}`,
         try {
           // A steer: what the person wrote while this reply ran, handed over here, between two calls.
           const withSteers = (r: CallToolResult): CallToolResult => {
-            const handed = control.steer?.splice(0) ?? []
+            // Stopped, no one reads this result: what the person wrote waits for the next reply (steerLeftovers).
+            const handed = control.ctl.signal.aborted ? [] : (control.steer?.splice(0) ?? [])
             if (!handed.length) return r
             for (const n of handed) asking.add(n.by)
             const said = handed.map(
@@ -4087,6 +4098,7 @@ ${note}`,
 
     let progress = { tokens: 0, cacheRead: 0 }
     let result: { text: string; usage: Omit<Receipt, 'model' | 'ms'>; context?: number } | null = null
+    let heldStop: { context?: number; unread?: true } | null = null // stopped, and its session holds what it did (EngineEvent 'stopped')
     let error: string | null = null
     let thrown: unknown // what the engine threw, if it did: a bug reads differently from a CLI's own words
 
@@ -4183,10 +4195,12 @@ ${note}`,
     const session = this.deps.gateway?.open(replyTrace ? tracedTools(tools, replyTrace, { sessionId: jobId, conversationId: conv.id }) : tools, token)
     const whole = { prompt: withFiles.join('\n\n'), blocks: withFiles, images }
     // Resumed: the live context if it changed, the new messages' blocks, then the task's, with their images.
+    // Going on from a reply the person stopped, first what was under way then: the harness told the agent
+    // it was refused, and it may have happened all the same (an email that was on its way out).
     const since = (p: SessionPlan): typeof whole => {
       const at = p.send.map((id) => blockOf.get(id)!)
       if (task) at.push(blocks.length - 1)
-      const lead = p.live ? [live || NO_LIVE()] : []
+      const lead = [...(p.live ? [live || NO_LIVE()] : []), ...(p.cut ? [L('core.runs.whenYouWereStoppedThisWasUnderWay', { steps: p.cut.map((s) => `- ${s}`).join('\n') })] : [])]
       const pos = new Map(at.map((b, i) => [b, lead.length + i]))
       const sent = [...lead, ...at.map((i) => withFiles[i]!)]
       return { prompt: sent.join('\n\n'), blocks: sent, images: images.flatMap((img) => (pos.has(img.block) ? [{ ...img, block: pos.get(img.block)! }] : [])) }
@@ -4237,6 +4251,7 @@ ${note}`,
               this.deps.onQuota?.(ev.quota, account?.id) // each login's windows, shown apart
             } else if (ev.type === 'compacted') {
               stats.compacted = true
+              if (plan) this.sessions.compacted(sessionKey, plan.id, ev.after) // its size now, even if this reply goes no further
               const size = ev.after !== undefined ? `${ev.before !== undefined ? `${tokenCount(ev.before)} → ` : ''}${tokenCount(ev.after)} tokens` : ''
               addSteps({ id: randomUUID(), label: L('core.runs.summedUpTheConversationTo'), ...(size ? { detail: size } : {}), status: 'done' })
             } else if (ev.type === 'web') {
@@ -4249,6 +4264,8 @@ ${note}`,
               if (repeated(`web ${ev.action} ${ev.detail}`, '') >= REPEAT_STOP) halt('loop')
             } else if (ev.type === 'done') {
               result = ev
+            } else if (ev.type === 'stopped') {
+              heldStop = ev
             } else if (ev.type === 'error') {
               error = ev.message
             }
@@ -4322,7 +4339,8 @@ ${note}`,
       unhold?.()
       if (lost) this.sessions.end(sessionKey, lost, { ok: false, config, shown, live })
       if (plan) {
-        this.sessions.end(sessionKey, plan, { ok: !!result && !control.reason, config, shown, live, reply: msg.id, context: result?.context, engine: engineId, state: savedState(engines[engineId], plan.id) })
+        const held = control.reason === 'stopped' ? heldStop : null
+        this.sessions.end(sessionKey, plan, { ok: (!!result && !control.reason) || (!!held && !held.unread), unread: held?.unread, cut: held ? control.cut : undefined, config, shown, live, reply: msg.id, context: (result ?? held)?.context, engine: engineId, state: savedState(engines[engineId], plan.id) })
         this.compactLater(sessionKey, plan.id, engines[engineId])
       }
       this.controllers.delete(msg.id)

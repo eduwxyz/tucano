@@ -4,6 +4,13 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Melhorado:** o agente não perde mais o fio quando você aperta **Parar**, quando manda o primeiro print ou arquivo da conversa, ou quando volta depois de uma hora. Antes, a resposta seguinte só via o que tinha sido escrito na conversa: o que ele tinha lido e feito se perdia, e ele lia tudo de novo. Parar guarda o fio no Claude Code e no Codex; depois de uma hora, uma conversa muito longa ainda recomeça do resumo.
+
+### Changed
+
+- **Agents keep what they read and did after a Stop, a first attachment or a break.** The next reply used to start over from the words of the conversation alone, without the files it had opened or the commands it had run. Stop now asks Claude Code and Codex to end the turn instead of ending their session, and if a call was under way the agent is told it may have happened, so it isn't done twice. The tools to look at an attachment again are there from the first reply, so the first screenshot no longer changes the agent's list of tools and ends its session. And a session no bigger than 60,000 tokens goes on for up to 7 days, instead of 55 minutes; a bigger one still starts over from the summary, since resuming it would cost more.
+
 ## [0.9.0] - 2026-12-24
 
 > **Em português:**
