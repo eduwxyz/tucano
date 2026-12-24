@@ -10114,31 +10114,6 @@ kbd {
   align-items: center;
   gap: 5px;
 }
-.skill-facts {
-  display: grid;
-  gap: 10px;
-  margin: 28px 0 0;
-  padding: 16px 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-}
-.skill-facts > div {
-  display: grid;
-  grid-template-columns: 130px 1fr;
-  gap: 12px;
-  align-items: baseline;
-  font-size: 13.5px;
-}
-.skill-facts dt {
-  color: var(--text-3);
-}
-.skill-facts dd {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
 .skill-pick {
   margin-top: 14px;
 }

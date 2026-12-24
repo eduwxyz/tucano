@@ -245,7 +245,7 @@ export function LoginEditor({ l, mine, agentId, onClose, onSaved }: { l?: VaultL
             {agents.map((a) => (
               <label key={a.id} className={`chip ${chosen.includes(a.id) ? 'is-on' : ''}`}>
                 <input type="checkbox" checked={chosen.includes(a.id)} onChange={() => toggle(a.id)} />
-                <AgentAvatar agent={a} size={16} /> {a.name}
+                <AgentAvatar agent={a} size={28} /> {a.name}
                 {!a.browser && <span className="muted small"> · {L('ui.vault.noBrowser')}</span>}
               </label>
             ))}
@@ -349,7 +349,7 @@ function KeyEditor({ k, mine, onClose, onSaved }: { k?: VaultKey; mine: boolean;
             {agents.map((a) => (
               <label key={a.id} className={`chip ${chosen.includes(a.id) ? 'is-on' : ''}`}>
                 <input type="checkbox" checked={chosen.includes(a.id)} onChange={() => toggle(a.id)} />
-                <AgentAvatar agent={a} size={16} /> {a.name}
+                <AgentAvatar agent={a} size={28} /> {a.name}
                 {!a.computer && <span className="muted small"> · {L('ui.vault.noComputer')}</span>}
               </label>
             ))}

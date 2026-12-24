@@ -47,9 +47,10 @@ import {
 } from '../store'
 import { AdminOnly } from './People'
 import { applySource, OutsideSetup, RoutineOutside, sourceHint, sourceOf, SourcePicker, type Source } from './RoutineOutside'
-import { Card, Field, Sheet, Toggle } from './Pages'
+import { Field, Sheet, Toggle, MoreBox } from './Pages'
 import { AgentAvatar, Icon, ownColor, shiftWeek, startOfWeek, weekRange } from './ui'
 import { Modal } from './Modal'
+import { AgentFaces, FACES } from './AgentFaces'
 import { Select } from './Select'
 import { calledWords, FAILED, failedWords, finished, firstLine, isOff, listSections, markOf, nextWords, quietWords, routineWords, waitWords, WAITS, type Need, type Occ } from './routines-view'
 import { RoutinePrompt } from './RoutinePrompt'
@@ -986,9 +987,14 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
   const scope = draft.scope ?? 'me'
   const [watch, setWatch] = useState(() => !!saved?.watchers?.includes(you))
   const dm = conversations.find((c) => c.kind === 'dm' && c.name === draft.agentId)
-  const channels = conversations.filter((c) => c.kind === 'channel' && c.members.includes(draft.agentId))
+  // Not a conversation between two people, unless this routine already posts in one.
+  const channels = conversations.filter((c) => c.kind === 'channel' && c.members.includes(draft.agentId) && (!c.pair || c.id === draft.conversationId))
   // An empty or stale choice means the agent's DM.
   const target = channels.some((c) => c.id === draft.conversationId) ? draft.conversationId : ''
+  // Folded, the form still says where it posts, and who sees it.
+  const room = channels.find((c) => c.id === target)
+  const place = room ? L('ui.routines.inRoom', { name: room.name }) : team && scope === 'channel' ? L('ui.routines.pickAChannel') : L('ui.routines.inTheDm', { name: agent?.name, hasName: agent?.name != null })
+  const postsLine = team ? `${scope === 'channel' ? L('ui.routines.channels') : saved?.owner && saved.owner !== you && ownerName ? L('ui.routines.onlyForOwnername', { ownerName }) : L('ui.routines.justForMe')} · ${place}` : place
   const set = (patch: Partial<Draft>): void => onChange({ ...draft, ...patch })
   const days = draft.schedule.days
   // How a routine at a time repeats: the days of each week, once, on a date, or a day of every month.
@@ -1105,20 +1111,21 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
 
   return (
     <div className="agent-form routine-form">
-      <Card title={draft.id ? L('ui.routines.editRoutine') : L('ui.routines.newRoutine')}>
-        <div className="grid2">
-          <Field label={L('ui.routines.name')}>
-            <input autoFocus value={draft.name} placeholder={L('ui.routines.goodMorning')} onChange={(e) => set({ name: e.target.value })} />
-          </Field>
-          <Field label={L('ui.routines.agent')}>
+      <section className="card" aria-label={draft.id ? L('ui.routines.editRoutine') : L('ui.routines.newRoutine')}>
+        {/* The name is the form's title, typed where it stands. */}
+        <input className="form-title" autoFocus aria-label={L('ui.routines.name')} value={draft.name} placeholder={L('ui.routines.nameTheRoutine')} onChange={(e) => set({ name: e.target.value })} />
+        <Field group={agents.length <= FACES} label={L('ui.routines.whoDoesIt')}>
+          {agents.length <= FACES ? (
+            <AgentFaces label={L('ui.routines.whoDoesIt')} agents={agents} value={draft.agentId} onPick={(id) => set({ agentId: id, conversationId: '' })} />
+          ) : (
             <Select
               value={draft.agentId ?? null}
               onChange={(v) => { if (v) set({ agentId: v, conversationId: '' }) }}
               options={agents.map((a) => ({ value: a.id, label: a.name + (a.role ? ` · ${a.role}` : '') }))}
               placeholder={L('ui.routines.pickAnAgent')}
             />
-          </Field>
-        </div>
+          )}
+        </Field>
         <Field label={L('ui.routines.whatToDo')} hint={L('ui.routines.asYoudWriteItInAMessageIt')}>
           <textarea rows={4} value={draft.prompt} placeholder={L('ui.routines.eGGiveMeASummaryOfWhatsOpen')} onChange={(e) => set({ prompt: e.target.value })} />
         </Field>
@@ -1323,6 +1330,7 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
             </p>
           </div>
         )}
+        <MoreBox fields title={team ? L('ui.routines.whoSeesItAndWhere') : L('ui.routines.whereToPost')} sub={postsLine} startOpen={team && scope === 'channel' && !target}>
         {team && (
           <Field group label={L('ui.routines.whoseItIs')} hint={scope === 'channel' ? L('ui.routines.teamsItPostsInTheChannel') : L('ui.routines.yoursItRunsOnYourBehalfAnd', { hasOwner: !!(saved?.owner && saved.owner !== you && ownerName), ownerName })}>
             <div className="segmented segmented--wide" role="radiogroup" aria-label={L('ui.routines.whoseItIs')}>
@@ -1357,8 +1365,9 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
             <Toggle on={watch} onChange={(v) => (setWatch(v), saved?.id && watchRoutine(saved.id, v))} />
           </div>
         )}
+        </MoreBox>
         {locked && <AdminOnly>{scope === 'channel' ? L('ui.routines.onlyAnAdminChangesChannel') : L('ui.routines.thisRoutineIsSomeoneElses', { ownerName, hasOwnerName: ownerName != null })}</AdminOnly>}
-        <div className="row row--between">
+        <div className="row row--between form-foot">
           <span className="hint">
             {t?.kind === 'poll'
               ? L('ui.routines.whatExistsNowDoesntTrigger')
@@ -1378,7 +1387,7 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
             </button>
           </div>
         </div>
-      </Card>
+      </section>
     </div>
   )
 }

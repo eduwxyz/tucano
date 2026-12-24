@@ -387,16 +387,21 @@ export function Section({ title, help, aside, lead, bare, children }: { title: s
   )
 }
 
-// Rows few people change, folded under one line that says what they are.
-export function MoreBox({ title, sub, children }: { title: string; sub: string; children: ReactNode }): ReactNode {
+// What few people change, folded under one line that says what is in it. `fields`: a form's fields instead of
+// rows. `startOpen`: something in it still has to be seen to.
+export function MoreBox({ title, sub, fields, startOpen = false, children }: { title: string; sub: ReactNode; fields?: boolean; startOpen?: boolean; children: ReactNode }): ReactNode {
+  const [open, setOpen] = useState(startOpen)
+  useEffect(() => {
+    if (startOpen) setOpen(true)
+  }, [startOpen])
   return (
-    <details className="more-box">
+    <details className="more-box" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
         {title}
         <span className="more-box__sub">{sub}</span>
         <Icon name="caret" size={16} />
       </summary>
-      <div className="lgroup__box">{children}</div>
+      <div className={fields ? 'more-box__fields' : 'lgroup__box'}>{children}</div>
     </details>
   )
 }
@@ -2729,8 +2734,9 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
     <Modal title={c.name} onClose={onClose} className="connector-modal">
       <div className="connector-modal__body">
         <div className="conn-head">
-          <ConnectorTile c={c} size={42} />
+          <ConnectorTile c={c} size={52} />
           <span className="conn-head__text">
+            <strong className="conn-head__name">{c.name}</strong>
             {personal ? (
               <span className="tag tag--agent">{L('ui.pages.eachPersons')}</span>
             ) : (
@@ -2751,9 +2757,16 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
           )}
         </div>
         {!personal && c.error && (
-          <div className="note note--error">
+          <div className="note note--error conn-failed">
+            {c.status === 'error' && !c.setupRequired && (
+              <div className="conn-failed__head">
+                <strong>{L('ui.pages.couldntConnect')}</strong>
+                <button className="btn btn--sm" onClick={() => reconnectConnector(c.id)}>
+                  {L('ui.pages.reconnect')}
+                </button>
+              </div>
+            )}
             {c.error}
-            {c.status === 'error' && !c.setupRequired && ` ${L('ui.pages.clickReconnectIfItKeepsHappening')}`}
             {c.errorDetail && c.errorDetail !== c.error && (
               <details className="engine-problem__more note__more">
                 <summary>{L('ui.pages.seeDetails')}</summary>
@@ -2887,7 +2900,8 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
         >
           {L('ui.pages.remove')}
         </button>
-        {!personal && c.status !== 'connecting' && (
+        {/* Failed, the way to try again is beside what failed. */}
+        {!personal && c.status !== 'connecting' && !(c.error && c.status === 'error' && !c.setupRequired) && (
           <button className="btn btn--sm" onClick={() => reconnectConnector(c.id)}>
             {c.status === 'connected' ? L('ui.pages.refreshTools') : L('ui.pages.reconnect')}
           </button>
