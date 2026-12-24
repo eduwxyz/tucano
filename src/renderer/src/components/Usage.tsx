@@ -502,6 +502,7 @@ function Backstage({ u }: { u: UsageReport }): ReactNode {
   const rows = [
     { key: 'router', name: L('ui.usage.router'), what: L('ui.usage.picksWhoRepliesInChannels'), tokens: of('router') },
     { key: 'memory', name: L('ui.usage.memory'), what: L('ui.usage.summarizesConversationsAnd'), tokens: of('memory') },
+    { key: 'reach', name: L('ui.usage.agentsWritingFirst'), what: L('ui.usage.findsWhatIsStoppedOnYou'), tokens: of('reach') },
     ...(tuca ? [{ key: 'tuca', name: 'Tuca', what: L('ui.usage.helpsYouWithTucanoAndBuilds'), tokens: of(tuca.id) }] : [])
   ]
   const total = rows.reduce((a, r) => a + r.tokens, 0)

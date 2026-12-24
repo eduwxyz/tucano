@@ -124,7 +124,7 @@ export interface Agent {
   sectorName?: string // on a sector's head (src/shared/org.ts headsOf): the sector's name; unset: "Setor de <name>"
   sectorDoes?: string // on a sector's head: what the sector handles, in one line, read by the other heads
   entry?: boolean // the person chose it as an entry point (src/shared/org.ts entriesOf): it answers to no agent, is in no sector, and the teams below it are sectors
-  proactive?: boolean // false: the router never calls it in on its own when something is its to do (src/core/router.ts chimeIn); on unless false
+  proactive?: boolean // false: the router never calls it in on its own when something is its to do (src/core/router.ts chimeIn), and it never writes to a person first (src/core/reach.ts); on unless false
   oneAtATime?: true // its replies go one at a time, wherever they are: the next waits for the one running (src/core/runs.ts, enqueue)
   awaits?: AwaitedAccess[] // what it came from the store needing and nothing here serves yet; kept by the core apart from its row, so saving an agent never changes it
   specialty?: Specialty // what it studied to be a specialist in (src/core/specialty.ts); kept apart from the rest, so saving the agent never touches it
@@ -366,8 +366,29 @@ export interface Run {
   routineAsk?: string // a routine's run: the message the routine posted, which this reply answers
   blocked?: string // on handed work: why it couldn't do what was asked, in its own words (cant_do). The request goes back as not done
   continues?: string // the reply this one goes on from: woken by an approval it asked for, or by work it handed on coming back. The conversation shows them as one
+  reach?: Reach // a message the agent wrote first, without being asked (src/core/reach.ts): what it goes on, shown under it
   noNews?: true // a routine's run that found nothing new (it answered only noNewsPhrase): the conversation folds these into one line
 }
+
+// What an agent that wrote first goes on (src/core/reach.ts): the person's own words, the question still
+// waiting, or the routine that keeps failing. Shown as it was said, never as a model tells it.
+export type ReachKind = 'deadline' | 'question' | 'routine'
+export interface ReachSource {
+  kind: ReachKind
+  at: number // when it was said or asked; a routine: when it last failed
+  text: string // a deadline: the sentence that sets it; a question: the question; a routine: why it failed
+  conversationId?: string // where to see it
+  messageId?: string
+  routineId?: string
+  name?: string // a routine's
+  times?: number // a routine's failures in a row
+}
+export interface Reach {
+  sources: ReachSource[]
+  muted?: true // the person asked not to hear of this again
+}
+export const REACH_PER_DAY = 3 // messages agents write first, all of them together, per person
+export const REACH_IGNORED_STOP = 3 // in a row, over more than one day, with nothing done about them: agents stop writing first
 
 // Where a piece of handed work lives, for a message to point at it: the thread `rootId` opened.
 export interface DelegationRef {
@@ -777,6 +798,8 @@ export interface Settings {
   openAtLogin?: boolean // so routines run without me opening the app
   menuBarOnly?: boolean // a Mac: Tucano stays in the menu bar and out of the Dock
   runBudgetPct?: number // per reply, % of the agent's monthly limit before it pauses; default RUN_BUDGET_PCT
+  reachOut?: boolean // agents may write to this person first, about a deadline they set, a question left open or a routine that keeps failing (src/core/reach.ts; default on)
+  timeZone?: string // where this person is ("America/Sao_Paulo"), said by their window on a server, whose own clock is somewhere else
   autoContinue?: boolean // a reply that paused at its cap while it was getting somewhere, or that the app cut when it closed, goes on by itself (default on)
   runStallMinutes?: number // without any sign of life; default RUN_STALL_MINUTES
   telegram?: TelegramInfo // computed: the phone bot (spec §19)
@@ -1739,7 +1762,7 @@ export interface SkillReport {
 }
 
 // Uso e limites: this month's receipts by day, by who spent them and by model.
-// Who is an agent id, or 'router' and 'memory' for the app's own turns.
+// Who is an agent id, or 'router', 'memory' and 'reach' (agents writing first) for the app's own turns.
 export interface UsageReport {
   monthStart: number
   daysInMonth: number

@@ -959,6 +959,9 @@ export async function start(): Promise<void> {
       former: snap.former ?? []
     }
   })
+  // On a server, whose clock is its own: where this person is, for whatever goes by their day.
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  if (snap.zone !== undefined && zone && snap.zone !== zone) updateSettings({ timeZone: zone })
   // Once: the next time the app opens, it opens where it always does.
   const guest = snap.settings.onboarding?.guest
   if (arrival && guest) updateSettings({ onboarding: { ...snap.settings.onboarding!, guest: { ...guest, landed: true } } })
@@ -1462,6 +1465,7 @@ export const sendMessage = async (conversationId: string, text: string, images: 
 export const answerDecision = (messageId: string, index: number, answer: Answer | null): void =>
   void fire(L('ui.store.iCouldntSaveTheAnswer'), 'answerDecision', { messageId, index, answer })
 export const cancelQuestion = (messageId: string): Promise<void> => fire(L('ui.store.iCouldntCancelTheQuestion'), 'cancelQuestion', { messageId })
+export const muteReach = (messageId: string, on: boolean): void => void fire(L('ui.reach.iCouldntSaveThat'), 'muteReach', { messageId, on })
 export const submitDecisions = (messageId: string): Promise<void> => fire(L('ui.store.iCouldntSendTheAnswers'), 'submitDecisions', { messageId })
 
 // The person is writing: the core gets what will answer ready. Once in a while per place, and

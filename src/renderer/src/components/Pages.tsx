@@ -144,7 +144,7 @@ import { searchSettings, settingsGroups, settingsGroupLabel, settingsStructure, 
 import { workspaceLabel } from '../../../shared/workspaces'
 import exportSkill from '../assets/tucano-export-skill.md?raw'
 import { dayLabel, daySummary, exceptionCount, groupHistory, type HistoryGroup, type HistoryStatus } from '../approval-history'
-import { ACCESS_REQUEST, CONNECT_ACCOUNT, MAX_RESERVES, lastFollower, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type ConnectorScope, type Reserve } from '../../../shared/types'
+import { ACCESS_REQUEST, CONNECT_ACCOUNT, MAX_RESERVES, REACH_PER_DAY, lastFollower, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type ConnectorScope, type Reserve } from '../../../shared/types'
 
 // Every page's head, the same on all of them: the title big, inside the content and at the same
 // place; the actions on its line, at the right; one line under it. Tabs, when a page has them,
@@ -4422,6 +4422,14 @@ export function SettingsPage(): ReactNode {
                   <p className="muted small">{L('ui.pages.playsASoundWhenAnAgentNeeds')}</p>
                 </div>
                 <Toggle on={settings.sounds !== false} onChange={(v) => updateSettings({ sounds: v })} />
+              </div>
+              <div className="key-row">
+                <Icon name="thread" />
+                <div className="grow">
+                  <strong>{L('ui.pages.agentsWriteToYouFirst')}</strong>
+                  <p className="muted small">{L('ui.pages.aboutADeadlineYouSet', { n: REACH_PER_DAY })}</p>
+                </div>
+                <Toggle on={settings.reachOut !== false} onChange={(v) => updateSettings({ reachOut: v })} />
               </div>
               <NotifyTest />
             </Card>
