@@ -5546,6 +5546,8 @@
   "ui.notices.seeNMore": "{n} tane daha gör",
   "ui.notices.waitingForYou": "Seni bekliyor",
   "ui.notices.waitsForYourApproval": "onayını bekliyor",
+  "ui.notices.wroteToYou": "sana yazdı",
+  "ui.notices.wroteToYouIn": "{where} kanalında sana yazdı",
   "ui.onboarding.access": "erişim",
   "ui.onboarding.access2": "Erişim",
   "ui.onboarding.agent": "ajan",

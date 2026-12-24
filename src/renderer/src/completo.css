@@ -231,6 +231,20 @@
   color: var(--accent);
 }
 
+/* My message open to be sent again, and why an agent wrote first: as round as the bubbles they are among. */
+:root[data-skin] .msg-edit {
+  padding: 12px 14px;
+  border-radius: 17px;
+  background: var(--field);
+}
+:root[data-skin] .msg-edit__foot .btn {
+  border-radius: 10px;
+}
+:root[data-skin] .reach__why {
+  padding: 11px 15px;
+  border-radius: 14px;
+}
+
 /* ---------- the pages ---------- */
 :root[data-skin] .main :is(.btn, .bd-btn) {
   border-radius: 10px;

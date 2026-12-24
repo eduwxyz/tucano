@@ -49,6 +49,8 @@ export function waitingRows(s: State): Waiting[] {
 
 const stateOf = (m: Message): News['state'] => (m.run!.status === 'working' ? 'working' : FAILED.includes(m.run!.status) ? 'failed' : 'done')
 const timeOf = (m: Message): number => (m.run!.status === 'working' ? m.at : (m.run!.endedAt ?? m.at))
+// Written first, without being asked (src/core/reach.ts), to whoever is looking: not a reply.
+const forMe = (s: State, m: Message): boolean => !!m.run?.reach && (!m.run.by || m.run.by === s.you)
 const didSomething = (m: Message): boolean => m.author.kind === 'agent' && !!m.run && !WAITS.includes(m.run.status)
 // `seen`: when the list was last open. New is what came after it in a conversation still unread, so a reply
 // read as it arrived isn't announced again.
@@ -76,7 +78,9 @@ export function newsRows(s: State, seen: number, limit: number): { rows: News[];
           ? say((w) => L('ui.notices.couldntFinishIn', { where: w }), () => L('ui.notices.couldntFinish'))
           : made.length
             ? say((w) => L('ui.notices.deliveredFilesIn', { n: made.length, where: w }), () => L('ui.notices.deliveredFiles', { n: made.length }))
-            : say((w) => L('ui.notices.repliedIn', { where: w }), () => L('ui.notices.replied'))
+            : forMe(s, m)
+              ? say((w) => L('ui.notices.wroteToYouIn', { where: w }), () => L('ui.notices.wroteToYou'))
+              : say((w) => L('ui.notices.repliedIn', { where: w }), () => L('ui.notices.replied'))
     return { key: m.id, at: timeOf(m), agent: m.author.kind === 'agent' ? agentById(s, m.author.id) : undefined, what, text: textOf(m, state), files: made, state, fresh: isFresh(c, m, seen), open: () => goTo(s, c.id, m.id, m.threadId) }
   })
   return { rows, more: all.length > limit }

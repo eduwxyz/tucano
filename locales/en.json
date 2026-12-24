@@ -10734,6 +10734,8 @@
   "ui.notices.seeNMore": "See {n} more",
   "ui.notices.waitingForYou": "Waiting for you",
   "ui.notices.waitsForYourApproval": "needs your approval",
+  "ui.notices.wroteToYou": "wrote to you",
+  "ui.notices.wroteToYouIn": "wrote to you in {where}",
   "ui.skins.cidade": "City",
   "ui.skins.hint": "The colors and the place over the sidebar. Each has a light and a dark side.",
   "ui.skins.ipe": "Ipe",

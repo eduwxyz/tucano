@@ -101,6 +101,15 @@ describe('what the agents did', () => {
     expect(newsRows(state(), 0, 2)).toMatchObject({ rows: [{ key: 'agora' }, { key: 'aviso' }], more: true })
   })
 
+  it('says an agent wrote first, to whom it wrote', () => {
+    const wrote = (by: string): string => {
+      const m = reply('prazo', 'nina-dm', 'nina', NOW)
+      return newsRows(state({ messages: { 'nina-dm': [{ ...m, run: { ...m.run!, by, reach: { sources: [] } } }] } }), 0, 30).rows[0]!.what
+    }
+    expect(wrote('ana')).toBe('escreveu para você')
+    expect(wrote('bia')).toBe('respondeu')
+  })
+
   it('is new only after the last look, and only where something is unread', () => {
     expect(newsRows(state(), NOW - 2 * H, 30).rows.filter((r) => r.fresh).map((r) => r.key)).toEqual(['aviso'])
     expect(hasNews(state(), NOW - 2 * H)).toBe(true)
