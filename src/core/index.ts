@@ -22,6 +22,7 @@ import { ACCOUNT_ENGINES, ENGINE_IDS, CONNECT_ACCOUNT, accountsOn, claudeWindows
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, personHandles, routineDetail, stripInvisible, type Purged } from './people'
 import { restricted, seesAgent } from '../shared/access'
 import { mayDeleteMessage, mayEditMessage } from '../shared/message-rights'
+import { answersInThread, editable, onlyMine, tailOf, underWay } from '../shared/message-versions'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
 import { adminError, admit, admitComputer, can, isAdmin, must, ownerError } from './policy-people'
 import { cleanRules, isAutonomy } from '../shared/actions'
@@ -2593,6 +2594,32 @@ function dropMessages(ctx: Ctx, c: Conversation, messageId: string): void {
   emitConversations([c.id])
 }
 
+// What followed a message where it was written, and goes with the version of it that is shown.
+const followed = (m: Message, c: Conversation): Message[] => tailOf(m, db.messagesAfter(c.id, m.at - 1), answersInThread(c, db.severalPeople()))
+
+// Two changes to a message in the same instant are still two: what was asked for the first knows it is late.
+const laterThan = (before = 0): number => Math.max(Date.now(), before + 1)
+
+// Another version of a message takes the place of the one shown, for everyone who reads the conversation: what
+// followed the old one leaves the screens and the agents' reach, and what followed the new one is back.
+function changeVersion(c: Conversation, m: Message, tail: string[], to: { text: string } | { n: number }): void {
+  const replies = tail.flatMap((id) => db.message(id) ?? [])
+  const learned = memory.learnedIn([m.id, ...tail], replies)
+  const gone = learned.flatMap((id) => db.memory(id) ?? [])
+  const { back, memories, startOver } = db.swapVersion(m.id, tail, learned, to, laterThan(m.editedAt))
+  memory.swapped(gone, memories)
+  emit({ type: 'messages_removed', conversationId: c.id, ids: tail, artifacts: [] })
+  emit({ type: 'message', message: db.message(m.id)! })
+  // Straight to the pages: it was all news once, and coming back it isn't (no unread mark, no notice on the phone).
+  for (const x of back) hub.emit({ type: 'message', message: x })
+  const root = m.threadId ? db.message(m.threadId) : undefined
+  if (root) emit({ type: 'message', message: root }) // its thread's summary may have changed
+  emit({ type: 'inbox' })
+  emit({ type: 'delegations' })
+  emitConversations([c.id])
+  if (startOver) memory.startOver(c.id)
+}
+
 // A card taken back: its state, and nothing else changes on it.
 function markUndone(messageId: string, index: number): void {
   const m = db.message(messageId)
@@ -3159,8 +3186,8 @@ const api: Handlers = {
 
   stopRun: ({ messageId }, ctx) => (reachMessage(ctx, messageId), runner.stop(messageId)),
 
-  // Corrected where it is, marked as edited. No one is called again: the agents read the new words from their next
-  // reply on (a kept session that saw the old ones starts over, sessions.ts).
+  // Edited, it is as if sent again: whoever its new words call answers them, and what followed the old ones goes
+  // with them to the version they are now (src/shared/message-versions.ts). Unanswered, it is only corrected.
   editMessage: ({ messageId, text }, ctx) => {
     reachMessage(ctx, messageId)
     const m = db.message(messageId)
@@ -3168,9 +3195,41 @@ const api: Handlers = {
     if (!mayEditMessage(ctx.person, m)) throw new Error(L('core.index.onlyWhoWroteItCanEditIt'))
     const said = text.trim()
     if (!said) throw new Error(L('core.index.writeSomethingOrDeleteIt'))
-    if (said === m.text) return
-    db.editMessage(messageId, said, Date.now())
-    emit({ type: 'message', message: db.message(messageId)! })
+    const c = db.conversation(m.conversationId)!
+    const tail = followed(m, c)
+    if (!editable(m, tail, c, db.severalPeople())) throw new Error(L('core.index.someoneWroteAfterIt'))
+    const answered = tail.some((x) => x.author.kind === 'agent')
+    if (said === m.text && !answered) return
+    // Among people, a message they wrote under stays with what is under it: only its words change.
+    if (!tail.some((x) => x.author.kind === 'person')) {
+      const stopped = runner.letGo([m.id, ...tail.map((x) => x.id)], ctx.person, L('core.runs.itsMessageWasEdited'))
+      const gone = [...new Set([...stopped, ...followed(m, c).map((x) => x.id)])].filter((id) => id !== m.id) // with what stopping them just said there
+      if (answered || gone.some((id) => db.message(id)?.author.kind === 'agent')) changeVersion(c, m, gone, { text: said })
+      else {
+        if (gone.length) db.deleteMessages(gone) // lines of the app about the old words ("Ana was told")
+        db.editMessage(messageId, said, laterThan(m.editedAt))
+        if (gone.length) emit({ type: 'messages_removed', conversationId: c.id, ids: gone, artifacts: [] })
+        emit({ type: 'message', message: db.message(messageId)! })
+      }
+    } else {
+      db.editMessage(messageId, said, laterThan(m.editedAt))
+      emit({ type: 'message', message: db.message(messageId)! })
+    }
+    bg(runner.send(c.id, said, [], m.threadId, ctx.person.id, { again: { id: m.id, before: m.text } }), 'editMessage')
+  },
+  // The version picked is the one the conversation goes on from, for everyone there and for the agents.
+  showVersion: ({ messageId, n }, ctx) => {
+    reachMessage(ctx, messageId)
+    const m = db.message(messageId)
+    const c = m && db.conversation(m.conversationId)
+    if (!m || !c) throw new Error(L('core.index.thatMessageNoLongerExists'))
+    if (!mayEditMessage(ctx.person, m)) throw new Error(L('core.index.onlyWhoWroteItCanEditIt'))
+    if (!m.version || n === m.version.n || !Number.isInteger(n) || n < 1 || n > m.version.of) return
+    const tail = followed(m, c)
+    if (!onlyMine(ctx.person.id, tail)) throw new Error(L('core.index.someoneWroteAfterIt'))
+    const ids = new Set(tail.map((x) => x.id))
+    if (underWay(m, tail) || db.openDelegations().some((d) => ids.has(d.originMessageId) || ids.has(d.rootId))) throw new Error(L('core.index.waitForTheReplyToSwitch'))
+    changeVersion(c, m, [...ids], { n })
   },
   deleteMessage: ({ messageId }, ctx) => {
     reachMessage(ctx, messageId)

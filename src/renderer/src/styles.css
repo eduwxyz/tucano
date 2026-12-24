@@ -4794,6 +4794,8 @@ body.is-resizing webview {
   top: 4px;
   right: 30px;
   z-index: 1;
+  display: flex;
+  gap: 2px;
   opacity: 0;
   transition: var(--transition-ui);
 }
@@ -4823,7 +4825,7 @@ body.is-resizing webview {
 }
 .msg:hover .msg__more,
 .lvm:hover .msg__more,
-.msg__more:focus-visible,
+.msg__more:focus-within,
 .msg__more.is-open {
   opacity: 1;
 }
@@ -4838,7 +4840,29 @@ body.is-resizing webview {
   color: var(--text-3);
   font-size: 11.5px;
 }
-/* My message open to be corrected: the bubble becomes the field, with room to write. */
+/* My edited message: which of its versions is shown, and the way to the others. */
+.msg__versions {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  margin: 2px 0 0 -6px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.msg__versions .icon-btn:disabled {
+  opacity: 0.35;
+}
+.lvm--me > .msg__versions {
+  margin: 2px 0 0;
+  align-self: flex-end;
+}
+/* While it is being edited, what answered the old words steps back: it leaves when the new ones go. */
+.msg:has(.msg-edit) ~ .msg,
+.lvm:has(.msg-edit) ~ .lvm {
+  opacity: 0.45;
+}
+/* My message open to be sent again: the bubble becomes the field, with room to write. */
 .msg--me .msg__body:has(.msg-edit) {
   width: min(100%, 620px);
   max-width: none;

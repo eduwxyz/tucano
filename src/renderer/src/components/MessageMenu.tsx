@@ -1,14 +1,15 @@
-// What can be done with a message already sent: correct my own, set its thread aside, delete it. The button
-// sits beside "reply in thread" and only shows what will go through (src/shared/message-rights.ts, which the
-// core enforces).
+// What can be done with a message already sent: edit my own (which is sending it again), go between the versions
+// it has, set its thread aside, delete it. The buttons sit beside "reply in thread" and only show what will go
+// through (src/shared/message-rights.ts and message-versions.ts, which the core enforces).
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { L } from '../../../shared/lang'
 import { mayDeleteMessage, mayEditMessage } from '../../../shared/message-rights'
+import { deeds, editable, onlyMine, underWay } from '../../../shared/message-versions'
 import { readable } from '../../../shared/reading'
 import type { Message } from '../../../shared/types'
 import { plainText } from '../plain'
-import { archiveThread, deleteMessage, editMessage, messageById, openThread, repliesOf, toast, useStore, type State } from '../store'
+import { answersApart, archiveThread, deleteMessage, editMessage, mentionsOnly, messageById, openThread, repliesOf, showVersion, tailIn, toast, useStore, type State } from '../store'
 import { confirmDialog, ContextMenu, type MenuItem, type MenuState } from './Dialogs'
 import { Icon } from './ui'
 
@@ -20,7 +21,7 @@ const rights = (s: State, m: Message): { edit: boolean; remove: boolean } => {
   const conv = s.conversations.find((c) => c.id === m.conversationId)
   if (!me || !conv) return { edit: false, remove: false }
   const answers = m.run?.replyTo ? messageById(s, m.run.replyTo, m.conversationId) : undefined
-  return { edit: mayEditMessage(me, m), remove: mayDeleteMessage(me, m, conv, s.people.find((p) => p.role === 'owner')?.id ?? '', answers) }
+  return { edit: mayEditMessage(me, m) && editable(m, tailIn(s, m), conv, mentionsOnly(s)), remove: mayDeleteMessage(me, m, conv, s.people.find((p) => p.role === 'owner')?.id ?? '', answers) }
 }
 
 async function askToDelete(m: Message, replies: number): Promise<void> {
@@ -40,16 +41,21 @@ export function MessageMenu({ message, alone, onEdit }: { message: Message; alon
   const replies = useStore((s) => spokenIn(repliesIn(s, message)))
   const [menu, setMenu] = useState<MenuState>(null)
   const items: MenuItem[] = [
-    ...(edit ? [{ label: L('ui.messageMenu.edit'), icon: 'edit' as const, onClick: onEdit }] : []),
     ...(threaded ? [{ label: message.threadArchivedAt ? L('ui.messageMenu.bringTheThreadBack') : L('ui.messageMenu.archiveTheThread'), icon: 'archive' as const, onClick: () => void archiveThread(message.id, !message.threadArchivedAt) }] : []),
     ...(remove ? [{ label: L('ui.messageMenu.deleteDots'), icon: 'trash' as const, danger: true, onClick: () => void askToDelete(message, replies) }] : [])
   ]
-  if (!items.length) return null
+  if (!edit && !items.length) return null
   return (
-    <>
+    <span className={`msg__more ${alone ? 'msg__more--alone' : ''} ${menu ? 'is-open' : ''}`}>
+      {edit && (
+        <button type="button" className="icon-btn icon-btn--sm" title={L('ui.messageMenu.editMessage')} aria-label={L('ui.messageMenu.editMessage')} onClick={onEdit}>
+          <Icon name="edit" size={13} />
+        </button>
+      )}
+      {items.length > 0 && (
       <button
         type="button"
-        className={`icon-btn icon-btn--sm msg__more ${alone ? 'msg__more--alone' : ''} ${menu ? 'is-open' : ''}`}
+        className="icon-btn icon-btn--sm"
         title={L('ui.messageMenu.messageOptions')}
         aria-label={L('ui.messageMenu.messageOptions')}
         aria-haspopup="menu"
@@ -62,23 +68,68 @@ export function MessageMenu({ message, alone, onEdit }: { message: Message; alon
       >
         <Icon name="more" size={13} />
       </button>
+      )}
       {menu && createPortal(<ContextMenu menu={menu} onClose={() => setMenu(null)} />, document.body)}
-    </>
+    </span>
   )
 }
 
-// My message, open to be corrected where it is. Enter saves, Shift+Enter breaks the line, Esc leaves it as it was.
+// Under a message that was edited. Whoever wrote it goes between its versions: the one shown is the one the
+// conversation goes on from, for everyone there and for the agents. To anyone else, it only says it was edited.
+export function Edited({ message }: { message: Message }): ReactNode {
+  const at = message.version
+  const mine = useStore((s) => message.author.kind === 'person' && message.author.id === s.you)
+  const why = useStore((s) => {
+    if (!mine || !at) return ''
+    const tail = tailIn(s, message)
+    return !onlyMine(s.you, tail) ? L('ui.messageMenu.someoneWroteAfter') : underWay(message, tail) ? L('ui.messageMenu.waitForTheReply') : ''
+  })
+  const [busy, setBusy] = useState(false)
+  if (!mine || !at) return message.editedAt ? <span className="msg__edited">{L('ui.messageMenu.edited')}</span> : null
+  const go = async (n: number): Promise<void> => {
+    setBusy(true)
+    await showVersion(message.id, n)
+    setBusy(false)
+  }
+  const arrow = (n: number, name: 'chevronBack' | 'chevron', label: string): ReactNode => (
+    <button type="button" className="icon-btn icon-btn--sm" title={why || label} aria-label={label} disabled={!!why || busy || n < 1 || n > at.of} onClick={() => void go(n)}>
+      <Icon name={name} size={13} />
+    </button>
+  )
+  return (
+    <span className="msg__versions" role="group" aria-label={L('ui.messageMenu.versionNOfTotal', { n: at.n, total: at.of })}>
+      {arrow(at.n - 1, 'chevronBack', L('ui.messageMenu.earlierVersion'))}
+      <span aria-hidden="true">
+        {at.n}/{at.of}
+      </span>
+      {arrow(at.n + 1, 'chevron', L('ui.messageMenu.laterVersion'))}
+    </span>
+  )
+}
+
+// What the answers to a message really did, in a few words: editing it takes none of that back.
+const doneSince = (s: State, m: Message): string => {
+  const done = tailIn(s, m).flatMap((x) => deeds(x.run).map((d) => plainText(d.what ?? [d.label, d.detail].filter(Boolean).join(': ')).replace(/\s+/g, ' ')))
+  const [first, second, ...rest] = [...new Set(done)].map((t) => (t.length > 60 ? `${t.slice(0, 59)}…` : t))
+  return [first, second, rest.length ? `+${rest.length}` : ''].filter(Boolean).join(', ')
+}
+
+// My message, open where it is to be sent again. Enter sends, Shift+Enter breaks the line, Esc leaves it as it was.
 export function EditMessage({ message, onDone }: { message: Message; onDone: () => void }): ReactNode {
   const [text, setText] = useState(message.text)
   const [busy, setBusy] = useState(false)
+  const answered = useStore((s) => tailIn(s, message).some((x) => x.author.kind === 'agent'))
+  const done = useStore((s) => doneSince(s, message))
+  const apart = useStore((s) => answersApart(s, message.conversationId))
   const said = text.trim()
-  const save = async (): Promise<void> => {
+  const send = async (): Promise<void> => {
     if (!said || busy) return
-    if (said === message.text) return onDone()
+    if (said === message.text && !answered) return onDone()
     setBusy(true)
     try {
       await editMessage(message.id, said)
       onDone()
+      if (apart && answered && !message.threadId) openThread(message.id) // where the new answer comes, as on sending one
     } catch (e) {
       setBusy(false)
       toast(e instanceof Error && e.message ? e.message : L('ui.store.tryAgain'))
@@ -99,17 +150,17 @@ export function EditMessage({ message, onDone }: { message: Message; onDone: () 
             onDone()
           } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault()
-            void save()
+            void send()
           }
         }}
       />
       <div className="msg-edit__foot">
-        <span className="muted small">{L('ui.messageMenu.agentsReadTheNewWordsNext')}</span>
+        <span className="muted small">{done && L('ui.messageMenu.alreadyDoneStays', { what: done })}</span>
         <button type="button" className="btn btn--ghost btn--sm" onClick={onDone}>
           {L('ui.messageMenu.cancel')}
         </button>
-        <button type="button" className="btn btn--primary btn--sm" disabled={!said || busy} onClick={() => void save()}>
-          {L('ui.messageMenu.save')}
+        <button type="button" className="btn btn--primary btn--sm" disabled={!said || busy} onClick={() => void send()}>
+          {L('ui.messageMenu.send')}
         </button>
       </div>
     </div>

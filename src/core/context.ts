@@ -51,6 +51,7 @@ export type PromptOpts = {
   connectors?: boolean // it has connector tools (Slack, Databricks…)
   people?: Person[] // the Tucano's people; with more than one, the agent is told who they are
   waiting?: Waiting[] // what waits on a person here: approvals asked and questions not answered yet
+  doneAside?: string[] // what replies in versions of a message that aren't shown really did, a line each (runs.ts, doneAside)
   github?: GitHubAccess // a GitHub connector it has access to: how it publishes, and what waits for the person
 }
 
@@ -162,8 +163,8 @@ function docsSection(folders: { path: string; rule: string }[], routine = false)
 // What changes on its own between replies: it goes at the top of the transcript, and a kept session
 // gets it again (whole, after what it already has) only when it changed, so a new memory or a page
 // in the wiki doesn't end every agent's session. '' when there's nothing.
-export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'ownAccounts' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people' | 'waiting'>): string {
-  const { settings, memories, offline, ownAccounts, routines, skills, builder, team, wiki, docs, docsRoutine, people, waiting } = opts
+export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'ownAccounts' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people' | 'waiting' | 'doneAside'>): string {
+  const { settings, memories, offline, ownAccounts, routines, skills, builder, team, wiki, docs, docsRoutine, people, waiting, doneAside } = opts
   const me = settings.workspaceName || L('core.context.user')
   const parts = [
     builder,
@@ -179,6 +180,7 @@ export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'of
       routines.length > 0 &&
       `${L('core.context.yourRoutinesScheduledRequests')}\n${routines.map((r) => `- [${r.id}] ${r.name}: ${describeSchedule(r.schedule).toLowerCase()} · ${r.prompt.replace(/\s+/g, ' ').slice(0, 160)}`).join('\n')}`,
     waiting?.length && waitingSection(me, waiting),
+    doneAside?.length && `${L('core.context.doneInAnotherVersion', { me })}\n${doneAside.map((line) => `- ${line}`).join('\n')}`,
     offline?.length &&
       L('core.context.disconnectedConnectorsYou', { offline: offline.join(', '), offlineCount: offline.length, me }),
     ownAccounts?.mine.length &&

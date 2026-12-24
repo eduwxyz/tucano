@@ -150,7 +150,7 @@ import { RequestRow, isRequestRow, requestState } from './RequestRows'
 import { DelegationActions } from './DelegationActions'
 import { BackstageLine, WorkLine, lineOf, partsOfDelegations, partsOfSteps, useMine } from './Backstage'
 import { foldBackstage, onlyWords, resultsIn, spokenIn, workIn } from '../backstage'
-import { ArchivedThread, EditMessage, MessageMenu } from './MessageMenu'
+import { ArchivedThread, Edited, EditMessage, MessageMenu } from './MessageMenu'
 import { firstSentence, plainText } from '../plain'
 import { toolName } from '../../../shared/tool-aliases'
 
@@ -1037,7 +1037,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
               ))}
             </div>
           )}
-          {message.editedAt && !editing && <span className="msg__edited">{L('ui.messageMenu.edited')}</span>}
+          {!editing && <Edited message={message} />}
           {replies && <LeveReplyLink message={message} replies={replies} />}
         </div>
       )
@@ -1206,7 +1206,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           </ReadingText>
         ) : null}
         {message.run?.reach && <ReachNote message={message} />}
-        {message.editedAt && !editing && <span className="msg__edited">{L('ui.messageMenu.edited')}</span>}
+        {!editing && <Edited message={message} />}
         {message.run?.result && <ResultCard message={message} />}
         {message.run?.appId && <MiniAppCard appId={message.run.appId} />}
         {attached.length > 0 && (

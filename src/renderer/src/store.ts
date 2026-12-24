@@ -1,3 +1,4 @@
+import { answersInThread, tailOf } from '../../shared/message-versions'
 import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from '../../shared/vault'
 // Renderer state. Everything except the current view comes from the core and
 // is kept in sync by its events; actions go to the core over RPC.
@@ -426,6 +427,24 @@ export function timelineOf(s: State, conversationId: string): Message[] {
 }
 
 export const repliesOf = (s: State, conversationId: string, rootId: string): Message[] => conversationIndex(s, conversationId).replies.get(rootId) ?? NO_MESSAGES
+
+// What follows a message where it was written, and goes with the version of it that is shown
+// (src/shared/message-versions.ts). Kept while the conversation's list is the same one: rows ask at every change.
+const followed = new WeakMap<Message[], Map<string, Message[]>>()
+export const answersApart = (s: State, conversationId: string): boolean => {
+  const c = s.conversations.find((x) => x.id === conversationId)
+  return !!c && answersInThread(c, mentionsOnly(s))
+}
+export function tailIn(s: State, m: Message): Message[] {
+  const list = messagesIn(s, m.conversationId)
+  const apart = answersApart(s, m.conversationId)
+  const key = `${m.id}:${apart}`
+  let had = followed.get(list)
+  if (!had) followed.set(list, (had = new Map()))
+  let tail = had.get(key)
+  if (!tail) had.set(key, (tail = tailOf(m, list, apart)))
+  return tail
+}
 
 export function messageById(s: State, id: string, conversationId?: string): Message | undefined {
   if (conversationId) return conversationIndex(s, conversationId).byId.get(id)
@@ -1494,8 +1513,10 @@ export const typing = (conversationId: string, threadId?: string, opened = false
 }
 
 export const stopRun = (messageId: string): void => void fire(L('ui.store.iCouldntStopTheReply'), 'stopRun', { messageId })
-// A message of mine corrected; one gone for good, with its thread (src/shared/message-rights.ts says who may).
+// A message of mine sent again with other words, or shown in another of its versions; one gone for good, with its
+// thread (src/shared/message-rights.ts says who may).
 export const editMessage = (messageId: string, text: string): Promise<void> => call('editMessage', { messageId, text })
+export const showVersion = (messageId: string, n: number): Promise<void> => fire(L('ui.store.iCouldntSwitchVersions'), 'showVersion', { messageId, n })
 export const deleteMessage = (messageId: string): Promise<void> => fire(L('ui.store.iCouldntDeleteTheMessage'), 'deleteMessage', { messageId })
 // A thread set aside: one line in the conversation, until something new is said in it. Its panel closes, and a
 // click on the notice brings it back.

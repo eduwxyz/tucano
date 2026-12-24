@@ -20,6 +20,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   stepOutput: { messageId: 's', stepId: 's' },
   stopRun: { messageId: 's' },
   editMessage: { messageId: 's', text: 's' },
+  showVersion: { messageId: 's', n: 'n' },
   deleteMessage: { messageId: 's' },
   archiveThread: { rootId: 's', archived: 'b' },
   cancelRequest: { id: 's' },

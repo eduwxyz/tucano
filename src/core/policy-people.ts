@@ -94,6 +94,7 @@ export const NEEDS: Record<Method, Need> = {
   stepOutput: 'anyone', // whoever the reply was for, and admins (the core checks)
   stopRun: 'anyone',
   editMessage: 'target', // whoever wrote it
+  showVersion: 'target', // the same
   deleteMessage: 'target', // whoever wrote it, or may delete the conversation it is in
   archiveThread: 'anyone',
   cancelRequest: 'anyone',

@@ -35,4 +35,8 @@ test('snapshot, history and streaming', () => {
   expect(index.messages.has('b')).toBe(false)
   expect(index.replies('r')).toBe(0)
   expect(index.timeline('c', true).map((m) => m.id)).toEqual(['old', 'r'])
+  // Gone with a version of an edited message, it is back when that version is shown again.
+  index.put(new Message({ id: 'b', conversationId: 'c', at: 3, threadId: 'r' }))
+  expect(index.replies('r')).toBe(1)
+  expect(index.timeline('c', true).map((m) => m.id)).toEqual(['old', 'r', 'b'])
 })

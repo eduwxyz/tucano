@@ -12,10 +12,10 @@
 - Com mais de uma pessoa no Tucano, sem roteador: o agente só age quando marcado com @ e responde numa thread da mensagem, lendo o canal antes.
 
 ## Até terminar
-Toda mensagem vira um trabalho que segue até ficar pronto. Só para quando não avança mais: **Parei este trabalho**, com **Continuar** (veja **limites**).
+Toda mensagem vira um trabalho que segue até ficar pronto. Se não avança mais: **Parei este trabalho**, com **Continuar** (veja **limites**).
 
 ## Um agente que entra sozinho
-Num canal de uma pessoa só, quando um agente termina, outro pode entrar pra fazer algo da área dele (revisar, testar): aparece "O Tucano chamou **Rev**" e o motivo. Desliga na página do agente (**Entra sozinho quando algo é da área dele**) ou no menu do canal (**Agentes entram sozinhos**).
+Num canal de uma pessoa só, quando um agente termina, outro pode entrar pra revisar ou testar: aparece "O Tucano chamou **Rev**" e o motivo. Desliga na página do agente (**Entra sozinho quando algo é da área dele**) ou no menu do canal (**Agentes entram sozinhos**).
 
 ## Threads
 Sozinho, em **Configurações do canal…** (ou **da conversa…** numa DM), **Onde os agentes respondem**:
@@ -27,16 +27,14 @@ Nos dois, **Responder na thread** abre uma. O agente lê a thread e o que veio a
 Resolvida, **Arquivar thread** (no **…** da mensagem ou no topo da thread) a deixa numa linha só, pra todos. Volta com **Desarquivar**, ou quando algo novo é dito nela.
 
 ## Editar e apagar
-No **…** da mensagem:
-- **Editar**: só a sua. Não chama ninguém de novo: os agentes leem o texto novo na próxima resposta.
-- **Apagar…**: some pra todos, sem volta, com a thread e os arquivos; a resposta em andamento para. Cada um apaga as suas e as respostas a elas; num canal aberto, admins apagam qualquer uma.
+- **Editar mensagem** (o lápis na sua): vai de novo e a resposta é refeita. As setas **1/2** trocam de versão, com o que veio depois: a da tela é a que os agentes leem. O que um agente já fez (um e-mail enviado) continua feito, e ele sabe disso. Vale até alguém escrever depois.
+- **Apagar…** (no **…**): some pra todos, sem volta, com a thread e os arquivos. Cada um apaga as suas e as respostas a elas; num canal aberto, admins apagam qualquer uma.
 
 ## Durante a resposta
-- Uma linha diz o que ele faz agora; um clique abre os passos. **Parar** interrompe; **Tentar de novo** refaz.
+- Uma linha diz o que ele faz; um clique abre os passos. **Parar** interrompe; **Tentar de novo** refaz.
 - O que você escreve na thread onde ele trabalha entra no trabalho em andamento.
 - Chegou no teto da resposta: se estava avançando, segue sozinho (até 10 vezes). Depois, **Continuar** segue de onde parou.
 - Uma pergunta do agente: sua próxima mensagem ali é a resposta (com mais de uma pessoa, marque ele com @).
-- Os tokens, ao passar o mouse, abrem o recibo.
 
 ## Resumo
 **Resumo** mostra o que a conversa já cobriu. As últimas 30 mensagens vão inteiras; passando de 50, o que sai da janela vira resumo. Dá pra **Resumir agora** e editar.
@@ -48,4 +46,3 @@ No **…** da mensagem:
 ## Quando dá errado
 - Sem internet, serviço ocupado ou a janela do plano: a resposta espera e tenta de novo sozinha (**Esperando pra tentar de novo**).
 - "Interrompido: o app fechou no meio da resposta": ao abrir, ela continua (com **Continuar sozinho** ligado). Senão, **Tentar de novo**.
-- Nota de pausa: os agentes estão pausados.

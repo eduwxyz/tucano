@@ -60,11 +60,12 @@ afterAll(() => {
 })
 
 describe('a message corrected', () => {
-  it('says the new words, marked as edited, and calls no one again', async () => {
+  // One an agent answered is sent again: test/message-versions-core.test.ts.
+  it('says the new words, marked as edited, and calls no one when it was for people', async () => {
     const m = await send(ana, channel, 'o prazo é sexta')
-    await ana.call('editMessage', { messageId: m.id, text: '  o prazo é quinta, @lia ' })
+    await ana.call('editMessage', { messageId: m.id, text: '  o prazo é quinta ' })
     const now = (await said(channel)).find((x) => x.id === m.id)!
-    expect(now).toMatchObject({ text: 'o prazo é quinta, @lia', at: m.at })
+    expect(now).toMatchObject({ text: 'o prazo é quinta', at: m.at })
     expect(now.editedAt).toBeGreaterThanOrEqual(m.at)
     await quiet()
     expect((await said(channel)).filter((x) => x.author.kind === 'agent')).toEqual([])

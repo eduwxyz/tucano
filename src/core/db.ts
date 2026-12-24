@@ -1,4 +1,4 @@
-import { DatabaseSync, type StatementSync } from 'node:sqlite'
+import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite'
 import { cleanAskRequester, cleanRules, isAutonomy } from '../shared/actions'
 import { cleanAccess } from '../shared/access'
 import type { VaultKey, VaultLogin, VaultUse } from '../shared/vault'
@@ -844,6 +844,18 @@ export const MIGRATIONS = [
     PRIMARY KEY (person_id, key)
   );
   CREATE INDEX IF NOT EXISTS reaches_by_message ON reaches (message_id) WHERE message_id IS NOT NULL;
+  `,
+  // What a message said before it was edited, or says in another version, with all that followed it there: the
+  // versions not shown now (swapVersion). Kept out of `messages` on purpose, so nothing that reads a conversation
+  // (a prompt, a summary, a search, a screen) can come upon them.
+  `
+  CREATE TABLE IF NOT EXISTS message_versions (
+    message_id TEXT NOT NULL,
+    n INTEGER NOT NULL,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    body TEXT NOT NULL,
+    PRIMARY KEY (message_id, n)
+  );
   `
 ]
 
@@ -978,9 +990,26 @@ const COLUMNS: [string, string, string][] = [
   // When a person changed a message of theirs, and when a thread was set aside (on the message that started it).
   ['messages', 'edited_at', 'INTEGER'],
   ['messages', 'thread_archived_at', 'INTEGER'],
+  // Which version of a message is shown, and how many it has (message_versions holds the others); unset: only one.
+  ['messages', 'version', 'INTEGER'],
+  ['messages', 'versions', 'INTEGER'],
   // An agent whose skill proposals apply on their own (Agent.skillsAuto): 1; unset, each waits for a yes.
   ['agents', 'skills_auto', 'INTEGER']
 ]
+
+// A version of a message put away (message_versions): what the message itself said, and the rows of what followed it.
+type VersionBody = { own: Row; messages: Row[]; outputs: Row[]; questions: Row[]; delegations: Row[]; memories: Row[]; summary: Row; threadSummary?: Row[string] }
+// What a message holds that is one version's: its words, and what was made from them and from its thread.
+const OWN_TO_VERSION = ['text', 'title', 'thread_summary', 'thread_archived_at'] as const
+// A reply put away while it still worked, waited for a yes or was to try again stops there: nothing goes on in a
+// version no one sees, and if it comes back it says it stopped.
+const atRest = (r: Row, at: number): Row => {
+  const run = r['run'] ? (JSON.parse(str(r['run'])) as Run) : undefined
+  if (!run || (!['working', 'waiting_approval'].includes(run.status) && !run.retryAt)) return { ...r, send_mode: null }
+  const { retryAt: _r, ...rest } = run
+  const steps = run.steps.filter((s) => !(s.status === 'running' && s.work === 'think')).map((s) => (s.status === 'running' ? { ...s, status: 'error' as const } : s))
+  return { ...r, send_mode: null, run: JSON.stringify({ ...rest, steps, status: run.status === 'failed' ? 'failed' : 'stopped', endedAt: run.endedAt ?? at } satisfies Run) }
+}
 
 // What a file that ran every migration has, read once per process from the list run on an empty
 // database in memory (a few ms): each table and index with the statement SQLite keeps for it. SQLite
@@ -1114,6 +1143,7 @@ export class Db {
       target.tx(() => {
         target.db.exec(`
           DELETE FROM messages;
+          DELETE FROM message_versions;
           DELETE FROM memories;
           DELETE FROM approvals;
           DELETE FROM receipts;
@@ -1909,7 +1939,8 @@ export class Db {
       ...(r['via'] ? { via: str(r['via']) } : {}),
       ...(r['stop_job'] ? { stop: { job: str(r['stop_job']) } } : {}),
       ...(r['edited_at'] ? { editedAt: Number(r['edited_at']) } : {}),
-      ...(r['thread_archived_at'] ? { threadArchivedAt: Number(r['thread_archived_at']) } : {})
+      ...(r['thread_archived_at'] ? { threadArchivedAt: Number(r['thread_archived_at']) } : {}),
+      ...(Number(r['versions'] ?? 1) > 1 ? { version: { n: Number(r['version']), of: Number(r['versions']) } } : {})
     }
   }
 
@@ -2033,9 +2064,10 @@ export class Db {
     return (this.db.prepare('SELECT * FROM messages WHERE conversation_id = ? AND at > ? ORDER BY at').all(conversationId, at) as Row[]).map((r) => this.toMessage(r))
   }
 
-  // What was said after `at`: a reply counts from when it ended (saidAt), so one that started before `at` is still here.
+  // What was said after `at`: a reply counts from when it ended (saidAt), so one that started before `at` is still
+  // here; a message edited since says something new too.
   messagesSaidAfter(conversationId: string, at: number): Message[] {
-    return (this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND COALESCE(json_extract(run, '$.endedAt'), at) > ? ORDER BY at`).all(conversationId, at) as Row[]).map((r) => this.toMessage(r))
+    return (this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND MAX(COALESCE(json_extract(run, '$.endedAt'), at), COALESCE(edited_at, 0)) > ? ORDER BY at`).all(conversationId, at) as Row[]).map((r) => this.toMessage(r))
   }
 
   // What the window opens with: each conversation's latest `n` messages outside threads, the threads
@@ -2142,8 +2174,9 @@ export class Db {
     this.db.prepare('UPDATE messages SET thread_id = ? WHERE id = ? AND thread_id IS NULL').run(threadId, id)
   }
 
-  // Messages deleted since the app opened. A reply that was still running when its message was deleted saves
-  // itself once more on its way out, and a note may still be posted in a deleted thread: neither comes back.
+  // Messages deleted since the app opened, or put away with a version not shown. A reply that was still running
+  // when its message went saves itself once more on its way out, and a note may still be posted in a deleted
+  // thread: neither comes back.
   private readonly deletedMessages = new Set<string>()
 
   messageDeleted(m: { id: string; threadId?: string }): boolean {
@@ -2152,19 +2185,22 @@ export class Db {
 
   // These messages and what only made sense on them, for good: their unread marks and step outputs (foreign
   // keys), questions, the requests worked in their threads and their files. Returns the files, to delete from
-  // disk. What stays is what others count on: receipts, decided approvals, and memories already kept.
-  deleteMessages(ids: string[]): { artifacts: { id: string; name: string }[] } {
+  // disk. What stays is what others count on: receipts, decided approvals, and memories already kept. Their
+  // other versions go too, with what followed them there.
+  deleteMessages(shown: string[]): { artifacts: { id: string; name: string }[] } {
+    const ids = [...shown, ...shown.flatMap((id) => this.messagesAside(id).map((m) => m.id))]
     const these = JSON.stringify(ids)
     const among = 'IN (SELECT value FROM json_each(?))'
     return this.tx(() => {
+      this.db.prepare(`DELETE FROM message_versions WHERE message_id ${among}`).run(these)
       for (const id of ids) this.deletedMessages.add(id)
       this.db.prepare(`DELETE FROM messages WHERE id ${among}`).run(these)
       this.db.prepare(`DELETE FROM questions WHERE id ${among}`).run(these)
       this.db.prepare(`DELETE FROM delegations WHERE root_id ${among}`).run(these)
       // A file another message still shows (the Tuca hands on what a colleague made) stays with that one.
       const files = (this.db.prepare(`SELECT id, name FROM artifacts WHERE message_id ${among}`).all(these) as Row[]).map((r) => ({ id: str(r['id']), name: str(r['name']) }))
-      const shown = this.db.prepare("SELECT 1 FROM messages WHERE run IS NOT NULL AND instr(run, ?) > 0 LIMIT 1")
-      const artifacts = files.filter((f) => !shown.get(f.id))
+      const used = this.db.prepare('SELECT 1 FROM messages WHERE run IS NOT NULL AND instr(run, ?) > 0 UNION ALL SELECT 1 FROM message_versions WHERE instr(body, ?) > 0 LIMIT 1')
+      const artifacts = files.filter((f) => !used.get(f.id, f.id))
       this.db.prepare(`DELETE FROM artifacts WHERE id ${among}`).run(JSON.stringify(artifacts.map((f) => f.id)))
       return { artifacts }
     })
@@ -2173,6 +2209,93 @@ export class Db {
   // What a person's message says now, and when they changed it. Its short title was made from the old words.
   editMessage(id: string, text: string, at: number): void {
     this.db.prepare('UPDATE messages SET text = ?, edited_at = ?, title = NULL WHERE id = ?').run(text, at, id)
+  }
+
+  // Everything the versions of a message that aren't shown hold after it, those of its own answers' too.
+  messagesAside(id: string): Message[] {
+    const rows = this.db.prepare('SELECT body FROM message_versions WHERE message_id = ? ORDER BY n').all(id) as Row[]
+    const held = rows.flatMap((r) => (JSON.parse(str(r['body'])) as VersionBody).messages.map((m) => this.toMessage(m)))
+    return [...held, ...held.flatMap((m) => this.messagesAside(m.id))]
+  }
+
+  // Shows another version of a message: a new one, with these words, or one it had (`n`). The one shown now is put
+  // away whole, with what followed it (`tail`) and what came of that: its questions and requests, its steps'
+  // outputs, the memories learned from it (`memories`) and the summaries that covered it. The other's come back.
+  // `at`: when this version became the one shown, for what tells a reply its message changed (Message.editedAt).
+  swapVersion(id: string, tail: string[], memories: string[], to: { text: string } | { n: number }, at: number): { back: Message[]; memories: Memory[]; startOver: boolean } {
+    const among = 'IN (SELECT value FROM json_each(?))'
+    const these = JSON.stringify(tail)
+    const all = (sql: string, ...args: string[]): Row[] => this.db.prepare(sql).all(...args) as Row[]
+    return this.tx(() => {
+      const row = this.db.prepare('SELECT * FROM messages WHERE id = ?').get(id) as Row | undefined
+      if (!row) throw new Error(`no message ${id}`)
+      const kept = 'n' in to ? (this.db.prepare('SELECT body FROM message_versions WHERE message_id = ? AND n = ?').get(id, to.n) as Row | undefined) : undefined
+      if ('n' in to && !kept) throw new Error(`no version ${to.n} of ${id}`)
+      const now = Number(row['version'] ?? 1)
+      const of = Number(row['versions'] ?? 1)
+      const conversationId = str(row['conversation_id'])
+      const root = row['thread_id'] ? (this.db.prepare('SELECT id, thread_summary FROM messages WHERE id = ?').get(str(row['thread_id'])) as Row | undefined) : undefined
+      const conv = this.db.prepare('SELECT summary, summary_until, summary_at FROM conversations WHERE id = ?').get(conversationId) as Row
+      const body: VersionBody = {
+        own: Object.fromEntries(OWN_TO_VERSION.map((c) => [c, row[c] ?? null])),
+        messages: all(`SELECT * FROM messages WHERE id ${among} ORDER BY at, rowid`, these).map((m) => atRest(m, at)),
+        outputs: all(`SELECT * FROM step_outputs WHERE message_id ${among}`, these),
+        questions: all(`SELECT * FROM questions WHERE id ${among}`, these),
+        delegations: all(`SELECT * FROM delegations WHERE root_id ${among}`, these),
+        memories: all(`SELECT * FROM memories WHERE id ${among}`, JSON.stringify(memories)),
+        summary: { ...conv },
+        ...(root ? { threadSummary: root['thread_summary'] ?? null } : {})
+      }
+      for (const m of tail) this.deletedMessages.add(m)
+      this.db.prepare(`DELETE FROM messages WHERE id ${among}`).run(these)
+      this.db.prepare(`DELETE FROM questions WHERE id ${among}`).run(these)
+      this.db.prepare(`DELETE FROM delegations WHERE root_id ${among}`).run(these)
+      this.db.prepare(`DELETE FROM memories WHERE id ${among}`).run(JSON.stringify(memories))
+      this.db.prepare('INSERT INTO message_versions (message_id, n, conversation_id, body) VALUES (?, ?, ?, ?)').run(id, now, conversationId, JSON.stringify(body))
+
+      const other = kept ? (JSON.parse(str(kept['body'])) as VersionBody) : undefined
+      const own: Row = other?.own ?? { ...Object.fromEntries(OWN_TO_VERSION.map((c) => [c, null])), text: 'text' in to ? to.text : '' }
+      this.db
+        .prepare(`UPDATE messages SET ${OWN_TO_VERSION.map((c) => `${c} = ?`).join(', ')}, edited_at = ?, version = ?, versions = ? WHERE id = ?`)
+        .run(...OWN_TO_VERSION.map((c) => (own[c] ?? null) as SQLInputValue), at, 'n' in to ? to.n : of + 1, 'n' in to ? of : of + 1, id)
+      if (other && 'n' in to) {
+        for (const m of other.messages) this.deletedMessages.delete(str(m['id']))
+        this.putRows('messages', other.messages)
+        this.putRows('step_outputs', other.outputs)
+        this.putRows('questions', other.questions)
+        this.putRows('delegations', other.delegations)
+        this.putRows('memories', other.memories)
+        // Already seen, or it couldn't be here: coming back isn't news.
+        for (const m of other.messages) this.db.prepare('INSERT OR IGNORE INTO message_notifications (message_id, phase) VALUES (?, ?)').run(str(m['id']), this.toMessage(m).run?.status ?? 'message')
+        this.db.prepare('DELETE FROM message_versions WHERE message_id = ? AND n = ?').run(id, to.n)
+      }
+      // A summary that got past this message told of the version that left. The other version's comes back when it
+      // goes further than what still holds here; with none, one is made from what is here now (Memories.startOver).
+      const until = Number(conv['summary_until'] ?? 0)
+      const covered = until >= Number(row['at'])
+      const was = other && Number(other.summary['summary_until'] ?? 0) > (covered ? 0 : until) ? other.summary : undefined
+      if (covered || was) {
+        this.db.prepare('UPDATE conversations SET summary = ?, summary_until = ?, summary_at = ? WHERE id = ?').run(...['summary', 'summary_until', 'summary_at'].map((k) => (was?.[k] ?? null) as SQLInputValue), conversationId)
+      }
+      if (root) {
+        const ends = (v: unknown): number => (v ? (JSON.parse(str(v)) as ThreadSummary).until : 0)
+        const now = ends(root['thread_summary'])
+        const told = now >= Number(row['at'])
+        const back = other && ends(other.threadSummary) > (told ? 0 : now) ? other.threadSummary : undefined
+        if (told || back) this.db.prepare('UPDATE messages SET thread_summary = ? WHERE id = ?').run((back ?? null) as SQLInputValue, str(root['id']))
+      }
+      return { back: other?.messages.map((m) => this.toMessage(m)) ?? [], memories: other?.memories.map((m) => this.toMemory(m)) ?? [], startOver: covered && !was }
+    })
+  }
+
+  // Rows as they were read, back where they were. A column a later build dropped is left out.
+  private putRows(table: 'messages' | 'step_outputs' | 'questions' | 'delegations' | 'memories', rows: Row[]): void {
+    if (!rows.length) return
+    const has = new Set((this.db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).map((c) => str(c['name'])))
+    for (const r of rows) {
+      const cols = Object.keys(r).filter((c) => has.has(c))
+      this.db.prepare(`INSERT OR REPLACE INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(...cols.map((c) => (r[c] ?? null) as SQLInputValue))
+    }
   }
 
   // A thread set aside, or back (null), on the message that started it.
