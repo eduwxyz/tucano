@@ -1,6 +1,7 @@
 // A new agent, step by step: the Tuca's builder screen (from the sidebar), where he proposes one beside
 // the chat and the person makes it at once or first sets what it can use and its first task; and the introduction's "Prefiro configurar do
 // zero" (Intro.tsx), the same form from a template, which hands the agent back to the introduction.
+import { guardOf } from '../../../shared/actions'
 import { emptyChoice, specialize, SpecialtyTopics, StudyScreen, type SpecialtyChoice } from './SpecialtyParts'
 import { call } from '../rpc'
 import { L } from '../../../shared/lang'
@@ -12,6 +13,7 @@ import {
   customModel,
   getState,
   createFromDraft,
+  deleteConversation,
   dmWith,
   modelInfo,
   usable,
@@ -46,7 +48,9 @@ import { Composer, MessageList } from './Conversation'
 import { draftAgent, EFFORT, UseDraft } from './Tuca'
 import { describeRoutine } from './Routines'
 import { AutonomyPick } from './AutonomyPick'
+import { confirmDialog } from './Dialogs'
 import { autonomyChosen, FIRST_AUTONOMY, storedAutonomy } from '../../../shared/onboarding'
+import { FELT_LOOK } from '../../../shared/felt'
 import { AgentAvatar, ago, Icon, type IconName } from './ui'
 import { ConnectorTile } from './ConnectorStore'
 import { lastSaid, tucaConversations, tucaTitle } from '../tuca-conversations'
@@ -460,10 +464,10 @@ function ModelChip({ value, onPick, note, applying }: { value: string; onPick: (
 }
 
 // The person's other conversations with the Tuca, to go back to one: each is kept, one per request.
-function TucaConversations({ current, onPick }: { current?: string; onPick: (id: string) => void }): ReactNode {
+export function TucaConversations({ current, onPick }: { current?: string; onPick: (id: string) => void }): ReactNode {
   // As text: the rows are made new at every look, and a string is the same while nothing in them changed.
-  const rows = useStore((s) => JSON.stringify(tucaConversations(s).map((c) => ({ id: c.id, title: tucaTitle(s, c), at: lastSaid(s, c) }))))
-  const list = JSON.parse(rows) as { id: string; title: string; at: number }[]
+  const rows = useStore((s) => JSON.stringify(tucaConversations(s).map((c) => ({ id: c.id, title: tucaTitle(s, c), at: lastSaid(s, c), removable: !c.pair && c.kind === 'dm' }))))
+  const list = JSON.parse(rows) as { id: string; title: string; at: number; removable: boolean }[]
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
   useEffect(() => {
@@ -478,6 +482,18 @@ function TucaConversations({ current, onPick }: { current?: string; onPick: (id:
     }
   }, [open])
   if (list.length < 2) return null
+  // Asked first, as when a DM is deleted from the sidebar: there's no way to undo it.
+  const remove = (c: { id: string; title: string }): void => {
+    setOpen(false)
+    void confirmDialog({
+      title: L('ui.onboarding.deleteConversationTitle', { title: c.title }),
+      body: L('ui.sidebar.messagesAndRoutinesOfThis', { agentName: 'Tuca' }),
+      confirm: L('ui.sidebar.deleteTheConversation2'),
+      danger: true
+    }).then((ok) => {
+      if (ok) void deleteConversation(c.id)
+    })
+  }
   return (
     <span className="onb-tc__convs" ref={box}>
       <button className="btn btn--ghost btn--sm" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>
@@ -486,10 +502,18 @@ function TucaConversations({ current, onPick }: { current?: string; onPick: (id:
       {open && (
         <div className="onb-tc__convs-pop" role="menu" aria-label={L('ui.onboarding.yourConversationsWithTuca')}>
           {list.map((c) => (
-            <button key={c.id} role="menuitemradio" aria-checked={c.id === current} className={`onb-tc__conv ${c.id === current ? 'is-on' : ''}`} onClick={() => (setOpen(false), onPick(c.id))}>
-              <span className="onb-tc__conv-title">{c.title}</span>
-              <span className="onb-tc__conv-when">{ago(c.at)}</span>
-            </button>
+            <div key={c.id} className={`onb-tc__conv ${c.id === current ? 'is-on' : ''}`}>
+              <button type="button" role="menuitemradio" aria-checked={c.id === current} className="onb-tc__conv-open" onClick={() => (setOpen(false), onPick(c.id))}>
+                <span className="onb-tc__conv-title">{c.title}</span>
+                <span className="onb-tc__conv-when">{ago(c.at)}</span>
+              </button>
+              {/* The open conversation can't be deleted from here, nor one between two people (the core refuses). */}
+              {c.removable && c.id !== current && (
+                <button type="button" className="icon-btn icon-btn--sm onb-tc__conv-remove" title={L('ui.sidebar.deleteTheConversation')} aria-label={L('ui.onboarding.deleteConversationTitle', { title: c.title })} onClick={() => remove(c)}>
+                  <Icon name="trash" size={13} />
+                </button>
+              )}
+            </div>
           ))}
         </div>
       )}
@@ -748,7 +772,7 @@ function ProposalSide({ message, model, onUse, onTeam }: { message?: Message; mo
   return (
     <div className={`onb-tc__card is-${stage}`}>
       <div className="onb-tc__card-head" key={d ? `${message?.id}-${stage}` : 'empty'}>
-        {d ? <AgentAvatar agent={created ?? { name: d.name, color: d.color }} size={36} /> : <span className="onb-tc__ghost" aria-hidden />}
+        {d ? <AgentAvatar agent={created ?? { name: d.name, color: d.color, ...FELT_LOOK }} size={36} /> : <span className="onb-tc__ghost" aria-hidden />}
         <div className="grow">
           <strong>{created?.name ?? d?.name ?? L('ui.onboarding.proposal')}</strong>
           <span className="muted small">
@@ -1202,7 +1226,7 @@ function Powers(p: {
   const connectors = useStore((s) => s.connectors)
   const isolated = useStore((s) => s.isolatedComputers)
   const settingsLevel = useStore((s) => s.settings.autonomy)
-  const guard = useStore((s) => s.settings.outsideGuard ?? true)
+  const settings = useStore((s) => s.settings)
   return (
     <div className="onb__split">
       <section className="onb__main">
@@ -1293,7 +1317,7 @@ function Powers(p: {
             })}
           </div>
         )}
-        <AutonomyPick compact name={agent.name.trim() || L('ui.onboarding.agent2')} value={autonomyChosen(agent.autonomy, settingsLevel)} guard={guard} onPick={(level) => patch({ autonomy: storedAutonomy(level, settingsLevel) })} />
+        <AutonomyPick compact name={agent.name.trim() || L('ui.onboarding.agent2')} value={autonomyChosen(agent.autonomy, settingsLevel)} guard={guardOf(agent, settings)} onPick={(level) => patch({ autonomy: storedAutonomy(level, settingsLevel) })} />
         {p.error && (
           <p className="note note--error" role="alert">
             {p.error}

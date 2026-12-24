@@ -51,6 +51,9 @@ describe('WireTests', () => {
   test("reads an approval's arguments as words", () => {
     const a = Approval.decode(parseJSON('{"id":"p","tool":"mcp__gmail__sendEmail","args":{"to":"a@b.com","cc":["x","y"],"n":3,"draft":false},"highRisk":true,"state":"pending"}'))
     expect(a.toolWords === 'send email' && a.highRisk && a.isPending).toBe(true)
+    // "Always allow" is offered unless the Tucano says it would be ignored; an older one says nothing.
+    expect(a.canAlways).toBe(true)
+    expect(Approval.decode(parseJSON('{"id":"p","tool":"browser_click","canAlways":false}')).canAlways).toBe(false)
     expect(plain(at(a.args, 'cc')) === 'x, y' && plain(at(a.args, 'n')) === '3' && plain(at(a.args, 'draft')) === 'não').toBe(true)
   })
 })

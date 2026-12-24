@@ -9,7 +9,7 @@ import remarkGfm from 'remark-gfm'
 import { L } from '../../../shared/lang'
 import { answerLabel, draftAnswer, firstUnanswered, isAnswered, isNextSteps, MAX_QUESTION_LENGTH, questionsOf, recommendedAnswers, type Answer, type AnswerDraft, type Decision } from '../../../shared/questions'
 import { covers } from '../../../shared/access'
-import { amAdmin, answerDecision, cancelQuestion, personById, submitDecisions, teamMode, useStore, type Message } from '../store'
+import { amAdmin, answerDecision, cancelQuestion, isLeve, personById, submitDecisions, teamMode, useStore, type Message } from '../store'
 import { Icon } from './ui'
 import { RecordingClock, useDictation, VoiceButton } from './Conversation'
 import { canRecord } from '../voice'
@@ -76,11 +76,12 @@ export function AskCard({
 }
 
 function Head({ badge, byline, done, cancelled, nav, steps, waiting, close }: { badge: string; byline?: string | undefined; done?: boolean; cancelled?: boolean | undefined; nav?: ReactNode; steps?: boolean; waiting?: boolean; close?: ReactNode }): ReactNode {
+  const leve = useStore(isLeve)
   return (
     <div className="ask__head">
       <span className="ask__badge">
-        {/* Waiting on me: a live dot, the one the app uses for what's going on. */}
-        {waiting ? <span className="pulse ask__pulse" aria-hidden /> : <Icon name={cancelled ? 'x' : done ? 'check' : 'ask'} size={13} />}
+        {/* Waiting on me, in Leve: a live dot, the one the app uses for what's going on. */}
+        {waiting && leve ? <span className="pulse ask__pulse" aria-hidden /> : <Icon name={cancelled ? 'x' : done ? 'check' : 'ask'} size={waiting ? 17 : 13} />}
         {badge}
       </span>
       {steps && <span className="ask-option__pill">{L('ui.decisions.nextSteps')}</span>}
@@ -237,7 +238,7 @@ function Answering({ id, questions, saved, badge, byline, steps, extra }: { id: 
   )
 
   return (
-    <section className={`ask ask--answer${steps ? ' ask--steps' : ''}`} aria-label={badge}>
+    <section className={`ask ask--answer${steps ? ' ask--steps' : ' ticket'}`} aria-label={badge}>
       <Head badge={badge} byline={byline} nav={nav} steps={steps} waiting={!steps} close={close} />
       {questions.length > 1 && (
         <div className="ask__progress" aria-hidden>
@@ -408,7 +409,7 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, re
           {note}
         </p>
       )}
-      <div className="ask__foot">
+      <div className="ask__foot ticket__foot">
         {recommend && <div className="ask__recommend ask__recommend--foot">{recommend}</div>}
         {/* While it listens, the time and how to end it take the keys' place. */}
         <span className="ask__hint">{voice === 'recording' ? <RecordingClock since={voiceControls.startedAt()} /> : voice === 'idle' ? keyHint : ''}</span>
@@ -453,7 +454,7 @@ function Review({ takeFocus, questions, answers, onEdit, onSend, sending, recomm
           </li>
         ))}
       </ol>
-      <div className="ask__foot">
+      <div className="ask__foot ticket__foot">
         {recommend && <div className="ask__recommend ask__recommend--foot">{recommend}</div>}
         <span className="ask__hint">{L('ui.decisions.clickAnAnswerToChangeIt')}</span>
         <button ref={sendButton} className="btn btn--primary btn--sm" disabled={sending} onClick={onSend}>

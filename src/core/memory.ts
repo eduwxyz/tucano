@@ -23,6 +23,8 @@ const SWEEP_BATCH = 3
 const MAX_CHUNK = 200 // messages one consolidation reads at most: a long backlog goes in parts
 const REBUILD_BATCH = 40 // a summary made again from scratch, this many messages a time
 const MAX_MEMORY_CHARS = 500
+export const RECALL_MAX = 3 // older memories one message brings back on its own: each costs its text on that reply
+const RECALL_TERMS = 60 // of a long message, the first words that say something
 
 export const SEARCH_MEMORIES: ToolDef = {
   name: 'search_memories',
@@ -313,6 +315,13 @@ export class Memories {
     return rankMemories(out, query, limit)
   }
 
+  // The memories left out of this agent's prompt that the message it answers is about, so an old fact
+  // doesn't depend on the agent thinking of looking for it. Few, and none when nothing clearly matches.
+  recall(agent: Agent, message: string, people: string[] = [this.deps.db.ownerId()], conv?: Pick<Conversation, 'kind' | 'owner'>): Memory[] {
+    const parts = [splitForPrompt(this.about(people, conv)), splitForPrompt(this.notes(agent, conv))]
+    return recallMemories(parts.flatMap((x) => x.searchable), parts.flatMap((x) => x.prompt), message)
+  }
+
   // The agent's own notes a reply in `conv` may read: the team's, and the private ones of whoever
   // alone reads it.
   private notes(agent: Agent, conv?: Pick<Conversation, 'kind' | 'owner'>): Memory[] {
@@ -402,6 +411,59 @@ export class Memories {
     return p
   }
 
+  // The conversation's summary told of a version of a message that isn't shown any more (db.swapVersion let go of
+  // it): made again from what is there now, in the background. Nothing is learned again on the way.
+  startOver(conversationId: string): void {
+    const conv = this.deps.db.conversation(conversationId)
+    if (conv) this.deps.emit({ type: 'conversation', conversation: conv })
+    const prev = this.running.get(conversationId) ?? Promise.resolve()
+    const p: Promise<void> = prev
+      .then(async () => {
+        while (await this.doConsolidate(conversationId, true, { learn: false }));
+      })
+      .catch((e: unknown) => console.error('[memory]', e))
+      .finally(() => {
+        if (this.running.get(conversationId) === p) this.running.delete(conversationId)
+      })
+    this.running.set(conversationId, p)
+  }
+
+  // What a consolidation read is still what is there: a message edited, deleted or put away with a version
+  // while the model wrote makes what it wrote about words no one said.
+  private stillSaid(read: Message[]): boolean {
+    return read.every((m) => {
+      const now = this.deps.db.message(m.id)
+      return !!now && (m.author.kind !== 'person' || now.text === m.text)
+    })
+  }
+
+  // The memories that came only from these messages: learned from nothing else (`said`), or saved by the replies
+  // among them (`replies`). They go with their version of a message, and come back with it.
+  learnedIn(said: string[], replies: Message[]): string[] {
+    const from = new Set(said)
+    const saved = new Set(replies.flatMap((m) => m.run?.memoryIds ?? []))
+    return this.deps.db
+      .memories({})
+      .filter((m) => m.state !== 'forgotten' && (saved.has(m.id) || (m.origin === 'extraction' && m.messageIds.length > 0 && m.messageIds.every((id) => from.has(id)))))
+      .map((m) => m.id)
+  }
+
+  // Memories that left with a version, and those the other one brought back: what a memory took the place of
+  // stands again once it is gone.
+  swapped(gone: Memory[], back: Memory[]): void {
+    const left = new Set(gone.map((m) => m.id))
+    for (const m of gone) {
+      const whose = m.privateTo ?? scopePerson(m.scope)
+      this.deps.emit({ type: 'memory_removed', id: m.id, ...(whose ? { for: whose } : {}) })
+      const old = m.state === 'active' && m.replaces && !left.has(m.replaces) ? this.deps.db.memory(m.replaces) : undefined
+      if (old?.state === 'archived') this.save({ ...old, state: 'active' })
+    }
+    for (const m of back) {
+      this.deps.emit({ type: 'memory', memory: m })
+      if (m.state === 'active') this.archiveReplaced(m)
+    }
+  }
+
   // True when a part was summarized (a rebuild goes on to the next one).
   private async doConsolidate(conversationId: string, force: boolean, opts: { learn?: boolean; batch?: number } = {}): Promise<boolean> {
     const { db, engines, emit } = this.deps
@@ -443,7 +505,7 @@ export class Memories {
     }
     const parsed = error ? null : parseConsolidation(text)
     if (!parsed) return (console.log(`[memory] consolidation failed: ${error ?? 'resposta fora do formato'}`), false)
-    if (db.meta('heritageAt') !== epoch) return false
+    if (db.meta('heritageAt') !== epoch || !this.stillSaid(chunk)) return false
 
     db.setSummary(conv.id, parsed.summary, chunk.at(-1)!.at)
     emit({ type: 'conversation', conversation: db.conversation(conv.id)! })
@@ -530,7 +592,7 @@ export class Memories {
     }
     const parsed = error ? null : parseConsolidation(text)
     if (!parsed) return (console.log(`[memory] thread consolidation failed: ${error ?? 'resposta fora do formato'}`), false)
-    if (db.meta('heritageAt') !== epoch || !db.message(rootId)) return false
+    if (db.meta('heritageAt') !== epoch || !db.message(rootId) || !this.stillSaid(stretch)) return false
 
     db.setThreadSummary(rootId, parsed.summary, stretch.at(-1)!.at)
     emit({ type: 'message', message: db.message(rootId)! })
@@ -759,6 +821,37 @@ function matches(term: string, word: string): boolean {
 // BM25 over the memories given, best first; ties go to the most recently confirmed.
 export function rankMemories(memories: Memory[], query: string, limit = 5): Memory[] {
   return rank(memories, (m) => m.text, query, limit, (x, y) => y.confirmedAt - x.confirmedAt)
+}
+
+// Words that say nothing about the subject of a message, without accents (Portuguese, English, Turkish).
+const FILLER = new Set(
+  (
+    'a o as os ao aos um uma uns umas de da do das dos em no na nos nas num numa para pra pro pras pros por pelo pela com sem sobre e ou mas que se me te lhe eu voce voces ele ela eles elas nos isso isto esse essa este esta aquele aquela meu minha seu sua qual quais quem quando onde como porque quanto quantos ' +
+    'ja nao sim so tambem mais menos muito bem aqui ali agora hoje ontem amanha depois antes ainda entao oi ola obrigado obrigada favor e foi ser era sao esta estao tem ter tinha ha vai vou vamos ir pode posso poderia quero queria preciso precisa fazer faz faca fez ver veja diz dizer sabe acha coisa ' +
+    'the an of to for in on at by with about and or but if then so this that these those it its i you he she we they my your his her our their what which who when where how why is are was were be been am do does did done have has had can could will would should may must not no yes just also more some any all there here now today tomorrow yesterday please thanks hi hello ok need want make get let know think thing ' +
+    'bir bu su ve veya ile icin ama de da ki mi ne nasil neden kim nerede hangi var yok ben sen biz siz onlar cok daha simdi bugun yarin dun lutfen tesekkurler merhaba evet hayir gibi kadar' +
+    // Time and order: in most memories' text, and seldom what the message is about.
+    ' dia dias hora horas minuto minutos semana semanas mes meses ano anos vez vezes primeiro primeira ultimo ultima novo nova principal quer querem manda mandar ' +
+    'day days hour hours minute minutes week weeks month months year years time times first last new main wants send ' +
+    'gun gunler saat dakika hafta ay yil kez ilk son yeni ana istiyor gonder'
+  ).split(' ')
+)
+
+// Which of the `older` memories a message is about, best first. Stricter than a search someone asked for:
+// a word many memories have says little (`others` count too), and one word in common with a long message is chance.
+export function recallMemories(older: Memory[], others: Memory[], message: string, limit = RECALL_MAX): Memory[] {
+  if (!older.length) return []
+  const terms = [...new Set(words(message))].filter((t) => t.length > 1 && !FILLER.has(t)).slice(0, RECALL_TERMS)
+  if (!terms.length) return []
+  const all = [...older, ...others].map((m) => words(m.text))
+  const common = Math.max(2, all.length / 10)
+  const telling = terms.filter((t) => all.filter((ws) => ws.some((w) => matches(t, w))).length <= common)
+  const need = terms.length > 8 ? 2 : 1
+  const about = older.filter((m) => {
+    const ws = words(m.text)
+    return telling.filter((t) => ws.some((w) => matches(t, w))).length >= need
+  })
+  return rankMemories(about, telling.join(' '), limit)
 }
 
 // BM25 over any items, by their text, best first (at most 10); `tie` orders equal scores.

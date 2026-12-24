@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { L } from '../shared/lang'
 import { isOutsideLink } from '../shared/links'
 import { frameMayLeave } from '../shared/mini-app-kit'
-import { CALM_MS, isPreviewOf, onServer, pairProblem, parsePairing, retryIn, serverMayHave, serverName, unreachablePage, type ServerNote } from '../shared/servers'
+import { CALM_MS, isPreviewOf, isServerFile, onServer, pairProblem, parsePairing, retryIn, serverMayHave, serverName, unreachablePage, type ServerNote } from '../shared/servers'
 import { redeemCode, thisDevice } from './redeem'
 
 interface Saved {
@@ -259,17 +259,10 @@ export class Servers {
     const view = new WebContentsView({ webPreferences: { ...webPreferences, preload: join(import.meta.dirname, '../preload/server.cjs') } })
     const wc = view.webContents
     this.views.set(s.id, view)
-    // Only the server's own pages in this view. Web and mail links open in the system; anything
-    // else (a local file, the app's own tucano: pages, another server) goes nowhere.
-    // An agent's page, opened from the panel: in a window of this server's own session, where its
-    // sign-in is (the system's browser hasn't signed in to the server).
-    wc.setWindowOpenHandler(({ url }) => {
-      if (onServer(url, s.origin) && new URL(url).pathname.startsWith('/preview/')) return { action: 'allow', overrideBrowserWindowOptions: { width: 1100, height: 760, title: `Tucano · ${name}`, webPreferences } }
-      if (isOutsideLink(url) && !onServer(url, s.origin)) void shell.openExternal(url)
-      return { action: 'deny' }
-    })
-    // That window goes only to the server and its preview addresses; the rest opens in the system.
-    wc.on('did-create-window', (child) => {
+    // A window of this server's own session, where its sign-in is (the system's browser hasn't signed
+    // in to the server). It goes only to the server and its preview addresses; the rest opens in the system.
+    const windowOptions = { width: 1100, height: 760, title: `Tucano · ${name}`, webPreferences }
+    const fence = (child: BrowserWindow): void => {
       const keep = (event: { preventDefault: () => void }, url: string): void => {
         if (onServer(url, s.origin) || isPreviewOf(url, s.origin)) return
         event.preventDefault()
@@ -281,11 +274,42 @@ export class Servers {
         if (isOutsideLink(url) && !onServer(url, s.origin) && !isPreviewOf(url, s.origin)) void shell.openExternal(url)
         return { action: 'deny' }
       })
+    }
+    // One of the server's files (a PDF, say): in this view it would replace the page, with no way back,
+    // so it gets a window of its own, on screen once there's something to show. One that isn't shown but
+    // saved (a .docx) is downloaded from this view, as before, and leaves no empty window behind.
+    const openFile = (url: string): void => {
+      const child = new BrowserWindow({ ...windowOptions, show: false })
+      fence(child)
+      const saved = (event: { preventDefault: () => void }, _item: unknown, from: WebContents): void => {
+        if (child.isDestroyed() || from !== child.webContents || child.isVisible()) return
+        event.preventDefault()
+        child.destroy()
+        if (!wc.isDestroyed()) wc.downloadURL(url)
+      }
+      ses.on('will-download', saved)
+      child.once('closed', () => ses.removeListener('will-download', saved))
+      child.webContents.once('did-navigate', () => child.show())
+      // The server didn't answer: Chromium's own error page, better than a click that does nothing.
+      child.webContents.once('did-fail-load', (_e, code) => void (code !== -3 && !child.isDestroyed() && child.show())) // -3: became a download
+      child.loadURL(url).catch(() => {})
+    }
+    // Only the server's own pages in this view. Web and mail links open in the system, and the server's
+    // files in a window of their own; anything else (a local file, the app's own tucano: pages, another
+    // server) goes nowhere. An agent's page, opened from the panel, gets a window too.
+    wc.setWindowOpenHandler(({ url }) => {
+      if (onServer(url, s.origin) && new URL(url).pathname.startsWith('/preview/')) return { action: 'allow', overrideBrowserWindowOptions: windowOptions }
+      if (isServerFile(url, s.origin)) openFile(url)
+      else if (isOutsideLink(url) && !onServer(url, s.origin)) void shell.openExternal(url)
+      return { action: 'deny' }
     })
+    wc.on('did-create-window', fence)
     const stay = (event: { preventDefault: () => void }, url: string): void => {
-      if (onServer(url, s.origin)) return
+      const file = isServerFile(url, s.origin)
+      if (onServer(url, s.origin) && !file) return
       event.preventDefault()
-      if (isOutsideLink(url)) void shell.openExternal(url)
+      if (file) openFile(url)
+      else if (isOutsideLink(url)) void shell.openExternal(url)
     }
     wc.on('will-navigate', stay)
     wc.on('will-redirect', stay)

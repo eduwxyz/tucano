@@ -57,11 +57,7 @@ function connect(): { events: CoreEvent[]; call: (method: string) => Promise<unk
   }
 }
 
-// Keep the file's Windows wait within the platform's existing 60-second test budget.
-// A Windows CI run recorded 20.6 seconds against the former 15-second override. Matrix shards
-// have separate runners; contention among tests within a shard is possible, but that timing
-// alone does not establish its cause. The PR records the remaining reproduction work.
-const BOOT = process.platform === 'win32' ? 60_000 : 15_000
+const BOOT = 15_000
 
 describe('the core starting', () => {
   it('says it is ready before the harnesses are checked, and tells the window when they are', async () => {
@@ -69,10 +65,8 @@ describe('the core starting', () => {
     delete process.env['TUCANO_FAKE_ENGINES']
     ;(process as unknown as { parentPort: typeof parent }).parentPort = parent
     await import('../src/core/index')
-    // Only that "ready" arrives while the harnesses are still being checked, which the two
-    // asserts below state. The boot's wall-clock time is a different claim and not this one's:
-    // it measures the test's own poll latency as much as the core, and a starved CI runner took
-    // 5.7 s on an unchanged commit, so the assert turned a busy machine into a red shard.
+    // The timeout also covers loading the core and creating the test databases. Check the
+    // order of events with detection held open, without asserting a wall-clock boot time.
     await vi.waitFor(() => expect(parent.postMessage).toHaveBeenCalledWith({ type: 'ready' }), { timeout: BOOT })
     expect(detection.calls).toBe(1) // started, and still running
 

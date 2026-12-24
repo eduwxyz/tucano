@@ -43,6 +43,11 @@ describe('what an event may carry', () => {
     expect(cleanUsageEvent('person_action', { kind: 'message', where: 'dm', attachment_kinds: ['image', 'image', 'relatório.pdf', 'zip'] })?.properties).toEqual({ kind: 'message', where: 'dm', attachment_kinds: ['image', 'zip'] })
   })
 
+  it('says a look only when it is one of the app’s own', () => {
+    expect(cleanUsageEvent('skin_chosen', { skin: 'olinda' })?.properties).toEqual({ skin: 'olinda' })
+    expect(cleanUsageEvent('app_opened', { skin: 'as cores da Ana', theme: 'dark' })?.properties).toEqual({ theme: 'dark' })
+  })
+
   it('names a model only when it is one of the app’s own', () => {
     expect(modelForUsage('opus')).toBe('opus')
     expect(modelForUsage('codex:gpt-modelo-da-empresa')).toBe('custom')

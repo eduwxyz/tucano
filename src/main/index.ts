@@ -192,6 +192,7 @@ type CoreRequest =
   | { type: 'workspace-cleaned'; agentIds?: string[]; error?: string }
   | { type: 'workspace-duplicated'; error?: string }
   | { type: 'workspace-paused'; error?: string }
+  | { type: 'workspace-renamed'; error?: string }
   | { type: 'wiki-relocated'; error?: string }
   | { type: 'secret'; id: string; op: 'encrypt' | 'decrypt'; data: string }
   | { type: 'open'; url: string }
@@ -628,7 +629,7 @@ async function switchWorkspace(id: string): Promise<void> {
 function trustedWorkspaceRequest(event: Electron.IpcMainInvokeEvent): void {
   if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('Not the app window')
 }
-function requestWorkspace(runtime: Runtime, request: object, response: 'workspace-cleaned' | 'workspace-duplicated' | 'workspace-paused' | 'wiki-relocated'): Promise<string[]> {
+function requestWorkspace(runtime: Runtime, request: object, response: 'workspace-cleaned' | 'workspace-duplicated' | 'workspace-paused' | 'workspace-renamed' | 'wiki-relocated'): Promise<string[]> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => { cleanup(); reject(new Error('Workspace operation timed out')) }, 180_000)
     const onExit = (): void => { cleanup(); reject(new Error('Workspace stopped before the operation finished')) }
@@ -674,6 +675,17 @@ ipcMain.handle('workspaces:pause', async (event, paused: unknown, id?: unknown) 
     const failed = targets.filter((_w, index) => results[index]!.status === 'rejected')
     if (failed.length) throw new Error(L('main.index.couldNotUpdatePauseState', { failed: failed.map((w) => w.name).join(', ') }))
   } finally { switching = false }
+})
+// The name is that workspace's own setting (Settings › General), so its core keeps it, on screen or not;
+// the summary it sends back brings the new name to the registry and to every list.
+ipcMain.handle('workspaces:rename', async (event, id: unknown, name: unknown) => {
+  trustedWorkspaceRequest(event)
+  if (typeof id !== 'string' || typeof name !== 'string') throw new Error('Invalid workspace name request')
+  if (!name.trim() || name.trim().length > 120) throw new Error(L('main.index.giveTheWorkspaceANameUpTo'))
+  const runtime = cores.get(registry.get(id).id)
+  if (!runtime || runtime.summary.status === 'failed') throw new Error('Workspace is unavailable')
+  await runtime.ready
+  await requestWorkspace(runtime, { type: 'workspace-rename', name: name.trim() }, 'workspace-renamed')
 })
 ipcMain.handle('workspaces:switch', async (event, id: unknown) => {
   trustedWorkspaceRequest(event)

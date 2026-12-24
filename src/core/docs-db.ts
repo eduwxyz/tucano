@@ -2,6 +2,7 @@
 // The files on disk are the truth; this keeps what comes from them or watches over them. Rows in,
 // rows out: no rules here (who may do what is in shared/doc-access.ts, the operations in docs-core.ts).
 import { DatabaseSync } from 'node:sqlite'
+import { unsynced } from './db'
 import type { AgentLevel, Doc, DocAction, DocDate, DocEvent, DocFiling, DocFolder, DocKind, DocLevel, DocOrigin, DocStatus, DocVersion, FolderAccess } from '../shared/docs'
 
 type Row = Record<string, unknown>
@@ -93,6 +94,7 @@ export class DocsIndex {
 
   constructor(path: string) {
     this.db = new DatabaseSync(path)
+    unsynced(this.db)
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS folders (id TEXT PRIMARY KEY, parent_id TEXT, name TEXT NOT NULL, rule TEXT NOT NULL DEFAULT '', access TEXT, private_to TEXT, created_by TEXT NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS docs (id TEXT PRIMARY KEY, folder_id TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL, hash TEXT NOT NULL, version INTEGER NOT NULL, origin TEXT NOT NULL DEFAULT '{}', created_by TEXT NOT NULL, created_at INTEGER NOT NULL, updated_by TEXT NOT NULL, updated_at INTEGER NOT NULL, trashed_at INTEGER);

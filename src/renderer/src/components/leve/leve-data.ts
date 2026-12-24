@@ -366,7 +366,7 @@ const KIND_VERBS: [ActionKind, string, string][] = [
   ['delete', 'apagar', 'deleting']
 ]
 export function rulesOf(level: 'careful' | 'normal' | 'free', guard = true, rules: ActionRules = {}): { asks: string[]; alone: string[]; never: string[] } {
-  const base = (k: ActionKind): 'ask' | 'auto' => (level === 'free' ? (k === 'pay' || k === 'delete' ? 'ask' : 'auto') : 'ask')
+  const base = (k: ActionKind): 'ask' | 'auto' => (level === 'free' ? 'auto' : 'ask')
   const mode = (k: ActionKind): 'ask' | 'auto' | 'off' => rules[k] ?? base(k)
   const or = (words: string[], and: string): string => (words.length > 1 ? `${words.slice(0, -1).join(', ')} ${and} ${words.at(-1)}` : words[0] ?? '')
   const asking = KIND_VERBS.filter(([k]) => mode(k) === 'ask')
@@ -382,6 +382,8 @@ export function rulesOf(level: 'careful' | 'normal' | 'free', guard = true, rule
   return {
     asks: [
       ...before,
+      ...(rules.browser === 'ask' ? risky : []),
+      L('ui.leve.leveData.whatYouMarkedAsHighRisk'),
       ...(guard ? [L('ui.leve.leveData.afterReadingSomethingFrom')] : [])
     ],
     alone: [L('ui.leve.leveData.everythingElseWithoutAsking')],

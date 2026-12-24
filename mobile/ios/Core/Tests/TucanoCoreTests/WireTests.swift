@@ -43,6 +43,10 @@ struct WireTests {
     func approval() throws {
         let a = try JSONDecoder().decode(Approval.self, from: Data(#"{"id":"p","tool":"mcp__gmail__sendEmail","args":{"to":"a@b.com","cc":["x","y"],"n":3,"draft":false},"highRisk":true,"state":"pending"}"#.utf8))
         #expect(a.toolWords == "send email" && a.highRisk && a.isPending)
+        // "Always allow" is offered unless the Tucano says it would be ignored; an older one says nothing.
+        #expect(a.canAlways)
+        let click = try JSONDecoder().decode(Approval.self, from: Data(#"{"id":"p","tool":"browser_click","canAlways":false}"#.utf8))
+        #expect(!click.canAlways)
         #expect(a.args["cc"]?.plain == "x, y" && a.args["n"]?.plain == "3" && a.args["draft"]?.plain == "não")
     }
 }

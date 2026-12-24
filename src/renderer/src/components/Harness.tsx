@@ -126,6 +126,9 @@ const providerOf = (value: string): string => {
   return L('ui.harness.others')
 }
 
+// The full label a picker shows for a listed model, hint included.
+const modelLabel = (o: ModelOption): string => (o.hint ? `${o.label} · ${o.hint}` : o.label)
+
 // A model to run with: the harness, then its model from the list, or another by name.
 // jev adds TypeSafe's Jev (the router). Engines limits the harnesses offered.
 export function ModelPicker({ value, onChange, engines, jev }: { value: string; onChange: (v: string) => void; engines?: EngineId[]; jev?: boolean }): ReactNode {
@@ -148,13 +151,15 @@ export function ModelPicker({ value, onChange, engines, jev }: { value: string; 
   // The models, grouped by provider (part before "/", or before ":") when there's more than one;
   // "Other model…" last either way.
   const modelChoices = useMemo((): { groups?: Record<string, Record<string, string>>; options?: { value: string; label: string }[] } => {
-    const label = (o: (typeof options)[number]): string => (o.hint ? `${o.label} · ${o.hint}` : o.label)
     const otherOne = { value: OTHER, label: L('ui.harness.otherModel') }
     const byProvider: Record<string, Record<string, string>> = {}
-    for (const o of options) (byProvider[providerOf(o.value)] ??= {})[o.value] = label(o)
-    if (Object.keys(byProvider).length < 2) return { options: [...options.map((o) => ({ value: o.value, label: label(o) })), otherOne] }
+    for (const o of options) (byProvider[providerOf(o.value)] ??= {})[o.value] = modelLabel(o)
+    if (Object.keys(byProvider).length < 2) return { options: [...options.map((o) => ({ value: o.value, label: modelLabel(o) })), otherOne] }
     return { groups: { ...byProvider, [otherOne.label]: { [OTHER]: otherOne.label } } }
   }, [options])
+  // The exact chosen name, for the tooltip when the trigger has to ellipsize it.
+  const listed = options.find((o) => o.value === value)
+  const tooltipModelName = listed ? modelLabel(listed) : other ? name : undefined
 
   // A harness's own card passes just that harness: it's already chosen there, so no select.
   const fixed = engines?.length === 1 && !jev
@@ -187,6 +192,7 @@ export function ModelPicker({ value, onChange, engines, jev }: { value: string; 
           <Select
             className="grow"
             value={other ? OTHER : inList ? value : null}
+            tooltip={tooltipModelName || undefined}
             searchable
             {...modelChoices}
             placeholder={loading ? L('ui.harness.fetchingTheModels') : options.length ? L('ui.harness.pickAModel') : L('ui.harness.noListUseOtherModel')}
@@ -548,15 +554,33 @@ export function OutsideGateway({ what }: { what: string }): ReactNode {
 export function HarnessMcps({ onAdded }: { onAdded: (id: string) => void }): ReactNode {
   const connectors = useStore((s) => s.connectors.length)
   const [found, setFound] = useState<HarnessMcp[] | null>(null)
+  const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState<{ key: string; message: string } | null>(null)
   useEffect(() => {
     let live = true
-    void harnessMcps().then((f) => live && setFound(f))
+    setFailed(false)
+    void harnessMcps().then((f) => live && setFound(f), () => live && setFailed(true))
     return () => {
       live = false
     }
   }, [connectors])
+
+  // Every one not here yet, one after another: one that fails says why on its row, and the others come.
+  async function addAll(): Promise<void> {
+    setBusy('*')
+    setError(null)
+    let failed: { key: string; message: string } | null = null
+    for (const m of found ?? [])
+      if (!m.added)
+        try {
+          await importHarnessMcp(m.key)
+        } catch (err) {
+          failed ??= { key: m.key, message: err instanceof Error ? err.message : String(err) }
+        }
+    setError(failed)
+    setBusy('')
+  }
 
   async function add(m: HarnessMcp): Promise<void> {
     setBusy(m.key)
@@ -570,12 +594,20 @@ export function HarnessMcps({ onAdded }: { onAdded: (id: string) => void }): Rea
     }
   }
 
-  if (!found?.length) return null
+  if (!found && failed) return <p className="hint hint--warn">{L('ui.harness.couldntLookForMcpServers')}</p>
+  if (!found) return <p className="muted">{L('ui.harness.lookingForMcpServers')}</p>
+  if (!found.length) return <p className="muted">{L('ui.harness.noMcpServersFound', { button: L('ui.pages.addCustom') })}</p>
+  const left = found.filter((m) => !m.added).length
   return (
     <section className="card from-harness">
       <div className="from-harness__head">
         <strong>{L('ui.harness.inClaudeCodeCodexAndOthers')}</strong>
         <span className="muted small">{L('ui.harness.mcpServersYouAlreadySetUp')}</span>
+        {left > 1 && (
+          <button className="btn btn--sm from-harness__all" disabled={!!busy} onClick={() => void addAll()}>
+            {busy === '*' ? L('ui.harness.adding') : L('ui.harness.addAllN', { n: left })}
+          </button>
+        )}
       </div>
       {found.map((m) => (
         <div key={m.key} className="from-harness__row">
@@ -596,7 +628,7 @@ export function HarnessMcps({ onAdded }: { onAdded: (id: string) => void }): Rea
           {m.added ? (
             <span className="tag tag--ok">{L('ui.harness.added')}</span>
           ) : (
-            <button className="btn btn--sm" disabled={busy === m.key} onClick={() => void add(m)}>
+            <button className="btn btn--sm" disabled={!!busy} onClick={() => void add(m)}>
               {busy === m.key ? L('ui.harness.adding') : L('ui.harness.add')}
             </button>
           )}

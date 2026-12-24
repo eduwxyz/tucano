@@ -66,7 +66,7 @@ export default async function story(t) {
     await close(app)
     withDb(data, (db) => {
       assert.equal(db.prepare("UPDATE agents SET reports_to = (SELECT id FROM agents WHERE handle = 'lia') WHERE handle = 'theo'").run().changes, 1)
-      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('telemetryAsked', 'true')").run()
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('telemetryInvited', 'true')").run()
       const lia = db.prepare("SELECT id FROM agents WHERE handle = 'lia'").get().id
       const owner = db.prepare("SELECT id FROM people WHERE role = 'owner'").get().id
       db.prepare("INSERT INTO conversations (id, kind, name, created_at, owner) VALUES ('proof-dm', 'dm', ?, ?, ?)").run(lia, Date.now(), owner)

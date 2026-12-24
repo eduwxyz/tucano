@@ -756,7 +756,7 @@ export function ConnectAccountCard({ approval, compact }: { approval: Approval; 
     </button>
   )
   return (
-    <div className={`approval approval--${approval.state} connect-account ${compact ? 'approval--compact' : ''}`} data-approval={approval.id}>
+    <div className={`approval approval--${approval.state} connect-account ${pending && mine ? 'ticket' : ''} ${compact ? 'approval--compact' : ''}`} data-approval={approval.id}>
       <div className="approval__head">
         <span className="approval__badge">
           <Icon name="plug" size={13} />
@@ -861,7 +861,7 @@ function ConnectorSetup({ entry, personal = false, onClose, onAdded }: { entry: 
       .finally(() => setBusy(false))
   }
   return (
-    <Modal title={entry.name} onClose={onClose} className="connector-setup">
+    <Modal usage="connector_setup" title={entry.name} onClose={onClose} className="connector-setup">
       <form
         className="connector-setup__body"
         onSubmit={(e) => {
@@ -975,7 +975,7 @@ export function OwnAppSetup({ provider, connecting = false, adding = false, onCl
   const title = (i: number): string => (i === last ? L('ui.connectorStore.pasteTheIdAndTheSecret') : (guide.steps[i]!.linkText ?? tidy(guide.steps[i]!.text)))
   const [composio, ...notes] = [...guide.notes].reverse()
   return (
-    <Modal title={guide.title} onClose={onClose} className="google-setup">
+    <Modal usage="connector_setup" title={guide.title} onClose={onClose} className="google-setup">
       <p className="muted small modal__lead">{guide.lead}</p>
       <div className="steps-bar" aria-hidden>
         {guide.steps.map((_, i) => (

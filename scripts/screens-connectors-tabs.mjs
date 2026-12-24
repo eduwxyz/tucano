@@ -28,7 +28,7 @@ const shot = async (name) => {
 }
 
 // The question about sharing usage, asked a while after the app opens: answered "later" whenever it shows.
-await win.addLocatorHandler(win.locator('.usage-ask'), async () => win.click('.usage-ask button:has-text("Agora não")'))
+await win.addLocatorHandler(win.locator('.usage-invite'), async () => win.click('.usage-invite button:has-text("Agora não")'))
 await win.click('.sidebar__tool:has-text("Conectores")')
 await win.waitForSelector('.market')
 await shot('01-marketplace')

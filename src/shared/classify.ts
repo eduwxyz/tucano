@@ -48,6 +48,9 @@ function outbound(w: string[], from: number): boolean {
   return !!made && OUTBOUND.has(thing(made))
 }
 
+// The same, from a tool's name (a Composio slug's verb comes after its app).
+export const sendsOut = (name: string, slug = false): boolean => outbound(words(name), slug ? 1 : 0)
+
 // A tool that runs any action is sensitive; then annotations; then the name. A sensitive word anywhere,
 // or an outbound verb, wins over a read verb at the start, since a wrong "read" would skip approval.
 export function classify(tool: { name: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }): ToolClass {

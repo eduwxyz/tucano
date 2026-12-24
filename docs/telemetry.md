@@ -1,7 +1,8 @@
 # Usage data (telemetry)
 
 Tucano can send anonymous usage numbers to the people who make it, so they can see how many people use it,
-whether they come back, where the introduction loses them, which harnesses and models are used, how long
+whether they come back, where the introduction loses them, which screens and buttons they use and where they
+seem lost, which harnesses and models are used, how long
 agent turns take, and which kinds of errors show up. It is **opt-in** (except on Tucano Pro, see below),
 carries **nothing anyone wrote or named**, and can be turned off at any time.
 
@@ -20,9 +21,11 @@ app, a browser, the phone) never send usage data themselves, so:
 - the same person on the desktop and the phone counts once (the host emits their events), and
 - a desktop app connected to someone else's server sends nothing of its own for that server.
 
-The one exception is the introduction's screens, which only the window sees: the window keeps them in memory
-and hands them to its core (the `trackUsage` call) when the introduction ends with a yes. The core checks them
-against the same lists as everything else and accepts only `onboarding_step` and `onboarding_completed` that way.
+The exception is what only a window sees, which it hands to its core (the `trackUsage` call), never anywhere else:
+the introduction's screens, kept in memory until it ends with a yes, and how the app is moved around in
+(`src/renderer/src/usage.ts`), every 10 seconds. The core checks them against the same lists as everything else
+and accepts only `onboarding_step`, `onboarding_completed`, `screen_viewed`, `window_closed`, `feature_used` and
+`lost_signal` that way. A window hands over 60 events a minute at most.
 
 ## Where it goes
 
@@ -57,7 +60,7 @@ One setting per Tucano, `telemetry` (the core's settings), changed by the **owne
 |---|---|
 | A new install | The introduction's last screen asks, with the box **checked**. Finishing saves `true` or `false`. |
 | Before that answer | Events are kept in memory (200 at most) and sent only on a yes; a no throws them away. |
-| An install that **updated** (no setting) | **Off.** A few seconds after the app opens (never during the introduction or over another window), its owner is asked once, full screen: "Ligar" saves `true`; "Agora não", Esc or a click outside saves only `telemetryAsked`, which says nothing about consent, so it stays off and never asks again. |
+| An install with it **off**, whether its owner was never asked or said no in an earlier version | **Off.** A few seconds after the app opens (never during the introduction or over another window), a card in the corner invites the owner once, with what goes and what never does: "Ligar" saves `true`; "Agora não" saves only `telemetryInvited`, which says nothing about consent, so it stays off and isn't asked again. Whoever answers in the introduction or with the switch from now on isn't invited. |
 | Introduction closed before its last screen | Nothing was asked: what was kept is thrown away, and it stays off. |
 | `TUCANO_TELEMETRY_DEFAULT=on` (Tucano Pro), no setting | **On**, with notice in the plan's terms; the owner can turn it off. |
 | `DO_NOT_TRACK=1` or `true`, or `TUCANO_TELEMETRY=off` | **Off**, whatever is saved. Settings shows the switch off and disabled, with the reason. |
@@ -92,7 +95,8 @@ catalog as `custom`.
 
 | Event | Sent by | When | Properties |
 |---|---|---|---|
-| `app_opened` | core | A person's window or phone connects, at most once per person per local day | `client` (desktop, web, ios, android, unknown), `mode` (leve, completo), `lang` |
+| `app_opened` | core | A person's window or phone connects, at most once per person per local day | `client` (desktop, web, ios, android, unknown), `mode` (leve, completo), `lang`, `theme` (system, light, dark), `skin` (the look: mata, praia, ipe, sertao, serra, cidade, olinda, papel; only in completo) |
+| `skin_chosen` | core | A person picks another look in Settings › Appearance. A new install already starts in one, so this tells a choice from the default | `skin` |
 | `person_action` | core | A person sends a message (from the app, Telegram or a harness over MCP), decides an approval, or answers a question. This is what "active" means | `kind` (message, approval, answer), `where` (dm, channel, thread, telegram, other; `whatsapp` and `phone` are reserved), `attachment_kinds` (image, document, spreadsheet, zip, audio, other) |
 | `onboarding_step` | window → core | Each introduction screen seen and left, sent only on a yes at the end | `step` (welcome, ai, goal, agent, adjust, manual, view), `action` (viewed, next, back; `skipped` reserved), `flow` (leve, completo: what the person picked at the end) |
 | `onboarding_completed` | window → core | The introduction ends with a yes | `flow`, `engine` (the first agent's harness, or none) |
@@ -101,7 +105,13 @@ catalog as `custom`.
 | `turn_completed` | core | Each agent reply ends | `engine`, `model`, `effort` (low, medium, high, xhigh, none), `origin` (person, routine, agent, webhook, other), `status` (done, error, stopped), `duration_ms`, `first_output_ms`, `queue_ms`, `start_ms`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `tool_calls`, `compacted` |
 | `routine_run` | core | A routine run ends | `trigger` (schedule, webhook, manual, event), `status` (done, error, stopped), `duration_ms` |
 | `connector_added` | core | A connector is added | `type` (a catalog id, or custom), `result` (ok, failed) |
-| `error_shown` | core | A reply fails, or a call from a window is refused | `area` (turn, action, connector, engine), `code` (see below) |
+| `error_shown` | core | A reply fails, or a call from a window is refused | `area` (turn, action, connector, engine), `code` (see below), `action` (what was being done, as in `action_done`) |
+| `action_done` | core | A person does something that has no event of its own: saves a routine, archives a thread, adds a memory. The same action again within a minute counts once | `action` (the name of the app's own call, such as `saveRoutine`; the list is `USAGE_ACTIONS`) |
+| `setting_changed` | core | A person changes a setting | `setting` (which one, such as `quietHours`; never to what; the list is `USAGE_SETTINGS`) |
+| `screen_viewed` | window → core | A person leaves a screen | `screen` and `from` (a kind of place, such as `chat_channel` or `wiki_map`, never which one; the list is `SCREENS`), `door` (sidebar, account_menu, notices, search, tabs, link, window, toast, back, keyboard, auto), `seconds` (while the window was being used), `used` (whether anything was pressed or typed there), `mode` (leve, completo) |
+| `window_closed` | window → core | A window over the app closes | `window` (the list is `WINDOWS`), `screen`, `seconds`, `used` (whether its main button, a switch or a field was used) |
+| `feature_used` | window → core | A button that calls nothing in the core is pressed: the bell, the search, trying a look on | `feature` (the list is `FEATURES`), `screen` |
+| `lost_signal` | window → core | Someone seems not to find what they want (below) | `sign`, `screen` |
 | `inventory_daily` | core | Once per local day | `agents`, `channels`, `routines_enabled`, `connectors`, `skills`, `people`, `workspaces`, `mode` |
 | `app_updated` | core | The first start of a new version | `from_version`, `to_version` |
 | `unclean_exit` | core | A start after a run that didn't end with a clean quit (a marker file in the data folder) | none |
@@ -119,13 +129,38 @@ asked for carries their usage id.
 `network`, `refused` (a refusal written for people, such as a name already taken), `limit` (the agent's
 monthly limit), `loop`, `stalled`, `computer`, `unexpected`.
 
+The lists of `action`, `setting`, `screen`, `door`, `window`, `feature` and `sign` are in
+`src/shared/usage-actions.ts`. A new call to the core has to say there whether it counts, or the app doesn't compile.
+
+## Reading whether people get lost
+
+`lost_signal` is told at most once every two minutes per sign:
+
+| `sign` | What happened |
+|---|---|
+| `wandering` | Four screens in twenty seconds, without doing anything on any of them |
+| `back_and_forth` | The same screen for the third time in a minute (conversations don't count) |
+| `dead_clicks` | Four clicks in the same place on something that answers nothing |
+| `search_nothing` | The search closed with something typed that matched nothing |
+| `search_left` | The search closed with something typed and results on screen, none picked |
+
+And from the other events:
+
+- **A screen that doesn't deliver:** `screen_viewed` with `used` false and few `seconds`, by `screen`.
+- **A door nobody finds:** `screen_viewed` by `door`. A screen reached mostly by `search` is hard to find in the sidebar.
+- **A window that scares:** `window_closed` with `used` false, by `window`.
+- **What breaks on the way:** `error_shown` by `action`.
+- **What goes unused:** what is missing from `feature_used`, `action_done` and `setting_changed`.
+- **The looks:** `window_closed` with `window` `looks`, then `look_try`, `look_keep`, `look_later` and `look_settings`
+  in `feature_used`, and `skin_chosen`.
+
 ## Never sent
 
 What anyone wrote (messages, prompts, answers, instructions), any name a person gave (agents, channels,
 routines, skills, connectors, custom MCP servers, files, people, the workspace), file paths, URLs, commands,
 raw error text, emails, phone numbers, IP addresses, internal ids (agents, conversations, messages, people),
 tokens and keys. `test/usage-telemetry-core.test.ts` runs the real core against a capture server with a marker
-in an agent's name, a channel's, a routine's, a connector's, a message and a file name, and fails if any
+in an agent's name, a channel's, a routine's, a connector's, a message, a setting and a file name, and fails if any
 request carries it or an internal id.
 
 ## Environment variables
