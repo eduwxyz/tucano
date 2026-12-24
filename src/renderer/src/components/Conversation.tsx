@@ -22,7 +22,7 @@ import { youtubeIds } from '../../../shared/video-preview'
 import { YouTubePreviewCard } from './VideoPreview'
 import { remarkLocalPaths } from '../../../shared/path-text'
 import { remarkMentions, splitMentions } from '../../../shared/mention-text'
-import { MAX_IMAGES_PER_MESSAGE, asSaid, saidAt, type Run } from '../../../shared/types'
+import { MAX_IMAGES_PER_MESSAGE, asSaid, saidAt, type Run, type SkillChange } from '../../../shared/types'
 import { CUT, isWorkless, canContinue } from '../../../shared/run-progress'
 import { countedOutput, doingNow, failedRows, lastSaid, recentRows, stepsSummary, stepViews, type StepRowView } from '../../../shared/step-view'
 import { localLinkFor } from './LocalLink'
@@ -32,7 +32,7 @@ import { WorkDrawer } from './WorkDrawer'
 import { useDesktopLayout } from './DesktopBar'
 import { FeedbackDraftCard } from './Feedback'
 import { lentComputersOf } from '../lent'
-import { canEditChannel,
+import { archiveSkill, archiveThread, canEditChannel, restoreSkill,
   agentById,
   approvalsIn,
   askerIn,
@@ -150,6 +150,7 @@ import { RequestRow, isRequestRow, requestState } from './RequestRows'
 import { DelegationActions } from './DelegationActions'
 import { BackstageLine, WorkLine, lineOf, partsOfDelegations, partsOfSteps, useMine } from './Backstage'
 import { foldBackstage, onlyWords, resultsIn, spokenIn, workIn } from '../backstage'
+import { ArchivedThread, Edited, EditMessage, MessageMenu } from './MessageMenu'
 import { firstSentence, plainText } from '../plain'
 import { toolName } from '../../../shared/tool-aliases'
 
@@ -793,6 +794,8 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
         if (item.kind === 'backstage') return <BackstageLine key={item.key} line={item} focus={holder === item ? focus : undefined} row={backstageRow} />
         const m = item.message
         if (obvious.has(m.id) || chain.hidden.has(m.id)) return null
+        const shelved = replies && (m.threadArchivedAt ? m : item.ask?.threadArchivedAt ? item.ask : undefined)
+        if (shelved) return <ArchivedThread key={m.id} root={shelved} rowId={m.id} />
         const above = shown[windowed.from + i - 1]
         const prev = above?.kind === 'message' ? above.message : undefined
         const grouped =
@@ -951,6 +954,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
   // A reply that only handed work on says what's going on in the line under it, not in words: whatever it
   // wrote anyway is in its activity, and the agent speaks when the work comes back.
   const [showAsk, setShowAsk] = useState(false)
+  const [editing, setEditing] = useState(false)
   // (One that carried on in its DM with whoever asked speaks: no answer of its comes back here to say it instead.)
   const handing = message.author.kind === 'agent' && !!message.run?.delegations?.some((d) => !d.private) && message.run.status === 'done' && questionsOf(message.run).length === 0
   // Each request once: a reply saved before follow-ups stopped being listed again may hold one twice.
@@ -1017,8 +1021,10 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
       const own = text.replace(/^(Quero alguém novo no time|I want someone new on the team): /, '')
       return (
         <div className="lvm lvm--me" data-id={message.id}>
-          {own && (
+          {editing && <EditMessage message={message} onDone={() => setEditing(false)} />}
+          {own && !editing && (
             <div className="lvm__bubble">
+              <MessageMenu message={message} alone onEdit={() => setEditing(true)} />
               <div className="md lvm__text">
                 <MessageMarkdown source={message} urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(own.charAt(0).toLocaleUpperCase(locale()) + own.slice(1))}</MessageMarkdown>
               </div>
@@ -1031,6 +1037,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
               ))}
             </div>
           )}
+          {!editing && <Edited message={message} />}
           {replies && <LeveReplyLink message={message} replies={replies} />}
         </div>
       )
@@ -1039,6 +1046,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
     const working = run?.status === 'working'
     return (
       <div className={`lvm ${grouped ? 'lvm--grouped' : ''}`} data-id={message.id}>
+        <MessageMenu message={message} alone onEdit={() => setEditing(true)} />
         <span className="lvm__face">{!grouped && (agent ? <AgentAvatar agent={agent} size={among ? 36 : 32} still /> : message.author.kind === 'person' ? <PersonFace id={message.author.id} size={36} /> : <MeAvatar initials={other ? initials(other) : 'A'} size={32} />)}</span>
         <div className="lvm__body">
           {other && !grouped && (
@@ -1135,6 +1143,8 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           ))}
       </div>
       <div className="msg__body">
+        {/* On a run with a thread of its own, it rides beside the way into the thread (below). */}
+        {!editing && !(message.run && replies) && <MessageMenu message={message} alone={!replies} onEdit={() => setEditing(true)} />}
         {!grouped && (
           <div className="msg__head">
             {agent?.deleted ? (
@@ -1162,6 +1172,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           replies ? (
             <div className="msg__anchor">
               <div className="msg__anchor-pin">
+                <MessageMenu message={message} alone={false} onEdit={() => setEditing(true)} />
                 <ThreadButton message={message} />
               </div>
               <RunBlock message={message} />
@@ -1172,12 +1183,15 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
         ) : message.run && replies ? (
           <div className="msg__anchor">
             <div className="msg__anchor-pin">
+              <MessageMenu message={message} alone={false} onEdit={() => setEditing(true)} />
               <ThreadButton message={message} />
             </div>
           </div>
         ) : null}
         {/* A reply that only handed work on doesn't speak: the line under it says what's going on, and what it wrote is in its activity. */}
-        {text && quiet ? null : text ? (
+        {editing ? (
+          <EditMessage message={message} onDone={() => setEditing(false)} />
+        ) : text && quiet ? null : text ? (
           <ReadingText fold={fold && message.author.kind === 'agent' && message.run?.status !== 'working'}>
             {agent && message.run?.status !== 'working' ? (
               <MessageMarkdown source={message} urlTransform={safeUrl} remarkPlugins={AGENT_PLUGINS} components={agentMarkdown}>{wikiLinks(readable(text))}</MessageMarkdown>
@@ -1192,6 +1206,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           </ReadingText>
         ) : null}
         {message.run?.reach && <ReachNote message={message} />}
+        {!editing && <Edited message={message} />}
         {message.run?.result && <ResultCard message={message} />}
         {message.run?.appId && <MiniAppCard appId={message.run.appId} />}
         {attached.length > 0 && (
@@ -1224,6 +1239,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
         {(message.run?.agentDraft || proposalsOf(message.run).length > 0) && <Proposals message={message} />}
         {message.run?.feedbackDraft && <FeedbackDraftCard message={message} />}
         {message.run?.memoryIds?.length ? <MemoryNotes ids={message.run.memoryIds} /> : null}
+        {message.run?.skillChanges?.length ? <SkillNotes changes={message.run.skillChanges} /> : null}
         {message.run?.routineIds?.length ? <RoutineNotes ids={message.run.routineIds} /> : null}
         {stillOut.map((d) => <DelegationChip key={d.id} at={d} from={agent?.id} asked />)}
         {message.run?.delegation && message.conversationId !== message.run.delegation.conversationId && <DelegationChip at={message.run.delegation} from={agent?.id} />}
@@ -2268,6 +2284,16 @@ function ThreadPanel({ rootId, conv, title, members, focusId, focusKey, onJump }
             <Icon name="book" size={14} />
           </button>
         )}
+        {root && replies.length > 0 && (
+          <button
+            className={`icon-btn ${root.threadArchivedAt ? 'is-active' : ''}`}
+            title={root.threadArchivedAt ? L('ui.messageMenu.bringTheThreadBack') : L('ui.messageMenu.archiveTheThread')}
+            aria-label={root.threadArchivedAt ? L('ui.messageMenu.bringTheThreadBack') : L('ui.messageMenu.archiveTheThread')}
+            onClick={() => void archiveThread(root.id, !root.threadArchivedAt)}
+          >
+            <Icon name="archive" size={14} />
+          </button>
+        )}
         <WidenButton />
         <button className="icon-btn" title={L('ui.conversation.close')} aria-label={L('ui.conversation.closeTheThread')} onClick={() => openPanel(null)}>
           <Icon name="x" size={14} />
@@ -2599,6 +2625,40 @@ export function MemoryNotes({ ids }: { ids: string[] }): ReactNode {
           </div>
         ))}
     </>
+  )
+}
+
+// The skills this reply made or changed on its own (Agent.skillsAuto), under one pill: what each is for, and Desfazer
+// for an admin while nothing changed it since.
+export function SkillNotes({ changes }: { changes: SkillChange[] }): ReactNode {
+  const all = useStore((s) => s.skills)
+  const admin = useStore(amAdmin)
+  const shown = changes.flatMap((c) => all.filter((k) => k.id === c.id).map((k) => ({ c, k }))) // one deleted since drops out
+  if (!shown.length) return null
+  return (
+    <NotePill icon="spark" label={shown.length === 1 ? L('ui.conversation.savedTheSkillName', { name: shown[0]!.k.name, isNew: shown[0]!.c.version === undefined }) : L('ui.conversation.savedNSkills', { n: shown.length })}>
+      {shown.map(({ c, k }) => (
+        <div key={k.id} className="note-pop__item">
+          <p className="note-pop__text">
+            <strong>{k.name}</strong> · {k.description}
+          </p>
+          <span className="row">
+            <button className="link" onClick={() => navigate({ kind: 'skills' })}>
+              {L('ui.conversation.seeInSkills')}
+            </button>
+            {k.state !== 'active' || k.updatedAt !== c.at ? (
+              <span className="muted small">{k.state === 'archived' ? L('ui.conversation.archivedSkill') : L('ui.conversation.changedSince')}</span>
+            ) : (
+              admin && (
+                <button className="link" onClick={() => (c.version === undefined ? archiveSkill(k.id, true) : restoreSkill(k.id, c.version))}>
+                  {L('ui.conversation.undo')}
+                </button>
+              )
+            )}
+          </span>
+        </div>
+      ))}
+    </NotePill>
   )
 }
 

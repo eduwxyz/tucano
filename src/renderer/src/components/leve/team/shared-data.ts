@@ -273,6 +273,8 @@ export function activityWords(e: ActivityEntry, ctx: { person: (id: string) => s
       return named ? L('ui.leve.team.sharedData.changedWhoSeesTheFolderNamed', { named }) : L('ui.leve.team.sharedData.changedWhoSeesAFolder')
     case 'document.deleted':
       return named ? L('ui.leve.team.sharedData.deletedTheFileNamedForGood', { named }) : L('ui.leve.team.sharedData.deletedAFileForGood')
+    case 'message.deleted':
+      return named ? L('ui.leve.team.sharedData.deletedAMessageInNamed', { named }) : L('ui.leve.team.sharedData.deletedAMessage')
     case 'dm.deleted':
       return L('ui.leve.team.sharedData.deletedAConversation')
   }

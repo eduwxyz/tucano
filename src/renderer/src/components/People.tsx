@@ -644,6 +644,8 @@ export function activityText(e: ActivityEntry, s: Pick<State, 'people' | 'agents
       return named ? L('ui.people.tookTheDocumentNamedToTheir', { named, hasFolder: !!(typeof d['folder'] === 'string' && d['folder']), folder: (typeof d['folder'] === 'string' && d['folder']) ? d['folder'] : undefined }) : L('ui.people.tookADocumentToTheirPersonal')
     case 'document.folder_access':
       return named ? L('ui.people.changedWhoSeesTheFolderNamed', { named }) : L('ui.people.changedWhoSeesAFolderInDocuments')
+    case 'message.deleted':
+      return named ? L('ui.people.deletedAMessageInNamed', { named }) : L('ui.people.deletedAMessageInAClosedGroup')
     case 'dm.deleted':
       return L('ui.people.deletedAPrivateConversation')
     case 'vault_key.imported':

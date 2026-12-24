@@ -137,6 +137,7 @@ describe('G. every event reaches only who may see what it is about', () => {
       voice: { event: { type: 'voice' }, is: 'shown' },
       node: { event: { type: 'node', info: { apps: [], folders: ['/Users/ana/segredo'], links: [] } }, is: 'hidden' },
       message: { event: { type: 'message', message }, is: 'hidden' },
+      messages_removed: { event: { type: 'messages_removed', conversationId: 'dm-ana', ids: ['m-dm'], artifacts: [] }, is: 'hidden' },
       delta: { event: { type: 'delta', id: 'm-dm', text: 'segredo' }, is: 'hidden' },
       thinking: { event: { type: 'thinking', id: 'm-dm', text: 'segredo' }, is: 'hidden' },
       agent: { event: { type: 'agent', agent: db.agent('a1')! }, is: 'shown' },

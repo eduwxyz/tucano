@@ -162,6 +162,16 @@ describe('what there is to bring up, with no model', () => {
     expect(keys()).toEqual([])
   })
 
+  it('takes another day set by editing the message as another subject, and going back as the one settled', () => {
+    const m = say('dm-ana', day(11), 'mando a proposta até quarta')
+    db.saveReach(me.id, { key: `deadline:${m.id}`, state: 'sent', at: day(13) })
+    expect(keys()).toEqual([])
+    db.swapVersion(m.id, [], [], { text: 'mando a proposta até quinta' }, day(13, 11))
+    expect(keys()).toEqual(['deadline'])
+    db.swapVersion(m.id, [], [], { n: 1 }, day(13, 12))
+    expect(keys()).toEqual([])
+  })
+
   it('leaves alone a day set only just now, and what a harness sent as the person', () => {
     say('dm-ana', now - HOUR, 'mando a proposta hoje')
     say('dm-ana', day(11), 'mando a proposta até quinta', me, undefined, { via: 'Claude Code' })
