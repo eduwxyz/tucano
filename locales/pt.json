@@ -4508,7 +4508,7 @@
   "ui.dialogs.eachMessageOpensAThreadOn": "Cada mensagem abre uma thread na lateral, com as respostas dela.",
   "ui.dialogs.finish": "Concluir",
   "ui.dialogs.goTo": "Ir pra",
-  "ui.dialogs.goToAChannelAgentPageWiki": "Ir pra um canal, agente ou tela, ou buscar na wiki, nos documentos e nas mensagens…",
+  "ui.dialogs.goToAChannelAgentPageWiki": "Ir pra {team, select, true {uma pessoa, um canal, agente} other {um canal, agente}} ou tela, ou buscar na wiki, nos documentos e nas mensagens…",
   "ui.dialogs.inTheConversationLikeAChat": "Na conversa, como um chat",
   "ui.dialogs.inThreadsOnePerMessage": "Em threads, uma por mensagem",
   "ui.dialogs.leaveTheChannel": "Sair do canal",

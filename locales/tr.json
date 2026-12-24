@@ -2833,7 +2833,7 @@
   "ui.dialogs.eachMessageOpensAThreadOn": "Her mesaj, yanıtlarıyla birlikte yan tarafta bir konu dizisi açar.",
   "ui.dialogs.finish": "Bitir",
   "ui.dialogs.goTo": "Git",
-  "ui.dialogs.goToAChannelAgentPageWiki": "Bir kanala, ajana ya da sayfaya git ya da wiki'de, belgelerde ve mesajlarda ara…",
+  "ui.dialogs.goToAChannelAgentPageWiki": "Bir {team, select, true {kişiye, kanala} other {kanala}}, ajana ya da sayfaya git ya da wiki'de, belgelerde ve mesajlarda ara…",
   "ui.dialogs.inTheConversationLikeAChat": "Konuşmada, bir sohbet gibi",
   "ui.dialogs.inThreadsOnePerMessage": "Konu dizilerinde, mesaj başına bir tane",
   "ui.dialogs.leaveTheChannel": "Kanaldan ayrıl",

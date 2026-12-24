@@ -16,6 +16,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Melhorado:** os agentes de pelúcia reagem a você: notam o mouse, pulam quando você clica e comemoram um visual novo. Na barra lateral também.
 > - **Melhorado:** o time fica maior na barra lateral.
 > - **Melhorado:** o gorro de Natal fica vestido na cabeça de cada personagem, com o pelo saindo por baixo da aba.
+> - **Melhorado:** a busca (Cmd+K ou Ctrl+K) acha as pessoas do time e abre a conversa com elas.
 > - **Corrigido:** dá para tirar o Tuca de "Quem usa" numa skill que ele propôs.
 > - **Corrigido:** "Aprovar e sempre permitir" num comando (publicar, por exemplo) voltava a pedir depois que o agente lia algo de fora. Agora vale sempre, naquele computador.
 > - **Corrigido:** "Sempre permitir" era salvo e ignorado no nível Cuidadoso ou com uma regra de pedir antes. Agora vale em qualquer nível; só "Nunca" ainda impede.
@@ -41,6 +42,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **Agents answer you.** In plush, an agent notices the pointer, jumps at a click and celebrates a new color or character, in the sidebar too.
 - **A larger team in the sidebar.** Agents, the Tuca and people are drawn at 34 px instead of 24, in taller rows.
 - **The Christmas hat is worn.** It is made for each character's head, with fur coming out from under the rim, instead of one picture laid on top.
+- **The search finds people.** In a team, Cmd+K (Ctrl+K) lists everyone by name and opens your conversation with them.
 - **The introduction's previews show the new faces.**
 
 ### Fixed

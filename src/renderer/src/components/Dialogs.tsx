@@ -3,7 +3,7 @@
 // menu and the channel's header open the same ones.
 import { L } from '../../../shared/lang'
 import { Fragment, useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
-import { conversationTitle, agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openThread, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, useStore, type Agent, type Conversation, type State, type View } from '../store'
+import { conversationTitle, agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openPair, openThread, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, teamMode, useStore, type Agent, type Conversation, type State, type View } from '../store'
 import { AgentAvatar, Icon, MeAvatar, type IconName } from './ui'
 import { WorkspaceManager } from './WorkspaceManager'
 import { Modal } from './Modal'
@@ -11,7 +11,7 @@ import { LoginHost } from './LoginTerminal'
 import { FeedbackDialog } from './Feedback'
 import { STORE } from '../../../shared/store'
 import { call } from '../rpc'
-import type { MessageHit } from '../../../shared/types'
+import type { MessageHit, Person } from '../../../shared/types'
 
 const message = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '') : String(e))
 
@@ -482,7 +482,7 @@ function Archived({ onClose }: { onClose: () => void }): ReactNode {
 // ---------- ⌘K: go anywhere by typing ----------
 
 // `group`: the heading over a run of hits (the messages found).
-type Hit = { key: string; label: string; detail: string; icon?: IconName; agent?: string; go: () => void; group?: string }
+type Hit = { key: string; label: string; detail: string; icon?: IconName; agent?: string; person?: Person; go: () => void; group?: string }
 
 const fold = (s: string): string =>
   s
@@ -512,11 +512,14 @@ export const PAGES = (admin = true): { label: string; view: View; icon: IconName
   { label: L('ui.dialogs.settings'), view: { kind: 'settings' }, icon: 'gear' }
 ]
 
+const ABOUT_SHOWN = 60
 function hits(s: State): Hit[] {
   const agents = s.agents.filter(isTeam)
   return [
     ...s.conversations.filter((c) => c.kind === 'channel' && !c.pair && !c.archived).map((c): Hit => ({ key: c.id, label: `#${c.name}`, detail: c.topic ?? L('ui.dialogs.channel'), icon: 'hash', go: () => navigate({ kind: 'conversation', id: c.id }) })),
     ...agents.map((a): Hit => ({ key: `dm-${a.id}`, label: a.name, detail: `${L('ui.dialogs.conversation')}${a.role ? ` · ${a.role}` : ''}`, agent: a.id, go: () => void openDm(a.id) })),
+    // In a team, everyone else here: our conversation, made the first time.
+    ...s.people.filter((p) => p.id !== s.you).map((p): Hit => ({ key: `person-${p.id}`, label: p.name, detail: [L('ui.dialogs.conversation'), p.about.split('\n')[0]!.slice(0, ABOUT_SHOWN)].filter(Boolean).join(' · '), person: p, go: () => void openPair(p.id) })),
     ...agents.map((a): Hit => ({ key: `agent-${a.id}`, label: L('ui.dialogs.nameSettings2', { name: a.name }), detail: `@${a.handle}`, icon: 'edit', go: () => navigate({ kind: 'agent', id: a.id }) })),
     ...PAGES(amAdmin(s)).map((p): Hit => ({ key: p.label, label: p.label, detail: L('ui.dialogs.page'), icon: p.icon, go: () => navigate(p.view) })),
     { key: 'new-channel', label: L('ui.dialogs.newChannel'), detail: shortcut(getState().platform, 'N'), icon: 'plus', go: () => openDialog({ kind: 'new-channel' }) },
@@ -689,7 +692,7 @@ function Search({ onClose, conversationId }: { onClose: () => void; conversation
             ref={input}
             role="combobox" aria-expanded="true" aria-controls="results" aria-activedescendant={list[at] ? 'hit-' + at : undefined}
             value={q}
-            placeholder={scopeId ? L('ui.desktop.scope') : L('ui.dialogs.goToAChannelAgentPageWiki')}
+            placeholder={scopeId ? L('ui.desktop.scope') : L('ui.dialogs.goToAChannelAgentPageWiki', { team: teamMode(state) })}
             onChange={(e) => {
               setQ(e.target.value)
               setAt(0)
@@ -715,7 +718,7 @@ function Search({ onClose, conversationId }: { onClose: () => void; conversation
               <Fragment key={h.key}>
                 {head && <div className="search__group">{head}</div>}
                 <button id={'hit-' + i} role="option" aria-selected={i === at} tabIndex={-1} className={`search__hit ${i === at ? 'is-on' : ''}`} onMouseEnter={() => setAt(i)} onClick={() => pick(h)}>
-                  {agent ? <AgentAvatar agent={agent} size={18} /> : <Icon name={h.icon ?? 'hash'} size={15} />}
+                  {agent ? <AgentAvatar agent={agent} size={18} /> : h.person ? <MeAvatar initials={initials(h.person.name)} picture={h.person.picture} size={18} /> : <Icon name={h.icon ?? 'hash'} size={15} />}
                   <span className="grow">{h.label}</span>
                   <span className="muted small">{h.detail}</span>
                 </button>

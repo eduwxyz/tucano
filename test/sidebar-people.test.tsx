@@ -156,3 +156,35 @@ describe('PESSOAS in the sidebar', () => {
     expect(rows()).toEqual(['Convidar alguém'])
   })
 })
+
+describe('the search (Cmd+K), in a team', () => {
+  const type = (q: string): Promise<void> =>
+    act(async () => {
+      const el = document.querySelector('.search input') as unknown as HTMLInputElement
+      const props = (el as unknown as Record<string, { onChange: (e: unknown) => void }>)[Object.keys(el).find((k) => k.startsWith('__reactProps'))!]!
+      props.onChange({ target: { value: q } })
+    })
+  const hits = (): string[] => [...document.querySelectorAll('.search__hit')].map((h) => h.querySelector('.grow')?.textContent ?? '')
+
+  it('finds a person by name, with or without a conversation, and opens it; never me', async () => {
+    await render({ dialog: { kind: 'search' }, conversations: [pair('bia')] })
+    await type('cai')
+    expect(hits()[0]).toBe('Caio')
+    await click(document.querySelector('.search__hit')!)
+    expect(store.openPair).toHaveBeenCalledWith('caio')
+    await type('ana')
+    expect(hits()).not.toContain('Ana')
+  })
+
+  it('finds a person by what they do', async () => {
+    await render({ dialog: { kind: 'search' } })
+    await type('comercial')
+    expect(hits()).toContain('Bia')
+  })
+
+  it('lists no one for who is alone here', async () => {
+    await render({ dialog: { kind: 'search' }, people: [ana] }, false)
+    await type('bia')
+    expect(hits()).not.toContain('Bia')
+  })
+})
