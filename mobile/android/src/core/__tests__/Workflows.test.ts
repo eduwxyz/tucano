@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { resolveTarget } from '../Workflows'
 import { Agent, Approval, Conversation, Inbox, Person, Snapshot } from '../Models'
 import { data, cardMessage } from './decisions'
-import { Event } from '../Wire'
+import { Event, Incoming } from '../Wire'
 import { RoutineClock } from '../RoutineClock'
 import { Refusal, Store } from '../../app/Store'
 import type { Server } from '../../app/Servers'
@@ -161,10 +161,16 @@ test('a removed message cannot be applied from an open proposal sheet', async ()
   const store = await decisionStore(new Snapshot({ messages: [message] }))
   const proposal = message.run!.proposals[0]
   expect(store.messageById(message.id)).toEqual(message)
-  store['apply']({ kind: 'messagesRemoved', ids: [message.id] })
+  const removed = Incoming.parse('message', JSON.stringify({
+    event: { type: 'messages_removed', conversationId: message.conversationId, ids: [message.id], artifacts: [] },
+  }))
+  if (removed?.kind !== 'event') throw new Error('Expected a message removal')
+  store['apply'](removed.event)
   expect(store.messageById(message.id)).toBeNull()
   await expect(store.decideProposal(message.id, 0, proposal, 'applyProposal')).rejects.toThrow()
   expect(call).not.toHaveBeenCalled()
+  store['apply']({ kind: 'message', message })
+  expect(store.messageById(message.id)?.run?.proposals[0]).toEqual(proposal)
 })
 
 test('a partial batch applies only reported successes, keeps failures retryable and tracks forwarded cards', async () => {

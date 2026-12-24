@@ -145,19 +145,37 @@ struct DecisionCardTests {
         #expect(index.messages.count == 1)
         #expect(index.messages["m"]?.run?.proposals.first?.state == "applied")
         #expect(index.messages["m"]?.run?.agentDraft?.state == "undone")
-        let card = ReviewedCards.reply(try #require(index.messages["m"]?.run))
-        #expect(card.current("m", messages: index.messages, inbox: []))
-        index.remove(["m"])
-        #expect(!card.current("m", messages: index.messages, inbox: []))
-        index.put(after)
         let retry = try decode(#"{"id":"m","run":{"proposals":[{"id":"new","kind":"channel","name":"design","members":[]}]}}"#, as: Message.self)
         index.put(retry)
         #expect(index.messages["m"]?.run?.proposals.first?.pending == true)
         let seen = try #require(before.run)
         #expect(!ReviewedCards.reply(seen).current("m", messages: index.messages, inbox: []))
+    }
+
+    @Test("Removing a reply invalidates its open review and stops it replacing an earlier proposal")
+    func removedProposal() throws {
+        var index = MessageIndex()
         let old = try fixture("legacy", as: Message.self)
+        index.put(old)
         let key = try #require(old.run?.proposals.first?.key)
         var newer = try decode(#"{"id":"next","at":50,"conversationId":"planning","run":{"proposals":[{"kind":"channel","name":"design","members":[]}]}}"#, as: Message.self)
+        index.put(newer)
+        let run = try #require(newer.run)
+        let review = ReviewedCards.reply(run)
+        #expect(review.current(newer.id, messages: index.messages, inbox: []))
+        #expect(index.replacements(for: old).contains(key))
+
+        let data = #"{"event":{"type":"messages_removed","conversationId":"planning","ids":["next"],"artifacts":[]}}"#
+        guard case .event(.messagesRemoved(let ids))? = Incoming.parse(event: "message", data: data) else {
+            Issue.record("Expected a message removal")
+            return
+        }
+        index.remove(ids)
+        #expect(!review.current(newer.id, messages: index.messages, inbox: []))
+        #expect(index.last(in: old.conversationId)?.id == old.id)
+        #expect(!index.replacements(for: old).contains(key))
+
+        // A hidden reply can come back when a person restores an edited version.
         index.put(newer)
         #expect(index.replacements(for: old).contains(key))
         newer.conversationId = "private"
