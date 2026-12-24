@@ -103,8 +103,8 @@ describe('a risky click in the browser', () => {
     expect(clicks).toBe(0)
   })
 
-  it('with no guardrails and the guard off, clicks right away and says so in the step', async () => {
-    const { clicks } = await run(lia({ browser: true, autonomy: 'free', outsideGuard: false }))
+  it('with no guardrails, clicks right away and says so in the step', async () => {
+    const { clicks } = await run(lia({ browser: true, autonomy: 'free' }))
     expect(db.approvals()).toEqual([])
     expect(clicks).toBe(1)
     expect(stepLabels()).toContain('Clicou')
@@ -112,9 +112,9 @@ describe('a risky click in the browser', () => {
     expect(textOf(results[1])).not.toMatch(/aprovação/)
   })
 
-  it('with no guardrails and the guard on, still asks: a page is someone else\'s text', async () => {
-    const { clicks } = await run(lia({ browser: true, autonomy: 'free' }))
-    expect(db.approvals()[0]).toMatchObject({ tool: 'browser_click', state: 'pending' })
+  it('with no guardrails and the guard switched on, still asks: a page is someone else\'s text', async () => {
+    const { clicks } = await run(lia({ browser: true, autonomy: 'free', outsideGuard: true }))
+    expect(db.approvals()[0]).toMatchObject({ tool: 'browser_click', state: 'pending', canAlways: false })
     expect(clicks).toBe(0)
   })
 
@@ -155,16 +155,16 @@ describe('a risky action in an app', () => {
     expect(clicks).toBe(0)
   })
 
-  it('with no guardrails and the guard off, does it right away, once', async () => {
-    const { clicks } = await run(lia({ apps: notesRw, autonomy: 'free', outsideGuard: false }))
+  it('with no guardrails, does it right away, once', async () => {
+    const { clicks } = await run(lia({ apps: notesRw, autonomy: 'free' }))
     expect(db.approvals()).toEqual([])
     expect(clicks).toBe(1)
     expect(stepLabels()).toContain('Fez')
     expect(allSteps().find((s) => s.label === 'Fez')).toMatchObject({ unasked: 'autonomy' })
   })
 
-  it('with no guardrails and the guard on, still asks: what an app shows is someone else\'s text', async () => {
-    const { clicks } = await run(lia({ apps: notesRw, autonomy: 'free' }))
+  it('with no guardrails and the guard switched on, still asks: what an app shows is someone else\'s text', async () => {
+    const { clicks } = await run(lia({ apps: notesRw, autonomy: 'free', outsideGuard: true }))
     expect(db.approvals()[0]).toMatchObject({ tool: 'app_click', state: 'pending' })
     expect(clicks).toBe(0)
   })

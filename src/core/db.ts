@@ -66,6 +66,7 @@ import {
   MAX_RESERVES
 } from '../shared/types'
 import { stricter } from '../shared/classify'
+import { canAlways } from '../shared/always'
 import { toolKey, upgradeCall } from '../shared/tool-aliases'
 import type { Job } from './jobs'
 import { isHarnessLevel, type HarnessKey, type HarnessLevel } from '../shared/harness-keys'
@@ -2463,7 +2464,7 @@ export class Db {
   private toApproval(r: Row): Approval {
     // One saved under a tool's old Portuguese name reads as today's call (src/shared/tool-aliases.ts).
     const call = upgradeCall(str(r['tool']), JSON.parse(str(r['args'])) as Record<string, unknown>)
-    return {
+    const a: Approval = {
       id: str(r['id']),
       hash: str(r['hash']),
       agentId: str(r['agent_id']),
@@ -2489,6 +2490,7 @@ export class Db {
       ...(r['checked'] ? { checked: str(r['checked']) } : {}),
       ...(r['sources'] ? { sources: JSON.parse(str(r['sources'])) as ApprovalSource[] } : {})
     }
+    return { ...a, canAlways: canAlways(a) }
   }
 
   // The latest replies that ended badly, newest first: what went wrong, never what was said.

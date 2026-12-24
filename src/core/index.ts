@@ -23,7 +23,7 @@ import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanN
 import { restricted, seesAgent } from '../shared/access'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
 import { adminError, admit, admitComputer, can, isAdmin, must, ownerError } from './policy-people'
-import { cleanRules, isAutonomy } from '../shared/actions'
+import { cleanRules, freesGuard, isAutonomy } from '../shared/actions'
 import { possibleBosses } from '../shared/org'
 import { cleanEndpoint, listModels, quietClaude, quietCodex, withChoice } from './harness'
 import { cleanLook } from './agent-look'
@@ -3146,7 +3146,7 @@ const api: Handlers = {
     // How far it goes on its own: only known rules and levels (saving an agent is an admin's, policy-people.ts).
     clean.actionRules = cleanRules(clean.actionRules)
     if (!isAutonomy(clean.autonomy)) delete clean.autonomy
-    if (typeof clean.outsideGuard !== 'boolean') delete clean.outsideGuard
+    if (typeof clean.outsideGuard !== 'boolean' || (before && freesGuard(before, clean))) delete clean.outsideGuard
     if (clean.proactive !== false) delete clean.proactive // on unless turned off
     if (clean.oneAtATime !== true) delete clean.oneAtATime // as many at once unless turned on
     // Whom it answers to (src/shared/org.ts): another agent that isn't itself, below it, archived or the Tuca. Anything else: no one.
@@ -4006,6 +4006,8 @@ const api: Handlers = {
     const why = voiceRefusal(patch.voice)
     if (why) throw new Error(why)
     if (patch.actionRules) patch.actionRules = cleanRules(patch.actionRules)
+    const now = settings()
+    if (patch.autonomy && freesGuard(now, { outsideGuard: now.outsideGuard, ...patch })) (patch as { outsideGuard?: boolean | null }).outsideGuard = null // unsaid again: the level says
     const removedClassifiers = settleClassifiers(patch)
     db.setSettings(patch)
     for (const c of removedClassifiers) {

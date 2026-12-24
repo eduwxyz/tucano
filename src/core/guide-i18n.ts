@@ -15,6 +15,10 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
     title: 'Approvals',
     summary: 'What waits for your ok, how to decide, always allow, high-risk actions and expiry.'
   },
+  autonomia: {
+    title: 'Autonomy',
+    summary: 'How far each agent goes on its own: the levels, what still asks with No guardrails, the guard against outside text.'
+  },
   backup: {
     title: 'Team, import and backups',
     summary: 'Exporting and importing the team as a .md file, bringing agents over from OpenBot, Grok Bot or Hermes, and the database backups.'

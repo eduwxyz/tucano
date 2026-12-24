@@ -309,6 +309,22 @@ describe('a Composio call through the runner', () => {
     expect(db.approvals()[0]).toMatchObject({ state: 'pending', tool: MULTI_EXECUTE })
   })
 
+  it('with no guardrails a call nobody can place runs too, unless a rule asks about or turns off some action', async () => {
+    const code = batch('APIFY_RUN_ACTOR')
+    db.saveAgent({ ...agent('read_write'), autonomy: 'free' })
+    const r = runner(once(code))
+    await r.send('d1', 'roda')
+    await r.idle()
+    expect(calls).toHaveLength(1)
+    expect(db.approvals()).toHaveLength(0)
+    db.saveAgent({ ...agent('read_write'), autonomy: 'free', actionRules: { send: 'off' } })
+    const limited = runner(once(code))
+    await limited.send('d1', 'roda de novo')
+    await limited.idle()
+    expect(calls).toHaveLength(1)
+    expect(db.approvals()[0]).toMatchObject({ state: 'pending', canAlways: false })
+  })
+
   it('"always allow" never sticks to the runner itself, even a rule for it already there', async () => {
     db.saveAgent(agent('read_write', [`${CID}:${MULTI_EXECUTE}`])) // even if it got there somehow
     const r = runner(once(batch('GMAIL_SEND_EMAIL')))

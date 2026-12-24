@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { actionMode, cleanRules, gate, policyOf, shellActions, simpleCommands, toolActions, verdict, type Policy } from '../src/shared/actions'
+import { actionMode, cleanRules, freesGuard, gate, guardOf, policyOf, shellActions, shellVerdict, simpleCommands, toolActions, verdict, type Policy } from '../src/shared/actions'
+import { classify } from '../src/shared/classify'
 
 describe('shellActions', () => {
   it('finds the git actions that matter', () => {
@@ -109,8 +110,18 @@ describe('toolActions', () => {
     expect(toolActions('update_pull_request')).toEqual([])
   })
   it('does not match words inside other words', () => {
-    expect(toolActions('resend_invite')).toEqual([])
+    expect(toolActions('update_sender')).toEqual([])
     expect(toolActions('update_prompt')).toEqual([])
+  })
+  it('what reaches other people is a send, as its class says, so the rule for sending covers it', () => {
+    for (const name of ['create_issue_comment', 'add_comment', 'share_file', 'invite_user', 'forward_email', 'post_tweet']) {
+      expect(classify({ name }), name).toBe('sensitive')
+      expect(toolActions(name), name).toEqual(['send'])
+    }
+    expect(toolActions('SLACK_INVITE_USER', true)).toEqual(['send']) // a Composio slug starts with its app
+    for (const name of ['list_comments', 'create_email_draft', 'add_label_to_email', 'update_comment']) expect(toolActions(name), name).toEqual([])
+    const never: Policy = { agentLevel: 'free', agentRules: { send: 'off' }, guard: false }
+    expect(verdict({ cls: 'sensitive', kinds: toolActions('create_issue_comment'), p: never })).toMatchObject({ run: false, off: true })
   })
 })
 
@@ -164,10 +175,12 @@ describe('what happens to a call', () => {
     expect(v({ askByDefault: true, kinds: ['browser'] })).toMatchObject({ run: false })
   })
 
-  it('careful asks before any change, even one approved for good, and still reads freely', () => {
+  it('careful asks before any change, but one approved for good, and still reads freely', () => {
     expect(v({ p: careful, cls: 'read' }).run).toBe(true)
     expect(v({ p: careful, cls: 'write' })).toMatchObject({ run: false, why: 'level' })
-    expect(v({ p: careful, cls: 'sensitive', kinds: ['send'], alwaysAllowed: true })).toMatchObject({ run: false })
+    expect(v({ p: careful, cls: 'sensitive', kinds: ['send'] })).toMatchObject({ run: false })
+    expect(v({ p: careful, cls: 'sensitive', kinds: ['send'], alwaysAllowed: true })).toMatchObject({ run: true, why: 'always' })
+    expect(v({ p: careful, cls: 'write', alwaysAllowed: true })).toMatchObject({ run: true, why: 'always' })
   })
 
   it('no guardrails runs everything, but never what is high risk or turned off', () => {
@@ -187,7 +200,7 @@ describe('what happens to a call', () => {
     expect(v({ p: { ...free, guard: false }, cls: 'sensitive', kinds: ['send'], outside: true }).run).toBe(true)
   })
 
-  it('a tool allowed for good ("sempre permitir") runs after something from outside too, at every level but careful', () => {
+  it('a tool allowed for good ("sempre permitir") runs after something from outside too, at every level and over a rule that asks', () => {
     // No guardrails: the guard used to ask before it (#449).
     expect(v({ p: free, cls: 'sensitive', kinds: ['send'], outside: true, alwaysAllowed: true })).toMatchObject({ run: true, why: 'always' })
     expect(v({ p: free, cls: 'sensitive', outside: true, alwaysAllowed: true })).toMatchObject({ run: true, why: 'always' })
@@ -196,12 +209,49 @@ describe('what happens to a call', () => {
     expect(v({ p: { ...normal, agentRules: { send: 'auto' } }, cls: 'sensitive', kinds: ['send'], outside: true, alwaysAllowed: true })).toMatchObject({ run: true, why: 'always' })
     // Normal, as it already was.
     expect(v({ cls: 'sensitive', kinds: ['delete'], outside: true, alwaysAllowed: true })).toMatchObject({ run: true, why: 'always' })
-    // What still stops it: careful, a rule that asks or says never, a high-risk tool.
-    expect(v({ p: careful, cls: 'sensitive', kinds: ['send'], outside: true, alwaysAllowed: true }).run).toBe(false)
-    expect(v({ p: { ...free, agentRules: { send: 'ask' } }, cls: 'sensitive', kinds: ['send'], outside: true, alwaysAllowed: true })).toMatchObject({ run: false, why: 'rule' })
+    expect(v({ p: careful, cls: 'sensitive', kinds: ['send'], outside: true, alwaysAllowed: true })).toMatchObject({ run: true, why: 'always' })
+    expect(v({ p: { ...free, agentRules: { send: 'ask' } }, cls: 'sensitive', kinds: ['send'], outside: true, alwaysAllowed: true })).toMatchObject({ run: true, why: 'always' })
+    // What still stops it: a rule that says never, a high-risk tool.
     expect(v({ p: { ...free, agentRules: { send: 'off' } }, cls: 'sensitive', kinds: ['send'], outside: true, alwaysAllowed: true })).toMatchObject({ run: false, off: true })
     expect(v({ p: free, cls: 'sensitive', kinds: ['send'], outside: true, alwaysAllowed: true, highRisk: true })).toMatchObject({ run: false, why: 'risk' })
     // Not allowed for good: the guard still asks.
     expect(v({ p: free, cls: 'sensitive', kinds: ['send'], outside: true })).toMatchObject({ run: false, why: 'guard' })
+  })
+})
+
+describe('a command, by the kinds of action allowed for good', () => {
+  const p: Policy = { guard: true, agentRules: { publish: 'auto' } }
+  it('runs what is allowed for good, at careful and after something from outside', () => {
+    expect(shellVerdict({ kinds: ['publish'], p, outside: true, allowed: [] })).toMatchObject({ run: false, why: 'guard' })
+    expect(shellVerdict({ kinds: ['publish'], p, outside: true, allowed: ['publish'] })).toMatchObject({ run: true, why: 'always' })
+    expect(shellVerdict({ kinds: ['commit'], p: { agentLevel: 'careful' }, allowed: ['commit'] })).toMatchObject({ run: true, why: 'always' })
+  })
+  it('judges what is left of a command that does more than what was allowed', () => {
+    expect(shellVerdict({ kinds: ['commit', 'publish'], p: {}, allowed: ['publish'] }).run).toBe(true) // a commit runs at normal
+    expect(shellVerdict({ kinds: ['merge', 'publish'], p: {}, allowed: ['publish'] })).toMatchObject({ run: false, kinds: ['merge'] })
+  })
+  it('never goes past "never" or a high-risk mark', () => {
+    expect(shellVerdict({ kinds: ['publish'], p: { agentRules: { publish: 'off' } }, allowed: ['publish'] })).toMatchObject({ run: false, off: true })
+    expect(shellVerdict({ kinds: ['publish'], p, highRisk: true, allowed: ['publish'] })).toMatchObject({ run: false, why: 'risk' })
+  })
+})
+
+describe('the outside-content guard', () => {
+  it('is on at careful and normal, and off with no guardrails, wherever the level comes from', () => {
+    expect(guardOf({}, {})).toBe(true)
+    expect(guardOf({ autonomy: 'careful' }, { autonomy: 'free' })).toBe(true)
+    expect(guardOf({ autonomy: 'free' }, {})).toBe(false)
+    expect(guardOf({}, { autonomy: 'free' })).toBe(false)
+  })
+  it('the nearest word wins: a switch over the level, the agent over Settings', () => {
+    expect(guardOf({ autonomy: 'free', outsideGuard: true }, {})).toBe(true)
+    expect(guardOf({}, { autonomy: 'free', outsideGuard: true })).toBe(true)
+    expect(guardOf({ autonomy: 'free' }, { outsideGuard: true })).toBe(false)
+    expect(guardOf({}, { autonomy: 'free', outsideGuard: null })).toBe(false)
+  })
+  it('picking no guardrails takes back a guard switched on before it, not one switched on with it or after', () => {
+    expect(freesGuard({ autonomy: 'normal', outsideGuard: true }, { autonomy: 'free', outsideGuard: true })).toBe(true)
+    expect(freesGuard({ autonomy: 'normal' }, { autonomy: 'free', outsideGuard: true })).toBe(false)
+    expect(freesGuard({ autonomy: 'free' }, { autonomy: 'free', outsideGuard: true })).toBe(false)
   })
 })

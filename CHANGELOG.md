@@ -4,6 +4,24 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Mudou:** um agente **Sem travas** não pergunta mais nada. A proteção "depois de ler algo de fora, pedir antes" fazia ele pedir em quase tudo; agora ela vem desligada nesse nível, inclusive nos agentes que já estavam nele. Continua pedindo só o que você marcou pra pedir (alto risco, uma regra sua). Pra ter a proteção de volta, ligue na página do agente, em Autonomia.
+> - **Corrigido:** "Aprovar e sempre permitir" num comando (publicar, por exemplo) voltava a pedir depois que o agente lia algo de fora. Agora vale sempre, naquele computador.
+> - **Corrigido:** "Sempre permitir" era salvo e ignorado no nível Cuidadoso ou com uma regra de pedir antes. Agora vale em qualquer nível; só "Nunca" ainda impede.
+> - **Corrigido:** no celular, "Não perguntar mais" aparecia até onde não valia, como um clique no navegador (chega com a próxima versão do app do celular).
+> - **Corrigido:** comentar, compartilhar e convidar por um conector seguem a regra de "enviar". Antes, "nunca enviar" não impedia um comentário.
+
+### Changed
+
+- **No guardrails means no questions.** The guard that asks before what can't be undone after reading something from outside is off for an agent with no guardrails, including the ones already at that level: any page, app or connector answer counted as outside, so it asked nearly every time. It still asks for what the person marked to ask: a high-risk tool, a rule by kind of action, a connector given asking before each use. A Composio call that can't be placed (code, a raw request) runs too, unless a rule asks about or turns off some kind of action. The prompt no longer tells such an agent that a send or a post is the person's to decide. The guard can be switched back on, on the agent's page or in Settings.
+
+### Fixed
+
+- **"Always allow" on a command holds.** It saved the kind of action as automatic, which the outside-content guard still stopped, so `npm publish` asked again every time. It is now a rule for that kind of action on that computer, listed with the agent's other always-allowed tools.
+- **"Always allow" works at every level.** At Careful, or where a rule asks first, the button was offered, the choice saved, and then ignored. "Never" and high-risk tools still win.
+- **Phones offer "always allow" only where it counts.** iPhone and Android showed the switch on browser clicks and other requests that ask each time by design.
+- **Commenting, sharing and inviting count as sending.** A connector tool like `create_issue_comment` was sensitive but matched no kind of action, so the rule for sending didn't reach it: "Never" let it through on an agent with no guardrails, and "Automatic" still asked.
+
 ## [0.8.5] - 2026-12-23
 
 > **Em português:**

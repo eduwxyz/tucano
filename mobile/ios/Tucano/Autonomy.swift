@@ -18,9 +18,13 @@ struct AutonomyScreen: View {
     private var level: String? { own["autonomy"]?.plain } // the agent's own, or Settings'
     private var effective: String { level ?? globalLevel }
     private var guardOn: Bool {
+        // As guardOf on the computer: the nearest switch says; unsaid, on, unless it acts with no guardrails.
         if case .bool(let b)? = own["outsideGuard"] { return b }
-        if agentId != nil, case .bool(let b)? = settings["outsideGuard"] { return b }
-        return true
+        if agentId != nil {
+            if level == "free" { return false }
+            if case .bool(let b)? = settings["outsideGuard"] { return b }
+        }
+        return effective != "free"
     }
     private var rules: [String: String] { if case .object(let o)? = own["actionRules"] { o.compactMapValues(\.plain) } else { [:] } }
     private var globalRules: [String: String] { if case .object(let o)? = settings["actionRules"] { o.compactMapValues(\.plain) } else { [:] } }
@@ -162,7 +166,7 @@ struct AlwaysAllowed: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text((parts.count > 1 ? parts[1] : rule).replacingOccurrences(of: "_", with: " ")).font(.subheadline.weight(.medium))
-                        Text(store.connectors.first { $0.id == parts.first }?.name ?? String(localized: "conector")).font(.caption).foregroundStyle(Theme.text3)
+                        Text(store.connectors.first { $0.id == parts.first }?.name ?? (parts.first == "computador" ? String(localized: "Computador") : String(localized: "conector"))).font(.caption).foregroundStyle(Theme.text3)
                     }
                     Spacer()
                     if store.isAdmin {

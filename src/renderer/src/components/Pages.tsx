@@ -107,7 +107,8 @@ import { AgentWhatsApp } from './WhatsAppAgent'
 import { HarnessesPane } from './HarnessKeys'
 import { TracesPane } from './Traces'
 import { voiceRefusal } from '../../../shared/voice'
-import { ACTION_KINDS, actionHint, actionMode, AUTONOMY_LEVELS, autonomyHint, autonomyLabel, COMPUTADOR, kindLabel, modeLabel, shellActions, type ActionKind, type ActionMode, type ActionRules, type Autonomy, type Policy } from '../../../shared/actions'
+import { computerOfRule, kindOfRule } from '../../../shared/always'
+import { ACTION_KINDS, actionHint, actionMode, AUTONOMY_LEVELS, autonomyHint, autonomyLabel, COMPUTADOR, guardOf, kindLabel, modeLabel, shellActions, type ActionKind, type ActionMode, type ActionRules, type Autonomy, type Policy } from '../../../shared/actions'
 import { useVoice, VOICE_CHOICES, VOICE_WHERE, VoiceSetup } from './VoiceSetup'
 import { HermesImport } from './HermesImport'
 import { AccountPicker, AccountsCard, HarnessList, HarnessMcps, ModelPicker, onGateway, OutsideGateway, usableEngines } from './Harness'
@@ -1071,7 +1072,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                           const { tool, account } = ruleTool(rule)
                           return (
                             <span key={rule} className="chip is-on always__rule">
-                              {connectors.find((c) => c.id === cid)?.name ?? L('ui.pages.connector')} · {accountLabel(toolWords(tool), account)}
+                              {connectors.find((c) => c.id === cid)?.name ?? computerOfRule(cid) ?? L('ui.pages.connector')} · {kindOfRule(tool) ?? accountLabel(toolWords(tool), account)}
                               {admin && (
                                 <button className="always__x" title={L('ui.pages.askForApprovalAgain')} aria-label={L('ui.pages.askForApprovalAgain')} onClick={() => patch({ autoApprove: always.filter((r) => r !== rule) }, true)}>
                                   <Icon name="x" size={11} />
@@ -1730,7 +1731,7 @@ type Autonomous = { autonomy?: Autonomy; actionRules?: ActionRules; outsideGuard
 function AutonomyControls({ own, inherited, perAgent, readOnly, onChange }: { own: Autonomous; inherited?: Autonomous; perAgent?: boolean; readOnly?: boolean; onChange: (patch: Autonomous) => void }): ReactNode {
   const level = own.autonomy
   const effective: Autonomy = level ?? inherited?.autonomy ?? 'normal'
-  const guard = own.outsideGuard ?? inherited?.outsideGuard ?? true
+  const guard = inherited ? guardOf(own, inherited) : guardOf(undefined, own)
   const pick = async (next: Autonomy | undefined): Promise<void> => {
     if ((next ?? inherited?.autonomy) === 'free' && effective !== 'free') {
       if (!(await confirmNoGuardrails())) return
@@ -1779,7 +1780,7 @@ function AutonomyControls({ own, inherited, perAgent, readOnly, onChange }: { ow
 function AutonomyRows({ own, inherited, readOnly, onChange, finerOpen, onFiner, children }: { own: Autonomous; inherited: Autonomous; readOnly?: boolean; onChange: (patch: Autonomous) => void; finerOpen: boolean; onFiner: (open: boolean) => void; children?: ReactNode }): ReactNode {
   const level = own.autonomy
   const effective: Autonomy = level ?? inherited.autonomy ?? 'normal'
-  const guard = own.outsideGuard ?? inherited.outsideGuard ?? true
+  const guard = guardOf(own, inherited)
   // A "no guardrails" turned down puts the pick back (the menu would keep showing what was clicked).
   const [asked, setAsked] = useState(0)
   const pick = async (next: Autonomy | undefined): Promise<void> => {

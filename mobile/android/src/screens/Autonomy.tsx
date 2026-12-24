@@ -46,7 +46,9 @@ class AutonomyState {
     this.globalLevel = plain(at(this.settings, 'autonomy')) ?? 'normal'
     this.level = plain(at(this.own, 'autonomy')) ?? null
     this.effective = this.level ?? this.globalLevel
-    this.guardOn = bool(at(this.own, 'outsideGuard')) ?? (agentId != null ? bool(at(this.settings, 'outsideGuard')) : undefined) ?? true
+    // As guardOf on the computer: the nearest switch says; unsaid, on, unless it acts with no guardrails.
+    const above = agentId == null ? undefined : this.level === 'free' ? false : bool(at(this.settings, 'outsideGuard'))
+    this.guardOn = bool(at(this.own, 'outsideGuard')) ?? above ?? this.effective !== 'free'
     this.rules = textsOf(at(this.own, 'actionRules'))
     this.globalRules = textsOf(at(this.settings, 'actionRules'))
   }
@@ -246,7 +248,7 @@ export function AlwaysAllowed({ agent }: { agent: Agent }) {
           <View key={`${i}:${rule}`} style={{ alignSelf: 'stretch', minHeight: 52, flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ flex: 1, paddingVertical: 6, gap: 2 }}>
               <Text style={[body(15, 'medium'), { color: T.text }]}>{(parts.length > 1 ? parts[1] : rule).replaceAll('_', ' ')}</Text>
-              <Text style={[body(12), { color: T.text3 }]}>{store.connectors.find((c) => c.id === parts[0])?.name ?? t('conector')}</Text>
+              <Text style={[body(12), { color: T.text3 }]}>{store.connectors.find((c) => c.id === parts[0])?.name ?? (parts[0] === 'computador' ? t('Computador') : t('conector'))}</Text>
             </View>
             {store.isAdmin ? <SmallButton title={t('Voltar a pedir')} tint={T.text2} onClick={() => revoke(rule)} /> : null}
           </View>

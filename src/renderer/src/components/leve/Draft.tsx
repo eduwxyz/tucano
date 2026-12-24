@@ -10,6 +10,7 @@ import { FELT_LOOK } from '../../../../shared/felt'
 import { createFromDraft, messagesIn, navigate, openDm, sendMessage, undoProposal, useStore } from '../../store'
 import { describeRoutine } from '../Routines'
 import { AgentAvatar, Icon } from '../ui'
+import { guardOf } from '../../../../shared/actions'
 import { rulesOf } from './leve-data'
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
@@ -18,7 +19,7 @@ export function LeveDraft({ message }: { message: Message }): ReactNode {
   const d = message.run!.agentDraft!
   const connectors = useStore((s) => s.connectors)
   const level = useStore((s) => autonomyChosen(undefined, s.settings.autonomy))
-  const guard = useStore((s) => s.settings.outsideGuard ?? true)
+  const guard = useStore((s) => guardOf(undefined, s.settings))
   const created = useStore((s) => (d.agentId ? s.agents.find((a) => a.id === d.agentId) : undefined))
   const replaced = useStore((s) => messagesIn(s, message.conversationId).some((m) => m.at > message.at && !!m.run?.agentDraft))
   const [open, setOpen] = useState(false)
