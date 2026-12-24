@@ -23,7 +23,7 @@ Canal fechado, conversa entre duas pessoas e quem dá cada ok: veja **canais-fec
 - **Preferências** de tela: tema, sons, barra lateral.
 
 ## Pra você
-Junta as aprovações que você decide e as perguntas feitas a você. A aprovação vai pro dono do agente (e pros admins), com o nome de quem pediu.
+Junta as aprovações que você decide e as perguntas feitas a você. A aprovação vai pro dono do agente (e pros admins), com quem pediu, mesmo se **Sem travas**.
 
 ## Chamar uma pessoa
 - **@nome** avisa a pessoa. Se for só pra pessoas, nenhum agente responde.

@@ -50,6 +50,14 @@ describe("an agent's autonomy, saved from its page", () => {
     expect(a.outsideGuard).toBeUndefined()
   })
 
+  it('picking "no guardrails" takes back a guard switched on before, and a switch after it holds', async () => {
+    const save = async (p: Partial<Agent>): Promise<Agent> => (await ana.call('saveAgent', { agent: { ...(await agentNow()), ...p }, channelIds: [] }), agentNow())
+    expect((await save({ autonomy: 'normal', outsideGuard: true })).outsideGuard).toBe(true)
+    expect((await save({ autonomy: 'free' })).outsideGuard).toBeUndefined()
+    expect((await save({ outsideGuard: true })).outsideGuard).toBe(true)
+    expect((await save({ role: 'Vídeos' })).outsideGuard).toBe(true)
+  })
+
   it('drops what it doesn\'t know: a level, a kind or a mode that isn\'t one', async () => {
     await ana.call('saveAgent', { agent: { ...(await agentNow()), autonomy: 'yolo', outsideGuard: 'no', actionRules: { pay: 'maybe', rm: 'off', push: 'auto' } } as unknown as Agent, channelIds: [] })
     const a = await agentNow()
@@ -78,6 +86,16 @@ describe('autonomy for every agent, in Settings', () => {
     expect(await err(ana.call('updateSettings', { patch: { autonomy: 'careful', outsideGuard: false, actionRules: { delete: 'off' } } }))).toBe('ok')
     const s = (await ana.call<Snap>('snapshot')).settings
     expect(s).toMatchObject({ autonomy: 'careful', outsideGuard: false, actionRules: { delete: 'off' } })
+  })
+
+  it('picking "no guardrails" for everyone takes back a guard switched on before', async () => {
+    const guard = async (): Promise<unknown> => (await ana.call<Snap>('snapshot')).settings.outsideGuard ?? undefined
+    await ana.call('updateSettings', { patch: { autonomy: 'normal', outsideGuard: true } })
+    expect(await guard()).toBe(true)
+    await ana.call('updateSettings', { patch: { autonomy: 'free' } })
+    expect(await guard()).toBeUndefined()
+    await ana.call('updateSettings', { patch: { outsideGuard: true } })
+    expect(await guard()).toBe(true)
   })
 
   it('refuses a level that isn\'t one, and keeps only known rules', async () => {

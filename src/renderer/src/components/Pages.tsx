@@ -107,7 +107,8 @@ import { AgentWhatsApp } from './WhatsAppAgent'
 import { HarnessesPane } from './HarnessKeys'
 import { TracesPane } from './Traces'
 import { voiceRefusal } from '../../../shared/voice'
-import { ACTION_KINDS, actionHint, actionMode, AUTONOMY_LEVELS, autonomyHint, autonomyLabel, COMPUTADOR, kindLabel, modeLabel, shellActions, type ActionKind, type ActionMode, type ActionRules, type Autonomy, type Policy } from '../../../shared/actions'
+import { computerOfRule, kindOfRule, toolAsks } from '../../../shared/always'
+import { ACTION_KINDS, actionHint, actionMode, AUTONOMY_LEVELS, autonomyHint, autonomyLabel, COMPUTADOR, guardOf, kindLabel, modeLabel, shellActions, type ActionKind, type ActionMode, type ActionRules, type Autonomy, type Policy } from '../../../shared/actions'
 import { useVoice, VOICE_CHOICES, VOICE_WHERE, VoiceSetup } from './VoiceSetup'
 import { HermesImport } from './HermesImport'
 import { ConnectorEdit } from './ConnectorEdit'
@@ -505,6 +506,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   const globalRules = useStore((s) => s.settings.actionRules)
   const globalAutonomy = useStore((s) => s.settings.autonomy)
   const globalGuard = useStore((s) => s.settings.outsideGuard)
+  const defaults = { autonomy: globalAutonomy, actionRules: globalRules, outsideGuard: globalGuard }
 
   const memberOf = (agentId: string): string[] => channels.filter((c) => c.members.includes(agentId)).map((c) => c.id)
   const [draft, setDraft] = useState<Agent>(() => existing ?? proposed ?? newAgentDraft())
@@ -988,7 +990,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
               )}
               {connectors.map((c) => {
                 const level = draft.grants[c.id] ?? 'none'
-                const sensitive = c.tools.filter((t) => t.cls === 'sensitive' && t.enabled && !draft.autoApprove?.includes(`${c.id}:${t.name}`))
+                const asking = c.tools.filter((t) => t.enabled && toolAsks(t, c.id, draft, defaults)).length
                 // With people: whose account each one is. One that is each person's has no state of its own to show.
                 const personal = isPersonal(c)
                 return (
@@ -1020,7 +1022,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                       ) : level === 'read' ? (
                         L('ui.pages.toolscountReadTools', { toolsCount: c.tools.filter((t) => t.cls === 'read' && t.enabled).length })
                       ) : (
-                        L('ui.pages.toolscountTools', { toolsCount: c.tools.filter((t) => t.enabled).length, hasSensitiveCount: !!sensitive.length, sensitiveCount: sensitive.length })
+                        L('ui.pages.toolscountTools', { toolsCount: c.tools.filter((t) => t.enabled).length, hasSensitiveCount: !!asking, sensitiveCount: asking })
                       )
                     }
                   >
@@ -1061,7 +1063,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
             >
               <AutonomyRows
                 own={{ autonomy: draft.autonomy, actionRules: draft.actionRules, outsideGuard: draft.outsideGuard }}
-                inherited={{ autonomy: globalAutonomy, actionRules: globalRules, outsideGuard: globalGuard }}
+                inherited={defaults}
                 readOnly={!admin}
                 onChange={(p) => patch(p, true)}
                 finerOpen={finerOpen}
@@ -1078,7 +1080,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                           const { tool, account } = ruleTool(rule)
                           return (
                             <span key={rule} className="chip is-on always__rule">
-                              {connectors.find((c) => c.id === cid)?.name ?? L('ui.pages.connector')} · {accountLabel(toolWords(tool), account)}
+                              {connectors.find((c) => c.id === cid)?.name ?? computerOfRule(cid) ?? L('ui.pages.connector')} · {kindOfRule(tool) ?? accountLabel(toolWords(tool), account)}
                               {admin && (
                                 <button className="always__x" title={L('ui.pages.askForApprovalAgain')} aria-label={L('ui.pages.askForApprovalAgain')} onClick={() => patch({ autoApprove: always.filter((r) => r !== rule) }, true)}>
                                   <Icon name="x" size={11} />
@@ -1737,7 +1739,8 @@ type Autonomous = { autonomy?: Autonomy; actionRules?: ActionRules; outsideGuard
 function AutonomyControls({ own, inherited, perAgent, readOnly, onChange }: { own: Autonomous; inherited?: Autonomous; perAgent?: boolean; readOnly?: boolean; onChange: (patch: Autonomous) => void }): ReactNode {
   const level = own.autonomy
   const effective: Autonomy = level ?? inherited?.autonomy ?? 'normal'
-  const guard = own.outsideGuard ?? inherited?.outsideGuard ?? true
+  const guard = inherited ? guardOf(own, inherited) : guardOf(undefined, own)
+  const team = useStore(teamMode)
   const pick = async (next: Autonomy | undefined): Promise<void> => {
     if ((next ?? inherited?.autonomy) === 'free' && effective !== 'free') {
       if (!(await confirmNoGuardrails())) return
@@ -1759,6 +1762,7 @@ function AutonomyControls({ own, inherited, perAgent, readOnly, onChange }: { ow
       </div>
       <p className="muted small">
         {autonomyHint(effective)}
+        {effective === 'free' && team ? ` ${L('ui.pages.noGuardrailsForWhoLooksAfter')}` : ''}
         {effective === 'free' && guard ? ` ${L('ui.pages.withTheGuardBelowEnabled')}` : ''}
         {perAgent && !level ? ` ${L('ui.pages.defaultFollowsSettingsAgents', { autonomyLabel: autonomyLabel(effective).toLocaleLowerCase(locale()) })}` : ''}
       </p>
@@ -1786,7 +1790,8 @@ function AutonomyControls({ own, inherited, perAgent, readOnly, onChange }: { ow
 function AutonomyRows({ own, inherited, readOnly, onChange, finerOpen, onFiner, children }: { own: Autonomous; inherited: Autonomous; readOnly?: boolean; onChange: (patch: Autonomous) => void; finerOpen: boolean; onFiner: (open: boolean) => void; children?: ReactNode }): ReactNode {
   const level = own.autonomy
   const effective: Autonomy = level ?? inherited.autonomy ?? 'normal'
-  const guard = own.outsideGuard ?? inherited.outsideGuard ?? true
+  const guard = guardOf(own, inherited)
+  const team = useStore(teamMode)
   // A "no guardrails" turned down puts the pick back (the menu would keep showing what was clicked).
   const [asked, setAsked] = useState(0)
   const pick = async (next: Autonomy | undefined): Promise<void> => {
@@ -1803,6 +1808,7 @@ function AutonomyRows({ own, inherited, readOnly, onChange, finerOpen, onFiner, 
         sub={
           <>
             {autonomyHint(effective)}
+            {effective === 'free' && team ? ` ${L('ui.pages.noGuardrailsForWhoLooksAfter')}` : ''}
             {effective === 'free' && guard ? ` ${L('ui.pages.withTheGuardBelowEnabled')}` : ''}
             {!level ? ` ${L('ui.pages.defaultFollowsSettingsAgents', { autonomyLabel: autonomyLabel(effective).toLocaleLowerCase(locale()) })}` : ''}
           </>

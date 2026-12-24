@@ -43,6 +43,7 @@ import { ALWAYS_LOAD, missingArgs, textResult, type Gateway, type Session, type 
 import { Followups, replyKey } from './followups'
 import { sessionConfig, Sessions, type SessionPlan, type Shown } from './sessions'
 import { formatAnswers, MAX_CONTEXT_LENGTH, MAX_DESCRIPTION_LENGTH, MAX_LABEL_LENGTH, MAX_OPTIONS, MAX_QUESTION_LENGTH, MAX_QUESTIONS, MAX_STEPS, MIN_OPTIONS, hasOpenSteps, isNextSteps, parseNextSteps, parseQuestions, questionHeadline, questionsAsText, questionsOf, type Answer, type Decision } from '../shared/questions'
+import { alwaysRules, commandsAllowed, whatsappAlways } from '../shared/always'
 import { classifierFor, providerSpec, type ClassifierJob, type ClassifierConfig } from '../shared/classifiers'
 import { JEV_MODEL, routeJev } from './jev'
 import { chimeIn, ROUTER_HISTORY, route, routerTurn, screenHandoff } from './router'
@@ -53,7 +54,7 @@ import { can, isAdmin } from './policy-people'
 import { UserError } from '../shared/errors'
 import { agentsFor, pairAgents } from './access-policy'
 import { covers, restricted } from '../shared/access'
-import { kindLabel, requesterDecides, actionMode, actionVerb, COMPUTADOR, gate, policyOf, shellActions, shellClass, toolActions, verdict, type ActionKind, type Policy, type Verdict } from '../shared/actions'
+import { kindLabel, requesterDecides, actionMode, actionVerb, COMPUTADOR, gate, nothingAsks, policyOf, shellActions, shellVerdict, toolActions, verdict, type ActionKind, type Policy, type Verdict } from '../shared/actions'
 import { awaitDone, idleSleepSeconds, isStatusTool, pendingOf, pollTool } from './waits'
 import { callError, contentText, errorReason } from './connectors'
 import { commandStep, describedAs, execSummary, keyArg, maskSecrets, resultOutput, resultSummary } from './step-text'
@@ -533,7 +534,7 @@ type ReplyOpts = { routineCurrent?: () => boolean; study?: boolean; webhook?: bo
 // before taking one leaves it in its chain, marked as not read (see `steerLeftovers`).
 // `message`: a message the person wrote in the thread where this reply works (see `send`). That one is
 // posted, and if the reply ends before reading it, it gets a reply of its own.
-type SteerNote = { id: string; who: string; text: string; message?: string }
+type SteerNote = { id: string; who: string; by: string; text: string; message?: string } // `by`: the person's id
 // A reply waiting for its agent to finish there. Only a send the person marked as queued waits, and
 // what goes on with a reply the person is already reading (an approval's outcome, a question's
 // refusal, a browser hand-back): a message of theirs, a routine, a retry and a reply going on past
@@ -809,7 +810,7 @@ export class Runner {
     // before any message of mine exists: nothing of a steer ever shows up in the channel or the DM as
     // something to answer. With no reply running there — or with a picture or a file, which a tool
     // result can't carry — there is nothing to steer, and the text goes on as a prompt like any other.
-    if (opts.mode === 'steer' && typed && !asked && pictures.length === 0 && docs.length === 0 && this.steerIn(conv.id, thread, { who: writer.name, text: typed }, opts.steerTo))
+    if (opts.mode === 'steer' && typed && !asked && pictures.length === 0 && docs.length === 0 && this.steerIn(conv.id, thread, { who: writer.name, by: writer.id, text: typed }, opts.steerTo))
       return
 
     const mine: Message = edited ?? { id: opts.id ?? randomUUID(), conversationId, author: { kind: 'person', id: writer.id }, text: body, at: Date.now(), ...(thread ? { threadId: thread } : {}), ...(opts.via ? { via: opts.via } : {}) }
@@ -942,7 +943,7 @@ export class Runner {
     if (thread && !asked && pictures.length === 0 && docs.length === 0 && body) {
       const into = responders.filter((a) => {
         const running = this.runningReply(a.id, conv.id, thread)
-        return !!running && this.steerIn(conv.id, thread, { who: writer.name, text: body, message: mine.id }, running)
+        return !!running && this.steerIn(conv.id, thread, { who: writer.name, by: writer.id, text: body, message: mine.id }, running)
       })
       if (into.length) {
         responders = responders.filter((a) => !into.includes(a))
@@ -2361,8 +2362,16 @@ export class Runner {
     const taken = new Set<string>([ASK_USER.name, POST_IN_CHANNEL.name, NEXT_STEPS.name, DELIVER_RESULT.name, DO_IT_MYSELF.name, VIEW_IMAGE.name, READ_ATTACHMENT.name, ACCESS_REQUEST, REQUEST_KEY, REQUEST_ACCOUNT, CONTINUE_IN_DM, CANT_DO.name, REMEMBER.name, SEARCH_THREADS.name, READ_THREAD.name, ...COMPUTER_TOOL_NAMES, ...BROWSER_TOOL_NAMES, ...APP_TOOL_NAMES, ...WHATSAPP_TOOL_NAMES, ...ROUTINE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...DOCS_TOOL_NAMES, ...DELEGATION_TOOL_NAMES, ...MINI_APP_TOOL_NAMES])
     // How far this agent goes on its own (src/shared/actions.ts): read again at each call, since it may change mid-turn.
     const kindsOf = (t: Pick<ConnectorTool, 'cls' | 'name'>): ActionKind[] => (t.cls === 'read' ? [] : toolActions(t.name))
-    const policy: Policy = policyOf(agent, settings)
-    const policyNow = async (): Promise<Policy> => policyOf(db.agent(agent.id), await this.deps.settings())
+    // Whether everyone this reply is for answers for the agent, as whoever gives its approvals does: if not, "no
+    // guardrails" isn't theirs, and what's sensitive waits for the agent's person. Someone else's word handed to
+    // it halfway (a steer) counts from there on.
+    const asking = new Set(requester.id ? [requester.id] : sharedAskers)
+    const forOther = (): boolean => {
+      const may = deciders(db, agent.id)
+      return !asking.size || [...asking].some((id) => !may.includes(id))
+    }
+    const policy: Policy = policyOf(agent, settings, forOther())
+    const policyNow = async (): Promise<Policy> => policyOf(db.agent(agent.id), await this.deps.settings(), forOther())
     // What a connector tool does when the turn starts, for its description (nothing from outside read yet).
     // `personal`: on someone's own account nothing was allowed for good, and a sensitive action always asks them.
     const judged = (t: ConnectorTool, connectorId: string, outside = false, personal = false): Verdict =>
@@ -2496,7 +2505,8 @@ export class Runner {
     // bash, told which commands wait for me and which never run, so the agent plans around them.
     const SHELL_KINDS: ActionKind[] = ['commit', 'push', 'pr', 'merge', 'delete', 'publish']
     const withRules = (t: ToolDef): ToolDef => {
-      const by = (m: 'ask' | 'off'): string => SHELL_KINDS.filter((k) => actionMode(k, policy) === m).map((k) => kindLabel(k).toLowerCase()).join(', ')
+      const allowedHere = commandsAllowed(COMPUTADOR, agent.autoApprove)
+      const by = (m: 'ask' | 'off'): string => SHELL_KINDS.filter((k) => actionMode(k, policy) === m && !(m === 'ask' && allowedHere.includes(k))).map((k) => kindLabel(k).toLowerCase()).join(', ')
       const asks = by('ask')
       const never = by('off')
       if (!asks && !never) return t
@@ -3357,7 +3367,7 @@ ${note}`,
               ...approvalContext(args)
             }
             db.createApproval(approval)
-            emit({ type: 'approval', approval })
+            emit({ type: 'approval', approval: db.approval(approval.id)! })
             msg.run = { ...msg.run!, approvalId: approval.id }
             addSteps({ id: randomUUID(), label: L('core.runs.askedForApproval'), detail: `${detail} · ${command.length > 120 ? `${command.slice(0, 120)}…` : command}`, ...(note ? { note } : {}), ...(describedAs(args) ? { what: describedAs(args) } : {}), approvalId: approval.id, status: 'done', work: 'look' })
             this.deps.notify?.(title, approval.why || command.slice(0, 120), conv.id, 'approval')
@@ -3370,9 +3380,10 @@ ${note}`,
             const command = typeof args['command'] === 'string' ? args['command'] : ''
             const kinds = shellActions(command)
             // Only a command that does something that matters is judged; any other runs, as always. The Tuca's, after
-            // he read someone's service in this reply, waits for an ok whatever it does.
-            const tucaHeld = agent.kind === 'tuca' && readPrivate && name === 'bash'
-            const rules: Verdict = kinds.length ? verdict({ cls: shellClass(kinds), kinds, p: await policyNow(), outside }) : tucaHeld ? { run: false, why: 'guard', kinds: [] } : { run: true, why: 'class', kinds: [] }
+            // he read someone's service in this reply, waits for an ok whatever it does, unless he acts with no guardrails.
+            const p = await policyNow()
+            const tucaHeld = agent.kind === 'tuca' && readPrivate && name === 'bash' && !(nothingAsks(p) && p.guard === false)
+            const rules: Verdict = kinds.length ? shellVerdict({ kinds, p, outside, allowed: commandsAllowed(COMPUTADOR, db.agent(agent.id)?.autoApprove) }) : tucaHeld ? { run: false, why: 'guard', kinds: [] } : { run: true, why: 'class', kinds: [] }
             const words = (rules.kinds.length ? rules.kinds : kinds).map((k) => kindLabel(k).toLowerCase()).join(', ') || L('core.runs.runACommandAfterReadingA')
             if (rules.off) {
               addSteps({ id: randomUUID(), label: L('core.runs.didntRun'), detail: L('core.runs.wordsTurnedOffForThisAgent', { words }), status: 'error' })
@@ -3522,7 +3533,7 @@ ${note}`,
               ...(profileOf ? { account: profileOf } : {})
             }
             db.createApproval(approval)
-            emit({ type: 'approval', approval })
+            emit({ type: 'approval', approval: db.approval(approval.id)! })
             msg.run = {
               ...msg.run!,
               approvalId: approval.id,
@@ -3604,7 +3615,7 @@ ${note}`,
               ...(behalf ? { behalf } : {})
             }
             db.createApproval(approval)
-            emit({ type: 'approval', approval })
+            emit({ type: 'approval', approval: db.approval(approval.id)! })
             msg.run = { ...msg.run!, approvalId: approval.id, steps: andThink(close('done', { label: L('core.runs.askedForApproval'), detail: out.approval.detail, tool: undefined, approvalId: approval.id, work: 'look' })) }
             stepStarted = Date.now()
             save()
@@ -3638,7 +3649,7 @@ ${note}`,
           // that isn't that very conversation's messages (an email, a page, another contact) makes it wait for a person.
           const p = await policyNow()
           const hold = (numberId: string, chatId: string): 'auto' | 'ask' | 'off' => {
-            const v = verdict({ cls: 'sensitive', kinds: ['send'], p, alwaysAllowed: true })
+            const v = verdict({ cls: 'write', kinds: ['send'], p })
             if (v.off) return 'off'
             if (!v.run) return 'ask'
             const here = chatKey(numberId, chatId)
@@ -3680,7 +3691,7 @@ ${note}`,
               ...(behalf ? { behalf } : {})
             }
             db.createApproval(approval)
-            emit({ type: 'approval', approval })
+            emit({ type: 'approval', approval: db.approval(approval.id)! })
             msg.run = { ...msg.run!, approvalId: approval.id, steps: andThink(close('done', { label: L('core.runs.askedForApproval'), detail: out.approval.detail, work: 'look' })) }
             stepStarted = Date.now()
             save()
@@ -3729,7 +3740,7 @@ ${note}`,
             ...(behalf ? { behalf } : {})
           }
           db.createApproval(approval)
-          emit({ type: 'approval', approval })
+          emit({ type: 'approval', approval: db.approval(approval.id)! })
           msg.run = { ...msg.run!, approvalId: approval.id }
           addSteps({ id: randomUUID(), label: keyName ? L('core.runs.askedForAKey') : L('core.runs.askedForALogin'), detail: keyName || origin!, status: 'done', work: 'look' })
           notifyApproval(keyName ? L('core.runs.nameAsksForTheNomeKey', { name: agent.name, keyName }) : L('core.runs.nameAsksForTheLoginForOrigin', { name: agent.name, origin }), approval.why || L('core.runs.pasteItInTheCardInTheConversation'))
@@ -3769,7 +3780,7 @@ ${note}`,
             account: accountOf
           }
           db.createApproval(approval)
-          emit({ type: 'approval', approval })
+          emit({ type: 'approval', approval: db.approval(approval.id)! })
           msg.run = { ...msg.run!, approvalId: approval.id }
           addSteps({ id: randomUUID(), label: L('core.runs.askedToConnectTheAccount'), detail: c.name, status: 'done', work: 'look' })
           notifyApproval(L('core.runs.nameAsksYouToConnectYour', { name: agent.name, name2: c.name }), approval.why || L('core.runs.connectItInTheCardInTheConversation'), accountOf)
@@ -3811,7 +3822,7 @@ ${note}`,
             ...(behalf ? { behalf } : {})
           }
           db.createApproval(approval)
-          emit({ type: 'approval', approval })
+          emit({ type: 'approval', approval: db.approval(approval.id)! })
           msg.run = { ...msg.run!, approvalId: approval.id }
           addSteps({ id: randomUUID(), label: L('core.runs.askedForAccess'), detail: `${c.name} · ${level === 'read' ? L('core.runs.read') : L('core.runs.readAndWrite')}`, status: 'done', work: 'look' })
           notifyApproval(L('core.runs.nameAsksForAccessToName2', { name: agent.name, name2: c.name }), why || (level === 'read' ? L('core.runs.toRead') : L('core.runs.toReadAndWrite')))
@@ -3853,28 +3864,29 @@ ${note}`,
         // A runner's call, only when every inner tool that would ask is allowed for good on its own.
         const rules = db.agent(agent.id)?.autoApprove ?? []
         // A node's command is never allowed for good as a tool, as this computer's terminal isn't: "always" on a
-        // command turns its kind of action to "does it alone"; a node_bash rule saved before (0.2.36) is ignored.
+        // command allows its kind of action on that computer (src/shared/always.ts); a node_bash rule saved before (0.2.36) is ignored.
         // On someone's own account no rule saved for the agent applies: each call that asks, asks that person.
         const always = !hit.account && cls !== 'read' && !current.highRisk && !(isNode && current.name === NODE_BASH) && (perCall ? runnerAllowed(hit.connector.id, current.name, callArgs, rules) : !neverAllowedForGood(current.name) && rules.includes(`${hit.connector.id}:${current.name}`))
-        // A runner's call counts as the actions it runs; one that can't be placed (raw requests, code) asks at every level.
+        // A runner's call counts as the actions it runs; one that can't be placed (raw requests, code) asks,
+        // unless nothing is asked about or turned off for this agent (no guardrails and no rule against it).
         const inner = perCall ? innerActions(current.name, callArgs) : undefined
         // A risky click or key on a node (a person's computer reached from this server) is judged as one in
         // this computer's browser or apps: by that rule ("never" refuses), asking when none decides, never for good.
         const risky: ActionKind | null | undefined = isNode && current.name === NODE_APPROVED ? (callArgs['kind'] === 'browser' ? 'browser' : callArgs['kind'] === 'apps' ? 'apps' : null) : undefined
         if (risky === null) return textResult(L('core.runs.refusedKindHasToBeBrowser'), true)
-        // A command on a node is judged like one on this computer: deleting or publishing asks at normal,
-        // and a node_bash allowed for good covers its commits, not those.
+        // A command on a node is judged like one on this computer: deleting or publishing asks at normal.
         const nodeShell = isNode && current.name === NODE_BASH
-        const shellCls = (k: ActionKind[]): 'write' | 'sensitive' => (cls === 'sensitive' ? 'sensitive' : shellClass(k)) // the card can raise it, never lower it
-        const kinds: ActionKind[] = risky ? [risky] : inner ? inner.flatMap((a) => (a.kind === 'tool' ? toolActions(a.slug) : [])) : nodeShell ? shellActions(String(callArgs['command'] ?? '')) : kindsOf({ cls, name: current.name })
-        const unplaced = perCall && cls === 'sensitive' && !runnerRules(hit.connector.id, current.name, callArgs)
+        const kinds: ActionKind[] = risky ? [risky] : inner ? inner.flatMap((a) => (a.kind === 'tool' ? toolActions(a.slug, true) : [])) : nodeShell ? shellActions(String(callArgs['command'] ?? '')) : kindsOf({ cls, name: current.name })
         // How far it goes on its own, read now: the rules may have changed since the turn started.
+        const p = await policyNow()
+        const unplaced = perCall && cls === 'sensitive' && !runnerRules(hit.connector.id, current.name, callArgs) && !nothingAsks(p)
         let judgedNow = risky
-          ? verdict({ cls: 'write', kinds, p: await policyNow(), highRisk: current.highRisk || readerLink, outside, askByDefault: true })
+          ? verdict({ cls: 'write', kinds, p, highRisk: current.highRisk || readerLink, outside, askByDefault: true })
           : nodeShell
-            ? verdict({ cls: shellCls(kinds), kinds, p: await policyNow(), highRisk: current.highRisk || readerLink, alwaysAllowed: always && shellClass(kinds) === 'write', outside })
+            ? // The card can raise a command's class, never lower it.
+              shellVerdict({ ...(cls === 'sensitive' ? { cls } : {}), kinds, p, highRisk: current.highRisk || readerLink, outside, allowed: commandsAllowed(hit.connector.id, rules) })
             : // A sensitive action on someone's own account asks them at every level, as a high-risk tool does.
-              verdict({ cls, kinds, p: await policyNow(), highRisk: current.highRisk || unplaced || readerLink || (!!hit.account && cls === 'sensitive'), alwaysAllowed: always, outside })
+              verdict({ cls, kinds, p, highRisk: current.highRisk || unplaced || readerLink || (!!hit.account && cls === 'sensitive'), alwaysAllowed: always, outside })
         if (judgedNow.off) return textResult(L('core.runs.iDidntRunItKindsIsTurned', { kinds: judgedNow.kinds.map((k) => kindLabel(k).toLowerCase()).join(', ') }), true)
         // A connector given "asking before each use": every change waits for a yes, whatever the class and the
         // level say, but one allowed for good from a card, and the use its access was just approved for.
@@ -3908,7 +3920,7 @@ ${note}`,
             ...approvalContext(args)
           }
           db.createApproval(approval)
-          emit({ type: 'approval', approval })
+          emit({ type: 'approval', approval: db.approval(approval.id)! })
           msg.run = { ...msg.run!, approvalId: approval.id }
           addSteps({ id: randomUUID(), label: L('core.runs.askedForApproval'), detail, ...(judgedNow.why === 'guard' ? { note: guardNote() } : {}), ...(current.name === NODE_BASH && describedAs(callArgs) ? { what: describedAs(callArgs) } : {}), approvalId: approval.id, status: 'done', work: 'look' })
           notifyApproval(L('core.runs.nameAsksForApproval', { name: agent.name }), `${toolLabel(current.name)} · ${hit.connector.name}${approval.why ? `: ${approval.why}` : ''}`, hit.account)
@@ -4040,6 +4052,7 @@ ${note}`,
           const withSteers = (r: CallToolResult): CallToolResult => {
             const handed = control.steer?.splice(0) ?? []
             if (!handed.length) return r
+            for (const n of handed) asking.add(n.by)
             const said = handed.map(
               (n) => `${L('core.runs.whoWroteThisWhileYouWere', { who: n.who })}\n\n${n.text}`
             )
@@ -4083,6 +4096,7 @@ ${note}`,
     const promptOpts: PromptOpts = {
       agent,
       settings,
+      forOther: forOther(),
       conversation: conv,
       peers,
       memories: promptMemories,
@@ -4553,25 +4567,17 @@ ${note}`,
     const owner = db.agent(ap.agentId)
     // A runner (Composio's) is never allowed for good itself: "always" allows the inner tools that asked, each on its own.
     const runner = perCallTool(this.deps.connectors?.list().find((c) => c.id === ap.connectorId)?.url, ap.tool)
-    const rules = runner ? (runnerRules(ap.connectorId, ap.tool, ap.args) ?? []) : neverAllowedForGood(ap.tool) ? [] : [`${ap.connectorId}:${ap.tool}`]
-    const fresh = rules.filter((r) => !owner?.autoApprove?.includes(r))
-    // For a command or a PR, "sempre permitir" turns that kind of action to "does it alone" on the agent's page.
-    const kinds: ActionKind[] = ap.connectorId === COMPUTADOR || ap.tool === NODE_BASH ? shellActions(String(ap.args['command'] ?? '')) : ap.tool === OPEN_PR ? ['pr'] : []
-    // A node's command, like this computer's: only its kind of action, never node_bash itself (an `ls` allowed
-    // for good would let every command after it past its class and the outside-content guard).
-    const nodeCommand = ap.tool === NODE_BASH && db.tools(ap.connectorId).some((t) => t.name === NODE_BASH)
-    if (always && decision === 'approved' && owner && !ap.highRisk && kinds.length) {
-      db.saveAgent({ ...owner, actionRules: { ...owner.actionRules, ...Object.fromEntries(kinds.map((k) => [k, 'auto'])) } })
-      emit({ type: 'agent', agent: db.agent(owner.id)! })
-      db.addActivity({ personId: decider, kind: 'approval.always', target: owner.id, detail: { connector: ap.connectorName, tool: kinds.join(', ') } })
-    } else if (always && decision === 'approved' && owner && fresh.length && !ap.highRisk && ap.tool !== ACCESS_REQUEST && ap.connectorId !== GITHUB && ap.connectorId !== NAVEGADOR && ap.connectorId !== APPS && ap.connectorId !== COMPUTADOR && !nodeCommand && ap.connectorId !== WHATSAPP) {
+    // A command is never either (an `ls` allowed for good would let every command after it past its class and the
+    // outside-content guard): "always" allows the kind of action in it, on that computer.
+    const fresh = alwaysRules(ap, runner).filter((r) => !owner?.autoApprove?.includes(r))
+    if (always && decision === 'approved' && owner && fresh.length) {
       db.saveAgent({ ...owner, autoApprove: [...(owner.autoApprove ?? []), ...fresh] })
       emit({ type: 'agent', agent: db.agent(owner.id)! })
       db.addActivity({ personId: decider, kind: 'approval.always', target: owner.id, detail: { connector: ap.connectorName, tool: fresh.map((r) => r.slice(r.indexOf(':') + 1)).join(', ') } })
     }
     // "Always" on a WhatsApp send: that conversation's sends go alone from now on (the number's page shows it).
     // Never for a fix, nor for something marked high risk, nor for a template opening a conversation on the official API.
-    if (always && decision === 'approved' && ap.connectorId === WHATSAPP && ap.tool === 'whatsapp_send' && !ap.highRisk && !(ap.args['first_contact'] && ap.args['template']) && this.deps.whatsapp) {
+    if (always && decision === 'approved' && whatsappAlways(ap) && this.deps.whatsapp) {
       this.deps.whatsapp.always(ap.agentId, ap.args)
       db.addActivity({ personId: decider, kind: 'approval.always', target: ap.agentId, detail: { connector: ap.connectorName, tool: ap.tool } })
     }

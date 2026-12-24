@@ -5,6 +5,7 @@
 // how to see the app: the preview of that face grows into the real app, and in Completo the first
 // message types itself into #geral and goes (IntroHandoff.ts). The tour waits to be asked for
 // (Coach.tsx). Someone invited to a team skips it: the Tuca's welcome waits in their DM with him.
+import { guardOf } from '../../../shared/actions'
 import { FELT_LOOK } from '../../../shared/felt'
 import { L, LANGS, langName, locale } from '../../../shared/lang'
 import { CATALOG, entryOf } from '../../../shared/connector-catalog'
@@ -1435,7 +1436,7 @@ function Born(p: { agent: Agent; goal: Goal; patch: (a: Partial<Agent>) => void;
   const name = agent.name.trim() || L('ui.intro.yourAgent')
   const offered = goal.connector && CATALOG.find((e) => e.id === goal.connector!.id)
   const settingsLevel = useStore((s) => s.settings.autonomy)
-  const guard = useStore((s) => s.settings.outsideGuard ?? true)
+  const settings = useStore((s) => s.settings)
   return (
     // The whole screen takes the agent's color (styles.css, .intro-tint), and changes with it.
     <div className={`intro__split intro-tint c-${agent.color}`} style={ownColor(agent)}>
@@ -1490,7 +1491,7 @@ function Born(p: { agent: Agent; goal: Goal; patch: (a: Partial<Agent>) => void;
               </li>
             ))}
           </ul>
-          <AutonomyPick name={name} value={autonomyChosen(agent.autonomy, settingsLevel)} guard={guard} onPick={(level) => p.patch({ autonomy: storedAutonomy(level, settingsLevel) })} />
+          <AutonomyPick name={name} value={autonomyChosen(agent.autonomy, settingsLevel)} guard={guardOf(agent, settings)} onPick={(level) => p.patch({ autonomy: storedAutonomy(level, settingsLevel) })} />
           {goal.connector && (
             <div className="intro-offer">
               {offered ? <CatalogLogo entry={offered} size={22} /> : <Icon name="plug" size={17} />}

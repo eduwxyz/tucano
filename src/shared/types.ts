@@ -1336,6 +1336,7 @@ export interface Approval {
   account?: string // the person whose own account the call runs on: theirs alone to see and decide
   checked?: string // what the agent checked before asking, in its words: "Veio 12% acima de outubro…"
   sources?: ApprovalSource[] // where it got that from
+  canAlways?: boolean // whether "always allow" means anything for it (src/shared/always.ts); said for the phones
 }
 
 // A person's memories are `person:<id>` (personScope); otherwise the scope is the id of the one agent they belong to.

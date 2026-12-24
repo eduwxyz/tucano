@@ -363,8 +363,9 @@ public struct Approval: Decodable, Identifiable, Hashable, Sendable {
     public var requestedBy: String? // the person whose request the agent was working on
     public var decidedBy: String? // the person who decided it
     public var behalf: String? // what it's for, when not a person's message: "rotina da Ana"
+    public var canAlways: Bool // whether "always allow" means anything for it; a Tucano that doesn't say (before 0.8.6): yes, as it was
 
-    enum K: String, CodingKey { case id, agentId, conversationId, messageId, connectorName, tool, args, why, highRisk, state, outcome, createdAt, expiresAt, requestedBy, decidedBy, behalf }
+    enum K: String, CodingKey { case id, agentId, conversationId, messageId, connectorName, tool, args, why, highRisk, state, outcome, createdAt, expiresAt, requestedBy, decidedBy, behalf, canAlways }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         id = try c.decode(String.self, forKey: .id)
@@ -383,6 +384,7 @@ public struct Approval: Decodable, Identifiable, Hashable, Sendable {
         requestedBy = c.maybe(.requestedBy)
         decidedBy = c.maybe(.decidedBy)
         behalf = c.maybe(.behalf)
+        canAlways = c.value(.canAlways, true)
     }
 
     public var isPending: Bool { state == "pending" }

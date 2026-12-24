@@ -16,7 +16,8 @@ export const HISTORY_LIMIT = 30
 
 export type PromptOpts = {
   agent: Agent
-  settings: Pick<Settings, 'workspaceName' | 'context' | 'autonomy'>
+  settings: Pick<Settings, 'workspaceName' | 'context' | 'autonomy' | 'outsideGuard'>
+  forOther?: boolean // for someone who doesn't answer for the agent: "no guardrails" isn't theirs (policyOf)
   conversation: Conversation
   peers: Agent[]
   memories?: { aboutMe: Memory[]; own: Memory[]; searchable?: number }
@@ -78,6 +79,7 @@ export const writingGuide = (me: string): string =>
 export function systemPrompt(opts: PromptOpts): string {
   const { agent, settings, conversation, peers, canRemember, hasComputer, computerOff, macFolder, web, pageTool, browser, browserLogins, browserProfile, apps, routines, skills, connectors, builderGuide, people } = opts
   const me = settings.workspaceName || L('core.context.user')
+  const policy = policyOf(agent, settings, opts.forOther)
   // A closed channel and a conversation between two people say who reads them: an agent that takes everyone
   // in the Tucano as present tells someone who is there that they "aren't in this conversation", or the reverse.
   const here = conversation.kind !== 'dm' && conversation.people ? conversation.people.map((x) => people?.find((p) => p.id === x.id)?.name).filter(Boolean).join(', ') : ''
@@ -129,7 +131,8 @@ export function systemPrompt(opts: PromptOpts): string {
       peers.length > 0 &&
         L('core.context.ifAnotherAgentInTheChannel'),
       L('core.context.doInsteadOfAskingBeforeAsking', { me }),
-      L('core.context.whatIsMeSToDecideMoneySomething', { me }),
+      // With no guardrails nothing waits for a yes: told that a send is theirs to decide, it would ask in words.
+      levelOf(policy) === 'free' ? L('core.context.youActWithNoGuardrails', { me }) : L('core.context.whatIsMeSToDecideMoneySomething', { me }),
       L('core.context.doneMeansCheckedRunItTest'),
       L('core.context.beforeClosingAPieceOfWork', { me }),
       canRemember &&
@@ -140,7 +143,7 @@ export function systemPrompt(opts: PromptOpts): string {
         L('core.context.youCanSearchTheWebAndRead', { hasPageTool: !!pageTool, pageTool, me }),
       skills &&
         L('core.context.whenYouFindAWayOfDoingSomething', { me }),
-      toolsLine(me, levelOf(policyOf(agent, settings))),
+      toolsLine(me, levelOf(policy), policy.guard),
       connectors && readingData(me),
       hasComputer
         ? L('core.context.dontSayYouDidSomethingNone')
@@ -235,11 +238,11 @@ function peopleSection(people: Person[]): string {
 // What waits for an approval at the agent's autonomy level (src/shared/actions.ts), in one line: the
 // gateway holds the call either way and its result says so; this keeps the agent from promising,
 // or asking in words, what the level already decides.
-export function toolsLine(me: string, level: Autonomy): string {
+export function toolsLine(me: string, level: Autonomy, guard = true): string {
   const granted = L('core.context.yourOtherToolsAreTheOnes', { me })
   const after = L('core.context.andYouGetTheResultAfterThe')
   if (level === 'careful') return `${granted} ${L('core.context.meWantsToApproveAnything', { me })} ${after}`
-  if (level === 'free') return `${granted} ${L('core.context.meLetsYouActWithoutAsking', { me })} ${after}`
+  if (level === 'free') return `${granted} ${L('core.context.meLetsYouActWithoutAsking', { me, hasGuard: guard })} ${after}`
   return `${granted} ${L('core.context.sensitiveActionsSendingDeleting')} ${after}`
 }
 
