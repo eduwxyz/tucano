@@ -944,7 +944,7 @@ function WikiShell({ view }: { view: WikiViewState }): ReactNode {
         </>
       }
     >
-      {admin && (pending.length > 0 || reading.length > 0 || (data?.findings ?? 0) > 0) && (
+      {admin && (pending.length > 0 || reading.length > 0) && (
         <div className="cal-watch wk-watch">
           {pending.length > 0 && <span className="cal-watch__label">{L('ui.wiki.waitingForYou')}</span>}
           {pending.slice(0, 3).map((c) => (
@@ -964,12 +964,8 @@ function WikiShell({ view }: { view: WikiViewState }): ReactNode {
               <span>{L('ui.wiki.readingTitle', { title: s.title })}</span>
             </button>
           ))}
-          {(data?.findings ?? 0) > 0 && (
-            <button className="cal-watch__chip wk-watch__chip wk-watch__chip--care" onClick={() => navigate({ kind: 'wiki', tab: 'review' })}>
-              <i />
-              {data!.findings === 1 ? L('ui.wiki.n1ThingToLookAfter') : L('ui.wiki.findingsThingsToLookAfter', { findings: data!.findings })}
-            </button>
-          )}
+
+
         </div>
       )}
 
