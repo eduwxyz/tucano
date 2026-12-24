@@ -406,7 +406,15 @@ function useBodies(graph: Graph): { bodies: Map<string, Body>; kick: (heat: numb
   useEffect(() => {
     if (heat.current > 0.02) kick(heat.current)
   }, [graph])
-  useEffect(() => () => cancelAnimationFrame(loop.current), [])
+  // Cleared as well as cancelled: development mounts everything twice, and a number left here told
+  // kick the loop was already running, so nothing on the map moved again.
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(loop.current)
+      loop.current = 0
+    },
+    []
+  )
   return { bodies, kick, frame }
 }
 
@@ -484,7 +492,7 @@ const ease = (p: number): number => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) 
 // The whole wiki as a map you can move around: drag the empty map to move it, drag a page to
 // pull it (and what it links to) around, pinch or the mouse wheel (or ⌘/Ctrl + scroll) to zoom. A page picked flies to
 // the middle of what the panel leaves free, with its links lit.
-function WikiCanvas({ graph: whole, selected, pending, only, panel }: { graph: Graph; selected?: string; pending: Set<string>; only: string | null; panel: boolean }): ReactNode {
+export function WikiCanvas({ graph: whole, selected, pending, only, panel }: { graph: Graph; selected?: string; pending: Set<string>; only: string | null; panel: boolean }): ReactNode {
   const [ref, size] = useSize()
   const graph = useMemo(() => forTheMap(whole), [whole])
   const { bodies, kick, frame } = useBodies(graph)
@@ -623,20 +631,22 @@ function WikiCanvas({ graph: whole, selected, pending, only, panel }: { graph: G
   const ty = view ? Math.floor(-view.y / h) : 0
   const side = (p: Pos): number => (p.x < (tx - 1) * w ? 1 : p.x > (tx + 2) * w ? 2 : 0) | (p.y < (ty - 1) * h ? 4 : p.y > (ty + 2) * h ? 8 : 0)
   const pendingKey = [...pending].join('\n')
-  const dot = (nd: Graph['nodes'][number], i: number, p: Pos, o: { label: boolean; lit: boolean; dim: boolean; halo: boolean; hit: boolean }): ReactNode => {
+  const point = (nd: Graph['nodes'][number]) => ({
+    ['data-page']: nd.title,
+    ['data-missing']: nd.missing ? '1' : undefined,
+    onPointerEnter: () => !drag.current && setHover(nd.title),
+    onPointerLeave: () => setHover((h) => (h === nd.title ? null : h))
+  })
+  const dot = (nd: Graph['nodes'][number], i: number, p: Pos, o: { label: boolean; lit: boolean; dim: boolean; halo: boolean }): ReactNode => {
     const r = radius(nd)
     return (
       <g
         key={nd.title}
-        data-page={nd.title}
-        data-missing={nd.missing ? '1' : undefined}
+        {...point(nd)}
         className={`wk-node ${nd.missing ? 'is-missing' : ''} ${o.dim ? 'is-dim' : ''} ${o.lit ? 'is-lit' : ''} ${nd.title === selected ? 'is-sel' : ''} ${nd.title === holding ? 'is-held' : ''}`}
         style={{ ['--k' as string]: kindColor(nd.kind), ['--i' as string]: i }}
         transform={`translate(${p.x} ${p.y})`}
-        onPointerEnter={() => !drag.current && setHover(nd.title)}
-        onPointerLeave={() => setHover((h) => (h === nd.title ? null : h))}
       >
-        {o.hit && <circle className="wk-node__hit" r={r + 12} />}
         {pending.has(nd.title) && <circle className="wk-node__ping" r={r + 4} />}
         {o.halo && <circle className="wk-node__halo" r={r + 8} />}
         <circle className="wk-node__dot" r={r} />
@@ -675,11 +685,19 @@ function WikiCanvas({ graph: whole, selected, pending, only, panel }: { graph: G
             return <line key={`${a}\n${b}`} x1={p.x} y1={p.y} x2={q.x} y2={q.y} className={!shown(a) && !shown(b) ? 'is-dim' : ''} />
           })}
         </g>
+        {/* The rings are all under the dots: one drawn with its own page covered the dots of the pages
+            before it, and a click on a page opened its neighbor. */}
+        <g>
+          {graph.nodes.map((nd) => {
+            const p = at(nd.title)
+            if (!p || side(p) || (crowded && nd.title !== selected)) return null
+            return <circle key={nd.title} {...point(nd)} className="wk-node__hit" cx={p.x} cy={p.y} r={radius(nd) + 12} />
+          })}
+        </g>
         {graph.nodes.map((nd, i) => {
           const p = at(nd.title)
           if (!p || side(p)) return null
-          const mine = nd.title === selected
-          return dot(nd, i, p, { label: !named || named.has(nd.title), lit: false, dim: !shown(nd.title), halo: !crowded || mine, hit: !crowded || mine })
+          return dot(nd, i, p, { label: !named || named.has(nd.title), lit: false, dim: !shown(nd.title), halo: !crowded || nd.title === selected })
         })}
       </>
     )
@@ -712,7 +730,7 @@ function WikiCanvas({ graph: whole, selected, pending, only, panel }: { graph: G
           const i = index.get(t)!
           const nd = graph.nodes[i]!
           const p = at(t)
-          return p && dot(nd, i, p, { label: !named || named.has(t), lit: t === lit, dim: !shown(t), halo: t === lit, hit: false })
+          return p && dot(nd, i, p, { label: !named || named.has(t), lit: t === lit, dim: !shown(t), halo: t === lit })
         })}
       </>
     )

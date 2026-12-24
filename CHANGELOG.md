@@ -32,6 +32,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Corrigido:** no celular, "Não perguntar mais" aparecia até onde não valia, como um clique no navegador (chega com a próxima versão do app do celular).
 > - **Corrigido:** na página do agente, a linha do conector dizia "1 pede aprovação" mesmo em Sem travas. Agora conta só o que pede de verdade.
 > - **Corrigido:** comentar, compartilhar e convidar por um conector seguem a regra de "enviar". Antes, "nunca enviar" não impedia um comentário.
+> - **Corrigido:** no gráfico da wiki, clicar ou arrastar uma página perto de outra não pega mais a vizinha.
 > - **Corrigido:** uma conversa entre duas pessoas não aparece mais como canal na página e no cartão de um agente.
 > - **Corrigido:** o nome de um canal ou agente não aparece mais cortado no alto da conversa.
 > - **Removido:** o acabamento Felpudo. Quem usava passa para a Pelúcia.
@@ -76,6 +77,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **Commenting, sharing and inviting count as sending.** A connector tool like `create_issue_comment` was sensitive but matched no kind of action, so the rule for sending didn't reach it: "Never" let it through on an agent with no guardrails, and "Automatic" still asked.
 - **Take the Tuca off a skill he proposed.** "Who uses it" lists him, so he can be unticked; an archived agent no longer holds the last place with nothing to untick.
 - **A short channel or agent name is no longer cut in the conversation's header.**
+- **The wiki's map takes the page you point at.** Pages close together covered each other with the invisible ring around them, so a click or a drag could take the neighbor.
 - **A conversation between two people is no channel.** It showed as one on an agent's page and card.
 - **An agent's card keeps its buttons inside**, and the count on a picked filter of the skills can be read.
 

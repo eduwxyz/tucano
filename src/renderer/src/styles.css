@@ -11315,13 +11315,14 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   }
 }
 .wk-canvas.is-many > svg { animation: fade var(--dur-data) var(--ease-out) both; }
-.wk-node__hit { fill: transparent; }
+.wk-node__hit { fill: transparent; cursor: pointer; }
 .wk-node__dot { fill: var(--k); stroke: var(--bg); stroke-width: 2.5; }
-.wk-node__halo { fill: var(--k); opacity: 0; transition: opacity var(--dur-base) var(--ease-out); }
+/* see-through until it's lit, and still in the pointer's way: the dots next to it couldn't be clicked */
+.wk-node__halo { fill: var(--k); opacity: 0; pointer-events: none; transition: opacity var(--dur-base) var(--ease-out); }
 .wk-node:hover .wk-node__halo, .wk-node.is-lit .wk-node__halo { opacity: 0.16; }
 .wk-node.is-sel .wk-node__halo { opacity: 0.22; animation: wk-breathe 2.6s var(--ease-in-out) infinite; }
 @keyframes wk-breathe { 50% { opacity: 0.08; } }
-.wk-node__ping { fill: none; stroke: var(--accent); stroke-width: 1.5; animation: wk-ping 2s var(--ease-out) infinite; transform-box: fill-box; transform-origin: center; }
+.wk-node__ping { pointer-events: none; fill: none; stroke: var(--accent); stroke-width: 1.5; animation: wk-ping 2s var(--ease-out) infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes wk-ping { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
 .wk-node text { font: 500 12px var(--font); fill: var(--text-2); paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; pointer-events: none; transition: fill var(--dur-base) var(--ease-out); }
 .wk-node.is-lit text, .wk-node.is-sel text { fill: var(--text); font-weight: 650; }
