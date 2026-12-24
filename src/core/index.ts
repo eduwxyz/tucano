@@ -61,7 +61,7 @@ import { createServer } from 'node:http'
 import { classifierFor, classifierJobsOf, classifierList, cleanClassifierJobs, cleanClassifiers, JEV_CLASSIFIER, keyOptional, type ClassifierConfig } from '../shared/classifiers'
 import { checkClassifierKey, classifierSecret } from './classifiers'
 import { checkJevKey, JEV_MODEL, JEV_SECRET } from './jev'
-import { isZone } from './due'
+import { isZone, serverZone } from './due'
 import { Reach } from './reach'
 import { report } from './report'
 import { usage } from './usage'
@@ -1379,8 +1379,8 @@ const reachOut: Reach = new Reach({
     if (Object.keys(off).length) db.setSettings(off)
     emit({ type: 'settings', settings: settings() })
   },
-  // A server's clock is its own (often UTC): each person's window says where they are. A server told its zone (TZ) goes by that.
-  zone: (person) => (serverMode ? (people.settingsFor(person, settings()).timeZone ?? (process.env['TZ'] ? undefined : null)) : undefined),
+  // A server's clock is its own (often UTC): each person's window says where they are.
+  zone: (person) => (serverMode ? serverZone(people.settingsFor(person, settings()).timeZone, process.env['TZ']) : undefined),
   // His conversation with them, once the introduction made him.
   tuca: (person) => {
     const agent = db.agents().find((a) => a.kind === 'tuca' && !a.archived)

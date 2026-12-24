@@ -3,7 +3,7 @@
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Db } from '../src/core/db'
-import { dueDays, inConfidence, wallClock } from '../src/core/due'
+import { dueDays, inConfidence, serverZone, wallClock } from '../src/core/due'
 import type { Engine, Turn } from '../src/core/engines/types'
 import { parsePick, Reach, type Item } from '../src/core/reach'
 import { transcript } from '../src/core/context'
@@ -285,6 +285,12 @@ describe('writing first', () => {
     const d = new Date(wallClock(at, 'America/Sao_Paulo'))
     expect([d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()]).toEqual([14, 9, 30, 5])
     expect([wallClock(at), wallClock(at, 'Nowhere/Land')]).toEqual([at, at])
+  })
+
+  it("goes by what a person's window said, then by the zone the server was told, and UTC by default says nothing", () => {
+    expect(serverZone('America/Manaus', 'America/Sao_Paulo')).toBe('America/Manaus')
+    expect(serverZone(undefined, 'America/Sao_Paulo')).toBeUndefined()
+    for (const told of [undefined, '', 'UTC', 'Etc/UTC']) expect(serverZone(undefined, told)).toBeNull()
   })
 
   it('asks again only when something changed since it last said none', async () => {

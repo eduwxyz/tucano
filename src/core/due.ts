@@ -66,6 +66,13 @@ export function isZone(zone: string): boolean {
   }
 }
 
+// Where a person on a server is: what their window said, or the zone the server was told (undefined: go by
+// its own clock). UTC is what a container has when nobody chose, so it says nothing about anyone: null.
+export function serverZone(theirs: string | null | undefined, told: string | undefined): string | null | undefined {
+  if (theirs) return theirs
+  return told && !/^(etc\/)?(utc|gmt)$/i.test(told) ? undefined : null
+}
+
 const LONGEST = 4_000 // past it, a message is something pasted, not something said
 
 export interface Due {
