@@ -596,6 +596,11 @@ export class Store {
       case 'agent': this.agents = upsert(this.agents, e.agent, (x) => x.id); break
       case 'conversation': this.conversations = upsert(this.conversations, e.conversation, (x) => x.id); break
       case 'conversationRemoved': this.conversations = this.conversations.filter((c) => c.id !== e.id); break
+      case 'messagesRemoved':
+        for (const id of e.ids) this.pendingText.delete(id)
+        this.index.remove(e.ids)
+        this.bump()
+        break
       case 'approval': this.approvals = mergeApprovals(this.s.approvals, [e.approval]); break
       case 'routine': this.routines = upsert(this.routines, e.routine, (x) => x.id); break
       case 'routineRemoved': this.routines = this.routines.filter((r) => r.id !== e.id); break
@@ -740,7 +745,7 @@ export class Store {
     const current = this.approvals.find((x) => x.id === a.id)
     return !!current && current.agentId === a.agentId && current.tool === a.tool && current.connectorId === a.connectorId &&
       current.account === a.account && current.computerOwner === a.computerOwner && current.why === a.why &&
-      current.highRisk === a.highRisk && deepEqual(current.args, a.args) && current.checked === a.checked &&
+      current.highRisk === a.highRisk && current.canAlways === a.canAlways && deepEqual(current.args, a.args) && current.checked === a.checked &&
       deepEqual(current.sources, a.sources) && mayDecide(current, this.you, this.inbox)
   }
 

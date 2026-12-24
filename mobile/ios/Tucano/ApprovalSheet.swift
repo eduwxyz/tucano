@@ -213,7 +213,7 @@ struct ApprovalSheet: View {
         error = nil
         Task {
             do {
-                try await store.decide(approval, approve: approve, reason: approve ? nil : reason.trimmingCharacters(in: .whitespacesAndNewlines), always: approve && always && !approval.highRisk)
+                try await store.decide(approval, approve: approve, reason: approve ? nil : reason.trimmingCharacters(in: .whitespacesAndNewlines), always: approve && always && store.canRemember(approval))
                 if approve && !approval.highRisk { UINotificationFeedbackGenerator().notificationOccurred(.success) }
                 busy = false
                 dismiss()

@@ -20,12 +20,15 @@ export function Who({ ids }: { ids: string[] }): ReactNode {
 }
 
 // Who uses a skill: every agent, or the ones picked (always at least one;
-// an empty list means everyone).
+// an empty list means everyone). The Tuca follows skills too, so he is among them: one he proposed is his until
+// someone unticks him.
 export function AgentPicker({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }): ReactNode {
-  const agents = useStore((s) => s.agents.filter(isTeam))
+  const agents = useStore((s) => s.agents.filter((a) => isTeam(a) || (a.kind === 'tuca' && !a.archived)))
   const everyone = value.length === 0
   const toggle = (id: string): void => {
-    const next = value.includes(id) ? value.filter((x) => x !== id) : [...value, id]
+    // Only who is still here counts: one archived since would otherwise hold the last place with no pill to untick.
+    const here = value.filter((x) => agents.some((a) => a.id === x))
+    const next = here.includes(id) ? here.filter((x) => x !== id) : [...here, id]
     if (next.length) onChange(next)
   }
   return (

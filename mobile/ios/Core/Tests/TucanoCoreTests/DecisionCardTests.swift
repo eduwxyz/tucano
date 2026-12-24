@@ -145,6 +145,11 @@ struct DecisionCardTests {
         #expect(index.messages.count == 1)
         #expect(index.messages["m"]?.run?.proposals.first?.state == "applied")
         #expect(index.messages["m"]?.run?.agentDraft?.state == "undone")
+        let card = ReviewedCards.reply(try #require(index.messages["m"]?.run))
+        #expect(card.current("m", messages: index.messages, inbox: []))
+        index.remove(["m"])
+        #expect(!card.current("m", messages: index.messages, inbox: []))
+        index.put(after)
         let retry = try decode(#"{"id":"m","run":{"proposals":[{"id":"new","kind":"channel","name":"design","members":[]}]}}"#, as: Message.self)
         index.put(retry)
         #expect(index.messages["m"]?.run?.proposals.first?.pending == true)
@@ -191,6 +196,11 @@ struct DecisionCardTests {
         let picked = try JSONDecoder().decode(Person.self, from: Data(#"{"id":"member","role":"member","access":{"mode":"picked"}}"#.utf8))
         #expect(!request.canRemember(viewer: picked, owner: owner, at: now))
         #expect(!request.canRemember(viewer: member, owner: owner, at: now.addingTimeInterval(1)))
+        request.canAlways = false
+        #expect(!request.canRemember(viewer: admin, owner: owner))
+        let once = try #require(request.decision(approve: true, always: true))
+        #expect(once["decision"] == .string("approved") && once["always"] == nil)
+        request.canAlways = true
         request.tool = "request_access"
         #expect(!request.canRemember(viewer: admin, owner: owner))
     }

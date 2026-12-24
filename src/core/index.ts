@@ -21,9 +21,11 @@ import { limitError, paramsError } from '../shared/rpc-shapes'
 import { ACCOUNT_ENGINES, ENGINE_IDS, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, type Account, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, personHandles, routineDetail, stripInvisible, type Purged } from './people'
 import { restricted, seesAgent } from '../shared/access'
+import { mayDeleteMessage, mayEditMessage } from '../shared/message-rights'
+import { answersInThread, editable, onlyMine, tailOf, underWay } from '../shared/message-versions'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
 import { adminError, admit, admitComputer, can, isAdmin, must, ownerError } from './policy-people'
-import { cleanRules, isAutonomy } from '../shared/actions'
+import { cleanRules, freesGuard, isAutonomy } from '../shared/actions'
 import { possibleBosses } from '../shared/org'
 import { cleanEndpoint, listModels, quietClaude, quietCodex, withChoice } from './harness'
 import { cleanLook } from './agent-look'
@@ -61,6 +63,8 @@ import { createServer } from 'node:http'
 import { classifierFor, classifierJobsOf, classifierList, cleanClassifierJobs, cleanClassifiers, JEV_CLASSIFIER, keyOptional, type ClassifierConfig } from '../shared/classifiers'
 import { checkClassifierKey, classifierSecret } from './classifiers'
 import { checkJevKey, JEV_MODEL, JEV_SECRET } from './jev'
+import { isZone, serverZone } from './due'
+import { Reach } from './reach'
 import { report } from './report'
 import { usage } from './usage'
 import { executions, executionSteps, type CanRead } from './executions'
@@ -127,7 +131,9 @@ import { briefSteps } from '../shared/run-brief'
 import { callMiniApp, dataMiniApp, miniAppDir, removeMiniAppPagesIn } from './mini-apps'
 import { readMiniAppDataOp } from '../shared/mini-app-kit'
 import { BUILD_SECRET, consentOf, usageLock, usageTransport, UsageTelemetry } from './usage-telemetry'
+import { DEFAULT_SKIN } from '../shared/skins'
 import { attachmentKind, CLIENT_EVENTS, CLIENTS, modelForUsage, type Client, type Surface } from '../shared/usage-telemetry'
+import { COUNTED, USAGE_SETTINGS } from '../shared/usage-actions'
 
 // Before any child process: the OTEL_* settings can hold a backend's key, and agents inherit this environment.
 const otelEnv = takeOtelEnv(process.env)
@@ -675,10 +681,13 @@ function workspaceSummary(): void {
 // The requests' short titles (the board's cards), made once a reply starts on them.
 let titles: Titles | undefined
 function emit(event: CoreEvent): void {
+  // The last words of a reply whose message was deleted while it ran: no page hears of it again.
+  if ((event.type === 'message' && db.messageDeleted(event.message)) || ((event.type === 'delta' || event.type === 'thinking') && db.messageDeleted(event))) return
   const more = event.type === 'message' && db.recordActivity(event.message, viewing)
   hub.emit(event)
   if (event.type === 'message') titles?.forReply(event.message)
   if (event.type === 'message') nameTucaConversation(event.message)
+  if (event.type === 'message') bringThreadBack(event.message)
   // An approval asked or decided changes what waits on its deciders.
   if (event.type === 'approval') hub.emit({ type: 'inbox' })
   toPhone(event)
@@ -686,6 +695,16 @@ function emit(event: CoreEvent): void {
   const conversation = more ? db.conversation(event.message.conversationId) : undefined
   if (conversation) hub.emit({ type: 'conversation', conversation })
   if (['message', 'conversation', 'conversation_removed', 'approval', 'settings'].includes(event.type)) workspaceSummary()
+}
+
+// A thread set aside comes back when something new is said in it, or when an agent there needs someone. What was
+// already under way when it was set aside (a reply ending well) leaves it where it is.
+function bringThreadBack(m: Message): void {
+  if (!m.threadId || m.author.kind === 'system') return
+  const archivedAt = db.message(m.threadId)?.threadArchivedAt
+  if (!archivedAt || (m.at <= archivedAt && m.run?.status !== 'waiting_input' && m.run?.status !== 'waiting_approval')) return
+  db.setThreadArchived(m.threadId, null)
+  emit({ type: 'message', message: db.message(m.threadId)! })
 }
 
 // The phone gets each new approval and question as it happens (spec §19).
@@ -811,14 +830,41 @@ const cleanQuit = (): void => rmSync(RUNNING_MARK, { force: true })
   if (appVersion) db.setMeta('telemetry.version', appVersion)
 }
 // An error a person was shown, by its kind (never its text).
-const usageError = (area: 'turn' | 'action' | 'connector' | 'engine', e: unknown, person?: string): void => usageData.track('error_shown', { area, code: errorKind(e) }, person)
+const usageError = (area: 'turn' | 'action' | 'connector' | 'engine', e: unknown, person?: string, action?: string): void => usageData.track('error_shown', { area, code: errorKind(e), ...(action ? { action } : {}) }, person)
+// A person did something, by the name of the call and nothing it carried; the same thing again within a minute (a
+// page that saves as it's typed) is one. A change of settings says which ones, never to what.
+const DID_EVERY_MS = 60_000
+const lastDid = new Map<string, number>()
+function usageDid(person: Person, method: Method, params: unknown): void {
+  try {
+    const settingsChanged = method === 'updateSettings'
+    if ((!settingsChanged && !COUNTED[method]) || !usageData.on) return
+    const once = (what: string): boolean => {
+      const key = `${person.id}:${what}`
+      const now = Date.now()
+      if (now - (lastDid.get(key) ?? 0) < DID_EVERY_MS) return false
+      lastDid.set(key, now)
+      return true
+    }
+    if (!settingsChanged) return void (once(method) && usageData.track('action_done', { action: method }, person.id))
+    const patch = (params as { patch?: Record<string, unknown> } | null)?.patch ?? {}
+    for (const setting of USAGE_SETTINGS) if (Object.hasOwn(patch, setting) && once(`setting:${setting}`)) usageData.track('setting_changed', { setting }, person.id)
+  } catch {} // the call went through: counting it never gets in its way
+}
 // The first time today a person opens a window (or the phone) on this Tucano.
 function usageOpened(person: Person, data: unknown): void {
   if (!usageData.firstToday(`open:${person.id}`)) return
   const said = (data as { client?: unknown } | null | undefined)?.client
   const client = CLIENTS.includes(said as Client) ? (said as Client) : serverMode ? 'unknown' : 'desktop'
   const s = people.settingsFor(person, db.getSettings(DEFAULTS) as Settings)
-  usageData.track('app_opened', { client, mode: s.viewMode ?? 'completo', lang: s.language }, person.id)
+  const mode = s.viewMode ?? 'completo'
+  // Leve wears no look.
+  usageData.track('app_opened', { client, mode, lang: s.language, theme: s.theme, ...(mode === 'completo' ? { skin: s.skin ?? DEFAULT_SKIN } : {}) }, person.id)
+}
+// A person picked another look: apart from the one an install starts in, which app_opened counts too.
+function usageSkin(person: Person, skin: unknown): void {
+  const now = people.settingsFor(person, db.getSettings(DEFAULTS) as Settings).skin ?? DEFAULT_SKIN
+  if (typeof skin === 'string' && skin !== now) usageData.track('skin_chosen', { skin }, person.id)
 }
 // A person did something here: wrote, decided an approval, answered a question.
 function usageAction(person: string | undefined, kind: 'message' | 'approval' | 'answer', where: 'dm' | 'channel' | 'thread' | 'telegram' | 'other', attachments: { name: string; mime?: string }[] = []): void {
@@ -887,6 +933,16 @@ process.parentPort.on('message', (e) => {
       process.parentPort.postMessage({ type: 'workspace-paused' })
     } catch (error) {
       process.parentPort.postMessage({ type: 'workspace-paused', error: error instanceof Error ? error.message : String(error) })
+    }
+    return
+  }
+  if (r?.type === 'workspace-rename') {
+    try {
+      if (closing || typeof r.name !== 'string') throw new Error('Workspace cannot be renamed right now')
+      api.updateSettings({ patch: { workspaceLabel: r.name } }, ownerCtx())
+      process.parentPort.postMessage({ type: 'workspace-renamed' })
+    } catch (error) {
+      process.parentPort.postMessage({ type: 'workspace-renamed', error: error instanceof Error ? error.message : String(error) })
     }
     return
   }
@@ -1360,6 +1416,31 @@ function setUplinks(name: string, links: { serverId: string; origin: string; tok
 // A server's side: a computer that called in (src/server/node-link-http.ts) becomes its person's connector.
 const nodeLinks = new NodeLinks({ db, attach: (id, transport) => connectors.attachNode(id, transport), connected: (id) => connectors.get(id)?.status === 'connected', remove: (id) => connectors.remove(id) })
 const backups = join(dataDir, 'backups')
+
+// Agents writing to a person first, about what is stopped on them (src/core/reach.ts).
+const reachOut: Reach = new Reach({
+  db,
+  engines: operationEngines(engineImpls, { operation: 'reach' }),
+  settings: () => enginesReady.then(settings),
+  workDir: join(dataDir, 'agents'),
+  emit,
+  notify: (title, text, conversationId, threadId, to) => notifyAll(title, text, conversationId, undefined, { ...(threadId ? { threadId } : {}), to }),
+  blocked: () => !!settings().paused || inQuietHours(settings().quietHours),
+  busy: (id) => runner.quietSince(id) === undefined,
+  on: (person) => settings().onboarding?.done !== false && people.settingsFor(person, settings()).reachOut !== false,
+  turnOff: (person) => {
+    const off = people.takePrefs(person, { reachOut: false })
+    if (Object.keys(off).length) db.setSettings(off)
+    emit({ type: 'settings', settings: settings() })
+  },
+  // A server's clock is its own (often UTC): each person's window says where they are.
+  zone: (person) => (serverMode ? serverZone(people.settingsFor(person, settings()).timeZone, process.env['TZ']) : undefined),
+  // His conversation with them, once the introduction made him.
+  tuca: (person) => {
+    const agent = db.agents().find((a) => a.kind === 'tuca' && !a.archived)
+    return agent && { agent, conversationId: ensureTuca(undefined, false, person.id).conversationId }
+  }
+})
 
 // The runner runs routines, and agents schedule routines through the runner's tools.
 const routines = new Routines({
@@ -1908,6 +1989,8 @@ void ready.then(async () => {
   // A study the app closed on goes on from the topic it was on; the ones kept weekly look for what changed.
   specializer.resume()
   setInterval(() => specializer.sweepWeekly(), 3_600_000).unref()
+  // Not with the test engines: what they answer isn't an answer to this.
+  if (!fake) setInterval(() => void reachOut.sweep(), 60_000).unref()
   // A Tucano that had more people (or an invite out) before the heritage existed gets it now.
   if (db.people({ removed: true }).length > 1 || db.invites().length) inherit()
 }).catch((e: unknown) => {
@@ -2532,6 +2615,50 @@ function dropConversation(ctx: Ctx, c: Conversation): void {
   emit({ type: 'conversation_removed', id, ...(c.kind === 'dm' ? { for: dmOwner(c, db.ownerId()) } : {}) })
 }
 
+// A message gone for good, with its thread: what was going on for it stops, its open questions and approvals
+// close, and its files leave the disk. Its mini-apps stay: they have a page of their own.
+function dropMessages(ctx: Ctx, c: Conversation, messageId: string): void {
+  const threaded = db.threadReplyIds(messageId)
+  const gone = new Set(runner.letGo([messageId, ...threaded], ctx.person))
+  for (const id of [...gone]) for (const reply of db.threadReplyIds(id)) gone.add(reply) // what stopping them just said there
+  const ids = [...gone]
+  runner.forgetSessions({ conversationId: c.id }) // the harness's own transcript of it, on disk, goes too: the next reply reads what is left
+  const { artifacts } = db.deleteMessages(ids)
+  for (const a of artifacts) rmSync(join(dataDir, 'artifacts', a.id), { recursive: true, force: true })
+  // A channel's people may ask where a message went; a DM, and what two people say to each other, is theirs alone.
+  if (c.kind === 'channel' && !c.pair) record(ctx, 'message.deleted', c.id, c.people ? { closed: true } : { name: c.name })
+  emit({ type: 'messages_removed', conversationId: c.id, ids, artifacts: artifacts.map((a) => a.id) })
+  emit({ type: 'inbox' })
+  emit({ type: 'delegations' })
+  emitConversations([c.id])
+}
+
+// What followed a message where it was written, and goes with the version of it that is shown.
+const followed = (m: Message, c: Conversation): Message[] => tailOf(m, db.messagesAfter(c.id, m.at - 1), answersInThread(c, db.severalPeople()))
+
+// Two changes to a message in the same instant are still two: what was asked for the first knows it is late.
+const laterThan = (before = 0): number => Math.max(Date.now(), before + 1)
+
+// Another version of a message takes the place of the one shown, for everyone who reads the conversation: what
+// followed the old one leaves the screens and the agents' reach, and what followed the new one is back.
+function changeVersion(c: Conversation, m: Message, tail: string[], to: { text: string } | { n: number }): void {
+  const replies = tail.flatMap((id) => db.message(id) ?? [])
+  const learned = memory.learnedIn([m.id, ...tail], replies)
+  const gone = learned.flatMap((id) => db.memory(id) ?? [])
+  const { back, memories, startOver } = db.swapVersion(m.id, tail, learned, to, laterThan(m.editedAt))
+  memory.swapped(gone, memories)
+  emit({ type: 'messages_removed', conversationId: c.id, ids: tail, artifacts: [] })
+  emit({ type: 'message', message: db.message(m.id)! })
+  // Straight to the pages: it was all news once, and coming back it isn't (no unread mark, no notice on the phone).
+  for (const x of back) hub.emit({ type: 'message', message: x })
+  const root = m.threadId ? db.message(m.threadId) : undefined
+  if (root) emit({ type: 'message', message: root }) // its thread's summary may have changed
+  emit({ type: 'inbox' })
+  emit({ type: 'delegations' })
+  emitConversations([c.id])
+  if (startOver) memory.startOver(c.id)
+}
+
 // A card taken back: its state, and nothing else changes on it.
 function markUndone(messageId: string, index: number): void {
   const m = db.message(messageId)
@@ -3039,7 +3166,7 @@ const api: Handlers = {
       isolatedComputers: !serverMode || onPath('docker'),
       demoServer: existsSync(demoPath) ? { command: 'node', args: [demoPath] } : undefined
     }, { server: serverMode })
-    return { ...snap, messages: snap.messages.map(briefSteps) }
+    return { ...snap, messages: snap.messages.map(briefSteps), ...(serverMode ? { zone: snap.settings.timeZone ?? '' } : {}) }
   },
   // The whole of what one step got back. A message's steps go to everyone who reads the conversation;
   // this is what a command printed or a tool returned (a file of someone's computer, rows of a
@@ -3097,6 +3224,71 @@ const api: Handlers = {
   },
 
   stopRun: ({ messageId }, ctx) => (reachMessage(ctx, messageId), runner.stop(messageId)),
+
+  // Edited, it is as if sent again: whoever its new words call answers them, and what followed the old ones goes
+  // with them to the version they are now (src/shared/message-versions.ts). Unanswered, it is only corrected.
+  editMessage: ({ messageId, text }, ctx) => {
+    reachMessage(ctx, messageId)
+    const m = db.message(messageId)
+    if (!m) throw new Error(L('core.index.thatMessageNoLongerExists'))
+    if (!mayEditMessage(ctx.person, m)) throw new Error(L('core.index.onlyWhoWroteItCanEditIt'))
+    const said = text.trim()
+    if (!said) throw new Error(L('core.index.writeSomethingOrDeleteIt'))
+    const c = db.conversation(m.conversationId)!
+    const tail = followed(m, c)
+    if (!editable(m, tail, c, db.severalPeople())) throw new Error(L('core.index.someoneWroteAfterIt'))
+    const answered = tail.some((x) => x.author.kind === 'agent')
+    if (said === m.text && !answered) return
+    // Among people, a message they wrote under stays with what is under it: only its words change.
+    if (!tail.some((x) => x.author.kind === 'person')) {
+      const stopped = runner.letGo([m.id, ...tail.map((x) => x.id)], ctx.person, L('core.runs.itsMessageWasEdited'))
+      const gone = [...new Set([...stopped, ...followed(m, c).map((x) => x.id)])].filter((id) => id !== m.id) // with what stopping them just said there
+      if (answered || gone.some((id) => db.message(id)?.author.kind === 'agent')) changeVersion(c, m, gone, { text: said })
+      else {
+        if (gone.length) db.deleteMessages(gone) // lines of the app about the old words ("Ana was told")
+        db.editMessage(messageId, said, laterThan(m.editedAt))
+        if (gone.length) emit({ type: 'messages_removed', conversationId: c.id, ids: gone, artifacts: [] })
+        emit({ type: 'message', message: db.message(messageId)! })
+      }
+    } else {
+      db.editMessage(messageId, said, laterThan(m.editedAt))
+      emit({ type: 'message', message: db.message(messageId)! })
+    }
+    bg(runner.send(c.id, said, [], m.threadId, ctx.person.id, { again: { id: m.id, before: m.text } }), 'editMessage')
+  },
+  // The version picked is the one the conversation goes on from, for everyone there and for the agents.
+  showVersion: ({ messageId, n }, ctx) => {
+    reachMessage(ctx, messageId)
+    const m = db.message(messageId)
+    const c = m && db.conversation(m.conversationId)
+    if (!m || !c) throw new Error(L('core.index.thatMessageNoLongerExists'))
+    if (!mayEditMessage(ctx.person, m)) throw new Error(L('core.index.onlyWhoWroteItCanEditIt'))
+    if (!m.version || n === m.version.n || !Number.isInteger(n) || n < 1 || n > m.version.of) return
+    const tail = followed(m, c)
+    if (!onlyMine(ctx.person.id, tail)) throw new Error(L('core.index.someoneWroteAfterIt'))
+    const ids = new Set(tail.map((x) => x.id))
+    if (underWay(m, tail) || db.openDelegations().some((d) => ids.has(d.originMessageId) || ids.has(d.rootId))) throw new Error(L('core.index.waitForTheReplyToSwitch'))
+    changeVersion(c, m, [...ids], { n })
+  },
+  deleteMessage: ({ messageId }, ctx) => {
+    reachMessage(ctx, messageId)
+    assertReplyVisible(db, ctx.person, messageId)
+    const m = db.message(messageId)
+    const c = m && db.conversation(m.conversationId)
+    if (!m || !c) throw new Error(L('core.index.thatMessageNoLongerExists'))
+    const answers = m.run?.replyTo ? db.message(m.run.replyTo) : undefined
+    if (!mayDeleteMessage(ctx.person, m, c, db.ownerId(), answers)) throw new Error(L('core.index.youCantDeleteThatMessage'))
+    dropMessages(ctx, c, messageId)
+  },
+  // Kept on the thread's first message, so it is set aside for everyone who reads the conversation.
+  archiveThread: ({ rootId, archived }, ctx) => {
+    reachMessage(ctx, rootId)
+    const root = db.message(rootId)
+    if (!root || root.threadId) throw new Error(L('core.index.thatMessageNoLongerExists'))
+    if (!!root.threadArchivedAt === archived) return
+    db.setThreadArchived(rootId, archived ? Date.now() : null)
+    emit({ type: 'message', message: db.message(rootId)! })
+  },
   cancelRequest: ({ id }, ctx) => runner.cancelRequest(id, ctx.person),
 
   retryRun: ({ messageId, note }, ctx) => (reachMessage(ctx, messageId), assertReplyVisible(db, ctx.person, messageId), runner.retry(messageId, note ?? undefined)),
@@ -3146,9 +3338,10 @@ const api: Handlers = {
     // How far it goes on its own: only known rules and levels (saving an agent is an admin's, policy-people.ts).
     clean.actionRules = cleanRules(clean.actionRules)
     if (!isAutonomy(clean.autonomy)) delete clean.autonomy
-    if (typeof clean.outsideGuard !== 'boolean') delete clean.outsideGuard
+    if (typeof clean.outsideGuard !== 'boolean' || (before && freesGuard(before, clean))) delete clean.outsideGuard
     if (clean.proactive !== false) delete clean.proactive // on unless turned off
     if (clean.oneAtATime !== true) delete clean.oneAtATime // as many at once unless turned on
+    if (clean.skillsAuto !== true) delete clean.skillsAuto // its skills wait for a yes unless turned on
     // Whom it answers to (src/shared/org.ts): another agent that isn't itself, below it, archived or the Tuca. Anything else: no one.
     // One that already answered to the same agent keeps doing so: only a change is checked.
     if (!clean.reportsTo || clean.kind === 'tuca' || (db.agent(clean.id)?.reportsTo !== clean.reportsTo && !possibleBosses(db.agents(), clean.id).some((a) => a.id === clean.reportsTo))) delete clean.reportsTo
@@ -3595,6 +3788,12 @@ const api: Handlers = {
     record(ctx, 'skill.created', linked.id, { name: linked.name, source })
     return linked
   },
+  linkSkills: ({ sources, agents }, ctx) => {
+    const found = new Set(findLocalSkills().map((k) => k.source))
+    const { linked, failed } = skills.linkMany(sources.filter((s) => found.has(s)), agents)
+    for (const k of linked) record(ctx, 'skill.created', k.id, { name: k.name, source: k.source })
+    return { linked: linked.length, failed: [...failed, ...sources.filter((s) => !found.has(s)).map((source) => ({ source, error: L('core.index.thatSkillIsNoLongerInYour') }))] }
+  },
   // A .skill file (Claude's export: a zip with <name>/SKILL.md and its files) or a bare SKILL.md, unpacked
   // into the app's folder and linked like a Claude Code skill, so its scripts and references come along.
   importSkill: ({ name, data }, ctx) => {
@@ -3995,17 +4194,21 @@ const api: Handlers = {
       if (clean && people.nameTaken(clean, ctx.person.id)) throw new Error(nameTakenError())
     }
     // Whether this Tucano sends usage data is the owner's to say.
-    if ((all.telemetry !== undefined || all.telemetryAsked !== undefined) && ctx.person.role !== 'owner') throw new Error(ownerError())
+    if ((all.telemetry !== undefined || all.telemetryInvited !== undefined) && ctx.person.role !== 'owner') throw new Error(ownerError())
     // The workspace's picture, as a desktop's: an inline image or a safe https address, never one into this network.
     if (typeof all.workspacePicture === 'string') validateWorkspacePicture(all.workspacePicture)
     if (all.theme !== undefined && !isTheme(all.theme)) throw new Error('Invalid theme')
+    if (typeof all.timeZone === 'string' && !isZone(all.timeZone)) throw new Error('Invalid timeZone')
     if (all.language !== undefined && !isLang(all.language)) throw new Error('Invalid language')
+    if (all.skin !== undefined) usageSkin(ctx.person, all.skin)
     // Someone else's display preferences are theirs: kept on them, the rest is the Tucano's.
     const patch = people.takePrefs(ctx.person, all)
     if (Object.keys(patch).length === 0) return void emit({ type: 'settings', settings: settings() })
     const why = voiceRefusal(patch.voice)
     if (why) throw new Error(why)
     if (patch.actionRules) patch.actionRules = cleanRules(patch.actionRules)
+    const now = settings()
+    if (patch.autonomy && freesGuard(now, { outsideGuard: now.outsideGuard, ...patch })) (patch as { outsideGuard?: boolean | null }).outsideGuard = null // unsaid again: the level says
     const removedClassifiers = settleClassifiers(patch)
     db.setSettings(patch)
     for (const c of removedClassifiers) {
@@ -4074,6 +4277,10 @@ const api: Handlers = {
     return done
   },
 
+  updateConnector: async ({ id, patch }, ctx) => {
+    await connectors.update(id, patch)
+    record(ctx, 'connector.updated', id, { name: connectors.get(id)?.name })
+  },
   removeConnector: ({ id }, ctx) => (record(ctx, 'connector.removed', id, { name: connectors.list().find((c) => c.id === id)?.name }), bg(connectors.remove(id), 'removeConnector')),
   reconnectConnector: ({ id }) => {
     if (!connectors.list().some((c) => c.id === id)) throw new Error(L('core.index.thatConnectorNoLongerExists'))
@@ -4842,6 +5049,10 @@ const api: Handlers = {
     return r
   },
   cancelQuestion: ({ messageId }, ctx) => runner.cancelQuestion(messageId, ctx.person),
+  muteReach: ({ messageId, on }, ctx) => {
+    reachMessage(ctx, messageId)
+    if (!reachOut.mute(ctx.person, messageId, on)) throw new Error(L('core.index.thatMessageWasntForYou'))
+  },
   runRoutine: ({ id }, ctx) => {
     const r = db.routine(id)
     if (!r) throw new Error(L('core.index.thatRoutineNoLongerExists'))
@@ -5112,13 +5323,16 @@ function handle(port: MessagePortMain, req: Request): void {
   Promise.resolve()
     .then(() => (admit(person, req.method as Method), fn(req.params ?? {}, { person, device: hub.deviceOf(port) })))
     .then(
-      (result) => reply({ result }),
+      (result) => {
+        reply({ result })
+        usageDid(person, req.method as Method, req.params)
+      },
       (e: unknown) => {
         console.error(`[core] ${req.method}`, e)
         // The page shows it as it comes: in people's words, the raw text stays in the log above
         // (and for anyone but the owner, no path on this machine).
         reply({ error: errorFor(e, person.role === 'owner') })
-        usageError(/connector/i.test(req.method) ? 'connector' : /engine|login|account|endpoint/i.test(req.method) ? 'engine' : 'action', e, person.id)
+        usageError(/connector/i.test(req.method) ? 'connector' : /engine|login|account|endpoint/i.test(req.method) ? 'engine' : 'action', e, person.id, req.method)
       }
     )
 }

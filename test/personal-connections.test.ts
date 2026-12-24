@@ -478,7 +478,7 @@ describe('accounts in a reply', () => {
     })
 
     it('a sensitive call asks at every level of autonomy, while the same call on the team’s account runs', async () => {
-      db.saveAgent(agent({ autonomy: 'free', outsideGuard: false }))
+      db.saveAgent(agent({ autonomy: 'free', owner: 'ana' })) // hers: no guardrails holds for what she asks
       const r = runner(() => ({ tool: seen.turns.length > 1 ? 'contas__delete_note' : 'time__delete_note', args: { id: 1 } })) // the first reply, then the second
       await r.send('dm-ana', 'apaga do time', [], undefined, 'ana')
       await r.idle()

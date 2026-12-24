@@ -45,7 +45,7 @@ extension Approval {
         (isAccess && !asksForWrite && (args["level"] != .string("read") || args["noReadOnly"] == .bool(true)))
     }
     public var mayRemember: Bool {
-        !highRisk && account == nil && computerOwner == nil && !isAccess && !isConnection && !needsFullApp &&
+        canAlways && !highRisk && account == nil && computerOwner == nil && !isAccess && !isConnection && !needsFullApp &&
         !["navegador", "apps", "whatsapp"].contains(connectorId) &&
         !["open_pr", "composio_remote_workbench", "composio_remote_bash_tool", "node_approved"].contains(tool.lowercased())
     }

@@ -332,6 +332,10 @@ final class Store {
         case .agent(let a): upsert(&agents, a)
         case .conversation(let c): upsert(&conversations, c)
         case .conversationRemoved(let id): conversations.removeAll { $0.id == id }
+        case .messagesRemoved(let ids):
+            for id in ids { pendingText[id] = nil }
+            index.remove(ids)
+            bump()
         case .approval(let a):
             approvalEvents = Approval.merged(approvalEvents + [a], inbox: nil, you: you)
             refreshApprovals()

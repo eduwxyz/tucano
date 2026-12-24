@@ -156,6 +156,17 @@ test('the store sends only edited agent instructions, blocks double taps and doe
   expect(store.messageById(message.id)?.run?.proposals[0].state).toBe('applied')
 })
 
+test('a removed message cannot be applied from an open proposal sheet', async () => {
+  const message = cardMessage(data.legacy)
+  const store = await decisionStore(new Snapshot({ messages: [message] }))
+  const proposal = message.run!.proposals[0]
+  expect(store.messageById(message.id)).toEqual(message)
+  store['apply']({ kind: 'messagesRemoved', ids: [message.id] })
+  expect(store.messageById(message.id)).toBeNull()
+  await expect(store.decideProposal(message.id, 0, proposal, 'applyProposal')).rejects.toThrow()
+  expect(call).not.toHaveBeenCalled()
+})
+
 test('a partial batch applies only reported successes, keeps failures retryable and tracks forwarded cards', async () => {
   const message = cardMessage({ ...data.message, run: { ...data.message.run, agentDraft: proposedAgent } })
   const store = await decisionStore(new Snapshot({ messages: [message] }))
@@ -251,6 +262,19 @@ test.each([
   call.mockResolvedValueOnce(null)
   await store.decide(a, true, null, true)
   expect(call).toHaveBeenCalledWith('decideApproval', { id: a.id, decision: 'approved', ...(allowed ? { always: true } : {}) })
+})
+
+test('a server can require a one-time approval even for an admin', async () => {
+  const a = Approval.decode({ ...data.access, tool: 'send_email', canAlways: false })
+  const store = await decisionStore(new Snapshot({
+    you: 'me', people: [new Person({ id: 'me', role: 'admin' })], inbox: new Inbox({ approvals: [a] }),
+  }))
+  expect(store.canRemember(a)).toBe(false)
+  await expect(store.decide(a.copy({ canAlways: true }), true, null, true)).rejects.toThrow()
+  expect(call).not.toHaveBeenCalled()
+  call.mockResolvedValueOnce(null)
+  await store.decide(a, true, null, true)
+  expect(call).toHaveBeenCalledWith('decideApproval', { id: a.id, decision: 'approved' })
 })
 
 test('checks coverage again when a decision is sent and refuses outdated evidence', async () => {

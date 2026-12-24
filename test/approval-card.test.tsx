@@ -68,16 +68,33 @@ describe('the approval card', () => {
     expect(app).not.toContain('Concluído')
   })
 
-  it('leads with the action and its target, its status a quiet row above', () => {
+  it('leads with the reason, and says the connector, the action and its target right under it', () => {
     const html = card()
-    expect(html).toMatch(/approval__title[^>]*>Delete task <strong>“Demo task”<\/strong>/)
-    // The status row comes before the title, and the risk is on the other end of it.
-    expect(html.indexOf('Esperando você')).toBeLessThan(html.indexOf('approval__title'))
-    expect(html).toContain('Conector:')
-    expect(html).toContain('Tasks')
-    expect(html).toContain('Alvo:')
-    expect(html).toContain('Demo task, ID 2')
-    expect(html).toContain('This will delete the selected task.')
+    expect(html).toContain('ticket')
+    expect(html.indexOf('Lia espera sua aprovação')).toBeLessThan(html.indexOf('approval__title'))
+    expect(html).toMatch(/approval__title[^>]*>This will delete the selected task</)
+    expect(html).toMatch(/Tasks · Delete task <strong>Demo task, ID 2<\/strong>/)
+    // The rest is one click away.
+    expect(html).toContain('Ver detalhes')
+    expect(html).not.toContain('approval__details')
+  })
+
+  it('leads with the action when there is no reason, or one too long for a title', () => {
+    expect(card(approval({ why: '' }))).toMatch(/approval__title[^>]*>Delete task <strong>“Demo task”<\/strong>/)
+    const long = card(approval({ why: 'Because of this. '.repeat(20) }))
+    expect(long).toMatch(/approval__title[^>]*>Delete task <strong>“Demo task”<\/strong>/)
+    expect(long).toContain('approval__why')
+  })
+
+  it('never folds what is being approved: a command, a high-risk call, or a call whose target it cannot name', () => {
+    const command = card(approval({ connectorId: 'computador', connectorName: 'Computador', tool: 'bash', args: { command: 'rm -rf build' }, why: 'Clean up.' }))
+    expect(command).toMatch(/approval__command[^>]*>rm -rf build</)
+    expect(command).not.toMatch(/approval__title[^>]*>Clean up</)
+    const risky = card(approval({ highRisk: true }))
+    expect(risky).toMatch(/approval__title[^>]*>Delete task/)
+    expect(risky).toContain('approval__details')
+    const unnamed = card(approval({ args: { amount: 900 } }))
+    expect(unnamed).toContain('900')
   })
 
   it('a high-risk call shows the exact details already open and asks for a hold, not a click', () => {

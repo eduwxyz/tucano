@@ -206,7 +206,7 @@ export function PersonAccessDialog({ person, onClose }: { person: Person; onClos
     )
   }
   return (
-    <Modal title={L('ui.personAccess.whatNameSees', { name })} onClose={onClose} className="access-dialog">
+    <Modal usage="person_access" title={L('ui.personAccess.whatNameSees', { name })} onClose={onClose} className="access-dialog">
       <AccessChoice value={draft} onChange={(a) => (setDraft(a), setError(''))} who={name} />
       {error && <p className="note note--error">{error}</p>}
       <footer className="modal__foot">

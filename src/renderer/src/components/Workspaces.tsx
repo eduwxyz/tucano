@@ -2,10 +2,15 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
 import { sortWorkspaces, workspaceLabel, type WorkspaceList } from '../../../shared/workspaces'
 import type { DesktopPlaces } from '../../../shared/servers'
-import { amAdmin, amOwner, getState, navigate, openDialog, shortcut, teamMode, updateSettings, useStore, windowless, type State } from '../store'
-import { Icon } from './ui'
+import { canInvite, amAdmin, amOwner, getState, initials, navigate, openDialog, setTab, shortcut, teamMode, updateSettings, useStore, windowless, type Person, type State } from '../store'
+import { useDark } from '../skin'
+import { AccountHead, AccountPlaces, AccountServerPlaces } from './AccountMenu'
+import { useDesktopLayout } from './DesktopBar'
+import { NoticesButton } from './Notices'
+import { Icon, MeAvatar } from './ui'
 import { useServers } from './Servers'
 import { useSidebarParts } from './Missions'
+import { used } from '../usage'
 import { openFeedback } from './Feedback'
 import { setChannelHidden, topLabel, setHidden, useAvailable, useHidden, useHiddenChannels } from './sidebar-top'
 import { followOmarchy, useOmarchy } from '../omarchy'
@@ -62,13 +67,16 @@ function connectorsHint(s: State): string {
   return ''
 }
 
-// The workspace's name at the top of the sidebar opens this menu: the workspaces (switch, create,
+// The workspace's name at the sidebar's foot (at its top in Leve) opens this menu: the workspaces (switch, create,
 // manage), pausing the agents, and the missions when they were hidden. The theme and what shows in
 // the sidebar live in Configurações › Aparência; Conectores and Configurações sit at the sidebar's
 // foot (SidebarFoot), where people look for them.
 // `leve`: Leve's sidebar, where the workspace and the person are one card. `face` goes on the
 // workspace's mark, `who` under its name, and `me` opens the menu (it is handed what closes it).
-export function WorkspaceMenu({ leve }: { leve?: { face: ReactNode; who: ReactNode; me: (close: () => void) => ReactNode } } = {}): ReactNode {
+// `account`: Completo's, at the sidebar's foot. In a team it wears the person (`me`), the workspace under
+// the name, and the menu starts with them; then the workspaces, each with its pencil (AccountMenu.tsx), and,
+// for everyone, the way to tell us something.
+export function WorkspaceMenu({ leve, account, me }: { leve?: { face: ReactNode; who: ReactNode; me: (close: () => void) => ReactNode }; account?: boolean; me?: Person } = {}): ReactNode {
   const name = useStore((s) => workspaceLabel(s.settings))
   const paused = useStore((s) => !!s.settings.paused)
   const omarchy = useOmarchy()
@@ -77,6 +85,8 @@ export function WorkspaceMenu({ leve }: { leve?: { face: ReactNode; who: ReactNo
   const { list, error: loadError } = useWorkspaceList()
   const selectedId = list?.selected
   const workspaces = sortWorkspaces(list?.workspaces)
+  const ready = workspaces.filter((w) => w.status === 'ready')
+  const allPaused = ready.length > 0 && ready.every((w) => w.paused)
   const servers = useServers()
   // A server's page in the desktop app lists the app's workspaces and servers here, as the app's own
   // menu does, and once it does, the app takes away its bar over the page (src/main/servers.ts).
@@ -119,9 +129,14 @@ export function WorkspaceMenu({ leve }: { leve?: { face: ReactNode; who: ReactNo
   }
   return (
     <div className="workspace-picker ws-menu" ref={root}>
-      <button ref={button} className="workspace-picker__button" title={name} aria-label={L('ui.workspaces.nameWorkspacesAndSettings', { name })} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <WorkspaceMark key={selectedPicture ?? ''} className="workspace__logo" name={name} picture={selectedPicture} />
-        {leve ? (
+      <button ref={button} className="workspace-picker__button" title={name} aria-label={L('ui.workspaces.nameWorkspacesAndSettings', { name })} aria-haspopup="menu" aria-expanded={open} onClick={() => (open || used('account_menu'), setOpen(!open))}>
+        {me ? <MeAvatar initials={initials(me.name)} picture={me.picture} size={30} /> : <WorkspaceMark key={selectedPicture ?? ''} className="workspace__logo" name={name} picture={selectedPicture} />}
+        {me ? (
+          <span className="workspace__text">
+            <span className="workspace__name">{me.name}</span>
+            <span className="workspace__where">{onServer && <Icon name="globe" size={11} />} <span className="truncate">{name}</span></span>
+          </span>
+        ) : leve ? (
           <>
             <span className="workspace__face">{leve.face}</span>
             <span className="workspace__text">
@@ -155,8 +170,25 @@ export function WorkspaceMenu({ leve }: { leve?: { face: ReactNode; who: ReactNo
       }}>
         {leve && leve.me(() => setOpen(false))}
         {leve && <div className="menu__sep" role="separator" />}
+        {account && me && <AccountHead me={me} onOpen={pick(() => (setTab('settings', 'pessoas'), navigate({ kind: 'settings' })))} />}
+        {account && api && (
+          <AccountPlaces
+            workspaces={workspaces}
+            selected={selectedId}
+            servers={servers}
+            busy={busy}
+            onSwitch={(id) => void perform(() => api.switch(id))}
+            onEdit={(id) => pick(() => openDialog({ kind: 'workspaces', edit: id }))()}
+            onCreate={pick(() => openDialog({ kind: 'workspaces', create: true }))}
+            onServer={(id) => pick(() => window.tucano.servers!.open(id))()}
+          />
+        )}
+        {account && !api && desktop && places && (
+          <AccountServerPlaces places={places} name={name} picture={selectedPicture} onWorkspace={(id) => pick(() => desktop.go({ kind: 'workspace', id }))()} onServer={(id) => pick(() => desktop.go({ kind: 'server', id }))()} />
+        )}
+        {account && (me || api || places) && <div className="menu__sep" role="separator" />}
         {/* The workspaces, where this window can switch them (not in a browser on a server). */}
-        {api && <>
+        {!account && api && <>
           <div className="workspace-picker__head">
             <span className="ws-menu__label">{servers.length ? L('ui.workspaces.onThisComputer') : 'Workspaces'}</span>
             <div className="workspace-picker__actions">
@@ -185,7 +217,7 @@ export function WorkspaceMenu({ leve }: { leve?: { face: ReactNode; who: ReactNo
           <div className="menu__sep" role="separator" />
         </>}
         {/* A server's page in the desktop app: the way back, the app's workspaces and the other servers. */}
-        {!api && desktop && places && <>
+        {!account && !api && desktop && places && <>
           <div className="workspace-picker__head"><span className="ws-menu__label">{L('ui.workspaces.onThisComputer')}</span></div>
           {places.workspaces.map((w) => <button key={w.id} className="menu__item" role="menuitem" onClick={pick(() => desktop.go({ kind: 'workspace', id: w.id }))}>
             <span className="ws-menu__logo" aria-hidden="true">{w.name.slice(0, 1)}</span>
@@ -210,6 +242,12 @@ export function WorkspaceMenu({ leve }: { leve?: { face: ReactNode; who: ReactNo
             <span className="grow">{paused ? L('ui.workspaces.resumeTheTeam') : L('ui.workspaces.pauseTheTeam')}</span>
           </button>
         )}
+        {account && api && workspaces.length > 1 && (
+          <button className="menu__item" data-use="workspace_pause_all" role="menuitem" disabled={busy} onClick={() => void perform(() => api.setPaused(!allPaused)).then(() => setOpen(false))}>
+            <Icon name={allPaused ? 'play' : 'pause'} size={15} />
+            <span className="grow">{allPaused ? L('ui.workspaces.resumeEveryWorkspace') : L('ui.workspaces.pauseEveryWorkspace')}</span>
+          </button>
+        )}
         {omarchy && (
           <button className="menu__item ws-menu__part" role="menuitemcheckbox" aria-checked={omarchy.on} onClick={() => followOmarchy(!omarchy.on)}>
             <span className={`ws-menu__box ${omarchy.on ? 'is-on' : ''}`} aria-hidden="true">{omarchy.on && <Icon name="check" size={11} />}</span>
@@ -223,6 +261,12 @@ export function WorkspaceMenu({ leve }: { leve?: { face: ReactNode; who: ReactNo
           <button className="menu__item" role="menuitem" onClick={pick(() => updateSettings({ onboarding: { ...getState().settings.onboarding, done: true, checklistHidden: false } }))}>
             <Icon name="spark" size={15} />
             <span className="grow">{L('ui.workspaces.showTheMissions')}</span>
+          </button>
+        )}
+        {account && (
+          <button className="menu__item" role="menuitem" onClick={pick(() => void openFeedback())}>
+            <Icon name="ask" size={15} />
+            <span className="grow">{L('ui.workspaces.sendFeedback')}</span>
           </button>
         )}
         {(error || loadError) && <p className="field__error" role="alert">{error || loadError}</p>}
@@ -268,39 +312,58 @@ export function SidebarParts(): ReactNode {
   )
 }
 
-// The sidebar's foot: Conectores by name (it's what a new person needs to find) with what needs them
-// there, the Cofre under it (what the agents may reach outside, both), and Configurações as the gear
-// everyone looks for in this corner.
+// The sidebar's foot: a way to bring people in, for whoever may; Conectores by name (it's what a new person needs to find) with what needs them
+// there, and the Cofre under it (what the agents may reach outside, both).
 export function SidebarFoot(): ReactNode {
-  const platform = useStore((s) => s.platform)
   const hint = useStore(connectorsHint)
   const onConnectors = useStore((s) => s.view?.kind === 'connectors')
   const onVault = useStore((s) => s.view?.kind === 'vault')
-  const onSettings = useStore((s) => s.view?.kind === 'settings')
   const parts = useSidebarParts()
   const fresh = parts.fresh('connectors')
-  const onFeedback = useStore((s) => s.dialog?.kind === 'feedback')
+  const inviting = useStore(canInvite)
   return (
     <div className="sidebar__foot-rows">
-      {/* Always in sight, for everyone: the way to tell us something. */}
-      <button className={`sidebar__tool ${onFeedback ? 'is-active' : ''}`} onClick={() => void openFeedback()}>
-        <Icon name="ask" size={15} />
-        <span className="grow">{L('ui.workspaces.sendFeedback')}</span>
-      </button>
+      {inviting && (
+        <button className="sidebar__tool sidebar__tool--invite" onClick={() => openDialog({ kind: 'invite' })}>
+          <Icon name="userPlus" size={15} />
+          <span className="grow">{L('ui.workspaces.invitePeople')}</span>
+        </button>
+      )}
       <button className={`sidebar__tool sidebar__tool--connectors ${onConnectors ? 'is-active' : ''}`} title={hint || undefined} onClick={() => (fresh && parts.seen('connectors'), navigate({ kind: 'connectors' }))}>
         <Icon name="plug" size={15} />
         <span className="grow">{L('ui.workspaces.connectors')}</span>
         {hint ? <span className="ws-dot" aria-label={hint} /> : fresh ? <span className="nav-item__new">{L('ui.workspaces.new')}</span> : null}
       </button>
-    <div className="sidebar__tools">
       <button className={`sidebar__tool ${onVault ? 'is-active' : ''}`} onClick={() => navigate({ kind: 'vault' })}>
         <Icon name="key" size={15} />
         <span className="grow">{L('ui.workspaces.vault')}</span>
       </button>
-      <button className={`icon-btn sidebar__gear ${onSettings ? 'is-active' : ''}`} title={L('ui.workspaces.settingsShortcut', { shortcut: shortcut(platform, ',') })} aria-label={L('ui.workspaces.settings')} onClick={() => navigate({ kind: 'settings' })}>
+    </div>
+  )
+}
+
+// The last line of the sidebar: whose this is (its menu opens upward), what happened, light or dark, and
+// the gear everyone looks for in this corner.
+export function SidebarAccount({ me }: { me?: Person }): ReactNode {
+  const desktop = useDesktopLayout()
+  const platform = useStore((s) => s.platform)
+  const onSettings = useStore((s) => s.view?.kind === 'settings')
+  const omarchy = useOmarchy()
+  const dark = useDark()
+  const side = dark ? L('ui.workspaces.switchToLight') : L('ui.workspaces.switchToDark')
+  return (
+    <div className="bar-account">
+      <WorkspaceMenu account me={me} />
+      {desktop && <NoticesButton />}
+      {/* Following an Omarchy desktop's theme, the side is the desktop's. */}
+      {!omarchy?.on && (
+        <button className="icon-btn" data-use="theme_side" title={side} aria-label={side} onClick={() => updateSettings({ theme: dark ? 'light' : 'dark' })}>
+          <Icon name={dark ? 'sun' : 'moon'} size={16} />
+        </button>
+      )}
+      <button data-use="settings_gear" className={`icon-btn sidebar__gear ${onSettings ? 'is-active' : ''}`} title={L('ui.workspaces.settingsShortcut', { shortcut: shortcut(platform, ',') })} aria-label={L('ui.workspaces.settings')} onClick={() => navigate({ kind: 'settings' })}>
         <Icon name="gear" size={16} />
       </button>
-    </div>
     </div>
   )
 }

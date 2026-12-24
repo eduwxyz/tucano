@@ -43,7 +43,7 @@ export function needsFullApp(a: Approval): boolean {
 }
 
 export function mayRemember(a: Approval): boolean {
-  return !a.highRisk && !a.account && !a.computerOwner && !needsFullApp(a) &&
+  return a.canAlways && !a.highRisk && !a.account && !a.computerOwner && !needsFullApp(a) &&
     !['open_pr', 'request_access', 'connect_account', 'composio_remote_workbench', 'composio_remote_bash_tool', 'node_approved'].includes(a.tool.toLowerCase()) &&
     !['navegador', 'apps', 'whatsapp'].includes(a.connectorId)
 }

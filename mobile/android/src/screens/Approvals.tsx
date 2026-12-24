@@ -346,7 +346,7 @@ export function ApprovalSheet({
             <Icon name={Icons.GppMaybe} size={18} color={T.text2} />
             <Text style={[body(14), { color: T.text2, flex: 1 }]}>{t('Vale só pra esta ação, com estes valores. Ações de alto risco sempre perguntam.')}</Text>
           </View>
-        ) : !canAlways ? null : (
+        ) : canAlways ? (
           <>
             <Pressable
               onPress={() => {
@@ -373,7 +373,7 @@ export function ApprovalSheet({
               <Text style={[body(13), { color: T.text3, paddingHorizontal: 8, paddingTop: 6 }]}>{t('%@ vai usar %@ sem pedir de novo.', name, approval.toolWords)}</Text>
             ) : null}
           </>
-        )}
+        ) : null}
       </ScrollView>
       {/* The decision, always in reach under what scrolls. */}
       <View style={{ alignSelf: 'stretch', backgroundColor: T.bg, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 }}>

@@ -566,6 +566,22 @@ export function HarnessMcps({ onAdded }: { onAdded: (id: string) => void }): Rea
     }
   }, [connectors])
 
+  // Every one not here yet, one after another: one that fails says why on its row, and the others come.
+  async function addAll(): Promise<void> {
+    setBusy('*')
+    setError(null)
+    let failed: { key: string; message: string } | null = null
+    for (const m of found ?? [])
+      if (!m.added)
+        try {
+          await importHarnessMcp(m.key)
+        } catch (err) {
+          failed ??= { key: m.key, message: err instanceof Error ? err.message : String(err) }
+        }
+    setError(failed)
+    setBusy('')
+  }
+
   async function add(m: HarnessMcp): Promise<void> {
     setBusy(m.key)
     setError(null)
@@ -581,11 +597,17 @@ export function HarnessMcps({ onAdded }: { onAdded: (id: string) => void }): Rea
   if (!found && failed) return <p className="hint hint--warn">{L('ui.harness.couldntLookForMcpServers')}</p>
   if (!found) return <p className="muted">{L('ui.harness.lookingForMcpServers')}</p>
   if (!found.length) return <p className="muted">{L('ui.harness.noMcpServersFound', { button: L('ui.pages.addCustom') })}</p>
+  const left = found.filter((m) => !m.added).length
   return (
     <section className="card from-harness">
       <div className="from-harness__head">
         <strong>{L('ui.harness.inClaudeCodeCodexAndOthers')}</strong>
         <span className="muted small">{L('ui.harness.mcpServersYouAlreadySetUp')}</span>
+        {left > 1 && (
+          <button className="btn btn--sm from-harness__all" disabled={!!busy} onClick={() => void addAll()}>
+            {busy === '*' ? L('ui.harness.adding') : L('ui.harness.addAllN', { n: left })}
+          </button>
+        )}
       </div>
       {found.map((m) => (
         <div key={m.key} className="from-harness__row">
@@ -606,7 +628,7 @@ export function HarnessMcps({ onAdded }: { onAdded: (id: string) => void }): Rea
           {m.added ? (
             <span className="tag tag--ok">{L('ui.harness.added')}</span>
           ) : (
-            <button className="btn btn--sm" disabled={busy === m.key} onClick={() => void add(m)}>
+            <button className="btn btn--sm" disabled={!!busy} onClick={() => void add(m)}>
               {busy === m.key ? L('ui.harness.adding') : L('ui.harness.add')}
             </button>
           )}

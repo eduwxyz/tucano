@@ -29,7 +29,7 @@ A tela **Uso e limites** (Usage and limits) mostra o total bruto de tokens do m�
 O **Boletim** (Report) mostra a semana: quantas respostas terminaram bem, por agente e por tarefa, e o que falhou, foi cortado ou recusado, com link pra resposta. Setas ← → trocam a semana.
 
 ## Pausar tudo
-O botão de pausa no topo da barra lateral pausa o workspace: nenhum agente começa a trabalhar e nenhuma rotina roda. O que já está rodando termina. O mesmo botão retoma.
+**Pausar o time**, no menu da conta (pé da barra lateral), pausa tudo: nenhum agente começa a trabalhar e nenhuma rotina roda. O que já está rodando termina. Ali também retoma.
 
 ## Horário de silêncio
 Em **Configurações › Agentes** › **Rotinas** › **Horário de silêncio**: rotinas e gatilhos esperam e rodam quando ele acaba. O que você mandar continua sendo respondido.

@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { L } from '../shared/lang'
 import type { Agent } from '../shared/types'
+import { FELT_LOOK } from '../shared/felt'
+import { NEW_INSTALL_SKIN } from '../shared/skins'
 import type { Db } from './db'
 
 export function initializeWorkspace(db: Db, env: NodeJS.ProcessEnv = process.env): void {
   if (!db.created) return
+  db.setSettings({ skin: NEW_INSTALL_SKIN, looksSeen: true })
   // Demo seeding belongs to the original test install, never a workspace made
   // from the switcher. Even in fake mode those follow the normal introduction.
   const demo = env['TUCANO_DEFAULT_WORKSPACE'] !== '0' &&
@@ -16,7 +19,7 @@ export function initializeWorkspace(db: Db, env: NodeJS.ProcessEnv = process.env
 
 // First run: a small team and three channels, so there is someone to talk to.
 export function seed(db: Db): void {
-  const agent = (a: Omit<Agent, 'id' | 'used' | 'grants' | 'memory' | 'computer' | 'archived'>): Agent => ({ ...a, id: randomUUID(), used: 0, grants: {}, memory: 'auto', computer: false, archived: false })
+  const agent = (a: Omit<Agent, 'id' | 'used' | 'grants' | 'memory' | 'computer' | 'archived'>): Agent => ({ ...a, ...FELT_LOOK, id: randomUUID(), used: 0, grants: {}, memory: 'auto', computer: false, archived: false })
   const lia = agent({
     name: 'Lia',
     handle: 'lia',

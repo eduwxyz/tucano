@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { L } from '../../../shared/lang'
 import { readSession, writeSession } from '../session'
 import { getState, shortcut, useStore } from '../store'
+import { used } from '../usage'
 import { Icon } from './ui'
 
 export type Density = 'compact' | 'normal' | 'roomy'
@@ -54,6 +55,7 @@ export function useLayout(ready: boolean, mac: boolean): DesktopLayout {
     if (s.auto || s.focus) show((p) => !p)
     else {
       const next = !s.manual
+      used(next ? 'sidebar_hide' : 'sidebar_show')
       setManual(next)
       writeSession('sidebar', next ? 'hidden' : '')
     }
@@ -73,7 +75,7 @@ export function useLayout(ready: boolean, mac: boolean): DesktopLayout {
       }
       if (!s.ready || getState().dialog || !e.shiftKey || e.altKey || !(s.mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) return
       if (e.code === 'KeyB') toggle()
-      else if (e.code === 'KeyF') concentrate((f) => !f)
+      else if (e.code === 'KeyF') (used('focus_mode'), concentrate((f) => !f))
       else return
       e.preventDefault()
       e.stopPropagation()
@@ -89,7 +91,7 @@ export function useLayout(ready: boolean, mac: boolean): DesktopLayout {
     density,
     toggle,
     hide: () => show(false),
-    concentrate: () => concentrate((f) => !f),
+    concentrate: () => (used('focus_mode'), concentrate((f) => !f)),
     resize: (value: Density) => {
       resize(value)
       writeSession('density', value === 'normal' ? '' : value)

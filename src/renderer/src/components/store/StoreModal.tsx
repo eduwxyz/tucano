@@ -2,6 +2,6 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { Modal } from '../Modal'
 
-export function StoreModal(props: ComponentProps<typeof Modal>): ReactNode {
-  return <div className="lj-dialog"><Modal {...props} /></div>
+export function StoreModal(props: Omit<ComponentProps<typeof Modal>, 'usage'>): ReactNode {
+  return <div className="lj-dialog"><Modal usage="store" {...props} /></div>
 }
