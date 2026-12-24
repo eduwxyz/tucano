@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { actionMode, policyOf, requesterDecides } from '../src/shared/actions'
 import { headsOf } from '../src/shared/org'
 import type { Agent } from '../src/shared/types'
-import { areaCandidates, areaOf, guardOn, keeperOf, LEVE_KINDS, newAreaPatches, newAreaReady, okChoices, okMeans, okPatch, okState, orgLead, orgOf, searchOrg, whereLine } from '../src/renderer/src/components/leve/team/org-data'
+import { areaCandidates, areaOf, guardOn, keeperOf, LEVE_KINDS, newAreaPatches, newAreaReady, okChoices, okMeans, okPatch, okForOthers, okState, orgLead, orgOf, searchOrg, whereLine } from '../src/renderer/src/components/leve/team/org-data'
 
 const agent = (id: string, extra: Partial<Agent> = {}): Agent => ({ id, name: id.charAt(0).toUpperCase() + id.slice(1), handle: id, role: '', color: 'teal', instructions: '', modelId: 'sonnet', effort: 'medium', limit: 0, used: 0, grants: {}, memory: 'auto', computer: false, archived: false, ...extra }) as Agent
 
@@ -178,6 +178,15 @@ describe('when a colleague needs an ok', () => {
     // A rule made elsewhere still shows as it is.
     expect(okState('pay', { actionRules: { pay: 'auto' } }, {})).toBe('alone')
     expect(okState('pay', {}, { autonomy: 'free' })).toBe('alone')
+  })
+
+  it('with no guardrails, says whose ok someone else still waits for, and nothing where a rule lets it go for everyone', () => {
+    expect(okForOthers('send', { autonomy: 'free' }, {})).toBe('keeper')
+    expect(okForOthers('send', {}, { autonomy: 'free' })).toBe('keeper')
+    expect(okForOthers('send', { autonomy: 'free', askRequester: ['send'] }, {})).toBe('requester')
+    expect(okForOthers('send', { autonomy: 'free', actionRules: { send: 'auto' } }, {})).toBeUndefined()
+    expect(okForOthers('send', { autonomy: 'normal' }, {})).toBeUndefined()
+    expect(okMeans('send', 'alone', 'Beto', false, 'keeper')).toBe('Manda sem perguntar a ninguém. Se quem pediu não cuida dele, espera o ok de quem cuida.')
   })
 
   it('picking a state saves the rule and who gives the ok, and reads back as picked', () => {

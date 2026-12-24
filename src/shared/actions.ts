@@ -109,13 +109,15 @@ export interface Policy {
   guard?: boolean // the outside-content guard (OUTBOUND): policyOf says when it is on
 }
 
-export const policyOf = (agent: { actionRules?: ActionRules; autonomy?: Autonomy; outsideGuard?: boolean } | undefined, settings: { actionRules?: ActionRules; autonomy?: Autonomy; outsideGuard?: boolean }): Policy => ({
-  agentRules: agent?.actionRules,
-  agentLevel: agent?.autonomy,
-  globalRules: settings.actionRules,
-  globalLevel: settings.autonomy,
-  guard: guardOf(agent, settings)
-})
+// `forOther`: the reply is for someone who doesn't answer for the agent (with several people: not the person it
+// belongs to, an admin or whoever covers for them). "No guardrails" is what the agent's person gave themselves,
+// so for anyone else it counts as normal: what's sensitive goes to that person's ok. Rules by action and what
+// was allowed for good were set action by action, and hold for everyone.
+export const policyOf = (agent: { actionRules?: ActionRules; autonomy?: Autonomy; outsideGuard?: boolean } | undefined, settings: { actionRules?: ActionRules; autonomy?: Autonomy; outsideGuard?: boolean }, forOther = false): Policy => {
+  const held = forOther && (agent?.autonomy ?? settings.autonomy) === 'free'
+  const level: Autonomy | undefined = held ? 'normal' : agent?.autonomy
+  return { agentRules: agent?.actionRules, agentLevel: level, globalRules: settings.actionRules, globalLevel: settings.autonomy, guard: guardOf({ autonomy: level, outsideGuard: agent?.outsideGuard }, settings) }
+}
 
 // Whether the outside-content guard is on, most specific first: the agent's own switch, its own "no guardrails"
 // (which means it), the switch in Settings. With none of them said, on, unless Settings' level is no guardrails.

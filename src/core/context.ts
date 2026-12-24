@@ -17,6 +17,7 @@ export const HISTORY_LIMIT = 30
 export type PromptOpts = {
   agent: Agent
   settings: Pick<Settings, 'workspaceName' | 'context' | 'autonomy' | 'outsideGuard'>
+  forOther?: boolean // for someone who doesn't answer for the agent: "no guardrails" isn't theirs (policyOf)
   conversation: Conversation
   peers: Agent[]
   memories?: { aboutMe: Memory[]; own: Memory[]; searchable?: number }
@@ -77,7 +78,7 @@ export const writingGuide = (me: string): string =>
 export function systemPrompt(opts: PromptOpts): string {
   const { agent, settings, conversation, peers, canRemember, hasComputer, computerOff, macFolder, web, pageTool, browser, browserLogins, browserProfile, apps, routines, skills, connectors, builderGuide, people } = opts
   const me = settings.workspaceName || L('core.context.user')
-  const policy = policyOf(agent, settings)
+  const policy = policyOf(agent, settings, opts.forOther)
   // A closed channel and a conversation between two people say who reads them: an agent that takes everyone
   // in the Tucano as present tells someone who is there that they "aren't in this conversation", or the reverse.
   const here = conversation.kind !== 'dm' && conversation.people ? conversation.people.map((x) => people?.find((p) => p.id === x.id)?.name).filter(Boolean).join(', ') : ''

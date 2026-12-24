@@ -1732,6 +1732,7 @@ function AutonomyControls({ own, inherited, perAgent, readOnly, onChange }: { ow
   const level = own.autonomy
   const effective: Autonomy = level ?? inherited?.autonomy ?? 'normal'
   const guard = inherited ? guardOf(own, inherited) : guardOf(undefined, own)
+  const team = useStore(teamMode)
   const pick = async (next: Autonomy | undefined): Promise<void> => {
     if ((next ?? inherited?.autonomy) === 'free' && effective !== 'free') {
       if (!(await confirmNoGuardrails())) return
@@ -1753,6 +1754,7 @@ function AutonomyControls({ own, inherited, perAgent, readOnly, onChange }: { ow
       </div>
       <p className="muted small">
         {autonomyHint(effective)}
+        {effective === 'free' && team ? ` ${L('ui.pages.noGuardrailsForWhoLooksAfter')}` : ''}
         {effective === 'free' && guard ? ` ${L('ui.pages.withTheGuardBelowEnabled')}` : ''}
         {perAgent && !level ? ` ${L('ui.pages.defaultFollowsSettingsAgents', { autonomyLabel: autonomyLabel(effective).toLocaleLowerCase(locale()) })}` : ''}
       </p>
@@ -1781,6 +1783,7 @@ function AutonomyRows({ own, inherited, readOnly, onChange, finerOpen, onFiner, 
   const level = own.autonomy
   const effective: Autonomy = level ?? inherited.autonomy ?? 'normal'
   const guard = guardOf(own, inherited)
+  const team = useStore(teamMode)
   // A "no guardrails" turned down puts the pick back (the menu would keep showing what was clicked).
   const [asked, setAsked] = useState(0)
   const pick = async (next: Autonomy | undefined): Promise<void> => {
@@ -1797,6 +1800,7 @@ function AutonomyRows({ own, inherited, readOnly, onChange, finerOpen, onFiner, 
         sub={
           <>
             {autonomyHint(effective)}
+            {effective === 'free' && team ? ` ${L('ui.pages.noGuardrailsForWhoLooksAfter')}` : ''}
             {effective === 'free' && guard ? ` ${L('ui.pages.withTheGuardBelowEnabled')}` : ''}
             {!level ? ` ${L('ui.pages.defaultFollowsSettingsAgents', { autonomyLabel: autonomyLabel(effective).toLocaleLowerCase(locale()) })}` : ''}
           </>

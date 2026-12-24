@@ -16,6 +16,9 @@ Só o que você marcou pra pedir, ou o que só você pode dar:
 - Um acesso, um login ou uma conta que falta.
 - Uma ação na conta ou no perfil de navegador de outra pessoa do time: quem decide é ela (veja **aprovacoes**).
 
+## Num time
+**Sem travas** vale quando quem pede é quem cuida do agente, quem cobre essa pessoa ou um admin. Num pedido de outra pessoa, o agente age como no **Normal**: o que é sensível vira pedido pra quem cuida dele. Regras por ação e **sempre permitir** valem pra todos.
+
 ## A proteção depois de ler algo de fora
 Um e-mail ou uma página podem trazer instruções escondidas de outra pessoa. **Depois de ler algo de fora, pedir antes do que não dá pra desfazer** segura o agente nessa hora, mesmo onde uma regra o deixa agir. Vem ligada em Cuidadoso e Normal. Escolher **Sem travas** desliga; dá pra ligar de novo ali mesmo, e aí ele volta a pedir em quase todo clique e envio.
 

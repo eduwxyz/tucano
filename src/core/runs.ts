@@ -533,7 +533,7 @@ type ReplyOpts = { routineCurrent?: () => boolean; study?: boolean; webhook?: bo
 // before taking one leaves it in its chain, marked as not read (see `steerLeftovers`).
 // `message`: a message the person wrote in the thread where this reply works (see `send`). That one is
 // posted, and if the reply ends before reading it, it gets a reply of its own.
-type SteerNote = { id: string; who: string; text: string; message?: string }
+type SteerNote = { id: string; who: string; by: string; text: string; message?: string } // `by`: the person's id
 // A reply waiting for its agent to finish there. Only a send the person marked as queued waits, and
 // what goes on with a reply the person is already reading (an approval's outcome, a question's
 // refusal, a browser hand-back): a message of theirs, a routine, a retry and a reply going on past
@@ -805,7 +805,7 @@ export class Runner {
     // before any message of mine exists: nothing of a steer ever shows up in the channel or the DM as
     // something to answer. With no reply running there — or with a picture or a file, which a tool
     // result can't carry — there is nothing to steer, and the text goes on as a prompt like any other.
-    if (opts.mode === 'steer' && typed && !asked && pictures.length === 0 && docs.length === 0 && this.steerIn(conv.id, thread, { who: writer.name, text: typed }, opts.steerTo))
+    if (opts.mode === 'steer' && typed && !asked && pictures.length === 0 && docs.length === 0 && this.steerIn(conv.id, thread, { who: writer.name, by: writer.id, text: typed }, opts.steerTo))
       return
 
     const mine: Message = { id: opts.id ?? randomUUID(), conversationId, author: { kind: 'person', id: writer.id }, text: body, at: Date.now(), ...(thread ? { threadId: thread } : {}), ...(opts.via ? { via: opts.via } : {}) }
@@ -935,7 +935,7 @@ export class Runner {
     if (thread && !asked && pictures.length === 0 && docs.length === 0 && body) {
       const into = responders.filter((a) => {
         const running = this.runningReply(a.id, conv.id, thread)
-        return !!running && this.steerIn(conv.id, thread, { who: writer.name, text: body, message: mine.id }, running)
+        return !!running && this.steerIn(conv.id, thread, { who: writer.name, by: writer.id, text: body, message: mine.id }, running)
       })
       if (into.length) {
         responders = responders.filter((a) => !into.includes(a))
@@ -2288,8 +2288,16 @@ export class Runner {
     const taken = new Set<string>([ASK_USER.name, POST_IN_CHANNEL.name, NEXT_STEPS.name, DELIVER_RESULT.name, DO_IT_MYSELF.name, VIEW_IMAGE.name, READ_ATTACHMENT.name, ACCESS_REQUEST, REQUEST_KEY, REQUEST_ACCOUNT, CONTINUE_IN_DM, CANT_DO.name, REMEMBER.name, SEARCH_THREADS.name, READ_THREAD.name, ...COMPUTER_TOOL_NAMES, ...BROWSER_TOOL_NAMES, ...APP_TOOL_NAMES, ...WHATSAPP_TOOL_NAMES, ...ROUTINE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...DOCS_TOOL_NAMES, ...DELEGATION_TOOL_NAMES, ...MINI_APP_TOOL_NAMES])
     // How far this agent goes on its own (src/shared/actions.ts): read again at each call, since it may change mid-turn.
     const kindsOf = (t: Pick<ConnectorTool, 'cls' | 'name'>): ActionKind[] => (t.cls === 'read' ? [] : toolActions(t.name))
-    const policy: Policy = policyOf(agent, settings)
-    const policyNow = async (): Promise<Policy> => policyOf(db.agent(agent.id), await this.deps.settings())
+    // Whether everyone this reply is for answers for the agent, as whoever gives its approvals does: if not, "no
+    // guardrails" isn't theirs, and what's sensitive waits for the agent's person. Someone else's word handed to
+    // it halfway (a steer) counts from there on.
+    const asking = new Set(requester.id ? [requester.id] : sharedAskers)
+    const forOther = (): boolean => {
+      const may = deciders(db, agent.id)
+      return !asking.size || [...asking].some((id) => !may.includes(id))
+    }
+    const policy: Policy = policyOf(agent, settings, forOther())
+    const policyNow = async (): Promise<Policy> => policyOf(db.agent(agent.id), await this.deps.settings(), forOther())
     // What a connector tool does when the turn starts, for its description (nothing from outside read yet).
     // `personal`: on someone's own account nothing was allowed for good, and a sensitive action always asks them.
     const judged = (t: ConnectorTool, connectorId: string, outside = false, personal = false): Verdict =>
@@ -3966,6 +3974,7 @@ ${note}`,
           const withSteers = (r: CallToolResult): CallToolResult => {
             const handed = control.steer?.splice(0) ?? []
             if (!handed.length) return r
+            for (const n of handed) asking.add(n.by)
             const said = handed.map(
               (n) => `${L('core.runs.whoWroteThisWhileYouWere', { who: n.who })}\n\n${n.text}`
             )
@@ -4009,6 +4018,7 @@ ${note}`,
     const promptOpts: PromptOpts = {
       agent,
       settings,
+      forOther: forOther(),
       conversation: conv,
       peers,
       memories: promptMemories,
