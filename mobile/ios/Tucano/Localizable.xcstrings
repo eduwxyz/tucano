@@ -6111,18 +6111,18 @@
         }
       }
     },
-    "Envia, apaga, publica, paga e clica sem te perguntar. Continua pedindo o que você marcou como alto risco e, com a proteção ligada, o que vai pra fora depois de ler algo de fora. Tudo fica nos passos de cada resposta.": {
+    "Envia, apaga, publica, paga e clica sem te perguntar. Só pede o que você marcou pra pedir: uma ferramenta de alto risco ou uma regra sua. A proteção contra texto de fora fica desligada: um e-mail ou uma página podem trazer instruções de outra pessoa, e ele pode agir por elas. Dá pra ligar de novo logo abaixo. Tudo fica nos passos de cada resposta.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "It sends, deletes, publishes, pays and clicks without asking you. It still asks for what you marked high risk and, with the guard on, for what goes out after reading something from outside. Everything stays in each reply’s steps."
+            "value": "It sends, deletes, publishes, pays and clicks without asking you. It asks only for what you marked to ask: a high-risk tool or a rule of yours. The guard against outside text is turned off: an email or a page can carry someone else’s instructions, and it may act on them. You can turn it back on right below. Everything stays in each reply’s steps."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Envia, apaga, publica, paga e clica sem te perguntar. Continua pedindo o que você marcou como alto risco e, com a proteção ligada, o que vai pra fora depois de ler algo de fora. Tudo fica nos passos de cada resposta."
+            "value": "Envia, apaga, publica, paga e clica sem te perguntar. Só pede o que você marcou pra pedir: uma ferramenta de alto risco ou uma regra sua. A proteção contra texto de fora fica desligada: um e-mail ou uma página podem trazer instruções de outra pessoa, e ele pode agir por elas. Dá pra ligar de novo logo abaixo. Tudo fica nos passos de cada resposta."
           }
         }
       }
@@ -6335,18 +6335,18 @@
         }
       }
     },
-    "Escrever e ações sensíveis ainda pedem sua aprovação.": {
+    "O que pede sua aprovação depende da autonomia do agente.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Writes and sensitive actions still ask for your approval."
+            "value": "What asks for your approval depends on the agent’s autonomy."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escrever e ações sensíveis ainda pedem sua aprovação."
+            "value": "O que pede sua aprovação depende da autonomia do agente."
           }
         }
       }
@@ -6960,18 +6960,19 @@
         }
       }
     },
-    "Faz tudo sozinho, sem pedir. O que você marcou como alto risco ainda pede.": {
+    "Vale quando quem pede é quem cuida do agente, quem cobre essa pessoa ou um admin. Num pedido de outra pessoa, o que é sensível espera o ok de quem cuida.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "It holds when whoever asks looks after the agent, covers for that person or is an admin. On anyone else’s request, sensitive actions wait for the ok of whoever looks after it."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Vale quando quem pede é quem cuida do agente, quem cobre essa pessoa ou um admin. Num pedido de outra pessoa, o que é sensível espera o ok de quem cuida."}}}},
+    "Faz tudo sozinho, sem pedir. Só pede o que você marcou pra pedir: uma ferramenta de alto risco ou uma regra sua.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Does everything on its own, without asking. What you marked high risk still asks."
+            "value": "Acts without approval. It asks only for what you marked to ask: a high-risk tool or a rule of yours."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Faz tudo sozinho, sem pedir. O que você marcou como alto risco ainda pede."
+            "value": "Faz tudo sozinho, sem pedir. Só pede o que você marcou pra pedir: uma ferramenta de alto risco ou uma regra sua."
           }
         }
       }
@@ -16218,18 +16219,18 @@
         }
       }
     },
-    "Um e-mail, uma página ou uma issue podem trazer instruções escritas por outra pessoa. Com isso ligado, depois de ler algo assim, enviar, publicar, pagar, apagar e clicar no que é arriscado pedem sua aprovação, mesmo onde uma regra deixa fazer sozinho.": {
+    "Um e-mail, uma página ou uma issue podem trazer instruções escritas por outra pessoa. Com isso ligado, depois de ler algo assim, enviar, publicar, pagar, apagar e clicar no que é arriscado pedem sua aprovação, mesmo onde uma regra deixa fazer sozinho. O que você marcou como “sempre permitir” não pede. Escolher “Sem travas” desliga.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "An email, a page or an issue can carry instructions someone else wrote. With this on, after reading something like that, sending, publishing, paying, deleting and risky clicks ask for your approval, even where a rule lets it do them alone."
+            "value": "An email, a page or an issue can carry instructions someone else wrote. With this on, after reading something like that, sending, publishing, paying, deleting and risky clicks ask for your approval, even where a rule lets it do them alone. What you marked “always allow” doesn’t ask. Picking “No guardrails” turns this off."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Um e-mail, uma página ou uma issue podem trazer instruções escritas por outra pessoa. Com isso ligado, depois de ler algo assim, enviar, publicar, pagar, apagar e clicar no que é arriscado pedem sua aprovação, mesmo onde uma regra deixa fazer sozinho."
+            "value": "Um e-mail, uma página ou uma issue podem trazer instruções escritas por outra pessoa. Com isso ligado, depois de ler algo assim, enviar, publicar, pagar, apagar e clicar no que é arriscado pedem sua aprovação, mesmo onde uma regra deixa fazer sozinho. O que você marcou como “sempre permitir” não pede. Escolher “Sem travas” desliga."
           }
         }
       }

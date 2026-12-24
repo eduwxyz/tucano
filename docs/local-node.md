@@ -30,7 +30,7 @@ On the server, someone else's computer shows with their name (e.g. "iMac · comp
 
 | Tool | What it does | How the server judges it |
 |---|---|---|
-| `node_bash` | Runs a command in a terminal on your computer | Like a local command: reading runs on its own; push, delete and publish follow each agent's rules. Never below "write". |
+| `node_bash` | Runs a command in a terminal on your computer | Like a local command: reading runs on its own; push, delete and publish follow each agent's rules. "Always allow" covers that kind of action on that computer only. Never below "write". |
 | `node_read_file`, `node_list` | Reads and lists files | **Only inside the folders you lend** |
 | `node_write_file`, `node_edit_file` | Writes and edits files | Only inside lent folders, and never in `.git`, `.husky`, `.envrc`, shell profiles or LaunchAgents. Never below "write". |
 | `node_approved` | A risky click or key in the browser or an app | Judged as a browser or apps action: "Never" refuses, "Does it alone" runs, otherwise it asks. Never "always allowed". |

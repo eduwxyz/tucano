@@ -4,10 +4,10 @@
 Cada workspace tem seus agentes, conversas, conectores e credenciais, memórias, rotinas, skills e wiki. Um não vê o conteúdo do outro.
 
 ## Trocar e ver os outros
-Clique no nome no topo da barra lateral. O menu lista os workspaces com as não lidas e as aprovações de cada um (só esses números, nada do conteúdo). As rotinas de todos continuam rodando enquanto outro está na tela. Uma notificação de outro workspace, clicada, troca pra ele.
+Clique na sua conta, no pé da barra lateral. O menu lista os workspaces e diz o que há de novo nos outros: as aprovações e as mensagens novas (só quantas, nada do conteúdo). As rotinas de todos continuam rodando enquanto outro está na tela. Uma notificação de outro workspace, clicada, troca pra ele.
 
 ## Criar
-1. No menu do topo, **+** (**Criar workspace**).
+1. No menu da sua conta, **Criar workspace**.
 2. **Nome do workspace**.
 3. **O que levar de “…”?**, marcando o que quiser do workspace atual:
    - **Configurações gerais**: seu nome, idioma, modelos do roteador e da memória, limites, horário de silêncio e voz.
@@ -22,14 +22,16 @@ Clique no nome no topo da barra lateral. O menu lista os workspaces com as não 
 
 Nunca vêm: mensagens, memórias, resumos, aprovações, histórico de uso, arquivos dos computadores, sessões do navegador e as contas extras do Claude Code e do Codex (os agentes usam o login padrão). Conectores com OAuth podem pedir login de novo.
 
-## Gerenciar
-A engrenagem no menu abre **Gerenciar workspaces**: trocar, pausar ou retomar cada um (ou **Pausar todos**), duplicar (abre o mesmo formulário com tudo marcado) e excluir.
+## Editar
+O **lápis** ao lado de um workspace, no menu da sua conta, abre a janela dele, esteja ele na tela ou não:
+- **Nome**: clique nele e digite. Também fica em **Configurações › Geral**, em **Nome do workspace**; **Como os agentes te chamam** é o seu nome, separado.
+- **Imagem**: clique nela para escolher, colar ou usar um link, ou arraste uma para a janela.
+- **Pausar o time**, **Duplicar** (o mesmo formulário de criar, com tudo marcado) e **Excluir**.
 
-## Nome
-Em **Configurações › Geral**, **Nome do workspace** é o nome no seletor; **Como os agentes te chamam** é o seu nome, separado.
+Com mais de um, o menu tem **Pausar todos os workspaces**. No modo Leve, tudo isso fica em **Gerenciar workspaces**.
 
 ## Excluir
-Em **Configurações › Geral** › **Área de perigo** › **Excluir workspace e todos os dados** (ou a lixeira no gerenciador). Apaga agentes, conversas, memórias, credenciais, rotinas e os backups locais dele. Copie um backup pra fora antes. Pastas de projetos e outros workspaces ficam. Se outro workspace usa a wiki dele, a pasta da wiki não é apagada: passa pro outro.
+Em **Configurações › Geral** › **Área de perigo** › **Excluir workspace e todos os dados** (ou **Excluir**, na janela dele). Apaga agentes, conversas, memórias, credenciais, rotinas e os backups locais dele. Copie um backup pra fora antes. Pastas de projetos e outros workspaces ficam. Se outro workspace usa a wiki dele, a pasta da wiki não é apagada: passa pro outro.
 
 ## O workspace padrão
 É a pasta de dados que já existia. Não pode ser excluído. O Telegram e **Abrir ao ligar o computador** ficam nele.

@@ -572,6 +572,11 @@ export class Store {
       case 'agent': this.agents = upsert(this.agents, e.agent, (x) => x.id); break
       case 'conversation': this.conversations = upsert(this.conversations, e.conversation, (x) => x.id); break
       case 'conversationRemoved': this.conversations = this.conversations.filter((c) => c.id !== e.id); break
+      case 'messagesRemoved':
+        for (const id of e.ids) this.pendingText.delete(id)
+        this.index.remove(e.ids)
+        this.bump()
+        break
       case 'approval': this.approvals = upsert(this.approvals, e.approval, (x) => x.id); break
       case 'routine': this.routines = upsert(this.routines, e.routine, (x) => x.id); break
       case 'routineRemoved': this.routines = this.routines.filter((r) => r.id !== e.id); break

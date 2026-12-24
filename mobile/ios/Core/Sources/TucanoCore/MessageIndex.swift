@@ -39,6 +39,13 @@ public struct MessageIndex {
         }
     }
 
+    /// Deleted for good, with whatever else went with them.
+    public mutating func remove(_ ids: [String]) {
+        let gone = Set(ids)
+        guard messages.keys.contains(where: gone.contains) else { return }
+        self = MessageIndex(messages.filter { !gone.contains($0.key) })
+    }
+
     public func last(in id: String) -> Message? { conversations[id]?.latest.flatMap { messages[$0] } }
     public func lastAt(_ id: String) -> Double { conversations[id]?.at ?? 0 }
     public func replies(to root: String) -> Int { threads[root]?.ids.count ?? 0 }

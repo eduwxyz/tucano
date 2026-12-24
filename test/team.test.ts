@@ -1,4 +1,5 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -15,13 +16,23 @@ const agent = (id: string, handle: string, extra: Partial<Agent> = {}): Agent =>
 })
 const fresh = (): Db => new Db(join(mkdtempSync(join(tmpdir(), 'ad-team-')), 'test.db'))
 
+it('reads an agent saved in the old Fluffy finish as plush', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'ad-team-')), 'test.db')
+  const db = new Db(path)
+  db.saveAgent(agent('f', 'fofo', { avatar: examples[0], avatarFinish: 'glass' }))
+  const raw = new DatabaseSync(path)
+  raw.prepare("UPDATE agents SET avatar_finish = 'fluffy' WHERE id = 'f'").run()
+  raw.close()
+  expect(new Db(path).agents().find((x) => x.id === 'f')!.avatarFinish).toBe('felt')
+})
+
 describe('the team as a file', () => {
   it('exports readable Markdown without credentials, and imports it elsewhere with routines off', () => {
     const a = fresh()
     a.saveConnector({ id: 'lin', name: 'Linear', kind: 'remote', url: 'https://mcp.linear.app/mcp', auth: 'oauth' })
     a.saveAgent(agent('s', 'staff', { grants: { lin: 'read' } }))
-    a.saveAgent(agent('p', 'pm', { role: 'Produto', computer: false, customColor: '#ff00aa', picture: 'data:image/webp;base64,AAAA', avatar: examples[0], avatarFinish: 'fluffy' }))
-    expect(a.agents().find((x) => x.handle === 'pm')!.avatarFinish).toBe('fluffy')
+    a.saveAgent(agent('p', 'pm', { role: 'Produto', computer: false, customColor: '#ff00aa', picture: 'data:image/webp;base64,AAAA', avatar: examples[0], avatarFinish: 'glass' }))
+    expect(a.agents().find((x) => x.handle === 'pm')!.avatarFinish).toBe('glass')
     a.createConversation({ id: 'c1', kind: 'channel', name: 'simula-oab', members: ['s', 'p'] })
     a.saveSkill({ id: 'k', name: 'testes-do-core', description: 'Ao rodar testes', body: 'swift test', agents: ['s'], state: 'active', createdAt: 1, updatedAt: 1 })
     a.saveRoutine({ id: 'r', name: 'Issues novas', agentId: 'p', conversationId: 'c1', prompt: 'Planeje.', schedule: { days: [], time: '' }, trigger: { kind: 'poll', connectorId: 'lin', tool: 'list_issues', args: { label: 'agente' }, everyMinutes: 5 }, enabled: true, createdAt: 1 })
@@ -38,7 +49,7 @@ describe('the team as a file', () => {
     expect(staff).toMatchObject({ modelId: 'opus', grants: { lin2: 'read' }, computer: false })
     // The drawn avatar, its finish and the color travel; the picture stays on its computer.
     const pm = b.agents().find((x) => x.handle === 'pm')!
-    expect(pm).toMatchObject({ customColor: '#ff00aa', avatar: { id: examples[0]!.id }, avatarFinish: 'fluffy' })
+    expect(pm).toMatchObject({ customColor: '#ff00aa', avatar: { id: examples[0]!.id }, avatarFinish: 'glass' })
     expect(pm.picture).toBeUndefined()
     expect(b.skills()[0]).toMatchObject({ name: 'testes-do-core', agents: [staff.id] })
     expect(b.routines()[0]).toMatchObject({ enabled: false, trigger: { kind: 'poll', connectorId: 'lin2' } })

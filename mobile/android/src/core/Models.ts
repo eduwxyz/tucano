@@ -926,6 +926,8 @@ export class Approval {
   readonly behalf: string | null
   /** On a computer lent to the server: its person, the only one who decides (Tucano 0.2.37). */
   readonly computerOwner: string | null
+  /** Whether "always allow" means anything for it; a Tucano that doesn't say (before 0.8.6): yes, as it was. */
+  readonly canAlways: boolean
 
   constructor(f: ApprovalInit) {
     this.id = f.id
@@ -945,6 +947,7 @@ export class Approval {
     this.decidedBy = f.decidedBy ?? null
     this.behalf = f.behalf ?? null
     this.computerOwner = f.computerOwner ?? null
+    this.canAlways = f.canAlways ?? true
   }
 
   get isPending(): boolean {
@@ -1002,6 +1005,7 @@ export class Approval {
       decidedBy: c.str('decidedBy'),
       behalf: c.str('behalf'),
       computerOwner: c.str('computerOwner'),
+      canAlways: c.bool('canAlways', true),
     })
   }
 

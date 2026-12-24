@@ -1,4 +1,5 @@
-// The workspace's own picture: a thumbnail in Manage workspaces, and the window that sets it. A
+// The workspace's own picture: a thumbnail in Manage workspaces, the window that sets it, and what saves
+// it, which the workspace's own window (WorkspacePage.tsx) uses too. A
 // picked or pasted bitmap goes through the connector's own shrink-and-check path, so a workspace tile
 // and a connector tile hold the same small, safe picture. A remote address is kept as an address.
 import { useRef, useState, type ReactNode } from 'react'
@@ -25,12 +26,20 @@ export function WorkspaceThumbnail({ workspace, onEdit }: { workspace: Subject; 
   )
 }
 
-export function WorkspacePictureModal({ workspace, onClose }: { workspace: Subject; onClose: () => void }): ReactNode {
+// Saving a workspace's picture, however it comes: picked, pasted, dropped or by its address.
+export function useWorkspacePictureSave(workspace: Subject): {
+  picture: string
+  url: string
+  setUrl: (url: string) => void
+  busy: boolean
+  save: (value: Promise<string> | string) => Promise<boolean>
+  pasted: (file: File | null) => void
+  notice: (e: unknown) => void
+} {
   const api = window.tucano.workspaces
   const [picture, setPicture] = useState(workspace.picture ?? '')
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
-  const file = useRef<HTMLInputElement>(null)
   // The connector picker says why a picture failed in a toast: the window stays open with the old
   // picture and whatever address was typed, so nothing is lost while the person reads the reason.
   // A main-process error arrives with Electron's `Error invoking remote method …` wrapper; the person
@@ -40,16 +49,18 @@ export function WorkspacePictureModal({ workspace, onClose }: { workspace: Subje
     const reason = raw.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '')
     toast(reason || L('ui.workspacePicture.iCouldntUseThatImage'))
   }
-  const save = async (value: Promise<string> | string): Promise<void> => {
-    if (!api) return
+  const save = async (value: Promise<string> | string): Promise<boolean> => {
+    if (!api) return false
     setBusy(true)
     try {
       const next = await value
       await api.setPicture(workspace.id, next)
       setPicture(next)
       if (!next.startsWith('data:')) setUrl('')
+      return true
     } catch (e) {
       notice(e)
+      return false
     } finally {
       setBusy(false)
     }
@@ -58,13 +69,23 @@ export function WorkspacePictureModal({ workspace, onClose }: { workspace: Subje
     if (!file) return notice(L('ui.workspacePicture.thereIsNoImageOnTheClipboard'))
     void save(iconFromFile(file))
   }
+  return { picture, url, setUrl, busy, save, pasted, notice }
+}
+
+// The picture in a paste, when there is one.
+export const pastedImage = (e: React.ClipboardEvent): File | null => [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith('image/'))?.getAsFile?.() ?? null
+
+export const PICTURES = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml'
+
+export function WorkspacePictureModal({ workspace, onClose }: { workspace: Subject; onClose: () => void }): ReactNode {
+  const { picture, url, setUrl, busy, save, pasted, notice } = useWorkspacePictureSave(workspace)
+  const file = useRef<HTMLInputElement>(null)
   return (
-    <Modal title={L('ui.workspacePicture.workspacePicture')} onClose={onClose} className="workspace-picture">
+    <Modal usage="workspace_picture" title={L('ui.workspacePicture.workspacePicture')} onClose={onClose} className="workspace-picture">
       <div
         className="workspace-picture__body"
         onPaste={(e) => {
-          const item = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith('image/'))
-          const dropped = item?.getAsFile?.()
+          const dropped = pastedImage(e)
           if (dropped) {
             e.preventDefault()
             pasted(dropped)
@@ -91,7 +112,7 @@ export function WorkspacePictureModal({ workspace, onClose }: { workspace: Subje
             ref={file}
             className="workspace-picture__file"
             type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+            accept={PICTURES}
             hidden
             onChange={(e) => {
               const picked = e.target.files?.[0]
