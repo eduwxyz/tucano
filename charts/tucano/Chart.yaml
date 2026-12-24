@@ -3,7 +3,7 @@ name: tucano
 description: Tucano on a server — the app's core on Node, one data volume per person (docs/server.md)
 type: application
 version: 0.1.1
-appVersion: "0.8.5"
+appVersion: "0.9.0"
 kubeVersion: ">=1.27.0-0"
 home: https://tucano.sh
 icon: https://raw.githubusercontent.com/eduwxyz/tucano/main/build/icon.png
