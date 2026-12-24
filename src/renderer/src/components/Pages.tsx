@@ -3,6 +3,7 @@ import { squarePicture } from '../picture-file'
 import { DelegationSettings } from './DelegationSettings'
 import { useWorkspacePicture } from './PersonPicture'
 import { SidebarParts, WorkspaceMark } from './Workspaces'
+import { SkinPicker } from './SkinPicker'
 import { useDesktopLayout, type Density } from './DesktopBar'
 import { isHolidaySeason } from '../../../shared/holiday'
 import { L, LANGS, langName, locale } from '../../../shared/lang'
@@ -17,6 +18,7 @@ import { DocInboxSections } from './docs/DocInbox'
 import { AgentVaultKeys, AgentVaultLogins } from './Vault'
 import { COFRE } from '../../../shared/vault'
 import {
+  isLeve,
   agentById,
   harnessNoticeSeen,
   getState,
@@ -108,10 +110,13 @@ import { AgentWhatsApp } from './WhatsAppAgent'
 import { HarnessesPane } from './HarnessKeys'
 import { TracesPane } from './Traces'
 import { voiceRefusal } from '../../../shared/voice'
-import { ACTION_KINDS, actionHint, actionMode, AUTONOMY_LEVELS, autonomyHint, autonomyLabel, COMPUTADOR, kindLabel, modeLabel, shellActions, type ActionKind, type ActionMode, type ActionRules, type Autonomy, type Policy } from '../../../shared/actions'
+import { computerOfRule, kindOfRule, toolAsks } from '../../../shared/always'
+import { ACTION_KINDS, actionHint, actionMode, AUTONOMY_LEVELS, autonomyHint, autonomyLabel, COMPUTADOR, guardOf, kindLabel, modeLabel, shellActions, type ActionKind, type ActionMode, type ActionRules, type Autonomy, type Policy } from '../../../shared/actions'
 import { useVoice, VOICE_CHOICES, VOICE_WHERE, VoiceSetup } from './VoiceSetup'
 import { HermesImport } from './HermesImport'
+import { ConnectorEdit } from './ConnectorEdit'
 import { AccountPicker, AccountsCard, HarnessList, HarnessMcps, ModelPicker, onGateway, OutsideGateway, usableEngines } from './Harness'
+import { AgentHero } from './AgentHero'
 import { AppsCard } from './Apps'
 import { AgentModelsPanel } from './AgentModelsPanel'
 import { emptyChoice, specialistIn, specialize, SpecialtyFields, SpecialtyStatus, SpecializeDialog, StudyScreen, type SpecialtyChoice } from './SpecialtyParts'
@@ -126,6 +131,8 @@ import { accountLabel, ApprovalCard, QuestionCard, questionDrafts, toolWords } f
 import { ProposalCard } from './Tuca'
 import { confirmDeleteAgent, confirmDialog, ContextMenu, type MenuItem, type MenuState } from './Dialogs'
 import { Modal } from './Modal'
+import type { AvatarDefinition } from 'open-bot-avatar'
+import { FACE } from '../../../shared/felt'
 import { AgentAvatar, AVATARS, Icon, type IconName, NumberInput, SleepingToucan, time, tokens, UsageBar } from './ui'
 import { Select } from './Select'
 import { AccessPill, type PillOption, type PillTone } from './AccessPill'
@@ -142,7 +149,7 @@ import { searchSettings, settingsGroups, settingsGroupLabel, settingsStructure, 
 import { workspaceLabel } from '../../../shared/workspaces'
 import exportSkill from '../assets/tucano-export-skill.md?raw'
 import { dayLabel, daySummary, exceptionCount, groupHistory, type HistoryGroup, type HistoryStatus } from '../approval-history'
-import { ACCESS_REQUEST, CONNECT_ACCOUNT, MAX_RESERVES, lastFollower, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type ConnectorScope, type Reserve } from '../../../shared/types'
+import { ACCESS_REQUEST, CONNECT_ACCOUNT, MAX_RESERVES, REACH_PER_DAY, lastFollower, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type ConnectorScope, type Reserve } from '../../../shared/types'
 
 // Every page's head, the same on all of them: the title big, inside the content and at the same
 // place; the actions on its line, at the right; one line under it. Tabs, when a page has them,
@@ -179,14 +186,15 @@ export function PageHead({ title, lede, actions, back }: { title: ReactNode; led
 
 // A page: no bar on top any more (a strip still drags the window), the head in the content.
 // Lists and forms keep to a readable width, left-aligned at the same place on every page.
-export function Page({ title, subtitle, actions, back, children }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; back?: { label: string; onClick: () => void }; children: ReactNode }): ReactNode {
+// `head`: a page that draws its own (an agent's).
+export function Page({ title, subtitle, actions, back, head, children }: { title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; back?: { label: string; onClick: () => void }; head?: ReactNode; children: ReactNode }): ReactNode {
   const hub = useContext(InHub)
   return (
     <section className={`page page--head ${hub ? 'is-in-hub' : ''}`}>
       {!hub && <div className="page__drag" />}
       <div className="page__scroll">
         <div className="page-body">
-          <PageHead title={title} lede={subtitle} actions={actions} back={back} />
+          {head ?? <PageHead title={title} lede={subtitle} actions={actions} back={back} />}
           {children}
         </div>
       </div>
@@ -259,7 +267,7 @@ export function ColorPicker({ agent, patch }: { agent: Pick<Agent, 'color' | 'cu
 
 // How an agent looks, in words: its color and its face (a drawn character's name, a picture, or the default).
 export function lookSummary(agent: Pick<Agent, 'color' | 'customColor' | 'picture' | 'avatar'>): [color: string, face: string] {
-  return [agent.customColor ? L('ui.pages.ownColor') : COLOR_NAME()[agent.color], agent.picture ? L('ui.pages.picture') : agent.avatar ? agent.avatar.name : L('ui.pages.defaultFace')]
+  return [agent.customColor ? L('ui.pages.ownColor') : COLOR_NAME()[agent.color], agent.picture ? L('ui.pages.picture') : agent.avatar && agent.avatar.id !== FACE.id ? agent.avatar.name : L('ui.pages.defaultFace')]
 }
 
 // How an agent looks, here and in the onboarding: the face, a drawn character or a picture
@@ -284,21 +292,24 @@ export function LookPicker({ agent, patch, tile = false }: { agent: Pick<Agent, 
       }}
     />
   )
-  // A drawn character's finish, each shown on the character itself: flat (as always), fur or glass.
+  // The finish, each shown on the character itself, plush first. Flat, the default face is the plain square,
+  // which is no drawn character at all.
   const finishes: { finish?: AvatarFinish; label: string }[] = [
+    { finish: 'felt', label: L('ui.pages.felt') },
     { label: L('ui.pages.flat') },
-    { finish: 'fluffy', label: L('ui.pages.fluffy') },
     { finish: 'glass', label: L('ui.pages.glass') }
   ]
+  const wearing = (avatar: AvatarDefinition, finish?: AvatarFinish): Pick<Agent, 'avatar' | 'avatarFinish'> => ({ avatar: avatar.id === FACE.id && !finish ? undefined : avatar, avatarFinish: finish })
+  // The characters are shown, and picked, in the finish the agent has; from a picture, in plush.
+  const finish = agent.picture ? 'felt' : agent.avatarFinish
+  const chosen = agent.avatar ?? FACE
   return (
     <>
       <div className="looks">
-        <button type="button" className={`look ${!agent.picture && !agent.avatar ? 'is-active' : ''}`} title={L('ui.pages.defaultFace2')} onClick={() => patch({ avatar: undefined, picture: undefined })}>
-          <AgentAvatar agent={base} size={30} />
-        </button>
-        {AVATARS.map((a) => (
-          <button key={a.id} type="button" className={`look ${!agent.picture && agent.avatar?.id === a.id ? 'is-active' : ''}`} title={a.name} onClick={() => patch({ avatar: a, picture: undefined })}>
-            <AgentAvatar agent={{ ...base, avatar: a }} size={30} />
+        {[FACE, ...AVATARS].map((a) => (
+          <button key={a.id} type="button" className={`look ${!agent.picture && chosen.id === a.id ? 'is-active' : ''}`} title={a.id === FACE.id ? L('ui.pages.defaultFace2') : a.name} onClick={() => patch({ ...wearing(a, finish), picture: undefined })}>
+            {/* Glass is drawn by the graphics card: the one below is enough, not a whole grid. */}
+            <AgentAvatar agent={{ ...base, ...wearing(a, finish === 'felt' ? 'felt' : undefined) }} size={30} still />
           </button>
         ))}
         {tile && agent.picture && (
@@ -319,13 +330,13 @@ export function LookPicker({ agent, patch, tile = false }: { agent: Pick<Agent, 
           </span>
         )}
       </div>
-      {agent.avatar && !agent.picture && (
+      {!agent.picture && (
         <>
           <span className="field__label">{L('ui.pages.finish')}</span>
           <div className="looks" role="group" aria-label={L('ui.pages.finish')}>
             {finishes.map(({ finish, label }) => (
-              <button key={label} type="button" aria-label={label} title={label} className={`look ${agent.avatarFinish === finish ? 'is-active' : ''}`} onClick={() => patch({ avatarFinish: finish })}>
-                <AgentAvatar agent={{ ...base, avatar: agent.avatar, avatarFinish: finish }} size={30} />
+              <button key={label} type="button" aria-label={label} title={label} className={`look ${agent.avatarFinish === finish ? 'is-active' : ''}`} onClick={() => patch(wearing(chosen, finish))}>
+                <AgentAvatar agent={{ ...base, ...wearing(chosen, finish) }} size={30} />
               </button>
             ))}
           </div>
@@ -375,6 +386,25 @@ export function Section({ title, help, aside, lead, bare, children }: { title: s
       {lead && <p className="lgroup__lead">{lead}</p>}
       <div className={bare ? 'lgroup__bare' : 'lgroup__box'}>{children}</div>
     </section>
+  )
+}
+
+// What few people change, folded under one line that says what is in it. `fields`: a form's fields instead of
+// rows. `startOpen`: something in it still has to be seen to.
+export function MoreBox({ title, sub, fields, startOpen = false, children }: { title: string; sub: ReactNode; fields?: boolean; startOpen?: boolean; children: ReactNode }): ReactNode {
+  const [open, setOpen] = useState(startOpen)
+  useEffect(() => {
+    if (startOpen) setOpen(true)
+  }, [startOpen])
+  return (
+    <details className="more-box" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        {title}
+        <span className="more-box__sub">{sub}</span>
+        <Icon name="caret" size={16} />
+      </summary>
+      <div className={fields ? 'more-box__fields' : 'lgroup__box'}>{children}</div>
+    </details>
   )
 }
 
@@ -491,7 +521,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   // …and the agent's browser has a profile per person and one for the team.
   const profiles = useStore(browserProfiles)
   const everyone = useStore((s) => s.people.length)
-  const channels = useStore((s) => s.conversations.filter((c) => c.kind === 'channel'))
+  // A conversation between two people is no channel to put it in.
+  const channels = useStore((s) => s.conversations.filter((c) => c.kind === 'channel' && !c.pair))
   const handles = agents.map((a) => [a.id, a.handle] as const)
   const notes = useStore((s) => (id ? s.memories.filter((m) => m.scope === id && m.state === 'active').length : 0))
   // An agent from the Loja waiting for a service: its routines came off and stay off when the access arrives.
@@ -499,6 +530,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   const globalRules = useStore((s) => s.settings.actionRules)
   const globalAutonomy = useStore((s) => s.settings.autonomy)
   const globalGuard = useStore((s) => s.settings.outsideGuard)
+  const defaults = { autonomy: globalAutonomy, actionRules: globalRules, outsideGuard: globalGuard }
 
   const memberOf = (agentId: string): string[] => channels.filter((c) => c.members.includes(agentId)).map((c) => c.id)
   const [draft, setDraft] = useState<Agent>(() => existing ?? proposed ?? newAgentDraft())
@@ -669,7 +701,6 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
     ...(admin && !isNew && !archived ? [{ label: L('ui.pages.archive'), icon: 'archive' as const, onClick: archive }] : [])
   ]
   const used = existing?.used ?? 0
-  const limit = existing?.limit ?? draft.limit
   const month = new Date().toLocaleDateString(locale(), { month: 'long' })
 
   const saveLine =
@@ -694,69 +725,72 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   const always = draft.autoApprove ?? []
   return (
     <Page
-      back={!isNew && !archived ? { label: L('ui.pages.chatWithName', { name: draft.name }), onClick: () => void openDm(draft.id) } : undefined}
-      title={
-        <span className="agent-head">
-          <AgentAvatar agent={{ ...draft, name: draft.name || '?' }} size={36} />
-          <span className="agent-head__name">{isNew ? draft.name || L('ui.pages.newAgent') : draft.name}</span>
-          {!isNew && (
-            <span className="agent-head__sub">
-              @{draft.handle}
-              {draft.role ? ` · ${draft.role}` : ''}
-            </span>
-          )}
-          {existing?.specialty && existing.specialty.state !== 'stopped' && (
-            <span className={`spec-badge ${existing.specialty.state === 'studying' ? 'is-studying' : ''}`}>
-              {existing.specialty.state === 'studying' ? L('ui.specialty.studying') : specialistIn(existing.specialty.area)}
-            </span>
-          )}
-        </span>
-      }
-      actions={
-        <>
-          {!isNew && (
-            <span className="agent-head__model" title={L('ui.pages.whereItRunsAndTheModelUnder')}>
-              {ENGINES[engine].label}
-              {model?.label ? ` · ${model.label}` : ''}
-            </span>
-          )}
-          {!isNew && (
-            <span className="agent-head__usage" title={hasMonthlyLimit(limit) ? L('ui.pages.usageInMonthTokensOfTokens2', { month, tokens: tokens(used), tokens2: tokens(limit) }) : L('ui.pages.usageInMonthTokensTokens', { month, tokens: tokens(used) })}>
-              {hasMonthlyLimit(limit) && <UsageBar used={used} limit={limit} />}
-              {hasMonthlyLimit(limit) ? L('ui.pages.tokensOfTokens2', { tokens: tokens(used), tokens2: tokens(limit) }) : L('ui.pages.tokensThisMonth', { tokens: tokens(used) })}
-            </span>
-          )}
-          {admin && !isNew && saveLine}
-          {isNew && saveError && (
-            <span className="field__error" role="alert">
-              {saveError}
-            </span>
-          )}
-          {isNew && admin && (
-            <button className="btn btn--primary" disabled={!!problem} onClick={() => void create()}>
-              {L('ui.pages.createAgent')}
-            </button>
-          )}
-          {menuItems.length > 0 && (
-            <button
-              className="agent-head__more"
-              aria-label={L('ui.pages.moreActions')}
-              aria-haspopup="menu"
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect()
-                setMenu({ x: r.right - 230, y: r.bottom + 4, items: menuItems })
-              }}
-            >
-              •••
-            </button>
-          )}
-          {/* On the page's body, not in the head: the tabs bar, on top, would cover it. */}
-          {menu && createPortal(<ContextMenu menu={menu} onClose={() => setMenu(null)} />, document.body)}
-          {specOpen && existing && createPortal(<SpecializeDialog agent={existing} onClose={() => (setSpecOpen(false), setStudyOpen(true))} />, document.body)}
-          {studyOpen && existing?.specialty && createPortal(<StudyScreen agentId={existing.id} onClose={() => setStudyOpen(false)} />, document.body)}
-        </>
+      head={
+        <AgentHero
+          agent={draft}
+          isNew={isNew}
+          edits={admin && !existing?.deleted}
+          handleError={handleError}
+          back={!isNew && !archived ? { label: L('ui.pages.chatWithName', { name: draft.name }), onClick: () => void openDm(draft.id) } : undefined}
+          badge={
+            existing?.specialty &&
+            existing.specialty.state !== 'stopped' && (
+              <span className={`spec-badge ${existing.specialty.state === 'studying' ? 'is-studying' : ''}`}>
+                {existing.specialty.state === 'studying' ? L('ui.specialty.studying') : specialistIn(existing.specialty.area)}
+              </span>
+            )
+          }
+          saying={
+            isNew
+              ? saveError && (
+                  <span className="field__error" role="alert">
+                    {saveError}
+                  </span>
+                )
+              : admin && saveLine
+          }
+          action={
+            isNew
+              ? admin && (
+                  <button className="btn btn--primary" disabled={!!problem} onClick={() => void create()}>
+                    {L('ui.pages.createAgent')}
+                  </button>
+                )
+              : !archived && (
+                  <button className="btn btn--primary" data-use="agent_talk" onClick={() => void openDm(draft.id)}>
+                    <Icon name="bubble" size={15} /> {L('ui.pages.talk')}
+                  </button>
+                )
+          }
+          onMore={
+            menuItems.length > 0
+              ? (button) => {
+                  const r = button.getBoundingClientRect()
+                  setMenu({ x: r.right - 230, y: r.bottom + 4, items: menuItems })
+                }
+              : undefined
+          }
+          onType={(field, value) => {
+            if (field === 'handle') setHandleTyped(true)
+            // A new agent's @handle follows the name until you type one yourself.
+            patch({ [field]: value, ...(field === 'name' && isNew && !handleTyped ? { handle: slug(value) } : {}) })
+          }}
+          onLeave={() => timer.current && void flush()}
+          look={
+            <>
+              <span className="field__label">{L('ui.pages.color')}</span>
+              <ColorPicker agent={draft} patch={patch} />
+              <span className="field__label">{L('ui.pages.face')}</span>
+              <LookPicker agent={draft} patch={patch} />
+            </>
+          }
+        />
       }
     >
+      {/* On the page's body, not in the head: the tabs bar, on top, would cover it. */}
+      {menu && createPortal(<ContextMenu menu={menu} onClose={() => setMenu(null)} />, document.body)}
+      {specOpen && existing && createPortal(<SpecializeDialog agent={existing} onClose={() => (setSpecOpen(false), setStudyOpen(true))} />, document.body)}
+      {studyOpen && existing?.specialty && createPortal(<StudyScreen agentId={existing.id} onClose={() => setStudyOpen(false)} />, document.body)}
       <span ref={below} aria-hidden />
       {!isNew && <Tabs page="agent" tabs={AGENT_TABS()} aside={admin && headAway ? saveLine : undefined} />}
       {existing?.deleted ? (
@@ -788,55 +822,17 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
       <fieldset className="member-lock" disabled={!admin || !!existing?.deleted}>
         <div className="agent-sections">
           {pane('perfil') && (
-            <Section title={L('ui.pages.identity')} help={L('ui.pages.agentsNameAndAppearanceIdentify')}>
-              <label className="lrow lrow--field">
-                <span className="lrow__key">{L('ui.pages.name')}</span>
-                {/* A new agent's @handle follows the name until you type one yourself. */}
-                <input value={draft.name} placeholder={L('ui.pages.eGLia')} onChange={(e) => patch({ name: e.target.value, ...(isNew && !handleTyped ? { handle: slug(e.target.value) } : {}) })} onBlur={() => timer.current && void flush()} />
-              </label>
-              <label className={`lrow lrow--field ${handleError ? 'has-error' : ''}`}>
-                <span className="lrow__key">@handle</span>
-                <span className="lrow__input">
-                  <input value={draft.handle} placeholder={L('ui.pages.eGLia2')} onChange={(e) => (setHandleTyped(true), patch({ handle: e.target.value.toLowerCase().replace(/\s/g, '') }))} onBlur={() => timer.current && void flush()} />
-                  {handleError && <span className="field__error">{handleError}</span>}
-                </span>
-              </label>
-              <label className="lrow lrow--field">
-                <span className="lrow__key">{L('ui.pages.role')}</span>
-                <input value={draft.role} placeholder={L('ui.pages.eGEngineering')} onChange={(e) => patch({ role: e.target.value })} onBlur={() => timer.current && void flush()} />
-              </label>
-              <div className="lrow lrow--field">
-                <span className="lrow__key">{L('ui.pages.look')}</span>
-                <span className="look-sum">
-                  <AgentAvatar agent={{ ...draft, name: draft.name || '?' }} size={24} still />
-                  <span>{lookSummary(draft).join(' · ')}</span>
-                </span>
-                <Popover label={L('ui.pages.change')} title={L('ui.pages.look')} className="text-btn" panelClass="popover__panel--end look-pop" disabled={!admin}>
-                  {() => (
-                    <>
-                      <span className="field__label">{L('ui.pages.color')}</span>
-                      <ColorPicker agent={draft} patch={patch} />
-                      <span className="field__label">{L('ui.pages.face')}</span>
-                      <LookPicker agent={draft} patch={patch} />
-                    </>
-                  )}
-                </Popover>
-              </div>
-            </Section>
-          )}
-
-          {pane('perfil') && (
-            <Section bare title={L('ui.pages.instructions')} help={L('ui.pages.writeItAsYouWouldForANew')}>
+            <Section bare title={L('ui.pages.whatNameDoes', { name: draft.name, hasName: !!draft.name })} help={L('ui.pages.workspaceContextIsIncluded', { hasName: !!draft.name, name: draft.name, hasName2: !!draft.name })}>
               <textarea
                 className="instructions"
-                rows={9}
+                rows={3}
                 value={draft.instructions}
                 aria-label={L('ui.pages.instructions')}
                 placeholder={L('ui.pages.eGAnswersQuestionsInSupport')}
                 onChange={(e) => patch({ instructions: e.target.value })}
                 onBlur={() => timer.current && void flush()}
               />
-              <p className="hint">{L('ui.pages.workspaceContextIsIncluded', { hasName: !!draft.name, name: draft.name, hasName2: !!draft.name })}</p>
+              <p className="hint">{L('ui.pages.writeItAsYouWouldForANew')}</p>
               {instructionLengthNote(draft.instructions.length) && <p className="hint hint--warn">{instructionLengthNote(draft.instructions.length)}</p>}
             </Section>
           )}
@@ -855,7 +851,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
 
           {pane('perfil') && (
             <Section
-              title={L('ui.pages.whereItRunsAndModel')}
+              title={L('ui.pages.modelAndLimit')}
               help={L('ui.pages.agentRunsInClaudeCodeCodex')}
             >
               <Row label={L('ui.pages.model')} className="lrow--wide">
@@ -880,18 +876,31 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
               {/* Cursor's models carry the effort in the name (…-high, …-xhigh): no separate pick. */}
               {engine !== 'cursor' && (
                 <Row label={L('ui.pages.reasoningEffort')} sub={L('ui.pages.moreEffortMeansLongerReasoning')}>
-                  <Select
-                    aria-label={L('ui.pages.reasoningEffort')}
-                    value={draft.effort ?? null}
-                    onChange={(v) => {
-                      if (v) patch({ effort: v as Agent['effort'] }, true)
-                    }}
-                    options={EFFORTS.map((ef) => ({ value: ef.id, label: ef.label }))}
-                    placeholder={L('ui.pages.pickAnEffort')}
-                  />
+                  <div className="segmented" role="radiogroup" aria-label={L('ui.pages.reasoningEffort')}>
+                    {EFFORTS.map((ef) => (
+                      <button key={ef.id} type="button" role="radio" aria-checked={draft.effort === ef.id} className={draft.effort === ef.id ? 'is-active' : ''} onClick={() => patch({ effort: ef.id }, true)}>
+                        {ef.label}
+                      </button>
+                    ))}
+                  </div>
                 </Row>
               )}
-              <Row label={L('ui.pages.monthlyLimit')} sub={hasMonthlyLimit(draft.limit) ? L('ui.pages.checkedBeforeEveryTurnAt', { name }) : L('ui.pages.noLimitNameUsesWhatItNeeds', { name })}>
+              <Row
+                label={L('ui.pages.monthlyLimit')}
+                help={L('ui.pages.checkedBeforeEveryTurnAt', { name })}
+                sub={
+                  hasMonthlyLimit(draft.limit) ? (
+                    <span className="agent-usage">
+                      <UsageBar used={used} limit={draft.limit} />
+                      {L('ui.pages.usedOfLimitInMonth', { used: tokens(used), limit: tokens(draft.limit), month })}
+                    </span>
+                  ) : (
+                    <>
+                      {L('ui.pages.noLimitNameUsesWhatItNeeds', { name })} {!isNew && L('ui.pages.usedInMonth', { used: tokens(used), month })}
+                    </>
+                  )
+                }
+              >
                 {/* No limit unless the person sets one: a switch, and the figure only once it's on. */}
                 <span className="limit-field">
                   <Toggle label={L('ui.pages.capTheMonth')} on={hasMonthlyLimit(draft.limit)} onChange={(v) => patch({ limit: v ? SUGGESTED_LIMIT : 0 }, true)} />
@@ -905,6 +914,12 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                   )}
                 </span>
               </Row>
+            </Section>
+          )}
+
+          {/* What few people change, folded: it says what is in it. */}
+          {pane('perfil') && (
+            <MoreBox title={L('ui.pages.moreSettings')} sub={L('ui.pages.moreSettingsOfAnAgent')}>
               <Row label={L('ui.pages.maxEnabledRoutines')} sub={L('ui.pages.howManyRoutinesItCanHave')}>
                 <NumberInput aria-label={L('ui.pages.maxEnabledRoutines')} min={1} step={1} value={draft.maxRoutines ?? MAX_AGENT_ROUTINES} onChange={(n) => patch({ maxRoutines: routineCap(n) })} onBlur={() => timer.current && void flush()} className="input--short" />
               </Row>
@@ -917,24 +932,25 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                 <Toggle label={L('ui.pages.oneReplyAtATime')} on={draft.oneAtATime === true} onChange={(v) => patch({ oneAtATime: v ? true : undefined }, true)} />
               </Row>
               <ReserveModel draft={draft} patch={patch} />
-            </Section>
+            </MoreBox>
           )}
 
           {pane('canais') && (
             <Section title={L('ui.pages.whereItTakesPart')} help={L('ui.pages.inEnabledChannelsNameReads', { name, handle: draft.handle, hasHandle: !!draft.handle })}>
               {channels.length === 0 && <Row label={<span className="muted">{L('ui.pages.noChannelsYet')}</span>} />}
-              {channels.map((c) => (
-                <Row
-                  key={c.id}
-                  label={
-                    <span className="lrow__channel">
-                      <Icon name="hash" size={14} /> {c.name}
-                    </span>
-                  }
-                >
-                  <Toggle label={`#${c.name}`} on={chosen.includes(c.id)} onChange={(on) => pickChannels(on ? [...chosen, c.id] : chosen.filter((x) => x !== c.id))} />
-                </Row>
-              ))}
+              {channels.length > 0 && (
+                <div className="room-picks">
+                  {channels.map((c) => {
+                    const on = chosen.includes(c.id)
+                    return (
+                      <button key={c.id} type="button" className={`room-pick ${on ? 'is-on' : ''}`} role="switch" aria-checked={on} aria-label={`#${c.name}`} onClick={() => pickChannels(on ? chosen.filter((x) => x !== c.id) : [...chosen, c.id])}>
+                        <Icon name={on ? 'check' : c.people ? 'lock' : 'hash'} size={14} />
+                        {c.name}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
               {/* Off: the router never calls it in on its own (src/core/router.ts chimeIn); stored only when off. */}
               {draft.kind !== 'tuca' && (
                 <Row
@@ -949,7 +965,13 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
 
           {pane('canais') && draft.kind !== 'tuca' && <ReportsTo draft={draft} patch={patch} />}
 
-          {!isNew && pane('canais') && <AgentSkills agentId={draft.id} name={draft.name} />}
+          {!isNew && pane('canais') && (
+            <AgentSkills agentId={draft.id} name={draft.name}>
+              <Row label={L('ui.pages.itsSkillsApplyOnTheirOwn')} sub={draft.skillsAuto ? L('ui.pages.itsSkillsApplyOnTheirOwnOn') : L('ui.pages.itsSkillsApplyOnTheirOwnOff')}>
+                <Toggle label={L('ui.pages.itsSkillsApplyOnTheirOwn')} on={!!draft.skillsAuto} onChange={(v) => patch({ skillsAuto: v || undefined }, true)} />
+              </Row>
+            </AgentSkills>
+          )}
 
           {/* Where it answers on WhatsApp: read and saved through admin-only calls, so only an admin sees it. */}
           {!isNew && admin && pane('canais') && existing && !existing.deleted && isTeam(existing) && <AgentWhatsApp agent={existing} />}
@@ -977,7 +999,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
               )}
               {connectors.map((c) => {
                 const level = draft.grants[c.id] ?? 'none'
-                const sensitive = c.tools.filter((t) => t.cls === 'sensitive' && t.enabled && !draft.autoApprove?.includes(`${c.id}:${t.name}`))
+                const asking = c.tools.filter((t) => t.enabled && toolAsks(t, c.id, draft, defaults)).length
                 // With people: whose account each one is. One that is each person's has no state of its own to show.
                 const personal = isPersonal(c)
                 return (
@@ -985,7 +1007,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                     key={c.id}
                     label={
                       <span className="lrow__channel">
-                        <ConnectorTile c={c} size={18} /> {c.name}
+                        <ConnectorTile c={c} size={30} /> {c.name}
                         {whose && <span className={`tag ${personal ? 'tag--agent' : ''}`}>{personal ? L('ui.pages.eachPersons') : L('ui.pages.teams')}</span>}
                       </span>
                     }
@@ -1009,7 +1031,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                       ) : level === 'read' ? (
                         L('ui.pages.toolscountReadTools', { toolsCount: c.tools.filter((t) => t.cls === 'read' && t.enabled).length })
                       ) : (
-                        L('ui.pages.toolscountTools', { toolsCount: c.tools.filter((t) => t.enabled).length, hasSensitiveCount: !!sensitive.length, sensitiveCount: sensitive.length })
+                        L('ui.pages.toolscountTools', { toolsCount: c.tools.filter((t) => t.enabled).length, hasSensitiveCount: !!asking, sensitiveCount: asking })
                       )
                     }
                   >
@@ -1050,7 +1072,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
             >
               <AutonomyRows
                 own={{ autonomy: draft.autonomy, actionRules: draft.actionRules, outsideGuard: draft.outsideGuard }}
-                inherited={{ autonomy: globalAutonomy, actionRules: globalRules, outsideGuard: globalGuard }}
+                inherited={defaults}
                 readOnly={!admin}
                 onChange={(p) => patch(p, true)}
                 finerOpen={finerOpen}
@@ -1067,7 +1089,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                           const { tool, account } = ruleTool(rule)
                           return (
                             <span key={rule} className="chip is-on always__rule">
-                              {connectors.find((c) => c.id === cid)?.name ?? L('ui.pages.connector')} · {accountLabel(toolWords(tool), account)}
+                              {connectors.find((c) => c.id === cid)?.name ?? computerOfRule(cid) ?? L('ui.pages.connector')} · {kindOfRule(tool) ?? accountLabel(toolWords(tool), account)}
                               {admin && (
                                 <button className="always__x" title={L('ui.pages.askForApprovalAgain')} aria-label={L('ui.pages.askForApprovalAgain')} onClick={() => patch({ autoApprove: always.filter((r) => r !== rule) }, true)}>
                                   <Icon name="x" size={11} />
@@ -1726,7 +1748,8 @@ type Autonomous = { autonomy?: Autonomy; actionRules?: ActionRules; outsideGuard
 function AutonomyControls({ own, inherited, perAgent, readOnly, onChange }: { own: Autonomous; inherited?: Autonomous; perAgent?: boolean; readOnly?: boolean; onChange: (patch: Autonomous) => void }): ReactNode {
   const level = own.autonomy
   const effective: Autonomy = level ?? inherited?.autonomy ?? 'normal'
-  const guard = own.outsideGuard ?? inherited?.outsideGuard ?? true
+  const guard = inherited ? guardOf(own, inherited) : guardOf(undefined, own)
+  const team = useStore(teamMode)
   const pick = async (next: Autonomy | undefined): Promise<void> => {
     if ((next ?? inherited?.autonomy) === 'free' && effective !== 'free') {
       if (!(await confirmNoGuardrails())) return
@@ -1748,6 +1771,7 @@ function AutonomyControls({ own, inherited, perAgent, readOnly, onChange }: { ow
       </div>
       <p className="muted small">
         {autonomyHint(effective)}
+        {effective === 'free' && team ? ` ${L('ui.pages.noGuardrailsForWhoLooksAfter')}` : ''}
         {effective === 'free' && guard ? ` ${L('ui.pages.withTheGuardBelowEnabled')}` : ''}
         {perAgent && !level ? ` ${L('ui.pages.defaultFollowsSettingsAgents', { autonomyLabel: autonomyLabel(effective).toLocaleLowerCase(locale()) })}` : ''}
       </p>
@@ -1775,7 +1799,8 @@ function AutonomyControls({ own, inherited, perAgent, readOnly, onChange }: { ow
 function AutonomyRows({ own, inherited, readOnly, onChange, finerOpen, onFiner, children }: { own: Autonomous; inherited: Autonomous; readOnly?: boolean; onChange: (patch: Autonomous) => void; finerOpen: boolean; onFiner: (open: boolean) => void; children?: ReactNode }): ReactNode {
   const level = own.autonomy
   const effective: Autonomy = level ?? inherited.autonomy ?? 'normal'
-  const guard = own.outsideGuard ?? inherited.outsideGuard ?? true
+  const guard = guardOf(own, inherited)
+  const team = useStore(teamMode)
   // A "no guardrails" turned down puts the pick back (the menu would keep showing what was clicked).
   const [asked, setAsked] = useState(0)
   const pick = async (next: Autonomy | undefined): Promise<void> => {
@@ -1792,6 +1817,7 @@ function AutonomyRows({ own, inherited, readOnly, onChange, finerOpen, onFiner, 
         sub={
           <>
             {autonomyHint(effective)}
+            {effective === 'free' && team ? ` ${L('ui.pages.noGuardrailsForWhoLooksAfter')}` : ''}
             {effective === 'free' && guard ? ` ${L('ui.pages.withTheGuardBelowEnabled')}` : ''}
             {!level ? ` ${L('ui.pages.defaultFollowsSettingsAgents', { autonomyLabel: autonomyLabel(effective).toLocaleLowerCase(locale()) })}` : ''}
           </>
@@ -2578,7 +2604,7 @@ export function ConnectorsPage(): ReactNode {
       {tab === 'agents' && <AgentsAccess query={query} onOpen={setAgentId} onBrowse={() => go('market')} />}
       {market && <ConnectorMarket onManage={setOpenId} />}
       {importing && (
-        <Modal title={L('ui.pages.importMcp')} onClose={() => setImporting(false)} className="connector-modal">
+        <Modal usage="connector_import" title={L('ui.pages.importMcp')} onClose={() => setImporting(false)} className="connector-modal">
           <HarnessMcps onAdded={(id) => (setImporting(false), setOpenId(id))} />
         </Modal>
       )}
@@ -2670,7 +2696,7 @@ function AgentAccessModal({ agentId, onOpen, onClose }: { agentId: string; onOpe
   const connectors = useStore((s) => accessConnectors(s.connectors))
   if (!agent) return null
   return (
-    <Modal title={agent.name} onClose={onClose} className="connector-modal">
+    <Modal usage="agent_connectors" title={agent.name} onClose={onClose} className="connector-modal">
       <div className="connector-modal__body">
         <p className="muted small">{L('ui.pages.whatNameCanUseInEachService', { name: agent.name })}</p>
         <div className="conn-access">
@@ -2706,13 +2732,17 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
   // window (the hidden ones only hidden), so what's typed in one isn't lost by looking at another.
   const [tab, setTab] = useState<'agents' | 'tools' | 'settings'>('agents')
   const on = c.tools.filter((t) => t.enabled).length
+  // What failed has the way to try again right beside it. In Leve this window keeps its own shape.
+  const leve = useStore(isLeve)
+  const retryBeside = !leve && !personal && !!c.error && c.status === 'error' && !c.setupRequired
   const needsSignIn = !personal && !c.setupRequired && (c.status === 'needs_auth' || (c.status === 'error' && c.auth === 'oauth'))
   return (
-    <Modal title={c.name} onClose={onClose} className="connector-modal">
+    <Modal usage="connector" title={c.name} onClose={onClose} className="connector-modal">
       <div className="connector-modal__body">
         <div className="conn-head">
-          <ConnectorTile c={c} size={42} />
+          <ConnectorTile c={c} size={leve ? 42 : 52} />
           <span className="conn-head__text">
+            {!leve && <strong className="conn-head__name">{c.name}</strong>}
             {personal ? (
               <span className="tag tag--agent">{L('ui.pages.eachPersons')}</span>
             ) : (
@@ -2733,9 +2763,17 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
           )}
         </div>
         {!personal && c.error && (
-          <div className="note note--error">
+          <div className={`note note--error ${leve ? '' : 'conn-failed'}`}>
+            {retryBeside && (
+              <div className="conn-failed__head">
+                <strong>{L('ui.pages.couldntConnect')}</strong>
+                <button className="btn btn--sm" onClick={() => reconnectConnector(c.id)}>
+                  {L('ui.pages.reconnect')}
+                </button>
+              </div>
+            )}
             {c.error}
-            {c.status === 'error' && !c.setupRequired && ` ${L('ui.pages.clickReconnectIfItKeepsHappening')}`}
+            {leve && c.status === 'error' && !c.setupRequired && ` ${L('ui.pages.clickReconnectIfItKeepsHappening')}`}
             {c.errorDetail && c.errorDetail !== c.error && (
               <details className="engine-problem__more note__more">
                 <summary>{L('ui.pages.seeDetails')}</summary>
@@ -2844,11 +2882,15 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
               </button>
             </div>
           )}
-          <div className="conn-modal__how">
-            <strong className="small">{L('ui.pages.howItRuns')}</strong>
-            <span className="mono small conn-modal__address">{address(c)}</span>
-            {c.kind === 'stdio' && <span className="muted small">{L('ui.pages.localConnectorRunsAProcess')}</span>}
-          </div>
+          {!entry && !node ? (
+            <ConnectorEdit c={c} address={address(c)} />
+          ) : (
+            <div className="conn-modal__how">
+              <strong className="small">{L('ui.pages.howItRuns')}</strong>
+              <span className="mono small conn-modal__address">{address(c)}</span>
+              {c.kind === 'stdio' && <span className="muted small">{L('ui.pages.localConnectorRunsAProcess')}</span>}
+            </div>
+          )}
           {entry?.warning && <ThirdPartyWarning text={entry.warning()} />}
         </div>
       </div>
@@ -2865,7 +2907,8 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
         >
           {L('ui.pages.remove')}
         </button>
-        {!personal && c.status !== 'connecting' && (
+        {/* Failed, the way to try again is beside what failed. */}
+        {!personal && c.status !== 'connecting' && !retryBeside && (
           <button className="btn btn--sm" onClick={() => reconnectConnector(c.id)}>
             {c.status === 'connected' ? L('ui.pages.refreshTools') : L('ui.pages.reconnect')}
           </button>
@@ -3092,7 +3135,8 @@ export function AddConnector({ onDone }: { onDone: (id?: string) => void }): Rea
 }
 
 // The skills this agent follows: a box per active skill. Changes save right away.
-function AgentSkills({ agentId, name }: { agentId: string; name: string }): ReactNode {
+// `children`: what goes under the list (whether the ones it proposes wait for a yes).
+function AgentSkills({ agentId, name, children }: { agentId: string; name: string; children?: ReactNode }): ReactNode {
   const skills = useStore((s) => s.skills.filter((k) => k.state === 'active'))
   const everyone = useStore((s) => s.agents.filter(isTeam).map((a) => a.id))
   const [q, setQ] = useState('')
@@ -3203,6 +3247,7 @@ function AgentSkills({ agentId, name }: { agentId: string; name: string }): Reac
           )}
         </>
       )}
+      {children && <div className="lgroup__box skill-filter__own">{children}</div>}
     </Section>
   )
 }
@@ -4341,6 +4386,8 @@ export function SettingsPage(): ReactNode {
                   ))}
                 </div>
               </div>
+              {/* Leve has a look of its own. */}
+              {settings.viewMode !== 'leve' && <SkinPicker />}
               {settings.viewMode !== 'leve' && <DensityRow />}
               {/* Only while it lasts: out of season there's nothing to turn off. */}
               {isHolidaySeason(new Date()) && (
@@ -4412,6 +4459,14 @@ export function SettingsPage(): ReactNode {
                   <p className="muted small">{L('ui.pages.playsASoundWhenAnAgentNeeds')}</p>
                 </div>
                 <Toggle on={settings.sounds !== false} onChange={(v) => updateSettings({ sounds: v })} />
+              </div>
+              <div className="key-row">
+                <Icon name="thread" />
+                <div className="grow">
+                  <strong>{L('ui.pages.agentsWriteToYouFirst')}</strong>
+                  <p className="muted small">{L('ui.pages.aboutADeadlineYouSet', { n: REACH_PER_DAY })}</p>
+                </div>
+                <Toggle on={settings.reachOut !== false} onChange={(v) => updateSettings({ reachOut: v })} />
               </div>
               <NotifyTest />
             </Card>

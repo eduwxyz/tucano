@@ -4,7 +4,7 @@
 Qualquer agente pede trabalho a outro, e a resposta volta pra quem pediu. Quando um **responde a** outro, o de cima divide o trabalho com os de baixo: você fala com um só.
 
 ## Montar
-Em **Time**, na barra lateral, cada agente é um cartão num quadro: arraste o fundo pra andar, ⌘ e rolar (ou pinça) pro zoom. Sem ninguém ligado, escolha **Quem fica no topo**.
+No ícone de organograma, em **Agentes**, cada agente é um cartão num quadro: arraste o fundo pra andar, ⌘ e rolar (ou pinça) pro zoom. Sem ninguém ligado, escolha **Quem fica no topo**.
 - **Ligar**: puxe a bolinha de baixo de um cartão até quem vai responder a ele, ou a de cima até quem ele vai responder.
 - **Desligar**: clique na linha e no **×** (ou Delete). **Desfazer**: ⌘Z.
 - **Arrumar**: arrastar um cartão leva o time junto (⌥: só ele). **Organizar** volta ao desenho automático.

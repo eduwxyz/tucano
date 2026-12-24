@@ -2,7 +2,7 @@ import { L } from '../../../shared/lang'
 import { usedShare } from '../../../shared/limits'
 import { headsOf, sectorName, sectorOf } from '../../../shared/org'
 import { isWaiting, mineIn, notWentUp, waitingIn, waitingTitle, type Waiting } from './waiting'
-import { memo, useCallback, useId, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
+import { memo, useCallback, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import {
   agentById,
   archiveAgent,
@@ -12,13 +12,11 @@ import {
   openTuca,
   isTeam,
   deleteConversation,
-  openPair,
   personName,
   restoreChannel,
   markRead,
   navigate,
   openDialog,
-  setTab,
   openDm,
   pendingApprovals,
   pinMiniApp,
@@ -32,17 +30,11 @@ import {
   docsWaitingCount,
   initials,
   personById,
-  roleLabel,
   teamMode,
   youPerson,
   windowless,
-  canInvite,
-  inviteFor,
-  pendingInvites,
-  useInvites,
   type Agent,
   type Conversation,
-  type Invite,
   type Message,
   type Person,
   type State,
@@ -58,9 +50,10 @@ import { ContextMenu, confirmDialog, type MenuItem, type MenuState } from './Dia
 import { FoldToggle, useFold } from './Fold'
 import { MissionsCard, useSidebarParts } from './Missions'
 import { UpdateNote } from './Update'
-import { SidebarFoot, WorkspaceMenu } from './Workspaces'
+import { SidebarAccount, SidebarFoot } from './Workspaces'
+import { Landscape } from './Landscape'
+import { useSkin } from '../skin'
 import { useDesktopLayout } from './DesktopBar'
-import { ActivityButton } from './Activity'
 import { chatDrop } from './Conversation'
 import { Glyph, hubOf, hubTab, hubTitle, openHub, useHubTabs, type HubId } from './Hubs'
 import { AgentAvatar, Icon, MeAvatar, TucaMark, useJustEnded, type IconName } from './ui'
@@ -68,8 +61,10 @@ import { setChannelHidden, setHidden, topLabel, useAvailable, useHidden, useHidd
 import { TourOffer } from './Coach'
 import { markStoreSeen, storeSeen } from './store/seen'
 import { MiniAppMark } from './MiniApp'
-import { canRevoke } from './People'
-import { cancelInvite, inviteDates, inviteSummary, renewAndShow } from './InviteFlow'
+
+// Every face in the sidebar, the Tuca's too: who is on the team stands out from the menu,
+// whose rows keep their small icons (styles.css).
+const FACE_SIZE = 34
 
 // The wiki stays lit on any of its pages, and the Loja on any of its own.
 const same = (a: View | null, b: View): boolean => (b.kind === 'wiki' || b.kind === 'store' ? a?.kind === b.kind : JSON.stringify(a) === JSON.stringify(b))
@@ -93,24 +88,23 @@ function NavItem({ view, icon, label, badge, fresh }: { view: View; icon: IconNa
 }
 
 // The Tuca is a screen, not one of the agents, but he sits first in their list: the one who passes
-// a request to whoever does it. Its role shows on hover, like theirs.
+// a request to whoever does it. What he does shows on hover: his row stays the quietest.
 function TucaItem(): ReactNode {
   return (
     <button className="nav-item" data-coach="tuca" onClick={openTuca} title={L('ui.sidebar.askTucaHePassesItToWhoever')}>
-      <TucaMark size={18} />
+      <TucaMark size={FACE_SIZE} />
       <span className="nav-item__label">Tuca</span>
       <span className="nav-item__meta nav-item__role">{L('ui.sidebar.routesYourRequests')}</span>
     </button>
   )
 }
 
-// The org chart, as the agents list's last row: quiet, like a way to see them rather than one of them.
-function OrgItem(): ReactNode {
+// The org chart, on the agents' heading: a way to see them all, not one of them.
+function OrgButton(): ReactNode {
   const active = useStore((s) => s.view?.kind === 'org')
   return (
-    <button className={`nav-item nav-item--quiet agents-org ${active ? 'is-active' : ''}`} title={L('ui.sidebar.orgChartWhoAnswersToWhom')} onClick={() => navigate({ kind: 'org' })}>
-      <Glyph name="org" size={16} />
-      <span className="nav-item__label">{L('ui.sidebar.orgChart')}</span>
+    <button data-use="org_chart" className={`icon-btn icon-btn--sm agents-org ${active ? 'is-active' : ''}`} title={L('ui.sidebar.orgChartWhoAnswersToWhom')} aria-label={L('ui.sidebar.orgChart')} onClick={() => navigate({ kind: 'org' })}>
+      <Glyph name="org" size={15} />
     </button>
   )
 }
@@ -159,22 +153,8 @@ function GroupFold({ id, label, unread, waiting, head, naming, children }: { id:
 const unreadIn = (conversations: { unread?: number }[]): number => conversations.reduce((sum, c) => sum + (c.unread ?? 0), 0)
 
 // An agent waits on me there (a question, an approval): it shows instead of the working dot, since it's my turn.
-// A solid speech bubble with the "?" cut out of it, so it reads on any row (hovered, active).
-function WaitingMark({ title }: { title: string }): ReactNode {
-  const mask = `waiting-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
-  return (
-    <span className="waiting-mark" title={title} aria-label={title}>
-      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
-        <mask id={mask}>
-          <rect width="24" height="24" fill="white" />
-          <path d="M9.6 9.2a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7" fill="none" stroke="black" strokeWidth="2.1" strokeLinecap="round" />
-          <circle cx="12" cy="16.3" r="1.2" fill="black" />
-        </mask>
-        <path mask={`url(#${mask})`} fill="currentColor" d="M12 2.5c5.5 0 9.5 3.9 9.5 8.8s-4 8.8-9.5 8.8c-1.2 0-2.4-.2-3.5-.5L3.5 21.5l1.4-4.3C3.4 15.7 2.5 13.6 2.5 11.3 2.5 6.4 6.5 2.5 12 2.5Z" />
-      </svg>
-    </span>
-  )
-}
+// A still dot in the look's bright color, the one that means "you" all over the bar.
+const WaitingMark = ({ title }: { title: string }): ReactNode => <span className="waiting-mark" role="img" title={title} aria-label={title} />
 
 // Who waits on me in a conversation, as the hint says it: a string, so the sidebar redraws only when it changes.
 // With a team, only what waits on me (my inbox), not a question to someone else or an approval for them.
@@ -274,7 +254,7 @@ function Tucked({ items }: { items: TopItem[] }): ReactNode {
   const [open, setOpen] = useState(false)
   const team = useStore(teamMode)
   const glyph = (i: TopItem): ReactNode =>
-    i === 'tuca' ? <TucaMark size={18} /> : i === 'approvals' ? <Icon name="shield" /> : i === 'board' ? <Icon name="board" /> : i === 'store' ? <Icon name="store" /> : <Glyph name={i} />
+    i === 'tuca' ? <TucaMark size={24} /> : i === 'approvals' ? <Icon name="shield" /> : i === 'board' ? <Icon name="board" /> : i === 'store' ? <Icon name="store" /> : <Glyph name={i} />
   return (
     <div className={`tucked ${open ? 'is-open' : ''}`}>
       <button type="button" className="tucked__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -321,6 +301,7 @@ function groupAgents(agents: Agent[], agentOrder?: string[], sectorOrder?: strin
 
 export function Sidebar(): ReactNode {
   const desktop = useDesktopLayout()
+  const skin = useSkin()
   // Only what it draws: the whole state changes with every step an agent takes.
   const conversations = useStore((s) => s.conversations)
   const agents = useStore((s) => s.agents)
@@ -341,14 +322,9 @@ export function Sidebar(): ReactNode {
   // A conversation between two people isn't a channel to list, and one set aside is out of the way.
   const channels = conversations.filter((c) => c.kind === 'channel' && !c.pair && !c.archived)
   const pairs = conversations.filter((c) => c.pair)
-  // Everyone else here, each with our conversation when there is one; who just came in with my invite.
+  // The other one in each.
   const otherIn = (c: Conversation): string => c.people?.find((p) => p.id !== you)?.id ?? ''
-  const pairWith = (personId: string): Conversation | undefined => pairs.find((c) => otherIn(c) === personId)
-  const others = people.filter((p) => p.id !== you)
-  const joined = useStore((s) => (s.inbox.joined ?? []).map((j) => j.personId).join(' ')).split(' ')
-  // Whoever may invite here (an admin, on a server): the invites waiting, and a row to make one.
-  const inviting = useStore(canInvite)
-  const waitingInvites = pendingInvites(useInvites(inviting))
+  const openId = useStore((s) => (s.view?.kind === 'conversation' ? s.view.id : undefined))
   const setAside = conversations.filter((c) => c.kind === 'channel' && !c.pair && c.archived)
   const dms = conversations.filter((c) => c.kind === 'dm' && agentOf(c.name)?.kind !== 'tuca')
   // Each agent's DM with me: what its row opens, and where its unread, working and waiting come from.
@@ -575,42 +551,24 @@ export function Sidebar(): ReactNode {
 
   return (
     <aside className="sidebar">
-      <div className="sidebar__drag" />
       {/* Back and forward are the keyboard's (⌘[ and ⌘], Alt+arrows) and the mouse's side buttons (App.tsx). */}
-      <div className="workspace">
-        <WorkspaceMenu />
+      <div className={`bar-head ${skin && skin !== 'papel' ? 'has-landscape' : ''}`}>
+        <Landscape skin={skin} />
+        <div className="bar-head__brand">
+          <TucaMark size={31} />
+          <span aria-hidden>tucano</span>
+        </div>
         {desktop && (
-          <div className="workspace__actions">
-            <ActivityButton />
-            <button
-              className="icon-btn icon-btn--sm"
-              aria-label={L('ui.dialogs.goTo')}
-              title={`${L('ui.dialogs.goTo')} · ${shortcut(platform, 'K')}`}
-              onClick={() => openDialog({ kind: 'search' })}
-            >
-              <Icon name="search" size={14} />
+          <div className="bar-head__actions">
+            <button className="icon-btn" aria-label={L('ui.dialogs.goTo')} title={`${L('ui.dialogs.goTo')} · ${shortcut(platform, 'K')}`} onClick={() => openDialog({ kind: 'search' })}>
+              <Icon name="search" size={17} />
             </button>
-            <button
-              className="icon-btn icon-btn--sm"
-              aria-label={sidebarToggleLabel}
-              title={`${sidebarToggleLabel} · ${shortcut(platform, 'Shift+B')}`}
-              onClick={desktop.toggle}
-            >
-              <Icon name="panel" size={15} />
+            <button className="icon-btn" aria-label={sidebarToggleLabel} title={`${sidebarToggleLabel} · ${shortcut(platform, 'Shift+B')}`} onClick={desktop.toggle}>
+              <Icon name="panel" size={17} />
             </button>
           </div>
         )}
       </div>
-
-      {team && me && (
-        <button className="me-row" title={L('ui.sidebar.yourNameAndWhoCoversForYou')} onClick={() => (setTab('settings', 'pessoas'), navigate({ kind: 'settings' }))}>
-          <MeAvatar initials={initials(me.name)} picture={me.picture} size={24} />
-          <span className="me-row__who">
-            <strong>{me.name}</strong>
-            <span>{roleLabel(me.role)}</span>
-          </span>
-        </button>
-      )}
       {settings.paused && (
         <button className="paused-banner" disabled={!admin} onClick={() => updateSettings({ paused: false })}>
           <Icon name="pause" size={13} /> {L('ui.sidebar.agentsPaused')}{admin && <> · <u>{L('ui.sidebar.resume')}</u></>}
@@ -661,7 +619,7 @@ export function Sidebar(): ReactNode {
         <Section
           id="channels"
           label={L('ui.sidebar.channels')}
-          unread={unreadIn(channels)}
+          unread={unreadIn([...channels, ...pairs])}
           waiting={channelsWaiting}
           action={
             parts.shows('channels') ? (
@@ -714,52 +672,20 @@ export function Sidebar(): ReactNode {
               <DropZone sort={channelSort} id={`end:${g.id}`} className="channel-group__drop" />
             </GroupFold>
           ))}
-        </Section>
-
-        {/* Everyone else here (a row opens our conversation), the invites still waiting, a way to invite
-            someone, and the channels I set aside. */}
-        {team && (
-          <Section
-            id="people-talks"
-            label={L('ui.sidebar.people')}
-            unread={unreadIn(pairs)}
-            waiting={false}
-            action={
-              inviting ? (
-                <button className="icon-btn icon-btn--sm" title={L('ui.invite.inviteSomeone')} aria-label={L('ui.invite.inviteSomeone')} onClick={() => openDialog({ kind: 'invite' })}>
-                  <Icon name="plus" size={14} />
-                </button>
-              ) : undefined
-            }
-          >
-            {others.map((p) => (
-              <PersonItem key={p.id} person={p} pair={pairWith(p.id)} fresh={joined.includes(p.id)} />
-            ))}
-            {/* Conversations with someone no longer here, to read. */}
-            {pairs
-              .filter((c) => !others.some((p) => pairWith(p.id) === c))
-              .map((c) => (
-                <div key={c.id} className="channel-row">
-                  <ChannelItem id={c.id} name={personName({ you, people, me: { name: me?.name ?? '', initials: '' } }, otherIn(c))} unread={c.unread} person />
-                </div>
-              ))}
-            {waitingInvites.map((i) => (
-              <InviteItem key={i.id} invite={i} mine={!!me && canRevoke(i, me)} onMenu={(e, items, head) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, items, head }))} />
-            ))}
-            {inviting && (
-              <button className="nav-item nav-item--quiet invite-someone" onClick={() => openDialog({ kind: 'invite' })}>
-                <Icon name="plus" />
-                <span className="nav-item__label">{L('ui.invite.inviteSomeone')}</span>
-              </button>
-            )}
-            {setAside.map((c) => (
+          {/* No list of the people here: the search and a channel's column (Who.tsx) find them. A conversation
+              with one is among the channels while it has something new, or while it is the one open. */}
+          {team &&
+            pairs
+              .filter((c) => c.unread || c.id === openId)
+              .map((c) => <PersonItem key={c.id} name={personName({ you, people, me: { name: me?.name ?? '', initials: '' } }, otherIn(c))} person={personById({ people }, otherIn(c))} pair={c} />)}
+          {team &&
+            setAside.map((c) => (
               <button key={c.id} className="nav-item nav-item--quiet" title={L('ui.sidebar.setAsideClickToBringItBack')} onClick={() => void restoreChannel(c.id).then(() => navigate({ kind: 'conversation', id: c.id }))}>
                 <Icon name="archive" />
                 <span className="nav-item__label">{c.name}</span>
               </button>
             ))}
-          </Section>
-        )}
+        </Section>
 
         {/* One list: an agent's row opens its DM; its page is behind the gear (or the right click). */}
         <Section
@@ -769,6 +695,7 @@ export function Sidebar(): ReactNode {
           waiting={dmsWaiting}
           action={
             <span className="section__actions">
+              {teamAgents.length > 0 && <OrgButton />}
               {admin && (
                 <button className="icon-btn icon-btn--sm" title={L('ui.sidebar.newAgent')} aria-label={L('ui.sidebar.newAgent')} onClick={makeAgent}>
                   <Icon name="plus" size={14} />
@@ -800,7 +727,6 @@ export function Sidebar(): ReactNode {
               <DropZone sort={agentSort} id="end:agents" className="agent-sector__drop" />
             </>
           )}
-          {teamAgents.length > 0 && <OrgItem />}
           {archived.length > 0 && (
             <SectorGroup id="archived" label={L('ui.sidebar.archived')} startFolded count={archived.length} unread={unreadIn(archived.map((a) => dmOf.get(a.id) ?? {}))} dms={archived.map((a) => dmOf.get(a.id)?.id ?? '').join(' ')}>
               {archived.map((a) => agentRow(a))}
@@ -821,6 +747,7 @@ export function Sidebar(): ReactNode {
         <UpdateNote />
         <SidebarFoot />
       </div>
+      <SidebarAccount me={team ? me : undefined} />
     </aside>
   )
 }
@@ -861,17 +788,14 @@ function WaitingPill({ count, title }: { count: number; title: string }): ReactN
   )
 }
 
-// A person here: our conversation (made the first time), with its unread; "acabou de entrar" while the
-// notice that they came in with my invite stands.
-// The owner and the admins say so in grey after the name; a member says nothing.
-function PersonItem({ person, pair, fresh }: { person: { id: string; name: string; picture?: string; role: Person['role'] }; pair?: Conversation; fresh: boolean }): ReactNode {
-  const active = useStore((s) => !!pair && s.view?.kind === 'conversation' && s.view.id === pair.id)
-  const unread = pair?.unread ?? 0
+// A colleague, among the channels: our conversation, with its unread. `person`: none for someone no longer here.
+function PersonItem({ name, person, pair }: { name: string; person: Person | undefined; pair: Conversation }): ReactNode {
+  const active = useStore((s) => s.view?.kind === 'conversation' && s.view.id === pair.id)
+  const unread = pair.unread ?? 0
   return (
-    <button className={`nav-item person-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''}`} onClick={() => (pair ? navigate({ kind: 'conversation', id: pair.id }) : void openPair(person.id))}>
-      <MeAvatar initials={initials(person.name)} picture={person.picture} size={18} />
-      <span className="nav-item__label">{person.name}</span>
-      {fresh ? <span className="person-item__new">{L('ui.sidebar.justJoined')}</span> : person.role !== 'member' && <span className="nav-item__meta person-item__role">{roleLabel(person.role)}</span>}
+    <button className={`nav-item person-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''}`} onClick={() => navigate({ kind: 'conversation', id: pair.id })}>
+      <MeAvatar initials={initials(name)} picture={person?.picture} size={24} />
+      <span className="nav-item__label">{name}</span>
       {unread ? (
         <span key={unread} className="badge badge--soft">
           {unread}
@@ -881,33 +805,7 @@ function PersonItem({ person, pair, fresh }: { person: { id: string; name: strin
   )
 }
 
-// An invite no one used yet: whom for (or what they do), "convite enviado". Its menu says when it was
-// sent and until when it works; whoever may take it back makes another link or cancels it.
-function InviteItem({ invite, mine, onMenu }: { invite: Invite; mine: boolean; onMenu: (e: React.MouseEvent, items: MenuItem[], head: { title: string; lines: string[] }) => void }): ReactNode {
-  const who = inviteFor(invite)
-  const menu = (e: React.MouseEvent): void =>
-    onMenu(
-      e,
-      mine
-        ? [
-            { label: L('ui.invite.makeAnotherLink'), icon: 'link', onClick: () => void renewAndShow(invite) },
-            { label: L('ui.invite.cancelInvite'), icon: 'x', danger: true, onClick: () => void cancelInvite(invite) }
-          ]
-        : [],
-      { title: L('ui.invite.inviteFor', { name: who, hasName: !!who }), lines: [inviteSummary(invite.role, invite.about, invite.access?.mode === 'picked'), inviteDates(invite)] }
-    )
-  return (
-    <button className="nav-item invite-item" onClick={menu} onContextMenu={menu}>
-      <span className="avatar avatar--me invite-face" style={{ width: 18, height: 18, fontSize: 18 * 0.36 }} aria-hidden>
-        {(who.slice(0, 1) || '?').toUpperCase()}
-      </span>
-      <span className="nav-item__label">{who || L('ui.invite.invite')}</span>
-      <span className="nav-item__meta invite-item__sent">{L('ui.invite.inviteSent')}</span>
-    </button>
-  )
-}
-
-const ChannelItem = memo(function ChannelItem({ id, name, unread, closed, person }: { id: string; name: string; unread?: number; closed?: boolean; person?: boolean }): ReactNode {
+const ChannelItem = memo(function ChannelItem({ id, name, unread, closed }: { id: string; name: string; unread?: number; closed?: boolean }): ReactNode {
   const active = useStore((s) => s.view?.kind === 'conversation' && s.view.id === id)
   const working = useStore((s) => isWorking(s, id))
   const waiting = useWaitingTitle(id)
@@ -915,7 +813,7 @@ const ChannelItem = memo(function ChannelItem({ id, name, unread, closed, person
   const attention = !!waiting
   return (
     <button {...chatDrop(id)} className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => navigate({ kind: 'conversation', id })}>
-      <Icon name={person ? 'user' : closed ? 'lock' : 'hash'} />
+      <Icon name={closed ? 'lock' : 'hash'} />
       <span className="nav-item__label">{name}</span>
       {waiting ? <WaitingMark title={waiting} /> : <LiveDot working={working} />}
       {unread ? <span key={unread} className="badge badge--soft">{unread}</span> : null}
@@ -951,8 +849,8 @@ function RoleMeta({ role, owner }: { role: string; owner?: string }): ReactNode 
 
 // An agent's row: it opens its DM (made the first time), and is lit there and on the agent's page.
 // Unread makes the name bold with a count; working shows three dots; waiting on me, a shield with how
-// many; the laptop (it runs on this computer) stays last, in one place. The role and the gear (the
-// agent's page) show on hover or focus. `owner`: with a team, whose agent it is (its approvals go to
+// many; the laptop (it runs on this computer) stays last, in one place. The role is at the end of the
+// row; on hover or focus the gear (the agent's page) takes its place. `owner`: with a team, whose agent it is (its approvals go to
 // them), when it isn't mine.
 const AgentRow = memo(function AgentRow({ id, dm, unread, owner }: { id: string; dm?: string; unread?: number; owner?: string }): ReactNode {
   const agent = useStore((s) => agentById(s, id))
@@ -968,7 +866,7 @@ const AgentRow = memo(function AgentRow({ id, dm, unread, owner }: { id: string;
   return (
     <>
       <button {...(dm && chatDrop(dm))} className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => (dm ? navigate({ kind: 'conversation', id: dm }) : agent.archived ? navigate({ kind: 'agent', id }) : void openDm(id))}>
-        <AgentAvatar agent={agent} size={18} busy={working} />
+        <AgentAvatar agent={agent} size={FACE_SIZE} busy={working} asks={attention} />
         <span className="nav-item__label">{agent.name}</span>
         <RoleMeta role={agent.role} owner={owner} />
         {agent.specialty?.state === 'studying' && <span className="nav-item__studying">{L('ui.specialty.studying')}</span>}

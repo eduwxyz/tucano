@@ -344,7 +344,7 @@ export function AgentEditor({ existing, onDismiss, created = () => {} }: { exist
             <FormToggle title={t('Navegador próprio')} checked={browser} onChange={setBrowser} />
           </FormSection>
           {store.connectors.length > 0 ? (
-            <FormSection header={t('Conectores')} footer={t('Escrever e ações sensíveis ainda pedem sua aprovação.')}>
+            <FormSection header={t('Conectores')} footer={t('O que pede sua aprovação depende da autonomia do agente.')}>
               {store.connectors.map((c) => (
                 <FormPicker key={c.id} title={c.name} selected={grants[c.id] ?? 'none'} options={levels} onSelect={(v: string) => setGrants((g) => ({ ...g, [c.id]: v }))} />
               ))}

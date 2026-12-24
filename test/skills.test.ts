@@ -8,7 +8,7 @@ import { callTool, fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
 import { Gateway } from '../src/core/gateway'
 import { Runner } from '../src/core/runs'
-import { Skills } from '../src/core/skills'
+import { Skills, withSkillChange } from '../src/core/skills'
 
 const agent = (id: string, handle: string): Agent => ({
   id, name: handle[0]!.toUpperCase() + handle.slice(1), handle, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'read', computer: false, archived: false
@@ -99,6 +99,54 @@ describe('skills', () => {
   })
 })
 
+describe('an agent whose skills apply on their own', () => {
+  it('a new one is in use right away, for it alone; I am told and archiving takes it back', () => {
+    const r = skills.propose(db.agent('a1')!, { name: 'abrir PR', when_to_use: 'Ao terminar uma tarefa', recipe: 'git push' }, { auto: true })
+    expect(r.skill).toMatchObject({ state: 'active', name: 'abrir-pr', agents: ['a1'], proposedBy: 'a1' })
+    expect(r.change).toEqual({ id: r.skill!.id, at: r.skill!.updatedAt })
+    expect(r.reply).toContain('já está em uso')
+    expect(notes).toEqual(['Staff criou uma skill'])
+    expect(db.skills().filter((k) => k.state === 'pending')).toEqual([])
+  })
+
+  it('a change keeps the version before it, signed by the agent, and going back to it undoes', () => {
+    const k = skills.save(recipe)
+    const r = skills.propose(db.agent('a1')!, { name: k.name, when_to_use: k.description, recipe: 'swift build' }, { auto: true })
+    expect(db.skill(k.id)).toMatchObject({ body: 'swift build', agents: [] })
+    expect(notes).toEqual(['Staff mudou uma skill'])
+    const [before] = db.skillVersions(k.id)
+    expect(before).toMatchObject({ id: r.change!.version, body: recipe.body, by: 'a1' })
+    skills.restore(k.id, r.change!.version!)
+    expect(db.skill(k.id)!.body).toBe(recipe.body)
+  })
+
+  it('takes the place of what it had proposed before and was still waiting', () => {
+    skills.propose(db.agent('a1')!, { name: 'abrir-pr', when_to_use: 'x', recipe: 'velha' })
+    skills.propose(db.agent('a1')!, { name: 'abrir-pr', when_to_use: 'x', recipe: 'nova' }, { auto: true })
+    expect(db.skills().map((k) => [k.state, k.body])).toEqual([['active', 'nova']])
+  })
+
+  it('the same skill changed twice in a reply goes back to where the reply found it', () => {
+    expect(withSkillChange(withSkillChange([], { id: 'k', at: 1, version: 7 }), { id: 'k', at: 2, version: 8 })).toEqual([{ id: 'k', at: 2, version: 7 }])
+    expect(withSkillChange(withSkillChange([], { id: 'k', at: 1 }), { id: 'k', at: 2, version: 8 })).toEqual([{ id: 'k', at: 2 }])
+  })
+})
+
+describe('several at once from Claude Code', () => {
+  it('come for the same agents, and one that cannot says why without holding the others', () => {
+    const file = (name: string): string => {
+      const source = join(mkdtempSync(join(tmpdir(), 'ad-skill-')), 'SKILL.md')
+      writeFileSync(source, `---\nname: ${name}\ndescription: Quando ${name}\n---\nFaça.`)
+      return source
+    }
+    skills.save(recipe)
+    const [a, b, taken] = [file('bmad-plan'), file('bmad-build'), file('testes-do-core')]
+    const r = skills.linkMany([a!, taken!, b!, a!], ['a1'])
+    expect(r.linked.map((k) => [k.name, k.agents])).toEqual([['bmad-plan', ['a1']], ['bmad-build', ['a1']]])
+    expect(r.failed).toEqual([{ source: taken, error: 'Já existe uma skill chamada testes-do-core.' }])
+  })
+})
+
 describe('in a reply', () => {
   let gateway: Gateway
   afterEach(async () => {
@@ -136,5 +184,36 @@ describe('in a reply', () => {
     expect(db.messages().find((m) => m.author.kind === 'agent')!.run!.steps).toContainEqual(expect.objectContaining({ action: 'skill.read', skillId: expect.any(String) }))
     const steps = db.messages().find((m) => m.author.kind === 'agent')!.run!.steps.map((s) => `${s.label}: ${s.detail}`)
     expect(steps).toEqual(expect.arrayContaining(['Leu a skill: testes-do-core', 'Propôs uma skill: build-ios']))
+  })
+
+  it('with its skills on their own, the reply keeps what it changed; after reading something from outside, it waits for a yes', async () => {
+    db.saveAgent({ ...db.agent('a1')!, skillsAuto: true })
+    expect(db.agent('a1')!.skillsAuto).toBe(true)
+    const ready = { installed: true, loggedIn: true }
+    const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+    gateway = new Gateway()
+    await gateway.start()
+    let n = 0
+    const claude: Engine = {
+      id: 'claude',
+      async *run(turn) {
+        await callTool(turn.mcpUrl!, 'propose_skill', { name: `receita-${++n}`, when_to_use: 'Sempre', recipe: 'Assim.' })
+        yield { type: 'done', text: 'feito', usage: { inputTokens: 10, cacheReadTokens: 0, outputTokens: 1 } }
+      }
+    }
+    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
+    const r = new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-w-')), gateway, skills })
+    db.createConversation({ id: 'd1', kind: 'dm', name: 'a1', members: ['a1'] })
+    await r.send('d1', 'guarda isso')
+    await r.idle()
+    const reply = db.messages().find((m) => m.author.kind === 'agent')!
+    const made = db.skills().find((k) => k.name === 'receita-1')!
+    expect(made.state).toBe('active')
+    expect(reply.run!.skillChanges).toEqual([{ id: made.id, at: made.updatedAt }])
+    // Its reply read a page: from there on, what it wants to keep could be the page's idea.
+    db.saveMessage({ ...reply, run: { ...reply.run!, outside: true } })
+    await r.send('d1', 'e isso também')
+    await r.idle()
+    expect(db.skills().find((k) => k.name === 'receita-2')!.state).toBe('pending')
   })
 })

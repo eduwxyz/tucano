@@ -189,7 +189,7 @@ function Confirm({ asks, onAnswer }: { asks: Ask[]; onAnswer: (yes: boolean, key
   const [first, ...rest] = asks
   if (!first) return null
   return (
-    <Modal title={L('ui.miniApp.appWantsTo', { title: first.app.title })} onClose={() => onAnswer(false, all)}>
+    <Modal usage="mini_app" title={L('ui.miniApp.appWantsTo', { title: first.app.title })} onClose={() => onAnswer(false, all)}>
       <p className="small modal__lead">{L('ui.miniApp.confirmLead')}</p>
       <AskShown ask={first} />
       {rest.length > 0 && (
@@ -227,7 +227,7 @@ function OpenLink({ app, url, onAnswer }: { app: MiniApp; url: string; onAnswer:
     // shown whole below anyway
   }
   return (
-    <Modal title={L('ui.miniApp.wantsToOpen', { title: app.title })} onClose={() => onAnswer(false)}>
+    <Modal usage="mini_app" title={L('ui.miniApp.wantsToOpen', { title: app.title })} onClose={() => onAnswer(false)}>
       <p className="small modal__lead">{L('ui.miniApp.openLead')}</p>
       <div className="mapp-confirm">
         <div className="mapp-confirm__what">

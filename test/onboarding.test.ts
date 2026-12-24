@@ -247,7 +247,7 @@ describe('how far the first agent goes on its own', () => {
 
   it('says plainly what still asks, true to the rules', () => {
     const p = (a: 'careful' | 'normal' | 'free') => policyOf({ autonomy: storedAutonomy(a, undefined) }, {})
-    // Careful: any change asks. Normal: what's sensitive asks. No guardrails: high risk still asks, and the guard is on.
+    // Careful: any change asks. Normal: what's sensitive asks. No guardrails: only high risk asks, unless the guard is switched on.
     expect(verdict({ cls: 'write', kinds: [], p: p('careful') }).run).toBe(false)
     expect(autonomyChoiceHint('careful')).toContain('Pede antes de escrever num app')
     expect(verdict({ cls: 'write', kinds: [], p: p('normal') }).run).toBe(true)
@@ -256,7 +256,8 @@ describe('how far the first agent goes on its own', () => {
     expect(actionMode('send', p('free'))).toBe('auto')
     expect(verdict({ cls: 'sensitive', kinds: ['send'], p: p('free') }).run).toBe(true)
     expect(verdict({ cls: 'sensitive', kinds: ['send'], p: p('free'), highRisk: true }).run).toBe(false)
-    expect(verdict({ cls: 'sensitive', kinds: ['send'], p: p('free'), outside: true }).why).toBe('guard')
+    expect(verdict({ cls: 'sensitive', kinds: ['send'], p: p('free'), outside: true }).run).toBe(true)
+    expect(verdict({ cls: 'sensitive', kinds: ['send'], p: { ...p('free'), guard: true }, outside: true }).why).toBe('guard')
     expect(autonomyChoiceHint('free')).toContain('alto risco')
     expect(autonomyChoiceHint('free')).toContain('depois de ler algo de fora')
     expect(autonomyChoiceHint('free', false)).not.toContain('de fora')

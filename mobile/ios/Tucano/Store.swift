@@ -312,6 +312,10 @@ final class Store {
         case .agent(let a): upsert(&agents, a)
         case .conversation(let c): upsert(&conversations, c)
         case .conversationRemoved(let id): conversations.removeAll { $0.id == id }
+        case .messagesRemoved(let ids):
+            for id in ids { pendingText[id] = nil }
+            index.remove(ids)
+            bump()
         case .approval(let a): upsert(&approvals, a)
         case .routine(let r): upsert(&routines, r)
         case .routineRemoved(let id): routines.removeAll { $0.id == id }

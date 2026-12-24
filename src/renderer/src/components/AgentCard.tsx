@@ -174,7 +174,7 @@ function AgentCard({ open }: { open: Open }): ReactNode {
       <div className="agent-card__band" aria-hidden />
       <div className="agent-card__head">
         <span className="agent-card__face">
-          <AgentAvatar agent={agent} size={64} busy={now.kind === 'working'} />
+          <AgentAvatar agent={agent} size={64} busy={now.kind === 'working'} asks={now.kind === 'waiting'} />
         </span>
         <div className="agent-card__who">
           <h2 id={nameId} className="agent-card__name">

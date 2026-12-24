@@ -1,18 +1,20 @@
 # Desktop workspaces (in progress)
 
 A workspace keeps its own agents, conversations, memory, connector credentials,
-engine working directories, browser profiles and routines. Click the logo/name
-at the top of the sidebar to switch or use the **+** beside the gear to create a workspace. Creation uses
+engine working directories, browser profiles and routines. Click your account
+at the foot of the sidebar to switch or to create a workspace. Creation uses
 the same setup as a fresh installation; it does not copy another workspace's data.
 
-Use the gear icon in the workspace menu to open **Manage workspaces**. It lists
-every workspace with create, duplicate and delete actions.
+The menu says in words what is new in the others. The pencil beside a workspace opens its own window
+(`WorkspacePage.tsx`), on screen or not: its name and picture, changed where they stand, and pausing,
+copying and deleting it. The name is that workspace's own setting (`workspaceLabel`), so the main
+process asks its core to keep it (`workspace-rename`), and the core's summary brings it back to the list.
+Leve keeps one window for all of them, **Manage workspaces**.
 
-Each row also has a pause/resume control. It uses the same per-workspace pause
-as the sidebar: no new agent work or routines start, but running work can finish.
-The button at the top pauses all workspaces, or resumes them when all available
-workspaces are paused. Unavailable cores are reported rather than started as a
-side effect of pausing. Pause state is saved in each workspace's own database.
+Pausing is the same per-workspace pause as the menu's: no new agent work or routines start, but running
+work can finish. With more than one workspace, the menu also pauses them all, or resumes them when every
+available one is paused. Unavailable cores are reported rather than started as a side effect of pausing.
+Pause state is saved in each workspace's own database.
 
 Creating and duplicating are one form: a name, and what to bring from a workspace,
 each part ticked on its own: the general settings (the person's name, language,
@@ -21,7 +23,7 @@ agents,
 channels, skills, connectors with their encrypted credentials (and GitHub's), and
 routines. Creating starts from the workspace on screen with only the general
 settings ticked; with nothing ticked it starts empty, with the introduction.
-Duplicating a row of the manager ticks everything and suggests the source name
+Copying a workspace ticks everything and suggests the source name
 with the next available count, such as `Company (2)`. The app opens the new
 workspace once it's made.
 What depends on something left behind comes without it: agents without the

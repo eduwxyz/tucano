@@ -636,8 +636,8 @@ struct AgentScreen: View {
                     tool("desktopcomputer", teal, tealSoft, String(localized: "Computador"), a.computerKind == "mac" ? String(localized: "Este computador") : String(localized: "Linux isolado"), teal)
                 }
                 ForEach(grants, id: \.0.id) { c, level in
-                    let asks = level == "read_write"
-                    tool(Self.icon(c.name), Theme.actionText, Theme.accentSoft, c.name, asks ? String(localized: "Pergunta antes") : String(localized: "Só lê"), asks ? Theme.actionText : teal)
+                    let writes = level == "read_write"
+                    tool(Self.icon(c.name), Theme.actionText, Theme.accentSoft, c.name, writes ? String(localized: "Lê e escreve") : String(localized: "Só lê"), writes ? Theme.actionText : teal)
                 }
                 if canGive {
                     Button { editing = true } label: {

@@ -182,11 +182,9 @@
 
 /* ---------- Christmas (shared/holiday.ts) ----------
    Dec 1 to Jan 6, unless the person turned it off: App.tsx sets data-holiday on the root.
-   Red takes the orange's place; the snow and the lights get their own colors. */
+   Red takes the orange's place where no look (skins.css) says otherwise; the snow gets its own color. */
 :root {
   --snow: rgba(140, 160, 185, 0.6);
-  --lights-wire: #8a8073;
-  --lights-glow: none;
 }
 :root[data-holiday='natal'] {
   --accent: #c22f2a;
@@ -197,16 +195,12 @@
     --accent: #ff6f61;
     --accent-soft: rgba(255, 111, 97, 0.14);
     --snow: rgba(255, 255, 255, 0.75);
-    --lights-wire: #5b544b;
-    --lights-glow: drop-shadow(0 0 2.5px rgba(255, 214, 140, 0.75));
   }
 }
 :root[data-holiday='natal'][data-theme='dark'] {
   --accent: #ff6f61;
   --accent-soft: rgba(255, 111, 97, 0.14);
   --snow: rgba(255, 255, 255, 0.75);
-  --lights-wire: #5b544b;
-  --lights-glow: drop-shadow(0 0 2.5px rgba(255, 214, 140, 0.75));
 }
 
 /* ---------- base ---------- */
@@ -366,7 +360,7 @@ h3 {
   position: relative;
   display: grid;
   /* --sidebar-w: the width the person dragged the sidebar to (SidebarResize). */
-  grid-template-columns: var(--sidebar-w, 248px) 1fr;
+  grid-template-columns: var(--sidebar-w, 260px) 1fr;
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
@@ -375,7 +369,7 @@ h3 {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: calc(var(--sidebar-w, 248px) - 5px);
+  left: calc(var(--sidebar-w, 260px) - 5px);
   width: 9px;
   z-index: 5;
   cursor: col-resize;
@@ -409,10 +403,6 @@ h3 {
   display: flex;
   flex-direction: column;
   background: var(--panel);
-  /* The content floats on the canvas: rounded, lifted, the sidebar around it. */
-  margin: 8px 8px 8px 0;
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-panel);
 }
 /* A page arriving: a short rise, no blur (pages change all day long), in --duration-fast.
    backwards, not both: a transform or filter left on the page after it rises
@@ -567,11 +557,125 @@ h3 {
 
 /* ---------- sidebar ---------- */
 .sidebar {
-  background: var(--sidebar);
+  /* The bar has its own colors (skins.css): everything in it that asks for the app's gets them. */
+  --text: var(--bar-strong);
+  --text-2: var(--bar-text);
+  --text-3: var(--bar-dim);
+  --hover: var(--bar-hover);
+  --active: var(--bar-on);
+  --panel: var(--bar-on);
+  --bg: var(--bar);
+  --border: var(--bar-line);
+  --border-strong: var(--bar-line);
+  --accent: var(--notice);
+  --warn: var(--notice);
+  --accent-soft: var(--bar-hover);
+  position: relative;
+  z-index: 3;
+  background: var(--bar);
+  color: var(--bar-text);
   display: flex;
   flex-direction: column;
   min-height: 0;
   user-select: none;
+}
+/* With no look, or the one of paper, the bar and the page are nearly the same color: a line parts them. */
+:root:is([data-skin='papel'], [data-skin='desktop']) .sidebar {
+  box-shadow: inset -1px 0 0 var(--bar-line);
+}
+/* The top of the bar: the look's place (Landscape.tsx), Tucano's name and two buttons. It moves the window. On a
+   Mac the window's buttons are over it, and its sky goes up behind them. */
+.bar-head {
+  --sky: 0px;
+  position: relative;
+  flex: none;
+  height: calc(66px + var(--sky));
+  color: var(--art-logo);
+  -webkit-app-region: drag;
+}
+.bar-head.has-landscape {
+  height: calc(128px + var(--sky));
+  margin-bottom: -1px;
+  background: var(--art-sky);
+}
+:root[data-os='mac'] .bar-head {
+  --sky: 20px;
+}
+.landscape {
+  display: block;
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 128px;
+}
+:root[data-theme='dark'] .landscape__day,
+:root[data-theme='light'] .landscape__night {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .landscape__day {
+    display: none;
+  }
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) .landscape__night {
+    display: none;
+  }
+}
+.bar-head__brand {
+  position: absolute;
+  left: 18px;
+  top: calc(20px + var(--sky));
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 26px;
+  font-weight: 850;
+  letter-spacing: -0.055em;
+  line-height: 1;
+}
+.bar-head__actions {
+  position: absolute;
+  right: 11px;
+  top: calc(20px + var(--sky));
+  display: flex;
+  -webkit-app-region: no-drag;
+}
+.sidebar .bar-head__actions .icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: inherit;
+}
+.sidebar .bar-head__actions .icon-btn:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+/* A short window gives the list the room. */
+@media (max-height: 700px) {
+  .bar-head.has-landscape {
+    height: calc(100px + var(--sky));
+  }
+  .landscape {
+    height: 100px;
+  }
+  .bar-head__brand,
+  .bar-head__actions {
+    top: calc(12px + var(--sky));
+  }
+}
+/* What opens from the bar is the page's, not the bar's. */
+.sidebar :is(.menu, .workspace-picker__menu, .survey__card) {
+  --text: var(--page-ink);
+  --text-2: var(--page-ink-2);
+  --text-3: var(--page-ink-3);
+  --hover: var(--page-hover);
+  --active: var(--page-hover);
+  --panel: var(--field);
+  --border: var(--page-line);
+  --border-strong: var(--page-line-strong);
+  --accent: var(--page-accent);
+  --accent-soft: var(--page-accent-soft);
+  color: var(--text);
 }
 .sidebar__drag {
   height: 40px;
@@ -672,10 +776,11 @@ h3 {
 .sidebar__scroll {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 8px 12px;
+  padding: 6px 12px 10px;
+  scrollbar-width: none;
 }
 .sidebar__foot {
-  padding: 8px;
+  padding: 7px 12px 8px;
   border-top: 1px solid var(--border);
 }
 /* A survey (components/Feedback.tsx): a quiet line above the foot, and the card it opens upward. */
@@ -869,6 +974,76 @@ h3 {
   min-height: 31px;
   transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
+/* A row with a face (Sidebar.tsx FACE_SIZE) is taller than the menu's. The org chart closes their list, in their column. */
+.sidebar .nav-item:has(> .avatar):not(.tucked__item) {
+  gap: 11px;
+  min-height: 44px;
+  padding-left: 8px;
+}
+/* The menu's icons take the room of the ones in its foot, so its names line up. */
+.sidebar .nav-item,
+.sidebar .sidebar__tool {
+  gap: 12px;
+  padding-inline: 11px;
+  font-size: 14px;
+}
+.sidebar :is(.nav-item, .sidebar__tool) > .icon:first-child {
+  width: 18px;
+  height: 18px;
+  color: var(--bar-icon);
+}
+.sidebar .nav-item.is-active > .icon:first-child {
+  color: inherit;
+}
+.sidebar .nav-item.is-active {
+  background: var(--bar-on);
+  font-weight: 600;
+  box-shadow: none;
+}
+:root[data-skin='papel'] .sidebar .nav-item.is-active {
+  box-shadow: 0 0 0 1px var(--bar-line);
+}
+/* What waits on the person is the look's own bright color; a message not read yet is only light. */
+.sidebar .badge {
+  border-radius: 7px;
+  background: var(--notice);
+  color: var(--on-notice);
+  font-weight: 700;
+  line-height: 19px;
+  min-width: 19px;
+}
+.sidebar .badge--soft {
+  background: var(--bar-unread);
+  color: var(--on-bar-unread);
+}
+.sidebar .waiting-pill {
+  background: var(--notice);
+  color: var(--on-notice);
+}
+.sidebar :is(.pulse, .working-dots i):not(.is-done) {
+  background: var(--bar-icon);
+}
+.sidebar .working-dots.is-done i {
+  background: var(--ok);
+}
+.sidebar .section__head .fold-toggle {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+}
+.sidebar .section__head .fold-toggle svg {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-base) var(--ease-out);
+}
+.sidebar .section__head .fold-toggle:is(:hover, :focus-visible, [aria-expanded='false']) svg {
+  opacity: 1;
+}
+.sidebar .section__head {
+  min-height: 28px;
+  padding: 0 5px 2px 11px;
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: 0;
+}
 .nav-item:hover {
   background: var(--hover);
   color: var(--text);
@@ -950,9 +1125,11 @@ h3 {
 /* An agent waits on me in that conversation: it arrives with a short pop, then stays still. */
 .waiting-mark {
   flex: none;
-  display: grid;
-  place-items: center;
-  color: var(--accent);
+  width: 8px;
+  height: 8px;
+  margin-inline: 5px;
+  border-radius: 50%;
+  background: var(--accent);
   animation: rise var(--dur-enter) var(--ease-spring) backwards;
 }
 .section__head .waiting-mark,
@@ -1305,8 +1482,7 @@ h3 {
   .lj-picks label:hover,
   .topbar__focus:hover,
   .topbar__peek:hover,
-  .desk-corner .icon-btn:hover,
-  .workspace__actions .icon-btn:hover {
+  .desk-corner .icon-btn:hover {
     transition-duration: var(--dur-fast);
   }
 }
@@ -1660,6 +1836,47 @@ p.group-start__title {
   margin-top: 4px;
   color: var(--text-3);
   font-style: italic;
+}
+/* Under a message an agent wrote first (Reach.tsx): why now, and asking not to hear of it again. */
+.reach {
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.reach__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+.reach__link {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.reach__link:hover {
+  color: var(--text);
+}
+.reach__why {
+  max-width: 620px;
+  margin-top: 4px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bubble);
+}
+.reach__why p {
+  margin: 0 0 4px;
+}
+@media (pointer: coarse) {
+  .reach__link {
+    min-height: 44px;
+  }
 }
 .md > :first-child {
   margin-top: 0;
@@ -4740,6 +4957,172 @@ body.is-resizing webview {
     opacity: 1;
   }
 }
+/* What can be done with the message (edit, archive its thread, delete), beside the way into the thread. */
+.msg__more {
+  position: absolute;
+  top: 4px;
+  right: 30px;
+  z-index: 1;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: var(--transition-ui);
+}
+.msg--me .msg__more {
+  top: 6px;
+  right: calc(100% + 32px);
+}
+.msg__anchor-pin .msg__more {
+  right: 2px;
+}
+.msg__more--alone {
+  right: 4px;
+}
+.msg--me .msg__more--alone,
+.lvm__bubble .msg__more--alone {
+  right: calc(100% + 6px);
+}
+/* In Leve: on my bubble, or at the end of a colleague's row. */
+.lvm,
+.lvm__bubble {
+  position: relative;
+}
+/* In a thread's heading my message has no bubble: the button goes to the corner, as on anyone's. */
+.thread__lead > .msg--me .msg__more {
+  top: 4px;
+  right: 4px;
+}
+.msg:hover .msg__more,
+.lvm:hover .msg__more,
+.msg__more:focus-within,
+.msg__more.is-open {
+  opacity: 1;
+}
+@media (hover: none) {
+  .msg__more {
+    opacity: 1;
+  }
+}
+.msg__edited {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+/* My edited message: which of its versions is shown, and the way to the others. */
+.msg__versions {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  margin: 2px 0 0 -6px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.msg__versions .icon-btn:disabled {
+  opacity: 0.35;
+}
+.lvm--me > .msg__versions {
+  margin: 2px 0 0;
+  align-self: flex-end;
+}
+/* While it is being edited, what answered the old words steps back: it leaves when the new ones go. */
+.msg:has(.msg-edit) ~ .msg,
+.lvm:has(.msg-edit) ~ .lvm {
+  opacity: 0.45;
+}
+/* My message open to be sent again: the bubble becomes the field, with room to write. */
+.msg--me .msg__body:has(.msg-edit) {
+  width: min(100%, 620px);
+  max-width: none;
+}
+.lvm--me > .msg-edit {
+  max-width: 560px;
+}
+.msg-edit {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.msg-edit textarea {
+  display: block;
+  width: 100%;
+  max-height: 50vh;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.5;
+  resize: none;
+  field-sizing: content;
+}
+.msg-edit textarea:focus,
+.msg-edit textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.msg-edit:focus-within {
+  border-color: var(--accent);
+}
+.msg-edit__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.msg-edit__foot > .muted {
+  flex: 1 1 180px;
+}
+/* A thread set aside: one line where its message was. */
+.thread-shelved {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: var(--chat-w);
+  margin: 0 auto;
+  padding: 6px 28px 6px 74px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+.thread-shelved__open {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.thread-shelved__open > span {
+  flex: none;
+}
+.thread-shelved__open > .thread-shelved__about {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thread-shelved__open:hover .thread-shelved__about {
+  color: var(--text);
+}
+/* Quiet until pointed at: a list of threads set aside shouldn't call for attention. */
+.thread-shelved > .link {
+  color: var(--text-3);
+}
+.thread-shelved:hover > .link {
+  color: var(--text);
+}
 .thread-link {
   --rise: 3px;
   animation: rise var(--dur-enter) var(--ease-out) backwards;
@@ -5879,7 +6262,7 @@ table.csv th {
   height: 30px;
   padding: 0 12px;
   border-radius: 999px;
-  border: 1px dashed var(--border-strong, var(--border));
+  border: 1px dashed var(--border-strong);
   color: var(--text-2);
   font-size: 12.5px;
 }
@@ -6923,7 +7306,7 @@ table.csv th {
   width: 20px;
   height: 20px;
   border-radius: 6px;
-  border: 1.5px solid var(--border-strong, var(--border));
+  border: 1.5px solid var(--border-strong);
   background: var(--bg);
   color: var(--on-solid);
 }
@@ -7369,9 +7752,6 @@ table.csv th {
 .member.is-on .member__check {
   background: var(--accent);
   border-color: var(--accent);
-}
-.stack__add {
-  margin-left: 2px;
 }
 
 /* ---------- tabs (Settings, the agent page) ---------- */
@@ -9734,31 +10114,6 @@ kbd {
   align-items: center;
   gap: 5px;
 }
-.skill-facts {
-  display: grid;
-  gap: 10px;
-  margin: 28px 0 0;
-  padding: 16px 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-}
-.skill-facts > div {
-  display: grid;
-  grid-template-columns: 130px 1fr;
-  gap: 12px;
-  align-items: baseline;
-  font-size: 13.5px;
-}
-.skill-facts dt {
-  color: var(--text-3);
-}
-.skill-facts dd {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
 .skill-pick {
   margin-top: 14px;
 }
@@ -9874,8 +10229,7 @@ kbd {
 .skill-add__item {
   width: 100%;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  gap: 10px;
   padding: 10px 12px;
   border: 0;
   border-radius: 10px;
@@ -9889,6 +10243,87 @@ kbd {
 .skill-add__item:disabled {
   opacity: 0.55;
   cursor: default;
+}
+.skill-add__what {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.skill-add__tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 5px;
+}
+.skill-add__tick.is-on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.skill-add__item:disabled .skill-add__tick {
+  visibility: hidden;
+}
+.skill-add__bar {
+  padding: 8px 18px 0;
+}
+.skill-add__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+}
+.skill-add__names {
+  max-height: 84px;
+  overflow-y: auto;
+}
+.skill-add__failed {
+  align-self: stretch;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.skill-add__failed p {
+  margin: 0;
+}
+.skill-filter__own {
+  margin-top: 14px;
+}
+.from-harness__all {
+  align-self: flex-start;
+  margin-top: 8px;
+}
+/* A connector added by hand, open to be changed (ConnectorEdit.tsx). */
+.conn-edit {
+  display: grid;
+  gap: 12px;
+}
+.conn-edit__vars {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.conn-edit__var {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+}
+.conn-edit__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.conn-edit__foot > .muted {
+  flex: 1 1 200px;
 }
 .skill-add__head {
   display: flex;
@@ -10313,9 +10748,6 @@ kbd {
   .conversation .topbar__actions {
     flex: none;
   }
-  .stack__count {
-    display: none;
-  }
   .conversation .topbar__actions > .btn--ghost {
     font-size: 0;
     gap: 0;
@@ -10526,6 +10958,165 @@ kbd {
   inset: 0;
   display: block;
 }
+/* A character in plush (Felt.tsx): 1em is its size. The picture leaves air for the fur, so it is drawn a
+   little over its box and the body fills it as the Tuca's square does. */
+.felt {
+  position: absolute;
+  inset: -9%;
+  display: block;
+}
+.felt__body,
+.felt__body > img,
+.felt__body > svg,
+.felt__eyes {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.felt__body {
+  transform-origin: 50% 90%;
+}
+/* The pointer moves the eyes by translate and the animations by transform, so both add up. */
+.felt__eyes {
+  translate: var(--gaze-x, 0) var(--gaze-y, 0);
+  transition: translate var(--dur-fast) var(--ease-out);
+}
+.felt__eyes i {
+  position: absolute;
+  translate: -50% -50%;
+  border-radius: 99em;
+  background: radial-gradient(circle at 42% 36%, #fbf5e8, #efe6d5 62%, #ddd2bd);
+  box-shadow: 0.006em 0.014em 0.022em rgb(0 0 0 / 0.42);
+  transition: left var(--dur-enter) var(--ease-out), top var(--dur-enter) var(--ease-out), width var(--dur-enter) var(--ease-out), height var(--dur-enter) var(--ease-out), rotate var(--dur-enter) var(--ease-out);
+}
+/* On a big face the eyes are plush too, a little over their edge; on a small one that would only blur them. */
+.felt:not(.is-small) .felt__eyes i {
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.felt:not(.is-small) .felt__eyes i::before {
+  content: '';
+  position: absolute;
+  inset: -9% -15%;
+  background: url('./assets/plush-eye.webp') no-repeat center / 100% 100%;
+  filter: drop-shadow(0 0.012em 0.012em rgb(0 0 0 / 0.38));
+}
+/* At rest, a big one breathes and blinks; a small one is still until its moment comes (MOMENTS). */
+.felt.is-idle:not(.is-small, .is-still) .felt__body {
+  animation: felt-breathe 3.6s ease-in-out infinite;
+}
+.felt.is-idle:not(.is-small, .is-still) .felt__eyes i {
+  animation: felt-blink 4.6s infinite;
+}
+.felt.is-glance-left .felt__eyes {
+  animation: felt-glance 1.5s ease-in-out;
+  --glance: -4.5%;
+}
+.felt.is-glance-right .felt__eyes {
+  animation: felt-glance 1.5s ease-in-out;
+  --glance: 4.5%;
+}
+.felt.is-idle.is-blink .felt__eyes i {
+  animation: felt-blink-twice 0.7s ease-in-out;
+}
+.felt.is-idle.is-tilt .felt__body {
+  animation: felt-tilt 1.2s ease-in-out;
+}
+.felt.is-idle.is-doze .felt__body {
+  animation: felt-doze 2.2s ease-in-out;
+}
+.felt.is-idle.is-hop .felt__body {
+  animation: felt-hop 1.1s ease-in-out;
+}
+/* The person's pointer is on it: it stands up a little. A click: it jumps, higher when small, to be seen. */
+.felt__body {
+  transition: translate var(--dur-enter) var(--ease-out);
+}
+.felt.is-idle.is-noticing .felt__body {
+  translate: 0 -3%;
+}
+.felt.is-idle.is-jump .felt__body {
+  animation: felt-jump 0.95s ease-out;
+  --jump: -15%;
+}
+.felt.is-idle.is-small.is-jump .felt__body {
+  --jump: -20%;
+}
+/* At work it reads, line after line. */
+.felt.is-working .felt__body {
+  animation: felt-bob 0.64s ease-in-out infinite;
+}
+.felt.is-working .felt__eyes {
+  animation: felt-read 1.3s ease-in-out infinite;
+}
+/* Waiting on the person: it leans over and calls, then waits a while. */
+.felt.is-asking .felt__body {
+  rotate: -5deg;
+  animation: felt-call 3s ease-in-out infinite;
+}
+.felt.is-cheering .felt__body {
+  animation: felt-hop 0.75s ease-in-out 2;
+}
+@keyframes felt-breathe {
+  50% { transform: scale(0.992, 1.014); }
+}
+@keyframes felt-blink {
+  0%, 95%, 100% { scale: 1 1; }
+  97.5% { scale: 1 0.12; }
+}
+@keyframes felt-blink-twice {
+  0%, 50%, 100% { scale: 1 1; }
+  25%, 75% { scale: 1 0.12; }
+}
+@keyframes felt-glance {
+  0%, 100% { transform: none; }
+  25%, 75% { transform: translate(var(--glance), -1%); }
+}
+@keyframes felt-tilt {
+  0%, 100% { transform: none; }
+  30%, 70% { transform: rotate(7deg); }
+}
+@keyframes felt-doze {
+  0%, 100% { transform: none; }
+  55% { transform: translateY(2%) scale(1.03, 0.95); }
+  70% { transform: translateY(-2%); }
+}
+@keyframes felt-hop {
+  0%, 100% { transform: none; }
+  15% { transform: scale(1.05, 0.93); }
+  45% { transform: translateY(-11%) rotate(5deg); }
+  75% { transform: scale(1.05, 0.94); }
+}
+@keyframes felt-jump {
+  0%, 100% { transform: none; }
+  12% { transform: scale(1.08, 0.88); }
+  34% { transform: translateY(var(--jump)) scale(0.96, 1.05) rotate(-6deg); }
+  56% { transform: scale(1.07, 0.9); }
+  74% { transform: translateY(calc(var(--jump) * 0.3)) rotate(3deg); }
+  88% { transform: scale(1.02, 0.97); }
+}
+@keyframes felt-bob {
+  50% { transform: translateY(-2%) scale(1.01, 0.985); }
+}
+@keyframes felt-read {
+  0%, 100% { transform: translate(-4%, 3%); }
+  75% { transform: translate(4%, 3%); }
+}
+@keyframes felt-call {
+  0%, 30%, 100% { transform: none; }
+  8% { transform: translateY(-9%); }
+  15% { transform: scale(1.04, 0.94); }
+  22% { transform: translateY(-5%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .felt * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
 .avatar__photo {
   width: 100%;
   height: 100%;
@@ -10724,13 +11315,14 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   }
 }
 .wk-canvas.is-many > svg { animation: fade var(--dur-data) var(--ease-out) both; }
-.wk-node__hit { fill: transparent; }
+.wk-node__hit { fill: transparent; cursor: pointer; }
 .wk-node__dot { fill: var(--k); stroke: var(--bg); stroke-width: 2.5; }
-.wk-node__halo { fill: var(--k); opacity: 0; transition: opacity var(--dur-base) var(--ease-out); }
+/* see-through until it's lit, and still in the pointer's way: the dots next to it couldn't be clicked */
+.wk-node__halo { fill: var(--k); opacity: 0; pointer-events: none; transition: opacity var(--dur-base) var(--ease-out); }
 .wk-node:hover .wk-node__halo, .wk-node.is-lit .wk-node__halo { opacity: 0.16; }
 .wk-node.is-sel .wk-node__halo { opacity: 0.22; animation: wk-breathe 2.6s var(--ease-in-out) infinite; }
 @keyframes wk-breathe { 50% { opacity: 0.08; } }
-.wk-node__ping { fill: none; stroke: var(--accent); stroke-width: 1.5; animation: wk-ping 2s var(--ease-out) infinite; transform-box: fill-box; transform-origin: center; }
+.wk-node__ping { pointer-events: none; fill: none; stroke: var(--accent); stroke-width: 1.5; animation: wk-ping 2s var(--ease-out) infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes wk-ping { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
 .wk-node text { font: 500 12px var(--font); fill: var(--text-2); paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; pointer-events: none; transition: fill var(--dur-base) var(--ease-out); }
 .wk-node.is-lit text, .wk-node.is-sel text { fill: var(--text); font-weight: 650; }
@@ -12419,35 +13011,6 @@ button.agent-card__now:hover {
 .workspace-picker__head--servers { margin-top: 6px; border-top: 1px solid var(--border); padding-top: 8px; }
 
 /* ---------- Tucano with a team: who I am, people, activity ---------- */
-.me-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 10px 8px;
-  padding: 5px 8px;
-  border-radius: 8px;
-  text-align: left;
-  color: var(--text);
-}
-.me-row:hover {
-  background: var(--hover);
-}
-.me-row__who {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.2;
-}
-.me-row__who strong {
-  font-size: 12.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.me-row__who span {
-  font-size: 11px;
-  color: var(--text-3);
-}
 .row--end {
   justify-content: flex-end;
 }
@@ -13103,6 +13666,18 @@ button.agent-card__now:hover {
   align-items: center;
   justify-content: center;
   gap: 18px;
+}
+/* Where the agent is born, the lilac is the agent's own color instead: laid thin over the card for the
+   surfaces, and toward the text's ink where it is read. Mixed from both, so it holds in light and dark. */
+.intro-tint {
+  --i-lilac: color-mix(in oklab, var(--agent) 16%, var(--i-card));
+  --i-lilac-blob: color-mix(in oklab, var(--agent) 34%, var(--i-card));
+  --i-lilac-line: var(--agent);
+  --i-lilac-ink: color-mix(in oklab, var(--agent) 55%, var(--i-ink));
+  --i-lilac-tick: color-mix(in oklab, var(--agent) 75%, var(--i-ink));
+}
+.intro-tint :is(.intro-art, .intro-blob, .intro-tick, .autonomy-pick__row) {
+  transition: background-color var(--dur-slow) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
 .intro-blob {
   position: absolute;
@@ -13937,8 +14512,9 @@ button.agent-card__now:hover {
   transition: var(--transition-ui);
   -webkit-app-region: no-drag;
 }
+/* Quieter than the one picked, which alone has the color. */
 .autonomy-pick__row:hover {
-  box-shadow: inset 0 0 0 2px var(--i-lilac-line);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--i-ink) 16%, transparent);
 }
 .autonomy-pick__row.is-on {
   background: var(--i-lilac);
@@ -14292,19 +14868,15 @@ button.agent-card__now:hover {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* New here: said, in the quiet color. The bright one is for what waits on the person. */
 .nav-item__new {
   margin-left: auto;
-  font-size: 10.5px;
-  font-weight: 800;
-  padding: 2px 7px;
-  border-radius: 99px;
-  background: var(--i-accent);
-  color: var(--on-solid);
-}
-.nav-item.is-fresh {
-  background: var(--i-peach);
-  color: var(--i-link);
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--text-3) 45%, transparent);
+  border-radius: 6px;
+  color: var(--text-3);
 }
 .missions {
   flex: 1;
@@ -17008,7 +17580,7 @@ button.agent-card__now:hover {
   line-height: 1.4;
   color: var(--text-3);
 }
-/* The foot: the update note when there is one, then Conectores by name and the Settings gear. */
+/* The foot: the update note when there is one, then Conectores and Cofre by name. */
 .sidebar__foot:empty {
   display: none;
 }
@@ -17017,29 +17589,57 @@ button.agent-card__now:hover {
   flex-direction: column;
   gap: 1px;
 }
-.sidebar__tools {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
 .sidebar__tool {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 30px;
-  padding: 0 8px;
-  border-radius: 7px;
+  min-height: 31px;
+  border-radius: 8px;
   color: var(--text-2);
-  font-size: 13px;
   text-align: left;
 }
-.sidebar__tool:hover, .sidebar__tool.is-active { background: var(--hover); color: var(--text); }
-.sidebar__gear { color: var(--text-2); }
-.sidebar__gear.is-active { background: var(--hover); color: var(--text); }
+.sidebar__tool:hover { background: var(--hover); color: var(--text); }
+.sidebar__tool.is-active { background: var(--bar-on); color: var(--text); font-weight: 600; }
+/* The last line: whose this is, what happened, light or dark, the settings. */
+.bar-account {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: 58px;
+  padding: 0 10px 0 14px;
+  background: var(--bar-foot);
+}
+.bar-account > .workspace-picker {
+  margin-right: 6px;
+}
+.bar-account > .icon-btn {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--bar-icon);
+}
+.bar-account > .icon-btn.is-active {
+  background: var(--bar-on);
+  color: var(--text);
+}
+.bar-account .workspace__name {
+  color: var(--bar-text);
+}
+.bar-account .workspace__logo {
+  background: var(--bar-unread);
+  color: var(--on-bar-unread);
+}
+.bar-account .workspace-picker__menu {
+  top: auto;
+  bottom: calc(100% + 12px);
+  transform-origin: bottom left;
+}
 
-/* The AGENTES header: the org chart and the "+". */
+/* The agents' heading: the org chart and the "+". */
 .section__actions {
   display: flex;
   align-items: center;
@@ -17078,7 +17678,8 @@ button.agent-card__now:hover {
   display: none;
 }
 
-/* An agent's row: the name, and on the right only what changed. The role and the gear come on hover or focus. */
+/* An agent's row: the name, the role at the end and after it only what changed. The gear comes on hover or
+   focus, and the row keeps it the room. */
 .agent-row {
   position: relative;
 }
@@ -17090,12 +17691,8 @@ button.agent-card__now:hover {
 .agent-row .nav-item__role {
   flex: 1 1 0;
   max-width: none;
-  opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease-out);
-}
-.agent-row:hover .nav-item__role,
-.agent-row:focus-within .nav-item__role {
-  opacity: 1;
+  text-align: right;
+  font-size: 12px;
 }
 .agent-row:hover > .nav-item:not(.is-active) {
   background: var(--hover);
@@ -18914,8 +19511,13 @@ button.agent-card__now:hover {
   padding: 14px;
 }
 .look-pop .looks {
-  max-height: 220px;
+  max-height: 230px;
   overflow-y: auto;
+}
+/* The finishes are one row: nothing to scroll. */
+.look-pop .looks[role='group'] {
+  flex: none;
+  overflow: visible;
 }
 /* A picker that brings its own label (the account): laid out as a row. */
 .lrow--picker:empty {
@@ -21280,68 +21882,43 @@ button.agent-card__now:hover {
   color: var(--text);
 }
 
-/* ---------- Christmas: the hat, the lights, the snow (Holiday.tsx) ---------- */
+/* ---------- Christmas: the hat and the snow (Holiday.tsx) ---------- */
 .tuca__hat {
   display: none;
 }
 :root[data-holiday] .tuca__hat {
   display: inline;
 }
-/* The agents' hat sits on their square: as wide as it and a little more, a quarter of it above. */
-:root[data-holiday] .avatar--agent::after {
+/* The agents' hat (AgentHat.tsx): a picture as wide as the character and taller, with room for the hat over it. */
+.agent-hat,
+.avatar--agent::after {
+  position: absolute;
+  display: none;
+  left: -10%;
+  top: -34%;
+  width: 120%;
+  height: 138%;
+  background: no-repeat center / 100% 100%;
+  scale: var(--hat-grow, 1);
+  transform-origin: 50% 61%;
+  pointer-events: none;
+}
+/* On the plain square and on a picture, as on the default face in plush. */
+.avatar--agent::after {
   content: '';
-  position: absolute;
-  left: 0;
-  top: -25%;
-  width: 110%;
-  height: 50%;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 -1 22 10'%3E%3Cpath d='M4 7 C 6 1, 13 -1, 18 2 L 21 6 C 18 4.5, 16 5, 16 7 Z' fill='%23C8302B'/%3E%3Crect x='3' y='5.5' width='14' height='3.4' rx='1.7' fill='%23fff'/%3E%3Ccircle cx='21' cy='6' r='2' fill='%23fff'/%3E%3C/svg%3E") no-repeat center / 100% 100%;
-  pointer-events: none;
+  --hat-grow: 1.056;
+  background-image: url('./assets/hats/tucano-face.webp');
 }
-/* A line with no height at the top of the page: the lights hang over the header, take no room
-   and no clicks. */
-.holiday-lights {
-  position: relative;
-  flex: none;
-  height: 0;
-  z-index: 3;
-  pointer-events: none;
-}
-.holiday-lights svg {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 18px;
+:root[data-holiday] .agent-hat,
+:root[data-holiday] .avatar--agent::after {
   display: block;
 }
-.holiday-lights__wire {
-  fill: none;
-  stroke: var(--lights-wire);
-  stroke-width: 1.2;
+/* Room over the first row, or the scrolling list would cut its hats. */
+:root[data-holiday] .look-pop .looks {
+  padding-top: 7px;
+  margin-top: -7px;
 }
-.holiday-lights__cap {
-  fill: var(--lights-wire);
-}
-.holiday-lights__bulb {
-  filter: var(--lights-glow);
-  animation: twinkle 2.4s var(--ease-in-out) infinite;
-}
-.holiday-lights__bulb.is-beat-1 {
-  animation-delay: -0.8s;
-}
-.holiday-lights__bulb.is-beat-2 {
-  animation-delay: -1.6s;
-}
-@keyframes twinkle {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
-}
+
 .snow {
   position: fixed;
   inset: 0;
@@ -21379,11 +21956,6 @@ button.agent-card__now:hover {
   }
   to {
     transform: translate(0, calc(100vh + 24px)) rotate(180deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .holiday-lights__bulb {
-    animation: none;
   }
 }
 
@@ -21734,9 +22306,105 @@ button.agent-card__now:hover {
 .section.is-folded .tuca-row {
   display: none;
 }
-/* The org chart closes the agents list, quieter than an agent. */
-.agents-org .nav-item__label {
-  font-size: 13px;
+.agents-org.is-active {
+  background: var(--bar-on);
+  color: var(--text);
+}
+/* Configurações › Aparência: the looks (SkinPicker.tsx), each a small window in its own colors. */
+.skins {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.skins > p {
+  margin: 2px 0 14px;
+}
+.skins__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 16px 12px;
+}
+.skins__one {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  border-radius: 12px;
+  text-align: left;
+}
+.skins__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 2px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.skin-tile {
+  display: flex;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 0 0 1px rgba(var(--black-tint), 0.12);
+}
+.skins__one[aria-checked='true'] .skin-tile {
+  outline: 3px solid var(--page-ink);
+  outline-offset: 2px;
+}
+.skins__one:focus-visible {
+  outline: none;
+}
+.skins__one:focus-visible .skin-tile {
+  outline: 3px solid var(--page-accent);
+  outline-offset: 2px;
+}
+.skin-tile__bar {
+  position: relative;
+  width: 58%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 5px;
+  padding-bottom: 11%;
+  background: var(--bar);
+}
+.skin-tile .landscape {
+  inset: 0 0 auto;
+  height: 53%;
+}
+.skin-tile__bar i {
+  height: 4px;
+  margin: 0 26% 0 10%;
+  border-radius: 9px;
+  background: var(--bar-dim);
+  opacity: 0.6;
+}
+.skin-tile__bar i.is-on {
+  margin-right: 42%;
+  background: var(--notice);
+  opacity: 1;
+}
+.skin-tile__page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 5px;
+  padding: 9px 8px;
+}
+.skin-tile__page i {
+  height: 4px;
+  border-radius: 9px;
+  background: var(--border-strong);
+}
+.skin-tile__page i + i {
+  margin-right: 35%;
+}
+.skin-tile__page b {
+  width: 62%;
+  height: 12px;
+  margin-top: 2px;
+  border-radius: 5px;
+  background: var(--primary);
 }
 /* Configurações › Aparência: what the sidebar shows, ticked while it's in it. */
 .sidebar-parts-row {
@@ -21826,17 +22494,10 @@ button.agent-card__now:hover {
   .invite-roles, .invite-dialog .grid2 { grid-template-columns: 1fr; }
 }
 
-/* PESSOAS in the sidebar: everyone else, the invites waiting, a row to invite. */
-.person-item .avatar { flex: none; }
-.person-item__new { margin-left: auto; flex: none; font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 99px; background: var(--ok-soft); color: var(--ok); }
-.person-item__new + .badge { margin-left: 4px; }
-.person-item__role { margin-left: auto; }
-.person-item__role + .badge { margin-left: 4px; }
+/* A colleague among the channels: a small face where a channel has its #. */
+.sidebar .person-item { gap: 9px; }
+.person-item .avatar { flex: none; margin-left: -3px; }
 .invite-face { flex: none; border: 1px dashed var(--text-3); background: transparent; color: var(--text-3); font-weight: 600; }
-.invite-item .nav-item__label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.invite-item__sent { margin-left: auto; white-space: nowrap; }
-.menu__head { display: flex; flex-direction: column; gap: 2px; padding: 7px 10px 9px; margin-bottom: 4px; border-bottom: 1px solid var(--border); font-size: 13px; }
-.menu__head:last-child { margin-bottom: 0; border-bottom: 0; }
 
 /* "<Nome> entrou no time", over the page's top right corner. */
 .joined-card { position: fixed; top: 64px; right: 24px; z-index: 60; width: min(360px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 14px; background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow-lg); animation: rise var(--dur-enter) var(--ease-out) both; }
@@ -21917,120 +22578,44 @@ button.agent-card__now:hover {
   font-size: 13px;
 }
 
-/* "Ajuda a gente a melhorar o Tucano?": the one-time ask over the app (UsageSetting.tsx UsageAsk). */
-.modal:has(> .usage-ask) {
-  padding: 24px;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-}
-.form-modal.usage-ask {
-  width: min(640px, calc(100vw - 32px));
-  padding: 36px 40px 28px;
+/* "Ajuda a gente a melhorar o Tucano?": a card in the corner, over nothing (UsageSetting.tsx UsageInvite). */
+.usage-invite {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 60;
+  display: grid;
+  gap: 7px;
+  width: min(372px, calc(100vw - 40px));
+  padding: 18px 20px 16px;
+  border: 1px solid var(--border-strong);
   border-radius: 20px;
-  background: var(--panel);
-  border: 1px solid var(--border);
+  background: var(--field, var(--panel));
   color: var(--text);
+  box-shadow: var(--shadow-lg);
+  animation: rise var(--dur-enter) var(--ease-out) backwards;
 }
-.usage-ask__head {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  margin-bottom: 14px;
+/* Never over the button that sends a message. */
+:has(.composer-wrap) > .usage-invite {
+  bottom: 136px;
 }
-.usage-ask__head .avatar--tuca {
-  flex: none;
-  border-radius: 16px;
-}
-.usage-ask__head h2 {
-  margin: 0;
-  font-size: 24px;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-}
-.usage-ask__lead {
-  margin: 6px 0 22px;
+.usage-invite > strong {
   font-size: 15.5px;
-  line-height: 1.55;
-  color: var(--text-2);
+  font-weight: 660;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
 }
-.usage-ask__cols {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-bottom: 22px;
-}
-.usage-ask__col {
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--panel);
-}
-.usage-ask__col h3 {
-  margin: 0 0 10px;
-  font-size: 13px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-3);
-}
-.usage-ask__col ul {
-  display: grid;
-  gap: 8px;
+.usage-invite > p {
   margin: 0;
-  padding: 0;
-  list-style: none;
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.5;
 }
-.usage-ask__col li {
-  display: flex;
-  gap: 9px;
-  font-size: 14px;
-  line-height: 1.4;
-}
-.usage-ask__col li b {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
-  border-radius: 50%;
-  font-size: 11px;
-}
-.usage-ask__col--yes li b {
-  background: var(--ok-soft);
-  color: var(--ok);
-}
-.usage-ask__col--no li b {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.usage-ask__actions {
+.usage-invite > div {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
-}
-.usage-ask__actions .btn {
-  height: auto;
-  padding: 11px 20px;
-  border-radius: 10px;
-  font-size: 15px;
-}
-.usage-ask__later {
-  border-color: var(--border);
-  background: transparent;
-  color: var(--text-2);
-}
-.usage-ask__actions .usage-ask__on {
-  padding: 11px 26px;
-  font-weight: 600;
-}
-@media (max-width: 620px) {
-  .usage-ask__cols {
-    grid-template-columns: 1fr;
-  }
-  .form-modal.usage-ask {
-    padding: 26px 22px 22px;
-  }
+  gap: 8px;
+  margin-top: 6px;
 }
 
 /* Specializing an agent (SpecialtyParts.tsx): its fields, the study as it goes, what it knows. */
@@ -22554,18 +23139,18 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
   box-shadow: none;
   padding: 16px;
 }
-/* Christmas leaves the card orange: in red, a question reads as an error. */
-:root[data-holiday='natal'] .conversation .ask {
+/* Christmas leaves the card orange: in red, a question reads as an error. (A look has its own color for it.) */
+:root[data-holiday='natal']:not([data-skin]) .conversation .ask {
   --accent: #d9581a;
   --accent-soft: rgba(228, 99, 28, 0.12);
 }
 @media (prefers-color-scheme: dark) {
-  :root[data-holiday='natal']:not([data-theme='light']) .conversation .ask {
+  :root[data-holiday='natal']:not([data-theme='light'], [data-skin]) .conversation .ask {
     --accent: #ff8a3d;
     --accent-soft: rgba(255, 138, 61, 0.14);
   }
 }
-:root[data-holiday='natal'][data-theme='dark'] .conversation .ask {
+:root[data-holiday='natal'][data-theme='dark']:not([data-skin]) .conversation .ask {
   --accent: #ff8a3d;
   --accent-soft: rgba(255, 138, 61, 0.14);
 }
