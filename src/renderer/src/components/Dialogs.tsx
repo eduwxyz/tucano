@@ -3,7 +3,7 @@
 // menu and the channel's header open the same ones.
 import { L } from '../../../shared/lang'
 import { Fragment, useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
-import { conversationTitle, agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openPair, openThread, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, teamMode, useStore, type Agent, type Conversation, type State, type View } from '../store'
+import { pairOther, personName, conversationTitle, agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openPair, openThread, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, teamMode, useStore, type Agent, type Conversation, type State, type View } from '../store'
 import { AgentAvatar, Icon, MeAvatar, type IconName } from './ui'
 import { WorkspaceManager } from './WorkspaceManager'
 import { Modal } from './Modal'
@@ -520,6 +520,10 @@ function hits(s: State): Hit[] {
     ...agents.map((a): Hit => ({ key: `dm-${a.id}`, label: a.name, detail: `${L('ui.dialogs.conversation')}${a.role ? ` · ${a.role}` : ''}`, agent: a.id, go: () => void openDm(a.id) })),
     // In a team, everyone else here: our conversation, made the first time.
     ...s.people.filter((p) => p.id !== s.you).map((p): Hit => ({ key: `person-${p.id}`, label: p.name, detail: [L('ui.dialogs.conversation'), p.about.split('\n')[0]!.slice(0, ABOUT_SHOWN)].filter(Boolean).join(' · '), person: p, go: () => void openPair(p.id) })),
+    // And what was said with someone no longer here, to read.
+    ...s.conversations
+      .filter((c) => c.pair && !s.people.some((p) => p.id === pairOther(s, c)))
+      .map((c): Hit => ({ key: c.id, label: personName(s, pairOther(s, c) ?? ''), detail: L('ui.dialogs.conversation'), icon: 'user', go: () => navigate({ kind: 'conversation', id: c.id }) })),
     ...agents.map((a): Hit => ({ key: `agent-${a.id}`, label: L('ui.dialogs.nameSettings2', { name: a.name }), detail: `@${a.handle}`, icon: 'edit', go: () => navigate({ kind: 'agent', id: a.id }) })),
     ...PAGES(amAdmin(s)).map((p): Hit => ({ key: p.label, label: p.label, detail: L('ui.dialogs.page'), icon: p.icon, go: () => navigate(p.view) })),
     { key: 'new-channel', label: L('ui.dialogs.newChannel'), detail: shortcut(getState().platform, 'N'), icon: 'plus', go: () => openDialog({ kind: 'new-channel' }) },
@@ -735,8 +739,7 @@ function Search({ onClose, conversationId }: { onClose: () => void; conversation
 
 // `checked`: an on/off item, ticked while on.
 export type MenuItem = { label: string; icon?: IconName; danger?: boolean; checked?: boolean; onClick: () => void } | 'separator'
-// `head`: a few lines over the items, saying what they act on (an invite: whom for, when it was sent).
-export type MenuState = { x: number; y: number; items: MenuItem[]; head?: { title: string; lines: string[] } } | null
+export type MenuState = { x: number; y: number; items: MenuItem[] } | null
 
 export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
@@ -762,16 +765,6 @@ export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () =>
   if (!menu) return null
   return (
     <div ref={ref} className="menu" role="menu" style={{ left: pos?.x ?? menu.x, top: pos?.y ?? menu.y }} onMouseDown={(e) => e.stopPropagation()}>
-      {menu.head && (
-        <div className="menu__head">
-          <strong>{menu.head.title}</strong>
-          {menu.head.lines.map((l, i) => (
-            <span key={i} className="muted small">
-              {l}
-            </span>
-          ))}
-        </div>
-      )}
       {menu.items.map((it, i) =>
         it === 'separator' ? (
           <div key={i} className="menu__sep" />

@@ -12,13 +12,11 @@ import {
   openTuca,
   isTeam,
   deleteConversation,
-  openPair,
   personName,
   restoreChannel,
   markRead,
   navigate,
   openDialog,
-  setTab,
   openDm,
   pendingApprovals,
   pinMiniApp,
@@ -32,17 +30,11 @@ import {
   docsWaitingCount,
   initials,
   personById,
-  roleLabel,
   teamMode,
   youPerson,
   windowless,
-  canInvite,
-  inviteFor,
-  pendingInvites,
-  useInvites,
   type Agent,
   type Conversation,
-  type Invite,
   type Message,
   type Person,
   type State,
@@ -69,10 +61,8 @@ import { setChannelHidden, setHidden, topLabel, useAvailable, useHidden, useHidd
 import { TourOffer } from './Coach'
 import { markStoreSeen, storeSeen } from './store/seen'
 import { MiniAppMark } from './MiniApp'
-import { canRevoke } from './People'
-import { cancelInvite, inviteDates, inviteSummary, renewAndShow } from './InviteFlow'
 
-// Every face in the sidebar, the Tuca's and the people's too: who is on the team stands out from the menu,
+// Every face in the sidebar, the Tuca's too: who is on the team stands out from the menu,
 // whose rows keep their small icons (styles.css).
 const FACE_SIZE = 34
 
@@ -332,14 +322,9 @@ export function Sidebar(): ReactNode {
   // A conversation between two people isn't a channel to list, and one set aside is out of the way.
   const channels = conversations.filter((c) => c.kind === 'channel' && !c.pair && !c.archived)
   const pairs = conversations.filter((c) => c.pair)
-  // Everyone else here, each with our conversation when there is one; who just came in with my invite.
+  // The other one in each.
   const otherIn = (c: Conversation): string => c.people?.find((p) => p.id !== you)?.id ?? ''
-  const pairWith = (personId: string): Conversation | undefined => pairs.find((c) => otherIn(c) === personId)
-  const others = people.filter((p) => p.id !== you)
-  const joined = useStore((s) => (s.inbox.joined ?? []).map((j) => j.personId).join(' ')).split(' ')
-  // Whoever may invite here (an admin, on a server): the invites waiting, and a row to make one.
-  const inviting = useStore(canInvite)
-  const waitingInvites = pendingInvites(useInvites(inviting))
+  const openId = useStore((s) => (s.view?.kind === 'conversation' ? s.view.id : undefined))
   const setAside = conversations.filter((c) => c.kind === 'channel' && !c.pair && c.archived)
   const dms = conversations.filter((c) => c.kind === 'dm' && agentOf(c.name)?.kind !== 'tuca')
   // Each agent's DM with me: what its row opens, and where its unread, working and waiting come from.
@@ -634,7 +619,7 @@ export function Sidebar(): ReactNode {
         <Section
           id="channels"
           label={L('ui.sidebar.channels')}
-          unread={unreadIn(channels)}
+          unread={unreadIn([...channels, ...pairs])}
           waiting={channelsWaiting}
           action={
             parts.shows('channels') ? (
@@ -687,52 +672,20 @@ export function Sidebar(): ReactNode {
               <DropZone sort={channelSort} id={`end:${g.id}`} className="channel-group__drop" />
             </GroupFold>
           ))}
-        </Section>
-
-        {/* Everyone else here (a row opens our conversation), the invites still waiting, a way to invite
-            someone, and the channels I set aside. */}
-        {team && (
-          <Section
-            id="people-talks"
-            label={L('ui.sidebar.people')}
-            unread={unreadIn(pairs)}
-            waiting={false}
-            action={
-              inviting ? (
-                <button className="icon-btn icon-btn--sm" title={L('ui.invite.inviteSomeone')} aria-label={L('ui.invite.inviteSomeone')} onClick={() => openDialog({ kind: 'invite' })}>
-                  <Icon name="plus" size={14} />
-                </button>
-              ) : undefined
-            }
-          >
-            {others.map((p) => (
-              <PersonItem key={p.id} person={p} pair={pairWith(p.id)} fresh={joined.includes(p.id)} />
-            ))}
-            {/* Conversations with someone no longer here, to read. */}
-            {pairs
-              .filter((c) => !others.some((p) => pairWith(p.id) === c))
-              .map((c) => (
-                <div key={c.id} className="channel-row">
-                  <ChannelItem id={c.id} name={personName({ you, people, me: { name: me?.name ?? '', initials: '' } }, otherIn(c))} unread={c.unread} person />
-                </div>
-              ))}
-            {waitingInvites.map((i) => (
-              <InviteItem key={i.id} invite={i} mine={!!me && canRevoke(i, me)} onMenu={(e, items, head) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, items, head }))} />
-            ))}
-            {inviting && (
-              <button className="nav-item nav-item--quiet invite-someone" onClick={() => openDialog({ kind: 'invite' })}>
-                <Icon name="plus" />
-                <span className="nav-item__label">{L('ui.invite.inviteSomeone')}</span>
-              </button>
-            )}
-            {setAside.map((c) => (
+          {/* No list of the people here: the search and a channel's column (Who.tsx) find them. A conversation
+              with one is among the channels while it has something new, or while it is the one open. */}
+          {team &&
+            pairs
+              .filter((c) => c.unread || c.id === openId)
+              .map((c) => <PersonItem key={c.id} name={personName({ you, people, me: { name: me?.name ?? '', initials: '' } }, otherIn(c))} person={personById({ people }, otherIn(c))} pair={c} />)}
+          {team &&
+            setAside.map((c) => (
               <button key={c.id} className="nav-item nav-item--quiet" title={L('ui.sidebar.setAsideClickToBringItBack')} onClick={() => void restoreChannel(c.id).then(() => navigate({ kind: 'conversation', id: c.id }))}>
                 <Icon name="archive" />
                 <span className="nav-item__label">{c.name}</span>
               </button>
             ))}
-          </Section>
-        )}
+        </Section>
 
         {/* One list: an agent's row opens its DM; its page is behind the gear (or the right click). */}
         <Section
@@ -835,17 +788,14 @@ function WaitingPill({ count, title }: { count: number; title: string }): ReactN
   )
 }
 
-// A person here: our conversation (made the first time), with its unread; "acabou de entrar" while the
-// notice that they came in with my invite stands.
-// The owner and the admins say so in grey after the name; a member says nothing.
-function PersonItem({ person, pair, fresh }: { person: { id: string; name: string; picture?: string; role: Person['role'] }; pair?: Conversation; fresh: boolean }): ReactNode {
-  const active = useStore((s) => !!pair && s.view?.kind === 'conversation' && s.view.id === pair.id)
-  const unread = pair?.unread ?? 0
+// A colleague, among the channels: our conversation, with its unread. `person`: none for someone no longer here.
+function PersonItem({ name, person, pair }: { name: string; person: Person | undefined; pair: Conversation }): ReactNode {
+  const active = useStore((s) => s.view?.kind === 'conversation' && s.view.id === pair.id)
+  const unread = pair.unread ?? 0
   return (
-    <button className={`nav-item person-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''}`} onClick={() => (pair ? navigate({ kind: 'conversation', id: pair.id }) : void openPair(person.id))}>
-      <MeAvatar initials={initials(person.name)} picture={person.picture} size={FACE_SIZE} />
-      <span className="nav-item__label">{person.name}</span>
-      {fresh ? <span className="person-item__new">{L('ui.sidebar.justJoined')}</span> : person.role !== 'member' && <span className="nav-item__meta person-item__role">{roleLabel(person.role)}</span>}
+    <button className={`nav-item person-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''}`} onClick={() => navigate({ kind: 'conversation', id: pair.id })}>
+      <MeAvatar initials={initials(name)} picture={person?.picture} size={24} />
+      <span className="nav-item__label">{name}</span>
       {unread ? (
         <span key={unread} className="badge badge--soft">
           {unread}
@@ -855,33 +805,7 @@ function PersonItem({ person, pair, fresh }: { person: { id: string; name: strin
   )
 }
 
-// An invite no one used yet: whom for (or what they do), "convite enviado". Its menu says when it was
-// sent and until when it works; whoever may take it back makes another link or cancels it.
-function InviteItem({ invite, mine, onMenu }: { invite: Invite; mine: boolean; onMenu: (e: React.MouseEvent, items: MenuItem[], head: { title: string; lines: string[] }) => void }): ReactNode {
-  const who = inviteFor(invite)
-  const menu = (e: React.MouseEvent): void =>
-    onMenu(
-      e,
-      mine
-        ? [
-            { label: L('ui.invite.makeAnotherLink'), icon: 'link', onClick: () => void renewAndShow(invite) },
-            { label: L('ui.invite.cancelInvite'), icon: 'x', danger: true, onClick: () => void cancelInvite(invite) }
-          ]
-        : [],
-      { title: L('ui.invite.inviteFor', { name: who, hasName: !!who }), lines: [inviteSummary(invite.role, invite.about, invite.access?.mode === 'picked'), inviteDates(invite)] }
-    )
-  return (
-    <button className="nav-item invite-item" onClick={menu} onContextMenu={menu}>
-      <span className="avatar avatar--me invite-face" style={{ width: FACE_SIZE, height: FACE_SIZE, fontSize: FACE_SIZE * 0.36 }} aria-hidden>
-        {(who.slice(0, 1) || '?').toUpperCase()}
-      </span>
-      <span className="nav-item__label">{who || L('ui.invite.invite')}</span>
-      <span className="nav-item__meta invite-item__sent">{L('ui.invite.inviteSent')}</span>
-    </button>
-  )
-}
-
-const ChannelItem = memo(function ChannelItem({ id, name, unread, closed, person }: { id: string; name: string; unread?: number; closed?: boolean; person?: boolean }): ReactNode {
+const ChannelItem = memo(function ChannelItem({ id, name, unread, closed }: { id: string; name: string; unread?: number; closed?: boolean }): ReactNode {
   const active = useStore((s) => s.view?.kind === 'conversation' && s.view.id === id)
   const working = useStore((s) => isWorking(s, id))
   const waiting = useWaitingTitle(id)
@@ -889,7 +813,7 @@ const ChannelItem = memo(function ChannelItem({ id, name, unread, closed, person
   const attention = !!waiting
   return (
     <button {...chatDrop(id)} className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => navigate({ kind: 'conversation', id })}>
-      <Icon name={person ? 'user' : closed ? 'lock' : 'hash'} />
+      <Icon name={closed ? 'lock' : 'hash'} />
       <span className="nav-item__label">{name}</span>
       {waiting ? <WaitingMark title={waiting} /> : <LiveDot working={working} />}
       {unread ? <span key={unread} className="badge badge--soft">{unread}</span> : null}

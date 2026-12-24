@@ -4,11 +4,12 @@
 ## Canais e DMs
 - **Canal**: o **+** ao lado de **Canais**, ⌘N (Ctrl+N) ou **Novo canal** no ⌘K.
 - **DM**: a conversa com um agente só. No menu dele, **Mandar mensagem**.
-- No menu do canal (botão direito nele): **Adicionar ou remover agentes…**, **Configurações do canal…**, **Marcar como lido**, mover e agrupar, **Excluir canal…**.
+- O ícone de pessoas, no alto, mostra quem está no canal.
+- No menu do canal (botão direito): **Adicionar ou remover agentes…**, **Configurações do canal…**, **Marcar como lido**, mover e agrupar, **Excluir canal…**.
 
 ## Quem responde num canal
 - Com @handle, responde quem foi chamado.
-- Sem menção, o **Roteador** escolhe quem responde, pelo papel e pelos conectores de cada um.
+- Sem menção, o **Roteador** escolhe quem responde, pelo papel e conectores de cada um.
 - Com mais de uma pessoa no Tucano, sem roteador: o agente só age quando marcado com @ e responde numa thread da mensagem, lendo o canal antes.
 
 ## Até terminar
@@ -22,7 +23,7 @@ Sozinho, em **Configurações do canal…** (ou **da conversa…** numa DM), **O
 - **Na conversa, como um chat**.
 - **Em threads, uma por mensagem**, na lateral.
 
-Nos dois, **Responder na thread** abre uma. O agente lê a thread e o que veio antes dela.
+Nos dois, **Responder na thread** abre uma. O agente lê a thread e o que veio antes.
 
 Resolvida, **Arquivar thread** (no **…** da mensagem ou no topo da thread) a deixa numa linha só, pra todos. Volta com **Desarquivar**, ou quando algo novo é dito nela.
 
@@ -32,7 +33,7 @@ Resolvida, **Arquivar thread** (no **…** da mensagem ou no topo da thread) a d
 
 ## Durante a resposta
 - Uma linha diz o que ele faz; um clique abre os passos. **Parar** interrompe; **Tentar de novo** refaz.
-- O que você escreve na thread onde ele trabalha entra no trabalho em andamento.
+- O que você escreve na thread dele entra no trabalho em andamento.
 - Chegou no teto da resposta: se estava avançando, segue sozinho (até 10 vezes). Depois, **Continuar** segue de onde parou.
 - Uma pergunta do agente: sua próxima mensagem ali é a resposta (com mais de uma pessoa, marque ele com @).
 
@@ -40,7 +41,7 @@ Resolvida, **Arquivar thread** (no **…** da mensagem ou no topo da thread) a d
 **Resumo** mostra o que a conversa já cobriu. As últimas 30 mensagens vão inteiras; passando de 50, o que sai da janela vira resumo. Dá pra **Resumir agora** e editar.
 
 ## Anexos e ditado
-- Até 10 imagens e 5 arquivos por mensagem (clipe ou arrastar). De PDF, Word, planilha, texto e .zip (os arquivos de dentro), o agente recebe o texto e relê com read_attachment.
+- Até 10 imagens e 5 arquivos por mensagem. De PDF, Word, planilha, texto e .zip, o agente recebe o texto e relê com read_attachment.
 - Ditado: o microfone do campo, ou ⌥ Espaço no Mac e Ctrl+Espaço nos outros. Ative em **Configurações › Geral** › **Ditado**.
 
 ## Quando dá errado

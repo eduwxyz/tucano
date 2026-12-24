@@ -151,6 +151,12 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M15 4v16" />
     </>
   ),
+  userPlus: (
+    <>
+      <circle cx="10" cy="8" r="3.7" />
+      <path d="M3 20c.4-4 3.2-6 7-6 1.7 0 3.2.4 4.3 1.2M18.5 14v6M15.5 17h6" />
+    </>
+  ),
   users: (
     <>
       <circle cx="9" cy="8" r="3.5" />

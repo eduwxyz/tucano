@@ -4,7 +4,7 @@
 Cada workspace tem seus agentes, conversas, conectores e credenciais, memórias, rotinas, skills e wiki. Um não vê o conteúdo do outro.
 
 ## Trocar e ver os outros
-Clique no nome no topo da barra lateral. O menu lista os workspaces com as não lidas e as aprovações de cada um (só esses números, nada do conteúdo). As rotinas de todos continuam rodando enquanto outro está na tela. Uma notificação de outro workspace, clicada, troca pra ele.
+Clique na sua conta, no pé da barra lateral. O menu lista os workspaces com as não lidas e as aprovações de cada um (só esses números, nada do conteúdo). As rotinas de todos continuam rodando enquanto outro está na tela. Uma notificação de outro workspace, clicada, troca pra ele.
 
 ## Criar
 1. No menu do topo, **+** (**Criar workspace**).

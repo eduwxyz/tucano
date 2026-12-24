@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
 import { sortWorkspaces, workspaceLabel, type WorkspaceList } from '../../../shared/workspaces'
 import type { DesktopPlaces } from '../../../shared/servers'
-import { amAdmin, amOwner, getState, initials, navigate, openDialog, roleLabel, setTab, shortcut, teamMode, updateSettings, useStore, windowless, type Person, type State } from '../store'
+import { canInvite, amAdmin, amOwner, getState, initials, navigate, openDialog, roleLabel, setTab, shortcut, teamMode, updateSettings, useStore, windowless, type Person, type State } from '../store'
 import { useDark } from '../skin'
 import { ActivityButton } from './Activity'
 import { useDesktopLayout } from './DesktopBar'
@@ -291,7 +291,7 @@ export function SidebarParts(): ReactNode {
   )
 }
 
-// The sidebar's foot: Conectores by name (it's what a new person needs to find) with what needs them
+// The sidebar's foot: a way to bring people in, for whoever may; Conectores by name (it's what a new person needs to find) with what needs them
 // there, and the Cofre under it (what the agents may reach outside, both).
 export function SidebarFoot(): ReactNode {
   const hint = useStore(connectorsHint)
@@ -299,8 +299,15 @@ export function SidebarFoot(): ReactNode {
   const onVault = useStore((s) => s.view?.kind === 'vault')
   const parts = useSidebarParts()
   const fresh = parts.fresh('connectors')
+  const inviting = useStore(canInvite)
   return (
     <div className="sidebar__foot-rows">
+      {inviting && (
+        <button className="sidebar__tool sidebar__tool--invite" onClick={() => openDialog({ kind: 'invite' })}>
+          <Icon name="userPlus" size={15} />
+          <span className="grow">{L('ui.workspaces.invitePeople')}</span>
+        </button>
+      )}
       <button className={`sidebar__tool sidebar__tool--connectors ${onConnectors ? 'is-active' : ''}`} title={hint || undefined} onClick={() => (fresh && parts.seen('connectors'), navigate({ kind: 'connectors' }))}>
         <Icon name="plug" size={15} />
         <span className="grow">{L('ui.workspaces.connectors')}</span>

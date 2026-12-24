@@ -76,7 +76,7 @@
   }
 
   /* Focus mode simplifies the single conversation topbar to title, sidebar toggle, and exit focus. */
-  .app.is-focused .topbar :is(.stack, .topbar__topic, .topbar__role, .topbar__mac, .topbar__find, .btn--ghost, .tag) {
+  .app.is-focused .topbar :is(.topbar__who, .topbar__topic, .topbar__role, .topbar__mac, .topbar__find, .btn--ghost, .tag) {
     display: none;
   }
 
@@ -190,9 +190,6 @@
   .app .topbar__actions {
     flex-shrink: 0;
   }
-  .app .topbar__actions .stack__item:nth-child(n + 6) {
-    display: none;
-  }
   @container chat (max-width: 680px) {
     .app .topbar {
       padding-inline: 14px;
@@ -206,8 +203,6 @@
       gap: 0;
       padding: 6px;
     }
-    .app .topbar__actions .stack__item:nth-child(n + 3),
-    .app .stack__count,
     .app .topbar__topic,
     .app .topbar__role {
       display: none;
@@ -223,7 +218,6 @@
     }
   }
   @container chat (max-width: 460px) {
-    .app .topbar__actions .stack__item,
     .app .topbar__title > span.tag:not(.topbar__mac) {
       display: none;
     }

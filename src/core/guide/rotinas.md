@@ -28,7 +28,7 @@ Clique numa rotina: **Rodou** / **Vai rodar**, **Rodar agora**, **Ver a resposta
 - As rotinas rodam enquanto o app está aberto, mesmo com a janela fechada. Pra não depender de abrir, ligue **Abrir ao ligar o computador** em **Configurações › Agentes** › **Rotinas** (só no app instalado).
 - App fechado no horário: roda quando abrir, até 12 h depois, marcada como atrasada.
 - **Horário de silêncio** (mesmo lugar): rotinas e gatilhos esperam e rodam quando ele acaba. O que você mandar continua sendo respondido.
-- Agentes pausados (botão no topo da barra lateral): nenhuma rotina roda, e uma chamada pelo endereço avisa disso.
+- Agentes pausados (menu da conta, na barra lateral): nenhuma rotina roda, e uma chamada pelo endereço avisa disso.
 - Resposta que falha: nova tentativa após 1 e 5 minutos; se a anterior ainda roda, a nova pula.
 - Cada agente tem um **Máx. rotinas ligadas** (na página dele, 10 por padrão).
 

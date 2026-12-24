@@ -25,9 +25,6 @@ const WORDS = {
   }
 }
 
-// At this width the header cuts the channel's name down to its first letter.
-const TIDY = '.topbar__title > .topbar__name { max-width: none; }'
-
 // This morning, whatever time it is run.
 const at = (minute) => new Date().setHours(9, minute, 0, 0)
 
@@ -69,7 +66,6 @@ export default async function story() {
       await t.win.clock.setFixedTime(at(20)) // "good morning", from the first render on
       await t.win.reload()
       await until(t, mode === 'leve' ? '.lv-nav' : '.sidebar')
-      await t.win.addStyleTag({ content: TIDY })
       await settle(t, 1500)
       if (mode === 'completo') await t.win.locator('.sidebar .nav-item', { hasText: /conte(udo|nt)/i }).first().click()
       else await t.win.locator('.lv-nav').first().click()

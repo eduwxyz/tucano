@@ -7753,9 +7753,6 @@ table.csv th {
   background: var(--accent);
   border-color: var(--accent);
 }
-.stack__add {
-  margin-left: 2px;
-}
 
 /* ---------- tabs (Settings, the agent page) ---------- */
 .tabs {
@@ -10775,9 +10772,6 @@ kbd {
   }
   .conversation .topbar__actions {
     flex: none;
-  }
-  .stack__count {
-    display: none;
   }
   .conversation .topbar__actions > .btn--ghost {
     font-size: 0;
@@ -22514,17 +22508,10 @@ button.agent-card__now:hover {
   .invite-roles, .invite-dialog .grid2 { grid-template-columns: 1fr; }
 }
 
-/* PESSOAS in the sidebar: everyone else, the invites waiting, a row to invite. */
-.person-item .avatar { flex: none; }
-.person-item__new { margin-left: auto; flex: none; font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 99px; background: var(--ok-soft); color: var(--ok); }
-.person-item__new + .badge { margin-left: 4px; }
-.person-item__role { margin-left: auto; }
-.person-item__role + .badge { margin-left: 4px; }
+/* A colleague among the channels: a small face where a channel has its #. */
+.sidebar .person-item { gap: 9px; }
+.person-item .avatar { flex: none; margin-left: -3px; }
 .invite-face { flex: none; border: 1px dashed var(--text-3); background: transparent; color: var(--text-3); font-weight: 600; }
-.invite-item .nav-item__label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.invite-item__sent { margin-left: auto; white-space: nowrap; }
-.menu__head { display: flex; flex-direction: column; gap: 2px; padding: 7px 10px 9px; margin-bottom: 4px; border-bottom: 1px solid var(--border); font-size: 13px; }
-.menu__head:last-child { margin-bottom: 0; border-bottom: 0; }
 
 /* "<Nome> entrou no time", over the page's top right corner. */
 .joined-card { position: fixed; top: 64px; right: 24px; z-index: 60; width: min(360px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 14px; background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow-lg); animation: rise var(--dur-enter) var(--ease-out) both; }

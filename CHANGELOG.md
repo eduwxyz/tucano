@@ -15,6 +15,8 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Mudou:** um agente **Sem travas** não pergunta mais nada. A proteção "depois de ler algo de fora, pedir antes" fazia ele pedir em quase tudo; agora ela vem desligada nesse nível, inclusive nos agentes que já estavam nele. Continua pedindo só o que você marcou pra pedir (alto risco, uma regra sua). Pra ter a proteção de volta, ligue na página do agente, em Autonomia. Num time, isso vale quando quem pede é quem cuida do agente, quem cobre essa pessoa ou um admin: num pedido de outra pessoa, o que é sensível continua esperando o ok de quem cuida.
 > - **Melhorado:** a barra lateral foi redesenhada: o papel de cada agente fica sempre à vista, a sua conta fica no pé, e o organograma virou um ícone ao lado de "Agentes".
 > - **Melhorado:** o que espera por você virou um bilhete: aprovações, perguntas e pedidos de acesso têm o mesmo desenho, com o motivo em destaque, a ação e o alvo logo abaixo e o resto em "Ver detalhes". Comandos e ações de alto risco continuam aparecendo inteiros.
+> - **Melhorado:** num canal, uma coluna à direita mostra quem está nele: os agentes e as pessoas. O ícone de pessoas no alto abre e fecha.
+> - **Melhorado:** num time, a barra lateral não lista mais todas as pessoas. Um colega aparece embaixo dos canais quando te escreve, e a busca (Cmd+K ou Ctrl+K) acha qualquer um. "Convidar pessoas" fica sempre à vista, no pé da barra. Os convites enviados estão em Configurações › Workspace › Pessoas.
 > - **Melhorado:** "Enviar feedback" agora fica no menu da sua conta, no pé da barra lateral.
 > - **Melhorado:** os agentes em feltro agora são de pelúcia: pelo comprido, na cor de cada um, no rosto padrão e nos 22 personagens. Quem já usava feltro muda sozinho.
 > - **Melhorado:** os agentes de pelúcia reagem a você: notam o mouse, pulam quando você clica e comemoram um visual novo. Na barra lateral também.
@@ -52,6 +54,8 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **The Christmas hat is worn.** It is made for each character's head, with fur coming out from under the rim, instead of one picture laid on top.
 - **The search finds people.** In a team, Cmd+K (Ctrl+K) lists everyone by name and opens your conversation with them.
 - **The introduction's previews show the new faces.**
+- **Who is in a channel, beside it.** A column lists its agents and the people who read it, with a way to add to it; the icon in the header opens and closes it. It takes the place of the faces in the header.
+- **No list of everyone in the sidebar.** In a team, a colleague is under the channels while they wrote something new or your conversation is open. Cmd+K finds everyone, including what was said with someone who left. "Invite people" is always at the sidebar's foot, and the invites waiting are in Settings › Workspace › People.
 - **What waits on you is a ticket.** Approvals, questions and requests for access share one design: the reason leads, the action and its target are right under it, and the rest is behind "See details". Commands and high-risk calls still show in full. The line over the message field only shows while the card is off the screen.
 - **Green only means it worked.** "Approve" on the Board and switches that are on take the look's color.
 

@@ -306,3 +306,108 @@
   color: var(--on-ink-dim);
   opacity: 1;
 }
+
+/* ---------- who is in the channel (Who.tsx) ---------- */
+.in-room {
+  flex: none;
+  width: 248px;
+  padding: 12px 10px 20px;
+  overflow-y: auto;
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+}
+.in-room__head {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 4px 0 10px;
+}
+.in-room__row + .in-room__head {
+  margin-top: 16px;
+}
+.in-room__head h2 {
+  flex: 1;
+  margin: 0;
+  color: var(--text-3);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 620;
+  letter-spacing: 0;
+}
+.in-room__head h2 span {
+  font-weight: 460;
+  font-variant-numeric: tabular-nums;
+}
+.in-room__head .icon-btn {
+  color: var(--text-3);
+}
+.in-room__row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14.5px;
+  text-align: left;
+}
+button.in-room__row {
+  cursor: pointer;
+}
+button.in-room__row:is(:hover, [aria-expanded='true']) {
+  background: var(--hover);
+}
+.in-room__row :is(.avatar, .icon) {
+  flex: none;
+}
+.in-room__name {
+  flex: none;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.in-room__role {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12.5px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.in-room__add {
+  color: var(--text-3);
+  font-size: 14px;
+}
+.in-room__add .icon {
+  width: 34px;
+}
+.in-room__add:hover {
+  color: var(--text);
+}
+.topbar__who {
+  color: var(--text-2);
+}
+.topbar__who.is-active {
+  background: var(--bubble);
+  color: var(--text);
+}
+/* On a small window it is over the conversation, as a thread is. */
+@media (max-width: 760px) {
+  .in-room {
+    position: fixed;
+    inset: 0;
+    z-index: 58;
+    width: auto;
+    padding-top: calc(12px + env(safe-area-inset-top));
+    border-left: 0;
+  }
+}
