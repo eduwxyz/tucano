@@ -4,6 +4,13 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Corrigido:** um agente que editava um arquivo com mais de 200 mil caracteres apagava o que vinha depois disso e dizia que tinha editado. Agora ele edita o arquivo inteiro. O que ele não consegue mudar sem estragar (mais de 10 MB, ou um texto que não é UTF-8) ele recusa, e diz por quê.
+
+### Fixed
+
+- **Editing a long file no longer cuts it.** `edit_file` wrote back what `read_file` shows the model, which stops at 200,000 characters: the rest of the file was lost, and the agent was told the edit went fine. It now edits the file as it is on disk, on this computer, on a connected one and in the Linux computer. A file it would spoil (over 10 MB, or text that isn't UTF-8) is refused and left as it was.
+
 ## [0.9.0] - 2026-12-24
 
 > **Em português:**

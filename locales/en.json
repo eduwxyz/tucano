@@ -310,6 +310,8 @@
   "core.computer.onlyFoldersInsideYourHome": "Only folders inside your home folder can be used.",
   "core.computer.onlyHttpAndHttpsUrls": "Only http and https URLs.",
   "core.computer.pathIsBinaryUseShowFileTo": "{path} is binary. Use show_file to show it or bash to inspect it.",
+  "core.computer.pathIsTooBigToEdit": "{path} is over {mb} MB, too big for edit_file. Change it with bash (sed, a Python script).",
+  "core.computer.pathIsntUtf8SoEditing": "{path} isn't UTF-8 text, so edit_file would spoil its accents. Change it with bash, in its own encoding.",
   "core.computer.pathNowLeadsToNowNotToThe": "{path} now leads to {now}, not to the folder that was lent. Return that folder and lend it again.",
   "core.computer.port": "port",
   "core.computer.portItListensOn": "The port it listens on.",
