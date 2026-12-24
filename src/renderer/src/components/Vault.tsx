@@ -10,7 +10,7 @@ import { L, locale } from '../../../shared/lang'
 import { keyNameError, loginOrigin, parseEnv, type EnvLine, type KeyRequestAnswer, type VaultKey, type VaultLogin, type VaultUse } from '../../../shared/vault'
 import type { Approval, BrowserSession, BrowserSessions } from '../../../shared/types'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { agentById, amAdmin, answerKeyRequest, browserSessions, browserSignOut, canDecide, decideApproval, importVaultKeys, isTeam, navigate, personById, personName, removeVaultKey, removeVaultLogin, saveVaultKey, saveVaultLogin, setVaultKeyAgent, setVaultLoginAgent, teamMode, useStore, vaultKeys, vaultLogins, vaultUses, type Agent } from '../store'
+import { isLeve, agentById, amAdmin, answerKeyRequest, browserSessions, browserSignOut, canDecide, decideApproval, importVaultKeys, isTeam, navigate, personById, personName, removeVaultKey, removeVaultLogin, saveVaultKey, saveVaultLogin, setVaultKeyAgent, setVaultLoginAgent, teamMode, useStore, vaultKeys, vaultLogins, vaultUses, type Agent } from '../store'
 import { confirmDialog } from './Dialogs'
 import { Modal } from './Modal'
 import { Field, Page, Toggle } from './Pages'
@@ -205,6 +205,7 @@ function LoginRow({ l, canChange, onEdit, onRemove }: { l: VaultLogin; canChange
 }
 
 export function LoginEditor({ l, mine, agentId, onClose, onSaved }: { l?: VaultLogin; mine: boolean; agentId?: string; onClose: () => void; onSaved: (l: VaultLogin) => void }): ReactNode {
+  const leve = useStore(isLeve)
   const agents = useStore((s) => s.agents.filter(isTeam))
   const [site, setSite] = useState(l ? host(l.origin) : '')
   const [username, setUsername] = useState('')
@@ -245,7 +246,7 @@ export function LoginEditor({ l, mine, agentId, onClose, onSaved }: { l?: VaultL
             {agents.map((a) => (
               <label key={a.id} className={`chip ${chosen.includes(a.id) ? 'is-on' : ''}`}>
                 <input type="checkbox" checked={chosen.includes(a.id)} onChange={() => toggle(a.id)} />
-                <AgentAvatar agent={a} size={28} /> {a.name}
+                <AgentAvatar agent={a} size={leve ? 16 : 28} /> {a.name}
                 {!a.browser && <span className="muted small"> · {L('ui.vault.noBrowser')}</span>}
               </label>
             ))}
@@ -312,6 +313,7 @@ function KeyRow({ k, canChange, onEdit, onRemove }: { k: VaultKey; canChange: bo
 }
 
 function KeyEditor({ k, mine, onClose, onSaved }: { k?: VaultKey; mine: boolean; onClose: () => void; onSaved: () => void }): ReactNode {
+  const leve = useStore(isLeve)
   const agents = useStore((s) => s.agents.filter(isTeam))
   const [name, setName] = useState(k?.name ?? '')
   const [value, setValue] = useState('')
@@ -349,7 +351,7 @@ function KeyEditor({ k, mine, onClose, onSaved }: { k?: VaultKey; mine: boolean;
             {agents.map((a) => (
               <label key={a.id} className={`chip ${chosen.includes(a.id) ? 'is-on' : ''}`}>
                 <input type="checkbox" checked={chosen.includes(a.id)} onChange={() => toggle(a.id)} />
-                <AgentAvatar agent={a} size={28} /> {a.name}
+                <AgentAvatar agent={a} size={leve ? 16 : 28} /> {a.name}
                 {!a.computer && <span className="muted small"> · {L('ui.vault.noComputer')}</span>}
               </label>
             ))}

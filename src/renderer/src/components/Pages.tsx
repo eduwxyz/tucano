@@ -17,6 +17,7 @@ import { DocInboxSections } from './docs/DocInbox'
 import { AgentVaultKeys, AgentVaultLogins } from './Vault'
 import { COFRE } from '../../../shared/vault'
 import {
+  isLeve,
   agentById,
   harnessNoticeSeen,
   getState,
@@ -2729,14 +2730,17 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
   // window (the hidden ones only hidden), so what's typed in one isn't lost by looking at another.
   const [tab, setTab] = useState<'agents' | 'tools' | 'settings'>('agents')
   const on = c.tools.filter((t) => t.enabled).length
+  // What failed has the way to try again right beside it. In Leve this window keeps its own shape.
+  const leve = useStore(isLeve)
+  const retryBeside = !leve && !personal && !!c.error && c.status === 'error' && !c.setupRequired
   const needsSignIn = !personal && !c.setupRequired && (c.status === 'needs_auth' || (c.status === 'error' && c.auth === 'oauth'))
   return (
     <Modal title={c.name} onClose={onClose} className="connector-modal">
       <div className="connector-modal__body">
         <div className="conn-head">
-          <ConnectorTile c={c} size={52} />
+          <ConnectorTile c={c} size={leve ? 42 : 52} />
           <span className="conn-head__text">
-            <strong className="conn-head__name">{c.name}</strong>
+            {!leve && <strong className="conn-head__name">{c.name}</strong>}
             {personal ? (
               <span className="tag tag--agent">{L('ui.pages.eachPersons')}</span>
             ) : (
@@ -2757,8 +2761,8 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
           )}
         </div>
         {!personal && c.error && (
-          <div className="note note--error conn-failed">
-            {c.status === 'error' && !c.setupRequired && (
+          <div className={`note note--error ${leve ? '' : 'conn-failed'}`}>
+            {retryBeside && (
               <div className="conn-failed__head">
                 <strong>{L('ui.pages.couldntConnect')}</strong>
                 <button className="btn btn--sm" onClick={() => reconnectConnector(c.id)}>
@@ -2767,6 +2771,7 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
               </div>
             )}
             {c.error}
+            {leve && c.status === 'error' && !c.setupRequired && ` ${L('ui.pages.clickReconnectIfItKeepsHappening')}`}
             {c.errorDetail && c.errorDetail !== c.error && (
               <details className="engine-problem__more note__more">
                 <summary>{L('ui.pages.seeDetails')}</summary>
@@ -2901,7 +2906,7 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
           {L('ui.pages.remove')}
         </button>
         {/* Failed, the way to try again is beside what failed. */}
-        {!personal && c.status !== 'connecting' && !(c.error && c.status === 'error' && !c.setupRequired) && (
+        {!personal && c.status !== 'connecting' && !retryBeside && (
           <button className="btn btn--sm" onClick={() => reconnectConnector(c.id)}>
             {c.status === 'connected' ? L('ui.pages.refreshTools') : L('ui.pages.reconnect')}
           </button>

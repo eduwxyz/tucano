@@ -136,7 +136,7 @@
   /* text */
   --text: light-dark(#1c2528, #eef4f5);
   --text-2: light-dark(#55646a, #bfcbcf);
-  --text-3: light-dark(#64747a, #9aabb0);
+  --text-3: light-dark(#607076, #9aabb0);
   /* what to press, and what calls */
   --primary: light-dark(#ff8a66, #ff9b78);
   --primary-text: light-dark(#34140a, #34140a);

@@ -856,7 +856,7 @@ button.agent-hero__face {
 :root[data-skin] :is(.modal__card, .form-modal, .settings-page) :is(.field, .modal__input) :is(input:not([type='checkbox'], [type='radio'], [type='color'], [type='time']), textarea, select, .select__trigger) {
   min-height: 40px;
   border-radius: 12px;
-  background: var(--field);
+  background-color: var(--field);
   font-size: 14px;
 }
 /* The name of what is being made, as the title of its form, typed where it stands. */
@@ -1133,4 +1133,164 @@ button.agent-hero__face {
   font-size: 17px;
   font-weight: 680;
   letter-spacing: -0.022em;
+}
+
+/* ---------- Settings ---------- */
+/* One color for every subject's mark, the look's: eight of them side by side said nothing. In the row that goes
+   to a subject, its name is enough. */
+:root[data-skin] .settings-tile {
+  background: color-mix(in srgb, var(--accent) 13%, transparent) !important;
+  color: var(--accent);
+}
+:root[data-skin] .settings-tile--md {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+}
+:root[data-skin] .settings-jumps .settings-tile {
+  display: none;
+}
+:root[data-skin] .settings-jumps > a {
+  padding: 5px 12px;
+  border-radius: 99px;
+  font-size: 13px;
+}
+:root[data-skin] .settings-subject {
+  margin-top: 44px;
+}
+:root[data-skin] .settings-subject__head h2 {
+  font-size: 20px;
+  font-weight: 690;
+  letter-spacing: -0.025em;
+}
+:root[data-skin] .settings-group__head h3 {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 640;
+  letter-spacing: -0.01em;
+}
+:root[data-skin] :is(.settings-group__box, .settings-subject > .card) {
+  padding: 8px 22px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--soft);
+  box-shadow: none;
+}
+:root[data-skin] .settings-subject > .card {
+  padding: 18px 22px;
+}
+:root[data-skin] .settings-group__box > * {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+:root[data-skin] .settings-group__box > * + * {
+  border-top-color: var(--soft-line);
+}
+/* A box in a box: the inner one goes. */
+:root[data-skin] .settings-group__box .table {
+  border: 0;
+  border-radius: 0;
+}
+:root[data-skin] .settings-group__box .table__row {
+  padding-inline: 0;
+  border-color: var(--soft-line);
+}
+:root[data-skin] .settings-group__box .access-chip--all {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--text-2);
+}
+:root[data-skin] .settings-group__box :is(input:not([type='checkbox'], [type='radio'], [type='color']), select, textarea, .select__trigger) {
+  border-radius: 12px;
+  background-color: var(--field);
+}
+:root[data-skin] .settings-results {
+  border: 0;
+  border-radius: 18px;
+  background: var(--soft);
+}
+/* What the agents run on: one line each. */
+.agent-models__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 6px;
+}
+.agent-models__top p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.agent-models__top .btn {
+  flex: none;
+}
+:root[data-skin] .agent-models__controls {
+  gap: 0;
+}
+:root[data-skin] .agent-models__filters {
+  margin: 8px 0;
+}
+:root[data-skin] .agent-models__row {
+  gap: 10px 16px;
+  padding: 11px 0;
+  border-color: var(--soft-line);
+}
+:root[data-skin] .agent-models__row:first-child {
+  border-top: 0;
+}
+:root[data-skin] .agent-models__identity {
+  flex: 0 1 150px;
+}
+:root[data-skin] .agent-models :is(.agent-models__choice, .agent-models__bulk) .model-picker {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+}
+:root[data-skin] .agent-models .model-picker .select {
+  flex: 1 1 0;
+  min-width: 0;
+}
+:root[data-skin] .agent-models .select__trigger {
+  height: 38px;
+  border-radius: 11px;
+  background: var(--field);
+}
+:root[data-skin] .agent-models__many {
+  margin-top: 4px;
+  border-top: 1px solid var(--soft-line);
+  border-radius: 0;
+  background: none;
+}
+:root[data-skin] .agent-models__many > summary {
+  padding: 15px 0 0;
+}
+:root[data-skin] .agent-models__many > summary:hover {
+  background: none;
+}
+:root[data-skin] .agent-models__bulk {
+  padding: 16px 0 0;
+  border: 0;
+}
+/* The harnesses: rows, not cards. The one in use says so with its check; installing another is offered quietly. */
+:root[data-skin] .harnesses {
+  gap: 0;
+}
+:root[data-skin] .harness {
+  padding: 14px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+:root[data-skin] .harness + .harness {
+  border-top: 1px solid var(--soft-line);
+}
+:root[data-skin] .harness:not(.is-picked) .harness__head .btn--primary {
+  border-color: var(--border-strong);
+  background: var(--field);
+  color: var(--text);
+}
+:root[data-skin] .settings-group__box .empty--card {
+  border: 0;
+  background: none;
 }

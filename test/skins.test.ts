@@ -24,6 +24,11 @@ function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as [number, number, number]
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
+// color-mix(in srgb, a N%, b), as completo.css makes its soft blocks.
+function mix(a: string, part: number, b: string): string {
+  const at = (hex: string, i: number): number => parseInt(hex.slice(i, i + 2), 16)
+  return '#' + [1, 3, 5].map((i) => Math.round(at(a, i) * part + at(b, i) * (1 - part)).toString(16).padStart(2, '0')).join('')
+}
 function contrast(a: string, b: string): number {
   const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m) as [number, number]
   return (x + 0.05) / (y + 0.05)
@@ -65,6 +70,20 @@ describe('the looks', () => {
           const got = contrast(c[over]!, c[under]!)
           if (!(got >= 4.5)) weak.push(`${skin} ${side}: ${over} over ${under} ${got.toFixed(2)}`)
         }
+      }
+    expect(weak).toEqual([])
+  })
+
+  it('stay readable on the soft blocks, on a page and in a window', () => {
+    const weak: string[] = []
+    for (const skin of SKINS)
+      for (const side of ['light', 'dark'] as const) {
+        const c = colors(skin, side)
+        for (const [where, soft] of [['page', mix(c['text']!, 0.04, c['panel']!)], ['window', mix(c['text']!, 0.05, c['field']!)]] as const)
+          for (const over of ['text', 'text-2', 'text-3', 'accent']) {
+            const got = contrast(c[over]!, soft)
+            if (!(got >= 4.5)) weak.push(`${skin} ${side}: ${over} on a soft block, ${where} ${got.toFixed(2)}`)
+          }
       }
     expect(weak).toEqual([])
   })
