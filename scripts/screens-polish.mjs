@@ -12,7 +12,7 @@ const app = await electron.launch({ args: ['.'], env: { ...process.env, TUCANO_D
 const win = await app.firstWindow()
 await win.setViewportSize({ width: 1280, height: 860 })
 await win.waitForSelector('.sidebar')
-await win.addLocatorHandler(win.locator('.usage-ask'), async () => win.click('.usage-ask button:has-text("Agora não")'))
+await win.addLocatorHandler(win.locator('.usage-invite'), async () => win.click('.usage-invite button:has-text("Agora não")'))
 const errors = []
 win.on('pageerror', (e) => errors.push(String(e)))
 const shot = async (name) => (await win.waitForTimeout(350), await win.screenshot({ path: `${out}/${name}.png` }))

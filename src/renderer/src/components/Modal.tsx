@@ -1,9 +1,13 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
+import type { UsageWindow } from '../../../shared/usage-actions'
+import { openedWindow } from '../usage'
 import { Icon } from './ui'
 
 // Open windows, newest last: Esc and Tab belong to the one on top only.
 const openModals: object[] = []
+// What does something in a window, unlike a way out of it: the main button, a switch, a choice.
+const DOES = '.btn--primary, .btn--danger, [type="submit"], [role="switch"], [role="radio"], [role="checkbox"], [aria-pressed], [data-use]'
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 // Closing plays the opening back, quicker (transitions.dev modal: open --duration-fast, close
@@ -22,8 +26,10 @@ function closeAnimated(shade: HTMLElement | null, done: () => void): void {
 }
 
 // `className`: a card of another size (the news after an update). `variant: 'form'`: a form
-// that draws its own heading (a routine, a skill). `actions`: buttons beside the close one.
-export function Modal({ title, onClose, children, className, variant = 'dialog', actions }: {
+// that draws its own heading (a routine, a skill). `actions`: buttons beside the close one. `usage`: which
+// window it is, for the usage data (usage.ts), which also hears whether anything in it was used.
+export function Modal({ usage, title, onClose, children, className, variant = 'dialog', actions }: {
+  usage: UsageWindow
   title: string
   onClose: () => void
   children: ReactNode
@@ -34,8 +40,14 @@ export function Modal({ title, onClose, children, className, variant = 'dialog',
   const card = useRef<HTMLDivElement>(null)
   const shade = useRef<HTMLDivElement>(null)
   const open = useRef(true)
+  const touched = useRef(false)
   const close = useRef(onClose)
   close.current = (): void => closeAnimated(shade.current, () => open.current && onClose())
+  useEffect(() => {
+    const closed = openedWindow(usage)
+    return () => closed(touched.current)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   useEffect(() => {
     const me = {}
     open.current = true
@@ -71,7 +83,7 @@ export function Modal({ title, onClose, children, className, variant = 'dialog',
   }, [])
   return (
     <div className="modal" ref={shade} onMouseDown={(e) => e.target === e.currentTarget && close.current()}>
-      <div className={`${variant === 'form' ? 'form-modal' : 'modal__card'} ${className ?? ''}`} role="dialog" aria-modal="true" aria-label={title} ref={card}>
+      <div className={`${variant === 'form' ? 'form-modal' : 'modal__card'} ${className ?? ''}`} role="dialog" aria-modal="true" aria-label={title} ref={card} onClickCapture={(e) => (touched.current ||= !!(e.target as Element).closest?.(DOES))} onChangeCapture={() => (touched.current = true)}>
         {variant === 'dialog' && (
           <header className="modal__head">
             <strong>{title}</strong>

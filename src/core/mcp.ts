@@ -15,6 +15,7 @@ import { L } from '../shared/lang'
 import { levelAllows, type HarnessKey, type HarnessLevel } from '../shared/harness-keys'
 import type { Method, Params, Result, Snapshot } from '../shared/rpc'
 import { channelName, MAX_AGENT_ROUTINES, QUIET_DAY_MAX, QUIET_IDLE_STOP, QUIET_MAX, QUIET_MIN, type Agent, type AgentColor, type Conversation, type Effort, type Message, type Routine, type RoutineInput, type Schedule } from '../shared/types'
+import { FELT_LOOK } from '../shared/felt'
 
 export interface McpCaller {
   person: { id: string; name: string; role: string }
@@ -684,6 +685,7 @@ export class McpDoor {
                 handle: d.freeHandle(name, snap.agents.map((x) => x.handle)),
                 role: str(a, 'role', 300) ?? '',
                 color: color && COLORS.includes(color) ? color : COLORS[snap.agents.length % COLORS.length]!,
+                ...FELT_LOOK,
                 instructions: need(a, 'instructions', 50_000),
                 modelId: str(a, 'model', 100) || defaults.modelId,
                 effort: effort && EFFORTS.includes(effort) ? effort : 'medium',

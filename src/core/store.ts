@@ -19,6 +19,7 @@ import { STORE_SERVICES, storeItem, type StoreItem, type StoreService } from '..
 import { freeEntry, servedBy, storePlan, type StoreAdded, type StorePlan, type StoreReview } from '../shared/store-plan'
 import type { CatalogEntry } from '../shared/connector-catalog'
 import { MAX_AGENT_ROUTINES, routineCap, type Agent, type AwaitedAccess, type Effort, type GrantLevel, type Routine } from '../shared/types'
+import { FELT_LOOK } from '../shared/felt'
 import type { Db } from './db'
 import { ownDm } from './team'
 
@@ -126,6 +127,7 @@ export function addFromStore(db: Db, o: StoreAdd): StoreAdded & { ready: string[
         handle,
         role: a.role(),
         color: a.color,
+        ...FELT_LOOK,
         instructions: a.instructions(),
         modelId: o.modelId,
         effort: o.effort ?? 'medium',

@@ -9,12 +9,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { ActionRules } from '../src/shared/actions'
+import { COMPUTADOR, type ActionRules } from '../src/shared/actions'
 import type { Agent, Message, Settings } from '../src/shared/types'
 import type { Computers } from '../src/core/computer'
 import { ConnectorManager } from '../src/core/connectors'
 import { Db } from '../src/core/db'
-import { fakeEngine } from '../src/core/engines/fake'
+import { callTool, fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
 import { Gateway, textResult } from '../src/core/gateway'
 import { People } from '../src/core/people'
@@ -253,17 +253,39 @@ describe('commands on the computer', () => {
     expect(bash.inputSchema.properties).toHaveProperty('_reason')
   })
 
-  it('"Aprovar e sempre permitir" turns that kind to "faz sozinho" on the agent', async () => {
+  it('"Aprovar e sempre permitir" allows that kind of action on this computer, over careful', async () => {
     const r = runner(turns('git commit -m x', null, 'git commit -m y'))
     await r.send('d1', 'faça o commit')
     await r.idle()
     await r.decide(db.approvals()[0]!.id, 'approved', undefined, true)
     await r.idle()
-    expect(db.agent('a1')?.actionRules).toEqual({ commit: 'auto' })
+    expect(db.agent('a1')?.autoApprove).toEqual([`${COMPUTADOR}:commit`])
     await r.send('d1', 'faça outro commit')
     await r.idle()
     expect(ran).toEqual(['git commit -m x', 'git commit -m y'])
     expect(db.approvals()).toHaveLength(1)
+  })
+
+  it('"sempre permitir" on a publish holds after the agent reads something from outside, at every level', async () => {
+    for (const autonomy of ['careful', 'normal', 'free'] as const) {
+      ran = []
+      db.saveAgent({ ...agent({ publish: 'ask' }), autonomy, outsideGuard: true, autoApprove: [] })
+      const plans: Plan[] = [{ tool: 'tarefas__list_tasks', args: {} }, { tool: 'bash', args: { command: 'npm publish' } }, { tool: 'bash', args: { command: 'npm publish --tag next' } }]
+      const r = runner((turn) => (/aprovou/.test(turn.prompt) ? null : (plans.shift() ?? null)))
+      await r.send('d1', 'lista')
+      await r.idle()
+      const before = db.approvals().length
+      await r.send('d1', 'publica')
+      await r.idle()
+      const ap = db.approvals().find((a) => a.state === 'pending')!
+      expect(ap).toMatchObject({ canAlways: true })
+      await r.decide(ap.id, 'approved', undefined, true)
+      await r.idle()
+      await r.send('d1', 'publica de novo')
+      await r.idle()
+      expect(ran, autonomy).toEqual(['npm publish', 'npm publish --tag next'])
+      expect(db.approvals().length - before, autonomy).toBe(1)
+    }
   })
 
   it('deleting is held to approve and never allowed for good from the card', async () => {
@@ -381,8 +403,8 @@ describe('levels', () => {
     expect(db.approvals()[0]).toMatchObject({ state: 'pending', tool: 'delete_task' })
   })
 
-  it('after reading something from outside, the guard makes even no guardrails ask before deleting', async () => {
-    db.saveAgent({ ...agent(), autonomy: 'free' })
+  it('with the guard switched on, even no guardrails asks before deleting after reading something from outside', async () => {
+    db.saveAgent({ ...agent(), autonomy: 'free', outsideGuard: true })
     const r = runner(readsThenDeletes)
     await r.send('d1', 'lista as tarefas')
     await r.idle()
@@ -395,8 +417,8 @@ describe('levels', () => {
     expect(tasks().map((t) => t.id)).toEqual([1, 2, 3])
   })
 
-  it('with the guard off, no guardrails deletes after reading too', async () => {
-    db.saveAgent({ ...agent(), autonomy: 'free', outsideGuard: false })
+  it('no guardrails deletes after reading something from outside, with nothing else to switch off', async () => {
+    db.saveAgent({ ...agent(), autonomy: 'free' })
     const r = runner(readsThenDeletes)
     await r.send('d1', 'lista as tarefas')
     await r.idle()
@@ -413,6 +435,20 @@ describe('levels', () => {
     await r.send('d1', 'apaga a tarefa 2')
     await r.idle()
     expect(db.approvals()[0]).toMatchObject({ state: 'pending', tool: 'delete_task', highRisk: true })
+  })
+
+  it('a connector tool allowed for good from a card at careful runs from then on', async () => {
+    const plans: Plan[] = [{ tool: 'tarefas__delete_task', args: { id: 1 } }, { tool: 'tarefas__delete_task', args: { id: 2 } }]
+    db.saveAgent({ ...agent(), autonomy: 'careful' })
+    const r = runner((turn) => (/aprovou/.test(turn.prompt) ? null : (plans.shift() ?? null)))
+    await r.send('d1', 'apaga a 1')
+    await r.idle()
+    await r.decide(db.approvals()[0]!.id, 'approved', undefined, true)
+    await r.idle()
+    await r.send('d1', 'apaga a 2')
+    await r.idle()
+    expect(db.approvals()).toHaveLength(1)
+    expect(tasks().map((t) => t.id)).toEqual([3])
   })
 
   it('careful asks before a write a connector does on its own, like creating a task', async () => {
@@ -541,3 +577,100 @@ describe('the Tuca, who reads every service without asking', () => {
     expect(seen.tools.at(-1)!.map((t) => t.name)).not.toContain('bash')
   })
 })
+
+// "No guardrails" is what the agent's person gave themselves. On a team, someone else's request to that agent
+// still waits for that person's ok, as it does at normal.
+describe('no guardrails, with several people', () => {
+  const deletes = (turn: Turn): Plan => (/aprovou|recusou/.test(turn.prompt) ? null : { tool: 'tarefas__delete_task', args: { id: 2 } })
+  const left = (): number[] => tasks().map((t) => t.id)
+
+  beforeEach(() => {
+    settings = { ...settings, autonomy: undefined }
+    db.addPerson({ id: 'bia', name: 'Bia', role: 'member', about: '' })
+    db.addPerson({ id: 'carl', name: 'Carl', role: 'member', about: '' })
+    db.addPerson({ id: 'dani', name: 'Dani', role: 'admin', about: '' })
+    db.saveAgent({ ...agent(), owner: 'bia', autonomy: 'free' })
+    db.createConversation({ id: 'geral', kind: 'channel', name: 'geral', members: ['a1'] })
+  })
+
+  it("someone else's request waits for the agent's person, who gets it and decides it", async () => {
+    const r = runner(deletes)
+    await r.send('geral', '@lia apaga a 2', [], undefined, 'carl')
+    await r.idle()
+    const ap = db.approvals()[0]!
+    expect(ap).toMatchObject({ state: 'pending', tool: 'delete_task', requestedBy: 'carl' })
+    expect(left()).toEqual([1, 2, 3])
+    const people = new People(db)
+    expect(people.inbox(db.person('bia')!).approvals.map((a) => a.id)).toEqual([ap.id])
+    expect(people.canDecide(db.person('carl')!, ap)).toBe(false)
+    expect(textOf(seen.results[0])).toContain('Bia')
+    await r.decide(ap.id, 'approved', undefined, false, 'bia')
+    await r.idle()
+    expect(left()).toEqual([1, 3])
+  })
+
+  it("the agent's person and an admin, who could approve it, are not asked", async () => {
+    const plans: Plan[] = [{ tool: 'tarefas__delete_task', args: { id: 1 } }, { tool: 'tarefas__delete_task', args: { id: 2 } }]
+    const r = runner(() => plans.shift() ?? null)
+    for (const by of ['bia', 'dani']) {
+      await r.send('geral', '@lia apaga', [], undefined, by)
+      await r.idle()
+    }
+    expect(db.approvals()).toEqual([])
+    expect(left()).toEqual([3])
+  })
+
+  it('whoever covers for that person is not asked either, while they cover', async () => {
+    new People(db).setDelegation(db.person('bia')!, 'carl', Date.now() + 3_600_000)
+    const r = runner(deletes)
+    await r.send('geral', '@lia apaga a 2', [], undefined, 'carl')
+    await r.idle()
+    expect(db.approvals()).toEqual([])
+    expect(left()).toEqual([1, 3])
+  })
+
+  it('the same when the level comes from Settings, and in their own DM with the agent', async () => {
+    settings = { ...settings, autonomy: 'free' }
+    db.saveAgent({ ...agent(), owner: 'bia' })
+    db.createConversation({ id: 'dm-carl', kind: 'dm', name: 'a1', members: ['a1'], owner: 'carl' })
+    const r = runner(deletes)
+    await r.send('dm-carl', 'apaga a 2', [], undefined, 'carl')
+    await r.idle()
+    expect(db.approvals()).toMatchObject([{ state: 'pending', requestedBy: 'carl' }])
+    expect(left()).toEqual([1, 2, 3])
+  })
+
+  it('a rule by action and what was allowed for good hold for everyone', async () => {
+    db.saveAgent({ ...agent(), owner: 'bia', autonomy: 'free', autoApprove: [`${connectorId}:delete_task`] })
+    const r = runner(deletes)
+    await r.send('geral', '@lia apaga a 2', [], undefined, 'carl')
+    await r.idle()
+    expect(db.approvals()).toEqual([])
+    expect(left()).toEqual([1, 3])
+  })
+
+  it("someone else writing into that person's reply halfway takes the freedom away from there on", async () => {
+    let r: Runner
+    let first = true
+    const engine: Engine = {
+      id: 'claude',
+      async *run(turn) {
+        if (first) {
+          first = false
+          await r.send('geral', 'apaga a 2 também', [], db.messages().find((m) => m.author.kind === 'agent')!.threadId, 'carl', { mode: 'steer' })
+          seen.results.push(await callTool(turn.mcpUrl!, 'tarefas__list_tasks', {})) // hands Carl's words over
+          seen.results.push(await callTool(turn.mcpUrl!, 'tarefas__delete_task', { id: 2 }))
+        }
+        yield { type: 'done', text: 'ok', usage: { inputTokens: 10, cacheReadTokens: 0, outputTokens: 2 } }
+      }
+    }
+    r = runner(() => null)
+    ;(r as unknown as { deps: { engines: Record<string, Engine> } }).deps.engines['claude'] = engine
+    await r.send('geral', '@lia lista as tarefas', [], undefined, 'bia')
+    await r.idle()
+    expect((seen.results[0] as { content: { text: string }[] }).content.map((c) => c.text).join('\n')).toContain('apaga a 2 também')
+    expect(db.approvals()).toMatchObject([{ state: 'pending', tool: 'delete_task' }])
+    expect(left()).toEqual([1, 2, 3])
+  })
+})
+

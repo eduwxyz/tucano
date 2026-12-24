@@ -466,7 +466,7 @@ function AgentTools({ store, a, give }: { store: Store; a: Agent; give: () => vo
           <ToolRow icon={Icons.DesktopWindows} tint={teal} fill={tealSoft} name={t('Computador')} access={a.computerKind === 'mac' ? t('Este computador') : t('Linux isolado')} accessColor={teal} />
         ) : null}
         {grants.map(([c, level]) => {
-          const asks = level === 'read_write';
+          const writes = level === 'read_write';
           return (
             <ToolRow
               key={c.id}
@@ -474,8 +474,8 @@ function AgentTools({ store, a, give }: { store: Store; a: Agent; give: () => vo
               tint={T.actionText}
               fill={T.accentSoft}
               name={c.name}
-              access={asks ? t('Pergunta antes') : t('Só lê')}
-              accessColor={asks ? T.actionText : teal}
+              access={writes ? t('Lê e escreve') : t('Só lê')}
+              accessColor={writes ? T.actionText : teal}
             />
           );
         })}

@@ -99,7 +99,7 @@ function TeamNameStep({ onNext, onClose }: { onNext: () => void; onClose: () => 
     onNext()
   }
   return (
-    <Modal title={L('ui.invite.whatsTheTeamCalled')} onClose={onClose} className="invite-dialog">
+    <Modal usage="invite" title={L('ui.invite.whatsTheTeamCalled')} onClose={onClose} className="invite-dialog">
       <p className="invite-dialog__eyebrow">{L('ui.invite.beforeTheFirstInvite')}</p>
       <p className="small modal__lead">{L('ui.invite.itShowsOnTheInviteAndAtTheTop')}</p>
       <div className="invite-team">
@@ -153,7 +153,7 @@ function InviteForm({ onClose }: { onClose: () => void }): ReactNode {
   }
   const roles = owner ? (['member', 'admin'] as const) : (['member'] as const)
   return (
-    <Modal title={L('ui.invite.inviteTo', { team, hasTeam: !!team })} onClose={onClose} className="invite-dialog">
+    <Modal usage="invite" title={L('ui.invite.inviteTo', { team, hasTeam: !!team })} onClose={onClose} className="invite-dialog">
       {required && (
         <label className="field">
           <span className="field__label">{L('ui.invite.email')}</span>
@@ -232,7 +232,7 @@ export function InviteReadyDialog({ link, name, summary, onClose }: { link: stri
   const copy = (what: string, done: () => void): void =>
     void navigator.clipboard.writeText(what).then(done, () => toast(L('ui.invite.iCouldntCopySelectTheLink')))
   return (
-    <Modal title={L('ui.invite.inviteReady', { name: name ?? '', hasName: !!name })} onClose={onClose} className="invite-dialog invite-ready">
+    <Modal usage="invite_ready" title={L('ui.invite.inviteReady', { name: name ?? '', hasName: !!name })} onClose={onClose} className="invite-dialog invite-ready">
       <p className="invite-ready__head">
         <span className="invite-ready__check" aria-hidden>
           <Icon name="check" size={14} />

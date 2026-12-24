@@ -371,6 +371,37 @@ describe('in a channel', () => {
     expect(db.messages().some((m) => m.author.kind === 'agent')).toBe(false)
   })
 
+  it.each(['edited', 'deleted'])('does not retry an obsolete prompt after a weak no-reply decision (%s)', async (change) => {
+    db.setChannelDefaultAgent('c1', nina.id)
+    decision = () => ({ handles: [], unassigned: true })
+    const r = runner(async () => {
+      if (change === 'edited') db.editMessage('ask', '@lia cuide disso', Date.now())
+      else db.deleteMessages(['ask'])
+      return Response.json({ answers: { who: { choice: '__ninguem', probabilities: { __ninguem: 0.35 } } } })
+    }, 'ts-key')
+    await r.send('c1', 'Preparem a pauta', [], undefined, db.ownerId(), { id: 'ask' })
+    await r.idle()
+    expect(routerTurns).toBe(0)
+    expect(seen).toHaveLength(0)
+    expect(note()).toBe('Ninguém precisa responder')
+  })
+
+  it('drops a queued default when the prompt is edited before the agent starts', async () => {
+    db.setChannelDefaultAgent('c1', nina.id)
+    const r = runner(typesafe({ __ninguem: 0.35 }).f, 'ts-key')
+    decision = () => {
+      r.setPaused(true)
+      return { handles: [], unassigned: true }
+    }
+    await r.send('c1', 'Preparem a pauta', [], undefined, db.ownerId(), { id: 'ask' })
+    await vi.waitFor(() => expect(note()).toContain('Chamei **Nina**'))
+    db.editMessage('ask', '@lia cuide disso', Date.now())
+    r.setPaused(false)
+    await r.idle()
+    expect(seen).toHaveLength(0)
+    expect(db.messages().some((m) => m.author.kind === 'agent')).toBe(false)
+  })
+
   it('does not expose the channel to a second router if someone joins while Jev decides', async () => {
     db.setChannelDefaultAgent('c1', nina.id)
     const f: typeof fetch = async () => {

@@ -7,12 +7,14 @@ import type { ChannelLayout } from './channel-layout'
 import type { Answer, Decision } from './questions'
 import type { InboxDoc, InboxDocDate } from './docs'
 import type { PageSigns } from './wall'
+import type { Skin } from './skins'
 import { L, locale, type Lang } from './lang'
 
 export type AgentColor = 'sky' | 'indigo' | 'violet' | 'rose' | 'amber' | 'green' | 'teal' | 'graphite'
-// A drawn avatar's finish (open-bot-avatar's materials). Flat is the default and isn't stored.
-export type AvatarFinish = 'fluffy' | 'glass'
-export const AVATAR_FINISHES: readonly AvatarFinish[] = ['fluffy', 'glass']
+// A drawn avatar's finish: Tucano's felt, or one of open-bot-avatar's materials. Flat isn't stored.
+// 'felt' is the plush one (its name from when it was felt, kept for what is already saved).
+export type AvatarFinish = 'felt' | 'glass'
+export const AVATAR_FINISHES: readonly AvatarFinish[] = ['felt', 'glass']
 export type GrantLevel = 'none' | 'read' | 'read_write'
 export type ToolClass = 'read' | 'write' | 'sensitive'
 export type EngineId = 'claude' | 'codex' | 'opencode' | 'pi' | 'antigravity' | 'cursor' | 'grok' | 'cline' | 'hermes' | 'endpoint' | 'copilot' | 'dsh'
@@ -85,7 +87,7 @@ export interface Agent {
   customColor?: string // a color of the person's own (#rrggbb), over `color`
   picture?: string // a small picture (data URL), over the face
   avatar?: AvatarDefinition // a drawn character (open-bot-avatar), over the face; a picture wins over it
-  avatarFinish?: AvatarFinish // the drawn character's finish: fur or glass; unset: flat, as it always was
+  avatarFinish?: AvatarFinish // the drawn character's finish: plush or glass; unset: flat
   wiki?: WikiAccess // what it can do with the wiki; 'read' when unset
   instructions: string
   modelId: string
@@ -124,7 +126,8 @@ export interface Agent {
   sectorName?: string // on a sector's head (src/shared/org.ts headsOf): the sector's name; unset: "Setor de <name>"
   sectorDoes?: string // on a sector's head: what the sector handles, in one line, read by the other heads
   entry?: boolean // the person chose it as an entry point (src/shared/org.ts entriesOf): it answers to no agent, is in no sector, and the teams below it are sectors
-  proactive?: boolean // false: the router never calls it in on its own when something is its to do (src/core/router.ts chimeIn); on unless false
+  proactive?: boolean // false: the router never calls it in on its own when something is its to do (src/core/router.ts chimeIn), and it never writes to a person first (src/core/reach.ts); on unless false
+  skillsAuto?: true // the skills it proposes, and its changes to them, apply on their own (src/core/skills.ts); unset: each waits for a yes
   oneAtATime?: true // its replies go one at a time, wherever they are: the next waits for the one running (src/core/runs.ts, enqueue)
   awaits?: AwaitedAccess[] // what it came from the store needing and nothing here serves yet; kept by the core apart from its row, so saving an agent never changes it
   specialty?: Specialty // what it studied to be a specialist in (src/core/specialty.ts); kept apart from the rest, so saving the agent never touches it
@@ -259,6 +262,7 @@ export interface Step {
   what?: string // what a command does, in the agent's words ("Listar os PRs abertos"): the row's name when it has one
   unasked?: 'always' | 'autonomy' // a change that ran without asking, and the rule that let it (always allowed, the agent's autonomy)
   card?: true // only says a card on the reply exists (a question, a memory, a request): the screen leaves it to the card
+  made?: true // with `card`: what the card shows exists already (a routine, a mini-app), unlike a proposal waiting for a yes
   approvalId?: string // the approval this step asked, or decided
   // Not a tool call: something the person wrote. `steer` was handed to the reply while it ran,
   // between two calls, and its row carries their words (src/core/runs.ts, `steerIn`).
@@ -347,6 +351,7 @@ export interface Run {
   answerTyped?: string // what that message had beyond them, written in the message box
   askedTo?: string // the person the question is for (unset with one person: whoever asked the agent)
   memoryIds?: string[] // memories saved or proposed with `remember` in this reply
+  skillChanges?: SkillChange[] // skills it made or changed on its own in this reply (Agent.skillsAuto)
   wikiChanges?: string[] // what the wiki's curator kept from this exchange (change packages)
   artifactIds?: string[] // files and screenshots shown in this reply
   services?: string[] // services started in this reply, by name, on the author's computer
@@ -373,8 +378,29 @@ export interface Run {
   routineAsk?: string // a routine's run: the message the routine posted, which this reply answers
   blocked?: string // on handed work: why it couldn't do what was asked, in its own words (cant_do). The request goes back as not done
   continues?: string // the reply this one goes on from: woken by an approval it asked for, or by work it handed on coming back. The conversation shows them as one
+  reach?: Reach // a message the agent wrote first, without being asked (src/core/reach.ts): what it goes on, shown under it
   noNews?: true // a routine's run that found nothing new (it answered only noNewsPhrase): the conversation folds these into one line
 }
+
+// What an agent that wrote first goes on (src/core/reach.ts): the person's own words, the question still
+// waiting, or the routine that keeps failing. Shown as it was said, never as a model tells it.
+export type ReachKind = 'deadline' | 'question' | 'routine'
+export interface ReachSource {
+  kind: ReachKind
+  at: number // when it was said or asked; a routine: when it last failed
+  text: string // a deadline: the sentence that sets it; a question: the question; a routine: why it failed
+  conversationId?: string // where to see it
+  messageId?: string
+  routineId?: string
+  name?: string // a routine's
+  times?: number // a routine's failures in a row
+}
+export interface Reach {
+  sources: ReachSource[]
+  muted?: true // the person asked not to hear of this again
+}
+export const REACH_PER_DAY = 3 // messages agents write first, all of them together, per person
+export const REACH_IGNORED_STOP = 3 // in a row, over more than one day, with nothing done about them: agents stop writing first
 
 // Where a piece of handed work lives, for a message to point at it: the thread `rootId` opened.
 export interface DelegationRef {
@@ -692,6 +718,9 @@ export interface Message {
   // goes one at a time): 'queue' while it waits, unset once its reply goes. Kept in the database, so it
   // outlives a restart (runs.ts, resumeQueued).
   sendMode?: 'queue'
+  editedAt?: number // when its person last changed what it says, or which version of it is shown
+  version?: { n: number; of: number } // edited after an agent answered: the version shown (and read by the agents), of how many
+  threadArchivedAt?: number // on the message that started a thread: set aside, one line in the conversation until something new is said in it
 }
 
 // When a message was said: a reply when it ended, anything else when it was written. `at` stays when it
@@ -777,13 +806,16 @@ export interface Settings {
   autonomy?: Autonomy // every agent's level, unless its page sets its own (default normal)
   outsideGuard?: boolean // after reading something from outside, what goes out asks first even where rules let it run (default on)
   theme: 'system' | 'light' | 'dark'
-  holidayDecor?: boolean // Christmas: the hat, the lights, the snow and red for orange, Dec 1 to Jan 6 (shared/holiday.ts); unset: on
+  skin?: Skin // the look Completo wears: its colors and the landscape over the sidebar (src/shared/skins.ts). Unset: DEFAULT_SKIN
+  holidayDecor?: boolean // Christmas: the hat, the snow and red for orange, Dec 1 to Jan 6 (shared/holiday.ts); unset: on
   language: Lang // the app's, and the language agents answer in
   emailReminderAt?: number
   viewMode?: 'leve' | 'completo' // how the app shows itself to this person: Leve (simple, no technical parts) or Completo (everything). Unset: Completo
   openAtLogin?: boolean // so routines run without me opening the app
   menuBarOnly?: boolean // a Mac: Tucano stays in the menu bar and out of the Dock
   runBudgetPct?: number // per reply, % of the agent's monthly limit before it pauses; default RUN_BUDGET_PCT
+  reachOut?: boolean // agents may write to this person first, about a deadline they set, a question left open or a routine that keeps failing (src/core/reach.ts; default on)
+  timeZone?: string // where this person is ("America/Sao_Paulo"), said by their window on a server, whose own clock is somewhere else
   autoContinue?: boolean // a reply that paused at its cap while it was getting somewhere, or that the app cut when it closed, goes on by itself (default on)
   runStallMinutes?: number // without any sign of life; default RUN_STALL_MINUTES
   telegram?: TelegramInfo // computed: the phone bot (spec §19)
@@ -826,6 +858,7 @@ export interface Settings {
   // meets a reply's guts unless they went looking for them (it is the agent's, not the answer's).
   showThinking?: boolean
   seenVersion?: string // the last version whose news I closed; an update past it shows what's new once
+  looksSeen?: boolean // I was shown the looks once (components/Looks.tsx), or came after they existed
   accounts?: Account[] // more logins of Claude Code or Codex, beside the one each already has
   primaryAccounts?: Partial<Record<AccountEngine, string>> // the primary login of a harness with accounts (its id, or unset: the usual login); the reply goes there first
   surveys?: boolean // the owner sees the small surveys in the sidebar's foot (core/feedback.ts); unset: on
@@ -834,9 +867,9 @@ export interface Settings {
   telemetry?: boolean
   telemetryLock?: 'do_not_track' | 'env' // computed: the environment keeps it off (DO_NOT_TRACK, TUCANO_TELEMETRY=off)
   telemetryOn?: boolean // computed: whether it is on now (the setting, its default and the environment together)
-  // The owner of an install that updated was asked once, in a window over the app (UsageAsk), whatever they said.
-  // Only that it was asked: it says nothing about consent, which is `telemetry` alone.
-  telemetryAsked?: boolean
+  // The owner answered, whatever they said: on the card in the corner (UsageInvite), in the introduction or with the
+  // switch. Only that they won't be asked again: consent is `telemetry` alone.
+  telemetryInvited?: boolean
   tucaApplyNow?: boolean // what the Tuca changes inside the app (agents, teams, channels, routines) applies at once, with Desfazer; access waits for a click. Unset: on
 }
 
@@ -1188,6 +1221,17 @@ export interface ConnectorInput {
   timeoutSeconds?: number
 }
 
+// What changes in a connector added by hand (ConnectorManager.update). Its kind never does.
+export interface ConnectorPatch {
+  name?: string
+  url?: string
+  auth?: ConnectorAuth
+  token?: string
+  command?: string
+  args?: string[]
+  env?: Record<string, string | null> // the whole list: null keeps a saved value, a name left out goes
+}
+
 // An MCP server found in a harness's own setup (Claude Code, Codex,
 // OpenCode), to add as a connector. Names only: its secrets stay in the core.
 export interface HarnessMcp {
@@ -1303,6 +1347,7 @@ export interface Approval {
   account?: string // the person whose own account the call runs on: theirs alone to see and decide
   checked?: string // what the agent checked before asking, in its words: "Veio 12% acima de outubro…"
   sources?: ApprovalSource[] // where it got that from
+  canAlways?: boolean // whether "always allow" means anything for it (src/shared/always.ts); said for the phones
 }
 
 // A person's memories are `person:<id>` (personScope); otherwise the scope is the id of the one agent they belong to.
@@ -1667,6 +1712,14 @@ export interface LocalSkill {
   scripts: boolean // it has scripts: an agent needs a computer to run them
 }
 
+// A skill an agent made or changed without waiting for a yes (Agent.skillsAuto), as the reply keeps it for
+// Desfazer: back to `version`, or archived when it was new. `at`: its updatedAt then, so a later change is told apart.
+export interface SkillChange {
+  id: string
+  at: number
+  version?: number
+}
+
 export interface SkillVersion {
   id: number
   skillId: string
@@ -1745,7 +1798,7 @@ export interface SkillReport {
 }
 
 // Uso e limites: this month's receipts by day, by who spent them and by model.
-// Who is an agent id, or 'router' and 'memory' for the app's own turns.
+// Who is an agent id, or 'router', 'memory' and 'reach' (agents writing first) for the app's own turns.
 export interface UsageReport {
   monthStart: number
   daysInMonth: number

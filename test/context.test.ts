@@ -146,6 +146,15 @@ describe('what waits for an approval, at the agent’s level', () => {
     expect(at(theo, 'careful')).toContain('Edu quer aprovar tudo que muda algo')
     expect(at({ ...theo, autonomy: 'careful' }, 'free')).toContain('Edu quer aprovar tudo que muda algo')
   })
+  it('with no guardrails nothing tells it to confirm a send first, in words either', () => {
+    expect(at(theo)).toContain('O que é de Edu decidir')
+    const free = at({ ...theo, autonomy: 'free' })
+    expect(free).not.toContain('O que é de Edu decidir')
+    expect(free).toContain('Não peça confirmação')
+    expect(free).not.toContain('depois de você ler algo de fora')
+    expect(at({ ...theo, autonomy: 'free', outsideGuard: true })).toContain('depois de você ler algo de fora')
+  })
+
   it('No guardrails: it acts without asking, and never hears that sensitive actions wait', () => {
     const p = at({ ...theo, autonomy: 'free' })
     expect(p).toContain('Edu deixou você agir sem pedir aprovação')

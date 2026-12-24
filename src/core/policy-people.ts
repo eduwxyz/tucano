@@ -14,7 +14,7 @@ export const ownerError = (): string => L('core.policyPeople.onlyTheTucanosOwner
 
 // What a person may change of the settings without being an admin: how the app looks to them.
 // Each person's own (kept on them, see People.settingsFor); the owner's are the settings themselves.
-export const PERSONAL_SETTINGS: readonly (keyof Settings)[] = ['theme', 'holidayDecor', 'sounds', 'stepsOpen', 'showThinking', 'channelLayout', 'folded', 'sidebarHidden', 'navOrder', 'agentOrder', 'sectorOrder', 'language', 'viewMode', 'emailReminderAt', 'seenVersion', 'onboarding', 'lastImageFolder']
+export const PERSONAL_SETTINGS: readonly (keyof Settings)[] = ['theme', 'skin', 'looksSeen', 'holidayDecor', 'sounds', 'stepsOpen', 'showThinking', 'channelLayout', 'folded', 'sidebarHidden', 'navOrder', 'agentOrder', 'sectorOrder', 'language', 'viewMode', 'reachOut', 'timeZone', 'emailReminderAt', 'seenVersion', 'onboarding', 'lastImageFolder']
 export const isPersonalSetting = (k: string): boolean => (PERSONAL_SETTINGS as readonly string[]).includes(k)
 
 export type Action =
@@ -93,6 +93,10 @@ export const NEEDS: Record<Method, Need> = {
   runSteps: 'anyone', // each id is checked against what the person reaches (reachMessage)
   stepOutput: 'anyone', // whoever the reply was for, and admins (the core checks)
   stopRun: 'anyone',
+  editMessage: 'target', // whoever wrote it
+  showVersion: 'target', // the same
+  deleteMessage: 'target', // whoever wrote it, or may delete the conversation it is in
+  archiveThread: 'anyone',
   cancelRequest: 'anyone',
   retryRun: 'anyone',
   continueRun: 'anyone',
@@ -254,6 +258,7 @@ export const NEEDS: Record<Method, Need> = {
   answerDecision: 'target', // who may answer the question (Runner.decidable)
   submitDecisions: 'target',
   cancelQuestion: 'target',
+  muteReach: 'target', // whoever the message was written to
   // agents, skills and the team
   setAgentModels: 'admin',
   saveAgent: 'admin',
@@ -275,6 +280,7 @@ export const NEEDS: Record<Method, Need> = {
   saveSkill: 'admin',
   localSkills: 'admin',
   linkSkill: 'admin',
+  linkSkills: 'admin',
   importSkill: 'admin',
   decideSkill: 'admin',
   restoreSkill: 'admin',
@@ -308,6 +314,7 @@ export const NEEDS: Record<Method, Need> = {
   restoreInfo: 'owner',
   // connectors, harnesses and this computer
   addConnector: 'admin',
+  updateConnector: 'admin',
   removeConnector: 'admin',
   reconnectConnector: 'admin',
   setConnectorToken: 'admin',

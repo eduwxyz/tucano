@@ -23,6 +23,7 @@ import {
   CONNECTOR_TIMEOUT_MIN_S,
   type Connector,
   type ConnectorInput,
+  type ConnectorPatch,
   type ConnectorScope,
   type ConnectorStatus,
   type ConnectorTool
@@ -367,6 +368,13 @@ export function microsoftHint(name: string, tool: string, r: CallToolResult): st
   return undefined
 }
 
+// A server's address as it was typed; throws on an invalid one.
+function remoteUrl(typed: string | undefined): URL {
+  const url = new URL(typed?.trim() ?? '')
+  if (url.protocol !== 'https:' && url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') throw new Error(L('core.connectors.useAnHttpsUrl'))
+  return url
+}
+
 export class ConnectorManager {
   // A variable that says cofre:NAME takes the team key of that name from the Cofre (src/core/vault.ts), read
   // on each connection, so changing the key there changes it here too.
@@ -497,9 +505,7 @@ export class ConnectorManager {
     const timeoutSeconds = validateTimeoutSeconds(input.timeoutSeconds)
     const id = randomUUID()
     if (input.kind === 'remote') {
-      const url = new URL(input.url ?? '') // throws on an invalid URL
-      if (url.protocol !== 'https:' && url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') throw new Error(L('core.connectors.useAnHttpsUrl'))
-      const urlStr = url.toString()
+      const urlStr = remoteUrl(input.url).toString()
       if (timeoutSeconds !== undefined && !isCustomConnector({ kind: 'remote', url: urlStr }))
         throw new Error(L('core.connectors.onlyCustomConnectorsHave'))
       this.deps.db.saveConnector({ id, name, kind: 'remote', url: urlStr, auth: input.auth ?? 'none', scope, timeoutSeconds })
@@ -680,6 +686,56 @@ export class ConnectorManager {
     const value = validateTimeoutSeconds(timeoutSeconds)
     this.deps.db.setConnectorTimeout(id, value ?? null)
     this.emitConnector(id)
+  }
+
+  // A connector added by hand, changed in place: what the agents may do with it and its tools' classes stay (they
+  // hang on its id), and it connects again with what changed. One from the store, or a lent computer, has
+  // nothing of its own to change here but its name.
+  async update(id: string, patch: ConnectorPatch): Promise<void> {
+    const c = this.deps.db.connector(id)
+    if (!c) throw new Error(L('core.connectors.thatConnectorNoLongerExists'))
+    const name = patch.name === undefined ? c.name : patch.name.trim()
+    if (!name) throw new Error(L('core.connectors.giveTheConnectorAName'))
+    const { name: _, ...setup } = patch
+    if (Object.keys(setup).length && (nodeOf(c.url) || !isCustomConnector(c))) throw new Error(L('core.connectors.onlyCustomConnectorsCanChange'))
+    const kept = { id, name, kind: c.kind, timeoutSeconds: c.timeoutSeconds }
+    if (!Object.keys(setup).length) {
+      this.deps.db.saveConnector({ ...c, ...kept })
+      return this.emitConnector(id)
+    }
+    const { secrets } = this.deps
+    // Checked before anything closes, so a mistake in the form leaves the connector as it was.
+    let save: () => Promise<void>
+    if (c.kind === 'remote') {
+      const url = remoteUrl(patch.url ?? c.url)
+      const auth = patch.auth ?? c.auth
+      const token = patch.token?.trim()
+      // Another address is someone else's server: what was saved to sign in to the old one is never sent there.
+      const moved = url.origin !== new URL(c.url!).origin
+      if (auth === 'token' && !token && (moved || c.auth !== 'token')) throw new Error(L('core.connectors.pasteTheToken'))
+      save = async () => {
+        if (moved || auth !== c.auth) {
+          for (const person of this.deps.db.connectorAccounts(id)) await this.forget(id, person)
+          for (const what of ACCOUNT_SECRETS) await secrets.set(key(id, what), undefined)
+        }
+        if (auth === 'token' && token) await secrets.set(key(id, 'token'), token)
+        this.deps.db.saveConnector({ ...kept, url: url.toString(), auth })
+      }
+    } else {
+      const command = (patch.command ?? c.command ?? '').trim()
+      if (!command) throw new Error(L('core.connectors.enterTheCommand'))
+      const saved = (await secrets.getJson<Record<string, string>>(key(id, 'env'))) ?? {}
+      const env = patch.env ? Object.fromEntries(Object.entries(patch.env).flatMap(([k, v]) => (v !== null ? [[k, v]] : k in saved ? [[k, saved[k]!]] : []))) : saved
+      save = async () => {
+        await secrets.setJson(key(id, 'env'), Object.keys(env).length ? env : undefined)
+        this.deps.db.saveConnector({ ...kept, command, args: patch.args ?? c.args ?? [], envKeys: Object.keys(env), auth: 'none' })
+      }
+    }
+    for (const slot of this.slotsOf(id)) await this.drop(slot) // what runs on the old setup ends first
+    await save()
+    this.setStatus(id, 'disconnected')
+    if (c.scope === 'person') for (const person of this.deps.db.connectorAccounts(id)) void this.connect(id, false, person)
+    else void this.connect(id)
   }
 
   // Sets or replaces the token of a connector that signs in with one, and connects with it.

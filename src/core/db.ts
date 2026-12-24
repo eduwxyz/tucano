@@ -1,7 +1,8 @@
-import { DatabaseSync, type StatementSync } from 'node:sqlite'
+import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite'
 import { cleanAskRequester, cleanRules, isAutonomy } from '../shared/actions'
 import { cleanAccess } from '../shared/access'
 import type { VaultKey, VaultLogin, VaultUse } from '../shared/vault'
+import { finishOf } from './agent-look'
 import type { StoredSession } from './sessions'
 import { MAX_MONTHLY_LIMIT, safeLimit } from '../shared/limits'
 import { randomUUID } from 'node:crypto'
@@ -16,7 +17,6 @@ import {
   routineCap,
   type Agent,
   type AwaitedAccess,
-  type AvatarFinish,
   type TucaLeave,
   type AgentApp,
   type AgentColor,
@@ -66,8 +66,10 @@ import {
   MAX_RESERVES
 } from '../shared/types'
 import { stricter } from '../shared/classify'
+import { canAlways } from '../shared/always'
 import { toolKey, upgradeCall } from '../shared/tool-aliases'
 import type { Job } from './jobs'
+import type { ReachRow } from './reach'
 import { isHarnessLevel, type HarnessKey, type HarnessLevel } from '../shared/harness-keys'
 
 const JEV_KEY = 'typesafe:key' // jev.ts's JEV_SECRET: the router's key goes with the general settings
@@ -829,6 +831,32 @@ export const MIGRATIONS = [
   // A person's decisions in a conversation since a time (personActedSince), without reading every approval there.
   `
   CREATE INDEX IF NOT EXISTS approvals_decided_by_person ON approvals (conversation_id, decided_at) WHERE decided_by IS NOT NULL;
+  `,
+  // What an agent could write to a person about first, and what became of it (src/core/reach.ts).
+  `
+  CREATE TABLE IF NOT EXISTS reaches (
+    person_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    state TEXT NOT NULL,
+    conversation_id TEXT,
+    message_id TEXT,
+    held_at INTEGER,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (person_id, key)
+  );
+  CREATE INDEX IF NOT EXISTS reaches_by_message ON reaches (message_id) WHERE message_id IS NOT NULL;
+  `,
+  // What a message said before it was edited, or says in another version, with all that followed it there: the
+  // versions not shown now (swapVersion). Kept out of `messages` on purpose, so nothing that reads a conversation
+  // (a prompt, a summary, a search, a screen) can come upon them.
+  `
+  CREATE TABLE IF NOT EXISTS message_versions (
+    message_id TEXT NOT NULL,
+    n INTEGER NOT NULL,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    body TEXT NOT NULL,
+    PRIMARY KEY (message_id, n)
+  );
   `
 ]
 
@@ -935,7 +963,7 @@ const COLUMNS: [string, string, string][] = [
   // The picture a connector wears: a small image as a data URL (src/renderer/src/connector-icon.ts).
   // Empty: the store's mark, or the icon of its kind.
   ['connectors', 'icon', 'TEXT'],
-  // A drawn avatar's finish, open-bot-avatar's material: 'fluffy' or 'glass'; empty: flat (AvatarFinish).
+  // A drawn avatar's finish: 'felt' (plush) or 'glass'; empty: flat (finishOf reads it).
   ['agents', 'avatar_finish', 'TEXT'],
   // A channel's name as it was typed; closed (1): only its people read it; pair (1): a conversation between two
   // people; archived (1): set aside by its last person (src/shared/types.ts Conversation).
@@ -960,8 +988,30 @@ const COLUMNS: [string, string, string][] = [
   // A request handed on from a reply for several people (requested_by ''): their ids, as JSON.
   ['delegations', 'askers', 'TEXT'],
   // Custom per-call timeout in seconds (custom connectors only); unset falls back to CALL_TIMEOUT_MS (120 s).
-  ['connectors', 'timeout_seconds', 'INTEGER']
+  ['connectors', 'timeout_seconds', 'INTEGER'],
+  // When a person changed a message of theirs, and when a thread was set aside (on the message that started it).
+  ['messages', 'edited_at', 'INTEGER'],
+  ['messages', 'thread_archived_at', 'INTEGER'],
+  // Which version of a message is shown, and how many it has (message_versions holds the others); unset: only one.
+  ['messages', 'version', 'INTEGER'],
+  ['messages', 'versions', 'INTEGER'],
+  // An agent whose skill proposals apply on their own (Agent.skillsAuto): 1; unset, each waits for a yes.
+  ['agents', 'skills_auto', 'INTEGER']
 ]
+
+// A version of a message put away (message_versions): what the message itself said, and the rows of what followed it.
+type VersionBody = { own: Row; messages: Row[]; outputs: Row[]; questions: Row[]; delegations: Row[]; memories: Row[]; summary: Row; threadSummary?: Row[string] }
+// What a message holds that is one version's: its words, and what was made from them and from its thread.
+const OWN_TO_VERSION = ['text', 'title', 'thread_summary', 'thread_archived_at'] as const
+// A reply put away while it still worked, waited for a yes or was to try again stops there: nothing goes on in a
+// version no one sees, and if it comes back it says it stopped.
+const atRest = (r: Row, at: number): Row => {
+  const run = r['run'] ? (JSON.parse(str(r['run'])) as Run) : undefined
+  if (!run || (!['working', 'waiting_approval'].includes(run.status) && !run.retryAt)) return { ...r, send_mode: null }
+  const { retryAt: _r, ...rest } = run
+  const steps = run.steps.filter((s) => !(s.status === 'running' && s.work === 'think')).map((s) => (s.status === 'running' ? { ...s, status: 'error' as const } : s))
+  return { ...r, send_mode: null, run: JSON.stringify({ ...rest, steps, status: run.status === 'failed' ? 'failed' : 'stopped', endedAt: run.endedAt ?? at } satisfies Run) }
+}
 
 // What a file that ran every migration has, read once per process from the list run on an empty
 // database in memory (a few ms): each table and index with the statement SQLite keeps for it. SQLite
@@ -1095,6 +1145,7 @@ export class Db {
       target.tx(() => {
         target.db.exec(`
           DELETE FROM messages;
+          DELETE FROM message_versions;
           DELETE FROM memories;
           DELETE FROM approvals;
           DELETE FROM receipts;
@@ -1125,6 +1176,7 @@ export class Db {
           DELETE FROM routine_watchers;
           DELETE FROM routine_inbox;
           DELETE FROM questions;
+          DELETE FROM reaches;
           DELETE FROM tuca_leaves;
           DELETE FROM delegations;
           DELETE FROM jobs;
@@ -1165,7 +1217,7 @@ export class Db {
   // comes archived (with no agents it would apply to everyone), a routine needs its agent and place.
   private keepOnly(parts: WorkspaceParts): void {
     if (WORKSPACE_PARTS.every((p) => parts[p])) return
-    const kept = new Set(['seenVersion', 'theme', 'onboarding', ...(parts.general ? GENERAL_SETTINGS : []), ...(parts.context ? ['context'] : []), ...(parts.channels ? ['channelLayout', 'folded', 'navOrder', 'agentOrder', 'sectorOrder'] : [])])
+    const kept = new Set(['seenVersion', 'theme', 'skin', 'onboarding', ...(parts.general ? GENERAL_SETTINGS : []), ...(parts.context ? ['context'] : []), ...(parts.channels ? ['channelLayout', 'folded', 'navOrder', 'agentOrder', 'sectorOrder'] : [])])
     for (const { key } of this.db.prepare('SELECT key FROM settings').all() as { key: string }[]) if (!kept.has(key)) this.db.prepare('DELETE FROM settings WHERE key = ?').run(key)
     if (!parts.general) this.db.prepare('DELETE FROM secrets WHERE key = ? OR key LIKE ?').run(JEV_KEY, CLASSIFIER_KEYS)
     if (!parts.connectors) {
@@ -1408,7 +1460,7 @@ export class Db {
       ...(r['custom_color'] ? { customColor: str(r['custom_color']) } : {}),
       ...(r['picture'] ? { picture: str(r['picture']) } : {}),
       ...(r['avatar'] ? { avatar: JSON.parse(str(r['avatar'])) as Agent['avatar'] } : {}),
-      ...(r['avatar'] && AVATAR_FINISHES.includes(str(r['avatar_finish']) as AvatarFinish) ? { avatarFinish: str(r['avatar_finish']) as AvatarFinish } : {}),
+      ...(r['avatar'] && finishOf(r['avatar_finish']) ? { avatarFinish: finishOf(r['avatar_finish']) } : {}),
       ...(r['wiki'] === 'none' || r['wiki'] === 'read' ? { wiki: r['wiki'] } : {}),
       autoApprove: (JSON.parse(str(r['auto_approve']) || '[]') as string[]).map(toolKey),
       ...(r['ask_first'] && (JSON.parse(str(r['ask_first'])) as string[]).length ? { askFirst: JSON.parse(str(r['ask_first'])) as string[] } : {}),
@@ -1428,6 +1480,7 @@ export class Db {
       ...(r['entry'] ? { entry: true as const } : {}),
       ...(r['proactive'] === 0 ? { proactive: false } : {}),
       ...(r['one_at_a_time'] === 1 ? { oneAtATime: true as const } : {}),
+      ...(r['skills_auto'] === 1 ? { skillsAuto: true as const } : {}),
       ...(awaited[str(r['id'])] ? { awaits: awaited[str(r['id'])] } : {}),
       ...(() => {
         const sp = specialtyOf(r['specialty'])
@@ -1464,6 +1517,7 @@ export class Db {
       .run(a.id, a.name, a.handle, a.role, a.color, a.instructions, a.modelId, a.fallbackModelId || null, a.fallbackAccountId || null, a.accountId || null, a.effort, safeLimit(a.limit), routineCap(a.maxRoutines), JSON.stringify(a.grants), a.memory ?? 'auto', a.computer ? 1 : 0, a.computerKind === 'mac' ? 'mac' : 'linux', a.web === false ? 0 : 1, a.browser ? 1 : 0, JSON.stringify(a.apps ?? []), JSON.stringify(a.autoApprove ?? []), JSON.stringify(cleanRules(a.actionRules)), isAutonomy(a.autonomy) ? a.autonomy : null, a.outsideGuard === undefined ? null : a.outsideGuard ? 1 : 0, a.archived ? 1 : 0, a.kind ?? null, a.customColor ?? null, a.picture ?? null, a.avatar ? JSON.stringify(a.avatar) : null, a.wiki ?? null, Date.now())
     // An agent made without one belongs to the Tucano's owner; a save that doesn't say keeps it.
     this.db.prepare('UPDATE agents SET owner = COALESCE(?, owner, (SELECT id FROM people WHERE role = ?)) WHERE id = ?').run(a.owner ?? null, 'owner', a.id)
+    this.db.prepare('UPDATE agents SET skills_auto = ? WHERE id = ?').run(a.skillsAuto ? 1 : null, a.id)
     this.db.prepare('UPDATE agents SET ask_first = ? WHERE id = ?').run(a.askFirst?.length ? JSON.stringify([...new Set(a.askFirst)]) : null, a.id)
     this.db.prepare('UPDATE agents SET ask_requester = ? WHERE id = ?').run(cleanAskRequester(a.askRequester).length ? JSON.stringify(cleanAskRequester(a.askRequester)) : null, a.id)
     this.db.prepare('UPDATE agents SET reports_to = ?, sector_name = ?, sector_does = ?, entry = ?, proactive = ?, one_at_a_time = ?, avatar_finish = ?, more_reserves = ? WHERE id = ?').run(a.reportsTo || null, a.sectorName || null, a.sectorDoes || null, a.entry ? 1 : null, a.proactive === false ? 0 : null, a.oneAtATime ? 1 : null, a.avatar && a.avatarFinish && AVATAR_FINISHES.includes(a.avatarFinish) ? a.avatarFinish : null, a.fallbackModelId && a.moreReserves?.length ? JSON.stringify(cleanReserves(a.moreReserves)) : null, a.id)
@@ -1897,7 +1951,10 @@ export class Db {
       ...(r['send_mode'] === 'queue' ? { sendMode: 'queue' as const } : {}),
       ...(r['title'] ? { title: str(r['title']) } : {}),
       ...(r['via'] ? { via: str(r['via']) } : {}),
-      ...(r['stop_job'] ? { stop: { job: str(r['stop_job']) } } : {})
+      ...(r['stop_job'] ? { stop: { job: str(r['stop_job']) } } : {}),
+      ...(r['edited_at'] ? { editedAt: Number(r['edited_at']) } : {}),
+      ...(r['thread_archived_at'] ? { threadArchivedAt: Number(r['thread_archived_at']) } : {}),
+      ...(Number(r['versions'] ?? 1) > 1 ? { version: { n: Number(r['version']), of: Number(r['versions']) } } : {})
     }
   }
 
@@ -1913,7 +1970,7 @@ export class Db {
   reportReplies(since: number, until: number): Message[] {
     const rows = this.db.prepare(`
       SELECT id, conversation_id, author_kind, author_id, at, run FROM messages
-      WHERE author_kind = 'agent' AND at >= ? AND at < ? AND run IS NOT NULL ORDER BY at
+      WHERE author_kind = 'agent' AND at >= ? AND at < ? AND run IS NOT NULL AND json_extract(run, '$.reach') IS NULL ORDER BY at
     `).all(since, until)
     return rows.map((r) => this.toMessage(r)).filter((m) => m.run?.status !== 'working')
   }
@@ -1937,7 +1994,7 @@ export class Db {
   // Agents' replies since a moment, newest first: how each ended and how long it took, without
   // the lines that only say work was handed on (Runner.say), and without parsing their steps (a month of them is read at each look at Execuções).
   agentReplyOutcomes(since: number): (Pick<Message, 'id' | 'conversationId' | 'at'> & Pick<Run, 'status' | 'endedAt' | 'startedAt'> & { agentId: string; ms?: number })[] {
-    const rows = this.db.prepare("SELECT id, conversation_id, author_id, at, json_extract(run, '$.status') AS status, json_extract(run, '$.receipt.ms') AS ms, json_extract(run, '$.endedAt') AS ended_at, json_extract(run, '$.startedAt') AS started_at FROM messages WHERE author_kind = 'agent' AND run IS NOT NULL AND json_extract(run, '$.delegation') IS NULL AND at >= ? ORDER BY at DESC, id DESC").all(since) as Row[]
+    const rows = this.db.prepare("SELECT id, conversation_id, author_id, at, json_extract(run, '$.status') AS status, json_extract(run, '$.receipt.ms') AS ms, json_extract(run, '$.endedAt') AS ended_at, json_extract(run, '$.startedAt') AS started_at FROM messages WHERE author_kind = 'agent' AND run IS NOT NULL AND json_extract(run, '$.delegation') IS NULL AND json_extract(run, '$.reach') IS NULL AND at >= ? ORDER BY at DESC, id DESC").all(since) as Row[]
     const num = (v: unknown): number | undefined => (v === null || v === undefined ? undefined : Number(v))
     return rows.map((r) => ({ id: str(r['id']), conversationId: str(r['conversation_id']), agentId: str(r['author_id']), at: Number(r['at']), status: str(r['status']) as Run['status'], ms: num(r['ms']), endedAt: num(r['ended_at']), startedAt: num(r['started_at']) }))
   }
@@ -2021,9 +2078,10 @@ export class Db {
     return (this.db.prepare('SELECT * FROM messages WHERE conversation_id = ? AND at > ? ORDER BY at').all(conversationId, at) as Row[]).map((r) => this.toMessage(r))
   }
 
-  // What was said after `at`: a reply counts from when it ended (saidAt), so one that started before `at` is still here.
+  // What was said after `at`: a reply counts from when it ended (saidAt), so one that started before `at` is still
+  // here; a message edited since says something new too.
   messagesSaidAfter(conversationId: string, at: number): Message[] {
-    return (this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND COALESCE(json_extract(run, '$.endedAt'), at) > ? ORDER BY at`).all(conversationId, at) as Row[]).map((r) => this.toMessage(r))
+    return (this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND MAX(COALESCE(json_extract(run, '$.endedAt'), at), COALESCE(edited_at, 0)) > ? ORDER BY at`).all(conversationId, at) as Row[]).map((r) => this.toMessage(r))
   }
 
   // What the window opens with: each conversation's latest `n` messages outside threads, the threads
@@ -2130,7 +2188,142 @@ export class Db {
     this.db.prepare('UPDATE messages SET thread_id = ? WHERE id = ? AND thread_id IS NULL').run(threadId, id)
   }
 
+  // Messages deleted since the app opened, or put away with a version not shown. A reply that was still running
+  // when its message went saves itself once more on its way out, and a note may still be posted in a deleted
+  // thread: neither comes back.
+  private readonly deletedMessages = new Set<string>()
+
+  messageDeleted(m: { id: string; threadId?: string }): boolean {
+    return this.deletedMessages.has(m.id) || (!!m.threadId && this.deletedMessages.has(m.threadId))
+  }
+
+  // These messages and what only made sense on them, for good: their unread marks and step outputs (foreign
+  // keys), questions, the requests worked in their threads and their files. Returns the files, to delete from
+  // disk. What stays is what others count on: receipts, decided approvals, and memories already kept. Their
+  // other versions go too, with what followed them there.
+  deleteMessages(shown: string[]): { artifacts: { id: string; name: string }[] } {
+    const ids = [...shown, ...shown.flatMap((id) => this.messagesAside(id).map((m) => m.id))]
+    const these = JSON.stringify(ids)
+    const among = 'IN (SELECT value FROM json_each(?))'
+    return this.tx(() => {
+      this.db.prepare(`DELETE FROM message_versions WHERE message_id ${among}`).run(these)
+      for (const id of ids) this.deletedMessages.add(id)
+      this.db.prepare(`DELETE FROM messages WHERE id ${among}`).run(these)
+      this.db.prepare(`DELETE FROM questions WHERE id ${among}`).run(these)
+      this.db.prepare(`DELETE FROM delegations WHERE root_id ${among}`).run(these)
+      // A file another message still shows (the Tuca hands on what a colleague made) stays with that one.
+      const files = (this.db.prepare(`SELECT id, name FROM artifacts WHERE message_id ${among}`).all(these) as Row[]).map((r) => ({ id: str(r['id']), name: str(r['name']) }))
+      const used = this.db.prepare('SELECT 1 FROM messages WHERE run IS NOT NULL AND instr(run, ?) > 0 UNION ALL SELECT 1 FROM message_versions WHERE instr(body, ?) > 0 LIMIT 1')
+      const artifacts = files.filter((f) => !used.get(f.id, f.id))
+      this.db.prepare(`DELETE FROM artifacts WHERE id ${among}`).run(JSON.stringify(artifacts.map((f) => f.id)))
+      return { artifacts }
+    })
+  }
+
+  // What a person's message says now, and when they changed it. Its short title was made from the old words.
+  editMessage(id: string, text: string, at: number): void {
+    this.db.prepare('UPDATE messages SET text = ?, edited_at = ?, title = NULL WHERE id = ?').run(text, at, id)
+  }
+
+  // Everything the versions of a message that aren't shown hold after it, those of its own answers' too.
+  messagesAside(id: string): Message[] {
+    const rows = this.db.prepare('SELECT body FROM message_versions WHERE message_id = ? ORDER BY n').all(id) as Row[]
+    const held = rows.flatMap((r) => (JSON.parse(str(r['body'])) as VersionBody).messages.map((m) => this.toMessage(m)))
+    return [...held, ...held.flatMap((m) => this.messagesAside(m.id))]
+  }
+
+  // Shows another version of a message: a new one, with these words, or one it had (`n`). The one shown now is put
+  // away whole, with what followed it (`tail`) and what came of that: its questions and requests, its steps'
+  // outputs, the memories learned from it (`memories`) and the summaries that covered it. The other's come back.
+  // `at`: when this version became the one shown, for what tells a reply its message changed (Message.editedAt).
+  swapVersion(id: string, tail: string[], memories: string[], to: { text: string } | { n: number }, at: number): { back: Message[]; memories: Memory[]; startOver: boolean } {
+    const among = 'IN (SELECT value FROM json_each(?))'
+    const these = JSON.stringify(tail)
+    const all = (sql: string, ...args: string[]): Row[] => this.db.prepare(sql).all(...args) as Row[]
+    return this.tx(() => {
+      const row = this.db.prepare('SELECT * FROM messages WHERE id = ?').get(id) as Row | undefined
+      if (!row) throw new Error(`no message ${id}`)
+      const kept = 'n' in to ? (this.db.prepare('SELECT body FROM message_versions WHERE message_id = ? AND n = ?').get(id, to.n) as Row | undefined) : undefined
+      if ('n' in to && !kept) throw new Error(`no version ${to.n} of ${id}`)
+      const now = Number(row['version'] ?? 1)
+      const of = Number(row['versions'] ?? 1)
+      const conversationId = str(row['conversation_id'])
+      const root = row['thread_id'] ? (this.db.prepare('SELECT id, thread_summary FROM messages WHERE id = ?').get(str(row['thread_id'])) as Row | undefined) : undefined
+      const conv = this.db.prepare('SELECT summary, summary_until, summary_at FROM conversations WHERE id = ?').get(conversationId) as Row
+      const body: VersionBody = {
+        own: Object.fromEntries(OWN_TO_VERSION.map((c) => [c, row[c] ?? null])),
+        messages: all(`SELECT * FROM messages WHERE id ${among} ORDER BY at, rowid`, these).map((m) => atRest(m, at)),
+        outputs: all(`SELECT * FROM step_outputs WHERE message_id ${among}`, these),
+        questions: all(`SELECT * FROM questions WHERE id ${among}`, these),
+        delegations: all(`SELECT * FROM delegations WHERE root_id ${among}`, these),
+        memories: all(`SELECT * FROM memories WHERE id ${among}`, JSON.stringify(memories)),
+        summary: { ...conv },
+        ...(root ? { threadSummary: root['thread_summary'] ?? null } : {})
+      }
+      for (const m of tail) this.deletedMessages.add(m)
+      this.db.prepare(`DELETE FROM messages WHERE id ${among}`).run(these)
+      this.db.prepare(`DELETE FROM questions WHERE id ${among}`).run(these)
+      this.db.prepare(`DELETE FROM delegations WHERE root_id ${among}`).run(these)
+      this.db.prepare(`DELETE FROM memories WHERE id ${among}`).run(JSON.stringify(memories))
+      this.db.prepare('INSERT INTO message_versions (message_id, n, conversation_id, body) VALUES (?, ?, ?, ?)').run(id, now, conversationId, JSON.stringify(body))
+
+      const other = kept ? (JSON.parse(str(kept['body'])) as VersionBody) : undefined
+      const own: Row = other?.own ?? { ...Object.fromEntries(OWN_TO_VERSION.map((c) => [c, null])), text: 'text' in to ? to.text : '' }
+      this.db
+        .prepare(`UPDATE messages SET ${OWN_TO_VERSION.map((c) => `${c} = ?`).join(', ')}, edited_at = ?, version = ?, versions = ? WHERE id = ?`)
+        .run(...OWN_TO_VERSION.map((c) => (own[c] ?? null) as SQLInputValue), at, 'n' in to ? to.n : of + 1, 'n' in to ? of : of + 1, id)
+      if (other && 'n' in to) {
+        for (const m of other.messages) this.deletedMessages.delete(str(m['id']))
+        this.putRows('messages', other.messages)
+        this.putRows('step_outputs', other.outputs)
+        this.putRows('questions', other.questions)
+        this.putRows('delegations', other.delegations)
+        this.putRows('memories', other.memories)
+        // Already seen, or it couldn't be here: coming back isn't news.
+        for (const m of other.messages) this.db.prepare('INSERT OR IGNORE INTO message_notifications (message_id, phase) VALUES (?, ?)').run(str(m['id']), this.toMessage(m).run?.status ?? 'message')
+        this.db.prepare('DELETE FROM message_versions WHERE message_id = ? AND n = ?').run(id, to.n)
+      }
+      // A summary that got past this message told of the version that left. The other version's comes back when it
+      // goes further than what still holds here; with none, one is made from what is here now (Memories.startOver).
+      const until = Number(conv['summary_until'] ?? 0)
+      const covered = until >= Number(row['at'])
+      const was = other && Number(other.summary['summary_until'] ?? 0) > (covered ? 0 : until) ? other.summary : undefined
+      if (covered || was) {
+        this.db.prepare('UPDATE conversations SET summary = ?, summary_until = ?, summary_at = ? WHERE id = ?').run(...['summary', 'summary_until', 'summary_at'].map((k) => (was?.[k] ?? null) as SQLInputValue), conversationId)
+      }
+      if (root) {
+        const ends = (v: unknown): number => (v ? (JSON.parse(str(v)) as ThreadSummary).until : 0)
+        const now = ends(root['thread_summary'])
+        const told = now >= Number(row['at'])
+        const back = other && ends(other.threadSummary) > (told ? 0 : now) ? other.threadSummary : undefined
+        if (told || back) this.db.prepare('UPDATE messages SET thread_summary = ? WHERE id = ?').run((back ?? null) as SQLInputValue, str(root['id']))
+      }
+      return { back: other?.messages.map((m) => this.toMessage(m)) ?? [], memories: other?.memories.map((m) => this.toMemory(m)) ?? [], startOver: covered && !was }
+    })
+  }
+
+  // Rows as they were read, back where they were. A column a later build dropped is left out.
+  private putRows(table: 'messages' | 'step_outputs' | 'questions' | 'delegations' | 'memories', rows: Row[]): void {
+    if (!rows.length) return
+    const has = new Set((this.db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).map((c) => str(c['name'])))
+    for (const r of rows) {
+      const cols = Object.keys(r).filter((c) => has.has(c))
+      this.db.prepare(`INSERT OR REPLACE INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(...cols.map((c) => (r[c] ?? null) as SQLInputValue))
+    }
+  }
+
+  // A thread set aside, or back (null), on the message that started it.
+  setThreadArchived(rootId: string, at: number | null): void {
+    this.db.prepare('UPDATE messages SET thread_archived_at = ? WHERE id = ? AND thread_id IS NULL').run(at, rootId)
+  }
+
+  // The replies in a message's thread.
+  threadReplyIds(rootId: string): string[] {
+    return (this.db.prepare('SELECT id FROM messages WHERE thread_id = ? ORDER BY at').all(rootId) as Row[]).map((r) => str(r['id']))
+  }
+
   saveMessage(m: Message): void {
+    if (this.messageDeleted(m)) return
     this.db
       .prepare(
         `INSERT INTO messages (id, conversation_id, author_kind, author_id, text, at, run, routine, thread_id, via, stop_job, send_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2476,7 +2669,7 @@ export class Db {
   private toApproval(r: Row): Approval {
     // One saved under a tool's old Portuguese name reads as today's call (src/shared/tool-aliases.ts).
     const call = upgradeCall(str(r['tool']), JSON.parse(str(r['args'])) as Record<string, unknown>)
-    return {
+    const a: Approval = {
       id: str(r['id']),
       hash: str(r['hash']),
       agentId: str(r['agent_id']),
@@ -2502,6 +2695,7 @@ export class Db {
       ...(r['checked'] ? { checked: str(r['checked']) } : {}),
       ...(r['sources'] ? { sources: JSON.parse(str(r['sources'])) as ApprovalSource[] } : {})
     }
+    return { ...a, canAlways: canAlways(a) }
   }
 
   // The latest replies that ended badly, newest first: what went wrong, never what was said.
@@ -3093,8 +3287,9 @@ export class Db {
     }))
   }
 
-  addSkillVersion(v: Omit<SkillVersion, 'id'>): void {
-    this.db.prepare('INSERT INTO skill_versions (skill_id, name, description, body, by, at) VALUES (?, ?, ?, ?, ?, ?)').run(v.skillId, v.name, v.description, v.body, v.by, v.at)
+  addSkillVersion(v: Omit<SkillVersion, 'id'>): number {
+    const r = this.db.prepare('INSERT INTO skill_versions (skill_id, name, description, body, by, at) VALUES (?, ?, ?, ?, ?, ?)').run(v.skillId, v.name, v.description, v.body, v.by, v.at)
+    return Number(r.lastInsertRowid)
   }
 
   // ---------- people ----------
@@ -3110,6 +3305,7 @@ export class Db {
   }
 
   saveStepOutput(messageId: string, stepId: string, text: string): void {
+    if (this.deletedMessages.has(messageId)) return
     this.db.prepare('INSERT INTO step_outputs (message_id, step_id, text) VALUES (?, ?, ?) ON CONFLICT (message_id, step_id) DO UPDATE SET text = excluded.text').run(messageId, stepId, text)
   }
 
@@ -3461,6 +3657,7 @@ export class Db {
       const routines = (this.db.prepare(`SELECT id FROM routines WHERE owner = ? AND NOT ${inDms}`).all(personId, personId) as Row[]).map((r) => str(r['id']))
       this.db.prepare(`UPDATE routines SET owner = ? WHERE owner = ? AND NOT ${inDms}`).run(owner, personId, personId)
       this.db.prepare('DELETE FROM routine_watchers WHERE person_id = ?').run(personId)
+      this.db.prepare('DELETE FROM reaches WHERE person_id = ?').run(personId)
       this.db.prepare('UPDATE people SET delegate_to = NULL, delegate_until = NULL WHERE delegate_to = ?').run(personId)
       return { agents, routines: [...routines, ...channels.flatMap((c) => (this.db.prepare('SELECT id FROM routines WHERE conversation_id = ? AND owner = ?').all(c.id, c.to) as Row[]).map((r) => str(r['id'])))], channels }
     })
@@ -3576,6 +3773,50 @@ export class Db {
 
   openQuestions(): Question[] {
     return (this.db.prepare("SELECT * FROM questions WHERE state = 'open' ORDER BY created_at").all() as Row[]).map((r) => this.toQuestion(r))
+  }
+
+  // ---------- agents writing first (src/core/reach.ts) ----------
+
+  reaches(personId: string): ReachRow[] {
+    return (this.db.prepare('SELECT * FROM reaches WHERE person_id = ? ORDER BY at').all(personId) as Row[]).map((r) => ({
+      key: str(r['key']),
+      state: str(r['state']) as ReachRow['state'],
+      at: Number(r['at']),
+      ...(r['conversation_id'] ? { conversationId: str(r['conversation_id']) } : {}),
+      ...(r['message_id'] ? { messageId: str(r['message_id']) } : {}),
+      ...(r['held_at'] ? { heldAt: Number(r['held_at']) } : {})
+    }))
+  }
+
+  saveReach(personId: string, r: ReachRow): void {
+    this.db
+      .prepare('INSERT INTO reaches (person_id, key, state, conversation_id, message_id, held_at, at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (person_id, key) DO UPDATE SET state = excluded.state, conversation_id = excluded.conversation_id, message_id = excluded.message_id, held_at = excluded.held_at, at = excluded.at')
+      .run(personId, r.key, r.state, r.conversationId ?? null, r.messageId ?? null, r.heldAt ?? null, r.at)
+  }
+
+  dropReachesBefore(at: number): void {
+    this.db.prepare("DELETE FROM reaches WHERE at < ? AND state <> 'muted'").run(at)
+  }
+
+  // What a person wrote since a time, everywhere, newest first: their own words, not what a harness sent as them.
+  wroteSince(personId: string, since: number, limit: number): Message[] {
+    return (this.db.prepare("SELECT * FROM messages WHERE author_id = ? AND author_kind = 'person' AND at >= ? AND via IS NULL ORDER BY at DESC LIMIT ?").all(personId, since, limit) as Row[]).map((r) => this.toMessage(r))
+  }
+
+  // The first agent that answered a message, wherever the answer went (its thread, or the conversation).
+  answeredBy(m: Message): string | undefined {
+    const r = this.db.prepare("SELECT author_id FROM messages WHERE conversation_id = ? AND at >= ? AND author_kind = 'agent' AND json_extract(run, '$.replyTo') = ? ORDER BY at LIMIT 1").get(m.conversationId, m.at, m.id) as Row | undefined
+    return r && str(r['author_id'])
+  }
+
+  // How a routine's last runs ended, newest first.
+  routineReplies(routineId: string, limit: number): Message[] {
+    const asks = this.db.prepare("SELECT id, conversation_id, at FROM messages WHERE author_kind = 'routine' AND author_id = ? ORDER BY at DESC LIMIT ?").all(routineId, limit) as Row[]
+    const reply = this.db.prepare("SELECT * FROM messages WHERE conversation_id = ? AND at >= ? AND author_kind = 'agent' AND json_extract(run, '$.routineAsk') = ? ORDER BY at LIMIT 1")
+    return asks.flatMap((a) => {
+      const r = reply.get(str(a['conversation_id']), Number(a['at']), str(a['id'])) as Row | undefined
+      return r ? [this.toMessage(r)] : []
+    })
   }
 
   // ---------- jobs (src/core/jobs.ts) ----------
