@@ -4,6 +4,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- **Mint in the connector store.** 3D models, images, video and audio from [Mint](https://mint.gg)'s official MCP server, in Design. It signs in through the browser with dynamic registration, so there is no app to set up first. Generation uses paid Credits.
+
 ## [0.9.0] - 2026-12-24
 
 > **Em português:**
