@@ -275,7 +275,7 @@ describe("a node's command and file write keep their class on the server", () =>
     expect(db.approvals().filter((a) => a.state === 'pending')).toMatchObject([{ tool: NODE_BASH, args: { command: 'git push origin main' } }])
   })
 
-  it('"always allow" on a push still turns pushing to "does it alone", as on this computer', async () => {
+  it('"always allow" on a push allows pushing on that computer, and only there', async () => {
     db.saveAgent(agent({ autonomy: 'careful' }))
     const r = runner(calls({ tool: NODE_BASH, args: { command: 'git push origin main' } }))
     await r.send('d1', 'suba')
@@ -283,7 +283,8 @@ describe("a node's command and file write keep their class on the server", () =>
     await r.decide(db.approvals()[0]!.id, 'approved', undefined, true)
     await r.idle()
     expect(ran).toEqual(['git push origin main'])
-    expect(db.agent('a1')?.actionRules?.push).toBe('auto')
+    expect(db.agent('a1')?.autoApprove).toEqual([`${nodeId}:push`])
+    expect(db.agent('a1')?.actionRules?.push).toBeUndefined()
     expect(db.agent('a1')?.autoApprove ?? []).not.toContain(`${nodeId}:${NODE_BASH}`)
   })
 

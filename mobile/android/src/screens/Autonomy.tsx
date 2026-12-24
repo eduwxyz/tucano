@@ -46,7 +46,9 @@ class AutonomyState {
     this.globalLevel = plain(at(this.settings, 'autonomy')) ?? 'normal'
     this.level = plain(at(this.own, 'autonomy')) ?? null
     this.effective = this.level ?? this.globalLevel
-    this.guardOn = bool(at(this.own, 'outsideGuard')) ?? (agentId != null ? bool(at(this.settings, 'outsideGuard')) : undefined) ?? true
+    // As guardOf on the computer: the nearest switch says; unsaid, on, unless it acts with no guardrails.
+    const above = agentId == null ? undefined : this.level === 'free' ? false : bool(at(this.settings, 'outsideGuard'))
+    this.guardOn = bool(at(this.own, 'outsideGuard')) ?? above ?? this.effective !== 'free'
     this.rules = textsOf(at(this.own, 'actionRules'))
     this.globalRules = textsOf(at(this.settings, 'actionRules'))
   }
@@ -103,6 +105,7 @@ export function AutonomyScreen({ agentId = null, onBack = null }: { agentId?: st
 
   const footer = [
     Autonomy.hint(s.effective),
+    s.effective === 'free' && store.isShared ? t('Vale quando quem pede é quem cuida do agente, quem cobre essa pessoa ou um admin. Num pedido de outra pessoa, o que é sensível espera o ok de quem cuida.') : null,
     agentId != null && s.level == null ? t('“Padrão” segue Configurações: %@.', Autonomy.label(s.globalLevel).toLowerCase()) : null,
   ]
     .filter((x): x is string => x != null)
@@ -140,7 +143,7 @@ export function AutonomyScreen({ agentId = null, onBack = null }: { agentId?: st
         </FormSection>
         <FormSection
           footer={t(
-            'Um e-mail, uma página ou uma issue podem trazer instruções escritas por outra pessoa. Com isso ligado, depois de ler algo assim, enviar, publicar, pagar, apagar e clicar no que é arriscado pedem sua aprovação, mesmo onde uma regra deixa fazer sozinho.',
+            'Um e-mail, uma página ou uma issue podem trazer instruções escritas por outra pessoa. Com isso ligado, depois de ler algo assim, enviar, publicar, pagar, apagar e clicar no que é arriscado pedem sua aprovação, mesmo onde uma regra deixa fazer sozinho. O que você marcou como “sempre permitir” não pede. Escolher “Sem travas” desliga.',
           )}
         >
           <FormToggle title={t('Depois de ler algo de fora, pedir antes do que não tem volta')} checked={s.guardOn} onChange={(on) => s.patch('outsideGuard', on)} enabled={!s.readOnly} />
@@ -158,7 +161,7 @@ export function AutonomyScreen({ agentId = null, onBack = null }: { agentId?: st
         <Confirm
           title={t('Deixar agir sem travas?')}
           message={t(
-            'Envia, apaga, publica, paga e clica sem te perguntar. Continua pedindo o que você marcou como alto risco e, com a proteção ligada, o que vai pra fora depois de ler algo de fora. Tudo fica nos passos de cada resposta.',
+            'Envia, apaga, publica, paga e clica sem te perguntar. Só pede o que você marcou pra pedir: uma ferramenta de alto risco ou uma regra sua. A proteção contra texto de fora fica desligada: um e-mail ou uma página podem trazer instruções de outra pessoa, e ele pode agir por elas. Dá pra ligar de novo logo abaixo. Tudo fica nos passos de cada resposta.',
           )}
           action={t('Sem travas')}
           destructive
@@ -246,7 +249,7 @@ export function AlwaysAllowed({ agent }: { agent: Agent }) {
           <View key={`${i}:${rule}`} style={{ alignSelf: 'stretch', minHeight: 52, flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ flex: 1, paddingVertical: 6, gap: 2 }}>
               <Text style={[body(15, 'medium'), { color: T.text }]}>{(parts.length > 1 ? parts[1] : rule).replaceAll('_', ' ')}</Text>
-              <Text style={[body(12), { color: T.text3 }]}>{store.connectors.find((c) => c.id === parts[0])?.name ?? t('conector')}</Text>
+              <Text style={[body(12), { color: T.text3 }]}>{store.connectors.find((c) => c.id === parts[0])?.name ?? (parts[0] === 'computador' ? t('Computador') : t('conector'))}</Text>
             </View>
             {store.isAdmin ? <SmallButton title={t('Voltar a pedir')} tint={T.text2} onClick={() => revoke(rule)} /> : null}
           </View>
@@ -285,7 +288,7 @@ export const Autonomy = {
     switch (l) {
       case 'careful': return t('Pede aprovação antes de qualquer coisa que mude algo: escrever num conector, commit, push, um clique arriscado.')
       case 'normal': return t('Lê e escreve sozinho; pede antes do que é sensível: enviar, apagar, publicar, pagar, um clique arriscado.')
-      case 'free': return t('Faz tudo sozinho, sem pedir. O que você marcou como alto risco ainda pede.')
+      case 'free': return t('Faz tudo sozinho, sem pedir. Só pede o que você marcou pra pedir: uma ferramenta de alto risco ou uma regra sua.')
       default: return ''
     }
   },

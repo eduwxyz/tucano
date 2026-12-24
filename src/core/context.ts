@@ -16,7 +16,8 @@ export const HISTORY_LIMIT = 30
 
 export type PromptOpts = {
   agent: Agent
-  settings: Pick<Settings, 'workspaceName' | 'context' | 'autonomy'>
+  settings: Pick<Settings, 'workspaceName' | 'context' | 'autonomy' | 'outsideGuard'>
+  forOther?: boolean // for someone who doesn't answer for the agent: "no guardrails" isn't theirs (policyOf)
   conversation: Conversation
   peers: Agent[]
   memories?: { aboutMe: Memory[]; own: Memory[]; searchable?: number }
@@ -51,6 +52,7 @@ export type PromptOpts = {
   connectors?: boolean // it has connector tools (Slack, Databricks…)
   people?: Person[] // the Tucano's people; with more than one, the agent is told who they are
   waiting?: Waiting[] // what waits on a person here: approvals asked and questions not answered yet
+  doneAside?: string[] // what replies in versions of a message that aren't shown really did, a line each (runs.ts, doneAside)
   github?: GitHubAccess // a GitHub connector it has access to: how it publishes, and what waits for the person
 }
 
@@ -77,6 +79,7 @@ export const writingGuide = (me: string): string =>
 export function systemPrompt(opts: PromptOpts): string {
   const { agent, settings, conversation, peers, canRemember, hasComputer, computerOff, macFolder, web, pageTool, browser, browserLogins, browserProfile, apps, routines, skills, connectors, builderGuide, people } = opts
   const me = settings.workspaceName || L('core.context.user')
+  const policy = policyOf(agent, settings, opts.forOther)
   // A closed channel and a conversation between two people say who reads them: an agent that takes everyone
   // in the Tucano as present tells someone who is there that they "aren't in this conversation", or the reverse.
   const here = conversation.kind !== 'dm' && conversation.people ? conversation.people.map((x) => people?.find((p) => p.id === x.id)?.name).filter(Boolean).join(', ') : ''
@@ -128,7 +131,8 @@ export function systemPrompt(opts: PromptOpts): string {
       peers.length > 0 &&
         L('core.context.ifAnotherAgentInTheChannel'),
       L('core.context.doInsteadOfAskingBeforeAsking', { me }),
-      L('core.context.whatIsMeSToDecideMoneySomething', { me }),
+      // With no guardrails nothing waits for a yes: told that a send is theirs to decide, it would ask in words.
+      levelOf(policy) === 'free' ? L('core.context.youActWithNoGuardrails', { me }) : L('core.context.whatIsMeSToDecideMoneySomething', { me }),
       L('core.context.doneMeansCheckedRunItTest'),
       L('core.context.beforeClosingAPieceOfWork', { me }),
       canRemember &&
@@ -139,7 +143,7 @@ export function systemPrompt(opts: PromptOpts): string {
         L('core.context.youCanSearchTheWebAndRead', { hasPageTool: !!pageTool, pageTool, me }),
       skills &&
         L('core.context.whenYouFindAWayOfDoingSomething', { me }),
-      toolsLine(me, levelOf(policyOf(agent, settings))),
+      toolsLine(me, levelOf(policy), policy.guard),
       connectors && readingData(me),
       hasComputer
         ? L('core.context.dontSayYouDidSomethingNone')
@@ -162,8 +166,8 @@ function docsSection(folders: { path: string; rule: string }[], routine = false)
 // What changes on its own between replies: it goes at the top of the transcript, and a kept session
 // gets it again (whole, after what it already has) only when it changed, so a new memory or a page
 // in the wiki doesn't end every agent's session. '' when there's nothing.
-export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'ownAccounts' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people' | 'waiting'>): string {
-  const { settings, memories, offline, ownAccounts, routines, skills, builder, team, wiki, docs, docsRoutine, people, waiting } = opts
+export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'ownAccounts' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people' | 'waiting' | 'doneAside'>): string {
+  const { settings, memories, offline, ownAccounts, routines, skills, builder, team, wiki, docs, docsRoutine, people, waiting, doneAside } = opts
   const me = settings.workspaceName || L('core.context.user')
   const parts = [
     builder,
@@ -179,6 +183,7 @@ export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'of
       routines.length > 0 &&
       `${L('core.context.yourRoutinesScheduledRequests')}\n${routines.map((r) => `- [${r.id}] ${r.name}: ${describeSchedule(r.schedule).toLowerCase()} · ${r.prompt.replace(/\s+/g, ' ').slice(0, 160)}`).join('\n')}`,
     waiting?.length && waitingSection(me, waiting),
+    doneAside?.length && `${L('core.context.doneInAnotherVersion', { me })}\n${doneAside.map((line) => `- ${line}`).join('\n')}`,
     offline?.length &&
       L('core.context.disconnectedConnectorsYou', { offline: offline.join(', '), offlineCount: offline.length, me }),
     ownAccounts?.mine.length &&
@@ -233,11 +238,11 @@ function peopleSection(people: Person[]): string {
 // What waits for an approval at the agent's autonomy level (src/shared/actions.ts), in one line: the
 // gateway holds the call either way and its result says so; this keeps the agent from promising,
 // or asking in words, what the level already decides.
-export function toolsLine(me: string, level: Autonomy): string {
+export function toolsLine(me: string, level: Autonomy, guard = true): string {
   const granted = L('core.context.yourOtherToolsAreTheOnes', { me })
   const after = L('core.context.andYouGetTheResultAfterThe')
   if (level === 'careful') return `${granted} ${L('core.context.meWantsToApproveAnything', { me })} ${after}`
-  if (level === 'free') return `${granted} ${L('core.context.meLetsYouActWithoutAsking', { me })} ${after}`
+  if (level === 'free') return `${granted} ${L('core.context.meLetsYouActWithoutAsking', { me, hasGuard: guard })} ${after}`
   return `${granted} ${L('core.context.sensitiveActionsSendingDeleting')} ${after}`
 }
 
@@ -489,7 +494,8 @@ export function transcriptBlocks(opts: TranscriptOpts): { blocks: string[]; bloc
       questionsOf(m.run).some(isNextSteps) && nextStepsLine(m),
       questionsOf(m.run).length > 0 && !questionsOf(m.run).some(isNextSteps) && L('core.context.questionSentToPersonname', { personName: m.run?.askedTo ? personName(m.run.askedTo) : me, describeQuestions: describeQuestions(questionsOf(m.run)) }),
       m.run?.cancelled && !questionsOf(m.run).some(isNextSteps) && L('core.context.questionWasCancelledNoOne'),
-      cardsLine(m)
+      cardsLine(m),
+      ...(m.run?.reach?.sources ?? []).map((s) => L('core.context.wroteFirst', { kind: s.kind, text: s.text, name: s.name ?? '' }))
     ]
       .filter(Boolean)
       .join('\n\n')

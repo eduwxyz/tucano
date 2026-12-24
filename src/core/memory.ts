@@ -411,6 +411,59 @@ export class Memories {
     return p
   }
 
+  // The conversation's summary told of a version of a message that isn't shown any more (db.swapVersion let go of
+  // it): made again from what is there now, in the background. Nothing is learned again on the way.
+  startOver(conversationId: string): void {
+    const conv = this.deps.db.conversation(conversationId)
+    if (conv) this.deps.emit({ type: 'conversation', conversation: conv })
+    const prev = this.running.get(conversationId) ?? Promise.resolve()
+    const p: Promise<void> = prev
+      .then(async () => {
+        while (await this.doConsolidate(conversationId, true, { learn: false }));
+      })
+      .catch((e: unknown) => console.error('[memory]', e))
+      .finally(() => {
+        if (this.running.get(conversationId) === p) this.running.delete(conversationId)
+      })
+    this.running.set(conversationId, p)
+  }
+
+  // What a consolidation read is still what is there: a message edited, deleted or put away with a version
+  // while the model wrote makes what it wrote about words no one said.
+  private stillSaid(read: Message[]): boolean {
+    return read.every((m) => {
+      const now = this.deps.db.message(m.id)
+      return !!now && (m.author.kind !== 'person' || now.text === m.text)
+    })
+  }
+
+  // The memories that came only from these messages: learned from nothing else (`said`), or saved by the replies
+  // among them (`replies`). They go with their version of a message, and come back with it.
+  learnedIn(said: string[], replies: Message[]): string[] {
+    const from = new Set(said)
+    const saved = new Set(replies.flatMap((m) => m.run?.memoryIds ?? []))
+    return this.deps.db
+      .memories({})
+      .filter((m) => m.state !== 'forgotten' && (saved.has(m.id) || (m.origin === 'extraction' && m.messageIds.length > 0 && m.messageIds.every((id) => from.has(id)))))
+      .map((m) => m.id)
+  }
+
+  // Memories that left with a version, and those the other one brought back: what a memory took the place of
+  // stands again once it is gone.
+  swapped(gone: Memory[], back: Memory[]): void {
+    const left = new Set(gone.map((m) => m.id))
+    for (const m of gone) {
+      const whose = m.privateTo ?? scopePerson(m.scope)
+      this.deps.emit({ type: 'memory_removed', id: m.id, ...(whose ? { for: whose } : {}) })
+      const old = m.state === 'active' && m.replaces && !left.has(m.replaces) ? this.deps.db.memory(m.replaces) : undefined
+      if (old?.state === 'archived') this.save({ ...old, state: 'active' })
+    }
+    for (const m of back) {
+      this.deps.emit({ type: 'memory', memory: m })
+      if (m.state === 'active') this.archiveReplaced(m)
+    }
+  }
+
   // True when a part was summarized (a rebuild goes on to the next one).
   private async doConsolidate(conversationId: string, force: boolean, opts: { learn?: boolean; batch?: number } = {}): Promise<boolean> {
     const { db, engines, emit } = this.deps
@@ -452,7 +505,7 @@ export class Memories {
     }
     const parsed = error ? null : parseConsolidation(text)
     if (!parsed) return (console.log(`[memory] consolidation failed: ${error ?? 'resposta fora do formato'}`), false)
-    if (db.meta('heritageAt') !== epoch) return false
+    if (db.meta('heritageAt') !== epoch || !this.stillSaid(chunk)) return false
 
     db.setSummary(conv.id, parsed.summary, chunk.at(-1)!.at)
     emit({ type: 'conversation', conversation: db.conversation(conv.id)! })
@@ -539,7 +592,7 @@ export class Memories {
     }
     const parsed = error ? null : parseConsolidation(text)
     if (!parsed) return (console.log(`[memory] thread consolidation failed: ${error ?? 'resposta fora do formato'}`), false)
-    if (db.meta('heritageAt') !== epoch || !db.message(rootId)) return false
+    if (db.meta('heritageAt') !== epoch || !db.message(rootId) || !this.stillSaid(stretch)) return false
 
     db.setThreadSummary(rootId, parsed.summary, stretch.at(-1)!.at)
     emit({ type: 'message', message: db.message(rootId)! })

@@ -123,6 +123,13 @@ export function okState(kind: ActionKind, agent: Ruled, settings: Defaults): OkS
   return kind !== 'pay' && !!agent.askRequester?.includes(kind) ? 'requester' : 'keeper'
 }
 
+// What a kind the level alone lets through does for someone who doesn't look after the colleague ("no guardrails"
+// is its keeper's): their ok or the keeper's. Undefined: the same for everyone.
+export function okForOthers(kind: ActionKind, agent: Ruled, settings: Defaults): 'requester' | 'keeper' | undefined {
+  if (okState(kind, agent, settings) !== 'alone' || actionMode(kind, policyOf(agent, settings, true)) === 'auto') return undefined
+  return kind !== 'pay' && agent.askRequester?.includes(kind) ? 'requester' : 'keeper'
+}
+
 // What a row lets the person pick. Paying: only whoever looks after the colleague.
 export const okChoices = (kind: ActionKind): readonly OkState[] => (kind === 'pay' ? ['keeper'] : OK_STATES)
 
@@ -163,8 +170,9 @@ export const kindWords = (k: ActionKind): string =>
 
 // What a state means for a kind, in one line. `name`: the colleague's. `guard`: with it on, what goes out
 // after reading something from outside asks first even where the rule says alone.
-export function okMeans(kind: ActionKind, state: OkState, name: string, guard = true): string {
-  const outside = guard ? L('ui.leve.team.orgData.afterReadingSomethingFrom') : ''
+// `others`: whose ok someone who doesn't look after the colleague waits for (okForOthers).
+export function okMeans(kind: ActionKind, state: OkState, name: string, guard = true, others?: 'requester' | 'keeper'): string {
+  const outside = (guard ? L('ui.leve.team.orgData.afterReadingSomethingFrom') : '') + (others === 'keeper' ? L('ui.leve.team.orgData.forOthersItAsks') : others ? L('ui.leve.team.orgData.forOthersTheyConfirm') : '')
   if (kind === 'pay') {
     if (state === 'alone') return L('ui.leve.team.orgData.namePaysWithoutAskingAnyone', { name }) + outside
     if (state === 'never') return L('ui.leve.team.orgData.nameNeverPaysAnything', { name })

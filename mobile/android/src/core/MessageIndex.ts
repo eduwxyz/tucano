@@ -49,6 +49,17 @@ export class MessageIndex {
     else this.active.delete(m.id)
   }
 
+  /** Deleted for good, with whatever else went with them. */
+  remove(ids: readonly string[]): void {
+    let had = false
+    for (const id of ids) had = this.byId.delete(id) || had
+    if (!had) return
+    this.conversations.clear()
+    this.threads.clear()
+    this.active.clear()
+    for (const item of this.byId.values()) this.append(item)
+  }
+
   private latest(group: Group | undefined): Message | null {
     return group?.latest != null ? this.byId.get(group.latest) ?? null : null
   }

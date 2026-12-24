@@ -7,7 +7,7 @@ Num time, uma rotina **Só pra mim** usa as contas do dono dela, na conversa del
 
 ## Criar
 1. Em **Rotinas** (um calendário da semana), clique num horário ou em **Nova rotina** (N).
-2. **Nome**, **Agente** e **O que fazer**: escreva como numa mensagem. Ele usa as ferramentas, os conectores e o computador que já tem.
+2. O nome (no título), **Quem faz** e **O que fazer**: escreva como numa mensagem.
 3. **Quando roda**:
    - **Num horário** usa a hora do computador. Em **Toda semana** e **Todo mês**, acrescente horários com **+ horário** e remova com ×.
      - **Toda semana**: nos **Dias** escolhidos (seg a sex, todo dia ou escolhidos).
@@ -17,7 +17,7 @@ Num time, uma rotina **Só pra mim** usa as contas do dono dela, na conversa del
    - **Quando aparece algo novo** pede **Conector**, **Ferramenta de leitura**, **Argumentos (JSON)** pra filtrar e **Olhar a cada**. Só dispara pra itens novos, um por vez. **Testar agora** mostra o que ela vê.
    - **Quando um serviço chamar**: **Só deste computador** dá um endereço local; um script chama com `curl -d "o que aconteceu" <endereço>` e o texto chega pro agente. Se ainda estiver rodando, a próxima é recusada. GitHub, Stripe, Zapier: **receber-de-fora**.
    - **Quando a conversa parar**: acorda o agente pra seguir o trabalho após **Parada por** esse tempo sem nada acontecer; se desliga após 3 rodadas sem nada andar.
-4. **Onde postar** e **Criar rotina**.
+4. **Quem vê e onde posta** e **Criar rotina**.
 
 Novas rotinas disparadas por serviço ou conector recebem o pedido e o evento. Se precisarem de mensagens anteriores, anexos ou resumo, ligue **Incluir histórico da conversa**. Rotinas antigas já vêm com a opção ligada. **Rodar agora** sem evento usa o histórico.
 
@@ -30,7 +30,7 @@ Clique numa rotina: **Rodou** / **Vai rodar**, **Rodar agora**, **Ver a resposta
 - As rotinas rodam enquanto o app está aberto, mesmo com a janela fechada. Pra não depender de abrir, ligue **Abrir ao ligar o computador** em **Configurações › Agentes** › **Rotinas** (só no app instalado).
 - App fechado no horário: roda quando abrir, até 12 h depois, marcada como atrasada.
 - **Horário de silêncio** (mesmo lugar): rotinas e gatilhos esperam e rodam quando ele acaba. O que você mandar continua sendo respondido.
-- Agentes pausados (botão no topo da barra lateral): nenhuma rotina roda, e uma chamada pelo endereço avisa disso.
+- Agentes pausados (menu da conta, na barra lateral): nenhuma rotina roda, e uma chamada pelo endereço avisa disso.
 - Resposta que falha: nova tentativa após 1 e 5 minutos; se a anterior ainda roda, a nova pula.
 - Cada agente tem um **Máx. rotinas ligadas** (na página dele, 10 por padrão).
 

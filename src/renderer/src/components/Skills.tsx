@@ -60,7 +60,7 @@ function Skills({ admin }: { admin: boolean }): ReactNode {
   }
 
   const form = draft && (
-    <Modal title={draft.id ? L('ui.skills.editSkill') : L('ui.skills.newSkill')} variant="form" onClose={() => setDraft(null)}>
+    <Modal usage="skill" title={draft.id ? L('ui.skills.editSkill') : L('ui.skills.newSkill')} variant="form" onClose={() => setDraft(null)}>
       <SkillForm key={draft.id ?? 'new'} draft={draft} onChange={setDraft} onClose={() => setDraft(null)} />
     </Modal>
   )

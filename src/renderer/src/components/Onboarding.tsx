@@ -1,6 +1,7 @@
 // A new agent, step by step: the Tuca's builder screen (from the sidebar), where he proposes one beside
 // the chat and the person makes it at once or first sets what it can use and its first task; and the introduction's "Prefiro configurar do
 // zero" (Intro.tsx), the same form from a template, which hands the agent back to the introduction.
+import { guardOf } from '../../../shared/actions'
 import { emptyChoice, specialize, SpecialtyTopics, StudyScreen, type SpecialtyChoice } from './SpecialtyParts'
 import { call } from '../rpc'
 import { L } from '../../../shared/lang'
@@ -49,6 +50,7 @@ import { describeRoutine } from './Routines'
 import { AutonomyPick } from './AutonomyPick'
 import { confirmDialog } from './Dialogs'
 import { autonomyChosen, FIRST_AUTONOMY, storedAutonomy } from '../../../shared/onboarding'
+import { FELT_LOOK } from '../../../shared/felt'
 import { AgentAvatar, ago, Icon, type IconName } from './ui'
 import { ConnectorTile } from './ConnectorStore'
 import { lastSaid, tucaConversations, tucaTitle } from '../tuca-conversations'
@@ -770,7 +772,7 @@ function ProposalSide({ message, model, onUse, onTeam }: { message?: Message; mo
   return (
     <div className={`onb-tc__card is-${stage}`}>
       <div className="onb-tc__card-head" key={d ? `${message?.id}-${stage}` : 'empty'}>
-        {d ? <AgentAvatar agent={created ?? { name: d.name, color: d.color }} size={36} /> : <span className="onb-tc__ghost" aria-hidden />}
+        {d ? <AgentAvatar agent={created ?? { name: d.name, color: d.color, ...FELT_LOOK }} size={36} /> : <span className="onb-tc__ghost" aria-hidden />}
         <div className="grow">
           <strong>{created?.name ?? d?.name ?? L('ui.onboarding.proposal')}</strong>
           <span className="muted small">
@@ -1224,7 +1226,7 @@ function Powers(p: {
   const connectors = useStore((s) => s.connectors)
   const isolated = useStore((s) => s.isolatedComputers)
   const settingsLevel = useStore((s) => s.settings.autonomy)
-  const guard = useStore((s) => s.settings.outsideGuard ?? true)
+  const settings = useStore((s) => s.settings)
   return (
     <div className="onb__split">
       <section className="onb__main">
@@ -1315,7 +1317,7 @@ function Powers(p: {
             })}
           </div>
         )}
-        <AutonomyPick compact name={agent.name.trim() || L('ui.onboarding.agent2')} value={autonomyChosen(agent.autonomy, settingsLevel)} guard={guard} onPick={(level) => patch({ autonomy: storedAutonomy(level, settingsLevel) })} />
+        <AutonomyPick compact name={agent.name.trim() || L('ui.onboarding.agent2')} value={autonomyChosen(agent.autonomy, settingsLevel)} guard={guardOf(agent, settings)} onPick={(level) => patch({ autonomy: storedAutonomy(level, settingsLevel) })} />
         {p.error && (
           <p className="note note--error" role="alert">
             {p.error}

@@ -5,6 +5,7 @@
 // agent; an agent's page, its own. Reading never asks.
 // The gateway reads a call (a shell command, a connector tool, a click) into these kinds
 // before it runs; what no rule decides goes as the tool's class says, as it always has.
+import { sendsOut } from './classify'
 import { L } from './lang'
 
 // The "connector" of approvals for a command on the agent's computer.
@@ -19,7 +20,8 @@ const MODES: readonly ActionMode[] = ['ask', 'auto', 'off']
 
 // What puts something in front of other people, spends money or can't be undone: after the agent
 // has read something from outside in a turn (an email, a page, an issue), these may be what that
-// text asked for, so with the guard on they ask first even when a rule lets them run.
+// text asked for, so with the guard on they ask first even when a rule lets them run. With no guardrails the
+// guard is off unless someone turned it on.
 export const OUTBOUND: readonly ActionKind[] = ['send', 'publish', 'pay', 'delete', 'browser', 'apps']
 
 export const kindLabel = (k: ActionKind): string =>
@@ -104,16 +106,30 @@ export interface Policy {
   agentLevel?: Autonomy
   globalRules?: ActionRules
   globalLevel?: Autonomy
-  guard?: boolean // the outside-content guard (OUTBOUND); off only when the person turned it off
+  guard?: boolean // the outside-content guard (OUTBOUND): policyOf says when it is on
 }
 
-export const policyOf = (agent: { actionRules?: ActionRules; autonomy?: Autonomy; outsideGuard?: boolean } | undefined, settings: { actionRules?: ActionRules; autonomy?: Autonomy; outsideGuard?: boolean }): Policy => ({
-  agentRules: agent?.actionRules,
-  agentLevel: agent?.autonomy,
-  globalRules: settings.actionRules,
-  globalLevel: settings.autonomy,
-  guard: agent?.outsideGuard ?? settings.outsideGuard ?? true
-})
+// `forOther`: the reply is for someone who doesn't answer for the agent (with several people: not the person it
+// belongs to, an admin or whoever covers for them). "No guardrails" is what the agent's person gave themselves,
+// so for anyone else it counts as normal: what's sensitive goes to that person's ok. Rules by action and what
+// was allowed for good were set action by action, and hold for everyone.
+export const policyOf = (agent: { actionRules?: ActionRules; autonomy?: Autonomy; outsideGuard?: boolean } | undefined, settings: { actionRules?: ActionRules; autonomy?: Autonomy; outsideGuard?: boolean }, forOther = false): Policy => {
+  const held = forOther && (agent?.autonomy ?? settings.autonomy) === 'free'
+  const level: Autonomy | undefined = held ? 'normal' : agent?.autonomy
+  return { agentRules: agent?.actionRules, agentLevel: level, globalRules: settings.actionRules, globalLevel: settings.autonomy, guard: guardOf({ autonomy: level, outsideGuard: agent?.outsideGuard }, settings) }
+}
+
+// Whether the outside-content guard is on, most specific first: the agent's own switch, its own "no guardrails"
+// (which means it), the switch in Settings. With none of them said, on, unless Settings' level is no guardrails.
+// `null` is a switch put back to unsaid.
+type Guarded = { autonomy?: Autonomy; outsideGuard?: boolean | null }
+export const guardOf = (agent: Guarded | undefined, settings: Guarded): boolean =>
+  agent?.outsideGuard ?? (agent?.autonomy === 'free' ? false : (settings.outsideGuard ?? (agent?.autonomy ?? settings.autonomy) !== 'free'))
+
+// Picking "no guardrails" takes back a guard switched on before it: the level is the newer word. One switched on
+// together with it, or after, stays.
+export const freesGuard = (before: Guarded, after: Guarded): boolean =>
+  after.autonomy === 'free' && before.autonomy !== 'free' && (after.outsideGuard ?? undefined) === (before.outsideGuard ?? undefined)
 
 export const levelOf = (p: Policy): Autonomy => p.agentLevel ?? p.globalLevel ?? 'normal'
 
@@ -136,9 +152,13 @@ export function gate(kinds: readonly ActionKind[], p: Policy): { mode?: ActionMo
   return { mode: 'auto', kinds: unique }
 }
 
+// No kind of action is asked about or turned off: the agent acts on its own whatever a call turns out to be, so
+// one nobody can place (code, a raw request) has no limit of the person's to go past.
+export const nothingAsks = (p: Policy): boolean => levelOf(p) === 'free' && ACTION_KINDS.every((k) => actionMode(k, p) === 'auto')
+
 // What happens to one call. `cls`: the tool's class (a command is a write); `alwaysAllowed`: approved
-// for good from a card, which holds even after something from outside (only careful, an "ask" rule,
-// "never" or a high-risk tool still stop it); `outside`: the turn has read something from outside; `askByDefault`: what
+// for good from a card, the most specific word there is: it holds at every level, over an "ask" rule and after
+// something from outside (only "never" or a high-risk tool still stop it); `outside`: the turn has read something from outside; `askByDefault`: what
 // no rule decides asks (a risky click), else it goes by the class.
 export type Verdict = { run: boolean; off?: boolean; why: 'read' | 'rule' | 'level' | 'class' | 'always' | 'risk' | 'guard' | 'never'; kinds: ActionKind[] }
 
@@ -147,7 +167,24 @@ export type Verdict = { run: boolean; off?: boolean; why: 'read' | 'rule' | 'lev
 const SENSITIVE_SHELL: readonly ActionKind[] = ['delete', 'publish', 'merge', 'send', 'pay']
 export const shellClass = (kinds: readonly ActionKind[]): 'write' | 'sensitive' => (kinds.some((k) => SENSITIVE_SHELL.includes(k)) ? 'sensitive' : 'write')
 
-export function verdict(o: { cls: 'read' | 'write' | 'sensitive'; kinds: readonly ActionKind[]; p: Policy; highRisk?: boolean; alwaysAllowed?: boolean; outside?: boolean; askByDefault?: boolean }): Verdict {
+type Judged = { cls: 'read' | 'write' | 'sensitive'; kinds: readonly ActionKind[]; p: Policy; highRisk?: boolean; outside?: boolean; askByDefault?: boolean }
+export function verdict({ alwaysAllowed, ...o }: Judged & { alwaysAllowed?: boolean }): Verdict {
+  const v = judge(o)
+  return alwaysAllowed && !v.run && !v.off && v.why !== 'risk' ? { run: true, why: 'always', kinds: v.kinds } : v
+}
+
+// A command, by the kinds of action in it: the ones allowed for good (`allowed`) stop counting, and what is left
+// is judged as if it were the whole command. "Never" and high risk are read off all of it.
+export function shellVerdict({ allowed, cls, ...o }: Omit<Judged, 'cls' | 'askByDefault'> & { allowed: readonly ActionKind[]; cls?: 'sensitive' }): Verdict {
+  const of = (kinds: readonly ActionKind[]): Verdict => judge({ ...o, kinds, cls: cls ?? shellClass(kinds) })
+  const v = of(o.kinds)
+  if (v.run || v.off || v.why === 'risk') return v
+  const left = o.kinds.filter((k) => !allowed.includes(k))
+  if (left.length === o.kinds.length) return v
+  return left.length ? of(left) : { run: true, why: 'always', kinds: [...o.kinds] }
+}
+
+function judge(o: Judged): Verdict {
   if (o.cls === 'read' && !o.askByDefault) return { run: true, why: 'read', kinds: [] }
   const g = gate(o.kinds, o.p)
   if (g.mode === 'off') return { run: false, off: true, why: 'never', kinds: g.kinds }
@@ -155,15 +192,14 @@ export function verdict(o: { cls: 'read' | 'write' | 'sensitive'; kinds: readonl
   if (g.mode === 'ask') return { run: false, why: 'rule', kinds: g.kinds }
   const level = levelOf(o.p)
   // Let through by a rule or by the level: unless what goes out came after something from outside.
-  // A tool the person allowed for good ("sempre permitir") still runs then: that choice holds always.
   const loose = (why: Verdict['why'], kinds: readonly ActionKind[], outbound: boolean): Verdict =>
-    outbound && o.p.guard !== false && o.outside ? (o.alwaysAllowed ? { run: true, why: 'always', kinds: [...kinds] } : { run: false, why: 'guard', kinds: [...kinds] }) : { run: true, why, kinds: [...kinds] }
+    outbound && o.p.guard !== false && o.outside ? { run: false, why: 'guard', kinds: [...kinds] } : { run: true, why, kinds: [...kinds] }
   if (g.mode === 'auto') return loose('rule', g.kinds, g.kinds.some((k) => OUTBOUND.includes(k)))
   // No rule decides: the level, then the class.
   if (level === 'careful') return { run: false, why: 'level', kinds: g.kinds }
   if (level === 'free') return loose('level', g.kinds, o.cls === 'sensitive' || !!o.askByDefault || g.kinds.some((k) => OUTBOUND.includes(k)))
   if (o.askByDefault) return { run: false, why: 'class', kinds: g.kinds }
-  if (o.cls === 'sensitive') return o.alwaysAllowed ? { run: true, why: 'always', kinds: g.kinds } : { run: false, why: 'class', kinds: g.kinds }
+  if (o.cls === 'sensitive') return { run: false, why: 'class', kinds: g.kinds }
   return { run: true, why: 'class', kinds: g.kinds }
 }
 
@@ -198,8 +234,10 @@ export function requesterDecides(agent: { askRequester?: ActionKind[] } | undefi
   return kinds.length > 0 && !kinds.includes('pay') && kinds.every((k) => !!agent?.askRequester?.includes(k))
 }
 
-// What a connector tool that changes something does, by its name. Read tools have no kind.
-export function toolActions(name: string): ActionKind[] {
+// What a connector tool that changes something does, by its name. Read tools have no kind. What classify() calls
+// sensitive for reaching other people (a comment, an invite, a share) is a send here too, so the rule for sending
+// covers it. `slug`: a Composio tool's, whose first word is its app.
+export function toolActions(name: string, slug = false): ActionKind[] {
   const w = new Set(words(name))
   const has = (...x: string[]): boolean => x.some((v) => w.has(v))
   const out: ActionKind[] = []
@@ -208,7 +246,7 @@ export function toolActions(name: string): ActionKind[] {
   if (((has('pull') && has('request')) || has('pr', 'mr')) && has('create', 'open', 'new')) out.push('pr')
   if (has('merge')) out.push('merge')
   if (has('delete', 'remove', 'destroy', 'drop', 'purge', 'erase', 'trash')) out.push('delete')
-  if (has('send', 'reply') || (has('post') && has('message', 'comment', 'chat', 'email', 'mail'))) out.push('send')
+  if (has('send', 'reply') || (has('post') && has('message', 'comment', 'chat', 'email', 'mail')) || sendsOut(name, slug)) out.push('send')
   if (has('publish', 'deploy', 'release', 'rollback')) out.push('publish')
   if (has('pay', 'payment', 'transfer', 'charge', 'refund', 'purchase', 'payout', 'buy')) out.push('pay')
   return out

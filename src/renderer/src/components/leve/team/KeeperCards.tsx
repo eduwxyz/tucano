@@ -10,7 +10,7 @@ import { amAdmin, patchAgent, personName, useStore } from '../../../store'
 import { Icon } from '../../ui'
 import { message as errorText } from '../../Invite'
 import { PersonFace, Sheet, personLine, roleWords } from './bits'
-import { fold, guardOn, keeperOf, kindWords, LEVE_KINDS, okChoices, okLabel, okMeans, okPatch, okState, type OkState } from './org-data'
+import { fold, guardOn, keeperOf, kindWords, LEVE_KINDS, okChoices, okLabel, okForOthers, okMeans, okPatch, okState, type OkState } from './org-data'
 
 // Who looks after this colleague, and (for whoever looks after the Tucano) a way to hand them to someone else.
 export function KeeperCard({ agent }: { agent: Agent }): ReactNode {
@@ -132,7 +132,7 @@ export function OkRulesCard({ agent }: { agent: Agent }): ReactNode {
           <div key={kind} className="lvt-ok">
             <span className="lvt-ok__text">
               <strong>{kindWords(kind)}</strong>
-              <span>{okMeans(kind, state, agent.name, guard)}</span>
+              <span>{okMeans(kind, state, agent.name, guard, okForOthers(kind, agent, settings))}</span>
             </span>
             {locked ? (
               <span className={`lvt-ok__pill is-${state} is-locked`}>

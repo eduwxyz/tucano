@@ -208,6 +208,9 @@ describe('a local call', () => {
     const consolidate = vi.spyOn(memory, 'consolidate')
     runner = new Runner({ ...deps, dataDir, memory, routines })
     history()
+    // Edited messages normally keep the actions from their hidden versions in the prompt.
+    db.saveMessage({ id: 'sent', conversationId: 'c1', author: { kind: 'agent', id: 'a1' }, at: 3, text: '', run: { status: 'done', steps: [{ id: 'mail', label: 'Aprovado', detail: 'PRIVATE-SENT', status: 'done' }] } })
+    db.swapVersion('before', ['sent'], [], { text: 'PRIVATE-HISTORY edited' }, 4)
     db.setSummary('c1', 'PRIVATE-SUMMARY', 1)
     db.saveQuestion({ id: 'q', conversationId: 'c1', agentId: 'a1', text: 'PRIVATE-QUESTION', askedTo: db.ownerId(), requestedBy: db.ownerId(), state: 'open', deadlineAt: Date.now() + 60_000, createdAt: 2 })
     for (const [kind, name] of [['image', 'PRIVATE-IMAGE.png'], ['text', 'PRIVATE-FILE.txt']] as const) {
@@ -234,7 +237,7 @@ describe('a local call', () => {
     await settle()
     expect(window).toHaveBeenCalledOnce()
     expect(consolidate).toHaveBeenCalledOnce()
-    for (const part of ['PRIVATE-HISTORY', 'PRIVATE-SUMMARY', 'PRIVATE-QUESTION', 'PRIVATE-FILE.txt', 'PRIVATE-IMAGE.png']) expect(turns[1]!.prompt).toContain(part)
+    for (const part of ['PRIVATE-HISTORY', 'PRIVATE-SENT', 'PRIVATE-SUMMARY', 'PRIVATE-QUESTION', 'PRIVATE-FILE.txt', 'PRIVATE-IMAGE.png']) expect(turns[1]!.prompt).toContain(part)
   })
 
   it('a webhook saved before the choice keeps reading history until explicitly switched off', async () => {

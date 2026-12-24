@@ -59,7 +59,7 @@ describe("the introduction's last screen", () => {
     await render(<PickView recommend="leve" onEnter={onEnter} />)
     const t = document.body.textContent ?? ''
     expect(t).toContain('Ajudar a melhorar o Tucano')
-    expect(t).toContain('Manda números de uso: quantos agentes você tem, quantas tarefas eles fazem, quanto tempo levam e quais erros aparecem. Nunca o que você escreve, nomes, arquivos ou quem você é.')
+    expect(t).toContain('Manda números de uso: quantos agentes você tem, quantas tarefas eles fazem, quanto tempo levam, quais telas e botões são usados e quais erros aparecem. Nunca o que você escreve, nomes, arquivos ou quem você é.')
     expect(t).toContain('Ver tudo o que é enviado')
     expect(t).toContain('Dá pra mudar quando quiser em Ajustes.')
     expect(box().checked).toBe(true)
