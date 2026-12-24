@@ -61,6 +61,8 @@ import { createServer } from 'node:http'
 import { classifierFor, classifierJobsOf, classifierList, cleanClassifierJobs, cleanClassifiers, JEV_CLASSIFIER, keyOptional, type ClassifierConfig } from '../shared/classifiers'
 import { checkClassifierKey, classifierSecret } from './classifiers'
 import { checkJevKey, JEV_MODEL, JEV_SECRET } from './jev'
+import { isZone } from './due'
+import { Reach } from './reach'
 import { report } from './report'
 import { usage } from './usage'
 import { executions, executionSteps, type CanRead } from './executions'
@@ -1361,6 +1363,31 @@ function setUplinks(name: string, links: { serverId: string; origin: string; tok
 const nodeLinks = new NodeLinks({ db, attach: (id, transport) => connectors.attachNode(id, transport), connected: (id) => connectors.get(id)?.status === 'connected', remove: (id) => connectors.remove(id) })
 const backups = join(dataDir, 'backups')
 
+// Agents writing to a person first, about what is stopped on them (src/core/reach.ts).
+const reachOut: Reach = new Reach({
+  db,
+  engines: operationEngines(engineImpls, { operation: 'reach' }),
+  settings: () => enginesReady.then(settings),
+  workDir: join(dataDir, 'agents'),
+  emit,
+  notify: (title, text, conversationId, threadId, to) => notifyAll(title, text, conversationId, undefined, { ...(threadId ? { threadId } : {}), to }),
+  blocked: () => !!settings().paused || inQuietHours(settings().quietHours),
+  busy: (id) => runner.quietSince(id) === undefined,
+  on: (person) => settings().onboarding?.done !== false && people.settingsFor(person, settings()).reachOut !== false,
+  turnOff: (person) => {
+    const off = people.takePrefs(person, { reachOut: false })
+    if (Object.keys(off).length) db.setSettings(off)
+    emit({ type: 'settings', settings: settings() })
+  },
+  // A server's clock is its own (often UTC): each person's window says where they are. A server told its zone (TZ) goes by that.
+  zone: (person) => (serverMode ? (people.settingsFor(person, settings()).timeZone ?? (process.env['TZ'] ? undefined : null)) : undefined),
+  // His conversation with them, once the introduction made him.
+  tuca: (person) => {
+    const agent = db.agents().find((a) => a.kind === 'tuca' && !a.archived)
+    return agent && { agent, conversationId: ensureTuca(undefined, false, person.id).conversationId }
+  }
+})
+
 // The runner runs routines, and agents schedule routines through the runner's tools.
 const routines = new Routines({
   db,
@@ -1908,6 +1935,8 @@ void ready.then(async () => {
   // A study the app closed on goes on from the topic it was on; the ones kept weekly look for what changed.
   specializer.resume()
   setInterval(() => specializer.sweepWeekly(), 3_600_000).unref()
+  // Not with the test engines: what they answer isn't an answer to this.
+  if (!fake) setInterval(() => void reachOut.sweep(), 60_000).unref()
   // A Tucano that had more people (or an invite out) before the heritage existed gets it now.
   if (db.people({ removed: true }).length > 1 || db.invites().length) inherit()
 }).catch((e: unknown) => {
@@ -3039,7 +3068,7 @@ const api: Handlers = {
       isolatedComputers: !serverMode || onPath('docker'),
       demoServer: existsSync(demoPath) ? { command: 'node', args: [demoPath] } : undefined
     }, { server: serverMode })
-    return { ...snap, messages: snap.messages.map(briefSteps) }
+    return { ...snap, messages: snap.messages.map(briefSteps), ...(serverMode ? { zone: snap.settings.timeZone ?? '' } : {}) }
   },
   // The whole of what one step got back. A message's steps go to everyone who reads the conversation;
   // this is what a command printed or a tool returned (a file of someone's computer, rows of a
@@ -3999,6 +4028,7 @@ const api: Handlers = {
     // The workspace's picture, as a desktop's: an inline image or a safe https address, never one into this network.
     if (typeof all.workspacePicture === 'string') validateWorkspacePicture(all.workspacePicture)
     if (all.theme !== undefined && !isTheme(all.theme)) throw new Error('Invalid theme')
+    if (typeof all.timeZone === 'string' && !isZone(all.timeZone)) throw new Error('Invalid timeZone')
     if (all.language !== undefined && !isLang(all.language)) throw new Error('Invalid language')
     // Someone else's display preferences are theirs: kept on them, the rest is the Tucano's.
     const patch = people.takePrefs(ctx.person, all)
@@ -4842,6 +4872,10 @@ const api: Handlers = {
     return r
   },
   cancelQuestion: ({ messageId }, ctx) => runner.cancelQuestion(messageId, ctx.person),
+  muteReach: ({ messageId, on }, ctx) => {
+    reachMessage(ctx, messageId)
+    if (!reachOut.mute(ctx.person, messageId, on)) throw new Error(L('core.index.thatMessageWasntForYou'))
+  },
   runRoutine: ({ id }, ctx) => {
     const r = db.routine(id)
     if (!r) throw new Error(L('core.index.thatRoutineNoLongerExists'))

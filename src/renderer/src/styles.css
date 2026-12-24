@@ -1668,6 +1668,47 @@ p.group-start__title {
   color: var(--text-3);
   font-style: italic;
 }
+/* Under a message an agent wrote first (Reach.tsx): why now, and asking not to hear of it again. */
+.reach {
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.reach__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+.reach__link {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.reach__link:hover {
+  color: var(--text);
+}
+.reach__why {
+  max-width: 620px;
+  margin-top: 4px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bubble);
+}
+.reach__why p {
+  margin: 0 0 4px;
+}
+@media (pointer: coarse) {
+  .reach__link {
+    min-height: 44px;
+  }
+}
 .md > :first-child {
   margin-top: 0;
 }

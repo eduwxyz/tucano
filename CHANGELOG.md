@@ -4,6 +4,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- **Agents write to you first.** When a deadline you set arrives with no sign it was met, a question of an agent's waits for more than a day, or a routine of yours keeps failing, the agent whose conversation it lives in writes to you there, with the next step it can take. At most three messages a day for the whole team, between 9am and 7pm, never twice about the same thing, never in the middle of a conversation of yours, and never where someone else reads. **Why now?** under the message shows your own words it goes on, and **Don't bring this up again** closes the subject. Private matters and what you told in confidence are left alone, an email or a page can't make a reminder, and the message is written with no tools: nothing is done until you answer. Finding what is stopped uses no model. If the messages go unanswered for more than a day, agents stop on their own and say so. On by default; each person turns it off in **Settings › Notifications**.
+
 ## [0.8.5] - 2026-12-23
 
 > **Em português:**

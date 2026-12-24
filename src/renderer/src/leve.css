@@ -2655,6 +2655,13 @@ button.lv-grow-row:hover {
 .lvm__note--bad {
   color: var(--lv-bad);
 }
+.lvm__body .reach {
+  color: var(--lv-ink-3);
+  font-size: 14px;
+}
+.lvm__body .reach__why {
+  background: var(--lv-fill-2);
+}
 .lvm__again {
   display: flex;
   gap: 8px;
