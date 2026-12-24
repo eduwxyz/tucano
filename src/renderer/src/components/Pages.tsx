@@ -148,7 +148,7 @@ import { searchSettings, settingsGroups, settingsGroupLabel, settingsStructure, 
 import { workspaceLabel } from '../../../shared/workspaces'
 import exportSkill from '../assets/tucano-export-skill.md?raw'
 import { dayLabel, daySummary, exceptionCount, groupHistory, type HistoryGroup, type HistoryStatus } from '../approval-history'
-import { ACCESS_REQUEST, CONNECT_ACCOUNT, MAX_RESERVES, REACH_PER_DAY, lastFollower, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type ConnectorScope, type Reserve } from '../../../shared/types'
+import { ACCESS_REQUEST, CONNECT_ACCOUNT, MAX_RESERVES, REACH_PER_DAY, lastFollower, reservesOf, skillAgentsFor, skillFollowers, type Approval, type AvatarFinish, type ConnectorScope, type Reserve } from '../../../shared/types'
 
 // Every page's head, the same on all of them: the title big, inside the content and at the same
 // place; the actions on its line, at the right; one line under it. Tabs, when a page has them,
@@ -3136,7 +3136,7 @@ export function AddConnector({ onDone }: { onDone: (id?: string) => void }): Rea
 // `children`: what goes under the list (whether the ones it proposes wait for a yes).
 function AgentSkills({ agentId, name, children }: { agentId: string; name: string; children?: ReactNode }): ReactNode {
   const skills = useStore((s) => s.skills.filter((k) => k.state === 'active'))
-  const everyone = useStore((s) => s.agents.filter(isTeam).map((a) => a.id))
+  const everyone = useStore((s) => skillFollowers(s.agents))
   const [q, setQ] = useState('')
   const [group, setGroup] = useState<string | null>(null)
   const [onlyMine, setOnlyMine] = useState(false)

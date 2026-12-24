@@ -69,3 +69,22 @@ describe("unticking a skill on an agent's page", () => {
     expect(document.querySelector('.note--error')?.textContent).toBe('Só quem administra pode mudar skills.')
   })
 })
+
+// The Tuca follows skills too (kind 'tuca'): a skill for all reaches it, so the list "everyone but this
+// agent" must count it, or unticking one agent takes the Tuca off in silence (#791).
+describe("unticking a skill for all, with the Tuca on the team", () => {
+  const tuca: Agent = { ...agent('t0', 'Tuca'), kind: 'tuca' }
+
+  it('takes only this agent off, and keeps the others and the Tuca', async () => {
+    await show([iris, bob, tuca])
+    await untick()
+    expect(saveSkill).toHaveBeenCalledWith(expect.objectContaining({ id: 'k1', agents: ['a2', 't0'] }))
+  })
+
+  it('leaves the box enabled when the Tuca is the only other one to follow it', async () => {
+    await show([iris, tuca])
+    expect(box().hasAttribute('disabled')).toBe(false)
+    await untick()
+    expect(saveSkill).toHaveBeenCalledWith(expect.objectContaining({ id: 'k1', agents: ['t0'] }))
+  })
+})

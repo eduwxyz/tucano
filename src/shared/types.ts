@@ -1727,6 +1727,10 @@ export type SkillInput = Pick<Skill, 'name' | 'description' | 'body' | 'agents'>
 
 export const skillApplies = (s: Skill, agentId: string): boolean => s.state === 'active' && (s.agents.length === 0 || s.agents.includes(agentId))
 
+// Who a skill for all reaches: every agent not archived, the Tuca included, because an empty list reaches it too.
+// The agent page, the Tuca's card and the Tuca's proposals all count "everyone" from here, so they agree.
+export const skillFollowers = (agents: Pick<Agent, 'id' | 'archived'>[]): string[] => agents.filter((a) => !a.archived).map((a) => a.id)
+
 // A skill an agent starts (on: true) or stops (on: false) following, as the agent page ticks it.
 export interface SkillAssignment {
   skillId: string
@@ -1734,8 +1738,9 @@ export interface SkillAssignment {
 }
 
 // A skill this agent can't be taken off: what would be left is an empty list, which means everyone. That's
-// the last one who follows it, and also a skill for all when this agent is the whole team. The agent page
-// and the Tuca's card both ask this, so they refuse the same cases; archiving the skill is the way out.
+// the last one who follows it, and also a skill for all when this agent is the only one there is, the Tuca
+// counted. The agent page and the Tuca's card both ask this, so they refuse the same cases; archiving the
+// skill is the way out.
 export const lastFollower = (k: { agents: string[] }, agentId: string, everyone: string[]): boolean =>
   (k.agents.length === 0 || k.agents.includes(agentId)) && skillAgentsFor(k, agentId, false, everyone).length === 0
 export const lastFollowerError = (agent: string, skill: string): string =>
