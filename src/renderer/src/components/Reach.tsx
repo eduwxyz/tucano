@@ -25,7 +25,7 @@ export function ReachNote({ message }: { message: Message }): ReactNode {
   return (
     <div className="reach">
       <div className="reach__row">
-        <button type="button" className="reach__link" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button type="button" className="reach__link" data-use="reach_why" aria-expanded={open} onClick={() => setOpen(!open)}>
           {L('ui.reach.whyNow')}
         </button>
         {reach.muted ? (

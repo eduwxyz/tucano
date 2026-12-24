@@ -11,7 +11,7 @@ let admin = true
 const save = vi.fn(async (_ids: string[], _model: string) => 1)
 vi.mock('../src/renderer/src/store', () => ({ useStore: (select: (s: unknown) => unknown) => select(fake), amAdmin: () => admin, setAgentModels: (ids: string[], model: string) => save(ids, model) }))
 vi.mock('../src/renderer/src/components/Harness', () => ({ ModelPicker: ({ value, onChange }: { value: string; onChange: (v: string) => void }) => <select aria-label="Modelo" value={value} onChange={(e) => onChange(e.target.value)}><option value="">Escolha</option><option value="sonnet">Sonnet</option><option value="opus">Opus</option></select> }))
-vi.mock('../src/renderer/src/components/ui', () => ({ AgentAvatar: () => null }))
+vi.mock('../src/renderer/src/components/ui', () => ({ AgentAvatar: () => null, Icon: () => null }))
 const { createRoot } = await import('react-dom/client')
 const { AgentModelsPanel } = await import('../src/renderer/src/components/AgentModelsPanel')
 let root: ReturnType<typeof createRoot>
@@ -29,13 +29,21 @@ const pick = async (el: Element, value: string) => act(async () => { Object.defi
 const button = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(text))!
 
 it('selects all displayed active agents and applies only after the button is pressed', async () => {
-  await pick(document.querySelector('select')!, 'opus')
+  await pick(document.querySelector('.agent-models__bulk select')!, 'opus')
   expect(save).not.toHaveBeenCalled()
   const all = [...document.querySelectorAll('label')].find((l) => l.textContent?.includes('Selecionar todos'))!.querySelector('input')!
   await click(all)
   await click(button('Aplicar aos selecionados'))
   expect(save).toHaveBeenCalledWith(['lia', 'theo'], 'opus')
   expect(document.body.textContent).toContain('Modelo atualizado')
+})
+it('shows the boxes to tick only while several are being changed, and Save only once a row changed', async () => {
+  const boxes = () => document.querySelectorAll('.agent-models__list input[type="checkbox"]').length
+  expect(boxes()).toBe(0)
+  expect(document.querySelector('[role="group"][aria-label="lia"] button')).toBeNull()
+  const many = document.querySelector('.agent-models__many') as HTMLDetailsElement
+  await act(async () => { many.open = true; many.dispatchEvent(new window.Event('toggle')) })
+  expect(boxes()).toBe(2)
 })
 it('saves an individual agent without changing the others', async () => {
   const row = document.querySelector('[role="group"][aria-label="lia"]')!

@@ -1,0 +1,285 @@
+// How the app is moved around in, for the usage data (docs/telemetry.md): which screen, by which door, for how
+// long and whether anything was done there; which windows are closed without being used; what is pressed; and the
+// signs that someone doesn't find what they want. Ids from closed lists (src/shared/usage-actions.ts), never a
+// name, a text or which conversation. Kept here a few seconds, then handed to the core, which checks each one
+// and sends it. Nothing is even kept while the data is off.
+import type { Door, LostSign, UsageFeature, UsageScreen, UsageWindow } from '../../shared/usage-actions'
+import { FEATURES } from '../../shared/usage-actions'
+import { call } from './rpc'
+import { agentById, getState, isLeve, subscribe, type State } from './store'
+
+const SEND_EVERY_MS = 10_000
+const PER_MINUTE = 60 // events from one window: past it, the rest of that minute is let go
+const DOOR_MS = 1_500 // a press opens a screen within this, or the app went there by itself
+const IDLE_MS = 5 * 60_000 // without a press or a key, a screen left open isn't being looked at
+
+type UsageEvent = { name: 'screen_viewed' | 'window_closed' | 'feature_used' | 'lost_signal'; props: Record<string, string | number | boolean> }
+
+let kept: UsageEvent[] = []
+let minute = { at: 0, n: 0 }
+const now = (): number => Date.now()
+
+export function usageOn(s: Pick<State, 'ready' | 'settings'> = getState()): boolean {
+  return s.ready && s.settings.telemetryOn === true && s.settings.onboarding?.done !== false
+}
+
+function keep(name: UsageEvent['name'], props: UsageEvent['props']): void {
+  if (!usageOn()) return
+  if (now() - minute.at > 60_000) minute = { at: now(), n: 0 }
+  if (++minute.n > PER_MINUTE) return
+  kept.push({ name, props })
+}
+
+export function sendUsage(): void {
+  if (!kept.length) return
+  const events = kept.splice(0, 100)
+  void call('trackUsage', { events }).catch(() => {})
+}
+
+// ---------- where the person is ----------
+
+// The groups of Settings, and the older names a link may still open one by (settings-structure.ts).
+const SETTINGS: Record<string, UsageScreen> = {
+  geral: 'settings_you',
+  conta: 'settings_you',
+  aparencia: 'settings_you',
+  agentes: 'settings_agents',
+  modelos: 'settings_models',
+  conexoes: 'settings_connections',
+  integracoes: 'settings_connections',
+  servidores: 'settings_connections',
+  harnesses: 'settings_connections',
+  workspace: 'settings_workspace',
+  pessoas: 'settings_workspace',
+  atividade: 'settings_workspace'
+}
+const AGENT: Record<string, UsageScreen> = { perfil: 'agent_profile', canais: 'agent_channels', ferramentas: 'agent_tools', memoria: 'agent_memory' }
+
+export function screenOf(s: Pick<State, 'view' | 'conversations' | 'agents' | 'tabs'>): UsageScreen | undefined {
+  const v = s.view
+  if (!v) return undefined
+  switch (v.kind) {
+    case 'conversation': {
+      const c = s.conversations.find((x) => x.id === v.id)
+      if (!c) return undefined
+      if (c.pair) return 'chat_person'
+      if (c.kind === 'channel') return 'chat_channel'
+      return agentById(s as State, c.name)?.kind === 'tuca' ? 'chat_tuca' : 'chat_agent'
+    }
+    case 'tuca':
+      return 'chat_tuca'
+    case 'agent':
+      return AGENT[s.tabs['agent'] ?? 'perfil'] ?? 'agent_profile'
+    case 'new-agent':
+      return 'agent_new'
+    case 'settings':
+      return SETTINGS[s.tabs['settings'] ?? 'geral'] ?? 'settings_you'
+    case 'wiki':
+      return v.edit ? 'wiki_edit' : v.tab === 'sources' || v.source ? 'wiki_sources' : v.tab === 'pending' ? 'wiki_changes' : v.tab === 'review' ? 'wiki_review' : v.title ? 'wiki_page' : 'wiki_map'
+    case 'store':
+      return v.item ? 'store_item' : v.tab === 'mine' ? 'store_mine' : 'store'
+    case 'app':
+      return 'mini_app'
+    case 'apps':
+      return 'mini_apps'
+    case 'home':
+      return 'leve_home'
+    case 'pedidos':
+      return 'leve_requests'
+    case 'feito':
+      return 'leve_done'
+    case 'rotina':
+      return 'leve_routine'
+    case 'arquivos':
+      return 'leve_files'
+    case 'decide':
+      return 'leve_decide'
+    case 'conversas':
+      return 'leve_chats'
+    case 'time':
+      return 'leve_team'
+    case 'pessoas':
+      return 'leve_people'
+    case 'espera':
+      return 'leve_waiting'
+    case 'pergunta':
+      return 'leve_question'
+    default:
+      return v.kind
+  }
+}
+
+type Visit = { screen: UsageScreen; from?: UsageScreen; door: Door; seconds: number; used: boolean }
+let here: Visit | undefined
+let steps: { screen: UsageScreen; at: number; used: boolean }[] = []
+let lastPress: { door: Door; at: number } = { door: 'auto', at: 0 }
+let lastInput = 0
+let mark = 0
+let looking = true
+
+// The time since it was last counted, for as long as the window was being looked at.
+function count(): void {
+  const t = now()
+  if (here && looking) here.seconds += Math.max(0, Math.min(t, lastInput + IDLE_MS) - mark) / 1000
+  mark = t
+}
+
+function leave(): void {
+  if (!here) return
+  count()
+  const { screen, from, door, seconds, used } = here
+  keep('screen_viewed', { screen, ...(from ? { from } : {}), door, seconds: Math.round(seconds), used, mode: isLeve(getState()) ? 'leve' : 'completo' })
+  steps.push({ screen, at: now(), used })
+  steps = steps.filter((x) => now() - x.at < 60_000).slice(-12)
+  here = undefined
+}
+
+// The store changed (or a tab of Settings): another screen, or the same one still.
+export function look(): void {
+  const s = getState()
+  const screen = usageOn(s) ? screenOf(s) : undefined
+  if (screen === here?.screen) return
+  const from = here?.screen
+  leave()
+  if (!screen) return
+  const pressed = now() - lastPress.at < DOOR_MS
+  here = { screen, ...(from ? { from } : {}), door: pressed ? lastPress.door : 'auto', seconds: 0, used: false }
+  mark = now()
+  if (from) lostIn(screen)
+}
+
+// ---------- not finding it ----------
+
+const said = new Map<LostSign, number>()
+function lost(sign: LostSign, screen = here?.screen): void {
+  if (now() - (said.get(sign) ?? 0) < 2 * 60_000) return // the same wandering isn't told at each step
+  said.set(sign, now())
+  keep('lost_signal', { sign, ...(screen ? { screen } : {}) })
+}
+// Four screens in twenty seconds without doing anything on any; or the same one for the third time in a minute
+// (but a conversation: going between two of them is how they're used).
+function lostIn(screen: UsageScreen): void {
+  const last = steps.slice(-4)
+  if (last.length === 4 && last.every((x) => !x.used && now() - x.at < 20_000)) lost('wandering', screen)
+  else if (!screen.startsWith('chat_') && steps.filter((x) => x.screen === screen).length >= 2) lost('back_and_forth', screen)
+}
+
+// The search closed: what was typed led somewhere, matched nothing, or was given up on. Never what it was.
+export function searchClosed(how: 'picked' | 'nothing' | 'left' | 'empty'): void {
+  if (how === 'picked') used('search_pick')
+  else if (how === 'nothing') lost('search_nothing')
+  else if (how === 'left') lost('search_left')
+}
+
+// ---------- what is pressed ----------
+
+export function used(feature: UsageFeature): void {
+  keep('feature_used', { feature, ...(here ? { screen: here.screen } : {}) })
+}
+
+const DOOR_OF: [string, Door][] = [
+  ['.notices', 'notices'],
+  ['.workspace-picker__menu', 'account_menu'],
+  ['.search', 'search'],
+  ['.toast', 'toast'],
+  ['[data-door="back"]', 'back'],
+  ['[role="tab"], .tabs', 'tabs'],
+  ['.modal', 'window'],
+  ['.sidebar, .lv-side', 'sidebar']
+]
+const doorOf = (el: Element): Door => DOOR_OF.find(([where]) => el.closest(where))?.[1] ?? 'link'
+// What answers a press. Anything else pressed again and again was taken for something it isn't.
+const ANSWERS = 'button, a, input, textarea, select, label, summary, [role], [tabindex], [contenteditable], [draggable="true"], video, audio, canvas, svg, img'
+
+let pokes: { x: number; y: number; at: number }[] = []
+export function onPress(e: Pick<MouseEvent, 'target' | 'clientX' | 'clientY'>): void {
+  lastInput = now()
+  const el = e.target as Element | null
+  if (!el?.closest) return
+  lastPress = { door: doorOf(el), at: now() }
+  const feature = el.closest('[data-use]')?.getAttribute('data-use')
+  if (feature && (FEATURES as readonly string[]).includes(feature)) used(feature as UsageFeature)
+  const answers = !!el.closest(ANSWERS)
+  if (here && answers && !['sidebar', 'account_menu', 'notices', 'search', 'back'].includes(lastPress.door)) here.used = true
+  if (answers || window.getSelection?.()?.isCollapsed === false) return void (pokes = [])
+  pokes = [...pokes.filter((p) => now() - p.at < 1_500 && Math.hypot(p.x - e.clientX, p.y - e.clientY) < 24), { x: e.clientX, y: e.clientY, at: now() }]
+  if (pokes.length < 4) return
+  pokes = []
+  lost('dead_clicks')
+}
+
+export function onKey(e: Pick<KeyboardEvent, 'target' | 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>): void {
+  lastInput = now()
+  const el = e.target as Element | null
+  const typing = !!el?.closest?.('input, textarea, [contenteditable]')
+  if (el && typing && here && !el.closest('.search') && !e.metaKey && !e.ctrlKey) here.used = true
+  const back = (e.metaKey && e.key === '[') || (e.altKey && e.key === 'ArrowLeft')
+  if (e.metaKey || e.ctrlKey || e.altKey || e.key === 'Enter') lastPress = { door: back ? 'back' : el?.closest?.('.search') ? 'search' : 'keyboard', at: now() }
+}
+
+// ---------- windows over the app ----------
+
+// A window opened: what it hands back is told whether anything in it was used when it closes.
+export function openedWindow(name: UsageWindow): (used: boolean) => void {
+  const at = now()
+  return (was) => {
+    // Mounted and gone at once is a window drawn twice, not one anybody saw.
+    if (now() - at > 150) keep('window_closed', { window: name, ...(here ? { screen: here.screen } : {}), seconds: Math.round((now() - at) / 1000), used: was })
+  }
+}
+
+const PANELS: Record<string, UsageFeature> = { thread: 'thread_open', artifact: 'file_open', service: 'service_open', browser: 'browser_open' }
+
+// From here on, for as long as the window is open. Returns what stops it.
+export function startUsage(): () => void {
+  let panel = getState().panel
+  const changed = (): void => {
+    const s = getState()
+    if (s.panel !== panel) {
+      const was = panel
+      panel = s.panel
+      if (panel && panel.kind !== was?.kind) used(PANELS[panel.kind]!)
+    }
+    look()
+  }
+  const focus = (on: boolean) => (): void => {
+    count()
+    looking = on
+    if (on) lastInput = now()
+    else sendUsage()
+  }
+  const [came, went] = [focus(true), focus(false)]
+  const gone = (): void => (leave(), sendUsage())
+  const off = subscribe(changed)
+  const timer = setInterval(sendUsage, SEND_EVERY_MS)
+  lastInput = mark = now()
+  window.addEventListener('click', onPress, true)
+  window.addEventListener('keydown', onKey, true)
+  window.addEventListener('focus', came)
+  window.addEventListener('blur', went)
+  window.addEventListener('pagehide', gone)
+  look()
+  return () => {
+    off()
+    clearInterval(timer)
+    window.removeEventListener('click', onPress, true)
+    window.removeEventListener('keydown', onKey, true)
+    window.removeEventListener('focus', came)
+    window.removeEventListener('blur', went)
+    window.removeEventListener('pagehide', gone)
+  }
+}
+
+// For the tests: what is kept, and starting over.
+export const keptUsage = (): readonly UsageEvent[] => kept
+export function resetUsage(): void {
+  kept = []
+  here = undefined
+  steps = []
+  pokes = []
+  said.clear()
+  minute = { at: 0, n: 0 }
+  lastPress = { door: 'auto', at: 0 }
+  lastInput = mark = now()
+  looking = true
+}

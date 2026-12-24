@@ -129,12 +129,10 @@ describe("an agent's row in the sidebar", () => {
     expect(parts.findIndex((c) => c.includes('badge'))).toBeLessThan(parts.indexOf('nav-item__mac'))
   })
 
-  it('closes the list with the org chart as a row, from the first agent', async () => {
+  it('has the org chart as an icon on the heading, from the first agent', async () => {
     await render({ agents: [agent({})], conversations: [] })
     expect([...document.querySelectorAll('.nav-item__label')].map((x) => x.textContent)).not.toContain('Time')
-    expect(section('Agentes').querySelector('.section__head [aria-label="Organograma"]')).toBeNull()
-    const org = section('Agentes').querySelector('.agents-org')!
-    expect(org.textContent).toBe('Organograma')
+    const org = section('Agentes').querySelector('.section__head [aria-label="Organograma"]')!
     await click(org)
     expect(store.navigate).toHaveBeenCalledWith({ kind: 'org' })
     // No agent yet, no org chart.

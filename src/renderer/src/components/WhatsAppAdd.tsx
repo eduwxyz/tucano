@@ -48,7 +48,7 @@ export function AddNumber({ onClose, onAdded }: { onClose: () => void; onAdded: 
   ]
 
   return (
-    <Modal title={L('ui.whatsAppAdd.addANumber')} onClose={busy ? () => undefined : onClose} className="wa-modal">
+    <Modal usage="whatsapp" title={L('ui.whatsAppAdd.addANumber')} onClose={busy ? () => undefined : onClose} className="wa-modal">
       <form className="wa-modal__body" onSubmit={(e) => void submit(e)}>
         <label className="field">
           <span className="field__label">{L('ui.whatsAppAdd.name')}</span>
@@ -229,7 +229,7 @@ export function ChatPicker({ n, agent, mode: initial = 'read', onClose, onSubmit
   }
 
   return (
-    <Modal title={L('ui.whatsAppAdd.allowConversationsForName', { name: agent.name })} onClose={busy ? () => undefined : onClose} className="wa-modal">
+    <Modal usage="whatsapp" title={L('ui.whatsAppAdd.allowConversationsForName', { name: agent.name })} onClose={busy ? () => undefined : onClose} className="wa-modal">
       <div className="wa-modal__body wa-picker">
         <div className="wa-picker__agent">
           <AgentAvatar agent={agent} size={24} still />

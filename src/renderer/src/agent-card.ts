@@ -32,7 +32,7 @@ export function agentNow(agent: Pick<Agent, 'id' | 'archived' | 'used' | 'limit'
 }
 
 // The channels it's in, by name, in the sidebar's order.
-export const agentChannels = (agentId: string, conversations: readonly Conversation[]): Conversation[] => conversations.filter((c) => c.kind === 'channel' && c.members.includes(agentId))
+export const agentChannels = (agentId: string, conversations: readonly Conversation[]): Conversation[] => conversations.filter((c) => c.kind === 'channel' && !c.pair && c.members.includes(agentId))
 
 export interface Box {
   left: number

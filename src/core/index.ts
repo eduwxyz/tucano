@@ -131,7 +131,9 @@ import { briefSteps } from '../shared/run-brief'
 import { callMiniApp, dataMiniApp, miniAppDir, removeMiniAppPagesIn } from './mini-apps'
 import { readMiniAppDataOp } from '../shared/mini-app-kit'
 import { BUILD_SECRET, consentOf, usageLock, usageTransport, UsageTelemetry } from './usage-telemetry'
+import { DEFAULT_SKIN } from '../shared/skins'
 import { attachmentKind, CLIENT_EVENTS, CLIENTS, modelForUsage, type Client, type Surface } from '../shared/usage-telemetry'
+import { COUNTED, USAGE_SETTINGS } from '../shared/usage-actions'
 
 // Before any child process: the OTEL_* settings can hold a backend's key, and agents inherit this environment.
 const otelEnv = takeOtelEnv(process.env)
@@ -828,14 +830,41 @@ const cleanQuit = (): void => rmSync(RUNNING_MARK, { force: true })
   if (appVersion) db.setMeta('telemetry.version', appVersion)
 }
 // An error a person was shown, by its kind (never its text).
-const usageError = (area: 'turn' | 'action' | 'connector' | 'engine', e: unknown, person?: string): void => usageData.track('error_shown', { area, code: errorKind(e) }, person)
+const usageError = (area: 'turn' | 'action' | 'connector' | 'engine', e: unknown, person?: string, action?: string): void => usageData.track('error_shown', { area, code: errorKind(e), ...(action ? { action } : {}) }, person)
+// A person did something, by the name of the call and nothing it carried; the same thing again within a minute (a
+// page that saves as it's typed) is one. A change of settings says which ones, never to what.
+const DID_EVERY_MS = 60_000
+const lastDid = new Map<string, number>()
+function usageDid(person: Person, method: Method, params: unknown): void {
+  try {
+    const settingsChanged = method === 'updateSettings'
+    if ((!settingsChanged && !COUNTED[method]) || !usageData.on) return
+    const once = (what: string): boolean => {
+      const key = `${person.id}:${what}`
+      const now = Date.now()
+      if (now - (lastDid.get(key) ?? 0) < DID_EVERY_MS) return false
+      lastDid.set(key, now)
+      return true
+    }
+    if (!settingsChanged) return void (once(method) && usageData.track('action_done', { action: method }, person.id))
+    const patch = (params as { patch?: Record<string, unknown> } | null)?.patch ?? {}
+    for (const setting of USAGE_SETTINGS) if (Object.hasOwn(patch, setting) && once(`setting:${setting}`)) usageData.track('setting_changed', { setting }, person.id)
+  } catch {} // the call went through: counting it never gets in its way
+}
 // The first time today a person opens a window (or the phone) on this Tucano.
 function usageOpened(person: Person, data: unknown): void {
   if (!usageData.firstToday(`open:${person.id}`)) return
   const said = (data as { client?: unknown } | null | undefined)?.client
   const client = CLIENTS.includes(said as Client) ? (said as Client) : serverMode ? 'unknown' : 'desktop'
   const s = people.settingsFor(person, db.getSettings(DEFAULTS) as Settings)
-  usageData.track('app_opened', { client, mode: s.viewMode ?? 'completo', lang: s.language }, person.id)
+  const mode = s.viewMode ?? 'completo'
+  // Leve wears no look.
+  usageData.track('app_opened', { client, mode, lang: s.language, theme: s.theme, ...(mode === 'completo' ? { skin: s.skin ?? DEFAULT_SKIN } : {}) }, person.id)
+}
+// A person picked another look: apart from the one an install starts in, which app_opened counts too.
+function usageSkin(person: Person, skin: unknown): void {
+  const now = people.settingsFor(person, db.getSettings(DEFAULTS) as Settings).skin ?? DEFAULT_SKIN
+  if (typeof skin === 'string' && skin !== now) usageData.track('skin_chosen', { skin }, person.id)
 }
 // A person did something here: wrote, decided an approval, answered a question.
 function usageAction(person: string | undefined, kind: 'message' | 'approval' | 'answer', where: 'dm' | 'channel' | 'thread' | 'telegram' | 'other', attachments: { name: string; mime?: string }[] = []): void {
@@ -904,6 +933,16 @@ process.parentPort.on('message', (e) => {
       process.parentPort.postMessage({ type: 'workspace-paused' })
     } catch (error) {
       process.parentPort.postMessage({ type: 'workspace-paused', error: error instanceof Error ? error.message : String(error) })
+    }
+    return
+  }
+  if (r?.type === 'workspace-rename') {
+    try {
+      if (closing || typeof r.name !== 'string') throw new Error('Workspace cannot be renamed right now')
+      api.updateSettings({ patch: { workspaceLabel: r.name } }, ownerCtx())
+      process.parentPort.postMessage({ type: 'workspace-renamed' })
+    } catch (error) {
+      process.parentPort.postMessage({ type: 'workspace-renamed', error: error instanceof Error ? error.message : String(error) })
     }
     return
   }
@@ -4155,12 +4194,13 @@ const api: Handlers = {
       if (clean && people.nameTaken(clean, ctx.person.id)) throw new Error(nameTakenError())
     }
     // Whether this Tucano sends usage data is the owner's to say.
-    if ((all.telemetry !== undefined || all.telemetryAsked !== undefined) && ctx.person.role !== 'owner') throw new Error(ownerError())
+    if ((all.telemetry !== undefined || all.telemetryInvited !== undefined) && ctx.person.role !== 'owner') throw new Error(ownerError())
     // The workspace's picture, as a desktop's: an inline image or a safe https address, never one into this network.
     if (typeof all.workspacePicture === 'string') validateWorkspacePicture(all.workspacePicture)
     if (all.theme !== undefined && !isTheme(all.theme)) throw new Error('Invalid theme')
     if (typeof all.timeZone === 'string' && !isZone(all.timeZone)) throw new Error('Invalid timeZone')
     if (all.language !== undefined && !isLang(all.language)) throw new Error('Invalid language')
+    if (all.skin !== undefined) usageSkin(ctx.person, all.skin)
     // Someone else's display preferences are theirs: kept on them, the rest is the Tucano's.
     const patch = people.takePrefs(ctx.person, all)
     if (Object.keys(patch).length === 0) return void emit({ type: 'settings', settings: settings() })
@@ -5283,13 +5323,16 @@ function handle(port: MessagePortMain, req: Request): void {
   Promise.resolve()
     .then(() => (admit(person, req.method as Method), fn(req.params ?? {}, { person, device: hub.deviceOf(port) })))
     .then(
-      (result) => reply({ result }),
+      (result) => {
+        reply({ result })
+        usageDid(person, req.method as Method, req.params)
+      },
       (e: unknown) => {
         console.error(`[core] ${req.method}`, e)
         // The page shows it as it comes: in people's words, the raw text stays in the log above
         // (and for anyone but the owner, no path on this machine).
         reply({ error: errorFor(e, person.role === 'owner') })
-        usageError(/connector/i.test(req.method) ? 'connector' : /engine|login|account|endpoint/i.test(req.method) ? 'engine' : 'action', e, person.id)
+        usageError(/connector/i.test(req.method) ? 'connector' : /engine|login|account|endpoint/i.test(req.method) ? 'engine' : 'action', e, person.id, req.method)
       }
     )
 }

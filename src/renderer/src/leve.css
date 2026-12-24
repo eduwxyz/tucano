@@ -1803,7 +1803,7 @@ button.lv-set__row {
 .lv-sheet {
   position: fixed;
   /* over the panel only, as the prototype: the sidebar stays as it is */
-  inset: 10px 10px 10px var(--sidebar-w, 248px);
+  inset: 10px 10px 10px var(--sidebar-w, 260px);
   border-radius: 22px;
   z-index: 80;
   background: rgba(30, 25, 20, 0.28);

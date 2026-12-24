@@ -7,12 +7,14 @@ import type { ChannelLayout } from './channel-layout'
 import type { Answer, Decision } from './questions'
 import type { InboxDoc, InboxDocDate } from './docs'
 import type { PageSigns } from './wall'
+import type { Skin } from './skins'
 import { L, locale, type Lang } from './lang'
 
 export type AgentColor = 'sky' | 'indigo' | 'violet' | 'rose' | 'amber' | 'green' | 'teal' | 'graphite'
 // A drawn avatar's finish: Tucano's felt, or one of open-bot-avatar's materials. Flat isn't stored.
-export type AvatarFinish = 'felt' | 'fluffy' | 'glass'
-export const AVATAR_FINISHES: readonly AvatarFinish[] = ['felt', 'fluffy', 'glass']
+// 'felt' is the plush one (its name from when it was felt, kept for what is already saved).
+export type AvatarFinish = 'felt' | 'glass'
+export const AVATAR_FINISHES: readonly AvatarFinish[] = ['felt', 'glass']
 export type GrantLevel = 'none' | 'read' | 'read_write'
 export type ToolClass = 'read' | 'write' | 'sensitive'
 export type EngineId = 'claude' | 'codex' | 'opencode' | 'pi' | 'antigravity' | 'cursor' | 'grok' | 'cline' | 'hermes' | 'endpoint' | 'copilot' | 'dsh'
@@ -85,7 +87,7 @@ export interface Agent {
   customColor?: string // a color of the person's own (#rrggbb), over `color`
   picture?: string // a small picture (data URL), over the face
   avatar?: AvatarDefinition // a drawn character (open-bot-avatar), over the face; a picture wins over it
-  avatarFinish?: AvatarFinish // the drawn character's finish: felt, fur or glass; unset: flat
+  avatarFinish?: AvatarFinish // the drawn character's finish: plush or glass; unset: flat
   wiki?: WikiAccess // what it can do with the wiki; 'read' when unset
   instructions: string
   modelId: string
@@ -797,7 +799,8 @@ export interface Settings {
   autonomy?: Autonomy // every agent's level, unless its page sets its own (default normal)
   outsideGuard?: boolean // after reading something from outside, what goes out asks first even where rules let it run (default on)
   theme: 'system' | 'light' | 'dark'
-  holidayDecor?: boolean // Christmas: the hat, the lights, the snow and red for orange, Dec 1 to Jan 6 (shared/holiday.ts); unset: on
+  skin?: Skin // the look Completo wears: its colors and the landscape over the sidebar (src/shared/skins.ts). Unset: DEFAULT_SKIN
+  holidayDecor?: boolean // Christmas: the hat, the snow and red for orange, Dec 1 to Jan 6 (shared/holiday.ts); unset: on
   language: Lang // the app's, and the language agents answer in
   emailReminderAt?: number
   viewMode?: 'leve' | 'completo' // how the app shows itself to this person: Leve (simple, no technical parts) or Completo (everything). Unset: Completo
@@ -848,6 +851,7 @@ export interface Settings {
   // meets a reply's guts unless they went looking for them (it is the agent's, not the answer's).
   showThinking?: boolean
   seenVersion?: string // the last version whose news I closed; an update past it shows what's new once
+  looksSeen?: boolean // I was shown the looks once (components/Looks.tsx), or came after they existed
   accounts?: Account[] // more logins of Claude Code or Codex, beside the one each already has
   primaryAccounts?: Partial<Record<AccountEngine, string>> // the primary login of a harness with accounts (its id, or unset: the usual login); the reply goes there first
   surveys?: boolean // the owner sees the small surveys in the sidebar's foot (core/feedback.ts); unset: on
@@ -856,9 +860,9 @@ export interface Settings {
   telemetry?: boolean
   telemetryLock?: 'do_not_track' | 'env' // computed: the environment keeps it off (DO_NOT_TRACK, TUCANO_TELEMETRY=off)
   telemetryOn?: boolean // computed: whether it is on now (the setting, its default and the environment together)
-  // The owner of an install that updated was asked once, in a window over the app (UsageAsk), whatever they said.
-  // Only that it was asked: it says nothing about consent, which is `telemetry` alone.
-  telemetryAsked?: boolean
+  // The owner answered, whatever they said: on the card in the corner (UsageInvite), in the introduction or with the
+  // switch. Only that they won't be asked again: consent is `telemetry` alone.
+  telemetryInvited?: boolean
   tucaApplyNow?: boolean // what the Tuca changes inside the app (agents, teams, channels, routines) applies at once, with Desfazer; access waits for a click. Unset: on
 }
 

@@ -11,13 +11,37 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Novo:** edite um conector adicionado à mão (endereço, comando, argumentos, variáveis) sem remover e adicionar de novo. Os agentes continuam com o acesso.
 > - **Novo:** traga várias skills do Claude Code e do Codex de uma vez, com busca pelo começo do nome, e todos os servidores MCP encontrados com um clique.
 > - **Novo:** por agente, as skills que ele propõe podem entrar sozinhas, com aviso e Desfazer. Se ele leu algo de fora antes, ainda espera o seu ok.
+> - **Novo:** na primeira vez que você abre esta versão, uma janela mostra os temas no seu próprio Tucano. Clique para experimentar, fique com o que gostar e veja onde mudar depois.
+> - **Novo:** o Tucano tem 8 temas: Mata, Praia, Ipê, Sertão, Serra, Cidade, Olinda e Papel. Cada um traz as suas cores e uma paisagem no alto da barra lateral, com um lado claro e um escuro. Escolha o seu em Configurações › Aparência. Quem já usa o Tucano começa no Papel, o mais parecido com o de antes.
 > - **Mudou:** um agente **Sem travas** não pergunta mais nada. A proteção "depois de ler algo de fora, pedir antes" fazia ele pedir em quase tudo; agora ela vem desligada nesse nível, inclusive nos agentes que já estavam nele. Continua pedindo só o que você marcou pra pedir (alto risco, uma regra sua). Pra ter a proteção de volta, ligue na página do agente, em Autonomia. Num time, isso vale quando quem pede é quem cuida do agente, quem cobre essa pessoa ou um admin: num pedido de outra pessoa, o que é sensível continua esperando o ok de quem cuida.
+> - **Melhorado:** a barra lateral foi redesenhada: o papel de cada agente fica sempre à vista, a sua conta fica no pé, e o organograma virou um ícone ao lado de "Agentes".
+> - **Melhorado:** o que espera por você virou um bilhete: aprovações, perguntas e pedidos de acesso têm o mesmo desenho, com o motivo em destaque, a ação e o alvo logo abaixo e o resto em "Ver detalhes". Comandos e ações de alto risco continuam aparecendo inteiros.
+> - **Melhorado:** a página de um agente começa por ele: o rosto grande, numa faixa da cor dele, com o nome, o papel e o @ editados ali mesmo. O que ele faz vem logo abaixo, e o que quase ninguém muda fica em "Mais ajustes".
+> - **Melhorado:** as janelas do app estão mais leves e claras. Numa rotina nova, o nome é o título, você escolhe o agente pelo rosto, e quem vê e onde posta fica guardado numa linha. Um conector que falhou mostra o botão de tentar de novo ao lado do motivo.
+> - **Melhorado:** Configurações ficou mais limpa: sem caixa dentro de caixa e com uma cor só, a do tema. Em Modelos, cada agente é uma linha, e trocar vários de uma vez fica guardado logo abaixo.
+> - **Melhorado:** num canal, uma coluna à direita mostra quem está nele: os agentes e as pessoas. O ícone de pessoas no alto abre e fecha.
+> - **Melhorado:** num time, a barra lateral não lista mais todas as pessoas. Um colega aparece embaixo dos canais quando te escreve, e a busca (Cmd+K ou Ctrl+K) acha qualquer um. "Convidar pessoas" fica sempre à vista, no pé da barra. Os convites enviados estão em Configurações › Workspace › Pessoas.
+> - **Melhorado:** os dados de uso, para quem deixou ligado, agora também contam quais telas e botões são usados, para a gente ver onde as pessoas se perdem. Nunca o que você escreve, procura ou o nome de nada. Para desligar: Configurações › Você › Conversas.
+> - **Melhorado:** quem ainda não ligou os dados de uso vê um convite discreto no canto, uma vez só, no lugar da pergunta em tela cheia.
+> - **Melhorado:** o menu da sua conta começa por você e diz em palavras o que há de novo nos outros workspaces. O lápis abre a janela do workspace, onde você muda o nome e a imagem, pausa, duplica ou exclui, mesmo sem trocar para ele.
+> - **Melhorado:** o sino virou Notificações: o que espera por você em cima, e embaixo o que os agentes fizeram, por dia, com o rosto de cada um. Os arquivos entregues abrem e salvam dali.
+> - **Melhorado:** "Enviar feedback" agora fica no menu da sua conta, no pé da barra lateral.
+> - **Melhorado:** os agentes em feltro agora são de pelúcia: pelo comprido, na cor de cada um, no rosto padrão e nos 22 personagens. Quem já usava feltro muda sozinho.
+> - **Melhorado:** os agentes de pelúcia reagem a você: notam o mouse, pulam quando você clica e comemoram um visual novo. Na barra lateral também.
+> - **Melhorado:** o time fica maior na barra lateral.
+> - **Melhorado:** o gorro de Natal fica vestido na cabeça de cada personagem, com o pelo saindo por baixo da aba.
+> - **Melhorado:** a busca (Cmd+K ou Ctrl+K) acha as pessoas do time e abre a conversa com elas.
 > - **Corrigido:** dá para tirar o Tuca de "Quem usa" numa skill que ele propôs.
 > - **Corrigido:** "Aprovar e sempre permitir" num comando (publicar, por exemplo) voltava a pedir depois que o agente lia algo de fora. Agora vale sempre, naquele computador.
 > - **Corrigido:** "Sempre permitir" era salvo e ignorado no nível Cuidadoso ou com uma regra de pedir antes. Agora vale em qualquer nível; só "Nunca" ainda impede.
 > - **Corrigido:** no celular, "Não perguntar mais" aparecia até onde não valia, como um clique no navegador (chega com a próxima versão do app do celular).
 > - **Corrigido:** na página do agente, a linha do conector dizia "1 pede aprovação" mesmo em Sem travas. Agora conta só o que pede de verdade.
 > - **Corrigido:** comentar, compartilhar e convidar por um conector seguem a regra de "enviar". Antes, "nunca enviar" não impedia um comentário.
+> - **Corrigido:** no gráfico da wiki, clicar ou arrastar uma página perto de outra não pega mais a vizinha.
+> - **Corrigido:** uma conversa entre duas pessoas não aparece mais como canal na página e no cartão de um agente.
+> - **Corrigido:** o nome de um canal ou agente não aparece mais cortado no alto da conversa.
+> - **Removido:** o acabamento Felpudo. Quem usava passa para a Pelúcia.
+> - **Removido:** as luzinhas de Natal na barra lateral. O gorro e a neve ficam.
 
 ### Added
 
@@ -28,10 +52,31 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **Edit a connector added by hand.** Its address and sign-in, or its command, arguments and variables, change in Connectors › the connector › Settings. Agents keep their access and tools their classes. Saved values never show; on another server's address, what was saved to sign in is dropped, never sent there.
 - **Bring many skills at once.** "Find existing skills" ticks several, or all that match a search ("bmad-"), says what they add to every message, and brings them for the same agents. "Import MCP" has "Add all" too.
 - **An agent's skills can apply on their own.** Per agent (Channels and skills), off by default: a new skill or a change is in use right away, you are told, and the reply carries a tag with Undo. After the agent reads something from outside (a page, an email), it still waits for a yes.
+- **A window that shows the looks.** The first time an install from before them opens in Completo, its own Tucano, small, wears each look as it is clicked, and so does the app behind. Nothing is saved until "Keep", and then it shows the way back: Settings › You › Appearance.
+- **Eight looks.** Forest, Beach, Ipe, Backlands, Highlands, City, Olinda and Paper, in Settings › Appearance: each has its own colors and a landscape over the sidebar, with a light and a dark side, and is each person's own choice. A new install starts in Forest; one you already have starts in Paper, the closest to what it was.
 
 ### Changed
 
 - **No guardrails means no questions.** The guard that asks before what can't be undone after reading something from outside is off for an agent with no guardrails, including the ones already at that level: any page, app or connector answer counted as outside, so it asked nearly every time. It still asks for what the person marked to ask: a high-risk tool, a rule by kind of action, a connector given asking before each use. A Composio call that can't be placed (code, a raw request) runs too, unless a rule asks about or turns off some kind of action. The prompt no longer tells such an agent that a send or a post is the person's to decide. The guard can be switched back on, on the agent's page or in Settings. With several people, it holds for whoever may approve the agent's actions (its person, whoever covers for them, admins): on anyone else's request the agent acts as at Normal, and what's sensitive waits for its person's ok.
+- **A new sidebar.** Each agent's role is always in sight, your account is at the foot with the light and dark switch, the org chart is an icon beside "Agents", and what waits on you is a dot in the look's color. Send feedback moved to the account's menu.
+- **Agents in plush.** The felt finish is now long fur, in the agent's color, on the default face and all 22 characters, and it is called Plush. Agents in felt change by themselves.
+- **Agents answer you.** In plush, an agent notices the pointer, jumps at a click and celebrates a new color or character, in the sidebar too.
+- **A larger team in the sidebar.** Agents, the Tuca and people are drawn at 34 px instead of 24, in taller rows.
+- **The Christmas hat is worn.** It is made for each character's head, with fur coming out from under the rim, instead of one picture laid on top.
+- **The search finds people.** In a team, Cmd+K (Ctrl+K) lists everyone by name and opens your conversation with them.
+- **The introduction's previews show the new faces.**
+- **An agent's page starts with the agent.** Its face is large, over a band of its color, and its name, role and @handle are typed right there; the face opens how it looks. What it does comes next, as tall as what is written, the channels are pressed on and off, and what few people change is folded in "More settings".
+- **Lighter windows.** A new routine is named in its own title, its agent is picked by the face, and who sees it and where it posts is one folded line. A connector that failed has the way to try again beside the reason, a skill's page says its name and who follows it before the recipe, and the lists of a channel's agents and people lose their boxes.
+- **A calmer Settings.** Soft blocks instead of boxes in boxes, one color for the subjects' marks, the look's, and the harnesses as rows. In Models, each agent is one line, Save shows once something changed, and changing several at once is folded under them.
+- **Who is in a channel, beside it.** A column lists its agents and the people who read it, with a way to add to it; the icon in the header opens and closes it. It takes the place of the faces in the header.
+- **No list of everyone in the sidebar.** In a team, a colleague is under the channels while they wrote something new or your conversation is open. Cmd+K finds everyone, including what was said with someone who left. "Invite people" is always at the sidebar's foot, and the invites waiting are in Settings › Workspace › People.
+- **An account menu that starts with you.** It says in words what is new in each workspace instead of two numbers, and a pencil opens a workspace's own window: the name typed where it stands (also of one that isn't on screen), the picture, pausing, duplicating and deleting it. It takes the place of Manage workspaces, which stays in Leve.
+- **The bell is Notifications.** One list instead of four tabs and a filter: what waits on you, then what the agents did, by day, each with its face, and the files they delivered to open or save. The bell shows a dot, since the number is beside "For you".
+- **What waits on you is a ticket.** Approvals, questions and requests for access share one design: the reason leads, the action and its target are right under it, and the rest is behind "See details". Commands and high-risk calls still show in full. The line over the message field only shows while the card is off the screen.
+- **Green only means it worked.** "Approve" on the Board and switches that are on take the look's color.
+- **Usage data shows where people get lost.** For whoever left it on: which screens, windows and buttons are used, by which way and for how long, which actions and settings, and signs of not finding something, such as a search with no result. Ids from closed lists, never what anyone wrote, searched or named. Turn it off in Settings › You › Conversations ([the full list](docs/telemetry.md)).
+- **Turning the usage data on is a card in the corner.** Whoever has it off is invited once, over nothing, instead of by a full-screen question; "Not now" is the last time.
+- **Usage data counts the looks.** For whoever left it on: which of the eight looks and whether light or dark, once a day, and when a person picks another. Still nothing anyone wrote or named ([the full list](docs/telemetry.md)).
 
 ### Fixed
 
@@ -41,6 +86,15 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **An agent's page counts the tools that really ask.** A connector's line said "1 asks for approval" at any level, even with no guardrails, and left out the writes that ask at Careful. The hints about sensitive tools, and the phones' warning before no guardrails, say what happens now too.
 - **Commenting, sharing and inviting count as sending.** A connector tool like `create_issue_comment` was sensitive but matched no kind of action, so the rule for sending didn't reach it: "Never" let it through on an agent with no guardrails, and "Automatic" still asked.
 - **Take the Tuca off a skill he proposed.** "Who uses it" lists him, so he can be unticked; an archived agent no longer holds the last place with nothing to untick.
+- **A short channel or agent name is no longer cut in the conversation's header.**
+- **The wiki's map takes the page you point at.** Pages close together covered each other with the invisible ring around them, so a click or a drag could take the neighbor.
+- **A conversation between two people is no channel.** It showed as one on an agent's page and card.
+- **An agent's card keeps its buttons inside**, and the count on a picked filter of the skills can be read.
+
+### Removed
+
+- **The Fluffy finish.** The plush takes its place, and agents in Fluffy wear it from now on.
+- **The Christmas lights in the sidebar.** The hat and the snow stay.
 
 ## [0.8.5] - 2026-12-23
 

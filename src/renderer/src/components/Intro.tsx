@@ -190,6 +190,7 @@ export function Intro(): ReactNode {
         viewMode: mode,
         // Saved either way, ticked or not: the answer is the person's, not a default.
         telemetry: share,
+        telemetryInvited: true,
         onboarding: { ...o, done: true, channel: channelId }
       })
       finishOnboarding(share && !getState().settings.telemetryLock, mode, modelInfo(agent.modelId)?.engine)
@@ -1521,7 +1522,7 @@ function Born(p: { agent: Agent; goal: Goal; patch: (a: Partial<Agent>) => void;
         </div>
       </section>
       {connecting && goal.connector && (
-        <Modal title={L('ui.intro.connectAnAccount')} className="intro-connect" onClose={() => setConnecting(false)}>
+        <Modal usage="connector_setup" title={L('ui.intro.connectAnAccount')} className="intro-connect" onClose={() => setConnecting(false)}>
           <ConnectorGrid status={STATUS()} query={goal.connector.id.startsWith('google-') ? `Google ${goal.connector.id.slice(7)}` : goal.connector.id} onManage={() => setConnecting(false)} />
         </Modal>
       )}

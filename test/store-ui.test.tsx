@@ -535,7 +535,7 @@ describe('the ways into the store', () => {
     // The Tuca's row comes apart (he heads the agents): of the others, the Loja is the last.
     const labels = all('.sidebar .top-row .nav-item__label').map((x) => x.textContent).filter((l) => l !== 'Tuca')
     expect(labels.slice(-2)).toEqual(['Operação', 'Loja'])
-    expect(row()!.querySelector('.nav-item__new')!.textContent).toBe('NOVO')
+    expect(row()!.querySelector('.nav-item__new')!.textContent).toBe('Novo')
     await click(row()!)
     expect(navigate).toHaveBeenCalledWith({ kind: 'store' })
     await draw(<Sidebar />, { agents: [agent('a1', 'lia')], view: { kind: 'store', item: TEAM } })
