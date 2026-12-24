@@ -68,6 +68,7 @@ import {
 import { stricter } from '../shared/classify'
 import { toolKey, upgradeCall } from '../shared/tool-aliases'
 import type { Job } from './jobs'
+import type { ReachRow } from './reach'
 import { isHarnessLevel, type HarnessKey, type HarnessLevel } from '../shared/harness-keys'
 
 const JEV_KEY = 'typesafe:key' // jev.ts's JEV_SECRET: the router's key goes with the general settings
@@ -829,6 +830,20 @@ export const MIGRATIONS = [
   // A person's decisions in a conversation since a time (personActedSince), without reading every approval there.
   `
   CREATE INDEX IF NOT EXISTS approvals_decided_by_person ON approvals (conversation_id, decided_at) WHERE decided_by IS NOT NULL;
+  `,
+  // What an agent could write to a person about first, and what became of it (src/core/reach.ts).
+  `
+  CREATE TABLE IF NOT EXISTS reaches (
+    person_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    state TEXT NOT NULL,
+    conversation_id TEXT,
+    message_id TEXT,
+    held_at INTEGER,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (person_id, key)
+  );
+  CREATE INDEX IF NOT EXISTS reaches_by_message ON reaches (message_id) WHERE message_id IS NOT NULL;
   `
 ]
 
@@ -1124,6 +1139,7 @@ export class Db {
           DELETE FROM routine_watchers;
           DELETE FROM routine_inbox;
           DELETE FROM questions;
+          DELETE FROM reaches;
           DELETE FROM tuca_leaves;
           DELETE FROM delegations;
           DELETE FROM jobs;
@@ -1900,7 +1916,7 @@ export class Db {
   reportReplies(since: number, until: number): Message[] {
     const rows = this.db.prepare(`
       SELECT id, conversation_id, author_kind, author_id, at, run FROM messages
-      WHERE author_kind = 'agent' AND at >= ? AND at < ? AND run IS NOT NULL ORDER BY at
+      WHERE author_kind = 'agent' AND at >= ? AND at < ? AND run IS NOT NULL AND json_extract(run, '$.reach') IS NULL ORDER BY at
     `).all(since, until)
     return rows.map((r) => this.toMessage(r)).filter((m) => m.run?.status !== 'working')
   }
@@ -1924,7 +1940,7 @@ export class Db {
   // Agents' replies since a moment, newest first: how each ended and how long it took, without
   // the lines that only say work was handed on (Runner.say), and without parsing their steps (a month of them is read at each look at Execuções).
   agentReplyOutcomes(since: number): (Pick<Message, 'id' | 'conversationId' | 'at'> & Pick<Run, 'status' | 'endedAt' | 'startedAt'> & { agentId: string; ms?: number })[] {
-    const rows = this.db.prepare("SELECT id, conversation_id, author_id, at, json_extract(run, '$.status') AS status, json_extract(run, '$.receipt.ms') AS ms, json_extract(run, '$.endedAt') AS ended_at, json_extract(run, '$.startedAt') AS started_at FROM messages WHERE author_kind = 'agent' AND run IS NOT NULL AND json_extract(run, '$.delegation') IS NULL AND at >= ? ORDER BY at DESC, id DESC").all(since) as Row[]
+    const rows = this.db.prepare("SELECT id, conversation_id, author_id, at, json_extract(run, '$.status') AS status, json_extract(run, '$.receipt.ms') AS ms, json_extract(run, '$.endedAt') AS ended_at, json_extract(run, '$.startedAt') AS started_at FROM messages WHERE author_kind = 'agent' AND run IS NOT NULL AND json_extract(run, '$.delegation') IS NULL AND json_extract(run, '$.reach') IS NULL AND at >= ? ORDER BY at DESC, id DESC").all(since) as Row[]
     const num = (v: unknown): number | undefined => (v === null || v === undefined ? undefined : Number(v))
     return rows.map((r) => ({ id: str(r['id']), conversationId: str(r['conversation_id']), agentId: str(r['author_id']), at: Number(r['at']), status: str(r['status']) as Run['status'], ms: num(r['ms']), endedAt: num(r['ended_at']), startedAt: num(r['started_at']) }))
   }
@@ -3448,6 +3464,7 @@ export class Db {
       const routines = (this.db.prepare(`SELECT id FROM routines WHERE owner = ? AND NOT ${inDms}`).all(personId, personId) as Row[]).map((r) => str(r['id']))
       this.db.prepare(`UPDATE routines SET owner = ? WHERE owner = ? AND NOT ${inDms}`).run(owner, personId, personId)
       this.db.prepare('DELETE FROM routine_watchers WHERE person_id = ?').run(personId)
+      this.db.prepare('DELETE FROM reaches WHERE person_id = ?').run(personId)
       this.db.prepare('UPDATE people SET delegate_to = NULL, delegate_until = NULL WHERE delegate_to = ?').run(personId)
       return { agents, routines: [...routines, ...channels.flatMap((c) => (this.db.prepare('SELECT id FROM routines WHERE conversation_id = ? AND owner = ?').all(c.id, c.to) as Row[]).map((r) => str(r['id'])))], channels }
     })
@@ -3563,6 +3580,50 @@ export class Db {
 
   openQuestions(): Question[] {
     return (this.db.prepare("SELECT * FROM questions WHERE state = 'open' ORDER BY created_at").all() as Row[]).map((r) => this.toQuestion(r))
+  }
+
+  // ---------- agents writing first (src/core/reach.ts) ----------
+
+  reaches(personId: string): ReachRow[] {
+    return (this.db.prepare('SELECT * FROM reaches WHERE person_id = ? ORDER BY at').all(personId) as Row[]).map((r) => ({
+      key: str(r['key']),
+      state: str(r['state']) as ReachRow['state'],
+      at: Number(r['at']),
+      ...(r['conversation_id'] ? { conversationId: str(r['conversation_id']) } : {}),
+      ...(r['message_id'] ? { messageId: str(r['message_id']) } : {}),
+      ...(r['held_at'] ? { heldAt: Number(r['held_at']) } : {})
+    }))
+  }
+
+  saveReach(personId: string, r: ReachRow): void {
+    this.db
+      .prepare('INSERT INTO reaches (person_id, key, state, conversation_id, message_id, held_at, at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (person_id, key) DO UPDATE SET state = excluded.state, conversation_id = excluded.conversation_id, message_id = excluded.message_id, held_at = excluded.held_at, at = excluded.at')
+      .run(personId, r.key, r.state, r.conversationId ?? null, r.messageId ?? null, r.heldAt ?? null, r.at)
+  }
+
+  dropReachesBefore(at: number): void {
+    this.db.prepare("DELETE FROM reaches WHERE at < ? AND state <> 'muted'").run(at)
+  }
+
+  // What a person wrote since a time, everywhere, newest first: their own words, not what a harness sent as them.
+  wroteSince(personId: string, since: number, limit: number): Message[] {
+    return (this.db.prepare("SELECT * FROM messages WHERE author_id = ? AND author_kind = 'person' AND at >= ? AND via IS NULL ORDER BY at DESC LIMIT ?").all(personId, since, limit) as Row[]).map((r) => this.toMessage(r))
+  }
+
+  // The first agent that answered a message, wherever the answer went (its thread, or the conversation).
+  answeredBy(m: Message): string | undefined {
+    const r = this.db.prepare("SELECT author_id FROM messages WHERE conversation_id = ? AND at >= ? AND author_kind = 'agent' AND json_extract(run, '$.replyTo') = ? ORDER BY at LIMIT 1").get(m.conversationId, m.at, m.id) as Row | undefined
+    return r && str(r['author_id'])
+  }
+
+  // How a routine's last runs ended, newest first.
+  routineReplies(routineId: string, limit: number): Message[] {
+    const asks = this.db.prepare("SELECT id, conversation_id, at FROM messages WHERE author_kind = 'routine' AND author_id = ? ORDER BY at DESC LIMIT ?").all(routineId, limit) as Row[]
+    const reply = this.db.prepare("SELECT * FROM messages WHERE conversation_id = ? AND at >= ? AND author_kind = 'agent' AND json_extract(run, '$.routineAsk') = ? ORDER BY at LIMIT 1")
+    return asks.flatMap((a) => {
+      const r = reply.get(str(a['conversation_id']), Number(a['at']), str(a['id'])) as Row | undefined
+      return r ? [this.toMessage(r)] : []
+    })
   }
 
   // ---------- jobs (src/core/jobs.ts) ----------

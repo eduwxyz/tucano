@@ -95,6 +95,10 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
     title: 'Company network, proxy and antivirus',
     summary: "A connector that only fails on one network: a certificate that isn't accepted (a proxy or antivirus inspecting HTTPS), proxy, DNS, firewall, and what to do in each case."
   },
+  'puxar-conversa': {
+    title: 'Agents that write first',
+    summary: 'An agent writes to you first about a deadline, an open question or a failing routine: when, how much, and how to turn it off.'
+  },
   rotinas: {
     title: 'Routines',
     summary: 'An agent working on its own: at a time, when something new appears in a connector, when called (from here or outside), or when the conversation goes quiet.'

@@ -34,6 +34,8 @@ const RULES: Partial<Record<keyof Settings, { kind: Kind; max: number; nullable?
   menuBarOnly: { kind: 'boolean', max: 10, nullable: true },
   runBudgetPct: { kind: 'number', max: 30, nullable: true },
   autoContinue: { kind: 'boolean', max: 10, nullable: true },
+  reachOut: { kind: 'boolean', max: 10, nullable: true },
+  timeZone: { kind: 'string', max: 64, nullable: true },
   runStallMinutes: { kind: 'number', max: 30, nullable: true },
   actionRules: { kind: 'object', max: 2_000, nullable: true },
   autonomy: { kind: ['careful', 'normal', 'free'], max: 20, nullable: true },

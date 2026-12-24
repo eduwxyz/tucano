@@ -486,7 +486,8 @@ export function transcriptBlocks(opts: TranscriptOpts): { blocks: string[]; bloc
       questionsOf(m.run).some(isNextSteps) && nextStepsLine(m),
       questionsOf(m.run).length > 0 && !questionsOf(m.run).some(isNextSteps) && L('core.context.questionSentToPersonname', { personName: m.run?.askedTo ? personName(m.run.askedTo) : me, describeQuestions: describeQuestions(questionsOf(m.run)) }),
       m.run?.cancelled && !questionsOf(m.run).some(isNextSteps) && L('core.context.questionWasCancelledNoOne'),
-      cardsLine(m)
+      cardsLine(m),
+      ...(m.run?.reach?.sources ?? []).map((s) => L('core.context.wroteFirst', { kind: s.kind, text: s.text, name: s.name ?? '' }))
     ]
       .filter(Boolean)
       .join('\n\n')
