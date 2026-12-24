@@ -151,7 +151,7 @@ struct AgentEditor: View {
                                 Text("Não usa").tag("none"); Text("Só lê").tag("read"); Text("Lê e escreve").tag("read_write")
                             }
                         }
-                    } header: { Text("Conectores") } footer: { Text("Escrever e ações sensíveis ainda pedem sua aprovação.") }
+                    } header: { Text("Conectores") } footer: { Text("O que pede sua aprovação depende da autonomia do agente.") }
                 }
                 let all = store.conversations.filter(\.isChannel).sorted { $0.name < $1.name }
                 if !all.isEmpty {

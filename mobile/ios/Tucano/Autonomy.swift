@@ -37,6 +37,7 @@ struct AutonomyScreen: View {
             } header: { Text(agentId == nil ? String(localized: "Todos os agentes") : String(localized: "Quanto \(agent?.name ?? "") faz por conta própria")) } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(Autonomy.hint(effective))
+                    if effective == "free" && store.isShared { Text("Vale quando quem pede é quem cuida do agente, quem cobre essa pessoa ou um admin. Num pedido de outra pessoa, o que é sensível espera o ok de quem cuida.") }
                     if agentId != nil && level == nil { Text("“Padrão” segue Configurações: \(Autonomy.label(globalLevel).lowercased()).") }
                 }
             }
@@ -46,7 +47,7 @@ struct AutonomyScreen: View {
                 }
                 .disabled(readOnly)
             } footer: {
-                Text("Um e-mail, uma página ou uma issue podem trazer instruções escritas por outra pessoa. Com isso ligado, depois de ler algo assim, enviar, publicar, pagar, apagar e clicar no que é arriscado pedem sua aprovação, mesmo onde uma regra deixa fazer sozinho.")
+                Text("Um e-mail, uma página ou uma issue podem trazer instruções escritas por outra pessoa. Com isso ligado, depois de ler algo assim, enviar, publicar, pagar, apagar e clicar no que é arriscado pedem sua aprovação, mesmo onde uma regra deixa fazer sozinho. O que você marcou como “sempre permitir” não pede. Escolher “Sem travas” desliga.")
             }
             Section {
                 NavigationLink {
@@ -64,7 +65,7 @@ struct AutonomyScreen: View {
         .confirmationDialog("Deixar agir sem travas?", isPresented: Binding(get: { confirmingFree != nil }, set: { if !$0 { confirmingFree = nil } }), titleVisibility: .visible) {
             Button("Sem travas", role: .destructive) { if let l = confirmingFree { set(l) }; confirmingFree = nil }
         } message: {
-            Text("Envia, apaga, publica, paga e clica sem te perguntar. Continua pedindo o que você marcou como alto risco e, com a proteção ligada, o que vai pra fora depois de ler algo de fora. Tudo fica nos passos de cada resposta.")
+            Text("Envia, apaga, publica, paga e clica sem te perguntar. Só pede o que você marcou pra pedir: uma ferramenta de alto risco ou uma regra sua. A proteção contra texto de fora fica desligada: um e-mail ou uma página podem trazer instruções de outra pessoa, e ele pode agir por elas. Dá pra ligar de novo logo abaixo. Tudo fica nos passos de cada resposta.")
         }
     }
 
@@ -203,7 +204,7 @@ enum Autonomy {
         [
             "careful": String(localized: "Pede aprovação antes de qualquer coisa que mude algo: escrever num conector, commit, push, um clique arriscado."),
             "normal": String(localized: "Lê e escreve sozinho; pede antes do que é sensível: enviar, apagar, publicar, pagar, um clique arriscado."),
-            "free": String(localized: "Faz tudo sozinho, sem pedir. O que você marcou como alto risco ainda pede."),
+            "free": String(localized: "Faz tudo sozinho, sem pedir. Só pede o que você marcou pra pedir: uma ferramenta de alto risco ou uma regra sua."),
         ][l] ?? ""
     }
 

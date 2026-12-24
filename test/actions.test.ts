@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { actionMode, cleanRules, freesGuard, gate, guardOf, policyOf, shellActions, shellVerdict, simpleCommands, toolActions, verdict, type Policy } from '../src/shared/actions'
+import { toolAsks } from '../src/shared/always'
 import { classify } from '../src/shared/classify'
 
 describe('shellActions', () => {
@@ -253,5 +254,31 @@ describe('the outside-content guard', () => {
     expect(freesGuard({ autonomy: 'normal', outsideGuard: true }, { autonomy: 'free', outsideGuard: true })).toBe(true)
     expect(freesGuard({ autonomy: 'normal' }, { autonomy: 'free', outsideGuard: true })).toBe(false)
     expect(freesGuard({ autonomy: 'free' }, { autonomy: 'free', outsideGuard: true })).toBe(false)
+  })
+})
+
+describe('what the agent’s page says asks', () => {
+  const tool = (name: string, cls: 'read' | 'write' | 'sensitive', highRisk = false) => ({ name, cls, highRisk })
+  const list = tool('list_tasks', 'read')
+  const create = tool('create_task', 'write')
+  const remove = tool('delete_task', 'sensitive')
+  const asks = (agent: Parameters<typeof toolAsks>[2], settings: Parameters<typeof toolAsks>[3] = {}): string[] => [list, create, remove].filter((t) => toolAsks(t, 'c1', agent, settings)).map((t) => t.name)
+
+  it('follows the level, its own or Settings’', () => {
+    expect(asks({})).toEqual(['delete_task'])
+    expect(asks({ autonomy: 'careful' })).toEqual(['create_task', 'delete_task'])
+    expect(asks({ autonomy: 'free' })).toEqual([])
+    expect(asks({}, { autonomy: 'free' })).toEqual([])
+    // The guard asks only after something from outside: it changes nothing here.
+    expect(asks({ autonomy: 'free', outsideGuard: true })).toEqual([])
+  })
+
+  it('counts what the person marked, and not what they allowed for good or turned off', () => {
+    expect(asks({ autonomy: 'free', actionRules: { delete: 'ask' } })).toEqual(['delete_task'])
+    expect(asks({ actionRules: { delete: 'off' } })).toEqual([])
+    expect(asks({ autoApprove: ['c1:delete_task'] })).toEqual([])
+    expect(asks({ autoApprove: ['c2:delete_task'] })).toEqual(['delete_task'])
+    expect(asks({ autonomy: 'free', askFirst: ['c1'] })).toEqual(['create_task', 'delete_task'])
+    expect(toolAsks(tool('delete_task', 'sensitive', true), 'c1', { autonomy: 'free', autoApprove: ['c1:delete_task'] }, {})).toBe(true)
   })
 })

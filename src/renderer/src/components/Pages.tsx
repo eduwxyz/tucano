@@ -107,7 +107,7 @@ import { AgentWhatsApp } from './WhatsAppAgent'
 import { HarnessesPane } from './HarnessKeys'
 import { TracesPane } from './Traces'
 import { voiceRefusal } from '../../../shared/voice'
-import { computerOfRule, kindOfRule } from '../../../shared/always'
+import { computerOfRule, kindOfRule, toolAsks } from '../../../shared/always'
 import { ACTION_KINDS, actionHint, actionMode, AUTONOMY_LEVELS, autonomyHint, autonomyLabel, COMPUTADOR, guardOf, kindLabel, modeLabel, shellActions, type ActionKind, type ActionMode, type ActionRules, type Autonomy, type Policy } from '../../../shared/actions'
 import { useVoice, VOICE_CHOICES, VOICE_WHERE, VoiceSetup } from './VoiceSetup'
 import { HermesImport } from './HermesImport'
@@ -505,6 +505,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   const globalRules = useStore((s) => s.settings.actionRules)
   const globalAutonomy = useStore((s) => s.settings.autonomy)
   const globalGuard = useStore((s) => s.settings.outsideGuard)
+  const defaults = { autonomy: globalAutonomy, actionRules: globalRules, outsideGuard: globalGuard }
 
   const memberOf = (agentId: string): string[] => channels.filter((c) => c.members.includes(agentId)).map((c) => c.id)
   const [draft, setDraft] = useState<Agent>(() => existing ?? proposed ?? newAgentDraft())
@@ -982,7 +983,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
               )}
               {connectors.map((c) => {
                 const level = draft.grants[c.id] ?? 'none'
-                const sensitive = c.tools.filter((t) => t.cls === 'sensitive' && t.enabled && !draft.autoApprove?.includes(`${c.id}:${t.name}`))
+                const asking = c.tools.filter((t) => t.enabled && toolAsks(t, c.id, draft, defaults)).length
                 // With people: whose account each one is. One that is each person's has no state of its own to show.
                 const personal = isPersonal(c)
                 return (
@@ -1014,7 +1015,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                       ) : level === 'read' ? (
                         L('ui.pages.toolscountReadTools', { toolsCount: c.tools.filter((t) => t.cls === 'read' && t.enabled).length })
                       ) : (
-                        L('ui.pages.toolscountTools', { toolsCount: c.tools.filter((t) => t.enabled).length, hasSensitiveCount: !!sensitive.length, sensitiveCount: sensitive.length })
+                        L('ui.pages.toolscountTools', { toolsCount: c.tools.filter((t) => t.enabled).length, hasSensitiveCount: !!asking, sensitiveCount: asking })
                       )
                     }
                   >
@@ -1055,7 +1056,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
             >
               <AutonomyRows
                 own={{ autonomy: draft.autonomy, actionRules: draft.actionRules, outsideGuard: draft.outsideGuard }}
-                inherited={{ autonomy: globalAutonomy, actionRules: globalRules, outsideGuard: globalGuard }}
+                inherited={defaults}
                 readOnly={!admin}
                 onChange={(p) => patch(p, true)}
                 finerOpen={finerOpen}

@@ -29,7 +29,7 @@ Servidores MCP dos seus harnesses aparecem numa lista própria, com **Adicionar*
 Credenciais ficam cifradas no cofre do sistema. Um token ou uma variável pode ser uma referência do 1Password (`op://Cofre/Item/campo`), lida a cada conexão. Pra trocar um token, **Token (substitui o atual)**.
 
 ## As ferramentas de um conector
-Na página do conector, cada ferramenta tem uma **Classe**: **leitura**, **escrita** ou **sensível** (enviar a outras pessoas e apagar, por padrão), e pode ser marcada **Alto risco** ou desligada. Ferramentas novas entram desligadas até você revisar. Sensíveis sempre pedem aprovação (veja **aprovacoes**).
+Na página do conector, cada ferramenta tem uma **Classe**: **leitura**, **escrita** ou **sensível** (enviar a outras pessoas e apagar, por padrão), e pode ser marcada **Alto risco** ou desligada. Ferramentas novas entram desligadas até você revisar. Sensíveis pedem aprovação conforme a **autonomia**.
 
 Nos agentes, o nível por conector é **Sem acesso**, **Ler** (só as de leitura) ou **Ler e escrever**.
 

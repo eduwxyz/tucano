@@ -1,10 +1,10 @@
 // "Aprovar e sempre permitir": what a card's button saves, and whether there is anything to save. The core
 // saves with it and every client offers the button by it, so none is offered that would be ignored.
-import { ACTION_KINDS, COMPUTADOR, kindLabel, shellActions, type ActionKind } from './actions'
+import { ACTION_KINDS, COMPUTADOR, kindLabel, policyOf, shellActions, toolActions, verdict, type ActionKind } from './actions'
 import { neverAllowedForGood, runnerRules } from './classify'
 import { isRunner } from './composio'
 import { L } from './lang'
-import { ACCESS_REQUEST, CONNECT_ACCOUNT, type Approval } from './types'
+import { ACCESS_REQUEST, CONNECT_ACCOUNT, type Agent, type Approval, type ConnectorTool, type Settings } from './types'
 import { COFRE } from './vault'
 
 type Asked = Pick<Approval, 'connectorId' | 'tool' | 'args' | 'highRisk' | 'account'>
@@ -43,3 +43,12 @@ export const whatsappAlways = (a: Pick<Approval, 'connectorId' | 'tool' | 'args'
   a.connectorId === 'whatsapp' && a.tool === 'whatsapp_send' && !a.highRisk && !(a.args['first_contact'] === true && a.args['template'] !== undefined)
 
 export const canAlways = (a: Asked): boolean => alwaysRules(a).length > 0 || whatsappAlways(a)
+
+// Whether a connector's tool waits for an ok when whoever looks after the agent asks for it, with nothing from
+// outside read yet: what the agent's page counts, by the same verdict its calls get (src/core/runs.ts).
+export function toolAsks(t: Pick<ConnectorTool, 'name' | 'cls' | 'highRisk'>, connectorId: string, agent: Pick<Agent, 'autonomy' | 'actionRules' | 'outsideGuard' | 'autoApprove' | 'askFirst'>, settings: Pick<Settings, 'autonomy' | 'actionRules' | 'outsideGuard'>): boolean {
+  if (t.cls === 'read') return false
+  const alwaysAllowed = !t.highRisk && !neverAllowedForGood(t.name) && !!agent.autoApprove?.includes(`${connectorId}:${t.name}`)
+  const v = verdict({ cls: t.cls, kinds: toolActions(t.name), p: policyOf(agent, settings), highRisk: t.highRisk, alwaysAllowed })
+  return v.run ? !alwaysAllowed && !!agent.askFirst?.includes(connectorId) : !v.off
+}

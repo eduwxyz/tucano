@@ -9,6 +9,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Corrigido:** "Aprovar e sempre permitir" num comando (publicar, por exemplo) voltava a pedir depois que o agente lia algo de fora. Agora vale sempre, naquele computador.
 > - **Corrigido:** "Sempre permitir" era salvo e ignorado no nível Cuidadoso ou com uma regra de pedir antes. Agora vale em qualquer nível; só "Nunca" ainda impede.
 > - **Corrigido:** no celular, "Não perguntar mais" aparecia até onde não valia, como um clique no navegador (chega com a próxima versão do app do celular).
+> - **Corrigido:** na página do agente, a linha do conector dizia "1 pede aprovação" mesmo em Sem travas. Agora conta só o que pede de verdade.
 > - **Corrigido:** comentar, compartilhar e convidar por um conector seguem a regra de "enviar". Antes, "nunca enviar" não impedia um comentário.
 
 ### Changed
@@ -20,6 +21,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **"Always allow" on a command holds.** It saved the kind of action as automatic, which the outside-content guard still stopped, so `npm publish` asked again every time. It is now a rule for that kind of action on that computer, listed with the agent's other always-allowed tools.
 - **"Always allow" works at every level.** At Careful, or where a rule asks first, the button was offered, the choice saved, and then ignored. "Never" and high-risk tools still win.
 - **Phones offer "always allow" only where it counts.** iPhone and Android showed the switch on browser clicks and other requests that ask each time by design.
+- **An agent's page counts the tools that really ask.** A connector's line said "1 asks for approval" at any level, even with no guardrails, and left out the writes that ask at Careful. The hints about sensitive tools, and the phones' warning before no guardrails, say what happens now too.
 - **Commenting, sharing and inviting count as sending.** A connector tool like `create_issue_comment` was sensitive but matched no kind of action, so the rule for sending didn't reach it: "Never" let it through on an agent with no guardrails, and "Automatic" still asked.
 
 ## [0.8.5] - 2026-12-23
