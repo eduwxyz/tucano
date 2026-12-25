@@ -2056,7 +2056,7 @@ export class Db {
     return rows.map((r) => ({ id: str(r['id']), conversationId: str(r['conversation_id']), last: Number(r['last']) }))
   }
 
-  // How many replies a thread got after `at`, the system's notes left out. None is opened.
+  // How many replies a thread got after `at`, the system's notes left out. What they say and their steps aren't read.
   repliesAfter(conversationId: string, threadId: string, at: number): number {
     return Number(this.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE conversation_id = ? AND thread_id = ? AND at > ? AND author_kind != 'system'").get(conversationId, threadId, at)?.['n'] ?? 0)
   }
