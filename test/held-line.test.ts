@@ -218,6 +218,21 @@ describe('what is kept for pages that are away', () => {
     expect(all.size).toBe(0)
   })
 
+  it('when there is too much in all, a page that is here gives way before one that is away', () => {
+    const all = new HeldLines({ ...LIMITS, all: 100_000 })
+    const [away, here, idle] = [line(all), line(all), line(all)]
+    away.held.dropped(away.first)
+    away.held.send({ id: 1, result: 'x'.repeat(30_000) })
+    here.held.send({ id: 1, result: 'x'.repeat(15_000) })
+    expect(here.held.size).toBeGreaterThan(0)
+    away.held.send({ id: 2, result: 'x'.repeat(10_000) })
+    expect(here.held.size).toBe(0)
+    expect(away.held.resume(OWNER, conn(), 0)).toBe(true)
+    expect(here.held.resume(OWNER, conn(), 1)).toBe(true) // it had heard it all
+    expect(here.held.resume(OWNER, conn(), 0)).toBe(false)
+    expect(idle.ended()).toBe(0)
+  })
+
   it('a person has so many lines waiting: the one that waits the longest is let go, and no one else’s', () => {
     vi.useFakeTimers()
     const all = new HeldLines({ ...LIMITS, perPerson: 3 })

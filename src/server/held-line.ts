@@ -60,9 +60,13 @@ export class HeldLines {
     this.lines.delete(line)
   }
 
-  // Too much kept in all: the line that keeps the most lets go of it, until it fits.
+  // Too much kept in all: the line that keeps the most lets go of it, until it fits. One that is up before one whose
+  // page is away: its page most likely heard all of it already.
   fit(): void {
-    while (this.size > this.limits.all) [...this.lines].reduce((a, b) => (b.size > a.size ? b : a)).forget()
+    while (this.size > this.limits.all) {
+      const up = [...this.lines].filter((l) => !l.away && l.size)
+      ;(up.length ? up : [...this.lines]).reduce((a, b) => (b.size > a.size ? b : a)).forget()
+    }
   }
 
   // One more line waiting for this person's page: past the limit, the one that waits the longest is let go.
