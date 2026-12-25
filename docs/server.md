@@ -202,6 +202,7 @@ The server restarts on confirmation. If you started it without a service supervi
 | `TUCANO_TOKEN` | a random token, kept in `server-token` | Set it to use a token of your own |
 | `TUCANO_URL` | where it listens | The address people open, behind a proxy (`https://tucano.example.com`): what `link` prints |
 | `TUCANO_PHONE_GZIP` | on | The phone apps get their live updates compressed, as a browser does; `0` sends them as they are, as up to 0.9.0. For when the phone app stops opening, or gets replies late, on a network or behind a proxy where it worked before |
+| `TUCANO_PHONE_SNAPSHOT` | on | The phone apps get the workspace without what they never show, and on a team too large for the Android app, the latest of each conversation; `0` sends them all a browser gets, as up to 0.9.0 (the Android app doesn't open on such a team then). For when something a browser shows is missing on the phone |
 | `TUCANO_PUSH_URL` | `https://tucano.sh/api/push` | The relay that delivers notifications to the iPhone app while it's closed (`site/push.js`), or `off`. The relay gets each notification's title and line, and the phone's handle, and keeps nothing |
 | `TUCANO_TRUST_PROXY` | off | `1` behind a reverse proxy: each visitor's address comes from `X-Forwarded-For` |
 | `TUCANO_TELEMETRY` | the owner's setting | `off` keeps the anonymous usage data off whatever the setting says (so does `DO_NOT_TRACK=1`). See [telemetry.md](telemetry.md) |

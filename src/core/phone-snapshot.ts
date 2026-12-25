@@ -20,8 +20,8 @@ export const phoneSteps = (m: Message): Message => (m.run?.brief ? { ...m, run: 
 export const ANDROID_LINE = 8 * 1024 * 1024
 // What a snapshot may take of it: the events that follow, and older messages asked for, come down the same line.
 export const ANDROID_ROOM = (ANDROID_LINE * 3) / 4
-// The app offers "Show earlier" only in a conversation with this many messages (Chat.tsx): with fewer here, the
-// ones before them could never be read.
+// The app offers "Show earlier" only in a conversation showing this many messages (Chat.tsx): with fewer here,
+// the ones before them could never be read.
 export const ANDROID_PAGE = 50
 const DECIDED = 50 // how many of the approvals already decided a snapshot cut to fit keeps
 
@@ -60,10 +60,12 @@ function byConversation(messages: Message[]): Map<string, Message[]> {
 function latest(snap: Snapshot): Snapshot {
   const since = { ...snap.since }
   const roots = new Set<string>()
+  // What only sent a card's answers is on the card: the app neither shows nor counts it (`shown` in Chat.tsx).
+  const onCards = new Set(snap.messages.flatMap(({ run }) => (run?.answerMessage && !run.answerTyped?.trim() ? [run.answerMessage] : [])))
   for (const [id, newest] of byConversation(snap.messages)) {
     const outside = newest.filter((m) => !m.threadId && m.at >= (since[id] ?? -Infinity))
     // Every message of the last one's millisecond stays: older ones are asked for strictly before it.
-    const from = outside[ANDROID_PAGE - 1]?.at ?? -Infinity
+    const from = outside.filter((m) => !onCards.has(m.id))[ANDROID_PAGE - 1]?.at ?? -Infinity
     for (const m of outside) if (m.at >= from) roots.add(m.id)
     if (outside.some((m) => m.at < from)) since[id] = from
     for (const m of newest.filter((m) => m.threadId).slice(0, ANDROID_PAGE)) roots.add(m.threadId!)

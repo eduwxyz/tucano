@@ -181,6 +181,24 @@ describe('a workspace longer than the Android app takes', () => {
     expect(sent.approvals.filter((a) => a.state !== 'pending').map((a) => a.id)).toEqual(['ap1', ...Array.from({ length: 50 }, (_, i) => `ap${30 + i}`)].filter((id) => id !== 'ap40'))
   })
 
+  // A question's answers go to the agent as a message of the person's, which the app doesn't show or count: the card
+  // has them (`shown` in Chat.tsx). Fifty with one of those are 49 to it, and it wouldn't offer the ones before.
+  it("counts the messages the app shows, not the ones that only sent a card's answers", () => {
+    expect(readFileSync(join(__dirname, '../mobile/android/src/screens/Chat.tsx'), 'utf8')).toContain('(run.answerTyped == null || run.answerTyped.trim().length === 0) && run.answerMessage != null) bare.add(run.answerMessage)')
+    fill()
+    const asked = (o: Partial<Run>): Message => {
+      const answer = `m${clock + 1}`
+      say('busy', 10, { author: { kind: 'agent', id: 'a1' }, run: { status: 'done', steps: [], question: 'Qual?', answers: [{ pick: ['A'] }], answerMessage: answer, ...o } })
+      return say('busy', 10)
+    }
+    const hidden = [asked({}), asked({ answerTyped: ' ' }), asked({})]
+    const typed = asked({ answerTyped: 'e rápido' }) // it said more than the card: shown, and counted
+    const sent = phoneSnapshot(opening(100), 'android')
+    const here = sent.messages.filter((m) => m.conversationId === 'busy' && !m.threadId && m.at >= sent.since!['busy']!)
+    expect(ids(here)).toEqual(expect.arrayContaining(ids([...hidden, typed])))
+    expect(here.length - hidden.length).toBe(ANDROID_PAGE)
+  })
+
   it('leaves out the steps of older replies when shorter pages are not enough, never of one that was cut', () => {
     const heavy = Array.from({ length: 200 }, (_, i): Step => ({ id: `toolu_${i}`, label: 'Rodou', status: 'done', detail: 'y'.repeat(240), ms: i }))
     for (const id of ['busy', 'calm', 'short']) for (let i = 0; i < 110; i++) say(id, 10_000, { author: { kind: 'agent', id: 'a1' }, run: { status: i === 70 ? 'failed' : 'done', steps: heavy } })
@@ -208,6 +226,22 @@ describe('a workspace longer than the Android app takes', () => {
     const close = opening(100)
     expect(JSON.stringify(close).length).toBeGreaterThan(ANDROID_ROOM)
     expect(ids(phoneSnapshot(close, 'android').messages)).toEqual(ids(close.messages))
+  })
+
+  // From just under what the app takes to just over it: whoever's app opened with all of it gets every row and every step.
+  it('cuts nothing from a workspace the app opened before', () => {
+    const work = Array.from({ length: 100 }, (_, i): Step => ({ id: `toolu_${i}${'0'.repeat(20)}`, label: 'Rodou', tool: 'bash', status: 'done', input: 'y'.repeat(200), detail: 'y'.repeat(200), ms: i }))
+    for (let i = 0; i < 95; i++) say('busy', 27_000, { author: { kind: 'agent', id: 'a1' }, run: { status: 'done', steps: work } })
+    const cut: boolean[] = []
+    for (const more of [0, 500_000, 1_000_000, 1_200_000, 1_400_000, 1_600_000]) {
+      const base = opening(100, Array.from({ length: 80 }, (_, i) => approval(`ap${i}`, 'approved', i)))
+      const whole = { ...base, messages: base.messages.map((m, i) => (i ? m : { ...m, text: 'x'.repeat(more) })) }
+      const sent = phoneSnapshot(whole, 'android')
+      cut.push(sent.messages.length < whole.messages.length)
+      if (JSON.stringify(whole).length > ANDROID_LINE) continue
+      expect(read(sent)).toEqual(read(whole))
+    }
+    expect([cut[0], cut.at(-1)]).toEqual([false, true])
   })
 
   it("brings back a member's line at the heritage when it left it behind", () => {

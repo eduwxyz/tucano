@@ -1193,7 +1193,8 @@ export class Hub<P extends PortLike> {
     const device = (data as { device?: unknown } | null | undefined)?.device
     if (typeof device === 'string') this.devices.set(port, device)
     const phone = (data as { phone?: unknown } | null | undefined)?.phone
-    if (isPhoneApp(phone)) this.phones.set(port, phone)
+    // TUCANO_PHONE_SNAPSHOT=0: the phones get the window's snapshot again, with no new version (docs/server.md).
+    if (isPhoneApp(phone) && process.env['TUCANO_PHONE_SNAPSHOT'] !== '0') this.phones.set(port, phone)
     return person
   }
 

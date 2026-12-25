@@ -16,13 +16,17 @@ export type EventStream = { write: (text: string) => void; end: () => void; comp
 
 export const isPage = (userAgent: string | undefined): boolean => /\bMozilla\//.test(userAgent ?? '')
 
-// Which phone app opened it, for what the core sends it (src/core/phone-snapshot.ts). The iPhone's network
-// library names itself (CFNetwork); on Android, React Native names the app ("Tucano/1.4.0").
-export const phoneApp = (userAgent = ''): PhoneApp | undefined => (/\bCFNetwork\//.test(userAgent) ? 'ios' : /^Tucano\//.test(userAgent) ? 'android' : undefined)
+// Which phone app opened it, for what the core sends it (src/core/phone-snapshot.ts). The iPhone's network library
+// names the app and its build ("Tucano/12 CFNetwork/3860.500"); on Android, React Native names the app and its version
+// ("Tucano/1.4.0"). Only those whose code was read for it: an iPhone app from before 1.4.0 (build 12), and the Android
+// app from before React Native ("okhttp/5.5.1"), get what they always got, compressed.
+export function phoneApp(userAgent = ''): PhoneApp | undefined {
+  const [, iphone] = /^Tucano\/(\d+)\S* CFNetwork\//.exec(userAgent) ?? []
+  if (iphone) return Number(iphone) >= 12 ? 'ios' : undefined
+  return /^Tucano\/\d+\.\S+$/.test(userAgent) ? 'android' : undefined
+}
 
-// The Android app from before React Native, whose source isn't here, says OkHttp ("okhttp/4.12.0"): its stream is
-// compressed too, and nothing else of what it gets changes. Any other client gets the stream as is.
-export const isPhone = (userAgent: string | undefined): boolean => !!phoneApp(userAgent) || /^okhttp\//.test(userAgent ?? '')
+export const isPhone = (userAgent: string | undefined): boolean => /\bCFNetwork\/|^(?:okhttp|Tucano)\//.test(userAgent ?? '')
 
 export function openEventStream(res: ServerResponse, req: { acceptEncoding?: string; userAgent?: string }, headers: Record<string, string>): EventStream {
   // Gone while signing in was being checked: nothing to open, and no compressor left behind.

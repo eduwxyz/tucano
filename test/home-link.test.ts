@@ -139,7 +139,7 @@ describe('HomeLink', () => {
   it('tells the core which phone app it is, by its user agent', async () => {
     const port = await link.start(47365, '127.0.0.1')
     const key = (await core.deviceKey('Celular'))!
-    for (const ua of ['Tucano/7 CFNetwork/1568.100.1 Darwin/24.0.0', 'Tucano/1.4.0', 'okhttp/4.12.0']) await listen(port, key, (t) => t.includes('hello'), ua)
+    for (const ua of ['Tucano/12 CFNetwork/1568.100.1 Darwin/24.0.0', 'Tucano/1.4.0', 'okhttp/5.5.1']) await listen(port, key, (t) => t.includes('hello'), ua)
     expect(core.phones).toEqual(['ios', 'android', undefined])
   })
 

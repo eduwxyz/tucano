@@ -6,9 +6,10 @@ import { isPage, isPhone, openEventStream, phoneApp, type EventStream } from '..
 
 const BROWSER = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
 const DESKTOP = 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Tucano/0.6.0 Chrome/138.0 Electron/37.2.0 Safari/537.36'
-const IPHONE = 'Tucano/1 CFNetwork/1568.100.1 Darwin/24.0.0' // URLSession's own
+const IPHONE = 'Tucano/12 CFNetwork/1568.100.1 Darwin/24.0.0' // URLSession's own: the app and its build
+const IPHONE_BEFORE = 'Tucano/11 CFNetwork/1568.100.1 Darwin/24.0.0' // 1.3.0
 const ANDROID = 'Tucano/1.4.0' // React Native's: the app's name and version
-const ANDROID_BEFORE = 'okhttp/4.12.0' // the app before React Native
+const ANDROID_BEFORE = 'okhttp/5.5.1' // the app before React Native
 
 let server: Server | undefined
 afterEach(() => vi.unstubAllEnvs())
@@ -50,7 +51,7 @@ describe("a page's or a phone's event stream", () => {
   it('tells a page (a browser, the desktop app) from the phone apps by the user agent', () => {
     expect(isPage(BROWSER)).toBe(true)
     expect(isPage(DESKTOP)).toBe(true)
-    for (const phone of [IPHONE, ANDROID, ANDROID_BEFORE]) {
+    for (const phone of [IPHONE, IPHONE_BEFORE, ANDROID, ANDROID_BEFORE]) {
       expect(isPage(phone)).toBe(false)
       expect(isPhone(phone)).toBe(true)
     }
@@ -58,8 +59,10 @@ describe("a page's or a phone's event stream", () => {
     expect(isPage(undefined)).toBe(false)
   })
 
-  it('names the app a phone runs, but not the one whose source is gone: that one gets what it always got', () => {
-    expect([IPHONE, ANDROID, ANDROID_BEFORE, DESKTOP, undefined].map((ua) => phoneApp(ua))).toEqual(['ios', 'android', undefined, undefined, undefined])
+  it('names the app a phone runs, but not one from before those whose code was read: that one gets what it always got', () => {
+    const named = { [IPHONE]: 'ios', 'Tucano/130.1 CFNetwork/3860.500.112 Darwin/25.3.0': 'ios', [IPHONE_BEFORE]: undefined, [ANDROID]: 'android', [ANDROID_BEFORE]: undefined, [DESKTOP]: undefined, 'Tucano/12': undefined }
+    for (const [ua, app] of Object.entries(named)) expect([ua, phoneApp(ua)]).toEqual([ua, app])
+    expect(phoneApp(undefined)).toBeUndefined()
   })
 
   it.each([
@@ -99,7 +102,7 @@ describe("a page's or a phone's event stream", () => {
 
   it('goes as it is to the phones on a server told so (TUCANO_PHONE_GZIP=0), and still compressed to a page', async () => {
     vi.stubEnv('TUCANO_PHONE_GZIP', '0')
-    for (const [userAgent, compressed] of [[IPHONE, false], [ANDROID, false], [ANDROID_BEFORE, false], [BROWSER, true]] as const) {
+    for (const [userAgent, compressed] of [[IPHONE, false], [IPHONE_BEFORE, false], [ANDROID, false], [ANDROID_BEFORE, false], [BROWSER, true]] as const) {
       const l = await line({ 'user-agent': userAgent, 'accept-encoding': 'gzip, deflate' })
       expect([userAgent, l.stream.compressed, l.encoding]).toEqual([userAgent, compressed, compressed ? 'gzip' : undefined])
       l.stream.write('data: 1\n\n')
