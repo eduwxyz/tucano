@@ -209,6 +209,15 @@ it('parts that are only lost on the way are asked for again, however many times,
   expect(store.getState().coming).toBeNull()
 })
 
+it('one opened on a message stops asking once that message is here', async () => {
+  const looked = store.loadOlder('sales', 's1')
+  const [{ answer: say }] = asked.splice(asked.findIndex((a) => a.ask.conversationIds?.[0] === 'sales'), 1) as [(typeof asked)[number]]
+  say({ messages: rest['sales']!, since: { sales: 3 }, approvals: [], done: [], stopped: { id: 'sales', from: 's1' } })
+  await looked
+  expect(others).not.toContain('olderMessages')
+  await everything()
+})
+
 it('a thread that could not be had is not said to be gone while its conversation is still on its way', async () => {
   others.answer['threadMessages'] = () => Promise.reject(new Error('no network'))
   store.navigate({ kind: 'conversation', id: 'sales' })

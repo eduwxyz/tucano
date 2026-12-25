@@ -33,7 +33,7 @@ class Office {
   deleted = false
 
   // `deletes`: without them, nothing about the end state may differ at all.
-  constructor(private rand: () => number, heritage = false, private deletes = true) {
+  constructor(private rand: () => number, heritage = false, private deletes = true, private wild = false) {
     const db = this.db
     db.addPerson({ id: 'bia', name: 'Bia', role: 'member', about: '' })
     db.addPerson({ id: 'edu', name: 'Edu', role: 'member', about: '' })
@@ -62,7 +62,8 @@ class Office {
   pick<T>(list: readonly T[]): T {
     return list[Math.floor(this.rand() * list.length)]!
   }
-  tick = (): number => (this.clock += 1 + Math.floor(this.rand() * 8))
+  // `wild`: the computer's clock is set back now and then, by up to all that was said so far.
+  tick = (): number => (this.clock += this.wild && this.rand() < 0.02 ? -Math.floor(this.rand() * 9000) : 1 + Math.floor(this.rand() * 8))
   someone = (): Message['author'] => ({ kind: 'person', id: this.pick([this.db.ownerId(), 'bia', 'edu']) })
   threadIn(c: string): string | undefined {
     if (c !== 'threads' || this.rand() < 0.3) return undefined
@@ -81,9 +82,10 @@ class Office {
     this.working[m.run?.status === 'working' ? 'add' : 'delete'](m.id)
     if (!this.db.messageDeleted(m)) this.tell({ type: 'message', message: m })
   }
-  run(status: Run['status'] = 'working'): void {
+  // `together`: the reply is written in the millisecond of its request, as often happens.
+  run(status: Run['status'] = 'working', together = this.rand() < 0.5): void {
     const ask = this.say('runs', { kind: 'routine', id: 'r1' })
-    this.say('runs', { kind: 'agent', id: 'lia' }, undefined, { run: { status, steps: [], routineAsk: ask.id } as unknown as Run })
+    this.say('runs', { kind: 'agent', id: 'lia' }, undefined, { ...(together ? { at: ask.at } : {}), run: { status, steps: [], routineAsk: ask.id } as unknown as Run })
   }
   ask(c: string): void {
     const id = `ap${this.n}`
@@ -207,10 +209,10 @@ const settled = (): Promise<void> => new Promise((r) => setImmediate(r))
 
 afterEach(() => void vi.doUnmock('../src/renderer/src/rpc'))
 
-async function lived(seed: number, who: string, heritage: boolean): Promise<{ office: Office; parts: Line; whole: Line }> {
+async function lived(seed: number, who: string, heritage: boolean, wild = false): Promise<{ office: Office; parts: Line; whole: Line }> {
   Object.assign(globalThis, { window: { tucano: { onNavigate() {}, viewing() {} } } })
   const rand = random(seed)
-  const office = new Office(rand, heritage, seed % 2 === 0)
+  const office = new Office(rand, heritage, seed % 2 === 0, wild)
   let opening = true
   const parts = new Line(office, who, true, () => void (!opening && rand() < 0.3 && office.happen()))
   const whole = new Line(office, who, false, () => {})
@@ -245,9 +247,9 @@ async function lived(seed: number, who: string, heritage: boolean): Promise<{ of
 
 // SEEDS=500 for a long run of it.
 const seeds = Array.from({ length: Number(process.env['SEEDS'] ?? 4) }, (_, i) => i + 1)
-describe.each([['the owner', 'owner', false], ['a member', 'bia', false], ['a restricted member', 'edu', false], ['a member, with a heritage', 'bia', true], ['a restricted member, with a heritage', 'edu', true]] as const)('a window opened in parts, for %s', (_, who, heritage) => {
+describe.each([['the owner', 'owner', false, false], ['a member', 'bia', false, false], ['a restricted member', 'edu', false, false], ['a member, with a heritage', 'bia', true, false], ['a restricted member, with a heritage', 'edu', true, false], ['the owner, whose clock goes back', 'owner', false, true]] as const)('a window opened in parts, for %s', (_, who, heritage, wild) => {
   it.each(seeds)('ends as one opened in one piece (%i)', async (seed) => {
-    const { office, parts, whole } = await lived(seed, who, heritage)
+    const { office, parts, whole } = await lived(seed, who, heritage, wild)
     const a = parts.store.getState()
     const b = whole.store.getState()
     expect(whole.parts).toBe(0)
@@ -257,7 +259,9 @@ describe.each([['the owner', 'owner', false], ['a member', 'bia', false], ['a re
     const person = parts.person()
     // Less what isn't theirs to see anymore: a conversation that went, or that they lost, before its approvals came.
     const now = new Map(office.db.approvals().filter((x) => office.people.canSeeApproval(person, x)).map((x) => [x.id, x.state]))
-    expect(a.approvals.filter((x) => now.has(x.id)).map((x) => [x.id, x.state])).toEqual(b.approvals.filter((x) => now.has(x.id)).map((x) => [x.id, x.state]))
+    // (With a clock set back, one asked for since is where its time says, as in the next opening; in one piece it stays last until then.)
+    const settled = (list: Approval[]): Approval[] => (wild ? list.toSorted((x, y) => x.createdAt - y.createdAt) : list).filter((x) => now.has(x.id))
+    expect(settled(a.approvals).map((x) => [x.id, x.state])).toEqual(settled(b.approvals).map((x) => [x.id, x.state]))
     expect(a.approvals.filter((x) => !b.approvals.some((y) => y.id === x.id))).toEqual([])
     expect(a.inbox).toEqual(b.inbox)
     const read = (m: Message): boolean => office.people.visibleAt(person, m)
@@ -268,9 +272,11 @@ describe.each([['the owner', 'owner', false], ['a member', 'bia', false], ['a re
       const line = `heritage:${c.id}`
       const ids = new Set(here.map((m) => m.id))
       const from = a.further[c.id] ?? a.history[c.id] ?? 0
-      // All of what one piece brought is here, the same, in the same order (less an old run whose request was deleted before its part was made).
-      const same = there.filter((m) => (m.id !== line || ids.has(line)) && !(m.at < from && m.run?.routineAsk && !ids.has(m.id) && !office.db.message(m.run.routineAsk)))
-      expect(here.filter((m) => same.some((x) => x.id === m.id))).toEqual(same)
+      // All of what one piece brought is here, the same, in the same order (less an old run whose request was deleted before its part was made, or whose answer is now another one, said by a clock set back).
+      const same = there.filter((m) => (m.id !== line || ids.has(line)) && !(m.at < from && !ids.has(m.id) && (wild || (m.run?.routineAsk && !office.db.message(m.run.routineAsk)))))
+      // (In the order of each place: outside threads, and in each thread.)
+      const places = (list: Message[]): Record<string, Message[]> => Object.fromEntries(['', ...new Set(list.map((m) => m.threadId ?? ''))].map((t) => [t, list.filter((m) => (m.threadId ?? '') === t)]))
+      expect(places(here.filter((m) => same.some((x) => x.id === m.id)))).toEqual(places(same))
       // The line for what a member may not read: a run from before it puts it there in one piece, with some of the page still to
       // read above it; in parts, only the page does.
       if (there.some((m) => m.id === line) && !ids.has(line)) expect(from).toBeGreaterThanOrEqual(office.heritage)
@@ -280,7 +286,7 @@ describe.each([['the owner', 'owner', false], ['a member', 'bia', false], ['a re
       expect(here.filter((m) => m.at >= from && !m.threadId && m.id !== line).map(said)).toEqual(all.filter((m) => !m.threadId).map(said))
       // Nothing else is here (a part made after something was deleted goes a little further back), and all of it is true and theirs to read.
       expect(office.deleted && seed % 2 === 1).toBe(false)
-      if (!office.deleted) expect(here.map((m) => m.id).filter((id) => id !== line)).toEqual(there.map((m) => m.id).filter((id) => id !== line))
+      if (!office.deleted && !wild) expect(places(here.filter((m) => m.id !== line))).toEqual(places(there.filter((m) => m.id !== line)))
       for (const m of here) if (m.id !== line) expect([said(m), read(m)]).toEqual([said(office.db.message(m.id)), true])
       expect(here.map((m) => m.at)).toEqual(here.map((m) => m.at).sort((x, y) => x - y))
     }
@@ -399,10 +405,29 @@ describe('the first part of an opening', () => {
     expect(first.approvals.some((a) => a.state !== 'pending')).toBe(true)
   })
 
+  it('brings 800 conversations, and one with a thread of 500 replies, a few at a time', () => {
+    const office = new Office(random(9))
+    const { db } = office
+    for (let i = 0; i < 800; i++) {
+      db.createConversation({ id: `c${i}`, kind: 'channel', name: `c${i}`, members: ['lia'], threads: true })
+      office.say(`c${i}`, { kind: 'person', id: 'bia' })
+    }
+    const root = office.say('c400', { kind: 'person', id: 'bia' })
+    for (let i = 0; i < 500; i++) office.say('c400', { kind: 'agent', id: 'lia' }, root.id)
+    for (const open of ['long', 'c400']) {
+      const { first, parts } = inParts(office, db.owner(), open)
+      const got = new Set([first, ...parts].flatMap((x) => x.messages).map((m) => m.id))
+      expect(office.snapshot(db.owner(), {}).messages.filter((m) => !got.has(m.id))).toEqual([])
+      // The thread goes whole, in one part; every other part is small.
+      expect([first, ...parts].filter((x) => x.messages.length > 200)).toHaveLength(1)
+      expect(parts.length).toBeLessThan(400)
+    }
+  })
+
   it('leaves no run out when something of the page is deleted before the runs come', () => {
     const office = new Office(random(5))
     const { db } = office
-    for (let i = 0; i < 90; i++) office.run('done')
+    for (let i = 0; i < 90; i++) office.run('done', false)
     const p = db.owner()
     const asOf = db.lastMessage()
     const got = new Set<string>()

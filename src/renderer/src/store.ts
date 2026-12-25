@@ -538,10 +538,11 @@ const loadingOlder = new Map<string, Promise<void>>()
 export function loadOlder(conversationId: string, through?: string): Promise<void> {
   const busy = loadingOlder.get(conversationId)
   if (busy) return through ? busy.then(() => loadOlder(conversationId, through)) : busy
+  const shown = (): boolean => timelineOf(state, conversationId).some((m) => m.id === through)
   // What came since it opened and isn't shown yet, first.
   if (state.further[conversationId] !== undefined) {
     set((s) => showFurther(s, conversationId))
-    return !through || timelineOf(state, conversationId).some((m) => m.id === through) ? Promise.resolve() : loadOlder(conversationId, through)
+    return !through || shown() ? Promise.resolve() : loadOlder(conversationId, through)
   }
   // The rest of its page is still on the way: that is what comes next.
   if (state.coming?.conversations.has(conversationId)) {
@@ -551,7 +552,7 @@ export function loadOlder(conversationId: string, through?: string): Promise<voi
       .finally(() => loadingOlder.delete(conversationId))
     loadingOlder.set(conversationId, p)
     // Gone elsewhere meanwhile, what came is in its page already: nothing more to bring for a scroll that is over.
-    return p.then(() => (came && (through || state.further[conversationId] !== undefined) ? loadOlder(conversationId, through) : undefined))
+    return p.then(() => (came && (through ? !shown() : state.further[conversationId] !== undefined) ? loadOlder(conversationId, through) : undefined))
   }
   const before = state.history[conversationId]
   if (!before) return Promise.resolve()

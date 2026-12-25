@@ -83,7 +83,10 @@ export function firstPart(core: Core, person: Person, open: string | undefined, 
   const elsewhere = db.messagesAndRoots([...working, ...db.openQuestions().map((q) => q.id), ...waiting.map((a) => a.messageId)])
   // And what each of them answers: the lines about them say it (the replies at work over the field, a request handed on).
   const asks = db.messagesAndRoots(elsewhere.flatMap((m) => m.run?.replyTo ?? m.run?.routineAsk ?? []))
-  const messages = [...new Map([...[...elsewhere, ...asks].filter(seen), finished, answered, ...part.messages].flatMap((m) => (m ? [[m.id, m]] : []))).values()].sort((a, b) => a.at - b.at)
+  const found = new Map([...[...elsewhere, ...asks].filter(seen), finished, answered, ...part.messages].flatMap((m) => (m ? [[m.id, m]] : [])))
+  // As they were written: what was asked and its answer often have the same millisecond.
+  const order = new Map(db.inOrder([...found.keys()]).map((id, i) => [id, i]))
+  const messages = [...found.values()].sort((a, b) => a.at - b.at || (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
   const approvals = [...waiting.filter((a) => people.canSeeApproval(person, a)), ...shownIn(core, person, messages), ...(decided ? [decided] : [])]
   return {
     messages,

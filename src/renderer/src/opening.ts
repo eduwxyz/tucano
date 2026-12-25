@@ -89,10 +89,20 @@ export function withWhole(s: State, { messages, approvals, since = {} }: Pick<Sn
   return [...(s.coming?.conversations ?? [])].reduce((now, [id, from]) => withPart(now, { ...none, done: [id] }, { conversationIds: [id], from }), lists)
 }
 
+// What is here stays as it is, in its order. Of two said in one millisecond, as a routine's request and its reply often are,
+// the one a part brings goes first, unless the part itself has them the other way around.
 function withEarlier(here: Message[] = [], more: Message[]): Message[] {
   const have = new Set(here.map((m) => m.id))
   const fresh = more.filter((m) => !have.has(m.id))
-  return fresh.length ? [...fresh, ...here].sort((a, b) => a.at - b.at) : here
+  if (!fresh.length) return here
+  const place = new Map(more.map((m, i) => [m.id, i]))
+  const all: Message[] = []
+  let i = 0
+  for (const m of fresh) {
+    for (let h; (h = here[i]) && (h.at < m.at || (h.at === m.at && (place.get(h.id) ?? Infinity) < place.get(m.id)!)); i++) all.push(h)
+    all.push(m)
+  }
+  return [...all, ...here.slice(i)]
 }
 
 function withSettled(here: Approval[], more: Approval[]): Approval[] {

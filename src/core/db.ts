@@ -2149,10 +2149,10 @@ export class Db {
     if (extra && at !== undefined) {
       // Older pages start strictly before this time. Keep the entire millisecond together.
       if (extra.at === at) {
-        const tied = this.db.prepare('SELECT id, at FROM messages WHERE conversation_id = ? AND thread_id IS NULL AND at = ?').all(id, at) as { id: string; at: number }[]
+        const tied = this.db.prepare('SELECT id, at FROM messages WHERE conversation_id = ? AND thread_id IS NULL AND at = ? AND rowid <= ?').all(id, at, asOf) as { id: string; at: number }[]
         page.push(...tied.filter((t) => !page.some((m) => m.id === t.id)))
       }
-      if (extra.at < at || this.db.prepare('SELECT 1 FROM messages WHERE conversation_id = ? AND thread_id IS NULL AND at < ? LIMIT 1').get(id, at)) since = at
+      if (extra.at < at || this.db.prepare('SELECT 1 FROM messages WHERE conversation_id = ? AND thread_id IS NULL AND at < ? AND rowid <= ? LIMIT 1').get(id, at, asOf)) since = at
     }
     for (const m of page) threads.delete(m.id)
     return { page, threads: [...threads], ...(since !== undefined ? { since } : {}) }
@@ -2185,6 +2185,10 @@ export class Db {
   messagesAndRoots(ids: string[]): Message[] {
     const these = '(SELECT value FROM json_each(?1))'
     return (this.db.prepare(`SELECT * FROM messages WHERE id IN ${these} OR id IN (SELECT thread_id FROM messages WHERE id IN ${these}) ORDER BY at, rowid`).all(JSON.stringify(ids)) as Row[]).map((r) => this.toMessage(r))
+  }
+
+  inOrder(ids: string[]): string[] {
+    return (this.db.prepare('SELECT id FROM messages WHERE id IN (SELECT value FROM json_each(?)) ORDER BY at, rowid').all(JSON.stringify(ids)) as Row[]).map((r) => str(r['id']))
   }
 
   // The routines' requests, `limit` at a time, in the order of their index (by routine): where each one is, without its text.
