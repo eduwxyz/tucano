@@ -174,7 +174,9 @@ describe.skipIf(!hasDocker)('computer (Docker)', () => {
     db.saveAgent(agent('c0ffee00-0000-4000-8000-000000000002', 'theo', false))
     db.createConversation({ id: 'd1', kind: 'dm', name: lia.id, members: [lia.id] })
     db.createConversation({ id: 'd2', kind: 'dm', name: 'c0ffee00-0000-4000-8000-000000000002', members: ['c0ffee00-0000-4000-8000-000000000002'] })
-    computers = new Computers({ db, dataDir, emit: () => {}, shoot: async (o) => (shots.push(o.url), PNG) })
+    // A folder can only be lent from home, and a Mac's temporary folder is outside it: the test that lends
+    // one failed whenever Docker was on. Here the run's temporary folder stands for home.
+    computers = new Computers({ db, dataDir, home: tmpdir(), emit: () => {}, shoot: async (o) => (shots.push(o.url), PNG) })
     await computers.ensure(lia.id)
   }, 300_000)
 
@@ -277,7 +279,7 @@ describe.skipIf(!hasDocker)('computer (Docker)', () => {
   }, 60_000)
 
   it("works on a lent Mac folder, keeps what it installed, and doesn't touch the Mac's node_modules", async () => {
-    const project = mkdtempSync(join(tmpdir(), 'ad-project-'))
+    const project = realpathSync(mkdtempSync(join(tmpdir(), 'ad-project-')))
     writeFileSync(join(project, 'README.md'), 'projeto do Mac')
     mkdirSync(join(project, 'node_modules'))
     writeFileSync(join(project, 'node_modules', 'mac.txt'), 'binário do Mac')
@@ -287,7 +289,7 @@ describe.skipIf(!hasDocker)('computer (Docker)', () => {
     await computers.ensure(lia.id)
     lia = db.agent(lia.id)!
     expect((await run('bash', { command: 'cat /opt/marca /projetos/app/README.md' })).text).toContain('instalado\nprojeto do Mac')
-    await run('bash', { command: 'cd /projetos/app && echo novo > feito.txt && ls node_modules && echo linux > node_modules/linux.txt && git init -q && git status --short' })
+    await run('bash', { command: 'cd /projetos/app && echo novo > feito.txt && ls node_modules && echo linux > node_modules/linux.txt && git init -q && git status --short && rm -rf .git' })
     expect(readFileSync(join(project, 'feito.txt'), 'utf8')).toBe('novo\n')
     expect(existsSync(join(project, 'node_modules', 'linux.txt'))).toBe(false)
     expect(readFileSync(join(project, 'node_modules', 'mac.txt'), 'utf8')).toBe('binário do Mac')
