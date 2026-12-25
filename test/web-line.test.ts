@@ -134,6 +134,20 @@ describe("the page's line after a drop", () => {
     expect(p.reloads).toBe(1)
   })
 
+  it('a network that swallows everything (a tunnel) is waited for, asking again each minute', async () => {
+    const p = loaded()
+    p.answers = () => {
+      throw new Error('nothing comes back')
+    }
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(p.reloads).toBe(0)
+    expect(FakeSource.all.length).toBeGreaterThanOrEqual(5)
+    expect(FakeSource.all.filter((s) => !s.closed)).toEqual([p.source()])
+    p.source().say('resumed')
+    p.source().event({ event: 'b' }, 3)
+    expect(p.got).toEqual([{ event: 'b' }])
+  })
+
   it('a network that is down for long is waited for, not started over', async () => {
     const p = loaded()
     for (let i = 0; i < 100; i++) {

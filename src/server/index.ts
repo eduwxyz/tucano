@@ -556,7 +556,7 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     // line goes on from there (src/server/held-line.ts). The browser's own retry says it in Last-Event-ID, which is
     // the later of the two. Not its line, or no longer kept: a new one, and the page starts over.
     const resume = url.searchParams.get('resume')
-    const heard = resume === null ? undefined : heardUpTo(String(req.headers['last-event-id'] ?? resume))
+    const heard = resume === null ? undefined : heardUpTo(String(req.headers['last-event-id'] || resume))
     const before = heard && streams.get(heard.id)
     if (before && before.line.resume(holder, line, heard.n)) return watch(heard.id, before.line)
     const id = randomUUID()
@@ -736,8 +736,8 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     if (!client) return
     fetch('./viewing?c=' + encodeURIComponent(client), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ conversationId: looking }) }).catch(() => {})
   }
-  // Starting fresh is how this page reconnects, once the server answers (reloader). What's typed in
-  // the message field is kept first (Conversation.tsx listens), so a reload on its own never costs a draft.
+  // Starting fresh is how this page comes back when its line can't go on from where it stopped (again, below),
+  // once the server answers (reloader). What's typed in the message field is kept first (Conversation.tsx listens), so a reload on its own never costs a draft.
   // Once: the old line is closed first, so a slow reload doesn't keep two streams pulling at once.
   let stream = null
   let restarting = false
@@ -784,14 +784,16 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     stream.close()
     open()
   }
-  // A quiet line is asked for again once; nothing in another minute, and the page starts over.
+  // A quiet line is asked for again. Still nothing a minute later, from a server that does answer, and the page starts
+  // over; a network that takes everything and brings nothing back (a tunnel, a train) is waited for, asking again.
   let asked = false
   const stale = () => client && Date.now() - heard > (loaded ? 60_000 : 300_000)
   const check = () => {
     if (!stale()) return
-    if (!last || asked) return restart()
-    asked = true
+    if (!last) return restart()
     heard = Date.now()
+    if (asked) return void reloader.answers().then((ok) => (ok ? restart() : again()))
+    asked = true
     again()
   }
   setInterval(check, 10_000)
