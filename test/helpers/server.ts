@@ -43,7 +43,9 @@ export const keyOf = (name: string): string => `p_${createHash('sha256').update(
 // A page: the bridge script and the window's rpc.ts in one. `asks`: what it says it can take (/events?…).
 export class ServerPage {
   client = ''
+  last = '' // the last event heard, "<line>:<number>"
   hellos = 0
+  resumed = 0
   reads = 0 // times it had to read a reply's steps again
   sent: string[] = [] // the text of each thing that came
   messages = new Map<string, Message>() // what it shows
@@ -56,15 +58,17 @@ export class ServerPage {
     (id) => (this.reads++, this.call<Record<string, Step[]>>('runSteps', { ids: [id] }).then((r) => r[id]))
   )
 
-  constructor(private asks = 'steps=1', private cookie = TOKEN) {}
+  constructor(private asks = 'steps=1&resume=', private cookie = TOKEN) {}
 
-  async open(): Promise<void> {
-    const had = this.hellos
-    this.connect(this.asks)
-    await until('its line', () => this.hellos > had)
+  // Its line; after a drop, the one it had, from the last thing it heard (or from `from`).
+  async open(from = this.last): Promise<'hello' | 'resumed'> {
+    const { hellos, resumed } = this
+    this.connect(this.asks.replace('resume=', `resume=${encodeURIComponent(from)}`))
+    await until('its line', () => this.hellos + this.resumed > hellos + resumed)
+    return this.resumed > resumed ? 'resumed' : 'hello'
   }
 
-  protected connect(query: string): void {
+  private connect(query: string): void {
     const req = (this.req = request({ host: '127.0.0.1', port, path: `/events?${query}`, headers: this.headers(), agent: false }, (res) => {
       let rest = ''
       const text = res.on('error', () => {}).pipe(createGunzip()).setEncoding('utf8').on('error', () => {})
@@ -107,9 +111,13 @@ export class ServerPage {
     await until('what was said', () => this.marks > had)
   }
 
-  protected hear({ event, data = '' }: Record<string, string>): void {
-    if (event === 'hello') return void ((this.client = data), this.hellos++)
+  private hear({ event, id, data = '' }: Record<string, string>): void {
+    if (event === 'hello') return void ((this.client = data), (this.last = ''), this.hellos++)
+    if (event === 'resumed') return void this.resumed++
     if (event) return
+    const number = (last: string): number => Number(last.split(':')[1])
+    if (id && this.last && number(id) <= number(this.last)) return
+    if (id) this.last = id
     this.sent.push(data)
     const m = JSON.parse(data) as { id?: number; result?: unknown; event?: CoreEvent; n?: number; steps?: StepsChange }
     if (m.steps) this.steps.change(m.steps)

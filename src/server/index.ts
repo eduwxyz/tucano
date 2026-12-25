@@ -554,8 +554,9 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     const watch = (id: string, held: HeldLine): void => void req.on('close', () => held.dropped(line) && lookedAway(id))
     // A page that counts what it hears says so (?resume=), with the last of it when it comes back from a drop: its
     // line goes on from there (src/server/held-line.ts). The browser's own retry says it in Last-Event-ID, which is
-    // the later of the two. Not its line, or no longer kept: a new one, and the page starts over.
-    const resume = url.searchParams.get('resume')
+    // the later of the two. Not its line, or no longer kept: a new one, and the page starts over. So does every page
+    // where the server was told not to keep any (docs/server.md).
+    const resume = process.env['TUCANO_LINE_RESUME'] === '0' ? null : url.searchParams.get('resume')
     const heard = resume === null ? undefined : heardUpTo(String(req.headers['last-event-id'] || resume))
     const before = heard && streams.get(heard.id)
     if (before && before.line.resume(holder, line, heard.n)) return watch(heard.id, before.line)
@@ -803,7 +804,8 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   window.addEventListener('online', () => (reloader.nudge(), last && loaded ? again() : check()))
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && (reloader.nudge(), check()))
   // Closing (a tab, a reload): the server needn't keep anything for this page.
-  window.addEventListener('pagehide', () => client && navigator.sendBeacon('./viewing?c=' + encodeURIComponent(client), '{"closed":true}'))
+  const bye = () => client && navigator.sendBeacon('./viewing?c=' + encodeURIComponent(client), '{"closed":true}')
+  window.addEventListener('pagehide', bye)
   const connect = () => {
     const ch = new MessageChannel()
     let opened = false
@@ -818,7 +820,8 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
       })
       es.addEventListener('hello', (e) => {
         heard = Date.now()
-        if (opened) return restart() // a new line after a drop, not the one it had: start fresh
+        // A new line after a drop, not the one it had: start fresh. That one is over, and this one goes with the page.
+        if (opened) return bye(), (client = e.data), restart()
         opened = true
         client = e.data
         window.postMessage('core:port', '*', [ch.port1])

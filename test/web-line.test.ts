@@ -114,6 +114,8 @@ describe("the page's line after a drop", () => {
     await flush()
     expect(p.reloads).toBe(1)
     expect(p.source().closed).toBe(true)
+    p.fire('pagehide') // the reload: neither line waits for a page that won't come back
+    expect(p.beacons.map(([url]) => url)).toEqual([`./viewing?c=${ID}`, './viewing?c=another'])
   })
 
   it('a quiet line (a sleep) is asked for again from where it was, once; still nothing, and the page starts over', async () => {

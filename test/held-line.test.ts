@@ -5,9 +5,11 @@ import type { CoreEvent } from '../src/shared/rpc'
 import { personScope, type Agent, type Approval, type Memory, type Message, type Person, type PersonAccess } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { Hub, People } from '../src/core/people'
-import type { EventStream } from '../src/server/event-stream'
+import { messageJson, type EventStream } from '../src/server/event-stream'
 import { heardUpTo, HeldLine, HeldLines, LIMITS, sameHolder, type Holder } from '../src/server/held-line'
 import { Grants, personNotice, Signins, Streams, Viewers, type Who } from '../src/server/people'
+import { StepsIn, type LineWire } from '../src/shared/live-steps'
+import { dice, replies, team } from './helpers/live-replies'
 
 const ID = '0f0f0f0f-0000-4000-8000-00000000000a'
 const OWNER: Holder = { who: { owner: true, role: 'owner' } }
@@ -132,6 +134,22 @@ describe("a page's line after a drop", () => {
     expect(back.text.length).toBeLessThan(stays.first.text.length / 10)
   })
 
+  it('comes in the order it was first said: a page puts what is new at the end of its list, whatever changed later', () => {
+    for (const heard of [0, 1, 2, 3]) {
+      const { held, first } = line()
+      const said = [message('um', {}, 'm1'), message('dois', {}, 'm2'), message('um, de novo', {}, 'm1'), message('três', {}, 'm3'), message('um, enfim', {}, 'm1'), message('dois, de novo', {}, 'm2')]
+      const list = (events: CoreEvent[]): Map<string, string> => new Map(events.flatMap((e) => (e.type === 'message' ? [[e.message.id, e.message.text] as const] : [])))
+      held.send({ id: 1, result: 'the workspace' })
+      said.slice(0, heard).forEach((m) => held.send(m))
+      held.dropped(first)
+      said.slice(heard).forEach((m) => held.send(m))
+      const back = conn()
+      expect(held.resume(OWNER, back, first.last())).toBe(true)
+      expect([...list([...first.events(), ...back.events()])]).toEqual([['m1', 'um, enfim'], ['m2', 'dois, de novo'], ['m3', 'três']])
+      expect(back.events().length).toBeLessThanOrEqual(5) // its first version and its last, at most
+    }
+  })
+
   it('the last connection has the line: the one before ends, and its late close changes nothing', () => {
     const { held, first } = line()
     held.send(delta('a'))
@@ -154,10 +172,11 @@ describe("a page's line after a drop", () => {
     const note = { notify: { title: 'Lia', body: 'Oi' } }
     held.send(note)
     expect(first.text).toBe(`data: ${JSON.stringify(note)}\n\n`)
+    held.send(delta('a'))
     held.dropped(first)
     held.send(note)
     const back = conn()
-    expect(held.resume(OWNER, back, 0)).toBe(true)
+    expect(held.resume(OWNER, back, 1)).toBe(true)
     expect(back.msgs()).toEqual([])
   })
 
@@ -173,6 +192,92 @@ describe("a page's line after a drop", () => {
     expect(ended()).toBe(1)
     expect(held.resume(OWNER, conn(), 0)).toBe(false)
   })
+})
+
+// A page that takes only what changed in a reply at work (src/shared/live-steps.ts), on a line that drops: the server
+// works out a change from what that connection was sent, and the page puts it on what it has.
+describe('a reply at work, for a page whose line drops', () => {
+  type P = { postMessage: (m: unknown) => void; close: () => void }
+  // What a page shows: each message with the words streamed since, where the window puts it (store.ts, upsertMessage).
+  class Shown {
+    private list: Message[] = []
+    apply(e: CoreEvent): void {
+      if (e.type === 'message') {
+        const at = this.list.findIndex((m) => m.id === e.message.id)
+        if (at >= 0) this.list[at] = e.message
+        else {
+          let i = this.list.length
+          while (i > 0 && this.list[i - 1]!.at > e.message.at) i--
+          this.list.splice(i, 0, e.message)
+        }
+      }
+      if (e.type === 'delta') this.list = this.list.map((m) => (m.id === e.id ? { ...m, text: m.text + e.text } : m))
+      if (e.type === 'messages_removed') this.list = this.list.filter((m) => !e.ids.includes(m.id))
+      if (e.type === 'conversation_removed') this.list = this.list.filter((m) => m.conversationId !== e.id)
+    }
+    get all(): Message[] {
+      return this.list
+    }
+    startFrom(other: Shown): void {
+      this.list = [...other.list]
+    }
+  }
+
+  it('shows, once back, what a page that never dropped shows, whatever the replies do and whenever it drops', () => {
+    const count = { back: 0, missed: 0, over: 0, changes: 0, reads: 0 }
+    for (const seed of [11, 12, 13]) {
+      const t = team<P>(() => ({ postMessage: () => {}, close: () => {} }))
+      const d = dice(seed * 7), all = new HeldLines()
+      const watch = (person: string): (() => void) => {
+        const by: Holder = { who: { person, role: 'member' } }
+        const steady = new Shown(), shown = new Shown()
+        let lines = 0, last = 0, ended = false
+        let steps!: StepsIn, held!: HeldLine, up!: EventStream & { dead: boolean }, port: P | undefined
+        // What the server writes reaches the page at once, until the connection dies: the server may not know yet.
+        const connection = (): typeof up => {
+          const c = { compressed: false, dead: false, end: () => {}, write: (text: string) => {
+            for (const b of c.dead ? [] : text.split('\n\n')) {
+              const n = Number(/^id: .+:(\d+)$/m.exec(b)?.[1] ?? 0)
+              if (n <= last) continue // `resumed`, or heard already
+              last = n
+              const m = JSON.parse(b.slice(b.indexOf('\ndata: ') + 7)) as LineWire
+              if ('steps' in m) (count.changes++, steps.change(m.steps))
+              else steps.event(m.event, m.n)
+            }
+          } }
+          return c
+        }
+        const start = (): void => {
+          if (port) t.hub.delete(port)
+          shown.startFrom(steady) // the workspace, read again
+          steps = new StepsIn((e) => shown.apply(e), async () => (count.reads++, undefined))
+          ;[last, ended, up] = [0, false, connection()]
+          held = new HeldLine(`0f0f0f0f-0000-4000-8000-${String(++lines).padStart(12, '0')}`, by, up, all, true, true, () => (ended = true))
+          port = { postMessage: (m) => held.send(m), close: () => {} }
+          t.hub.add(port, { person })
+        }
+        t.hub.add({ postMessage: (m) => steady.apply((JSON.parse(messageJson(m)) as { event: CoreEvent }).event), close: () => {} }, { person })
+        start()
+        return () => {
+          if (!up.dead) up.dead = d.chance(0.05)
+          else if (d.chance(0.3)) held.dropped(up)
+          else if (d.chance(0.25)) {
+            const next = connection(), from = last
+            if (!ended && held.resume(by, next, from)) (count.back++, (up = next), last > from && count.missed++)
+            else (count.over++, start())
+          }
+          if (!up.dead) expect(shown.all).toEqual(steady.all)
+        }
+      }
+      const pages = ['bia', 'bia', 'carla'].map(watch)
+      for (const _ of replies(t, 120, seed, {})) for (const each of pages) each()
+    }
+    expect(count.back).toBeGreaterThan(400)
+    expect(count.missed).toBeGreaterThan(300)
+    expect(count.over).toBeGreaterThan(10)
+    expect(count.changes).toBeGreaterThan(1_000)
+    expect(count.reads).toBe(0) // it never had to ask for a reply's steps again
+  }, 60_000)
 })
 
 describe('what is kept for pages that are away', () => {
@@ -226,13 +331,13 @@ describe('what is kept for pages that are away', () => {
   it('what goes to many is kept once, for as long as any of them has it', () => {
     const all = new HeldLines()
     const team = Array.from({ length: 50 }, (_, i) => line(all, { who: { person: `p${i}`, role: 'member' } }, true, `line-${i}`))
-    for (const t of team) t.held.dropped(t.first)
+    for (const t of team) (t.held.send(delta('a')), t.held.dropped(t.first))
     const said = message('x'.repeat(50_000))
     for (const t of team) t.held.send(said)
-    expect(all.size).toBeLessThan(2 * 60_000)
+    expect(all.size).toBeLessThan(2 * 65_000)
     for (const t of team.slice(1)) t.held.end()
     const back = conn()
-    expect(team[0]!.held.resume(team[0]!.held.holder, back, 0)).toBe(true)
+    expect(team[0]!.held.resume(team[0]!.held.holder, back, 1)).toBe(true)
     expect(back.msgs()).toEqual([said])
     team[0]!.held.end()
     expect(all.size).toBe(0)
@@ -248,13 +353,21 @@ describe('what is kept for pages that are away', () => {
     expect(all.size).toBe(0)
   })
 
+  it('nothing waits for a page that never heard a thing: it has no place to go on from', () => {
+    const { held, first, ended } = line()
+    held.beat()
+    held.dropped(first)
+    expect(ended()).toBe(1)
+  })
+
   it('a person has so many lines waiting: the one that waits the longest is let go, and no one else’s', () => {
     vi.useFakeTimers()
     const all = new HeldLines({ ...LIMITS, perPerson: 3 })
     const bia: Holder = { who: { person: 'bia', role: 'member' }, device: 'k1' }
     const other = line(all, { who: { person: 'carl', role: 'member' } })
-    other.held.dropped(other.first)
     const tabs = Array.from({ length: 5 }, () => line(all, bia))
+    for (const t of [other, ...tabs]) t.held.send(delta('a'))
+    other.held.dropped(other.first)
     for (const t of tabs) (vi.advanceTimersByTime(1), t.held.dropped(t.first))
     expect(tabs.map((t) => t.ended())).toEqual([1, 1, 0, 0, 0])
     expect(other.ended()).toBe(0)
@@ -352,7 +465,7 @@ describe('what a person gets when they come back', () => {
       const since = Date.now() - 60_000
       db.setMeta('heritageAt', heritage ? String(since) : '0')
       const pages = Object.values(who).map((p) => ({ p, away: open(p), stays: open(p, `other-${p.id}`) }))
-      for (const x of pages) x.away.held.dropped(x.away.first)
+      for (const { away, stays } of pages) (away.held.send(delta('a')), stays.held.send(delta('a')), away.held.dropped(away.first))
       const n = heritage ? 'h' : 'n'
       const messages = ['ch', 'ch2', 'closed', ...Object.values(who).map((p) => `dm-${p.id}`)].flatMap((c) => [say(`${n}-old-${c}`, c, `antes em ${c}`, since - 1_000), say(`${n}-new-${c}`, c, `agora em ${c}`)])
       const approvals = ['ch', 'ch2', 'closed', `dm-${who.bia.id}`].flatMap((c) => ['a1', 'a2'].map((a) => approval(`${n}-${c}-${a}`, c, who.bia.id, a)))
@@ -362,9 +475,9 @@ describe('what a person gets when they come back', () => {
       for (const m of memories) hub.emit({ type: 'memory', memory: m })
       for (const { p, away, stays } of pages) {
         const back = conn()
-        expect(away.held.resume(away.by, back, 0), p.name).toBe(true)
+        expect(away.held.resume(away.by, back, 1), p.name).toBe(true)
         const got = back.events()
-        expect(got, p.name).toEqual(stays.first.events()) // the same as their page that never left
+        expect(got, p.name).toEqual(stays.first.events().slice(1)) // the same as their page that never left
         const seen = messages.filter((m) => people.canSeeConversation(p, db.conversation(m.conversationId)) && people.visibleAt(p, m)).map((m) => m.id)
         expect(got.flatMap((e) => (e.type === 'message' ? e.message.id : [])), p.name).toEqual(seen)
         expect(got.flatMap((e) => (e.type === 'delta' ? e.id : [])), p.name).toEqual(seen)

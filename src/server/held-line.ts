@@ -30,7 +30,8 @@ export function heardUpTo(cursor: string): { id: string; n: number } | undefined
 
 // An event that is the whole of what it is about: a later one of the same takes its place, so only the last is kept. A
 // reply at work sends its message again, with every step so far, at each step. One that starts an attempt also clears
-// what came before it, so it always stays.
+// what came before it, so it always stays. So does the first of something in a list (`listed`): the window puts what is
+// new to it at the end, and hearing only the last would put it after what came in between.
 function whole(e: CoreEvent | undefined): string | undefined {
   if (e?.type === 'message') return e.attemptStart ? undefined : `message:${e.message.id}`
   if (e?.type === 'connector') return `connector:${e.connector.id}`
@@ -39,13 +40,15 @@ function whole(e: CoreEvent | undefined): string | undefined {
   return undefined
 }
 
+const listed = (e: CoreEvent | undefined): boolean => e?.type === 'message' || e?.type === 'connector'
+
 // Something left this person's sight (a message deleted, a channel they are no longer in, someone's role or access):
 // what was kept from before it could still show it, so none of that is sent again.
 const takesAway = (e: CoreEvent | undefined): boolean => !!e && (e.type.endsWith('_removed') || e.type === 'people')
 
 // A text kept once for all the lines it went to: what is said in a channel goes to everyone who reads it.
 type Text = { text: string; in: Set<Kept> }
-type Kept = { line: HeldLine; n: number; at: number; of: Text; whole?: string }
+type Kept = { line: HeldLine; n: number; at: number; of: Text; whole?: string; first?: boolean }
 // What one more thing in a line costs in memory, and a text: two bytes a character, as one with an emoji takes.
 const ENTRY = 200
 const weight = (text: string): number => text.length * 2 + ENTRY
@@ -130,11 +133,10 @@ export class HeldLine {
     const n = ++this.n
     this.line?.write(this.wire(n, now()))
     const is = whole(event)
-    if (is !== undefined) {
-      this.drop(this.last.get(is))
-      this.last.set(is, n)
-    }
-    this.kept.set(n, this.all.hold(text, { line: this, n, at: Date.now(), ...(is !== undefined ? { whole: is } : {}) }))
+    const before = is === undefined ? undefined : this.kept.get(this.last.get(is) ?? 0)
+    if (before && !before.first) this.drop(before.n)
+    if (is !== undefined) this.last.set(is, n)
+    this.kept.set(n, this.all.hold(text, { line: this, n, at: Date.now(), ...(is !== undefined ? { whole: is, first: !before && listed(event) } : {}) }))
     this.size += weight(text) + ENTRY
     while (this.size > this.all.limits.line) this.forget(this.kept.keys().next().value)
     this.all.fit()
@@ -156,7 +158,8 @@ export class HeldLine {
     if (this.over || this.line !== line) return false
     this.line = undefined
     this.away = { since: Date.now(), n: this.n }
-    if (this.keeps) this.all.waiting(this.holder)
+    // One that never carried anything (a page that gave up on it) has no place to go on from: no one comes back for it.
+    if (this.keeps && this.n) this.all.waiting(this.holder)
     else this.letGo()
     return true
   }
@@ -203,8 +206,8 @@ export class HeldLine {
     return `id: ${this.id}:${n}\ndata: ${text}\n\n`
   }
 
-  private drop(n: number | undefined): void {
-    const k = n === undefined ? undefined : this.kept.get(n)
+  private drop(n: number): void {
+    const k = this.kept.get(n)
     if (!k) return
     this.kept.delete(k.n)
     if (k.whole !== undefined && this.last.get(k.whole) === k.n) this.last.delete(k.whole)
