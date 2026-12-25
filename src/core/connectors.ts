@@ -18,6 +18,7 @@ import type { CoreEvent } from '../shared/rpc'
 import { CATALOG, entryOf, isBuiltin, ownAppOf, signsInFirst, type AppProvider, type CatalogEntry } from '../shared/connector-catalog'
 import { checkDeviceCode, deviceCode, GitHubSignInEnded, installedSomewhere, needsRenewal, renewGitHub, type GitHubTokens } from './github-sign-in'
 import { builtinLaunch, forgetBuiltin, handBuiltinTo, newCacheKey } from './builtin-servers'
+import { COMING_BACK, failingCutCalls } from './cut-answers'
 import {
   CONNECTOR_TIMEOUT_DEFAULT_S,
   CONNECTOR_TIMEOUT_MAX_S,
@@ -207,7 +208,8 @@ export function callError(e: unknown, timeoutMs = CALL_TIMEOUT_MS): string {
   return message || L('core.connectors.callFailedWithNoMessage')
 }
 
-// The connection closed with this call under way: the server got it, and may have run it or not.
+// The connection closed with this call under way, or its answer was cut with no way back to it (cut-answers.ts): the
+// server got it, and may have run it or not.
 const cutShort = (e: unknown): boolean => e instanceof McpError && e.code === ErrorCode.ConnectionClosed && /connection closed/i.test(e.message)
 
 export interface ConnectorDeps {
@@ -1015,7 +1017,8 @@ export class ConnectorManager {
         const http: StreamableHTTPClientTransport = new StreamableHTTPClientTransport(new URL(c.url!), {
           requestInit: { headers },
           authProvider: provider,
-          ...(fetchFn ? { fetch: fetchFn } : {})
+          reconnectionOptions: COMING_BACK,
+          fetch: failingCutCalls(fetchFn ?? ((input, init) => fetch(input, init)), (m) => http.onmessage?.(m))
         })
         transport = http
         // Google's servers open and list their tools for anyone, and ask for the sign-in only on a call: without
