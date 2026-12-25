@@ -567,6 +567,10 @@ export function routedHistory(db: Pick<Db, 'message'>, windowed: Message[], anch
   return [...before, ...since, anchor, ...alongside]
 }
 
+// A reply whose card the person answers with a click: a question, an approval, next steps, what could come next.
+const answeredByClick = (run: Run | undefined): boolean =>
+  run?.status === 'waiting_input' || run?.status === 'waiting_approval' || hasOpenSteps(run) || !!run?.result?.actions?.length
+
 export class Runner {
   // `solo`: the agent of a reply that goes one at a time (Agent.oneAtATime), held back while another of its replies runs.
   private queue: { job: () => Promise<unknown>; urgent: boolean; solo?: string }[] = []
@@ -706,12 +710,15 @@ export class Runner {
   // session, if its process closed; in a channel of several, the router. A first reply has no
   // session to start yet, and a mention or a pending question skips the router: then the
   // process started waits a couple of minutes and goes.
-  // `opened`: the person only opened the conversation. Its kept sessions start again, but not the router: a
-  // channel looked at without a message would hold a process for nothing.
+  // `opened`: the person only opened the conversation, most often to read it. Nothing starts for that: each
+  // process is time and memory for a message that may not come, and past the few that wait it closes the one
+  // of a conversation in use. The first thing written starts it. Except under a card that a click answers:
+  // no key comes before that, so its session (never the router) starts while the person reads.
   async typing(conversationId: string, threadId?: string, opened = false): Promise<void> {
     const { db, engines } = this.deps
     const conv = db.conversation(conversationId)
     if (!conv || this.paused) return
+    if (opened && !answeredByClick(db.recentMessages(conv.id, 1, threadId ?? null)[0]?.run)) return
     const members = this.members(conv)
     const settings = await this.deps.settings()
     const ready = (engine: EngineId): boolean => !!settings.engines[engine]?.installed && !!settings.engines[engine]?.loggedIn

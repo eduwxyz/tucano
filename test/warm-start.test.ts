@@ -2,7 +2,7 @@ import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFil
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { Agent, EngineId, Settings } from '../src/shared/types'
+import type { Agent, EngineId, Run, Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { claudeEngine } from '../src/core/engines/claude'
 import { fakeEngine } from '../src/core/engines/fake'
@@ -67,15 +67,46 @@ describe('while the person types', () => {
     expect(warmed).toEqual([`rewarm ${turns[0]!.session!.id}`, 'warm haiku'])
   })
 
-  it('opened without typing, starts the kept sessions but not the router', async () => {
+  it('opened to be read, starts nothing: the first thing written does', async () => {
     const r = runner()
-    await r.typing('c1', undefined, true)
-    expect(warmed).toEqual([])
+    await r.send('d1', 'oi')
     await r.send('c1', '@theo oi')
     await r.idle()
     warmed.length = 0
+    await r.typing('d1', undefined, true)
     await r.typing('c1', undefined, true)
+    expect(warmed).toEqual([])
+    await r.typing('d1')
     expect(warmed).toEqual([`rewarm ${turns[0]!.session!.id}`])
+  })
+
+  it('opened under a card a click answers, starts the kept session but not the router', async () => {
+    const r = runner()
+    await r.send('d1', 'oi')
+    await r.send('c1', '@theo oi')
+    await r.idle()
+    const session = (conversation: string): string => `rewarm ${turns[conversation === 'd1' ? 0 : 1]!.session!.id}`
+    const waits: Partial<Run>[] = [
+      { status: 'waiting_input' },
+      { status: 'waiting_approval' },
+      { status: 'done', stepsOpen: true },
+      { status: 'done', result: { title: 'Consulta marcada', rows: [], actions: ['Avisar minha mãe'] } }
+    ]
+    for (const conversation of ['d1', 'c1']) {
+      const reply = db.recentMessages(conversation, 1)[0]!
+      for (const run of waits) {
+        db.saveMessage({ ...reply, run: { ...reply.run!, ...run } })
+        warmed.length = 0
+        await r.typing(conversation, undefined, true)
+        expect(warmed, JSON.stringify(run)).toEqual([session(conversation)])
+      }
+      // Written after it, or in one of the conversation's threads: the card no longer has the last word there.
+      warmed.length = 0
+      await r.typing(conversation, reply.id, true)
+      db.saveMessage({ id: `after-${conversation}`, conversationId: conversation, author: { kind: 'person', id: db.ownerId() }, text: 'deixa', at: reply.at + 1 })
+      await r.typing(conversation, undefined, true)
+      expect(warmed).toEqual([])
+    }
   })
 
   it('starts nothing for a new thread, when paused, or with the router’s harness signed out', async () => {

@@ -4456,8 +4456,13 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
     window.addEventListener('tucano:reloading', save)
     return () => window.removeEventListener('tucano:reloading', save)
   }, [])
-  // Opened: the agent that answers here gets its process up while the person reads.
+  // Opened: only a card a click answers gets the agent's process up already (src/core/runs.ts).
   useEffect(() => typing(conversationId, threadId, true), [conversationId, threadId])
+  // Something to send in the field, however it got there (keys, a paste, dictation, a file, a draft left here):
+  // what will answer gets ready.
+  useEffect(() => {
+    if (text.trim() || images.length > 0) typing(conversationId, threadId)
+  }, [conversationId, threadId, text, images])
   // A picture right-clicked in a reply, "copy to prompt": it lands here as if it had been dropped,
   // and the draft keeps it from then on.
   useEffect(
@@ -4696,7 +4701,6 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
             onChange={(e) => {
               setText(e.target.value)
               updateMention(e.target.value, e.target.selectionStart)
-              if (e.target.value.trim()) typing(conversationId, threadId)
             }}
             onPaste={(e) => {
               const files = pastedFiles([...e.clipboardData.files], e.clipboardData.getData('text/plain'), true)

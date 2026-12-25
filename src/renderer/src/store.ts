@@ -1502,8 +1502,8 @@ export const muteReach = (messageId: string, on: boolean): void => void fire(L('
 export const submitDecisions = (messageId: string): Promise<void> => fire(L('ui.store.iCouldntSendTheAnswers'), 'submitDecisions', { messageId })
 
 // The person is writing: the core gets what will answer ready. Once in a while per place, and
-// nobody needs to hear if it didn't work. `opened`: they only opened it (the agent's kept session
-// starts again, while they read; the router waits for them to type).
+// nobody needs to hear if it didn't work. `opened`: they only opened it (nothing starts for that,
+// unless a click on its last card would call the agent).
 const typed = new Map<string, number>()
 export const typing = (conversationId: string, threadId?: string, opened = false): void => {
   const where = `${conversationId}:${threadId ?? ''}:${opened ? 'o' : 't'}`
