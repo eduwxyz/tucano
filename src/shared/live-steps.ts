@@ -37,7 +37,7 @@ class Version {
     this.steps = message.run!.steps.map((s) => JSON.stringify(s))
   }
 
-  // What changed since then, as JSON without its braces (each line adds its own count); undefined when nothing stayed.
+  // What changed since then, as JSON without its braces (each line adds its own number); undefined when nothing stayed.
   since(before: readonly string[]): string | undefined {
     if (this.changes.has(before)) return this.changes.get(before)
     let from = 0
@@ -109,10 +109,10 @@ export class StepsIn {
     this.known.delete(message.id)
     const asked = { message, conversationId: message.conversationId }
     this.asked.set(message.id, asked)
-    const answer = (now?: Step[]): void => {
+    const answer = (read?: Step[]): void => {
       if (this.asked.get(message.id) !== asked) return
       this.asked.delete(message.id)
-      if (now) this.put(asked.message, n, now)
+      if (read) this.put(asked.message, n, read)
     }
     this.read(message.id).then(answer, () => answer())
   }

@@ -1,6 +1,8 @@
 // A reply at work sent as what changed (src/shared/live-steps.ts). A page that takes changes has to end up, at every
 // event, with exactly what a page that gets whole messages has: these put the two side by side, for the same person,
 // through the core's own rules and the server's own writing.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { Agent, Message, PersonAccess, Run, Step } from '../src/shared/types'
 import type { CoreEvent } from '../src/shared/rpc'
@@ -276,6 +278,10 @@ describe('a page that takes changes, beside one that gets every message whole', 
 const hubAdd = (t: ReturnType<typeof team>, page: Page, person: string): void => void t.hub.add(page, { person })
 
 describe('who gets a change', () => {
+  it('is the page the server serves, which asks for it (the bridge script in src/server/index.ts)', () => {
+    expect(readFileSync(join(import.meta.dirname, '..', 'src', 'server', 'index.ts'), 'utf8')).toContain("new EventSource('./events?steps=1")
+  })
+
   it('is who may read the message: nothing for anyone else, and whole for someone who sees it again', () => {
     const t = team()
     const [ana, bia, rui] = [t.open(t.ana), t.open('bia'), t.open('rui')]
