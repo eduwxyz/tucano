@@ -4,19 +4,17 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Agent, Message, PersonAccess, Run, Step } from '../src/shared/types'
 import type { CoreEvent } from '../src/shared/rpc'
-import { StepsIn, StepsOut, type StepsChange } from '../src/shared/live-steps'
+import { StepsIn, StepsOut, type LineWire } from '../src/shared/live-steps'
 import { messageJson } from '../src/server/event-stream'
 import { Db } from '../src/core/db'
 import { Hub, People, type PortLike } from '../src/core/people'
-
-type Sent = { event: CoreEvent } | { steps: StepsChange }
 
 // A page at the end of a server's line: what comes is written out and read back, as over the network.
 class Page implements PortLike {
   heard: string[] = [] // each event as the page has it, whole
   bytes = 0
   changes = 0
-  lose = 0 // how many of the next changes never arrive
+  lose = 0 // how many of the next versions never arrive
   reads: { id: string; answer: (steps?: Step[]) => void; fail: () => void }[] = []
   out: StepsOut | undefined
   private in = new StepsIn(
@@ -27,11 +25,11 @@ class Page implements PortLike {
     if (asks) this.out = new StepsOut()
   }
   postMessage(msg: unknown): void {
-    const text = this.out?.json(msg) ?? messageJson(msg)
+    const text = this.out ? this.out.json(msg, messageJson) : messageJson(msg)
     this.bytes += text.length
-    const m = JSON.parse(text) as Sent
-    if ('event' in m) return this.in.event(m.event)
+    const m = JSON.parse(text) as LineWire
     if (this.lose-- > 0) return
+    if ('event' in m) return this.in.event(m.event, m.n)
     this.changes++
     this.in.change(m.steps)
   }
@@ -390,21 +388,23 @@ describe('a change that doesn’t fit what the page has', () => {
     }
   })
 
-  it('the same change twice is not put on top of itself', () => {
-    const t = team()
+  it('any version lost is noticed, a whole one too, and the same change twice is not put on top of itself', () => {
+    const change = (page: Page, m: Message, steps: Step[]): void => ((m.run = { ...m.run!, steps }), page.postMessage({ event: { type: 'message', message: { ...m } } }))
+    const page = new Page(true), m = reply('r1')
+    change(page, m, calls(2))
+    page.lose = 1
+    change(page, m, [step('first'), ...calls(2)]) // nothing in common with the one before: whole
+    change(page, m, [step('first'), ...calls(3)])
+    expect(page.heard).toHaveLength(1)
+    expect(page.reads).toHaveLength(1)
+
     const shown: CoreEvent[] = []
-    const page = new StepsIn((e) => void shown.push(e), () => new Promise(() => {}))
-    const out = new StepsOut()
-    const m = reply('r1', 'open', { run: { status: 'working', steps: calls(1) } })
-    const wire = (): { event: CoreEvent } => ({ event: { type: 'message', message: { ...m } } })
-    expect(out.json(wire())).toBeUndefined()
-    page.event(JSON.parse(JSON.stringify(wire())).event)
-    m.run = { ...m.run!, steps: calls(2) }
-    const change = (JSON.parse(out.json(wire())!) as { steps: StepsChange }).steps
-    page.change(change)
-    page.change(change)
+    const twice = new StepsIn((e) => void shown.push(e), () => new Promise(() => {}))
+    twice.event({ type: 'message', message: reply('r1', 'open', { run: { status: 'working', steps: calls(1) } }) }, 0)
+    const next = { n: 1, from: 1, message: reply('r1'), steps: [step('s1')] }
+    twice.change(next)
+    twice.change(next)
     expect(shown).toHaveLength(2)
-    t.db.close()
   })
 })
 
@@ -447,10 +447,10 @@ describe('the window’s state', () => {
       lose: 0,
       changes: 0,
       postMessage(msg) {
-        const change = out?.json(msg)
-        if (change && this.lose-- > 0) return
-        if (change) this.changes++
-        w.take(JSON.parse(change ?? messageJson(msg)))
+        const m = JSON.parse(out ? out.json(msg, messageJson) : messageJson(msg)) as LineWire
+        if (this.lose-- > 0) return
+        if ('steps' in m) this.changes++
+        w.take(m)
       },
       close: () => {}
     }

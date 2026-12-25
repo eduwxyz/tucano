@@ -11,10 +11,11 @@ import type { CoreEvent } from './rpc'
 import type { Message, Step } from './types'
 
 // `message` is all of it but its steps. They are the first `from` of the version before, and then `steps`.
-// `n` counts the changes since the message last went whole, this one included: a page that missed one can tell.
+// `n` numbers the versions of a reply on this line, the whole ones too: a page that missed any of them can tell.
 export type StepsChange = { n: number; from: number; message: Message; steps: Step[] }
+export type LineWire = { event: CoreEvent; n?: number } | { steps: StepsChange }
 
-// What an end of a line knows of a reply at work: its steps in the version that went last.
+// What an end of a line knows of a reply at work: its steps in the version that went last, and that one's number.
 type Known<S> = { steps: readonly S[]; n: number; conversationId: string }
 
 // What leaves the page's sight takes this with it (a reply deleted while it worked never says it ended).
@@ -52,18 +53,24 @@ let now: Version | undefined
 export class StepsOut {
   private known = new Map<string, Known<string>>()
 
-  // The change to send in place of this message from the core, as JSON; undefined when it goes as it is.
-  json(sent: unknown): string | undefined {
+  // What this line gets for something the core sent, as JSON: the change, or what `whole` writes.
+  json(sent: unknown, whole: (sent: unknown) => string): string {
     const e = (sent as { event?: CoreEvent }).event
-    if (e?.type !== 'message') return void (e && forget(this.known, e))
+    if (e?.type !== 'message') {
+      if (e) forget(this.known, e)
+      return whole(sent)
+    }
     const { id, conversationId, run } = e.message
-    if (run?.status !== 'working') return void this.known.delete(id)
+    if (run?.status !== 'working') {
+      this.known.delete(id)
+      return whole(sent)
+    }
     if (!now || now.sent !== sent) now = new Version(sent, e.message)
-    const before = e.attemptStart ? undefined : this.known.get(id)
-    const change = before && now.since(before.steps)
-    const n = before && change ? before.n + 1 : 0
+    const before = this.known.get(id)
+    const n = before ? before.n + 1 : 0
     this.known.set(id, { steps: now.steps, n, conversationId })
-    return change && `{"steps":{"n":${n},${change}}}`
+    const change = before && !e.attemptStart && now.since(before.steps)
+    return change ? `{"steps":{"n":${n},${change}}}` : `${whole(sent).slice(0, -1)},"n":${n}}`
   }
 }
 
@@ -76,11 +83,12 @@ export class StepsIn {
   // `out`: where every event goes, whole. `read`: a message's steps as they are now, from the core.
   constructor(private out: (e: CoreEvent) => void, private read: (id: string) => Promise<Step[] | undefined>) {}
 
-  event(e: CoreEvent): void {
+  // `n`: the number of a whole version changes can start from. Without it none will (the desktop's window).
+  event(e: CoreEvent, n?: number): void {
     if (e.type === 'message') {
       const { id, conversationId, run } = e.message
       this.asked.delete(id)
-      if (run?.status === 'working') this.known.set(id, { steps: run.steps, n: 0, conversationId })
+      if (run && n !== undefined) this.known.set(id, { steps: run.steps, n, conversationId })
       else this.known.delete(id)
     } else if (e.type === 'delta') {
       const asked = this.asked.get(e.id)

@@ -542,7 +542,7 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     const line = openEventStream(res, { acceptEncoding: req.headers['accept-encoding'], userAgent: req.headers['user-agent'] }, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
     // A page that says it can gets only what changed in a reply at work, instead of all of it again (shared/live-steps.ts).
     const steps = url.searchParams.get('steps') === '1' ? new StepsOut() : undefined
-    const port = new Port((msg) => line.write(`data: ${steps?.json(msg) ?? messageJson(msg)}\n\n`))
+    const port = new Port((msg) => line.write(`data: ${steps ? steps.json(msg, messageJson) : messageJson(msg)}\n\n`))
     const id = randomUUID()
     // Ended by the server (the person was removed) or by the core (it closed the port): the page loses the line.
     const end = (): void => {
