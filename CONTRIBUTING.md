@@ -39,6 +39,8 @@ npm test
 
 Both must pass, and GitHub runs them (plus the build) on macOS, Linux and Windows for every pull request. Tests cover the core: the CLI stream parsers (with recorded outputs), context building, runs, limits, governance, routines, memory, the migration from the old name. A change in the core comes with a test.
 
+To look at a screen while you work, `node scripts/ui.mjs run` keeps the built app open between commands, on temporary data ([docs/ui-driver.md](docs/ui-driver.md)).
+
 For UI changes, attach a screenshot to the pull request. `node scripts/screens.mjs <folder>` opens the built app with Playwright on a temporary database and saves screenshots of the main screens.
 
 ## How the code is laid out
