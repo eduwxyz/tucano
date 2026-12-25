@@ -1,4 +1,4 @@
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -170,7 +170,11 @@ describe('the OpenCode engine on V2', () => {
   const calls = (): Call[] => (existsSync(join(dir, 'calls.jsonl')) ? readFileSync(join(dir, 'calls.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [])
   const runs = (): Call[] => calls().filter((c) => c.run)
   const servers = (): number => calls().filter((c) => c.serve).length - calls().filter((c) => c.ended).length
-  const stored = (): Record<string, { title?: string; turns: string[]; time: { archived?: number } }> => (existsSync(join(dir, 'sessions.json')) ? JSON.parse(readFileSync(join(dir, 'sessions.json'), 'utf8')) : {})
+  type Stored = { title?: string; turns: string[]; time: { archived?: number } }
+  const stored = (): Record<string, Stored> => {
+    const at = join(dir, 'sessions')
+    return Object.fromEntries((existsSync(at) ? readdirSync(at) : []).map((f) => [f.replace('.json', ''), JSON.parse(readFileSync(join(at, f), 'utf8')) as Stored]))
+  }
   const login = (...ids: string[]): void => writeFileSync(join(dir, 'logins.json'), JSON.stringify(ids.map((id) => ({ id, integrationID: 'acme', value: { type: 'key', key: 'x' } }))))
   const cwd = (): string => {
     const c = join(dir, 'agents', 'a1')
@@ -314,7 +318,7 @@ describe('the OpenCode engine on V2', () => {
   it('sends the whole conversation again when OpenCode no longer has the session', async () => {
     const e = make()
     const one = reply(await collect(e.run(kept('s1', false, 'primeira'))))
-    writeFileSync(join(dir, 'sessions.json'), '{}')
+    rmSync(join(dir, 'sessions'), { recursive: true }) // the person deleted it there
     const two = reply(await collect(e.run(kept('s1', true, 'segunda'))))
     expect(two).toMatchObject({ turn: '1' })
     expect(two.session).not.toBe(one.session)

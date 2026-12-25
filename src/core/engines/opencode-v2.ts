@@ -223,8 +223,8 @@ async function gatewayStatus(server: Server, cwd: string, signal?: AbortSignal):
 
 // The person's logins in OpenCode, as a list of ids, the one in use last: a new one, one that ended or
 // another chosen makes another list. A server read its providers with those there when it opened.
-async function loginsOf(server: Server): Promise<string | undefined> {
-  const { data } = await ask(server, 'GET', '/api/credential')
+async function loginsOf(server: Server, signal?: AbortSignal): Promise<string | undefined> {
+  const { data } = await ask(server, 'GET', '/api/credential', undefined, signal)
   return Array.isArray(data) ? (data as { id?: unknown }[]).map((c) => String(c?.id)).join() : undefined
 }
 
@@ -321,6 +321,7 @@ interface Kept {
 export class OpencodeV2 {
   private readonly kept = new Map<string, Kept>() // by the app's id for the session
   private readonly servers = new Set<Server>()
+  private readonly made = new Set<string>() // the sessions of this run of the app
   private readonly doomed = new Set<string>() // to delete, with no server open to ask
   private readonly removing = new Set<Promise<void>>()
   private readonly file: string
@@ -339,7 +340,7 @@ export class OpencodeV2 {
     let k = plan?.resume ? this.kept.get(plan.id) : undefined
     if (k) {
       k.running = true
-      await k.busy
+      await Promise.race([k.busy, new Promise((r) => signal.addEventListener('abort', r, { once: true }))])
       clearTimeout(k.timer)
       k.timer = undefined
       k.shape = shape
@@ -364,7 +365,10 @@ export class OpencodeV2 {
       if (plan && !before) {
         // Its first turn, or OpenCode no longer has it (the person deleted it): then the whole conversation goes again.
         if (plan.resume) input = plan.whole ?? turn
-        if (k) this.kept.delete(plan.id)
+        if (k) {
+          this.kept.delete(plan.id)
+          await this.forget(k.session, server)
+        }
         const id = await this.begin(server, shape.cwd)
         k = id ? { session: id, shape, usedAt: Date.now(), running: true } : undefined // can't be kept: it goes as a turn with no session
         if (k) this.kept.set(plan.id, k)
@@ -405,22 +409,23 @@ export class OpencodeV2 {
         if (session) await this.forget(session, server)
         await server?.close()
       }
-      if (this.doomed.size) this.sweep()
+      this.sweep()
     }
   }
 
-  // What a server for these settings is started with. The key has all of it, and the program's own
-  // date: a provider or a key the person changed, or an update of OpenCode, opens another.
+  // What a server for these settings is started with. The key has all of it, and which file the program
+  // is: a provider or a key the person changed, or an update of OpenCode, opens another.
   private async setup(bin: string, shape: TurnShape): Promise<{ key: string; env: NodeJS.ProcessEnv }> {
     const shell = await this.shellEnv()
     const config = JSON.stringify(opencodeV2Config(shape, userOpencodeProviders(undefined, true)))
-    let date = 0
+    let file: number[] = []
     try {
-      date = statSync(bin).mtimeMs
+      const { ino, size, mtimeMs } = statSync(bin)
+      file = [ino, size, mtimeMs]
     } catch {
       // gone: the start says so
     }
-    return { key: JSON.stringify([bin, date, shape.cwd, shape.model, shape.effort, shell, config]), env: { ...process.env, ...shell, ...opencodeV2Env(this.appDir), PWD: shape.cwd, OPENCODE_CONFIG_CONTENT: config } }
+    return { key: JSON.stringify([bin, file, shape.cwd, shape.model, shape.effort, shell, config]), env: { ...process.env, ...shell, ...opencodeV2Env(this.appDir), PWD: shape.cwd, OPENCODE_CONFIG_CONTENT: config } }
   }
 
   private async start(bin: string, env: NodeJS.ProcessEnv, cwd: string, key?: string): Promise<Server | undefined> {
@@ -445,7 +450,8 @@ export class OpencodeV2 {
   // when it was started with something else, a login changed, or it doesn't answer as it should.
   private async current(server: Server, session: string, shape: TurnShape, key: string): Promise<Usage | undefined> {
     if (!server.alive() || server.key !== key || server.logins === undefined) return undefined
-    const [{ data }, logins, gateway] = await Promise.all([ask(server, 'GET', `/api/session/${session}`), loginsOf(server), shape.mcpUrl ? gatewayStatus(server, shape.cwd) : 'connected'])
+    const soon = AbortSignal.timeout(3_000) // one that hung is left for another
+    const [{ data }, logins, gateway] = await Promise.all([ask(server, 'GET', `/api/session/${session}`, undefined, soon), loginsOf(server, soon), shape.mcpUrl ? gatewayStatus(server, shape.cwd, soon) : 'connected'])
     return logins === server.logins && gateway === 'connected' ? sessionUsage(data) : undefined
   }
 
@@ -510,9 +516,9 @@ export class OpencodeV2 {
   }
 
   clean(): void {
-    const mine = new Set([...this.kept.values()].map((k) => k.session))
-    for (const s of this.noted()) if (!mine.has(s)) this.doomed.add(s)
-    if (this.doomed.size) this.sweep()
+    const goOn = new Set([...this.kept.values()].map((k) => k.session))
+    for (const s of this.noted()) if (!goOn.has(s) && !this.made.has(s)) this.doomed.add(s)
+    this.sweep()
   }
 
   release(id: string): void {
@@ -552,6 +558,7 @@ export class OpencodeV2 {
   }
 
   private note(session: string, gone = false): string {
+    this.made.add(session)
     try {
       mkdirSync(join(this.appDir, 'v2'), { recursive: true })
       writeFileSync(this.file, JSON.stringify([...this.noted().filter((s) => s !== session), ...(gone ? [] : [session])]))
@@ -564,7 +571,6 @@ export class OpencodeV2 {
   private async remove(server: Server, session: string): Promise<boolean> {
     const { status } = await ask(server, 'DELETE', `/api/session/${session}`)
     if (status !== 204 && status !== 200 && status !== 404) return false
-    this.doomed.delete(session)
     this.note(session, true)
     return true
   }
@@ -576,19 +582,25 @@ export class OpencodeV2 {
     this.sweep()
   }
 
+  // One that can't be deleted now stays written down: the app's next start tries again.
   private sweeping = false
   private sweep(): void {
     const bin = this.bin()
-    if (!bin || this.sweeping) return // at the app's start it may not be found yet: the next turn tries again
+    if (!bin || this.sweeping || !this.doomed.size) return // at the app's start it may not be found yet: the next turn tries again
     this.sweeping = true
     this.removes(
       (async () => {
         const env = { ...process.env, ...(await this.shellEnv()), ...opencodeV2Env(this.appDir), OPENCODE_CONFIG_CONTENT: JSON.stringify(opencodeV2Config({ system: '' })) }
         const server = await this.start(bin, env, this.appDir)
-        if (!server) return
-        for (const s of this.doomed) if (!(await this.remove(server, s))) break
-        await server.close()
-      })().finally(() => (this.sweeping = false))
+        for (const s of this.doomed) {
+          this.doomed.delete(s)
+          if (server) await this.remove(server, s)
+        }
+        await server?.close()
+      })().finally(() => {
+        this.sweeping = false
+        this.sweep() // those let go meanwhile
+      })
     )
   }
 

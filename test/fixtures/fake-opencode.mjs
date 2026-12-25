@@ -6,13 +6,16 @@
 // "caia" cuts the event stream after the first piece, "enorme" uses 70,000 tokens.
 // FAKE_OPENCODE_OLD=1: a server that takes no archiving. Every call and request goes to calls.jsonl.
 import { createServer } from 'node:http'
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const dir = process.env.FAKE_OPENCODE_DIR
 const log = (entry) => appendFileSync(join(dir, 'calls.jsonl'), `${JSON.stringify({ pid: process.pid, ...entry })}\n`)
 const read = (name, none) => (existsSync(join(dir, name)) ? JSON.parse(readFileSync(join(dir, name), 'utf8')) : none)
-const write = (name, v) => writeFileSync(join(dir, name), JSON.stringify(v))
+// A session is a file of its own, sessions/<id>.json: servers write at the same time.
+const sessionFile = (id) => join('sessions', `${id}.json`)
+const save = (id, v) => (mkdirSync(join(dir, 'sessions'), { recursive: true }), writeFileSync(join(dir, sessionFile(id)), JSON.stringify(v)))
+const fresh = (title) => ({ title, turns: [], tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }, cost: 0, time: {} })
 const out = (msg) => process.stdout.write(`${JSON.stringify(msg)}\n`)
 const args = process.argv.slice(2)
 const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined)
@@ -29,8 +32,8 @@ if (args[0] === 'serve') {
     const say = (status, v) => res.writeHead(status, { 'content-type': 'application/json' }).end(v === undefined ? '' : JSON.stringify(v))
     if (req.headers.authorization !== auth) return say(401, {})
     log({ request: `${req.method} ${path}` })
-    const sessions = read('sessions.json', {})
     const id = /^\/api\/session\/([^/]+)$/.exec(path)?.[1]
+    const session = id && read(sessionFile(id))
     if (path === '/api/info') return say(200, { version: '2.3.2' })
     if (path === '/api/mcp') return say(200, { data: [{ name: 'tucano', status: { status: 'connected' } }] })
     if (path === '/api/credential') return say(200, { data: read('logins.json', []) })
@@ -42,31 +45,29 @@ if (args[0] === 'serve') {
       return void res.on('close', () => listeners.delete(res))
     }
     if (path === '/api/session' && req.method === 'POST') {
-      const { id, title, location } = JSON.parse(body)
-      write('sessions.json', { ...sessions, [id]: { title, location, turns: [], tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }, cost: 0, time: {} } })
+      const { id, title } = JSON.parse(body)
+      save(id, fresh(title))
       return say(200, { data: { id } })
     }
-    if (id && !sessions[id]) return say(404, { _tag: 'SessionNotFoundError' })
-    if (id && req.method === 'GET') return say(200, { data: { id, ...sessions[id] } })
+    if (id && !session) return say(404, { _tag: 'SessionNotFoundError' })
+    if (id && req.method === 'GET') return say(200, { data: { id, ...session } })
     if (id && req.method === 'PATCH') {
-      if (JSON.parse(body).archived && !process.env.FAKE_OPENCODE_OLD) sessions[id].time.archived = 1
-      write('sessions.json', sessions)
+      if (JSON.parse(body).archived && !process.env.FAKE_OPENCODE_OLD) save(id, { ...session, time: { archived: 1 } })
       return say(204)
     }
     if (id && req.method === 'DELETE') {
-      delete sessions[id]
-      write('sessions.json', sessions)
+      rmSync(join(dir, sessionFile(id)))
       return say(204)
     }
     if (path === '/fake/turn') {
       const { session, title, prompt } = JSON.parse(body)
-      const s = (sessions[session] ??= { title, turns: [], tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }, cost: 0, time: {} })
+      const s = read(sessionFile(session)) ?? fresh(title)
       s.turns.push(prompt)
       const input = prompt.includes('enorme') ? 70_000 : 403
       s.tokens.input += input
       s.tokens.output += 5
       s.cost += 0.01
-      write('sessions.json', sessions)
+      save(session, s)
       const message = `msg_${s.turns.length}`
       const text = `server=${process.pid} session=${session} turn=${s.turns.length}`
       const tell = (type, data, of = session) => listeners.forEach((l) => l.write(`data: ${JSON.stringify({ id: 'evt_1', created: 1, type, data: { sessionID: of, assistantMessageID: message, ordinal: 0, ...data } })}\n\n`))
