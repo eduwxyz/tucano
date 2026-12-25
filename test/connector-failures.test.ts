@@ -18,10 +18,10 @@ import { join } from 'node:path'
 const dir = process.argv[2], how = readFileSync(join(dir, 'how'), 'utf8'), log = (line) => appendFileSync(join(dir, 'log'), line + '\\n')
 log('start')
 if (how === 'crash') process.exit(1)
-if (how === 'mute') setInterval(() => {}, 1000)
 const say = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\\n')
 const text = (t) => ({ content: [{ type: 'text', text: t }] })
 const schema = { type: 'object', properties: {} }
+const tools = [{ name: 'read_mail', description: 'Reads.', inputSchema: schema, annotations: { readOnlyHint: true } }, { name: 'send_email', description: 'Sends an email.', inputSchema: schema }]
 let buffer = ''
 process.stdin.on('data', (d) => {
   buffer += d
@@ -29,10 +29,11 @@ process.stdin.on('data', (d) => {
     const m = JSON.parse(buffer.slice(0, i))
     buffer = buffer.slice(i + 1)
     if (m.id === undefined || how === 'mute') continue
-    if (m.method === 'initialize') say(m.id, { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 't', version: '1' } })
+    if (m.method === 'initialize') say(m.id, { protocolVersion: '2025-06-18', capabilities: { tools: { listChanged: true } }, serverInfo: { name: 't', version: '1' } })
     else if (m.method === 'tools/list') {
       if (how === 'ends listing') process.exit(1)
-      say(m.id, { tools: [{ name: 'read_mail', description: 'Reads.', inputSchema: schema, annotations: { readOnlyHint: true } }, { name: 'send_email', description: 'Sends an email.', inputSchema: schema }] })
+      log('list')
+      say(m.id, { tools })
       if (how === 'ends') setTimeout(() => process.exit(1), 50)
     } else {
       const a = m.params.arguments ?? {}
@@ -40,7 +41,11 @@ process.stdin.on('data', (d) => {
       if (a.do === 'die') setTimeout(() => process.exit(1), 100)
       else if (a.do === 'wait') setTimeout(() => say(m.id, text('late')), 3000)
       else if (a.do === 'too much') say(m.id, text('x'.repeat(11 * 1024 * 1024)))
-      else if (a.do === 'answer and end') (say(m.id, text('sent')), setTimeout(() => process.exit(0), 50))
+      else if (a.do === 'add a tool') {
+        tools.push({ name: 'archive_email', description: 'Archives.', inputSchema: schema })
+        process.stdout.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }) + '\\n')
+        say(m.id, text('added'))
+      } else if (a.do === 'answer and end') (say(m.id, text('sent')), setTimeout(() => process.exit(0), 50))
       else say(m.id, text('sent'))
     }
   }
@@ -138,6 +143,15 @@ describe('a local server that stops in the middle of a call', () => {
     expect(await second).not.toBe('it worked')
   }, 30_000)
 })
+
+it('a server whose tools changed is asked for them once', async () => {
+  await add('well')
+  await until(() => status() === 'connected', 'connected')
+  await connectors.call(id, 'read_mail', { do: 'add a tool' })
+  await until(() => db.tools(id).length === 3, 'the new tool')
+  await breath(300)
+  expect(log().filter((l) => l === 'list')).toHaveLength(2) // when it connected, and now
+}, 30_000)
 
 describe('a local server that keeps failing', () => {
   const WAITS = [2_000, 5_000, 15_000, 60_000, 300_000]

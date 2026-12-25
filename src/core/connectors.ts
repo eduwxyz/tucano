@@ -990,7 +990,7 @@ export class ConnectorManager {
 
     const client = new Client(
       { name: 'tucano', version: '0.1.0' },
-      { listChanged: { tools: { onChanged: () => void this.refreshTools(slot).catch(() => {}) } } }
+      { listChanged: { tools: { autoRefresh: false, onChanged: () => void this.refreshTools(slot).catch(() => {}) } } } // the SDK would ask for the list too, and only drop it
     )
     let transport: Transport
     const renewal: Renewal = {}
@@ -1171,7 +1171,7 @@ export class ConnectorManager {
     if (!nodeOf(this.deps.db.connector(id)?.url)) throw new Error('not a computer')
     await this.disconnect(id)
     this.setStatus(id, 'connecting')
-    const client = new Client({ name: 'tucano', version: '0.1.0' }, { listChanged: { tools: { onChanged: () => void this.refreshTools(id).catch(() => {}) } } })
+    const client = new Client({ name: 'tucano', version: '0.1.0' }, { listChanged: { tools: { autoRefresh: false, onChanged: () => void this.refreshTools(id).catch(() => {}) } } })
     try {
       await client.connect(transport, { timeout: CONNECT_TIMEOUT_MS })
     } catch (e) {
