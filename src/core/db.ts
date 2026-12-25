@@ -2001,8 +2001,10 @@ export class Db {
   }
 
   // Whether a reply in a conversation waits to try again by itself (Runner.waitToRetry).
+  // The + keeps SQLite off the indexes by conversation, which read every message there: messages_retry
+  // holds only the replies waiting, in the whole Tucano. Every 30 seconds, for each routine that waits for quiet.
   retryingIn(conversationId: string): boolean {
-    return !!this.db.prepare("SELECT 1 FROM messages WHERE json_extract(run, '$.retryAt') IS NOT NULL AND conversation_id = ? LIMIT 1").get(conversationId)
+    return !!this.db.prepare("SELECT 1 FROM messages WHERE json_extract(run, '$.retryAt') IS NOT NULL AND +conversation_id = ? LIMIT 1").get(conversationId)
   }
 
   // The latest question waiting for me, however much was said after it. `threadId`: in that thread; null: outside threads.
@@ -2041,16 +2043,22 @@ export class Db {
 
   // Threads quiet since `before`, active after `since`, with something said after their summary.
   // From the replies (the thread index), then each one's first message: not every message, every minute.
+  // Only the replies after `since` are opened: a thread's last one is among them, or the thread is out anyway.
   quietThreads(before: number, since: number): { id: string; conversationId: string; last: number }[] {
     const rows = this.db
       .prepare(
         `SELECT r.id, r.conversation_id, t.last, COALESCE(json_extract(r.thread_summary, '$.until'), 0) AS until
-         FROM (SELECT thread_id, MAX(at) AS last FROM messages WHERE thread_id IS NOT NULL AND author_kind != 'system' GROUP BY thread_id) t
+         FROM (SELECT thread_id, MAX(at) AS last FROM messages WHERE thread_id IS NOT NULL AND at > ? AND author_kind != 'system' GROUP BY thread_id) t
          CROSS JOIN messages r ON r.id = t.thread_id
-         WHERE r.thread_id IS NULL AND t.last < ? AND t.last > ? AND t.last > until ORDER BY t.last`
+         WHERE r.thread_id IS NULL AND t.last < ? AND t.last > until ORDER BY t.last`
       )
-      .all(before, since) as Row[]
+      .all(since, before) as Row[]
     return rows.map((r) => ({ id: str(r['id']), conversationId: str(r['conversation_id']), last: Number(r['last']) }))
+  }
+
+  // How many replies a thread got after `at`, the system's notes left out. None is opened.
+  repliesAfter(conversationId: string, threadId: string, at: number): number {
+    return Number(this.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE conversation_id = ? AND thread_id = ? AND at > ? AND author_kind != 'system'").get(conversationId, threadId, at)?.['n'] ?? 0)
   }
 
   // The agents' replies, newest first (what ran: src/core/mcp.ts's list_runs). `agentId`: only its; `since`: after then.
