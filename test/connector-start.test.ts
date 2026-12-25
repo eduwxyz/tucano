@@ -1,6 +1,6 @@
 // A local connector started without npx (src/core/connector-start.ts): the real npx of this computer, with a
 // registry of our own on 127.0.0.1 and a cache of its own, against the program started by itself.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -18,7 +18,6 @@ const isWin = process.platform === 'win32'
 const SERVER = (version: string): string => `#!/usr/bin/env node
 const fs = require('fs')
 fs.appendFileSync(process.env.SAYS, JSON.stringify({ version: '${version}', file: __filename, args: process.argv.slice(2), node: process.execPath, cwd: process.cwd(), env: process.env }) + '\\n')
-if (process.env.BROKEN && process.env.npm_execpath === undefined) process.exit(1)
 let text = ''
 process.stdin.on('data', (d) => {
   text += d
@@ -145,6 +144,10 @@ describe('a connector added with npx', { timeout: 60_000 }, () => {
     connectors.connectAll() // the app opened offline
     await connectors.settled()
     expect(connectors.get(id)?.status).toBe('connected')
+    const { at } = (await known(id))!
+    await connectors.reconnect(id)
+    expect(connectors.get(id)?.status).toBe('connected')
+    expect((await known(id))!.at).toBe(at) // npx says there is nothing newer, but only from its cache
   })
 
   it('gets a new version at the start after the one that found it, and at once from the button', async () => {
@@ -193,12 +196,12 @@ describe('a connector added with npx', { timeout: 60_000 }, () => {
     await learn(fixed)
     const before = asked.length
     for (const id of [latest, fixed]) await again(id)
-    const a = (await known(fixed))!
-    await secrets.setJson(`connector:${fixed}:start`, { ...a, at: 0 })
-    await again(fixed)
-    await new Promise((r) => setTimeout(r, 300))
+    for (const id of [fixed, latest]) await secrets.setJson(`connector:${id}:start`, { ...(await known(id))!, at: 0 })
     expect(asked.length).toBe(before)
+    for (const id of [fixed, latest]) await again(id)
+    await until(async () => (await known(latest))!.at > 0) // one at a time: the other's would have come first
     expect((await known(fixed))!.at).toBe(0)
+    expect(asked.length).toBe(before + 1)
   })
 
   it('goes through npx in the same start when what it installed is gone, half there or changed', async () => {
@@ -207,6 +210,9 @@ describe('a connector added with npx', { timeout: 60_000 }, () => {
     const a = (await known(id))!
     const installed = join(a.npx!.program, '..', '..')
     rmSync(join(installed, '@lab', 'echo', 'cli.js')) // npm's own record still says it is all there: it is started, and fails
+    expect(await again(id)).toBeGreaterThan(0)
+    await learn(id)
+    utimesSync(join(installed, '.package-lock.json'), 1, 1) // written by another npx meanwhile
     expect(await again(id)).toBeGreaterThan(0)
     await learn(id)
     rmSync(join(dir, 'cache'), { recursive: true, force: true }) // npm cache clean
@@ -218,8 +224,8 @@ describe('a connector added with npx', { timeout: 60_000 }, () => {
     const id = await add('-y', '@lab/echo')
     await learn(id)
     const a = (await known(id))!
-    // It opens only with npm's variables, which these don't have: a server that needs something this doesn't know.
-    await secrets.setJson(`connector:${id}:start`, { ...a, npx: { ...a.npx!, program: a.npx!.program, env: { ...a.npx!.env, NODE_OPTIONS: '--no-such-option' } } })
+    // It can't open with these variables: a server that needs something of npx's that this doesn't know.
+    await secrets.setJson(`connector:${id}:start`, { ...a, npx: { ...a.npx!, env: { ...a.npx!.env, NODE_OPTIONS: '--no-such-option' } } })
     await again(id)
     expect((await known(id))!.npx).toBeUndefined()
     await again(id)
@@ -245,9 +251,12 @@ describe('a connector added with npx', { timeout: 60_000 }, () => {
   it('keeps nothing of a connector that was removed, and starts another command as it is written', async () => {
     const id = await add('-y', '@lab/echo')
     await learn(id)
-    await connectors.update(id, { args: ['-y', 'tools@2.0.0', 'one'] })
+    await connectors.update(id, { args: ['-y', '-p', '@lab/echo', 'mcp-echo'] })
     await connectors.settled()
+    const n = asked.length
+    await until(() => asked.length > n) // npx is being asked about it
     await connectors.remove(id)
+    await learn(await add('-y', '@lab/echo')) // the next question: that one has ended
     expect(await known(id)).toBeUndefined()
   })
 })

@@ -130,7 +130,7 @@ function learned(asked: Start, npx: NonNullable<ReturnType<typeof npxAsked>>, sa
   // Only what npx added, and as it would be for the command itself and not for the question.
   const added = Object.fromEntries(Object.entries(env).filter(([k, v]) => asked.env[k] !== v))
   delete added['npm_config_yes']
-  delete added['npm_config_fetch_retries']
+  if (added['npm_config_fetch_retries'] === '0') delete added['npm_config_fetch_retries'] // install, below
   if (npx.yes) added['npm_config_yes'] = 'true'
   if (!npx.named) delete added['npm_config_package']
   added['npm_lifecycle_script'] = (env['npm_lifecycle_script'] ?? '').replace('node', program)
@@ -163,7 +163,7 @@ function here(asked: Start, known: Known): Start | undefined {
   return uvx ? { ...asked, args: [...uvx.head, '--offline', ...uvx.rest], known: true } : undefined
 }
 
-// Runs npx or uvx to its end, out of sight. `code` undefined: it took too long, or the app is closing.
+// Runs npx or uvx to its end, out of sight. No `code`: it took too long, or the app is closing.
 function run(s: Start, args: string[], ms: number, quit: AbortSignal): Promise<{ code?: number; out: string; err: string }> {
   return new Promise((resolve) => {
     const r: { code?: number; out: string; err: string } = { out: '', err: '' }
@@ -171,18 +171,21 @@ function run(s: Start, args: string[], ms: number, quit: AbortSignal): Promise<{
     const child = spawn(p.file, p.args, { env: s.env, stdio: ['ignore', 'pipe', 'pipe'], detached: !isWin, windowsHide: true, windowsVerbatimArguments: p.verbatim })
     child.stdout.setEncoding('utf8').on('data', (d: string) => (r.out += d))
     child.stderr.setEncoding('utf8').on('data', (d: string) => (r.err += d))
+    let stopped: NodeJS.Timeout | undefined
     const stop = (): void => {
-      if (child.pid) killTree(child.pid, 'SIGKILL')
-      done()
+      const kill = (signal: NodeJS.Signals): void => void (child.pid && killTree(child.pid, signal))
+      kill('SIGTERM') // npm puts back what it was changing
+      stopped ??= setTimeout(() => kill('SIGKILL'), 2000).unref()
     }
     const timer = setTimeout(stop, ms)
-    const done = (code?: number | null): void => {
+    const done = (code: number | null): void => {
       clearTimeout(timer)
+      clearTimeout(stopped)
       quit.removeEventListener('abort', stop)
-      resolve({ ...r, ...(typeof code === 'number' ? { code } : {}) })
+      resolve({ ...r, ...(stopped ? {} : { code: code ?? -1 }) })
     }
     quit.addEventListener('abort', stop)
-    child.on('error', () => done(-1)).on('close', (code) => done(code))
+    child.on('error', () => done(-1)).on('close', done)
   })
 }
 
