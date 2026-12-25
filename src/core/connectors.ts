@@ -17,6 +17,7 @@ import type { CoreEvent } from '../shared/rpc'
 import { CATALOG, entryOf, isBuiltin, ownAppOf, signsInFirst, type AppProvider, type CatalogEntry } from '../shared/connector-catalog'
 import { checkDeviceCode, deviceCode, GitHubSignInEnded, installedSomewhere, needsRenewal, renewGitHub, type GitHubTokens } from './github-sign-in'
 import { builtinLaunch, forgetBuiltin, handBuiltinTo, newCacheKey } from './builtin-servers'
+import { ConnectorStarts, type Start } from './connector-start'
 import {
   CONNECTOR_TIMEOUT_DEFAULT_S,
   CONNECTOR_TIMEOUT_MAX_S,
@@ -225,6 +226,7 @@ export interface ConnectorDeps {
   ownAppOf?: (url: string | undefined) => CatalogEntry['app'] // which servers sign in with the person's app; tests point it at their own
   signsInFirst?: (url: string | undefined) => boolean // which servers sign in before connecting (CatalogEntry.signsInFirst); tests too
   personalIdleMs?: number // how long a person's own process stays open unused; tests shorten it
+  firstLookMs?: number // how long after a connector opens npx is asked about it (core/connector-start.ts); tests shorten it
   githubFetch?: typeof fetch // what reaches github.com for the sign-in by code and its renewals; tests fake it
 }
 
@@ -412,8 +414,11 @@ export class ConnectorManager {
   // Connectors whose saved sign-in a server turned away even renewed, or that lacks a permission a tool needs:
   // renewing it again gets the same answer, so the next Authorize goes to the browser. The value says why.
   private freshSignIn = new Map<string, string>()
+  private starts: ConnectorStarts // how a local connector starts without npx
 
-  constructor(private deps: ConnectorDeps) {}
+  constructor(private deps: ConnectorDeps) {
+    this.starts = new ConnectorStarts(deps.secrets, deps.firstLookMs)
+  }
 
   private builtinRoot(): string {
     return this.deps.builtinRoot ?? join(tmpdir(), 'tucano-connectors')
@@ -757,6 +762,7 @@ export class ConnectorManager {
   async remove(id: string): Promise<void> {
     for (const slot of this.slotsOf(id)) if (personOf(slot)) await this.drop(slot) // each person's own connection to it
     clearTimeout(this.live.get(id)?.retry)
+    this.starts.drop(id)
     await this.disconnect(id)
     this.live.delete(id)
     if (isBuiltin(this.deps.db.connector(id)?.command)) forgetBuiltin(this.builtinRoot(), id) // its sign-in goes with it
@@ -777,6 +783,7 @@ export class ConnectorManager {
     const l = this.live.get(slot)
     clearTimeout(l?.retry)
     clearTimeout(l?.idle)
+    this.starts.drop(slot)
     await this.disconnect(slot)
     this.live.delete(slot)
     this.authUrls.delete(slot)
@@ -910,6 +917,7 @@ export class ConnectorManager {
 
   async closeAll(): Promise<void> {
     this.closing = true
+    this.starts.close()
     for (const l of this.live.values()) (clearTimeout(l.retry), clearTimeout(l.idle))
     await Promise.all([...this.live.keys()].map((slot) => this.disconnect(slot)))
   }
@@ -930,10 +938,15 @@ export class ConnectorManager {
     return this.connectSlot(slotOf(id, personId), interactive)
   }
 
-  private connectSlot(slot: string, interactive = false): Promise<void> {
+  // The button: a local connector starts with its own command, which looks for a newer version there and then.
+  reconnect(id: string): Promise<void> {
+    return this.connectSlot(id, false, true)
+  }
+
+  private connectSlot(slot: string, interactive = false, fresh = false): Promise<void> {
     const existing = this.live.get(slot)?.connecting
     if (existing) return existing
-    const p = this.doConnect(slot, interactive).finally(() => {
+    const p = this.doConnect(slot, interactive, fresh).finally(() => {
       const l = this.live.get(slot)
       if (l) l.connecting = undefined
     })
@@ -943,7 +956,8 @@ export class ConnectorManager {
     return p
   }
 
-  private async doConnect(slot: string, interactive: boolean): Promise<void> {
+  // `second`: another way to start a local connector, when the first didn't open.
+  private async doConnect(slot: string, interactive: boolean, fresh: boolean, second?: Start): Promise<void> {
     const id = connectorOf(slot)
     const person = personOf(slot)
     const c = this.deps.db.connector(id)
@@ -968,6 +982,7 @@ export class ConnectorManager {
       { listChanged: { tools: { onChanged: () => void this.refreshTools(slot).catch(() => {}) } } }
     )
     let transport: Transport
+    let local: { asked: Start; used: Start } | undefined
     const renewal: Renewal = {}
     const own = c.kind === 'remote' && c.auth === 'oauth' ? this.appOf(c.url) : undefined
     if (own && !(await this.deps.secrets.getJson<OwnApp>(appKey(own.provider)))) {
@@ -1014,7 +1029,12 @@ export class ConnectorManager {
         if (isBuiltin(c.command)) {
           const run = builtinLaunch({ id, command: c.command!, args: c.args ?? [], ...(person ? { person } : {}) }, { root: this.builtinRoot(), runtime: this.deps.runtime ?? process.execPath, cacheKey: await this.cacheKey(slot), env: { ...getDefaultEnvironment(), ...env } })
           transport = new StdioClientTransport({ command: run.command, args: run.args, env: run.env, cwd: run.cwd, stderr: 'ignore' })
-        } else transport = new StdioClientTransport({ command: c.command!, args: c.args, env: { ...getDefaultEnvironment(), ...env }, stderr: 'ignore' })
+        } else {
+          const asked = { command: c.command!, args: c.args ?? [], env: { ...getDefaultEnvironment(), ...env } }
+          const used = second ?? (await this.starts.first(slot, asked, fresh))
+          local = { asked, used }
+          transport = new StdioClientTransport({ command: used.command, args: used.args, env: used.env, stderr: 'ignore' })
+        }
       }
     } catch (e) {
       // A 1Password secret that wasn't read, or a saved one the system's key won't open: it needs you, so no retries.
@@ -1025,6 +1045,11 @@ export class ConnectorManager {
     try {
       await client.connect(transport, { timeout: CONNECT_TIMEOUT_MS })
     } catch (e) {
+      const other = local && !second && !this.closing ? await this.starts.other(slot, local.asked, local.used) : undefined
+      if (other) {
+        await client.close().catch(() => {})
+        return this.doConnect(slot, interactive, fresh, other)
+      }
       // A 401 without a sign-in flow comes back as the server's own body ("invalid_token" on
       // Linear's), so its status says it, not its text.
       const refused =
@@ -1097,6 +1122,7 @@ export class ConnectorManager {
       await this.refreshTools(slot)
       this.setStatus(slot, 'connected')
       this.idleLater(slot)
+      if (local) void this.starts.opened(slot, local.asked, local.used).catch(() => {})
     } catch (e) {
       this.setStatus(slot, 'error', e instanceof Error ? e.message : String(e))
     }
