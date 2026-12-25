@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readFileSync, readSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { parse } from 'smol-toml'
@@ -9,6 +9,19 @@ import type { Engine, EngineEvent, Turn, TurnShape } from './types'
 import type { CodexQuota } from '../../shared/types'
 import { L } from '../../shared/lang'
 
+// The start of a script, or nothing when the file is a program. The native Codex is one file of
+// almost 300 MB: read whole at every reply, it stopped the app for two seconds.
+function scriptStart(file: string): string {
+  const fd = openSync(file, 'r')
+  try {
+    const buf = Buffer.alloc(4096) // asdf writes its comment right under the #! line
+    const text = buf.toString('utf8', 0, readSync(fd, buf, 0, buf.length, 0))
+    return /^\uFEFF?#!/.test(text) ? text : ''
+  } finally {
+    closeSync(fd)
+  }
+}
+
 // Codex reads AGENTS.md, skills, plugins and memories from the user's home no
 // matter which flags are passed, so Tucano runs it with a home of its
 // own. The user logs into Codex once more, for the app, through Codex itself.
@@ -18,8 +31,7 @@ export function asdfEnv(bin?: string): NodeJS.ProcessEnv {
   // and the working directory both belong to Tucano when it checks the login.
   if (bin) {
     try {
-      const shim = readFileSync(bin, 'utf8')
-      const match = /^# asdf-plugin:\s+([\w-]+)\s+([^\s]+)/m.exec(shim)
+      const match = /^# asdf-plugin:\s+([\w-]+)\s+([^\s]+)/m.exec(scriptStart(bin))
       if (match) {
         env['ASDF_DATA_DIR'] = dirname(dirname(bin))
         const versionKey = `ASDF_${match[1]!.replaceAll('-', '_').toUpperCase()}_VERSION`
