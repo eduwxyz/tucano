@@ -540,8 +540,9 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     // Once the line is closed (the person removed, a device disconnected), a late answer goes nowhere.
     // Compressed for a page that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
     const line = openEventStream(res, { acceptEncoding: req.headers['accept-encoding'], userAgent: req.headers['user-agent'] }, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
-    // A page that says it can gets only what changed in a reply at work, instead of all of it again (shared/live-steps.ts).
-    const steps = url.searchParams.get('steps') === '1' ? new StepsOut() : undefined
+    // A page that says it can gets only what changed in a reply at work, instead of all of it again
+    // (shared/live-steps.ts), unless the server was told not to (docs/server.md).
+    const steps = url.searchParams.get('steps') === '1' && process.env['TUCANO_STEP_CHANGES'] !== '0' ? new StepsOut() : undefined
     const port = new Port((msg) => line.write(`data: ${steps ? steps.json(msg, messageJson) : messageJson(msg)}\n\n`))
     const id = randomUUID()
     // Ended by the server (the person was removed) or by the core (it closed the port): the page loses the line.
