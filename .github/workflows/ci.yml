@@ -3,11 +3,12 @@
 # break one of them unnoticed. A pull request waits for the slowest runner, so each
 # system's tests are split across several, by how long each file takes there
 # (test/helpers/shards.ts): the runners are free for a public repository, and up to 20
-# run at once (5 of them macOS). Windows runs the same tests about twice as slow and
-# takes 50 s to set up, so it gets the most; a sixth runner there would not help, since
-# its longest file alone takes about a minute. macOS's runners have two test workers
-# where the others have three. A pull request runs the heaviest randomized tests with
-# fewer rounds (TUCANO_QUICK_TESTS); main runs them all.
+# run at once (5 of them macOS), which this and another pull request share. Windows takes
+# longer to set up and to run the same tests, so it gets the most; an eighth runner there
+# didn't help, since its longest file alone takes 45 s. macOS gets two: each one more is
+# another that may wait 15 minutes for a runner. A pull request runs the heaviest randomized
+# tests with fewer rounds (TUCANO_QUICK_TESTS); main runs them all. When a run warns that the
+# weights are out of date, `node scripts/shard-weights.mjs` writes them again.
 #
 # A pull request skips macOS. Its runners are scarce: a job often waits minutes for one,
 # and about one run in six failed because a macOS job got no runner in 15 minutes and was
@@ -37,18 +38,25 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, shard: 1/2 }
-          - { os: ubuntu-latest, shard: 2/2 }
-          - { os: windows-latest, shard: 1/5 }
-          - { os: windows-latest, shard: 2/5 }
-          - { os: windows-latest, shard: 3/5 }
-          - { os: windows-latest, shard: 4/5 }
-          - { os: windows-latest, shard: 5/5 }
+          - { os: ubuntu-latest, shard: 1/4 }
+          - { os: ubuntu-latest, shard: 2/4 }
+          - { os: ubuntu-latest, shard: 3/4 }
+          - { os: ubuntu-latest, shard: 4/4 }
+          - { os: windows-latest, shard: 1/7 }
+          - { os: windows-latest, shard: 2/7 }
+          - { os: windows-latest, shard: 3/7 }
+          - { os: windows-latest, shard: 4/7 }
+          - { os: windows-latest, shard: 5/7 }
+          - { os: windows-latest, shard: 6/7 }
+          - { os: windows-latest, shard: 7/7 }
     runs-on: ${{ matrix.os }}
     env: &env
       # The tests and the build don't run Electron itself.
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       TUCANO_QUICK_TESTS: ${{ github.event_name == 'pull_request' && '1' || '' }}
+      # A test worker per core; vitest keeps one core free, but the tests wait more than they compute.
+      # Six workers were slower and timed out. macOS (3 cores) keeps vitest's two.
+      VITEST_MAX_WORKERS: ${{ !startsWith(matrix.os, 'macos') && '4' || '' }}
     steps: &steps
       # The tests write thousands of small files and databases. Windows' temp folder is on C:, the
       # runner's slow disk; the workspace is on the fast one, D:, and tests take a third less there.
@@ -89,10 +97,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, shard: 1/4 }
-          - { os: macos-latest, shard: 2/4 }
-          - { os: macos-latest, shard: 3/4 }
-          - { os: macos-latest, shard: 4/4 }
+          - { os: macos-latest, shard: 1/2 }
+          - { os: macos-latest, shard: 2/2 }
     runs-on: ${{ matrix.os }}
     env: *env
     steps: *steps
