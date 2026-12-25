@@ -42,31 +42,44 @@ function whole(e: CoreEvent | undefined): string | undefined {
 // what was kept from before it could still show it, so none of that is sent again.
 const takesAway = (e: CoreEvent | undefined): boolean => !!e && (e.type.endsWith('_removed') || e.type === 'people')
 
-type Kept = { text: string; whole?: string; at: number }
-// Two bytes a character, as text with an emoji takes in memory, and what holding one more thing costs.
-const bytes = (k: Kept): number => k.text.length * 2 + 200
+// A text kept once for all the lines it went to: what is said in a channel goes to everyone who reads it.
+type Text = { text: string; in: Set<Kept> }
+type Kept = { line: HeldLine; n: number; at: number; of: Text; whole?: string }
+// What one more thing in a line costs in memory, and a text: two bytes a character, as one with an emoji takes.
+const ENTRY = 200
+const weight = (text: string): number => text.length * 2 + ENTRY
 
+// The lines of every page, and what is kept for all of them.
 export class HeldLines {
-  private lines = new Set<HeldLine>()
+  readonly lines = new Set<HeldLine>()
+  private texts = new Map<string, Text>() // the one sent the longest ago first
   size = 0
 
   constructor(readonly limits = LIMITS) {}
 
-  add(line: HeldLine): void {
-    this.lines.add(line)
+  hold(text: string, k: Omit<Kept, 'of'>): Kept {
+    const had = this.texts.get(text)
+    const of = had ?? { text, in: new Set() }
+    if (had) this.texts.delete(text)
+    else this.size += weight(text)
+    this.texts.set(text, of)
+    const kept = { ...k, of }
+    of.in.add(kept)
+    this.size += ENTRY
+    return kept
   }
 
-  delete(line: HeldLine): void {
-    this.lines.delete(line)
+  release(k: Kept): void {
+    if (!k.of.in.delete(k)) return
+    this.size -= ENTRY
+    if (k.of.in.size) return
+    this.texts.delete(k.of.text)
+    this.size -= weight(k.of.text)
   }
 
-  // Too much kept in all: the line that keeps the most lets go of it, until it fits. One that is up before one whose
-  // page is away: its page most likely heard all of it already.
+  // Too much in all: the oldest goes, from every line that keeps it. The pages away the longest are the ones to start over.
   fit(): void {
-    while (this.size > this.limits.all) {
-      const up = [...this.lines].filter((l) => !l.away && l.size)
-      ;(up.length ? up : [...this.lines]).reduce((a, b) => (b.size > a.size ? b : a)).forget()
-    }
+    while (this.size > this.limits.all) for (const k of this.texts.values().next().value!.in) k.line.forget(k.n)
   }
 
   // One more line waiting for this person's page: past the limit, the one that waits the longest is let go.
@@ -96,7 +109,7 @@ export class HeldLine {
     private readonly keeps: boolean,
     private readonly ended: () => void
   ) {
-    all.add(this)
+    all.lines.add(this)
   }
 
   send(msg: unknown): void {
@@ -114,12 +127,10 @@ export class HeldLine {
       this.drop(this.last.get(is))
       this.last.set(is, n)
     }
-    const k: Kept = { text, at: Date.now(), ...(is !== undefined ? { whole: is } : {}) }
-    this.kept.set(n, k)
-    this.grow(bytes(k))
-    while (this.size > this.all.limits.line) this.dropOldest()
+    this.kept.set(n, this.all.hold(text, { line: this, n, at: Date.now(), ...(is !== undefined ? { whole: is } : {}) }))
+    this.size += weight(text) + ENTRY
+    while (this.size > this.all.limits.line) this.forget(this.kept.keys().next().value)
     this.all.fit()
-    this.check()
   }
 
   // Every 25 s: heard by the page (it tells a dead line from a quiet one), and the time for what waited too long to go.
@@ -127,7 +138,10 @@ export class HeldLine {
     this.line?.write('event: ping\ndata: \n\n')
     const before = Date.now() - this.all.limits.away
     if (this.away && this.away.since <= before) return this.letGo()
-    while (this.kept.size && this.kept.values().next().value!.at <= before) this.dropOldest()
+    for (const [n, k] of this.kept) {
+      if (k.at > before) break
+      this.forget(n)
+    }
   }
 
   // A connection closed. True when it was the one in use: another may have taken its place already.
@@ -147,21 +161,19 @@ export class HeldLine {
     this.line?.end() // the connection it had: dead, and not noticed yet
     this.line = line
     this.away = undefined
-    let missed = ''
-    for (const [n, k] of this.kept) {
-      if (n > from) missed += this.wire(n, k.text)
-      else this.drop(n)
-    }
-    this.floor = from
-    line.write(`event: resumed\ndata: \n\n${missed}`)
+    this.forget(from)
+    line.write(`event: resumed\ndata: \n\n${[...this.kept].map(([n, k]) => this.wire(n, k.of.text)).join('')}`)
     return true
   }
 
-  // Nothing sent so far goes out again.
-  forget(): void {
-    for (const n of [...this.kept.keys()]) this.drop(n)
-    this.floor = this.n
-    this.check()
+  // Nothing up to this number goes out again. A page that is away and missed some of it has nothing left to wait for.
+  forget(upTo = this.n): void {
+    for (const n of this.kept.keys()) {
+      if (n > upTo) break
+      this.drop(n)
+    }
+    this.floor = Math.max(this.floor, upTo)
+    if (this.away && this.floor > this.away.n) this.letGo()
   }
 
   letGo(): void {
@@ -175,37 +187,20 @@ export class HeldLine {
     this.over = true
     this.line?.end()
     this.line = undefined
-    this.grow(-this.size)
-    this.kept.clear()
-    this.last.clear()
-    this.all.delete(this)
-  }
-
-  // Its page is away and missed something no longer kept: there is nothing left to wait for.
-  private check(): void {
-    if (this.away && this.floor > this.away.n) this.letGo()
+    for (const n of this.kept.keys()) this.drop(n)
+    this.all.lines.delete(this)
   }
 
   private wire(n: number, text: string): string {
     return `id: ${this.id}:${n}\ndata: ${text}\n\n`
   }
 
-  private dropOldest(): void {
-    const n = this.kept.keys().next().value!
-    this.drop(n)
-    this.floor = n
-  }
-
   private drop(n: number | undefined): void {
     const k = n === undefined ? undefined : this.kept.get(n)
     if (!k) return
-    this.kept.delete(n!)
-    if (k.whole !== undefined && this.last.get(k.whole) === n) this.last.delete(k.whole)
-    this.grow(-bytes(k))
-  }
-
-  private grow(by: number): void {
-    this.size += by
-    this.all.size += by
+    this.kept.delete(k.n)
+    if (k.whole !== undefined && this.last.get(k.whole) === k.n) this.last.delete(k.whole)
+    this.size -= weight(k.of.text) + ENTRY
+    this.all.release(k)
   }
 }

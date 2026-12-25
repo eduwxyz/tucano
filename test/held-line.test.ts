@@ -200,37 +200,52 @@ describe('what is kept for pages that are away', () => {
     expect(held.resume(OWNER, conn(), 1)).toBe(false)
   })
 
-  it('stays within a line’s limit and everyone’s: the line that keeps the most gives way', () => {
+  it('stays within a line’s limit and everyone’s: what was sent the longest ago goes first, and those away since then start over', () => {
     const all = new HeldLines({ ...LIMITS, line: 100_000, all: 1_000_000 })
-    const people = Array.from({ length: 50 }, (_, i) => Array.from({ length: 4 }, (_, t) => line(all, { who: { person: `p${i}`, role: 'member' } }, true, `${i}-${t}`))).flat()
-    people.forEach((p, i) => i % 2 && p.held.dropped(p.first))
+    const tabs = Array.from({ length: 200 }, (_, i) => line(all, { who: { person: `p${i % 50}`, role: 'member' } }, true, `line-${i}`))
+    const [early, late] = [tabs[0]!, tabs[1]!]
     let most = 0
-    for (let i = 0; i < 200; i++) {
-      for (const p of people) {
-        p.held.send({ id: i, result: 'x'.repeat(1 + ((i * 37) % 900)) })
-        expect(p.held.size).toBeLessThanOrEqual(100_000)
+    for (let i = 0; i < 100; i++) {
+      if (i === 1) early.held.dropped(early.first)
+      if (i === 99) late.held.dropped(late.first)
+      for (const [t, tab] of tabs.entries()) {
+        tab.held.send({ id: i, result: `for ${t} alone: ${'x'.repeat((i * 37) % 900)}` })
+        expect(tab.held.size).toBeLessThanOrEqual(100_000)
+        most = Math.max(most, all.size)
       }
-      most = Math.max(most, all.size)
     }
     expect(most).toBeLessThanOrEqual(1_000_000)
     expect(most).toBeGreaterThan(900_000)
-    for (const p of people) p.held.end()
+    expect(early.ended()).toBe(1)
+    expect(tabs.filter((t) => t.ended())).toHaveLength(1)
+    expect(late.held.resume(late.held.holder, conn(), late.first.last())).toBe(true)
+    for (const t of tabs) t.held.end()
     expect(all.size).toBe(0)
   })
 
-  it('when there is too much in all, a page that is here gives way before one that is away', () => {
-    const all = new HeldLines({ ...LIMITS, all: 100_000 })
-    const [away, here, idle] = [line(all), line(all), line(all)]
-    away.held.dropped(away.first)
-    away.held.send({ id: 1, result: 'x'.repeat(30_000) })
-    here.held.send({ id: 1, result: 'x'.repeat(15_000) })
-    expect(here.held.size).toBeGreaterThan(0)
-    away.held.send({ id: 2, result: 'x'.repeat(10_000) })
-    expect(here.held.size).toBe(0)
-    expect(away.held.resume(OWNER, conn(), 0)).toBe(true)
-    expect(here.held.resume(OWNER, conn(), 1)).toBe(true) // it had heard it all
-    expect(here.held.resume(OWNER, conn(), 0)).toBe(false)
-    expect(idle.ended()).toBe(0)
+  it('what goes to many is kept once, for as long as any of them has it', () => {
+    const all = new HeldLines()
+    const team = Array.from({ length: 50 }, (_, i) => line(all, { who: { person: `p${i}`, role: 'member' } }, true, `line-${i}`))
+    for (const t of team) t.held.dropped(t.first)
+    const said = message('x'.repeat(50_000))
+    for (const t of team) t.held.send(said)
+    expect(all.size).toBeLessThan(2 * 60_000)
+    for (const t of team.slice(1)) t.held.end()
+    const back = conn()
+    expect(team[0]!.held.resume(team[0]!.held.holder, back, 0)).toBe(true)
+    expect(back.msgs()).toEqual([said])
+    team[0]!.held.end()
+    expect(all.size).toBe(0)
+    // The same words twice in one line are two events.
+    const { held, first } = line(all)
+    held.send(delta('ha'))
+    held.send(delta('ha'))
+    held.dropped(first)
+    const twice = conn()
+    expect(held.resume(OWNER, twice, 0)).toBe(true)
+    expect(twice.msgs()).toEqual([delta('ha'), delta('ha')])
+    held.end()
+    expect(all.size).toBe(0)
   })
 
   it('a person has so many lines waiting: the one that waits the longest is let go, and no one else’s', () => {
