@@ -30,7 +30,7 @@ function conn(): Conn {
 function line(all = new HeldLines(), holder: Holder = OWNER, keeps = true, id = ID): { held: HeldLine; first: Conn; ended: () => number } {
   const first = conn()
   const ended = vi.fn()
-  return { held: new HeldLine(id, holder, first, all, keeps, ended), first, ended: () => ended.mock.calls.length }
+  return { held: new HeldLine(id, holder, first, all, keeps, false, ended), first, ended: () => ended.mock.calls.length }
 }
 const delta = (text: string, id = 'm1'): { event: CoreEvent } => ({ event: { type: 'delta', id, text } })
 const message = (text: string, more: Partial<Extract<CoreEvent, { type: 'message' }>> = {}, id = 'm1'): { event: CoreEvent } => ({ event: { type: 'message', message: { id, conversationId: 'ch', author: { kind: 'agent', id: 'a1' }, text, at: 1 }, ...more } })
@@ -334,7 +334,7 @@ describe('what a person gets when they come back', () => {
     const id = `${ID.slice(0, -4)}${String(++lines).padStart(4, '0')}`
     const by: Holder = { who: p.role === 'owner' ? { owner: true, role: 'owner' } : { person: p.id, role: p.role }, ...(p.role === 'owner' ? {} : { device }) }
     const first = conn()
-    const held: HeldLine = new HeldLine(id, by, first, all, true, () => port.close())
+    const held: HeldLine = new HeldLine(id, by, first, all, true, false, () => port.close())
     const port: P = { postMessage: (m) => held.send(m), close: () => (hub.delete(port), streams.delete(id), held.end()) }
     streams.add(id, { who: by.who as Who, send: (m) => port.postMessage(m), end: () => port.close(), forget: () => held.forget() })
     hub.add(port, p.role === 'owner' ? {} : { person: p.id, device })

@@ -94,7 +94,7 @@ afterEach(() => vi.useRealTimers())
 describe("the page's line after a drop", () => {
   it('says it can take its line up again, and does so with what it heard: the browser’s own retry needs no reload', async () => {
     const p = loaded()
-    expect(p.source().url).toBe('./events?resume=')
+    expect(p.source().url).toBe('./events?steps=1&resume=')
     p.tucano.viewing('c1')
     p.asked.length = 0
     p.source().fails(0) // the network went; the browser tries again by itself, on the same EventSource
@@ -121,7 +121,7 @@ describe("the page's line after a drop", () => {
     await vi.advanceTimersByTimeAsync(70_000)
     expect(FakeSource.all).toHaveLength(2)
     expect(FakeSource.all[0]!.closed).toBe(true)
-    expect(p.source().url).toBe(`./events?resume=${encodeURIComponent(`${ID}:2`)}`)
+    expect(p.source().url).toBe(`./events?steps=1&resume=${encodeURIComponent(`${ID}:2`)}`)
     expect(p.reloads).toBe(0)
     p.source().say('resumed')
     p.source().event({ event: 'b' }, 3)

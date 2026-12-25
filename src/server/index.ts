@@ -560,7 +560,10 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     const before = heard && streams.get(heard.id)
     if (before && before.line.resume(holder, line, heard.n)) return watch(heard.id, before.line)
     const id = randomUUID()
-    const held = new HeldLine(id, holder, line, heldLines, resume !== null, () => port.close())
+    // A page that says it can gets only what changed in a reply at work, instead of all of it again
+    // (shared/live-steps.ts), unless the server was told not to (docs/server.md).
+    const changes = url.searchParams.get('steps') === '1' && process.env['TUCANO_STEP_CHANGES'] !== '0'
+    const held = new HeldLine(id, holder, line, heldLines, resume !== null, changes, () => port.close())
     const port = new Port((msg) => held.send(msg))
     // A beat the page can hear (a comment line it couldn't): it tells a dead line from a quiet one.
     const beat = setInterval(() => held.beat(), 25_000)
@@ -807,7 +810,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     // Asked for again when the server refused the last try (a proxy's 502 while it comes back), later each time.
     let wait = 1000
     open = () => {
-      const es = new EventSource('./events?resume=' + encodeURIComponent(last))
+      const es = new EventSource('./events?steps=1&resume=' + encodeURIComponent(last))
       stream = es
       es.addEventListener('ping', () => {
         heard = Date.now()

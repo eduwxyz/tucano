@@ -4,8 +4,9 @@
 //
 // Never a gap: a page that missed something no longer kept starts over, as every page did before this. The same after
 // a restart of the server: this is memory only.
+import { StepsOut } from '../shared/live-steps'
 import type { CoreEvent } from '../shared/rpc'
-import type { EventStream } from './event-stream'
+import { messageJson, type EventStream } from './event-stream'
 import type { Who } from './people'
 
 export const LIMITS = {
@@ -97,9 +98,11 @@ export class HeldLine {
   size = 0
   away: { since: number; n: number } | undefined // no connection: since when, and the last number sent on it
   private over = false
+  private steps: StepsOut | undefined // what this connection was sent of each reply at work
 
   // `keeps`: the page counts what it hears and can take the line up again. One that doesn't (a phone app, a page from
   // before this) gets its events as always, and its line ends with the connection.
+  // `changes`: the page takes only what changed in a reply at work (shared/live-steps.ts).
   // `ended`: the line was let go, for the caller to close the core's end.
   constructor(
     readonly id: string,
@@ -107,21 +110,25 @@ export class HeldLine {
     private line: EventStream | undefined,
     private readonly all: HeldLines,
     private readonly keeps: boolean,
+    private readonly changes: boolean,
     private readonly ended: () => void
   ) {
     all.lines.add(this)
+    if (changes) this.steps = new StepsOut()
   }
 
   send(msg: unknown): void {
     if (this.over) return
     const { event, notify } = msg as { event?: CoreEvent; notify?: unknown }
-    const text = JSON.stringify(msg)
+    // Kept whole, always: what changed goes only down the connection it was worked out for.
+    const text = messageJson(msg)
+    const now = (): string => (this.steps ? this.steps.json(msg, messageJson) : text)
     // A notification is for the moment it happens: a page that is away doesn't show it later.
-    if (!this.keeps || notify) return this.line?.write(`data: ${text}\n\n`)
+    if (!this.keeps || notify) return this.line?.write(`data: ${now()}\n\n`)
     if (takesAway(event)) this.forget()
     if (this.over) return
     const n = ++this.n
-    this.line?.write(this.wire(n, text))
+    this.line?.write(this.wire(n, now()))
     const is = whole(event)
     if (is !== undefined) {
       this.drop(this.last.get(is))
@@ -160,6 +167,7 @@ export class HeldLine {
     if (this.over || !this.keeps || !sameHolder(by, this.holder) || from < this.floor || from > this.n) return false
     this.line?.end() // the connection it had: dead, and not noticed yet
     this.line = line
+    if (this.changes) this.steps = new StepsOut() // another connection: each reply goes whole once again
     this.away = undefined
     this.forget(from)
     line.write(`event: resumed\ndata: \n\n${[...this.kept].map(([n, k]) => this.wire(n, k.of.text)).join('')}`)
