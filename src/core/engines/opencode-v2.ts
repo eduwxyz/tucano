@@ -456,7 +456,7 @@ export class OpencodeV2 {
   }
 
   // A session of OpenCode's to keep: archived, so it stays out of the lists of the person's own
-  // OpenCode, and with a title, as in opencodeV2Args. Undefined when the server can't do that.
+  // OpenCode, and with a title (see OPENCODE_TITLE). Undefined when the server can't do that.
   private async begin(server: Server, cwd: string): Promise<string | undefined> {
     if (server.logins === undefined) return undefined
     const id = this.note(newSession())
