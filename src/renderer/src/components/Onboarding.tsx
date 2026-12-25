@@ -219,9 +219,11 @@ export function Onboarding({ build = false, from, manual, making = false, byHand
     if (tucaConv.id && want.build && want.build.asked === undefined) setWant({ build: { asked: lastAsk() } })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tucaConv.id])
+  // While he is being called, the team is beside him already, unless there is none yet or the person came to make an agent.
   const subject = useStore((s): Subject => {
     const tuca = s.agents.find((a) => a.kind === 'tuca')
-    return tucaConv.id && tuca ? subjectOf(s, tuca.id, tucaConv.id, messagesIn(s, tucaConv.id), want) : 'build'
+    if (tucaConv.id && tuca) return subjectOf(s, tuca.id, tucaConv.id, messagesIn(s, tucaConv.id), want)
+    return tuca && !called.error && !want.build && s.agents.some(isTeam) ? 'team' : 'build'
   })
   const newest = useStore((s) => (tucaConv.id ? newestDraft(messagesIn(s, tucaConv.id))?.id : undefined))
 
@@ -701,7 +703,7 @@ function MeetTuca({ conv: session, setConv, onUse, onManual, subject, onBuild, o
         </div>
       </section>
       <aside className="onb-tc__aside">
-        {building || !conv || !tuca ? <ProposalSide message={newestDraft(messages)} model={model} onUse={onUse} onTeam={hasTeam ? onTeam : undefined} /> : <TeamSide key={conv} conversationId={conv} tucaId={tuca.id} onBuild={onBuild} />}
+        {building || !tuca ? <ProposalSide message={newestDraft(messages)} model={model} onUse={onUse} onTeam={hasTeam ? onTeam : undefined} /> : <TeamSide conversationId={conv ?? ''} tucaId={tuca.id} onBuild={onBuild} />}
       </aside>
     </div>
   )

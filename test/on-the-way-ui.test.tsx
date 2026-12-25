@@ -41,11 +41,13 @@ vi.mock('../src/renderer/src/rpc', () => ({
 const answer = ({ conversationIds = [], list }: Ask): OpeningPart => ({ messages: conversationIds.flatMap((id) => rest[id] ?? []), since: {}, approvals: list === 'approvals' ? [decided] : [], done: conversationIds })
 
 const store = await import('../src/renderer/src/store')
+const { engines } = store.getState().settings
 const { createRoot } = await import('react-dom/client')
 const { ConversationView } = await import('../src/renderer/src/components/Conversation')
 const { ApprovalsPage } = await import('../src/renderer/src/components/Pages')
 const { NoticesButton } = await import('../src/renderer/src/components/Notices')
 const { AgentCardLayer, openAgentCard } = await import('../src/renderer/src/components/AgentCard')
+const { Onboarding } = await import('../src/renderer/src/components/Onboarding')
 const { Sidebar } = await import('../src/renderer/src/components/Sidebar')
 const { WhenAllHere } = await import('../src/renderer/src/components/OnTheWay')
 
@@ -250,6 +252,22 @@ it("an agent's card says when it last spoke once that is known, and until then t
   expect(text()).not.toContain('last spoke')
   await everything()
   expect(text()).toContain('Available · last spoke')
+})
+
+it('the Tuca has the team beside him while his conversation is on its way, not a proposal nobody asked for', async () => {
+  await everything()
+  opening = { ...first, settings: { ...first.settings, engines }, agents: [lia, { ...lia, id: 'tuca', name: 'Tuca', handle: 'tuca', kind: 'tuca' }] }
+  await store.start()
+  others.answer['ensureTuca'] = () => Promise.resolve({ agentId: 'tuca', conversationId: 'sales' })
+  const beside = (): string => document.querySelector('.onb-tc__aside')!.textContent!
+  await show(<Onboarding build />)
+  expect(beside()).toContain('Your team')
+  await settled()
+  expect(text()).toContain('Calling Tuca…')
+  expect(beside()).toContain('Your team')
+  await everything()
+  expect(text()).toContain('the words of s1')
+  expect(beside()).toContain('Your team')
 })
 
 it('a thread that came by itself has what was decided in it asked for, ahead of the rest', async () => {
