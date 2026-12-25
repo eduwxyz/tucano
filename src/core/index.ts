@@ -1962,22 +1962,19 @@ void ready.then(async () => {
   }
   // The addresses from outside its people turned on: each one's line to the relay (none: nothing to do).
   void outsideHooks.sync()
-  // A copy of the database once a day, the last 7 kept.
-  const daily = (): void => {
-    try {
-      backupIfDue(db, backups, workspaceLabel(db.getSettings(DEFAULTS)))
-    } catch (e) {
-      console.error('[backup]', e)
-    }
-    // People removed over 30 days ago: their DMs and memories go (checked hourly, due once a day at most).
+  // A copy of the database once a day, the last 7 kept. The core goes on answering while it is written.
+  const daily = async (): Promise<void> => {
+    await backupIfDue(db, backups, workspaceLabel(db.getSettings(DEFAULTS))).catch((e: unknown) => console.error('[backup]', e))
+    // People removed over 30 days ago: their DMs and memories go (checked hourly, due once a day at most),
+    // after the copy, which still has them.
     try {
       purged(people.sweep())
     } catch (e) {
       console.error('[people]', e)
     }
   }
-  daily()
-  setInterval(daily, 3_600_000).unref()
+  void daily()
+  setInterval(() => void daily(), 3_600_000).unref()
   // Connectors and computers start programs: they're found on the login shell's PATH.
   await pathReady
   connectors.connectAll()

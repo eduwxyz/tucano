@@ -279,7 +279,7 @@ export interface Api {
   // adding nothing. Throws, in the person's words, when the folder isn't Hermes's or has nothing to bring.
   hermesPreview(p: { path?: string }): HermesPreview
   importHermes(p: { path: string; profiles: string[] }): string // the chosen profiles (by key) as agents; what was added
-  backupNow(): string // where the copy went
+  backupNow(): Promise<string> // where the copy went
   // Everything in one .zip, to take this Tucano to a server (desktop): where it went, and what's in it.
   exportBackup(): { path: string } & BackupSummary
   // On a server, the owner: a backup sent up (/upload) checked and set apart; nothing changes yet.
