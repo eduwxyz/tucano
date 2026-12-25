@@ -46,7 +46,8 @@ export function failingCutCalls(fetchFn: typeof fetch, tell: (m: JSONRPCMessage)
     const ids = eventIds()
     // Ended or broken off, it ends the same for the SDK, which then reads all that arrived before. Without ids there is
     // no way back, and the call is told, at the end of the stream itself: that can't pass an answer still on its way,
-    // and says nothing to a call already answered. A stream the SDK came back to once, it comes back to by itself.
+    // and says nothing to a call already answered. After coming back once, the SDK goes on asking with or without ids:
+    // that call waits as always.
     const end = (out: ReadableStreamDefaultController<Uint8Array>): void => {
       const last = ids.last()
       if (last !== undefined) {
