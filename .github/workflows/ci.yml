@@ -50,10 +50,23 @@ jobs:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       TUCANO_QUICK_TESTS: ${{ github.event_name == 'pull_request' && '1' || '' }}
     steps: &steps
-      # Defender scans every file the tests write (databases, temp folders), which is
-      # most of Windows' extra time. The runner is thrown away after the job.
+      # The tests write thousands of small files and databases. Windows' temp folder is on C:, the
+      # runner's slow disk; the workspace is on the fast one, D:, and tests take a third less there.
+      # The folder is as the usual one is: only ours, or ssh refuses a key others can read, and known
+      # by a short name (TUCANO~1, as RUNNER~1), which people with a long user name have in every path.
+      # D: makes no short names unless told to. (Defender needs nothing from us: the runner's image
+      # comes with it off and both disks excluded.)
       - if: runner.os == 'Windows'
-        run: Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP, $env:TEMP, "$env:USERPROFILE\AppData\Local\npm-cache"
+        shell: cmd
+        run: |
+          fsutil 8dot3name set D: 0
+          mkdir "%RUNNER_TEMP%\tucano-tests" || exit /b 1
+          fsutil 8dot3name set D: 1
+          icacls "%RUNNER_TEMP%\tucano-tests" /inheritance:r /grant:r "%USERNAME%:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" || exit /b 1
+          for %%I in ("%RUNNER_TEMP%\tucano-tests") do (
+            echo TEMP=%%~sI>>"%GITHUB_ENV%"
+            echo TMP=%%~sI>>"%GITHUB_ENV%"
+          )
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
