@@ -43,7 +43,7 @@ import { endpointEngine, type EndpointTarget } from './engines/endpoint'
 import { copilotAppDir, copilotEngine } from './engines/copilot'
 import { dshAppDir, dshEngine } from './engines/dsh'
 import { accountDir, accountStatus, adoptLoginShellPath, detectEngines } from './engines/detect'
-import { detectEngine, EngineCheck, type EngineFindings } from './engine-check'
+import { detectEngine, EngineCheck, settingsOnceChecked, type EngineFindings } from './engine-check'
 import { refreshModelLists } from './model-refresh'
 import { EngineSetup, SETUP_ENGINES, type SetupEngine, type SetupState } from './engine-setup'
 import { asdfEnv, codexEnv } from './engines/codex'
@@ -239,8 +239,13 @@ const fakeFindings = (): Omit<EngineFindings, 'accounts'> => {
 // The harnesses' last check, kept in the data folder: the window opens on it while the next runs.
 const engineCheck = new EngineCheck({
   file: join(dataDir, 'engines.json'),
-  all: async () => (fake ? fakeFindings() : detectEngines(codexHome, clineLogin, loginEnv)),
+  // Asked for by a screen before the login shell answered, a check waits for it too: without its PATH, nothing is found.
+  all: async (heard) => {
+    await pathReady
+    return fake ? fakeFindings() : detectEngines(codexHome, clineLogin, loginEnv, heard)
+  },
   one: async (e) => {
+    await pathReady
     if (!fake) return detectEngine(e, codexHome, clineLogin, loginEnv)
     const over = fakeModels()
     if (over.delayMs) await new Promise((done) => setTimeout(done, over.delayMs))
@@ -251,15 +256,18 @@ const engineCheck = new EngineCheck({
     usageSignedIn(found.engines)
     ;({ engines, listed, codexCatalog } = found)
     await checkAccounts(undefined, engine)
-    rememberModels(codexCatalog.map((m) => ({ id: m.slug, engine: 'codex', label: m.label, hint: m.description ?? '' })))
+    rememberCatalog()
     gatewayLists.clear()
     emit({ type: 'settings', settings: settings() })
     return { accounts: Object.fromEntries(accountLogins) }
-  }
+  },
+  answered: (current) => void (engines = current.engines)
 })
 // The models OpenCode and Pi list (what the person has logins for), and Codex's own catalog for
 // this login (names and what each model is for), from the last check.
 let { engines, listed, codexCatalog } = engineCheck.current
+const rememberCatalog = (): void => rememberModels(codexCatalog.map((m) => ({ id: m.slug, engine: 'codex', label: m.label, hint: m.description ?? '' })))
+rememberCatalog() // a reply may start before Codex lists them again
 // A harness that is signed in now and wasn't at the last check: connected, by the way it signs in.
 const signedInBefore = new Set(ENGINE_IDS.filter((e) => engines[e]?.loggedIn && !engines[e]?.checking))
 function usageSignedIn(now: Record<EngineId, EngineStatus>): void {
@@ -435,9 +443,12 @@ const applyTraces = async (): Promise<void> => {
     console.error('[telemetry]', e)
   }
 }
+// The rest of the login shell's variables, which some harnesses and the agents' commands need, are asked for at the
+// same time, by a shell of their own. (Windows has none: they're this process's, read once its PATH is complete.)
+if (!fake && !isWin) void loginEnv()
 const pathReady = (fake ? Promise.resolve() : adoptLoginShellPath().catch((e: unknown) => console.error('[path]', e)).then(() => void (process.env['PATH'] = engineSetup.withDirs(process.env['PATH'] ?? '')))).then(applyTraces)
 // The harnesses are checked behind the window (it opens on the last check). What truly needs
-// them (a reply, the memory, routines, a connection test) waits for this.
+// them (the memory, routines, a connection test) waits for this; a reply, only for its own (see the runner's settings).
 const enginesReady = pathReady.then(detect)
 // The window waits only for the database, open by now, and the gateway.
 const ready = gateway.start()
@@ -569,7 +580,8 @@ function saveAccountQuota(id: string, q: CodexQuota): void {
 
 // A harness that moved since it was found (an update to another folder) is looked for again.
 function moved(id: EngineId): Parameters<typeof relocating>[1] {
-  return { path: () => engines[id].path, label: ENGINES[id].label, redetect: () => detect().then(() => undefined) }
+  // Not by the start's own check, still running: that one is what found it where it no longer is.
+  return { path: () => engines[id].path, label: ENGINES[id].label, redetect: () => enginesReady.then(detect).then(() => undefined) }
 }
 
 const engineImpls: Record<EngineId, Engine> = tracedEngines<EngineId>(fake
@@ -1744,11 +1756,19 @@ const whatsapp = new WhatsApp({
   failed: (agentId, text) => notifyAll(`WhatsApp · ${db.agent(agentId)?.name ?? ''}`, text, dmWith(agentId, db.ownerId()))
 })
 
+// A reply waits for the login shell and for its own harness, not for the others. Not at a start with something that goes
+// before any reply, once every harness is checked: the replies the app cut when it closed (they go on by themselves),
+// what an update changed in the Tuca, and the heritage of a team from before there was one, which says who reads what.
+const heritageDue = (): boolean => !db.meta('heritageAt') && (db.people({ removed: true }).length > 1 || db.invites().length > 0)
+const beforeReplies = interrupted.length > 0 || heritageDue() || db.agents().some((a) => a.kind === 'tuca' && !!tucaUpToDate(a))
+let startReplies = (): void => {}
+const repliesMayStart = new Promise<void>((done) => (startReplies = done)) // once the connectors are on their way too
+
 const runner = new Runner({
   db,
   feedbackOn: () => feedback.on,
   engines: engineImpls,
-  settings: () => enginesReady.then(settings),
+  settings: beforeReplies ? () => enginesReady.then(settings) : settingsOnceChecked({ check: engineCheck, all: enginesReady, started: repliesMayStart, settings }),
   emit,
   workDir: join(dataDir, 'agents'),
   dataDir,
@@ -1980,6 +2000,7 @@ void ready.then(async () => {
   giveAwaitedAccess() // a connector that came while the app was closed (a restored copy)
   returnChannelFolders()
   for (const a of db.agents()) if (a.computer && !a.archived) void computers.refresh(a)
+  startReplies()
   await enginesReady
   routines.start()
   // A prompt of mine that was still queued when the app closed goes now (runs.ts, resumeQueued).
@@ -1992,7 +2013,7 @@ void ready.then(async () => {
   // Not with the test engines: what they answer isn't an answer to this.
   if (!fake) setInterval(() => void reachOut.sweep(), 60_000).unref()
   // A Tucano that had more people (or an invite out) before the heritage existed gets it now.
-  if (db.people({ removed: true }).length > 1 || db.invites().length) inherit()
+  if (heritageDue()) inherit()
 }).catch((e: unknown) => {
   console.error('[core] startup failed', e)
   process.exit(1)
