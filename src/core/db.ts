@@ -934,6 +934,7 @@ const COLUMNS: [string, string, string][] = [
   // Off (0): the router doesn't call this agent in on its own, or no one in this conversation (src/core/router.ts chimeIn).
   ['agents', 'proactive', 'INTEGER'],
   ['conversations', 'proactive', 'INTEGER'],
+  ['conversations', 'default_agent_id', 'TEXT'],
   // What a connector's server says can't be loosened here (META_FLOOR, META_HIGH_RISK in shared/classify.ts):
   // the class a tool can't go below, and that it's high risk. A node says both for the person's computer.
   ['connector_tools', 'cls_floor', 'TEXT'],
@@ -1223,7 +1224,7 @@ export class Db {
       this.db.exec('DELETE FROM connectors; UPDATE agents SET grants = \'{}\', auto_approve = \'[]\'')
       this.db.prepare('DELETE FROM secrets WHERE key <> ? AND key NOT LIKE ?').run(JEV_KEY, CLASSIFIER_KEYS) // the connectors' keys and logins, and GitHub's
     }
-    if (!parts.agents) this.db.exec("DELETE FROM members; DELETE FROM conversations WHERE kind = 'dm'; DELETE FROM agents")
+    if (!parts.agents) this.db.exec("DELETE FROM members; DELETE FROM conversations WHERE kind = 'dm'; UPDATE conversations SET default_agent_id = NULL; DELETE FROM agents")
     if (!parts.channels) this.db.exec("DELETE FROM conversations WHERE kind <> 'dm'")
     if (!parts.skills) this.db.exec('DELETE FROM skill_versions; DELETE FROM skills')
     else if (!parts.agents) this.db.exec("UPDATE skills SET state = 'archived' WHERE agents <> '[]'")
@@ -1574,6 +1575,7 @@ export class Db {
       name: str(r['name']),
       topic: r['topic'] ? str(r['topic']) : undefined,
       members,
+      ...(r['default_agent_id'] ? { defaultAgentId: str(r['default_agent_id']) } : {}),
       summary: r['summary'] ? str(r['summary']) : undefined,
       summaryUntil: r['summary_until'] ? Number(r['summary_until']) : undefined,
       summaryAt: r['summary_at'] ? Number(r['summary_at']) : undefined,
@@ -1652,6 +1654,7 @@ export class Db {
         .prepare('INSERT INTO conversations (id, kind, name, topic, threads, owner, created_by, label, closed, pair, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .run(c.id, c.kind, c.name, c.topic ?? null, c.threads ? 1 : null, owner, by, c.label?.trim() || null, people ? 1 : null, people && c.pair ? 1 : null, now)
       for (const m of c.members) this.db.prepare('INSERT INTO members (conversation_id, agent_id) VALUES (?, ?)').run(c.id, m)
+      if (c.defaultAgentId && c.members.includes(c.defaultAgentId)) this.setChannelDefaultAgent(c.id, c.defaultAgentId)
       for (const p of people ?? []) this.db.prepare('INSERT INTO conversation_people (conversation_id, person_id, joined_at) VALUES (?, ?, ?)').run(c.id, p, now)
     })
   }
@@ -1747,11 +1750,16 @@ export class Db {
     this.db.prepare('UPDATE conversations SET topic = ? WHERE id = ?').run(topic ?? null, id)
   }
 
+  setChannelDefaultAgent(id: string, agentId: string | null): void {
+    this.db.prepare("UPDATE conversations SET default_agent_id = ? WHERE id = ? AND kind = 'channel'").run(agentId, id)
+  }
+
   // Exactly these agents in the conversation.
   setMembers(id: string, agentIds: string[]): void {
     this.tx(() => {
       this.db.prepare('DELETE FROM members WHERE conversation_id = ?').run(id)
       for (const a of new Set(agentIds)) this.db.prepare('INSERT INTO members (conversation_id, agent_id) VALUES (?, ?)').run(id, a)
+      this.db.prepare('UPDATE conversations SET default_agent_id = NULL WHERE id = ? AND default_agent_id NOT IN (SELECT agent_id FROM members WHERE conversation_id = ?)').run(id, id)
     })
   }
 
@@ -1793,6 +1801,7 @@ export class Db {
   deleteAgent(id: string): void {
     this.tx(() => {
       this.db.prepare('DELETE FROM members WHERE agent_id = ?').run(id)
+      this.db.prepare('UPDATE conversations SET default_agent_id = NULL WHERE default_agent_id = ?').run(id)
       this.db.prepare('DELETE FROM agents WHERE id = ?').run(id)
     })
   }
@@ -1805,6 +1814,7 @@ export class Db {
     this.tx(() => {
       // Out of its channels; its DMs keep it, so they still read as the conversation with it.
       this.db.prepare("DELETE FROM members WHERE agent_id = ? AND conversation_id IN (SELECT id FROM conversations WHERE kind = 'channel')").run(id)
+      this.db.prepare('UPDATE conversations SET default_agent_id = NULL WHERE default_agent_id = ?').run(id)
       this.db.prepare('UPDATE agents SET reports_to = NULL WHERE reports_to = ?').run(id)
       this.db.prepare('DELETE FROM memories WHERE scope = ?').run(id)
       this.db.prepare('DELETE FROM services WHERE agent_id = ?').run(id)
@@ -1840,7 +1850,10 @@ export class Db {
         const want = channelIds.includes(c.id)
         if (has === want) continue
         if (want) this.db.prepare('INSERT INTO members (conversation_id, agent_id) VALUES (?, ?)').run(c.id, agentId)
-        else this.db.prepare('DELETE FROM members WHERE conversation_id = ? AND agent_id = ?').run(c.id, agentId)
+        else {
+          this.db.prepare('DELETE FROM members WHERE conversation_id = ? AND agent_id = ?').run(c.id, agentId)
+          if (c.defaultAgentId === agentId) this.setChannelDefaultAgent(c.id, null)
+        }
         changed.push(c.id)
       }
     })

@@ -1,16 +1,17 @@
 # Conversas, canais e threads
-> Canais, DMs, threads, menções, quem responde, editar e apagar mensagens, quem entra sozinho, parar e tentar de novo, imagens e ditado.
+> Canais, DMs, threads, menções, agente padrão, edição, exclusão, respostas, anexos e ditado.
 
 ## Canais e DMs
-- **Canal**: o **+** ao lado de **Canais**, ⌘N (Ctrl+N) ou **Novo canal** no ⌘K.
-- **DM**: a conversa com um agente só. No menu dele, **Mandar mensagem**.
-- O ícone de pessoas, no alto, mostra quem está no canal.
-- No menu do canal (botão direito): **Adicionar ou remover agentes…**, **Configurações do canal…**, **Marcar como lido**, mover e agrupar, **Excluir canal…**.
+- **Canal** pelo **+** de **Canais**, ⌘N (Ctrl+N) ou **Novo canal** no ⌘K.
+- **DM** com um agente pelo menu **Mandar mensagem**.
+- O ícone de pessoas mostra os participantes.
+- Clique direito no canal pra **Adicionar ou remover agentes…**, abrir **Configurações do canal…**, **Marcar como lido**, mover, agrupar ou **Excluir canal…**.
 
 ## Quem responde num canal
-- Com @handle, responde quem foi chamado.
-- Sem menção, o **Roteador** escolhe quem responde, pelo papel e conectores de cada um.
-- Com mais de uma pessoa no Tucano, sem roteador: o agente só age quando marcado com @ e responde numa thread da mensagem, lendo o canal antes.
+- @handle chama diretamente.
+- Sem menção, o **Roteador** escolhe por papel e conectores. Agradecimentos podem ficar sem resposta.
+- Em **Configurações do canal…**, escolha um **Agente padrão** pra pedidos sem responsável claro. Se ninguém puder assumir, aparece um aviso pra usar @.
+- Com várias pessoas, só @ chama agentes. Eles leem o canal e respondem na thread da mensagem.
 
 ## Até terminar
 Toda mensagem vira um trabalho que segue até ficar pronto. Se não avança mais: **Parei este trabalho**, com **Continuar** (veja **limites**).

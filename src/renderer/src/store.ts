@@ -1471,6 +1471,7 @@ export const deleteAgent = (id: string): Promise<void> => call('deleteAgent', { 
 export const setTopic = (id: string, topic: string): Promise<void> => call('setTopic', { id, topic })
 // Where a conversation's answers go: each in the thread of what it answers, or in the conversation.
 export const setThreads = (conversationId: string, on: boolean): Promise<void> => call('setThreads', { conversationId, on })
+export const setChannelDefaultAgent = (id: string, agentId: string | null): Promise<void> => call('setChannelDefaultAgent', { id, agentId })
 export const setChannelMembers = (id: string, agentIds: string[]): Promise<void> => call('setChannelMembers', { id, agentIds })
 export const deleteConversation = (id: string): Promise<void> => call('deleteConversation', { id })
 // A conversation just left (or set aside) may still be on screen for a moment: nothing to mark then.

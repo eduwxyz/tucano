@@ -24,17 +24,27 @@ const team = [lia, nina]
 
 describe('parseRoute', () => {
   it('reads plain JSON and JSON inside a code fence', () => {
-    expect(parseRoute('{"handles":["lia"],"reason":"bug"}', team)).toEqual({ agents: [lia], reason: 'bug' })
-    expect(parseRoute('```json\n{\n "handles": ["@Nina"],\n "reason": "post"\n}\n```', team)).toEqual({ agents: [nina], reason: 'post' })
+    expect(parseRoute('{"handles":["lia"],"reason":"bug"}', team)).toEqual({ kind: 'picked', agents: [lia], reason: 'bug' })
+    expect(parseRoute('```json\n{\n "handles": ["@Nina"],\n "reason": "post"\n}\n```', team)).toEqual({ kind: 'picked', agents: [nina], reason: 'post' })
   })
 
   it('accepts an empty choice', () => {
-    expect(parseRoute('{"handles":[],"reason":"cumprimento"}', team)).toEqual({ agents: [], reason: 'cumprimento' })
+    expect(parseRoute('{"handles":[],"reason":"cumprimento"}', team)).toEqual({ kind: 'silent', agents: [], reason: 'cumprimento' })
+  })
+
+  it('distinguishes an unassigned request or unknown handle from an explicit silence', () => {
+    expect(routerSystem()).toContain('"unassigned": true')
+    expect(routerSystem()).toContain('mesmo sem ponto de interrogação')
+    expect(parseRoute('{"handles":[],"unassigned":true}', team)?.kind).toBe('unassigned')
+    expect(parseRoute('{"handles":["@ghost"],"unassigned":false}', team)?.kind).toBe('inconclusive')
+    expect(parseRoute('{"handles":[],"unassigned":false}', team)?.kind).toBe('silent')
+    expect(parseRoute('{"handles":["@ghost","lia"]}', team)).toMatchObject({ kind: 'picked', agents: [lia] })
+    expect(parseRoute('{"handles":[],"unassigned":"false"}', team)).toBeNull()
   })
 
   it('calls every agent when the message is for the whole group, like a greeting, past the cap of two', () => {
     const three = [...team, agent('a3', 'theo', 'Dados')]
-    expect(parseRoute('{"handles":[],"todos":true,"reason":"cumprimento pro grupo"}', three)).toEqual({ agents: three, reason: 'cumprimento pro grupo' })
+    expect(parseRoute('{"handles":[],"todos":true,"reason":"cumprimento pro grupo"}', three)).toEqual({ kind: 'picked', agents: three, reason: 'cumprimento pro grupo' })
     expect(parseRoute('{"handles":["lia"],"everyone":true,"reason":"greeting"}', three)?.agents).toEqual(three)
   })
 
@@ -168,7 +178,7 @@ describe('replyExcerpt', () => {
 
 describe('parseRoute with hand-off candidates', () => {
   it('accepts an empty list and drops handles outside the candidates', () => {
-    expect(parseRoute('{"handles":[],"reason":"agradecimento"}', [nina])).toEqual({ agents: [], reason: 'agradecimento' })
+    expect(parseRoute('{"handles":[],"reason":"agradecimento"}', [nina])).toEqual({ kind: 'silent', agents: [], reason: 'agradecimento' })
     expect(parseRoute('{"handles":["lia","nina"],"reason":""}', [nina])?.agents).toEqual([nina])
   })
 

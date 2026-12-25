@@ -104,6 +104,7 @@ export interface Api {
   setSpecialtyWeekly(p: { id: string; weekly: boolean }): void // out of the sidebar, its replies stopped and routines off; back with archived: false
   deleteAgent(p: { id: string }): void // an archived agent, for good: its messages stay under its name, struck out; the rest goes
   setTopic(p: { id: string; topic: string }): void
+  setChannelDefaultAgent(p: { id: string; agentId: string | null }): void
   setChannelMembers(p: { id: string; agentIds: string[] }): void
   deleteConversation(p: { id: string }): void // a channel or a DM, with its messages and routines
   openDm(p: { agentId: string }): string

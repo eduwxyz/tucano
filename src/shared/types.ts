@@ -192,6 +192,7 @@ export interface Conversation {
   name: string // channel name, or agent id for a DM
   topic?: string
   members: string[] // agent ids
+  defaultAgentId?: string // a channel's choice for a request the router couldn't assign
   summary?: string // what the conversation covered before its recent messages
   summaryUntil?: number // `at` of the last message the summary covers
   summaryAt?: number
@@ -216,6 +217,12 @@ export interface ChannelPerson {
   id: string
   since: number
 }
+
+// A channel default is an automatic call. The server checks the sender and the agent's
+// current login and budget separately, when the request is routed and when its reply starts.
+export const eligibleChannelDefault = (c: Conversation, a: Agent): boolean =>
+  c.kind === 'channel' && !c.pair && !c.archived && c.proactive !== false && c.members.includes(a.id) &&
+  isTeam(a) && a.proactive !== false && a.specialty?.state !== 'studying'
 
 // A channel only its people read. Its maker (`createdBy`) looks after it: they alone put people in, take them out and
 // change its settings, and it is never left with no one (src/core/people.ts).

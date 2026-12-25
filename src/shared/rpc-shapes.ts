@@ -47,6 +47,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   setAgentOwner: { id: 's', owner: 's' },
   deleteAgent: { id: 's' },
   setTopic: { id: 's', topic: 's' },
+  setChannelDefaultAgent: { id: 's', agentId: 's|null' },
   setChannelMembers: { id: 's', agentIds: 'S' },
   deleteConversation: { id: 's' },
   openDm: { agentId: 's' },
