@@ -435,7 +435,7 @@ describe('the first part of an opening', () => {
     office.clock -= 1e6
     office.say('short', { kind: 'person', id: 'bia' })
     const part = office.part(db.owner(), { asOf, conversationIds: ['short'], size: 320 })
-    expect(part).toMatchObject({ since: {}, done: ['short'] })
+    expect([part.since, part.done]).toEqual([{}, ['short']])
     expect(part.messages).toHaveLength(PAGE + 1)
   })
 
