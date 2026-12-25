@@ -3189,6 +3189,9 @@ const api: Handlers = {
         continue
       }
       const run = db.message(id)?.run
+      // Asked while the reply works only by a page that lost one of its changes (src/shared/live-steps.ts), which
+      // puts itself right. It shouldn't happen: the log says when it does.
+      if (run?.status === 'working') console.warn('[line] a page read the steps of a reply at work again')
       if (run) out[id] = run.steps
     }
     return out
