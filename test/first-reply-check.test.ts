@@ -38,6 +38,8 @@ let warmed: string[]
 
 // `kept`: what the last run's check found; undefined, there never was one.
 function start(kept: Statuses | undefined): Start {
+  // Its own: a case may end with a reply still going, which isn't the next one's.
+  const [mine, answers] = [turns, runs]
   const file = join(dir, 'engines.json')
   if (kept) writeFileSync(file, JSON.stringify({ engines: all(kept), listed: {}, codexCatalog: [] }))
   let heard!: (engine: EngineId, status: EngineStatus) => void
@@ -56,7 +58,7 @@ function start(kept: Statuses | undefined): Start {
   const engines = Object.fromEntries(
     ENGINE_IDS.map((id) => {
       const base = fakeEngine(id, { delayMs: 1, ...(id === 'claude' ? { warmed, sessions: true } : {}) })
-      return [id, { ...base, run: (turn: Turn) => (turns.push({ engine: id, turn }), (runs[id] ?? base.run)(turn)) } satisfies Engine]
+      return [id, { ...base, run: (turn: Turn) => (mine.push({ engine: id, turn }), (answers[id] ?? base.run)(turn)) } satisfies Engine]
     })
   ) as Record<EngineId, Engine>
   const runner = new Runner({ db, engines, settings: once, emit: () => {}, workDir: join(dir, 'agents') })
