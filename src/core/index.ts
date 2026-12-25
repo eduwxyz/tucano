@@ -19,7 +19,7 @@ import { errorFor, errorKind, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
 import { ACCOUNT_ENGINES, ENGINE_IDS, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, type Account, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
-import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, personHandles, routineDetail, stripInvisible, type Purged } from './people'
+import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, personHandles, routineDetail, stripInvisible, type Purged, type ServerView } from './people'
 import { restricted, seesAgent } from '../shared/access'
 import { mayDeleteMessage, mayEditMessage } from '../shared/message-rights'
 import { answersInThread, editable, onlyMine, tailOf, underWay } from '../shared/message-versions'
@@ -776,6 +776,7 @@ type ToMain =
   | { type: 'join-result'; id: string; data: { key?: string; person?: Person; error?: string } }
   | { type: 'device-key-result'; id: string; data: { key?: string; person?: Person } }
   | { type: 'mcp-result'; id: string; data: McpHttpOut }
+  | { type: 'server-view-result'; data: ServerView }
   | { type: 'hook-result'; id: string; data: { status: number; text: string } }
   | { type: 'whatsapp-webhook-result'; id: string; data: { status: number; body: string } }
   | { type: 'person-removed'; id: string }
@@ -1037,6 +1038,9 @@ process.parentPort.on('message', (e) => {
       .then((data) => toMain({ type: 'whatsapp-webhook-result', id: r.id, data }))
     return
   }
+  // A server at its start: what it keeps of the workspace for itself, before the changes it follows. Answered at
+  // once, with nothing awaited, so no change falls between this and the first event on the server's own port.
+  if (r?.type === 'server-view') return toMain({ type: 'server-view-result', data: people.serverView(db.getSettings(DEFAULTS), db.agents().map((a) => computers.info(a))) })
   // A server's sign-in: the person a key opens (src/server keeps the answer a few seconds).
   if (r?.type === 'person-by-email') {
     const data = typeof r.email === 'string' ? db.personByEmail(r.email) : undefined
