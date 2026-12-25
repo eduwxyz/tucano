@@ -59,6 +59,12 @@ let published: Record<string, Record<string, string[]>>
 const env = (): Record<string, string> => ({ SAYS: join(dir, 'says'), HOME: join(dir, 'home'), npm_config_cache: join(dir, 'cache'), npm_config_registry: url, npm_config_prefix: join(dir, 'global'), npm_config_userconfig: join(dir, 'home', '.npmrc'), npm_config_update_notifier: 'false', SECRET: 'the connector’s own' })
 const said = (): Record<string, unknown>[] => (existsSync(join(dir, 'says')) ? readFileSync(join(dir, 'says'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>) : [])
 const add = (...args: string[]): Promise<string> => connectors.add({ name: 'Local', kind: 'stdio', command: 'npx', args, env: env() })
+const FORMS: Record<string, string[]> = {
+  'the usual one': ['-y', '@lab/echo', '--port', '1', 'a b', '$HOME "x"'],
+  'a tag': ['--yes', '@lab/echo@latest'],
+  'no -y, and arguments after --': ['@lab/echo', '--', '-y'],
+  'a program of another name, of one package in two': ['-y', '-p', 'tools', '--package=@lab/echo', 'two', '-p', 'x']
+}
 const known = (id: string): Promise<Known | undefined> => secrets.getJson<Known>(`connector:${id}:start`)
 const until = async (ok: () => unknown): Promise<void> => {
   for (let i = 0; i < 1500 && !(await ok()); i++) await new Promise((r) => setTimeout(r, 20))
@@ -116,23 +122,21 @@ afterEach(async () => {
   db.close()
 })
 
-describe('a connector added with npx', () => {
-  it.each([
-    ['the usual one', ['-y', '@lab/echo', '--port', '1', 'a b', '$HOME "x"']],
-    ['a tag', ['--yes', '@lab/echo@latest']],
-    ['no -y, and the arguments after --', ['@lab/echo', '--', '-y']],
-    ['a program of another name, of one package in two', ['-y', '-p', 'tools', '--package=@lab/echo', 'two', '-p', 'x']]
-  ])('starts the same program, with the same arguments, folder and variables, without npx: %s', async (_, args) => {
-    const id = await add(...args)
-    await learn(id)
-    expect(await again(id)).toBe(0) // nothing asked of the registry
-    const [byNpx, byItself] = said()
-    expect(byItself).toEqual(byNpx)
-    expect(said()).toHaveLength(2)
-    expect(connectors.get(id)).toMatchObject({ command: 'npx', args }) // what the window shows and edits
+// Each asks the real npx a few times, a second or more each on a slow computer.
+describe('a connector added with npx', { timeout: 60_000 }, () => {
+  it('starts the same program, with the same arguments, folder and variables, without npx', async () => {
+    const ids = await Promise.all(Object.entries(FORMS).map(([name, args]) => connectors.add({ name, kind: 'stdio', command: 'npx', args, env: { ...env(), FORM: name } })))
+    for (const id of ids) await learn(id)
+    for (const id of ids) expect(await again(id)).toBe(0) // nothing asked of the registry
+    for (const [i, [name, args]] of Object.entries(FORMS).entries()) {
+      const starts = said().filter((s) => (s['env'] as Record<string, string>)['FORM'] === name)
+      expect(starts).toHaveLength(2)
+      expect(starts[1]).toEqual(starts[0]) // by npx, and by itself
+      expect(connectors.get(ids[i]!)).toMatchObject({ command: 'npx', args }) // what the window shows and edits
+    }
   })
 
-  it('opens with no network, and with npx itself gone wrong', async () => {
+  it('opens with no network', async () => {
     const id = await add('-y', '@lab/echo')
     await learn(id)
     await connectors.closeAll()
