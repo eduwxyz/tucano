@@ -12,7 +12,7 @@ import { ByWeight, OutdatedWeights } from './test/helpers/shards.ts'
 // that takes 1 s on its own took 4.6 s there.
 export default defineConfig({
   test: {
-    globalSetup: ['./test/helpers/run-temp.ts'],
+    globalSetup: ['./test/helpers/run-temp.ts', './test/helpers/last-failures.ts'],
     setupFiles: ['./test/helpers/worker-temp.ts'],
     exclude: [...configDefaults.exclude, 'site/**', 'mobile/**'],
     // Split across CI's machines by how long each file takes, not by how many there are.
