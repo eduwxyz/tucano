@@ -19,6 +19,8 @@ npm run dev
 
 `npm run dev` opens the app with hot reload, on its own data folder (`~/Library/Application Support/Tucano Dev`, or `%APPDATA%\Tucano Dev` on Windows), so it never touches an installed Tucano.
 
+In another git worktree of the same clone, run `npm run setup` instead of `npm install` or `npm ci`. When some worktree already has the same packages, it clones them in a few seconds and takes almost no disk (macOS, or Linux on Btrfs or XFS); otherwise it runs `npm ci`. Don't link `node_modules` to another worktree's: an install in one empties it for all.
+
 Handy environment variables:
 
 | Variable | What it does |
