@@ -48,11 +48,22 @@ jobs:
           # The usage data's write-only key (docs/telemetry.md): without it the build sends none.
           TUCANO_TELEMETRY_SECRET: ${{ secrets.TUCANO_TELEMETRY_SECRET }}
       - run: node scripts/whisper.mjs win x64 # dictation's whisper-cli, packed in the app
-      - uses: actions/setup-go@v7
+      # The WhatsApp link program, packed in the app: the one main already built from this same source
+      # (whatsapp-link-cache.yml), or built here when there is none.
+      - id: key
+        run: echo "key=$(node scripts/whatsapp-link.mjs key)" >> "$GITHUB_OUTPUT"
+      - id: link
+        uses: actions/cache/restore@v5
+        with:
+          path: build/whatsapp
+          key: whatsapp-link-${{ steps.key.outputs.key }}
+          enableCrossOsArchive: true
+      - if: steps.link.outputs.cache-hit != 'true'
+        uses: actions/setup-go@v7
         with:
           go-version-file: native/whatsapp/go.mod
           cache-dependency-path: native/whatsapp/go.sum
-      - run: node scripts/whatsapp-link.mjs win x64 # the WhatsApp link program, packed in the app
+      - run: node scripts/whatsapp-link.mjs win x64 # says "already there" when it was
       - name: Build the installer
         run: npx electron-builder --win nsis --x64 --publish never --config.directories.output=dist-win
       - run: ls -la dist-win && cat dist-win/latest.yml
