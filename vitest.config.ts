@@ -15,7 +15,7 @@ export default defineConfig({
   // of their messages becomes JavaScript, with a source map as big, that every file reads again.
   json: { stringify: true, namedExports: false },
   test: {
-    globalSetup: ['./test/helpers/run-temp.ts'],
+    globalSetup: ['./test/helpers/run-temp.ts', './test/helpers/last-failures.ts'],
     setupFiles: ['./test/helpers/worker-temp.ts'],
     exclude: [...configDefaults.exclude, 'site/**', 'mobile/**'],
     // Split across CI's machines by how long each file takes, not by how many there are.
