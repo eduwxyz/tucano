@@ -1,7 +1,7 @@
 import { request, createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { createGunzip } from 'node:zlib'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isPage, isPhone, openEventStream, type EventStream } from '../src/server/event-stream'
 
 const BROWSER = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
@@ -11,6 +11,7 @@ const ANDROID = 'Tucano/1.4.0' // React Native's: the app's name and version
 const ANDROID_BEFORE = 'okhttp/4.12.0' // the app before React Native
 
 let server: Server | undefined
+afterEach(() => vi.unstubAllEnvs())
 afterEach(() => new Promise<void>((done) => (server ? (server.closeAllConnections(), server.close(() => done())) : done())))
 
 // A server whose one stream the test writes to, and a client reading it as a page would: chunk by chunk,
@@ -85,6 +86,20 @@ describe("a page's or a phone's event stream", () => {
       expect(l.encoding).toBeUndefined()
       l.stream.write('event: hello\ndata: x\n\n')
       await l.until('data: x\n\n')
+      l.stream.end()
+      server!.closeAllConnections()
+      await new Promise<void>((r) => server!.close(() => r()))
+      server = undefined
+    }
+  })
+
+  it('goes as it is to the phones on a server told so (TUCANO_PHONE_GZIP=0), and still compressed to a page', async () => {
+    vi.stubEnv('TUCANO_PHONE_GZIP', '0')
+    for (const [userAgent, compressed] of [[IPHONE, false], [ANDROID, false], [ANDROID_BEFORE, false], [BROWSER, true]] as const) {
+      const l = await line({ 'user-agent': userAgent, 'accept-encoding': 'gzip, deflate' })
+      expect([userAgent, l.stream.compressed, l.encoding]).toEqual([userAgent, compressed, compressed ? 'gzip' : undefined])
+      l.stream.write('data: 1\n\n')
+      await l.until('data: 1\n\n')
       l.stream.end()
       server!.closeAllConnections()
       await new Promise<void>((r) => server!.close(() => r()))
