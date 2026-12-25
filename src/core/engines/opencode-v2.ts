@@ -4,7 +4,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { GATEWAY_NAME } from './claude'
 import { num, parseJson, runCli } from './cli'
-import { opencodeParser, userOpencodeProviders } from './opencode'
+import { OPENCODE_TITLE, opencodeParser, userOpencodeProviders } from './opencode'
 import type { EngineEvent, Turn, Usage } from './types'
 import type { CodexQuota, Effort } from '../../shared/types'
 import { L } from '../../shared/lang'
@@ -33,10 +33,9 @@ export function opencodeV2Config(turn: Pick<Turn, 'system' | 'mcpUrl' | 'web'>, 
 // The turn runs on a private server of its own (see runOpencodeV2), so it never starts or
 // fights over the person's background service. The app picks the session id, so the
 // session can be read and deleted even when the turn is stopped early. The agent's effort
-// goes with the model, as one of its variants (see opencodeVariant). It has a title: without one
-// OpenCode asks the model for it, one more call on every reply, for a session deleted right after.
+// goes with the model, as one of its variants (see opencodeVariant).
 export function opencodeV2Args(turn: Pick<Turn, 'model' | 'images'>, session: string, server: string, variant?: string): string[] {
-  return ['run', '--server', server, '--thinking', '--format', 'json', '--agent', 'tucano', '-m', variant ? `${turn.model}#${variant}` : turn.model, '--session', session, '--title', 'Tucano', ...(turn.images ?? []).filter((i) => existsSync(i.path)).flatMap((i) => ['-f', i.path])]
+  return ['run', '--server', server, '--thinking', '--format', 'json', '--agent', 'tucano', '-m', variant ? `${turn.model}#${variant}` : turn.model, '--session', session, '--title', OPENCODE_TITLE, ...(turn.images ?? []).filter((i) => existsSync(i.path)).flatMap((i) => ['-f', i.path])]
 }
 
 // The effort is a variant of the model ("<provider>/<model>#max"), and each model has its own:
