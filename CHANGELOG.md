@@ -4,6 +4,15 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-25
+
+> **Em português:**
+> - **Corrigido:** com o Codex instalado, o Tucano inteiro parava por uns 2 segundos antes de cada resposta de um agente no Codex, e por uns 4 segundos ao abrir, mesmo sem nenhum agente usando o Codex. Num computador mais antigo, parava mais. Agora não para, e usa bem menos memória. Quem instalou o Codex pelo npm não tinha esse problema.
+
+### Fixed
+
+- **Tucano no longer stops because of Codex.** It read the whole Codex program, almost 300 MB, as text before every reply from an agent on Codex and at each check of the harnesses: when the app opens, in the introduction and while a sign-in is waited for. All of Tucano stood still meanwhile, about two seconds a reply and four at the start on a recent Mac, more on an older computer. Now it reads the first 4 KB, and a reply reaches the model that much sooner. Codex installed with npm was never slow. (#1094)
+
 ## [0.9.0] - 2026-12-24
 
 > **Em português:**
