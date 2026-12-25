@@ -2875,6 +2875,7 @@ function opensInParts(person: Person, open?: string): ReturnType<typeof firstPar
     return firstPart({ db, people }, person, open, atWork)
   } catch (e) {
     console.error('[opening] in one piece:', e)
+    usageError('action', e, person.id, 'openingPart')
     return undefined
   }
 }
