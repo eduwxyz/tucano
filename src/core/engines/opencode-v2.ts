@@ -297,10 +297,10 @@ async function* serverEvents(server: Server, session: string, signal: AbortSigna
   }
 }
 
-// A server waiting for its conversation's next reply holds about 390 MB, 180 once it has been idle for a
-// minute and a half, against Claude Code's 140: one waits, two where there's memory to spare, and for
-// less long. Past either it closes, and the next reply opens another and goes on from OpenCode's own
-// database: about half a second, spent while the person types (see `rewarm`).
+// A server waiting for its conversation's next reply holds 400 MB at first and 120 to 190 from a minute
+// on, against Claude Code's 140: one waits, two where there's memory to spare, and for less long. Past
+// either it closes, and the next reply opens another and goes on from OpenCode's own database: about
+// half a second, most often spent while the person types (see `rewarm`).
 export const KEEP_IDLE_MS = 5 * 60_000
 export const maxIdle = (memory = Math.min(totalmem(), process.constrainedMemory() || Infinity)): number => (memory >= 12 * 2 ** 30 ? 2 : 1)
 
