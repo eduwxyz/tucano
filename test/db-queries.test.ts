@@ -232,6 +232,21 @@ describe('what is read while nothing happens', () => {
     expect(found).toBeGreaterThan(10_000)
   })
 
+  it('only the replies of the window are opened', () => {
+    const db = manyThreads()
+    const raw = rawOf(db)
+    let opened = 0
+    raw.function('opened', (kind) => (opened++, kind))
+    // Stands in for the table on this connection: reading who wrote a message, which no index of threads has, is counted.
+    raw.exec('CREATE TEMP VIEW messages AS SELECT id, conversation_id, thread_id, thread_summary, at, opened(author_kind) AS author_kind FROM main.messages')
+
+    expect(db.quietThreads(400, 280).length).toBeGreaterThan(0)
+
+    const replies = (where: string): number => Number(raw.prepare(`SELECT COUNT(*) AS n FROM main.messages WHERE thread_id IS NOT NULL AND ${where}`).get()!['n'])
+    expect(opened).toBe(replies('at > 280'))
+    expect(opened).toBeLessThan(replies('1') / 5)
+  })
+
   it('whether a reply waits to try again, in its own conversation only', () => {
     const db = seeded()
     expect(db.retryingIn('c1')).toBe(false)
