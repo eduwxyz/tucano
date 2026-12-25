@@ -10,7 +10,8 @@ import { setLang } from '../src/shared/lang'
 
 const { window, document } = parseHTML('<!doctype html><html><body><div id="root"></div></body></html>')
 Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Node: window.Node, IS_REACT_ACT_ENVIRONMENT: true, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), requestAnimationFrame: () => 0, cancelAnimationFrame() {} })
-Object.assign(window, { tucano: { onNavigate() {}, viewing() {} } })
+let coreEnds: () => void
+Object.assign(window, { tucano: { onNavigate() {}, onCoreDown: (down: () => void) => void (coreEnds = down), viewing() {} } })
 Object.assign(globalThis, { ResizeObserver: class { observe(): void {} unobserve(): void {} disconnect(): void {} } })
 vi.mock('open-bot-avatar/dom', () => ({ mountAvatar: () => new Proxy({}, { get: () => () => {} }) }))
 
@@ -23,16 +24,18 @@ const decided = { id: 'ap', hash: 'h', agentId: 'lia', conversationId: 'sales', 
 
 const first = { settings: { language: 'en', engines: {}, onboarding: { done: true } } as unknown as Settings, agents: [lia], conversations: [channel('general'), channel('news'), channel('sales'), channel('empty')], messages: [said('g1', 'general', 1)], since: {}, rest: { asOf: 9, opened: 'general' }, connectors: [], approvals: [], memories: [], artifacts: [], miniApps: [], computers: [], browsers: [], routines: [], skills: [], platform: 'mac', packaged: false, isolatedComputers: true, people: [ana], you: 'ana', inbox: { approvals: [], questions: [] } } as unknown as Snapshot
 let opening = first // what the core answers
-let others: string[] // anything else the window asked it
+let inOnePiece: Snapshot
+let opensWith: Params<'snapshot'>[] = [] // how it was asked for
+let others: string[] & { answer: Record<string, () => Promise<unknown>> } // anything else the window asked it, and what it hears back
 const rest: Record<string, Message[]> = { news: [said('n1', 'news', 2)], sales: [said('s1', 'sales', 3), done('s2', 'sales', 4)], empty: [] }
 
 type Ask = NonNullable<Params<'openingPart'>>
-let asked: { ask: Ask; answer: (p: OpeningPart) => void; fail: () => void }[]
+let asked: { ask: Ask; answer: (p: OpeningPart) => void; fail: () => void; lose: () => void }[]
 vi.mock('../src/renderer/src/rpc', () => ({
   connect: async () => {},
   disconnect: () => {},
   call: (method: string, params: unknown) =>
-    method === 'snapshot' ? Promise.resolve(opening) : method === 'openingPart' ? new Promise((answer, fail) => asked.push({ ask: params as Ask, answer: answer as (p: OpeningPart) => void, fail: () => fail(new Error('no network')) })) : (others.push(method), new Promise(() => {}))
+    method === 'snapshot' ? (opensWith.push(params as Params<'snapshot'>), Promise.resolve((params as Params<'snapshot'>).first ? opening : inOnePiece)) : method === 'openingPart' ? new Promise((answer, fail) => asked.push({ ask: params as Ask, answer: answer as (p: OpeningPart) => void, fail: () => fail(new Error('it broke')), lose: () => fail(Object.assign(new Error('no network'), { lost: true })) })) : (others.push(method), others.answer[method]?.() ?? new Promise(() => {}))
 }))
 // As the core answers: everything asked for.
 const answer = ({ conversationIds = [], list }: Ask): OpeningPart => ({ messages: conversationIds.flatMap((id) => rest[id] ?? []), since: {}, approvals: list === 'approvals' ? [decided] : [], done: conversationIds })
@@ -65,7 +68,8 @@ beforeEach(async () => {
   root = undefined
   document.body.innerHTML = '<div id="root"></div>'
   asked = []
-  others = []
+  others = Object.assign([], { answer: {} })
+  opensWith = []
   opening = first
   await store.start()
 })
@@ -164,4 +168,86 @@ it('a part that does not come is asked for again', async () => {
   }
   await everything()
   expect(store.getState().coming).toBeNull()
+})
+
+// ---------- what goes wrong ----------
+
+it('when the core cannot give the parts, all of it comes in one piece, as before there were any', async () => {
+  const { rest: _none, ...whole } = first
+  inOnePiece = { ...whole, messages: [...first.messages, ...Object.values(rest).flat()], approvals: [decided], since: { sales: 3 } }
+  vi.useFakeTimers()
+  try {
+    for (let i = 0; i < 3; i++) {
+      for (const { fail } of asked.splice(0)) fail()
+      await vi.advanceTimersByTimeAsync(5000)
+    }
+  } finally {
+    vi.useRealTimers()
+  }
+  expect(opensWith.map((p) => !!p.first)).toEqual([true, false])
+  expect(asked).toEqual([])
+  const s = store.getState()
+  expect(s.coming).toBeNull()
+  expect(s.history).toEqual({ sales: 3 })
+  expect(s.approvals).toEqual([decided])
+  expect(store.messagesIn(s, 'sales').map((m) => m.id)).toEqual(['s1', 's2'])
+})
+
+it('parts that are only lost on the way are asked for again, however many times, and never all at once', async () => {
+  vi.useFakeTimers()
+  try {
+    for (let i = 0; i < 8; i++) {
+      for (const { lose } of asked.splice(0)) lose()
+      await vi.advanceTimersByTimeAsync(16_000)
+      expect(asked.length).toBeGreaterThan(0)
+    }
+  } finally {
+    vi.useRealTimers()
+  }
+  expect(opensWith.map((p) => !!p.first)).toEqual([true])
+  await everything()
+  expect(store.getState().coming).toBeNull()
+})
+
+it('a thread that could not be had is not said to be gone while its conversation is still on its way', async () => {
+  others.answer['threadMessages'] = () => Promise.reject(new Error('no network'))
+  store.navigate({ kind: 'conversation', id: 'sales' })
+  store.openThread('s1')
+  await show(<ConversationView id="sales" />)
+  await settled()
+  expect(others).toContain('threadMessages')
+  expect(text()).not.toContain('That message is no longer here')
+  await everything()
+  expect(document.querySelector('.side-panel--thread')!.textContent).toContain('the words of s1')
+})
+
+it('a thread that came by itself has what was decided in it asked for, ahead of the rest', async () => {
+  others.answer['threadMessages'] = () => Promise.resolve(rest['sales'])
+  store.navigate({ kind: 'conversation', id: 'sales' })
+  await store.loadThread('s1')
+  expect(asked.map((a) => a.ask.list)).toContain('approvals')
+  await everything()
+})
+
+it("a conversation's summary counts all that came since, and says nothing before it is here", async () => {
+  const many = (from: number, to: number): Message[] => Array.from({ length: to - from }, (_, i) => said(`n${from + i}`, 'news', from + i))
+  opening = { ...first, messages: many(60, 100), since: { news: 60 }, rest: { asOf: 99, opened: 'news', stopped: { id: 'news', from: 'n60' } } }
+  await everything()
+  await store.start()
+  store.navigate({ kind: 'conversation', id: 'news' })
+  await show(<ConversationView id="news" />)
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-use="conversation_summary"]')!.click())
+  expect(text()).not.toContain('they get the')
+  await act(async () => asked.find((a) => a.ask.conversationIds?.[0] === 'news')!.answer({ messages: many(5, 60), since: { news: 5 }, approvals: [], done: ['news'] }))
+  await settled()
+  expect(text()).toContain('they get the 95 messages of the conversation')
+})
+
+// The last one: a window whose core ended stays that way.
+it('with the core gone, nothing says it is loading', async () => {
+  store.navigate({ kind: 'conversation', id: 'sales' })
+  expect(await show(<ConversationView id="sales" />)).toContain('Loading…')
+  await act(async () => coreEnds())
+  expect(text()).not.toContain('Loading…')
+  expect(text()).not.toContain('Nothing here yet')
 })

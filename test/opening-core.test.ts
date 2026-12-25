@@ -1,9 +1,17 @@
 // Who gets an opening in parts, over the real core's API: a window that asks for it. A page from before this, a phone
 // app, Leve and the introduction get everything in one piece, as always.
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { OpeningPart, Snapshot } from '../src/shared/rpc'
 import type { Message } from '../src/shared/types'
 import { bootCore, type Client, type TestCore } from './helpers/core'
+
+// The first part can be made to fail.
+let broken = false
+vi.mock('../src/core/opening', async (real) => {
+  const opening = await real<typeof import('../src/core/opening')>()
+  return { ...opening, firstPart: (...a: Parameters<typeof opening.firstPart>) => { if (broken) throw new Error('a row nobody thought of'); return opening.firstPart(...a) } }
+})
+afterEach(() => ((broken = false), vi.unstubAllEnvs()))
 
 let core: TestCore
 let ana: Client
@@ -58,8 +66,9 @@ describe('an opening', () => {
     const elsewhere = conversations.find((c) => c.id !== there)!.id
     const working = (s: Snapshot): Message | undefined => s.messages.find((m) => m.conversationId === there && m.run?.status === 'working')
     await ana.call('sendMessage', { conversationId: there, text: `@${lia.handle} hello` })
-    let seen = false
-    await until(async () => (seen ||= !!working(await open(ana, { first: true, open: elsewhere }))))
+    let first: Snapshot | undefined
+    await until(async () => !!working((first = await open(ana, { first: true, open: elsewhere }))))
+    expect(first!.messages.find((m) => m.id === working(first!)!.run!.replyTo)).toMatchObject({ text: `@${lia.handle} hello` }) // and what it answers
     await until(async () => (await open(ana)).messages.some((m) => m.conversationId === there && m.author.kind === 'agent' && m.run?.status === 'done'))
     expect(working(await open(ana, { first: true, open: elsewhere }))).toBeUndefined()
   })
@@ -70,6 +79,22 @@ describe('an opening', () => {
     await ana.call('updateSettings', { patch: { viewMode: 'completo', onboarding: { done: false } } })
     expect((await open(ana, { first: true })).rest).toBeUndefined()
     await ana.call('updateSettings', { patch: { onboarding: { done: true } } })
+    expect((await open(ana, { first: true })).rest).toBeDefined()
+  })
+
+  it('comes in one piece with that turned off, and when the first part cannot be made', async () => {
+    vi.stubEnv('TUCANO_OPEN_IN_PARTS', '0')
+    const off = await open(ana, { first: true })
+    vi.unstubAllEnvs()
+    broken = true
+    const failed = await open(ana, { first: true })
+    broken = false
+    const whole = await open(ana)
+    for (const snap of [off, failed]) {
+      expect(snap.rest).toBeUndefined()
+      expect(snap.messages).toEqual(whole.messages)
+      expect(snap.approvals).toEqual(whole.approvals)
+    }
     expect((await open(ana, { first: true })).rest).toBeDefined()
   })
 

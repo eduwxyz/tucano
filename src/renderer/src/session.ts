@@ -4,6 +4,15 @@ export function scopeSession(workspace: string | undefined, viewer: string): voi
   scope = workspace ? JSON.stringify([workspace, viewer]) : ''
 }
 
+// The screen this workspace was left on, read before the core says who is looking: only a hint of what to ask it for first.
+export function leftOn(workspace: string | undefined): string {
+  try {
+    const of = workspace && JSON.stringify([workspace]).slice(0, -1) + ','
+    const key = of && Object.keys(localStorage).find((k) => k.startsWith(of) && k.endsWith(']route'))
+    return (key && localStorage.getItem(key)) || ''
+  } catch { return '' }
+}
+
 export function readSession(key: string): string {
   try { return scope && (localStorage.getItem(scope + key) ?? '') } catch { return '' }
 }

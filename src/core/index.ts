@@ -2866,6 +2866,19 @@ function undoDraft(ctx: Ctx, messageId: string): void {
 }
 
 
+// The first part of an opening, for a window that asks for one. Nothing, and it opens on all of it at once: Leve and the
+// introduction, which draw from everything; a Tucano with that turned off (docs/server.md); and a part that can't be made.
+function opensInParts(person: Person, open?: string): ReturnType<typeof firstPart> | undefined {
+  const { viewMode, onboarding } = people.settingsFor(person, settings())
+  if (process.env['TUCANO_OPEN_IN_PARTS'] === '0' || viewMode === 'leve' || onboarding?.done === false) return undefined
+  try {
+    return firstPart({ db, people }, person, open, atWork)
+  } catch (e) {
+    console.error('[opening] in one piece:', e)
+    return undefined
+  }
+}
+
 // Each method gets who is asking: every human action is that person's.
 type Handlers = { [M in Method]: (p: Params<M>, ctx: Ctx) => ReturnType<Api[M]> }
 
@@ -3146,11 +3159,9 @@ const api: Handlers = {
   // Finished replies' steps go in brief (src/shared/run-brief.ts): the inbox and the rest are worked out
   // from the whole messages first, and runSteps brings the details when someone opens them.
   // A window that asks for the first part gets what its first screen draws, and the rest by openingPart (opening.ts).
-  // Leve and the introduction draw from everything at once: they still open on all of it.
   snapshot: (p, ctx) => db.reading(() => {
     const agents = db.agents()
-    const { viewMode, onboarding } = people.settingsFor(ctx.person, settings())
-    const first = p.first && viewMode !== 'leve' && onboarding?.done !== false ? firstPart({ db, people }, ctx.person, p.open, atWork) : undefined
+    const first = p.first ? opensInParts(ctx.person, p.open) : undefined
     const snap = people.snapshotFor(ctx.person, {
       storeCatalog: onlineStore.items,
       webhookPort: runtimePorts.webhook,

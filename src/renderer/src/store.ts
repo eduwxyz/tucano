@@ -80,9 +80,9 @@ import type { StoreAdded, StoreReview } from '../../shared/store-plan'
 import { laneSuffix, TEAM_LANE } from '../../shared/lane'
 import { requesterDecides } from '../../shared/actions'
 import { call, connect, disconnect } from './rpc'
-import { restoredIds, scopeSession, readSession, writeSession } from './session'
+import { leftOn, restoredIds, scopeSession, readSession, writeSession } from './session'
 import { hashToView, viewToHash } from './address'
-import { comingAfter, nextPart, nextSize, showFurther, USUAL, withoutConversation, withoutMessages, withPart, type Coming } from './opening'
+import { comingAfter, nextPart, nextSize, showFurther, USUAL, withoutConversation, withoutMessages, withPart, withWhole, type Coming } from './opening'
 
 import type { MiniApp } from '../../shared/types'
 import type { ExecutionPage, ExecutionQuery, ExecutionStep, HookCheck, HookService, Routine as RoutineRow, RoutineCalls, TracesTest, TracesView } from '../../shared/types'
@@ -562,6 +562,7 @@ export function loadOlder(conversationId: string, through?: string): Promise<voi
         return { ...s, messages: { ...s.messages, [conversationId]: mergeMessages(messagesIn(s, conversationId), messages) }, history: since ? { ...history, [conversationId]: since } : history }
       })
     )
+    .then(() => bringList('approvals')) // the ones it shows as decided, if they are still on their way
     .catch(() => {}) // the next scroll asks again
     .finally(() => loadingOlder.delete(conversationId))
   loadingOlder.set(conversationId, p)
@@ -579,6 +580,7 @@ export async function loadThread(rootId: string): Promise<void> {
   const list = await call('threadMessages', { rootId }).catch((): Message[] => [])
   const id = list[0]?.conversationId
   if (id) set((s) => ({ ...s, messages: { ...s.messages, [id]: mergeMessages(messagesIn(s, id), list) } }))
+  bringList('approvals') // the ones it shows as decided, if they are still on their way
 }
 
 // A finished reply arrives with its steps in brief (labels only). The whole steps, when a list of them opens.
@@ -959,9 +961,9 @@ export async function start(): Promise<void> {
   const workspace = !web && window.tucano.workspaces?.list().then((w) => w.selected, () => undefined)
   await connect(apply)
   // Only what the first screen draws; the rest comes after it (bringTheRest).
-  const address = web ? hashToView(location.hash) : undefined
+  const opensOn = state.view ?? hashToView(web ? location.hash : leftOn(workspace ? await workspace : undefined))
   const began = performance.now()
-  const snap = await call('snapshot', { first: true, ...(address?.kind === 'conversation' ? { open: address.id } : {}) })
+  const snap = await call('snapshot', { first: true, ...(opensOn?.kind === 'conversation' ? { open: opensOn.id } : {}) })
   size = Math.min(USUAL, nextSize(USUAL, performance.now() - began)) // the first parts already go by how slow the line is
   setStore((snap.storeCatalog ?? []).map(fromData))
   scopeSession(workspace ? await workspace : undefined, snap.you)
@@ -1075,21 +1077,30 @@ export async function bring(id: string, all = false): Promise<void> {
 export const isComing = (s: Pick<State, 'coming'>, id: string): boolean => s.coming?.conversations.get(id) === ''
 
 // One part, put with what's here. When it doesn't come (the network, a proxy), it is asked for again, a little later
-// each time; undefined when there's nothing to wait for anymore.
+// each time; undefined when there's nothing to wait for anymore. When it isn't lost but refused, time after time, the
+// core can't give it in parts: then all of it in one piece, as an older one gives it.
 async function bringPart(ask: PartAsked): Promise<OpeningPart | undefined> {
+  let refused = 0
   for (let wait = 1000; state.coming && !state.coreDown; wait = Math.min(wait * 2, 15_000)) {
     const began = performance.now()
     try {
+      if (refused > 2) {
+        const all = await (whole ??= call('snapshot', {}).finally(() => (whole = null)))
+        set((s) => withWhole(s, all))
+        return undefined
+      }
       const part = await call('openingPart', { size, ...ask, asOf: state.coming.asOf })
       size = nextSize(size, performance.now() - began)
       set((s) => withPart(s, part, ask))
       return part
-    } catch {
+    } catch (e) {
+      if (!(e as { lost?: boolean }).lost) refused++
       await new Promise((r) => setTimeout(r, wait))
     }
   }
   return undefined
 }
+let whole: Promise<Snapshot> | null = null // asked for once, however many parts were refused
 
 const lists = new Set<string>() // the ones being asked for
 export function bringList(list: 'approvals' | 'runs'): void {

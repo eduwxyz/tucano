@@ -80,8 +80,10 @@ export function firstPart(core: Core, person: Person, open: string | undefined, 
   const finished = db.recentReplies({ limit: 50 }).find((m) => m.run?.status === 'done' && m.author.kind === 'agent' && team.has(m.author.id) && seen(m))
   const answered = db.answeredQuestions(0, 20).map((q) => db.message(q.id)).find((m) => m?.run?.question && m.run.status !== 'waiting_input' && seen(m))
   const decided = db.approvalsLatestSettled(20).find((a) => people.canSeeApproval(person, a))
-  const elsewhere = db.messagesAndRoots([...working, ...db.openQuestions().map((q) => q.id), ...waiting.map((a) => a.messageId)]).filter(seen)
-  const messages = [...new Map([...elsewhere, finished, answered, ...part.messages].flatMap((m) => (m ? [[m.id, m]] : []))).values()].sort((a, b) => a.at - b.at)
+  const elsewhere = db.messagesAndRoots([...working, ...db.openQuestions().map((q) => q.id), ...waiting.map((a) => a.messageId)])
+  // And what each of them answers: the lines about them say it (the replies at work over the field, a request handed on).
+  const asks = db.messagesAndRoots(elsewhere.flatMap((m) => m.run?.replyTo ?? m.run?.routineAsk ?? []))
+  const messages = [...new Map([...[...elsewhere, ...asks].filter(seen), finished, answered, ...part.messages].flatMap((m) => (m ? [[m.id, m]] : []))).values()].sort((a, b) => a.at - b.at)
   const approvals = [...waiting.filter((a) => people.canSeeApproval(person, a)), ...shownIn(core, person, messages), ...(decided ? [decided] : [])]
   return {
     messages,

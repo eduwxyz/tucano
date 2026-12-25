@@ -82,6 +82,13 @@ export function withPart(s: State, part: OpeningPart, asked: Pick<Ask, 'conversa
   }
 }
 
+// All of it in one piece, for a window whose parts the core can't give: what is still on its way comes from it.
+export function withWhole(s: State, { messages, approvals, since = {} }: Pick<Snapshot, 'messages' | 'approvals' | 'since'>): State {
+  const none = { messages: [], approvals: [], since, done: [] }
+  const lists = withPart(withPart(s, { ...none, messages, approvals }, { list: 'approvals' }), none, { list: 'runs' })
+  return [...(s.coming?.conversations ?? [])].reduce((now, [id, from]) => withPart(now, { ...none, done: [id] }, { conversationIds: [id], from }), lists)
+}
+
 function withEarlier(here: Message[] = [], more: Message[]): Message[] {
   const have = new Set(here.map((m) => m.id))
   const fresh = more.filter((m) => !have.has(m.id))

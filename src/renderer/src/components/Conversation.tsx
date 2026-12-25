@@ -2223,7 +2223,8 @@ function ThreadPanel({ rootId, conv, title, members, focusId, focusKey, onJump }
   // A thread from before what's here comes from the core; only then is it gone if it isn't there.
   const [looked, setLooked] = useState<string | null>(null)
   // The conversation is still on its way, and this message isn't in what came: its replies may be missing, so it is asked for too.
-  const coming = useStore((s) => !!s.coming?.conversations.has(conv.id) && (isComing(s, conv.id) || !timelineOf(s, conv.id).some((m) => m.id === rootId))) && looked !== rootId
+  // One that couldn't be had (the network) comes with the conversation, or is really gone.
+  const coming = useStore((s) => !!s.coming?.conversations.has(conv.id) && (isComing(s, conv.id) || !timelineOf(s, conv.id).some((m) => m.id === rootId))) && !(root && looked === rootId)
   useEffect(() => {
     if (!root || coming) void loadThread(rootId).finally(() => setLooked(rootId))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2484,7 +2485,11 @@ function DraftCard({ text }: { text: string }): ReactNode {
 function SummaryPanel({ conv, messages, onClose }: { conv: Conversation; messages: Message[]; onClose: () => void }): ReactNode {
   // The agents read it as the conversation so far: a channel's is written by whoever manages it.
   const editable = useStore((s) => conv.kind !== 'channel' || canEditChannel(s, conv))
+  // It counts what was said since: the whole page of it, with the app just opened too.
+  const coming = useStore((s) => !!s.coming?.conversations.has(conv.id))
+  useEffect(() => void bring(conv.id, true).then(() => (getState().further[conv.id] === undefined ? undefined : loadOlder(conv.id))), [conv.id])
   const since = messages.filter((m) => m.author.kind !== 'system' && m.text.trim() && m.at > (conv.summaryUntil ?? 0)).length
+  if (coming) return <OnTheWay />
   return (
     <SummaryBox
       title={L('ui.conversation.conversationSummary')}
