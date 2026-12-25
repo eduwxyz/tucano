@@ -1,10 +1,11 @@
 // What a page gets down its line, asked as the server's own page asks it and sent as the real server sends it: the
 // parts that test/live-steps.test.ts covers one by one, as src/server/index.ts joins them. Joined wrong, everything
 // still works, only at many times the cost.
+import { createHash } from 'node:crypto'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Message } from '../src/shared/types'
 import { dice, replies, reply, step } from './helpers/live-replies'
-import { bootServer, keyOf, ServerPage } from './helpers/server'
+import { bootServer, keyOf, ServerPage, until } from './helpers/server'
 
 let core: Awaited<ReturnType<typeof bootServer>>
 beforeAll(async () => void (core = await bootServer()), 60_000)
@@ -114,6 +115,25 @@ describe('a reply at work, down the line of the server’s own page', () => {
     expect(await bia.open()).toBe('resumed')
     await bia.current()
     expect(bia.sent.join()).toContain('só da Bia')
+  })
+
+  it('is one line to the core, whose person and device it learned at the start, and which isn’t looking while it’s down', async () => {
+    const key = keyOf('bia')
+    core.keys.set(key, 'bia')
+    const [lines, bia] = [core.opened.length, await open(new ServerPage(undefined, key))]
+    await bia.current()
+    expect(core.opened.slice(lines)).toEqual([{ person: 'bia', client: 'web', device: createHash('sha256').update(key).digest('base64url') }])
+    expect(await bia.post('viewing', { conversationId: 'open' })).toBe(204)
+    bia.drop()
+    await until('that she looks at nothing', () => core.viewing.at(-1)?.conversationId === null)
+    expect(await bia.post('viewing', { conversationId: 'open' })).toBe(410)
+    expect(await bia.open()).toBe('resumed')
+    expect(await bia.post('viewing', { conversationId: 'open' })).toBe(204)
+    expect(core.viewing.map((v) => [v?.person, v?.conversationId])).toEqual([['bia', 'open'], ['bia', null], ['bia', 'open']])
+    expect(core.opened).toHaveLength(lines + 1)
+    expect(await bia.post('viewing', { closed: true })).toBe(410) // closing: over at once
+    bia.drop()
+    expect(await bia.open()).toBe('hello')
   })
 
   it('starts over at a drop where the server was told so, as a page from before this does', async () => {

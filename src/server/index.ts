@@ -19,6 +19,7 @@ import { basename, dirname, extname, isAbsolute, join, normalize, resolve, sep }
 import { pathToFileURL } from 'node:url'
 import { serveArtifact, serveMiniApp } from './artifact-http'
 import { Forwarder, isPrivate } from './forward'
+import { heardUpTo, HeldLine, HeldLines, type Holder } from './held-line'
 import { saveUpload, UploadTooLarge } from './upload'
 import { ARTIFACT_CSP, attachment, BASE_HEADERS, body, clientIp, decodedPath, Doors, doorOf, PAGE_HEADERS, PERSON_KEY, sameOrigin, signIn } from './guard'
 import { Accounts, accountNavigation, accountSite, ownerEmail } from './account'
@@ -35,7 +36,6 @@ import { pairingLink } from '../shared/servers'
 import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM, RELOAD_SHIM } from './web-shim'
 import { appFile } from './app-files'
 import { openEventStream } from './event-stream'
-import { heardUpTo, HeldLine, HeldLines, type Holder } from './held-line'
 import { BOOT_SLOW_MS, bootScreen } from '../shared/boot-screen'
 import { Grants, invitePage, joinFields, NO_ACCESS_PAGE, notifyNote, personNotice, Signins, Streams, UNAUTHORIZED_TEXT, Viewers, type Stream, type Who } from './people'
 import type { InviteInfo, Person } from '../shared/types'
@@ -541,33 +541,28 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     // Once the line is closed (the person removed, a device disconnected), a late answer goes nowhere.
     // Compressed for a page that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
     const line = openEventStream(res, { acceptEncoding: req.headers['accept-encoding'], userAgent: req.headers['user-agent'] }, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
-    // The core learns whose port this is: nothing named is the owner, as on a desktop. A person's
-    // page also says which of their keys (by its hash): the one Settings › Pessoas marks as this device.
-    const cookie = cookieToken(req)
-    const device = cookie && PERSON_KEY.test(cookie) ? createHash('sha256').update(cookie).digest('base64url') : undefined
-    const holder: Holder = { who, ...(device ? { device } : {}) }
+    // Whose it is: the person, and with which of their keys (by its hash).
+    const key = cookieToken(req)
+    const holder: Holder = { who, ...(key && PERSON_KEY.test(key) ? { device: createHash('sha256').update(key).digest('base64url') } : {}) }
     // A page that isn't there isn't looking at anything: its person's other page, if any, still is.
     const lookedAway = (id: string): void => {
       const left = viewers.drop(id)
       if (left) tellViewing(left.person, left.conversation)
     }
-    const watch = (id: string, held: HeldLine): void => void req.on('close', () => held.dropped(line) && lookedAway(id))
     // A page that counts what it hears says so (?resume=), with the last of it when it comes back from a drop: its
     // line goes on from there (src/server/held-line.ts). The browser's own retry says it in Last-Event-ID, which is
     // the later of the two. Not its line, or no longer kept: a new one, and the page starts over. So does every page
     // where the server was told not to keep any (docs/server.md).
     const resume = process.env['TUCANO_LINE_RESUME'] === '0' ? null : url.searchParams.get('resume')
     const heard = resume === null ? undefined : heardUpTo(String(req.headers['last-event-id'] || resume))
-    const before = heard && streams.get(heard.id)
-    if (before && before.line.resume(holder, line, heard.n)) return watch(heard.id, before.line)
+    const before = heard && streams.get(heard.id)?.line
+    if (before && before.resume(holder, line, heard.n)) return void req.on('close', () => before.dropped(line) && lookedAway(before.id))
     const id = randomUUID()
     // A page that says it can gets only what changed in a reply at work, instead of all of it again
     // (shared/live-steps.ts), unless the server was told not to (docs/server.md).
     const changes = url.searchParams.get('steps') === '1' && process.env['TUCANO_STEP_CHANGES'] !== '0'
     const held = new HeldLine(id, holder, line, heldLines, resume !== null, changes, () => port.close())
     const port = new Port((msg) => held.send(msg))
-    // A beat the page can hear (a comment line it couldn't): it tells a dead line from a quiet one.
-    const beat = setInterval(() => held.beat(), 25_000)
     // Ended by the server (the person was removed, a page that never came back) or by the core (it closed the port):
     // the page loses the line.
     const end = (): void => {
@@ -579,10 +574,17 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     streams.add(id, { who, port, line: held, send: (msg) => port.postMessage(msg), end, forget: () => held.forget() })
     port.once('close', end)
     line.write(`event: hello\ndata: ${id}\n\n`)
+    // A beat the page can hear (a comment line it couldn't): it tells a dead line from a quiet one.
+    const beat = setInterval(() => held.beat(), 25_000)
+    // The core learns whose port this is: nothing named is the owner, as on a desktop. A person's
+    // page also says which of their keys (by its hash): the one Settings › Pessoas marks as this device.
+    const cookie = cookieToken(req)
     // What kind of app opened it (the desktop app's server window, the phone, a browser), for the usage data's count of who opened Tucano.
     const client = clientKind(req.headers['user-agent'])
-    toCore(who.owner ? { client } : { person: who.person, client, ...(device ? { device } : {}) }, [port])
-    watch(id, held)
+    toCore(who.owner ? { client } : { person: who.person, client, ...(cookie && PERSON_KEY.test(cookie) ? { device: createHash('sha256').update(cookie).digest('base64url') } : {}) }, [port])
+    req.on('close', () => {
+      if (held.dropped(line)) lookedAway(id)
+    })
     return
   }
 

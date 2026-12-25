@@ -1,7 +1,7 @@
 // A page's event stream (GET /events). Its first answer is the whole workspace (the snapshot), several
-// megabytes of JSON on a big one, and a page that comes back too late to go on from where it was
-// (src/server/held-line.ts) asks for it again: as is, a slow connection waits minutes on a black page.
-// Compressed (gzip, flushed at each event so nothing waits in the compressor), it's about a quarter of that.
+// megabytes of JSON on a big one, and every time a page comes back after a sleep it asks for it again:
+// as is, a slow connection waits minutes on a black page. Compressed (gzip, flushed at each event so
+// nothing waits in the compressor), it's about a quarter of that.
 //
 // Only for a page (a browser, the desktop app's server window): the phone apps read this stream with
 // their own code (tucano-ios Link.swift, Link.kt), which is left exactly as it was.
@@ -9,6 +9,7 @@ import { constants, createGzip } from 'node:zlib'
 import type { ServerResponse } from 'node:http'
 import { accepts } from './app-files'
 
+// A page back from a short drop doesn't ask for it: its line goes on from where it stopped (src/server/held-line.ts).
 export type EventStream = { write: (text: string) => void; end: () => void; compressed: boolean }
 
 export const isPage = (userAgent: string | undefined): boolean => /\bMozilla\//.test(userAgent ?? '')
