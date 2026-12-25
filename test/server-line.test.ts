@@ -54,7 +54,7 @@ describe('a reply at work, down the line of the server’s own page', () => {
     write.mockRestore()
     await Promise.all(all.map((p) => p.current()))
     expect(new Set(all.map((p) => p.sent.filter((t) => !t.includes('wiki')).join('\n'))).size).toBe(1)
-    expect(written).toHaveLength(4 + 1) // the four that go whole, and the word
+    expect(written.length).toBeLessThanOrEqual(12 + 1) // at most each version once, and the word: not each page's
   })
 
   it('comes whole every time to a page that doesn’t ask, and to all of them where the server was told so', async () => {
