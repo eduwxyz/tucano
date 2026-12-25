@@ -935,6 +935,7 @@ export class ConnectorManager {
     await client.close().catch(() => {})
   }
 
+  // A connection is over, by itself or by us.
   private ended(l: Live): void {
     if (l.since !== undefined && Date.now() - l.since >= LASTED_MS) l.retries = 0
     l.since = undefined
