@@ -822,7 +822,8 @@ const PLAIN_PLUGINS = [remarkGfm, remarkBreaks, remarkMentions]
 const parsed = new Map<Message, { text: string; plugins: unknown; tree: ReactNode }>()
 const MessageMarkdown = memo(function MessageMarkdown({ source, ...props }: ComponentProps<typeof Markdown> & { source?: Message }) {
   const text = props.children ?? ''
-  if (source?.run?.status === 'working') return <StreamingMarkdown {...props} />
+  // (Not with a plugin that carries something from one block to the next, as remarkLocalPaths does.)
+  if (source?.run?.status === 'working' && props.remarkPlugins === PLAIN_PLUGINS) return <StreamingMarkdown {...props} />
   if (!source || text.length > 8192) return <Markdown {...props} />
   const cached = parsed.get(source)
   if (cached && cached.text === text && cached.plugins === props.remarkPlugins) return cached.tree
