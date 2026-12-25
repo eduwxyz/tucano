@@ -2256,7 +2256,7 @@ export class Runner {
     // A page held for one person (see Wiki.inherit) is read only in their own DM: anywhere else the reply reaches others.
     const wikiNow = () => {
       const current = db.agent(agent.id)
-      const conversation = db.conversation(conv.id)
+      const conversation = db.conversationOwner(conv.id)
       if (!current || current.archived || !conversation || wikiAccess(current) === 'none') return undefined
       const w = this.deps.wiki
       if (!w) return undefined
@@ -2529,7 +2529,8 @@ ${note}`,
     // sent again with every reply, the model took an old screenshot for a new one, and paid for it each
     // time. Past that, it looks again with view_image.
     const ids = new Set(history.map((m) => m.id))
-    const attached = this.deps.dataDir ? db.artifacts().filter((a) => a.agentId === '' && a.kind === 'image' && a.conversationId === conv.id && ids.has(a.messageId)) : []
+    const theirFiles = this.deps.dataDir ? db.attachedIn(conv.id).filter((a) => ids.has(a.messageId)) : []
+    const attached = theirFiles.filter((a) => a.kind === 'image')
     const names = new Map<string, string[]>()
     for (const a of attached) names.set(a.messageId, [...(names.get(a.messageId) ?? []), a.name])
     const answered = history.reduce((at, m, i) => (m.id !== msg.id && m.author.kind === 'agent' && m.author.id === agent.id && m.run?.status === 'done' ? i : at), -1)
@@ -2537,7 +2538,7 @@ ${note}`,
     const fresh = attached.filter((a) => unanswered.has(a.messageId))
     const canSeeImages = !!this.deps.gateway && attached.length > 0
     // Files I attached, the same way: their text goes in until this agent has answered them; then by name.
-    const filed = this.deps.dataDir ? db.artifacts().filter((a) => a.agentId === '' && a.kind !== 'image' && a.conversationId === conv.id && ids.has(a.messageId)) : []
+    const filed = theirFiles.filter((a) => a.kind !== 'image')
     const fileNames = new Map<string, string[]>()
     for (const a of filed) fileNames.set(a.messageId, [...(fileNames.get(a.messageId) ?? []), a.name])
     const fileText = (a: Artifact): { text: string } | { error: string } => {
@@ -3834,7 +3835,7 @@ ${note}`,
         const hit = exposed.get(name)
         if (!hit) return textResult(L('core.runs.unknownToolName', { name }), true)
         // Defense in depth: grants or the tool may have changed since the turn started.
-        const current = db.tools(hit.connector.id).find((t) => t.name === hit.tool.name)
+        const current = db.tool(hit.connector.id, hit.tool.name)
         const grant = grantNow(hit.connector.id)
         const perCall = perCallTool(hit.connector.url, hit.tool.name)
         // A reader linking an app's account on Composio: allowed, but it asks every time, whatever the rules.
@@ -3846,7 +3847,7 @@ ${note}`,
         const detail = `${hit.connector.name} · ${current.name}`
         // A node (a person's computer reached from this server): its connector offers node_bash. Only there do
         // node_approved and node_bash mean the node's; a third party's tool with the same name keeps its class.
-        const isNode = db.tools(hit.connector.id).some((t) => t.name === NODE_BASH)
+        const isNode = !!db.tool(hit.connector.id, NODE_BASH)
         // What runs is exactly what was judged: these arguments, classified here, go to the server (or into the approval) as they are.
         const why = args[REASON_PARAM]
         const callArgs = withoutContext(args, REASON_PARAM)

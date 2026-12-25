@@ -1060,6 +1060,9 @@ function parseAccess(v: unknown): PersonAccess | undefined {
 // countedTokens, in SQL: cache reads count CACHE_READ_WEIGHT, and more of them than input came apart from it.
 const COUNTED = `(CASE WHEN cache_read_tokens > input_tokens THEN input_tokens + cache_read_tokens * ${CACHE_READ_WEIGHT} ELSE input_tokens - cache_read_tokens * ${1 - CACHE_READ_WEIGHT} END) + output_tokens`
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+// A connector's tool without what it takes (input_schema, often kilobytes): a reply lists every connector many times,
+// and no list shows the schemas.
+const TOOL_COLUMNS = 'name, description, cls, cls_floor, enabled, high_risk, remote_high_risk, is_new'
 // A JSON list of ids kept in a column; anything else reads as none.
 const idList = (v: unknown): string[] => {
   try {
@@ -1433,8 +1436,11 @@ export class Db {
   }
 
   private toAgent(r: Row, awaited = this.awaited()): Agent {
+    const id = str(r['id'])
+    const sum = (): number => this.usedThisMonth(id)
+    let used: number | undefined
     return {
-      id: str(r['id']),
+      id,
       name: str(r['name']),
       handle: str(r['handle']),
       role: str(r['role']),
@@ -1448,7 +1454,12 @@ export class Db {
       effort: str(r['effort']) as Effort,
       limit: Number(r['limit_tokens']),
       maxRoutines: routineCap(Number(r['max_routines'])),
-      used: this.usedThisMonth(str(r['id'])),
+      // Added up the first time someone looks at it (the window, the phones), not at every read: it goes through the
+      // agent's receipts of the month, and a reply reads the whole team many times only for names and grants.
+      // What stops an agent at its limit asks usedThisMonth itself.
+      get used() {
+        return (used ??= sum())
+      },
       grants: JSON.parse(str(r['grants']) || '{}') as Agent['grants'],
       memory: (str(r['memory_mode']) || 'auto') as MemoryMode,
       computer: r['computer'] === 1,
@@ -1866,6 +1877,14 @@ export class Db {
     return Number(row.n)
   }
 
+  // Whether this person has anything unread where a message is: unread() > 0, without counting. The message itself is
+  // asked about first: it was new to them when its reply started, so unless they read it since, that settles it.
+  private hasUnread(message: Pick<Message, 'id' | 'conversationId'>, personId: string): boolean {
+    const sql = 'SELECT 1 FROM unread x JOIN messages m ON m.id = x.message_id WHERE x.person_id = ? AND m.conversation_id = ?'
+    if (this.db.prepare(`${sql} AND x.message_id = ? LIMIT 1`).get(personId, message.conversationId, message.id)) return true
+    return !!this.db.prepare(`${sql} LIMIT 1`).get(personId, message.conversationId)
+  }
+
   // Who reads a conversation: a DM's person; a channel's, everyone with access.
   private readers(conversationId: string): string[] {
     const c = this.conversationOwner(conversationId)
@@ -1912,7 +1931,7 @@ export class Db {
         if (p === writer) continue
         const open = viewing instanceof Map ? viewing.get(p) : p === owner ? viewing : null
         if (open === message.conversationId) continue
-        if (phase !== 'working' && phase !== 'message' && this.unread(message.conversationId, p) > 0) continue
+        if (phase !== 'working' && phase !== 'message' && this.hasUnread(message, p)) continue
         this.db.prepare('INSERT OR IGNORE INTO unread (person_id, message_id, phase) VALUES (?, ?, ?)').run(p, message.id, phase)
         more = true
       }
@@ -2471,7 +2490,7 @@ export class Db {
       icon: r['icon'] ? str(r['icon']) : undefined,
       scope: r['scope'] === 'person' ? 'person' : 'team',
       timeoutSeconds: typeof r['timeout_seconds'] === 'number' ? r['timeout_seconds'] : undefined,
-      tools: this.tools(id).map(({ inputSchema: _, ...t }) => t)
+      tools: (this.db.prepare(`SELECT ${TOOL_COLUMNS} FROM connector_tools WHERE connector_id = ? ORDER BY rowid`).all(id) as Row[]).map((t) => this.toTool(t))
     }
   }
 
@@ -2573,22 +2592,29 @@ export class Db {
 
   tools(connectorId: string): (ConnectorTool & { inputSchema: Record<string, unknown> })[] {
     const rows = this.db.prepare('SELECT * FROM connector_tools WHERE connector_id = ? ORDER BY rowid').all(connectorId) as Row[]
-    return rows.map((r) => {
-      // What the server said can't be loosened: a class under its floor reads as the floor, its high-risk mark holds.
-      const floor = r['cls_floor'] ? (str(r['cls_floor']) as ToolClass) : undefined
-      const locked = r['remote_high_risk'] === 1
-      return {
-        name: str(r['name']),
-        description: str(r['description']),
-        inputSchema: JSON.parse(str(r['input_schema']) || '{}') as Record<string, unknown>,
-        cls: stricter(str(r['cls']) as ToolClass, floor),
-        enabled: r['enabled'] === 1,
-        highRisk: r['high_risk'] === 1 || locked,
-        isNew: r['is_new'] === 1,
-        ...(floor ? { floor } : {}),
-        ...(locked ? { lockedHighRisk: true } : {})
-      }
-    })
+    return rows.map((r) => ({ ...this.toTool(r), inputSchema: JSON.parse(str(r['input_schema']) || '{}') as Record<string, unknown> }))
+  }
+
+  // One of them as it is now, without its schema: asked at every call.
+  tool(connectorId: string, name: string): ConnectorTool | undefined {
+    const r = this.db.prepare(`SELECT ${TOOL_COLUMNS} FROM connector_tools WHERE connector_id = ? AND name = ?`).get(connectorId, name) as Row | undefined
+    return r && this.toTool(r)
+  }
+
+  private toTool(r: Row): ConnectorTool {
+    // What the server said can't be loosened: a class under its floor reads as the floor, its high-risk mark holds.
+    const floor = r['cls_floor'] ? (str(r['cls_floor']) as ToolClass) : undefined
+    const locked = r['remote_high_risk'] === 1
+    return {
+      name: str(r['name']),
+      description: str(r['description']),
+      cls: stricter(str(r['cls']) as ToolClass, floor),
+      enabled: r['enabled'] === 1,
+      highRisk: r['high_risk'] === 1 || locked,
+      isNew: r['is_new'] === 1,
+      ...(floor ? { floor } : {}),
+      ...(locked ? { lockedHighRisk: true } : {})
+    }
   }
 
   // Applies the server's current tool list. On the first sync every tool comes
@@ -2927,6 +2953,11 @@ export class Db {
 
   artifacts(): Artifact[] {
     return (this.db.prepare('SELECT * FROM artifacts ORDER BY created_at').all() as Row[]).map((r) => this.toArtifact(r))
+  }
+
+  // What people attached in one conversation (a file of an agent's has the agent's id).
+  attachedIn(conversationId: string): Artifact[] {
+    return (this.db.prepare("SELECT * FROM artifacts WHERE conversation_id = ? AND agent_id = '' ORDER BY created_at").all(conversationId) as Row[]).map((r) => this.toArtifact(r))
   }
 
   artifact(id: string): Artifact | undefined {
@@ -3809,7 +3840,7 @@ export class Db {
   // ---------- jobs (src/core/jobs.ts) ----------
 
   saveJob(j: Job): void {
-    if (!this.conversation(j.conversationId)) return
+    if (!this.conversationOwner(j.conversationId)) return
     this.db.prepare('INSERT INTO jobs (id, conversation_id, state, data, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state, data = excluded.data').run(j.id, j.conversationId, j.state, JSON.stringify(j), j.createdAt)
   }
 
