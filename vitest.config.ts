@@ -1,5 +1,6 @@
 import { configDefaults, defineConfig } from 'vitest/config'
 import { ByWeight, OutdatedWeights } from './test/helpers/shards.ts'
+import { localWorkers } from './test/helpers/test-runs.ts'
 
 // On Windows, tests that write a lot to SQLite run several times slower (the summary
 // tests took 6 s on GitHub's runner), so they get more time there than vitest's 5 s.
@@ -15,9 +16,11 @@ export default defineConfig({
   // of their messages becomes JavaScript, with a source map as big, that every file reads again.
   json: { stringify: true, namedExports: false },
   test: {
-    globalSetup: ['./test/helpers/run-temp.ts'],
+    globalSetup: ['./test/helpers/run-temp.ts', './test/helpers/last-failures.ts'],
     setupFiles: ['./test/helpers/worker-temp.ts'],
     exclude: [...configDefaults.exclude, 'site/**', 'mobile/**'],
+    // Runs on the same computer share its cores.
+    maxWorkers: localWorkers(),
     // Split across CI's machines by how long each file takes, not by how many there are.
     sequence: { sequencer: ByWeight },
     // vitest's own reporters on CI, and one that says when those times are out of date.
