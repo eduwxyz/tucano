@@ -16,17 +16,18 @@ const closed = (id: RequestId): JSONRPCMessage => ({ jsonrpc: '2.0', id, error: 
 // The id of the last event that went by. In doubt (an event cut in half) there was one, and the call waits as always.
 function eventIds(): { read: (bytes: Uint8Array) => void; last: () => string | undefined } {
   const text = new TextDecoder()
+  const idIn = (l: string): string | undefined => /^id: ?(.+)$/.exec(l)?.[1]
   let line = ''
   let last: string | undefined
   return {
     read: (bytes) => {
       const lines = (line + text.decode(bytes, { stream: true })).split(/\r\n|[\r\n]/)
       line = lines.pop()!
-      for (const l of lines) last = /^id: ?(.+)$/.exec(l)?.[1] ?? last
+      for (const l of lines) last = idIn(l) ?? last
       // An answer is one long line in many pieces: its start is enough to know that it isn't an id.
       if (!'id:'.startsWith(line.slice(0, 3))) line = line.slice(0, 3)
     },
-    last: () => last
+    last: () => idIn(line) ?? last
   }
 }
 
@@ -43,37 +44,30 @@ export function failingCutCalls(fetchFn: typeof fetch, tell: (m: JSONRPCMessage)
   const watched = (r: Response, call: RequestId, resumed: boolean, signal?: AbortSignal | null): Response => {
     const reader = r.body!.getReader()
     const ids = eventIds()
-    // Whether the call was told: there is no way back to a stream without ids. The message goes at the end of the
-    // stream itself, so it can't pass an answer still on its way; to a call already answered it says nothing.
-    const tellAtTheEnd = (out: ReadableStreamDefaultController<Uint8Array>): boolean => {
+    // Ended or broken off, it ends the same for the SDK, which then reads all that arrived before. Without ids there is
+    // no way back, and the call is told, at the end of the stream itself: that can't pass an answer still on its way,
+    // and says nothing to a call already answered. A stream the SDK came back to once, it comes back to by itself.
+    const end = (out: ReadableStreamDefaultController<Uint8Array>): void => {
       const last = ids.last()
       if (last !== undefined) {
         ended.set(last, { call, refusals: 0 })
         if (ended.size > REMEMBERED) ended.delete(ended.keys().next().value!)
-      }
-      if (last !== undefined || resumed) return false
-      out.enqueue(new TextEncoder().encode(`\n\ndata: ${JSON.stringify(closed(call))}\n\n`))
-      return true
+      } else if (!resumed) out.enqueue(new TextEncoder().encode(`\n\ndata: ${JSON.stringify(closed(call))}\n\n`))
+      out.close()
     }
     const body = new ReadableStream<Uint8Array>({
       pull: async (out) => {
-        try {
-          const { value, done } = await reader.read()
-          if (!done) {
-            ids.read(value)
-            return out.enqueue(value)
-          }
-          tellAtTheEnd(out)
-          out.close()
-        } catch (e) {
-          // Closed by us, every call was told already.
-          if (!signal?.aborted && tellAtTheEnd(out)) out.close()
-          else out.error(e)
-        }
+        const piece = await reader.read().catch((e: unknown) => {
+          if (signal?.aborted) throw e // closed by us: every call was told already
+          return { value: undefined }
+        })
+        if (!piece.value) return end(out)
+        ids.read(piece.value)
+        out.enqueue(piece.value)
       },
       cancel: (why) => reader.cancel(why)
     })
-    return new Response(body, r)
+    return new Response(body, { status: r.status, headers: r.headers })
   }
 
   return async (input, init) => {
