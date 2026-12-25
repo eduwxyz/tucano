@@ -6,13 +6,14 @@
 // its own conversation, and takes the rest to the person itself. Nothing else changes: approvals,
 // limits and what each agent may do stay each agent's own.
 import { L, locale } from '../shared/lang'
+import { DELEGATION_DEFAULTS } from '../shared/delegation-limits'
 import { bossOf, channelsOf, directReports, entriesOf, headsOf, looseColleaguesOf, peersOf, reportsOf, sectorName, sectorOf, type AskKind } from '../shared/org'
 import type { Agent, Connector, Conversation, Delegation } from '../shared/types'
 import type { ToolDef } from './gateway'
 import { describeAgent } from './router'
 
-export const MAX_DELEGATIONS_PER_REPLY = 5
-export const MAX_OPEN_DELEGATIONS = 12 // per asker, everywhere
+export const MAX_DELEGATIONS_PER_REPLY = DELEGATION_DEFAULTS.perReply
+export const MAX_OPEN_DELEGATIONS = DELEGATION_DEFAULTS.open // per asker, everywhere
 const RESULT_MAX = 8_000 // what goes back to the asker's conversation; the thread keeps it whole
 const TEXT_MAX = 6_000
 const DONE_MAX = 600

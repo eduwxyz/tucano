@@ -16,17 +16,15 @@ Clicar num agente mostra canais, time e pedidos; **Agora** lista os abertos.
 
 ## O que acontece num pedido
 1. Você pede ao agente de cima.
-2. Quem está na conversa faz ali mesmo, embaixo da mensagem. Quem não está, numa conversa privada dele com você, aberta pela linha do pedido. As partes andam juntas, e cada um recebe o pedido inteiro, a divisão e o que os outros entregaram.
-3. Embaixo da resposta de quem pediu fica uma linha por pedido: **Pediu a …**, o canal, como está (**trabalhando**, com o passo de agora, **com uma dúvida**, **esperando sua aprovação**, **concluído**) e **Abrir a thread**.
-4. Quando tudo voltou, ele te responde uma vez, na thread da sua mensagem (**Ver a resposta**). Um pedido parado numa aprovação sua não segura os outros.
-5. Pra continuar o assunto, responda nessa thread: o pedido segue onde estava.
-
-Escreva na thread de um pedido: quem faz te responde ali, e isso entra no resultado.
+2. Quem está na conversa trabalha ali. Os demais trabalham numa conversa privada com você. Cada um recebe o pedido inteiro, a divisão e as entregas dos outros.
+3. A linha **Pediu a …** mostra o canal, o andamento, dúvidas e aprovações. Clique em **Abrir a thread** pra falar com quem faz. Isso entra no resultado.
+4. Quem pediu reúne as entregas e te responde na thread da sua mensagem (**Ver a resposta**). Uma aprovação pendente não segura as outras entregas.
+5. Responda nessa thread pra continuar o pedido onde estava.
 
 Vai pra um canal de quem faz só quando o assunto é claramente o **Tema** dele. Numa DM, vira linha dobrada; com mais pessoas, fica na DM, salvo se você escrever o canal (**#engenharia**).
 
 ## Perguntas
-A dúvida de quem recebeu vai pra quem pediu. Ele responde o que sabe sem te escrever; o que for decisão sua ele pergunta na thread da sua mensagem, e repassa.
+Quem pediu responde às dúvidas. Se precisar da sua decisão, pergunta na thread da sua mensagem e repassa.
 
 ## Aprovações
 Cada agente pede as suas a você; a de um pedido aparece também na linha dele: aprove ali.
@@ -35,10 +33,12 @@ Cada agente pede as suas a você; a de um pedido aparece também na linha dele: 
 Diga a quem pediu pra cancelar: quem fazia para, e o que ele pediu adiante. **Parar** numa resposta da thread encerra o pedido.
 
 ## Quando não termina
-Falha que passa (internet, janela do plano, computador desligado) espera e tenta de novo sozinha. As outras voltam na hora pra quem pediu, que passa a outro, faz de outro jeito ou te pergunta. Passou do prazo: avisa uma vez. O app fechou: continua quando abrir.
+Falhas passageiras (internet, janela do plano, computador desligado) geram nova tentativa automática. As demais voltam pra quem pediu. O app avisa uma vez se passar do prazo e retoma o trabalho ao reabrir.
 
 ## Limites
-Até 5 pedidos por resposta, 12 em aberto por agente e 5 seguidos num mesmo trabalho.
+Por padrão, cada agente pode fazer 5 pedidos por resposta (1–20) e manter 12 em aberto (1–50). Toda a cadeia segue o limite do agente que iniciou o trabalho, por padrão 5 pedidos seguidos (1–8).
+
+Um admin ajusta esses limites junto ao de rotinas na página do agente ou confirma uma proposta do Tuca. Use números inteiros. A mudança vale no próximo pedido, sem cancelar os abertos. Aumentar os limites pode elevar os gastos.
 
 ## Time de pessoas e arquivo de time
-Com mais pessoas, um pedido só chega a canais que quem pediu vê. **Exportar time** leva quem responde a quem.
+Com mais pessoas, um pedido só chega a canais que quem pediu vê. **Exportar time** leva quem responde a quem e os limites de pedidos de cada agente.

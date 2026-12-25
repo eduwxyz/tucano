@@ -5,6 +5,8 @@
 // With workspace_state he sees settings, statuses and error messages, never what was said in a conversation
 // (of the conversations he reads only what comes back from the requests he made: src/core/delegations.ts).
 import { L } from '../shared/lang'
+import { DELEGATION_KEYS, DELEGATION_MAX, delegationLimits, delegationLimitsError, delegationOverrides, validDelegationLimits } from '../shared/delegation-limits'
+import { priorAgentChanges } from './tuca-apply'
 import { safeLimit } from '../shared/limits'
 import { usedShare } from '../shared/limits'
 import { RECOMMENDED_INSTRUCTION_LENGTH } from '../shared/instructions'
@@ -170,6 +172,16 @@ export const PROPOSE_AGENT_CHANGE: ToolDef = {
           items: { type: 'object', properties: { connector: { type: 'string' }, level: { type: 'string', enum: ['read', 'write'] } }, required: ['connector'] }
         },
         limit: { type: 'number', description: L('core.tucaHelp.monthsLimitInTokens') },
+        delegation_limits: {
+          type: 'object',
+          description: L('core.tucaHelp.delegationLimits'),
+          additionalProperties: false,
+          properties: {
+            per_reply: { type: 'integer', minimum: 1, maximum: DELEGATION_MAX.perReply },
+            open: { type: 'integer', minimum: 1, maximum: DELEGATION_MAX.open },
+            depth: { type: 'integer', minimum: 1, maximum: DELEGATION_MAX.depth }
+          }
+        },
         computer: {
           type: 'string',
           enum: ['none', 'linux', 'mac'],
@@ -374,6 +386,7 @@ export function readAgent(args: Record<string, unknown>, x: ReadCtx): { text: st
   const mine = x.skills.filter((k) => k.state === 'active' && k.agents.includes(a.id)).map((k) => k.name)
   const all = x.skills.filter((k) => k.state === 'active' && k.agents.length === 0).map((k) => k.name)
   const boss = a.reportsTo ? x.agents.find((y) => y.id === a.reportsTo) : undefined
+  const limits = delegationLimits(a.delegationLimits)
   const view = {
     id: a.id,
     name: a.name,
@@ -387,6 +400,7 @@ export function readAgent(args: Record<string, unknown>, x: ReadCtx): { text: st
     ...(reservesOf(a).length > 1 ? { more_reserves: reservesOf(a).slice(1).map((r) => r.modelId) } : {}),
     effort: a.effort,
     limit: a.limit,
+    delegation_limits: { per_reply: limits.perReply, open: limits.open, depth: limits.depth },
     web: a.web !== false,
     computer: !a.computer ? 'none' : a.computerKind === 'mac' ? 'mac' : 'linux',
     browser: !!a.browser,
@@ -637,13 +651,23 @@ export function proposalFrom(tool: string, args: Record<string, unknown>, ctx: P
       if (!Number.isFinite(asked) || asked < 0 || (n > 0 && n < 1000)) return { error: L('core.tucaHelp.limitIsInTokensAtLeast1000') }
       if (n !== agent.limit) changes.limit = n
     }
+    const requested = args['delegation_limits']
+    if (requested !== undefined) {
+      if (!requested || typeof requested !== 'object' || Array.isArray(requested) || 'perReply' in requested) return { error: delegationLimitsError() }
+      const patch = Object.fromEntries(Object.entries(requested).map(([k, value]) => [k === 'per_reply' ? 'perReply' : k, value]))
+      if (!validDelegationLimits(patch)) return { error: delegationLimitsError() }
+      const current = delegationLimits(agent.delegationLimits)
+      // Like the other fields, only supplied values change. An empty object restores all defaults.
+      const next = Object.keys(patch).length ? { ...current, ...patch } : delegationLimits()
+      if (DELEGATION_KEYS.some((k) => current[k] !== next[k])) changes.delegationLimits = delegationOverrides(next)
+    }
     const machine = accessFrom(agent, args, ctx)
     if (machine.error) return { error: machine.error }
     Object.assign(changes, machine.changes)
     const skills = skillsFrom(agent, args, ctx)
     if (skills.error) return { error: skills.error }
     if (!Object.keys(changes).length && !skills.assignments.length) return { error: L('core.tucaHelp.nothingWouldChangeSendOnly') }
-    const before = Object.fromEntries(Object.keys(changes).map((k) => [k, agent[k as keyof AgentChanges]])) as AgentChanges
+    const before = priorAgentChanges(agent, changes)
     return { proposal: { kind: 'agent', agentId: agent.id, changes, before, ...(skills.assignments.length ? { skills: skills.assignments } : {}), ...(reason ? { reason } : {}) } }
   }
   if (tool === PROPOSE_ROUTINE.name) {

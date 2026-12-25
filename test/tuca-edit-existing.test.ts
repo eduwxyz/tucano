@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { Agent, Connector, Conversation, Routine, Skill } from '../src/shared/types'
 import { setLang } from '../src/shared/lang'
 import { cleanHandle, proposalFrom, readAgent, readRoutines, type ProposalCtx, type ReadCtx } from '../src/core/tuca-help'
-import { renameMention } from '../src/core/tuca-apply'
+import { renameMention, splitChange } from '../src/core/tuca-apply'
 import { Db } from '../src/core/db'
 import { Routines } from '../src/core/routines'
 
@@ -69,6 +69,7 @@ describe('reading what exists', () => {
       archived: false,
       model: 'sonnet',
       reserve_model: 'haiku',
+      delegation_limits: { per_reply: 5, open: 12, depth: 5 },
       effort: 'low',
       web: false,
       computer: 'linux',
@@ -84,6 +85,23 @@ describe('reading what exists', () => {
     expect(view['instructions']).toBe(long)
     expect((json(readAgent({ agent: 'velho' }, read).text) as { archived: boolean }).archived).toBe(true)
     expect(readAgent({ agent: 'ninguem' }, read)).toMatchObject({ error: true })
+  })
+
+  it('reads the effective limits and proposes only the requested change, keeping the rest for human approval', () => {
+    const tuned = { ...lia, delegationLimits: { depth: 3, open: 18 } }
+    const view = json(readAgent({ agent: 'lia' }, { ...read, agents: [tuned] }).text)
+    expect(view).toMatchObject({ delegation_limits: { per_reply: 5, open: 18, depth: 3 } })
+    const { proposal } = proposalFrom('propose_agent_change', { agent: 'lia', name: 'Liana', delegation_limits: { open: 12, per_reply: 7 } }, { ...ctx, agents: [tuned] })
+    if (proposal?.kind !== 'agent') throw new Error('missing change')
+    const { inside, access } = splitChange(proposal)
+    expect(inside?.changes).toEqual({ name: 'Liana' })
+    expect(access?.changes).toEqual({ delegationLimits: { depth: 3, perReply: 7 } })
+    expect(access?.before).toEqual({ delegationLimits: tuned.delegationLimits })
+    for (const bad of [null, true, [], { open: 0 }, { depth: 9 }, { per_reply: 21 }, { per_reply: '7' }, { open: 3.5 }, { extra: 1 }]) {
+      const r = proposalFrom('propose_agent_change', { agent: 'lia', delegation_limits: bad }, ctx)
+      expect(r.proposal).toBeUndefined()
+      expect(r.error).toContain('inteiros')
+    }
   })
 
   it('speaks English in an English workspace, with the same keys the proposals take', () => {

@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { basename, join } from 'node:path'
+import { delegationLimitsError, validDelegationLimits } from '../shared/delegation-limits'
 import { L, locale } from '../shared/lang'
 import { overlongSkillNote } from '../shared/skills'
 import { bossOf, possibleBosses } from '../shared/org'
@@ -32,6 +33,7 @@ interface TeamFile {
     model: string
     effort: Effort
     limit: number
+    delegationLimits?: Agent['delegationLimits']
     web: boolean
     computer: boolean
     grants: Record<string, GrantLevel> // by connector name
@@ -72,6 +74,7 @@ export function exportTeam(db: Db, by = db.ownerId()): string {
       model: a.modelId,
       effort: a.effort,
       limit: a.limit,
+      ...(a.delegationLimits ? { delegationLimits: a.delegationLimits } : {}),
       web: a.web !== false,
       computer: a.computer,
       grants: Object.fromEntries(Object.entries(a.grants).flatMap(([id, g]) => (g !== 'none' && connectorName(id) ? [[connectorName(id)!, g]] : []))),
@@ -149,6 +152,10 @@ export function importTeam(db: Db, text: string, defaultLimit: number, by = db.o
     throw new Error(L('core.team.teamsBlockIsCorrupted'))
   }
   if (data.version !== 1) throw new Error(L('core.team.unknownTeamVersion'))
+  // Check even hand-edited values before importing the first agent.
+  for (const a of data.agents ?? []) {
+    if (a.delegationLimits !== undefined && !validDelegationLimits(a.delegationLimits)) throw new Error(delegationLimitsError())
+  }
   const connectors = db.connectors()
   const connectorId = (name: string): string | undefined => connectors.find((c) => c.name === name)?.id
   const added = { agents: 0, skills: 0, channels: 0, routines: 0, skipped: [] as string[] }
@@ -170,6 +177,7 @@ export function importTeam(db: Db, text: string, defaultLimit: number, by = db.o
       modelId: modelInfo(a.model)?.id ? a.model : 'sonnet',
       effort: a.effort ?? 'medium',
       maxRoutines: MAX_AGENT_ROUTINES,
+      delegationLimits: a.delegationLimits,
       limit: a.limit || defaultLimit,
       used: 0,
       grants: Object.fromEntries(Object.entries(a.grants ?? {}).flatMap(([name, g]) => (connectorId(name) ? [[connectorId(name)!, g]] : (added.skipped.push(L('core.team.handleSAccessToName', { handle: a.handle, name })), [])))),

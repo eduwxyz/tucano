@@ -78,6 +78,12 @@ export function reservesOf(agent: Pick<Agent, 'fallbackModelId' | 'fallbackAccou
 // The agents of the team: not archived, and not the Tuca, who belongs to the app.
 export const isTeam = (a: Pick<Agent, 'archived' | 'kind'>): boolean => !a.archived && a.kind !== 'tuca'
 
+export interface DelegationLimits {
+  perReply?: number
+  open?: number
+  depth?: number
+}
+
 export interface Agent {
   id: string
   name: string
@@ -103,6 +109,7 @@ export interface Agent {
   effort: Effort
   limit: number // tokens per month
   maxRoutines?: number // routines on at once; unset: MAX_AGENT_ROUTINES
+  delegationLimits?: DelegationLimits // overrides only; see shared/delegation-limits.ts
   used: number // tokens used this month, computed from receipts
   grants: Record<string, GrantLevel>
   memory: MemoryMode
@@ -501,10 +508,10 @@ export interface TextChange {
 }
 
 // What the Tuca may propose to change in an agent that exists.
-export type AgentChanges = Partial<Pick<Agent, 'name' | 'handle' | 'role' | 'color' | 'instructions' | 'modelId' | 'effort' | 'web' | 'grants' | 'limit' | 'computer' | 'computerKind' | 'browser' | 'folders' | 'fallbackModelId'>>
-// What grants access or spends money: connectors, the month's limit, a computer (a shell), a
+export type AgentChanges = Partial<Pick<Agent, 'name' | 'handle' | 'role' | 'color' | 'instructions' | 'modelId' | 'effort' | 'web' | 'grants' | 'limit' | 'delegationLimits' | 'computer' | 'computerKind' | 'browser' | 'folders' | 'fallbackModelId'>>
+// What grants access or spends money: connectors, monthly and delegation limits, a computer (a shell), a
 // browser, folders lent to the computer. Asked for on a card, these always wait for a person's click.
-export const ACCESS_CHANGES: readonly string[] = ['grants', 'limit', 'computer', 'computerKind', 'browser', 'folders']
+export const ACCESS_CHANGES: readonly string[] = ['grants', 'limit', 'delegationLimits', 'computer', 'computerKind', 'browser', 'folders']
 export const isAccessChange = (k: string): boolean => ACCESS_CHANGES.includes(k)
 export const onlyAccessChanges = (c: AgentChanges): boolean => Object.keys(c).every(isAccessChange)
 
