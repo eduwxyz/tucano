@@ -22,7 +22,7 @@ const said = (id: string, conversationId: string, at: number, extra: Partial<Mes
 const done = (id: string, conversationId: string, at: number): Message => said(id, conversationId, at, { author: { kind: 'agent', id: 'lia' }, run: { status: 'done', depth: 1, startedAt: at, endedAt: at, steps: [] } as unknown as Message['run'] })
 const decided = { id: 'ap', hash: 'h', agentId: 'lia', conversationId: 'sales', messageId: 's2', connectorId: 'k', connectorName: 'Gmail', tool: 'send_email', args: {}, why: 'To answer them', highRisk: false, state: 'approved', createdAt: 5, decidedAt: 6, expiresAt: 9 } as Approval
 
-const first = { settings: { language: 'en', engines: {}, onboarding: { done: true } } as unknown as Settings, agents: [lia], conversations: [channel('general'), channel('news'), channel('sales'), channel('empty')], messages: [said('g1', 'general', 1)], since: {}, rest: { asOf: 9, opened: 'general' }, connectors: [], approvals: [], memories: [], artifacts: [], miniApps: [], computers: [], browsers: [], routines: [], skills: [], platform: 'mac', packaged: false, isolatedComputers: true, people: [ana], you: 'ana', inbox: { approvals: [], questions: [] } } as unknown as Snapshot
+const first = { settings: { language: 'en', workspaceName: 'Ana', engines: {}, onboarding: { done: true } } as unknown as Settings, agents: [lia], conversations: [channel('general'), channel('news'), channel('sales'), channel('empty')], messages: [said('g1', 'general', 1)], since: {}, rest: { asOf: 9, opened: 'general' }, connectors: [], approvals: [], memories: [], artifacts: [], miniApps: [], computers: [], browsers: [], routines: [], skills: [], platform: 'mac', packaged: false, isolatedComputers: true, people: [ana], you: 'ana', inbox: { approvals: [], questions: [] } } as unknown as Snapshot
 let opening = first // what the core answers
 let inOnePiece: Snapshot
 let opensWith: Params<'snapshot'>[] = [] // how it was asked for
@@ -46,6 +46,7 @@ const { ConversationView } = await import('../src/renderer/src/components/Conver
 const { ApprovalsPage } = await import('../src/renderer/src/components/Pages')
 const { NoticesButton } = await import('../src/renderer/src/components/Notices')
 const { AgentCardLayer, openAgentCard } = await import('../src/renderer/src/components/AgentCard')
+const { Sidebar } = await import('../src/renderer/src/components/Sidebar')
 const { WhenAllHere } = await import('../src/renderer/src/components/OnTheWay')
 
 let root: Root | undefined
@@ -210,6 +211,14 @@ it('parts that are only lost on the way are asked for again, however many times,
   expect(store.getState().coming).toBeNull()
 })
 
+it('one pressed in the sidebar is asked for before the click', async () => {
+  await show(<Sidebar />)
+  const row = [...document.querySelectorAll<HTMLElement>('.nav-item')].find((e) => e.textContent === 'sales')!
+  await act(async () => void row.dispatchEvent(new window.Event('pointerdown', { bubbles: true })))
+  expect(asked.at(-1)!.ask.conversationIds).toEqual(['sales'])
+  await everything()
+})
+
 it('one opened on a message stops asking once that message is here', async () => {
   const looked = store.loadOlder('sales', 's1')
   const [{ answer: say }] = asked.splice(asked.findIndex((a) => a.ask.conversationIds?.[0] === 'sales'), 1) as [(typeof asked)[number]]
@@ -232,6 +241,9 @@ it('a thread that could not be had is not said to be gone while its conversation
 })
 
 it("an agent's card says when it last spoke once that is known, and until then that it is free", async () => {
+  await everything()
+  opening = { ...first, messages: [said('g1', 'general', 1), done('g2', 'general', 2)] } // it said something here, and maybe something newer elsewhere
+  await store.start()
   await show(<AgentCardLayer />)
   await act(async () => openAgentCard('lia', document.body as unknown as HTMLElement))
   expect(text()).toContain('Available')
@@ -254,12 +266,14 @@ it("a conversation's summary counts all that came since, and says nothing before
   await everything()
   await store.start()
   store.navigate({ kind: 'conversation', id: 'news' })
+  Object.defineProperty(HTMLElement.prototype, 'scrollTop', { configurable: true, get: () => 1000, set() {} }) // a full page, read at its end
   await show(<ConversationView id="news" />)
   await act(async () => document.querySelector<HTMLButtonElement>('[data-use="conversation_summary"]')!.click())
   expect(text()).not.toContain('they get the')
   await act(async () => asked.find((a) => a.ask.conversationIds?.[0] === 'news')!.answer({ messages: many(5, 60), since: { news: 5 }, approvals: [], done: ['news'] }))
   await settled()
   expect(text()).toContain('they get the 95 messages of the conversation')
+  Reflect.deleteProperty(HTMLElement.prototype, 'scrollTop')
 })
 
 // The last one: a window whose core ended stays that way.

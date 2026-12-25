@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Db } from '../src/core/db'
 import { firstPart, openingPart, PAGE } from '../src/core/opening'
 import { People } from '../src/core/people'
-import { nextSize } from '../src/renderer/src/opening'
+import { comingAfter, nextSize, withPart } from '../src/renderer/src/opening'
 import type { CoreEvent, OpeningPart, Params, Snapshot } from '../src/shared/rpc'
 import { briefSteps } from '../src/shared/run-brief'
 import { answersInThread, tailOf } from '../src/shared/message-versions'
@@ -424,6 +424,21 @@ describe('the first part of an opening', () => {
     }
   })
 
+  it('says a conversation is all here when it is, whatever a clock set back wrote since', () => {
+    const office = new Office(random(11))
+    const { db } = office
+    db.createConversation({ id: 'short', kind: 'channel', name: 'short', members: ['lia'], threads: true })
+    // The page ends inside a millisecond with nothing before it.
+    const { at } = office.say('short', { kind: 'person', id: 'bia' })
+    for (let i = 0; i < PAGE; i++) office.say('short', { kind: 'person', id: 'bia' }, undefined, i ? {} : { at })
+    const asOf = db.lastMessage()
+    office.clock -= 1e6
+    office.say('short', { kind: 'person', id: 'bia' })
+    const part = office.part(db.owner(), { asOf, conversationIds: ['short'], size: 320 })
+    expect(part).toMatchObject({ since: {}, done: ['short'] })
+    expect(part.messages).toHaveLength(PAGE + 1)
+  })
+
   it('leaves no run out when something of the page is deleted before the runs come', () => {
     const office = new Office(random(5))
     const { db } = office
@@ -437,6 +452,17 @@ describe('the first part of an opening', () => {
     for (let from: string | undefined, more = true; more; more = !!from) from = take(office.part(p, { asOf, list: 'runs', ...(from ? { from } : {}) }))
     expect(db.openingMessages(PAGE, ['runs']).messages.map((m) => m.id).filter((id) => !got.has(id))).toEqual([])
   })
+})
+
+it('two messages of one millisecond are joined in the order they were written, whichever came first', () => {
+  const said = (id: string): Message => ({ id, conversationId: 'c', author: { kind: 'person', id: 'bia' }, text: id, at: 5 })
+  const coming = comingAfter({ rest: { asOf: 9 }, conversations: [{ id: 'c' }] } as unknown as Snapshot)!
+  const joined = (here: string[], part: string[]): string[] =>
+    withPart({ coming, messages: { c: here.map(said) }, approvals: [], history: {}, further: {}, view: null } as unknown as Parameters<typeof withPart>[0], { messages: part.map(said), since: {}, approvals: [], done: ['c'] }, { conversationIds: ['c'] }).messages['c']!.map((m) => m.id)
+  expect(joined(['reply'], ['request', 'reply'])).toEqual(['request', 'reply'])
+  expect(joined(['request'], ['request', 'reply'])).toEqual(['request', 'reply'])
+  expect(joined(['new'], ['request', 'reply'])).toEqual(['request', 'reply', 'new']) // said since
+  expect(joined(['request', 'new'], ['request', 'reply'])).toEqual(['request', 'reply', 'new'])
 })
 
 it('a part has more messages in it while they come at once, and fewer on a slow line', () => {
