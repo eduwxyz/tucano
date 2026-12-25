@@ -45,6 +45,7 @@ const { createRoot } = await import('react-dom/client')
 const { ConversationView } = await import('../src/renderer/src/components/Conversation')
 const { ApprovalsPage } = await import('../src/renderer/src/components/Pages')
 const { NoticesButton } = await import('../src/renderer/src/components/Notices')
+const { AgentCardLayer, openAgentCard } = await import('../src/renderer/src/components/AgentCard')
 const { WhenAllHere } = await import('../src/renderer/src/components/OnTheWay')
 
 let root: Root | undefined
@@ -228,6 +229,15 @@ it('a thread that could not be had is not said to be gone while its conversation
   expect(text()).not.toContain('That message is no longer here')
   await everything()
   expect(document.querySelector('.side-panel--thread')!.textContent).toContain('the words of s1')
+})
+
+it("an agent's card says when it last spoke once that is known, and until then that it is free", async () => {
+  await show(<AgentCardLayer />)
+  await act(async () => openAgentCard('lia', document.body as unknown as HTMLElement))
+  expect(text()).toContain('Available')
+  expect(text()).not.toContain('last spoke')
+  await everything()
+  expect(text()).toContain('Available · last spoke')
 })
 
 it('a thread that came by itself has what was decided in it asked for, ahead of the rest', async () => {

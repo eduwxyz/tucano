@@ -186,8 +186,8 @@ function AgentCard({ open }: { open: Open }): ReactNode {
         </div>
       </div>
 
-      {/* When it last spoke is read off every conversation: nothing is said of it until all of them are here. */}
-      {!(now.kind === 'idle' && coming) && <NowLine now={now} titleOf={titleOf} waitsOn={waitsOn} />}
+      {/* When it last spoke is read off every conversation: only that it is free is said until all of them are here. */}
+      <NowLine now={now.kind === 'idle' && coming ? { kind: 'idle' } : now} titleOf={titleOf} waitsOn={waitsOn} />
 
       <dl className="agent-card__facts">
         <div>
