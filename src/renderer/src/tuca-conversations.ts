@@ -22,8 +22,9 @@ export function tucaConversations(s: Pick<State, 'agents' | 'conversations' | 'm
 }
 
 // What a conversation with him is about: the name it has, what was first asked there, or that it is new.
-export function tucaTitle(s: Pick<State, 'messages'>, c: Conversation): string {
+export function tucaTitle(s: Pick<State, 'messages'> & Partial<Pick<State, 'coming'>>, c: Conversation): string {
   if (c.title) return c.title
+  if (s.coming?.conversations.has(c.id)) return L('ui.workspaceManager.loading') // the app just opened, and what was asked there isn't here yet
   const first = (s.messages[c.id] ?? []).find((m) => m.author.kind === 'person' && !m.threadId)
   return (first && (first.title || shortTitle(first.text))) || L('ui.tucaConversations.newConversation')
 }

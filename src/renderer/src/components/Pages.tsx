@@ -17,6 +17,7 @@ import { DocInboxSections } from './docs/DocInbox'
 import { AgentVaultKeys, AgentVaultLogins } from './Vault'
 import { COFRE } from '../../../shared/vault'
 import {
+  bringList,
   isLeve,
   agentById,
   harnessNoticeSeen,
@@ -132,6 +133,7 @@ import { confirmDeleteAgent, confirmDialog, ContextMenu, type MenuItem, type Men
 import { Modal } from './Modal'
 import type { AvatarDefinition } from 'open-bot-avatar'
 import { FACE } from '../../../shared/felt'
+import { OnTheWay } from './OnTheWay'
 import { AgentAvatar, AVATARS, Icon, type IconName, NumberInput, SleepingToucan, time, tokens, UsageBar } from './ui'
 import { Select } from './Select'
 import { AccessPill, type PillOption, type PillTone } from './AccessPill'
@@ -2141,6 +2143,10 @@ export function HistoryRow({ group }: { group: HistoryGroup }): ReactNode {
 // What was decided, by day, with the same action folded; "Só exceções" keeps what didn't go through.
 function ApprovalHistory({ approvals }: { approvals: Approval[] }): ReactNode {
   const [only, setOnly] = useState(false)
+  // The app just opened and these are still on their way: they come now.
+  const coming = useStore((s) => !!s.coming?.approvals)
+  useEffect(() => void (coming && bringList('approvals')), [coming])
+  if (coming) return <OnTheWay />
   if (!approvals.some((a) => a.state !== 'pending')) return null
   const exceptions = exceptionCount(approvals)
   const days = groupHistory(approvals, approvalWhat, only)

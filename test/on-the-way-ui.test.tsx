@@ -1,0 +1,167 @@
+// The app opens on a first part, and someone goes somewhere before the rest is here: the screen says it's loading, asks
+// for its own part first, and never says there is nothing. Once it's here, it is as it always was.
+import { parseHTML } from 'linkedom'
+import { act, type ReactNode } from 'react'
+import type { Root } from 'react-dom/client'
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { OpeningPart, Params, Snapshot } from '../src/shared/rpc'
+import type { Agent, Approval, Conversation, Message, Person, Settings } from '../src/shared/types'
+import { setLang } from '../src/shared/lang'
+
+const { window, document } = parseHTML('<!doctype html><html><body><div id="root"></div></body></html>')
+Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Node: window.Node, IS_REACT_ACT_ENVIRONMENT: true, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), requestAnimationFrame: () => 0, cancelAnimationFrame() {} })
+Object.assign(window, { tucano: { onNavigate() {}, viewing() {} } })
+Object.assign(globalThis, { ResizeObserver: class { observe(): void {} unobserve(): void {} disconnect(): void {} } })
+vi.mock('open-bot-avatar/dom', () => ({ mountAvatar: () => new Proxy({}, { get: () => () => {} }) }))
+
+const ana: Person = { id: 'ana', name: 'Ana', role: 'owner', about: '' }
+const lia = { id: 'lia', name: 'Lia', handle: 'lia', role: 'Researcher', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 0, used: 0, grants: {}, memory: 'auto', computer: false, archived: false } as Agent
+const channel = (id: string): Conversation => ({ id, kind: 'channel', name: id, members: ['lia'] })
+const said = (id: string, conversationId: string, at: number, extra: Partial<Message> = {}): Message => ({ id, conversationId, author: { kind: 'person', id: 'ana' }, text: `these are the words of ${id}`, at, ...extra })
+const done = (id: string, conversationId: string, at: number): Message => said(id, conversationId, at, { author: { kind: 'agent', id: 'lia' }, run: { status: 'done', depth: 1, startedAt: at, endedAt: at, steps: [] } as unknown as Message['run'] })
+const decided = { id: 'ap', hash: 'h', agentId: 'lia', conversationId: 'sales', messageId: 's2', connectorId: 'k', connectorName: 'Gmail', tool: 'send_email', args: {}, why: 'To answer them', highRisk: false, state: 'approved', createdAt: 5, decidedAt: 6, expiresAt: 9 } as Approval
+
+const first = { settings: { language: 'en', engines: {}, onboarding: { done: true } } as unknown as Settings, agents: [lia], conversations: [channel('general'), channel('news'), channel('sales'), channel('empty')], messages: [said('g1', 'general', 1)], since: {}, rest: { asOf: 9, opened: 'general' }, connectors: [], approvals: [], memories: [], artifacts: [], miniApps: [], computers: [], browsers: [], routines: [], skills: [], platform: 'mac', packaged: false, isolatedComputers: true, people: [ana], you: 'ana', inbox: { approvals: [], questions: [] } } as unknown as Snapshot
+let opening = first // what the core answers
+let others: string[] // anything else the window asked it
+const rest: Record<string, Message[]> = { news: [said('n1', 'news', 2)], sales: [said('s1', 'sales', 3), done('s2', 'sales', 4)], empty: [] }
+
+type Ask = NonNullable<Params<'openingPart'>>
+let asked: { ask: Ask; answer: (p: OpeningPart) => void; fail: () => void }[]
+vi.mock('../src/renderer/src/rpc', () => ({
+  connect: async () => {},
+  disconnect: () => {},
+  call: (method: string, params: unknown) =>
+    method === 'snapshot' ? Promise.resolve(opening) : method === 'openingPart' ? new Promise((answer, fail) => asked.push({ ask: params as Ask, answer: answer as (p: OpeningPart) => void, fail: () => fail(new Error('no network')) })) : (others.push(method), new Promise(() => {}))
+}))
+// As the core answers: everything asked for.
+const answer = ({ conversationIds = [], list }: Ask): OpeningPart => ({ messages: conversationIds.flatMap((id) => rest[id] ?? []), since: {}, approvals: list === 'approvals' ? [decided] : [], done: conversationIds })
+
+const store = await import('../src/renderer/src/store')
+const { createRoot } = await import('react-dom/client')
+const { ConversationView } = await import('../src/renderer/src/components/Conversation')
+const { ApprovalsPage } = await import('../src/renderer/src/components/Pages')
+const { NoticesButton } = await import('../src/renderer/src/components/Notices')
+const { WhenAllHere } = await import('../src/renderer/src/components/OnTheWay')
+
+let root: Root | undefined
+const settled = (): Promise<void> => act(async () => void (await new Promise((r) => setTimeout(r, 5))))
+const text = (): string => document.body.textContent!.replace(/\s+/g, ' ')
+async function show(node: ReactNode): Promise<string> {
+  root = createRoot(document.getElementById('root')!)
+  await act(async () => root!.render(node))
+  return text()
+}
+const everything = async (): Promise<void> => {
+  while (asked.length) {
+    const { ask, answer: say } = asked.shift()!
+    say(answer(ask))
+    await settled()
+  }
+}
+beforeEach(async () => {
+  setLang('en')
+  if (root) await act(async () => root!.unmount())
+  root = undefined
+  document.body.innerHTML = '<div id="root"></div>'
+  asked = []
+  others = []
+  opening = first
+  await store.start()
+})
+
+it('a conversation says it is loading, comes before the others, and then shows what was said', async () => {
+  expect(asked[0]!.ask.conversationIds).toEqual(['news', 'sales', 'empty'])
+  store.navigate({ kind: 'conversation', id: 'sales' })
+  expect(await show(<ConversationView id="sales" />)).toContain('Loading…')
+  expect(text()).not.toContain('Nothing here yet')
+  expect(asked.at(-1)!.ask.conversationIds).toEqual(['sales'])
+  await act(async () => asked.pop()!.answer(answer({ asOf: 9, conversationIds: ['sales'] })))
+  expect(text()).toContain('the words of s1')
+  expect(text()).not.toContain('Loading…')
+  await everything()
+  expect(store.getState().coming).toBeNull()
+})
+
+it('one where nothing was said says so only once that is known', async () => {
+  store.navigate({ kind: 'conversation', id: 'empty' })
+  expect(await show(<ConversationView id="empty" />)).not.toContain('Nothing here yet')
+  await everything()
+  expect(text()).toContain('Nothing here yet')
+})
+
+it('the approvals ask for what was decided at once, and say it is loading instead of leaving it out', async () => {
+  const before = asked.length
+  expect(await show(<ApprovalsPage />)).toContain('Loading…')
+  expect(asked.slice(before).map((a) => a.ask.list)).toEqual(['approvals'])
+  await everything()
+  expect(text()).not.toContain('Loading…')
+  expect(text()).toContain('Gmail')
+})
+
+it('the bell lists what the agents did once all of it is here, and until then does not say there is nothing', async () => {
+  await show(<NoticesButton />)
+  await act(async () => void window.dispatchEvent(new window.Event('tucano:open-notices')))
+  expect(text()).toContain('Loading…')
+  expect(text()).not.toContain('Nothing here yet')
+  await everything()
+  expect(text()).toContain('the words of s2')
+})
+
+it('a screen that draws from everything waits for all of it, and has it all asked for at once', async () => {
+  expect(asked.map((a) => a.ask.list)).toEqual([undefined])
+  expect(await show(<WhenAllHere>the board</WhenAllHere>)).toContain('Loading…')
+  expect(text()).not.toContain('the board')
+  expect(asked.map((a) => a.ask.list)).toEqual([undefined, 'approvals', 'runs'])
+  await everything()
+  expect(text()).toContain('the board')
+})
+
+it('what comes of the conversation on screen waits for the scroll, and a scroll that is over asks for nothing more', async () => {
+  await everything()
+  opening = { ...first, messages: [said('g9', 'general', 9)], since: { general: 9 }, rest: { asOf: 9, opened: 'general', stopped: { id: 'general', from: 'g9' } } }
+  const shown = (): string[] => store.timelineOf(store.getState(), 'general').map((m) => m.id)
+  const more = (from: string, stopped?: string): OpeningPart => ({ messages: [said(`g${Number(from.slice(1)) - 1}`, 'general', Number(from.slice(1)) - 1)], since: { general: Number(from.slice(1)) - 1 }, approvals: [], done: stopped ? [] : ['general'], ...(stopped ? { stopped: { id: 'general', from: stopped } } : {}) })
+  asked = []
+  store.navigate({ kind: 'conversation', id: 'general' })
+  await store.start()
+  const next = async (stopped?: string): Promise<void> => {
+    const at = asked.findIndex((a) => a.ask.conversationIds?.[0] === 'general')
+    const [{ ask, answer: say }] = asked.splice(at, 1) as [(typeof asked)[number]]
+    say(more(ask.from!, stopped))
+    await settled()
+  }
+  await next('g8')
+  expect(shown()).toEqual(['g9'])
+  await store.loadOlder('general')
+  expect(shown()).toEqual(['g8', 'g9'])
+  // Asked for by a scroll, and gone to another conversation before it comes.
+  const scrolled = store.loadOlder('general')
+  store.navigate({ kind: 'conversation', id: 'news' })
+  await next('g7')
+  await scrolled
+  expect(shown()).toEqual(['g7', 'g8', 'g9'])
+  expect(others.filter((m) => m === 'olderMessages')).toEqual([])
+  await next()
+  await everything()
+  // All of its page is here: the one before it is the core's to bring, as always.
+  void store.loadOlder('general')
+  expect(others).toContain('olderMessages')
+})
+
+it('a part that does not come is asked for again', async () => {
+  vi.useFakeTimers()
+  try {
+    const n = asked.length
+    const { ask, fail } = asked.shift()!
+    fail()
+    await vi.advanceTimersByTimeAsync(900)
+    expect(asked.length).toBe(n - 1)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(asked.map((a) => a.ask)).toContainEqual(ask)
+  } finally {
+    vi.useRealTimers()
+  }
+  await everything()
+  expect(store.getState().coming).toBeNull()
+})

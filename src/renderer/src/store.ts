@@ -8,7 +8,7 @@ import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } f
 import { L, setLang } from '../../shared/lang'
 import type { Answer } from '../../shared/questions'
 import type { HermesPreview } from '../../shared/hermes-import'
-import type { CoreEvent, Method, MiniAppCallResult, MiniAppDataChange, MiniAppDataOp, ModelRefreshResult, Params, Snapshot } from '../../shared/rpc'
+import type { CoreEvent, Method, MiniAppCallResult, MiniAppDataChange, MiniAppDataOp, ModelRefreshResult, OpeningPart, Params, Snapshot } from '../../shared/rpc'
 import type { AppProvider } from '../../shared/connector-catalog'
 import {
   artifactUrl,
@@ -82,6 +82,7 @@ import { requesterDecides } from '../../shared/actions'
 import { call, connect, disconnect } from './rpc'
 import { restoredIds, scopeSession, readSession, writeSession } from './session'
 import { hashToView, viewToHash } from './address'
+import { comingAfter, nextPart, nextSize, showFurther, USUAL, withoutConversation, withoutMessages, withPart, type Coming } from './opening'
 
 import type { MiniApp } from '../../shared/types'
 import type { ExecutionPage, ExecutionQuery, ExecutionStep, HookCheck, HookService, Routine as RoutineRow, RoutineCalls, TracesTest, TracesView } from '../../shared/types'
@@ -152,6 +153,8 @@ export interface State {
   conversations: Conversation[]
   messages: Record<string, Message[]> // per conversation, oldest first; read through messagesIn and the indexes below
   history: Record<string, number> // per conversation with older messages still in the core: from when it's here whole
+  further: Record<string, number> // the same, for one on screen when more of it came: from when it's whole counting what isn't shown yet (0: all of it)
+  coming: Coming | null // the rest of the opening, on its way (opening.ts); null once everything is here
   approvals: Approval[]
   memories: Memory[]
   artifacts: Artifact[]
@@ -257,6 +260,8 @@ let state: State = {
   conversations: [],
   messages: {},
   history: {},
+  further: {},
+  coming: null,
   approvals: [],
   memories: [],
   artifacts: [],
@@ -533,6 +538,21 @@ const loadingOlder = new Map<string, Promise<void>>()
 export function loadOlder(conversationId: string, through?: string): Promise<void> {
   const busy = loadingOlder.get(conversationId)
   if (busy) return through ? busy.then(() => loadOlder(conversationId, through)) : busy
+  // What came since it opened and isn't shown yet, first.
+  if (state.further[conversationId] !== undefined) {
+    set((s) => showFurther(s, conversationId))
+    return !through || timelineOf(state, conversationId).some((m) => m.id === through) ? Promise.resolve() : loadOlder(conversationId, through)
+  }
+  // The rest of its page is still on the way: that is what comes next.
+  if (state.coming?.conversations.has(conversationId)) {
+    let came = false
+    const p = bringMore(conversationId)
+      .then((part) => void (came = !!part))
+      .finally(() => loadingOlder.delete(conversationId))
+    loadingOlder.set(conversationId, p)
+    // Gone elsewhere meanwhile, what came is in its page already: nothing more to bring for a scroll that is over.
+    return p.then(() => (came && (through || state.further[conversationId] !== undefined) ? loadOlder(conversationId, through) : undefined))
+  }
   const before = state.history[conversationId]
   if (!before) return Promise.resolve()
   const p = call('olderMessages', { conversationId, before, ...(through ? { through } : {}) })
@@ -838,6 +858,7 @@ function apply(e: CoreEvent): void {
         return {
           ...s,
           conversations: left,
+          coming: withoutConversation(s.coming, e.id),
           miniApps: s.miniApps.filter((a) => a.conversationId !== e.id),
           messages,
           history,
@@ -856,6 +877,7 @@ function apply(e: CoreEvent): void {
         return {
           ...s,
           messages: { ...s.messages, [e.conversationId]: messagesIn(s, e.conversationId).filter((m) => !gone.has(m.id)) },
+          coming: withoutMessages(s.coming, e.ids),
           artifacts: s.artifacts.filter((a) => !e.artifacts.includes(a.id)),
           ...(open ? { panel: null, panelWide: false } : {})
         }
@@ -936,7 +958,11 @@ export async function start(): Promise<void> {
   }
   const workspace = !web && window.tucano.workspaces?.list().then((w) => w.selected, () => undefined)
   await connect(apply)
-  const snap = await call('snapshot')
+  // Only what the first screen draws; the rest comes after it (bringTheRest).
+  const address = web ? hashToView(location.hash) : undefined
+  const began = performance.now()
+  const snap = await call('snapshot', { first: true, ...(address?.kind === 'conversation' ? { open: address.id } : {}) })
+  size = Math.min(USUAL, nextSize(USUAL, performance.now() - began)) // the first parts already go by how slow the line is
   setStore((snap.storeCatalog ?? []).map(fromData))
   scopeSession(workspace ? await workspace : undefined, snap.you)
   const resume = !web && !state.view && stillThere(hashToView(readSession('route')), snap)
@@ -970,6 +996,8 @@ export async function start(): Promise<void> {
       conversations: snap.conversations,
       messages: byConversation(snap.messages),
       history: snap.since ?? {},
+      further: {},
+      coming: comingAfter(snap),
       connectors: snap.connectors,
       approvals: snap.approvals,
       memories: snap.memories,
@@ -991,12 +1019,87 @@ export async function start(): Promise<void> {
       former: snap.former ?? []
     }
   })
+  bringTheRest()
   // On a server, whose clock is its own: where this person is, for whatever goes by their day.
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   if (snap.zone !== undefined && zone && snap.zone !== zone) updateSettings({ timeZone: zone })
   // Once: the next time the app opens, it opens where it always does.
   const guest = snap.settings.onboarding?.guest
   if (arrival && guest) updateSettings({ onboarding: { ...snap.settings.onboarding!, guest: { ...guest, landed: true } } })
+}
+
+// ---------- the rest of the opening ----------
+// Two parts asked for at a time, so the network is never idle in between, and never more: what the person asks
+// meanwhile waits behind two small parts, not behind the whole workspace.
+
+let hurry = false
+let size = USUAL // messages in the next part
+const asked = new Set<{ ids: string[]; part: Promise<OpeningPart | undefined> }>() // the parts of conversations on their way
+
+function bringTheRest(): void {
+  for (let next; asked.size < (hurry ? 6 : 2) && (next = nextPart(state, new Set([...asked].flatMap((a) => a.ids)))); ) void askConversations(next)
+  if (asked.size && !hurry) return
+  bringList('approvals')
+  bringList('runs')
+}
+
+// While the screen itself waits for all of it (the board), nothing asked meanwhile has to pass in front.
+export function hurryTheRest(on: boolean): void {
+  hurry = on
+  if (on) bringTheRest()
+}
+
+type PartAsked = Omit<NonNullable<Params<'openingPart'>>, 'asOf'>
+function askConversations(ask: PartAsked): Promise<OpeningPart | undefined> {
+  const part = bringPart(ask).finally(() => {
+    asked.delete(one)
+    if (state.coming && !state.coreDown) bringTheRest()
+  })
+  const one = { ids: ask.conversationIds!, part }
+  asked.add(one)
+  return part
+}
+
+// More of this conversation, ahead of the others: a part is sure to bring more of the first one it was asked for.
+function bringMore(id: string): Promise<OpeningPart | undefined> {
+  const from = state.coming?.conversations.get(id)
+  return [...asked].find((a) => a.ids[0] === id)?.part ?? askConversations({ conversationIds: [id], size: Math.min(size, USUAL), ...(from ? { from } : {}) })
+}
+
+// This conversation, ahead of the others: the start of it, or `all` of it.
+export async function bring(id: string, all = false): Promise<void> {
+  for (let from; (from = state.coming?.conversations.get(id)) !== undefined && (all || !from); ) if (!(await bringMore(id))) return
+}
+
+// Nothing of a conversation is here yet: what a screen would say of it isn't known.
+export const isComing = (s: Pick<State, 'coming'>, id: string): boolean => s.coming?.conversations.get(id) === ''
+
+// One part, put with what's here. When it doesn't come (the network, a proxy), it is asked for again, a little later
+// each time; undefined when there's nothing to wait for anymore.
+async function bringPart(ask: PartAsked): Promise<OpeningPart | undefined> {
+  for (let wait = 1000; state.coming && !state.coreDown; wait = Math.min(wait * 2, 15_000)) {
+    const began = performance.now()
+    try {
+      const part = await call('openingPart', { size, ...ask, asOf: state.coming.asOf })
+      size = nextSize(size, performance.now() - began)
+      set((s) => withPart(s, part, ask))
+      return part
+    } catch {
+      await new Promise((r) => setTimeout(r, wait))
+    }
+  }
+  return undefined
+}
+
+const lists = new Set<string>() // the ones being asked for
+export function bringList(list: 'approvals' | 'runs'): void {
+  if (!state.coming?.[list] || lists.has(list)) return
+  lists.add(list)
+  const next = async (from?: string): Promise<void> => {
+    const part = await bringPart({ list, ...(from ? { from } : {}) })
+    if (part?.stopped) await next(part.stopped.from)
+  }
+  void next().finally(() => lists.delete(list))
 }
 
 // Where someone who just came in with an invite opens, the first time: in Completo, their DM with the Tuca,

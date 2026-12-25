@@ -83,6 +83,7 @@ export const NEEDS: Record<Method, Need> = {
   // reading, and the conversations one can see (each checks it can reach the conversation)
   markRead: 'anyone',
   snapshot: 'anyone',
+  openingPart: 'anyone',
   artifactText: 'anyone',
   revealArtifact: 'anyone',
   saveArtifact: 'anyone', // the computer's own window only: see ownArtifactFile

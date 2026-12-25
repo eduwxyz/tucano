@@ -68,6 +68,7 @@ const CHANNELS_SHOWN = 4
 function AgentCard({ open }: { open: Open }): ReactNode {
   const agent = useStore((s) => agentById(s, open.agentId))
   const messages = useStore((s) => s.messages)
+  const coming = useStore((s) => !!s.coming)
   const conversations = useStore((s) => s.conversations)
   const model = useStore((s) => (agent ? modelById(s, agent.modelId) : undefined))
   // The computers people lent this server that it uses, and whether each is on now (only on a server).
@@ -185,7 +186,8 @@ function AgentCard({ open }: { open: Open }): ReactNode {
         </div>
       </div>
 
-      <NowLine now={now} titleOf={titleOf} waitsOn={waitsOn} />
+      {/* When it last spoke is read off every conversation: nothing is said of it until all of them are here. */}
+      {!(now.kind === 'idle' && coming) && <NowLine now={now} titleOf={titleOf} waitsOn={waitsOn} />}
 
       <dl className="agent-card__facts">
         <div>

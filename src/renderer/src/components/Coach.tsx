@@ -33,7 +33,7 @@ export const startTour = (): void => {
   const o = s.settings.onboarding
   if (!o) return
   const channel = o.channel && s.conversations.some((c) => c.id === o.channel) ? o.channel : undefined
-  const unsent = !!channel && !messagesIn(s, channel).some((m) => m.author.kind === 'person')
+  const unsent = !!channel && !s.coming?.conversations.has(channel) && !messagesIn(s, channel).some((m) => m.author.kind === 'person')
   updateSettings({ onboarding: { ...o, tour: { done: unsent ? [] : ['first'] } } })
   if (unsent) navigate({ kind: 'conversation', id: channel })
 }
@@ -68,6 +68,7 @@ export function CoachLayer(): ReactNode {
   const channel = onboarding?.channel
   const here = useStore((s) => (s.view?.kind === 'conversation' ? s.view.id : null))
   const sent = useStore((s) => !!channel && messagesIn(s, channel).some((m) => m.author.kind === 'person'))
+  const known = useStore((s) => !!channel && !s.coming?.conversations.has(channel)) // the app may have just opened
   const replied = useStore((s) => missionFacts(s).replied)
   const missions = useStore((s) => amOwner(s) && !!s.settings.onboarding?.done && !s.settings.onboarding.checklistHidden)
   const [found, setFound] = useState<{ mark: TourMark; box: Box } | null>(null)
@@ -92,7 +93,7 @@ export function CoachLayer(): ReactNode {
       }
       const due = (): { mark: TourMark; box: Box } | null => {
         const ask = box(ANCHOR.ask)
-        if (tourOn(onboarding, 'first') && channel && here === channel && !sent) {
+        if (tourOn(onboarding, 'first') && channel && here === channel && !sent && known) {
           const b = box(ANCHOR.first)
           return b && { mark: 'first', box: b }
         }

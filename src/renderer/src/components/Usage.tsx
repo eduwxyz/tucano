@@ -45,8 +45,8 @@ function useBilling(u: UsageReport | null): { id: EngineId; label: string; statu
 
 export function UsagePage(): ReactNode {
   const [u, setU] = useState<UsageReport | null>(null)
-  // Recomputed whenever a reply lands with its receipt.
-  const count = useStore((s) => receipts(s).length)
+  // Recomputed whenever a reply lands with its receipt (not at each part of the opening still coming).
+  const count = useStore((s) => (s.coming ? 0 : receipts(s).length))
   // Execuções also catches up when a reply ends with no receipt (one that failed before any usage).
   const ended = useStore((s) => `${count}:${[...workingOn(s).values()].map((m) => m.id).join()}`)
   // What the team spends is the admins' (a member can still land here from the search).

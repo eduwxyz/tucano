@@ -2120,42 +2120,90 @@ export class Db {
   // ran), each with all its replies. `since`: per conversation with older ones left, from when it's whole.
   // `of`: only from these conversations (the ones whoever is opening it reads); left out, from all.
   openingMessages(n: number, of?: string[]): { messages: Message[]; since: Record<string, number> } {
-    // Two bounded index walks per conversation. The extra timeline row tells us whether
-    // to offer another page. Count recent replies before deduplicating their thread ids.
-    const latest = this.db.prepare('SELECT id, at FROM messages WHERE conversation_id = ? AND thread_id IS NULL ORDER BY at DESC LIMIT ?')
-    const threads = this.db.prepare('SELECT thread_id FROM messages WHERE conversation_id = ? AND thread_id IS NOT NULL ORDER BY at DESC LIMIT ?')
     const roots = new Set<string>()
     const cut: [string, number][] = []
     const wanted = of && new Set(of)
     const ids = (this.db.prepare('SELECT id FROM conversations').all() as { id: string }[]).map((c) => c.id).filter((id) => !wanted || wanted.has(id))
     for (const id of ids) {
-      const page = latest.all(id, n + 1) as { id: string; at: number }[]
-      const extra = page.length > n ? page.pop() : undefined
+      const { page, threads, since } = this.openingRoots(id, n)
       for (const m of page) roots.add(m.id)
-      const at = page.at(-1)?.at
-      if (extra && at !== undefined) {
-        // Older pages start strictly before this time. Keep the entire millisecond together.
-        if (extra.at === at) {
-          const tied = this.db.prepare('SELECT id FROM messages WHERE conversation_id = ? AND thread_id IS NULL AND at = ?').all(id, at)
-          for (const row of tied) roots.add(str(row['id']))
-        }
-        if (extra.at < at || this.db.prepare('SELECT 1 FROM messages WHERE conversation_id = ? AND thread_id IS NULL AND at < ? LIMIT 1').get(id, at)) cut.push([id, at])
-      }
-      for (const r of threads.all(id, n)) roots.add(str(r['thread_id']))
+      for (const t of threads) roots.add(t)
+      if (since !== undefined) cut.push([id, since])
     }
     // The + keeps SQLite on the index of the routines' requests: by conversation it would walk every message there.
+    return { messages: this.withReplies([...roots], '+a.conversation_id IN (SELECT value FROM json_each(?2))', ids), since: Object.fromEntries(cut) }
+  }
+
+  // Where one conversation's part of an opening starts: its latest `n` messages outside threads, and the threads still
+  // going there, the newest first. `since`: from when it's whole, with older ones left. `asOf`: as it was then (lastMessage).
+  openingRoots(id: string, n: number, asOf = Number.MAX_SAFE_INTEGER): { page: { id: string; at: number }[]; threads: string[]; since?: number } {
+    // Two bounded index walks. The extra timeline row tells us whether to offer another page.
+    // Count recent replies before deduplicating their thread ids.
+    const latest = this.once('openingRoots:latest', () => this.db.prepare('SELECT id, at FROM messages WHERE conversation_id = ? AND thread_id IS NULL AND rowid <= ? ORDER BY at DESC LIMIT ?'))
+    const going = this.once('openingRoots:going', () => this.db.prepare('SELECT thread_id FROM messages WHERE conversation_id = ? AND thread_id IS NOT NULL AND rowid <= ? ORDER BY at DESC LIMIT ?'))
+    const page = latest.all(id, asOf, n + 1) as { id: string; at: number }[]
+    const threads = new Set((going.all(id, asOf, n) as Row[]).map((r) => str(r['thread_id'])))
+    const extra = page.length > n ? page.pop() : undefined
+    const at = page.at(-1)?.at
+    let since: number | undefined
+    if (extra && at !== undefined) {
+      // Older pages start strictly before this time. Keep the entire millisecond together.
+      if (extra.at === at) {
+        const tied = this.db.prepare('SELECT id, at FROM messages WHERE conversation_id = ? AND thread_id IS NULL AND at = ?').all(id, at) as { id: string; at: number }[]
+        page.push(...tied.filter((t) => !page.some((m) => m.id === t.id)))
+      }
+      if (extra.at < at || this.db.prepare('SELECT 1 FROM messages WHERE conversation_id = ? AND thread_id IS NULL AND at < ? LIMIT 1').get(id, at)) since = at
+    }
+    for (const m of page) threads.delete(m.id)
+    return { page, threads: [...threads], ...(since !== undefined ? { since } : {}) }
+  }
+
+  // These messages with all their replies, oldest first. A routine's request among them comes with its reply, and so do
+  // the other requests `asks` picks (on the message `a`; ?2 is `value`).
+  withReplies(roots: string[], asks = 'a.id IN (SELECT value FROM json_each(?1))', value?: string[]): Message[] {
     const rows = this.db
       .prepare(
-        `WITH asks AS MATERIALIZED (SELECT a.id, a.conversation_id, a.at, x.agent_id FROM messages a LEFT JOIN routines x ON x.id = a.author_id WHERE a.author_kind = 'routine' AND +a.conversation_id IN (SELECT value FROM json_each(?))),
+        `WITH asks AS MATERIALIZED (SELECT a.id, a.conversation_id, a.at, x.agent_id FROM messages a LEFT JOIN routines x ON x.id = a.author_id WHERE a.author_kind = 'routine' AND ${asks}),
          roots(id) AS (
-           SELECT value FROM json_each(?)
+           SELECT value FROM json_each(?1)
            UNION ALL SELECT id FROM asks
            UNION ALL SELECT (SELECT r.id FROM messages r WHERE r.conversation_id = asks.conversation_id AND r.author_kind = 'agent' AND r.at > asks.at AND (asks.agent_id IS NULL OR r.author_id = asks.agent_id) ORDER BY r.at LIMIT 1) FROM asks
          )
          SELECT * FROM messages WHERE id IN (SELECT id FROM roots) OR thread_id IN (SELECT id FROM roots) ORDER BY at, rowid`
       )
-      .all(JSON.stringify(ids), JSON.stringify([...roots])) as Row[]
-    return { messages: rows.map((r) => this.toMessage(r)), since: Object.fromEntries(cut) }
+      .all(JSON.stringify(roots), ...(value ? [JSON.stringify(value)] : [])) as Row[]
+    return rows.map((r) => this.toMessage(r))
+  }
+
+  // How many replies each of these messages has, for those with any.
+  replyCounts(roots: string[]): Map<string, number> {
+    const rows = this.db.prepare('SELECT thread_id, COUNT(*) AS n FROM messages WHERE thread_id IN (SELECT value FROM json_each(?)) GROUP BY thread_id').all(JSON.stringify(roots)) as Row[]
+    return new Map(rows.map((r) => [str(r['thread_id']), Number(r['n'])]))
+  }
+
+  // These messages, and the ones that started the threads they are in.
+  messagesAndRoots(ids: string[]): Message[] {
+    const these = '(SELECT value FROM json_each(?1))'
+    return (this.db.prepare(`SELECT * FROM messages WHERE id IN ${these} OR id IN (SELECT thread_id FROM messages WHERE id IN ${these}) ORDER BY at, rowid`).all(JSON.stringify(ids)) as Row[]).map((r) => this.toMessage(r))
+  }
+
+  // The routines' requests, `limit` at a time, in the order of their index (by routine): where each one is, without its text.
+  routineAsks(after: { author: string; row: number }, limit: number, asOf: number): { id: string; author: string; row: number; conversationId: string; threadId?: string; at: number }[] {
+    const rows = this.db
+      .prepare("SELECT rowid AS n, id, author_id, conversation_id, thread_id, at FROM messages WHERE author_kind = 'routine' AND author_id >= ?1 AND (author_id > ?1 OR rowid > ?2) AND rowid <= ?4 ORDER BY author_id, rowid LIMIT ?3")
+      .all(after.author, after.row, limit, asOf) as Row[]
+    return rows.map((r) => ({ id: str(r['id']), author: str(r['author_id']), row: Number(r['n']), conversationId: str(r['conversation_id']), ...(r['thread_id'] ? { threadId: str(r['thread_id']) } : {}), at: Number(r['at']) }))
+  }
+
+  // When the `n`th latest message outside threads was said there, as of then; undefined with fewer.
+  nthLatest(conversationId: string, n: number, asOf: number): number | undefined {
+    const r = this.db.prepare('SELECT at FROM messages WHERE conversation_id = ? AND thread_id IS NULL AND rowid <= ? ORDER BY at DESC LIMIT 1 OFFSET ?').get(conversationId, asOf, n - 1) as Row | undefined
+    return r && Number(r['at'])
+  }
+
+  // A moment of the messages, for reading them as of then: what is written later comes after it.
+  lastMessage(): number {
+    return Number((this.db.prepare('SELECT MAX(rowid) AS n FROM messages').get() as Row)['n'] ?? 0)
   }
 
   // Messages whose text has `q`, without accents or case (%, _ and \ are plain letters), newest first, in these
@@ -2763,6 +2811,20 @@ export class Db {
   // The approvals still waiting, wherever they are, oldest first: not every one ever decided.
   approvalsWaiting(): Approval[] {
     return (this.db.prepare("SELECT * FROM approvals WHERE state = 'pending' ORDER BY created_at").all() as Row[]).map((r) => this.toApproval(r))
+  }
+
+  // The ones decided or expired, oldest first, `limit` at a time.
+  approvalsSettled(after: { at: number; row: number }, limit: number): { row: number; approval: Approval }[] {
+    const rows = this.db.prepare("SELECT rowid AS n, * FROM approvals WHERE created_at >= ?1 AND (created_at > ?1 OR rowid > ?2) AND state <> 'pending' ORDER BY created_at, rowid LIMIT ?3").all(after.at, after.row, limit) as Row[]
+    return rows.map((r) => ({ row: Number(r['n']), approval: this.toApproval(r) }))
+  }
+
+  approvalsLatestSettled(limit: number): Approval[] {
+    return (this.db.prepare("SELECT * FROM approvals WHERE state <> 'pending' ORDER BY created_at DESC LIMIT ?").all(limit) as Row[]).map((r) => this.toApproval(r))
+  }
+
+  approvalsById(ids: string[]): Approval[] {
+    return (this.db.prepare('SELECT * FROM approvals WHERE id IN (SELECT value FROM json_each(?)) ORDER BY created_at, rowid').all(JSON.stringify(ids)) as Row[]).map((r) => this.toApproval(r))
   }
 
   // The approvals still waiting in one conversation, oldest first.
@@ -3813,8 +3875,8 @@ export class Db {
   }
 
   // Answered since `since`, newest first.
-  answeredQuestions(since: number): Question[] {
-    return (this.db.prepare("SELECT * FROM questions WHERE state = 'answered' AND answered_at >= ? ORDER BY answered_at DESC").all(since) as Row[]).map((r) => this.toQuestion(r))
+  answeredQuestions(since: number, limit = -1): Question[] {
+    return (this.db.prepare("SELECT * FROM questions WHERE state = 'answered' AND answered_at >= ? ORDER BY answered_at DESC LIMIT ?").all(since, limit) as Row[]).map((r) => this.toQuestion(r))
   }
 
   openQuestions(): Question[] {

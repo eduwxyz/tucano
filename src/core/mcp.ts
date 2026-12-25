@@ -332,7 +332,7 @@ export class McpDoor {
 
   // An agent deleted for good is only a name left on old messages: a harness never sees it.
   private snap(who: McpCaller): Promise<Snapshot> {
-    return this.deps.call(who, 'snapshot', undefined).then((s) => ({ ...s, agents: s.agents.filter((a) => !a.deleted) }))
+    return this.deps.call(who, 'snapshot', {}).then((s) => ({ ...s, agents: s.agents.filter((a) => !a.deleted) }))
   }
 
   // A creation: counted against the key's limits, made once per idempotency key.
