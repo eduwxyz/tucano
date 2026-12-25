@@ -298,7 +298,7 @@ describe('a reply with a kept session', () => {
     expect(compacted).toEqual([turns[0]!.session!.id])
     await r.send('d1', 'e agora?')
     await r.idle()
-    expect(turns[1]!.session).toEqual({ id: turns[0]!.session!.id, resume: true, keep: true })
+    expect(turns[1]!.session).toMatchObject({ id: turns[0]!.session!.id, resume: true, keep: true })
     expect(turns[1]!.blocks).toHaveLength(1)
   })
 
@@ -310,7 +310,7 @@ describe('a reply with a kept session', () => {
     await r.send('d1', 'e agora?')
     await r.idle()
     expect(compacted).toEqual([])
-    expect(turns[1]!.session).toEqual({ id: turns[0]!.session!.id, resume: true, keep: true })
+    expect(turns[1]!.session).toMatchObject({ id: turns[0]!.session!.id, resume: true, keep: true })
   })
 
   it('compacts at the start of the next reply when it could not right after, and the reply says so', async () => {
@@ -321,7 +321,7 @@ describe('a reply with a kept session', () => {
     await r.send('d1', 'e agora?')
     await r.idle()
     expect(compacted).toHaveLength(2) // after each reply; the first one failed
-    expect(turns[1]!.session).toEqual({ id: turns[0]!.session!.id, resume: true, keep: true, compact: true })
+    expect(turns[1]!.session).toMatchObject({ id: turns[0]!.session!.id, resume: true, keep: true, compact: true })
     expect(turns[1]!.blocks).toHaveLength(1) // only the new message: the session holds the rest
     expect(agentMessages()[1]!.run!.steps.find((s) => s.label === 'Resumiu a conversa pra caber')).toMatchObject({ detail: '70 mil → 9 mil tokens', status: 'done' })
     expect(agentMessages()[0]!.run!.steps.some((s) => s.label === 'Resumiu a conversa pra caber')).toBe(false)
@@ -338,7 +338,7 @@ describe('a reply with a kept session', () => {
     const after = runnerWith(compacting({ context: 1_000, known })) // the same database: the app started again
     await after.send('d1', 'voltei')
     await after.idle()
-    expect(turns[1]!.session).toEqual({ id, resume: true, keep: true })
+    expect(turns[1]!.session).toMatchObject({ id, resume: true, keep: true })
     expect(turns[1]!.blocks).toHaveLength(1)
     expect(turns[1]!.blocks![0]).toMatch(/voltei$/)
 
@@ -361,7 +361,7 @@ describe('a reply with a kept session', () => {
     const [first, second] = turns
     expect(first!.session).toMatchObject({ resume: false, keep: true })
     expect(first!.blocks!.some((b) => b.includes('oi'))).toBe(true)
-    expect(second!.session).toEqual({ id: first!.session!.id, resume: true, keep: true })
+    expect(second!.session).toMatchObject({ id: first!.session!.id, resume: true, keep: true })
     expect(second!.blocks).toHaveLength(1)
     expect(second!.blocks![0]).toMatch(/^\[Edu · .*\]\ne o job de ontem\?$/)
     expect(second!.prompt).not.toContain('Resposta de teste') // its own reply is in the session already

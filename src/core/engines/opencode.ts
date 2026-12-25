@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { GATEWAY_NAME } from './claude'
 import { lastLines, num, parseJson, runCli, type Parser } from './cli'
-import { opencodeMajor, opencodeV2Usage, runOpencodeV2 } from './opencode-v2'
+import { OpencodeV2, opencodeMajor, opencodeV2Usage, stepTakesTools } from './opencode-v2'
 import type { Engine, EngineEvent, Turn } from './types'
 import { L } from '../../shared/lang'
 
@@ -257,8 +257,13 @@ export function opencodeParser(): Parser {
 // The model is "<provider>/<model>", as `opencode models` lists it. The installed
 // version picks V1's way or V2's (see opencode-v2.ts), so an upgrade keeps the agents running.
 export function opencodeEngine(bin: () => string | undefined, appDir: string, shellEnv: () => Promise<NodeJS.ProcessEnv> = async () => ({}), version: () => string | undefined = () => undefined): Engine {
+  const v2 = new OpencodeV2(bin, appDir, shellEnv)
   return {
     id: 'opencode',
+    // From the version whose steps take the app's tools by themselves on. V1 has no server for it.
+    get sessions() {
+      return stepTakesTools(version())
+    },
     async *run(turn) {
       const path = bin()
       if (!path) {
@@ -267,7 +272,7 @@ export function opencodeEngine(bin: () => string | undefined, appDir: string, sh
       }
       // Provider keys may live in the user's shell, which an app opened from Finder doesn't get.
       if (opencodeMajor(version()) >= 2) {
-        yield* runOpencodeV2(path, turn, appDir, await shellEnv())
+        yield* v2.run(path, turn)
         return
       }
       // PWD too: OpenCode takes its folder (where `read` may go) from it, not from the process's cwd,
@@ -280,6 +285,13 @@ export function opencodeEngine(bin: () => string | undefined, appDir: string, sh
       const path = bin()
       if (!path || opencodeMajor(version()) < 2) return undefined
       return opencodeV2Usage(path, appDir, await shellEnv())
-    }
+    },
+    rewarm: (id) => v2.rewarm(id),
+    saved: (id) => v2.saved(id),
+    restore: (id, state) => v2.restore(id, state),
+    release: (id) => v2.release(id),
+    clean: () => v2.clean(),
+    settle: () => v2.settle(),
+    dispose: () => v2.dispose()
   }
 }
