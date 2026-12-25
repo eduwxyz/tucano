@@ -31,6 +31,7 @@ import { Preview } from './preview'
 import { vault } from './vault'
 import { applyRestore } from '../core/restore'
 import { openSigned, signedFor, verifyLocal } from '../core/local-paths'
+import { StepsOut } from '../shared/live-steps'
 import { pairingLink } from '../shared/servers'
 import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM, RELOAD_SHIM } from './web-shim'
 import { appFile } from './app-files'
@@ -539,7 +540,9 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     // Once the line is closed (the person removed, a device disconnected), a late answer goes nowhere.
     // Compressed for a page that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
     const line = openEventStream(res, { acceptEncoding: req.headers['accept-encoding'], userAgent: req.headers['user-agent'] }, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
-    const port = new Port((msg) => line.write(`data: ${messageJson(msg)}\n\n`))
+    // A page that says it can gets only what changed in a reply at work, instead of all of it again (shared/live-steps.ts).
+    const steps = url.searchParams.get('steps') === '1' ? new StepsOut() : undefined
+    const port = new Port((msg) => line.write(`data: ${steps?.json(msg) ?? messageJson(msg)}\n\n`))
     const id = randomUUID()
     // Ended by the server (the person was removed) or by the core (it closed the port): the page loses the line.
     const end = (): void => {
@@ -762,7 +765,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && (reloader.nudge(), stale() && restart()))
   const connect = () => {
     const ch = new MessageChannel()
-    const es = new EventSource('./events')
+    const es = new EventSource('./events?steps=1')
     stream = es
     let opened = false
     es.addEventListener('ping', () => {

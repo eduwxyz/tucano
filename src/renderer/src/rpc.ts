@@ -1,4 +1,5 @@
 import { L } from '../../shared/lang'
+import { StepsIn, type StepsChange } from '../../shared/live-steps'
 import type { CoreEvent, Method, Params, Request, Result, Wire } from '../../shared/rpc'
 import type { UpdateState } from '../../shared/types'
 import type { OmarchyState } from '../../shared/omarchy'
@@ -109,9 +110,11 @@ export function connect(onEvent: (e: CoreEvent) => void): Promise<void> {
       if (e.source !== window || e.data !== 'core:port' || !e.ports[0]) return
       window.removeEventListener('message', onMessage)
       port = e.ports[0]
-      port.onmessage = (m: MessageEvent<Wire>) => {
+      const line = new StepsIn(onEvent, (id) => call('runSteps', { ids: [id] }).then((steps) => steps[id]))
+      port.onmessage = (m: MessageEvent<Wire | { steps: StepsChange }>) => {
         const data = m.data
-        if ('event' in data) return onEvent(data.event)
+        if ('event' in data) return line.event(data.event)
+        if ('steps' in data) return line.change(data.steps)
         const p = pending.get(data.id)
         if (!p) return
         pending.delete(data.id)
