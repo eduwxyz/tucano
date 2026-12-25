@@ -21,6 +21,7 @@ const hold = vi.hoisted(() => {
     shell: gate(),
     claude: gate(),
     rest: gate(),
+    found: ['claude'] as EngineId[], // signed in, by this start's check
     moved: false, // the harness is no longer where the check found it
     checks: [] as (string | undefined)[], // the PATH each check began with
     runs: [] as { bin: string | undefined; path: string | undefined; prompt: string }[]
@@ -37,9 +38,9 @@ vi.mock('../src/core/engines/detect', async (original) => ({
   detectEngines: async (_home: string, _cline: string, _env: unknown, heard: (e: EngineId, s: EngineStatus) => void) => {
     hold.checks.push(process.env['PATH'])
     await hold.claude.wait
-    heard('claude', signedIn)
+    for (const e of hold.found) heard(e, signedIn)
     await hold.rest.wait
-    return { engines: Object.fromEntries(ENGINE_IDS.map((e) => [e, e === 'claude' ? signedIn : no])), listed: {}, codexCatalog: [] }
+    return { engines: Object.fromEntries(ENGINE_IDS.map((e) => [e, hold.found.includes(e) ? signedIn : no])), listed: {}, codexCatalog: [] }
   }
 }))
 vi.mock('../src/core/mac', async (original) => ({ ...(await original<typeof import('../src/core/mac')>()), loginEnv: async () => ({}) }))
@@ -52,6 +53,10 @@ vi.mock('../src/core/engines/claude', async (original) => {
       return { ...base, run: (t: Parameters<typeof base.run>[0]) => (hold.runs.push({ bin: bin(), path: process.env['PATH'], prompt: t.prompt }), base.run(t)) }
     }
   }
+})
+vi.mock('../src/core/engines/codex', async (original) => {
+  const { fakeEngine } = await import('../src/core/engines/fake')
+  return { ...(await original<typeof import('../src/core/engines/codex')>()), codexEngine: () => fakeEngine('codex', { delayMs: 1 }) }
 })
 // The path in these statuses is no file: only the test about one that moved looks at it.
 vi.mock('../src/core/engines/relocate', async (original) => {
@@ -79,7 +84,7 @@ async function open(prepare: (db: Db) => void): Promise<{ call: (method: string,
   }
   prepare(db)
   db.close()
-  writeFileSync(join(dir, 'engines.json'), JSON.stringify({ engines: Object.fromEntries(ENGINE_IDS.map((e) => [e, e === 'claude' ? { ...signedIn, path: '/old/bin/claude' } : no])), listed: {}, codexCatalog: [] }))
+  writeFileSync(join(dir, 'engines.json'), JSON.stringify({ engines: Object.fromEntries(ENGINE_IDS.map((e) => [e, e === 'claude' ? { ...signedIn, path: '/old/bin/claude' } : no])), listed: {}, codexCatalog: [{ slug: 'gpt-9', label: 'GPT-9 Kept' }] }))
   Object.assign(process.env, { TUCANO_DATA: dir, TUCANO_DEFAULT_WORKSPACE: '0', TUCANO_SEED: '0', TUCANO_WEBHOOK_PORT: String(port++), TUCANO_GIT_PORT: String(port++), TUCANO_WIKI: join(dir, 'wiki'), PATH: '/finder/bin' })
   delete process.env['TUCANO_FAKE_ENGINES']
   const parent = Object.assign(new EventEmitter(), { postMessage: vi.fn() })
@@ -111,6 +116,7 @@ beforeEach(() => {
   hold.checks = []
   hold.runs = []
   hold.moved = false
+  hold.found = ['claude']
 })
 
 describe('a message sent as the app opens', () => {
@@ -141,6 +147,17 @@ describe('a message sent as the app opens', () => {
     hold.rest.open()
     await vi.waitFor(() => expect(app.replies('d-a2')[0]?.run?.status).toBe('done'), { timeout: 5_000 })
     expect(hold.checks).toHaveLength(1)
+  }, BOOT)
+
+  it('names a model of Codex’s own list as the last check did, before Codex lists them again', async () => {
+    hold.found = ['codex']
+    const app = await open((db) => db.saveAgent({ ...agent('a1'), modelId: 'codex:gpt-9' }))
+    void app.call('sendMessage', { conversationId: 'd-a1', text: 'hello there' })
+    hold.shell.open()
+    hold.claude.open()
+    await vi.waitFor(() => expect(app.replies('d-a1')[0]?.run?.status).toBe('done'), { timeout: 5_000 })
+    const said = app.events.flatMap((e) => (e.type === 'message' ? (e.message.run?.steps ?? []).map((s) => s.detail) : []))
+    expect(said).toContain('Codex · GPT-9 Kept')
   }, BOOT)
 
   it('looks again, with a new check, for a harness that moved right after it was found', async () => {
