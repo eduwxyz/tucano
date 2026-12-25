@@ -52,7 +52,8 @@ process.stdin.on('data', (d) => {
 })
 `
 
-const real = setTimeout // a test with fake timers still waits for real processes
+const WAITS = [2_000, 5_000, 15_000, 60_000, 300_000] // between the tries by themselves (RECONNECT_DELAYS_MS)
+const real = setTimeout // the clock is fake here, the servers are real: this one waits for them
 const breath = (ms: number): Promise<void> => new Promise((r) => void real(r, ms))
 const until = async (ok: () => boolean, what: string): Promise<void> => {
   for (let i = 0; i < 1000 && !ok(); i++) await breath(10)
@@ -78,7 +79,17 @@ const add = async (mode: string): Promise<void> => {
   id = await connectors.add({ name: 'Mail', kind: 'stdio', command: process.execPath, args: [join(dir, 'server.mjs'), dir] })
 }
 
+// The next try by itself, and how the connector is once it is over.
+const next = async (wait: number, over: ConnectorStatus): Promise<void> => {
+  const n = starts(), told = seen.length
+  await vi.advanceTimersByTimeAsync(wait)
+  await until(() => starts() === n + 1, `a try after ${wait} ms`)
+  await until(() => seen.length > told && status() === over, over)
+}
+
 beforeEach(() => {
+  // A call's own limit (120 s) never comes by itself: a call that ends here ended for another reason.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   setLang('en')
   dir = mkdtempSync(join(tmpdir(), 'tucano-connector-failures-'))
   writeFileSync(join(dir, 'server.mjs'), SERVER)
@@ -94,7 +105,6 @@ afterEach(async () => {
   setLang('pt')
 })
 
-// The call's own limit is the usual one here, 120 s: a test that passes didn't wait for it.
 describe('a local server that stops in the middle of a call', () => {
   beforeEach(async () => {
     await add('well')
@@ -105,7 +115,7 @@ describe('a local server that stops in the middle of a call', () => {
     const why = await failure(connectors.call(id, 'send_email', { do: 'die' }))
     expect(why).toBe('The connector Mail stopped before it answered. It may already have done what was asked: check that before asking again.')
     expect(status()).toBe('disconnected')
-    await until(() => status() === 'connected', 'back by itself') // and the call doesn't go with it
+    await next(WAITS[0]!, 'connected') // back by itself, and the call doesn't go with it
     expect(log().filter((l) => l === 'send_email')).toHaveLength(1)
     expect(text(await connectors.call(id, 'send_email', {}))).toBe('sent')
   }, 30_000)
@@ -121,25 +131,29 @@ describe('a local server that stops in the middle of a call', () => {
     for (const why of await Promise.all(waiting)) expect(why).toMatch(/stopped before it answered/)
     expect(await last).toMatch(/stopped before it answered/)
     expect(seen).not.toContain('error')
-    await until(() => status() === 'connected', 'back by itself')
+    await next(WAITS[0]!, 'connected')
   }, 30_000)
 
   it('an answer too large says so, and the connector comes back', async () => {
     const why = await failure(connectors.call(id, 'read_mail', { do: 'too much' }))
     expect(why).toMatch(/answered with more than 10 MB.*Ask for less at a time\.$/)
-    await until(() => status() === 'connected' && starts() === 2, 'back by itself')
+    await next(WAITS[0]!, 'connected')
     expect(text(await connectors.call(id, 'read_mail', {}))).toBe('sent')
   }, 30_000)
 
   it('so does a call under way when someone reconnects it or removes it', async () => {
     const first = failure(connectors.call(id, 'send_email', { do: 'wait' }))
     await until(() => log().includes('send_email'), 'the call arrived')
-    await connectors.connect(id)
+    const again = connectors.connect(id)
+    await vi.advanceTimersByTimeAsync(2_000) // what the SDK gives a server to leave before it kills it
+    await again
     expect(await first).toMatch(/stopped before it answered/)
     expect(status()).toBe('connected')
     const second = failure(connectors.call(id, 'read_mail', { do: 'wait' }))
     await until(() => log().includes('read_mail'), 'the call arrived')
-    await connectors.remove(id)
+    const removed = connectors.remove(id)
+    await vi.advanceTimersByTimeAsync(2_000)
+    await removed
     expect(await second).not.toBe('it worked')
   }, 30_000)
 })
@@ -148,37 +162,24 @@ it('a server whose tools changed is asked for them once', async () => {
   await add('well')
   await until(() => status() === 'connected', 'connected')
   await connectors.call(id, 'read_mail', { do: 'add a tool' })
+  await vi.advanceTimersByTimeAsync(1_000) // the SDK waits a little for more such notices
   await until(() => db.tools(id).length === 3, 'the new tool')
-  await breath(300)
+  await breath(100)
   expect(log().filter((l) => l === 'list')).toHaveLength(2) // when it connected, and now
 }, 30_000)
 
 describe('a local server that keeps failing', () => {
-  const WAITS = [2_000, 5_000, 15_000, 60_000, 300_000]
-  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }))
-
-  // The next try by itself, and how the connector is once it is over.
-  const next = async (wait: number, over: ConnectorStatus): Promise<void> => {
-    const n = starts()
-    await breath(50) // the drop, or the failed try, has been seen: the wait is counting
-    await vi.advanceTimersByTimeAsync(wait)
-    await until(() => starts() === n + 1, `try after ${wait} ms`)
-    await until(() => status() === over, over)
-  }
-  const nothingMore = async (): Promise<void> => {
-    const n = starts()
-    await breath(50)
+  const sixStarts = async (): Promise<void> => {
     await vi.advanceTimersByTimeAsync(3_600_000)
     await breath(300)
-    expect(starts()).toBe(n)
+    expect(starts()).toBe(6)
   }
 
   it('one that ends soon after connecting stops being started, and a call still opens it', async () => {
     await add('ends')
     await until(() => status() === 'disconnected', 'the first end')
     for (const wait of WAITS) await next(wait, 'disconnected')
-    await nothingMore()
-    expect(starts()).toBe(6)
+    await sixStarts()
     expect(seen.every(offered)).toBe(true) // it does open: its tools stay
     how('well')
     expect(text(await connectors.call(id, 'send_email', {}))).toBe('sent')
@@ -190,8 +191,7 @@ describe('a local server that keeps failing', () => {
     await until(() => status() === 'error', 'the first end')
     expect(connectors.get(id)?.error).toMatch(/closed right after opening/)
     for (const wait of WAITS) await next(wait, 'error')
-    await nothingMore()
-    expect(starts()).toBe(6)
+    await sixStarts()
   }, 60_000)
 
   it('one that works again after five minutes comes back, and its tools never came and went', async () => {
@@ -212,7 +212,7 @@ describe('a local server that keeps failing', () => {
   it('one that answers a call and then ends comes back as soon as ever, each time', async () => {
     await add('well')
     await until(() => status() === 'connected', 'connected')
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i <= WAITS.length; i++) {
       expect(text(await connectors.call(id, 'send_email', { do: 'answer and end' }))).toBe('sent')
       await until(() => status() === 'disconnected', 'the end')
       await next(WAITS[0]!, 'connected')
