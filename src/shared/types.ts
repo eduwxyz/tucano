@@ -368,6 +368,7 @@ export interface Run {
   postedFrom?: { conversationId: string; messageId: string } // a message an agent posted here from another conversation (post_in_channel): the reply it came from
   delegation?: DelegationRef // on the message that opens a piece of handed work in its agent's channel, on an answer given there in the asker's name, and on what brings its answer or its question back
   delegations?: DelegationRef[] // the work this reply handed to the agents below its author
+  isolated?: true // a trigger that ran without conversation history, kept with its task for retries
   routineAsk?: string // a routine's run: the message the routine posted, which this reply answers
   blocked?: string // on handed work: why it couldn't do what was asked, in its own words (cant_do). The request goes back as not done
   continues?: string // the reply this one goes on from: woken by an approval it asked for, or by work it handed on coming back. The conversation shows them as one
@@ -1459,9 +1460,11 @@ export interface Schedule {
 // What starts a routine other than the clock (spec §17): it checks a connector every few minutes,
 // or listens on the Mac itself for a script, a git hook, Xcode… A call from the internet reaches a
 // webhook only when its person turns on "Receber de fora" (`outside`, src/core/hooks-outside.ts).
+// A saved poll or webhook with no includeHistory predates the choice and still reads the conversation.
 export type Trigger =
   | {
       kind: 'poll'
+      includeHistory?: boolean
       connectorId: string
       tool: string // a read tool of that connector, e.g. Linear's list_issues
       args: Record<string, unknown>
@@ -1470,7 +1473,7 @@ export type Trigger =
       checkedAt?: number
       error?: string // why the last check failed
     }
-  | { kind: 'webhook'; token: string; outside?: HookOutside } // POST http://127.0.0.1:WEBHOOK_PORT/gatilho/<token>
+  | { kind: 'webhook'; token: string; outside?: HookOutside; includeHistory?: boolean } // POST http://127.0.0.1:WEBHOOK_PORT/gatilho/<token>
   | {
       // The conversation went quiet: nothing running there, nothing waiting to try again, no message for
       // `minutes`. A team left on a piece of work is woken to keep at it (src/core/routines.ts, quiet).

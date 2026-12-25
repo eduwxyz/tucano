@@ -368,6 +368,22 @@ describe('a reply with a kept session', () => {
     expect(agentMessages().map((m) => m.run?.status)).toEqual(['done', 'done'])
   })
 
+  it('an isolated event neither resumes nor displaces the person’s kept session', async () => {
+    const r = runner()
+    await r.send('d1', 'PRIVATE-HISTORY')
+    await r.idle()
+    const routine = { id: 'hook', name: 'Builds', agentId: 'a1', conversationId: 'd1', prompt: 'Confira o build.', schedule: { days: [], time: '' }, enabled: true, createdAt: 1, trigger: { kind: 'webhook' as const, token: 'token', includeHistory: false } }
+    db.saveRoutine(routine)
+    await r.runRoutine(routine, { scheduledAt: Date.now(), late: false, event: { source: 'GitHub', title: 'Build', body: 'EVENT-BODY' } })
+    expect(turns[1]!.session).toBeUndefined()
+    expect(turns[1]!.prompt).toContain('EVENT-BODY')
+    expect(turns[1]!.prompt).not.toContain('PRIVATE-HISTORY')
+    await r.send('d1', 'Voltei')
+    await r.idle()
+    expect(turns[2]!.session).toMatchObject({ id: turns[0]!.session!.id, resume: true })
+    expect(released).toEqual([])
+  })
+
   it('keeps one session per thread', async () => {
     db.createConversation({ id: 'c2', kind: 'channel', name: 'dados', members: ['a1'], threads: true })
     const r = runner()

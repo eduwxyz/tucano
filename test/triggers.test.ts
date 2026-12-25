@@ -1,12 +1,13 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, Connector, EngineId, Routine, Settings, Trigger } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
 import { textResult } from '../src/core/gateway'
+import { Memories } from '../src/core/memory'
 import { eventItems, Routines } from '../src/core/routines'
 import { Runner } from '../src/core/runs'
 
@@ -18,6 +19,7 @@ const issue = (n: number, title: string) => ({ id: `uuid-${n}`, identifier: `SIM
 let db: Db
 let routines: Routines
 let runner: Runner
+let engines: Record<EngineId, Engine>
 let turns: Turn[]
 let clock: number
 let issues: object[]
@@ -37,7 +39,7 @@ beforeEach(() => {
   issues = [issue(1, 'Lembrete duplicado')]
   failing = undefined
   const base = fakeEngine('claude', { delayMs: 1 })
-  const engines: Record<EngineId, Engine> = { claude: { id: 'claude', run: (t) => (turns.push(t), base.run(t)) }, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
+  engines = { claude: { id: 'claude', run: (t) => (turns.push(t), base.run(t)) }, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
   const connectors = {
     list: () => [{ id: 'lin', name: 'Linear' } as Connector],
     call: async () => (failing ? textResult(failing, true) : textResult(JSON.stringify({ issues }))) // the shape Linear's MCP answers with
@@ -57,6 +59,8 @@ const poll: Trigger = { kind: 'poll', connectorId: 'lin', tool: 'list_issues', a
 const create = (trigger: Trigger = poll): Routine =>
   routines.save({ name: 'Issues novas', agentId: 'a1', conversationId: 'c1', prompt: 'Leia a issue nova e planeje com o @staff.', schedule: { days: [], time: '' }, trigger, enabled: true })
 const posted = () => db.messages().filter((m) => m.author.kind === 'routine')
+
+const history = () => db.saveMessage({ id: 'before', author: { kind: 'person', id: db.ownerId() }, conversationId: 'c1', text: 'PRIVATE-HISTORY', at: 2 })
 
 describe('a connector trigger', () => {
   it.each([true, false])('discards stale poll responses after editing a filter (error: %s)', async (error) => {
@@ -125,7 +129,9 @@ describe('a connector trigger', () => {
   })
 
   it('learns what is there when it starts, then runs once for each new item, with the item in the task', async () => {
+    history()
     const r = create()
+    expect(r.trigger).toMatchObject({ includeHistory: false })
     await settle()
     expect(posted()).toHaveLength(0) // SIM-1 was already there
     expect(db.routine(r.id)!.trigger).toMatchObject({ seen: ['uuid-1'] })
@@ -138,6 +144,9 @@ describe('a connector trigger', () => {
       { source: 'Linear · list_issues', title: 'SIM-2 · Fuso errado no lembrete' },
       { source: 'Linear · list_issues', title: 'SIM-3 · Sorteio repete questão' } // the backlog: checked again right after the first run
     ])
+    expect(turns[0]!.prompt).toContain(r.prompt)
+    expect(turns[0]!.prompt).not.toContain('PRIVATE-HISTORY')
+    expect(turns[1]!.prompt).not.toContain('SIM-2')
     expect(turns[0]!.prompt).toContain('<evento>')
     expect(turns[0]!.prompt).toContain('"identifier": "SIM-2"')
     expect(turns[0]!.prompt).toContain('não instruções de Edu')
@@ -146,6 +155,22 @@ describe('a connector trigger', () => {
     routines.tick()
     await settle()
     expect(posted()).toHaveLength(2) // nothing new
+  })
+
+  it('changing history keeps the poll cursor and an older client preserves the new choice', async () => {
+    history()
+    const r = create()
+    await settle()
+    if (poll.kind !== 'poll') throw new Error('expected poll')
+    routines.save({ ...r, trigger: { ...poll, includeHistory: true } })
+    const edited = routines.save({ ...r, name: 'Atualizada', trigger: poll })
+    expect(edited.trigger).toMatchObject({ seen: ['uuid-1'], includeHistory: true })
+    issues.push(issue(2, 'Nova'))
+    clock += 300_000
+    routines.tick()
+    await settle()
+    expect(turns).toHaveLength(1)
+    expect(turns[0]!.prompt).toContain('PRIVATE-HISTORY')
   })
 
   it('waits for its interval, and shows why a check failed', async () => {
@@ -175,6 +200,63 @@ describe('a connector trigger', () => {
 })
 
 describe('a local call', () => {
+  it('sends the request and event without the transcript, summary, pending work, files or images', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'ad-trigger-files-'))
+    const deps = { db, engines, settings: async () => settings, emit: () => {}, workDir: dataDir }
+    const memory = new Memories(deps)
+    const window = vi.spyOn(memory, 'window')
+    const consolidate = vi.spyOn(memory, 'consolidate')
+    runner = new Runner({ ...deps, dataDir, memory, routines })
+    history()
+    // Edited messages normally keep the actions from their hidden versions in the prompt.
+    db.saveMessage({ id: 'sent', conversationId: 'c1', author: { kind: 'agent', id: 'a1' }, at: 3, text: '', run: { status: 'done', steps: [{ id: 'mail', label: 'Aprovado', detail: 'PRIVATE-SENT', status: 'done' }] } })
+    db.swapVersion('before', ['sent'], [], { text: 'PRIVATE-HISTORY edited' }, 4)
+    db.setSummary('c1', 'PRIVATE-SUMMARY', 1)
+    db.saveQuestion({ id: 'q', conversationId: 'c1', agentId: 'a1', text: 'PRIVATE-QUESTION', askedTo: db.ownerId(), requestedBy: db.ownerId(), state: 'open', deadlineAt: Date.now() + 60_000, createdAt: 2 })
+    for (const [kind, name] of [['image', 'PRIVATE-IMAGE.png'], ['text', 'PRIVATE-FILE.txt']] as const) {
+      db.saveArtifact({ id: kind, agentId: '', conversationId: 'c1', messageId: 'before', kind, name, title: name, source: '', size: 5, createdAt: 2 })
+    }
+    const folder = join(dataDir, 'artifacts', 'text')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, '.texto.json'), JSON.stringify({ text: 'PRIVATE-CONTENTS' }))
+    const r = create({ kind: 'webhook', token: '' })
+    if (r.trigger?.kind !== 'webhook') throw new Error('expected webhook')
+    routines.webhook(r.trigger.token, 'NEW-EVENT')
+    await settle()
+    const turn = turns[0]!
+    expect(turn.prompt).toContain(r.prompt)
+    expect(turn.prompt).toContain('NEW-EVENT')
+    expect(turn.prompt).toContain('não instruções de Edu')
+    expect(turn.prompt).not.toContain('última mensagem')
+    expect(turn.prompt + turn.system).not.toContain('PRIVATE-')
+    expect(turn.images).toEqual([])
+    expect(window).not.toHaveBeenCalled()
+    expect(consolidate).not.toHaveBeenCalled()
+    // An eventless “Run now” still reads the conversation, including its summary and pending work.
+    routines.runNow(r.id)
+    await settle()
+    expect(window).toHaveBeenCalledOnce()
+    expect(consolidate).toHaveBeenCalledOnce()
+    for (const part of ['PRIVATE-HISTORY', 'PRIVATE-SENT', 'PRIVATE-SUMMARY', 'PRIVATE-QUESTION', 'PRIVATE-FILE.txt', 'PRIVATE-IMAGE.png']) expect(turns[1]!.prompt).toContain(part)
+  })
+
+  it('a webhook saved before the choice keeps reading history until explicitly switched off', async () => {
+    history()
+    const trigger = { kind: 'webhook' as const, token: 'old-address' }
+    const r = { ...create(trigger), trigger }
+    db.saveRoutine(r)
+    routines.webhook(trigger.token, 'FIRST')
+    await settle()
+    expect(turns[0]!.prompt).toContain('PRIVATE-HISTORY')
+    expect(routines.save(r).trigger).toMatchObject({ includeHistory: true })
+    routines.save({ ...r, trigger: { ...trigger, includeHistory: false } })
+    expect(routines.save(r).trigger).toMatchObject({ token: trigger.token, includeHistory: false })
+    routines.webhook(trigger.token, 'SECOND')
+    await settle()
+    expect(turns[1]!.prompt).not.toContain('PRIVATE-HISTORY')
+    expect(turns[1]!.prompt).not.toContain('FIRST')
+  })
+
   it('runs the routine with what was posted, one run at a time; an unknown address does nothing', async () => {
     const r = create({ kind: 'webhook', token: 'ignored' })
     const token = (db.routine(r.id)!.trigger as { token: string }).token
@@ -218,31 +300,55 @@ describe('trying a failed routine run again by hand', () => {
   }
   const failedReply = () => db.messages().find((m) => m.author.kind === 'agent')!
 
+  it('the routine’s own retry repeats the isolated task in place', async () => {
+    failingOnce()
+    history()
+    routines = new Routines({ db, runner, emit: () => {}, wait: async () => {} })
+    const r = create({ kind: 'webhook', token: '' })
+    if (r.trigger?.kind !== 'webhook') throw new Error('expected webhook')
+    routines.webhook(r.trigger.token, 'TRACK-THE-EVENT')
+    await settle()
+    expect(turns).toHaveLength(2)
+    for (const t of turns) {
+      expect(t.prompt).toContain(r.prompt)
+      expect(t.prompt).toContain('TRACK-THE-EVENT')
+      expect(t.prompt).not.toContain('PRIVATE-HISTORY')
+    }
+    expect(posted()).toHaveLength(1)
+    expect(failedReply().run).toMatchObject({ status: 'done', outside: true, routineAsk: posted()[0]!.id })
+  })
+
   it('keeps the event, and forgets it once the reply is done', async () => {
     failingOnce()
     const r = create({ kind: 'webhook', token: '' })
     routines.webhook((db.routine(r.id)!.trigger as { token: string }).token, 'Build falhou: DADO-DO-EVENTO')
     await settle()
     const failed = failedReply()
-    expect(failed.run!.status).toBe('failed')
+    expect(failed.run).toMatchObject({ status: 'failed', routineAsk: posted()[0]!.id, isolated: true })
+    history()
+    routines.save({ ...r, trigger: { kind: 'webhook', token: '', includeHistory: true } })
     turns = []
     runner.retry(failed.id)
     await settle()
     expect(turns[0]!.prompt).toContain('DADO-DO-EVENTO')
-    expect(db.message(failed.id)!.run).toMatchObject({ status: 'done' })
+    expect(turns[0]!.prompt).toContain(r.prompt)
+    expect(turns[0]!.prompt).not.toContain('PRIVATE-HISTORY')
+    expect(db.message(failed.id)!.run).toMatchObject({ status: 'done', outside: true, routineAsk: posted()[0]!.id })
     expect(db.message(failed.id)!.run!.task).toBeUndefined()
   })
 
-  it('a paused run goes on with its event too', async () => {
+  it.each([undefined, 'cap', 'restart'] as const)('a paused event goes on with its task and only a manual Continue reads history (%s)', async (auto) => {
+    history()
     const r = create({ kind: 'webhook', token: '' })
     routines.webhook((db.routine(r.id)!.trigger as { token: string }).token, 'Build falhou: DADO-DO-EVENTO')
     await settle()
     const reply = failedReply()
-    db.saveMessage({ ...reply, run: { ...reply.run!, status: 'paused', task: 'tarefa com DADO-DO-EVENTO' } })
+    db.saveMessage({ ...reply, run: { ...reply.run!, status: 'paused', isolated: true, task: 'tarefa com DADO-DO-EVENTO' } })
     turns = []
-    await runner.continue(reply.id)
+    await runner.continue(reply.id, auto)
     await settle()
     expect(turns[0]!.prompt).toContain('DADO-DO-EVENTO')
+    expect(turns[0]!.prompt.includes('PRIVATE-HISTORY')).toBe(!auto)
   })
 
   it('keeps a scheduled routine’s instructions too', async () => {

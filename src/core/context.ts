@@ -400,6 +400,7 @@ type TranscriptOpts = {
   agents: Agent[]
   me: string
   task?: string
+  isolated?: boolean // event task without a conversation or its header
   summary?: string
   images?: Map<string, string[]>
   files?: Map<string, string[]> // the names of the files (not images) attached to each message
@@ -429,6 +430,8 @@ export const snip = (text: string, max: number): string => {
 // The blocks, and which block each message became (where its images go).
 export function transcriptBlocks(opts: TranscriptOpts): { blocks: string[]; blockOf: Map<string, number> } {
   const { agent, conversation, messages, agents, me, task, summary, images, files, thread, before = [], searchable, unix, people, live } = opts
+  const end = task ? [`${task}\n\n${L('core.context.now')}: ${now()}.`] : []
+  if (opts.isolated) return { blocks: [...(live ? [live] : []), ...end], blockOf: new Map() }
   const scheduler = (id: string): string | undefined => (typeof opts.routineOwner === 'function' ? opts.routineOwner(id) : (opts.routineOwner ?? me))
   const personName = (id: string): string => people?.find((p) => p.id === id)?.name || me
   const name = (m: Message): string | null => {
@@ -555,7 +558,7 @@ export function transcriptBlocks(opts: TranscriptOpts): { blocks: string[]; bloc
             : '')
       ]
     : []
-  const blocks = [...head, ...shown.map(line), ...answering, ...(task ? [`${task}\n\n${L('core.context.now')}: ${now()}.`] : [])]
+  const blocks = [...head, ...shown.map(line), ...answering, ...end]
   return { blocks, blockOf }
 }
 

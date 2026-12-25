@@ -35,7 +35,7 @@ describe('the team as a file', () => {
     expect(a.agents().find((x) => x.handle === 'pm')!.avatarFinish).toBe('glass')
     a.createConversation({ id: 'c1', kind: 'channel', name: 'simula-oab', members: ['s', 'p'] })
     a.saveSkill({ id: 'k', name: 'testes-do-core', description: 'Ao rodar testes', body: 'swift test', agents: ['s'], state: 'active', createdAt: 1, updatedAt: 1 })
-    a.saveRoutine({ id: 'r', name: 'Issues novas', agentId: 'p', conversationId: 'c1', prompt: 'Planeje.', schedule: { days: [], time: '' }, trigger: { kind: 'poll', connectorId: 'lin', tool: 'list_issues', args: { label: 'agente' }, everyMinutes: 5 }, enabled: true, createdAt: 1 })
+    a.saveRoutine({ id: 'r', name: 'Issues novas', agentId: 'p', conversationId: 'c1', prompt: 'Planeje.', schedule: { days: [], time: '' }, trigger: { kind: 'poll', connectorId: 'lin', tool: 'list_issues', args: { label: 'agente' }, everyMinutes: 5, includeHistory: false }, enabled: true, createdAt: 1 })
     a.setSecret('connector:lin:oauth', 'segredo')
     const md = exportTeam(a)
     expect(md).toContain('- **Staff** (@staff) · Engenharia · Opus · com computador · acessa Linear')
@@ -52,9 +52,24 @@ describe('the team as a file', () => {
     expect(pm).toMatchObject({ customColor: '#ff00aa', avatar: { id: examples[0]!.id }, avatarFinish: 'glass' })
     expect(pm.picture).toBeUndefined()
     expect(b.skills()[0]).toMatchObject({ name: 'testes-do-core', agents: [staff.id] })
-    expect(b.routines()[0]).toMatchObject({ enabled: false, trigger: { kind: 'poll', connectorId: 'lin2' } })
+    expect(b.routines()[0]).toMatchObject({ enabled: false, trigger: { kind: 'poll', connectorId: 'lin2', includeHistory: false } })
     expect(importTeam(b, md, 2_000_000)).toBe('Nada novo: tudo já existia aqui.')
     expect(() => importTeam(b, '# outro arquivo', 1)).toThrow('não é um time exportado')
+  })
+
+  it('copies the history choice without webhook credentials and keeps old exports working', () => {
+    const a = fresh()
+    a.saveAgent(agent('p', 'pm'))
+    a.createConversation({ id: 'dm', kind: 'dm', name: 'p', members: ['p'] })
+    const r = { id: 'r', name: 'Deploy', agentId: 'p', conversationId: 'dm', prompt: 'Confira.', schedule: { days: [], time: '' }, enabled: true, createdAt: 1 }
+    a.saveRoutine({ ...r, trigger: { kind: 'webhook', token: 'private-token', includeHistory: false } })
+    a.saveRoutine({ ...r, id: 'old', name: 'Legacy', trigger: { kind: 'webhook', token: 'private-token-old' } })
+    const md = exportTeam(a)
+    expect(md).not.toContain('private-token')
+    const b = fresh()
+    importTeam(b, md, 2_000_000)
+    expect(b.routines().find((x) => x.name === 'Deploy')?.trigger).toMatchObject({ kind: 'webhook', includeHistory: false })
+    expect(b.routines().find((x) => x.name === 'Legacy')?.trigger).toMatchObject({ kind: 'webhook', includeHistory: true })
   })
 
   it('keeps a skill a file names as a title under the name agents read it by', () => {

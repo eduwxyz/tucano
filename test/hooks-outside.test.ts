@@ -434,6 +434,7 @@ describe('a routine’s address from outside', () => {
     expect(JSON.stringify(db.routine(r.id))).not.toContain(creds.secret)
     // The server's route doesn't take a relay address.
     expect((await hooks.receive(o.id, 'server', { headers: {}, body: body('x') })).status).toBe(404)
+    db.saveMessage({ id: 'old', author: { kind: 'person', id: db.ownerId() }, conversationId: 'c1', text: 'OLD-CHANNEL-MESSAGE', at: 1 })
     // A call kept while the computer was off: counted as waited, its signature time is the relay's.
     const raw = body('{"id":"evt_1","type":"invoice.paid"}')
     const t = sec(NOW - 3 * 3_600_000)
@@ -443,6 +444,10 @@ describe('a routine’s address from outside', () => {
     expect(await links[0]!.opts.onCall(call)).toMatchObject({ status: 200 }) // sent again after a dropped line: once
     await settle()
     expect(asked()).toHaveLength(1)
+    expect(turns[0]!.prompt).toContain(r.prompt)
+    expect(turns[0]!.prompt).toContain('invoice.paid')
+    expect(turns[0]!.prompt).not.toContain('OLD-CHANNEL-MESSAGE')
+    expect(replies()[0]?.run).toMatchObject({ outside: true, routineAsk: asked()[0]!.id })
     expect(hooks.calls(r.id)).toMatchObject({ waited: 1, online: false, calls: [{ result: 'fired', waited: true, from: 'Stripe · invoice.paid' }] })
     // Changed: the old address off the relay, a new line for the new one.
     await hooks.change(r.id)
@@ -453,6 +458,7 @@ describe('a routine’s address from outside', () => {
     const second = outside(r.id)!
     await hooks.turn(r.id, false)
     expect(links[1]!.stopped).toBe(true)
+    expect(db.routine(r.id)?.trigger).toMatchObject({ includeHistory: false })
     expect(relayCalls.at(-1)).toEqual({ method: 'DELETE', url: `https://relay.test/api/gatilho/${second.id}` })
     expect(await secrets.getJson('hooks:relay')).toEqual({})
   })

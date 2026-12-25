@@ -52,7 +52,7 @@ describe('a routine’s address from outside, on a server', () => {
     const lia = snap.agents.find((a) => a.handle === 'lia')!.id
     dm = await ana.call<string>('openDm', { agentId: lia })
     routine = await ana.call<Routine>('saveRoutine', { routine: { name: 'Deploys', agentId: lia, conversationId: dm, prompt: 'Resuma o deploy.', schedule: { days: [], time: '' }, trigger: { kind: 'webhook', token: '' }, enabled: true } })
-    expect(routine.trigger).toEqual({ kind: 'webhook', token: expect.any(String) })
+    expect(routine.trigger).toEqual({ kind: 'webhook', token: expect.any(String), includeHistory: false })
     routine = await ana.call<Routine>('routineOutside', { id: routine.id, on: true })
     const o = routine.trigger?.kind === 'webhook' ? routine.trigger.outside : undefined
     expect(o?.via).toBe('server')
@@ -88,11 +88,14 @@ describe('a routine’s address from outside, on a server', () => {
 
   it('with the secret saved, an unsigned call is refused over HTTP', async () => {
     const o = (routine.trigger as { outside: { id: string } }).outside
-    const out = await ana.call<{ routine: Routine }>('routineHookSecret', { id: routine.id, check: 'github', secret: 'shh' })
-    expect(JSON.stringify(out.routine)).not.toContain('shh')
+    // A short string can occur in the random webhook token. The colons cannot.
+    const secret = 'test:github:webhook'
+    const out = await ana.call<{ routine: Routine }>('routineHookSecret', { id: routine.id, check: 'github', secret })
+    expect(JSON.stringify(out.routine)).not.toContain(secret)
+    expect(out.routine.trigger).toMatchObject({ kind: 'webhook', includeHistory: false })
     const raw = '{"action":"opened"}'
     expect((await fetch(`${base}/gatilho/${o.id}`, { method: 'POST', headers: { 'x-github-event': 'issues' }, body: raw })).status).toBe(401)
-    const sig = `sha256=${createHmac('sha256', 'shh').update(raw).digest('hex')}`
+    const sig = `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}`
     expect((await fetch(`${base}/gatilho/${o.id}`, { method: 'POST', headers: { 'x-github-event': 'issues', 'x-hub-signature-256': sig }, body: raw })).status).toBe(202)
   })
 
@@ -125,7 +128,7 @@ describe('a routine’s address from outside, on a server', () => {
     const dmB = await bruno.call<string>('openDm', { agentId: lia })
     const own = await bruno.call<Routine>('saveRoutine', { routine: { name: 'Minha', agentId: lia, conversationId: dmB, prompt: 'x', schedule: { days: [], time: '' }, trigger: { kind: 'webhook', token: '' }, enabled: true } })
     const opened = await bruno.call<Routine>('routineOutside', { id: own.id, on: true })
-    expect(opened.trigger).toMatchObject({ outside: { via: 'server' } })
+    expect(opened.trigger).toMatchObject({ outside: { via: 'server' }, includeHistory: false })
     // And Ana's DM routine isn't his to see at all.
     await expect(bruno.call('routineCalls', { id: routine.id })).rejects.toThrow()
   })

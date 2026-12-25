@@ -14,6 +14,7 @@ struct RoutineEditor: View {
     @State private var place = "" // a channel's id, or "dm"
     @State private var prompt = ""
     @State private var enabled = true
+    @State private var includeHistory = false
     @State private var when = "time" // time, poll
     @State private var time = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: .now)!
     @State private var savedID: String?
@@ -33,7 +34,7 @@ struct RoutineEditor: View {
     /// Everything the form changes, to compare with how it opened.
     private struct Fields: Equatable {
         var name, agentId, place, prompt, when, connectorId, tool, args: String
-        var enabled, once: Bool
+        var enabled, once, includeHistory: Bool
         var time: Date
         var days: Set<Int>
         var every: Int
@@ -41,7 +42,7 @@ struct RoutineEditor: View {
 
     private var fields: Fields {
         Fields(name: name, agentId: agentId, place: place, prompt: prompt, when: when, connectorId: connectorId, tool: tool, args: args,
-               enabled: enabled, once: once, time: time, days: days, every: every)
+               enabled: enabled, once: once, includeHistory: includeHistory, time: time, days: days, every: every)
     }
 
     private let dayNames = Calendar.current.veryShortWeekdaySymbols // Sunday first, in the app's language
@@ -126,6 +127,13 @@ struct RoutineEditor: View {
                         if when == "poll" { Text("O Tucano olha o conector de tempos em tempos; cada item novo vira um pedido pro agente.") }
                     }
                 }
+                if when == "poll" || webhook {
+                    Section {
+                        Toggle("Incluir histórico da conversa", isOn: $includeHistory).disabled(!webhook && !store.isAdmin)
+                    } footer: {
+                        Text("Ligue se o agente precisar das mensagens anteriores, dos anexos ou do resumo da conversa pra lidar com o evento.")
+                    }
+                }
                 Section { Toggle("Ligada", isOn: $enabled) }
                 if let error { Section { Text(error).foregroundStyle(Theme.danger) } }
                 if existing != nil {
@@ -167,9 +175,14 @@ struct RoutineEditor: View {
         return .object(t)
     }
 
+    private var webhook: Bool {
+        guard case .object(let t)? = existing?.trigger else { return false }
+        return t["kind"]?.plain == "webhook"
+    }
+
     // A single weekly time cannot represent a calendar date, a monthly run or several daily times.
     private var preserveSchedule: Bool {
-        if case .object(let t)? = existing?.trigger, t["kind"]?.plain == "webhook" { return true }
+        if webhook { return true }
         guard case .object(let saved)? = existing?.schedule else { return false }
         return saved["date"] != nil || saved["monthDay"] != nil || saved["times"] != nil
     }
@@ -196,6 +209,9 @@ struct RoutineEditor: View {
             }
             days = saved
             once = s["once"] == .bool(true)
+        }
+        if case .object(let t)? = r.trigger, t["kind"]?.plain == "poll" || webhook {
+            includeHistory = t["includeHistory"] != .bool(false)
         }
         if case .object(let t)? = r.trigger, t["kind"]?.plain == "poll" {
             when = "poll"
@@ -254,7 +270,10 @@ struct RoutineEditor: View {
                 r["schedule"] = existing?.schedule
                 r["trigger"] = existing?.trigger
             } else if when == "poll" { r["trigger"] = trigger }
-            else if case .object(let t)? = existing?.trigger, t["kind"]?.plain == "webhook" { r["trigger"] = existing?.trigger } // a webhook stays as it was
+            if case .object(var t)? = r["trigger"], webhook || (t["kind"]?.plain == "poll" && store.isAdmin) {
+                t["includeHistory"] = .bool(includeHistory)
+                r["trigger"] = .object(t)
+            }
             let saved = try await store.request("saveRoutine", ["routine": .object(r)])
             // No routine said the server's clock before: this one's next run does. On another
             // clock, it goes again with the time moved, so it runs when it was picked here.

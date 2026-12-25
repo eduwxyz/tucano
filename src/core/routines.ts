@@ -108,9 +108,9 @@ const MAX_QUEUED = 20 // calls from outside waiting for a routine's run to end
 
 // Learning a service name or recording a poll is bookkeeping, not a new trigger.
 function triggerConfig(t?: Trigger): unknown {
-  if (t?.kind === 'webhook') return [t.kind, t.token, t.outside?.id, t.outside?.check, t.outside?.pausedAt]
+  if (t?.kind === 'webhook') return [t.kind, t.token, t.includeHistory, t.outside?.id, t.outside?.check, t.outside?.pausedAt]
   if (t?.kind === 'quiet') return [t.kind, t.minutes]
-  return t && [t.kind, t.connectorId, t.tool, t.args, t.everyMinutes]
+  return t && [t.kind, t.connectorId, t.tool, t.args, t.everyMinutes, t.includeHistory]
 }
 
 type Firing = { scheduledAt: number; late: boolean; event?: RoutineEvent; askId?: string; current?: () => boolean }
@@ -268,14 +268,17 @@ export class Routines {
   // A connector trigger keeps what it has seen while the same check is kept;
   // a webhook keeps its address.
   private cleanTrigger(t: Trigger, prev?: Trigger): Trigger {
-    // Its address from outside (hooks-outside.ts) is turned on, off and changed there, never by the form.
-    if (t.kind === 'webhook') return prev?.kind === 'webhook' ? { kind: 'webhook', token: prev.token, ...(prev.outside ? { outside: prev.outside } : {}) } : { kind: 'webhook', token: randomBytes(18).toString('base64url') }
     // Saved again, it starts over on what moved nothing; what it ran today still counts.
     if (t.kind === 'quiet') {
       const minutes = Math.round(Number(t.minutes))
       if (!Number.isFinite(minutes)) throw new Error(L('core.routines.quietPickHowLong'))
       return { kind: 'quiet', minutes: Math.min(QUIET_MAX, Math.max(QUIET_MIN, minutes)), ...(prev?.kind === 'quiet' && prev.fired?.length ? { fired: prev.fired } : {}) }
     }
+    // New event triggers start without the conversation. An older client editing one may omit
+    // the choice: keep the saved one, including the old default for routines made before it existed.
+    const includeHistory = typeof t.includeHistory === 'boolean' ? t.includeHistory : prev?.kind === t.kind && prev.includeHistory !== false
+    // Its address from outside (hooks-outside.ts) is turned on, off and changed there, never by the form.
+    if (t.kind === 'webhook') return prev?.kind === 'webhook' ? { ...prev, includeHistory } : { kind: 'webhook', token: randomBytes(18).toString('base64url'), includeHistory }
     const tool = this.deps.db.tools(t.connectorId).find((x) => x.name === t.tool)
     const c = this.deps.connectors?.list().find((x) => x.id === t.connectorId)
     if (!c) throw new Error(L('core.routines.pickAConnector'))
@@ -283,7 +286,7 @@ export class Routines {
     if (!tool || !tool.enabled || tool.cls !== 'read') throw new Error(L('core.routines.pickOneOfTheConnectorsRead'))
     const everyMinutes = Math.max(1, Math.round(t.everyMinutes))
     const same = prev?.kind === 'poll' && prev.connectorId === t.connectorId && prev.tool === t.tool && JSON.stringify(prev.args) === JSON.stringify(t.args)
-    return { kind: 'poll', connectorId: t.connectorId, tool: t.tool, args: t.args, everyMinutes, ...(same ? { seen: prev.seen, checkedAt: prev.checkedAt } : {}) }
+    return { kind: 'poll', connectorId: t.connectorId, tool: t.tool, args: t.args, everyMinutes, includeHistory, ...(same ? { seen: prev.seen, checkedAt: prev.checkedAt } : {}) }
   }
 
   // What the check finds right now, for the form ("Testar").
