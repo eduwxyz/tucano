@@ -3347,9 +3347,11 @@ export function Thought({ message, working }: { message: Message; working: boole
 // One reply's run as the conversation draws it: its steps, the steer sub-button beside Stop in
 // the steps row, and the steer's field under the box. Anything the run says about itself — its steps
 // and the thinking under them — still sits above the field.
-export function RunBlock({ message }: { message: Message }): ReactNode {
+// Kept while the reply's words stream: they aren't in the message, which is another object once its run
+// changes; the clock, the approvals and the thinking wake the steps by themselves.
+export const RunBlock = memo(function RunBlock({ message }: { message: Message }): ReactNode {
   return <RunSteps message={message} />
-}
+})
 
 // Every tool of the agent's own browser is named browser_… (BROWSER_TOOL_NAMES, src/core/browser.ts).
 const BROWSER_TOOL = 'browser_'
