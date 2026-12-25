@@ -188,7 +188,7 @@ describe('a workspace longer than the Android app takes', () => {
     fill()
     const asked = (o: Partial<Run>): Message => {
       const answer = `m${clock + 1}`
-      say('busy', 10, { author: { kind: 'agent', id: 'a1' }, run: { status: 'done', steps: [], question: 'Qual?', answers: [{ pick: ['A'] }], answerMessage: answer, ...o } })
+      say('busy', 10, { author: { kind: 'agent', id: 'a1' }, run: { status: 'done', steps: [], question: 'Qual?', answerMessage: answer, ...o } })
       return say('busy', 10)
     }
     const hidden = [asked({}), asked({ answerTyped: ' ' }), asked({})]
