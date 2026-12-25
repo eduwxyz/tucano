@@ -214,7 +214,7 @@ describe('remember (long term)', () => {
     await settle()
     const [first, second] = agentTurns('theo')
     expect(second!.system).toBe(first!.system) // the system prompt holds: the session and its cache go on
-    expect(second!.session).toEqual({ id: first!.session!.id, resume: true, keep: true })
+    expect(second!.session).toMatchObject({ id: first!.session!.id, resume: true, keep: true })
     expect(second!.blocks![0]).toMatch(/^# Contexto de agora/)
     expect(second!.blocks![0]).toContain('eu prefiro PR pequeno')
     expect(second!.blocks!.at(-1)).toContain('e agora?')

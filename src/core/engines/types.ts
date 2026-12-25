@@ -17,7 +17,8 @@ export interface Turn {
   // true goes on from it, and then `blocks` hold only what's new since its last reply. `keep`: the
   // process may stay open a few minutes after the reply, for the next one. `compact`: resuming, it
   // grew past what a fresh start would cost, so the engine compacts it first (see `compacts`).
-  session?: { id: string; resume: boolean; keep?: boolean; compact?: boolean }
+  // `whole`: resuming, the turn with the whole conversation, for an engine that finds it no longer has the session.
+  session?: { id: string; resume: boolean; keep?: boolean; compact?: boolean; whole?: Pick<Turn, 'prompt' | 'blocks' | 'images'> }
 }
 
 // An image file, shown to the model right after block `block` (the message it came with).

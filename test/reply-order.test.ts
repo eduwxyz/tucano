@@ -109,7 +109,7 @@ describe('replies that overlap', () => {
     await r.idle()
 
     const [first, second] = turns
-    expect(second!.session).toEqual({ id: first!.session!.id, resume: true, keep: true })
+    expect(second!.session).toMatchObject({ id: first!.session!.id, resume: true, keep: true })
     expect(second!.blocks).toHaveLength(3)
     expect(second!.blocks![0]).toMatch(/theo bom dia$/)
     expect(second!.blocks![1]).toMatch(/^\[theo · agente/)
