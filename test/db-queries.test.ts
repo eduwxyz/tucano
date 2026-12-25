@@ -90,7 +90,8 @@ function planOf(db: Db, ask: () => unknown): string {
   expect(sent).toHaveLength(1)
   return plan(raw, sent[0]!)
 }
-const QUIET_PLAN = /SEARCH messages USING INDEX messages_by_thread_id \(thread_id>\?\).*SEARCH r USING INDEX sqlite_autoindex_messages_1 \(id=\?\)/
+// With statistics, some versions of SQLite go to the last replies of each conversation or thread instead: as good.
+const QUIET_PLAN = /SEARCH messages USING INDEX messages_(by_thread_id|recent_threads) \(.*SEARCH r USING INDEX sqlite_autoindex_messages_1 \(id=\?\)/
 const RETRY_PLAN = 'SCAN messages USING INDEX messages_retry' // every reply waiting to try again: a handful
 
 describe('indexes for what runs often', () => {
@@ -232,9 +233,36 @@ describe('what is read while nothing happens', () => {
     expect(found).toBeGreaterThan(10_000)
   })
 
-  it('only the replies of the window are opened', () => {
+  it('whether a reply waits to try again, in its own conversation only', () => {
+    const db = seeded()
+    expect(db.retryingIn('c1')).toBe(false)
+    db.saveMessage(msg('failed', 'c1', 10, { run: { status: 'failed', steps: [], retryAt: 99 } }))
+    expect(['c1', 'c2', 'nope'].map((c) => db.retryingIn(c))).toEqual([true, false, false])
+    db.saveMessage(msg('failed', 'c1', 10, { run: { status: 'failed', steps: [] } })) // it tried
+    expect(db.retryingIn('c1')).toBe(false)
+  })
+
+  // With and without statistics, and with more indexes to pick from.
+  const more = `
+    CREATE INDEX IF NOT EXISTS messages_active_run ON messages (json_extract(run, '$.status'), at) WHERE run IS NOT NULL AND json_extract(run, '$.status') <> 'done';
+    CREATE INDEX IF NOT EXISTS messages_said_at ON messages (conversation_id, COALESCE(json_extract(run, '$.endedAt'), at));
+    CREATE INDEX IF NOT EXISTS messages_queued ON messages (at) WHERE send_mode = 'queue';`
+  const shapes = { 'as it is': '', 'statistics': 'ANALYZE', 'more indexes': more, 'more indexes and statistics': `${more} ANALYZE` }
+
+  it.each(Object.entries(shapes))('both go through their indexes: %s', (_, shape) => {
+    const db = manyThreads()
+    rawOf(db).exec(shape)
+    expect(planOf(db, () => db.quietThreads(200, 100))).toMatch(QUIET_PLAN)
+    expect(planOf(db, () => db.retryingIn('c1'))).toBe(RETRY_PLAN)
+    db.saveMessage(msg('waits', 'c1', 1, { run: { status: 'failed', steps: [], retryAt: 99 } }))
+    rawOf(db).exec(shape)
+    expect(planOf(db, () => db.retryingIn('c1'))).toBe(RETRY_PLAN)
+  })
+
+  it.each(Object.entries(shapes))('only the replies of the window are opened: %s', (_, shape) => {
     const db = manyThreads()
     const raw = rawOf(db)
+    raw.exec(shape)
     let opened = 0
     raw.function('opened', (kind) => (opened++, kind))
     // Stands in for the table on this connection: reading who wrote a message, which no index of threads has, is counted.
@@ -245,30 +273,5 @@ describe('what is read while nothing happens', () => {
     const replies = (where: string): number => Number(raw.prepare(`SELECT COUNT(*) AS n FROM main.messages WHERE thread_id IS NOT NULL AND ${where}`).get()!['n'])
     expect(opened).toBe(replies('at > 280'))
     expect(opened).toBeLessThan(replies('1') / 5)
-  })
-
-  it('whether a reply waits to try again, in its own conversation only', () => {
-    const db = seeded()
-    expect(db.retryingIn('c1')).toBe(false)
-    db.saveMessage(msg('failed', 'c1', 10, { run: { status: 'failed', steps: [], retryAt: 99 } }))
-    expect(['c1', 'c2', 'nope'].map((c) => db.retryingIn(c))).toEqual([true, false, false])
-    db.saveMessage(msg('failed', 'c1', 10, { run: { status: 'failed', steps: [] } })) // it tried
-    expect(db.retryingIn('c1')).toBe(false)
-  })
-
-  it('through their indexes, with and without statistics, and with more indexes to pick from', () => {
-    const more = `
-      CREATE INDEX IF NOT EXISTS messages_active_run ON messages (json_extract(run, '$.status'), at) WHERE run IS NOT NULL AND json_extract(run, '$.status') <> 'done';
-      CREATE INDEX IF NOT EXISTS messages_said_at ON messages (conversation_id, COALESCE(json_extract(run, '$.endedAt'), at));
-      CREATE INDEX IF NOT EXISTS messages_queued ON messages (at) WHERE send_mode = 'queue';`
-    for (const waiting of [0, 3])
-      for (const shape of ['', 'ANALYZE', more, `${more} ANALYZE`]) {
-        const db = manyThreads()
-        for (let i = 0; i < waiting; i++) db.saveMessage(msg(`waits${i}`, 'c1', i, { run: { status: 'failed', steps: [], retryAt: 99 } }))
-        rawOf(db).exec(shape)
-        expect(planOf(db, () => db.quietThreads(200, 100)), shape).toMatch(QUIET_PLAN)
-        expect(planOf(db, () => db.retryingIn('c1')), shape).toBe(RETRY_PLAN)
-        db.close()
-      }
   })
 })
