@@ -14,7 +14,7 @@ declare module 'vitest' {
 // workers, so even a failed test with an open SQLite handle can be cleaned on Windows.
 export default function setup(project: TestProject): () => Promise<void> {
   const root = mkdtempSync(join(tmpdir(), 'tc-'))
-  writeFileSync(join(root, OWNER), ownerMark())
+  writeFileSync(join(root, OWNER), ownerMark(process.pid, project.config.watch))
   project.provide('runTemp', root)
   // A run that is killed (a timeout, an agent that was stopped, a crash) never gets to its teardown and
   // leaves its whole folder, up to 2 GB. The next run takes it, while its own tests go on.
