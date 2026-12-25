@@ -203,12 +203,12 @@ The server restarts on confirmation. If you started it without a service supervi
 | `TUCANO_URL` | where it listens | The address people open, behind a proxy (`https://tucano.example.com`): what `link` prints |
 | `TUCANO_PUSH_URL` | `https://tucano.sh/api/push` | The relay that delivers notifications to the iPhone app while it's closed (`site/push.js`), or `off`. The relay gets each notification's title and line, and the phone's handle, and keeps nothing |
 | `TUCANO_TRUST_PROXY` | off | `1` behind a reverse proxy: each visitor's address comes from `X-Forwarded-For` |
+| `TUCANO_LINE_RESUME` | on | A page whose connection drops for up to 10 minutes gets only what it missed when it comes back; `0` has it load everything again, as up to 0.9.0. For when a page that came back shows something wrong, or to spare the memory this takes (64 MB at most) |
 | `TUCANO_TELEMETRY` | the owner's setting | `off` keeps the anonymous usage data off whatever the setting says (so does `DO_NOT_TRACK=1`). See [telemetry.md](telemetry.md) |
 | `TUCANO_TELEMETRY_DEFAULT` | off | `on`: the usage data is on until the owner turns it off in Settings (Tucano Pro) |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | none | An outbound proxy for connectors and the server's other requests (`http://user:password@proxy:3128`); `localhost` never goes through it |
 | `TUCANO_SYSTEM_CA` | on | Tucano trusts the system's root certificates (`/etc/ssl`) as well as Node's, for a network that inspects HTTPS; `0` turns that off |
-| `TUCANO_LINE_RESUME` | on | A page whose connection drops for up to 10 minutes gets only what it missed when it comes back; `0` has it load everything again, as up to 0.9.0. For when a page that came back shows something wrong, or to spare the memory this takes (64 MB at most) |
-| `TUCANO_STEP_CHANGES` | on | While a reply works, an open page gets only the steps that changed; `0` sends it the whole message each time, as up to 0.9.0. For when a reply at work shows wrong steps |
+| `TUCANO_STEP_CHANGES` | on | While a reply works, an open page gets only the steps that changed; `0` sends it the whole message each time, as up to 0.9.0. For when a reply at work shows wrong steps, or the log keeps saying `[line] a page read the steps of a reply at work again` |
 
 Once a browser has the cookie, the server answers only its own page: a page of another site (a sibling subdomain included) can't call it, and no site can show it inside a frame. Twenty wrong tokens from one address in ten minutes lock that address out for ten minutes.
 
