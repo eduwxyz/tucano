@@ -5,6 +5,8 @@
 //
 // The phone apps read this stream with their own code (mobile/ios Link.swift, mobile/android Http.ts), but
 // the system's HTTP under it asks for gzip and undoes it by itself, handing over each event as it arrives.
+// Those apps can't be changed once installed: TUCANO_PHONE_GZIP=0 has a server send them the stream as it
+// is again, with no new version (docs/server.md).
 import { constants, createGzip } from 'node:zlib'
 import type { ServerResponse } from 'node:http'
 import type { PhoneApp } from '../core/phone-snapshot'
@@ -25,7 +27,8 @@ export const isPhone = (userAgent: string | undefined): boolean => !!phoneApp(us
 export function openEventStream(res: ServerResponse, req: { acceptEncoding?: string; userAgent?: string }, headers: Record<string, string>): EventStream {
   // Gone while signing in was being checked: nothing to open, and no compressor left behind.
   if (res.destroyed || res.closed) return { compressed: false, write: () => {}, end: () => {} }
-  const gzip = (isPage(req.userAgent) || isPhone(req.userAgent)) && accepts(req.acceptEncoding, 'gzip')
+  const phone = isPhone(req.userAgent) && process.env['TUCANO_PHONE_GZIP'] !== '0'
+  const gzip = (phone || isPage(req.userAgent)) && accepts(req.acceptEncoding, 'gzip')
   if (!gzip) {
     res.writeHead(200, headers).flushHeaders()
     return {
