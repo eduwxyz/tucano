@@ -11,6 +11,7 @@ import { setLang } from '../src/shared/lang'
 const { window, document } = parseHTML('<!doctype html><html><body><div id="root"></div></body></html>')
 Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Node: window.Node, IS_REACT_ACT_ENVIRONMENT: true, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), requestAnimationFrame: () => 0, cancelAnimationFrame() {} })
 let coreEnds: () => void
+vi.stubGlobal('localStorage', { getItem: () => null, setItem() {} }) // when a thread was last seen
 Object.assign(window, { tucano: { onNavigate() {}, onCoreDown: (down: () => void) => void (coreEnds = down), viewing() {} } })
 Object.assign(globalThis, { ResizeObserver: class { observe(): void {} unobserve(): void {} disconnect(): void {} } })
 vi.mock('open-bot-avatar/dom', () => ({ mountAvatar: () => new Proxy({}, { get: () => () => {} }) }))
