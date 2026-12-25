@@ -33,9 +33,10 @@ export function opencodeV2Config(turn: Pick<Turn, 'system' | 'mcpUrl' | 'web'>, 
 // The turn runs on a private server of its own (see runOpencodeV2), so it never starts or
 // fights over the person's background service. The app picks the session id, so the
 // session can be read and deleted even when the turn is stopped early. The agent's effort
-// goes with the model, as one of its variants (see opencodeVariant).
+// goes with the model, as one of its variants (see opencodeVariant). It has a title: without one
+// OpenCode asks the model for it, one more call on every reply, for a session deleted right after.
 export function opencodeV2Args(turn: Pick<Turn, 'model' | 'images'>, session: string, server: string, variant?: string): string[] {
-  return ['run', '--server', server, '--thinking', '--format', 'json', '--agent', 'tucano', '-m', variant ? `${turn.model}#${variant}` : turn.model, '--session', session, ...(turn.images ?? []).filter((i) => existsSync(i.path)).flatMap((i) => ['-f', i.path])]
+  return ['run', '--server', server, '--thinking', '--format', 'json', '--agent', 'tucano', '-m', variant ? `${turn.model}#${variant}` : turn.model, '--session', session, '--title', 'Tucano', ...(turn.images ?? []).filter((i) => existsSync(i.path)).flatMap((i) => ['-f', i.path])]
 }
 
 // The effort is a variant of the model ("<provider>/<model>#max"), and each model has its own:
@@ -165,23 +166,41 @@ async function startServer(bin: string, env: NodeJS.ProcessEnv, cwd: string): Pr
 
 // Until the app's MCP server is connected (or failed): V2 doesn't wait for it before the
 // first step, so a turn started right away often doesn't see the app's tools. "Connected"
-// comes a moment before the tools reach the turn's list; against v2.2.0, 300 ms after it
-// was enough in every try, so the turn waits a little more than that.
+// comes a moment before the tools reach the turn's list. From 2.2.7 on each step takes the tools of
+// the servers connected by then (and waits 2 s at most for the others, too little for a slow computer);
+// before it the list follows 100 ms or more behind: against v2.2.0, 300 ms was enough in every try, so
+// the turn waits a little more than that.
 const MCP_SETTLE_MS = 500
+export function stepTakesTools(version: unknown): boolean {
+  const [major = 0, minor = 0, patch = 0] = typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version) ? version.split('.').map(Number) : []
+  return major > 2 || (major === 2 && (minor > 2 || (minor === 2 && patch >= 7)))
+}
 const basicAuth = (password: string): string => `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`
+async function mcpSettleMs(server: string, password: string, signal: AbortSignal): Promise<number> {
+  try {
+    const res = await fetch(`${server}/api/info`, { headers: { authorization: basicAuth(password) }, signal: AbortSignal.any([signal, AbortSignal.timeout(2_000)]) })
+    return stepTakesTools(((await res.json()) as { version?: unknown }).version) ? 0 : MCP_SETTLE_MS
+  } catch {
+    return MCP_SETTLE_MS // an older server, without /api/info
+  }
+}
 async function mcpReady(server: string, password: string, cwd: string, signal: AbortSignal): Promise<void> {
   const auth = basicAuth(password)
-  for (let i = 0; i < 70 && !signal.aborted; i++) {
+  for (let i = 0; i < 200 && !signal.aborted; i++) {
     try {
       const res = await fetch(`${server}/api/mcp?directory=${encodeURIComponent(cwd)}`, { headers: { authorization: auth }, signal })
       const body = (await res.json()) as { data?: { name?: string; status?: { status?: string } }[] }
       const status = body.data?.find((s) => s.name === GATEWAY_NAME)?.status?.status
-      if (status === 'connected') return void (await new Promise((r) => setTimeout(r, MCP_SETTLE_MS)))
+      if (status === 'connected') {
+        const ms = await mcpSettleMs(server, password, signal)
+        if (ms) await new Promise((r) => setTimeout(r, ms))
+        return
+      }
       if (status === 'failed') return
     } catch {
       // not answering yet
     }
-    await new Promise((r) => setTimeout(r, 150))
+    await new Promise((r) => setTimeout(r, 50))
   }
 }
 
@@ -205,11 +224,33 @@ async function turnVariant(server: string, password: string, turn: Pick<Turn, 'm
   return undefined
 }
 
+// What the turn's server tells of its session while `opencode run` drives it (GET /api/event, server-sent
+// events), one JSON event per line for the parser: a text's and a thought's pieces, as the model writes
+// them. `run` prints each one only once it's whole. A server without the stream, or one that drops it,
+// costs only those pieces: `run` still gives every part.
+const PIECE = /"type":"session\.(text|reasoning)\.(started|delta)"/
+async function* serverEvents(server: string, password: string, session: string, signal: AbortSignal): AsyncIterable<string> {
+  try {
+    const res = await fetch(`${server}/api/event`, { headers: { authorization: basicAuth(password) }, signal })
+    if (!res.ok || !res.body) return
+    const text = new TextDecoder()
+    let rest = ''
+    for await (const chunk of res.body) {
+      const lines = (rest + text.decode(chunk, { stream: true })).split('\n')
+      rest = lines.pop()!
+      for (const line of lines) if (line.startsWith('data:') && PIECE.test(line) && line.includes(`"sessionID":"${session}"`)) yield line.slice(5)
+    }
+  } catch {
+    // it never answered, or dropped
+  }
+}
+
 export async function* runOpencodeV2(path: string, turn: Turn, appDir: string, shellEnv: NodeJS.ProcessEnv): AsyncIterable<EngineEvent> {
   const password = randomBytes(24).toString('hex')
   const env = { ...process.env, ...shellEnv, ...opencodeV2Env(appDir), PWD: turn.cwd, OPENCODE_SERVER_PASSWORD: password, OPENCODE_CONFIG_CONTENT: JSON.stringify(opencodeV2Config(turn, userOpencodeProviders(undefined, true))) }
   const session = `ses_tucano${randomUUID().replaceAll('-', '')}`
   const server = await startServer(path, env, turn.cwd)
+  const over = new AbortController()
   try {
     if (!server.url) {
       yield { type: 'error', message: L('core.engines.opencodeV2.opencodeDidntStartItsServer') }
@@ -219,7 +260,7 @@ export async function* runOpencodeV2(path: string, turn: Turn, appDir: string, s
     const variant = await turnVariant(server.url, password, turn)
     if (turn.signal.aborted) return
     let done: Extract<EngineEvent, { type: 'done' }> | undefined
-    for await (const ev of runCli({ bin: path, args: opencodeV2Args(turn, session, server.url, variant), stdin: turn.prompt, cwd: turn.cwd, signal: turn.signal, parser: opencodeParser(), env })) {
+    for await (const ev of runCli({ bin: path, args: opencodeV2Args(turn, session, server.url, variant), stdin: turn.prompt, cwd: turn.cwd, signal: turn.signal, parser: opencodeParser(), env, also: serverEvents(server.url, password, session, over.signal) })) {
       if (ev.type === 'done') done = ev
       // Stopped, V2 reports the dropped connection to its server: not the turn's error.
       else if (!(ev.type === 'error' && turn.signal.aborted)) yield ev
@@ -229,6 +270,7 @@ export async function* runOpencodeV2(path: string, turn: Turn, appDir: string, s
     // Stopped mid-turn: what it used so far still counts against the limit.
     else if (usage) yield { type: 'progress', tokens: usage.inputTokens + usage.outputTokens, cacheRead: usage.cacheReadTokens }
   } finally {
+    over.abort()
     // The turn is the app's, not the person's: it leaves nothing in their OpenCode history.
     if (server.url) await cli(path, ['session', 'delete', session, '--server', server.url], env, turn.cwd)
     await server.stop()

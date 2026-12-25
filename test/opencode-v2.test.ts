@@ -1,17 +1,17 @@
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { opencodeEngine } from '../src/core/engines/opencode'
-import { modelVariants, opencodeMajor, opencodeQuota, opencodeV2Args, opencodeV2Config, opencodeV2Env, opencodeVariant, sessionUsage, USAGE_LIMITS } from '../src/core/engines/opencode-v2'
+import { modelVariants, opencodeMajor, opencodeQuota, opencodeV2Args, opencodeV2Config, opencodeV2Env, opencodeVariant, sessionUsage, stepTakesTools, USAGE_LIMITS } from '../src/core/engines/opencode-v2'
 import type { EngineEvent, Turn } from '../src/core/engines/types'
 
 // Trimmed from a real OpenCode v2.2.0 run: the stream has no step_finish for the last step,
 // and `session export` has the session's totals.
 const STEP = '{"type":"step_start","sessionID":"ses_x","part":{"type":"step-start"}}'
-const TEXT = '{"type":"text","sessionID":"ses_x","part":{"type":"text","text":"oi"}}'
+const TEXT = '{"type":"text","sessionID":"ses_x","part":{"type":"text","messageID":"msg_1","text":"oi"}}'
 // Recorded from `opencode run --thinking --format json` (2.5.1), trimmed: a whole thought per part.
 const THOUGHT = '{"type":"reasoning","sessionID":"ses_x","part":{"type":"reasoning","text":"Só cumprimentar.","time":{"start":1796914157748,"end":1796914158050}}}'
 // In the shape of `GET /api/model` on a v2.3.2 server (the first is trimmed from it): each model
@@ -47,7 +47,7 @@ describe('opencode v2', () => {
   })
 
   it("runs on the turn's own server, in a session the app names", () => {
-    expect(opencodeV2Args({ model: 'acme/gpt-9' }, 'ses_tucano1', 'http://127.0.0.1:5')).toEqual(['run', '--server', 'http://127.0.0.1:5', '--thinking', '--format', 'json', '--agent', 'tucano', '-m', 'acme/gpt-9', '--session', 'ses_tucano1'])
+    expect(opencodeV2Args({ model: 'acme/gpt-9' }, 'ses_tucano1', 'http://127.0.0.1:5')).toEqual(['run', '--server', 'http://127.0.0.1:5', '--thinking', '--format', 'json', '--agent', 'tucano', '-m', 'acme/gpt-9', '--session', 'ses_tucano1', '--title', 'Tucano'])
   })
 
   it("sends the agent's effort as a variant of the model", () => {
@@ -91,6 +91,11 @@ describe('opencode v2', () => {
     expect(sessionUsage('Session not found')).toBeUndefined()
   })
 
+  it("knows which versions take the app's tools into a step by themselves, none when unsure", () => {
+    expect(['2.2.7', '2.3.0', '2.6.7', '2.10.0', '3.0.0'].map(stepTakesTools)).toEqual([true, true, true, true, true])
+    expect(['2.0.24', '2.1.4', '2.2.6', '1.19.6', '0.0.0-beta-19507', '2.3.0-beta.1', '', undefined, 2.3].map(stepTakesTools)).toEqual(Array(9).fill(false))
+  })
+
   it('reads the major version, V1 when unknown', () => {
     expect(opencodeMajor('2.2.0')).toBe(2)
     expect(opencodeMajor('1.15.10')).toBe(1)
@@ -123,10 +128,12 @@ describe("the OpenCode Go subscription's windows", () => {
 })
 
 // A stand-in `opencode` that logs every call and answers like v2.2.0 does.
-function fakeOpencode(opts: { hang?: boolean; server?: string } = {}): { bin: string; calls: () => string[] } {
+// `wait`: `run` answers only once `finish` is called.
+function fakeOpencode(opts: { hang?: boolean; server?: string; wait?: boolean } = {}): { bin: string; calls: () => string[]; finish: () => void } {
   const dir = mkdtempSync(join(tmpdir(), 'oc2-bin-'))
   const log = join(dir, 'calls.log')
   const bin = join(dir, 'opencode')
+  const go = join(dir, 'go')
   writeFileSync(
     bin,
     `#!/bin/sh
@@ -137,12 +144,12 @@ case "$1 $2" in
   "session export") echo '${EXPORT}' ;;
   "session delete") echo "Session $3 deleted" ;;
   "api --standalone") echo '${GO}' ;;
-  *) cat > /dev/null; echo '${STEP}'; echo '${THOUGHT}'; echo '${TEXT}'; ${opts.hang ? `trap 'echo "$STOPPED"; kill $!; exit 1' TERM; sleep 30 >/dev/null 2>&1 & wait` : 'true'} ;;
+  *) cat > /dev/null; ${opts.wait ? `while [ ! -e "${go}" ]; do sleep 0.05; done; ` : ''}echo '${STEP}'; echo '${THOUGHT}'; echo '${TEXT}'; ${opts.hang ? `trap 'echo "$STOPPED"; kill $!; exit 1' TERM; sleep 30 >/dev/null 2>&1 & wait` : 'true'} ;;
 esac
 `
   )
   chmodSync(bin, 0o755)
-  return { bin, calls: () => readFileSync(log, 'utf8').trim().split('\n') }
+  return { bin, calls: () => readFileSync(log, 'utf8').trim().split('\n'), finish: () => writeFileSync(go, '') }
 }
 
 const turn = (signal = new AbortController().signal): Turn => ({ model: 'openai/gpt-5.6-luna', effort: 'low', system: 's', prompt: 'Diga só: oi', cwd: tmpdir(), signal })
@@ -184,8 +191,9 @@ describe.skipIf(process.platform === 'win32')('the OpenCode engine on V2', () =>
     // and the first time it is still loading its providers (503, as v2.3.2 does).
     const asked: string[] = []
     const http = createServer((req, res) => {
-      asked.push(req.url ?? '')
-      const ok = /^Basic /.test(req.headers.authorization ?? '') && req.url?.startsWith('/api/model?directory=')
+      if (!req.url?.startsWith('/api/model')) return void res.writeHead(404).end()
+      asked.push(req.url)
+      const ok = /^Basic /.test(req.headers.authorization ?? '') && req.url.startsWith('/api/model?directory=')
       const status = !ok ? 401 : asked.length === 1 ? 503 : 200
       res.writeHead(status, { 'content-type': 'application/json' }).end(status === 200 ? JSON.stringify(MODELS) : '{}')
     })
@@ -210,8 +218,8 @@ describe.skipIf(process.platform === 'win32')('the OpenCode engine on V2', () =>
 
   it('runs the model as it is, without waiting, when the server has no model list', async () => {
     let asked = 0
-    const http = createServer((_req, res) => {
-      asked++
+    const http = createServer((req, res) => {
+      if (req.url?.startsWith('/api/model')) asked++
       res.writeHead(404).end()
     })
     await new Promise<void>((r) => http.listen(0, '127.0.0.1', r))
@@ -224,6 +232,57 @@ describe.skipIf(process.platform === 'win32')('the OpenCode engine on V2', () =>
       http.close()
     }
   }, 40_000)
+
+  // The turn's server telling of its session as v2.3.2 does, for a `run` that prints the text once it's whole
+  // (when `finish` is called). `then` says what happens to the stream after the first two pieces.
+  const streaming = async (then: (res: ServerResponse, piece: (words: string) => void) => void): Promise<{ events: EngineEvent[]; first: string }> => {
+    const stream = createServer((req, res) => {
+      if (!req.url?.startsWith('/api/event')) return void res.writeHead(404).end()
+      const session = /--session (\S+)/
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      const send = (type: string, data: Record<string, unknown>, id = 'ses_other'): void => void res.write(`data: ${JSON.stringify({ id: 'evt_1', created: 1, type, data: { sessionID: id, assistantMessageID: 'msg_1', ordinal: 0, ...data } })}\n\n`)
+      const wait = setInterval(() => {
+        const id = session.exec(oc.calls().findLast((c) => c.startsWith('run ')) ?? '')?.[1]
+        if (!id) return
+        clearInterval(wait)
+        send('session.text.started', {})
+        send('session.text.delta', { delta: 'de outra conversa' })
+        send('session.text.started', {}, id)
+        send('session.text.delta', { delta: 'o' }, id)
+        then(res, (delta) => send('session.text.delta', { delta }, id))
+      }, 20)
+    })
+    await new Promise<void>((r) => stream.listen(0, '127.0.0.1', r))
+    const oc = fakeOpencode({ server: `http://127.0.0.1:${(stream.address() as AddressInfo).port}`, wait: true })
+    try {
+      const events: EngineEvent[] = []
+      let first = ''
+      for await (const ev of opencodeEngine(() => oc.bin, mkdtempSync(join(tmpdir(), 'oc2-app-')), async () => ({}), () => '2.3.2').run(turn())) {
+        events.push(ev)
+        if (ev.type !== 'text' || first) continue
+        first = ev.delta
+        oc.finish()
+      }
+      return { events, first }
+    } finally {
+      stream.closeAllConnections()
+      stream.close()
+    }
+  }
+  const texts = (events: EngineEvent[]): string[] => events.flatMap((e) => (e.type === 'text' ? [e.delta] : []))
+
+  it("gives the words as the turn's server sends them, before `run` prints them whole, and none twice", async () => {
+    const { events, first } = await streaming((_res, piece) => piece('i'))
+    expect(first).toBe('o')
+    expect(texts(events).join('')).toBe('oi')
+    expect(events.at(-1)).toMatchObject({ type: 'done', text: 'oi' })
+  }, 20_000)
+
+  it("gives the rest from `run` when the server's stream drops halfway", async () => {
+    const { events } = await streaming((res) => setTimeout(() => res.destroy(), 20))
+    expect(texts(events)).toEqual(['o', 'i'])
+    expect(events.at(-1)).toMatchObject({ type: 'done', text: 'oi' })
+  }, 20_000)
 
   it('counts what a stopped turn used and still deletes its session', async () => {
     const oc = fakeOpencode({ hang: true })

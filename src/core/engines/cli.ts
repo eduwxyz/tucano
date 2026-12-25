@@ -16,8 +16,28 @@ export interface Parser {
   stderr?(line: string): { message: string; waitMs: number } | undefined
 }
 
+// `main`'s lines, with `side`'s among them as they come. It ends with `main`, whatever `side` is doing.
+async function* beside(main: AsyncIterable<string>, side: AsyncIterable<string>): AsyncIterable<string> {
+  const lines = main[Symbol.asyncIterator]()
+  const others = side[Symbol.asyncIterator]()
+  type Next = { it: AsyncIterator<string>; r: IteratorResult<string> }
+  const from = async (it: AsyncIterator<string>): Promise<Next> => ({ it, r: await it.next() })
+  let line = from(lines)
+  let other: Promise<Next> | undefined = from(others)
+  for (;;) {
+    const { it, r }: Next = await Promise.race(other ? [other, line] : [line])
+    if (it === lines) {
+      if (r.done) return
+      line = from(lines)
+    } else other = r.done ? undefined : from(others)
+    if (!r.done) yield r.value
+  }
+}
+
 // `stdinFile`: stdin is that file instead of `stdin`, for a CLI that reads stdin only when it's a
 // file or a FIFO (Cline): a pipe from here is a socket on macOS and Linux.
+// `also`: more lines for the parser, from somewhere else than its stdout, while it runs (what OpenCode's
+// server says of the turn).
 export async function* runCli(opts: {
   bin: string
   args: string[]
@@ -27,6 +47,7 @@ export async function* runCli(opts: {
   signal: AbortSignal
   parser: Parser
   env?: NodeJS.ProcessEnv
+  also?: AsyncIterable<string>
 }): AsyncIterable<EngineEvent> {
   const s = spawnable(opts.bin, opts.args)
   const input = opts.stdinFile ? openSync(opts.stdinFile, 'r') : undefined
@@ -82,7 +103,7 @@ export async function* runCli(opts: {
   child.stdin?.end(opts.stdin)
 
   try {
-    for await (const line of rl) {
+    for await (const line of opts.also ? beside(rl, opts.also) : rl) {
       if (!line.trim()) continue
       if (failing && fatal === undefined) {
         clearTimeout(failing) // it went on: the error wasn't the end
