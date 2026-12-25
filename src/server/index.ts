@@ -34,7 +34,7 @@ import { openSigned, signedFor, verifyLocal } from '../core/local-paths'
 import { pairingLink } from '../shared/servers'
 import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM, RELOAD_SHIM } from './web-shim'
 import { appFile } from './app-files'
-import { openEventStream } from './event-stream'
+import { openEventStream, phoneApp } from './event-stream'
 import { BOOT_SLOW_MS, bootScreen } from '../shared/boot-screen'
 import { Grants, invitePage, joinFields, NO_ACCESS_PAGE, notifyNote, personNotice, Signins, Streams, UNAUTHORIZED_TEXT, Viewers, type Stream, type Who } from './people'
 import type { InviteInfo, Person } from '../shared/types'
@@ -556,7 +556,8 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     const cookie = cookieToken(req)
     // What kind of app opened it (the desktop app's server window, the phone, a browser), for the usage data's count of who opened Tucano.
     const client = clientKind(req.headers['user-agent'])
-    toCore(who.owner ? { client } : { person: who.person, client, ...(cookie && PERSON_KEY.test(cookie) ? { device: createHash('sha256').update(cookie).digest('base64url') } : {}) }, [port])
+    const phone = phoneApp(req.headers['user-agent'])
+    toCore(who.owner ? { client, phone } : { person: who.person, client, phone, ...(cookie && PERSON_KEY.test(cookie) ? { device: createHash('sha256').update(cookie).digest('base64url') } : {}) }, [port])
     req.on('close', () => {
       clearInterval(beat)
       streams.delete(id)

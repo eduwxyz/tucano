@@ -7,15 +7,20 @@
 // the system's HTTP under it asks for gzip and undoes it by itself, handing over each event as it arrives.
 import { constants, createGzip } from 'node:zlib'
 import type { ServerResponse } from 'node:http'
+import type { PhoneApp } from '../core/phone-snapshot'
 import { accepts } from './app-files'
 
 export type EventStream = { write: (text: string) => void; end: () => void; compressed: boolean }
 
 export const isPage = (userAgent: string | undefined): boolean => /\bMozilla\//.test(userAgent ?? '')
 
-// The iPhone's network library names itself (CFNetwork). On Android, React Native names the app
-// ("Tucano/1.4.0"), and the app from before it, OkHttp ("okhttp/4.12.0"). Any other client gets the stream as is.
-export const isPhone = (userAgent: string | undefined): boolean => /\bCFNetwork\/|^(?:okhttp|Tucano)\//.test(userAgent ?? '')
+// Which phone app opened it, for what the core sends it (src/core/phone-snapshot.ts). The iPhone's network
+// library names itself (CFNetwork); on Android, React Native names the app ("Tucano/1.4.0").
+export const phoneApp = (userAgent = ''): PhoneApp | undefined => (/\bCFNetwork\//.test(userAgent) ? 'ios' : /^Tucano\//.test(userAgent) ? 'android' : undefined)
+
+// The Android app from before React Native, whose source isn't here, says OkHttp ("okhttp/4.12.0"): its stream is
+// compressed too, and nothing else of what it gets changes. Any other client gets the stream as is.
+export const isPhone = (userAgent: string | undefined): boolean => !!phoneApp(userAgent) || /^okhttp\//.test(userAgent ?? '')
 
 export function openEventStream(res: ServerResponse, req: { acceptEncoding?: string; userAgent?: string }, headers: Record<string, string>): EventStream {
   // Gone while signing in was being checked: nothing to open, and no compressor left behind.

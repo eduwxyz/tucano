@@ -153,6 +153,16 @@ describe('two people', () => {
     expect(biaPort.got.slice(-2).map((e) => e.type)).toEqual(['message', 'agent'])
   })
 
+  it('knows which ports are a phone app, until they close', () => {
+    const [page, phone, odd] = [new FakePort(), new FakePort(), new FakePort()]
+    hub.add(page, { person: bia.id, phone: undefined })
+    hub.add(phone, { person: bia.id, phone: 'android' })
+    hub.add(odd, { person: bia.id, phone: 'fridge' })
+    expect([page, phone, odd].map((p) => hub.phoneOf(p))).toEqual([undefined, 'android', undefined])
+    hub.delete(phone)
+    expect(hub.phoneOf(phone)).toBeUndefined()
+  })
+
   it("an approval from a DM reaches its deciders and requester, never the rest; one in a channel, whoever reads it", () => {
     const carl = people.join(people.createInvite(owner, { role: 'member' }).code, 'Carl')
     if (!('person' in carl)) throw new Error(carl.error)

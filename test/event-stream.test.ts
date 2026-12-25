@@ -2,7 +2,7 @@ import { request, createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { createGunzip } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
-import { isPage, isPhone, openEventStream, type EventStream } from '../src/server/event-stream'
+import { isPage, isPhone, openEventStream, phoneApp, type EventStream } from '../src/server/event-stream'
 
 const BROWSER = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
 const DESKTOP = 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Tucano/0.6.0 Chrome/138.0 Electron/37.2.0 Safari/537.36'
@@ -55,6 +55,10 @@ describe("a page's or a phone's event stream", () => {
     }
     for (const other of [BROWSER, DESKTOP, 'curl/8.7.1', 'node', undefined]) expect(isPhone(other)).toBe(false)
     expect(isPage(undefined)).toBe(false)
+  })
+
+  it('names the app a phone runs, but not the one whose source is gone: that one gets what it always got', () => {
+    expect([IPHONE, ANDROID, ANDROID_BEFORE, DESKTOP, undefined].map((ua) => phoneApp(ua))).toEqual(['ios', 'android', undefined, undefined, undefined])
   })
 
   it.each([
