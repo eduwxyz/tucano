@@ -35,6 +35,7 @@ import { pairingLink } from '../shared/servers'
 import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM, RELOAD_SHIM } from './web-shim'
 import { appFile } from './app-files'
 import { openEventStream } from './event-stream'
+import { heardUpTo, HeldLine, HeldLines, type Holder } from './held-line'
 import { BOOT_SLOW_MS, bootScreen } from '../shared/boot-screen'
 import { Grants, invitePage, joinFields, NO_ACCESS_PAGE, notifyNote, personNotice, Signins, Streams, UNAUTHORIZED_TEXT, Viewers, type Stream, type Who } from './people'
 import type { InviteInfo, Person } from '../shared/types'
@@ -191,9 +192,10 @@ function clientKind(ua: string | undefined): 'desktop' | 'web' | 'ios' | 'androi
   return /Mozilla\//.test(ua) ? 'web' : 'unknown'
 }
 
-// The page's connections: each one a port of the core, events down its stream, and someone's.
-type Client = Stream & { port: Port }
+// The pages: each one a port of the core, events down its line (which outlives a dropped connection), and someone's.
+type Client = Stream & { port: Port; line: HeldLine }
 const streams = new Streams<Client>()
+const heldLines = new HeldLines()
 // What each page has open: the core marks it read for that page's person, as on a desktop.
 const viewers = new Viewers()
 // '' is the owner's token, which the core takes for the owner (as a desktop's window).
@@ -539,32 +541,44 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     // Once the line is closed (the person removed, a device disconnected), a late answer goes nowhere.
     // Compressed for a page that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
     const line = openEventStream(res, { acceptEncoding: req.headers['accept-encoding'], userAgent: req.headers['user-agent'] }, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
-    const port = new Port((msg) => line.write(`data: ${JSON.stringify(msg)}\n\n`))
-    const id = randomUUID()
-    // Ended by the server (the person was removed) or by the core (it closed the port): the page loses the line.
-    const end = (): void => {
-      streams.delete(id)
-      line.end()
-    }
-    streams.add(id, { who, port, send: (msg) => port.postMessage(msg), end })
-    port.once('close', end)
-    line.write(`event: hello\ndata: ${id}\n\n`)
-    // A beat the page can hear (a comment line it couldn't): it tells a dead line from a quiet one.
-    const beat = setInterval(() => line.write('event: ping\ndata: \n\n'), 25_000)
     // The core learns whose port this is: nothing named is the owner, as on a desktop. A person's
     // page also says which of their keys (by its hash): the one Settings › Pessoas marks as this device.
     const cookie = cookieToken(req)
-    // What kind of app opened it (the desktop app's server window, the phone, a browser), for the usage data's count of who opened Tucano.
-    const client = clientKind(req.headers['user-agent'])
-    toCore(who.owner ? { client } : { person: who.person, client, ...(cookie && PERSON_KEY.test(cookie) ? { device: createHash('sha256').update(cookie).digest('base64url') } : {}) }, [port])
-    req.on('close', () => {
-      clearInterval(beat)
-      streams.delete(id)
-      port.close()
-      // A closed page isn't looking at anything: its person's other page, if any, still is.
+    const device = cookie && PERSON_KEY.test(cookie) ? createHash('sha256').update(cookie).digest('base64url') : undefined
+    const holder: Holder = { who, ...(device ? { device } : {}) }
+    // A page that isn't there isn't looking at anything: its person's other page, if any, still is.
+    const lookedAway = (id: string): void => {
       const left = viewers.drop(id)
       if (left) tellViewing(left.person, left.conversation)
-    })
+    }
+    const watch = (id: string, held: HeldLine): void => void req.on('close', () => held.dropped(line) && lookedAway(id))
+    // A page that counts what it hears says so (?resume=), with the last of it when it comes back from a drop: its
+    // line goes on from there (src/server/held-line.ts). The browser's own retry says it in Last-Event-ID, which is
+    // the later of the two. Not its line, or no longer kept: a new one, and the page starts over.
+    const resume = url.searchParams.get('resume')
+    const heard = resume === null ? undefined : heardUpTo(String(req.headers['last-event-id'] ?? resume))
+    const before = heard && streams.get(heard.id)
+    if (before && before.line.resume(holder, line, heard.n)) return watch(heard.id, before.line)
+    const id = randomUUID()
+    const held = new HeldLine(id, holder, line, heldLines, resume !== null, () => port.close())
+    const port = new Port((msg) => held.send(msg))
+    // A beat the page can hear (a comment line it couldn't): it tells a dead line from a quiet one.
+    const beat = setInterval(() => held.beat(), 25_000)
+    // Ended by the server (the person was removed, a page that never came back) or by the core (it closed the port):
+    // the page loses the line.
+    const end = (): void => {
+      clearInterval(beat)
+      streams.delete(id)
+      held.end()
+      lookedAway(id)
+    }
+    streams.add(id, { who, port, line: held, send: (msg) => port.postMessage(msg), end, forget: () => held.forget() })
+    port.once('close', end)
+    line.write(`event: hello\ndata: ${id}\n\n`)
+    // What kind of app opened it (the desktop app's server window, the phone, a browser), for the usage data's count of who opened Tucano.
+    const client = clientKind(req.headers['user-agent'])
+    toCore(who.owner ? { client } : { person: who.person, client, ...(device ? { device } : {}) }, [port])
+    watch(id, held)
     return
   }
 
@@ -576,11 +590,16 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     body(req, 4 * 1024).then(
       (text) => {
         let id: unknown
+        let closed: unknown
         try {
-          id = (JSON.parse(text) as { conversationId?: unknown }).conversationId
+          ;({ conversationId: id, closed } = JSON.parse(text) as { conversationId?: unknown; closed?: unknown })
         } catch {
           return void res.writeHead(400, BASE_HEADERS).end()
         }
+        // The page is closing (a tab, a reload): nobody comes back for its line.
+        if (closed === true) found.line.letGo()
+        // Its line is over, or down: what arrives now isn't on its screen. A page that is back says this again.
+        if (streams.get(stream) !== found || found.line.away) return void res.writeHead(410, BASE_HEADERS).end()
         tellViewing(who.person ?? '', viewers.set(stream, who.person ?? '', typeof id === 'string' ? id : null))
         res.writeHead(204, BASE_HEADERS).end()
       },
@@ -756,41 +775,86 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     setTimeout(() => !loaded && restart(), Math.min(1000 * 2 ** n, 30000))
   }
   let beatsSince = 0
+  // The last event heard ("<line>:<number>"). A line that drops goes on from there on another connection: the server
+  // keeps what it sent meanwhile for a while (src/server/held-line.ts), and says hello when it doesn't have it all.
+  let last = ''
+  let open = null
+  const again = () => {
+    if (access.gone || restarting) return
+    stream.close()
+    open()
+  }
+  // A quiet line is asked for again once; nothing in another minute, and the page starts over.
+  let asked = false
   const stale = () => client && Date.now() - heard > (loaded ? 60_000 : 300_000)
-  setInterval(() => stale() && restart(), 10_000)
-  window.addEventListener('online', () => (reloader.nudge(), stale() && restart()))
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && (reloader.nudge(), stale() && restart()))
+  const check = () => {
+    if (!stale()) return
+    if (!last || asked) return restart()
+    asked = true
+    heard = Date.now()
+    again()
+  }
+  setInterval(check, 10_000)
+  window.addEventListener('online', () => (reloader.nudge(), last && loaded ? again() : check()))
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && (reloader.nudge(), check()))
+  // Closing (a tab, a reload): the server needn't keep anything for this page.
+  window.addEventListener('pagehide', () => client && navigator.sendBeacon('./viewing?c=' + encodeURIComponent(client), '{"closed":true}'))
   const connect = () => {
     const ch = new MessageChannel()
-    const es = new EventSource('./events')
-    stream = es
     let opened = false
-    es.addEventListener('ping', () => {
-      heard = Date.now()
-      if (firstTaken && !loaded && ++beatsSince >= 3) startOver()
-    })
-    es.addEventListener('hello', (e) => {
-      heard = Date.now()
-      if (opened) return restart() // a new connection after a drop: start fresh
-      opened = true
-      client = e.data
-      window.postMessage('core:port', '*', [ch.port1])
-      if (looking) tellViewing()
-    })
-    // Closed for good (a reconnect the server refused): out of access, or only a network that's down.
-    es.onerror = () => es.readyState === 2 && access.check().then((gone) => gone && es.close())
-    es.onmessage = (e) => {
-      heard = Date.now()
-      const m = JSON.parse(e.data)
-      if (m && m.notify) return notify(m.notify)
-      if (!loaded && m && firstAsk !== null && m.id === firstAsk) {
-        loaded = true
-        try {
-          sessionStorage.removeItem(TRIES)
-        } catch {}
+    // Asked for again when the server refused the last try (a proxy's 502 while it comes back), later each time.
+    let wait = 1000
+    open = () => {
+      const es = new EventSource('./events?resume=' + encodeURIComponent(last))
+      stream = es
+      es.addEventListener('ping', () => {
+        heard = Date.now()
+        if (firstTaken && !loaded && ++beatsSince >= 3) startOver()
+      })
+      es.addEventListener('hello', (e) => {
+        heard = Date.now()
+        if (opened) return restart() // a new line after a drop, not the one it had: start fresh
+        opened = true
+        client = e.data
+        window.postMessage('core:port', '*', [ch.port1])
+        if (looking) tellViewing()
+      })
+      // The line it had, on this connection: what it missed comes right after.
+      es.addEventListener('resumed', () => {
+        heard = Date.now()
+        asked = false
+        wait = 1000
+        if (looking) tellViewing()
+      })
+      es.onerror = () => {
+        // The browser tries again by itself, from the last event heard: a network that is down is no quiet line.
+        if (es.readyState !== 2) return void (last && ((heard = Date.now()), (asked = false)))
+        // Closed for good (a reconnect the server refused): out of access, or only a server that isn't up yet.
+        access.check().then((gone) => {
+          if (gone) return es.close()
+          if (!last) return
+          setTimeout(() => stream === es && again(), wait)
+          wait = Math.min(wait * 2, 15000)
+        })
       }
-      ch.port2.postMessage(m)
+      es.onmessage = (e) => {
+        heard = Date.now()
+        const m = JSON.parse(e.data)
+        if (m && m.notify) return notify(m.notify)
+        // Heard already: a proxy that dropped the browser's Last-Event-ID had the server go back to where this connection began.
+        const number = (id) => Number(id.split(':')[1])
+        if (last && number(e.lastEventId) <= number(last)) return
+        last = e.lastEventId
+        if (!loaded && m && firstAsk !== null && m.id === firstAsk) {
+          loaded = true
+          try {
+            sessionStorage.removeItem(TRIES)
+          } catch {}
+        }
+        ch.port2.postMessage(m)
+      }
     }
+    open()
     ch.port2.onmessage = (m) => {
       if (firstAsk === null && m.data && m.data.method === 'snapshot') firstAsk = m.data.id
       const { id } = m.data
@@ -806,7 +870,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
       if (body.length > 64 * 1024 * 1024 || new Blob([body]).size > 64 * 1024 * 1024) return fail(413)
       fetch('./rpc?c=' + encodeURIComponent(client), { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(first ? 20000 : 120000) }).then((r) => {
         if (!r.ok) fail(r.status)
-        if (access.answer(r.status)) return es.close()
+        if (access.answer(r.status)) return stream.close()
         if (r.status === 410) restart()
         else if (first && !loaded && !r.ok && passing(r.status)) startOver()
         else if (first && r.ok) (firstTaken = true), (beatsSince = 0)

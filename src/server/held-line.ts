@@ -1,0 +1,207 @@
+// A page's line of events, which outlives its connection. When the connection drops (the computer slept, another
+// Wi-Fi, a proxy that cut it), what the core sends meanwhile is kept here, numbered, and the page that comes back with
+// the last number it heard gets only what it missed, instead of starting over with the whole workspace.
+//
+// Never a gap: a page that missed something no longer kept starts over, as every page did before this. The same after
+// a restart of the server: this is memory only.
+import type { CoreEvent } from '../shared/rpc'
+import type { EventStream } from './event-stream'
+import type { Who } from './people'
+
+export const LIMITS = {
+  away: 10 * 60_000, // how long a dropped line waits for its page (and how old what is kept can be)
+  line: 2_000_000, // bytes kept for one line
+  all: 64_000_000, // bytes kept for every line together
+  perPerson: 10 // dropped lines one person can have waiting: a tab closed for good looks like a drop at first
+}
+
+// Whose a line is: the person, as whom they came in, and with which of their keys (by its hash). Another person, another
+// device or another role never takes it up, even with its id in hand.
+export type Holder = { who: Who; device?: string }
+export const sameHolder = (a: Holder, b: Holder): boolean =>
+  a.who.person === b.who.person && !!a.who.owner === !!b.who.owner && a.who.role === b.who.role && a.device === b.device
+
+// The last thing a page heard: "<the line's id>:<number>", as each event carries it.
+export function heardUpTo(cursor: string): { id: string; n: number } | undefined {
+  const m = /^([0-9a-f-]{36}):(\d{1,15})$/.exec(cursor)
+  return m ? { id: m[1]!, n: Number(m[2]) } : undefined
+}
+
+// An event that is the whole of what it is about: a later one of the same takes its place, so only the last is kept. A
+// reply at work sends its message again, with every step so far, at each step. One that starts an attempt also clears
+// what came before it, so it always stays.
+function whole(e: CoreEvent | undefined): string | undefined {
+  if (e?.type === 'message') return e.attemptStart ? undefined : `message:${e.message.id}`
+  if (e?.type === 'connector') return `connector:${e.connector.id}`
+  if (e?.type === 'browser') return `browser:${e.view.lane}`
+  if (e?.type === 'browser_frame') return `frame:${e.lane}`
+  return undefined
+}
+
+// Something left this person's sight (a message deleted, a channel they are no longer in, someone's role or access):
+// what was kept from before it could still show it, so none of that is sent again.
+const takesAway = (e: CoreEvent | undefined): boolean => !!e && (e.type.endsWith('_removed') || e.type === 'people')
+
+type Kept = { text: string; whole?: string; at: number }
+// Two bytes a character, as text with an emoji takes in memory, and what holding one more thing costs.
+const bytes = (k: Kept): number => k.text.length * 2 + 200
+
+export class HeldLines {
+  private lines = new Set<HeldLine>()
+  size = 0
+
+  constructor(readonly limits = LIMITS) {}
+
+  add(line: HeldLine): void {
+    this.lines.add(line)
+  }
+
+  delete(line: HeldLine): void {
+    this.lines.delete(line)
+  }
+
+  // Too much kept in all: the line that keeps the most lets go of it, until it fits.
+  fit(): void {
+    while (this.size > this.limits.all) [...this.lines].reduce((a, b) => (b.size > a.size ? b : a)).forget()
+  }
+
+  // One more line waiting for this person's page: past the limit, the one that waits the longest is let go.
+  waiting(holder: Holder): void {
+    const theirs = [...this.lines].filter((l) => l.away && l.holder.who.person === holder.who.person && !!l.holder.who.owner === !!holder.who.owner)
+    if (theirs.length > this.limits.perPerson) theirs.reduce((a, b) => (b.away!.since < a.away!.since ? b : a)).letGo()
+  }
+}
+
+export class HeldLine {
+  private kept = new Map<number, Kept>() // by number, oldest first
+  private last = new Map<string, number>() // the number of the last of each whole thing
+  private n = 0 // the last event's
+  private floor = 0 // the last number that can't be sent again
+  size = 0
+  away: { since: number; n: number } | undefined // no connection: since when, and the last number sent on it
+  private over = false
+
+  // `keeps`: the page counts what it hears and can take the line up again. One that doesn't (a phone app, a page from
+  // before this) gets its events as always, and its line ends with the connection.
+  // `ended`: the line was let go, for the caller to close the core's end.
+  constructor(
+    readonly id: string,
+    readonly holder: Holder,
+    private line: EventStream | undefined,
+    private readonly all: HeldLines,
+    private readonly keeps: boolean,
+    private readonly ended: () => void
+  ) {
+    all.add(this)
+  }
+
+  send(msg: unknown): void {
+    if (this.over) return
+    const { event, notify } = msg as { event?: CoreEvent; notify?: unknown }
+    const text = JSON.stringify(msg)
+    // A notification is for the moment it happens: a page that is away doesn't show it later.
+    if (!this.keeps || notify) return this.line?.write(`data: ${text}\n\n`)
+    if (takesAway(event)) this.forget()
+    if (this.over) return
+    const n = ++this.n
+    this.line?.write(this.wire(n, text))
+    const is = whole(event)
+    if (is !== undefined) {
+      this.drop(this.last.get(is))
+      this.last.set(is, n)
+    }
+    const k: Kept = { text, at: Date.now(), ...(is !== undefined ? { whole: is } : {}) }
+    this.kept.set(n, k)
+    this.grow(bytes(k))
+    while (this.size > this.all.limits.line) this.dropOldest()
+    this.all.fit()
+    this.check()
+  }
+
+  // Every 25 s: heard by the page (it tells a dead line from a quiet one), and the time for what waited too long to go.
+  beat(): void {
+    this.line?.write('event: ping\ndata: \n\n')
+    const before = Date.now() - this.all.limits.away
+    if (this.away && this.away.since <= before) return this.letGo()
+    while (this.kept.size && this.kept.values().next().value!.at <= before) this.dropOldest()
+  }
+
+  // A connection closed. True when it was the one in use: another may have taken its place already.
+  dropped(line: EventStream): boolean {
+    if (this.over || this.line !== line) return false
+    this.line = undefined
+    this.away = { since: Date.now(), n: this.n }
+    if (this.keeps) this.all.waiting(this.holder)
+    else this.letGo()
+    return true
+  }
+
+  // The page is back on another connection, having heard up to `from`. False when this isn't theirs to take up, or when
+  // something after `from` is no longer kept: the page starts over.
+  resume(by: Holder, line: EventStream, from: number): boolean {
+    if (this.over || !this.keeps || !sameHolder(by, this.holder) || from < this.floor || from > this.n) return false
+    this.line?.end() // the connection it had: dead, and not noticed yet
+    this.line = line
+    this.away = undefined
+    let missed = ''
+    for (const [n, k] of this.kept) {
+      if (n > from) missed += this.wire(n, k.text)
+      else this.drop(n)
+    }
+    this.floor = from
+    line.write(`event: resumed\ndata: \n\n${missed}`)
+    return true
+  }
+
+  // Nothing sent so far goes out again.
+  forget(): void {
+    for (const n of [...this.kept.keys()]) this.drop(n)
+    this.floor = this.n
+    this.check()
+  }
+
+  letGo(): void {
+    if (this.over) return
+    this.end()
+    this.ended()
+  }
+
+  end(): void {
+    if (this.over) return
+    this.over = true
+    this.line?.end()
+    this.line = undefined
+    this.grow(-this.size)
+    this.kept.clear()
+    this.last.clear()
+    this.all.delete(this)
+  }
+
+  // Its page is away and missed something no longer kept: there is nothing left to wait for.
+  private check(): void {
+    if (this.away && this.floor > this.away.n) this.letGo()
+  }
+
+  private wire(n: number, text: string): string {
+    return `id: ${this.id}:${n}\ndata: ${text}\n\n`
+  }
+
+  private dropOldest(): void {
+    const n = this.kept.keys().next().value!
+    this.drop(n)
+    this.floor = n
+  }
+
+  private drop(n: number | undefined): void {
+    const k = n === undefined ? undefined : this.kept.get(n)
+    if (!k) return
+    this.kept.delete(n!)
+    if (k.whole !== undefined && this.last.get(k.whole) === n) this.last.delete(k.whole)
+    this.grow(-bytes(k))
+  }
+
+  private grow(by: number): void {
+    this.size += by
+    this.all.size += by
+  }
+}

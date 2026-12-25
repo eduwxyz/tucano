@@ -151,7 +151,7 @@ describe('the bridge script the server sends', () => {
       const restart = vi.fn()
       const startOver = vi.fn()
       const port2 = { postMessage, onmessage: (_: unknown) => {} }
-      const state = new Function('ch', 'access', 'fetch', 'restart', 'startOver', 'es', 'let firstAsk = null, client = "c", loaded = false, firstTaken = false, beatsSince = 0;' + handler + '; return () => ({ firstAsk, firstTaken, beatsSince })')({ port2 }, { answer }, fetch, restart, startOver, { close: () => {} }) as () => { firstAsk: unknown; firstTaken: boolean; beatsSince: number }
+      const state = new Function('ch', 'access', 'fetch', 'restart', 'startOver', 'stream', 'let firstAsk = null, client = "c", loaded = false, firstTaken = false, beatsSince = 0;' + handler + '; return () => ({ firstAsk, firstTaken, beatsSince })')({ port2 }, { answer }, fetch, restart, startOver, { close: () => {} }) as () => { firstAsk: unknown; firstTaken: boolean; beatsSince: number }
       return { port2, postMessage, restart, startOver, state }
     }
   }
@@ -201,8 +201,8 @@ describe('the bridge script the server sends', () => {
 
   it('starts over when three beats come after the first state was asked and it never did', () => {
     const server = readFileSync(join(import.meta.dirname, '..', 'src', 'server', 'index.ts'), 'utf8')
-    const start = server.indexOf("    es.addEventListener('ping'")
-    const listener = server.slice(start, server.indexOf('\n    })', start) + '\n    })'.length)
+    const start = server.indexOf("      es.addEventListener('ping'")
+    const listener = server.slice(start, server.indexOf('\n      })', start) + '\n      })'.length)
     const restart = vi.fn()
     const handlers: Record<string, () => void> = {}
     const es = { addEventListener: (name: string, fn: () => void) => (handlers[name] = fn) }
