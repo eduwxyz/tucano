@@ -6,8 +6,8 @@ import type { VaultKey, VaultLogin, VaultUse } from '../shared/vault'
 import { finishOf } from './agent-look'
 import type { StoredSession } from './sessions'
 import { MAX_MONTHLY_LIMIT, safeLimit } from '../shared/limits'
-import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { constants, copyFileSync, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { ALL_PARTS, GENERAL_SETTINGS, WORKSPACE_PARTS, type WorkspaceParts } from '../shared/workspaces'
 import { dirname, join } from 'node:path'
 import { foldText } from '../shared/fold-text'
@@ -1093,6 +1093,35 @@ const db = new DatabaseSync(from, { readOnly: true })
 try { db.prepare('VACUUM INTO ?').run(to) } finally { db.close() }
 `
 
+// The tests also make a new database hundreds of times a run, and each one ran the whole list of
+// migrations: some 60 ms of CPU, most of it in COLUMNS' ALTERs (SQLite checks the whole schema again on
+// each), and 1.7 MB written. TUCANO_DB_TEMPLATES (test/helpers/worker-temp.ts) is a folder where the
+// first new database of a run leaves a copy, and the ones after it start from that copy. Only a new
+// database does: a file that is there migrates as always. The name carries the schema's code, so a
+// watched run that changes it makes another. Nobody else sets it.
+let schemaHash: string | undefined
+const templateFor = (file: string): string | undefined => {
+  const dir = process.env['TUCANO_DB_TEMPLATES']
+  // A journal left without its database would be read into the copy; SQLite drops it for a new file.
+  if (!dir || (file !== ':memory:' && (existsSync(file) || existsSync(`${file}-wal`)))) return undefined
+  schemaHash ??= createHash('sha1').update([...MIGRATIONS, JSON.stringify(COLUMNS), String(freshSchema), String(Db.prototype['migrate'])].join('\n')).digest('hex').slice(0, 12)
+  return join(dir, `schema-${schemaHash}.db`)
+}
+
+// Where the copy for a new database is, or undefined: there is no template yet, or it couldn't be copied
+// (Windows locks one that is being replaced), and the migrations run. A database asked for in memory gets a file too.
+const copyOf = (template: string, file: string): string | undefined => {
+  if (!existsSync(template)) return undefined
+  const path = file === ':memory:' ? join(dirname(template), `memory-${randomUUID()}.db`) : file
+  try {
+    copyFileSync(template, path, constants.COPYFILE_FICLONE)
+    return path
+  } catch {
+    rmSync(path, { force: true })
+    return undefined
+  }
+}
+
 export class Db {
   private db: DatabaseSync
   // The file was new: the first run, when the starter team goes in. Not merely
@@ -1100,14 +1129,36 @@ export class Db {
   created = false
 
   constructor(private file: string) {
-    this.db = new DatabaseSync(file)
+    const template = templateFor(file)
+    const copy = template && copyOf(template, file)
+    this.db = new DatabaseSync(copy || file)
     this.keepStatements()
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;')
     // The message search compares without accents or case (SQLite's LIKE ignores case in ASCII only).
     this.db.function('tucano_fold', { deterministic: true }, (t: unknown) => (typeof t === 'string' ? foldText(t) : t) as string | null)
     unsynced(this.db)
+    if (copy) {
+      // The one thing the migrations make at random: the owner's id. Two databases never share it.
+      this.db.exec('UPDATE people SET id = lower(hex(randomblob(16)))')
+      this.created = true
+      return
+    }
     try { this.migrate(file) }
     catch (error) { this.db.close(); throw error }
+    if (template && this.created) this.leaveTemplate(template)
+  }
+
+  // Whole or not at all: other test files are looking for it. One that can't be left (Windows refuses to
+  // replace a file someone is copying) is only time, not a failure.
+  private leaveTemplate(template: string): void {
+    if (existsSync(template)) return
+    const mine = `${template}.${randomUUID()}`
+    try {
+      this.backupTo(mine)
+      renameSync(mine, template)
+    } catch {
+      rmSync(mine, { force: true })
+    }
   }
 
   close(): void {
