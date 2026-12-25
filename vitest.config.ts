@@ -11,6 +11,9 @@ import { ByWeight, OutdatedWeights } from './test/helpers/shards.ts'
 // 15 s on CI's other systems, not vitest's 5: with a test worker per core, one test of team-stress
 // that takes 1 s on its own took 4.6 s there.
 export default defineConfig({
+  // The catalogs in locales/ (2.5 MB, in nearly every test file) as one parsed string. By default each
+  // of their messages becomes JavaScript, with a source map as big, that every file reads again.
+  json: { stringify: true, namedExports: false },
   test: {
     globalSetup: ['./test/helpers/run-temp.ts'],
     setupFiles: ['./test/helpers/worker-temp.ts'],
