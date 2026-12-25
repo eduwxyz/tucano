@@ -4,12 +4,12 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import type { Agent, Message, PersonAccess, Run, Step } from '../src/shared/types'
+import type { Message, Step } from '../src/shared/types'
 import type { CoreEvent } from '../src/shared/rpc'
 import { StepsIn, StepsOut, type LineWire } from '../src/shared/live-steps'
 import { messageJson } from '../src/server/event-stream'
-import { Db } from '../src/core/db'
-import { Hub, People, type PortLike } from '../src/core/people'
+import type { PortLike } from '../src/core/people'
+import { dice, picked, replies, reply, step, team as teamOf } from './helpers/live-replies'
 
 // A page at the end of a server's line: what comes is written out and read back, as over the network.
 class Page implements PortLike {
@@ -17,6 +17,8 @@ class Page implements PortLike {
   bytes = 0
   changes = 0
   lose = 0 // how many of the next versions never arrive
+  loses = (): boolean => false // whether this change never does
+  unaware = new Set<string>() // the messages that lost one, and had nothing since that tells
   reads: { id: string; answer: (steps?: Step[]) => void; fail: () => void }[] = []
   out: StepsOut | undefined
   private in = new StepsIn(
@@ -31,6 +33,9 @@ class Page implements PortLike {
     this.bytes += text.length
     const m = JSON.parse(text) as LineWire
     if (this.lose-- > 0) return
+    const id = 'steps' in m ? m.steps.message.id : m.event.type === 'message' ? m.event.message.id : ''
+    if ('steps' in m && this.loses()) return void this.unaware.add(id)
+    this.unaware.delete(id)
     if ('event' in m) return this.in.event(m.event, m.n)
     this.changes++
     this.in.change(m.steps)
@@ -43,154 +48,7 @@ class Page implements PortLike {
   }
 }
 
-const agent = (id: string): Agent => ({ id, name: id, handle: id, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'auto', computer: false, archived: false })
-const picked = (agents: string[], channels: string[]): PersonAccess => ({ mode: 'picked', sectors: [], agents, channels })
-const step = (id: string, more: Partial<Step> = {}): Step => ({ id, label: 'Looked up', status: 'running', tool: 'bash', input: `select ${id}`, ...more })
-const reply = (id: string, conversationId = 'open', more: Partial<Message> = {}): Message => ({ id, conversationId, author: { kind: 'agent', id: 'a1' }, text: '', at: 5_000, run: { status: 'working', steps: [] }, ...more })
-
-// An owner, an admin, a member and a restricted member; channels some of them don't see, and DMs.
-function team() {
-  const db = new Db(':memory:')
-  const people = new People(db)
-  const hub = new Hub<Page>(people, db)
-  const ana = db.owner().id
-  db.addPerson({ id: 'carla', name: 'Carla', role: 'admin', about: '' })
-  db.addPerson({ id: 'bia', name: 'Bia', role: 'member', about: '' })
-  db.addPerson({ id: 'rui', name: 'Rui', role: 'member', about: '', access: picked(['a1'], ['open']) })
-  for (const a of ['a1', 'a2']) db.saveAgent(agent(a))
-  for (const id of ['open', 'other']) db.createConversation({ id, kind: 'channel', name: id, members: ['a1'] })
-  db.createConversation({ id: 'closed', kind: 'channel', name: 'closed', members: ['a1'], createdBy: 'bia', people: [{ id: 'bia', since: 1 }, { id: 'carla', since: 1 }] })
-  for (const [id, owner] of [['ana-dm', ana], ['bia-dm', 'bia'], ['rui-dm', 'rui']]) db.createConversation({ id: id!, kind: 'dm', name: 'a1', members: ['a1'], owner })
-  // As the core does it (runs.ts, `update`): saved, then sent as a copy that shares its run with the one it goes on writing.
-  const say = (m: Message, attemptStart = false): void => (db.saveMessage(m), hub.emit({ type: 'message', message: { ...m }, ...(attemptStart ? { attemptStart: true } : {}) }))
-  const pages: { person: string; asks: Page; whole: Page }[] = []
-  // The same person twice over: a page that takes changes, and one that doesn't.
-  const open = (person: string): (typeof pages)[number] => {
-    const pair = { person, asks: new Page(true), whole: new Page(false) }
-    hub.add(pair.asks, { person })
-    hub.add(pair.whole, { person })
-    pages.push(pair)
-    return pair
-  }
-  const leave = (pair: (typeof pages)[number]): void => (hub.delete(pair.asks), hub.delete(pair.whole), void pages.splice(pages.indexOf(pair), 1))
-  return { db, people, hub, ana, say, pages, open, leave }
-}
-
-// The same numbers in the same order every time.
-function dice(seed: number) {
-  const next = (): number => {
-    seed = (seed + 0x6d2b79f5) | 0
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32
-  }
-  const upTo = (n: number): number => Math.floor(next() * n)
-  return { upTo, one: <T,>(xs: readonly T[]): T => xs[upTo(xs.length)]!, chance: (p: number): boolean => next() < p }
-}
-
-// Replies being written, several at once, doing everything a reply does to its message (src/core/runs.ts).
-function* replies(t: ReturnType<typeof team>, runs: number, seed: number, done: Record<string, number>): Generator<void> {
-  const d = dice(seed)
-  const words = ['olá ', 'a lista “de hoje” ', 'linha\ndata: {"x":1}\n\n', '🦜 ', ' ', '<b>fim</b> ', 'x'.repeat(300)]
-  let ids = 0
-  const id = (): string => `s${++ids}`
-  const thinking = (): Step => ({ id: id(), label: 'Thinking', detail: 'Claude Code · Sonnet', status: 'running', work: 'think' })
-  const live: Message[] = []
-  const parked: Message[] = [] // stopped on an approval
-  let started = 0
-  const set = (m: Message, run: Partial<Run>): void => void (m.run = { ...m.run!, ...run })
-  const begin = (m: Message): void => {
-    const kept = d.chance(0.3) ? (m.run?.steps.slice(0, 2) ?? []) : []
-    m.run = { status: 'working', depth: 1, steps: d.chance(0.1) ? kept : [...kept, thinking()], job: 'j', ...(d.chance(0.3) ? { task: 'what it was asked' } : {}) }
-    m.text = ''
-    live.push(m)
-    t.say(m, true)
-  }
-  const acts: Record<string, [weight: number, act: (m: Message) => void]> = {
-    text: [12, (m) => { for (let i = d.upTo(3); i >= 0; i--) { const text = d.one(words); m.text += text; t.hub.emit({ type: 'delta', id: m.id, text }) } }],
-    thought: [2, (m) => t.hub.emit({ type: 'thinking', id: m.id, text: d.one(words) })],
-    call: [12, (m) => {
-      // The thinking row closes, with what the agent said before it.
-      const note = m.text.trim()
-      if (d.chance(0.8)) m.text = ''
-      set(m, { steps: [...m.run!.steps.map((s) => (s.work === 'think' && s.status === 'running' ? { ...s, status: 'done' as const, label: 'Thought', ms: d.upTo(900), ...(note ? { note } : {}) } : s)), step(id())] })
-      t.say(m)
-    }],
-    end: [14, (m) => {
-      const running = m.run!.steps.filter((s) => s.tool && s.status === 'running')
-      if (!running.length) return
-      const end = d.one(running).id
-      const steps = m.run!.steps.map((s) => (s.id !== end ? s : d.chance(0.2) ? { ...s, status: 'error' as const, ms: 7, error: d.one(words) } : { ...s, status: 'done' as const, ms: 7, output: '30 lines', outputMore: true as const }))
-      set(m, { steps: steps.some((s) => s.status === 'running') ? steps : [...steps, thinking()] })
-      t.say(m)
-    }],
-    relabel: [2, (m) => m.run!.steps.length && (set(m, { steps: m.run!.steps.map((s, i, all) => (i === all.length >> 1 ? { ...s, detail: `waited ${d.upTo(9)} s` } : s)) }), t.say(m))],
-    steer: [2, (m) => {
-      const steps = [...m.run!.steps]
-      steps.splice(Math.max(0, steps.length - 1), 0, { id: id(), kind: 'steer', label: 'Steer', input: d.one(words), status: 'running' })
-      set(m, { steps })
-      t.say(m)
-    }],
-    steered: [2, (m) => m.run!.steps.some((s) => s.kind === 'steer') && (set(m, { steps: m.run!.steps.map((s) => (s.kind === 'steer' ? { ...s, status: 'done' as const } : s)) }), t.say(m))],
-    // An approval decided while the reply works: its step goes into the very list that was sent before.
-    decided: [2, (m) => (m.run!.steps.push(step(id(), { label: 'Approved', status: 'done', approvalId: 'p1' })), t.say(m))],
-    back: [1, (m) => (set(m, { steps: m.run!.steps.slice(0, d.upTo(m.run!.steps.length + 1)) }), t.say(m))],
-    // The reserve model takes over: a step before all the others.
-    reserve: [1, (m) => (set(m, { steps: [step(id(), { label: 'Moved', status: 'done' }), ...m.run!.steps] }), t.say(m))],
-    same: [1, (m) => t.say(m)],
-    read: [1, (m) => (m.run = t.db.message(m.id)!.run!, t.say(m))], // every step another object, none of them changed
-    flags: [2, (m) => (set(m, { outside: true, browser: d.chance(0.5), memoryIds: [id()] }), (m.title = d.one(words)), t.say(m))],
-    again: [1, (m) => (live.splice(live.indexOf(m), 1), begin(m))],
-    waits: [1, (m) => {
-      live.splice(live.indexOf(m), 1)
-      set(m, { status: 'waiting_approval', approvalId: 'p1', endedAt: 9_000 })
-      t.say(m)
-      parked.push(m)
-    }],
-    end_all: [3, (m) => {
-      live.splice(live.indexOf(m), 1)
-      m.text += 'pronto'
-      set(m, { status: d.one(['done', 'done', 'done', 'stopped', 'failed'] as const), endedAt: 9_000, steps: m.run!.steps.map((s) => (s.status === 'running' ? { ...s, status: 'done' as const } : s)) })
-      t.say(m)
-    }],
-    deleted: [1, (m) => {
-      live.splice(live.indexOf(m), 1)
-      t.db.deleteMessages([m.id])
-      t.hub.emit({ type: 'messages_removed', conversationId: m.conversationId, ids: [m.id], artifacts: [] })
-      t.hub.emit({ type: 'delta', id: m.id, text: 'late words' })
-    }],
-    // Gone from the screen with a version of the message it answered, and back while it still works.
-    version: [1, (m) => (t.hub.emit({ type: 'messages_removed', conversationId: m.conversationId, ids: [m.id], artifacts: [] }), d.chance(0.7) && t.say(m))]
-  }
-  const weighted = Object.entries(acts).flatMap(([name, [w]]) => Array<string>(w).fill(name))
-  const around: Record<string, () => void> = {
-    joins: () => t.pages.length < 9 && void t.open(d.one([t.ana, 'carla', 'bia', 'rui'])),
-    leaves: () => t.pages.length > 5 && t.leave(t.pages[5 + d.upTo(t.pages.length - 5)]!),
-    goes_on: () => {
-      const m = parked.splice(d.upTo(parked.length), 1)[0]
-      if (!m) return
-      if (d.chance(0.5)) return begin(m)
-      set(m, { status: 'done', steps: [...m.run!.steps, step(id(), { label: 'Approved', status: 'done' })] })
-      t.say(m)
-    },
-    narrowed: () => t.db.setPersonAccess('rui', picked(['a1'], [])), // the replies he was reading go on without him
-    widened: () => t.db.setPersonAccess('rui', picked(['a1'], ['open'])),
-    out: () => (t.db.setChannelPeople('closed', ['carla']), t.hub.emit({ type: 'conversation_removed', id: 'closed', for: 'bia' })),
-    in: () => t.db.setChannelPeople('closed', ['bia', 'carla'])
-  }
-  while (started < runs || live.length) {
-    if (started < runs && (live.length < 4 ? d.chance(0.3) || !live.length : false)) {
-      begin(reply(`r${++started}`, d.one(['open', 'open', 'open', 'other', 'closed', 'ana-dm', 'bia-dm', 'rui-dm']), { at: 5_000 + started }))
-      yield
-      continue
-    }
-    const what = d.chance(0.04) ? d.one(Object.keys(around)) : d.one(weighted)
-    if (around[what]) around[what]()
-    else acts[what]![1](d.one(live))
-    done[what] = (done[what] ?? 0) + 1
-    yield
-  }
-}
+const team = () => teamOf((asks) => new Page(asks))
 
 describe('a page that takes changes, beside one that gets every message whole', () => {
   it('hears the same events, one by one, whatever thousands of replies do, whoever reads and whenever they came', () => {
@@ -351,18 +209,66 @@ describe('a change that doesn’t fit what the page has', () => {
     expect(x.page.reads).toHaveLength(1)
   })
 
-  it('an answer older than what came since isn’t used: another change, the reply’s end, a message deleted', async () => {
-    const again = lost()
-    const old = again.stored()
-    again.grow(5)
-    expect(again.page.reads).toHaveLength(2)
-    again.page.reads[0]!.answer(old)
-    await again.settle()
-    expect(again.page.heard).toEqual([])
-    again.page.reads[1]!.answer(again.stored())
-    await again.settle()
-    expect(again.now()).toEqual(JSON.parse(JSON.stringify(again.m)))
+  it('an answer older than what came since is still right, and one is enough: a page on a slow line isn’t left behind', async () => {
+    const x = lost()
+    const old = x.stored()
+    x.grow(5, { text: 'later' })
+    x.grow(4) // one step back
+    x.m.run!.steps[3]!.detail = 'changed where it is'
+    x.grow(6)
+    expect(x.page.heard).toEqual([])
+    expect(x.page.reads).toHaveLength(1)
+    x.page.reads[0]!.answer(old)
+    await x.settle()
+    expect(x.page.heard).toHaveLength(1)
+    expect(x.now()).toEqual(JSON.parse(JSON.stringify(x.m)))
+    x.grow(7)
+    expect(x.now()).toEqual(JSON.parse(JSON.stringify(x.m)))
+    expect(x.page.reads).toHaveLength(1)
+  })
 
+  it('whatever changes are lost and however late the answers come, it shows only what was sent, and catches up', async () => {
+    // What a page shows of each message: the last version it heard, and the words since.
+    const shows = (heard: string[], now: Map<string, Message>, seen?: (m: Message) => void): void => {
+      for (const h of heard.splice(0)) {
+        const e = JSON.parse(h) as CoreEvent
+        if (e.type === 'message') (now.set(e.message.id, e.message), seen?.(e.message))
+        if (e.type === 'delta' && now.has(e.id)) now.set(e.id, { ...now.get(e.id)!, text: now.get(e.id)!.text + e.text })
+        if (e.type === 'messages_removed') for (const id of e.ids) now.delete(id)
+        if (e.type === 'conversation_removed') for (const [id, m] of now) if (m.conversationId === e.id) now.delete(id)
+      }
+    }
+    const count = { lost: 0, reads: 0, behind: 0 }
+    for (let seed = 1; seed <= 6; seed++) {
+      const t = team(), d = dice(seed * 31), { asks, whole } = t.open('bia')
+      asks.loses = () => d.chance(0.15) && !!++count.lost
+      const now = new Map<string, Message>(), right = new Map<string, Message>(), sent = new Set<string>()
+      let waiting: { due: number; id: string; steps: Step[] | undefined; answer: (s?: Step[]) => void }[] = []
+      const run = replies(t, 60, seed, {})
+      for (let i = 0; !run.next().done || waiting.length; i++) {
+        // The core reads the steps when it's asked. The answer takes its time, and more is said meanwhile.
+        for (const r of asks.reads.splice(0)) (count.reads++, waiting.push({ ...r, due: i + d.upTo(15), steps: t.db.message(r.id)?.run?.steps }))
+        for (const r of waiting) if (r.due <= i) r.answer(r.steps && (JSON.parse(JSON.stringify(r.steps)) as Step[]))
+        waiting = waiting.filter((r) => r.due > i)
+        await new Promise((r) => setImmediate(r))
+        shows(whole.heard, right, (m) => sent.add(JSON.stringify([m.id, m.run?.steps])))
+        shows(asks.heard, now)
+        for (const [id, m] of right) {
+          const behind = asks.unaware.has(id) || [...waiting, ...asks.reads].some((r) => r.id === id)
+          if (!behind) expect(now.get(id)).toEqual(m)
+          else (count.behind++, expect(sent.has(JSON.stringify([id, now.get(id)!.run?.steps]))).toBe(true))
+        }
+      }
+      expect(now).toEqual(right)
+    }
+    expect(count.lost).toBeGreaterThan(150)
+    expect(count.reads).toBeGreaterThan(70)
+    expect(count.reads).toBeLessThanOrEqual(count.lost) // one for each at most, however many changes came while it was on its way
+    expect(count.behind).toBeGreaterThan(300)
+  }, 60_000)
+
+  it('an answer that comes after the reply ended, or left the page’s sight, goes nowhere', async () => {
+    const old = lost().stored()
     const ended = lost()
     ended.m.run = { ...ended.m.run!, status: 'done' }
     ended.t.say(ended.m)

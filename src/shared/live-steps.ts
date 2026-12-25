@@ -78,7 +78,8 @@ export class StepsOut {
 
 export class StepsIn {
   private known = new Map<string, Known<Step>>()
-  private asked = new Map<string, { message: Message; conversationId: string }>() // changes that couldn't be put together, while their steps are read
+  // Changes that couldn't be put together, while their steps are read: the newest message, and its steps from `from` on.
+  private asked = new Map<string, StepsChange & { conversationId: string }>()
 
   // `out`: where every event goes, whole. `read`: a message's steps as they are now, from the core.
   constructor(private out: (e: CoreEvent) => void, private read: (id: string) => Promise<Step[] | undefined>) {}
@@ -104,15 +105,21 @@ export class StepsIn {
     const before = this.known.get(message.id)
     if (before?.n === n - 1 && before.steps.length >= from) return this.put(message, n, [...before.steps.slice(0, from), ...steps])
     // Not the version this change starts from. The line keeps the order and loses nothing, so it shouldn't happen: the
-    // page goes on showing what it has, reads the steps again and takes the changes from there. An answer that comes
-    // after a newer version isn't used: that one either was enough or asked again.
+    // page goes on showing what it has, reads the steps again and takes the changes from there. The changes that come
+    // while they are read are put on top of this one. The answer is needed only for the steps before the first one that
+    // changed since, and those are the same in every version it could be of: it's right however late it comes.
     this.known.delete(message.id)
-    const asked = { message, conversationId: message.conversationId }
+    const waits = this.asked.get(message.id)
+    if (waits?.n === n - 1) {
+      const kept = waits.steps.slice(0, Math.max(0, from - waits.from))
+      return void Object.assign(waits, { n, message, steps: [...kept, ...steps], from: Math.min(waits.from, from) })
+    }
+    const asked = { n, from, message, steps, conversationId: message.conversationId }
     this.asked.set(message.id, asked)
     const answer = (read?: Step[]): void => {
       if (this.asked.get(message.id) !== asked) return
       this.asked.delete(message.id)
-      if (read) this.put(asked.message, n, read)
+      if (read && read.length >= asked.from) this.put(asked.message, asked.n, [...read.slice(0, asked.from), ...asked.steps])
     }
     this.read(message.id).then(answer, () => answer())
   }
