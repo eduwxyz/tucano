@@ -15,8 +15,9 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, 'site/**', 'mobile/**'],
     // Split across CI's machines by how long each file takes, not by how many there are.
     sequence: { sequencer: ByWeight },
-    // No waiting for the disk on each write to a database the test throws away (src/core/db.ts).
-    env: { TUCANO_DB_SYNC: 'off' },
+    // No waiting for the disk on each write to a database the test throws away (src/core/db.ts),
+    // nor for the fake engine to write its replies at a pace a person could follow (engines/fake.ts).
+    env: { TUCANO_DB_SYNC: 'off', TUCANO_FAKE_DELAY_MS: '1' },
     testTimeout: process.platform === 'win32' ? 60_000 : 5_000,
     hookTimeout: process.platform === 'win32' ? 60_000 : 10_000
   }
