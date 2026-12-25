@@ -9,6 +9,9 @@ import { ByWeight } from './test/helpers/shards.ts'
 // of its wiki tests crossed 30 s while a Chrome test in the same shard held the CPU — the
 // worker was starved, not stuck. A real hang now costs 30 s more before it's called.
 export default defineConfig({
+  // The catalogs in locales/ (2.5 MB, in nearly every test file) as one parsed string. By default each
+  // of their messages becomes JavaScript, with a source map as big, that every file reads again.
+  json: { stringify: true, namedExports: false },
   test: {
     globalSetup: ['./test/helpers/run-temp.ts'],
     setupFiles: ['./test/helpers/worker-temp.ts'],
