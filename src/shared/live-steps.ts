@@ -29,7 +29,7 @@ function forget(replies: Map<string, { conversationId: string }>, e: CoreEvent):
 // The version going out now, worked out once for all the lines it goes to. Steps are compared as they are written, not
 // as objects: the core can change a list it has already sent (runs.ts, an approval decided while the reply works).
 class Version {
-  readonly steps: readonly string[]
+  readonly steps: string[]
   private rest: string | undefined
   private changes = new Map<readonly string[], string | undefined>() // by the version they start from
 
@@ -41,7 +41,7 @@ class Version {
   since(before: readonly string[]): string | undefined {
     if (this.changes.has(before)) return this.changes.get(before)
     let from = 0
-    while (from < before.length && from < this.steps.length && before[from] === this.steps[from]) from++
+    for (; from < before.length && from < this.steps.length && before[from] === this.steps[from]; from++) this.steps[from] = before[from]! // one text kept for both
     this.rest ??= JSON.stringify({ ...this.message, run: { ...this.message.run, steps: [] } })
     const change = from ? `"from":${from},"message":${this.rest},"steps":[${this.steps.slice(from).join(',')}]` : undefined
     this.changes.set(before, change)
