@@ -1084,6 +1084,11 @@ export const unsynced = (db: DatabaseSync): void => {
   if (process.env['TUCANO_DB_SYNC'] === 'off') db.exec('PRAGMA synchronous = OFF')
 }
 
+// How an agent's reply ended and how long it took.
+export type ReplyOutcome = Pick<Message, 'id' | 'conversationId' | 'at'> & Pick<Run, 'status' | 'endedAt' | 'startedAt'> & { agentId: string; ms?: number }
+const num = (v: unknown): number | undefined => (v === null || v === undefined ? undefined : Number(v))
+const toOutcome = (r: Row): ReplyOutcome => ({ id: str(r['id']), conversationId: str(r['conversation_id']), agentId: str(r['author_id']), at: Number(r['at']), status: str(r['status']) as Run['status'], ms: num(r['ms']), endedAt: num(r['ended_at']), startedAt: num(r['started_at']) })
+
 export class Db {
   private db: DatabaseSync
   // The file was new: the first run, when the starter team goes in. Not merely
@@ -1980,10 +1985,17 @@ export class Db {
 
   // Agents' replies since a moment, newest first: how each ended and how long it took, without
   // the lines that only say work was handed on (Runner.say), and without parsing their steps (a month of them is read at each look at Execuções).
-  agentReplyOutcomes(since: number): (Pick<Message, 'id' | 'conversationId' | 'at'> & Pick<Run, 'status' | 'endedAt' | 'startedAt'> & { agentId: string; ms?: number })[] {
-    const rows = this.db.prepare("SELECT id, conversation_id, author_id, at, json_extract(run, '$.status') AS status, json_extract(run, '$.receipt.ms') AS ms, json_extract(run, '$.endedAt') AS ended_at, json_extract(run, '$.startedAt') AS started_at FROM messages WHERE author_kind = 'agent' AND run IS NOT NULL AND json_extract(run, '$.delegation') IS NULL AND json_extract(run, '$.reach') IS NULL AND at >= ? ORDER BY at DESC, id DESC").all(since) as Row[]
-    const num = (v: unknown): number | undefined => (v === null || v === undefined ? undefined : Number(v))
-    return rows.map((r) => ({ id: str(r['id']), conversationId: str(r['conversation_id']), agentId: str(r['author_id']), at: Number(r['at']), status: str(r['status']) as Run['status'], ms: num(r['ms']), endedAt: num(r['ended_at']), startedAt: num(r['started_at']) }))
+  agentReplyOutcomes(since: number): ReplyOutcome[] {
+    return (this.replyOutcomes().all(since) as Row[]).map(toOutcome)
+  }
+
+  // The same, one at a time: whoever has enough stops, and the older ones aren't read.
+  *latestReplyOutcomes(since: number): Generator<ReplyOutcome> {
+    for (const r of this.replyOutcomes().iterate(since) as Iterable<Row>) yield toOutcome(r)
+  }
+
+  private replyOutcomes(): StatementSync {
+    return this.db.prepare("SELECT id, conversation_id, author_id, at, json_extract(run, '$.status') AS status, json_extract(run, '$.receipt.ms') AS ms, json_extract(run, '$.endedAt') AS ended_at, json_extract(run, '$.startedAt') AS started_at FROM messages WHERE author_kind = 'agent' AND run IS NOT NULL AND json_extract(run, '$.delegation') IS NULL AND json_extract(run, '$.reach') IS NULL AND at >= ? ORDER BY at DESC, id DESC")
   }
 
   // When something was last said in a conversation, threads included; 0 when nothing was.

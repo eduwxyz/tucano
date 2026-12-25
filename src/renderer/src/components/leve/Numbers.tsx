@@ -8,7 +8,7 @@ import { canDecide, navigate, teamMode, useStore, type State } from '../../store
 import { windowNow } from '../../../../shared/quota-window'
 import { AgentAvatar, agentHex, Icon } from '../ui'
 import { useDismiss, useDone, useNeeds, useNow } from './hooks'
-import { clock, countByDay, DAY, dayStart, lastDays, laterToday, leaderOf, monthDays, mostActive, tallyOf, things, totalOf } from './leve-data'
+import { clock, countByDay, DAY, dayStart, lastDays, laterToday, leaderOf, monthDays, mostActive, tallyOf, things, totalOf, type Done } from './leve-data'
 
 type Page = 'day' | 'week' | 'month'
 // In the order the switch shows them: today, the week, the month.
@@ -64,7 +64,7 @@ export function Numbers(): ReactNode {
     set({ ...saved, hide: hidden ? saved.hide.filter((x) => x !== p) : [...saved.hide, p] })
   }
   if (!agents.length) return null
-  const view = (p: Page): ReactNode => (p === 'week' ? <Week agents={agents} counts={counts} now={now} /> : p === 'month' ? <Month agents={agents} counts={counts} now={now} /> : <Day agents={agents} now={now} />)
+  const view = (p: Page): ReactNode => (p === 'week' ? <Week agents={agents} done={done} counts={counts} now={now} /> : p === 'month' ? <Month agents={agents} done={done} counts={counts} now={now} /> : <Day agents={agents} done={done} now={now} />)
   return (
     <section className="lv-sec lv-nums" aria-labelledby="lv-nums">
       <div className="lv-nums__head">
@@ -208,7 +208,7 @@ function Legend({ agents, per, rest, lead }: { agents: Agent[]; per?: (a: Agent)
 // Past seven, a week's bar keeps the six who did the most in it; the others stack together in gray.
 const OTHERS = 'var(--lv-ink-4)'
 
-function Week({ agents, counts, now }: { agents: Agent[]; counts: ReturnType<typeof countByDay>; now: number }): ReactNode {
+function Week({ agents, done, counts, now }: { agents: Agent[]; done: Done[]; counts: ReturnType<typeof countByDay>; now: number }): ReactNode {
   const [pick, setPick] = useState<number | null>(null)
   const days = lastDays(now)
   // One thing is 19px of the 100px bar, as the prototype; a day past five shares the bar out.
@@ -254,14 +254,13 @@ function Week({ agents, counts, now }: { agents: Agent[]; counts: ReturnType<typ
         })}
       </div>
       <Legend agents={top} per={sum} rest={rest} />
-      <Tally from={pick ?? days[0]!} to={(pick ?? days.at(-1)!) + DAY} />
+      <Tally all={done} from={pick ?? days[0]!} to={(pick ?? days.at(-1)!) + DAY} />
     </div>
   )
 }
 
 // Under each of the numbers: what the person asked, what the team did alone, how often it needed them.
-function Tally({ from, to, today }: { from: number; to: number; today?: boolean }): ReactNode {
-  const { done: all } = useDone(35)
+function Tally({ all, from, to, today }: { all: Done[]; from: number; to: number; today?: boolean }): ReactNode {
   const team = useStore(teamMode)
   const you = useStore((s) => s.you)
   const approvals = useStore((s) => (teamMode(s) ? s.approvals.filter((a) => canDecide(s, a)) : s.approvals))
@@ -309,7 +308,7 @@ function Tally({ from, to, today }: { from: number; to: number; today?: boolean 
   )
 }
 
-function Month({ agents, counts, now }: { agents: Agent[]; counts: ReturnType<typeof countByDay>; now: number }): ReactNode {
+function Month({ agents, done, counts, now }: { agents: Agent[]; done: Done[]; counts: ReturnType<typeof countByDay>; now: number }): ReactNode {
   const days = monthDays(now)
   const today = dayStart(now)
   const order = agents.map((a) => a.id)
@@ -367,15 +366,14 @@ function Month({ agents, counts, now }: { agents: Agent[]; counts: ReturnType<ty
         const { top, rest } = mostActive(agents.filter((a) => led.has(a.id)), (a) => led.get(a.id) ?? 0, 6)
         return <Legend agents={top} rest={rest} lead={<span className="lv-muted lv-legend__lead">{L('ui.leve.numbers.whoDidTheMostThatDay')}</span>} />
       })()}
-      <Tally from={days[0]!} to={today + DAY} />
+      <Tally all={done} from={days[0]!} to={today + DAY} />
     </div>
   )
 }
 
 // Today, 7h to 20h: one lane per agent, a face where they finished something, a ring where they
 // wait on me, an empty face where a routine of theirs will run.
-function Day({ agents, now }: { agents: Agent[]; now: number }): ReactNode {
-  const { done } = useDone(1)
+function Day({ agents, done, now }: { agents: Agent[]; done: Done[]; now: number }): ReactNode {
   const routines = useStore((s) => s.routines)
   const messages = useStore((s) => s.messages)
   const start = dayStart(now) + 7 * 3_600_000
@@ -444,7 +442,7 @@ function Day({ agents, now }: { agents: Agent[]; now: number }): ReactNode {
           <span className="lv-mark lv-mark--key is-later" /> {L('ui.leve.numbers.planned')}
         </span>
       </div>
-      <Tally from={dayStart(now)} to={dayStart(now) + DAY} today />
+      <Tally all={done} from={dayStart(now)} to={dayStart(now) + DAY} today />
     </div>
   )
 }
