@@ -4,6 +4,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- **Roam Virtual Office in the connector store.** Chat, meetings, transcripts, recordings, and calendar from your virtual office, with Roam's own sign-in in the browser.
+
 ## [0.9.0] - 2026-12-24
 
 > **Em português:**

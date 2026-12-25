@@ -3187,6 +3187,7 @@
   "shared.connectorCatalog.about.prisma": "Prisma Postgres databases",
   "shared.connectorCatalog.about.railway": "Services, deploys and logs",
   "shared.connectorCatalog.about.revenuecat": "App subscriptions",
+  "shared.connectorCatalog.about.roam": "Chat, meetings and transcripts",
   "shared.connectorCatalog.about.robinhood": "Stocks and investments",
   "shared.connectorCatalog.about.sentry": "Errors and crashes in production",
   "shared.connectorCatalog.about.slack": "Messages, channels, canvases and lists",
