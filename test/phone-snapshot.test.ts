@@ -105,6 +105,15 @@ describe('what a phone app reads of the snapshot made for it', () => {
   })
 })
 
+// Nothing else fails without it: the phones would get the window's snapshot, and Android stop opening on a large
+// team. The server's file can't be loaded by a test (it starts one), so its line is read.
+it('the server says which phone it is when it opens a line to the core, to the owner and to anyone else', () => {
+  const server = readFileSync(join(__dirname, '../src/server/index.ts'), 'utf8')
+  const opens = /toCore\(who\.owner \? \{([^}]*)\} : \{([^}]*)/.exec(server)!
+  expect(server).toContain("const phone = phoneApp(req.headers['user-agent'])")
+  for (const sent of opens.slice(1)) expect(sent.split(',').map((s) => s.trim())).toContain('phone')
+})
+
 describe('a workspace longer than the Android app takes', () => {
   let db: Db
   let clock: number
