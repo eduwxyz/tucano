@@ -4312,7 +4312,7 @@ const api: Handlers = {
   removeConnector: ({ id }, ctx) => (record(ctx, 'connector.removed', id, { name: connectors.list().find((c) => c.id === id)?.name }), bg(connectors.remove(id), 'removeConnector')),
   reconnectConnector: ({ id }) => {
     if (!connectors.list().some((c) => c.id === id)) throw new Error(L('core.index.thatConnectorNoLongerExists'))
-    bg(connectors.connect(id), 'reconnectConnector')
+    bg(connectors.reconnect(id), 'reconnectConnector')
   },
   setConnectorToken: ({ id, token }) => connectors.setToken(id, token),
   setConnectorIcon: ({ id, icon }) => connectors.setIcon(id, icon),
