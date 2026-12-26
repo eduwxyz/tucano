@@ -298,6 +298,7 @@ export interface BrowserDeps {
   db: Db
   dataDir: string
   emit: (e: CoreEvent) => void
+  cast?: (lane: string) => void // the live picture is wanted: Chrome stopped sending it when nobody did (chrome.ts)
   me: () => string
   jev?: { key(): Promise<string | undefined>; on(): boolean; target?(): ClassifierConfig | undefined; fetch?: typeof fetch } // finds what to click, when chosen
   // The user handed the browser back; the runner resumes a pending ask_user. `person`: whose profile it was
@@ -387,6 +388,7 @@ export class Browser {
     const next: BrowserView = { ...prev, ...patch, at: Date.now() }
     if (log) next.log = [...prev.log, { ...log, at: Date.now() }].slice(-LOG)
     this.views.set(lane, next)
+    if (this.watched(lane)) this.deps.cast?.(lane)
     this.deps.emit({ type: 'browser', view: next })
   }
 
@@ -409,11 +411,17 @@ export class Browser {
     this.liveUntil.set(lane, Date.now() + ms)
   }
 
-  // A frame of the screen, streamed by Chrome while the page changes. Only while
-  // it works or I drive: says Chrome may send the next one right away.
-  frame(lane: string, jpeg: string): boolean {
+  // Whether the live picture of a lane is wanted: only while it works, a little after, or I drive.
+  // It becomes so in 'update' and nowhere else, which is where Chrome is asked for it again.
+  private watched(lane: string): boolean {
     const view = this.views.get(lane)
-    if (!view?.url || !(view.shown || view.doing || (this.liveUntil.get(lane) ?? 0) > Date.now())) return false
+    return !!view?.url && (view.shown || !!view.doing || (this.liveUntil.get(lane) ?? 0) > Date.now())
+  }
+
+  // A frame of the screen, streamed by Chrome while the page changes. Says whether it was wanted:
+  // Chrome may send the next one right away, or none until asked.
+  frame(lane: string, jpeg: string): boolean {
+    if (!this.watched(lane)) return false
     const f = this.frames.get(lane) ?? {}
     this.frames.set(lane, f)
     f.next = jpeg

@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CoreEvent } from '../src/shared/rpc'
 import type { Agent, BrowserElement, BrowserReply, Settings } from '../src/shared/types'
 import { bareTarget, enterSends, keyActs, Browser, browserStep, describePage, findByText, risky, type BrowserHost } from '../src/core/browser'
@@ -171,6 +171,64 @@ describe("an agent's browser", () => {
     expect(browser.view('lia-0001')!.frame).toBe(`data:image/jpeg;base64,${Buffer.from('novo').toString('base64')}`)
     // Only the picture goes out, not the whole view with its log.
     expect(events.at(-1)).toEqual({ type: 'browser_frame', agentId: 'lia-0001', lane: 'lia-0001', frame: `data:image/jpeg;base64,${Buffer.from('novo').toString('base64')}`, conversationId: ctx.conversationId })
+  })
+
+  it('is sent the picture at every moment it wants one, though Chrome stops at the first nobody wants', async () => {
+    // Chrome as chrome.ts keeps it: it sends until a frame isn't wanted, and again once asked.
+    const id = 'lia-0001'
+    let sending = false
+    let wanted = 0
+    let missed = 0
+    const look = (): void => {
+      const wants = browser.frame(id, 'x')
+      if (wants) sending ? wanted++ : missed++
+      else sending = false
+    }
+    const now = vi.spyOn(Date, 'now')
+    const later = (ms: number): void => void now.mockReturnValue(Date.now() + ms)
+    later(0)
+    browser = new Browser({
+      host: async (lane, op, args) => {
+        look()
+        const r = await fake.host(lane, op, args)
+        look()
+        return r
+      },
+      db,
+      dataDir,
+      emit: () => look(),
+      cast: () => void (sending = true),
+      me: () => 'Edu'
+    })
+    try {
+      const calls: [string, Record<string, unknown>][] = [
+        ['browser_open', { url: 'https://airbnb.com' }], ['browser_click', { target: 'Buscar' }], ['browser_click', { target: 'nada disso' }], ['browser_click', {}],
+        ['browser_type', { target: 'Destino', text: 'Chicago' }], ['browser_key', { key: 'tab' }], ['browser_key', { key: 'f13' }], ['browser_scroll', { direction: 'down' }],
+        ['browser_back', {}], ['browser_read', {}], ['browser_screenshot', {}], ['browser_downloads', {}], ['browser_attach', { file: 'conta.pdf' }], ['browser_login', { username: '#1' }]
+      ]
+      for (const [name, args] of calls) {
+        await browser.call(lia(), name, args, ctx)
+        look()
+        expect(sending, name).toBe(true) // a little after it worked too
+        later(21_000)
+        look()
+        expect(sending, name).toBe(false) // and then none, until the next one
+      }
+      browser.setShown(id, true)
+      later(3_600_000)
+      look()
+      expect(sending).toBe(true) // for as long as I drive it
+      browser.setShown(id, false)
+      later(21_000)
+      look()
+      expect(sending).toBe(false)
+      await browser.approved(lia(), { url: 'https://airbnb.com', target: 'Buscar' })
+      expect(sending).toBe(true)
+      expect(missed).toBe(0)
+      expect(wanted).toBeGreaterThan(calls.length)
+    } finally {
+      now.mockRestore()
+    }
   })
 
   it('clicks and types by text, without any model', async () => {

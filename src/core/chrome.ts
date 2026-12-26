@@ -30,7 +30,7 @@ const COMMAND_MS = 30_000 // for the work of the day: a page that isn't coming b
 // machine — and everything after it isn't, so only the handshake borrows the open deadline.
 export const commandDeadline = (starting: boolean): number => (starting ? OPEN_TIMEOUT_MS : COMMAND_MS)
 const FRAME_MS = 150 // at most ~6 frames a second while someone watches
-const IDLE_MS = 2000 // and one every 2 s otherwise: an animated page left open costs little
+const IDLE_MS = 2000 // and one every 2 s otherwise, in a window
 // Where a window for a wall is sent, and where it comes back to when I take it over. macOS does not
 // honour the far corner: Chrome opened there lands at 0,30, and moved there it stops with 40 px still on
 // the screen (measured 2026-11-22). Windows keeps it out of sight.
@@ -90,7 +90,8 @@ const KEYS: Record<string, { key: string; code: string; vk: number; text?: strin
 }
 
 type Pending = { resolve: (v: Record<string, unknown>) => void; reject: (e: Error) => void }
-// A new frame of the screen; says whether the app wants frames at full speed now.
+// A new frame of the screen; says whether the app wants frames now. The first it doesn't want, without a
+// window, is the last one sent until 'cast' asks for them again.
 // The first argument, here and all through this file, is a lane: one profile of one agent (shared/lane.ts).
 // Alone that is the agent's id, as it always was; with several people an agent has one per person and one for
 // the team, each a Chrome of its own with its own folder, tab and downloads.
@@ -111,6 +112,7 @@ class Tab {
   onDownload?: (method: string, params: Record<string, unknown>) => void // a download began or moved on
   remote = false // I'm driving it from the panel (no window: Tucano as a server)
   offscreen = false // a real window opened for a wall, which nobody has taken over: the agent still drives it
+  private casting = false // Chrome is sending the picture of the tab we drive
   // True from the first byte of the handshake to the last: Chrome answering its first command on a
   // loaded machine is the slow part, and it gets the same generous deadline as the open itself.
   private starting = false
@@ -201,6 +203,10 @@ class Tab {
       // Chrome sends the next frame only after this one is acknowledged: the ack sets the pace.
       const session = m['sessionId']
       const fast = this.onFrame?.(String(params['data'])) ?? false
+      // Nobody looks and nothing works here: a page that moves by itself would go on being drawn, packed
+      // and sent for no one, about a third of what it costs. A window keeps its slow pace: with no picture
+      // taken of it, the system may count one out of sight as hidden, and its page would know.
+      if (!fast && !this.headed) return this.stopCast()
       setTimeout(() => void this.send('Page.screencastFrameAck', { sessionId: params['sessionId'] }, String(session)).catch(() => {}), fast ? FRAME_MS : IDLE_MS).unref()
     } else if ((m['method'] === 'Runtime.executionContextsCleared' || m['method'] === 'Page.frameNavigated') && m['sessionId'] === this.session) this.world = undefined
   }
@@ -213,7 +219,7 @@ class Tab {
   }
 
   private async follow(targetId: string): Promise<void> {
-    if (this.session && this.onFrame) void this.cmd('Page.stopScreencast').catch(() => {})
+    if (this.session) this.stopCast()
     const { sessionId } = (await this.send('Target.attachToTarget', { targetId, flatten: true })) as { sessionId: string }
     this.session = sessionId
     this.target = targetId
@@ -237,7 +243,25 @@ class Tab {
     }
     const { targetInfo } = (await this.send('Target.getTargetInfo', { targetId })) as { targetInfo: { url: string } }
     this.url = targetInfo.url
-    if (this.onFrame) await this.cmd('Page.startScreencast', { format: 'jpeg', quality: 60, maxWidth: W, maxHeight: H, everyNthFrame: 1 }).catch(() => {})
+    await this.startCast()
+  }
+
+  // The live picture of the tab we drive. Starting sends the screen as it is now, then each change.
+  private async startCast(): Promise<void> {
+    if (!this.onFrame) return
+    this.casting = true
+    await this.cmd('Page.startScreencast', { format: 'jpeg', quality: 60, maxWidth: W, maxHeight: H, everyNthFrame: 1 }).catch(() => (this.casting = false))
+  }
+
+  private stopCast(): void {
+    if (!this.casting) return
+    this.casting = false
+    void this.cmd('Page.stopScreencast').catch(() => {})
+  }
+
+  // Someone wants the picture again.
+  cast(): void {
+    if (!this.casting && this.session) void this.startCast()
   }
 
   // Runs one of the page scripts in our isolated world: the page can't see or change it.
@@ -314,6 +338,11 @@ export class ChromeBrowsers {
 
   running(agentId: string): boolean {
     return this.tabs.has(agentId)
+  }
+
+  // The app wants this lane's picture (Browser.watched). One still opening sends it by itself.
+  cast(agentId: string): void {
+    this.tabs.get(agentId)?.cast()
   }
 
   // Not one taken over (the person is on it), nor one handing back or in the middle of something.

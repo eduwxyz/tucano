@@ -1292,6 +1292,7 @@ const browser = new Browser({
   db,
   dataDir,
   emit,
+  cast: (lane) => chrome?.cast(lane),
   logins: vault,
   // Which profile of an agent a piece of work uses: alone, the one it always had; with several people, the
   // person's it is for in their own DM, the team's anywhere else.
