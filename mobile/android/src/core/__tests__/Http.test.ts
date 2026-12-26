@@ -79,6 +79,23 @@ describe('xhrHttp', () => {
     expect(await s.read()).toBeNull()
   })
 
+  test('a long stream is never ended where it stands: it says how much is held, and keeps coming', async () => {
+    g.XMLHttpRequest = FakeXHR
+    const opening = xhrHttp.stream({ url: 'https://x/events' })
+    const x = FakeXHR.last!
+    x.headersIn(200)
+    const s = await opening
+    // One answer bigger than what a line should hold, as it comes: in pieces, its end still to come.
+    const piece = 'x'.repeat(3 * 1024 * 1024)
+    for (let i = 0; i < 3; i++) {
+      x.more(piece)
+      expect(await s.read()).toBe(piece)
+    }
+    expect(s.held?.()).toBe(9 * 1024 * 1024)
+    x.more('"}\n\n')
+    expect(await s.read()).toBe('"}\n\n')
+  })
+
   test('an aborted stream fails the read waiting on it', async () => {
     g.XMLHttpRequest = FakeXHR
     const ac = new AbortController()
