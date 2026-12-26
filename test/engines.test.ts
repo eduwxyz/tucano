@@ -3,6 +3,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { parse as parseToml } from 'smol-toml'
 import type { Parser } from '../src/core/engines/cli'
 import { claudeArgs, claudeInput, claudeParser, userProvider } from '../src/core/engines/claude'
 import { CODEX_DISABLED_FEATURES, codexArgs, codexEnv, codexParser, userCodexProvider } from '../src/core/engines/codex'
@@ -219,6 +220,14 @@ describe('Codex exec stream', () => {
     expect(args[args.indexOf('-C') + 1]).toBe('/tmp/x')
     expect(args).toContain('developer_instructions="Você é \\"Theo\\"."')
     expect(args.at(-1)).toBe('-')
+  })
+
+  it('leaves no half emoji in the instructions, which Codex reads as a TOML value', () => {
+    const cut = 'Party 🎉'.slice(0, 7)
+    const args = codexArgs({ model: 'gpt-5.6-luna', effort: 'low', system: `Whole 🎉, ${cut}`, cwd: '/tmp/x' })
+    const value = args.find((a) => a.startsWith('developer_instructions='))!.slice('developer_instructions='.length)
+    expect(value).not.toMatch(/\\ud[89a-f]/i)
+    expect(parseToml(`x = ${value}`)).toEqual({ x: 'Whole 🎉, Party ' })
   })
 
   it("tells an agent with a computer that Codex's read-only sandbox isn't it", () => {
