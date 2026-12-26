@@ -105,7 +105,9 @@ const MAX_SEEN = 500 // item ids remembered per connector trigger
 // runs on its own, for whoever made the routine, would read it for someone else.
 const NOT_A_TRIGGER = (): string => L('core.routines.lentComputerCantBeATrigger')
 export const MAX_EVENT_CHARS = 6_000
-const MAX_QUEUED = 20 // calls from outside waiting for a routine's run to end
+// Runs of ONE webhook routine at once (TUCANO_ROUTINE_PARALLEL; 1, the default, is one at a time).
+export const routineParallel = (): number => Math.max(1, Math.floor(Number(process.env['TUCANO_ROUTINE_PARALLEL'])) || 1)
+const MAX_QUEUED = routineParallel() > 1 ? 10_000 : 20 // calls from outside waiting for a routine's run to end
 
 // Learning a service name or recording a poll is bookkeeping, not a new trigger.
 function triggerConfig(t?: Trigger): unknown {
@@ -146,6 +148,7 @@ export interface RoutineRunReport {
 
 export class Routines {
   private running = new Set<string>()
+  private beside = new Map<string, Set<string>>() // by webhook routine: the calls its runs took (routineParallel)
   private revisions = new Map<string, symbol>()
   private checking = new Map<string, symbol>()
   private waking = new Set<string>() // quiet triggers being looked at (quiet)
@@ -358,8 +361,8 @@ export class Routines {
     return 'ok'
   }
 
-  // A call from outside (hooks-outside.ts), already checked. A routine still running keeps it for when
-  // that run ends, in order: a service sends each event once, and the relay hands over at once the
+  // A call from outside (hooks-outside.ts), already checked. A routine with no room for another run
+  // (routineParallel) keeps it for when one ends, in order: a service sends each event once, and the relay hands over at once the
   // calls that waited for this computer. A few at most; past that, the call is refused.
   fromOutside(id: string, event: RoutineEvent): 'ok' | 'off' | 'paused' | 'busy' {
     if (this.deps.paused?.()) return 'paused'
@@ -372,12 +375,20 @@ export class Routines {
   }
 
   private drain(id: string): void {
-    if (this.running.has(id) || this.deps.paused?.()) return
-    const next = this.deps.db.nextRoutineEvent(id)
-    if (!next) return
+    while (this.next(id)); // every call waiting, each beside the others (routineParallel)
+  }
+
+  // Starts the oldest call waiting; true when another may start beside it.
+  private next(id: string): boolean {
+    if (this.deps.paused?.()) return false
+    const taken = this.beside.get(id) ?? new Set<string>()
+    if (routineParallel() > 1 ? taken.size >= routineParallel() : this.running.has(id)) return false
+    const next = this.deps.db.freeRoutineEvent(id, taken)
+    if (!next) return false
     const r = this.deps.db.routine(id)
-    if (!r?.enabled || r.trigger?.kind !== 'webhook' || r.trigger.outside?.pausedAt) return
+    if (!r?.enabled || r.trigger?.kind !== 'webhook' || r.trigger.outside?.pausedAt) return false
     this.fire(id, { ...next, late: this.now() - next.scheduledAt > LATE_AFTER_MS })
+    return routineParallel() > 1 && !!this.beside.get(id)?.has(next.askId)
   }
 
   // The agent's own routines, for its prompt.
@@ -643,13 +654,16 @@ export class Routines {
     }
   }
 
-  // One run of a routine at a time: if the last one is still going, this one skips.
+  // One run of a routine at a time: if the last one is still going, this one skips. Calls from outside
+  // may run beside each other instead (routineParallel), each told apart by its askId.
   // `more`: a connector check left new items, so check again when this run ends.
   private fire(id: string, when: Firing, more = false, how?: RoutineStart): void {
     const r = this.deps.db.routine(id)
-    if (!r || this.running.has(id)) return
+    const beside = routineParallel() > 1 && when.askId ? when.askId : undefined
+    if (!r || (!beside && this.running.has(id))) return
     if (routineCut(this.deps.db, r)) return // its person can no longer see its agent: it doesn't run (until they can)
     this.running.add(id)
+    if (beside) this.beside.set(id, (this.beside.get(id) ?? new Set()).add(beside))
     // The first tick comes before the connectors have connected, with what was missed while the
     // app was closed and what is due right then: a run waits for them (a little), or the agent
     // starts without its tools. With none connecting, it starts right now, as before.
@@ -666,7 +680,7 @@ export class Routines {
         JSON.stringify(latest.schedule) === JSON.stringify(r.schedule)
     }
     const start = () => {
-      if (!current() || (when.askId && this.deps.db.nextRoutineEvent(id)?.askId !== when.askId)) return Promise.resolve(undefined)
+      if (!current() || (when.askId && !this.deps.db.routineEventWaits(when.askId))) return Promise.resolve(undefined)
       return this.runWithRetries(r, { ...when, current })
     }
     const run = (wait ? wait.then(start) : start())
@@ -686,12 +700,16 @@ export class Routines {
       })
       .catch((e: unknown) => console.error('[routines]', e))
       .finally(() => {
-        this.running.delete(id)
+        if (beside) this.beside.get(id)?.delete(beside)
+        if (!this.beside.get(id)?.size) {
+          this.beside.delete(id)
+          this.running.delete(id)
+        }
         this.runs.delete(run)
         const latest = this.deps.db.routine(id)
         if (latest?.trigger?.kind === 'poll' && (more || latest.trigger.seen === undefined)) void this.check(latest)
         // A runner that could not start leaves the same event for a later tick, without spinning.
-        if (!when.askId || this.deps.db.nextRoutineEvent(id)?.askId !== when.askId) this.drain(id)
+        if (!when.askId || !this.deps.db.routineEventWaits(when.askId)) this.drain(id)
       })
     this.runs.add(run)
   }

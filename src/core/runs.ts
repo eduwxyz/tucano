@@ -1,4 +1,5 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { MemoryRoom } from './memory-room'
 import { extname, join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { L, locale } from '../shared/lang'
@@ -93,7 +94,8 @@ const LENT_FILE_MS = 180_000
 const nodeTimeout = (tool: string, args: Record<string, unknown>): { timeoutMs?: number } => (tool === NODE_BASH ? { timeoutMs: nodeCommandMs(args) } : SENDS_FILE.has(tool) ? { timeoutMs: LENT_FILE_MS } : {})
 const OPEN_PR = 'open_pr'
 
-const MAX_CONCURRENT = 4
+// Replies at once in the whole app (TUCANO_MAX_CONCURRENT; 4 by default).
+const MAX_CONCURRENT = Math.max(1, Math.floor(Number(process.env['TUCANO_MAX_CONCURRENT'])) || 4)
 // Connector tools wait behind tool search, and loading one costs a model call (1.5–2 s). The ones an
 // agent called lately are listed loaded, so its usual lookups don't pay that: at most this many.
 export const PRELOAD_TOOLS = 12
@@ -101,7 +103,7 @@ export const PRELOAD_DAYS = 14
 // Replies to something the person just did (a message, an approval, a retry) go ahead of routines,
 // hand-offs and follow-ups, and may run past MAX_CONCURRENT up to this: four routines running
 // mustn't keep a reply to the person waiting for minutes.
-export const MAX_CONCURRENT_URGENT = 6
+export const MAX_CONCURRENT_URGENT = MAX_CONCURRENT + 2
 const MAX_TURN_IMAGES = 6 // attached images a reply sees as images; older ones only by name
 const mimeOf = (name: string): string => ({ png: 'image/png', gif: 'image/gif', webp: 'image/webp' })[name.split('.').pop()!.toLowerCase()] ?? 'image/jpeg'
 const MAX_MENTIONS = 3
@@ -1793,6 +1795,9 @@ export class Runner {
     this.pump()
   }
 
+  private room = new MemoryRoom()
+  private roomTimer?: NodeJS.Timeout
+
   private pump(): void {
     for (;;) {
       if (this.paused) return // paused: nothing new starts, queued work waits
@@ -1801,6 +1806,16 @@ export class Runner {
       const first = this.queue.findIndex(free)
       const at = this.active < MAX_CONCURRENT ? (urgent >= 0 ? urgent : first) : this.active < MAX_CONCURRENT_URGENT ? urgent : -1
       if (at < 0) return
+      if (!this.room.ok(this.active)) {
+        // No memory for another now: it waits here, and is looked at again even if none ends meanwhile.
+        this.roomTimer ??= setTimeout(() => {
+          this.roomTimer = undefined
+          this.pump()
+        }, 1_000)
+        this.roomTimer.unref()
+        return
+      }
+      this.room.took()
       const { job, solo } = this.queue.splice(at, 1)[0]!
       if (solo) this.soloRunning.add(solo)
       if (this.active++ === 0) this.deps.onBusy?.(true)

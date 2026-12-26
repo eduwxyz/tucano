@@ -22,8 +22,8 @@ import type { RoutineEvent } from './runs'
 import type { Secrets } from './secrets'
 
 export const MAX_BODY = 64 * 1024
-export const PER_MINUTE = 30
-export const FLOOD = 60 // calls turned away in FLOOD_MS: the address pauses itself
+export const PER_MINUTE = Math.max(1, Math.floor(Number(process.env['TUCANO_HOOKS_PER_MINUTE'])) || 30)
+export const FLOOD = PER_MINUTE * 2 // calls turned away in FLOOD_MS: the address pauses itself
 const FLOOD_MS = 10 * 60_000
 const DEDUPE_MS = 24 * 3_600_000
 const KEEP = 50
