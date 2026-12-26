@@ -122,7 +122,7 @@ function setup() {
       const res = new ServerResponse(req)
       const end = vi.spyOn(res, 'end')
       await accounts.finish(req, res, new URL('/conta/volta?estado=' + state + '&bilhete=' + ticket({ email: address, st: state, ...more }), origin), person, device)
-      return { status: res.statusCode, cookies: String(res.getHeader('set-cookie')), body: String(end.mock.calls[0]?.[0]) }
+      return { status: res.statusCode, cookies: String(res.getHeader('set-cookie')), cache: res.getHeader('cache-control'), body: String(end.mock.calls[0]?.[0]) }
     }
     return { url, finish, accounts }
   }
@@ -156,6 +156,9 @@ it('requires the right state, signs a known email in once and offers another acc
   const unknown = await start().finish('other@example.org')
   expect(unknown.body).toContain('Esse e-mail não está no time Team')
   expect(unknown.body).toContain('trocar=1')
+  // The address it shows arrives as it was written: a proxy in front (Cloudflare's email protection) leaves the page alone.
+  expect(unknown.body).toContain('other@example.org')
+  expect(unknown.cache).toBe('no-store, no-transform')
 })
 
 it('binds the invite, keeps the form, and shares emails only with admins and the person', async () => {
