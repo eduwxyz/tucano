@@ -43,6 +43,10 @@ describe("errors in people’s words", () => {
     expect(
       friendly("OAuth token has expired", { engine: "Claude Code" }).text
     ).toBe("Claude Code is signed out. Sign in again in Settings › Models.");
+    expect(
+      friendly("authentication failed or timed out", { engine: "Antigravity" }).text
+    ).toBe("Antigravity is signed out. Sign in again in Settings › Models.");
+    expect(offline("authentication failed or timed out")).toBe(false);
   });
 
   it("says the plan hit its limit, with when it frees up when the CLI says", () => {
