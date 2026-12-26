@@ -25,7 +25,7 @@ vi.mock('../src/renderer/src/store', async () => {
   const { useSyncExternalStore } = await import('react')
   const { ENGINES, MODELS, startsPicked } = await import('../src/shared/types')
   return {
-    useStore: (select: (s: FakeState) => unknown) => useSyncExternalStore(subscribe, () => select(state)),
+    useStore: (select: (s: FakeState) => unknown) => select(useSyncExternalStore(subscribe, () => state)),
     updateSettings: (patch: { harnesses?: EngineId[] }) => {
       saved.push(patch)
       state = { ...state, settings: { ...state.settings, ...patch } }
@@ -154,5 +154,102 @@ describe('the endpoint shortcuts', () => {
     await click(button('OpenRouter'))
     expect(address().value).toBe('https://openrouter.ai/api/v1')
     expect(document.body.textContent).not.toContain('Brazilian models by Maritaca')
+  })
+})
+
+describe('harness test bar and unchecking', () => {
+  const click = async (el: Element): Promise<void> => {
+    await act(async () => { el.dispatchEvent(new window.Event('click', { bubbles: true })) })
+  }
+  const rowOf = (label: string): HTMLElement => {
+    const row = check(label).closest<HTMLElement>('.harness')
+    if (!row) throw new Error(`no row for ${label}`)
+    return row
+  }
+  const rowButton = (row: HTMLElement, text: string): HTMLButtonElement | undefined =>
+    [...row.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text)
+
+  it('closes the test bar, avoids a stale Claude/Codex warning, and hides Sign in when an already signed-in harness is unchecked', async () => {
+    const signedInCursor: EngineStatus = { installed: true, loggedIn: true, route: 'providers', account: 'Cursor · 334 models' }
+    state.settings.engines = statuses({ cursor: signedInCursor, grok: { installed: true, loggedIn: false } })
+    state.settings.harnesses = ['cursor']
+    await render()
+
+    const cursorRow = rowOf('Cursor CLI')
+    await click(rowButton(cursorRow, 'Test')!)
+    expect(cursorRow.querySelector('.harness__test')).not.toBeNull()
+
+    // Unchecking mirrors core's withChoice: loggedIn becomes false and off becomes true while route stays set.
+    await act(async () => {
+      state = {
+        ...state,
+        settings: {
+          ...state.settings,
+          harnesses: [],
+          engines: { ...state.settings.engines, cursor: { ...signedInCursor, loggedIn: false, off: true } }
+        }
+      }
+      notify()
+    })
+
+    expect(cursorRow.querySelector('.harness__test')).toBeNull()
+    expect(cursorRow.textContent).not.toContain('No Claude Code or Codex ready yet')
+    expect(rowButton(cursorRow, 'Sign in')).toBeUndefined()
+    // An installed harness that actually has no login still shows Sign in.
+    expect(rowButton(rowOf('Grok'), 'Sign in')).toBeDefined()
+
+    // Re-checking starts clean without reopening the closed test bar.
+    await act(async () => {
+      state = {
+        ...state,
+        settings: {
+          ...state.settings,
+          harnesses: ['cursor'],
+          engines: { ...state.settings.engines, cursor: signedInCursor }
+        }
+      }
+      notify()
+    })
+    expect(cursorRow.querySelector('.harness__test')).toBeNull()
+    expect(rowButton(cursorRow, 'Test')).toBeDefined()
+  })
+
+  it('closes the endpoint test bar when the endpoint is unchecked', async () => {
+    const readyEndpoint: EngineStatus = { installed: true, loggedIn: true, route: 'endpoint', account: 'openrouter.ai' }
+    state.settings.engines = statuses({ endpoint: readyEndpoint })
+    state.settings.harnesses = ['endpoint']
+    await render()
+
+    const endpointRow = rowOf('the endpoint')
+    await click(rowButton(endpointRow, 'Test')!)
+    expect(endpointRow.querySelector('.harness__test')).not.toBeNull()
+
+    await act(async () => {
+      state = {
+        ...state,
+        settings: {
+          ...state.settings,
+          harnesses: [],
+          engines: { ...state.settings.engines, endpoint: { ...readyEndpoint, loggedIn: false, off: true } }
+        }
+      }
+      notify()
+    })
+
+    expect(endpointRow.querySelector('.harness__test')).toBeNull()
+    expect(endpointRow.textContent).not.toContain('No Claude Code or Codex ready yet')
+
+    await act(async () => {
+      state = {
+        ...state,
+        settings: {
+          ...state.settings,
+          harnesses: ['endpoint'],
+          engines: { ...state.settings.engines, endpoint: readyEndpoint }
+        }
+      }
+      notify()
+    })
+    expect(endpointRow.querySelector('.harness__test')).toBeNull()
   })
 })
