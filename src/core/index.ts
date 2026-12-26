@@ -106,7 +106,7 @@ import { loginEnv, MacComputer } from './mac'
 import { NodeLog, NodeServer } from './node-server'
 import { NodeLinks, NodeUplink, type LinkPort } from './node-link'
 import { nodeOf } from '../shared/node-link'
-import { findLocalSkills, unpackSkill } from './local-skills'
+import { findLocalSkills, skillFolders, unpackSkill } from './local-skills'
 import { Routines } from './routines'
 import { OutsideHooks } from './hooks-outside'
 import { cleanHeaders } from './hook-checks'
@@ -3792,6 +3792,8 @@ const api: Handlers = {
     return saved
   },
   localSkills: () => findLocalSkills(),
+  // Every folder skills are read from on this computer, on and off (src/core/local-skills.ts).
+  skillFolders: () => skillFolders(undefined, settings().skillFolders ?? [], settings().skillFoldersOff ?? []),
   linkSkill: ({ source, agents }, ctx) => {
     if (!findLocalSkills().some((k) => k.source === source)) throw new Error(L('core.index.thatSkillIsNoLongerInYour'))
     const linked = skills.link(source, agents)

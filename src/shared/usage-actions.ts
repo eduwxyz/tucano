@@ -194,6 +194,7 @@ export const COUNTED: Record<Method, boolean> = {
   folderAction: true,
   saveSkill: true,
   localSkills: false,
+  skillFolders: false,
   linkSkill: true,
   linkSkills: true,
   importSkill: true,
