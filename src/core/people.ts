@@ -764,19 +764,33 @@ export class People {
     return this.db.once(`conversationsFor:${person.id}`, () => this.db.conversations(person.id).filter((c) => this.canSeeConversation(person, c)))
   }
 
+  reads(person: Person, conversationId: string): boolean {
+    return this.canSeeConversation(person, this.conversationOf(conversationId))
+  }
+
+  // What this person reads of these messages, `seen` being the conversations they read. `since`: from when each one with
+  // older messages is whole.
+  messagesFor(person: Person, seen: Set<string>, all: Message[], since: Record<string, number> = {}): { messages: Message[]; since: Record<string, number> } {
+    const messages: Message[] = []
+    // A channel with messages from before the heritage: a member reads one line where they were.
+    const cut = new Set<string>()
+    for (const m of all) {
+      if (!seen.has(m.conversationId)) continue
+      if (this.visibleAt(person, m)) messages.push(m)
+      else cut.add(m.conversationId)
+    }
+    return {
+      messages: cut.size ? [...[...cut].map((id) => this.boundaryLine(id)), ...messages] : messages,
+      since: Object.fromEntries(Object.entries(since).filter(([id]) => seen.has(id) && !cut.has(id)))
+    }
+  }
+
   // The snapshot as this person gets it: no one else's DMs, their messages or their memories. Inside Db.reading (see
   // index.ts), so the rules below read what they ask about once, not once per message, approval and memory.
   snapshotFor(person: Person, base: Omit<Snapshot, 'people' | 'former' | 'you' | 'needsName' | 'conversations' | 'inbox' | 'delegations' | 'leaves'>, opts: { server?: boolean } = {}): Snapshot {
     const conversations = viewedConversations(this.db, person, this.conversationsFor(person).map((c) => pairLabelFor(this.db, person.id, c)))
     const seen = new Set(conversations.map((c) => c.id))
-    const messages: Message[] = []
-    // A channel with messages from before the heritage: a member reads one line where they were.
-    const cut = new Set<string>()
-    for (const m of base.messages) {
-      if (!seen.has(m.conversationId)) continue
-      if (this.visibleAt(person, m)) messages.push(m)
-      else cut.add(m.conversationId)
-    }
+    const { messages, since } = this.messagesFor(person, seen, base.messages, base.since)
     // The demo connector is a path on the owner's machine: the owner's to add.
     const { demoServer, ...shared } = base
     return {
@@ -784,8 +798,8 @@ export class People {
       ...(person.role === 'owner' && demoServer ? { demoServer } : {}),
       settings: this.settingsFor(person, base.settings),
       conversations,
-      ...(base.since ? { since: Object.fromEntries(Object.entries(base.since).filter(([id]) => seen.has(id) && !cut.has(id))) } : {}),
-      messages: cut.size ? [...[...cut].map((id) => this.boundaryLine(id)), ...messages] : messages,
+      ...(base.since ? { since } : {}),
+      messages,
       connectors: base.connectors.map((c) => this.connectorFor(person, c)),
       artifacts: base.artifacts.filter((a) => seen.has(a.conversationId) && this.artifactVisible(person, a)),
       ...(base.miniApps ? { miniApps: this.miniAppsFor(person, base.miniApps.filter((a) => seen.has(a.conversationId))) } : {}),

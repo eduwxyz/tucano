@@ -38,11 +38,13 @@ import { archiveSkill, archiveThread, canEditChannel, restoreSkill,
   agentById,
   approvalsIn,
   askerIn,
+  bring,
   threadAsksIn,
   messagesIn,
   attachedTo,
   conversationIndex,
   initials,
+  isComing,
   isMine,
   personName,
   conversationTitle,
@@ -120,6 +122,7 @@ import { archiveSkill, archiveThread, canEditChannel, restoreSkill,
 } from '../store'
 import { askWay } from './OrgSectors'
 import { runStep } from '../board'
+import { OnTheWay } from './OnTheWay'
 import { ReachNote } from './Reach'
 import { ResultCard } from './ResultCard'
 import { MiniAppCard } from './MiniApp'
@@ -419,7 +422,7 @@ export function ConversationView({ id }: { id: string }): ReactNode {
 // to start, until they say something. A click sends it, as the Tuca's other starting points do.
 export function GuestStart({ conversationId }: { conversationId: string }): ReactNode {
   const guest = useStore((s) => !!s.settings.onboarding?.guest)
-  const said = useStore((s) => messagesIn(s, conversationId).some((m) => m.author.kind === 'person'))
+  const said = useStore((s) => !!s.coming?.conversations.has(conversationId) || messagesIn(s, conversationId).some((m) => m.author.kind === 'person')) // still on its way: not known, so nothing is offered
   const channel = useStore((s) => s.conversations.find((c) => c.kind === 'channel' && !c.pair && !c.archived)?.name)
   if (!guest || said) return null
   const ideas = [
@@ -522,6 +525,13 @@ const rowKey = (row: Shown): string => (row.kind === 'message' ? row.message.id 
 type MessageListProps = { rootId?: string; messages: Message[]; replies?: Map<string, Message[]>; older?: boolean; conversationId: string; empty?: boolean; focus?: string; focusKey?: number; lead?: ReactNode }
 
 export function MessageList(props: MessageListProps): ReactNode {
+  // Opened before anything of it came (the app itself just opened), or before the message this person was reading: it
+  // comes next, and then draws as if it had been here.
+  const id = props.conversationId
+  const [reading] = useState(() => (props.rootId || props.focus ? undefined : readingPosition('chat/' + id)?.id))
+  const coming = useStore((s) => isComing(s, id) || (!!reading && !!s.coming?.conversations.has(id) && !messageById(s, reading, id)))
+  useEffect(() => void (coming && bring(id, !!reading)), [coming, id, reading])
+  if (coming) return <div className="messages messages--empty" aria-busy="true"><OnTheWay /></div>
   return <ConversationRows key={props.conversationId} {...props} />
 }
 
@@ -685,7 +695,7 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     if (grown > 0 && Math.abs(el.scrollTop - was.top) < 2) el.scrollTop = was.top + grown
   }, [first])
 
-  const more = (el: HTMLDivElement): void => {
+  const more = (el: HTMLDivElement, scrolled = false): void => {
     if (loading || windowed.top || el.scrollTop > 800 || (!start && !older)) return
     const row = el.querySelector<HTMLElement>(':scope > [data-id]') ?? undefined
     before.current = { height: el.scrollHeight, top: el.scrollTop, row, y: row?.offsetHeight ? row.getBoundingClientRect().top : undefined }
@@ -693,8 +703,10 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
       setAnchor(rowKey(shown[Math.max(0, start - MESSAGE_BATCH)]!))
       return
     }
-    setLoading(true)
-    void loadOlder(conversationId).finally(() => setLoading(false))
+    // Said to whoever scrolls there, or has a page that isn't full; not over what someone reads at the end of one that is.
+    const said = scrolled || !el.scrollTop
+    if (said) setLoading(true)
+    void loadOlder(conversationId).finally(() => said && setLoading(false))
   }
   // Too little to scroll: the page before comes without waiting for a scroll (once per page, so a
   // failure doesn't ask again and again).
@@ -772,7 +784,7 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
         stick.current = fromBottom < 60
         setFarFromBottom(fromBottom > el.clientHeight / 2)
         windowed.track(el)
-        more(el)
+        more(el, !stick.current) // held at the end, it moves by itself
       }}
     >
       {loading && <div className="messages__older muted small">{L('ui.conversation.loadingEarlierMessages')}</div>}
@@ -2211,8 +2223,11 @@ function ThreadPanel({ rootId, conv, title, members, focusId, focusKey, onJump }
   const replies = useStore((s) => repliesOf(s, conv.id, rootId))
   // A thread from before what's here comes from the core; only then is it gone if it isn't there.
   const [looked, setLooked] = useState<string | null>(null)
+  // The conversation is still on its way, and this message isn't in what came: its replies may be missing, so it is asked for too.
+  // One that couldn't be had (the network) comes with the conversation, or is really gone.
+  const coming = useStore((s) => !!s.coming?.conversations.has(conv.id) && (isComing(s, conv.id) || !timelineOf(s, conv.id).some((m) => m.id === rootId))) && !(root && looked === rootId)
   useEffect(() => {
-    if (!root) void loadThread(rootId).finally(() => setLooked(rootId))
+    if (!root || coming) void loadThread(rootId).finally(() => setLooked(rootId))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rootId, !root])
   const agents = useStore((s) => s.agents)
@@ -2289,7 +2304,9 @@ function ThreadPanel({ rootId, conv, title, members, focusId, focusKey, onJump }
           <Icon name="x" size={14} />
         </button>
       </header>
-      {root?.conversationId === conv.id ? (
+      {coming ? (
+        <OnTheWay />
+      ) : root?.conversationId === conv.id ? (
         <>
           {showSummary && <ThreadSummaryPanel root={root} replies={replies} onClose={() => setShowSummary(false)} />}
           <MessageList rootId={rootId} key={rootId} messages={replies} conversationId={conv.id} lead={lead} {...(focusId ? { focus: focusId } : {})} {...(focusKey ? { focusKey } : {})} />
@@ -2469,7 +2486,11 @@ function DraftCard({ text }: { text: string }): ReactNode {
 function SummaryPanel({ conv, messages, onClose }: { conv: Conversation; messages: Message[]; onClose: () => void }): ReactNode {
   // The agents read it as the conversation so far: a channel's is written by whoever manages it.
   const editable = useStore((s) => conv.kind !== 'channel' || canEditChannel(s, conv))
+  // It counts what was said since: the whole page of it, with the app just opened too.
+  const coming = useStore((s) => !!s.coming?.conversations.has(conv.id))
+  useEffect(() => void bring(conv.id, true).then(() => (getState().further[conv.id] === undefined ? undefined : loadOlder(conv.id))), [conv.id])
   const since = messages.filter((m) => m.author.kind !== 'system' && m.text.trim() && m.at > (conv.summaryUntil ?? 0)).length
+  if (coming) return <OnTheWay />
   return (
     <SummaryBox
       title={L('ui.conversation.conversationSummary')}

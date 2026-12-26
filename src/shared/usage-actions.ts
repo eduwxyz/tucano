@@ -7,6 +7,7 @@ import type { Method } from './rpc'
 export const COUNTED: Record<Method, boolean> = {
   markRead: false,
   snapshot: false,
+  openingPart: false,
   artifactText: false,
   revealArtifact: true,
   saveArtifact: true,

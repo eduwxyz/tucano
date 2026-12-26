@@ -1659,6 +1659,12 @@ h3 {
   display: grid;
   place-items: center;
 }
+/* What is still coming after the app opened (components/OnTheWay.tsx). */
+.on-the-way {
+  margin: 24px;
+  text-align: center;
+  animation: fade var(--dur-base) var(--ease-out) 0.4s backwards;
+}
 .empty {
   text-align: center;
   color: var(--text-2);

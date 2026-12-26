@@ -10,6 +10,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   ENGINES,
   MODELS,
+  bring,
   customModel,
   getState,
   createFromDraft,
@@ -167,6 +168,7 @@ export interface ManualIntro {
 
 // `making`: opened to make an agent (the + by Agentes), so the proposal is beside the chat from the start.
 // `byHand`: opened on the templates form instead of the Tuca's conversation (one link away from it).
+const NO_ONE: { id?: string; error?: string } = {}
 export function Onboarding({ build = false, from, manual, making = false, byHand = false }: { build?: boolean; from?: View; manual?: ManualIntro; making?: boolean; byHand?: boolean } = {}): ReactNode {
   const settings = useStore((s) => s.settings)
   const handles = useStore((s) => s.agents.map((a) => a.handle))
@@ -198,7 +200,11 @@ export function Onboarding({ build = false, from, manual, making = false, byHand
   // The person's conversation with the Tuca, where they left it: every way in (the sidebar, the + by
   // Agentes, a mission, the command menu) opens the same one, messages, cards and what was being
   // typed, and his session goes on. "Nova conversa" starts another on purpose.
-  const [tucaConv, setTucaConv] = useState<{ id?: string; error?: string }>({})
+  const [called, setTucaConv] = useState<{ id?: string; error?: string }>({})
+  // With the app just opened, that conversation may still be on its way: until all of it is here, he is still being called.
+  const coming = useStore((s) => !!called.id && !!s.coming?.conversations.has(called.id))
+  useEffect(() => void (coming && bring(called.id!, true)), [coming, called.id])
+  const tucaConv: typeof called = coming ? NO_ONE : called
 
   // The Tuca's screen (not the form). Beside his conversation sits what it is about: the team he passes
   // requests to, or the proposal of an agent while he builds one, and only then the named steps on top.
@@ -213,9 +219,11 @@ export function Onboarding({ build = false, from, manual, making = false, byHand
     if (tucaConv.id && want.build && want.build.asked === undefined) setWant({ build: { asked: lastAsk() } })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tucaConv.id])
+  // While he is being called, the team is beside him already, unless there is none yet or the person came to make an agent.
   const subject = useStore((s): Subject => {
     const tuca = s.agents.find((a) => a.kind === 'tuca')
-    return tucaConv.id && tuca ? subjectOf(s, tuca.id, tucaConv.id, messagesIn(s, tucaConv.id), want) : 'build'
+    if (tucaConv.id && tuca) return subjectOf(s, tuca.id, tucaConv.id, messagesIn(s, tucaConv.id), want)
+    return tuca && !called.error && !want.build && s.agents.some(isTeam) ? 'team' : 'build'
   })
   const newest = useStore((s) => (tucaConv.id ? newestDraft(messagesIn(s, tucaConv.id))?.id : undefined))
 
@@ -239,7 +247,7 @@ export function Onboarding({ build = false, from, manual, making = false, byHand
 
   // On the builder screen the Tuca starts on his own model.
   useEffect(() => {
-    if (!build || step !== 'agent' || tucaConv.id || tucaConv.error) return
+    if (!build || step !== 'agent' || called.id || called.error) return
     ensureTuca(agent.modelId)
       .then((r) => setTucaConv({ id: r.conversationId }))
       .catch((e: unknown) => setTucaConv({ error: e instanceof Error ? e.message : String(e) }))
@@ -695,7 +703,7 @@ function MeetTuca({ conv: session, setConv, onUse, onManual, subject, onBuild, o
         </div>
       </section>
       <aside className="onb-tc__aside">
-        {building || !conv || !tuca ? <ProposalSide message={newestDraft(messages)} model={model} onUse={onUse} onTeam={hasTeam ? onTeam : undefined} /> : <TeamSide key={conv} conversationId={conv} tucaId={tuca.id} onBuild={onBuild} />}
+        {building || !tuca ? <ProposalSide message={newestDraft(messages)} model={model} onUse={onUse} onTeam={hasTeam ? onTeam : undefined} /> : <TeamSide conversationId={conv ?? ''} tucaId={tuca.id} onBuild={onBuild} />}
       </aside>
     </div>
   )

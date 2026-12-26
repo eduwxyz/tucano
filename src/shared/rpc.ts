@@ -31,6 +31,7 @@ export interface Snapshot {
   conversations: Conversation[]
   messages: Message[] // each conversation's latest, with their threads; older ones come with olderMessages
   since?: Record<string, number> // per conversation with older messages left: from when `messages` has it whole
+  rest?: { asOf: number; opened?: string; stopped?: OpeningPart['stopped'] } // only the first part: when it was made, the conversation it opened on, and where that one goes on when it isn't all here. The others, the approvals already decided and the routines' older runs come by openingPart
   connectors: Connector[]
   approvals: Approval[]
   memories: Memory[]
@@ -54,6 +55,15 @@ export interface Snapshot {
   leaves?: TucaLeave[] // what this person let the Tuca do himself (src/core/tuca-leave.ts)
 }
 
+// One of the parts the rest of an opening comes in (src/core/opening.ts).
+export interface OpeningPart {
+  messages: Message[]
+  since: Record<string, number> // as the snapshot's: from when each conversation is whole, as far as it came
+  approvals: Approval[]
+  done: string[] // of the conversations asked, the ones that are all here now
+  stopped?: { id: string; from: string } // what the part ended inside of (a conversation, or the list), and where to go on
+}
+
 // A model id is `<prefix>/<name>`; without a prefix the group names the harness alone.
 export type ModelRefreshGroup = { engine: EngineId; prefix?: string; names: string[] }
 export type ModelRefreshError = { engine: EngineId; message: string }
@@ -61,7 +71,8 @@ export type ModelRefreshResult = { added: ModelRefreshGroup[]; removed: ModelRef
 
 export interface Api {
   markRead(p: { conversationId: string }): void
-  snapshot(): Snapshot
+  snapshot(p: { first?: boolean; open?: string }): Snapshot // first: only what the first screen draws, when the answer has `rest`. open: the conversation the window opens on
+  openingPart(p: { asOf: number; conversationIds?: string[]; list?: 'approvals' | 'runs'; from?: string; size?: number }): OpeningPart // as many of these conversations as fit, as they were at the opening (asOf), or a stretch of a list. from: where the last part stopped, in the first of them or in the list. size: about how many messages
   olderMessages(p: { conversationId: string; before: number; through?: string }): { messages: Message[]; since: number } // a page from before `before` (or back to `through`, a message to show), with their threads; since: from when it's whole now, 0 once all of it is
   threadMessages(p: { rootId: string }): Message[] // a thread whole: the message that started it and its replies
   stepOutput(p: { messageId: string; stepId: string }): { text: string } // the whole of what a step got back (Step.outputMore), for whoever the reply was for and for admins

@@ -9,6 +9,7 @@ import { plainText } from '../plain'
 import { readSession, writeSession } from '../session'
 import { agentById, amAdmin, canSaveArtifact, conversationTitle, navigate, openPanel, openThread, saveArtifact, saveLabel, useStore, type State } from '../store'
 import { used } from '../usage'
+import { OnTheWay } from './OnTheWay'
 import { AgentAvatar, Icon } from './ui'
 
 const FAILED = ['failed', 'limit_reached', 'interrupted']
@@ -160,8 +161,10 @@ function Notices({ seen, onClose }: { seen: number; onClose: () => void }): Reac
             {!allWaiting && waiting.length > SHOWN_WAITING && <button className="notices__all" data-use="notices_more" onClick={() => showAll(true)}>{L('ui.notices.seeNMore', { n: waiting.length - SHOWN_WAITING })}</button>}
           </section>
         )}
-        {!waiting.length && !news.length && <p className="notices__empty">{L('ui.notices.nothingHereYet')}</p>}
-        {news.map((r, i) => (
+        {/* What the agents did is read off every conversation: with some still on their way, the list would skip some of it. */}
+        {s.coming && <OnTheWay />}
+        {!s.coming && !waiting.length && !news.length && <p className="notices__empty">{L('ui.notices.nothingHereYet')}</p>}
+        {(s.coming ? [] : news).map((r, i) => (
           <div key={r.key}>
             {(!i || dayAt(news[i - 1]!) !== dayAt(r)) && <h3>{dayLabel(dayAt(r))}</h3>}
             <div className={`notice is-${r.state}`}>
@@ -181,7 +184,7 @@ function Notices({ seen, onClose }: { seen: number; onClose: () => void }): Reac
             </div>
           </div>
         ))}
-        {more && <button className="notices__more" data-use="notices_more" onClick={() => setLimit(limit + PAGE)}>{L('ui.desktop.more')}</button>}
+        {!s.coming && more && <button className="notices__more" data-use="notices_more" onClick={() => setLimit(limit + PAGE)}>{L('ui.desktop.more')}</button>}
       </div>
       {admin && (
         <footer>

@@ -205,6 +205,7 @@ The server restarts on confirmation. If you started it without a service supervi
 | `TUCANO_TRUST_PROXY` | off | `1` behind a reverse proxy: each visitor's address comes from `X-Forwarded-For` |
 | `TUCANO_TELEMETRY` | the owner's setting | `off` keeps the anonymous usage data off whatever the setting says (so does `DO_NOT_TRACK=1`). See [telemetry.md](telemetry.md) |
 | `TUCANO_TELEMETRY_DEFAULT` | off | `on`: the usage data is on until the owner turns it off in Settings (Tucano Pro) |
+| `TUCANO_OPEN_IN_PARTS` | on | The app opens on its first screen, and the rest of the workspace comes while it's already in use; `0` has it wait for all of it, as up to 0.9.0. For when a screen says something wrong right after opening, or `Loading…` stays. On the desktop app too, started with it: `open -a Tucano --env TUCANO_OPEN_IN_PARTS=0` on a Mac |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | none | An outbound proxy for connectors and the server's other requests (`http://user:password@proxy:3128`); `localhost` never goes through it |
 | `TUCANO_SYSTEM_CA` | on | Tucano trusts the system's root certificates (`/etc/ssl`) as well as Node's, for a network that inspects HTTPS; `0` turns that off |
 

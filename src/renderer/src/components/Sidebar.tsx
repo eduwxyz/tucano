@@ -6,6 +6,7 @@ import { memo, useCallback, useMemo, useRef, useState, type HTMLAttributes, type
 import {
   agentById,
   archiveAgent,
+  bring,
   isWorking,
   messagesIn,
   makeAgent,
@@ -788,12 +789,15 @@ function WaitingPill({ count, title }: { count: number; title: string }): ReactN
   )
 }
 
+// Pressed, a conversation still on its way (the app just opened) is asked for before the click is over.
+const press = (id: string | undefined): { onPointerDown: () => void } => ({ onPointerDown: () => void (id && bring(id)) })
+
 // A colleague, among the channels: our conversation, with its unread. `person`: none for someone no longer here.
 function PersonItem({ name, person, pair }: { name: string; person: Person | undefined; pair: Conversation }): ReactNode {
   const active = useStore((s) => s.view?.kind === 'conversation' && s.view.id === pair.id)
   const unread = pair.unread ?? 0
   return (
-    <button className={`nav-item person-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''}`} onClick={() => navigate({ kind: 'conversation', id: pair.id })}>
+    <button className={`nav-item person-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''}`} {...press(pair.id)} onClick={() => navigate({ kind: 'conversation', id: pair.id })}>
       <MeAvatar initials={initials(name)} picture={person?.picture} size={24} />
       <span className="nav-item__label">{name}</span>
       {unread ? (
@@ -812,7 +816,7 @@ const ChannelItem = memo(function ChannelItem({ id, name, unread, closed }: { id
   // A question or approval waits on the person here: the row stays in place while its folder is folded.
   const attention = !!waiting
   return (
-    <button {...chatDrop(id)} className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => navigate({ kind: 'conversation', id })}>
+    <button {...chatDrop(id)} className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} {...press(id)} onClick={() => navigate({ kind: 'conversation', id })}>
       <Icon name={closed ? 'lock' : 'hash'} />
       <span className="nav-item__label">{name}</span>
       {waiting ? <WaitingMark title={waiting} /> : <LiveDot working={working} />}
@@ -865,7 +869,7 @@ const AgentRow = memo(function AgentRow({ id, dm, unread, owner }: { id: string;
   const settingsLabel = L('ui.sidebar.nameSSettings', { name: agent.name })
   return (
     <>
-      <button {...(dm && chatDrop(dm))} className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => (dm ? navigate({ kind: 'conversation', id: dm }) : agent.archived ? navigate({ kind: 'agent', id }) : void openDm(id))}>
+      <button {...(dm && chatDrop(dm))} className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} {...press(dm)} onClick={() => (dm ? navigate({ kind: 'conversation', id: dm }) : agent.archived ? navigate({ kind: 'agent', id }) : void openDm(id))}>
         <AgentAvatar agent={agent} size={FACE_SIZE} busy={working} asks={attention} />
         <span className="nav-item__label">{agent.name}</span>
         <RoleMeta role={agent.role} owner={owner} />

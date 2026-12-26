@@ -33,6 +33,7 @@ import { CoreDown, Toasts } from './components/Toast'
 import { BOOT_SLOW_MS, bootScreen } from '../../shared/boot-screen'
 import { Icon } from './components/ui'
 import { NameModal } from './components/People'
+import { WhenAllHere } from './components/OnTheWay'
 import { InviteDialogs, JoinedNotice } from './components/InviteFlow'
 import { useSkin } from './skin'
 import { paintOmarchy, useOmarchy } from './omarchy'
@@ -57,6 +58,7 @@ export function App(): ReactNode {
   const tab = hubTab(view)
   const omarchy = useOmarchy()
   const leve = useStore(isLeve)
+  const allHere = useStore((s) => !s.coming)
   const layout = useLayout(!!view && !intro && !leve, mac)
   useEffect(startUsage, [])
   useEffect(() => { layout.hide() }, [view])
@@ -169,10 +171,11 @@ export function App(): ReactNode {
       </>
     )
   // Leve has its own ways to the Tuca (Pedidos, Alguém novo): his Completo screen opens as those.
+  // It draws from everything at once: chosen while the rest of the opening is on its way, it waits for it.
   if (leve)
     return (
       <>
-        <LeveApp />
+        {allHere ? <LeveApp /> : <div className="boot"><BootWait /></div>}
         <Snowfall />
       </>
     )
@@ -215,14 +218,14 @@ export function App(): ReactNode {
               {tab === 'wiki' && <WikiView />}
               {tab === 'skills' && <SkillsPage />}
               {tab === 'documents' && <DocumentsView />}
-              {tab === 'routines' && <RoutinesPage />}
+              {tab === 'routines' && <WhenAllHere><RoutinesPage /></WhenAllHere>}
               {tab === 'report' && <ReportPage />}
               {tab === 'usage' && <UsagePage />}
             </Hub>
           )}
           {view.kind === 'wiki' && !tab && <WikiView />}
           {view.kind === 'org' && <OrgPage />}
-          {view.kind === 'board' && <BoardPage />}
+          {view.kind === 'board' && <WhenAllHere><BoardPage /></WhenAllHere>}
           {view.kind === 'settings' && <SettingsPage />}
           {view.kind === 'missions' && <MissionsPage />}
           {view.kind === 'app' && <MiniAppPage key={view.id} id={view.id} />}

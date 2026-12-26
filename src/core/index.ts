@@ -64,6 +64,7 @@ import { classifierFor, classifierJobsOf, classifierList, cleanClassifierJobs, c
 import { checkClassifierKey, classifierSecret } from './classifiers'
 import { checkJevKey, JEV_MODEL, JEV_SECRET } from './jev'
 import { isZone, serverZone } from './due'
+import { firstPart, openingPart, PAGE } from './opening'
 import { Reach } from './reach'
 import { report } from './report'
 import { usage } from './usage'
@@ -681,11 +682,14 @@ function workspaceSummary(): void {
 }
 // The requests' short titles (the board's cards), made once a reply starts on them.
 let titles: Titles | undefined
+// The messages of the replies under way. Nothing is, when this starts: a restart cuts them (runs.ts).
+const atWork = new Set<string>()
 function emit(event: CoreEvent): void {
   // The last words of a reply whose message was deleted while it ran: no page hears of it again.
   if ((event.type === 'message' && db.messageDeleted(event.message)) || ((event.type === 'delta' || event.type === 'thinking') && db.messageDeleted(event))) return
   const more = event.type === 'message' && db.recordActivity(event.message, viewing)
   hub.emit(event)
+  if (event.type === 'message') atWork[event.message.run?.status === 'working' ? 'add' : 'delete'](event.message.id)
   if (event.type === 'message') titles?.forReply(event.message)
   if (event.type === 'message') nameTucaConversation(event.message)
   if (event.type === 'message') bringThreadBack(event.message)
@@ -2864,7 +2868,20 @@ function undoDraft(ctx: Ctx, messageId: string): void {
   saveDraft(m, { ...m.run!.agentDraft!, state: 'undone' })
 }
 
-const PAGE = 100 // messages outside threads per conversation, per page sent to the window
+
+// The first part of an opening, for a window that asks for one. Nothing, and it opens on all of it at once: Leve and the
+// introduction, which draw from everything; a Tucano with that turned off (docs/server.md); and a part that can't be made.
+function opensInParts(person: Person, open?: string): ReturnType<typeof firstPart> | undefined {
+  const { viewMode, onboarding } = people.settingsFor(person, settings())
+  if (process.env['TUCANO_OPEN_IN_PARTS'] === '0' || viewMode === 'leve' || onboarding?.done === false) return undefined
+  try {
+    return firstPart({ db, people }, person, open, atWork)
+  } catch (e) {
+    console.error('[opening] in one piece:', e)
+    usageError('action', e, person.id, 'openingPart')
+    return undefined
+  }
+}
 
 // Each method gets who is asking: every human action is that person's.
 type Handlers = { [M in Method]: (p: Params<M>, ctx: Ctx) => ReturnType<Api[M]> }
@@ -3145,17 +3162,19 @@ const api: Handlers = {
 
   // Finished replies' steps go in brief (src/shared/run-brief.ts): the inbox and the rest are worked out
   // from the whole messages first, and runSteps brings the details when someone opens them.
-  snapshot: (_, ctx) => db.reading(() => {
+  // A window that asks for the first part gets what its first screen draws, and the rest by openingPart (opening.ts).
+  snapshot: (p, ctx) => db.reading(() => {
     const agents = db.agents()
+    const first = p.first ? opensInParts(ctx.person, p.open) : undefined
     const snap = people.snapshotFor(ctx.person, {
       storeCatalog: onlineStore.items,
       webhookPort: runtimePorts.webhook,
       defaultWorkspace,
       settings: settings(),
       agents,
-      ...db.openingMessages(PAGE, people.conversationsFor(ctx.person).map((c) => c.id)), // each conversation's latest: the rest come as the scroll gets there
+      ...(first ?? db.openingMessages(PAGE, people.conversationsFor(ctx.person).map((c) => c.id))), // each conversation's latest: the rest come as the scroll gets there
       connectors: connectors.list(),
-      approvals: db.approvals(),
+      approvals: first?.approvals ?? db.approvals(),
       memories: db.memories(),
       artifacts: db.artifacts(),
       miniApps: db.miniApps(),
@@ -3172,6 +3191,7 @@ const api: Handlers = {
     }, { server: serverMode })
     return { ...snap, messages: snap.messages.map(briefSteps), ...(serverMode ? { zone: snap.settings.timeZone ?? '' } : {}) }
   }),
+  openingPart: (p, ctx) => db.reading(() => openingPart({ db, people }, ctx.person, p)),
   // The whole of what one step got back. A message's steps go to everyone who reads the conversation;
   // this is what a command printed or a tool returned (a file of someone's computer, rows of a
   // database), so it goes to whoever the reply was for and to admins, and to nobody else.
