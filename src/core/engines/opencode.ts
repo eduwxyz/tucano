@@ -138,8 +138,11 @@ export const OPENCODE_LOGS = ['--print-logs', '--log-level', 'ERROR']
 // The model's reasoning only comes as `reasoning` parts of its own with `--thinking`: without
 // it the CLI leaves them out of the JSON altogether (see opencodeParser). Pi's flag takes
 // the effort (`--thinking <level>`); OpenCode's is on or off.
+// The session has a title: without one OpenCode asks the model for it, one more call on every reply,
+// for a title nobody sees.
+export const OPENCODE_TITLE = 'Tucano'
 export function opencodeArgs(turn: Pick<Turn, 'model' | 'images'>): string[] {
-  return ['run', ...OPENCODE_LOGS, '--pure', '--thinking', '--format', 'json', '--agent', 'tucano', '-m', turn.model, ...(turn.images ?? []).filter((i) => existsSync(i.path)).flatMap((i) => ['-f', i.path])]
+  return ['run', ...OPENCODE_LOGS, '--pure', '--thinking', '--format', 'json', '--agent', 'tucano', '-m', turn.model, '--title', OPENCODE_TITLE, ...(turn.images ?? []).filter((i) => existsSync(i.path)).flatMap((i) => ['-f', i.path])]
 }
 
 // The free models (opencode/…-free) answer only a call that looks like OpenCode's own app's (see
@@ -168,15 +171,48 @@ export function opencodeStreamError(line: string): { message: string; waitMs: nu
 }
 
 // One JSON event per line: step_start, text (a whole part), reasoning (a whole part, with
-// `--thinking`), tool_use, step_finish (with tokens), error.
+// `--thinking`), tool_use, step_finish (with tokens), error. On OpenCode 2 the turn's server adds a
+// part's pieces as the model writes them (session.text.delta, session.reasoning.delta: see serverEvents
+// in opencode-v2.ts); then the whole part gives only what its pieces didn't, so nothing is said twice.
 export function opencodeParser(): Parser {
-  let text = ''
-  let thought = ''
+  const said = { text: '', thinking: '' }
+  // Parts whose pieces came, by kind, message and place in it, and how much of each was given.
+  const pieces = new Map<string, string>()
+  const whole = new Map<string, number>() // parts that came whole, by kind and message: they come in their order
   let input = 0
   let output = 0
   let cacheRead = 0
   let cost = 0
   let failed = false
+
+  // Thoughts stay apart from the reply's text. In both, one empty line between parts.
+  const say = (type: 'text' | 'thinking', words: string, goesOn = false): EngineEvent[] => {
+    if (!words) return []
+    const delta = !goesOn && said[type] ? `\n\n${words}` : words
+    said[type] += delta
+    return [{ type, delta }]
+  }
+  const wholePart = (type: 'text' | 'thinking', part: Record<string, unknown>): EngineEvent[] => {
+    if (typeof part['text'] !== 'string') return []
+    const of = `${type} ${String(part['messageID'])}`
+    const at = whole.get(of) ?? 0
+    whole.set(of, at + 1)
+    const given = pieces.get(`${of} ${at}`)
+    if (!given) return say(type, part['text'])
+    return part['text'].startsWith(given) ? say(type, part['text'].slice(given.length), true) : []
+  }
+  // A part's beginning, then its pieces. One the CLI gave whole already, or whose beginning
+  // wasn't seen, is left to it.
+  const piece = (type: 'text' | 'thinking', begins: boolean, data: Record<string, unknown>): EngineEvent[] => {
+    const of = `${type} ${String(data['assistantMessageID'])}`
+    const key = `${of} ${String(data['ordinal'])}`
+    if (num(data['ordinal']) < (whole.get(of) ?? 0)) return []
+    if (begins) pieces.set(key, '')
+    const given = pieces.get(key)
+    if (begins || given === undefined || typeof data['delta'] !== 'string') return []
+    pieces.set(key, given + data['delta'])
+    return say(type, data['delta'], !!given)
+  }
 
   return {
     stderr: opencodeStreamError,
@@ -185,17 +221,11 @@ export function opencodeParser(): Parser {
       if (!ev) return []
       const out: EngineEvent[] = []
       const part = (ev['part'] ?? {}) as Record<string, unknown>
-      if (ev['type'] === 'text' && typeof part['text'] === 'string' && part['text']) {
-        const delta = text ? `\n\n${part['text']}` : part['text']
-        text += delta
-        out.push({ type: 'text', delta })
-      } else if (ev['type'] === 'reasoning' && typeof part['text'] === 'string' && part['text']) {
-        // The CLI sends a whole thought per part, not deltas: the parts stay apart from the reply's
-        // text, one line between them like `text` parts.
-        const delta = thought ? `\n\n${part['text']}` : part['text']
-        thought += delta
-        out.push({ type: 'thinking', delta })
-      } else if (ev['type'] === 'tool_use') {
+      const live = /^session\.(text|reasoning)\.(started|delta)$/.exec(String(ev['type']))
+      if (live) return piece(live[1] === 'text' ? 'text' : 'thinking', live[2] === 'started', (ev['data'] ?? {}) as Record<string, unknown>)
+      if (ev['type'] === 'text') out.push(...wholePart('text', part))
+      else if (ev['type'] === 'reasoning') out.push(...wholePart('thinking', part))
+      else if (ev['type'] === 'tool_use') {
         const input = ((part['state'] as Record<string, unknown> | undefined)?.['input'] ?? {}) as Record<string, unknown>
         if (part['tool'] === 'webfetch') out.push({ type: 'web', action: 'fetch', detail: String(input['url'] ?? '') })
         else if (part['tool'] === 'websearch') out.push({ type: 'web', action: 'search', detail: String(input['query'] ?? '') })
@@ -217,7 +247,7 @@ export function opencodeParser(): Parser {
     },
     end(code, stderr) {
       if (failed) return []
-      if (code === 0) return [{ type: 'done', text, usage: { inputTokens: input, cacheReadTokens: cacheRead, outputTokens: output, ...(cost ? { apiCostUsd: cost } : {}) } }]
+      if (code === 0) return [{ type: 'done', text: said.text, usage: { inputTokens: input, cacheReadTokens: cacheRead, outputTokens: output, ...(cost ? { apiCostUsd: cost } : {}) } }]
       const detail = lastLines(stderr)
       return [{ type: 'error', message: L('core.engines.opencode.opencodeExitedWithoutAReply', { code, hasCode: code != null }) + (detail ? `\n${detail}` : '') }]
     }

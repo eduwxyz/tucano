@@ -37,6 +37,48 @@ describe('opencode', () => {
     expect(p.end(0, '')).toEqual([{ type: 'done', text: 'São 13:37 no Tucano.', usage: { inputTokens: 450, cacheReadTokens: 46, outputTokens: 88 } }])
   })
 
+  // The lines of a run against v2.3.2, trimmed, with what the turn's server told of it as it went.
+  const at = (messageID: string, ordinal: number): Record<string, unknown> => ({ sessionID: 'ses_1', assistantMessageID: messageID, ordinal })
+  const begins = (kind: string, m: string, n = 0): string => JSON.stringify({ id: 'evt_1', type: `session.${kind}.started`, data: at(m, n) })
+  const piece = (kind: string, delta: string, m: string, n = 0): string => JSON.stringify({ id: 'evt_2', type: `session.${kind}.delta`, data: { ...at(m, n), delta } })
+  const whole = (type: string, text: string, messageID: string): string => JSON.stringify({ type, part: { id: 'prt_1', messageID, type, text } })
+  const read = (lines: string[]): { text: string; thinking: string; done?: string; deltas: string[] } => {
+    const p = opencodeParser()
+    const events = lines.flatMap((l) => p.line(l))
+    const of = (t: 'text' | 'thinking'): string => events.flatMap((e) => (e.type === t ? [e.delta] : [])).join('')
+    const done = p.end(0, '')[0]
+    return { text: of('text'), thinking: of('thinking'), done: done?.type === 'done' ? done.text : undefined, deltas: events.flatMap((e) => ('delta' in e ? [e.delta] : [])) }
+  }
+  // Two model calls: a thought and a text, a tool, then the same again.
+  const WHOLE = [whole('reasoning', 'Olho o pedido.', 'msg_1'), whole('text', 'Um instante.\n', 'msg_1'), TOOL, whole('reasoning', 'Saiu.', 'msg_2'), whole('text', 'Saiu ontem.', 'msg_2')]
+
+  it('gives the pieces as they come and nothing twice when each part comes whole', () => {
+    const live = read([
+      begins('reasoning', 'msg_1'), piece('reasoning', 'Olho o ', 'msg_1'), piece('reasoning', 'pedido.', 'msg_1'), begins('text', 'msg_1'), piece('text', 'Um ', 'msg_1'), piece('text', 'instante.\n', 'msg_1'), ...WHOLE.slice(0, 3),
+      begins('reasoning', 'msg_2'), piece('reasoning', 'Saiu.', 'msg_2'), begins('text', 'msg_2'), piece('text', 'Saiu', 'msg_2'), piece('text', ' ontem.', 'msg_2'), ...WHOLE.slice(3)
+    ])
+    expect(live.deltas).toEqual(['Olho o ', 'pedido.', 'Um ', 'instante.\n', '\n\nSaiu.', '\n\nSaiu', ' ontem.'])
+    const { deltas: _d, ...same } = read(WHOLE)
+    expect(live).toMatchObject(same)
+    expect(same.done).toBe('Um instante.\n\n\nSaiu ontem.')
+  })
+
+  it('says the same wherever the pieces stop, start late or come after the whole part', () => {
+    const pieces = [begins('text', 'msg_1'), piece('text', 'Um ', 'msg_1'), piece('text', 'instante.\n', 'msg_1')]
+    const want = read(WHOLE)
+    // Each way to slip the whole part in among its pieces, and to lose the first or the last ones.
+    for (let from = 0; from <= pieces.length; from++)
+      for (let to = from; to <= pieces.length; to++) {
+        const some = pieces.slice(from, to)
+        for (let cut = 0; cut <= some.length; cut++) expect(read([WHOLE[0]!, ...some.slice(0, cut), WHOLE[1]!, ...some.slice(cut), ...WHOLE.slice(2)])).toMatchObject({ text: want.text, thinking: want.thinking, done: want.done })
+      }
+  })
+
+  it('keeps the parts of one message apart, and says nothing again of a part that ends otherwise', () => {
+    expect(read([begins('text', 'msg_1'), piece('text', 'Um', 'msg_1'), begins('text', 'msg_1', 1), piece('text', 'Dois', 'msg_1', 1), whole('text', 'Um', 'msg_1'), whole('text', 'Dois.', 'msg_1')]).text).toBe('Um\n\nDois.')
+    expect(read([begins('text', 'msg_1'), piece('text', 'Um rascunho', 'msg_1'), whole('text', 'Outra coisa', 'msg_1'), whole('text', 'E mais.', 'msg_2')]).text).toBe('Um rascunho\n\nE mais.')
+  })
+
   it('reports the first error and nothing else', () => {
     const p = opencodeParser()
     expect(p.line(ERROR)).toEqual([{ type: 'error', message: 'Model not found: openai/gpt-9' }])
@@ -52,7 +94,7 @@ describe('opencode', () => {
     expect(c['mcp']).toEqual({ tucano: { type: 'remote', url: 'http://127.0.0.1:1/mcp/x', enabled: true } })
     expect(c['agent']).toEqual({ tucano: { mode: 'primary', prompt: 'Você é a Iris.' } })
     expect(c['provider']).toEqual({ acme: {} })
-    expect(opencodeArgs({ model: 'openai/gpt-5.6-luna' })).toEqual(['run', '--print-logs', '--log-level', 'ERROR', '--pure', '--thinking', '--format', 'json', '--agent', 'tucano', '-m', 'openai/gpt-5.6-luna'])
+    expect(opencodeArgs({ model: 'openai/gpt-5.6-luna' })).toEqual(['run', '--print-logs', '--log-level', 'ERROR', '--pure', '--thinking', '--format', 'json', '--agent', 'tucano', '-m', 'openai/gpt-5.6-luna', '--title', 'Tucano'])
   })
 
   it('accumulates the cost V2 reports per step', () => {
