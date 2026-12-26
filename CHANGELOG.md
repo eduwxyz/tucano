@@ -6,6 +6,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 > **Em português:**
 > - **Novo:** os agentes entram em grupos do WhatsApp, nos números ligados por QR code. Você escolhe grupo por grupo, na página do agente ou em Configurações › Celular. O agente responde quando alguém marca o número com @, responde a uma mensagem dele ou escreve o nome dele; se preferir, a cada mensagem. "Todas as conversas" continua sem incluir grupos.
+> - **Novo:** um agente que trabalha no seu computador, a partir de um servidor, agora mostra na conversa o que fez lá: a tela do simulador, um gráfico, um PDF, uma página que só abre no seu computador. Aparece embaixo da resposta, também no celular. O app e o servidor precisam estar atualizados.
 > - **Melhorado:** o agente não perde mais o fio quando você aperta **Parar**, quando manda o primeiro print ou arquivo da conversa, ou quando volta depois de uma hora. Antes, a resposta seguinte só via o que tinha sido escrito na conversa: o que ele tinha lido e feito se perdia, e ele lia tudo de novo. Parar guarda o fio no Claude Code e no Codex; depois de uma hora, uma conversa muito longa ainda recomeça do resumo.
 > - **Corrigido:** na página do agente, a janela de adicionar contato do WhatsApp abria dentro do bloco, cortada, e o menu de como ele responde sumia perto do fim da tela.
 > - **Corrigido:** um agente que editava um arquivo com mais de 200 mil caracteres apagava o que vinha depois disso e dizia que tinha editado. Agora ele edita o arquivo inteiro. O que ele não consegue mudar sem estragar (mais de 10 MB, ou um texto que não é UTF-8) ele recusa, e diz por quê.
@@ -14,6 +15,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 ### Added
 
 - **Agents in WhatsApp groups.** On a number linked by QR code, give an agent a group the way you give it a contact, on the agent's page or in Settings › Phone. By default it answers only when called: someone mentions the number with @, replies to a message the agent sent, or writes the agent's name (you can do that from your own phone too). It then gets the group's latest messages, each with who wrote it, and answers quoting the message it is answering. Each group can also be set to answer at every message. "Every conversation" still leaves groups out, and of a group no agent was given only the name and the time of its last message are kept.
+- **Pictures and files from a lent computer, in the conversation.** An agent on a server that works on your computer can now show what it made there: a file from a lent folder or its working folder (`node_show_file`), or a page as your computer sees it, `localhost` included (`node_screenshot`). It appears under the reply like any other file, and the agent gets the picture back to check it. The browser's screenshots there arrive too. Files go up to 6 MB, and a bigger PNG or JPEG is made smaller first. The server goes by a file's content, not its name. An answer too big to send now says so at once, instead of leaving the agent waiting. Both the app and the server need this version.
 
 ### Changed
 
