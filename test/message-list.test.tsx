@@ -60,3 +60,37 @@ it('reveals and flashes a search hit outside the mounted batch, and keeps it whe
   await render(messages)
   expect(ids()).toContain('m1')
 })
+
+const line = (id: string, when: number): Message => ({ id, conversationId: 'channel', author: { kind: 'person', id: 'edu' }, text: id, at: when })
+// Each row and each day's line, in the order they read.
+const read = (): string[] => [...document.querySelectorAll('.messages > [data-id], .messages > .day-divider')].map((el) => el.getAttribute('data-id') ?? `-- ${el.textContent}`)
+
+it('marks where the day turns, live, and turns Today into Yesterday past midnight', async () => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 26, 23, 59) })
+  try {
+    const week = [line('old', new Date(2026, 11, 17, 10).getTime()), line('late', new Date(2026, 11, 26, 23, 58).getTime())]
+    await render(week)
+    expect(read()).toEqual(['-- 17 de dezembro', 'old', '-- Hoje', 'late'])
+    const row = document.querySelector('[data-id="late"]')
+    // Nobody writes: the name changes by itself.
+    await act(async () => { vi.advanceTimersByTime(3 * 60_000) })
+    expect(read()).toEqual(['-- 17 de dezembro', 'old', '-- Ontem', 'late'])
+    // Seconds after midnight, from the same person: a day of its own, and their name again.
+    await render([...week, line('early', new Date(2026, 11, 27, 0, 1).getTime())])
+    expect(read()).toEqual(['-- 17 de dezembro', 'old', '-- Ontem', 'late', '-- Hoje', 'early'])
+    expect(document.querySelector('[data-id="early"]')!.className).not.toContain('msg--grouped')
+    expect(document.querySelector('[data-id="late"]')).toBe(row)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('moves the line up when more of that day comes from further back, without drawing the row again', async () => {
+  const day = (h: number): number => new Date(2025, 5, 3, h).getTime()
+  await render([line('b', day(11)), line('c', day(12))])
+  const row = document.querySelector('[data-id="b"]')
+  expect(read()).toEqual(['-- 3 de junho de 2025', 'b', 'c'])
+  await render([line('a', day(10)), line('b', day(11)), line('c', day(12))])
+  expect(read()).toEqual(['-- 3 de junho de 2025', 'a', 'b', 'c'])
+  expect(document.querySelector('[data-id="b"]')).toBe(row)
+})

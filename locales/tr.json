@@ -2736,6 +2736,8 @@
   "ui.conversation.savedNSkills": "{n} skill kaydetti",
   "ui.conversation.savedTheSkillName": "{name} skill'ini {isNew, select, true {oluşturdu} other {değiştirdi}}",
   "ui.conversation.seeInSkills": "Skills'te gör",
+  "ui.dayDividers.today": "Bugün",
+  "ui.dayDividers.yesterday": "Dün",
   "ui.decisions.agent": "Ajan",
   "ui.decisions.anotherStep": "Başka bir adım…",
   "ui.decisions.answered": "Yanıtlandı",
