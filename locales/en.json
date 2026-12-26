@@ -4416,6 +4416,8 @@
   "ui.conversation.yourProfile": "your profile",
   "ui.conversation.yourRequest": "your request",
   "ui.conversation.yourRequest2": "Your request",
+  "ui.dayDividers.today": "Today",
+  "ui.dayDividers.yesterday": "Yesterday",
   "ui.decisions.agent": "The agent",
   "ui.decisions.anotherStep": "Another step…",
   "ui.decisions.answered": "Answered",

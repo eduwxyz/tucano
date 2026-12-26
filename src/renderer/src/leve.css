@@ -2593,6 +2593,17 @@ button.lv-grow-row:hover {
 .lvm--grouped {
   margin-top: -12px;
 }
+/* The list's own gap is the room around it. */
+.lv-chat .day-divider {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  font-size: 12px;
+}
+.lv-chat .day-divider::before,
+.lv-chat .day-divider::after {
+  background: var(--lv-line);
+}
 .lvm__face {
   flex: none;
   width: 32px;

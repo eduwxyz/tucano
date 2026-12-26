@@ -1754,6 +1754,31 @@ p.group-start__title {
 .msg--grouped {
   padding-top: 1px;
 }
+/* Where the conversation turns a day: a word between two hairlines, as quiet as a thread's count of replies. */
+.day-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: var(--chat-w);
+  margin: 0 auto;
+  padding: 14px 28px 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.day-divider::before,
+.day-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+/* The first thing in the list has the list's own room over it. */
+.messages > .day-divider:first-child {
+  padding-top: 0;
+}
 .msg__body {
   min-width: 0;
 }
@@ -4699,6 +4724,9 @@ body.is-resizing webview {
   padding-top: 14px;
 }
 .side-panel--thread .msg {
+  padding-inline: 16px;
+}
+.side-panel--thread .day-divider {
   padding-inline: 16px;
 }
 .side-panel--thread .system-line {

@@ -1,5 +1,7 @@
-import { useVisibleClock as useNow } from '../visible-clock'
+import { useVisibleClock as useNow, useVisibleDay } from '../visible-clock'
 import { useVirtualRows } from '../virtual-rows'
+import { dayStarts } from '../day-dividers'
+import { DayDivider } from './DayDivider'
 import { readingPosition, rememberReading } from '../session'
 import { captureThoughtLine, restoreThoughtLine, type ThoughtLine } from '../thought-reading'
 import { L, lang, locale } from '../../../shared/lang'
@@ -9,7 +11,7 @@ import { actionLabel, innerActions, isRunner } from '../../../shared/composio'
 import { alwaysRules, whatsappAlways } from '../../../shared/always'
 import { ruleTool, runnerRules } from '../../../shared/classify'
 import { kindLabel, actionVerb, COMPUTADOR, shellActions } from '../../../shared/actions'
-import { isValidElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type DragEvent, type ReactNode, type RefObject } from 'react'
+import { Fragment, isValidElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type DragEvent, type ReactNode, type RefObject } from 'react'
 import { StreamingMarkdown } from './StreamingMarkdown'
 import Markdown, { type ExtraProps } from 'react-markdown'
 import { StudyScreen } from './SpecialtyParts'
@@ -519,13 +521,14 @@ export function GroupStart({ conversationId }: { conversationId: string }): Reac
 const MESSAGE_BATCH = 16
 const rowKey = (row: Shown): string => (row.kind === 'message' ? row.message.id : row.key)
 
-type MessageListProps = { rootId?: string; messages: Message[]; replies?: Map<string, Message[]>; older?: boolean; conversationId: string; empty?: boolean; focus?: string; focusKey?: number; lead?: ReactNode }
+type MessageListProps = { rootId?: string; messages: Message[]; replies?: Map<string, Message[]>; older?: boolean; conversationId: string; empty?: boolean; focus?: string; focusKey?: number; lead?: ReactNode; days?: boolean }
 
+// `days`: a line where the day turns (off in the setup's chat with the Tuca, which starts and ends there).
 export function MessageList(props: MessageListProps): ReactNode {
   return <ConversationRows key={props.conversationId} {...props} />
 }
 
-function ConversationRows({ rootId, messages: all, replies, older, conversationId, empty, focus, focusKey, lead }: MessageListProps): ReactNode {
+function ConversationRows({ rootId, messages: all, replies, older, conversationId, empty, focus, focusKey, lead, days = true }: MessageListProps): ReactNode {
   // An answer sent from a decisions card shows on the card, not again as a message (Decisions.asShown).
   const everything = useStore((s) => messagesIn(s, conversationId)) // a list: the store compares a Map as always equal
   const messages = useMemo(() => asShown(all, cardAnswers(everything)), [all, everything])
@@ -566,6 +569,13 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     }
     return out
   }, [shown, agents, members])
+  // Where each day starts, over the first row of it that shows.
+  const root = useStore((s) => (rootId ? messageById(s, rootId, conversationId) : undefined))
+  const today = useVisibleDay(days) // past midnight, "Today" becomes "Yesterday" by itself
+  const opens = useMemo(
+    () => (days ? dayStarts(shown, (m) => obvious.has(m.id) || chain.hidden.has(m.id) || unsaid(m, leveRows), root) : undefined),
+    [days, shown, obvious, chain, leveRows, root, today]
+  )
   const editsChannel = useStore((s) => {
     const c = s.conversations.find((x) => x.id === conversationId)
     return !!c && canEditChannel(s, c)
@@ -762,6 +772,29 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     )
   }
 
+  // One row, by where it is in `shown`. `opensDay`: right under a day's line, so it says who it is again.
+  const row = (item: Shown, at: number, opensDay: boolean): ReactNode => {
+    if (item.kind === 'no-news') return <NoNewsLine line={item} focus={holder === item ? focus : undefined} replies={replies} />
+    if (item.kind === 'backstage') return <BackstageLine line={item} focus={holder === item ? focus : undefined} row={backstageRow} />
+    const m = item.message
+    if (obvious.has(m.id) || chain.hidden.has(m.id)) return null
+    const shelved = replies && (m.threadArchivedAt ? m : item.ask?.threadArchivedAt ? item.ask : undefined)
+    if (shelved) return <ArchivedThread root={shelved} rowId={m.id} />
+    const above = shown[at - 1]
+    const prev = above?.kind === 'message' ? above.message : undefined
+    const grouped =
+      !opensDay &&
+      !!prev &&
+      prev.author.kind === m.author.kind &&
+      (m.author.kind !== 'agent' || (prev.author.kind === 'agent' && prev.author.id === m.author.id)) &&
+      (m.author.kind !== 'person' || (prev.author.kind === 'person' && prev.author.id === m.author.id)) &&
+      m.at - prev.at < 5 * 60_000 &&
+      !m.run &&
+      m.author.kind !== 'system' &&
+      m.author.kind !== 'routine'
+    return <MessageRow message={m} grouped={grouped} replies={replies && (replies.get(m.id) ?? NO_REPLIES)} ask={item.ask} askReplies={item.ask && replies?.get(item.ask.id)} fold={m.id !== latestReply} earlier={chain.earlier.get(m.id)} />
+  }
+
   return (
     <div
       className="messages"
@@ -779,24 +812,14 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
       {lead}
       {windowed.top > 0 && <div aria-hidden="true" className="row-space" style={{ height: windowed.top }} />}
       {visible.map((item, i) => {
-        if (item.kind === 'no-news') return <NoNewsLine key={item.key} line={item} focus={holder === item ? focus : undefined} replies={replies} />
-        if (item.kind === 'backstage') return <BackstageLine key={item.key} line={item} focus={holder === item ? focus : undefined} row={backstageRow} />
-        const m = item.message
-        if (obvious.has(m.id) || chain.hidden.has(m.id)) return null
-        const shelved = replies && (m.threadArchivedAt ? m : item.ask?.threadArchivedAt ? item.ask : undefined)
-        if (shelved) return <ArchivedThread key={m.id} root={shelved} rowId={m.id} />
-        const above = shown[windowed.from + i - 1]
-        const prev = above?.kind === 'message' ? above.message : undefined
-        const grouped =
-          !!prev &&
-          prev.author.kind === m.author.kind &&
-          (m.author.kind !== 'agent' || (prev.author.kind === 'agent' && prev.author.id === m.author.id)) &&
-          (m.author.kind !== 'person' || (prev.author.kind === 'person' && prev.author.id === m.author.id)) &&
-          m.at - prev.at < 5 * 60_000 &&
-          !m.run &&
-          m.author.kind !== 'system' &&
-          m.author.kind !== 'routine'
-        return <MessageRow key={m.id} message={m} grouped={grouped} replies={replies && (replies.get(m.id) ?? NO_REPLIES)} ask={item.ask} askReplies={item.ask && replies?.get(item.ask.id)} fold={m.id !== latestReply} earlier={chain.earlier.get(m.id)} />
+        const day = opens?.get(item)
+        // Always in the same place beside its row: a line that comes or goes (older messages of that day arriving) never draws the row again.
+        return (
+          <Fragment key={rowKey(item)}>
+            {day !== undefined && <DayDivider day={day} />}
+            {row(item, windowed.from + i, day !== undefined)}
+          </Fragment>
+        )
       })}
       {windowed.bottom > 0 && <div aria-hidden="true" className="row-space" style={{ height: windowed.bottom }} />}
       {farFromBottom && (
@@ -809,6 +832,15 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     </div>
   )
 }
+
+// What came back from handed work, where it was asked, and draws nothing there: whoever asked says it. In Leve
+// the Tuca always does; elsewhere an answer that came back, while a question still shows (ReturnedLine).
+// (The word that a private hand-off ended is the agent's own fixed line: it shows.)
+const cameBack = (m: Message): boolean => {
+  const from = m.run?.delegation
+  return m.author.kind === 'agent' && !!from && !from.private && from.to === m.author.id && m.conversationId !== from.conversationId
+}
+const unsaid = (m: Message, leve: boolean): boolean => cameBack(m) && (leve || m.run?.delegation?.back === 'result')
 
 // Steps worth a card in Leve: what someone at work did, not the Tuca reading the request.
 const shownSteps = (run: Message['run']): boolean => !!run?.steps.some((st) => st.kind !== 'steer')
@@ -994,9 +1026,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
 
   if (leve) {
     // What came back from handed work: the Tuca brings it in his own words; the card above says who did what.
-    // (The word that a private hand-off ended is the colleague's own fixed line, and all the group gets of it: it shows.)
-    const back = message.run?.delegation
-    if (message.author.kind === 'agent' && back && !back.private && back.to === message.author.id && message.conversationId !== back.conversationId) return null
+    if (unsaid(message, true)) return null
     const words = text ? (
       <div className="md lvm__text">
         {agent && message.run?.status !== 'working' ? (
@@ -1100,10 +1130,9 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
   // What came back from handed work, where it was asked: a line, not a voice. Whoever did it speaks in
   // its own channel; here only whoever I asked does.
   const from = message.run?.delegation
-  // (The word that a private hand-off ended is the agent's own fixed line: it reads as a message, with the line under it.)
   // An answer goes without a line: the request's chip already says it ended, and whoever asked speaks next.
   // A question stays, open: it is the one thing here waiting on me.
-  if (message.author.kind === 'agent' && from && !from.private && from.to === message.author.id && message.conversationId !== from.conversationId) return from.back === 'result' ? null : <ReturnedLine message={message} at={from} agent={agent} text={text} components={agentMarkdown} />
+  if (from && cameBack(message)) return unsaid(message, false) ? null : <ReturnedLine message={message} at={from} agent={agent} text={text} components={agentMarkdown} />
 
   if (folded) return <RequestRow message={message} replies={replies ?? NO_REPLIES} inThread={!!message.threadId} />
 
