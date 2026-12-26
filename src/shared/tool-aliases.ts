@@ -187,8 +187,9 @@ const renameArgs = (v: unknown): unknown => {
   for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
     const key = ownValue(ARG_RENAMES, k) ?? k
     // Today's word wins when a call somehow has both.
-    if (key !== k && key in (v as Record<string, unknown>)) continue
-    out[key] = renameValue(key, renameArgs(x))
+    if (key !== k && Object.hasOwn(v as Record<string, unknown>, key)) continue
+    // defineProperty, not out[key]: an argument named __proto__ must stay an own argument, not the prototype.
+    Object.defineProperty(out, key, { value: renameValue(key, renameArgs(x)), enumerable: true, writable: true, configurable: true })
   }
   return out
 }
