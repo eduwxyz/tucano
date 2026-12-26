@@ -4,6 +4,7 @@ import { useKeyboardHeight } from '../ui/Scaffolds';
 import {
   ActivityIndicator,
   Animated,
+  AppState,
   Easing,
   FlatList,
   Keyboard,
@@ -25,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { Author, deepEqual, plain, type Agent, type Conversation, type Message, type Routine, type Run } from '../core/Models';
+import { dayOf, dayStarts } from '../core/DayStarts';
 import { Help } from '../app/Help';
 import { Route, useNav, useTabShown } from '../app/Nav';
 import { Refusal, useLive, useStore, type Store } from '../app/Store';
@@ -375,6 +377,7 @@ function MessageList({ conversationId, threadRootId, all }: { conversationId: st
 
   // What's shown is a window (the latest 50), so this stays light.
   const messages = shownCount >= all.length ? all : all.slice(all.length - shownCount);
+  const days = useMemo(() => dayStarts(all, threadRootId != null), [all, threadRootId]);
   const more = all.length > messages.length || (threadRootId == null && !store.wholeHistory.has(conversationId) && all.length >= 50);
 
   const toEnd = (animated: boolean) => list.current?.scrollToEnd({ animated });
@@ -482,10 +485,13 @@ function MessageList({ conversationId, threadRootId, all }: { conversationId: st
       }}
       keyExtractor={(m) => m.id}
       renderItem={({ item: m, index: i }) => {
-        const grouped = i > 0 && together(messages[i - 1], m);
-        const tailOf = i + 1 >= messages.length || !together(m, messages[i + 1]);
+        const day = days.get(m.id);
+        // Under a day's line, who it is again.
+        const grouped = i > 0 && day == null && together(messages[i - 1], m);
+        const tailOf = i + 1 >= messages.length || days.has(messages[i + 1].id) || !together(m, messages[i + 1]);
         return (
           <View style={{backgroundColor:highlight===m.id?T.accentSoft:undefined}}>
+            {day != null ? <DayDivider day={day} /> : null}
             <MessageRow
               message={m}
               grouped={grouped}
@@ -544,6 +550,33 @@ function MessageList({ conversationId, threadRootId, all }: { conversationId: st
         />
       }
     />
+  );
+}
+
+/** Today, as midnight on the phone's clock; past it, or back in the app on another day, it changes by itself. */
+function useToday(): number {
+  const [today, setToday] = useState(() => dayOf(Date.now()));
+  useEffect(() => {
+    const look = () => setToday(dayOf(Date.now()));
+    const midnight = new Date(today);
+    midnight.setDate(midnight.getDate() + 1);
+    const timer = setTimeout(look, Math.max(1000, midnight.getTime() - Date.now()));
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') look(); });
+    return () => { clearTimeout(timer); sub.remove(); };
+  }, [today]);
+  return today;
+}
+
+/** Over the first message of a day: "Hoje", "Ontem", "17 de dezembro". */
+function DayDivider({ day }: { day: number }) {
+  const T = useTheme();
+  useToday();
+  return (
+    <View accessibilityRole="header" style={{ alignSelf: 'stretch', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 4, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <View style={{ flex: 1, height: 1, backgroundColor: T.border }} />
+      <Text style={[body(12), { color: T.text3 }]}>{When.day(day)}</Text>
+      <View style={{ flex: 1, height: 1, backgroundColor: T.border }} />
+    </View>
   );
 }
 

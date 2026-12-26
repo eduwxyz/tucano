@@ -79,6 +79,7 @@ struct ChatScreen: View {
         // An answer sent from a decisions card shows on the card, not again as a message (CardAnswers).
         let (all, typed) = CardAnswers.shown(everything) { $0.author.isHuman }
         let messages = Array(all.suffix(shown))
+        let days = DayStarts.of(all, inThread: threadRootId != nil)
         let more = all.count > messages.count || (threadRootId == nil && !store.wholeHistory.contains(conversationId) && all.count >= 50)
         return ScrollViewReader { proxy in
             ScrollView {
@@ -102,8 +103,10 @@ struct ChatScreen: View {
                         Hello(agent: a, conversationId: conversationId)
                     }
                     ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
-                        let grouped = i > 0 && Self.together(messages[i - 1], m)
-                        let tail = i + 1 >= messages.count || !Self.together(m, messages[i + 1])
+                        // Under a day's line, who it is again.
+                        let grouped = i > 0 && days[m.id] == nil && Self.together(messages[i - 1], m)
+                        let tail = i + 1 >= messages.count || days[messages[i + 1].id] != nil || !Self.together(m, messages[i + 1])
+                        if let day = days[m.id] { DayDivider(day: day) }
                         MessageRow(message: m, shownText: typed[m.id], grouped: grouped, tail: tail, inThread: threadRootId != nil) { store.go(.thread(conversationId, m.id)) }
                             .equatable()
                             .background(highlight == m.id ? Theme.accentSoft : .clear)
@@ -215,6 +218,25 @@ struct ChatScreen: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityHint(String(localized: "Abre a página de \(a.name)"))
         }
+    }
+}
+
+/// Over the first message of a day: "Hoje", "Ontem", "17 de dezembro". Left open past midnight, it changes by itself.
+struct DayDivider: View {
+    let day: Date
+    @State private var now = Date()
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Rectangle().fill(Theme.border).frame(height: 1)
+            Text(When.day(day, now: now)).font(.caption).foregroundStyle(Theme.text3).fixedSize()
+            Rectangle().fill(Theme.border).frame(height: 1)
+        }
+        .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        // Also said when the phone wakes on another day.
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in now = Date() }
     }
 }
 

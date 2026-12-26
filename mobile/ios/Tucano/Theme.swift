@@ -122,6 +122,16 @@ enum When {
         return d.formatted(.dateTime.day().month(.abbreviated))
     }
 
+    /// A day's name: "Hoje", "Ontem", "17 de dezembro" (with its year only when it isn't this one).
+    static func day(_ day: Date, now: Date = .now) -> String {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        if day >= today { return String(localized: "Hoje") } // (a server's clock a little ahead is still today)
+        if day == calendar.date(byAdding: .day, value: -1, to: today) { return String(localized: "Ontem") }
+        let date = Date.FormatStyle.dateTime.day().month(.wide)
+        return day.formatted(calendar.isDate(day, equalTo: now, toGranularity: .year) ? date : date.year())
+    }
+
     static func ahead(_ ms: Double) -> String {
         let d = Date(timeIntervalSince1970: ms / 1000)
         let time = d.formatted(date: .omitted, time: .shortened)
