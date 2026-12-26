@@ -4,7 +4,7 @@ import { LOGOS } from '../src/renderer/src/connector-logos'
 
 describe('the connector catalog', () => {
   it('lists each service once, at an https address, in a category that exists', () => {
-    expect(CATALOG.length).toBe(56)
+    expect(CATALOG.length).toBe(57)
     expect(new Set(CATALOG.map((c) => c.id)).size).toBe(CATALOG.length)
     const remote = CATALOG.filter((c) => !c.local)
     expect(new Set(remote.map((c) => c.url)).size).toBe(remote.length)
@@ -42,6 +42,7 @@ describe('the connector catalog', () => {
     expect(searchCatalog('tiktok').map((c) => c.id)).toEqual(['monid'])
     expect(searchCatalog('youtube').map((c) => c.id)).toEqual(['monid'])
     expect(searchCatalog('reddit').map((c) => c.id)).toEqual(['monid'])
+    expect(searchCatalog('1password').map((c) => c.id)).toEqual(['1password'])
     expect(searchCatalog('zzz')).toEqual([])
     expect(searchCatalog('  ')).toHaveLength(CATALOG.length)
   })
@@ -49,6 +50,7 @@ describe('the connector catalog', () => {
   it('fills in what a service asks, however much of its address was pasted', () => {
     const get = (id: string) => CATALOG.find((c) => c.id === id)!
     expect(catalogInput(get('linear'))).toEqual({ name: 'Linear', kind: 'remote', url: 'https://mcp.linear.app/mcp', auth: 'oauth' })
+    expect(catalogInput(get('1password'))).toEqual({ name: '1Password Environments', kind: 'stdio', command: '1password-mcp', args: [], env: {} })
     expect(catalogInput(get('monid'))).toEqual({ name: 'Monid', kind: 'remote', url: 'https://mcp.monid.ai/v1', auth: 'oauth' })
     expect(catalogInput(get('mofi'))).toEqual({ name: 'Mofi', kind: 'remote', url: 'https://omofi.com.br/api/mcp', auth: 'oauth' }) // the server, not its page at /mcp
     expect(catalogInput(get('supabase'))).toEqual({ name: 'Supabase', kind: 'remote', url: 'https://mcp.supabase.com/mcp', auth: 'oauth' })
@@ -73,6 +75,7 @@ describe('the connector catalog', () => {
     const get = (id: string) => CATALOG.find((c) => c.id === id)!
     for (const [id, values] of [
       ['linear', {}],
+      ['1password', {}],
       ['monid', {}],
       ['github', { token: 't' }],
       ['dynatrace', { environment: 'abc', token: 't' }],
@@ -112,6 +115,17 @@ describe('the connector catalog', () => {
       expect(get(id).note?.()).toMatch(/código|code/)
     }
     expect(get('microsoft-365').note?.()).toMatch(/admin/)
+  })
+
+  it('runs 1Password Environments on this computer, with writes and local mounts off by default', () => {
+    const op = CATALOG.find((c) => c.id === '1password')!
+    expect(op.category).toBe('dev')
+    expect(op.note?.()).toMatch(/1Password/)
+    expect(op.note?.()).toMatch(/Integrar com clientes MCP|Integrate with MCP clients/)
+    expect(op.readTools).toEqual(['authenticate'])
+    expect(op.offTools).toEqual(['append_secrets', 'create_environment', 'rename_environment', 'create_local_env_file'])
+    // A connector added by hand with the same command is recognized as this one.
+    expect(entryOf({ kind: 'stdio', command: '1password-mcp', args: [] })?.id).toBe('1password')
   })
 
   it('warns, before connecting, when the data goes through a third party or costs money', () => {

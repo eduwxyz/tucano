@@ -17,6 +17,8 @@ describe('catalogView', () => {
     expect(view.find((v) => v.id === 'azure-devops')?.runs).toBe('npx -y @azure-devops/mcp')
     expect(view.find((v) => v.id === 'linear')).toEqual({ id: 'linear', name: 'Linear', category: 'dev', about: expect.any(String), auth: 'oauth' })
     expect(view.find((v) => v.id === 'monid')).toMatchObject({ category: 'research', auth: 'oauth', warning: expect.stringContaining('Monid') })
+    expect(view.find((v) => v.id === '1password')).toMatchObject({ category: 'dev', auth: 'none', runs: '1password-mcp', note: expect.stringContaining('1Password') })
+    expect(view.find((v) => v.id === 'microsoft-365')?.note).toBeDefined()
   })
 
   it('an entry added from the phone becomes the same input as on the desktop', () => {

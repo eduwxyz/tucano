@@ -3195,6 +3195,8 @@
   "shared.classifiers.whatAnAgentClicksInAPage": "What an agent clicks in a page",
   "shared.classifiers.whoRepliesInAChannel": "Who replies in a channel",
   "shared.classifiers.yourGateway": "Your gateway",
+  "shared.connectorCatalog.1passwordNeedsTheDesktopApp": "Needs the 1Password desktop app on the machine running the connector, with Settings › Developer › Integrate with MCP clients turned on. Authorization happens in 1Password; the server only sees names, never secret values. Writes and local .env mounts start off.",
+  "shared.connectorCatalog.about.1password": "1Password Environments: secret names for your projects",
   "shared.connectorCatalog.about.aave": "Aave protocol data",
   "shared.connectorCatalog.about.airtable": "Bases and tables",
   "shared.connectorCatalog.about.atlassian": "Jira issues and Confluence pages",
