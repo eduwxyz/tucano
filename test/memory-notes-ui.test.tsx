@@ -154,4 +154,12 @@ describe('routines scheduled in a reply', () => {
     await show(<RoutineNotes ids={['r1']} />)
     expect(pill().textContent).toBe('Agendou uma rotina')
   })
+
+  it('a one-off that ran says so, and one given a new date after it ran is off', async () => {
+    const ran = (id: string, date: string): Routine => ({ ...routine(id, id), schedule: { days: [], time: '09:00', once: true, date }, lastAt: 1 })
+    routines = [ran('r1', '2020-01-01'), ran('r2', '2999-01-01')]
+    await show(<RoutineNotes ids={['r1', 'r2']} />)
+    await click(pill())
+    expect([...document.querySelectorAll('.note-pop__item .muted')].map((x) => x.textContent?.split(' · ').at(-1))).toEqual(['já rodou', 'desligada'])
+  })
 })
