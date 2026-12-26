@@ -912,7 +912,7 @@ function usageInventory(): void {
   }
 }
 setInterval(usageInventory, 60 * 60_000).unref()
-const placeOf = (conversationId: string, threadId?: string): 'dm' | 'channel' | 'thread' => (threadId ? 'thread' : db.conversation(conversationId)?.kind === 'channel' ? 'channel' : 'dm')
+const placeOf = (conversationId: string, threadId?: string): 'dm' | 'channel' | 'thread' => (threadId ? 'thread' : db.conversationOwner(conversationId)?.kind === 'channel' ? 'channel' : 'dm')
 const usagePlaceOfMessage = (messageId: string): 'dm' | 'channel' | 'thread' | 'other' => {
   const m = db.message(messageId)
   return m ? placeOf(m.conversationId, m.threadId) : 'other'
@@ -2196,8 +2196,9 @@ function tucaConversations(tucaId: string, person: string): Conversation[] {
 // the person named the conversation themselves meanwhile.
 function nameTucaConversation(m: Message): void {
   if (m.author.kind !== 'person' || m.threadId) return
-  const c = db.conversation(m.conversationId)
-  if (!c || c.kind !== 'dm' || db.agent(c.name)?.kind !== 'tuca') return
+  const where = db.conversationOwner(m.conversationId)
+  if (where?.kind !== 'dm' || db.agent(where.name)?.kind !== 'tuca') return
+  const c = db.conversation(m.conversationId)!
   const first = db.firstRequest(c.id)
   if (first?.id !== m.id) return
   const own = shortTitle(m.text)

@@ -262,10 +262,10 @@ describe('a message edited', () => {
   it('edited while the app picks who answers, is answered once', async () => {
     const nina = (await snap()).agents.find((a) => a.handle === 'nina')!
     const two = await ana.call<string>('createChannel', { name: 'duas', agentIds: [lia.id, nina.id] })
-    const m = await send(ana, two, 'quem cuida do jardim?')
+    const m = await send(ana, two, 'quem cuida do jardim? demore 1 s') // the pick takes the second, so the edit lands inside it
     await ana.call('editMessage', { messageId: m.id, text: '@nina cuida do jardim?' })
     await answered(m.id)
-    await new Promise((r) => setTimeout(r, 300)) // the first pick had time to come back
+    await new Promise((r) => setTimeout(r, 1_200)) // the first pick had time to come back
     await quiet()
     expect((await said(two)).filter((x) => x.author.kind === 'agent').map((x) => x.author)).toEqual([{ kind: 'agent', id: nina.id }])
   })

@@ -5,8 +5,8 @@ import type { VaultKey, VaultLogin, VaultUse } from '../shared/vault'
 import { finishOf } from './agent-look'
 import type { StoredSession } from './sessions'
 import { MAX_MONTHLY_LIMIT, safeLimit } from '../shared/limits'
-import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { constants, copyFileSync, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { ALL_PARTS, GENERAL_SETTINGS, WORKSPACE_PARTS, type WorkspaceParts } from '../shared/workspaces'
 import { dirname, join } from 'node:path'
 import { foldText } from '../shared/fold-text'
@@ -1060,6 +1060,9 @@ function parseAccess(v: unknown): PersonAccess | undefined {
 // countedTokens, in SQL: cache reads count CACHE_READ_WEIGHT, and more of them than input came apart from it.
 const COUNTED = `(CASE WHEN cache_read_tokens > input_tokens THEN input_tokens + cache_read_tokens * ${CACHE_READ_WEIGHT} ELSE input_tokens - cache_read_tokens * ${1 - CACHE_READ_WEIGHT} END) + output_tokens`
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+// A connector's tool without what it takes (input_schema, often kilobytes): a reply lists every connector many times,
+// and no list shows the schemas.
+const TOOL_COLUMNS = 'name, description, cls, cls_floor, enabled, high_risk, remote_high_risk, is_new'
 // A JSON list of ids kept in a column; anything else reads as none.
 const idList = (v: unknown): string[] => {
   try {
@@ -1084,6 +1087,35 @@ export const unsynced = (db: DatabaseSync): void => {
   if (process.env['TUCANO_DB_SYNC'] === 'off') db.exec('PRAGMA synchronous = OFF')
 }
 
+// The tests also make a new database hundreds of times a run, and each one ran the whole list of
+// migrations: some 60 ms of CPU, most of it in COLUMNS' ALTERs (SQLite checks the whole schema again on
+// each), and 1.7 MB written. TUCANO_DB_TEMPLATES (test/helpers/worker-temp.ts) is a folder where the
+// first new database of a run leaves a copy, and the ones after it start from that copy. Only a new
+// database does: a file that is there migrates as always. The name carries the schema's code, so a
+// watched run that changes it makes another. Nobody else sets it.
+let schemaHash: string | undefined
+const templateFor = (file: string): string | undefined => {
+  const dir = process.env['TUCANO_DB_TEMPLATES']
+  // A journal left without its database would be read into the copy; SQLite drops it for a new file.
+  if (!dir || (file !== ':memory:' && (existsSync(file) || existsSync(`${file}-wal`)))) return undefined
+  schemaHash ??= createHash('sha1').update([...MIGRATIONS, JSON.stringify(COLUMNS), String(freshSchema), String(Db.prototype['migrate'])].join('\n')).digest('hex').slice(0, 12)
+  return join(dir, `schema-${schemaHash}.db`)
+}
+
+// Where the copy for a new database is, or undefined: there is no template yet, or it couldn't be copied
+// (Windows locks one that is being replaced), and the migrations run. A database asked for in memory gets a file too.
+const copyOf = (template: string, file: string): string | undefined => {
+  if (!existsSync(template)) return undefined
+  const path = file === ':memory:' ? join(dirname(template), `memory-${randomUUID()}.db`) : file
+  try {
+    copyFileSync(template, path, constants.COPYFILE_FICLONE)
+    return path
+  } catch {
+    rmSync(path, { force: true })
+    return undefined
+  }
+}
+
 export class Db {
   private db: DatabaseSync
   // The file was new: the first run, when the starter team goes in. Not merely
@@ -1091,14 +1123,36 @@ export class Db {
   created = false
 
   constructor(private file: string) {
-    this.db = new DatabaseSync(file)
+    const template = templateFor(file)
+    const copy = template && copyOf(template, file)
+    this.db = new DatabaseSync(copy || file)
     this.keepStatements()
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;')
     // The message search compares without accents or case (SQLite's LIKE ignores case in ASCII only).
     this.db.function('tucano_fold', { deterministic: true }, (t: unknown) => (typeof t === 'string' ? foldText(t) : t) as string | null)
     unsynced(this.db)
+    if (copy) {
+      // The one thing the migrations make at random: the owner's id. Two databases never share it.
+      this.db.exec('UPDATE people SET id = lower(hex(randomblob(16)))')
+      this.created = true
+      return
+    }
     try { this.migrate(file) }
     catch (error) { this.db.close(); throw error }
+    if (template && this.created) this.leaveTemplate(template)
+  }
+
+  // Whole or not at all: other test files are looking for it. One that can't be left (Windows refuses to
+  // replace a file someone is copying) is only time, not a failure.
+  private leaveTemplate(template: string): void {
+    if (existsSync(template)) return
+    const mine = `${template}.${randomUUID()}`
+    try {
+      this.backupTo(mine)
+      renameSync(mine, template)
+    } catch {
+      rmSync(mine, { force: true })
+    }
   }
 
   close(): void {
@@ -1455,8 +1509,11 @@ export class Db {
   }
 
   private toAgent(r: Row, awaited = this.awaited()): Agent {
+    const id = str(r['id'])
+    const sum = (): number => this.usedThisMonth(id)
+    let used: number | undefined
     return {
-      id: str(r['id']),
+      id,
       name: str(r['name']),
       handle: str(r['handle']),
       role: str(r['role']),
@@ -1470,7 +1527,12 @@ export class Db {
       effort: str(r['effort']) as Effort,
       limit: Number(r['limit_tokens']),
       maxRoutines: routineCap(Number(r['max_routines'])),
-      used: this.usedThisMonth(str(r['id'])),
+      // Added up the first time someone looks at it (the window, the phones), not at every read: it goes through the
+      // agent's receipts of the month, and a reply reads the whole team many times only for names and grants.
+      // What stops an agent at its limit asks usedThisMonth itself.
+      get used() {
+        return (used ??= sum())
+      },
       grants: JSON.parse(str(r['grants']) || '{}') as Agent['grants'],
       memory: (str(r['memory_mode']) || 'auto') as MemoryMode,
       computer: r['computer'] === 1,
@@ -1910,6 +1972,14 @@ export class Db {
     return Number(row.n)
   }
 
+  // Whether this person has anything unread where a message is: unread() > 0, without counting. The message itself is
+  // asked about first: it was new to them when its reply started, so unless they read it since, that settles it.
+  private hasUnread(message: Pick<Message, 'id' | 'conversationId'>, personId: string): boolean {
+    const sql = 'SELECT 1 FROM unread x JOIN messages m ON m.id = x.message_id WHERE x.person_id = ? AND m.conversation_id = ?'
+    if (this.db.prepare(`${sql} AND x.message_id = ? LIMIT 1`).get(personId, message.conversationId, message.id)) return true
+    return !!this.db.prepare(`${sql} LIMIT 1`).get(personId, message.conversationId)
+  }
+
   // Who reads a conversation: a DM's person; a channel's, everyone with access.
   private readers(conversationId: string): string[] {
     const c = this.conversationOwner(conversationId)
@@ -1956,7 +2026,7 @@ export class Db {
         if (p === writer) continue
         const open = viewing instanceof Map ? viewing.get(p) : p === owner ? viewing : null
         if (open === message.conversationId) continue
-        if (phase !== 'working' && phase !== 'message' && this.unread(message.conversationId, p) > 0) continue
+        if (phase !== 'working' && phase !== 'message' && this.hasUnread(message, p)) continue
         this.db.prepare('INSERT OR IGNORE INTO unread (person_id, message_id, phase) VALUES (?, ?, ?)').run(p, message.id, phase)
         more = true
       }
@@ -2045,8 +2115,10 @@ export class Db {
   }
 
   // Whether a reply in a conversation waits to try again by itself (Runner.waitToRetry).
+  // The + keeps SQLite off the indexes by conversation, which read every message there: messages_retry
+  // holds only the replies waiting, in the whole Tucano. Every 30 seconds, for each routine that waits for quiet.
   retryingIn(conversationId: string): boolean {
-    return !!this.db.prepare("SELECT 1 FROM messages WHERE json_extract(run, '$.retryAt') IS NOT NULL AND conversation_id = ? LIMIT 1").get(conversationId)
+    return !!this.db.prepare("SELECT 1 FROM messages WHERE json_extract(run, '$.retryAt') IS NOT NULL AND +conversation_id = ? LIMIT 1").get(conversationId)
   }
 
   // The latest question waiting for me, however much was said after it. `threadId`: in that thread; null: outside threads.
@@ -2085,16 +2157,22 @@ export class Db {
 
   // Threads quiet since `before`, active after `since`, with something said after their summary.
   // From the replies (the thread index), then each one's first message: not every message, every minute.
+  // Only the replies after `since` are opened: a thread's last one is among them, or the thread is out anyway.
   quietThreads(before: number, since: number): { id: string; conversationId: string; last: number }[] {
     const rows = this.db
       .prepare(
         `SELECT r.id, r.conversation_id, t.last, COALESCE(json_extract(r.thread_summary, '$.until'), 0) AS until
-         FROM (SELECT thread_id, MAX(at) AS last FROM messages WHERE thread_id IS NOT NULL AND author_kind != 'system' GROUP BY thread_id) t
+         FROM (SELECT thread_id, MAX(at) AS last FROM messages WHERE thread_id IS NOT NULL AND at > ? AND author_kind != 'system' GROUP BY thread_id) t
          CROSS JOIN messages r ON r.id = t.thread_id
-         WHERE r.thread_id IS NULL AND t.last < ? AND t.last > ? AND t.last > until ORDER BY t.last`
+         WHERE r.thread_id IS NULL AND t.last < ? AND t.last > until ORDER BY t.last`
       )
-      .all(before, since) as Row[]
+      .all(since, before) as Row[]
     return rows.map((r) => ({ id: str(r['id']), conversationId: str(r['conversation_id']), last: Number(r['last']) }))
+  }
+
+  // How many replies a thread got after `at`, the system's notes left out. What they say and their steps aren't read.
+  repliesAfter(conversationId: string, threadId: string, at: number): number {
+    return Number(this.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE conversation_id = ? AND thread_id = ? AND at > ? AND author_kind != 'system'").get(conversationId, threadId, at)?.['n'] ?? 0)
   }
 
   // The agents' replies, newest first (what ran: src/core/mcp.ts's list_runs). `agentId`: only its; `since`: after then.
@@ -2577,7 +2655,7 @@ export class Db {
       icon: r['icon'] ? str(r['icon']) : undefined,
       scope: r['scope'] === 'person' ? 'person' : 'team',
       timeoutSeconds: typeof r['timeout_seconds'] === 'number' ? r['timeout_seconds'] : undefined,
-      tools: this.tools(id).map(({ inputSchema: _, ...t }) => t)
+      tools: (this.db.prepare(`SELECT ${TOOL_COLUMNS} FROM connector_tools WHERE connector_id = ? ORDER BY rowid`).all(id) as Row[]).map((t) => this.toTool(t))
     }
   }
 
@@ -2679,22 +2757,29 @@ export class Db {
 
   tools(connectorId: string): (ConnectorTool & { inputSchema: Record<string, unknown> })[] {
     const rows = this.db.prepare('SELECT * FROM connector_tools WHERE connector_id = ? ORDER BY rowid').all(connectorId) as Row[]
-    return rows.map((r) => {
-      // What the server said can't be loosened: a class under its floor reads as the floor, its high-risk mark holds.
-      const floor = r['cls_floor'] ? (str(r['cls_floor']) as ToolClass) : undefined
-      const locked = r['remote_high_risk'] === 1
-      return {
-        name: str(r['name']),
-        description: str(r['description']),
-        inputSchema: JSON.parse(str(r['input_schema']) || '{}') as Record<string, unknown>,
-        cls: stricter(str(r['cls']) as ToolClass, floor),
-        enabled: r['enabled'] === 1,
-        highRisk: r['high_risk'] === 1 || locked,
-        isNew: r['is_new'] === 1,
-        ...(floor ? { floor } : {}),
-        ...(locked ? { lockedHighRisk: true } : {})
-      }
-    })
+    return rows.map((r) => ({ ...this.toTool(r), inputSchema: JSON.parse(str(r['input_schema']) || '{}') as Record<string, unknown> }))
+  }
+
+  // One of them as it is now, without its schema: asked at every call.
+  tool(connectorId: string, name: string): ConnectorTool | undefined {
+    const r = this.db.prepare(`SELECT ${TOOL_COLUMNS} FROM connector_tools WHERE connector_id = ? AND name = ?`).get(connectorId, name) as Row | undefined
+    return r && this.toTool(r)
+  }
+
+  private toTool(r: Row): ConnectorTool {
+    // What the server said can't be loosened: a class under its floor reads as the floor, its high-risk mark holds.
+    const floor = r['cls_floor'] ? (str(r['cls_floor']) as ToolClass) : undefined
+    const locked = r['remote_high_risk'] === 1
+    return {
+      name: str(r['name']),
+      description: str(r['description']),
+      cls: stricter(str(r['cls']) as ToolClass, floor),
+      enabled: r['enabled'] === 1,
+      highRisk: r['high_risk'] === 1 || locked,
+      isNew: r['is_new'] === 1,
+      ...(floor ? { floor } : {}),
+      ...(locked ? { lockedHighRisk: true } : {})
+    }
   }
 
   // Applies the server's current tool list. On the first sync every tool comes
@@ -3052,6 +3137,11 @@ export class Db {
 
   artifacts(): Artifact[] {
     return (this.db.prepare('SELECT * FROM artifacts ORDER BY created_at').all() as Row[]).map((r) => this.toArtifact(r))
+  }
+
+  // What people attached in one conversation (a file of an agent's has the agent's id).
+  attachedIn(conversationId: string): Artifact[] {
+    return (this.db.prepare("SELECT * FROM artifacts WHERE conversation_id = ? AND agent_id = '' ORDER BY created_at").all(conversationId) as Row[]).map((r) => this.toArtifact(r))
   }
 
   artifact(id: string): Artifact | undefined {
@@ -3934,7 +4024,7 @@ export class Db {
   // ---------- jobs (src/core/jobs.ts) ----------
 
   saveJob(j: Job): void {
-    if (!this.conversation(j.conversationId)) return
+    if (!this.conversationOwner(j.conversationId)) return
     this.db.prepare('INSERT INTO jobs (id, conversation_id, state, data, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state, data = excluded.data').run(j.id, j.conversationId, j.state, JSON.stringify(j), j.createdAt)
   }
 
