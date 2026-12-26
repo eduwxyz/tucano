@@ -310,6 +310,8 @@
   "core.computer.onlyFoldersInsideYourHome": "Só dá pra usar pastas dentro da sua pasta de usuário.",
   "core.computer.onlyHttpAndHttpsUrls": "Só URLs http e https.",
   "core.computer.pathIsBinaryUseShowFileTo": "{path} é binário. Use show_file pra mostrar ou bash pra inspecionar.",
+  "core.computer.pathIsTooBigToEdit": "{path} passa de {mb} MB, grande demais pro edit_file. Mude com bash (sed, um script Python).",
+  "core.computer.pathIsntUtf8SoEditing": "{path} não é texto em UTF-8, e o edit_file estragaria os acentos. Mude com bash, na codificação dele.",
   "core.computer.pathNowLeadsToNowNotToThe": "{path} agora leva a {now}, não à pasta emprestada. Devolva essa pasta e empreste de novo.",
   "core.computer.port": "porta",
   "core.computer.portItListensOn": "A porta em que ele escuta.",

@@ -6,10 +6,15 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 > **Em português:**
 > - **Melhorado:** o agente não perde mais o fio quando você aperta **Parar**, quando manda o primeiro print ou arquivo da conversa, ou quando volta depois de uma hora. Antes, a resposta seguinte só via o que tinha sido escrito na conversa: o que ele tinha lido e feito se perdia, e ele lia tudo de novo. Parar guarda o fio no Claude Code e no Codex; depois de uma hora, uma conversa muito longa ainda recomeça do resumo.
+> - **Corrigido:** um agente que editava um arquivo com mais de 200 mil caracteres apagava o que vinha depois disso e dizia que tinha editado. Agora ele edita o arquivo inteiro. O que ele não consegue mudar sem estragar (mais de 10 MB, ou um texto que não é UTF-8) ele recusa, e diz por quê.
 
 ### Changed
 
 - **Agents keep what they read and did after a Stop, a first attachment or a break.** The next reply used to start over from the words of the conversation alone, without the files it had opened or the commands it had run. Stop now asks Claude Code and Codex to end the turn instead of ending their session, and if a call was under way the agent is told it may have happened, so it isn't done twice. The tools to look at an attachment again are there from the first reply, so the first screenshot no longer changes the agent's list of tools and ends its session. And a session no bigger than 60,000 tokens goes on for up to 7 days, instead of 55 minutes; a bigger one still starts over from the summary, since resuming it would cost more.
+
+### Fixed
+
+- **Editing a long file no longer cuts it.** `edit_file` wrote back what `read_file` shows the model, which stops at 200,000 characters: the rest of the file was lost, and the agent was told the edit went fine. It now edits the file as it is on disk, on this computer, on a connected one and in the Linux computer. A file it would spoil (over 10 MB, or text that isn't UTF-8) is refused and left as it was.
 
 ## [0.9.0] - 2026-12-24
 
