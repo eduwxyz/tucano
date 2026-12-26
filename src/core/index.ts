@@ -19,11 +19,11 @@ import { errorFor, errorKind, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
 import { ACCOUNT_ENGINES, ENGINE_IDS, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, type Account, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
-import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, personHandles, routineDetail, stripInvisible, type Purged } from './people'
-import { restricted, seesAgent } from '../shared/access'
+import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, personHandles, routineDetail, stripInvisible, type Purged, type ServerView } from './people'
+import { restricted } from '../shared/access'
 import { mayDeleteMessage, mayEditMessage } from '../shared/message-rights'
 import { answersInThread, editable, onlyMine, tailOf, underWay } from '../shared/message-versions'
-import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
+import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor, seesAgent } from './access-policy'
 import { adminError, admit, admitComputer, can, isAdmin, must, ownerError } from './policy-people'
 import { cleanRules, freesGuard, isAutonomy } from '../shared/actions'
 import { possibleBosses } from '../shared/org'
@@ -666,6 +666,7 @@ const ownerCtx = (): Ctx => ({ person: db.owner() })
 let summaryTimer: NodeJS.Timeout | undefined
 let lastSummary = ''
 function workspaceSummary(): void {
+  if (serverMode) return // a server has no switcher to tell, and counting reads every conversation
   summaryTimer ??= setTimeout(() => {
     summaryTimer = undefined
     const current = db.getSettings(DEFAULTS)
@@ -776,6 +777,7 @@ type ToMain =
   | { type: 'join-result'; id: string; data: { key?: string; person?: Person; error?: string } }
   | { type: 'device-key-result'; id: string; data: { key?: string; person?: Person } }
   | { type: 'mcp-result'; id: string; data: McpHttpOut }
+  | { type: 'server-view-result'; data: ServerView }
   | { type: 'hook-result'; id: string; data: { status: number; text: string } }
   | { type: 'whatsapp-webhook-result'; id: string; data: { status: number; body: string } }
   | { type: 'person-removed'; id: string }
@@ -908,7 +910,7 @@ function usageInventory(): void {
   }
 }
 setInterval(usageInventory, 60 * 60_000).unref()
-const placeOf = (conversationId: string, threadId?: string): 'dm' | 'channel' | 'thread' => (threadId ? 'thread' : db.conversation(conversationId)?.kind === 'channel' ? 'channel' : 'dm')
+const placeOf = (conversationId: string, threadId?: string): 'dm' | 'channel' | 'thread' => (threadId ? 'thread' : db.conversationOwner(conversationId)?.kind === 'channel' ? 'channel' : 'dm')
 const usagePlaceOfMessage = (messageId: string): 'dm' | 'channel' | 'thread' | 'other' => {
   const m = db.message(messageId)
   return m ? placeOf(m.conversationId, m.threadId) : 'other'
@@ -1037,6 +1039,9 @@ process.parentPort.on('message', (e) => {
       .then((data) => toMain({ type: 'whatsapp-webhook-result', id: r.id, data }))
     return
   }
+  // A server at its start: what it keeps of the workspace for itself, before the changes it follows. Answered at
+  // once, with nothing awaited, so no change falls between this and the first event on the server's own port.
+  if (r?.type === 'server-view') return toMain({ type: 'server-view-result', data: people.serverView(db.getSettings(DEFAULTS), db.agents().map((a) => computers.info(a))) })
   // A server's sign-in: the person a key opens (src/server keeps the answer a few seconds).
   if (r?.type === 'person-by-email') {
     const data = typeof r.email === 'string' ? db.personByEmail(r.email) : undefined
@@ -1958,22 +1963,19 @@ void ready.then(async () => {
   }
   // The addresses from outside its people turned on: each one's line to the relay (none: nothing to do).
   void outsideHooks.sync()
-  // A copy of the database once a day, the last 7 kept.
-  const daily = (): void => {
-    try {
-      backupIfDue(db, backups, workspaceLabel(db.getSettings(DEFAULTS)))
-    } catch (e) {
-      console.error('[backup]', e)
-    }
-    // People removed over 30 days ago: their DMs and memories go (checked hourly, due once a day at most).
+  // A copy of the database once a day, the last 7 kept. The core goes on answering while it is written.
+  const daily = async (): Promise<void> => {
+    await backupIfDue(db, backups, workspaceLabel(db.getSettings(DEFAULTS))).catch((e: unknown) => console.error('[backup]', e))
+    // People removed over 30 days ago: their DMs and memories go (checked hourly, due once a day at most),
+    // after the copy, which still has them.
     try {
       purged(people.sweep())
     } catch (e) {
       console.error('[people]', e)
     }
   }
-  daily()
-  setInterval(daily, 3_600_000).unref()
+  void daily()
+  setInterval(() => void daily(), 3_600_000).unref()
   // Connectors and computers start programs: they're found on the login shell's PATH.
   await pathReady
   connectors.connectAll()
@@ -2192,8 +2194,9 @@ function tucaConversations(tucaId: string, person: string): Conversation[] {
 // the person named the conversation themselves meanwhile.
 function nameTucaConversation(m: Message): void {
   if (m.author.kind !== 'person' || m.threadId) return
-  const c = db.conversation(m.conversationId)
-  if (!c || c.kind !== 'dm' || db.agent(c.name)?.kind !== 'tuca') return
+  const where = db.conversationOwner(m.conversationId)
+  if (where?.kind !== 'dm' || db.agent(where.name)?.kind !== 'tuca') return
+  const c = db.conversation(m.conversationId)!
   const first = db.firstRequest(c.id)
   if (first?.id !== m.id) return
   const own = shortTitle(m.text)
@@ -3142,20 +3145,21 @@ const api: Handlers = {
 
   // Finished replies' steps go in brief (src/shared/run-brief.ts): the inbox and the rest are worked out
   // from the whole messages first, and runSteps brings the details when someone opens them.
-  snapshot: (_, ctx) => {
+  snapshot: (_, ctx) => db.reading(() => {
+    const agents = db.agents()
     const snap = people.snapshotFor(ctx.person, {
       storeCatalog: onlineStore.items,
       webhookPort: runtimePorts.webhook,
       defaultWorkspace,
       settings: settings(),
-      agents: db.agents(),
-      ...db.openingMessages(PAGE), // each conversation's latest: the rest come as the scroll gets there
+      agents,
+      ...db.openingMessages(PAGE, people.conversationsFor(ctx.person).map((c) => c.id)), // each conversation's latest: the rest come as the scroll gets there
       connectors: connectors.list(),
       approvals: db.approvals(),
       memories: db.memories(),
       artifacts: db.artifacts(),
       miniApps: db.miniApps(),
-      computers: db.agents().map((a) => computers.info(a)),
+      computers: agents.map((a) => computers.info(a)),
       browsers: browser.list(),
       routines: db.routines(),
       skills: db.skills(),
@@ -3167,7 +3171,7 @@ const api: Handlers = {
       demoServer: existsSync(demoPath) ? { command: 'node', args: [demoPath] } : undefined
     }, { server: serverMode })
     return { ...snap, messages: snap.messages.map(briefSteps), ...(serverMode ? { zone: snap.settings.timeZone ?? '' } : {}) }
-  },
+  }),
   // The whole of what one step got back. A message's steps go to everyone who reads the conversation;
   // this is what a command printed or a tool returned (a file of someone's computer, rows of a
   // database), so it goes to whoever the reply was for and to admins, and to nobody else.
@@ -3387,7 +3391,7 @@ const api: Handlers = {
     const to = db.person(owner)
     if (!agent || agent.kind === 'tuca') throw new Error(L('core.index.thatAgentNoLongerExists'))
     if (!to) throw new Error(L('core.index.thatPersonIsntHereAnyMore'))
-    if (!seesAgent(to, db.agents(), id)) throw new Error(L('core.index.nameDoesntSeeThatAgentChange', { name: to.name }))
+    if (!seesAgent(db, to, id)) throw new Error(L('core.index.nameDoesntSeeThatAgentChange', { name: to.name }))
     if (agent.owner === to.id) return
     db.setAgentOwner(id, to.id)
     record(ctx, 'agent.owner', id, { name: agent.name, to: to.name })

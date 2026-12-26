@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { auth, UnauthorizedError, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js'
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport, StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { STDIO_DEFAULT_MAX_BUFFER_SIZE } from '@modelcontextprotocol/sdk/shared/stdio.js'
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 import { ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
@@ -44,6 +45,9 @@ const MAX_STDIO_FAILURES = 3
 // A connection that dropped on its own (the server's process ended, the network went), or an attempt that
 // failed for a passing reason, is tried again after these waits; then it waits for a call or the button.
 const RECONNECT_DELAYS_MS = [2_000, 5_000, 15_000, 60_000, 300_000]
+// A local server open for this long worked: if it ends, those waits start over. One that keeps ending sooner,
+// with no call answered, goes on with them and stops, like one that never opens, instead of being started for ever.
+const LASTED_MS = 5 * 60_000
 // How long a renewal's answer is kept for another request that renews with the same refresh token.
 const RENEWAL_KEEP_MS = 60_000
 // One person's own process (a built-in server started for their account) is closed after this long unused:
@@ -204,6 +208,9 @@ export function callError(e: unknown, timeoutMs = CALL_TIMEOUT_MS): string {
   return message || L('core.connectors.callFailedWithNoMessage')
 }
 
+// The connection closed with this call under way: the server got it, and may have run it or not.
+const cutShort = (e: unknown): boolean => e instanceof McpError && e.code === ErrorCode.ConnectionClosed && /connection closed/i.test(e.message)
+
 export interface ConnectorDeps {
   db: Db
   secrets: Secrets
@@ -241,6 +248,8 @@ interface Live {
   connecting?: Promise<void>
   retry?: NodeJS.Timeout // the next try after a drop
   retries?: number // tries since it last worked
+  since?: number // when the connection opened
+  quiet?: boolean // trying again by itself after an error, which still shows
   passing?: boolean // the last attempt failed for a reason that may go away by itself (network, timeout)
   calls?: number // calls under way
   idle?: NodeJS.Timeout // a person's own process: when it closes if nothing uses it
@@ -406,6 +415,7 @@ export class ConnectorManager {
   private loopbackOnly = new Set<string>() // connectors whose authorization page turned the server's own address away
   private doneStates = new Set<string>() // finished already (the callback got there first): not an expired one
   private closing = false // the app is quitting: nothing reconnects
+  private answeredTooMuch = new WeakSet<Client>() // closed because an answer was over what the SDK takes from a local server
   // Renewals under way or just done, by token endpoint and refresh token. A server that rotates refresh tokens
   // takes each one once: two requests renewing together would get one new sign-in and
   // one refusal, and the refusal made the SDK delete the sign-in the other had just saved.
@@ -453,8 +463,9 @@ export class ConnectorManager {
   }
 
   private setStatus(slot: string, status: ConnectorStatus, error?: string | (Friendly & { setupRequired?: boolean })): void {
-    const l = this.live.get(slot) ?? { status, failures: 0 }
+    const l: Live = this.live.get(slot) ?? { status, failures: 0 }
     l.status = status
+    l.quiet = false
     l.error = typeof error === 'string' ? error : error?.text
     l.errorDetail = typeof error === 'string' ? undefined : error?.detail
     l.setupRequired = typeof error === 'object' && error.setupRequired
@@ -928,7 +939,14 @@ export class ConnectorManager {
     const client = l.client
     l.client = undefined
     l.transport = undefined
+    this.ended(l)
     await client.close().catch(() => {})
+  }
+
+  // A connection is over, by itself or by us.
+  private ended(l: Live): void {
+    if (l.since !== undefined && Date.now() - l.since >= LASTED_MS) l.retries = 0
+    l.since = undefined
   }
 
   // Connects (or reconnects) and refreshes the tool list. `interactive` lets an
@@ -940,13 +958,18 @@ export class ConnectorManager {
 
   // The button: a local connector starts with its own command, which looks for a newer version there and then.
   reconnect(id: string): Promise<void> {
-    return this.connectSlot(id, false, true)
+    return this.connectSlot(id, false, 'fresh')
   }
 
-  private connectSlot(slot: string, interactive = false, fresh = false): Promise<void> {
-    const existing = this.live.get(slot)?.connecting
-    if (existing) return existing
-    const p = this.doConnect(slot, interactive, fresh).finally(() => {
+  // `how`: 'fresh', the button, for the newest version of a local connector; 'byItself', a try after a drop or an
+  // error, which no one asked for.
+  private connectSlot(slot: string, interactive = false, how?: 'fresh' | 'byItself'): Promise<void> {
+    const existing = this.live.get(slot)
+    if (existing?.connecting) {
+      if (existing.quiet && how !== 'byItself') this.setStatus(slot, 'connecting') // someone asks now: from here on it shows
+      return existing.connecting
+    }
+    const p = this.doConnect(slot, interactive, how).finally(() => {
       const l = this.live.get(slot)
       if (l) l.connecting = undefined
     })
@@ -957,7 +980,7 @@ export class ConnectorManager {
   }
 
   // `second`: another way to start a local connector, when the first didn't open.
-  private async doConnect(slot: string, interactive: boolean, fresh: boolean, second?: Start): Promise<void> {
+  private async doConnect(slot: string, interactive: boolean, how?: 'fresh' | 'byItself', second?: Start): Promise<void> {
     const id = connectorOf(slot)
     const person = personOf(slot)
     const c = this.deps.db.connector(id)
@@ -975,11 +998,15 @@ export class ConnectorManager {
       return
     }
     await this.disconnect(slot)
-    this.setStatus(slot, 'connecting')
+    // After an error, a try by itself shows only how it ends: "connecting" would give the agents its tools back
+    // for as long as the try takes, and each time their tools change their kept sessions start over.
+    const was = this.live.get(slot)
+    if (how === 'byItself' && was?.status === 'error') was.quiet = true
+    else this.setStatus(slot, 'connecting')
 
     const client = new Client(
       { name: 'tucano', version: '0.1.0' },
-      { listChanged: { tools: { onChanged: () => void this.refreshTools(slot).catch(() => {}) } } }
+      { listChanged: { tools: { autoRefresh: false, onChanged: () => void this.refreshTools(slot).catch(() => {}) } } } // the SDK would ask for the list too, and only drop it
     )
     let transport: Transport
     let local: { asked: Start; used: Start } | undefined
@@ -1031,7 +1058,7 @@ export class ConnectorManager {
           transport = new StdioClientTransport({ command: run.command, args: run.args, env: run.env, cwd: run.cwd, stderr: 'ignore' })
         } else {
           const asked = { command: c.command!, args: c.args ?? [], env: { ...getDefaultEnvironment(), ...env } }
-          const used = second ?? (await this.starts.first(slot, asked, fresh))
+          const used = second ?? (await this.starts.first(slot, asked, how === 'fresh'))
           if (this.closing) return // it may have been installing a newer version
           local = { asked, used }
           transport = new StdioClientTransport({ command: used.command, args: used.args, env: used.env, stderr: 'ignore' })
@@ -1049,7 +1076,7 @@ export class ConnectorManager {
       const other = local && !second && !this.closing ? await this.starts.other(slot, local.asked, local.used) : undefined
       if (other) {
         await client.close().catch(() => {})
-        return this.doConnect(slot, interactive, fresh, other)
+        return this.doConnect(slot, interactive, how, other)
       }
       // A 401 without a sign-in flow comes back as the server's own body ("invalid_token" on
       // Linear's), so its status says it, not its text.
@@ -1109,13 +1136,21 @@ export class ConnectorManager {
     l.client = client
     l.transport = transport
     l.failures = 0
-    l.retries = 0
+    l.since = Date.now()
+    if (c.kind === 'remote') l.retries = 0 // only a local server's connection ends by itself (LASTED_MS)
     l.passing = false
-    // Closed by us (disconnect clears the client first) it stays closed; closed on its own, it comes back.
+    client.onerror = (e) => {
+      if (/exceeded maximum size/i.test(e.message)) this.answeredTooMuch.add(client)
+    }
+    // After the SDK's own, which fails the calls under way at once, instead of at their timeout. Closed by us
+    // (disconnect clears the client first) it stays closed; closed on its own, it comes back.
+    const sdk = transport.onclose
     transport.onclose = () => {
+      sdk?.()
       if (this.live.get(slot)?.client === client) {
         l.client = undefined
-        this.setStatus(slot, 'disconnected')
+        this.ended(l)
+        if (!l.connecting) this.setStatus(slot, 'disconnected') // still listing its tools: that fails, and says so below
         this.reconnectLater(slot)
       }
     }
@@ -1125,7 +1160,7 @@ export class ConnectorManager {
       this.idleLater(slot)
       if (local) void this.starts.opened(slot, local.asked, local.used).catch(() => {})
     } catch (e) {
-      this.setStatus(slot, 'error', e instanceof Error ? e.message : String(e))
+      this.setStatus(slot, 'error', cutShort(e) ? connectProblem(e, c.url) : e instanceof Error ? e.message : String(e))
     }
   }
 
@@ -1165,7 +1200,7 @@ export class ConnectorManager {
     if (!nodeOf(this.deps.db.connector(id)?.url)) throw new Error('not a computer')
     await this.disconnect(id)
     this.setStatus(id, 'connecting')
-    const client = new Client({ name: 'tucano', version: '0.1.0' }, { listChanged: { tools: { onChanged: () => void this.refreshTools(id).catch(() => {}) } } })
+    const client = new Client({ name: 'tucano', version: '0.1.0' }, { listChanged: { tools: { autoRefresh: false, onChanged: () => void this.refreshTools(id).catch(() => {}) } } })
     try {
       await client.connect(transport, { timeout: CONNECT_TIMEOUT_MS })
     } catch (e) {
@@ -1208,7 +1243,7 @@ export class ConnectorManager {
       l.retry = undefined
       if (this.closing || !this.deps.db.connector(connectorOf(slot)) || this.live.get(slot)?.client) return
       l.retries = attempt + 1
-      void this.connectSlot(slot).then(() => {
+      void this.connectSlot(slot, false, 'byItself').then(() => {
         const now = this.live.get(slot)
         if (now && !now.client && (now.status === 'disconnected' || now.passing)) this.reconnectLater(slot)
       })
@@ -1257,9 +1292,11 @@ export class ConnectorManager {
     }
     if (!l?.client) throw new Error(L('core.connectors.connectorNameIsntConnected', { name: this.deps.db.connector(id)?.name ?? id }) + (l?.error ? `: ${l.error}.` : '.'))
     l.calls = (l.calls ?? 0) + 1
+    let client = l.client
     try {
-      const r = (await l.client.callTool({ name, arguments: args }, undefined, { timeout })) as CallToolResult
+      const r = (await client.callTool({ name, arguments: args }, undefined, { timeout })) as CallToolResult
       l.failures = 0
+      l.retries = 0
       return this.explained(id, r, name)
     } catch (e) {
       let failure = e
@@ -1267,6 +1304,7 @@ export class ConnectorManager {
         await this.connectSlot(slot)
         const again = this.live.get(slot)?.client
         if (again) {
+          client = again
           try {
             return this.explained(id, (await again.callTool({ name, arguments: args }, undefined, { timeout })) as CallToolResult, name)
           } catch (e2) {
@@ -1278,16 +1316,27 @@ export class ConnectorManager {
         }
       }
       const c = this.deps.db.connector(id)
-      if (c?.kind === 'stdio' && ++l.failures >= MAX_STDIO_FAILURES) this.setStatus(slot, 'error', L('core.connectors.failedFailuresTimesInARow', { failures: l.failures }))
+      // A connection that closed says so itself, once, however many calls it had under way.
+      const cut = cutShort(failure)
+      if (c?.kind === 'stdio' && !cut && ++l.failures >= MAX_STDIO_FAILURES) this.setStatus(slot, 'error', L('core.connectors.failedFailuresTimesInARow', { failures: l.failures }))
       const refusal = c?.auth === 'oauth' ? signInRefusal(failure) : undefined
       if (c && refusal) throw new Error(await this.turnedAway(slot, c, refusal), { cause: failure })
-      const why = callError(failure, timeout)
+      const why = cut && c && !nodeOf(c.url) ? this.whyCut(c, name, client) : callError(failure, timeout)
       const hint = googleHint(c?.url, why)
       throw new Error(hint ? `${hint} ${why}` : why, { cause: failure })
     } finally {
       l.calls = Math.max(0, (l.calls ?? 1) - 1)
       this.idleLater(slot)
     }
+  }
+
+  // A call whose connection closed before the answer: that it did, and, for a tool that changes something, that the
+  // change may be done already. The agent decides what to do with that; the app never sends it again (staleSession).
+  private whyCut(c: Pick<Connector, 'id' | 'name'>, tool: string, client: Client): string {
+    const changes = this.deps.db.tools(c.id).find((t) => t.name === tool)?.cls !== 'read'
+    return this.answeredTooMuch.has(client)
+      ? L('core.connectors.answerWasTooLarge', { name: c.name, mb: STDIO_DEFAULT_MAX_BUFFER_SIZE / 1024 / 1024, changes })
+      : L('core.connectors.stoppedBeforeAnswering', { name: c.name, changes })
   }
 
   // A call turned away for the sign-in: the connector asks for it (Authorize shows up), and the step says what

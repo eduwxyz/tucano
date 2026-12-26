@@ -244,6 +244,23 @@ function order(a: BoardCard, b: BoardCard): number {
   return b.at - a.at
 }
 
+// Of the steps a reply at work takes, a card reads only whether there are any (one that said and did nothing isn't
+// shown, above). Everything else in the message is compared as it is: whatever changes there may change a card.
+const besidesSteps = (m: Message): string => JSON.stringify({ ...m, run: { ...m.run, steps: !!m.run?.steps.length } })
+const sameOnCard = (a: Message, b: Message): boolean => a === b || (a.run?.status === 'working' && b.run?.status === 'working' && besidesSteps(a) === besidesSteps(b))
+
+// Whether two moments of the messages make the same cards: between them, replies at work only took more steps.
+export function sameForCards(a: BoardInput['messages'], b: BoardInput['messages']): boolean {
+  if (a === b) return true
+  const before = Object.keys(a)
+  const ids = Object.keys(b)
+  return ids.length === before.length && ids.every((id, i) => {
+    const was = a[id]
+    const now = b[id]!
+    return before[i] === id && (was === now || (was!.length === now.length && now.every((m, k) => sameOnCard(was![k]!, m))))
+  })
+}
+
 // The steps of a card, across its replies: what it did, in order.
 export const stepsOf = (c: BoardCard): (Run['steps'][number] & { replyId: string })[] => c.replies.flatMap((r) => (r.run?.steps ?? []).map((s) => ({ ...s, replyId: r.id })))
 
