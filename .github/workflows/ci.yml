@@ -76,11 +76,24 @@ jobs:
             echo TMP=%%~sI>>"%GITHUB_ENV%"
           )
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - &node
+        id: node
+        uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
+          package-manager-cache: false # node_modules is kept whole, below
+      # What npm ci makes, kept: on Windows, 13 s to get it back where installing it took 30. The key
+      # has all it depends on and takes no near match: when any of it changes, it's installed again.
+      # guide.yml has the same steps and takes what this keeps.
+      - &modules
+        id: modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package.json', 'package-lock.json', 'vendor/**') }}
+      - &install
+        if: steps.modules.outputs.cache-hit != 'true'
+        run: npm ci
       - run: npx vitest run --shard=${{ matrix.shard }}
       # Linux and Windows have a job for these (checks, below). macOS does them here, once: a job of its
       # own there is one more that may wait 15 minutes for a runner.
@@ -115,10 +128,8 @@ jobs:
     env: *env
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
+      - *node
+      - *modules
+      - *install
       - run: npm run typecheck
       - run: npm run build
