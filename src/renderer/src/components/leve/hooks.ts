@@ -97,6 +97,26 @@ export function useWaiting(): { pending: Approval[]; decided: Approval[] } {
   )
 }
 
+// The newest replies of the run list that these screens count.
+const RUNS = 600
+
+// The run list's rows for the last `days`, as work done. A core that answers 50 at a time (up to 0.9.0) is asked a page
+// after the other, as far as the same ones.
+async function readRuns(days: number): Promise<Done[]> {
+  const out: Done[] = []
+  let left = RUNS
+  let before: { beforeAt?: number; beforeId?: string } = {}
+  while (left > 0) {
+    const got = await loadExecutions({ days, rows: left, ...before }).catch(() => null)
+    if (!got) break
+    for (const r of got.rows) if ((r.status === 'done' && !r.noWork) || r.status === 'failed') out.push({ id: r.id, agentId: r.agentId, conversationId: r.conversationId, at: r.at, text: firstLine(r.preview), failed: r.status === 'failed', ...(r.routine ? { routine: true } : {}) })
+    left -= got.rows.length
+    if (!got.next) break
+    before = { beforeAt: got.next.at, beforeId: got.next.id }
+  }
+  return out
+}
+
 // What the team finished since `days` ago. The messages the app holds cover the recent work; an
 // admin also gets the older rows from the run list (the same the Execuções screen reads), so the
 // month is whole. A reply already among the messages is judged from the message alone.
@@ -110,18 +130,9 @@ export function useDone(days: number): { done: Done[]; loading: boolean } {
   useEffect(() => {
     if (!admin) return setOlder([])
     let on = true
-    void (async () => {
-      const rows: Done[] = []
-      let before: { beforeAt?: number; beforeId?: string } = {}
-      for (let page = 0; page < 12; page++) {
-        const got = await loadExecutions({ days, ...before }).catch(() => null)
-        if (!got) break
-        for (const r of got.rows) if ((r.status === 'done' && !r.noWork) || r.status === 'failed') rows.push({ id: r.id, agentId: r.agentId, conversationId: r.conversationId, at: r.at, text: firstLine(r.preview), failed: r.status === 'failed', ...(r.routine ? { routine: true } : {}) })
-        if (!got.next) break
-        before = { beforeAt: got.next.at, beforeId: got.next.id }
-      }
+    void readRuns(days).then((rows) => {
       if (on) setOlder(rows)
-    })()
+    })
     return () => {
       on = false
     }

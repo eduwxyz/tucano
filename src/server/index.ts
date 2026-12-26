@@ -35,7 +35,7 @@ import { openSigned, signedFor, verifyLocal } from '../core/local-paths'
 import { pairingLink } from '../shared/servers'
 import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM, RELOAD_SHIM } from './web-shim'
 import { appFile } from './app-files'
-import { openEventStream } from './event-stream'
+import { messageJson, openEventStream } from './event-stream'
 import { BOOT_SLOW_MS, bootScreen } from '../shared/boot-screen'
 import { Grants, invitePage, joinFields, NO_ACCESS_PAGE, notifyNote, personNotice, Signins, Streams, UNAUTHORIZED_TEXT, Viewers, type Stream, type Who } from './people'
 import type { InviteInfo, Person } from '../shared/types'
@@ -543,7 +543,7 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     // Once the line is closed (the person removed, a device disconnected), a late answer goes nowhere.
     // Compressed for a page that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
     const line = openEventStream(res, { acceptEncoding: req.headers['accept-encoding'], userAgent: req.headers['user-agent'] }, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
-    const port = new Port((msg) => line.write(`data: ${JSON.stringify(msg)}\n\n`))
+    const port = new Port((msg) => line.write(`data: ${messageJson(msg)}\n\n`))
     const id = randomUUID()
     // Ended by the server (the person was removed) or by the core (it closed the port): the page loses the line.
     const end = (): void => {
