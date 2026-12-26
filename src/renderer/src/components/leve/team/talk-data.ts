@@ -71,8 +71,3 @@ export function groupTint(c: Pick<Conversation, 'id'>): string {
   for (const ch of c.id) n = (n * 31 + ch.charCodeAt(0)) >>> 0
   return TINTS[n % TINTS.length]!
 }
-
-// Whoever has been in a closed group the longest, me aside: who comes picked to look after it next.
-export function longestIn(c: Pick<Conversation, 'people'>, me: string): string | undefined {
-  return c.people?.find((p) => p.id !== me)?.id
-}
