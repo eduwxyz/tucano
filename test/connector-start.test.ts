@@ -85,8 +85,11 @@ const again = async (id: string): Promise<number> => {
   expect(connectors.get(id)?.status).toBe('connected')
   return asked.length - before
 }
-// What npx installed, half gone: a file, or on Windows the package, since npx there doesn't put one missing file back.
-const damage = async (id: string): Promise<void> => rmSync(join((await known(id))!.npx!.program, '..', '..', '@lab', 'echo', ...(isWin ? [] : ['cli.js'])), { recursive: true })
+// It can't open by itself with these variables: a server that needs something of npx's that isn't known here.
+const spoil = async (id: string): Promise<void> => {
+  const a = (await known(id))!
+  await secrets.setJson(`connector:${id}:start`, { ...a, npx: { ...a.npx!, env: { ...a.npx!.env, NODE_OPTIONS: '--no-such-option' } } })
+}
 const toolsOf = (id: string): string[] => db.tools(id).map((t) => t.name)
 const open = (more: object = {}): ConnectorManager => new ConnectorManager({ db, secrets, emit: () => {}, openUrl: () => {}, oauthCallbackUrl: () => '', firstLookMs: 1, ...more })
 
@@ -214,7 +217,8 @@ describe('a connector added with npx', { timeout: 60_000 }, () => {
     await learn(id)
     const a = (await known(id))!
     const installed = join(a.npx!.program, '..', '..')
-    await damage(id)
+    // Half gone: a file, or on Windows the package, since npx there doesn't put one missing file back.
+    rmSync(join(installed, '@lab', 'echo', ...(isWin ? [] : ['cli.js'])), { recursive: true })
     expect(await again(id)).toBeGreaterThan(0)
     await secrets.setJson(`connector:${id}:start`, undefined) // on Windows it was started, and failed: it would be a day before npx is asked again
     await again(id)
@@ -235,9 +239,7 @@ describe('a connector added with npx', { timeout: 60_000 }, () => {
   it('goes through npx when the program by itself does not open, and does not insist on it', async () => {
     const id = await add('-y', '@lab/echo')
     await learn(id)
-    const a = (await known(id))!
-    // It can't open with these variables: a server that needs something of npx's that this doesn't know.
-    await secrets.setJson(`connector:${id}:start`, { ...a, npx: { ...a.npx!, env: { ...a.npx!.env, NODE_OPTIONS: '--no-such-option' } } })
+    await spoil(id)
     await again(id)
     expect((await known(id))!.npx).toBeUndefined()
     await again(id)
@@ -247,13 +249,13 @@ describe('a connector added with npx', { timeout: 60_000 }, () => {
   it('opens when what is known of it cannot be read or saved', async () => {
     const id = await add('-y', '@lab/echo')
     await learn(id)
-    await damage(id)
+    await spoil(id)
     const no = async (): Promise<never> => {
       throw new Error('the vault is closed')
     }
     const { setJson, getJson } = secrets
     secrets.setJson = no
-    await again(id) // that it is gone isn't written down, and npx opens it
+    await again(id) // by itself it fails, that isn't written down, and npx opens it
     secrets.getJson = <T>(key: string): Promise<T | undefined> => (key.endsWith(':start') ? no() : getJson.call(secrets, key) as Promise<T | undefined>)
     await again(id)
     Object.assign(secrets, { setJson, getJson })
