@@ -540,6 +540,9 @@ export class Memories {
       if (this.swept.get(t.id) === t.last) return false
       const root = db.message(t.id)
       const since = root?.threadSummary?.until ?? 0
+      // Too few since its summary, whatever they say: a question and its answer in a long thread, seen again
+      // every minute for a day. Counted before the thread is opened.
+      if ((root && root.at > since ? 1 : 0) + db.repliesAfter(t.conversationId, t.id, since) < THREAD_MIN) return false
       const replies = db.recentMessages(t.conversationId, 1000, t.id)
       if (replies.some((m) => m.run?.status === 'working')) return false
       return [root, ...replies].filter((m) => m && m.at > since && m.author.kind !== 'system' && m.text.trim()).length >= THREAD_MIN

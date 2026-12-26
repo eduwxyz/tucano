@@ -408,7 +408,7 @@ describe('a steer reaches the agent between two tool calls', () => {
     db.createConversation({ id: 'd1', kind: 'dm', name: 'a1', members: ['a1'] })
     const r = runnerWith(engine)
     await r.send('d1', 'quais tarefas?')
-    await new Promise((res) => setTimeout(res, 150)) // inside the pause between the two calls
+    await expect.poll(() => results.length, { timeout: 20_000 }).toBe(1) // inside the pause between the two calls
     await r.send('d1', 'mude de plano: só as abertas', [], undefined, undefined, { mode: 'steer' })
     await r.idle()
     expect(results).toHaveLength(2)

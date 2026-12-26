@@ -1,0 +1,41 @@
+# The Android app's tests, types and generated texts. It also runs on a change to the iPhone app:
+# the texts and avatars of both come from there (mobile/android/scripts/generate.mjs).
+# It doesn't talk to a real server: those tests only run with TUCANO_TEST_LINK set, on a
+# developer's machine.
+name: Android
+
+on:
+  pull_request:
+    paths: ['mobile/**', '.github/workflows/android.yml']
+  push:
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/android.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile/android
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/android/package-lock.json
+      - run: npm ci
+      # The texts and avatars come from the iPhone's catalog and strings/: the generated
+      # files must match them.
+      - run: npm run strings && git diff --exit-code -- src/generated
+      - run: npm test
+      - run: npx tsc --noEmit
