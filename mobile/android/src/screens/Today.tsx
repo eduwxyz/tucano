@@ -40,7 +40,9 @@ import { Activity, activeRun } from '../ui/Presence'
 import { Screen } from '../ui/Scaffolds'
 import { alpha, body, display, softShadow, useTheme, type Color } from '../ui/Theme'
 import { When } from '../ui/When'
-import { ApprovalCard, ApprovalSheet } from './Approvals'
+import { ApprovalCard, ApprovalSheet, specialApproval } from './Approvals'
+import { ForwardedProposal } from './Proposals'
+import type { InboxProposal } from '../core/Models'
 import { AnswerSheet, AskedRow } from './Asked'
 import { StoreAskCard } from './Decisions'
 import { FirstSteps } from './StartFirstSteps'
@@ -54,6 +56,7 @@ import { rememberDictation, type Dictation } from './TalkDictation'
 type Need =
   | { readonly kind: 'ask'; readonly q: Question }
   | { readonly kind: 'approve'; readonly a: Approval }
+  | { readonly kind: 'proposal'; readonly p: InboxProposal }
   | { readonly kind: 'legacy'; readonly m: Message }
   | { readonly kind: 'document'; readonly d: WaitingDocument }
 
@@ -61,6 +64,8 @@ function needId(n: Need): string {
   switch (n.kind) {
     case 'approve':
       return 'a' + n.a.id
+    case 'proposal':
+      return 'p' + n.p.id + ':' + n.p.index
     case 'legacy':
       return 'q' + n.m.id
     case 'ask':
@@ -97,6 +102,7 @@ export function TodayScreen({ openConversation }: { openConversation: (id: strin
   const needs: Need[] = [
     ...store.asked.map((q): Need => ({ kind: 'ask', q })),
     ...store.pendingApprovals.map((a): Need => ({ kind: 'approve', a })),
+    ...store.pendingProposals.map((p): Need => ({ kind: 'proposal', p })),
     ...store.questions.map((m): Need => ({ kind: 'legacy', m })),
     ...store.waitingDocuments.map((d): Need => ({ kind: 'document', d })),
   ]
@@ -524,6 +530,10 @@ function NeedsYou({
                 <LegacyQuestionCard m={n.m} openConversation={openConversation} />
               ) : n.kind === 'document' ? (
                 <DocumentReview document={n.d} big />
+              ) : n.kind === 'proposal' ? (
+                <ForwardedProposal item={n.p} />
+              ) : specialApproval(n.a) ? (
+                <ApprovalCard approval={n.a} />
               ) : (
                 <ApprovalNeedCard a={n.a} decide={decide} />
               )}
@@ -962,6 +972,9 @@ export function InboxScreen() {
         ))}
         {store.pendingApprovals.map((a) => (
           <ApprovalCard key={'a' + a.id} approval={a} />
+        ))}
+        {store.pendingProposals.map((p) => (
+          <ForwardedProposal key={'p' + p.id + ':' + p.index} item={p} />
         ))}
         {store.waitingDocuments.map((d) => (
           <View key={'d' + d.id} style={[{ alignSelf: 'stretch' }, card(T)]}>

@@ -39,7 +39,8 @@ import { ChannelSettings } from './Channels';
 import { Composer } from './TalkComposer';
 import { TalkText } from './TalkText';
 import { ReplyQuestionCard } from './Decisions';
-import { ApprovalCard } from './Approvals';
+import { MessageApprovals } from './Approvals';
+import { ProposalGroup } from './Proposals';
 import { ArtifactStrip, CitedFiles } from './Artifacts';
 import { AskNotes, ReturnedLine, cameBack, shownText } from './OrgScreen';
 import { SummarySheet } from './AgentPanels';
@@ -911,7 +912,9 @@ function Theirs({ message, text, grouped, tail, inThread, openThread }: RowProps
       {text.includes('`/') ? <CitedFiles message={message} /> : null}
       {run != null ? <RunFooter message={message} run={run} /> : null}
       {run != null && (run.ask != null || run.asks.length > 0) ? <AskNotes message={message} run={run} /> : null}
+      <MessageApprovals message={message} />
       {run?.agentDraft != null ? <DraftCard message={message} /> : null}
+      {run?.proposals.length ? <ProposalGroup message={message} /> : null}
       <ThreadChip message={message} inThread={inThread} openThread={openThread} />
     </View>
   );
@@ -1091,13 +1094,11 @@ function RunHeader({ run }: { run: Run }) {
 function RunFooter({ message, run }: { message: Message; run: Run }) {
   const store = useStore();
   const T = useTheme();
-  const approval = run.approvalId != null ? (store.approvals.find((a) => a.id === run.approvalId) ?? null) : null;
   return (
     <View style={{ gap: 8, alignItems: 'flex-start' }}>
       {run.isWorking ? <PillButton title={t('Parar')} icon={Icons.Stop} fill={T.chip} text={T.text} onClick={() => store.launch(() => store.stopRun(message))} /> : null}
       {/* The question it asked (ask_user), as a card: answered there, or what was answered. */}
       <ReplyQuestionCard message={message} run={run} />
-      {run.status === 'waiting_approval' && approval != null && approval.isPending ? <ApprovalCard approval={approval} /> : null}
       {['failed', 'interrupted', 'stopped', 'limit_reached'].includes(run.status) ? (
         <View style={{ gap: 6, alignItems: 'flex-start' }}>
           {run.error != null ? <Text style={[body(16), { color: T.danger }]}>{run.error}</Text> : null}

@@ -1,5 +1,6 @@
 import { L } from './L'
 import { Answer, Decision } from './Questions'
+import { parseURI } from './URI'
 
 // What the server's core sends, as its own page reads it (src/shared/types.ts). Read leniently:
 // a field the app doesn't know is skipped, one that's missing takes a default, so a newer server
@@ -760,6 +761,8 @@ export class Run {
   readonly answeredBy: string | null
   /** An agent the Tuca proposes, shown as a card. */
   readonly agentDraft: AgentDraft | null
+  /** Positions are RPC indexes. Even an unreadable card keeps its place. */
+  readonly proposals: Proposal[]
   /** Handed work this message belongs to (the request itself, or what came back from it). */
   readonly ask: AskRef | null
   /** What this reply handed to the agents below. */
@@ -781,6 +784,7 @@ export class Run {
     this.replyTo = f.replyTo ?? null
     this.answeredBy = f.answeredBy ?? null
     this.agentDraft = f.agentDraft ?? null
+    this.proposals = f.proposals ?? []
     this.ask = f.ask ?? null
     this.asks = f.asks ?? []
   }
@@ -840,6 +844,7 @@ export class Run {
       replyTo: c.str('replyTo'),
       answeredBy: c.str('answeredBy'),
       agentDraft: c.maybe('agentDraft', AgentDraft),
+      proposals: (arr(c.o.proposals) ?? (c.o.proposal != null ? [c.o.proposal] : [])).map(Proposal.decode),
       ask: c.maybe('delegation', AskRef),
       asks: c.value('delegations', [], AskRef.list),
     })
@@ -901,6 +906,23 @@ export class Message {
   static list: Decodable<Message[]> = (json) => listOf(Message)(json)
 }
 
+export type ApprovalSource = { name: string; link?: string }
+
+// The server accepts web links or a document id (src/core/result-card.ts). Show them as
+// selectable text, never an automatic navigation or a URL containing credentials.
+function approvalSources(value: JSON | undefined): ApprovalSource[] {
+  return (arr(value) ?? []).flatMap((entry): ApprovalSource[] => {
+    const source = obj(entry)
+    const name = str(source?.name)?.trim()
+    if (!name) return []
+    const link = str(source?.link)?.trim()
+    if (!link || link.length > 500) return [{ name }]
+    if (/^[A-Za-z0-9_-]{6,80}$/.test(link)) return [{ name, link }]
+    const uri = parseURI(link)
+    return uri?.host && uri.rawUserInfo == null && /^https?$/i.test(uri.scheme ?? '') ? [{ name, link }] : [{ name }]
+  }).slice(0, 5)
+}
+
 export type ApprovalInit = Init<Approval, 'id', 'isPending' | 'toolWords' | 'decidable'>
 
 export class Approval {
@@ -908,14 +930,19 @@ export class Approval {
   readonly agentId: string
   readonly conversationId: string
   readonly messageId: string
+  readonly connectorId: string
+  readonly account: string | null
   readonly connectorName: string
   readonly tool: string
   readonly args: Record<string, JSON>
   readonly why: string
+  readonly checked: string | null
+  readonly sources: ApprovalSource[]
   readonly highRisk: boolean
   /** pending | approved | refused | expired … */
   readonly state: string
   readonly outcome: string | null
+  readonly result: string | null
   readonly createdAt: number
   readonly expiresAt: number
   /** The person whose request the agent was working on. */
@@ -934,13 +961,18 @@ export class Approval {
     this.agentId = f.agentId ?? ''
     this.conversationId = f.conversationId ?? ''
     this.messageId = f.messageId ?? ''
+    this.connectorId = f.connectorId ?? ''
+    this.account = f.account ?? null
     this.connectorName = f.connectorName ?? ''
     this.tool = f.tool ?? ''
     this.args = f.args ?? {}
     this.why = f.why ?? ''
+    this.checked = f.checked ?? null
+    this.sources = f.sources ?? []
     this.highRisk = f.highRisk ?? false
     this.state = f.state ?? 'pending'
     this.outcome = f.outcome ?? null
+    this.result = f.result ?? null
     this.createdAt = f.createdAt ?? 0
     this.expiresAt = f.expiresAt ?? 0
     this.requestedBy = f.requestedBy ?? null
@@ -962,6 +994,7 @@ export class Approval {
    * A lent computer is checked first: with no `you` known, nobody here decides it.
    */
   decidable(you: string | null, inbox: Inbox | null): boolean {
+    if (this.account != null) return this.account === you
     if (this.computerOwner != null) return this.computerOwner === you
     if (you == null) return true
     if (inbox == null) return true
@@ -992,13 +1025,18 @@ export class Approval {
       agentId: c.str('agentId', ''),
       conversationId: c.str('conversationId', ''),
       messageId: c.str('messageId', ''),
+      connectorId: c.str('connectorId', ''),
+      account: c.str('account'),
       connectorName: c.str('connectorName', ''),
       tool: c.str('tool', ''),
       args: c.value('args', {}, dictOf(Decodable.json)),
       why: c.str('why', ''),
+      checked: c.str('checked')?.trim() || null,
+      sources: approvalSources(c.o.sources),
       highRisk: c.bool('highRisk', false),
       state: c.str('state', 'pending'),
       outcome: c.str('outcome'),
+      result: c.str('result'),
       createdAt: c.dbl('createdAt', 0),
       expiresAt: c.dbl('expiresAt', 0),
       requestedBy: c.str('requestedBy'),
@@ -1261,10 +1299,57 @@ export class ConnectorTool {
   static list: Decodable<ConnectorTool[]> = (json) => listOf(ConnectorTool)(json)
 }
 
+/** A card's fields are read independently, including before/after values the phone doesn't edit.
+ * Keep only the expiry from undo: the server owns previous routines and other rollback data. */
+export class Proposal {
+  readonly raw: Record<string, JSON>
+  readonly id: string | null
+  readonly kind: string
+  readonly state: string | null
+  readonly undoUntil: number
+  readonly needs: string[]
+  readonly auto: boolean
+  readonly reason: string | null
+  readonly error: string | null
+
+  constructor(value: JSON) {
+    const { undo, ...fields } = obj(value) ?? {}
+    this.raw = fields
+    this.id = str(fields.id) ?? null
+    this.kind = str(fields.kind) ?? ''
+    this.state = fields.state == null ? null : str(fields.state) ?? 'unknown'
+    this.needs = (arr(fields.needs) ?? []).filter((x): x is string => typeof x === 'string')
+    this.undoUntil = num(obj(undo)?.until) ?? 0
+    this.auto = fields.auto === true
+    this.reason = str(fields.reason) ?? null
+    this.error = str(fields.error) ?? null
+  }
+
+  static decode(json: JSON): Proposal { return new Proposal(json) }
+}
+
+/** A forwarded card is only this index. Its message, sibling cards and DM remain private. */
+export class InboxProposal {
+  constructor(readonly id: string, readonly index: number, readonly proposal: Proposal, readonly by: string, readonly agentId: string) {}
+
+  static decode(json: JSON): InboxProposal {
+    const o = obj(json) ?? {}
+    const index = o.index === undefined ? 0 : num(o.index)
+    return new InboxProposal(str(o.id) ?? '', index != null && Number.isSafeInteger(index) && index >= 0 ? index : -1,
+      Proposal.decode(o.proposal ?? null), str(o.by) ?? '', str(o.agentId) ?? '')
+  }
+}
+
 export type AgentDraftInit = Init<AgentDraft>
 
 /** An agent the Tuca proposes in its conversation: nothing exists until the person creates it. */
 export class AgentDraft {
+  readonly supported: boolean
+  readonly id: string | null
+  readonly auto: boolean
+  readonly undoUntil: number
+  readonly maxRoutines: number | null
+  readonly rehearsal: string | null
   readonly name: string
   readonly role: string
   readonly color: string
@@ -1279,6 +1364,12 @@ export class AgentDraft {
   readonly agentId: string | null
 
   constructor(f: AgentDraftInit = {}) {
+    this.supported = f.supported ?? false
+    this.id = f.id ?? null
+    this.auto = f.auto ?? false
+    this.undoUntil = f.undoUntil ?? 0
+    this.maxRoutines = f.maxRoutines ?? null
+    this.rehearsal = f.rehearsal ?? null
     this.name = f.name ?? ''
     this.role = f.role ?? ''
     this.color = f.color ?? 'teal'
@@ -1301,9 +1392,28 @@ export class AgentDraft {
     return deepEqual(this, other)
   }
 
+  static knownGrants(value: JSON | undefined): boolean {
+    const grants = obj(value)
+    return !!grants && Object.values(grants).every((level) => ['none', 'read', 'read_write'].includes(str(level) ?? ''))
+  }
+
+  // Display legacy drafts, but do not offer to create an agent with permissions
+  // that the card can't faithfully represent.
+  static supports(value: JSON): boolean {
+    const a = obj(value)
+    return !!a && !!str(a.name)?.trim() && typeof a.instructions === 'string' && typeof a.web === 'boolean' &&
+      AgentDraft.knownGrants(a.grants) && (a.state == null || ['created', 'dismissed', 'undone'].includes(str(a.state) ?? ''))
+  }
+
   static decode(json: JSON): AgentDraft {
     const c = keyed(json)
     return new AgentDraft({
+      supported: AgentDraft.supports(json),
+      id: c.str('id'),
+      auto: c.bool('auto', false),
+      undoUntil: num(obj(c.o.undo)?.until) ?? 0,
+      maxRoutines: c.int('maxRoutines'),
+      rehearsal: c.str('rehearsal'),
       name: c.str('name', ''),
       role: c.str('role', ''),
       color: c.str('color', 'teal'),
@@ -1660,6 +1770,8 @@ export class Person {
   /** owner | admin | member ("" for someone who left) */
   readonly role: string
   readonly about: string
+  /** A member with picked access can never cover for another person. */
+  readonly restricted: boolean
   /** Someone answering and approving for them… */
   readonly delegateTo: string | null
   /** …until then. */
@@ -1672,6 +1784,7 @@ export class Person {
     this.name = f.name ?? ''
     this.role = f.role ?? 'member'
     this.about = f.about ?? ''
+    this.restricted = f.restricted ?? false
     this.delegateTo = f.delegateTo ?? null
     this.delegateUntil = f.delegateUntil ?? null
     this.seenAt = f.seenAt ?? null
@@ -1725,6 +1838,7 @@ export class Person {
       name: c.str('name', ''),
       role: c.str('role', ''),
       about: c.str('about', ''),
+      restricted: c.str('role') === 'member' && obj(c.o.access)?.mode === 'picked',
       delegateTo: c.str('delegateTo'),
       delegateUntil: c.dbl('delegateUntil'),
       seenAt: c.dbl('seenAt'),
@@ -1826,14 +1940,14 @@ export class Inbox {
   readonly questions: Question[]
   /** In a folder that asks for approval, waiting for this person's yes (servers from 0.2.49). */
   readonly documents: WaitingDocument[]
-  /** Members' Tuca cards waiting for an admin (shown on the page). */
-  readonly proposals: number
+  /** Members' cards waiting for an admin. */
+  readonly proposals: InboxProposal[]
 
   constructor(f: InboxInit = {}) {
     this.approvals = f.approvals ?? []
     this.questions = f.questions ?? []
     this.documents = f.documents ?? []
-    this.proposals = f.proposals ?? 0
+    this.proposals = f.proposals ?? []
   }
 
   copy(p: Partial<InboxInit> = {}): Inbox {
@@ -1850,7 +1964,7 @@ export class Inbox {
       approvals: c.value('approvals', [], Approval.list),
       questions: c.value('questions', [], Question.list),
       documents: c.value('documents', [], WaitingDocument.lenientList),
-      proposals: c.value('proposals', [], listOf(Decodable.json)).length,
+      proposals: (arr(c.o.proposals) ?? []).map(InboxProposal.decode),
     })
   }
 

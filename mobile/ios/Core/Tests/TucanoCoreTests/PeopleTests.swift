@@ -27,7 +27,7 @@ struct PeopleTests {
         """#, as: Snapshot.self)
         #expect(s.you == "p2" && s.people.count == 2 && s.former.first?.name == "Bia")
         #expect(s.people[1].covering() == "p1" && !s.people[1].isAdmin && s.people[0].isAdmin)
-        #expect(s.inbox?.questions.first?.askedTo == "p2" && s.inbox?.proposals == 1)
+        #expect(s.inbox?.questions.first?.askedTo == "p2" && s.inbox?.proposals.first?.messageId == "x")
         let older = try decode(#"{"agents":[],"messages":[]}"#, as: Snapshot.self)
         #expect(older.you == nil && older.people.isEmpty && older.inbox == nil)
     }

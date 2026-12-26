@@ -32,7 +32,7 @@ describe('PeopleTests', () => {
     )
     expect(s.you === 'p2' && s.people.length === 2 && s.former[0]?.name === 'Bia').toBe(true)
     expect(s.people[1].covering() === 'p1' && !s.people[1].isAdmin && s.people[0].isAdmin).toBe(true)
-    expect(s.inbox?.questions[0]?.askedTo === 'p2' && s.inbox.proposals === 1).toBe(true)
+    expect(s.inbox?.questions[0]?.askedTo === 'p2' && s.inbox.proposals.length === 1).toBe(true)
     const older = decode('{"agents":[],"messages":[]}', Snapshot)
     expect(older.you === null && older.people.length === 0 && older.inbox === null).toBe(true)
   })

@@ -1,6 +1,135 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "%@ não tem modo de só leitura. O agente também poderá fazer alterações.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ has no read-only mode. The agent will also be able to make changes."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "%@ não tem modo de só leitura. O agente também poderá fazer alterações."}}}},
+    "%@ quer usar %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ wants to use %@"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "%@ quer usar %@"}}}},
+    "%@ quer usar o %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ wants to use %@"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "%@ quer usar o %@"}}}},
+    "A cada %lld min": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Every %lld min"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "A cada %lld min"}}}},
+    "Abrir no Tucano completo": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Open in the full Tucano app"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Abrir no Tucano completo"}}}},
+    "Agentes: %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Agents: %@"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Agentes: %@"}}}},
+    "Aguardando a conexão da sua conta.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Waiting for your account to connect."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Aguardando a conexão da sua conta."}}}},
+    "Aguardando quem pode decidir": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Waiting for an authorized person to decide"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Aguardando quem pode decidir"}}}},
+    "Aguarde a confirmação.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Wait for confirmation."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Aguarde a confirmação."}}}},
+    "Aguarde a mudança em andamento.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Wait for the current change to finish."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Aguarde a mudança em andamento."}}}},
+    "Ajustar %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Update %@"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Ajustar %@"}}}},
+    "Antes: %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Before: %@"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Antes: %@"}}}},
+    "Apagar rotinas": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Delete routines"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Apagar rotinas"}}}},
+    "Aplicadas: %lld": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Applied: %lld"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Aplicadas: %lld"}}}},
+    "Aplicado": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Applied"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Aplicado"}}}},
+    "Aplicado automaticamente": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Applied automatically"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Aplicado automaticamente"}}}},
+    "Aplicar todas as propostas abertas desta resposta? Cada mudança pode dar certo ou falhar separadamente.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Apply all open proposals in this reply? Each change may succeed or fail independently."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Aplicar todas as propostas abertas desta resposta? Cada mudança pode dar certo ou falhar separadamente."}}}},
+    "Aplicar todos (%lld)": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Apply all (%lld)"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Aplicar todos (%lld)"}}}},
+    "Após %lld min de silêncio": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "After %lld min of inactivity"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Após %lld min de silêncio"}}}},
+    "Arquivar agentes": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Archive agents"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Arquivar agentes"}}}},
+    "Cole seu token": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Paste your token"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Cole seu token"}}}},
+    "Com histórico da conversa": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "With conversation history"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Com histórico da conversa"}}}},
+    "Conectar minha conta": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Connect my account"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Conectar minha conta"}}}},
+    "Conectar minha conta no %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Connect my %@ account"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Conectar minha conta no %@"}}}},
+    "Confirmar": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Confirm"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Confirmar"}}}},
+    "Conta conectada": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Account connected"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Conta conectada"}}}},
+    "Contexto": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Context"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Contexto"}}}},
+    "Conversa com o agente": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Direct message with the agent"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Conversa com o agente"}}}},
+    "Criar o canal #%@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Create the #%@ channel"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Criar o canal #%@"}}}},
+    "Criar time": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Create team"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Criar time"}}}},
+    "Crie antes: %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Create first: %@"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Crie antes: %@"}}}},
+    "Crie primeiro: %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Create first: %@"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Crie primeiro: %@"}}}},
+    "De quem é": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Whose routine"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "De quem é"}}}},
+    "Deixa de seguir a skill": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Stops using the skill"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Deixa de seguir a skill"}}}},
+    "Depende de %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Depends on %@"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Depende de %@"}}}},
+    "Depois: %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "After: %@"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Depois: %@"}}}},
+    "Descartado": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Dismissed"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Descartado"}}}},
+    "Descartar todas as propostas abertas desta resposta?": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Dismiss all open proposals in this reply?"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Descartar todas as propostas abertas desta resposta?"}}}},
+    "Descartar todos": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Dismiss all"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Descartar todos"}}}},
+    "Desfazer todas as mudanças disponíveis desta resposta?": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Undo all available changes in this reply?"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Desfazer todas as mudanças disponíveis desta resposta?"}}}},
+    "Desfazer tudo (%lld)": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Undo all (%lld)"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Desfazer tudo (%lld)"}}}},
+    "Desfeitas: %lld": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Undone: %lld"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Desfeitas: %lld"}}}},
+    "Desfeito": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Undone"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Desfeito"}}}},
+    "Desligar rotinas": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Disable routines"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Desligar rotinas"}}}},
+    "Dia %@ de cada mês": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Day %@ of each month"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Dia %@ de cada mês"}}}},
+    "Dia %lld de cada mês": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Day %lld of each month"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Dia %lld de cada mês"}}}},
+    "Direto no servidor": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Directly on the server"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Direto no servidor"}}}},
+    "Do canal": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "For the channel"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Do canal"}}}},
+    "Editar instruções": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Edit instructions"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Editar instruções"}}}},
+    "Em threads, uma por mensagem": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "In threads, one per message"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Em threads, uma por mensagem"}}}},
+    "Ensaio (nada foi enviado)": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Rehearsal (nothing was sent)"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Ensaio (nada foi enviado)"}}}},
+    "Enviadas aos admins: %lld": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Sent to admins: %lld"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Enviadas aos admins: %lld"}}}},
+    "Enviado aos admins": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Sent to admins"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Enviado aos admins"}}}},
+    "Enviado aos admins.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Sent to admins."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Enviado aos admins."}}}},
+    "Esperando outra pessoa decidir.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Waiting for someone else to decide."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Esperando outra pessoa decidir."}}}},
+    "Essa decisão não está mais disponível.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This decision is no longer available."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Essa decisão não está mais disponível."}}}},
+    "Esta aprovação ainda não está disponível aqui.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This approval isn’t available here yet."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Esta aprovação ainda não está disponível aqui."}}}},
+    "Esta proposta não está mais disponível.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This proposal is no longer available."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Esta proposta não está mais disponível."}}}},
+    "Este pedido não está mais disponível.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This request is no longer available."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Este pedido não está mais disponível."}}}},
+    "Exemplo": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Example"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Exemplo"}}}},
+    "Função": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Role"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Função"}}}},
+    "Gatilho": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Trigger"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Gatilho"}}}},
+    "Instruções": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Instructions"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Instruções"}}}},
+    "Instruções novas": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "New instructions"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Instruções novas"}}}},
+    "Liberar a consulta": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Allow reading"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Liberar a consulta"}}}},
+    "Liberar sempre": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Always allow"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Liberar sempre"}}}},
+    "Ligar rotinas": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Enable routines"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Ligar rotinas"}}}},
+    "Limite mensal": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Monthly limit"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Limite mensal"}}}},
+    "Limites de delegação": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Delegation limits"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Limites de delegação"}}}},
+    "Modelo reserva": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Fallback model"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Modelo reserva"}}}},
+    "Motivo": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Reason"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Motivo"}}}},
+    "Mudanças a revisar": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Changes to review"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Mudanças a revisar"}}}},
+    "Mudanças desfeitas: %lld": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Changes undone: %lld"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Mudanças desfeitas: %lld"}}}},
+    "Mudar a rotina": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Change routine"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Mudar a rotina"}}}},
+    "Máximo de rotinas: %lld": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Routine limit: %lld"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Máximo de rotinas: %lld"}}}},
+    "Na conversa, como um chat": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "In a single conversation"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Na conversa, como um chat"}}}},
+    "Nenhuma": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "None"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Nenhuma"}}}},
+    "Não consegui abrir a página de autorização.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "I couldn’t open the authorization page."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Não consegui abrir a página de autorização."}}}},
+    "Não executado": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Not run"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Não executado"}}}},
+    "O %@ não tem modo só leitura. Com acesso, %@ também pode alterar dados lá.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ has no read-only mode. If granted access, %@ can also change data there."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "O %@ não tem modo só leitura. Com acesso, %@ também pode alterar dados lá."}}}},
+    "Os agentes param de trabalhar e suas rotinas são desligadas.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "These agents will stop working and their routines will be turned off."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Os agentes param de trabalhar e suas rotinas são desligadas."}}}},
+    "Para consultar e fazer alterações.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "For reading and making changes."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Para consultar e fazer alterações."}}}},
+    "Parar de usar a skill %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Stop using the %@ skill"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Parar de usar a skill %@"}}}},
+    "Participantes": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Members"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Participantes"}}}},
+    "Passa a seguir a skill": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Starts using the skill"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Passa a seguir a skill"}}}},
+    "Pastas": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Folders"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Pastas"}}}},
+    "Pedir a um admin": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Ask an admin"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Pedir a um admin"}}}},
+    "Perguntar a cada uso": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Ask before each use"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Perguntar a cada uso"}}}},
+    "Pessoal": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Personal"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Pessoal"}}}},
+    "Por resposta: %lld · Em aberto: %lld · Profundidade: %lld": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Per reply: %lld · Open: %lld · Depth: %lld"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Por resposta: %lld · Em aberto: %lld · Profundidade: %lld"}}}},
+    "Pra consultar e mudar coisas no %@.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "To read and change data in %@."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Pra consultar e mudar coisas no %@."}}}},
+    "Primeira tarefa": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "First task"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Primeira tarefa"}}}},
+    "Proposta": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Proposal"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Proposta"}}}},
+    "Propostas": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Proposals"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Propostas"}}}},
+    "Propostas aplicadas: %lld": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Proposals applied: %lld"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Propostas aplicadas: %lld"}}}},
+    "Quando a conversa parar": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "When the conversation goes quiet"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Quando a conversa parar"}}}},
+    "Quem vê": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Who can see this"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Quem vê"}}}},
+    "Respostas em threads": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Replies in threads"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Respostas em threads"}}}},
+    "Restaurar padrões": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Restore defaults"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Restaurar padrões"}}}},
+    "Revisar proposta": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Review proposal"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Revisar proposta"}}}},
+    "Revise cada proposta separadamente.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Review each proposal separately."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Revise cada proposta separadamente."}}}},
+    "Rotina nova": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "New routine"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Rotina nova"}}}},
+    "Rotinas simultâneas": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Concurrent routines"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Rotinas simultâneas"}}}},
+    "Rotinas simultâneas: %lld": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Concurrent routines: %lld"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Rotinas simultâneas: %lld"}}}},
+    "Sem acesso": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No access"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Sem acesso"}}}},
+    "Sem histórico da conversa": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Without conversation history"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Sem histórico da conversa"}}}},
+    "Sem limite": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No limit"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Sem limite"}}}},
+    "Sim": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Yes"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Sim"}}}},
+    "Skill": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Skill"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Skill"}}}},
+    "Só para consultar, sem fazer alterações.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "For reading only, without making changes."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Só para consultar, sem fazer alterações."}}}},
+    "Só pra consultar, sem mudar nada.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Read only. Nothing can be changed."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Só pra consultar, sem mudar nada."}}}},
+    "Só pra mim": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Just for me"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Só pra mim"}}}},
+    "Só um admin pode criar agentes.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Only an admin can create agents."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Só um admin pode criar agentes."}}}},
+    "Só um admin pode criar este agente.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Only an admin can create this agent."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Só um admin pode criar este agente."}}}},
+    "Tipo de computador": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Computer type"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Tipo de computador"}}}},
+    "Uma vez": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Once"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Uma vez"}}}},
+    "Usar a skill %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Use the %@ skill"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Usar a skill %@"}}}},
+    "Use o Tucano completo pra revisar esta proposta.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Use the full Tucano app to review this proposal."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Use o Tucano completo pra revisar esta proposta."}}}},
+    "Ver detalhes": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "View details"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Ver detalhes"}}}},
+    "Webhook externo": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "External webhook"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Webhook externo"}}}},
+    "Webhook local": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Local webhook"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Webhook local"}}}},
+    "agente": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "agent"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "agente"}}}},
+    "dom": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Sun"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "dom"}}}},
+    "qua": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Wed"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "qua"}}}},
+    "qui": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Thu"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "qui"}}}},
+    "seg": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Mon"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "seg"}}}},
+    "sex": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Fri"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "sex"}}}},
+    "sáb": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Sat"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "sáb"}}}},
+    "ter": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Tue"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "ter"}}}},
     "5 horas": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "5 hours"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "5 horas"}}}},
     "Semana": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Week"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Semana"}}}},
     "Renova em": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Resets on"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Renova em"}}}},
@@ -7436,6 +7565,22 @@
         }
       }
     },
+    "Incluir histórico da conversa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include conversation history"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incluir histórico da conversa"
+          }
+        }
+      }
+    },
     "Instalar": {
       "localizations": {
         "en": {
@@ -7827,6 +7972,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ligar uma ferramenta: Gmail, Drive, Agenda"
+          }
+        }
+      }
+    },
+    "Ligue se o agente precisar das mensagens anteriores, dos anexos ou do resumo da conversa pra lidar com o evento.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn this on if the agent needs earlier messages, attachments or the conversation summary to handle the event."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ligue se o agente precisar das mensagens anteriores, dos anexos ou do resumo da conversa pra lidar com o evento."
           }
         }
       }
