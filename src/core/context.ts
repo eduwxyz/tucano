@@ -50,6 +50,7 @@ export type PromptOpts = {
   docs?: { path: string; rule: string }[] // the Documentos folders it reaches (docs-tools.ts)
   docsRoutine?: boolean // this run is a routine's: the Documentos section adds the living-document advice
   connectors?: boolean // it has connector tools (Slack, Databricks…)
+  lentShow?: string // the tool that shows a file of a computer lent to this server, when it has one
   people?: Person[] // the Tucano's people; with more than one, the agent is told who they are
   waiting?: Waiting[] // what waits on a person here: approvals asked and questions not answered yet
   doneAside?: string[] // what replies in versions of a message that aren't shown really did, a line each (runs.ts, doneAside)
@@ -77,7 +78,7 @@ export const writingGuide = (me: string): string =>
 // session (Claude Code keeps the first system prompt on resume), so whatever changes on its own
 // goes in liveContext instead.
 export function systemPrompt(opts: PromptOpts): string {
-  const { agent, settings, conversation, peers, canRemember, hasComputer, computerOff, macFolder, web, pageTool, browser, browserLogins, browserProfile, apps, routines, skills, connectors, builderGuide, people } = opts
+  const { agent, settings, conversation, peers, canRemember, hasComputer, computerOff, macFolder, web, pageTool, browser, browserLogins, browserProfile, apps, routines, skills, connectors, lentShow, builderGuide, people } = opts
   const me = settings.workspaceName || L('core.context.user')
   const policy = policyOf(agent, settings, opts.forOther)
   // A closed channel and a conversation between two people say who reads them: an agent that takes everyone
@@ -145,6 +146,7 @@ export function systemPrompt(opts: PromptOpts): string {
         L('core.context.whenYouFindAWayOfDoingSomething', { me }),
       toolsLine(me, levelOf(policy), policy.guard),
       connectors && readingData(me),
+      lentShow && L('core.context.toShowFromALentComputer', { lentShow }),
       hasComputer
         ? L('core.context.dontSayYouDidSomethingNone')
         : L('core.context.youHaveNoShellAndNoAccess')

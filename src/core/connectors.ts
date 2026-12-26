@@ -32,7 +32,7 @@ import {
 import type { Db } from './db'
 import { classify, legacyClassify } from './policy'
 import { floorOf, saysHighRisk } from '../shared/classify'
-import { nodeOf } from '../shared/node-link'
+import { NODE_FILE_MAX_BYTES, NODE_FILES, NODE_SHOWS, nodeOf } from '../shared/node-link'
 import { unreadable, type Secrets } from './secrets'
 import { OpError, resolveOp, resolveOpRefs } from './onepassword'
 import { VAULT_REF } from '../shared/vault'
@@ -1184,7 +1184,7 @@ export class ConnectorManager {
     if (!nodeOf(this.deps.db.connector(id)?.url)) throw new Error('not a computer')
     await this.disconnect(id)
     this.setStatus(id, 'connecting')
-    const client = new Client({ name: 'tucano', version: '0.1.0' }, { listChanged: { tools: { autoRefresh: false, onChanged: () => void this.refreshTools(id).catch(() => {}) } } })
+    const client = new Client({ name: 'tucano', version: '0.1.0' }, { capabilities: { experimental: { [NODE_FILES]: { maxBytes: NODE_FILE_MAX_BYTES } } }, listChanged: { tools: { autoRefresh: false, onChanged: () => void this.refreshTools(id).catch(() => {}) } } })
     try {
       await client.connect(transport, { timeout: CONNECT_TIMEOUT_MS })
     } catch (e) {
@@ -1243,12 +1243,13 @@ export class ConnectorManager {
     // A tool the catalog knows only reads (Microsoft's sign-in, which hands the person a code): a reader may call it too.
     const c = this.deps.db.connector(id)
     const reads = new Set((c && entryOf(c)?.readTools) ?? [])
+    const had = nodeOf(c?.url) ? new Map(this.deps.db.tools(id).map((t) => [t.name, t.enabled])) : undefined
     let cursor: string | undefined
     do {
       const page = await client.listTools(cursor ? { cursor } : undefined)
       for (const t of page.tools) {
         const known = reads.has(t.name) ? ('read' as const) : undefined
-        listed.push({ name: t.name, description: t.description ?? '', inputSchema: t.inputSchema as Record<string, unknown>, cls: known ?? classify(t), legacyCls: known ?? legacyClassify(t), floor: floorOf(t), highRisk: saysHighRisk(t) })
+        listed.push({ name: t.name, description: t.description ?? '', inputSchema: t.inputSchema as Record<string, unknown>, cls: known ?? classify(t), legacyCls: known ?? legacyClassify(t), floor: floorOf(t), highRisk: saysHighRisk(t), ...(had?.get(NODE_SHOWS[t.name] ?? '') ? { on: true } : {}) })
       }
       cursor = page.nextCursor
     } while (cursor)
