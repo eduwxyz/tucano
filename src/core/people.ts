@@ -2,6 +2,7 @@
 // comes in (an invite, then a key). A desktop has one person, its owner; a server has
 // whoever was invited. A DM is its person's alone: not even the owner reads it.
 import { nodeOf } from '../shared/node-link'
+import { workplaceOnGrant } from '../shared/workplace'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { accountEmail } from '../shared/account-email'
 import { isLang, L, type Lang } from '../shared/lang'
@@ -118,6 +119,7 @@ export function shareComputer(db: Db, person: Person, connectorId: string, agent
   if (!owner) throw new Error(L('core.people.thatIsntALentComputer'))
   if (owner !== person.id && !isAdmin(person)) throw new Error(L('core.people.onlyWhoeverLentTheComputer'))
   const want = new Set(agentIds)
+  const connectors = db.connectors()
   const changed: Agent[] = []
   // Only the agents this person sees: someone who reaches part of the team touches only that part.
   for (const a of agentsFor(db, person, db.agents())) {
@@ -127,7 +129,8 @@ export function shareComputer(db: Db, person: Person, connectorId: string, agent
     const grants = { ...a.grants }
     if (want.has(a.id)) grants[connectorId] = 'read_write'
     else delete grants[connectorId]
-    db.saveAgent({ ...a, grants })
+    const workplace = want.has(a.id) ? workplaceOnGrant(a, connectors) : a.workplace
+    db.saveAgent({ ...a, grants, ...(workplace ? { workplace } : {}) })
     changed.push(db.agent(a.id)!)
   }
   return changed

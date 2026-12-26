@@ -7,6 +7,7 @@ import { useDesktopLayout, type Density } from './DesktopBar'
 import { isHolidaySeason } from '../../../shared/holiday'
 import { L, LANGS, langName, locale } from '../../../shared/lang'
 import { nodeOf } from '../../../shared/node-link'
+import { WORKPLACES, workplaceOf, workplaceOnGrant, type Workplace } from '../../../shared/workplace'
 import { hasMonthlyLimit, safeLimit, SUGGESTED_LIMIT } from '../../../shared/limits'
 import { instructionLengthNote } from '../../../shared/instructions'
 import { skillGroup, skillOrigin } from '../../../shared/skill-groups'
@@ -1213,12 +1214,14 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
               kind={draft.computer ? (draft.computerKind ?? 'linux') : 'none'}
               onChange={(k) => patch({ computer: k !== 'none', computerKind: k === 'none' ? (draft.computerKind ?? 'linux') : k }, true)}
               grants={draft.grants}
+              where={workplaceOf(draft)}
+              onWhere={(workplace) => patch({ workplace }, true)}
               onGrant={(id, on) => {
                 const next = { ...draft.grants }
                 if (on) next[id] = 'read_write'
                 else delete next[id]
                 // An admin's page saves the agent itself (its draft keeps the change); anyone else's computer goes through the core.
-                if (admin) patch({ grants: next }, true)
+                if (admin) patch({ grants: next, ...(on ? { workplace: workplaceOnGrant(draft, connectors) } : {}) }, true)
                 else shareComputer(id, agentsWith(id, draft.id, on))
               }}
             />
@@ -1298,22 +1301,48 @@ function WhereRow({ icon, name, sub, children }: { icon: IconName; name: ReactNo
 }
 
 // "Nina trabalha no servidor e no MacBook de Ana.": where its commands run, in one line, over the rows that change it.
-export function whereSummary(o: { name: string; server: boolean; kind: ComputerChoice; runs: boolean; lent: { name: string; on: boolean }[] }): string {
+export function whereSummary(o: { name: string; server: boolean; kind: ComputerChoice; runs: boolean; lent: { name: string; on: boolean }[]; where?: Workplace }): string {
   const places: string[] = []
   if (o.runs && o.kind === 'linux') places.push(o.server ? L('ui.pages.inAnIsolatedLinuxOnTheServer') : L('ui.pages.inAnIsolatedLinuxOnThisComputer'))
   if (o.runs && o.kind === 'mac') places.push(o.server ? L('ui.pages.rightOnTheServer2') : L('ui.pages.rightOnThisComputer'))
-  for (const c of o.lent) places.push(L('ui.pages.onName', { name: c.name }) + (c.on ? '' : L('ui.pages.offRightNow')))
-  const and = L('ui.pages.and')
-  const list = places.length > 1 ? `${places.slice(0, -1).join(', ')}${and}${places[places.length - 1]}` : places[0]
-  const head = list
-    ? L('ui.pages.nameWorksList', { name: o.name, list })
+  const onLent = o.lent.map((c) => L('ui.pages.onName', { name: c.name }) + (c.on ? '' : L('ui.pages.offRightNow')))
+  const listed = (all: string[]): string => (all.length > 1 ? `${all.slice(0, -1).join(', ')}${L('ui.pages.and')}${all.at(-1)}` : (all[0] ?? ''))
+  const list = listed([...places, ...onLent])
+  // Two places to work and a choice between them (shared/workplace.ts): said as it was chosen.
+  const chosen = places.length && onLent.length ? o.where : undefined
+  const server = places[0] ?? ''
+  const there = listed(onLent)
+  const head =
+    chosen === 'computer_first' ? L('ui.pages.nameWorksLentFirst', { name: o.name, lent: there, server, many: onLent.length > 1 })
+    : chosen === 'computer_only' ? L('ui.pages.nameWorksOnlyLent', { name: o.name, lent: there })
+    : chosen === 'server' ? L('ui.pages.nameWorksServerFirst', { name: o.name, server, lent: there })
+    : list ? L('ui.pages.nameWorksList', { name: o.name, list })
     : L('ui.pages.nameRunsCommandsOnNoComputer', { name: o.name })
   const lent = o.lent.length ? L('ui.pages.onALentComputerOnlyWhenWorking') : ''
   const brain = o.server ? L('ui.pages.itsConversationsAndMemory') : ''
   return head + lent + brain
 }
 
-function ComputerCard({ agentId, name, kind, onChange, grants, onGrant }: { agentId: string; name: string; kind: ComputerChoice; onChange: (k: ComputerChoice) => void; grants: Agent['grants']; onGrant: (connectorId: string, on: boolean) => void }): ReactNode {
+// Where it works, when it has the server and a computer lent to it to pick from (shared/workplace.ts).
+const WORKPLACE = (): Record<Workplace, { label: string; hint: string }> => ({
+  computer_first: { label: L('ui.pages.workplaceComputerFirst'), hint: L('ui.pages.workplaceComputerFirstHint') },
+  computer_only: { label: L('ui.pages.workplaceComputerOnly'), hint: L('ui.pages.workplaceComputerOnlyHint') },
+  server: { label: L('ui.pages.workplaceServer'), hint: L('ui.pages.workplaceServerHint') },
+  agent: { label: L('ui.pages.workplaceAgent'), hint: L('ui.pages.workplaceAgentHint') }
+})
+
+function WorkplaceRow({ where, onChange }: { where: Workplace; onChange: (w: Workplace) => void }): ReactNode {
+  const team = useStore((s) => s.people.length > 1)
+  const admin = useStore(amAdmin)
+  const texts = WORKPLACE()
+  return (
+    <Row className="lrow--pick" label={L('ui.pages.workplace')} sub={texts[where].hint + (team ? L('ui.pages.workplaceOnATeam') : '')}>
+      <Select aria-label={L('ui.pages.workplace')} value={where} disabled={!admin} onChange={(v) => v && onChange(v as Workplace)} options={WORKPLACES.map((w) => ({ value: w, label: texts[w].label }))} />
+    </Row>
+  )
+}
+
+function ComputerCard({ agentId, name, kind, onChange, grants, onGrant, where, onWhere }: { agentId: string; name: string; kind: ComputerChoice; onChange: (k: ComputerChoice) => void; grants: Agent['grants']; onGrant: (connectorId: string, on: boolean) => void; where: Workplace; onWhere: (w: Workplace) => void }): ReactNode {
   const info = useStore((s) => computerOf(s, agentId))
   // Looking is anyone's; starting, stopping, erasing and opening its folder, the admins'.
   const admin = useStore(amAdmin)
@@ -1333,7 +1362,9 @@ function ComputerCard({ agentId, name, kind, onChange, grants, onGrant }: { agen
   const state = on ? (info && info.state !== 'off' ? info.state : 'stopped') : 'off'
   const st = COMPUTER_STATE()[state]!
   const lent = useStore(lentComputers)
-  const summary = whereSummary({ name, server, kind, runs: kind !== 'none' && !(kind === 'linux' && !isolated), lent: server ? lent.filter((c) => (grants[c.id] ?? 'none') !== 'none').map((c) => ({ name: c.name, on: c.status === 'connected' })) : [] })
+  const runs = kind !== 'none' && !(kind === 'linux' && !isolated)
+  const given = server ? lent.filter((c) => (grants[c.id] ?? 'none') !== 'none') : []
+  const summary = whereSummary({ name, server, kind, runs, lent: given.map((c) => ({ name: c.name, on: c.status === 'connected' })), where })
 
   return (
     <Section
@@ -1485,7 +1516,7 @@ function ComputerCard({ agentId, name, kind, onChange, grants, onGrant }: { agen
         </>
       )}
       </div>}
-      {server && <LentRows grants={grants} onGrant={onGrant} />}
+      {server && <LentRows grants={grants} onGrant={onGrant}>{runs && given.length > 0 && <WorkplaceRow where={where} onChange={onWhere} />}</LentRows>}
     </Section>
   )
 }
@@ -1607,7 +1638,7 @@ function MyComputers(): ReactNode {
 // On a server, in an agent's "Onde trabalha": every computer lent to the server, connected or off. The viewer's own
 // turn on and off for this agent; someone else's only show, since only whoever lent one picks its agents
 // (core/people.ts shareComputer). With none of the viewer's lent, how to lend it.
-function LentRows({ grants, onGrant }: { grants: Agent['grants']; onGrant: (connectorId: string, on: boolean) => void }): ReactNode {
+function LentRows({ grants, onGrant, children }: { grants: Agent['grants']; onGrant: (connectorId: string, on: boolean) => void; children?: ReactNode }): ReactNode {
   const lent = useStore(lentComputers)
   const mine = lent.some((c) => c.mine)
   return (
@@ -1632,6 +1663,7 @@ function LentRows({ grants, onGrant }: { grants: Agent['grants']; onGrant: (conn
           </WhereRow>
         )
       })}
+      {children}
       {mine ? (
         <div className="where-foot muted small">
           <Icon name="laptop" size={13} />

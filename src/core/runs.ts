@@ -6,6 +6,8 @@ import { monthlyCeiling } from '../shared/limits'
 import { friendly, toolLabel } from '../shared/errors'
 import { NODE_APPROVED, NODE_BASH } from './node-server'
 import { nodeOf } from '../shared/node-link'
+import { osOf } from './platform'
+import { lentPlaces, onlyOnTheirs, whenItDrops, workplaceSection, type Where } from './workplace'
 import type { CoreEvent } from '../shared/rpc'
 import { ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
@@ -2246,7 +2248,9 @@ export class Runner {
     // The Tuca's computer is one for the whole Tucano: with several people, what one person's work leaves in it
     // another's would read. Until each has one of their own, he works without it there.
     const sharedTuca = agent.kind === 'tuca' && db.people().length > 1
-    let computers = this.deps.gateway && agent.computer && !sharedTuca ? this.deps.computers : undefined
+    // Told to work only on the computer of whoever this is for: the server's isn't there to drift to (core/workplace.ts).
+    const theirsOnly = onlyOnTheirs(agent, this.deps.connectors?.list() ?? [], namedId, db.ownerId())
+    let computers = this.deps.gateway && agent.computer && !sharedTuca && !theirsOnly ? this.deps.computers : undefined
     // Docker was off last time: asked again now. Still off, the agent gets no computer tools and is told
     // why, so it says so in a sentence instead of spending a call on each tool to find out.
     let computerOff = computers ? await computers.unavailable?.(agent) : undefined
@@ -2414,6 +2418,14 @@ export class Runner {
       } else if (!up(c.status)) continue
       for (const t of db.tools(c.id)) if (allowed(t, agent.grants[c.id], forReaders(c.url, t.name)) && gate(kindsOf(t), policy).mode !== 'off') exposed.set(exposedName(c, t.name, taken), { connector: c, tool: t, ...(account ? { account } : {}) })
     }
+    // Where this agent works, as things are when asked: a lent computer comes and goes in the middle of a reply.
+    const workplace = (): Where => ({
+      agent,
+      places: lentPlaces([...exposed].map(([name, x]) => [name, { ...x, connector: this.deps.connectors?.list().find((c) => c.id === x.connector.id) ?? x.connector }] as const)),
+      server: !!computers,
+      serverIsMac: agent.computerKind === 'mac' && osOf() === 'mac',
+      me: settings.workspaceName
+    })
     // GitHub through its connector, as this turn has it: the prompt says how to publish and what waits (context.ts).
     const github = githubAccess(this.deps.connectors?.list() ?? [], agent, exposed, policy)
     // request_access: the connectors this agent could get more of; I decide, like any approval.
@@ -4022,7 +4034,7 @@ ${note}`,
           if (offline) {
             finish('error', L('core.runs.nameIsOffOrOutOfTheNetwork', { name: hit.connector.name }))
             return textResult(
-              L('core.runs.computerNameIsOffOrOutOf', { name: hit.connector.name, workspaceName: settings.workspaceName }),
+              [L('core.runs.computerNameIsOffOrOutOf', { name: hit.connector.name, workspaceName: settings.workspaceName }), whenItDrops(workplace(), hit.connector.id)].filter(Boolean).join('\n\n'),
               true
             )
           }
@@ -4123,6 +4135,8 @@ ${note}`,
       canRemember,
       hasComputer: !!computers,
       computerOff,
+      lentShell: workplace().places.length > 0,
+      workplace: workplaceSection(workplace()),
       browser: !!browser,
       browserLogins: browser?.loginSites?.(agent.id, loginsOf),
       ...(browser && db.teamMode() ? { browserProfile: profileOf ? ('person' as const) : ('team' as const) } : {}),

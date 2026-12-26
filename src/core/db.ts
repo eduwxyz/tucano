@@ -71,6 +71,7 @@ import { canAlways } from '../shared/always'
 import { toolKey, upgradeCall } from '../shared/tool-aliases'
 import type { Job } from './jobs'
 import type { ReachRow } from './reach'
+import { isWorkplace } from '../shared/workplace'
 import { isHarnessLevel, type HarnessKey, type HarnessLevel } from '../shared/harness-keys'
 
 const JEV_KEY = 'typesafe:key' // jev.ts's JEV_SECRET: the router's key goes with the general settings
@@ -953,6 +954,8 @@ const COLUMNS: [string, string, string][] = [
   ['agents', 'more_reserves', 'TEXT'],
   // An agent whose replies go one at a time (Agent.oneAtATime): 1; unset, as many as the app runs.
   ['agents', 'one_at_a_time', 'INTEGER'],
+  // Where an agent on a server works (Agent.workplace); unset, it picks.
+  ['agents', 'workplace', 'TEXT'],
   // What a conversation with the Tuca is about, in a few words: the person has several, one per request.
   ['conversations', 'title', 'TEXT'],
   // What became of an approved call: 'done', 'error' or 'not_run' (src/shared/types.ts).
@@ -1616,6 +1619,7 @@ export class Db {
       ...(r['entry'] ? { entry: true as const } : {}),
       ...(r['proactive'] === 0 ? { proactive: false } : {}),
       ...(r['one_at_a_time'] === 1 ? { oneAtATime: true as const } : {}),
+      ...(isWorkplace(r['workplace']) ? { workplace: r['workplace'] } : {}),
       ...(r['skills_auto'] === 1 ? { skillsAuto: true as const } : {}),
       ...(awaited[str(r['id'])] ? { awaits: awaited[str(r['id'])] } : {}),
       ...(() => {
@@ -1672,6 +1676,7 @@ export class Db {
     // An agent made without one belongs to the Tucano's owner; a save that doesn't say keeps it.
     this.db.prepare('UPDATE agents SET owner = COALESCE(?, owner, (SELECT id FROM people WHERE role = ?)) WHERE id = ?').run(a.owner ?? null, 'owner', a.id)
     this.db.prepare('UPDATE agents SET skills_auto = ? WHERE id = ?').run(a.skillsAuto ? 1 : null, a.id)
+    this.db.prepare('UPDATE agents SET workplace = ? WHERE id = ?').run(isWorkplace(a.workplace) ? a.workplace : null, a.id)
     this.db.prepare('UPDATE agents SET ask_first = ? WHERE id = ?').run(a.askFirst?.length ? JSON.stringify([...new Set(a.askFirst)]) : null, a.id)
     this.db.prepare('UPDATE agents SET ask_requester = ? WHERE id = ?').run(cleanAskRequester(a.askRequester).length ? JSON.stringify(cleanAskRequester(a.askRequester)) : null, a.id)
     this.db.prepare('UPDATE agents SET reports_to = ?, sector_name = ?, sector_does = ?, entry = ?, proactive = ?, one_at_a_time = ?, avatar_finish = ?, more_reserves = ? WHERE id = ?').run(a.reportsTo || null, a.sectorName || null, a.sectorDoes || null, a.entry ? 1 : null, a.proactive === false ? 0 : null, a.oneAtATime ? 1 : null, a.avatar && a.avatarFinish && AVATAR_FINISHES.includes(a.avatarFinish) ? a.avatarFinish : null, a.fallbackModelId && a.moreReserves?.length ? JSON.stringify(cleanReserves(a.moreReserves)) : null, a.id)

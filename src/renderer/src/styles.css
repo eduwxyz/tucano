@@ -19673,6 +19673,9 @@ button.agent-card__now:hover {
   .lrow__ctl {
     max-width: 100%;
   }
+  .lrow--pick .lrow__label {
+    flex-basis: 100%;
+  }
   .lrow--field .lrow__key {
     width: 84px;
   }
