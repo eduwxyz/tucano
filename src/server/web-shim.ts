@@ -73,6 +73,7 @@ export const ACCESS_SHIM = `const access = (() => {
 // the bridge: `start()` asks the server, and reloads as soon as it answers (any answer from the
 // Tucano itself, a refusal too: the page shows that); until then it asks again, waiting longer each
 // time, up to 15 s. `nudge()` (the network came back, the page is on screen again) asks right away.
+// `answers()`: whether the server answers now, for a page whose line doesn't.
 export const RELOAD_SHIM = `const reloader = (() => {
   let waiting = false
   let wait = 1000
@@ -82,23 +83,20 @@ export const RELOAD_SHIM = `const reloader = (() => {
     timer = setTimeout(ask, wait)
     wait = Math.min(wait * 2, 15000)
   }
-  const ask = () => {
-    clearTimeout(timer)
+  const answers = () => {
     const ctl = new AbortController()
     const cut = setTimeout(() => ctl.abort(), 5000)
-    fetch('./', { method: 'HEAD', cache: 'no-store', signal: ctl.signal }).then(
-      (r) => {
-        clearTimeout(cut)
-        if (r.ok || r.status === 401 || r.status === 403) location.reload()
-        else later()
-      },
-      () => {
-        clearTimeout(cut)
-        later()
-      }
+    return fetch('./', { method: 'HEAD', cache: 'no-store', signal: ctl.signal }).then(
+      (r) => (clearTimeout(cut), r.ok || r.status === 401 || r.status === 403),
+      () => (clearTimeout(cut), false)
     )
   }
+  const ask = () => {
+    clearTimeout(timer)
+    answers().then((ok) => (ok ? location.reload() : later()))
+  }
   return {
+    answers,
     start: () => {
       if (waiting) return
       waiting = true

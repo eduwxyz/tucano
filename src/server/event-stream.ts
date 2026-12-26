@@ -9,6 +9,7 @@ import { constants, createGzip } from 'node:zlib'
 import type { ServerResponse } from 'node:http'
 import { accepts } from './app-files'
 
+// A page back from a short drop doesn't ask for it: its line goes on from where it stopped (src/server/held-line.ts).
 export type EventStream = { write: (text: string) => void; end: () => void; compressed: boolean }
 
 export const isPage = (userAgent: string | undefined): boolean => /\bMozilla\//.test(userAgent ?? '')

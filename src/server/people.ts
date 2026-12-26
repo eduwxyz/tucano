@@ -88,6 +88,7 @@ export interface Stream {
   who: Who
   send(msg: unknown): void
   end(): void
+  forget?(): void // what was kept of it for a page that comes back (held-line.ts) isn't sent again
 }
 
 // The open event streams, each one someone's.
@@ -112,6 +113,11 @@ export class Streams<S extends Stream = Stream> {
       const id = s.who.owner ? ownerId : s.who.person
       if (!to || (id !== undefined && to.includes(id))) s.send(msg)
     }
+  }
+
+  // Their role or what they see changed: a page of theirs that is away starts over when it comes back.
+  forgetFor(personId: string): void {
+    for (const s of [...this.all.values()]) if (s.who.person === personId) s.forget?.()
   }
 
   // A removed person's streams end now.
@@ -154,14 +160,16 @@ export class Viewers {
 
 // What the core tells the server about a person. Removed: their sign-ins are forgotten and their
 // open pages lose the line at once. Their role changed: what was remembered of them (their role,
-// what they may open) is asked again on the next request; their pages stay. True when handled.
+// what they may open) is asked again on the next request; their pages stay, and what was kept for one
+// that is away goes. True when handled.
 export function personNotice(
   msg: { type: string; id?: string },
-  parts: { signins: Pick<Signins, 'forget'>; grants: Pick<Grants, 'forget'>; viewers: Pick<Viewers, 'forget'>; streams: Pick<Streams, 'endFor'> }
+  parts: { signins: Pick<Signins, 'forget'>; grants: Pick<Grants, 'forget'>; viewers: Pick<Viewers, 'forget'>; streams: Pick<Streams, 'endFor' | 'forgetFor'> }
 ): boolean {
   if ((msg.type !== 'person-removed' && msg.type !== 'person-changed') || !msg.id) return false
   parts.signins.forget(msg.id)
   parts.grants.forget(msg.id)
+  parts.streams.forgetFor(msg.id)
   if (msg.type === 'person-removed') {
     parts.viewers.forget(msg.id)
     parts.streams.endFor(msg.id)
