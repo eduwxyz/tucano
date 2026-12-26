@@ -3188,11 +3188,12 @@ ${note}`,
           const seen = seenIn(db, msg)
           const parsed = parseResult(args, seen)
           if ('error' in parsed) return textResult(parsed.error, true)
+          const before = msg.run?.result
           msg.run = { ...msg.run!, result: parsed }
           addSteps({ id: randomUUID(), label: L('core.runs.handedOverTheResult'), detail: parsed.title, card: true, status: 'done' })
           // In Leve the card is the answer: one sentence beside it. In Completo the reply goes on as usual.
           const leveNow = (requester.role === 'owner' ? settings.viewMode : db.prefs(requester.id).viewMode) === 'leve'
-          return textResult([leveNow ? L('core.runs.cardIsUnderYourReplyEndNow') : L('core.runs.cardIsUnderYourReplyFinish'), ...resultHints(parsed, seen, msg)].join('\n'))
+          return textResult([leveNow ? L('core.runs.cardIsUnderYourReplyEndNow') : L('core.runs.cardIsUnderYourReplyFinish'), ...resultHints(parsed, seen, msg, before)].join('\n'))
         }
 
         if (name === APP_GUIDE.name && makesApps) {

@@ -93,6 +93,8 @@ describe('the proof', () => {
     // A file changed on a lent computer counts the same.
     const lent = { ...now, steps: [now.steps[0]!, step('n', { label: 'Rodou', tool: 'node_edit_file', detail: 'MacBook · b.ts' })] } as typeof now
     expect(resultHints(card as never, lent, { id: 'm1' } as Message).join('\n')).toContain('b.ts')
+    // A second card in the same reply takes the first's place: it is told, so nothing it proved is lost.
+    expect(resultHints(card as never, lent, { id: 'm1' } as Message, { title: 'A página', rows: [] }).join('\n')).toContain('tomou o lugar de "A página"')
   })
 
   it('says before and now once, when the agent tells them in its rows too', () => {
