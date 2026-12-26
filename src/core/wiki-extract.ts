@@ -96,7 +96,8 @@ function whenText(at: Date, format: string, days: Days): string {
   const timeAlone = seconds >= 0 && !/[dy]/i.test(plain)
   if (timeAlone && /\[[hms]+\]/i.test(format)) return clock(Math.floor(seconds / 3600))
   const time = seconds >= 0 && /[hs]/i.test(plain) ? clock(Math.floor(seconds / 3600) % 24) : ''
-  if (time && timeAlone) return time
+  // A sum of hours takes some days at most; a day of today whose format shows only the hour keeps its day here.
+  if (time && seconds < (timeAlone ? 366 : 1) * (DAY_MS / 1000)) return time
   const day = days.day.format(at)
   return time && seconds % (DAY_MS / 1000) ? `${day} ${time}` : day
 }

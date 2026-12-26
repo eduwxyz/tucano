@@ -81,6 +81,8 @@ describe('reading files and links', () => {
       [sheetTime(8, 30), 'h:mm', '08:30'],
       [sheetTime(37, 15), '[h]:mm', '37:15'],
       [sheetTime(37, 15), 'hh:mm', '13:15'],
+      [sheetTime(8, 30), 'dd/mm/yyyy hh:mm', '08:30'],
+      [sheetTime(8, 5, Date.UTC(2026, 0, 5)), 'hh:mm', '05/01/2026 08:05'],
       [sheetTime(8, 5, Date.UTC(2026, 0, 5)), 'dd/mm/yyyy hh:mm', '05/01/2026 08:05'],
       [sheetTime(8, 5, Date.UTC(2026, 0, 5)), 'dd/mm/yyyy', '05/01/2026'],
       [sheetTime(8, 5, Date.UTC(2026, 0, 5)), 'dd/mm/yyyy [hh]:mm', '05/01/2026']
