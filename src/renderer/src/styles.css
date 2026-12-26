@@ -15210,16 +15210,91 @@ button.agent-card__now:hover {
 /* Who answers to whom, and what is under way, as a board: cards go where they are put, lines are
    pulled from one to another, the whole thing pans and zooms (src/shared/org-layout.ts has the
    geometry). A line an open request travels lights up, and a dot runs the way the work goes. */
-.org-now .cal-watch__chip .icon {
-  flex: none;
+.page-body--fill:has(+ .org-now) {
+  padding-bottom: 0;
+}
+.org-now {
+  margin: -4px 28px 8px;
+  container-type: inline-size;
+}
+.org-now__filters {
+  display: flex;
+  gap: 4px;
+  margin: 0 4px 4px;
+}
+.org-now__filters button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: 1.3;
+  color: var(--text-2);
+}
+.org-now__filters b {
+  min-width: 18px;
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: var(--active);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.org-now__filters button:disabled {
+  cursor: default;
   color: var(--text-3);
-  transform: scaleX(-1);
+}
+.org-now__filters button:enabled:hover {
+  background: var(--hover);
+}
+.org-now__filters button[aria-pressed='true'] {
+  color: var(--text);
+  background: var(--active);
+  outline: 1px solid var(--border-strong);
+  outline-offset: -1px;
+}
+.org-now [data-state='waiting'] > .icon:first-child {
+  color: var(--warn);
+}
+.org-now [data-state='done'] > .icon:first-child {
+  color: var(--ok);
+}
+.org-now [data-state='failed'] > .icon:first-child {
+  color: var(--danger);
+}
+.org-now .cal-watch {
+  margin: 0;
+  padding: 4px;
+  max-height: min(108px, 18vh);
+  overflow-y: auto;
+}
+.org-now .cal-watch__chip {
+  max-width: 100%;
 }
 .org-now__when {
+  flex: none;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
-.cal-watch__chip > i.is-asking,
+@container (max-width: 660px) {
+  .org-now__filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .org-now__filters b {
+    margin-left: auto;
+  }
+  .org-now .cal-watch {
+    max-height: 72px;
+  }
+}
+@media (max-width: 760px) {
+  .org-now {
+    margin-inline: 12px;
+  }
+}
 .org-pop__ask i.is-asking {
   background: var(--warn);
 }
@@ -15228,6 +15303,7 @@ button.agent-card__now:hover {
 }
 .orgb {
   position: relative;
+  container-type: inline-size;
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -15634,6 +15710,17 @@ button.agent-card__now:hover {
   left: calc((100% - 352px) / 2 + 76px);
   width: min(540px, calc(100% - 352px - 270px));
 }
+/* Leave room for the question box when the zoom controls no longer fit beside it. */
+@container (max-width: 660px) {
+  .orgb .org-tools {
+    top: 8px;
+    bottom: auto;
+    left: 12px;
+  }
+  .orgb .org-hint {
+    display: none;
+  }
+}
 .org-ask-wrap .composer__images {
   padding: 0 4px;
 }
@@ -15820,6 +15907,7 @@ button.agent-card__now:hover {
   pointer-events: none;
 }
 .org-now__sector {
+  max-width: 28%;
   font-weight: 600;
   color: var(--accent);
 }

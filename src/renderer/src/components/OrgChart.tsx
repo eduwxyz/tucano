@@ -15,6 +15,7 @@ import { Sheet } from './Pages'
 import { Select } from './Select'
 import { ago, AgentAvatar, Icon, ownColor } from './ui'
 import { MyAvatar } from './PersonPicture'
+import { useVisibleClock } from '../visible-clock'
 
 const UNDO_MS = 9000 // how long a change to who answers to whom can be taken back from the board
 const SLOP = 4 // px a pointer moves before a press becomes a drag
@@ -49,7 +50,8 @@ export function OrgPage(): ReactNode {
   const byId = new Map(agents.map((a) => [a.id, a]))
   const { roots, loose } = orgTree(agents)
   // An agent going on by itself in its DM with whoever asked (a private hand-off) is no request between two agents.
-  const open = delegations.filter((d) => d.state === 'open' && !d.private && byId.has(d.from) && byId.has(d.to))
+  const requests = delegations.filter((d) => !d.private && byId.has(d.from) && byId.has(d.to))
+  const open = requests.filter((d) => d.state === 'open')
   // The one the person talks to, when one agent tops teams of their own: the sectors hang from it.
   const entries = entriesOf(agents)
   const entry = entries[0]
@@ -347,7 +349,6 @@ export function OrgPage(): ReactNode {
         ...(sectorAsks.length ? [sectorAsks.length === 1 ? L('ui.orgChart.n1RequestBetweenSectors') : L('ui.orgChart.sectoraskscountRequestsBetweenSectors', { sectorAsksCount: sectorAsks.length })] : [])
       ].join(' · ')
     : L('ui.orgChart.whoAnswersToWhomAndWhatIs')
-  const goThread = (d: Delegation): void => (navigate({ kind: 'conversation', id: d.conversationId, message: d.rootId }), openThread(d.rootId))
   const goLive = (m: Message): void => (navigate({ kind: 'conversation', id: m.conversationId, message: m.threadId ?? m.id }), void (m.threadId && openThread(m.threadId)))
   const chosen = picked ? byId.get(picked) : undefined
   const sectorHead = sector ? heads.find((h) => h.id === sector) : undefined
@@ -377,23 +378,7 @@ export function OrgPage(): ReactNode {
         ) : undefined
       }
     >
-      {open.length > 0 && (
-        <div className="cal-watch org-now">
-          <span className="cal-watch__label">{L('ui.orgChart.now')}</span>
-          {open.map((d) => (
-            <button key={d.id} className="cal-watch__chip" title={d.text} onClick={() => goThread(d)}>
-              <i className={d.asking ? 'is-asking' : ''} />
-              <AgentAvatar agent={byId.get(d.from)!} size={15} />
-              <Icon name="back" size={11} />
-              <AgentAvatar agent={byId.get(d.to)!} size={15} busy={on.has(d.to)} />
-              {askWay(agents, d) === 'sector' && <b className="org-now__sector">{sectorName(byId.get(d.to)!, L('ui.orgChart.sectorOf'))}</b>}
-              {askWay(agents, d) === 'up' && <span className="org-now__boss">{L('ui.orgChart.head')}</span>}
-              {snip(d.text, 48)}
-              <span className="org-now__when">{d.asking ? L('ui.orgChart.questionWaits') : ago(d.createdAt)}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {requests.length > 0 && <TeamRequests requests={requests} agents={agents} byId={byId} on={on} />}
       {error && <p className="field__error org-error" role="alert">{error}</p>}
 
       <div
@@ -566,6 +551,81 @@ export function OrgPage(): ReactNode {
       </div>
 
     </Sheet>
+  )
+}
+
+function goThread(d: Delegation): void {
+  const thread = d.threadId ?? d.rootId
+  navigate({ kind: 'conversation', id: d.conversationId, message: thread })
+  openThread(thread)
+}
+
+const requestStates = ['working', 'waiting', 'done', 'failed'] as const
+type RequestState = (typeof requestStates)[number]
+const requestIcon = { working: 'clock', waiting: 'ask', done: 'check', failed: 'x' } as const
+
+// Only this strip looks back a day. The board, the sectors and the agent cards still show live work.
+function TeamRequests({ requests, agents, byId, on }: { requests: Delegation[]; agents: Agent[]; byId: Map<string, Agent>; on: Map<string, Message> }): ReactNode {
+  const now = useVisibleClock(true, 60_000)
+  const approvals = useStore((s) => s.approvals)
+  const [filter, setFilter] = useState<RequestState | null>(null)
+  const label = {
+    working: L('ui.orgChart.inProgress'),
+    waiting: L('ui.orgChart.waitingForAnswer'),
+    done: L('ui.orgChart.completed24h'),
+    failed: L('ui.orgChart.failed24h')
+  }
+  const count = { working: 0, waiting: 0, done: 0, failed: 0 }
+  const rows: { d: Delegation; state: RequestState; at: number }[] = []
+  for (const d of requests) {
+    if (d.state === 'cancelled') continue
+    const at = d.state === 'open' ? d.createdAt : d.endedAt
+    if (at == null || (d.state !== 'open' && now - at >= 86_400_000)) continue
+    const waiting = d.asking || (d.approval && approvals.some((a) => a.id === d.approval && a.state === 'pending'))
+    const state = d.state === 'open' ? (waiting ? 'waiting' : 'working') : d.state
+    count[state]++
+    rows.push({ d, state, at })
+  }
+  // When the last item in the selected state moves on, show all the work again.
+  const selected = filter && count[filter] ? filter : null
+  useEffect(() => {
+    if (!selected) setFilter(null)
+  }, [selected])
+  if (!rows.length) return null
+  const shown = selected ? rows.filter((r) => r.state === selected) : rows
+  shown.sort((a, b) => Number(b.d.state === 'open') - Number(a.d.state === 'open') || b.at - a.at)
+  return (
+    <div className="org-now">
+      <div className="org-now__filters" role="group" aria-label={L('ui.orgChart.requestsByStatus')}>
+        {requestStates.map((state) => (
+          <button key={state} type="button" data-state={state} aria-pressed={selected === state} disabled={!count[state]} onClick={() => setFilter(selected === state ? null : state)}>
+            <Icon name={requestIcon[state]} size={15} />
+            {label[state]} <b>{count[state]}</b>
+          </button>
+        ))}
+      </div>
+      <div className="cal-watch" key={selected}>
+        {shown.map(({ d, state, at }) => {
+          const from = byId.get(d.from)!
+          const to = byId.get(d.to)!
+          const way = askWay(agents, d)
+          const when = ago(at, now)
+          const title = `${from.name} → ${to.name} · ${d.text}`
+          return (
+            <button key={d.id} type="button" className="cal-watch__chip" data-state={state} title={title} aria-label={`${label[state]} · ${title} · ${when}`} onClick={() => goThread(d)}>
+              <Icon name={requestIcon[state]} size={15} />
+              <AgentAvatar agent={from} size={15} />
+              <Icon name="forward" size={11} />
+              <AgentAvatar agent={to} size={15} busy={d.state === 'open' && on.has(d.to)} />
+              {way === 'sector' && <b className="org-now__sector truncate">{sectorName(to, L('ui.orgChart.sectorOf'))}</b>}
+              {way === 'up' && <span className="org-now__boss">{L('ui.orgChart.head')}</span>}
+              <span className="truncate">{snip(d.text, 48)}</span>
+              <span className="org-now__when">{when}</span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 
