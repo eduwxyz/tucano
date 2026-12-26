@@ -31,6 +31,7 @@ import { UsageInvite } from './components/UsageSetting'
 import { startUsage } from './usage'
 import { CoreDown, Toasts } from './components/Toast'
 import { BOOT_SLOW_MS, bootScreen } from '../../shared/boot-screen'
+import { ScreenGuard } from './components/ScreenGuard'
 import { Icon } from './components/ui'
 import { NameModal } from './components/People'
 import { InviteDialogs, JoinedNotice } from './components/InviteFlow'
@@ -201,34 +202,36 @@ export function App(): ReactNode {
       <main className="main">
         {view.kind !== 'conversation' && <DesktopCornerControls />}
         {atHome && <EmailBanner />}
-        <Suspense fallback={<div role="status" className="muted small">{L('ui.workspaceManager.loading')}</div>}>
-          {view.kind === 'conversation' && <ConversationView key={view.id} id={view.id} />}
-          {view.kind === 'agent' && <AgentPage key={view.id} id={view.id} />}
-          {view.kind === 'new-agent' && <AgentPage key={view.fromMessage ?? 'new'} draft={view.draft} fromMessage={view.fromMessage} />}
-          {view.kind === 'approvals' && <ApprovalsPage />}
-          {view.kind === 'connectors' && <ConnectorsPage />}
-          {view.kind === 'vault' && <VaultPage tab={view.tab} />}
-          {/* Conhecimento and Operação: one header with tabs over the page (Hubs.tsx). */}
-          {tab && (
-            <Hub tab={tab}>
-              {tab === 'memory' && <MemoryPage />}
-              {tab === 'wiki' && <WikiView />}
-              {tab === 'skills' && <SkillsPage />}
-              {tab === 'documents' && <DocumentsView />}
-              {tab === 'routines' && <RoutinesPage />}
-              {tab === 'report' && <ReportPage />}
-              {tab === 'usage' && <UsagePage />}
-            </Hub>
-          )}
-          {view.kind === 'wiki' && !tab && <WikiView />}
-          {view.kind === 'org' && <OrgPage />}
-          {view.kind === 'board' && <BoardPage />}
-          {view.kind === 'settings' && <SettingsPage />}
-          {view.kind === 'missions' && <MissionsPage />}
-          {view.kind === 'app' && <MiniAppPage key={view.id} id={view.id} />}
-          {view.kind === 'apps' && <MiniAppsPage />}
-          {view.kind === 'store' && <StorePage item={view.item} tab={view.tab} />}
-        </Suspense>
+        <ScreenGuard screen={view}>
+          <Suspense fallback={<div role="status" className="muted small">{L('ui.workspaceManager.loading')}</div>}>
+            {view.kind === 'conversation' && <ConversationView key={view.id} id={view.id} />}
+            {view.kind === 'agent' && <AgentPage key={view.id} id={view.id} />}
+            {view.kind === 'new-agent' && <AgentPage key={view.fromMessage ?? 'new'} draft={view.draft} fromMessage={view.fromMessage} />}
+            {view.kind === 'approvals' && <ApprovalsPage />}
+            {view.kind === 'connectors' && <ConnectorsPage />}
+            {view.kind === 'vault' && <VaultPage tab={view.tab} />}
+            {/* Conhecimento and Operação: one header with tabs over the page (Hubs.tsx). */}
+            {tab && (
+              <Hub tab={tab}>
+                {tab === 'memory' && <MemoryPage />}
+                {tab === 'wiki' && <WikiView />}
+                {tab === 'skills' && <SkillsPage />}
+                {tab === 'documents' && <DocumentsView />}
+                {tab === 'routines' && <RoutinesPage />}
+                {tab === 'report' && <ReportPage />}
+                {tab === 'usage' && <UsagePage />}
+              </Hub>
+            )}
+            {view.kind === 'wiki' && !tab && <WikiView />}
+            {view.kind === 'org' && <OrgPage />}
+            {view.kind === 'board' && <BoardPage />}
+            {view.kind === 'settings' && <SettingsPage />}
+            {view.kind === 'missions' && <MissionsPage />}
+            {view.kind === 'app' && <MiniAppPage key={view.id} id={view.id} />}
+            {view.kind === 'apps' && <MiniAppsPage />}
+            {view.kind === 'store' && <StorePage item={view.item} tab={view.tab} />}
+          </Suspense>
+        </ScreenGuard>
       </main>
       <CoachLayer />
       <AgentCardLayer />
