@@ -11,6 +11,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { L } from '../shared/lang'
+import { ownValue } from '../shared/own-value'
 import { upgradeCall } from '../shared/tool-aliases'
 
 export interface ToolDef {
@@ -37,7 +38,7 @@ export const textResult = (text: string, isError = false): CallToolResult => ({ 
 // which, so it guessed again until the run stopped. Nothing runs; the next call has what it needs.
 export function missingArgs(tool: ToolDef, args: Record<string, unknown>): CallToolResult | undefined {
   const required = tool.inputSchema.required ?? []
-  const missing = required.filter((k) => args[k] === undefined || args[k] === null)
+  const missing = required.filter((k) => ownValue(args, k) === undefined || args[k] === null)
   if (!missing.length) return undefined
   const props = tool.inputSchema.properties ?? {}
   const params = Object.entries(props).map(([k, v]) => {

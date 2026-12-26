@@ -6,6 +6,7 @@ import { personScope, type Agent, type Approval, type Inbox, type Memory, type M
 import { nextRun } from '../../../../shared/types'
 import type { InboxDoc } from '../../../../shared/docs'
 import type { ActionKind, ActionRules } from '../../../../shared/actions'
+import { ownValue } from '../../../../shared/own-value'
 
 export const DAY = 24 * 60 * 60 * 1000
 
@@ -514,11 +515,11 @@ export function plainTool(name: string, lang: string): string | undefined {
     .split(/[\s_\-.]+/)
     .map((w) => w.toLowerCase())
     .filter(Boolean)
-  const verb = words.map((w) => VERBS[w]).find(Boolean)
+  const verb = words.map((w) => ownValue(VERBS, w)).find(Boolean)
   if (!verb) return undefined
-  const at = words.findIndex((w) => VERBS[w])
+  const at = words.findIndex((w) => ownValue(VERBS, w))
   // English puts the thing last ("email draft" is a draft): the last one after the verb, else before it.
-  const thing = [...words.slice(at + 1)].reverse().map((w) => THINGS[w]).find(Boolean) ?? words.slice(0, at).map((w) => THINGS[w]).find(Boolean)
+  const thing = [...words.slice(at + 1)].reverse().map((w) => ownValue(THINGS, w)).find(Boolean) ?? words.slice(0, at).map((w) => ownValue(THINGS, w)).find(Boolean)
   return thing ? `${verb} ${thing}` : verb
 }
 

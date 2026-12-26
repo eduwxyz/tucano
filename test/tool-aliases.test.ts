@@ -117,6 +117,16 @@ describe('the gateway', () => {
 })
 
 describe('what was saved before', () => {
+  it('leaves a tool named as something every object has as it is', () => {
+    expect(upgradeCall('constructor', { a: 1 })).toEqual({ name: 'constructor', args: { a: 1 } })
+    expect(upgradeCall('lembrar', { constructor: 'x', sobre: 'toString' })).toEqual({ name: 'remember', args: { constructor: 'x', about: 'toString' } })
+    const db = new Db(':memory:')
+    const now = Date.now()
+    db.createApproval({ id: 'a1', hash: 'h', agentId: 'lia', conversationId: 'dm', messageId: 'm1', connectorId: 'c1', connectorName: 'Tasks', tool: 'constructor', args: {}, why: '', highRisk: false, state: 'pending', createdAt: now, expiresAt: now + 60_000 })
+    expect(db.approval('a1')?.tool).toBe('constructor')
+    db.close()
+  })
+
   it('reads an approval and an "always allow" under today’s names', () => {
     const db = new Db(':memory:')
     const now = Date.now()
