@@ -63,7 +63,8 @@ const REMOTE = 'r=origin; git remote get-url origin > /dev/null 2>&1 || r=$(git 
 export function openCopyScript(o: { project: string; topic: string; branch?: string }): string {
   return [
     HEAD,
-    `here=$PWD; p=${sq(o.project.trim())}; s=${sq(slugOf(o.topic))}; want=${sq(o.branch ?? '')}`,
+    // On Windows, a path every tool of the agent can open (C:/…), and not only this shell (/c/…).
+    `here=$(cygpath -l -m "$PWD" 2>/dev/null) || here=$PWD; p=${sq(o.project.trim())}; s=${sq(slugOf(o.topic))}; want=${sq(o.branch ?? '')}`,
     `case "$p" in "~") p=$HOME;; "~/"*) p="$HOME/\${p#??}";; esac`,
     `say() { echo "${MARK} $1"; exit 0; }`,
     '[ -d "$p" ] || say missing',
@@ -160,6 +161,8 @@ export function putAwayScript(c: Pick<WorkCopy, 'path' | 'main' | 'branch' | 'ou
     'real=$(pwd -P); cd "$m"',
     'if [ -d /proc/self ]; then for x in /proc/[0-9]*/cwd; do w=$(readlink "$x" 2>/dev/null); case "$w/" in "$real/"*) say kept;; esac; done',
     'elif command -v lsof > /dev/null 2>&1; then lsof -w -d cwd -Fn 2>/dev/null | sed -n "s/^n//p" | while IFS= read -r w; do case "$w/" in "$real/"*) echo busy; break;; esac; done | grep -q busy && say kept; fi',
+    // Windows: neither sees a program of its own (node.exe), but a folder one works in can't be renamed there.
+    'if command -v cygpath > /dev/null 2>&1; then mv "$d" "$d.away" 2>/dev/null && mv "$d.away" "$d" || say kept; fi',
     // Without --force: git itself refuses when there is something in it that isn't saved.
     'git worktree remove "$d" > /dev/null 2>&1 || say kept',
     ...(c.ours ? [`[ "$now" != ${sq(c.branch)} ] || git branch -D "$now" > /dev/null 2>&1`] : []),

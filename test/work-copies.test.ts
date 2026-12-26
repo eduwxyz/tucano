@@ -1,7 +1,7 @@
 // Separate copies of a project (src/core/work-copies.ts), with real repositories: where one starts, what it says was
 // left out, and when it may be put away. What matters most: nothing unsaved or unmerged is ever deleted.
 import { execFile, execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -27,11 +27,12 @@ const opened = async (topic: string, branch?: string): Promise<Copy> => {
 }
 const putAway = async (c: Copy, idle = false): Promise<string | undefined> => parsePutAway(await sh(putAwayScript({ ...c, ours: c.made }, idle)))
 const commit = (dir: string, file: string, text: string): void => (writeFileSync(join(dir, file), text), git(dir, 'add', '.'), void git(dir, 'commit', '-qm', file))
+const slashed = (p: string): string => p.replaceAll('\\', '/') // as git writes it on Windows: C:/…
 const branches = (): string[] => git(mine, 'branch', '--format=%(refname:short)').split('\n')
 
 beforeEach(() => {
   setLang('pt')
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'copies-')))
+  root = realpathSync.native(mkdtempSync(join(tmpdir(), 'copies-')))
   work = join(root, 'the app', 'work') // the agent's folder has a space in it on a Mac
   mkdirSync(work, { recursive: true })
   const seed = join(root, 'seed')
@@ -53,7 +54,7 @@ describe('opening one', () => {
     writeFileSync(join(mine, 'a.txt'), 'half done\n')
     writeFileSync(join(mine, '.env'), 'KEY=1')
     const c = await opened('Corrigir o botão')
-    expect(c).toMatchObject({ state: 'opened', branch: 'corrigir-o-botao', base: 'origin/main', fetched: true, main: mine, path: join(work, 'copies', 'my-loja-corrigir-o-botao'), unsaved: 1, ahead: 0, on: 'main', env: ['.env'] })
+    expect(c).toMatchObject({ state: 'opened', branch: 'corrigir-o-botao', base: 'origin/main', fetched: true, main: slashed(mine), path: slashed(join(work, 'copies', 'my-loja-corrigir-o-botao')), unsaved: 1, ahead: 0, on: 'main', env: ['.env'] })
     expect(readFileSync(join(c.path, 'b.txt'), 'utf8')).toBe('new\n')
     expect(readFileSync(join(c.path, 'a.txt'), 'utf8')).toBe('one\n')
     expect(readFileSync(join(mine, 'a.txt'), 'utf8')).toBe('half done\n')
@@ -77,7 +78,7 @@ describe('opening one', () => {
     const c = await opened('revisar', 'pr/7')
     expect(existsSync(join(c.path, 'c.txt'))).toBe(true)
     expect(await opened('de novo', 'pr/7')).toMatchObject({ state: 'reused', path: c.path })
-    expect(await open('x', 'main')).toEqual({ state: 'busy', path: mine })
+    expect(await open('x', 'main')).toEqual({ state: 'busy', path: slashed(mine) })
     expect(await open('x', 'nada')).toEqual({ state: 'nobranch' })
   })
 
@@ -135,11 +136,11 @@ describe('putting one away', () => {
     const c = await opened('meio')
     writeFileSync(join(c.path, 'new.txt'), 'x')
     expect(await putAway(c, true)).toBe('kept')
-    execFileSync('rm', [join(c.path, 'new.txt')])
+    rmSync(join(c.path, 'new.txt'))
     writeFileSync(join(c.path, 'a.txt'), 'x')
     expect(await putAway(c, true)).toBe('kept')
     git(c.path, 'checkout', '-q', 'a.txt')
-    const server = spawn('sleep', ['30'], { cwd: c.path })
+    const server = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30_000)'], { cwd: c.path })
     await new Promise((r) => server.once('spawn', r))
     expect(await putAway(c, true)).toBe('kept')
     server.kill()

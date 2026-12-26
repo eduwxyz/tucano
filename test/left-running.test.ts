@@ -351,7 +351,7 @@ describe('a separate copy of a project', () => {
     await runner.send('dm', 'muda o botão')
     await runner.idle()
     expect(got[0]).toContain(`Cópia aberta: ${at()}`)
-    expect(db.workCopies()).toMatchObject([{ agentId: 'a1', connectorId: id, branch: 'blue-button', ours: true, main: realpathSync(shop) }])
+    expect(db.workCopies()).toMatchObject([{ agentId: 'a1', connectorId: id, branch: 'blue-button', ours: true, main: realpathSync.native(shop).replaceAll('\\', '/') }])
     expect(replies()[0]!.run?.steps.map((s) => s.what ?? s.label).join(' ')).toContain('Abrindo uma cópia separada de shop')
     await runner.send('dm', 'agora maior')
     await runner.idle()

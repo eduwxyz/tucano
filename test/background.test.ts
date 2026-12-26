@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Backgrounds, BACKGROUND_MAX_MS, parseLook, parseStart, type Background } from '../src/core/background'
 import { shellCommand } from '../src/core/platform'
@@ -39,7 +39,7 @@ describe('a command left running', () => {
     expect(b).toMatchObject({ state: 'running', what: 'os testes' })
     await until(() => s.ended.length > 0)
     expect(s.ended[0]).toMatchObject({ state: 'failed', code: 3 })
-    expect(s.ended[0]!.output).toContain(s.cwd.split('/').pop())
+    expect(s.ended[0]!.output).toContain(basename(s.cwd))
     expect(s.ended[0]!.output).toContain("it's aqui")
     expect(s.changes).toEqual(['running', 'failed'])
     await until(() => !existsSync((b as Background).dir)) // nothing is left on that computer
@@ -65,18 +65,12 @@ describe('a command left running', () => {
 
   it('stopped by the person, everything it started ends and nobody is called back', async () => {
     const s = setup()
-    const b = (await s.bg.start({ ...at, command: 'echo $$ > pid; (sleep 60; echo tarde > tarde) & wait' }, s.run)) as Background
-    await until(() => existsSync(join(s.cwd, 'pid')))
+    const b = (await s.bg.start({ ...at, command: `("${process.execPath.replaceAll('\\', '/')}" -e 'setInterval(() => require("fs").appendFileSync("beat", "x"), 20)') & wait` }, s.run)) as Background
+    await until(() => existsSync(join(s.cwd, 'beat')))
     expect(await s.bg.stop(b.id)).toBe(true)
-    const pid = Number(readFileSync(join(s.cwd, 'pid'), 'utf8'))
-    await until(() => {
-      try {
-        process.kill(pid, 0)
-        return false
-      } catch {
-        return true
-      }
-    })
+    const beats = statSync(join(s.cwd, 'beat')).size
+    await new Promise((r) => setTimeout(r, 300))
+    expect(statSync(join(s.cwd, 'beat')).size).toBe(beats)
     expect(s.kept.get(b.id)).toMatchObject({ state: 'stopped', told: true })
     expect(s.ended).toHaveLength(0)
     expect(await s.bg.stop(b.id)).toBe(false)
@@ -85,7 +79,7 @@ describe('a command left running', () => {
   it('says it was lost when what ran is gone with no word of how it ended, and is stopped past its longest time', async () => {
     const s = setup()
     const b = (await s.bg.start({ ...at, command: 'sleep 60' }, s.run)) as Background
-    process.kill(-b.pid, 'SIGKILL')
+    await s.run(`kill -KILL -- -${b.pid}`)
     await until(() => s.ended.length > 0)
     expect(s.ended[0]).toMatchObject({ state: 'lost' })
 
