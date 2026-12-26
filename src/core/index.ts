@@ -108,6 +108,7 @@ import type { Shrinker } from './lent-files'
 import { NodeLinks, NodeUplink, type LinkPort } from './node-link'
 import { nodeDevice } from './node-device'
 import { nodeOf } from '../shared/node-link'
+import { isWorkplace } from '../shared/workplace'
 import { findLocalSkills, unpackSkill } from './local-skills'
 import { Routines } from './routines'
 import { OutsideHooks } from './hooks-outside'
@@ -3365,6 +3366,9 @@ const api: Handlers = {
     if (typeof clean.outsideGuard !== 'boolean' || (before && freesGuard(before, clean))) delete clean.outsideGuard
     if (clean.proactive !== false) delete clean.proactive // on unless turned off
     if (clean.oneAtATime !== true) delete clean.oneAtATime // as many at once unless turned on
+    // An app from before the choice existed doesn't send it: the stored one stays.
+    clean.workplace ??= before?.workplace
+    if (!isWorkplace(clean.workplace)) delete clean.workplace
     if (clean.skillsAuto !== true) delete clean.skillsAuto // its skills wait for a yes unless turned on
     // Whom it answers to (src/shared/org.ts): another agent that isn't itself, below it, archived or the Tuca. Anything else: no one.
     // One that already answered to the same agent keeps doing so: only a change is checked.

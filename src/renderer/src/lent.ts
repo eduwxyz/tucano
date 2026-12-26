@@ -4,6 +4,7 @@
 import { L, locale } from '../../shared/lang'
 import { nodeOf } from '../../shared/node-link'
 import type { Agent, Connector } from '../../shared/types'
+import { workplaceOf } from '../../shared/workplace'
 
 export interface LentComputer {
   id: string
@@ -46,4 +47,11 @@ export function lentWords(c: Pick<Connector, 'status' | 'seenAt'>, now = Date.no
   const today = new Date(now)
   if (at.toDateString() === today.toDateString()) return L('ui.lent.lastSeenToday', { when: at.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })
   return L('ui.lent.lastSeen', { when: at.toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', ...(at.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }) }) })
+}
+
+// Whether what I ask this agent for is done on my computer and not on the server, as things are now (shared/workplace.ts).
+export function worksOnMine(s: Parameters<typeof lentComputersOf>[0], agent: Pick<Agent, 'grants' | 'workplace'>): boolean {
+  const mine = lentComputersOf(s, agent).filter((c) => c.mine)
+  const where = workplaceOf(agent)
+  return mine.length > 0 && (where === 'computer_only' || (where === 'computer_first' && mine.some((c) => c.on)))
 }

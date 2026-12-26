@@ -35,6 +35,10 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
     title: 'Composio: hundreds of apps through a third party',
     summary: 'The Composio connector: what it gives, the price in privacy (your data passes through its servers), how to connect and why every action asks for approval.'
   },
+  'computador-emprestado': {
+    title: 'Your computer on a server',
+    summary: 'Lending your computer to a Tucano on a server, and where the agent works: on it or on the server.'
+  },
   computadores: {
     title: 'Computer, folders, GitHub and browser',
     summary: "Where an agent runs commands (an isolated Linux or this computer), lent folders, services left running and the agent's browser."

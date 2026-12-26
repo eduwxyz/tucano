@@ -24,6 +24,8 @@ export type PromptOpts = {
   canRemember?: boolean
   hasComputer?: boolean
   computerOff?: string // it has a computer, but Docker is off right now: what the person has to do
+  lentShell?: boolean // it runs commands on the computer its person lent the server, whether or not that one is on now
+  workplace?: string // where it works, on a server (core/workplace.ts)
   offline?: string[] // connectors it has access to that aren't connected right now
   // Connectors each person connects for themselves that give this reply no tools: `mine`, the person it is for
   // hasn't connected their account (their DM); `others`, the conversation isn't one person's alone.
@@ -147,7 +149,7 @@ export function systemPrompt(opts: PromptOpts): string {
       toolsLine(me, levelOf(policy), policy.guard),
       connectors && readingData(me),
       lentShow && L('core.context.toShowFromALentComputer', { lentShow }),
-      hasComputer
+      hasComputer || opts.lentShell
         ? L('core.context.dontSayYouDidSomethingNone')
         : L('core.context.youHaveNoShellAndNoAccess')
     ]
@@ -168,7 +170,7 @@ function docsSection(folders: { path: string; rule: string }[], routine = false)
 // What changes on its own between replies: it goes at the top of the transcript, and a kept session
 // gets it again (whole, after what it already has) only when it changed, so a new memory or a page
 // in the wiki doesn't end every agent's session. '' when there's nothing.
-export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'ownAccounts' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people' | 'waiting' | 'doneAside'>): string {
+export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'ownAccounts' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people' | 'waiting' | 'doneAside' | 'workplace'>): string {
   const { settings, memories, offline, ownAccounts, routines, skills, builder, team, wiki, docs, docsRoutine, people, waiting, doneAside } = opts
   const me = settings.workspaceName || L('core.context.user')
   const parts = [
@@ -188,6 +190,7 @@ export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'of
     doneAside?.length && `${L('core.context.doneInAnotherVersion', { me })}\n${doneAside.map((line) => `- ${line}`).join('\n')}`,
     offline?.length &&
       L('core.context.disconnectedConnectorsYou', { offline: offline.join(', '), offlineCount: offline.length, me }),
+    opts.workplace,
     ownAccounts?.mine.length &&
       L('core.context.eachPersonsAccountsMineHere', { mine: ownAccounts.mine.join(', '), me, hasAsk: !!ownAccounts.ask, requestAccount: REQUEST_ACCOUNT }),
     ownAccounts?.others.length &&

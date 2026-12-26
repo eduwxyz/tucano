@@ -33,7 +33,8 @@ import { WorkDrawer } from './WorkDrawer'
 import { useDesktopLayout } from './DesktopBar'
 import { useWho, WhoButton, WhoColumn } from './Who'
 import { FeedbackDraftCard } from './Feedback'
-import { missingComputers } from '../lent'
+import { lentComputersOf, missingComputers, worksOnMine } from '../lent'
+import { workplaceOf } from '../../../shared/workplace'
 import { archiveSkill, archiveThread, canEditChannel, restoreSkill,
   agentById,
   approvalsIn,
@@ -280,8 +281,10 @@ export function ConversationView({ id }: { id: string }): ReactNode {
     )
   const dmAgent = conv.kind === 'dm' ? members[0] : undefined
   const calledOnly = useStore(mentionsOnly) && conv.kind === 'channel'
-  // Who here runs its commands right on this computer: said once, up top, not on every message.
-  const onMac = members.filter(isMac)
+  // Who here runs its commands right on this computer: said once, up top, not on every message. In a DM on a server,
+  // not while the agent works on the computer I lent it.
+  const onMine = useStore((s) => !!dmAgent && worksOnMine(s, dmAgent))
+  const onMac = onMine ? [] : members.filter(isMac)
   // On a server an agent's "own computer" is the server: said as that, never as the person's laptop.
   const onServer = windowless()
   const names = onMac.map((a) => a.name).join(', ')
@@ -444,6 +447,8 @@ export function ComputerOff({ agent }: { agent: Agent }): ReactNode {
   const connectors = useStore((s) => s.connectors)
   const people = useStore((s) => s.people)
   const you = useStore((s) => s.you)
+  const isolated = useStore((s) => s.isolatedComputers)
+  const lent = lentComputersOf({ connectors, people, you }, agent)
   const { off, instead } = missingComputers({ connectors, people, you }, agent)
   if (!off.length) return null
   const names = off.map((c) => c.name)
@@ -451,13 +456,24 @@ export function ComputerOff({ agent }: { agent: Agent }): ReactNode {
   const one = names.length === 1
   // Connected again under the same name, as another connection: "it isn't connected, it is connected" would say nothing.
   const twin = off.every((c) => instead.some((i) => i.name === c.name))
+  // What the agent does meanwhile (core/workplace.ts): nothing changes while another computer of mine is on, nor
+  // for one that works on the server anyway.
+  const where = workplaceOf(agent)
+  const without = off.every((c) => c.mine) && !lent.some((c) => c.mine && c.on) && where !== 'server'
+  const does = !without
+    ? L('ui.conversation.areOffNameAnswersButOnly', { hasOne: !!one, name: agent.name })
+    : where === 'computer_only'
+      ? L('ui.conversation.worksOnlyThere', { hasOne: !!one, name: agent.name })
+      : agent.computer && (agent.computerKind === 'mac' || isolated)
+        ? L('ui.conversation.worksFromTheServerMeanwhile', { hasOne: !!one, name: agent.name })
+        : L('ui.conversation.areOffNameAnswersButOnly', { hasOne: !!one, name: agent.name })
   return (
     <div className="computer-off" role="status" title={L('ui.conversation.tucanoIsClosedOnThisComputer')}>
       <Icon name="laptop" size={14} />
       <span className="grow">
         {L('ui.conversation.computers', { hasOne: !!one })}
         <b>{which}</b>
-        {twin ? L('ui.lent.twinIsConnected', { hasOne: !!one, name: agent.name }) : L('ui.conversation.areOffNameAnswersButOnly', { hasOne: !!one, name: agent.name })}
+        {twin ? L('ui.lent.twinIsConnected', { hasOne: !!one, name: agent.name }) : does}
         {!twin && instead.length > 0 && L('ui.lent.anotherIsConnected', { others: instead.map((c) => c.name).join(', '), name: agent.name, n: instead.length })}
       </span>
       {off.some((c) => c.mine) && (

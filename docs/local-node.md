@@ -16,7 +16,20 @@ You can also give it to one agent from its page (**Tools › Computer › Your c
 
 That's it. No port to open, no network to set up, no key to copy: the app calls the server, with the same access it already uses to open the server in its window. It works from any network (home, office, mobile) and through any router.
 
-The computer is available while the app is open. If you quit the app, the computer sleeps or the network drops, the connector shows as disconnected on the server (with when it was last seen), and the agent goes on without it and says what's left. If you have another computer connected, the agent says so, and how to give it access to that one. When the computer is back, the app calls again by itself.
+The computer is available while the app is open. If you quit the app, the computer sleeps or the network drops, the connector shows as disconnected on the server (with when it was last seen), and what the agent does then is your choice (below). If you have another computer connected, the agent says so, and how to give it access to that one. When the computer is back, the app calls again by itself.
+
+## Your computer or the server's
+
+An agent that also has a computer on the server (its page, **Tools › Where it works**) has two places to work, and **Where to do the work** says which:
+
+- **Your computer first**: it works there. If it isn't connected, it goes on from the server and says in its first sentence what can't be done: the server has none of your screen, sign-ins or files, and an iPhone simulator only exists on a Mac.
+- **Only your computer**: if it isn't connected, it says so and stops. For your requests it doesn't get the server's computer at all.
+- **On the server**: it uses your computer only when you ask.
+- **It picks**: on each request.
+
+An agent given its first lent computer starts on **Your computer first**. One that already had a lent computer before this choice existed stays on **It picks**, as it was. An admin changes it. On a team, "your computer" is the one of whoever asked; for someone who lent none, the agent works on the server.
+
+At the start of each reply Tucano tells the agent whether the computer is connected, and if it drops in the middle, the call that fails tells it how to go on. Files aren't copied between the two: what was done on one stays there.
 
 ## Only for you
 

@@ -16,7 +16,20 @@ Também dá pra liberar um agente só, na página dele (**Ferramentas › Comput
 
 Pronto. Não precisa abrir porta, configurar rede nem copiar chave: o app liga para o servidor, com o mesmo acesso que ele já usa para abrir o servidor nesta janela. Funciona de qualquer rede (casa, escritório, 4G) e atravessa qualquer roteador.
 
-O computador fica disponível enquanto o app estiver aberto. Se você fechar o app, o computador dormir ou a rede cair, o conector aparece como não conectado no servidor (com a última vez em que foi visto), o agente segue sem ele e diz o que ficou pendente. Se você tiver outro computador conectado, o agente avisa e diz como liberar o acesso a ele. Quando o computador volta, o app liga de novo sozinho.
+O computador fica disponível enquanto o app estiver aberto. Se você fechar o app, o computador dormir ou a rede cair, o conector aparece como não conectado no servidor (com a última vez em que foi visto), e o que o agente faz então é escolha sua (abaixo). Se você tiver outro computador conectado, o agente avisa e diz como liberar o acesso a ele. Quando o computador volta, o app liga de novo sozinho.
+
+## O seu computador ou o do servidor
+
+Um agente que também tem computador no servidor (na página dele, **Ferramentas › Onde trabalha**) tem dois lugares pra trabalhar, e **Onde fazer o trabalho** diz qual:
+
+- **Seu computador primeiro**: trabalha nele. Se não estiver conectado, continua pelo servidor e diz na primeira frase o que não dá pra fazer: o servidor não tem a sua tela, os seus logins nem os seus arquivos, e simulador de iPhone só existe em Mac.
+- **Só no seu computador**: se não estiver conectado, avisa e para. Nos seus pedidos, ele nem recebe o computador do servidor.
+- **No servidor**: usa o seu computador só quando você pedir.
+- **Ele escolhe**: a cada pedido.
+
+Um agente que ganha o primeiro computador emprestado começa em **Seu computador primeiro**. O que já tinha um antes dessa escolha existir fica em **Ele escolhe**, como era. Quem muda é um admin. Num time, "seu computador" é o de quem pediu; pra quem não emprestou nenhum, o agente trabalha no servidor.
+
+No começo de cada resposta, o Tucano diz ao agente se o computador está conectado; se ele cair no meio, a chamada que falha diz como seguir. Os arquivos não são copiados entre os dois: o que foi feito num fica nele.
 
 ## Só para você
 
