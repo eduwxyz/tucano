@@ -2849,14 +2849,14 @@ export class Db {
   }
 
   // Applies the server's current tool list. On the first sync every tool comes
-  // in enabled; afterwards, tools the server adds come in disabled and flagged.
+  // in enabled, except the ones the catalog turns off; afterwards, tools the server adds come in disabled and flagged.
   // `cls`: the class the rules give the tool now; `legacyCls`, the one the rules before outbound verbs
   // gave it, which tells an automatic class from a hand-picked one on a tool synced before cls_auto.
   // A class still automatic follows the rules; one chosen by hand stays.
   // `floor` and `highRisk`: what the server says can't be loosened here (a node's command, its owner's mark).
   // `prune` false: a list from one person's account, which adds what it has and takes nothing away
   // (another person's account may list more).
-  syncTools(connectorId: string, listed: { name: string; description: string; inputSchema: Record<string, unknown>; cls: ToolClass; legacyCls?: ToolClass; floor?: ToolClass; highRisk?: boolean; on?: boolean }[], prune = true): void {
+  syncTools(connectorId: string, listed: { name: string; description: string; inputSchema: Record<string, unknown>; cls: ToolClass; legacyCls?: ToolClass; floor?: ToolClass; highRisk?: boolean; on?: boolean; off?: boolean }[], prune = true): void {
     this.tx(() => {
       const first = !(this.db.prepare('SELECT synced FROM connectors WHERE id = ?').get(connectorId) as { synced: number } | undefined)?.synced
       const stored = new Map((this.db.prepare('SELECT name, cls, cls_auto FROM connector_tools WHERE connector_id = ?').all(connectorId) as Row[]).map((r) => [str(r['name']), { cls: str(r['cls']), auto: r['cls_auto'] == null ? undefined : str(r['cls_auto']) }]))
@@ -2870,7 +2870,7 @@ export class Db {
         } else {
           this.db
             .prepare('INSERT INTO connector_tools (connector_id, name, description, input_schema, cls, cls_auto, cls_floor, remote_high_risk, enabled, high_risk, is_new) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)')
-            .run(connectorId, t.name, t.description, JSON.stringify(t.inputSchema), stricter(t.cls, t.floor), t.cls, t.floor ?? null, t.highRisk ? 1 : 0, first || t.on ? 1 : 0, first || t.on ? 0 : 1)
+            .run(connectorId, t.name, t.description, JSON.stringify(t.inputSchema), stricter(t.cls, t.floor), t.cls, t.floor ?? null, t.highRisk ? 1 : 0, t.off ? 0 : first || t.on ? 1 : 0, first || t.on ? 0 : 1)
         }
       }
       const known = stored.keys()

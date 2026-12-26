@@ -3195,6 +3195,8 @@
   "shared.classifiers.whatAnAgentClicksInAPage": "O que o agente clica na página",
   "shared.classifiers.whoRepliesInAChannel": "Quem responde no canal",
   "shared.classifiers.yourGateway": "Seu gateway",
+  "shared.connectorCatalog.1passwordNeedsTheDesktopApp": "Precisa do app do 1Password no computador que roda o conector, com Configurações › Desenvolvedor › Integrar com clientes MCP ligado. A autorização acontece no 1Password; o servidor só vê nomes, nunca os valores dos segredos. Escritas e montagens locais de .env começam desligadas.",
+  "shared.connectorCatalog.about.1password": "1Password Environments: nomes dos segredos dos seus projetos",
   "shared.connectorCatalog.about.aave": "Dados do protocolo Aave",
   "shared.connectorCatalog.about.airtable": "Bases e tabelas",
   "shared.connectorCatalog.about.atlassian": "Issues do Jira e páginas do Confluence",
