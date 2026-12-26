@@ -200,6 +200,16 @@ describe('Codex app-server process', () => {
     expect(start).toMatchObject({ sandbox: 'read-only', approvalPolicy: 'never', ephemeral: false, cwd: cwd() })
   }, 20_000)
 
+  // The real app-server doesn't answer a request with half of an emoji in it ("unexpected end of hex escape"):
+  // the reply waits a minute and fails. A routine's prompt cut for the instructions is enough to leave one.
+  it('sends no half of an emoji, in the instructions or in the message', async () => {
+    const cut = 'Party 🎉'.slice(0, 7)
+    await collect(make().run({ ...turn('s1', false, cut), system: `Whole 🎉, ${cut}` }))
+    const params = (method: string) => requests().find((r) => r.method === method)!.params!
+    expect(params('thread/start')['developerInstructions']).toMatch(/^Whole 🎉, Party \n/)
+    expect((params('turn/start')['input'] as { text: string }[])[0]!.text).toBe('Party ')
+  }, 20_000)
+
   it('past the cap of waiting threads, unloads the oldest; its next turn resumes it from disk', async () => {
     const e = make()
     const first = reply(await collect(e.run(turn('s0', false))))

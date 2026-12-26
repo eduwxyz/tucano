@@ -20,6 +20,7 @@ import { isWin, killTree, spawnable } from '../platform'
 import { lastLines, num, parseJson, type Parser } from './cli'
 import type { EngineEvent, Turn, TurnShape, Usage } from './types'
 import { L } from '../../shared/lang'
+import { wholeText } from '../../shared/whole-characters'
 
 export interface RpcMessage {
   id?: number | string
@@ -171,7 +172,7 @@ export class AppServer {
   }
 
   private write(msg: unknown): void {
-    if (this.alive) this.child.stdin!.write(`${JSON.stringify(msg)}\n`)
+    if (this.alive) this.child.stdin!.write(`${JSON.stringify(msg, wholeText)}\n`)
   }
 
   private receive(line: string): void {

@@ -27,6 +27,9 @@ const docx = async (paras: string[]): Promise<Buffer> => {
   return zip.generateAsync({ type: 'nodebuffer' })
 }
 
+// A time of the day, or a sum of hours: ExcelJS counts both from the day before the first of the sheet.
+const sheetTime = (hours: number, minutes: number, day = Date.UTC(1899, 11, 30)): Date => new Date(day + (hours * 60 + minutes) * 60_000)
+
 describe('reading files and links', () => {
   it('reads a PDF, a Word file, a spreadsheet, a CSV and text', async () => {
     expect(await extractFile('contrato.pdf', pdf('Contrato Silva e Souza'))).toContain('Contrato Silva e Souza')
@@ -39,6 +42,72 @@ describe('reading files and links', () => {
     expect(await extractFile('g.csv', Buffer.from('nome;valor\n"Silva; Souza";4800\n'))).toContain('| Silva; Souza | 4800 |')
     expect(await extractFile('n.md', Buffer.from('# Nota\n\nTexto.'))).toBe('# Nota\n\nTexto.')
     await expect(extractFile('foto.heic', Buffer.from('x'))).rejects.toThrow('.heic')
+  })
+
+  it('reads formatted text, links, errors, formulas and dates as the sheet shows them', async () => {
+    const book = new ExcelJS.Workbook()
+    const sheet = book.addWorksheet('Plano')
+    const site = { richText: [{ text: 'Nosso ' }, { font: { bold: true }, text: 'site' }] }
+    const day = new Date(Date.UTC(2026, 0, 5))
+    sheet.addRow([site, { error: '#REF!' }, { formula: 'NA()', result: { error: '#N/A' } }, { formula: '1+1', result: 2 }, { formula: 'A9' }, { text: 'loja', hyperlink: 'https://exemplo.com' }, day])
+    // @ts-expect-error ExcelJS types a link's text as plain, and reads it formatted all the same.
+    sheet.getCell('A2').value = { text: site, hyperlink: 'https://exemplo.com' }
+    sheet.getCell('G2').value = { formula: 'G1', result: day }
+    sheet.getCell('G2').numFmt = 'dd/mm/yyyy'
+    const text = await extractFile('plano.xlsx', Buffer.from(await book.xlsx.writeBuffer()))
+    expect(text.split('\n').filter((l) => l.startsWith('| ') && !l.includes('---'))).toEqual([
+      '| Nosso site | #REF! | #N/A | 2 |  | loja | 05/01/2026 |',
+      '| Nosso site |  |  |  |  |  | 05/01/2026 |'
+    ])
+    expect(text).toContain('(1 fórmula desta planilha está sem resultado salvo')
+  })
+
+  it('says how many formulas have no result to read, a date that is not one included', async () => {
+    const book = new ExcelJS.Workbook()
+    const sheet = book.addWorksheet('Gastos')
+    sheet.addRows([['a', 10], ['b', { formula: 'B1*3' }], ['Total', { formula: 'SUM(B1:B2)' }], ['Quando', { formula: 'NA()', result: { error: '#N/A' } }]])
+    sheet.getCell('B4').numFmt = 'dd/mm/yyyy'
+    book.addWorksheet('Certa').addRow([{ formula: '1+1', result: 2 }])
+    const text = await extractFile('gastos.xlsx', Buffer.from(await book.xlsx.writeBuffer()))
+    const [first, second] = text.split('## Certa')
+    expect(first).toBe('## Gastos\n\n(3 fórmulas desta planilha estão sem resultado salvo, ou com resultado vazio: a célula aparece em branco aqui, e pode faltar um total)\n\n| a | 10 |\n| --- | --- |\n| b |  |\n| Total |  |\n| Quando |  |\n\n')
+    expect(second).toBe('\n\n| 2 |\n| --- |')
+  })
+
+  it('reads a time, a sum of hours and a day with its time by the format of their cells', async () => {
+    const book = new ExcelJS.Workbook()
+    const sheet = book.addWorksheet('Horas')
+    const cells: [Date, string, string][] = [
+      [sheetTime(8, 30), 'h:mm', '08:30'],
+      [sheetTime(37, 15), '[h]:mm', '37:15'],
+      [sheetTime(37, 15), 'hh:mm', '13:15'],
+      [sheetTime(8, 30), 'dd/mm/yyyy hh:mm', '08:30'],
+      [sheetTime(8, 5, Date.UTC(2026, 0, 5)), 'hh:mm', '05/01/2026 08:05'],
+      [sheetTime(8, 5, Date.UTC(2026, 0, 5)), 'dd/mm/yyyy hh:mm', '05/01/2026 08:05'],
+      [sheetTime(8, 5, Date.UTC(2026, 0, 5)), 'dd/mm/yyyy', '05/01/2026'],
+      [sheetTime(8, 5, Date.UTC(2026, 0, 5)), 'dd/mm/yyyy [hh]:mm', '05/01/2026']
+    ]
+    for (const [k, [value, format]] of cells.entries()) {
+      sheet.getCell(k + 1, 1).value = value
+      sheet.getCell(k + 1, 1).numFmt = format
+    }
+    const text = await extractFile('horas.xlsx', Buffer.from(await book.xlsx.writeBuffer()))
+    expect(text.split('\n').filter((l) => l.startsWith('| ') && !l.includes('---'))).toEqual(cells.map((c) => `| ${c[2]} |`))
+  })
+
+  it('keeps a formula that comes to 0 or to false', async () => {
+    const book = new ExcelJS.Workbook()
+    book.addWorksheet('Saldo').addRow([{ formula: '1-1', result: 7 }, { formula: '1>2', result: 8 }])
+    // ExcelJS doesn't write these two results, so they go in as Excel writes them.
+    const zip = await JSZip.loadAsync(await book.xlsx.writeBuffer())
+    const path = 'xl/worksheets/sheet1.xml'
+    const xml = await zip.file(path)!.async('string')
+    zip.file(path, xml.replace('<v>7</v>', '<v>0</v>').replace(/<c r="B1"([^>]*)>(.*?)<v>8<\/v>/, '<c r="B1" t="b">$2<v>0</v>'))
+    expect(await extractFile('saldo.xlsx', await zip.generateAsync({ type: 'nodebuffer' }))).toBe('## Saldo\n\n| 0 | false |\n| --- | --- |')
+  })
+
+  it('reads a table of 150,000 rows', async () => {
+    await expect(extractFile('longa.csv', Buffer.from('n\n'.repeat(150_000)))).resolves.toContain('149599')
   })
 
   it('splits CSV with quotes, commas and line breaks inside', () => {

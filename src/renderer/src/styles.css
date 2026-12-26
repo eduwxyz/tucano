@@ -17116,6 +17116,11 @@ button.agent-card__now:hover {
   flex-shrink: 0;
   max-width: 60%;
 }
+/* With nothing beside it to leave room for, it has the whole line. */
+.topbar__title > .topbar__name:last-child {
+  flex-shrink: 1;
+  max-width: none;
+}
 .topbar__title > .topbar__name h1 {
   min-width: 0;
   overflow: hidden;

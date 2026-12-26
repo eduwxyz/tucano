@@ -611,6 +611,7 @@ class CatalogItem {
     readonly fields: CatalogField[] | null,
     readonly app: string | null,
     readonly warning: string | null,
+    readonly note: string | null,
     readonly runs: string | null,
   ) {}
 
@@ -630,7 +631,7 @@ class CatalogItem {
         if (fo === undefined) throw new Error('field');
         return new CatalogField(str(fo.id) ?? '', str(fo.label) ?? '', str(fo.placeholder) ?? '', str(fo.hint) ?? null, bool(fo.secret) ?? null);
       }),
-      str(o.app) ?? null, str(o.warning) ?? null, str(o.runs) ?? null,
+      str(o.app) ?? null, str(o.warning) ?? null, str(o.note) ?? null, str(o.runs) ?? null,
     );
   }
 }
@@ -759,7 +760,7 @@ export function ConnectorStoreSheet({ onDismiss }: { onDismiss: () => void }) {
       }
       if (has === undefined) { setOwnApp(item); return; }
     }
-    if ((item.fields != null && item.fields.length > 0) || item.warning != null || item.runs != null) { setSetup(item); return; }
+    if ((item.fields != null && item.fields.length > 0) || item.warning != null || item.note != null || item.runs != null) { setSetup(item); return; }
     setBusy(item.id);
     try {
       const id = plain(await store.request('addCatalogConnector', { id: item.id })) ?? null;
@@ -1059,6 +1060,11 @@ function CatalogSetupSheet({ item, onDismiss, done }: { item: CatalogItem; onDis
         <YouSection>
           <YouText text={item.about} />
         </YouSection>
+        {item.note != null ? (
+          <YouSection>
+            <YouText text={item.note} />
+          </YouSection>
+        ) : null}
         {item.warning != null ? (
           <YouSection header={t('Seus dados passam por terceiros')}>
             <YouRow>

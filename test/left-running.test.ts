@@ -104,6 +104,23 @@ afterEach(async () => {
 })
 
 describe('a command left running', () => {
+  it('stays under a reply that tries again by itself, and still calls the agent back', async () => {
+    const go = join(dir, 'go')
+    plays['lia'] = [long(`while [ ! -f '${go}' ]; do sleep 0.1; done; echo 12 passaram`), async () => 'Continuo esperando os testes.', async () => 'Passaram.']
+    await runner.send('dm', 'rode os testes')
+    await runner.idle()
+    const m = replies()[0]!
+    db.saveMessage({ ...m, run: { ...m.run!, status: 'failed', retryAt: Date.now() - 1 } }) // the network dropped at its end
+    runner.sweepRetries()
+    await until(() => turns.length === 2)
+    await runner.idle()
+    expect(db.message(m.id)!.run).toMatchObject({ status: 'done', background: [{ what: 'os testes', state: 'running' }] })
+    writeFileSync(go, '')
+    await until(() => replies().length === 2 && replies()[1]!.run?.status === 'done')
+    expect(replies()[1]!.text).toBe('Passaram.')
+    expect(db.message(m.id)!.run?.background).toMatchObject([{ state: 'done' }])
+  })
+
   it('ends the reply without saying it is done, and calls the agent back with what came out', async () => {
     const proof = { title: 'Testes', state: 'done', rows: [{ label: 'O que', value: 'os testes' }], proof: { ran: 'passaram', now: 'ok' } }
     let card = ''

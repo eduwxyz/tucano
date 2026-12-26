@@ -8,6 +8,7 @@ import { AppServer, CodexApp, Unsupported, type Launch } from './codex-app'
 import type { Engine, EngineEvent, Turn, TurnShape } from './types'
 import type { CodexQuota } from '../../shared/types'
 import { L } from '../../shared/lang'
+import { wholeText } from '../../shared/whole-characters'
 
 // The start of a script, or nothing when the file is a program. The native Codex is one file of
 // almost 300 MB: read whole at every reply, it stopped the app for two seconds.
@@ -164,7 +165,7 @@ export function codexArgs(turn: Pick<Turn, 'model' | 'effort' | 'system' | 'cwd'
     '-C', turn.cwd,
     '-m', turn.model,
     '-c', `model_reasoning_effort=${JSON.stringify(turn.effort)}`,
-    '-c', `developer_instructions=${JSON.stringify(codexInstructions(turn))}`,
+    '-c', `developer_instructions=${JSON.stringify(codexInstructions(turn), wholeText)}`,
     '-c', 'skills.include_instructions=false',
     '-c', 'skills.bundled.enabled=false',
     '-c', `web_search=${turn.web ? '"live"' : '"disabled"'}`,
