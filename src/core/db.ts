@@ -1,4 +1,5 @@
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite'
+import { Worker } from 'node:worker_threads'
 import { cleanAskRequester, cleanRules, isAutonomy } from '../shared/actions'
 import { cleanAccess } from '../shared/access'
 import type { VaultKey, VaultLogin, VaultUse } from '../shared/vault'
@@ -1012,6 +1013,15 @@ const atRest = (r: Row, at: number): Row => {
   return { ...r, send_mode: null, run: JSON.stringify({ ...rest, steps, status: run.status === 'failed' ? 'failed' : 'stopped', endedAt: run.endedAt ?? at } satisfies Run) }
 }
 
+// When a message was last said, in SQL: a reply when it ended (saidAt), and again when a message was edited.
+const SAID = "MAX(COALESCE(json_extract(run, '$.endedAt'), at), COALESCE(edited_at, 0))"
+// Said long after it was written: a reply that worked, or waited for a yes, for more than ten minutes, or a message
+// edited later. Every other one is found by when it was written, so the index of these holds only the exceptions,
+// and a reply being written, saved at every step, isn't in it.
+const LATE_MS = 10 * 60_000
+const SAID_LATE = `${SAID} > at + ${LATE_MS}`
+const WAITS_ANSWER = "json_extract(run, '$.status') = 'waiting_input'"
+
 // What a file that ran every migration has, read once per process from the list run on an empty
 // database in memory (a few ms): each table and index with the statement SQLite keeps for it. SQLite
 // rewrites a table's statement on each ADD COLUMN, so a table made from it comes with the columns later
@@ -1033,6 +1043,12 @@ export function freshSchema(): Shape {
     for (const [table, column, type] of COLUMNS)
       if (!(mem.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column)) mem.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
     mem.exec('CREATE UNIQUE INDEX IF NOT EXISTS people_email ON people(email COLLATE NOCASE) WHERE removed_at IS NULL')
+    // SQLite uses these two only for a query that repeats their condition as it is written here. A file keeps an index
+    // by its name: one whose expression changes needs a new name, or files that have it stay on the old one.
+    mem.exec(`
+      CREATE INDEX IF NOT EXISTS messages_said_late ON messages (conversation_id, ${SAID}) WHERE ${SAID_LATE};
+      CREATE INDEX IF NOT EXISTS messages_waiting ON messages (conversation_id) WHERE ${WAITS_ANSWER};
+    `)
     const rows = mem.prepare("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid").all() as { type: string; name: string; sql: string }[]
     const tables = new Map(rows.filter((r) => r.type === 'table').map((r) => [r.name, r.sql]))
     freshShape = {
@@ -1087,6 +1103,14 @@ export const unsynced = (db: DatabaseSync): void => {
   if (process.env['TUCANO_DB_SYNC'] === 'off') db.exec('PRAGMA synchronous = OFF')
 }
 
+// backupAside's thread. As text: a file of its own would have to be found inside the packaged app too.
+const COPY_THREAD = `
+const { DatabaseSync } = require('node:sqlite')
+const { from, to } = require('node:worker_threads').workerData
+const db = new DatabaseSync(from, { readOnly: true })
+try { db.prepare('VACUUM INTO ?').run(to) } finally { db.close() }
+`
+
 // The tests also make a new database hundreds of times a run, and each one ran the whole list of
 // migrations: some 60 ms of CPU, most of it in COLUMNS' ALTERs (SQLite checks the whole schema again on
 // each), and 1.7 MB written. TUCANO_DB_TEMPLATES (test/helpers/worker-temp.ts) is a folder where the
@@ -1115,6 +1139,11 @@ const copyOf = (template: string, file: string): string | undefined => {
     return undefined
   }
 }
+
+// How an agent's reply ended and how long it took.
+export type ReplyOutcome = Pick<Message, 'id' | 'conversationId' | 'at'> & Pick<Run, 'status' | 'endedAt' | 'startedAt'> & { agentId: string; ms?: number }
+const num = (v: unknown): number | undefined => (v === null || v === undefined ? undefined : Number(v))
+const toOutcome = (r: Row): ReplyOutcome => ({ id: str(r['id']), conversationId: str(r['conversation_id']), agentId: str(r['author_id']), at: Number(r['at']), status: str(r['status']) as Run['status'], ms: num(r['ms']), endedAt: num(r['ended_at']), startedAt: num(r['started_at']) })
 
 export class Db {
   private db: DatabaseSync
@@ -1176,6 +1205,30 @@ export class Db {
   backupTo(file: string): void {
     this.db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`)
   }
+
+  // The same copy, written by a thread with a connection of its own, so the core goes on answering while it
+  // runs. It holds what was saved when it began: what is written meanwhile waits in the WAL for the next one.
+  // The file is the thread's until this settles.
+  backupAside(file: string): Promise<void> {
+    if (this.file === ':memory:') return Promise.resolve().then(() => this.backupTo(file)) // no other connection sees it
+    const copy = new Promise<void>((done, fail) => {
+      let error: unknown
+      const thread = new Worker(COPY_THREAD, { eval: true, workerData: { from: this.file, to: file } })
+      thread.once('error', (e) => (error = e))
+      thread.once('exit', (code) => (error || code ? fail(error ?? new Error(`the copy's thread ended (${code})`)) : done()))
+    })
+    this.copying++
+    const ended = (): void => {
+      this.copying--
+      if (!this.scrubLeft || this.copying || !this.db.isOpen) return
+      this.scrubLeft = false
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    }
+    void copy.then(ended, ended)
+    return copy
+  }
+  private copying = 0
+  private scrubLeft = false
 
   // Snapshot the live DB, then sanitize only the copy. Publish it only after
   // VACUUM removes deleted history from its pages; no engine/browser files copy.
@@ -1745,6 +1798,13 @@ export class Db {
     return r && str(r['conversation_id'])
   }
 
+  // The same, with when it was said: all that decides who reads it. Asked at every piece of a reply as it streams,
+  // when reading the message itself would parse each of its steps so far.
+  messagePlace(id: string): Pick<Message, 'conversationId' | 'at'> | undefined {
+    const r = this.db.prepare('SELECT conversation_id, at FROM messages WHERE id = ?').get(id) as Row | undefined
+    return r && { conversationId: str(r['conversation_id']), at: Number(r['at']) }
+  }
+
   // A DM without an owner is the Tucano owner's (made before people, or by code that doesn't say).
   createConversation(c: Omit<Conversation, 'unread'>): void {
     this.tx(() => {
@@ -2094,10 +2154,17 @@ export class Db {
 
   // Agents' replies since a moment, newest first: how each ended and how long it took, without
   // the lines that only say work was handed on (Runner.say), and without parsing their steps (a month of them is read at each look at Execuções).
-  agentReplyOutcomes(since: number): (Pick<Message, 'id' | 'conversationId' | 'at'> & Pick<Run, 'status' | 'endedAt' | 'startedAt'> & { agentId: string; ms?: number })[] {
-    const rows = this.db.prepare("SELECT id, conversation_id, author_id, at, json_extract(run, '$.status') AS status, json_extract(run, '$.receipt.ms') AS ms, json_extract(run, '$.endedAt') AS ended_at, json_extract(run, '$.startedAt') AS started_at FROM messages WHERE author_kind = 'agent' AND run IS NOT NULL AND json_extract(run, '$.delegation') IS NULL AND json_extract(run, '$.reach') IS NULL AND at >= ? ORDER BY at DESC, id DESC").all(since) as Row[]
-    const num = (v: unknown): number | undefined => (v === null || v === undefined ? undefined : Number(v))
-    return rows.map((r) => ({ id: str(r['id']), conversationId: str(r['conversation_id']), agentId: str(r['author_id']), at: Number(r['at']), status: str(r['status']) as Run['status'], ms: num(r['ms']), endedAt: num(r['ended_at']), startedAt: num(r['started_at']) }))
+  agentReplyOutcomes(since: number): ReplyOutcome[] {
+    return (this.replyOutcomes().all(since) as Row[]).map(toOutcome)
+  }
+
+  // The same, one at a time: whoever has enough stops, and the older ones aren't read.
+  *latestReplyOutcomes(since: number): Generator<ReplyOutcome> {
+    for (const r of this.replyOutcomes().iterate(since) as Iterable<Row>) yield toOutcome(r)
+  }
+
+  private replyOutcomes(): StatementSync {
+    return this.db.prepare("SELECT id, conversation_id, author_id, at, json_extract(run, '$.status') AS status, json_extract(run, '$.receipt.ms') AS ms, json_extract(run, '$.endedAt') AS ended_at, json_extract(run, '$.startedAt') AS started_at FROM messages WHERE author_kind = 'agent' AND run IS NOT NULL AND json_extract(run, '$.delegation') IS NULL AND json_extract(run, '$.reach') IS NULL AND at >= ? ORDER BY at DESC, id DESC")
   }
 
   // When something was last said in a conversation, threads included; 0 when nothing was.
@@ -2123,9 +2190,10 @@ export class Db {
 
   // The latest question waiting for me, however much was said after it. `threadId`: in that thread; null: outside threads.
   waitingQuestion(conversationId: string, threadId: string | null): Message | undefined {
-    const where = threadId === null ? 'thread_id IS NULL' : 'thread_id = ?'
+    // The + keeps SQLite on messages_waiting (the few that wait) instead of opening every message there.
+    const where = threadId === null ? '+thread_id IS NULL' : '+thread_id = ?'
     const args = threadId === null ? [conversationId] : [conversationId, threadId]
-    const row = this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND ${where} AND json_extract(run, '$.status') = 'waiting_input' ORDER BY at DESC LIMIT 1`).get(...args) as Row | undefined
+    const row = this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND ${where} AND ${WAITS_ANSWER} ORDER BY +at DESC, rowid DESC LIMIT 1`).get(...args) as Row | undefined
     return row ? this.toMessage(row) : undefined
   }
 
@@ -2187,10 +2255,31 @@ export class Db {
     return (this.db.prepare('SELECT * FROM messages WHERE conversation_id = ? AND at > ? ORDER BY at').all(conversationId, at) as Row[]).map((r) => this.toMessage(r))
   }
 
+  // When the `n`th newest message there was written; undefined with fewer.
+  nthNewestAt(conversationId: string, n: number): number | undefined {
+    const r = this.db.prepare('SELECT at FROM messages WHERE conversation_id = ? ORDER BY at DESC LIMIT 1 OFFSET ?').get(conversationId, n - 1) as { at: number } | undefined
+    return r && Number(r.at)
+  }
+
+  // The first `n` of those that count, oldest first. What comes after them isn't read.
+  firstMessagesAfter(conversationId: string, at: number, n: number, counts: (m: Message) => boolean): Message[] {
+    const found: Message[] = []
+    for (const r of this.db.prepare('SELECT * FROM messages WHERE conversation_id = ? AND at > ? ORDER BY at').iterate(conversationId, at)) {
+      const m = this.toMessage(r as Row)
+      if (counts(m) && found.push(m) >= n) break
+    }
+    return found
+  }
+
   // What was said after `at`: a reply counts from when it ended (saidAt), so one that started before `at` is still
   // here; a message edited since says something new too.
   messagesSaidAfter(conversationId: string, at: number): Message[] {
-    return (this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND MAX(COALESCE(json_extract(run, '$.endedAt'), at), COALESCE(edited_at, 0)) > ? ORDER BY at`).all(conversationId, at) as Row[]).map((r) => this.toMessage(r))
+    // Asked after every reply, so only the conversation's end is opened, however long it is: what was written since a
+    // little before `at`, and from earlier only what was said late (messages_said_late, which the + keeps SQLite on).
+    const from = at - LATE_MS
+    const late = this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND ${SAID_LATE} AND ${SAID} > ? AND +at <= ? ORDER BY +at, rowid`).all(conversationId, at, from) as Row[]
+    const rest = this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND at > ? AND ${SAID} > ? ORDER BY at, rowid`).all(conversationId, from, at) as Row[]
+    return [...late, ...rest].map((r) => this.toMessage(r))
   }
 
   // What the window opens with: each conversation's latest `n` messages outside threads, the threads
@@ -3930,6 +4019,8 @@ export class Db {
   // log emptied (a purge's deletes would otherwise linger on disk until overwritten). Rare: a purge.
   scrub(): void {
     this.db.exec('PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA wal_checkpoint(TRUNCATE);')
+    // A copy being written still reads the old pages, which keeps them on disk: they go when it ends (backupAside).
+    this.scrubLeft = this.copying > 0
   }
 
   // ---------- questions ----------

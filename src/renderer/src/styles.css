@@ -21283,7 +21283,10 @@ button.agent-card__now:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* This color covers the shimmer's light: all that is left of it is letters a little thicker at the edges.
+     So the light stays, still: moving, it painted this line at every frame, unseen, while an agent worked. */
   color: var(--text);
+  animation: none;
 }
 .steps__now-tag {
   margin-left: 6px;

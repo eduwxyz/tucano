@@ -29,12 +29,13 @@ import { HOOK_PATH, hookRequest } from './hook-http'
 import { WHATSAPP_PATH, whatsappRequest } from './whatsapp-http'
 import { Preview } from './preview'
 import { vault } from './vault'
+import type { ServerView } from '../core/people'
 import { applyRestore } from '../core/restore'
 import { openSigned, signedFor, verifyLocal } from '../core/local-paths'
 import { pairingLink } from '../shared/servers'
 import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM, RELOAD_SHIM } from './web-shim'
 import { appFile } from './app-files'
-import { openEventStream } from './event-stream'
+import { messageJson, openEventStream } from './event-stream'
 import { BOOT_SLOW_MS, bootScreen } from '../shared/boot-screen'
 import { Grants, invitePage, joinFields, NO_ACCESS_PAGE, notifyNote, personNotice, Signins, Streams, UNAUTHORIZED_TEXT, Viewers, type Stream, type Who } from './people'
 import type { InviteInfo, Person } from '../shared/types'
@@ -154,6 +155,7 @@ function fromCore(msg: CoreRequest): void {
     setTimeout(() => process.exit(75), 300)
     return
   }
+  if (msg.type === 'server-view-result') return sawWorkspace((msg as unknown as { data: ServerView }).data)
   if (msg.type === 'auth-result') return waits.get(id ?? '')?.(msg.person ?? (msg.removed ? { removed: true } : undefined))
   if (msg.type === 'account-result' || msg.type === 'join-result' || msg.type === 'invite-info-result' || msg.type === 'device-key-result' || msg.type === 'mcp-result' || msg.type === 'hook-result' || msg.type === 'whatsapp-webhook-result') return waits.get(id ?? '')?.((msg as unknown as { data: unknown }).data)
   if (msg.type === 'doc-file-result') return waits.get(id ?? '')?.((msg as unknown as { data: unknown }).data)
@@ -268,18 +270,20 @@ const preview = publicHost
     )
   : undefined
 
-// The server's own connection to the core, to follow the services.
+// The server's own connection to the core, to follow the services: what they are at its start (server-view),
+// then each change.
 const watcher = new Port((msg) => {
-  const m = msg as { id?: number; result?: { settings?: { workspaceLabel?: string }; computers?: Computer[]; you?: string; people?: Person[] }; event?: { type: string; settings?: { workspaceLabel?: string }; computer?: Computer; people?: Person[] } }
-  if (m.id === 1 && m.result) {
-    if (m.result.computers) sawComputers(m.result.computers)
-    teamName = m.result.settings?.workspaceLabel?.trim() ?? ''
-    ownerId = m.result.you
-    sawPeople(m.result.people ?? [])
-  } else if (m.event?.type === 'computer' && m.event.computer) sawComputers([m.event.computer])
-  else if (m.event?.type === 'settings') teamName = m.event.settings?.workspaceLabel?.trim() ?? ''
-  else if (m.event?.type === 'people') sawPeople(m.event.people ?? [])
+  const { event } = msg as { event?: { type: string; settings?: { workspaceLabel?: string }; computer?: Computer; people?: Person[] } }
+  if (event?.type === 'computer' && event.computer) sawComputers([event.computer])
+  else if (event?.type === 'settings') teamName = event.settings?.workspaceLabel?.trim() ?? ''
+  else if (event?.type === 'people') sawPeople(event.people ?? [])
 })
+function sawWorkspace(v: ServerView): void {
+  sawComputers(v.computers)
+  teamName = v.team
+  ownerId = v.you
+  sawPeople(v.people)
+}
 // Everyone's name by id: whom a pairing link's page says the browser signs in as.
 const names = new Map<string, string>()
 function sawPeople(list: Person[]): void {
@@ -539,7 +543,7 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     // Once the line is closed (the person removed, a device disconnected), a late answer goes nowhere.
     // Compressed for a page that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
     const line = openEventStream(res, { acceptEncoding: req.headers['accept-encoding'], userAgent: req.headers['user-agent'] }, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
-    const port = new Port((msg) => line.write(`data: ${JSON.stringify(msg)}\n\n`))
+    const port = new Port((msg) => line.write(`data: ${messageJson(msg)}\n\n`))
     const id = randomUUID()
     // Ended by the server (the person was removed) or by the core (it closed the port): the page loses the line.
     const end = (): void => {
@@ -968,8 +972,9 @@ process.env['TUCANO_VERSION'] ??= version
 await import(pathToFileURL(join(import.meta.dirname, 'core.js')).href)
 const configuredOwner = accountsEnabled && ownerEmail(dataDir)
 if (configuredOwner) await ask({ type: 'owner-email', ...configuredOwner })
+// Every change comes here from now on, and what there is already right after, before anything else runs.
 toCore(null, [watcher])
-watcher.emit('message', { data: { id: 1, method: 'snapshot' } })
+toCore({ type: 'server-view' })
 
 // WebSockets: only an agent's page at its preview address has any (a dev server reloading itself).
 server.on('upgrade', (req: IncomingMessage, socket: Socket, head: Buffer) => {
