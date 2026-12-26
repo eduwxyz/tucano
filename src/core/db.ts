@@ -892,6 +892,9 @@ const specialtyOf = (v: unknown): Specialty | undefined => {
 // The same reserves on the harnesses' usual logins: for a workspace copied to where its accounts aren't.
 const RESERVES_NO_ACCOUNT = "CASE WHEN json_valid(more_reserves) THEN (SELECT json_group_array(json_object('modelId', json_extract(value, '$.modelId'))) FROM json_each(more_reserves)) END"
 
+// A computer's id on the servers it is lent to, as versions before node-device.ts kept it: never in a copy.
+const NO_NODE_DEVICE = "UPDATE settings SET value = json_remove(value, '$.device') WHERE key = 'node' AND json_valid(value);"
+
 const COLUMNS: [string, string, string][] = [
   // The line a mini-app shows of itself on cards and the Home ("4 pra fazer"), set by its page.
   ['mini_apps', 'summary', 'TEXT'],
@@ -963,6 +966,10 @@ const COLUMNS: [string, string, string][] = [
   // The picture a connector wears: a small image as a data URL (src/renderer/src/connector-icon.ts).
   // Empty: the store's mark, or the icon of its kind.
   ['connectors', 'icon', 'TEXT'],
+  // A computer lent to this server (src/core/node-link.ts): the hash of the device key it last signed in with
+  // (person_keys), and when it was last on a line.
+  ['connectors', 'node_key', 'TEXT'],
+  ['connectors', 'node_seen', 'INTEGER'],
   // A drawn avatar's finish: 'felt' (plush) or 'glass'; empty: flat (finishOf reads it).
   ['agents', 'avatar_finish', 'TEXT'],
   // A channel's name as it was typed; closed (1): only its people read it; pair (1): a conversation between two
@@ -1266,6 +1273,8 @@ export class Db {
           UPDATE agents SET account = NULL, fallback_account = NULL, more_reserves = ${RESERVES_NO_ACCOUNT};
           DELETE FROM secrets WHERE key LIKE 'telegram:%' OR key LIKE 'whatsapp:%' OR key = 'github:proxy-key' OR key LIKE '%:oauth_verifier';
           DELETE FROM connector_accounts WHERE person_id <> (SELECT id FROM people WHERE role = 'owner');
+          UPDATE connectors SET node_key = NULL;
+          ${NO_NODE_DEVICE}
           DELETE FROM browser_sites;
           DELETE FROM secrets WHERE key LIKE 'connector:%:person:%' AND key NOT LIKE 'connector:%:person:' || (SELECT id FROM people WHERE role = 'owner') || ':%';
           DELETE FROM person_keys;
@@ -1452,6 +1461,7 @@ export class Db {
           DELETE FROM removed_keys;
           DELETE FROM invites;
           DELETE FROM settings WHERE key IN ('quota', 'codexQuota', 'opencodeQuota', 'accountQuotas', 'telegram', 'accounts', 'wikiDir', 'harnesses');
+          ${NO_NODE_DEVICE}
           UPDATE agents SET account = NULL, fallback_account = NULL, more_reserves = ${RESERVES_NO_ACCOUNT}, apps = '[]', folders = '[]', computer = CASE WHEN computer_kind = 'mac' THEN 0 ELSE computer END;
           UPDATE routines SET enabled = 0;
           DELETE FROM telemetry_people;
@@ -2692,6 +2702,7 @@ export class Db {
       icon: r['icon'] ? str(r['icon']) : undefined,
       scope: r['scope'] === 'person' ? 'person' : 'team',
       timeoutSeconds: typeof r['timeout_seconds'] === 'number' ? r['timeout_seconds'] : undefined,
+      ...(r['node_seen'] ? { seenAt: Number(r['node_seen']) } : {}),
       tools: (this.db.prepare(`SELECT ${TOOL_COLUMNS} FROM connector_tools WHERE connector_id = ? ORDER BY rowid`).all(id) as Row[]).map((t) => this.toTool(t))
     }
   }
@@ -2699,6 +2710,19 @@ export class Db {
   // The picture a connector wears; null goes back to the store's mark (or the icon of its kind).
   setConnectorIcon(id: string, icon: string | null): void {
     this.db.prepare('UPDATE connectors SET icon = ? WHERE id = ?').run(icon, id)
+  }
+
+  // The key each lent computer last signed in with, by connector. Apart from connectors(), which the pages get.
+  nodeKeys(): Map<string, string> {
+    return new Map((this.db.prepare('SELECT id, node_key FROM connectors WHERE node_key IS NOT NULL').all() as Row[]).map((r) => [str(r['id']), str(r['node_key'])]))
+  }
+
+  setNodeKey(id: string, key: string | undefined): void {
+    this.db.prepare('UPDATE connectors SET node_key = ? WHERE id = ?').run(key ?? null, id)
+  }
+
+  sawNode(id: string, at = Date.now()): void {
+    this.db.prepare('UPDATE connectors SET node_seen = ? WHERE id = ?').run(at, id)
   }
 
   // Custom per-call timeout in seconds; null goes back to the 120 s default.

@@ -16,7 +16,7 @@ Também dá pra liberar um agente só, na página dele (**Ferramentas › Comput
 
 Pronto. Não precisa abrir porta, configurar rede nem copiar chave: o app liga para o servidor, com o mesmo acesso que ele já usa para abrir o servidor nesta janela. Funciona de qualquer rede (casa, escritório, 4G) e atravessa qualquer roteador.
 
-O computador fica disponível enquanto o app estiver aberto. Se você fechar o app, o computador dormir ou a rede cair, o conector aparece desligado no servidor, o agente segue sem ele e diz o que ficou pendente. Quando o computador volta, o app liga de novo sozinho.
+O computador fica disponível enquanto o app estiver aberto. Se você fechar o app, o computador dormir ou a rede cair, o conector aparece como não conectado no servidor (com a última vez em que foi visto), o agente segue sem ele e diz o que ficou pendente. Se você tiver outro computador conectado, o agente avisa e diz como liberar o acesso a ele. Quando o computador volta, o app liga de novo sozinho.
 
 ## Só para você
 
@@ -24,7 +24,7 @@ Num servidor com várias pessoas, o seu computador é seu. Um agente só alcanç
 
 O que pede aprovação no seu computador (um push, um clique arriscado) só você aprova: nem um admin, nem o dono do Tucano, nem o Telegram dele. Uma rotina do time (do canal) não alcança o computador de ninguém, e um computador emprestado não serve de gatilho de rotina ("quando aparece algo novo").
 
-No servidor, o computador de outra pessoa aparece com o nome dela (ex.: "iMac · computador de Maria"). Cada pessoa empresta até 5 computadores; um sexto substitui o mais antigo que não está ligado.
+No servidor, o computador de outra pessoa aparece com o nome dela (ex.: "iMac · computador de Maria"). Cada pessoa empresta até 5 computadores; um sexto substitui, dos seus, o que está há mais tempo sem se conectar.
 
 ## O que o servidor recebe
 
@@ -58,6 +58,7 @@ Se os seus agentes passaram a morar no servidor, pause este computador (a tela o
 
 - O app liga para `<endereço do servidor>/node/link`, um fluxo contínuo como o `/events` das páginas, e responde por POST no mesmo endereço. Com Caddy não precisa de nada. Com nginx, desligue o buffer das respostas nesse caminho como no `/events` (`proxy_buffering off`), ou mande o cabeçalho `X-Accel-Buffering`, que o Tucano já manda.
 - Cada link entra com a chave de um aparelho (a que o app ganhou ao conectar o servidor). Tirar a pessoa em **Pessoas**, ou tirar a chave daquele aparelho, corta o computador dela na hora.
+- O computador guarda a identidade dele em `node-device.json`, na pasta de dados do app, fora do banco: apagar ou restaurar os dados não faz dele outro computador. O arquivo só vale na máquina em que foi criado. Se a identidade se perder mesmo assim, o servidor reconhece o computador pela chave do aparelho: a mesma pessoa ligando com a mesma chave recebe o mesmo conector, com o acesso dos agentes e as regras. Se o computador que estava nele ainda responde, a chave está em dois computadores e cada um fica com o seu. O token do próprio servidor não prova nada, porque vários computadores podem usar o mesmo.
 - O app nunca segue um redirecionamento: a chave e o que o computador responde só vão pro endereço que a pessoa conectou. Conectar o mesmo servidor de novo, com outro link, desliga o empréstimo até a pessoa ligar outra vez.
 - O servidor não alcança o computador sozinho: só o app abre a ligação, e só para servidores em que ela está ligada.
 

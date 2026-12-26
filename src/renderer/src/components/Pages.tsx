@@ -7,6 +7,7 @@ import { useDesktopLayout, type Density } from './DesktopBar'
 import { isHolidaySeason } from '../../../shared/holiday'
 import { L, LANGS, langName, locale } from '../../../shared/lang'
 import { nodeOf } from '../../../shared/node-link'
+import { lentWords } from '../lent'
 import { hasMonthlyLimit, safeLimit, SUGGESTED_LIMIT } from '../../../shared/limits'
 import { instructionLengthNote } from '../../../shared/instructions'
 import { skillGroup, skillOrigin } from '../../../shared/skill-groups'
@@ -1500,7 +1501,7 @@ const lentComputers = (s: { connectors: Connector[]; people: { id: string; name:
     if (!node) return []
     const owner = node.owner ?? boss ?? ''
     return [{ ...c, owner, ownerName: s.people.find((p) => p.id === owner)?.name ?? L('ui.pages.someone'), mine: owner === s.you }]
-  }).sort((a, b) => Number(b.mine) - Number(a.mine)) // the viewer's own first
+  }).sort((a, b) => Number(b.mine) - Number(a.mine) || Number(b.status === 'connected') - Number(a.status === 'connected')) // the viewer's own first, and of those the ones connected
 }
 // The ones the viewer lent: theirs to give to agents.
 const myComputers = (s: Parameters<typeof lentComputers>[0]): Lent[] => lentComputers(s).filter((c) => c.mine)
@@ -1594,7 +1595,7 @@ function MyComputers(): ReactNode {
             <div className="row">
               <Icon name="laptop" size={15} />
               <strong className="grow">{c.name}</strong>
-              <span className={`tag ${c.status === 'connected' ? 'tag--ok' : ''}`}>{c.status === 'connected' ? L('ui.pages.connected') : L('ui.pages.offTheTucanoAppIsClosedThere')}</span>
+              <span className={`tag ${c.status === 'connected' ? 'tag--ok' : ''}`}>{lentWords(c)}</span>
             </div>
             <ComputerAgents connectorId={c.id} />
           </div>
@@ -1623,7 +1624,7 @@ function LentRows({ grants, onGrant }: { grants: Agent['grants']; onGrant: (conn
             sub={
               <>
                 {c.mine ? L('ui.pages.lentByYou') : L('ui.pages.lentByOwnername', { ownerName: c.ownerName })} ·{' '}
-                <span className={`where-row__dot ${live ? 'is-on' : ''}`} aria-hidden /> {live ? L('ui.pages.connected2') : L('ui.pages.off')}
+                <span className={`where-row__dot ${live ? 'is-on' : ''}`} aria-hidden /> {lentWords(c)}
               </>
             }
           >

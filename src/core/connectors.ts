@@ -1168,6 +1168,18 @@ export class ConnectorManager {
     return p
   }
 
+  // Whether a lent computer is really on its line: one that lost power or changed network leaves a line that looks
+  // open for minutes. A computer still connecting is waited for.
+  async nodeAnswers(id: string, ms = 4_000): Promise<boolean> {
+    await this.attaching.get(id)
+    const client = this.live.get(id)?.client
+    if (!client) return false
+    return client.ping({ timeout: ms }).then(
+      () => true,
+      () => false
+    )
+  }
+
   private async attachNow(id: string, transport: Transport): Promise<void> {
     if (!nodeOf(this.deps.db.connector(id)?.url)) throw new Error('not a computer')
     await this.disconnect(id)

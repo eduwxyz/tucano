@@ -5,9 +5,10 @@ import { L, locale } from '../shared/lang'
 import { monthlyCeiling } from '../shared/limits'
 import { friendly, toolLabel } from '../shared/errors'
 import { NODE_APPROVED, NODE_BASH } from './node-server'
+import { awayText, isAway } from './node-away'
 import { nodeOf } from '../shared/node-link'
 import type { CoreEvent } from '../shared/rpc'
-import { ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
 import { ACCESS_REQUEST, QUIET_IDLE_STOP, reservesOf, CONNECT_ACCOUNT, REQUEST_ACCOUNT, CONTINUE_IN_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges, personScope, type Memory } from '../shared/types'
 import { SEARCH_THREADS, clock, HISTORY_LIMIT, READ_THREAD, liveContext, mentioned, NO_LIVE, snip, systemPrompt, transcript, transcriptBlocks, type GitHubAccess, type PromptOpts, type Waiting } from './context'
@@ -2427,7 +2428,7 @@ export class Runner {
             inputSchema: {
               type: 'object',
               properties: {
-                connector: { type: 'string', enum: lacking.map((c) => c.name) },
+                connector: { type: 'string', enum: [...new Set(lacking.map((c) => c.name))] },
                 level: { type: 'string', enum: ['read', 'read_write'], description: L('core.runs.readOnlyReadReadWriteRead') },
                 reason: { type: 'string', description: L('core.runs.whatForInOneSentence') }
               },
@@ -3806,7 +3807,9 @@ ${note}`,
         }
 
         if (name === ACCESS_REQUEST && accessTool) {
-          const c = this.deps.connectors?.list().find((x) => x.name === args['connector'])
+          // Two computers of one person may have the same name: the one connected now is the one meant.
+          const named = lacking.filter((x) => x.name === args['connector'])
+          const c = named.find((x) => this.deps.connectors?.list().find((n) => n.id === x.id)?.status === 'connected') ?? named[0]
           const level = args['level'] === 'read_write' ? 'read_write' : 'read'
           if (!c) return textResult(L('core.runs.thatConnectorDoesntExist'), true)
           if (questions || approval) return textResult(L('core.runs.thereIsAlreadyARequestWaiting'), true)
@@ -4014,17 +4017,11 @@ ${note}`,
           }
         } catch (e) {
           const why = callError(e)
-          // A node (a person's computer) that's off or out of the network: the agent goes on without it and
-          // says what's left, instead of retrying a machine that isn't there.
-          // A call that ran out of time is a slow call, not a computer that's gone: it says how long it waited.
-          const timedOut = e instanceof Error && e.cause instanceof McpError && e.cause.code === ErrorCode.RequestTimeout
-          const offline = isNode && !timedOut && /não está conectado|isn't connected|não respondeu|didn't answer|connection closed|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENOTFOUND|fetch failed|offline/i.test(why)
-          if (offline) {
-            finish('error', L('core.runs.nameIsOffOrOutOfTheNetwork', { name: hit.connector.name }))
-            return textResult(
-              L('core.runs.computerNameIsOffOrOutOf', { name: hit.connector.name, workspaceName: settings.workspaceName }),
-              true
-            )
+          // A node (a person's computer) that isn't connected: the agent goes on without it and says what's left,
+          // instead of retrying a machine that isn't there.
+          if (isNode && isAway(e, why)) {
+            finish('error', L('core.nodeAway.step', { name: hit.connector.name }))
+            return textResult(awayText({ id: hit.connector.id, name: hit.connector.name, connectors: this.deps.connectors!.list(), agent: db.agent(agent.id) ?? agent, me: settings.workspaceName, ...(accessTool ? { request: ACCESS_REQUEST } : {}) }), true)
           }
           finish('error', why)
           return textResult(L('core.runs.toolFailedWhy', { why }), true)
@@ -4804,8 +4801,9 @@ ${note}`,
           task = L('core.runs.meApprovedYourRequestCall2', { me, call, hasIsError: !!r.isError, resultText: resultText(r) })
         } catch (e) {
           const err = e instanceof Error ? e.message : String(e)
-          outcome = L('core.runs.failedErr', { err })
-          task = L('core.runs.meApprovedYourRequestCall3', { me, call, err })
+          const away = !!nodeOf(connector.url) && isAway(e, err)
+          outcome = away ? L('core.nodeAway.step', { name: connector.name }) : L('core.runs.failedErr', { err })
+          task = L('core.runs.meApprovedYourRequestCall3', { me, call, err: away ? awayText({ id: connector.id, name: connector.name, connectors: this.deps.connectors!.list(), agent, me }) : err })
         }
       }
     } else if (decision === 'refused') {

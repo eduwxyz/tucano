@@ -33,7 +33,7 @@ import { WorkDrawer } from './WorkDrawer'
 import { useDesktopLayout } from './DesktopBar'
 import { useWho, WhoButton, WhoColumn } from './Who'
 import { FeedbackDraftCard } from './Feedback'
-import { lentComputersOf } from '../lent'
+import { missingComputers } from '../lent'
 import { archiveSkill, archiveThread, canEditChannel, restoreSkill,
   agentById,
   approvalsIn,
@@ -438,24 +438,27 @@ export function GuestStart({ conversationId }: { conversationId: string }): Reac
   )
 }
 
-// In a DM, while a computer lent to the server that its agent uses is off (the Tucano app is closed there): the
+// In a DM, while a computer lent to the server that its agent uses isn't connected (the Tucano app is closed there): the
 // agent still answers, but can't reach that computer until it's back. Nothing while every one is on.
 export function ComputerOff({ agent }: { agent: Agent }): ReactNode {
   const connectors = useStore((s) => s.connectors)
   const people = useStore((s) => s.people)
   const you = useStore((s) => s.you)
-  const off = lentComputersOf({ connectors, people, you }, agent).filter((c) => !c.on)
+  const { off, instead } = missingComputers({ connectors, people, you }, agent)
   if (!off.length) return null
   const names = off.map((c) => c.name)
   const which = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} ${L('ui.conversation.and')} ${names.at(-1)}`
   const one = names.length === 1
+  // Connected again under the same name, as another connection: "it isn't connected, it is connected" would say nothing.
+  const twin = off.every((c) => instead.some((i) => i.name === c.name))
   return (
     <div className="computer-off" role="status" title={L('ui.conversation.tucanoIsClosedOnThisComputer')}>
       <Icon name="laptop" size={14} />
       <span className="grow">
         {L('ui.conversation.computers', { hasOne: !!one })}
         <b>{which}</b>
-        {L('ui.conversation.areOffNameAnswersButOnly', { hasOne: !!one, name: agent.name })}
+        {twin ? L('ui.lent.twinIsConnected', { hasOne: !!one, name: agent.name }) : L('ui.conversation.areOffNameAnswersButOnly', { hasOne: !!one, name: agent.name })}
+        {!twin && instead.length > 0 && L('ui.lent.anotherIsConnected', { others: instead.map((c) => c.name).join(', '), name: agent.name, n: instead.length })}
       </span>
       {off.some((c) => c.mine) && (
         <button className="text-btn small" onClick={() => navigate({ kind: 'connectors' })}>

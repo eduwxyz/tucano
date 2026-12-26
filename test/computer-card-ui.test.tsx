@@ -206,11 +206,11 @@ describe('Onde trabalha on a server', () => {
 
   it("someone else's computer shows, off or on, but only its person turns it", async () => {
     await onServer(lia({ computer: false, grants: { mac2: 'read_write' } }), { connectors: [bias] })
-    expect(text()).toContain('iMac de Biaemprestado por Bia ·  desligado')
+    expect(text()).toContain('iMac de Biaemprestado por Bia ·  não conectado')
     expect(text()).toContain('só Bia libera')
     expect(toggle('Usa o iMac de Bia').getAttribute('aria-checked')).toBe('true')
     expect(toggle('Usa o iMac de Bia').hasAttribute('disabled')).toBe(true)
-    expect(lead()).toContain('Lia trabalha no iMac de Bia (desligado agora).')
+    expect(lead()).toContain('Lia trabalha no iMac de Bia (não conectado agora).')
     // None of the viewer's own is lent: how to lend it, still.
     expect(text()).toContain('Deixar este servidor usar este computador')
   })

@@ -16,7 +16,7 @@ You can also give it to one agent from its page (**Tools › Computer › Your c
 
 That's it. No port to open, no network to set up, no key to copy: the app calls the server, with the same access it already uses to open the server in its window. It works from any network (home, office, mobile) and through any router.
 
-The computer is available while the app is open. If you quit the app, the computer sleeps or the network drops, the connector shows as disconnected on the server, and the agent goes on without it and says what's left. When the computer is back, the app calls again by itself.
+The computer is available while the app is open. If you quit the app, the computer sleeps or the network drops, the connector shows as disconnected on the server (with when it was last seen), and the agent goes on without it and says what's left. If you have another computer connected, the agent says so, and how to give it access to that one. When the computer is back, the app calls again by itself.
 
 ## Only for you
 
@@ -24,7 +24,7 @@ On a server with several people, your computer is yours. An agent reaches your c
 
 What waits for approval on your computer (a push, a risky click) only you allow: not an admin, not the Tucano's owner, not their Telegram. A team routine (a channel's) reaches no one's computer, and a lent computer can't be a routine's trigger ("when something new shows up").
 
-On the server, someone else's computer shows with their name (e.g. "iMac · computador de Maria"). Each person lends up to 5 computers; a sixth replaces their oldest one that isn't connected.
+On the server, someone else's computer shows with their name (e.g. "iMac · computador de Maria"). Each person lends up to 5 computers; a sixth replaces the one of theirs that has been away the longest.
 
 ## What the server gets
 
@@ -58,6 +58,7 @@ If your agents now live on the server, pause this computer (the screen offers it
 
 - The app calls `<server address>/node/link`, a live stream like the pages' `/events`, and answers with POSTs to the same address. Caddy needs nothing. With nginx, turn off response buffering on that path as for `/events` (`proxy_buffering off`), or honor the `X-Accel-Buffering` header Tucano already sends.
 - Each link signs in with a device's key (the one the app got when it connected the server). Removing the person in **People**, or that device's key, cuts their computer off at once.
+- A computer keeps its id in `node-device.json`, in the app's data folder, apart from the database: deleting or restoring the data doesn't make it another computer. The file only counts on the machine it was made on. If the id is lost anyway, the server knows the computer by its device's key: the same person calling with the same key gets the same connector, with the agents' access and the rules. If the computer that had it still answers, the key is on two computers and each gets its own. The server's own token proves nothing, since any number of computers can hold it.
 - The app never follows a redirect: the key and what the computer answers go only to the address the person connected. Connecting the same server again, with another link, turns lending off until the person turns it on again.
 - The server can't reach the computer on its own: only the app opens the line, and only to servers it's turned on for.
 
