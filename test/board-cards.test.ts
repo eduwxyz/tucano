@@ -1,6 +1,6 @@
 // The board's cards (src/renderer/src/board.ts): one per request, read off the messages as they are.
 import { describe, expect, it } from 'vitest'
-import { boardCards, familyOf, storyOf, tasksOf, titleOf, type BoardInput } from '../src/renderer/src/board'
+import { boardCards, familyOf, sameForCards, storyOf, tasksOf, titleOf, type BoardInput } from '../src/renderer/src/board'
 import { cleanTitle, shortTitle, titledAlready } from '../src/shared/titles'
 import type { Agent, Delegation, Inbox, Message, Run } from '../src/shared/types'
 
@@ -87,6 +87,29 @@ describe('the board’s cards', () => {
     const tuca = reply('dm3', 'tuca', NOW - MIN, { status: 'working' }, { text: 'oi' })
     const cards = boardCards(input([old, oldDone, oldOpen, working, tuca]), NOW)
     expect(cards.map((c) => c.title)).toEqual(['Ainda aberto'])
+  })
+
+  // The board isn't drawn again when only this changed (Board.tsx): the cards must come out the same.
+  it('a step more on a reply at work makes the same cards; its first step, its words or anything else may not', () => {
+    const step = (id: string): Run['steps'][number] => ({ id, label: 'Rodou os testes', status: 'done' })
+    const ask = me('dm', 'Revisar o PR', NOW - 9 * MIN)
+    const quiet = reply('dm', 'theo', NOW - 8 * MIN, {}, { threadId: ask.id }) // said nothing, did nothing
+    const at = (run: Partial<Run>, extra: Partial<Message> = {}): Record<string, Message[]> => input([ask, reply('dm', 'lia', NOW - 8.5 * MIN, { status: 'working', endedAt: undefined, replyTo: ask.id, ...run }, { id: 'r', threadId: ask.id, ...extra }), quiet]).messages
+    const cards = (messages: Record<string, Message[]>): string[] => boardCards({ ...input([]), messages }, NOW).map((c) => `${c.title}: ${c.state}`)
+
+    expect(sameForCards(at({ steps: [step('a')] }), at({ steps: [step('a')] }))).toBe(true)
+    expect(sameForCards(at({ steps: [step('a')] }), at({ steps: [step('a'), step('b')] }))).toBe(true)
+    // The first one makes the card show up: until then nobody on it has said or done a thing.
+    expect([cards(at({})), cards(at({ steps: [step('a')] }))]).toEqual([[], ['Revisar o PR: done']])
+    expect(sameForCards(at({}), at({ steps: [step('a')] }))).toBe(false)
+    for (const [run, extra] of [[{}, { text: 'Vi' }], [{ status: 'done' }, {}], [{ status: 'waiting_input', question: 'Qual?' }, {}], [{ artifactIds: ['f1'] }, {}], [{ delegations: [] }, {}], [{}, { threadId: undefined }]] as [Partial<Run>, Partial<Message>][])
+      expect(sameForCards(at({ steps: [step('a')] }), at({ steps: [step('a')], ...run }, extra)), JSON.stringify([run, extra])).toBe(false)
+    // A reply that was cut can go on once it has work done: its steps count.
+    expect(sameForCards(at({ status: 'failed', steps: [step('a')] }), at({ status: 'failed', steps: [step('a'), step('b')] }))).toBe(false)
+    const now = at({ steps: [step('a')] })
+    expect(sameForCards(now, { ...now, eng: [] })).toBe(false)
+    expect(sameForCards(now, { dm: now['dm']!.slice(0, -1) })).toBe(false)
+    expect(sameForCards({ eng: [], ...now }, { ...now, eng: [] })).toBe(false) // the order decides between cards of the same moment
   })
 
   it('titles drop mentions and Markdown, and stay short', () => {
