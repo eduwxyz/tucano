@@ -1348,13 +1348,20 @@ export class Runner {
       .join('\n\n')
   }
 
+  // What the app adds to a tool's answer (what the person wrote meanwhile, a command that ended) starts with this,
+  // and the system prompt says so: without it, it reads like an instruction hidden in what a command printed, and an
+  // agent that is careful with those doesn't follow it. Nothing from outside knows it.
+  private noteMark(agentId: string, conversationId: string): string {
+    return createHash('sha256').update(`${this.deps.db.ownerId()}:${conversationId}:${agentId}`).digest('hex').slice(0, 12)
+  }
+
   // What ended while a reply of the same work was at it goes with its next call, instead of calling it again after.
   private withEnded(r: CallToolResult, msg: Message): CallToolResult {
     if (msg.author.kind !== 'agent') return r
     const ended = this.endedWith({ agentId: msg.author.id, conversationId: msg.conversationId, ...(msg.threadId ? { threadId: msg.threadId } : {}), ...(msg.run?.lane ? { lane: msg.run.lane } : {}), ...(msg.run?.job ? { job: msg.run.job } : {}) })
     if (!ended.length) return r
     for (const b of ended) this.backgroundTold(b.id)
-    return { ...r, content: [...r.content, { type: 'text', text: ended.map((b) => this.endedSaid(b)).join('\n\n') }] }
+    return { ...r, content: [...r.content, { type: 'text', text: `[${this.noteMark(msg.author.id, msg.conversationId)}] ${ended.map((b) => this.endedSaid(b)).join('\n\n')}` }] }
   }
 
   private backgroundTold(id: string): void {
@@ -1589,7 +1596,7 @@ export class Runner {
       .join('\n\n')
     // Beside whatever replies there, like a retry: it answers what the person just did, and a reply that
     // arrives only after the one already on screen reads as an answer to that one.
-    void this.startReply(agent, conv, { depth: msg.run!.depth ?? 1, task, work: msg.run!.work, threadId: msg.threadId, ...(msg.run?.handed ? { handed: msg.run.handed } : {}), ...(autoContinued ? { autoContinued } : {}), ...(msg.run?.job ? { job: msg.run.job } : {}), ...(auto === 'empty' ? { emptyRetried: true } : {}) }, { urgent: true, parallel: true })
+    void this.startReply(agent, conv, { depth: msg.run!.depth ?? 1, task, work: msg.run!.work, threadId: msg.threadId, ...(msg.run?.handed ? { handed: msg.run.handed } : {}), ...(autoContinued ? { autoContinued } : {}), ...(msg.run?.job ? { job: msg.run.job } : {}), ...(auto === 'empty' ? { emptyRetried: true } : {}), ...(msg.run?.lane ? { lane: msg.run.lane } : {}) }, { urgent: true, parallel: true })
   }
 
   // Whether a reply that paused at its cap goes on by itself: the person didn't turn that off, it hasn't
@@ -2576,7 +2583,11 @@ export class Runner {
 
     // Guards (spec §3). Long work that keeps going somewhere is never cut: a loop
     // repeats itself, a stuck turn goes quiet, and a costly one pauses to ask.
+    const noteMark = this.noteMark(agent.id, conv.id)
     const budget = replyBudget(agent.limit, settings.runBudgetPct ?? RUN_BUDGET_PCT)
+    let allowance = budget // it grows by another each time the reply goes on by itself past it
+    let extended = 0
+    let stepsThen = 0
     const stallMs = (settings.runStallMinutes ?? RUN_STALL_MINUTES) * 60_000
     const seen = new Map<string, { result: string; n: number }>()
     let failing = 0 // tool calls failing in a row
@@ -3141,7 +3152,8 @@ ${note}`,
           const other = this.repliesBeside(msg)[0]
           if (!text || !other) return textResult(L('core.underWay.noneNow'), true)
           const mine = opts.replyTo ? db.message(opts.replyTo) : undefined
-          this.steerIn(conv.id, msg.threadId, { who: requester.name, by: requester.id, text, ...(mine ? { message: mine.id } : {}) }, other.msg.id)
+          // In the person's own words: told by another reply, it read as someone else's text and wasn't followed.
+          this.steerIn(conv.id, msg.threadId, { who: requester.name, by: requester.id, text: mine?.text.trim() || text, ...(mine ? { message: mine.id } : {}) }, other.msg.id)
           addSteps({ id: randomUUID(), label: L('core.underWay.told'), detail: snip(text, 120), status: 'done', work: 'look' })
           return textResult(L('core.underWay.toldNow'))
         }
@@ -4400,7 +4412,7 @@ ${note}`,
             if (!handed.length) return r
             for (const n of handed) asking.add(n.by)
             const said = handed.map(
-              (n) => `${L('core.runs.whoWroteThisWhileYouWere', { who: n.who })}\n\n${n.text}`
+              (n) => `[${noteMark}] ${L('core.runs.whoWroteThisWhileYouWere', { who: n.who || settings.workspaceName })}\n\n${n.text}`
             )
             // The row the person's steer already has in this chain turns done here: this is the call it
             // was handed over with, so what they steered is part of what this reply did.
@@ -4470,6 +4482,7 @@ ${note}`,
       connectors: exposed.size > 0,
       underWay: underWaySection({ beside: this.besideOf(msg), left: db.openBackground().filter((b) => b.state === 'running' && b.agentId === agent.id && b.conversationId === conv.id), me: settings.workspaceName }),
       copies: copiesSection(db.workCopiesOf(agent.id, conv.id), (id) => db.connector(id)?.name),
+      noteMark,
       lentShow: [...exposed].find(([, e]) => e.tool.name === NODE_SHOW_FILE && nodeOf(e.connector.url))?.[0],
       github,
       people,
@@ -4584,10 +4597,17 @@ ${note}`,
               progress = { tokens: ev.tokens, cacheRead: ev.cacheRead ?? 0 }
               const counted = Math.round(ev.tokens - progress.cacheRead * (1 - CACHE_READ_WEIGHT))
               if (used + counted > ceiling) halt('limit')
-              else if (counted > budget) {
+              else if (counted > allowance && !overBudget && this.goesOnAlone(agent, { ...msg.run!, autoContinued: (autoContinued ?? 0) + extended, steps: msg.run!.steps.slice(stepsThen) }, settings, counted + budget)) {
+                // It may go on by itself: here, in the same reply, with nothing lost and no message saying it stopped.
+                extended++
+                allowance += budget
+                again.autoContinued = (autoContinued ?? 0) + extended
+                addSteps({ id: randomUUID(), label: L('core.runs.wentOnByItself'), detail: `${tokenCount(counted)} tokens`, status: 'done', work: 'look' })
+                stepsThen = msg.run!.steps.length
+              } else if (counted > allowance) {
                 if (!overBudget) addSteps({ id: randomUUID(), label: L('core.runs.reachedTheReplyCap'), detail: `${tokenCount(budget)} tokens`, status: 'error' })
                 overBudget = true
-                if (counted > budget * BUDGET_OVERRUN) halt('budget')
+                if (counted > allowance + budget * (BUDGET_OVERRUN - 1)) halt('budget')
               }
             } else if (ev.type === 'quota') {
               this.deps.onQuota?.(ev.quota, account?.id) // each login's windows, shown apart

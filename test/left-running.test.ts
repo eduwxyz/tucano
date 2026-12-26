@@ -297,7 +297,8 @@ describe('a second message while a reply works', () => {
     await until(() => replies().some((m) => m.text === 'Coloquei junto.'))
     release()
     await runner.idle()
-    expect(after).toContain('também quer bolo de cenoura')
+    expect(after).toMatch(/\[[0-9a-f]{12}\] .+ escreveu isto enquanto você trabalhava:\n\ndá pra ter cenoura\?/) // the person's own words
+    expect(turns[0]!.system).toContain(/\[[0-9a-f]{12}\]/.exec(after)![0]) // marked as the agent was told
     expect(turns).toHaveLength(2) // read by the reply at work: no third one repeats it
   })
 
