@@ -23,7 +23,9 @@ const MAX_TOOL_RESULT = 60_000 // characters of one tool's result sent back to t
 // always loaded (connector tools not used lately) wait behind a search instead, as tool search does
 // for Claude Code. The two functions below never change during a reply, so the provider's prompt
 // cache, which starts with the tools, holds from one call to the next.
-export const SEARCH_ABOVE = 10 // this many or fewer go as they are: a search would cost a call to save little
+// Hiding them costs a call more (the search), which sends the rest of the prompt again: under about
+// this much schema (some 6k tokens) they go as they are.
+export const SEARCH_ABOVE_CHARS = 24_000
 const SEARCH_RESULTS = 5
 const SEARCH_TOOLS = 'search_tools'
 const CALL_TOOL = 'call_tool'
@@ -182,7 +184,8 @@ export function endpointEngine(target: () => Promise<EndpointTarget | undefined>
           await client.connect(new StreamableHTTPClientTransport(new URL(turn.mcpUrl)))
           const listed: ListedTool[] = (await client.listTools()).tools
           const later = listed.filter((t) => !t._meta?.['anthropic/alwaysLoad'])
-          hidden = later.length > SEARCH_ABOVE ? later : []
+          const weight = later.reduce((n, t) => n + JSON.stringify({ name: t.name, description: t.description, parameters: t.inputSchema }).length, 0)
+          hidden = weight > SEARCH_ABOVE_CHARS ? later : []
           for (const tool of listed) {
             const name = functionName(tool.name)
             names.set(name, tool.name)

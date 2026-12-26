@@ -6,7 +6,7 @@ import type { CoreEvent } from '../src/shared/rpc'
 import type { Agent, EngineId, Message, Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
-import { endpointEngine, functionName, SEARCH_ABOVE, userContent } from '../src/core/engines/endpoint'
+import { endpointEngine, functionName, SEARCH_ABOVE_CHARS, userContent } from '../src/core/engines/endpoint'
 import type { Engine, Turn } from '../src/core/engines/types'
 import { ALWAYS_LOAD, Gateway, textResult, type ToolDef } from '../src/core/gateway'
 import { cleanEndpoint } from '../src/core/harness'
@@ -211,7 +211,9 @@ describe('the pieces', () => {
 
 describe('connector tools on an endpoint wait behind a search', () => {
   const tool = (name: string, extra: Partial<ToolDef> = {}): ToolDef => ({ name, description: `Does ${name}.`, inputSchema: { type: 'object', properties: { id: { type: 'string' } } }, ...extra })
-  const connectorTools = (n: number): ToolDef[] => Array.from({ length: n }, (_, i) => tool(`tracker__item_${i}`))
+  const connectorTools = (n: number, size = 100): ToolDef[] => Array.from({ length: n }, (_, i) => tool(`tracker__item_${i}`, { description: `Does item ${i}. `.padEnd(size, '.') }))
+  // Enough schema for the search to be worth a call.
+  const many = (): ToolDef[] => connectorTools(12, SEARCH_ABOVE_CHARS / 12)
 
   // One turn against the real gateway, with what the model got and what reached the app.
   async function turn(tools: ToolDef[], replies: Parameters<typeof provider>[0]) {
@@ -226,7 +228,7 @@ describe('connector tools on an endpoint wait behind a search', () => {
   const offered = (body: { tools?: { function: { name: string } }[] }): string[] => body.tools!.map((t) => t.function.name)
 
   it('sends the app tools and two functions, and runs a found tool under its own name', async () => {
-    const tools = [tool('ask_user', { _meta: { ...ALWAYS_LOAD } }), tool('tracker__recent', { _meta: { ...ALWAYS_LOAD } }), ...connectorTools(SEARCH_ABOVE + 1)]
+    const tools = [tool('ask_user', { _meta: { ...ALWAYS_LOAD } }), tool('tracker__recent', { _meta: { ...ALWAYS_LOAD } }), ...many()]
     const { sent, ran } = await turn(tools, [() => call('search_tools', { query: 'tracker__item_3' }), () => call('call_tool', { name: 'tracker__item_3', arguments: { id: '7' } })])
     expect(offered(sent[0]!)).toEqual(['ask_user', 'tracker__recent', 'search_tools', 'call_tool'])
     // The list stays as it was from one call to the next, so the provider's prompt cache holds.
@@ -236,13 +238,13 @@ describe('connector tools on an endpoint wait behind a search', () => {
   })
 
   it('takes arguments sent as text, and runs nothing for a tool this turn does not have', async () => {
-    const { sent, ran } = await turn(connectorTools(SEARCH_ABOVE + 1), [() => call('call_tool', { name: 'tracker__item_1', arguments: '{"id":"9"}' }), () => call('call_tool', { name: 'other__tool', arguments: {} })])
+    const { sent, ran } = await turn(many(), [() => call('call_tool', { name: 'tracker__item_1', arguments: '{"id":"9"}' }), () => call('call_tool', { name: 'other__tool', arguments: {} })])
     expect(ran).toEqual([{ name: 'tracker__item_1', args: { id: '9' } }])
     expect(String(sent[2]!.messages.at(-1)!.content)).toMatch(/^Error: /)
   })
 
   it('leaves a short list as it is', async () => {
-    const { sent } = await turn(connectorTools(SEARCH_ABOVE), [])
-    expect(offered(sent[0]!)).toEqual(connectorTools(SEARCH_ABOVE).map((t) => t.name))
+    const { sent } = await turn(connectorTools(12), [])
+    expect(offered(sent[0]!)).toEqual(connectorTools(12).map((t) => t.name))
   })
 })
