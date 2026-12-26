@@ -1012,6 +1012,15 @@ const atRest = (r: Row, at: number): Row => {
   return { ...r, send_mode: null, run: JSON.stringify({ ...rest, steps, status: run.status === 'failed' ? 'failed' : 'stopped', endedAt: run.endedAt ?? at } satisfies Run) }
 }
 
+// When a message was last said, in SQL: a reply when it ended (saidAt), and again when a message was edited.
+const SAID = "MAX(COALESCE(json_extract(run, '$.endedAt'), at), COALESCE(edited_at, 0))"
+// Said long after it was written: a reply that worked, or waited for a yes, for more than ten minutes, or a message
+// edited later. Every other one is found by when it was written, so the index of these holds only the exceptions,
+// and a reply being written, saved at every step, isn't in it.
+const LATE_MS = 10 * 60_000
+const SAID_LATE = `${SAID} > at + ${LATE_MS}`
+const WAITS_ANSWER = "json_extract(run, '$.status') = 'waiting_input'"
+
 // What a file that ran every migration has, read once per process from the list run on an empty
 // database in memory (a few ms): each table and index with the statement SQLite keeps for it. SQLite
 // rewrites a table's statement on each ADD COLUMN, so a table made from it comes with the columns later
@@ -1033,6 +1042,12 @@ export function freshSchema(): Shape {
     for (const [table, column, type] of COLUMNS)
       if (!(mem.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column)) mem.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
     mem.exec('CREATE UNIQUE INDEX IF NOT EXISTS people_email ON people(email COLLATE NOCASE) WHERE removed_at IS NULL')
+    // SQLite uses these two only for a query that repeats their condition as it is written here. A file keeps an index
+    // by its name: one whose expression changes needs a new name, or files that have it stay on the old one.
+    mem.exec(`
+      CREATE INDEX IF NOT EXISTS messages_said_late ON messages (conversation_id, ${SAID}) WHERE ${SAID_LATE};
+      CREATE INDEX IF NOT EXISTS messages_waiting ON messages (conversation_id) WHERE ${WAITS_ANSWER};
+    `)
     const rows = mem.prepare("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid").all() as { type: string; name: string; sql: string }[]
     const tables = new Map(rows.filter((r) => r.type === 'table').map((r) => [r.name, r.sql]))
     freshShape = {
@@ -2130,9 +2145,10 @@ export class Db {
 
   // The latest question waiting for me, however much was said after it. `threadId`: in that thread; null: outside threads.
   waitingQuestion(conversationId: string, threadId: string | null): Message | undefined {
-    const where = threadId === null ? 'thread_id IS NULL' : 'thread_id = ?'
+    // The + keeps SQLite on messages_waiting (the few that wait) instead of opening every message there.
+    const where = threadId === null ? '+thread_id IS NULL' : '+thread_id = ?'
     const args = threadId === null ? [conversationId] : [conversationId, threadId]
-    const row = this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND ${where} AND json_extract(run, '$.status') = 'waiting_input' ORDER BY at DESC LIMIT 1`).get(...args) as Row | undefined
+    const row = this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND ${where} AND ${WAITS_ANSWER} ORDER BY +at DESC, rowid DESC LIMIT 1`).get(...args) as Row | undefined
     return row ? this.toMessage(row) : undefined
   }
 
@@ -2197,7 +2213,12 @@ export class Db {
   // What was said after `at`: a reply counts from when it ended (saidAt), so one that started before `at` is still
   // here; a message edited since says something new too.
   messagesSaidAfter(conversationId: string, at: number): Message[] {
-    return (this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND MAX(COALESCE(json_extract(run, '$.endedAt'), at), COALESCE(edited_at, 0)) > ? ORDER BY at`).all(conversationId, at) as Row[]).map((r) => this.toMessage(r))
+    // Asked after every reply, so only the conversation's end is opened, however long it is: what was written since a
+    // little before `at`, and from earlier only what was said late (messages_said_late, which the + keeps SQLite on).
+    const from = at - LATE_MS
+    const late = this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND ${SAID_LATE} AND ${SAID} > ? AND +at <= ? ORDER BY +at, rowid`).all(conversationId, at, from) as Row[]
+    const rest = this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND at > ? AND ${SAID} > ? ORDER BY at, rowid`).all(conversationId, from, at) as Row[]
+    return [...late, ...rest].map((r) => this.toMessage(r))
   }
 
   // What the window opens with: each conversation's latest `n` messages outside threads, the threads
