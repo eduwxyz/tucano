@@ -142,6 +142,8 @@ describe('Claude Code stream', () => {
     expect(JSON.parse(claudeInput(turn))).toEqual({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }] } })
     expect(claudeArgs({ ...turn, blocks: undefined })).not.toContain('--input-format')
     expect(claudeInput({ prompt: 'só texto' })).toBe('só texto')
+    // half of an emoji, left by a cut, never goes in the JSON
+    expect(claudeInput({ prompt: '', blocks: ['a 🎉', 'b 🎉'.slice(0, 3)] })).toContain('[{"type":"text","text":"a 🎉"},{"type":"text","text":"b "}]')
   })
 
   it('puts an attached image right after the block of its message, read from disk', () => {
@@ -370,6 +372,7 @@ describe('Antigravity config', () => {
     expect(args).toEqual(['--output-format', 'stream-json', '--input-format', 'stream-json', '--disable-slash-commands', '--model', 'gemini-4-argon-medium'])
     expect(args).not.toContain('--dangerously-skip-permissions')
     expect(antigravityInput('oi\n"x"')).toBe('{"event":"user","message":{"content":"oi\\n\\"x\\""}}\n')
+    expect(antigravityInput('oi 🎉 🎉'.slice(0, 7))).toBe('{"event":"user","message":{"content":"oi 🎉 "}}\n')
   })
 
   it("denies the CLI's own shell, files and browser, and allows the gateway's tools", () => {
@@ -1636,6 +1639,7 @@ describe('Grok config', () => {
       { type: 'text', text: 'veja' },
       { type: 'image', mimeType: 'image/png', data: Buffer.from([1, 2, 3]).toString('base64') }
     ])
+    expect(JSON.parse(grokPrompt({ prompt: 'veja 🎉'.slice(0, 6), images: [{ block: 0, path: png, mime: 'image/png' }] }).body)[0]).toEqual({ type: 'text', text: 'veja ' })
     expect(grokPrompt({ prompt: '   ', images: [{ block: 0, path: png, mime: 'image/png' }] }).body).toBe(JSON.stringify([{ type: 'image', mimeType: 'image/png', data: Buffer.from([1, 2, 3]).toString('base64') }]))
   })
 

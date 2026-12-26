@@ -8,6 +8,7 @@ import type { Engine, EngineEvent, Turn, Usage } from './types'
 import { osOf } from '../platform'
 import type { Os } from '../../shared/types'
 import { L } from '../../shared/lang'
+import { wholeText } from '../../shared/whole-characters'
 
 // Antigravity CLI (`agy`), Google's agent CLI. In print mode with stream-json in and out
 // (`--input-format stream-json --output-format stream-json`) it reads the user turn as one
@@ -163,7 +164,7 @@ export function antigravityArgs(model: string): string[] {
 }
 
 // The user turn, as the one stdin line stream-json takes. Text only: the CLI takes no images.
-export const antigravityInput = (prompt: string): string => `${JSON.stringify({ event: 'user', message: { content: prompt } })}\n`
+export const antigravityInput = (prompt: string): string => `${JSON.stringify({ event: 'user', message: { content: prompt } }, wholeText)}\n`
 
 // The CLI cuts a rules file at 24,000 bytes, and the agent can't read the rest (its file
 // reads are denied). Longer instructions go at the top of the prompt instead.
