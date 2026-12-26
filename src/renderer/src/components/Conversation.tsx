@@ -65,6 +65,8 @@ import { archiveSkill, archiveThread, canEditChannel, restoreSkill,
   ENGINES,
   forgetMemory,
   modelById,
+  markSeen,
+  rememberScroll,
   navigate,
   openExternal,
   openDm,
@@ -538,13 +540,13 @@ export function GroupStart({ conversationId }: { conversationId: string }): Reac
 const MESSAGE_BATCH = 16
 const rowKey = (row: Shown): string => (row.kind === 'message' ? row.message.id : row.key)
 
-type MessageListProps = { rootId?: string; messages: Message[]; replies?: Map<string, Message[]>; older?: boolean; conversationId: string; empty?: boolean; focus?: string; focusKey?: number; lead?: ReactNode }
+type MessageListProps = { rootId?: string; threadId?: string; messages: Message[]; replies?: Map<string, Message[]>; older?: boolean; conversationId: string; empty?: boolean; focus?: string; focusKey?: number; lead?: ReactNode }
 
 export function MessageList(props: MessageListProps): ReactNode {
   return <ConversationRows key={props.conversationId} {...props} />
 }
 
-function ConversationRows({ rootId, messages: all, replies, older, conversationId, empty, focus, focusKey, lead }: MessageListProps): ReactNode {
+function ConversationRows({ rootId, threadId, messages: all, replies, older, conversationId, empty, focus, focusKey, lead }: MessageListProps): ReactNode {
   // An answer sent from a decisions card shows on the card, not again as a message (Decisions.asShown).
   const everything = useStore((s) => messagesIn(s, conversationId)) // a list: the store compares a Map as always equal
   const messages = useMemo(() => asShown(all, cardAnswers(everything)), [all, everything])
@@ -590,10 +592,17 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     return !!c && canEditChannel(s, c)
   })
   const calledOnly = useStore((s) => mentionsOnly(s) && s.conversations.find((x) => x.id === conversationId)?.kind === 'channel')
+  // The list's identity is stable across navigation, including a thread shown in the Leve panel.
+  const listKey = threadId ? 't:' + conversationId + ':' + threadId : 'c:' + conversationId
+  const savedTop = useStore((s) => s.scrolls[listKey])
+  const seenUntil = useStore((s) => s.seenUntil[listKey])
   const ref = useRef<HTMLDivElement>(null)
   const readingKey = rootId ? 'thread/' + rootId : 'chat/' + conversationId
   const [saved] = useState(() => !focus && (!lead || rootId) ? readingPosition(readingKey) : undefined)
-  const stick = useRef(!saved)
+  const stick = useRef(!saved && savedTop === undefined)
+  const top = useRef(0)
+  const lastAt = useRef<number | undefined>(undefined)
+  const [newBelow, setNewBelow] = useState(0)
   const restored = useRef(false)
   useLayoutEffect(() => {
     const el = ref.current
@@ -608,7 +617,6 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
   useEffect(() => {
     if (saved && !rootId && older && !restored.current) void loadOlder(conversationId, saved.id)
   }, [saved, rootId, conversationId, older])
-  const [farFromBottom, setFarFromBottom] = useState(false)
   const [loading, setLoading] = useState(false)
   const before = useRef<{ height: number; top: number; row?: HTMLElement; y?: number } | null>(null) // the list as it was, while older messages come
   // In a DM, whose it is (for the empty state).
@@ -650,6 +658,16 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
 
   useLayoutEffect(() => {
     const el = ref.current
+    if (savedTop !== undefined && !saved && el && !focus) {
+      stick.current = false
+      el.scrollTop = savedTop
+      top.current = savedTop
+      if (seenUntil !== undefined) setNewBelow(messages.reduce((n, m) => (m.at > seenUntil ? n + 1 : n), 0))
+    }
+  }, [savedTop, saved, focus, seenUntil, messages])
+
+  useLayoutEffect(() => {
+    const el = ref.current
     if (!saved || !el || restored.current || focus) return
     const row = el.querySelector<HTMLElement>(`:scope > [data-id="${CSS.escape(saved.id)}"]`)
     if (!row) {
@@ -673,13 +691,32 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     }
   }, [saved, shown, older, focus, rootId])
 
+  // Remember the actual position for this open session when the list is replaced or the app navigates away.
+  useLayoutEffect(
+    () => () => {
+      const el = ref.current
+      if (el && !stick.current) rememberScroll(listKey, el.scrollTop)
+    },
+    [listKey]
+  )
+
   // To the end when a message arrives or changes there; the rows growing on their own (a reply
   // streaming, an image loading) are watched below, so a word streamed doesn't lay the list out again.
   const last = messages.at(-1)
   useLayoutEffect(() => {
     const el = ref.current
-    if (el && stick.current) el.scrollTop = el.scrollHeight
+    if (el && stick.current) {
+      el.scrollTop = el.scrollHeight
+      top.current = el.scrollTop
+    }
   }, [last, messages.length])
+  useLayoutEffect(() => {
+    const at = last?.at
+    const previous = lastAt.current
+    lastAt.current = at
+    if (stick.current || at === undefined) return
+    if (previous !== undefined && at > previous) setNewBelow((n) => n + messages.filter((m) => m.at > previous).length)
+  }, [messages.length, last])
   useEffect(() => {
     const el = ref.current
     if (!el) return
@@ -788,8 +825,13 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
       onScroll={(e) => {
         const el = e.currentTarget
         const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
-        stick.current = fromBottom < 60
-        setFarFromBottom(fromBottom > el.clientHeight / 2)
+        const atEnd = fromBottom < 60
+        stick.current = atEnd
+        top.current = el.scrollTop
+        if (atEnd) {
+          if (last?.at) markSeen(listKey, last.at)
+          setNewBelow(0)
+        }
         windowed.track(el)
         more(el)
       }}
@@ -818,10 +860,11 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
         return <MessageRow key={m.id} message={m} grouped={grouped} replies={replies && (replies.get(m.id) ?? NO_REPLIES)} ask={item.ask} askReplies={item.ask && replies?.get(item.ask.id)} fold={m.id !== latestReply} earlier={chain.earlier.get(m.id)} />
       })}
       {windowed.bottom > 0 && <div aria-hidden="true" className="row-space" style={{ height: windowed.bottom }} />}
-      {farFromBottom && (
+      {newBelow > 0 && (
         <div className="messages__jump">
-          <button className="messages__jump-btn" title={L('ui.conversation.goToTheEnd')} aria-label={L('ui.conversation.goToTheEndOfTheConversation')} onClick={() => ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: windowed.bottom || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })}>
-            <Icon name="down" size={15} />
+          <button className="messages__jump-btn" title={L('ui.conversation.newMessagesBelow', { n: newBelow })} aria-label={L('ui.conversation.newMessagesBelow', { n: newBelow })} onClick={() => { ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: 'smooth' }); setNewBelow(0) }}>
+            <Icon name="down" size={13} />
+            <span className="messages__jump-n">{newBelow}</span>
           </button>
         </div>
       )}
@@ -2307,7 +2350,7 @@ function ThreadPanel({ rootId, conv, title, members, focusId, focusKey, onJump }
       {root?.conversationId === conv.id ? (
         <>
           {showSummary && <ThreadSummaryPanel root={root} replies={replies} onClose={() => setShowSummary(false)} />}
-          <MessageList rootId={rootId} key={rootId} messages={replies} conversationId={conv.id} lead={lead} {...(focusId ? { focus: focusId } : {})} {...(focusKey ? { focusKey } : {})} />
+          <MessageList rootId={rootId} threadId={rootId} key={rootId} messages={replies} conversationId={conv.id} lead={lead} {...(focusId ? { focus: focusId } : {})} {...(focusKey ? { focusKey } : {})} />
           <Composer conversationId={conv.id} threadId={rootId} members={members} {...(onJump ? { onJump } : {})} placeholder={L('ui.conversation.replyInThread2')} />
         </>
       ) : looked === rootId || root ? (
