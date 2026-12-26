@@ -5,8 +5,13 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 ## [Unreleased]
 
 > **Em português:**
+> - **Novo:** o Monid entra na loja de conectores, em Pesquisa: dados e endpoints de pesquisa do TikTok, YouTube e Reddit. Ele é um gateway pago: algumas consultas gastam saldo da sua carteira pré-paga no Monid, e o aviso aparece antes de conectar.
 > - **Melhorado:** um agente num endpoint próprio, com muitos conectores, não manda mais todas as ferramentas em cada chamada ao modelo. As que ele não usou nos últimos dias ficam atrás de uma busca: cada chamada fica bem menor, e a primeira vez que ele usa uma delas numa resposta custa uma chamada a mais.
 > - **Corrigido:** num endpoint próprio, uma ferramenta que demorava mais de um minuto era dada como falha, mesmo continuando a rodar, e o agente podia tentar de novo. Agora ele espera até 15 minutos.
+
+### Added
+
+- **Monid in the connector store.** TikTok, YouTube and Reddit data and research endpoints, in Research. It signs in through the browser with OAuth. Monid is a paid gateway: some queries cost money from your prepaid Monid wallet, and the store says so before connecting.
 
 ### Changed
 

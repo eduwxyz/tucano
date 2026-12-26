@@ -16,6 +16,7 @@ describe('catalogView', () => {
     expect(view.find((v) => v.id === 'gmail')).toMatchObject({ app: 'google', auth: 'oauth' })
     expect(view.find((v) => v.id === 'azure-devops')?.runs).toBe('npx -y @azure-devops/mcp')
     expect(view.find((v) => v.id === 'linear')).toEqual({ id: 'linear', name: 'Linear', category: 'dev', about: expect.any(String), auth: 'oauth' })
+    expect(view.find((v) => v.id === 'monid')).toMatchObject({ category: 'research', auth: 'oauth', warning: expect.stringContaining('Monid') })
   })
 
   it('an entry added from the phone becomes the same input as on the desktop', () => {

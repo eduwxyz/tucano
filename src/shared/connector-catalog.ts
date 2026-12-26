@@ -272,6 +272,11 @@ export const CATALOG: CatalogEntry[] = [
   e('context7', 'Context7', 'https://mcp.context7.com/mcp', 'research', 'shared.connectorCatalog.about.context7', 'none'),
   e('huggingface', 'Hugging Face', 'https://huggingface.co/mcp', 'research', 'shared.connectorCatalog.about.huggingface', 'none'),
   e('exa', 'Exa', 'https://mcp.exa.ai/mcp', 'research', 'shared.connectorCatalog.about.exa', 'none'),
+  // A paid gateway to data endpoints (TikTok, YouTube, Reddit…): OAuth signs in to the person's Monid
+  // workspace, whose prepaid wallet pays for the queries. The warning says so before connecting.
+  e('monid', 'Monid', 'https://mcp.monid.ai/v1', 'research', 'shared.connectorCatalog.about.monid', 'oauth', {
+    warning: () => L('shared.connectorCatalog.monidIsAPaidGatewayQueries')
+  }),
   // The keyless address: /mcp serves the same tools but offers a sign-in first.
   e('keenable', 'Keenable', 'https://api.keenable.ai/mcp-public?keenable_title=tucano', 'research', 'shared.connectorCatalog.about.keenable', 'none'),
 
