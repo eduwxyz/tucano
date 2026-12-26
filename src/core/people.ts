@@ -395,19 +395,23 @@ export class People {
     return of === undefined ? !this.agentHidden(person, m.scope) : of === person.id // an agent's notes: not of one they can't see
   }
 
+  // The conversation and time of the reply a streamed piece belongs to, read once for everyone it may go to (emit).
+  // Undefined for any other event, and for a message that's gone, whose last words reach no one.
+  placeOf(event: CoreEvent): Pick<Message, 'conversationId' | 'at'> | undefined {
+    return event.type === 'delta' || event.type === 'thinking' ? this.db.messagePlace(event.id) : undefined
+  }
+
   // The event as this person gets it: undefined when it isn't theirs to see. A conversation
   // carries its unread count, which is each person's own.
-  eventFor(event: CoreEvent, person: Person): CoreEvent | undefined {
+  eventFor(event: CoreEvent, person: Person, place = this.placeOf(event)): CoreEvent | undefined {
     const conversation = (id: string): boolean => this.canSeeConversation(person, this.conversationOf(id))
     switch (event.type) {
       case 'message':
         return conversation(event.message.conversationId) && this.visibleAt(person, event.message) ? event : undefined
       case 'delta':
-      case 'thinking': {
+      case 'thinking':
         // What the model is thinking reaches exactly who the reply's text reaches.
-        const c = this.db.messageConversation(event.id)
-        return c && conversation(c) && this.visibleAt(person, this.db.message(event.id) ?? { conversationId: c, at: Infinity }) ? event : undefined
-      }
+        return place && conversation(place.conversationId) && this.visibleAt(person, place) ? event : undefined
       case 'conversation': {
         if (!this.canSeeConversation(person, event.conversation)) return undefined
         const mine = this.db.conversation(event.conversation.id, person.id)
@@ -1227,12 +1231,19 @@ export class Hub<P extends PortLike> {
   }
 
   emit(event: CoreEvent): void {
-    const each = new Map<string, Person | undefined>() // read once per person, not per port
+    // Worked out once per person, not per port. Everyone who gets the event as it is gets the same object, which a
+    // server writes out once for all of them (server/event-stream.ts); one made for a person goes to no one else.
+    const place = this.people.placeOf(event)
+    const asIs: Wire = { event }
+    const each = new Map<string, Wire | undefined>()
     for (const [port, id] of this.ports) {
-      if (!each.has(id)) each.set(id, this.db.person(id))
-      const person = each.get(id)
-      const shown = person && this.people.eventFor(event, person)
-      if (shown) port.postMessage({ event: shown } satisfies Wire)
+      if (!each.has(id)) {
+        const person = this.db.person(id)
+        const shown = person && this.people.eventFor(event, person, place)
+        each.set(id, shown && (shown === event ? asIs : { event: shown }))
+      }
+      const wire = each.get(id)
+      if (wire) port.postMessage(wire)
     }
   }
 

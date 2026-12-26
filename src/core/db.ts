@@ -1745,6 +1745,13 @@ export class Db {
     return r && str(r['conversation_id'])
   }
 
+  // The same, with when it was said: all that decides who reads it. Asked at every piece of a reply as it streams,
+  // when reading the message itself would parse each of its steps so far.
+  messagePlace(id: string): Pick<Message, 'conversationId' | 'at'> | undefined {
+    const r = this.db.prepare('SELECT conversation_id, at FROM messages WHERE id = ?').get(id) as Row | undefined
+    return r && { conversationId: str(r['conversation_id']), at: Number(r['at']) }
+  }
+
   // A DM without an owner is the Tucano owner's (made before people, or by code that doesn't say).
   createConversation(c: Omit<Conversation, 'unread'>): void {
     this.tx(() => {

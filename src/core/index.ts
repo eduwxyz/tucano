@@ -666,6 +666,7 @@ const ownerCtx = (): Ctx => ({ person: db.owner() })
 let summaryTimer: NodeJS.Timeout | undefined
 let lastSummary = ''
 function workspaceSummary(): void {
+  if (serverMode) return // a server has no switcher to tell, and counting reads every conversation
   summaryTimer ??= setTimeout(() => {
     summaryTimer = undefined
     const current = db.getSettings(DEFAULTS)
