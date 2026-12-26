@@ -807,21 +807,20 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
       // restarting: 5xx, 408, 429) starts the page over, rather than leaving it blank until someone
       // reloads it by hand. A refusal that reloading can't change (400, 403: a proxy that blocks the
       // request) doesn't: starting over would only loop.
+      // The server may have taken a request that failed for the page (only its answer was lost, or a proxy
+      // answered in its place), and the state still comes on the line. So the app isn't told: it would give up
+      // on the state, and one that comes during the wait to start over would open nothing.
       const first = !loaded && id === firstAsk
       const passing = (status) => status === 0 || status === 408 || status === 429 || status >= 500
-      const fail = (status) => ch.port2.postMessage({ id, transport: status })
+      const fail = (status) => (first && !loaded && passing(status) ? startOver() : ch.port2.postMessage({ id, transport: status }))
       const body = JSON.stringify(m.data)
       if (body.length > 64 * 1024 * 1024 || new Blob([body]).size > 64 * 1024 * 1024) return fail(413)
       fetch('./rpc?c=' + encodeURIComponent(client), { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(first ? 20000 : 120000) }).then((r) => {
         if (!r.ok) fail(r.status)
         if (access.answer(r.status)) return es.close()
         if (r.status === 410) restart()
-        else if (first && !loaded && !r.ok && passing(r.status)) startOver()
         else if (first && r.ok) (firstTaken = true), (beatsSince = 0)
-      }, () => {
-        fail(0)
-        if (first && !loaded) startOver()
-      })
+      }, () => fail(0))
     }
   }
   // A notification of the system, as the desktop app shows, unless the person is reading that
