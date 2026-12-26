@@ -4,6 +4,8 @@ import { L } from '../../../shared/lang'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   archiveSkill,
+  archiveSkills,
+  selectSkills,
   importSkill,
   toast,
   loadReport,
@@ -32,7 +34,9 @@ export function SkillsPage(): ReactNode {
 }
 
 function Skills({ admin }: { admin: boolean }): ReactNode {
-  const skills = useStore((s) => s.skills)
+  const { skills, selected, phase } = useStore((s) => ({
+    skills: s.skills, selected: s.selectedSkills, phase: s.skillArchive?.phase
+  }))
   const [place, setPlace] = useState<Place>({ kind: 'list' })
   const [draft, setDraft] = useState<SkillInput | null>(null)
   const [adding, setAdding] = useState(false)
@@ -45,6 +49,22 @@ function Skills({ admin }: { admin: boolean }): ReactNode {
   const pending = skills.filter((k) => k.state === 'pending')
   const active = skills.filter((k) => k.state === 'active')
   const archived = skills.filter((k) => k.state === 'archived')
+  const count = selected.size
+  const allSelected = count > 0 && count === active.length
+  const busy = !!phase
+  const archiving = phase === 'archiving'
+  const toggle = (id: string): void => {
+    const next = new Set(selected)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    selectSkills(next)
+  }
+  const archiveSelection = (): Promise<void> => archiveSkills((count) => confirmDialog({
+    title: L('ui.skills.archiveTitle', { count }),
+    body: L('ui.skills.archiveBody'),
+    confirm: L('ui.skills.archiveSelected')
+  }))
+
   const open = place.kind === 'skill' ? active.find((k) => k.id === place.id) : undefined
   const edit = (k: Skill): void => setDraft({ id: k.id, name: k.name, description: k.description, body: k.body, agents: k.agents, source: k.source })
   const toList = (): void => setPlace({ kind: 'list' })
@@ -131,17 +151,53 @@ function Skills({ admin }: { admin: boolean }): ReactNode {
       ) : (
         <section className="read-group">
           <h2>{L('ui.skills.inUse')}</h2>
-          {active.map((k) => (
-            <button key={k.id} className="skill-line" onClick={() => setPlace({ kind: 'skill', id: k.id })}>
-              <span className="skill-line__body">
-                <strong>{k.name}</strong>
-                <span className="skill-line__desc">{k.description}</span>
-                <span className="skill-line__meta">
-                  <Who ids={k.agents} /> · {result(stats.find((x) => x.skillId === k.id))} · {from(k)}
-                </span>
+          {admin && (
+            <div className="skill-selection">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  ref={(box) => { if (box) box.indeterminate = count > 0 && !allSelected }}
+                  disabled={busy}
+                  onChange={() => selectSkills(new Set(allSelected ? [] : active.map((k) => k.id)))}
+                />
+                {L('ui.skills.selectAllVisible')}
+              </label>
+              <span className="muted small" role="status">
+                {archiving ? L('ui.skills.archiving') : L('ui.skills.selectedCount', { count })}
               </span>
-              <Icon name="chevron" size={14} />
-            </button>
+              <button className="text-btn" disabled={busy || !count} onClick={() => selectSkills(new Set())}>
+                {L('ui.skills.clearSelection')}
+              </button>
+              <button className="btn btn--sm" disabled={busy || !count} aria-busy={archiving} onClick={() => void archiveSelection()}>
+                {L('ui.skills.archiveSelected')}
+              </button>
+            </div>
+          )}
+          {active.map((k) => (
+            <div className="skill-row" key={k.id}>
+              {admin && (
+                <label className="skill-row__pick">
+                  <input
+                    type="checkbox"
+                    aria-label={L('ui.skills.selectSkill', { name: k.name })}
+                    checked={selected.has(k.id)}
+                    disabled={busy}
+                    onChange={() => toggle(k.id)}
+                  />
+                </label>
+              )}
+              <button className="skill-line" onClick={() => setPlace({ kind: 'skill', id: k.id })}>
+                <span className="skill-line__body">
+                  <strong>{k.name}</strong>
+                  <span className="skill-line__desc">{k.description}</span>
+                  <span className="skill-line__meta">
+                    <Who ids={k.agents} /> · {result(stats.find((x) => x.skillId === k.id))} · {from(k)}
+                  </span>
+                </span>
+                <Icon name="chevron" size={14} />
+              </button>
+            </div>
           ))}
         </section>
       )}

@@ -10041,6 +10041,43 @@ kbd {
 }
 
 /* ---------- skills ---------- */
+.skill-selection,
+.skill-selection label,
+.skill-row,
+.skill-row__pick {
+  display: flex;
+  align-items: center;
+}
+.skill-selection {
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 8px 0;
+  font-size: 13px;
+}
+.skill-selection label {
+  gap: 8px;
+  cursor: pointer;
+}
+.skill-selection .btn {
+  margin-left: auto;
+}
+.skill-row__pick {
+  align-self: stretch;
+  padding-right: 14px;
+  cursor: pointer;
+}
+.skill-selection input,
+.skill-row__pick input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}
+.skill-row > .skill-line {
+  flex: 1;
+  min-width: 0;
+}
 .skill-line {
   width: 100%;
   display: flex;
@@ -10053,7 +10090,8 @@ kbd {
   color: inherit;
   cursor: pointer;
 }
-.skill-line + .skill-line {
+.skill-line + .skill-line,
+.skill-row + .skill-row {
   border-top: 1px solid var(--border);
 }
 .skill-line > .icon {
