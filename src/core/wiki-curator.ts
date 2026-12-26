@@ -23,7 +23,7 @@ const DOC_PART = 30_000 // a long document is read in parts this size, one after
 
 export interface CuratorDeps {
   wiki: Wiki
-  db: { conversation(id: string): { id: string; kind: string; name: string; wikiCapture?: boolean; owner?: string; people?: unknown[] } | undefined; messagesAfter(conversationId: string, at: number): Message[]; messagesSaidAfter(conversationId: string, at: number): Message[]; message(id: string): Message | undefined; saveMessage(m: Message): void; agents(): Agent[]; ownerId?(): string; people?(opts: { removed?: boolean }): Person[]; teamMode?(): boolean }
+  db: { conversation(id: string): { id: string; kind: string; name: string; wikiCapture?: boolean; owner?: string; people?: unknown[] } | undefined; messagesAfter(conversationId: string, at: number): Message[]; messagesSaidAfter(conversationId: string, at: number): Message[]; nthNewestAt?(conversationId: string, n: number): number | undefined; message(id: string): Message | undefined; saveMessage(m: Message): void; agents(): Agent[]; ownerId?(): string; people?(opts: { removed?: boolean }): Person[]; teamMode?(): boolean }
   settings: () => Settings
   llm: (system: string, prompt: string) => Promise<string> // a cheap model, chosen inside; throws when none is ready
   emitMessage: (m: Message) => void
@@ -165,14 +165,26 @@ export class WikiCurator {
     return !conv.people
   }
 
-  // What was said since the last reading; `fresh` leaves out what was kept on purpose, which isn't read a second time.
+  // What was said since the last reading (with more than one reading's worth waiting, only its end); `fresh` leaves
+  // out what was kept on purpose, which isn't read a second time.
   private unread(conversationId: string): { all: Message[]; fresh: Message[] } {
     const { db, wiki } = this.deps
     const kept = wiki.readMessages(conversationId)
     // In the order things were said, and the mark goes by that too: a reply still at work when the
     // conversation was last read comes after what was read then, however early it started.
-    const all = asSaid(db.messagesSaidAfter(conversationId, wiki.mark(conversationId))).filter((m) => (m.author.kind === 'person' || m.author.kind === 'agent') && m.text.trim() && m.run?.status !== 'working')
-    return { all, fresh: all.filter((m) => !kept.has(m.id)) }
+    const since = (at: number): { all: Message[]; fresh: Message[] } => {
+      const all = asSaid(db.messagesSaidAfter(conversationId, at)).filter((m) => (m.author.kind === 'person' || m.author.kind === 'agent') && m.text.trim() && m.run?.status !== 'working')
+      return { all, fresh: all.filter((m) => !kept.has(m.id)) }
+    }
+    const mark = wiki.mark(conversationId)
+    // The mark stands still while the model isn't signed in or fails, and what waits only grows. A reading takes the
+    // last MAX_MESSAGES said, so with that many said after a later moment, nothing from before it can be among them.
+    const later = db.nthNewestAt?.(conversationId, MAX_MESSAGES * 4) ?? mark
+    if (later > mark) {
+      const end = since(later)
+      if (end.fresh.filter((m) => saidAt(m) > later).length >= MAX_MESSAGES) return end
+    }
+    return since(mark)
   }
 
   private async doRead(conversationId: string): Promise<void> {

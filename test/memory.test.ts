@@ -6,7 +6,7 @@ import type { CoreEvent } from '../src/shared/rpc'
 import { personScope, type Agent, type Author, type EngineId, type Message, type Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
-import type { Engine, Turn } from '../src/core/engines/types'
+import type { Engine, EngineEvent, Turn } from '../src/core/engines/types'
 import { Gateway } from '../src/core/gateway'
 import { MAX_AFTER, Memories, memorySystem, parseConsolidation, THREAD_QUIET_MS, WINDOW } from '../src/core/memory'
 import { Runner } from '../src/core/runs'
@@ -119,6 +119,65 @@ describe('summary (short term)', () => {
     await settle()
     expect(db.conversation('d1')!.summary).toBeUndefined()
     expect(turns.some((t) => t.system === memorySystem())).toBe(false)
+  })
+})
+
+describe('a summary that fell behind', () => {
+  // A model that answers at once: only what it is given matters here.
+  beforeEach(() => {
+    const quick = { ...fakeEngine('claude'), run: async function* (t: Turn): AsyncGenerator<EngineEvent> {
+      turns.push(t)
+      yield { type: 'done', text: '{"summary":"até aqui","memories":[]}', usage: { inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 } }
+    } }
+    memory = new Memories({ db, engines: { claude: quick } as unknown as Record<EngineId, Engine>, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-work-')) })
+  })
+  // What a consolidation takes, worked out from every message since the summary.
+  const parts = (batch = 200): { until: number }[] => {
+    const all = db.messagesAfter('c1', 0).filter((m) => m.author.kind !== 'system' && m.text.trim())
+    const out: { until: number }[] = []
+    for (let from = 0; all.length - from > MAX_AFTER; ) out.push({ until: all[(from += Math.min(all.length - from - WINDOW, batch)) - 1]!.at })
+    return out
+  }
+  const fill = (n: number): void =>
+    db.tx(() => {
+      for (let i = 0; i < n; i++) {
+        put('c1', { kind: 'person', id: db.ownerId() }, `mensagem ${i}`)
+        if (i % 3 === 0) put('c1', { kind: 'system' }, 'uma nota')
+        if (i % 7 === 0) put('c1', { kind: 'agent', id: 'a1' }, ' \n ')
+      }
+    })
+
+  for (const n of [MAX_AFTER, MAX_AFTER + 1, 229, 230, 231, 640])
+    it(`catches up part by part, each one the same as reading all of it: ${n} messages`, async () => {
+      fill(n)
+      const expected = parts()
+      expect(expected.length).toBe(n <= MAX_AFTER ? 0 : Math.ceil((n - MAX_AFTER) / 200))
+      for (const { until } of expected) {
+        await memory.consolidate('c1')
+        expect(db.conversation('c1')!.summaryUntil).toBe(until)
+      }
+      const before = db.conversation('c1')!.summaryUntil
+      await memory.consolidate('c1') // nothing left to fold
+      expect(db.conversation('c1')!.summaryUntil).toBe(before)
+      expect(turns).toHaveLength(expected.length)
+    })
+
+  it('with a model that is not signed in, a reply does not open everything said since', async () => {
+    fill(1000)
+    settings.engines.claude = { installed: true, loggedIn: false }
+    const opened = vi.spyOn(db as unknown as { toMessage(r: unknown): Message }, 'toMessage')
+    await memory.consolidate('c1')
+    expect(turns).toHaveLength(0)
+    expect(db.conversation('c1')!.summaryUntil).toBeUndefined()
+    expect(opened.mock.calls.length).toBeLessThan(400) // 230 that count, and the notes among them
+    // Stopping halfway leaves nothing open in the database.
+    const raw = (db as unknown as { db: { prepare(sql: string): { get(): unknown } } }).db
+    expect(raw.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()).toMatchObject({ busy: 0, log: 0 })
+    opened.mockRestore()
+
+    settings.engines.claude = ready // back again: it goes on from where it was
+    await memory.consolidate('c1')
+    expect(db.conversation('c1')!.summaryUntil).toBe(parts()[0]!.until)
   })
 })
 

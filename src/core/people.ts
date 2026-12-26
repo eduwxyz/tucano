@@ -31,6 +31,8 @@ const INLINE_PICTURE = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+
 
 // What a purge took: whose, their DMs, the routines that lived there, and the files to delete.
 export type Purged = { person: string } & ReturnType<Db['purgePerson']>
+// What a server keeps of the workspace for itself (serverView).
+export type ServerView = Pick<Snapshot, 'you' | 'people' | 'computers'> & { team: string }
 const purgedError = (): string => L('core.people.thatPersonsDataWasAlready')
 export const MAX_NAME = 60
 export const KEEP_REMOVED_DAYS = 30 // a removed person's DMs and memories, kept for a re-invite
@@ -800,6 +802,18 @@ export class People {
       delegations: this.delegations(person),
       leaves: this.db.tucaLeaves(person.id),
       ...(opts.server && person.role === 'owner' && !this.db.ownerNamed() ? { needsName: true } : {})
+    }
+  }
+
+  // The team's name for a server's sign-in pages, who is who, and the pages the agents serve: as the owner's
+  // snapshot has them, without building the rest of it.
+  serverView(settings: Pick<Settings, 'workspaceLabel'>, computers: ComputerInfo[]): ServerView {
+    const owner = this.db.owner()
+    return {
+      team: settings.workspaceLabel?.trim() ?? '',
+      you: owner.id,
+      people: peopleFor(owner, this.db.people()),
+      computers: computers.filter((c) => !this.agentHidden(owner, c.agentId)).map((c) => this.computerFor(owner, c))
     }
   }
 
