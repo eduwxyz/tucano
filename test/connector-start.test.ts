@@ -69,11 +69,14 @@ const until = async (ok: () => unknown): Promise<void> => {
   for (let i = 0; i < 1500 && !(await ok()); i++) await new Promise((r) => setTimeout(r, 20))
   expect(await ok()).toBeTruthy()
 }
-// Opened with its command, and npx asked about it.
-const learn = async (id: string): Promise<void> => {
+// Opened with its command, and npx asked about it, after what was known until then.
+const learn = async (id: string, was?: Known): Promise<void> => {
   await connectors.settled()
   expect(connectors.get(id)?.status).toBe('connected')
-  await until(async () => (await known(id))?.npx)
+  await until(async () => {
+    const now = await known(id)
+    return now?.npx && now.at !== was?.at
+  })
 }
 // Started again as the app does, and what npm's registry heard of it.
 const again = async (id: string): Promise<number> => {
@@ -213,14 +216,17 @@ describe('a connector added with npx', { timeout: 60_000 }, () => {
     const installed = join(a.npx!.program, '..', '..')
     await damage(id)
     expect(await again(id)).toBeGreaterThan(0)
-    await learn(id)
-    utimesSync(join(installed, '.package-lock.json'), 1, 1) // written by another npx meanwhile
-    expect(await again(id)).toBeGreaterThan(0)
+    await secrets.setJson(`connector:${id}:start`, undefined) // on Windows it was started, and failed: it would be a day before npx is asked again
+    await again(id)
     await learn(id)
     const b = (await known(id))!
-    await secrets.setJson(`connector:${id}:start`, { ...b, npx: { ...b.npx!, node: 'the Node of last week' } })
+    utimesSync(join(installed, '.package-lock.json'), 1, 1) // written by another npx meanwhile
     expect(await again(id)).toBeGreaterThan(0)
-    await learn(id)
+    await learn(id, b)
+    const c = (await known(id))!
+    await secrets.setJson(`connector:${id}:start`, { ...c, npx: { ...c.npx!, node: 'the Node of last week' } })
+    expect(await again(id)).toBeGreaterThan(0)
+    await learn(id, c)
     rmSync(join(dir, 'cache'), { recursive: true, force: true }) // npm cache clean
     expect(await again(id)).toBeGreaterThan(0)
     expect(toolsOf(id)).toEqual(['v1.0.0'])
