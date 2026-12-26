@@ -7,10 +7,11 @@
 import en from '../../locales/en.json' with { type: 'json' }
 import pt from '../../locales/pt.json' with { type: 'json' }
 import tr from '../../locales/tr.json' with { type: 'json' }
+import zhHans from '../../locales/zh-Hans.json' with { type: 'json' }
 import { formatParts, parseMessage, type Part, type Values } from './icu'
 
 // A new language is its catalog and one line here; nothing that calls L() changes.
-const CATALOGS: Record<string, Readonly<Record<string, string>>> = { pt, en, tr }
+const CATALOGS: Record<string, Readonly<Record<string, string>>> = { pt, en, tr, 'zh-Hans': zhHans }
 export const SOURCE_LANG = 'en'
 // Pseudolocalization, for development: the English text with accents, brackets and a third
 // more length, to find text that isn't in a catalog and layouts that break when text grows.
@@ -54,6 +55,8 @@ export const langOf = (systemLocale: string | undefined): Lang => {
   if (!systemLocale) return 'pt'
   const tag = systemLocale.replace(/_/g, '-').toLowerCase()
   if (tag === PSEUDO || tag.startsWith(`${PSEUDO}-`)) return PSEUDO
+  // Prefer the explicit script. Mainland China and Singapore normally omit Hans.
+  if (/^zh(?:$|-(?:hans|cn|sg)(?:-|$))/.test(tag)) return 'zh-Hans'
   return LANGS.find((l) => l.toLowerCase() === tag) ?? LANGS.find((l) => l.toLowerCase() === tag.split('-')[0]) ?? SOURCE_LANG
 }
 

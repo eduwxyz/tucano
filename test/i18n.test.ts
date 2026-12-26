@@ -209,6 +209,13 @@ describe('L()', () => {
     }
   })
 
+  it('recognizes Simplified Chinese without matching Traditional Chinese locales', () => {
+    expect(langName('zh-Hans')).toBe('简体中文')
+    for (const tag of ['zh', 'zh-CN', 'zh_SG', 'zh-Hans', 'zh-Hans-CN']) expect(langOf(tag)).toBe('zh-Hans')
+    for (const tag of ['zh-TW', 'zh-HK', 'zh-MO', 'zh-Hant-CN']) expect(langOf(tag)).not.toBe('zh-Hans')
+    expect(inLang('zh-Hans', () => L('ui.pages.save'))).toBe('保存')
+  })
+
   it('names languages in themselves, and starts a new install in the system language it has', () => {
     expect(langName('pt')).toBe('Português')
     expect(langName('en')).toBe('English')
