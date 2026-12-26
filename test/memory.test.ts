@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CoreEvent } from '../src/shared/rpc'
 import { personScope, type Agent, type Author, type EngineId, type Message, type Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
@@ -159,6 +159,52 @@ describe('a thread\'s own summary', () => {
     await memory.idle()
     expect(db.message(root.id)?.threadSummary).toBeUndefined()
     expect(db.message(busy.id)?.threadSummary?.text).toContain('Resumo de teste')
+  })
+
+  it('a long thread with only a question and its answer since the summary is not opened every minute', async () => {
+    const root = put('c1', { kind: 'person', id: db.ownerId() }, 'o projeto')
+    for (let i = 0; i < 30; i++) put('c1', { kind: 'agent', id: 'a1' }, `parte ${i}`, root.id)
+    db.setThreadSummary(root.id, 'até aqui', clock - 1)
+    put('c1', { kind: 'person', id: db.ownerId() }, 'e agora?', root.id)
+    put('c1', { kind: 'agent', id: 'a1' }, 'agora nada', root.id)
+    const opened = vi.spyOn(db, 'recentMessages')
+
+    await memory.sweep(clock + THREAD_QUIET_MS)
+    expect(opened).not.toHaveBeenCalled()
+
+    put('c1', { kind: 'person', id: db.ownerId() }, 'então tá', root.id) // the third: enough to read
+    await memory.sweep(clock + THREAD_QUIET_MS)
+    await memory.idle()
+    expect(opened).toHaveBeenCalled()
+    expect(db.message(root.id)?.threadSummary?.until).toBe(clock - 1)
+  })
+
+  it('the threads summarized are the ones that reading each of them whole would pick', async () => {
+    const pick = (n: number, m: number): number => (n * 7919 + m * 104_729) % 101 // the same mix in every run
+    const roots: Message[] = []
+    for (let t = 0; t < 60; t++) {
+      const root = put('c1', { kind: 'person', id: db.ownerId() }, pick(t, 1) % 9 ? `assunto ${t}` : ' ')
+      roots.push(root)
+      for (let i = pick(t, 2) % 7; i > 0; i--) {
+        const kind = pick(t * 10 + i, 3) % 6
+        const reply = put('c1', kind === 0 ? { kind: 'system' } : kind % 2 ? { kind: 'agent', id: 'a1' } : { kind: 'person', id: db.ownerId() }, kind === 5 ? '  ' : `resposta ${i}`, root.id)
+        if (kind === 1 && pick(t, 4) % 5 === 0) db.saveMessage({ ...reply, run: { status: 'working', depth: 1, steps: [] } })
+      }
+      if (pick(t, 5) % 2) db.setThreadSummary(root.id, 'até aqui', root.at - 1 + (pick(t, 6) % 5))
+    }
+    const later = clock + THREAD_QUIET_MS
+    const expected = db.quietThreads(clock + 1, 0).filter((t) => {
+      const all = [db.message(t.id)!, ...db.recentMessages(t.conversationId, 1000, t.id)]
+      const since = all[0]!.threadSummary?.until ?? 0
+      return !all.some((m) => m.run?.status === 'working') && all.filter((m) => m.at > since && m.author.kind !== 'system' && m.text.trim()).length >= 3
+    }).map((t) => t.id)
+    expect(expected.length).toBeGreaterThan(5)
+    expect(expected.length).toBeLessThan(40)
+
+    const read = vi.spyOn(memory, 'consolidateThread')
+    for (let i = 0; i < 30; i++) await memory.sweep(later) // a few at a time
+    await memory.idle()
+    expect(read.mock.calls.map(([id]) => id).sort()).toEqual([...expected].sort())
   })
 
   it("past MAX_AFTER replies, a reply reads the thread's summary, the message that opened it and the newest replies", async () => {
