@@ -1,7 +1,8 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CoreEvent } from '../src/shared/rpc'
 import type { Agent, EngineId, Message, Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
@@ -174,6 +175,59 @@ describe('an agent on an endpoint, with no harness', () => {
     await r.send('d1', 'oi')
     await r.idle()
     expect(reply().run?.status).toBe('failed')
+  })
+})
+
+describe('a tool that takes long on an endpoint', () => {
+  const slow = (ms: number): ToolDef[] => [{ name: 'slow', description: 'Takes a while', inputSchema: { type: 'object', properties: { ms: { type: 'number', description: String(ms) } } } }]
+  const run = async (ms: number, signal: AbortSignal) => {
+    const { url } = gateway.open({ tools: slow(ms), call: () => new Promise((done) => setTimeout(() => done(textResult('done')), ms)) })
+    const p = provider([() => call('slow', {}), () => words('ok')])
+    const engine = endpointEngine(async () => ({ baseUrl: 'https://x.test/v1' }), p.f)
+    for await (const _ of engine.run({ system: 's', prompt: 'p', model: 'm', mcpUrl: url, signal } as Turn)) void _
+    return p.sent
+  }
+
+  it('is waited for as long as a connector may be set to, not the client\'s own minute', async () => {
+    const callTool = vi.spyOn(Client.prototype, 'callTool')
+    const signal = new AbortController().signal
+    const sent = await run(5, signal)
+    expect(callTool.mock.calls[0]![2]).toEqual({ timeout: 900_000, signal })
+    expect(sent[1]!.body.messages.at(-1)).toMatchObject({ role: 'tool', content: 'done' })
+    callTool.mockRestore()
+  })
+
+  it('is let go of when the reply is stopped', async () => {
+    const stop = new AbortController()
+    setTimeout(() => stop.abort(), 100)
+    const began = Date.now()
+    await run(3_000, stop.signal)
+    expect(Date.now() - began).toBeLessThan(2_000)
+  })
+
+  it('leaves the stopped reply alone when a connector call ends after it', async () => {
+    db.saveConnector({ id: 'rep', name: 'Reports', kind: 'remote', url: 'https://rep.example/mcp', auth: 'none' })
+    db.syncTools('rep', [{ name: 'build_report', description: 'Builds the report', inputSchema: { type: 'object', properties: {} }, cls: 'read' }])
+    db.saveAgent(agent('lia', { grants: { rep: 'read_write' } }))
+    db.createConversation({ id: 'd1', kind: 'dm', name: 'lia', members: ['lia'] })
+    let finish = (): void => {}
+    let started = (): void => {}
+    const calling = new Promise<void>((done) => (started = done))
+    const connectors = {
+      list: () => db.connectors().map((c) => ({ ...c, status: 'connected' })),
+      call: () => new Promise((done) => ((finish = () => done(textResult('ready'))), started())),
+      accountStatus: () => undefined
+    }
+    const p = provider([() => call('reports__build_report', {})])
+    const r = new Runner({ db, gateway, engines: { endpoint: endpointEngine(async () => ({ baseUrl: 'https://x.test/v1' }), p.f) } as Record<EngineId, Engine>, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-work-')), connectors: connectors as never })
+    await r.send('d1', 'build the report')
+    await calling
+    r.stop(reply().id)
+    await r.idle() // the reply closes without waiting for the call
+    expect(reply().run?.status).toBe('stopped')
+    finish()
+    await new Promise((done) => setTimeout(done, 100))
+    expect(reply().run?.steps.filter((s) => s.status === 'running')).toEqual([])
   })
 })
 
