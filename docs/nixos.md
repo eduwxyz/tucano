@@ -52,6 +52,10 @@ or directly:
 nix run
 ```
 
+The package installs `share/applications/tucano.desktop` and the hicolor icons,
+so installing it (for example in home-manager or with `nix profile`) adds
+Tucano to the desktop's application launcher.
+
 Because the package is not assembled by electron-builder, `app.isPackaged` is
 false even when launched from `nix run`. Auto-updates therefore stay off, and
 data lives in `~/.config/Tucano Dev` (or `%APPDATA%` equivalents), the same
