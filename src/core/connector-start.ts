@@ -26,7 +26,7 @@ export interface Known {
   of: string // the command, folder and settings it is about (settingsOf)
   at: number // when npx or uvx last looked for a newer version
   newer?: true // npx found one, for the next start
-  npx?: { program: string; env: Record<string, string>; tree: string }
+  npx?: { program: string; env: Record<string, string>; tree: string; node: string }
   uvx?: true
 }
 
@@ -101,11 +101,12 @@ const parsed = (text: string): Record<string, unknown> | undefined => {
 }
 const json = (file: string): Record<string, unknown> | undefined => (existsSync(file) ? parsed(readFileSync(file, 'utf8')) : undefined)
 
-// npm's own record of what it put in a folder, written again whenever it changes it.
-const treeOf = (bin: string): string | undefined => {
-  const s = statSync(join(bin, '..', '.package-lock.json'), { throwIfNoEntry: false })
+const stampOf = (file: string): string | undefined => {
+  const s = statSync(file, { throwIfNoEntry: false })
   return s && `${s.mtimeMs} ${s.size}`
 }
+// npm's own record of what it put in a folder, written again whenever it changes it.
+const treeOf = (bin: string): string | undefined => stampOf(join(bin, '..', '.package-lock.json'))
 
 // The program npx picks when it is asked for a package: the only one, or the one with the package's name.
 function programOf(manifest: Record<string, unknown> | undefined, name: string): string | undefined {
@@ -126,7 +127,8 @@ function learned(asked: Start, npx: NonNullable<ReturnType<typeof npxAsked>>, sa
   const name = PACKAGE.exec(npx.packages[0]!)![1]!
   const program = npx.named ? npx.word : programOf(json(join(bin, '..', name, 'package.json')), name)
   const tree = treeOf(bin)
-  if (!program || !tree) return undefined
+  const node = stampOf(env['npm_node_execpath'] ?? '')
+  if (!program || !tree || !node) return undefined
   // Only what npx added, and as it would be for the command itself and not for the question.
   const added = Object.fromEntries(Object.entries(env).filter(([k, v]) => asked.env[k] !== v))
   delete added['npm_config_yes']
@@ -136,7 +138,7 @@ function learned(asked: Start, npx: NonNullable<ReturnType<typeof npxAsked>>, sa
   added['npm_lifecycle_script'] = (env['npm_lifecycle_script'] ?? '').replace('node', program)
   const file = join(bin, isWin ? `${program}.cmd` : program)
   if (added['_']) added['_'] = file
-  return { program: file, env: added, tree }
+  return { program: file, env: added, tree, node }
 }
 
 // The program by itself, while all that npx went by is as it was; undefined when npx has to be asked again.
@@ -145,8 +147,8 @@ function installed(asked: Start, npx: NonNullable<Known['npx']>): Start | undefi
   const { program, env } = npx
   const bin = dirname(program)
   if (treeOf(bin) !== npx.tree || existsSync(join(bin, '..', '..', 'concurrency.lock'))) return undefined // npm changed it, or is changing it
-  // The Node and the npm that answered, gone after an update: what was built for them may not load.
-  if (![program, env['npm_node_execpath'], env['npm_execpath']].every((f) => f && existsSync(f))) return undefined
+  // Another Node now, perhaps in the same place: what was built for the old one may not load.
+  if (stampOf(env['npm_node_execpath'] ?? '') !== npx.node || ![program, env['npm_execpath'] ?? ''].every(existsSync)) return undefined
   if (!named) {
     // One of that name in this folder, above it or installed globally comes first for npx.
     const prefix = env['npm_config_global_prefix'] ?? ''

@@ -204,7 +204,7 @@ describe('a connector added with npx', { timeout: 60_000 }, () => {
     expect(asked.length).toBe(before + 1)
   })
 
-  it('goes through npx in the same start when what it installed is gone, half there or changed', async () => {
+  it('goes through npx in the same start when what it installed is gone, half there or changed, or Node is another', async () => {
     const id = await add('-y', '@lab/echo')
     await learn(id)
     const a = (await known(id))!
@@ -213,6 +213,10 @@ describe('a connector added with npx', { timeout: 60_000 }, () => {
     expect(await again(id)).toBeGreaterThan(0)
     await learn(id)
     utimesSync(join(installed, '.package-lock.json'), 1, 1) // written by another npx meanwhile
+    expect(await again(id)).toBeGreaterThan(0)
+    await learn(id)
+    const b = (await known(id))!
+    await secrets.setJson(`connector:${id}:start`, { ...b, npx: { ...b.npx!, node: 'the Node of last week' } })
     expect(await again(id)).toBeGreaterThan(0)
     await learn(id)
     rmSync(join(dir, 'cache'), { recursive: true, force: true }) // npm cache clean

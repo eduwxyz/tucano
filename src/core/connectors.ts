@@ -1032,6 +1032,7 @@ export class ConnectorManager {
         } else {
           const asked = { command: c.command!, args: c.args ?? [], env: { ...getDefaultEnvironment(), ...env } }
           const used = second ?? (await this.starts.first(slot, asked, fresh))
+          if (this.closing) return // it may have been installing a newer version
           local = { asked, used }
           transport = new StdioClientTransport({ command: used.command, args: used.args, env: used.env, stderr: 'ignore' })
         }
