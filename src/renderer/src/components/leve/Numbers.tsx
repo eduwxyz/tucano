@@ -8,7 +8,7 @@ import { canDecide, navigate, teamMode, useStore, type State } from '../../store
 import { windowNow } from '../../../../shared/quota-window'
 import { AgentAvatar, agentHex, Icon } from '../ui'
 import { useDismiss, useDone, useNeeds, useNow } from './hooks'
-import { clock, countByDay, DAY, dayStart, lastDays, laterToday, leaderOf, monthDays, mostActive, tallyOf, things, totalOf, type Done } from './leve-data'
+import { clock, countByDay, DAY, dayStart, lastDays, laterToday, leaderOf, monthDays, mostActive, questions, tallyOf, things, totalOf, waitingReplies, type Done } from './leve-data'
 
 type Page = 'day' | 'week' | 'month'
 // In the order the switch shows them: today, the week, the month.
@@ -263,16 +263,13 @@ function Week({ agents, done, counts, now }: { agents: Agent[]; done: Done[]; co
 function Tally({ all, from, to, today }: { all: Done[]; from: number; to: number; today?: boolean }): ReactNode {
   const team = useStore(teamMode)
   const you = useStore((s) => s.you)
-  const approvals = useStore((s) => (teamMode(s) ? s.approvals.filter((a) => canDecide(s, a)) : s.approvals))
-  const messages = useStore((s) => s.messages)
+  const approvals = useStore((s) => (teamMode(s) ? s.approvals.filter((a) => a.createdAt >= from && a.createdAt < to && canDecide(s, a)) : s.approvals))
+  const asked = useStore((s) => questions(s.messages))
   const waiting = useNeeds().length
   // With a team, "seus" is this person's: their requests, the oks theirs to give, the questions asked to them.
   const done = team ? all.filter((d) => d.routine || d.by === you) : all
-  const mine = useMemo(
-    () => (team ? Object.fromEntries(Object.entries(messages).map(([id, list]) => [id, list.filter((m) => !m.run?.question || (m.run.askedTo ?? you) === you)])) : messages),
-    [team, messages, you]
-  )
-  const t = tallyOf(done, approvals, mine, from, to)
+  const mine = team ? asked.filter((m) => (m.run!.askedTo ?? you) === you) : asked
+  const t = tallyOf(done, approvals, { mine }, from, to)
   const cells = [
     {
       n: t.asked,
@@ -375,15 +372,12 @@ function Month({ agents, done, counts, now }: { agents: Agent[]; done: Done[]; c
 // wait on me, an empty face where a routine of theirs will run.
 function Day({ agents, done, now }: { agents: Agent[]; done: Done[]; now: number }): ReactNode {
   const routines = useStore((s) => s.routines)
-  const messages = useStore((s) => s.messages)
+  const waiting = useStore((s) => waitingReplies(s.messages))
   const start = dayStart(now) + 7 * 3_600_000
   const span = 13 * 3_600_000
   const x = (t: number): number => Math.min(100, Math.max(0, ((t - start) / span) * 100))
   const today = done.filter((d) => d.at >= dayStart(now) && !d.failed)
   const later = laterToday(routines, now)
-  const waiting = Object.values(messages)
-    .flat()
-    .filter((m) => m.author.kind === 'agent' && (m.run?.status === 'waiting_approval' || m.run?.status === 'waiting_input'))
   // Five lanes: whoever has the most on today's line (the team's order when nobody has anything).
   const lanes = mostActive(agents, (a) => today.filter((d) => d.agentId === a.id).length + later.filter((l) => l.routine.agentId === a.id).length + waiting.filter((m) => m.author.kind === 'agent' && m.author.id === a.id).length, 5).top
   return (

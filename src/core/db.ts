@@ -1,4 +1,5 @@
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite'
+import { Worker } from 'node:worker_threads'
 import { cleanAskRequester, cleanRules, isAutonomy } from '../shared/actions'
 import { cleanAccess } from '../shared/access'
 import type { VaultKey, VaultLogin, VaultUse } from '../shared/vault'
@@ -1102,6 +1103,14 @@ export const unsynced = (db: DatabaseSync): void => {
   if (process.env['TUCANO_DB_SYNC'] === 'off') db.exec('PRAGMA synchronous = OFF')
 }
 
+// backupAside's thread. As text: a file of its own would have to be found inside the packaged app too.
+const COPY_THREAD = `
+const { DatabaseSync } = require('node:sqlite')
+const { from, to } = require('node:worker_threads').workerData
+const db = new DatabaseSync(from, { readOnly: true })
+try { db.prepare('VACUUM INTO ?').run(to) } finally { db.close() }
+`
+
 // The tests also make a new database hundreds of times a run, and each one ran the whole list of
 // migrations: some 60 ms of CPU, most of it in COLUMNS' ALTERs (SQLite checks the whole schema again on
 // each), and 1.7 MB written. TUCANO_DB_TEMPLATES (test/helpers/worker-temp.ts) is a folder where the
@@ -1196,6 +1205,30 @@ export class Db {
   backupTo(file: string): void {
     this.db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`)
   }
+
+  // The same copy, written by a thread with a connection of its own, so the core goes on answering while it
+  // runs. It holds what was saved when it began: what is written meanwhile waits in the WAL for the next one.
+  // The file is the thread's until this settles.
+  backupAside(file: string): Promise<void> {
+    if (this.file === ':memory:') return Promise.resolve().then(() => this.backupTo(file)) // no other connection sees it
+    const copy = new Promise<void>((done, fail) => {
+      let error: unknown
+      const thread = new Worker(COPY_THREAD, { eval: true, workerData: { from: this.file, to: file } })
+      thread.once('error', (e) => (error = e))
+      thread.once('exit', (code) => (error || code ? fail(error ?? new Error(`the copy's thread ended (${code})`)) : done()))
+    })
+    this.copying++
+    const ended = (): void => {
+      this.copying--
+      if (!this.scrubLeft || this.copying || !this.db.isOpen) return
+      this.scrubLeft = false
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    }
+    void copy.then(ended, ended)
+    return copy
+  }
+  private copying = 0
+  private scrubLeft = false
 
   // Snapshot the live DB, then sanitize only the copy. Publish it only after
   // VACUUM removes deleted history from its pages; no engine/browser files copy.
@@ -3920,6 +3953,8 @@ export class Db {
   // log emptied (a purge's deletes would otherwise linger on disk until overwritten). Rare: a purge.
   scrub(): void {
     this.db.exec('PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA wal_checkpoint(TRUNCATE);')
+    // A copy being written still reads the old pages, which keeps them on disk: they go when it ends (backupAside).
+    this.scrubLeft = this.copying > 0
   }
 
   // ---------- questions ----------
