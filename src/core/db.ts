@@ -2210,6 +2210,22 @@ export class Db {
     return (this.db.prepare('SELECT * FROM messages WHERE conversation_id = ? AND at > ? ORDER BY at').all(conversationId, at) as Row[]).map((r) => this.toMessage(r))
   }
 
+  // When the `n`th newest message there was written; undefined with fewer.
+  nthNewestAt(conversationId: string, n: number): number | undefined {
+    const r = this.db.prepare('SELECT at FROM messages WHERE conversation_id = ? ORDER BY at DESC LIMIT 1 OFFSET ?').get(conversationId, n - 1) as { at: number } | undefined
+    return r && Number(r.at)
+  }
+
+  // The first `n` of those that count, oldest first. What comes after them isn't read.
+  firstMessagesAfter(conversationId: string, at: number, n: number, counts: (m: Message) => boolean): Message[] {
+    const found: Message[] = []
+    for (const r of this.db.prepare('SELECT * FROM messages WHERE conversation_id = ? AND at > ? ORDER BY at').iterate(conversationId, at)) {
+      const m = this.toMessage(r as Row)
+      if (counts(m) && found.push(m) >= n) break
+    }
+    return found
+  }
+
   // What was said after `at`: a reply counts from when it ended (saidAt), so one that started before `at` is still
   // here; a message edited since says something new too.
   messagesSaidAfter(conversationId: string, at: number): Message[] {
