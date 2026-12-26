@@ -21,8 +21,9 @@ const MAX_TOOL_RESULT = 60_000 // characters of one tool's result sent back to t
 
 // Every tool sent here goes with every call, schema and all. The ones the gateway doesn't mark as
 // always loaded (connector tools not used lately) wait behind a search instead, as tool search does
-// for Claude Code. The two functions below never change during a reply, so the provider's prompt
-// cache, which starts with the tools, holds from one call to the next.
+// for Claude Code. The two functions below and the list of names, which goes with the system prompt
+// (some providers cap the length of a function's description), never change during a reply, so the
+// provider's prompt cache holds from one call to the next.
 // Hiding them costs a call more (the search), which sends the rest of the prompt again: under about
 // this much schema (some 6k tokens) they go as they are.
 export const SEARCH_ABOVE_CHARS = 24_000
@@ -50,12 +51,12 @@ export function searchTools(tools: ListedTool[], query: string): ListedTool[] {
     .map((x) => x.tool)
 }
 
-const searchFunctions = (hidden: ListedTool[]): FunctionDef[] => [
+const searchFunctions = (): FunctionDef[] => [
   {
     type: 'function',
     function: {
       name: SEARCH_TOOLS,
-      description: L('core.engines.endpoint.searchToolsDescription', { names: hidden.map((t) => functionName(t.name)).join(', ') }),
+      description: L('core.engines.endpoint.searchToolsDescription'),
       parameters: { type: 'object', properties: { query: { type: 'string', description: L('core.engines.endpoint.searchToolsQuery') } }, required: ['query'] }
     }
   },
@@ -192,7 +193,7 @@ export function endpointEngine(target: () => Promise<EndpointTarget | undefined>
             if (hidden.includes(tool)) continue
             tools.push({ type: 'function', function: { name, description: tool.description ?? '', parameters: tool.inputSchema ?? { type: 'object', properties: {} } } })
           }
-          if (hidden.length) tools.push(...searchFunctions(hidden))
+          if (hidden.length) tools.push(...searchFunctions())
         }
       } catch (e) {
         await client?.close().catch(() => {})
@@ -221,7 +222,7 @@ export function endpointEngine(target: () => Promise<EndpointTarget | undefined>
       }
 
       const messages: ChatMessage[] = [
-        { role: 'system', content: turn.system },
+        { role: 'system', content: hidden.length ? `${turn.system}\n\n${L('core.engines.endpoint.toolsBehindSearch', { names: hidden.map((t) => functionName(t.name)).join(', ') })}` : turn.system },
         { role: 'user', content: userContent(turn) }
       ]
       const usage: Usage = { inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 }

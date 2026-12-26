@@ -231,6 +231,9 @@ describe('connector tools on an endpoint wait behind a search', () => {
     const tools = [tool('ask_user', { _meta: { ...ALWAYS_LOAD } }), tool('tracker__recent', { _meta: { ...ALWAYS_LOAD } }), ...many()]
     const { sent, ran } = await turn(tools, [() => call('search_tools', { query: 'tracker__item_3' }), () => call('call_tool', { name: 'tracker__item_3', arguments: { id: '7' } })])
     expect(offered(sent[0]!)).toEqual(['ask_user', 'tracker__recent', 'search_tools', 'call_tool'])
+    // The names of the hidden ones go with the system prompt, so the model knows what to ask for.
+    expect(sent[0]!.messages[0]!.content).toContain('tracker__item_0, tracker__item_1')
+    expect(sent[0]!.messages[0]!.content).not.toContain('tracker__recent')
     // The list stays as it was from one call to the next, so the provider's prompt cache holds.
     for (const body of sent) expect(body.tools).toEqual(sent[0]!.tools)
     expect(String(sent[1]!.messages.at(-1)!.content)).toContain('"name":"tracker__item_3"')
