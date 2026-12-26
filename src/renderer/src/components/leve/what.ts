@@ -6,6 +6,7 @@ import { approvalWhat } from '../Pages'
 import { innerActions, isRunner } from '../../../../shared/composio'
 import { toolActions, type ActionKind } from '../../../../shared/actions'
 import { COFRE } from '../../../../shared/vault'
+import { ownValue } from '../../../../shared/own-value'
 import { plainTool } from './leve-data'
 
 // What signing in through Composio links, by the app's name: "Ligar o Gmail".
@@ -21,7 +22,7 @@ function linkWords(a: Approval): string | undefined {
   const kits = Array.isArray(a.args['toolkits']) ? (a.args['toolkits'] as unknown[]).map((k) => String((k as { name?: unknown } | null)?.name ?? k).toLowerCase()) : []
   const pt = lang() === 'pt'
   const tr = lang() === 'tr'
-  const known = kits.map((k) => LINKS[k]).filter(Boolean)
+  const known = kits.map((k) => ownValue(LINKS, k)).filter(Boolean)
   if (known.length === 1) return pt ? known[0]![0] : tr ? `${known[0]![1].replace('Connect ', '')} hesabını bağla` : known[0]![1]
   return pt ? 'Ligar uma conta' : tr ? 'Bir hesap bağla' : 'Connect an account'
 }
@@ -98,7 +99,8 @@ const APPS: Record<string, string> = { gmail: 'Gmail', googlecalendar: 'Google A
 export function leveApp(a: Approval): string {
   const first = isRunner(a.tool) ? innerActions(a.tool, a.args)?.find((x) => x.kind === 'tool') : undefined
   const kit = first && first.kind === 'tool' ? first.slug.split('_')[0]!.toLowerCase() : ''
-  if (APPS[kit]) return APPS[kit]!
+  const app = ownValue(APPS, kit)
+  if (app) return app
   return /composio/i.test(a.connectorName) ? 'Google' : a.connectorName
 }
 

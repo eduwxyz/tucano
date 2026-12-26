@@ -18,14 +18,29 @@ export function moveFromAgentDesk(opts: { appData: string; dataDir: string; name
   if (!copyKey(was, opts.name, opts.appPath)) return 'keychain-denied'
 
   // A folder made before this ran (only Chromium's files, never data): out of the way.
-  if (existsSync(opts.dataDir)) renameSync(opts.dataDir, `${opts.dataDir}-antes-${Date.now()}`)
-  renameSync(old, opts.dataDir)
+  if (existsSync(opts.dataDir)) renameFolder(opts.dataDir, `${opts.dataDir}-antes-${Date.now()}`)
+  renameFolder(old, opts.dataDir)
   for (const ext of ['.db', '.db-wal', '.db-shm']) {
     const from = join(opts.dataDir, `${was}${ext}`)
     if (existsSync(from)) renameSync(from, join(opts.dataDir, `tucano${ext}`))
   }
   for (const f of ['SingletonLock', 'SingletonCookie', 'SingletonSocket']) rmSync(join(opts.dataDir, f), { force: true })
   return 'moved'
+}
+
+// Windows can hold a freshly written folder for a moment (a scanner or a still-closing handle),
+// failing a rename with EPERM or EACCES. Retry briefly before failing the migration.
+function renameFolder(from: string, to: string): void {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      renameSync(from, to)
+      return
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (attempt >= 5 || (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY')) throw error
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 * (attempt + 1))
+    }
+  }
 }
 
 // The old app holds a lock in its folder: "<host>-<pid>".

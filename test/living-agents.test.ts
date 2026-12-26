@@ -36,7 +36,7 @@ let chimes: Turn[] // the router's turns that may call someone in
 let notes: string[] // notification titles
 
 // Each agent's replies, in order: a string is said as is; a function may call tools first; { error } fails the reply.
-type Line = string | { error: string } | ((t: Turn) => Promise<string>)
+type Line = string | { error: string } | ((t: Turn) => Promise<string | { error: string }>)
 function team(script: Record<string, (n: number) => Line>): Runner {
   const counts: Record<string, number> = {}
   const base = fakeEngine('claude', { delayMs: 1 })
@@ -49,8 +49,8 @@ function team(script: Record<string, (n: number) => Line>): Runner {
       turns.push(t)
       const n = (counts[who] = (counts[who] ?? 0) + 1)
       const line = script[who]!(n)
-      if (typeof line === 'object') return yield { type: 'error', message: line.error }
-      const text = typeof line === 'string' ? line : await line(t)
+      const text = typeof line === 'function' ? await line(t) : line
+      if (typeof text === 'object') return yield { type: 'error', message: text.error }
       yield { type: 'text', delta: text }
       yield { type: 'done', text, usage: { inputTokens: 10, cacheReadTokens: 0, outputTokens: 1 } }
     }
@@ -250,6 +250,30 @@ describe('a failure that passes', () => {
     expect(db.message(reply.id)?.run?.retryAt).toBeUndefined()
     expect(db.liveDelegations(0)[0]).toMatchObject({ state: 'done', told: true })
     expect(said().at(-1)?.text).toBe('Pronto: a Clara respondeu o Fulano.')
+  })
+
+  it('tells the new try what already ran, however many tries it takes, so nothing is done twice', async () => {
+    const prompts: string[] = []
+    const r = team({
+      dev: () => async (t) => {
+        prompts.push(t.prompt)
+        if (prompts.length === 1) await callTool(t.mcpUrl!, 'bash', { command: 'send-report' })
+        return prompts.length < 3 ? { error: 'fetch failed: ECONNRESET' } : 'Enviado.'
+      }
+    })
+    await r.send('c', '@dev manda o relatório')
+    await r.idle()
+    for (let i = 0; i < 2; i++) {
+      r.sweepRetries(Date.now() + 31 * 60_000)
+      await r.idle()
+    }
+    expect(prompts).toHaveLength(3)
+    expect(prompts[0]).not.toContain('send-report')
+    for (const p of prompts.slice(1)) expect(p).toContain('send-report')
+    const reply = said()[0]!
+    expect(reply.run).toMatchObject({ status: 'done' })
+    expect(reply.run!.steps.filter((s) => s.tool === 'bash' || s.input?.includes('send-report'))).toHaveLength(1)
+    expect(reply.run!.task).toBeUndefined()
   })
 
   it('gives up after its waits run out: then it is a failure like any other, and whoever asked hears it', async () => {

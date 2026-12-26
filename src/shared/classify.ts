@@ -1,6 +1,7 @@
 // How a connector's tool, or one call of it, is classified: read, write or sensitive. Pure, so the
 // core decides with it and the approval card shows what "always allow" would cover.
 import { innerActions, perCallTool, PROXY_EXECUTE, type InnerAction } from './composio'
+import { ownValue } from './own-value'
 import type { GrantLevel, ToolClass } from './types'
 
 const READ_WORDS = new Set(['get', 'list', 'search', 'read', 'find', 'fetch', 'query', 'describe', 'show', 'view', 'count', 'lookup', 'retrieve'])
@@ -93,7 +94,7 @@ const NODE_FLOORS: Record<string, ToolClass> = { node_bash: 'write', node_write_
 export function floorOf(tool: { name: string; _meta?: Record<string, unknown> }): ToolClass | undefined {
   const said = tool._meta?.[META_FLOOR]
   const meta = said === 'read' || said === 'write' || said === 'sensitive' ? said : undefined
-  const own = NODE_FLOORS[tool.name]
+  const own = ownValue(NODE_FLOORS, tool.name)
   return own ? stricter(own, meta) : meta
 }
 export const saysHighRisk = (tool: { _meta?: Record<string, unknown> }): boolean => tool._meta?.[META_HIGH_RISK] === true

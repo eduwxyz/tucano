@@ -63,8 +63,8 @@ export function pollTool(tools: Tool[], p: Pending, can: (t: Tool) => boolean): 
     if (t.cls !== 'read' || !POLL_NAME.test(t.name) || !can(t)) continue
     const schema = (t.inputSchema ?? {}) as { required?: unknown; properties?: Record<string, unknown> }
     const required = Array.isArray(schema.required) ? (schema.required as string[]) : []
-    const keys = required.length ? required : Object.keys(schema.properties ?? {}).filter((k) => k in p.ids)
-    if (!keys.length || !keys.every((k) => k in p.ids)) continue
+    const keys = required.length ? required : Object.keys(schema.properties ?? {}).filter((k) => Object.hasOwn(p.ids, k))
+    if (!keys.length || !keys.every((k) => Object.hasOwn(p.ids, k))) continue
     return { tool: t, args: Object.fromEntries(keys.map((k) => [k, p.ids[k]!])) }
   }
   return undefined
