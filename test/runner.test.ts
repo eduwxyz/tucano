@@ -977,3 +977,24 @@ describe('an agent on Cline', () => {
     expect(claude.turns).toHaveLength(0)
   })
 })
+
+describe('stopping an orphaned working reply', () => {
+  it('marks an orphaned working reply as stopped even without an active controller', () => {
+    const r = runner()
+    db.saveMessage({
+      id: 'orphaned-working',
+      conversationId: 'd1',
+      author: { kind: 'agent', id: 'a1' },
+      text: '',
+      at: Date.now() - 60_000,
+      run: { status: 'working', depth: 1, steps: [{ id: 's1', label: 'Pensando', status: 'running', work: 'think' }] }
+    })
+    events = []
+    r.stop('orphaned-working')
+    const stopped = db.message('orphaned-working')
+    expect(stopped?.run?.status).toBe('stopped')
+    expect(stopped?.run?.endedAt).toBeTypeOf('number')
+    expect(stopped?.run?.steps[0]?.status).toBe('error')
+    expect(events.some((e) => e.type === 'message' && e.message.id === 'orphaned-working' && e.message.run?.status === 'stopped')).toBe(true)
+  })
+})
