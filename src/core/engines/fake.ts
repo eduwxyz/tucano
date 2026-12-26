@@ -210,8 +210,12 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
           reply = L('core.engines.fake.iSetUpNinaBeforeSheStarts')
         } else if (/cardiologista|cardiologist/i.test(last)) {
           // A request settled in something concrete: handed over as a card, with what could come next.
+          const looked = L('core.engines.fake.drPauloMendesCardiologist')
+          yield { type: 'web', action: 'search', detail: looked }
           await callTool(turn.mcpUrl, 'deliver_result', {
             title: L('core.engines.fake.appointmentBooked'),
+            state: 'done',
+            proof: { ran: looked },
             badge: L('core.engines.fake.alreadyOnYourCalendar'),
             rows: [
               { label: L('core.engines.fake.when'), value: L('core.engines.fake.thursdayDec32pm') },

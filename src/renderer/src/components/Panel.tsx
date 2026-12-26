@@ -27,7 +27,7 @@ const KIND_LABEL = (): Record<Artifact['kind'], string> => ({
 export { bytes, parseCsv }
 
 // The window's size, with the conversation's other images a key away.
-function showImages(a: Artifact): void {
+export function showImages(a: Artifact): void {
   const images = getState().artifacts.filter((x) => x.kind === 'image' && x.conversationId === a.conversationId)
   openLightbox(images.map((x) => ({ url: artifactUrl(x), title: x.title, artifact: { id: x.id, name: x.name } })), Math.max(0, images.findIndex((x) => x.id === a.id)))
 }
