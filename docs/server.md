@@ -207,6 +207,7 @@ The server restarts on confirmation. If you started it without a service supervi
 | `TUCANO_TELEMETRY_DEFAULT` | off | `on`: the usage data is on until the owner turns it off in Settings (Tucano Pro) |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | none | An outbound proxy for connectors and the server's other requests (`http://user:password@proxy:3128`); `localhost` never goes through it |
 | `TUCANO_SYSTEM_CA` | on | Tucano trusts the system's root certificates (`/etc/ssl`) as well as Node's, for a network that inspects HTTPS; `0` turns that off |
+| `TUCANO_STEP_CHANGES` | on | While a reply works, an open page gets only the steps that changed; `0` sends it the whole message each time, as up to 0.9.0. For when a reply at work shows wrong steps, or the log keeps saying `[line] a page read the steps of a reply at work again` |
 
 Once a browser has the cookie, the server answers only its own page: a page of another site (a sibling subdomain included) can't call it, and no site can show it inside a frame. Twenty wrong tokens from one address in ten minutes lock that address out for ten minutes.
 
