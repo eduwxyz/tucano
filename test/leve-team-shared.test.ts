@@ -51,7 +51,7 @@ describe('who asked for a piece of work', () => {
 
   it('is no one when nobody spoke before, and reads every conversation', () => {
     expect(askersIn([reply('r1', 'beto', 1)]).has('r1')).toBe(false)
-    const all = askersOf({ c1: [said('m1', 'julia', 1), reply('r1', 'beto', 2)], c2: [said('m2', 'marcos', 1), reply('r2', 'duda', 2)] })
+    const all = new Map(askersOf({ c1: [said('m1', 'julia', 1), reply('r1', 'beto', 2)], c2: [said('m2', 'marcos', 1), reply('r2', 'duda', 2)] }))
     expect([...all.keys()].sort()).toEqual(['r1', 'r2'])
   })
 
@@ -82,7 +82,7 @@ describe('the history’s filters', () => {
     { id: 'r3', agentId: 'clara' },
     { id: 'r4', agentId: 'ana' }
   ]
-  const askers = askersOf({ c1: [said('m1', 'renata', 1), reply('r1', 'beto', 2), said('m2', 'julia', 3), reply('r2', 'nico', 4), ran('m3', 'rot', 5), reply('r3', 'clara', 6)] })
+  const askers = new Map(askersOf({ c1: [said('m1', 'renata', 1), reply('r1', 'beto', 2), said('m2', 'julia', 3), reply('r2', 'nico', 4), ran('m3', 'rot', 5), reply('r3', 'clara', 6)] }))
   const ctx = { you: 'renata', askers, areas }
 
   it('the areas are the engine’s sectors: who leads, by the name given or "Área de"', () => {
