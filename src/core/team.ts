@@ -255,10 +255,22 @@ export function importTeam(db: Db, text: string, defaultLimit: number, by = db.o
 
 // ---------- backups ----------
 
+// One copy at a time: the button pressed while the day's is being written waits for it.
+let copying: Promise<unknown> = Promise.resolve()
+function inTurn<T>(copy: () => Promise<T>): Promise<T> {
+  const mine = copying.then(copy)
+  copying = mine.catch(() => {})
+  return mine
+}
+
 // A copy of the database (secrets stay encrypted for this Mac's keychain), named by
 // when and then which workspace: names sort by date, so the oldest go first.
-export function backup(db: Db, dir: string, workspaceName?: string): string {
+export const backup = (db: Db, dir: string, workspaceName?: string): Promise<string> => inTurn(() => copyTo(db, dir, workspaceName))
+
+async function copyTo(db: Db, dir: string, workspaceName?: string): Promise<string> {
   mkdirSync(dir, { recursive: true })
+  // What a copy cut short left here (the app closed in the middle of it): none is being written now.
+  for (const f of readdirSync(dir)) if (/^tucano-.*\.db\.tmp(-journal)?$/.test(f)) rmSync(join(dir, f), { force: true })
   const safe = (workspaceName ?? '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -269,7 +281,12 @@ export function backup(db: Db, dir: string, workspaceName?: string): string {
   const file = join(dir, `tucano-${stamp}-${randomUUID()}${safe ? `-${safe}` : ''}.db`)
   const temp = `${file}.tmp`
   try {
-    db.backupTo(temp)
+    await db.backupAside(temp).catch((e: unknown) => {
+      // No day without its copy: on the core's own thread, which waits for it, as a last resort.
+      console.error('[backup] the thread could not write the copy:', e)
+      rmSync(temp, { force: true })
+      db.backupTo(temp)
+    })
     renameSync(temp, file)
   } finally {
     rmSync(temp, { force: true })
@@ -283,14 +300,14 @@ export function backup(db: Db, dir: string, workspaceName?: string): string {
 }
 
 // Once a day, at startup or while the app stays open.
-export function backupIfDue(db: Db, dir: string, workspaceName?: string): void {
-  const last = existsSync(dir)
-    ? readdirSync(dir)
-        .filter((f) => f.endsWith('.db'))
-        .map((f) => statSync(join(dir, f)).mtimeMs)
-        .sort()
-        .at(-1)
-    : undefined
-  if (!last || Date.now() - last > DAY) backup(db, dir, workspaceName)
-}
-
+export const backupIfDue = (db: Db, dir: string, workspaceName?: string): Promise<void> =>
+  inTurn(async () => {
+    const last = existsSync(dir)
+      ? readdirSync(dir)
+          .filter((f) => f.endsWith('.db'))
+          .map((f) => statSync(join(dir, f)).mtimeMs)
+          .sort()
+          .at(-1)
+      : undefined
+    if (!last || Date.now() - last > DAY) await copyTo(db, dir, workspaceName)
+  })

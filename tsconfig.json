@@ -11,7 +11,9 @@
     "isolatedModules": true,
     "resolveJsonModule": true,
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["node"]
+    "types": ["node"],
+    "incremental": true,
+    "tsBuildInfoFile": "node_modules/.cache/typecheck.tsbuildinfo"
   },
   "include": ["src", "test", "electron.vite.config.ts"]
 }

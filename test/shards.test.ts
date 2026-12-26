@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { heaviestFirst, pack, UNKNOWN } from './helpers/shards'
+import { heaviestFirst, outdated, pack, UNKNOWN } from './helpers/shards'
 
 // How CI's machines share the test files (vitest.config.ts): by how long each takes.
 describe('the tests split across machines', () => {
@@ -28,5 +28,10 @@ describe('the tests split across machines', () => {
 
   it('starts the heaviest first, and a file it has no time for among the light ones', () => {
     expect(heaviestFirst(['test/new-1.test.ts', 'test/e.test.ts', 'test/a.test.ts'], weights)).toEqual(['test/a.test.ts', 'test/e.test.ts', 'test/new-1.test.ts'])
+  })
+
+  it('says which weights are out of date: a slow file with none, and one that grew a lot', () => {
+    const took = { 'test/new-1.test.ts': 100, 'test/a.test.ts': 165, 'test/e.test.ts': 35, 'test/new-2.test.ts': 9, 'test/b.test.ts': 20 }
+    expect(outdated(took, weights)).toEqual(['test/e.test.ts', 'test/new-1.test.ts'])
   })
 })

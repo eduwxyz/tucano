@@ -250,7 +250,8 @@ describe('where the install keeps its data', () => {
   it('matches the recorded inventory', async () => {
     const dir = install.core.dataDir
     // The day's copy of the database is made a moment after the core starts.
-    for (const end = Date.now() + 5000; !existsSync(join(dir, 'backups')); await new Promise((r) => setTimeout(r, 20))) if (Date.now() > end) throw new Error('no backup')
+    const made = (): boolean => existsSync(join(dir, 'backups')) && readdirSync(join(dir, 'backups')).some((f) => f.endsWith('.db'))
+    for (const end = Date.now() + 5000; !made(); await new Promise((r) => setTimeout(r, 20))) if (Date.now() > end) throw new Error('no backup')
     const entries: Record<string, unknown> = {}
     for (const name of readdirSync(dir).sort()) {
       const path = join(dir, name)
