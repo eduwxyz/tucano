@@ -34,6 +34,21 @@ describe("a tool's class across syncs", () => {
     db.close()
   })
 
+  it('a tool the catalog turns off starts off on the first sync, and a new one still starts off and flagged', () => {
+    const db = new Db(join(mkdtempSync(join(tmpdir(), 'tucano-classes-')), 'tucano.db'))
+    db.saveConnector({ id: 'op', name: '1Password Environments', kind: 'stdio', command: '1password-mcp', args: [], auth: 'none' })
+    const tool = (name: string, off = false) => ({ name, description: name, inputSchema: schema, cls: classify({ name }), legacyCls: legacyClassify({ name }), ...(off ? { off: true } : {}) })
+    db.syncTools('op', [tool('list_environments'), tool('append_secrets', true), tool('create_local_env_file', true)])
+    const tools = db.tools('op')
+    expect(tools.find((t) => t.name === 'list_environments')).toMatchObject({ enabled: true, isNew: false })
+    expect(tools.find((t) => t.name === 'append_secrets')).toMatchObject({ enabled: false, isNew: false })
+    expect(tools.find((t) => t.name === 'create_local_env_file')).toMatchObject({ enabled: false, isNew: false })
+    // A tool the server adds later still starts off and flagged, as before.
+    db.syncTools('op', [tool('list_environments'), tool('append_secrets', true), tool('create_local_env_file', true), tool('rename_environment', true)])
+    expect(db.tools('op').find((t) => t.name === 'rename_environment')).toMatchObject({ enabled: false, isNew: true })
+    db.close()
+  })
+
   it('refreshing: a class chosen by hand stays, and going back to the automatic one follows the rules again', () => {
     const db = new Db(join(mkdtempSync(join(tmpdir(), 'tucano-classes-')), 'tucano.db'))
     db.saveConnector({ id: 's', name: 'Slack', kind: 'remote', url: 'https://mcp.slack.com/mcp', auth: 'oauth' })

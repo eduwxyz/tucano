@@ -240,6 +240,11 @@ function file(res: ServerResponse, path: string, headers: Record<string, string>
 
 const sameToken = (t: string | undefined): boolean => !!t && t.length === token.length && timingSafeEqual(Buffer.from(t), Buffer.from(token))
 const cookieToken = (req: IncomingMessage): string | undefined => /(?:^|;\s*)tucano=([^;]+)/.exec(req.headers.cookie ?? '')?.[1]
+// A person's key in the cookie, as its hash (how the core keeps it); undefined with the owner's token.
+const keyHash = (req: IncomingMessage): string | undefined => {
+  const cookie = cookieToken(req)
+  return cookie && PERSON_KEY.test(cookie) ? createHash('sha256').update(cookie).digest('base64url') : undefined
+}
 
 // The pages agents serve (a dashboard, an API) listen on the server's own
 // loopback. On a private address (Tailscale, a home network) each running one
@@ -400,8 +405,7 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
   void signIn({ cookie: cookieToken(req), offered, ip, doors, isOwnerToken: sameToken, strongOwnerToken: !process.env['TUCANO_TOKEN'], lookup: (key) => signins.lookup(key, callback || linking) })
     .then((r) => {
       const person = r.status === 'owner' ? ownerId : r.status === 'person' ? r.person.id : undefined
-      const signedWith = cookieToken(req)
-      if (callback) return accounts.finish(req, res, url, person, r.status === 'person' && signedWith && PERSON_KEY.test(signedWith) ? createHash('sha256').update(signedWith).digest('base64url') : undefined)
+      if (callback) return accounts.finish(req, res, url, person, r.status === 'person' ? keyHash(req) : undefined)
       if (linking && person) {
         // From this Tucano's own page, or typed in the address bar; never started by another site.
         if (!sameOrigin(req) || !['same-origin', 'none', undefined].includes(req.headers['sec-fetch-site'] as string | undefined)) return void res.writeHead(403, BASE_HEADERS).end()
@@ -535,7 +539,7 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
   }
 
   // A computer lent to this server, calling in with its own key (shared/node-link.ts).
-  if (nodeLinks.handles(url)) return nodeLinks.handle(req, res, url, who, BASE_HEADERS)
+  if (nodeLinks.handles(url)) return nodeLinks.handle(req, res, url, who.owner ? who : { person: who.person, key: keyHash(req) }, BASE_HEADERS)
 
   if (url.pathname === '/events') {
     // Gone while signing in was being checked: its close has passed, so nothing below would ever be undone.
@@ -557,10 +561,10 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     const beat = setInterval(() => line.write('event: ping\ndata: \n\n'), 25_000)
     // The core learns whose port this is: nothing named is the owner, as on a desktop. A person's
     // page also says which of their keys (by its hash): the one Settings › Pessoas marks as this device.
-    const cookie = cookieToken(req)
+    const device = keyHash(req)
     // What kind of app opened it (the desktop app's server window, the phone, a browser), for the usage data's count of who opened Tucano.
     const client = clientKind(req.headers['user-agent'])
-    toCore(who.owner ? { client } : { person: who.person, client, ...(cookie && PERSON_KEY.test(cookie) ? { device: createHash('sha256').update(cookie).digest('base64url') } : {}) }, [port])
+    toCore(who.owner ? { client } : { person: who.person, client, ...(device ? { device } : {}) }, [port])
     req.on('close', () => {
       clearInterval(beat)
       streams.delete(id)
@@ -828,7 +832,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   let toConversation = () => {}
   let toPage = () => {}
   const desktop = window.tucanoDesktop
-  if (desktop) desktop.onOpen((n) => (n.conversationId ? toConversation(n.conversationId, n.threadId) : (n.page === 'skills' || n.page === 'connectors') && toPage(n.page)))
+  if (desktop) desktop.onOpen((n) => (n.conversationId ? toConversation(n.conversationId, n.threadId, n.messageId) : (n.page === 'skills' || n.page === 'connectors') && toPage(n.page)))
   const notifyState = () =>
     desktop ? 'on' : !('Notification' in window) ? 'unsupported' : !window.isSecureContext ? 'insecure' : Notification.permission === 'granted' ? 'on' : Notification.permission === 'denied' ? 'blocked' : 'ask'
   const notify = (n) => {
@@ -838,7 +842,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     const shown = new Notification(n.title, { body: n.body, tag: n.conversationId || undefined })
     shown.onclick = () => {
       window.focus()
-      if (n.conversationId) toConversation(n.conversationId, n.threadId)
+      if (n.conversationId) toConversation(n.conversationId, n.threadId, n.messageId)
       else if (n.page === 'skills') toPage('skills')
       shown.close()
     }

@@ -65,7 +65,7 @@ it('says which lent computer it also uses, and whether it is on now', async () =
   const text = await card()
   expect(text).toContain('Também usa')
   expect(text).toContain('MacBook do Edu')
-  expect(text).toContain('desligado')
+  expect(text).toContain('não conectado')
   fake.connectors = []
   Object.assign(lia, { grants: {} })
 })

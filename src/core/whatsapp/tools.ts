@@ -4,7 +4,7 @@
 // or a conversation by name, and turning a refusal into what the agent should do next.
 import { L } from '../../shared/lang'
 import { UserError } from '../../shared/errors'
-import { MAX_TEXT, POLL_OPTIONS_MAX, type SendRefusal, type WhatsAppMessage } from '../../shared/whatsapp'
+import { MAX_TEXT, POLL_OPTIONS_MAX, type SendRefusal, type WhatsAppAuthor, type WhatsAppMessage } from '../../shared/whatsapp'
 import type { ToolDef } from '../gateway'
 import { shortId } from './store'
 
@@ -168,6 +168,14 @@ export const snippet = (t: string, n: number): string => {
 // read from outside, from no one conversation in particular.
 export class OutsideError extends UserError {}
 
+// Whether a text says a name, as words of their own: "Ana" is not in "Mariana". Accents and case don't matter.
+export function calls(text: string, name: string): boolean {
+  const want = fold(name).split(/\s+/).filter(Boolean)
+  if (want.join('').length < 2) return false
+  const words = want.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')
+  return new RegExp(`(?<![\\p{L}\\p{N}_])${words}(?![\\p{L}\\p{N}_])`, 'u').test(fold(text))
+}
+
 export const fold = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
 
 // The one item the agent means by an id or a name (exact first, then part of a name or phone);
@@ -214,10 +222,13 @@ export function stamp(at: number): string {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+const authorLabel = (a: WhatsAppAuthor): string => `${a.name} (…${(a.phone ?? a.id.split('@')[0] ?? '').slice(-4)})`
+
 // One message as a line an agent reads: "[14/11 09:32] (#3EB0A1) Maria: [imagem] nota fiscal", with what it
-// answers under it. `when` is the time as the caller shows it. A reaction is a line with no id of its own.
+// answers under it. In a group, who wrote it comes with the end of their phone ("Maria (…4821)"): names are
+// chosen by their owners, so two can be alike, or say "Agent". `when` is the time as the caller shows it. A reaction is a line with no id of its own.
 export function lineOf(m: WhatsAppMessage, chatName: string, when: string): string {
-  const who = m.fromMe ? (m.agentId ? L('core.whatsapp.tools.agent') : L('core.whatsapp.tools.me')) : chatName
+  const who = m.fromMe ? (m.agentId ? L('core.whatsapp.tools.agent') : L('core.whatsapp.tools.me')) : m.author ? authorLabel(m.author) : chatName
   if (m.id.startsWith(REACTION_PREFIX)) return `[${when}] ${who}: ${m.text}`
   const body = m.deleted ? L('core.whatsapp.tools.messageDeleted') : m.text
   const edited = m.edited && !m.deleted ? L('core.whatsapp.tools.edited') : ''

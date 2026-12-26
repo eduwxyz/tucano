@@ -25,6 +25,7 @@ export const PORTS = [3000, 3001, 4173, 5000, 5173, 8000, 8080, 8501, 8888]
 const WORK = '/work'
 const MAX_OUTPUT = 30_000 // characters of command output handed back to the model
 const MAX_FILE = 200_000 // characters read_file returns
+export const MAX_EDIT_BYTES = 10 * 1024 * 1024 // edit_file opens the whole file, up to this
 const MAX_SHOW_BYTES = 50 * 1024 * 1024
 
 // ---------- folders lent from the Mac (M5.1) ----------
@@ -262,11 +263,28 @@ export const isBinary = (path: string): string => L('core.computer.pathIsBinaryU
 export const fileText = (text: string, max: number): string =>
   text.length > max ? `${text.slice(0, max)}\n${L('core.computer.fileCutAtMaxCharacters', { max })}` : text || L('core.computer.emptyFile')
 export const emptyOld = (): string => L('core.computer.oldTextCantBeEmptyToCreate')
+export const tooBigToEdit = (path: string): string => L('core.computer.pathIsTooBigToEdit', { path, mb: MAX_EDIT_BYTES / 1024 / 1024 })
 export const notInFile = (): string => L('core.computer.stretchIsntInTheFileRead')
 export const tooBig = (): string => L('core.computer.onlyFilesUpTo50MbCanBeShown')
 export const noShots = (): string => L('core.computer.screenshotsArentAvailable')
 export const manyMatches = (count: number): string => L('core.computer.stretchAppearsCountTimes', { count })
 export const edited = (path: string, count: number): string => L('core.computer.editedPathCountReplacements', { path, count })
+
+// What edit_file writes back: the whole file as it is on disk with the stretch swapped, or why not.
+// Never from what read_file returns: that one is cut for the model, and writing it back would lose
+// the rest of the file. Text that isn't UTF-8 is refused: writing it back would spoil every accent.
+export function editText(data: Buffer, path: string, args: Record<string, unknown>): { text: string; count: number } | { error: string } {
+  const oldText = String(args['old_text'] ?? '')
+  const newText = String(args['new_text'] ?? '')
+  if (data.subarray(0, 8000).includes(0)) return { error: isBinary(path) }
+  const text = data.toString('utf8')
+  if (!Buffer.from(text, 'utf8').equals(data)) return { error: L('core.computer.pathIsntUtf8SoEditing', { path }) }
+  const parts = text.split(oldText)
+  const count = parts.length - 1
+  if (count === 0) return { error: notInFile() }
+  if (count > 1 && args['replace_all'] !== true) return { error: manyMatches(count) }
+  return { text: parts.join(newText), count }
+}
 export const noService = (name: string): string => L('core.computer.theresNoServiceName', { name })
 export const shown = (title: string, image: boolean): string =>
   image ? L('core.computer.iShowedTitleInTheChatThe', { title }) : L('core.computer.iShowedTitleInTheChat', { title })
@@ -385,12 +403,12 @@ type Exec = { code: number; stdout: string; stderr: string; late?: boolean } // 
 // `-e NAME` for each value passed in the docker client's own environment (docker(…, { env })).
 const envNames = (env?: Record<string, string>): string[] => Object.keys(env ?? {}).flatMap((k) => ['-e', k])
 
-function docker(args: string[], opts: { stdin?: string | Buffer; timeoutMs?: number; signal?: AbortSignal; env?: Record<string, string> } = {}): Promise<Exec> {
+function docker(args: string[], opts: { stdin?: string | Buffer; timeoutMs?: number; signal?: AbortSignal; env?: Record<string, string>; maxOutput?: number } = {}): Promise<Exec> {
   return new Promise((resolve) => {
     const child = spawn('docker', args, { stdio: ['pipe', 'pipe', 'pipe'], ...(opts.env ? { env: { ...process.env, ...opts.env } } : {}) })
     let stdout = ''
     let stderr = ''
-    child.stdout.setEncoding('utf8').on('data', (d: string) => (stdout = (stdout + d).slice(-2_000_000)))
+    child.stdout.setEncoding('utf8').on('data', (d: string) => (stdout = (stdout + d).slice(-(opts.maxOutput ?? 2_000_000))))
     child.stderr.setEncoding('utf8').on('data', (d: string) => (stderr = (stderr + d).slice(-200_000)))
     const kill = (): void => void child.kill('SIGKILL')
     let late = false // killed by the timeout, not by the caller
@@ -698,14 +716,14 @@ export class Computers {
 
   // opts.env: values for this command only. Docker gets their names (-e NAME) and reads each value from
   // its own environment, so a value is never on a command line another process could list.
-  async exec(agentId: string, command: string, opts: { timeoutSeconds?: number; signal?: AbortSignal; stdin?: string | Buffer; env?: Record<string, string> } = {}): Promise<Exec> {
+  async exec(agentId: string, command: string, opts: { timeoutSeconds?: number; signal?: AbortSignal; stdin?: string | Buffer; env?: Record<string, string>; maxOutput?: number } = {}): Promise<Exec> {
     const t = Math.min(600, Math.max(1, Math.round(opts.timeoutSeconds ?? 120)))
     const head = ['exec', ...(opts.stdin !== undefined ? ['-i'] : []), '-w', WORK, '-e', 'TERM=dumb', ...envNames(opts.env), this.name(agentId)]
     // `timeout` runs inside, so the command stops even if the docker client is killed.
     const run = ['timeout', '-k', '5', String(t), 'bash', '-lc', command]
     const owner = await this.hostOwner(agentId)
     const args = owner ? [...head, 'bash', '-c', ownedBack(run.map(q).join(' '), this.shared(agentId), owner.uid, owner.gid)] : [...head, ...run]
-    return docker(args, { timeoutMs: (t + 15) * 1000, signal: opts.signal, stdin: opts.stdin, env: opts.env })
+    return docker(args, { timeoutMs: (t + 15) * 1000, signal: opts.signal, stdin: opts.stdin, env: opts.env, maxOutput: opts.maxOutput })
   }
 
   // The folders this computer writes into that are also the person's: /work and what's lent.
@@ -830,6 +848,21 @@ export class Computers {
     return textResult(fileText(text, MAX_FILE))
   }
 
+  // The whole file, byte for byte: in base64, since what a command prints is read as text, and after
+  // its size, so a file that came incomplete is never taken for the whole one.
+  private async fileBytes(agentId: string, abs: string): Promise<{ bytes: Buffer } | { error: string }> {
+    const f = q(abs)
+    const r = await this.exec(
+      agentId,
+      `if [ -d ${f} ]; then echo ${q(L('core.computer.isAFolder'))} >&2; exit 2; fi; n=$(wc -c < ${f}) || exit 1; if [ "$n" -gt ${MAX_EDIT_BYTES} ]; then echo ${q(tooBigToEdit(abs))} >&2; exit 3; fi; echo "size:$n:"; base64 < ${f}`,
+      { timeoutSeconds: 60, maxOutput: MAX_EDIT_BYTES * 2 }
+    )
+    if (r.code !== 0) return { error: r.stderr.trim() || L('core.computer.iCouldntReadAbs', { abs }) }
+    const at = /size:\s*(\d+):/.exec(r.stdout)
+    const bytes = Buffer.from(at ? r.stdout.slice(at.index + at[0].length) : '', 'base64')
+    return at && bytes.length === Number(at[1]) ? { bytes } : { error: L('core.computer.iCouldntReadAbs', { abs }) }
+  }
+
   private async writeFile(agentId: string, path: string, content: string): Promise<CallToolResult> {
     const abs = containerPath(path)
     const r = await this.exec(agentId, `mkdir -p "$(dirname ${q(abs)})" && cat > ${q(abs)}`, { timeoutSeconds: 30, stdin: content })
@@ -839,18 +872,14 @@ export class Computers {
 
   private async editFile(agentId: string, args: Record<string, unknown>): Promise<CallToolResult> {
     const path = String(args['path'] ?? '')
-    const oldText = String(args['old_text'] ?? '')
-    const newText = String(args['new_text'] ?? '')
-    if (!oldText) return textResult(emptyOld(), true)
-    const current = await this.readFile(agentId, path)
-    if (current.isError) return current
-    const text = (current.content[0] as { text: string }).text
-    const count = text.split(oldText).length - 1
-    if (count === 0) return textResult(notInFile(), true)
-    if (count > 1 && args['replace_all'] !== true) return textResult(manyMatches(count), true)
-    const next = args['replace_all'] === true ? text.split(oldText).join(newText) : text.replace(oldText, () => newText)
-    const r = await this.writeFile(agentId, path, next)
-    return r.isError ? r : textResult(edited(containerPath(path), count))
+    if (!String(args['old_text'] ?? '')) return textResult(emptyOld(), true)
+    const abs = containerPath(path)
+    const data = await this.fileBytes(agentId, abs)
+    if ('error' in data) return textResult(data.error, true)
+    const next = editText(data.bytes, abs, args)
+    if ('error' in next) return textResult(next.error, true)
+    const r = await this.writeFile(agentId, path, next.text)
+    return r.isError ? r : textResult(edited(abs, next.count))
   }
 
   // Copies a file out of the computer into the app's artifact store, as it is now.

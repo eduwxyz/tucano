@@ -5,9 +5,13 @@ import { L, locale } from '../shared/lang'
 import { monthlyCeiling } from '../shared/limits'
 import { friendly, toolLabel } from '../shared/errors'
 import { NODE_APPROVED, NODE_BASH } from './node-server'
-import { nodeOf } from '../shared/node-link'
+import { awayText, isAway } from './node-away'
+import { NODE_SCREENSHOT, NODE_SHOW_FILE, nodeOf } from '../shared/node-link'
+import { lentStep, takeLentFile } from './lent-files'
+import { osOf } from './platform'
+import { lentPlaces, onlyOnTheirs, whenItDrops, workplaceSection, type Where } from './workplace'
 import type { CoreEvent } from '../shared/rpc'
-import { ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
 import { ACCESS_REQUEST, QUIET_IDLE_STOP, reservesOf, CONNECT_ACCOUNT, REQUEST_ACCOUNT, CONTINUE_IN_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges, personScope, type Memory } from '../shared/types'
 import { SEARCH_THREADS, clock, HISTORY_LIMIT, READ_THREAD, liveContext, mentioned, NO_LIVE, snip, systemPrompt, transcript, transcriptBlocks, type GitHubAccess, type PromptOpts, type Waiting } from './context'
@@ -23,7 +27,8 @@ import { extractAttachment, looksLikeText } from './wiki-extract'
 import type { Docs } from './docs'
 import { DOCS_TOOL_NAMES, DOCS_TOOLS, docsCall } from './docs-tools'
 import { SEARCH_WEB, formatResults, READ_WEB_PAGE, pagePart, readPage, searchWeb, type WebResult } from './web-tools'
-import { approvalContext, approvalContextSchema, DELIVER_RESULT, parseResult, withoutContext } from './result-card'
+import { approvalContext, approvalContextSchema, DELIVER_RESULT, parseResult, resultHints, seenIn, withoutContext } from './result-card'
+import { cardText, lowerFirst } from '../shared/result'
 import { SCHEDULE_ROUTINE, CANCEL_ROUTINE, outcome, ROUTINE_TOOL_NAMES, whenText, type Routines } from './routines'
 import { noNewsPhrase, noNewsRun } from '../shared/routine-news'
 import { READ_SKILL, PROPOSE_SKILL, SKILL_TOOL_NAMES, withSkillChange, type Skills } from './skills'
@@ -82,6 +87,10 @@ const GITHUB = 'github'
 // How long the server waits for a command on a node: what it asked for (1 to 600 s, 120 by default, as the
 // node's terminal clamps it), plus a margin for the way back.
 const nodeCommandMs = (args: Record<string, unknown>): number => (Math.min(600, Math.max(1, Number(args['timeout_seconds']) || 120)) + 30) * 1000
+// A file on its way from a lent computer goes up that computer's own network: megabytes, on any connection.
+const SENDS_FILE = new Set([NODE_SHOW_FILE, NODE_SCREENSHOT, 'browser_screenshot'])
+const LENT_FILE_MS = 180_000
+const nodeTimeout = (tool: string, args: Record<string, unknown>): { timeoutMs?: number } => (tool === NODE_BASH ? { timeoutMs: nodeCommandMs(args) } : SENDS_FILE.has(tool) ? { timeoutMs: LENT_FILE_MS } : {})
 const OPEN_PR = 'open_pr'
 
 const MAX_CONCURRENT = 4
@@ -365,14 +374,14 @@ export interface RunnerDeps {
   connectors?: Connectors
   memory?: Memories // without it, agents get no memory and see the last HISTORY_LIMIT messages
   computers?: Pick<Computers, 'call'> & Partial<Pick<Computers, 'mac' | 'unavailable'>> // without it, no agent has a computer
-  vault?: Pick<Vault, 'usable' | 'pick' | 'open' | 'mask' | 'maskAll' | 'warm' | 'loginSites'> // the Cofre's keys, for bash and start_service, and its logins (src/core/vault.ts)
+  vault?: Pick<Vault, 'usable' | 'pick' | 'open' | 'openedFor' | 'mask' | 'maskAll' | 'warm' | 'loginSites'> // the Cofre's keys, for bash and start_service, and its logins (src/core/vault.ts)
   traceText?: (reply: Pick<Message, 'conversationId' | 'at'>) => boolean // Settings › Traces: whether this reply's text goes with its trace
   turnEnded?: (t: TurnReport) => void // each reply that ended, for the usage data (src/core/usage-telemetry.ts): numbers only
   browser?: Pick<Browser, 'call' | 'approved'> & Partial<Pick<Browser, 'loginSites'>> // without it, no agent has a browser
   apps?: Pick<DesktopApps, 'call' | 'approved'> // without it, no agent uses the person's apps
   whatsapp?: Pick<WhatsApp, 'has' | 'tools' | 'call' | 'approved' | 'always' | 'what'> // without it, no agent has WhatsApp
   routines?: Pick<Routines, 'schedule' | 'cancel' | 'forAgent'> // without it, agents can't schedule
-  notify?: (title: string, body: string, conversationId?: string, kind?: 'approval' | 'question' | 'done', threadId?: string, to?: string[]) => void // threadId: a click opens that thread too; to: the people it's for (unset: everyone who sees the conversation)
+  notify?: (title: string, body: string, conversationId?: string, kind?: 'approval' | 'question' | 'done', threadId?: string, to?: string[], messageId?: string) => void // threadId: a click opens that thread too; to: the people it's for (unset: everyone who sees the conversation); messageId: the message a click goes to
   // The classifier that picks who replies, when one is chosen in Settings › Classifiers. `key` and
   // `target` are asked per job: a job with no classifier is off.
   jev?: { key(job?: ClassifierJob): Promise<string | undefined>; target?(job?: ClassifierJob): ClassifierConfig | undefined; fetch?: typeof fetch }
@@ -525,6 +534,14 @@ type TurnStats = { engine: EngineId; model: string; runAt?: number; firstEventAt
 // Studying to be a specialist: held back from every reply but the study's own.
 const studying = (a: Agent): boolean => a.specialty?.state === 'studying'
 
+// The notification of a reply that ended: with a result card, it says what is ready (or what stopped halfway).
+const doneTitle = (agent: Agent, msg: Message | undefined): string => {
+  const r = msg?.run?.result
+  if (!r) return L('core.runs.nameIsDone', { name: agent.name })
+  const title = lowerFirst(r.title)
+  return r.state === 'stopped' ? L('core.runs.nameStoppedHalfway', { name: agent.name, title }) : L('core.runs.nameFinishedTitle', { name: agent.name, title })
+}
+
 // emptyRetried: this reply already goes on from one that ended without writing anything (see `continue`).
 type ReplyOpts = { routineCurrent?: () => boolean; study?: boolean; webhook?: boolean; askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; task?: string; work?: string; routine?: boolean; routineAsk?: string; continues?: string; threadId?: string; trigger?: string; replyTo?: string; for?: string[]; outside?: boolean; whatsapp?: string; handed?: string; emptyRetried?: boolean; rev?: number } // rev: what the message it answers was when this was asked for (revision); for: person id(s) it's for, read fresh when it starts (an answer back or follow-up); whatsapp: woken by messages of that WhatsApp conversation (chatKey)
 
@@ -548,6 +565,8 @@ type Control = {
   ctl: AbortController
   msg: Message
   reason?: 'stopped' | 'limit' | 'budget' | 'loop' | 'errors' | 'stall' | 'computer' | 'sleeping'
+  cut?: string[] // the calls under way when the person stopped it, in words
+  shown?: string[] // the files under this reply, as it goes (its artifactIds)
   steer?: SteerNote[] // what the person wrote while this reply ran, handed over at the next tool call
   flush?: () => void // the reply's streamed text, sent before a full message of it: the window's order (`execute`)
 }
@@ -1167,6 +1186,13 @@ export class Runner {
     return found
   }
 
+  // What a connector answered: a lent computer's may carry a file to show, kept with `msg`. Any other goes as it came.
+  private lentFile(r: CallToolResult, c: Pick<Connector, 'name' | 'url'>, agentId: string, msg: Message): ReturnType<typeof takeLentFile> {
+    const { db, emit, dataDir, vault } = this.deps
+    if (!dataDir || !nodeOf(c.url)) return { result: r }
+    return takeLentFile(r, { db, emit, dataDir, agentId, conversationId: msg.conversationId, messageId: msg.id, computer: c.name, secrets: vault?.openedFor(agentId) })
+  }
+
   // An image I attached, kept in the artifact store with my message (no agent made it).
   private keepImage(message: Message, img: ImageUpload): void {
     const data = Buffer.from(img.data, 'base64')
@@ -1212,6 +1238,8 @@ export class Runner {
     const c = this.controllers.get(messageId)
     if (!c) return
     c.reason = 'stopped'
+    // Read now: what was under way closes as "Stopped", whatever became of it.
+    c.cut = (c.msg.run?.steps ?? []).filter((s) => s.status === 'running' && s.kind !== 'steer' && s.work !== 'think').map((s) => maskSecrets([s.what ?? s.label, s.detail].filter(Boolean).join(': ').replace(/\s+/g, ' ')).slice(0, 200))
     c.ctl.abort()
   }
 
@@ -1948,7 +1976,8 @@ export class Runner {
     }
     // Back to thinking once a tool is done, unless another call it started beside it (engines run tool
     // calls in parallel) still runs: that one adds the row when it ends, so there's only ever one.
-    const andThink = (steps: Step[]): Step[] => (steps.some((s) => s.status === 'running') ? steps : [...steps, thinking()])
+    // A tool can end after its reply was stopped (a connector call isn't cut): nothing is thinking by then.
+    const andThink = (steps: Step[]): Step[] => (control.ctl.signal.aborted || steps.some((s) => s.status === 'running') ? steps : [...steps, thinking()])
     msg.text = ''
     // "Try again" passes no task: it repeats the one of the reply it's redoing.
     const task = opts.task ?? opts.existing?.run?.task
@@ -2243,7 +2272,9 @@ export class Runner {
     // The Tuca's computer is one for the whole Tucano: with several people, what one person's work leaves in it
     // another's would read. Until each has one of their own, he works without it there.
     const sharedTuca = agent.kind === 'tuca' && db.people().length > 1
-    let computers = this.deps.gateway && agent.computer && !sharedTuca ? this.deps.computers : undefined
+    // Told to work only on the computer of whoever this is for: the server's isn't there to drift to (core/workplace.ts).
+    const theirsOnly = onlyOnTheirs(agent, this.deps.connectors?.list() ?? [], namedId, db.ownerId())
+    let computers = this.deps.gateway && agent.computer && !sharedTuca && !theirsOnly ? this.deps.computers : undefined
     // Docker was off last time: asked again now. Still off, the agent gets no computer tools and is told
     // why, so it says so in a sentence instead of spending a call on each tool to find out.
     let computerOff = computers ? await computers.unavailable?.(agent) : undefined
@@ -2363,6 +2394,7 @@ export class Runner {
     let approval: Approval | undefined
     const memoryIds: string[] = []
     const artifactIds: string[] = []
+    control.shown = artifactIds
     const services: string[] = []
     const routineIds: string[] = []
     const exposed = new Map<string, Exposed>()
@@ -2411,6 +2443,14 @@ export class Runner {
       } else if (!up(c.status)) continue
       for (const t of db.tools(c.id)) if (allowed(t, agent.grants[c.id], forReaders(c.url, t.name)) && gate(kindsOf(t), policy).mode !== 'off') exposed.set(exposedName(c, t.name, taken), { connector: c, tool: t, ...(account ? { account } : {}) })
     }
+    // Where this agent works, as things are when asked: a lent computer comes and goes in the middle of a reply.
+    const workplace = (): Where => ({
+      agent,
+      places: lentPlaces([...exposed].map(([name, x]) => [name, { ...x, connector: this.deps.connectors?.list().find((c) => c.id === x.connector.id) ?? x.connector }] as const)),
+      server: !!computers,
+      serverIsMac: agent.computerKind === 'mac' && osOf() === 'mac',
+      me: settings.workspaceName
+    })
     // GitHub through its connector, as this turn has it: the prompt says how to publish and what waits (context.ts).
     const github = githubAccess(this.deps.connectors?.list() ?? [], agent, exposed, policy)
     // request_access: the connectors this agent could get more of; I decide, like any approval.
@@ -2424,7 +2464,7 @@ export class Runner {
             inputSchema: {
               type: 'object',
               properties: {
-                connector: { type: 'string', enum: lacking.map((c) => c.name) },
+                connector: { type: 'string', enum: [...new Set(lacking.map((c) => c.name))] },
                 level: { type: 'string', enum: ['read', 'read_write'], description: L('core.runs.readOnlyReadReadWriteRead') },
                 reason: { type: 'string', description: L('core.runs.whatForInOneSentence') }
               },
@@ -2543,7 +2583,11 @@ ${note}`,
     const answered = history.reduce((at, m, i) => (m.id !== msg.id && m.author.kind === 'agent' && m.author.id === agent.id && m.run?.status === 'done' ? i : at), -1)
     const unanswered = new Set(history.slice(answered + 1).map((m) => m.id))
     const fresh = attached.filter((a) => unanswered.has(a.messageId))
-    const canSeeImages = !!this.deps.gateway && attached.length > 0
+    // Where the engine keeps sessions, looking at an attachment again is there from the first reply, by
+    // name until there is one: a tool that turned up with the first screenshot was a new list of tools,
+    // and the session, with all the agent had read and done, started over.
+    const keepsSessions = !!engines[engineId].sessions
+    const canSeeImages = !!this.deps.gateway && (attached.length > 0 || keepsSessions)
     // Files I attached, the same way: their text goes in until this agent has answered them; then by name.
     const filed = theirFiles.filter((a) => a.kind !== 'image')
     const fileNames = new Map<string, string[]>()
@@ -2555,7 +2599,8 @@ ${note}`,
         return { error: L('core.runs.itsTextWasntRead') }
       }
     }
-    const canReadFiles = !!this.deps.gateway && filed.length > 0
+    const canReadFiles = !!this.deps.gateway && (filed.length > 0 || keepsSessions)
+    const unused = new Set([...(attached.length ? [] : [VIEW_IMAGE.name]), ...(filed.length ? [] : [READ_ATTACHMENT.name])]) // nothing to use them on yet
     // The app's own web tools, for an agent with Web on. On an endpoint there's no harness to search the web: the
     // search and the page read. On Antigravity the page read alone: the CLI searches by itself, and hands the model
     // nothing that reads a page (engines/antigravity.ts).
@@ -2575,7 +2620,9 @@ ${note}`,
     const ownTools: ToolDef[] = [
       askUserFor(others.map((p) => (p.id === db.ownerId() ? ownerName || p.name : p.name))),
       // Only where a person reads the reply: a routine's run has no one there, and handed work goes back to an agent.
-      ...(boss || opts.routine || routineAskId ? [] : [NEXT_STEPS, DELIVER_RESULT]),
+      ...(boss || opts.routine || routineAskId ? [] : [NEXT_STEPS]),
+      DELIVER_RESULT, // everywhere: it stays under the reply, and goes in words to whoever asked for the work
+
       ...(boss ? [CANT_DO] : []),
       // A mini-app runs under the reply, in the full view and in Leve (the phone doesn't show one yet).
       ...(makesApps ? [APP_GUIDE, CREATE_APP, ...(myApps.length ? [UPDATE_APP.tool(myApps), READ_APP.tool(myApps), EDIT_APP_DATA.tool(myApps)] : [])] : []),
@@ -2612,7 +2659,7 @@ ${note}`,
         .slice(0, PRELOAD_TOOLS)
     )
     const toolDefs: ToolDef[] = [
-      ...ownTools.map((t) => ({ ...t, _meta: { ...t._meta, ...ALWAYS_LOAD } })),
+      ...ownTools.map((t) => (unused.has(t.name) ? t : { ...t, _meta: { ...t._meta, ...ALWAYS_LOAD } })),
       ...[...exposed].map(([name, { connector, tool, account }]): ToolDef => {
         const schema = tool.inputSchema as ToolDef['inputSchema']
         const perCall = perCallTool(connector.url, tool.name)
@@ -2841,17 +2888,14 @@ ${note}`,
         }
 
         if (name === DELIVER_RESULT.name) {
-          const parsed = parseResult(args)
+          const seen = seenIn(db, msg)
+          const parsed = parseResult(args, seen)
           if ('error' in parsed) return textResult(parsed.error, true)
           msg.run = { ...msg.run!, result: parsed }
           addSteps({ id: randomUUID(), label: L('core.runs.handedOverTheResult'), detail: parsed.title, card: true, status: 'done' })
           // In Leve the card is the answer: one sentence beside it. In Completo the reply goes on as usual.
           const leveNow = (requester.role === 'owner' ? settings.viewMode : db.prefs(requester.id).viewMode) === 'leve'
-          return textResult(
-            leveNow
-              ? L('core.runs.cardIsUnderYourReplyEndNow')
-              : L('core.runs.cardIsUnderYourReplyFinish')
-          )
+          return textResult([leveNow ? L('core.runs.cardIsUnderYourReplyEndNow') : L('core.runs.cardIsUnderYourReplyFinish'), ...resultHints(parsed, seen, msg)].join('\n'))
         }
 
         if (name === APP_GUIDE.name && makesApps) {
@@ -3798,7 +3842,9 @@ ${note}`,
         }
 
         if (name === ACCESS_REQUEST && accessTool) {
-          const c = this.deps.connectors?.list().find((x) => x.name === args['connector'])
+          // Two computers of one person may have the same name: the one connected now is the one meant.
+          const named = lacking.filter((x) => x.name === args['connector'])
+          const c = named.find((x) => this.deps.connectors?.list().find((n) => n.id === x.id)?.status === 'connected') ?? named[0]
           const level = args['level'] === 'read_write' ? 'read_write' : 'read'
           if (!c) return textResult(L('core.runs.thatConnectorDoesntExist'), true)
           if (questions || approval) return textResult(L('core.runs.thereIsAlreadyARequestWaiting'), true)
@@ -3940,7 +3986,8 @@ ${note}`,
         const t0 = Date.now()
         // The rule that let a change through rides beside its name, not in it: what it did reads first.
         const unasked = cls === 'read' ? undefined : judgedNow.why === 'always' ? ('always' as const) : cls === 'sensitive' || judgedNow.why === 'rule' ? ('autonomy' as const) : undefined
-        const step: Step = { id: randomUUID(), label: cls === 'read' ? L('core.runs.lookedUp') : L('core.runs.ran'), detail, tool: current.name, ...(cls === 'read' ? { work: 'look' as const } : {}), ...(unasked ? { unasked } : {}), ...(current.name === NODE_BASH && describedAs(callArgs) ? { what: describedAs(callArgs) } : {}), ...(hit.account ? { account: hit.account } : {}), status: 'running' }
+        const shows = nodeOf(hit.connector.url) ? lentStep(current.name, callArgs) : undefined
+        const step: Step = { id: randomUUID(), label: shows?.label ?? (cls === 'read' ? L('core.runs.lookedUp') : L('core.runs.ran')), detail: shows ? `${hit.connector.name} · ${maskSecrets(shows.what)}` : detail, tool: current.name, ...(cls === 'read' ? { work: 'look' as const } : {}), ...(unasked ? { unasked } : {}), ...(current.name === NODE_BASH && describedAs(callArgs) ? { what: describedAs(callArgs) } : {}), ...(hit.account ? { account: hit.account } : {}), status: 'running' }
         // What it asked (the SQL, the path) shows while it runs; what came back, when it's done.
         const input = keyArg(callArgs)
         if (input) step.input = input
@@ -3960,7 +4007,13 @@ ${note}`,
         try {
           // A command on a node runs up to the time it asked for (as on this computer, at most 600 s): the call waits that, and a little more.
           const onAccount = hit.account ? { person: hit.account } : {}
-          const first = await this.deps.connectors!.call(hit.connector.id, current.name, callArgs, { ...(isNode && current.name === NODE_BASH ? { timeoutMs: nodeCommandMs(callArgs) } : {}), ...onAccount })
+          const sent = await this.deps.connectors!.call(hit.connector.id, current.name, callArgs, { ...(isNode ? nodeTimeout(current.name, callArgs) : {}), ...onAccount })
+          // A file a lent computer sent to show goes under this reply, like the ones from the agent's own computer.
+          const { result: first, artifact } = this.lentFile(sent, hit.connector, agent.id, msg)
+          if (artifact) {
+            artifactIds.push(artifact.id)
+            msg.run = { ...msg.run!, artifactIds: [...artifactIds] }
+          }
           sawOutside() // what a connector answers is someone else's text: an email, an issue, a page
           if (agent.kind === 'tuca' && !readPrivate) {
             readPrivate = true
@@ -4006,17 +4059,12 @@ ${note}`,
           }
         } catch (e) {
           const why = callError(e)
-          // A node (a person's computer) that's off or out of the network: the agent goes on without it and
-          // says what's left, instead of retrying a machine that isn't there.
-          // A call that ran out of time is a slow call, not a computer that's gone: it says how long it waited.
-          const timedOut = e instanceof Error && e.cause instanceof McpError && e.cause.code === ErrorCode.RequestTimeout
-          const offline = isNode && !timedOut && /não está conectado|isn't connected|não respondeu|didn't answer|connection closed|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENOTFOUND|fetch failed|offline/i.test(why)
-          if (offline) {
-            finish('error', L('core.runs.nameIsOffOrOutOfTheNetwork', { name: hit.connector.name }))
-            return textResult(
-              L('core.runs.computerNameIsOffOrOutOf', { name: hit.connector.name, workspaceName: settings.workspaceName }),
-              true
-            )
+          // A node (a person's computer) that isn't connected: the agent goes on without it and says what's left,
+          // instead of retrying a machine that isn't there.
+          if (isNode && isAway(e, why)) {
+            finish('error', L('core.nodeAway.step', { name: hit.connector.name }))
+            const away = awayText({ id: hit.connector.id, name: hit.connector.name, connectors: this.deps.connectors!.list(), agent: db.agent(agent.id) ?? agent, me: settings.workspaceName, ...(accessTool ? { request: ACCESS_REQUEST } : {}) })
+            return textResult([away, whenItDrops(workplace(), hit.connector.id)].filter(Boolean).join('\n\n'), true)
           }
           finish('error', why)
           return textResult(L('core.runs.toolFailedWhy', { why }), true)
@@ -4026,6 +4074,8 @@ ${note}`,
     const tools: Session = {
       tools: toolDefs,
       call: async (name, args) => {
+        // Stopped: the harness may still ask for one more while it takes the stop, and nothing more is done.
+        if (control.ctl.signal.aborted) return textResult(L('core.runs.replyWasStoppedNothingElseRuns'), true)
         if (overBudget) {
           if (++refusedOver > OVER_CALLS_GRACE) halt('budget')
           return textResult(
@@ -4058,7 +4108,8 @@ ${note}`,
         try {
           // A steer: what the person wrote while this reply ran, handed over here, between two calls.
           const withSteers = (r: CallToolResult): CallToolResult => {
-            const handed = control.steer?.splice(0) ?? []
+            // Stopped, no one reads this result: what the person wrote waits for the next reply (steerLeftovers).
+            const handed = control.ctl.signal.aborted ? [] : (control.steer?.splice(0) ?? [])
             if (!handed.length) return r
             for (const n of handed) asking.add(n.by)
             const said = handed.map(
@@ -4095,6 +4146,7 @@ ${note}`,
 
     let progress = { tokens: 0, cacheRead: 0 }
     let result: { text: string; usage: Omit<Receipt, 'model' | 'ms'>; context?: number } | null = null
+    let heldStop: { context?: number; unread?: true } | null = null // stopped, and its session holds what it did (EngineEvent 'stopped')
     let error: string | null = null
     let thrown: unknown // what the engine threw, if it did: a bug reads differently from a CLI's own words
 
@@ -4111,6 +4163,8 @@ ${note}`,
       canRemember,
       hasComputer: !!computers,
       computerOff,
+      lentShell: workplace().places.length > 0,
+      workplace: workplaceSection(workplace()),
       browser: !!browser,
       browserLogins: browser?.loginSites?.(agent.id, loginsOf),
       ...(browser && db.teamMode() ? { browserProfile: profileOf ? ('person' as const) : ('team' as const) } : {}),
@@ -4126,6 +4180,7 @@ ${note}`,
       docs: docs?.foldersFor(agent, docsRequester, 'read').map((f) => ({ path: f.path, rule: f.rule })),
       docsRoutine: !!routineOf,
       connectors: exposed.size > 0,
+      lentShow: [...exposed].find(([, e]) => e.tool.name === NODE_SHOW_FILE && nodeOf(e.connector.url))?.[0],
       github,
       people,
       waiting: this.waitingIn(conv, requester),
@@ -4191,10 +4246,12 @@ ${note}`,
     const session = this.deps.gateway?.open(replyTrace ? tracedTools(tools, replyTrace, { sessionId: jobId, conversationId: conv.id }) : tools, token)
     const whole = { prompt: withFiles.join('\n\n'), blocks: withFiles, images }
     // Resumed: the live context if it changed, the new messages' blocks, then the task's, with their images.
+    // Going on from a reply the person stopped, first what was under way then: the harness told the agent
+    // it was refused, and it may have happened all the same (an email that was on its way out).
     const since = (p: SessionPlan): typeof whole => {
       const at = p.send.map((id) => blockOf.get(id)!)
       if (task) at.push(blocks.length - 1)
-      const lead = p.live ? [live || NO_LIVE()] : []
+      const lead = [...(p.live ? [live || NO_LIVE()] : []), ...(p.cut ? [L('core.runs.whenYouWereStoppedThisWasUnderWay', { steps: p.cut.map((s) => `- ${s}`).join('\n') })] : [])]
       const pos = new Map(at.map((b, i) => [b, lead.length + i]))
       const sent = [...lead, ...at.map((i) => withFiles[i]!)]
       return { prompt: sent.join('\n\n'), blocks: sent, images: images.flatMap((img) => (pos.has(img.block) ? [{ ...img, block: pos.get(img.block)! }] : [])) }
@@ -4245,6 +4302,7 @@ ${note}`,
               this.deps.onQuota?.(ev.quota, account?.id) // each login's windows, shown apart
             } else if (ev.type === 'compacted') {
               stats.compacted = true
+              if (plan) this.sessions.compacted(sessionKey, plan.id, ev.after) // its size now, even if this reply goes no further
               const size = ev.after !== undefined ? `${ev.before !== undefined ? `${tokenCount(ev.before)} → ` : ''}${tokenCount(ev.after)} tokens` : ''
               addSteps({ id: randomUUID(), label: L('core.runs.summedUpTheConversationTo'), ...(size ? { detail: size } : {}), status: 'done' })
             } else if (ev.type === 'web') {
@@ -4257,6 +4315,8 @@ ${note}`,
               if (repeated(`web ${ev.action} ${ev.detail}`, '') >= REPEAT_STOP) halt('loop')
             } else if (ev.type === 'done') {
               result = ev
+            } else if (ev.type === 'stopped') {
+              heldStop = ev
             } else if (ev.type === 'error') {
               error = ev.message
             }
@@ -4330,7 +4390,8 @@ ${note}`,
       unhold?.()
       if (lost) this.sessions.end(sessionKey, lost, { ok: false, config, shown, live })
       if (plan) {
-        this.sessions.end(sessionKey, plan, { ok: !!result && !control.reason, config, shown, live, reply: msg.id, context: result?.context, engine: engineId, state: savedState(engines[engineId], plan.id) })
+        const held = control.reason === 'stopped' ? heldStop : null
+        this.sessions.end(sessionKey, plan, { ok: (!!result && !control.reason) || (!!held && !held.unread), unread: held?.unread, cut: held ? control.cut : undefined, config, shown, live, reply: msg.id, context: (result ?? held)?.context, engine: engineId, state: savedState(engines[engineId], plan.id) })
         this.compactLater(sessionKey, plan.id, engines[engineId])
       }
       this.controllers.delete(msg.id)
@@ -4465,7 +4526,7 @@ ${note}`,
           if (delegated.length || (answeredUp && !msg.text.trim())) return
           // The job's last reply: the answer. The person hears it once, here.
           this.endJob(job)
-          if (!opts.routine) this.deps.notify?.(L('core.runs.nameIsDone', { name: agent.name }), outcome(msg) || L('core.runs.repliedInTheConversation'), conv.id, 'done', msg.threadId, tellTo)
+          if (!opts.routine) this.deps.notify?.(doneTitle(agent, msg), outcome(msg) || L('core.runs.repliedInTheConversation'), conv.id, 'done', msg.threadId, tellTo, msg.id)
         }
         this.callPeople(conv, msg, agent.name)
         // On handed work, naming whoever asked ("@lia, pronto") calls no one: the answer already goes back to them.
@@ -4511,7 +4572,7 @@ ${note}`,
     const retrying = st === 'failed' && !!msg.run?.retryAt
     const short = !goesOn && !retrying && (st === 'failed' || st === 'limit_reached' || st === 'paused' || st === 'stopped') ? this.handedIn(msg) : undefined
     if (short) this.settle(short, st === 'stopped' ? 'cancelled' : 'failed', msg)
-    else if (!opts.routine && !retrying && (st === 'failed' || st === 'limit_reached')) this.deps.notify?.(L('core.runs.nameStopped', { name: agent.name }), outcome(msg), conv.id, 'done', msg.threadId, tellTo)
+    else if (!opts.routine && !retrying && (st === 'failed' || st === 'limit_reached')) this.deps.notify?.(L('core.runs.nameStopped', { name: agent.name }), outcome(msg), conv.id, 'done', msg.threadId, tellTo, msg.id)
 
     if (goesOn) void this.continue(msg.id, 'cap')
     else if (emptyRetry && msg.run?.status === 'interrupted') void this.continue(msg.id, 'empty')
@@ -4601,6 +4662,7 @@ ${note}`,
 
     let outcome: string
     let ok = false // whether the approved thing went through
+    let shownFile: string | undefined // a file a lent computer sent to show, once approved
     let attempted = false // whether the app itself made the call (a computer that was off never did)
     let task: string
     if (ap.connectorId === GITHUB && ap.tool === OPEN_PR) {
@@ -4779,15 +4841,22 @@ ${note}`,
       } else {
         try {
           attempted = true
-          const onNode = ap.tool === NODE_BASH && db.tools(ap.connectorId).some((t) => t.name === NODE_BASH)
-          const r = await this.deps.connectors!.call(ap.connectorId, ap.tool, ap.args, { ...(onNode ? { timeoutMs: nodeCommandMs(ap.args) } : {}), ...(ap.account ? { person: ap.account } : {}) })
+          const onNode = db.tools(ap.connectorId).some((t) => t.name === NODE_BASH)
+          const sent = await this.deps.connectors!.call(ap.connectorId, ap.tool, ap.args, { ...(onNode ? nodeTimeout(ap.tool, ap.args) : {}), ...(ap.account ? { person: ap.account } : {}) })
+          const asking = this.controllers.get(ap.messageId)?.msg ?? db.message(ap.messageId)
+          const { result: r, artifact } = asking ? this.lentFile(sent, connector, agent.id, asking) : { result: sent }
+          if (artifact) {
+            shownFile = artifact.id
+            this.controllers.get(ap.messageId)?.shown?.push(artifact.id) // still replying: its end writes its own list
+          }
           ok = !r.isError
           outcome = r.isError ? L('core.runs.ranWithAnErrorErrorreason', { errorReason: errorReason(r).slice(0, STEP_ERROR_MAX) }) : ran
           task = L('core.runs.meApprovedYourRequestCall2', { me, call, hasIsError: !!r.isError, resultText: resultText(r) })
         } catch (e) {
           const err = e instanceof Error ? e.message : String(e)
-          outcome = L('core.runs.failedErr', { err })
-          task = L('core.runs.meApprovedYourRequestCall3', { me, call, err })
+          const away = !!nodeOf(connector.url) && isAway(e, err)
+          outcome = away ? L('core.nodeAway.step', { name: connector.name }) : L('core.runs.failedErr', { err })
+          task = L('core.runs.meApprovedYourRequestCall3', { me, call, err: away ? awayText({ id: connector.id, name: connector.name, connectors: this.deps.connectors!.list(), agent, me }) : err })
         }
       }
     } else if (decision === 'refused') {
@@ -4818,11 +4887,13 @@ ${note}`,
       const step: Step = { id: randomUUID(), label, detail: outcome, approvalId: ap.id, status: decision === 'approved' && ok ? 'done' : 'error', ...(attempted && !noCall && ap.tool !== NODE_APPROVED ? { tool: ap.tool } : {}), ...(attempted && ap.account ? { account: ap.account } : {}) } // whose own account it ran on, or whose own profile of the browser a click ran in
       if (live) {
         live.run!.steps.push(step)
+        if (shownFile) live.run!.artifactIds = [...(live.run!.artifactIds ?? []), shownFile]
         this.update(live, {})
       } else this.update(msg, {
         run: {
           ...msg.run,
           status: msg.run.status === 'waiting_approval' ? 'done' : msg.run.status,
+          ...(shownFile ? { artifactIds: [...(msg.run.artifactIds ?? []), shownFile] } : {}),
           steps: [...msg.run.steps, step]
         }
       })
@@ -5592,6 +5663,11 @@ ${note}`,
     return { ...d, state, endedAt: Date.now(), asking: undefined, askingTold: false, approval: undefined, parkedTold: false, result: last?.id, ...(state === 'failed' && last?.run?.blocked ? { blocked: last.run.blocked } : {}) }
   }
 
+  // A reply as another agent gets it: its words, and its result card, which it was told not to repeat.
+  private saidWith(m: Message): string {
+    return [m.text.trim(), m.run?.result && cardText(m.run.result, (id) => this.deps.db.artifact(id)?.title)].filter(Boolean).join('\n\n')
+  }
+
   // How a request ended: `last` is the reply it ended with (the answer, or the one that failed or was stopped).
   private settle(d: Delegation, state: 'done' | 'failed' | 'cancelled', last?: Message): void {
     if (d.private) return this.settlePrivate(d, state, last)
@@ -5599,9 +5675,9 @@ ${note}`,
     // and says it to the person; the line under the asker's message shows it ended.
     this.keep(this.closedDelegation(d, state, last))
     // The parts of the same work still under way hear of this one at their next step.
-    if (state === 'done' && last?.text.trim()) {
+    if (state === 'done' && last && this.saidWith(last)) {
       const who = this.deps.db.agent(d.to)?.name ?? L('core.runs.teammate')
-      for (const x of this.deps.db.delegationsFrom(d.from, d.originConversationId, d.originThreadId)) if (x.id !== d.id && x.state === 'open') this.noteFor(x.id, teammateNote('done', who, last.text))
+      for (const x of this.deps.db.delegationsFrom(d.from, d.originConversationId, d.originThreadId)) if (x.id !== d.id && x.state === 'open') this.noteFor(x.id, teammateNote('done', who, this.saidWith(last)))
     }
     this.tellAsker(d.from, d.originConversationId, d.originThreadId)
   }
@@ -5628,7 +5704,7 @@ ${note}`,
           this.say(d.from, d.originConversationId, d.originThreadId, state === 'done' ? L('core.runs.doneTheResultIsInMyConversation', { name }) : L('core.runs.iCouldNotFinishTheDetails', { name }), refOf(d))
         // Not when they stopped it themselves.
         if (agent && person && state !== 'cancelled')
-          this.deps.notify?.(state === 'done' ? L('core.runs.nameIsDone', { name: agent.name }) : L('core.runs.nameStopped', { name: agent.name }), (last && outcome(last)) || L('core.runs.repliedInTheConversation'), d.conversationId, 'done', workThread(d), [person.id])
+          this.deps.notify?.(state === 'done' ? doneTitle(agent, last) : L('core.runs.nameStopped', { name: agent.name }), (last && outcome(last)) || L('core.runs.repliedInTheConversation'), d.conversationId, 'done', workThread(d), [person.id], last?.id)
       })
       .catch((e) => console.error('[runner] settlePrivate', e))
       .finally(() => {
@@ -5677,7 +5753,7 @@ ${note}`,
         if (d.state !== 'open') {
           if (d.told) return []
           const end = d.result ? db.message(d.result) : undefined
-          return [{ ...place(d), what: d.state, ...(d.state === 'failed' && (end?.run?.error || d.blocked) ? { why: end?.run?.error || d.blocked } : {}), ...((d.state === 'done' || d.state === 'failed') && end?.text.trim() ? { text: end.text } : {}) }]
+          return [{ ...place(d), what: d.state, ...(d.state === 'failed' && (end?.run?.error || d.blocked) ? { why: end?.run?.error || d.blocked } : {}), ...((d.state === 'done' || d.state === 'failed') && end && this.saidWith(end) ? { text: this.saidWith(end) } : {}) }]
         }
         if (d.asking && !d.askingTold) {
           const q = db.message(d.asking)

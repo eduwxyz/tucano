@@ -89,7 +89,8 @@ import { applyForeignTeam, readForeignZip } from './agent-import'
 import { hermesPreview, hermesRoot, hermesTeam, readHermes } from './hermes-import'
 import { extractZip, zipFromBuffer, zipFromFile } from './zip'
 import { Telegram } from './telegram'
-import { chatKey, lineOf, WhatsApp, type Inbound } from './whatsapp'
+import { chatKey, lineOf, shortId, WhatsApp, type Inbound } from './whatsapp'
+import type { WhatsAppMessage } from '../shared/whatsapp'
 import { mainCipher, plainCipher, Secrets } from './secrets'
 import { Vault } from './vault'
 import { COFRE, pageOrigin } from '../shared/vault'
@@ -103,8 +104,11 @@ import { Titles } from './titles'
 import { shortTitle } from '../shared/titles'
 import { loginEnv, MacComputer } from './mac'
 import { NodeLog, NodeServer } from './node-server'
+import type { Shrinker } from './lent-files'
 import { NodeLinks, NodeUplink, type LinkPort } from './node-link'
+import { nodeDevice } from './node-device'
 import { nodeOf } from '../shared/node-link'
+import { isWorkplace } from '../shared/workplace'
 import { findLocalSkills, unpackSkill } from './local-skills'
 import { Routines } from './routines'
 import { OutsideHooks } from './hooks-outside'
@@ -772,7 +776,7 @@ type ToMain =
   | { type: 'save_artifact'; path: string } // a copy of an artifact's file, where the person picks
   | { type: 'wiki_dir'; path: string } // the wiki's folder, which the app may open
   | { type: 'restart' } // a server: start again, to restore a backup (src/server)
-  | { type: 'notify'; title: string; body: string; conversationId?: string; threadId?: string; kind?: 'approval' | 'question' | 'done'; page?: 'skills'; sound?: boolean; to?: string[] } // to: the people it's for (a server delivers it only to them); unset: everyone
+  | { type: 'notify'; title: string; body: string; conversationId?: string; threadId?: string; messageId?: string; kind?: 'approval' | 'question' | 'done'; page?: 'skills'; sound?: boolean; to?: string[] } // messageId: a click goes to it; to: the people it's for (a server delivers it only to them); unset: everyone
   | { type: 'auth-result'; id: string; person?: Person; removed?: true } // removed: a key of someone removed since
   | { type: 'join-result'; id: string; data: { key?: string; person?: Person; error?: string } }
   | { type: 'device-key-result'; id: string; data: { key?: string; person?: Person } }
@@ -1208,6 +1212,13 @@ if (!serverMode && !fake && (!shelf || Date.now() - shelf.at > 24 * 3600_000)) v
 
 // On a server there's no Electron: the agents' Chrome takes the picture instead.
 const shoot: Shooter = (opts) => (serverMode && chrome ? chrome.shot(opts) : electronShoot(opts))
+// An image made to fit, for a server this computer is lent to (main/shrink.ts); undefined: it couldn't be.
+const shrink: Shrinker = (data, max) =>
+  new Promise((resolve, reject) => {
+    const id = randomUUID()
+    shots.set(id, { resolve: (d) => resolve(d.length ? d : undefined), reject })
+    process.parentPort.postMessage({ type: 'shrink', id, data: data.toString('base64'), ...max })
+  })
 const electronShoot: Shooter = (opts) =>
   new Promise((resolve, reject) => {
     const id = randomUUID()
@@ -1381,17 +1392,22 @@ const nodeServer = new NodeServer(new MacComputer({ db, dataDir, emit, shoot }),
   apps: { tools: appTools, call: (agent, name, args) => desktopApps.call(agent, name, args), approved: (agent, args) => desktopApps.approved(agent, args), lent: () => settings().node?.apps ?? [] },
   folders: () => settings().node?.folders ?? [],
   dataDir,
-  log: nodeLog
+  log: nodeLog,
+  shoot,
+  shrink
 })
 const uplinks = new Map<string, { origin: string; token: string; link: NodeUplink }>()
-// This computer's id on the servers it's lent to: made once, kept in its settings.
-function nodeDevice(): string {
-  const had = settings().node?.device
-  if (had) return had
-  const device = randomBytes(12).toString('base64url')
-  db.setSettings({ node: { ...(settings().node ?? {}), device } })
-  return device
+// This computer's id on the servers it's lent to (core/node-device.ts), read once. Versions before kept it in the
+// settings: it moves out of them at the first start, so no backup made from here on carries it.
+let deviceId = ''
+function thisNode(): string {
+  if (deviceId) return deviceId
+  const { device: before, ...node } = settings().node ?? {}
+  const r = nodeDevice({ dir: installDir, before })
+  if (before && r.kept) db.setSettings({ node })
+  return (deviceId = r.device)
 }
+if (!serverMode && defaultWorkspace && settings().node?.device) thisNode()
 function nodeInfo(): NodeInfo {
   const n = settings().node ?? {}
   return { apps: n.apps ?? [], folders: n.folders ?? [], links: [...uplinks.values()].map((u) => u.link.state) }
@@ -1412,14 +1428,14 @@ function setUplinks(name: string, links: { serverId: string; origin: string; tok
   }
   for (const l of links) {
     if (uplinks.has(l.serverId)) continue
-    const link = new NodeUplink({ serverId: l.serverId, origin: l.origin, token: l.token, device: nodeDevice(), name, server: () => nodeServer.mcp(), onStatus: () => emit({ type: 'node', info: nodeInfo() }) })
+    const link = new NodeUplink({ serverId: l.serverId, origin: l.origin, token: l.token, device: thisNode(), name, server: () => nodeServer.mcp(), onStatus: () => emit({ type: 'node', info: nodeInfo() }) })
     uplinks.set(l.serverId, { origin: l.origin, token: l.token, link })
     link.start()
   }
   emit({ type: 'node', info: nodeInfo() })
 }
 // A server's side: a computer that called in (src/server/node-link-http.ts) becomes its person's connector.
-const nodeLinks = new NodeLinks({ db, attach: (id, transport) => connectors.attachNode(id, transport), connected: (id) => connectors.get(id)?.status === 'connected', remove: (id) => connectors.remove(id) })
+const nodeLinks = new NodeLinks({ db, attach: (id, transport) => connectors.attachNode(id, transport), connected: (id) => connectors.get(id)?.status === 'connected', answers: (id) => connectors.nodeAnswers(id), remove: (id) => connectors.remove(id) })
 const backups = join(dataDir, 'backups')
 
 // Agents writing to a person first, about what is stopped on them (src/core/reach.ts).
@@ -1706,12 +1722,17 @@ const wakeAgent = (agentId: string, inbound: Inbound): void => {
   const { chat, messages } = inbound
   const last = messages[messages.length - 1]!
   const many = messages.length > 1 ? ` (${messages.length})` : ''
-  const note = `WhatsApp · ${inbound.numberName} · ${chat.name}${many}: ${clip(last.text.replace(/\s+/g, ' '), 200)}`
+  const by = last.author ? `${last.author.name}: ` : ''
+  const note = `WhatsApp · ${inbound.numberName} · ${chat.name}${many}: ${by}${clip(last.text.replace(/\s+/g, ' '), 200)}`
   // Text from outside that spells the block's closing tag would end the block early: its "<" gets a zero-width space.
   const safe = (t: string): string => t.replace(/<\/whatsapp/gi, '<​/whatsapp')
   // Each line carries the message's short id, what it answers and its label ([imagem], an audio's words).
-  const lines = messages.map((m) => safe(lineOf(m, chat.name, hm(m.at)))).join('\n')
-  const task = L('core.index.messagesArrivedOnWhatsapp', { safe: safe(inbound.numberName), numberId: inbound.numberId, safe2: safe(chat.name), id: chat.id, lines, send: inbound.send })
+  const linesOf = (ms: readonly WhatsAppMessage[]): string => ms.map((m) => safe(lineOf(m, chat.name, hm(m.at)))).join('\n')
+  // From a group: its latest messages, with the ones that are for the agent named apart.
+  const recent = inbound.recent ? [...inbound.recent.filter((r) => !messages.some((m) => m.id === r.id)), ...messages].sort((a, b) => a.at - b.at) : []
+  const task = inbound.recent
+    ? L('core.index.messagesInAWhatsappGroup', { number: safe(inbound.numberName), numberId: inbound.numberId, group: safe(chat.name), id: chat.id, lines: linesOf(recent), forYou: messages.map((m) => `#${shortId(m.id)}`).join(', '), send: inbound.send })
+    : L('core.index.messagesArrivedOnWhatsapp', { safe: safe(inbound.numberName), numberId: inbound.numberId, safe2: safe(chat.name), id: chat.id, lines: linesOf(messages), send: inbound.send })
   void runner.runInbound(agent, conv, note, task, chatKey(inbound.numberId, chat.id), `WhatsApp · ${inbound.numberName} · ${chat.name}`).catch((e: unknown) => console.error('[whatsapp]', e))
 }
 
@@ -1808,10 +1829,10 @@ const runner = new Runner({
   models: () => availableModels(settings(), allListed()),
   applyNow: (messageId, personId) => applyNow(messageId, personId),
   // Approvals and questions reach the phone with their buttons, through toPhone; a finished reply stays on the Mac.
-  notify: (title, body, conversationId, kind, threadId, to) => {
+  notify: (title, body, conversationId, kind, threadId, to, messageId) => {
     if (!kind) return notifyAll(title, body, conversationId, undefined, { threadId, ...(to ? { to } : {}) })
     const who = notifyTo(conversationId, to)
-    toMain({ type: 'notify', title, body, conversationId, threadId, kind, ...(who ? { to: who } : {}), sound: settings().sounds !== false })
+    toMain({ type: 'notify', title, body, conversationId, threadId, kind, ...(messageId ? { messageId } : {}), ...(who ? { to: who } : {}), sound: settings().sounds !== false })
     void push.send({ title, body, ...(conversationId ? { conversationId } : {}), ...(threadId ? { threadId } : {}), kind }, who)
   },
   jev: {
@@ -3345,6 +3366,9 @@ const api: Handlers = {
     if (typeof clean.outsideGuard !== 'boolean' || (before && freesGuard(before, clean))) delete clean.outsideGuard
     if (clean.proactive !== false) delete clean.proactive // on unless turned off
     if (clean.oneAtATime !== true) delete clean.oneAtATime // as many at once unless turned on
+    // An app from before the choice existed doesn't send it: the stored one stays.
+    clean.workplace ??= before?.workplace
+    if (!isWorkplace(clean.workplace)) delete clean.workplace
     if (clean.skillsAuto !== true) delete clean.skillsAuto // its skills wait for a yes unless turned on
     // Whom it answers to (src/shared/org.ts): another agent that isn't itself, below it, archived or the Tuca. Anything else: no one.
     // One that already answered to the same agent keeps doing so: only a change is checked.
@@ -5346,10 +5370,10 @@ process.parentPort.on('message', (e) => {
   const port = e.ports[0]
   if (!port) return
   // A computer lent to this server, calling in (src/server/node-link-http.ts): a connector of its person's.
-  const link = e.data as { type?: unknown; person?: unknown; device?: unknown; name?: unknown } | null
+  const link = e.data as { type?: unknown; person?: unknown; key?: unknown; device?: unknown; name?: unknown } | null
   if (link?.type === 'node-link') {
     if (!serverMode) return port.close()
-    nodeLinks.attach(port as unknown as LinkPort, { person: typeof link.person === 'string' ? link.person : undefined, device: link.device, name: link.name })
+    nodeLinks.attach(port as unknown as LinkPort, { person: typeof link.person === 'string' ? link.person : undefined, key: link.key, device: link.device, name: link.name }).catch((e: unknown) => (console.error('[node-link]', e), port.close()))
     return
   }
   const person = hub.add(port, e.data)

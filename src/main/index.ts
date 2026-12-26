@@ -21,6 +21,7 @@ import { Browsers } from './browser'
 import { Servers } from './servers'
 import { thisDevice } from './redeem'
 import { placeOf, serverNote, type DesktopPlaces } from '../shared/servers'
+import { shrinkPicture } from './shrink'
 import { artifactImagePath, fileNameFor, freeName, imageBytesOf, mimeOfImage } from './image-bytes'
 import { bundleOf, moveFromAgentDesk, type Moved } from './migrate'
 import { Updates } from './updates'
@@ -201,13 +202,14 @@ type CoreRequest =
   | { type: 'save_artifact'; path: string }
   | { type: 'wiki_dir'; path: string }
   | { type: 'doc-file-result'; id: string; data: { path: string } | null }
-  | { type: 'notify'; title: string; body: string; conversationId?: string; threadId?: string; kind?: 'approval' | 'question' | 'done'; page?: 'skills'; sound?: boolean }
+  | { type: 'notify'; title: string; body: string; conversationId?: string; threadId?: string; messageId?: string; kind?: 'approval' | 'question' | 'done'; page?: 'skills'; sound?: boolean }
   | { type: 'login_item'; open: boolean }
   | { type: 'dock'; hide: boolean }
   | { type: 'holiday'; on: boolean }
   | { type: 'busy'; busy: boolean }
   | { type: 'lang'; lang: Lang }
   | { type: 'screenshot'; id: string; url: string; width: number; height: number; fullPage: boolean }
+  | { type: 'shrink'; id: string; data: string; bytes: number; side: number }
   | { type: 'icons'; id: string; paths: string[] }
   | { type: 'browser'; id: string; agentId: string; op: BrowserOp; args?: Record<string, unknown> }
 
@@ -464,7 +466,7 @@ function handleCore(child: UtilityProcess, msg: CoreRequest, workspace: Workspac
       if (launch.qa || !Notification.isSupported()) return
       const body = count > 1 ? L('main.index.batch', { count }) + ' · ' + msg.body : msg.body
       const n = new Notification({ title: msg.title, body, silent: true, ...noteIcon() })
-      n.on('click', () => { void switchWorkspace(workspace.id).then(() => showWindow(msg.conversationId, msg.page, msg.threadId)).catch(console.error) })
+      n.on('click', () => { void switchWorkspace(workspace.id).then(() => showWindow(msg.conversationId, msg.page, msg.threadId, msg.messageId)).catch(console.error) })
       n.show()
     }
     // Questions and approvals are time-sensitive. Only batch ordinary completions.
@@ -501,6 +503,14 @@ function handleCore(child: UtilityProcess, msg: CoreRequest, workspace: Workspac
       (png) => child.postMessage({ type: 'screenshot-result', id: msg.id, data: png.toString('base64') }),
       (e: unknown) => child.postMessage({ type: 'screenshot-result', id: msg.id, error: e instanceof Error ? e.message : String(e) })
     )
+  } else if (msg.type === 'shrink') {
+    let small: Buffer | undefined
+    try {
+      small = shrinkPicture(nativeImage.createFromBuffer(Buffer.from(msg.data, 'base64')), { bytes: msg.bytes, side: msg.side })
+    } catch (e) {
+      console.error('[main] shrink', e)
+    }
+    child.postMessage({ type: 'screenshot-result', id: msg.id, data: small?.toString('base64') ?? '' })
   }
 }
 
@@ -795,7 +805,7 @@ ipcMain.handle('workspaces:delete', async (event, id: unknown) => {
 // The app's own window; agents' browsers are windows too, hidden, and never count as it.
 let mainWindow: BrowserWindow | null = null
 
-function showWindow(conversationId?: string, page?: 'skills' | 'servers', threadId?: string): void {
+function showWindow(conversationId?: string, page?: 'skills' | 'servers', threadId?: string, messageId?: string): void {
   if (launch.qa) return
   const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : createWindow()
   if (win.isMinimized()) win.restore()
@@ -803,7 +813,7 @@ function showWindow(conversationId?: string, page?: 'skills' | 'servers', thread
   win.focus()
   if (!conversationId && !page) return
   servers.showLocal() // a conversation of this computer's: its Tucano on screen
-  const go = (): void => (page ? win.webContents.send('navigate-page', page) : win.webContents.send('navigate', conversationId, threadId))
+  const go = (): void => (page ? win.webContents.send('navigate-page', page) : win.webContents.send('navigate', conversationId, threadId, messageId))
   if (win.webContents.isLoading()) win.webContents.once('did-finish-load', go)
   else go()
 }

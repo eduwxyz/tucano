@@ -2,9 +2,9 @@
 // code asks "open a terminal with this", "where is Chrome?", "how do I spawn this
 // CLI?", and never checks the platform itself. Most answers are a plain function
 // of the system, so they're tested for every system on any machine.
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
-import { execFile, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
 import { homedir, tmpdir, userInfo } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
@@ -375,4 +375,23 @@ export function openWindowsConsole(script: string, lines: string[], env: Record<
   })
     .on('error', () => {})
     .unref()
+}
+
+// Which machine this is, as a hash of the id its system gives it: the same after a restart or an update, another on
+// another computer. undefined when the system doesn't say.
+export function machineMark(os: Os = osOf(), run: (file: string, args: string[]) => string = runNow, text: (p: string) => string | undefined = readText): string | undefined {
+  const id =
+    os === 'mac'
+      ? /"IOPlatformUUID" = "([^"]+)"/.exec(run('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice']))?.[1]
+      : os === 'windows'
+        ? /MachineGuid\s+REG_SZ\s+(\S+)/.exec(run(join(process.env['SystemRoot'] || 'C:\\Windows', 'System32', 'reg.exe'), ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid']))?.[1]
+        : (text('/etc/machine-id') || text('/var/lib/dbus/machine-id'))?.trim()
+  return id ? createHash('sha256').update(`tucano-node:${id}`).digest('base64url') : undefined
+}
+function runNow(file: string, args: string[]): string {
+  try {
+    return execFileSync(file, args, { encoding: 'utf8', timeout: 2_000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
+  } catch {
+    return ''
+  }
 }

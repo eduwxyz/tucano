@@ -39,9 +39,13 @@ npm run typecheck
 npm test
 ```
 
+While you work, `npm run test:changed` runs only the tests that what you changed can reach, compared with `main` and counting what isn't committed yet (`-- --list` says which, `-- --base HEAD` leaves the commits out). It can miss one, so it doesn't replace `npm test`.
+
 Test runs on the same computer share its cores: one alone takes nearly all of them, and each of three at once takes a few (`test/helpers/test-runs.ts`). `--maxWorkers=<n>` or `VITEST_MAX_WORKERS=<n>` picks another number.
 
 Both must pass, and GitHub runs them (plus the build) on macOS, Linux and Windows for every pull request. Tests cover the core: the CLI stream parsers (with recorded outputs), context building, runs, limits, governance, routines, memory, the migration from the old name. A change in the core comes with a test.
+
+To look at a screen while you work, `node scripts/ui.mjs run` keeps the built app open between commands, on temporary data ([docs/ui-driver.md](docs/ui-driver.md)).
 
 For UI changes, attach a screenshot to the pull request. `node scripts/screens.mjs <folder>` opens the built app with Playwright on a temporary database and saves screenshots of the main screens.
 

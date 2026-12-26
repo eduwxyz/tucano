@@ -43,7 +43,7 @@ export function AccessPill<T extends string>({ value, options, label, onChange, 
     const box = root.current?.getBoundingClientRect?.()
     if (box && typeof window.innerHeight === 'number') {
       const up = box.bottom + 220 > window.innerHeight
-      setAt({ position: 'fixed', right: Math.max(8, window.innerWidth - box.right), ...(up ? { bottom: window.innerHeight - box.top + 6 } : { top: box.bottom + 6 }) })
+      setAt({ position: 'fixed', right: Math.max(8, window.innerWidth - box.right), ...(up ? { top: 'auto', bottom: window.innerHeight - box.top + 6 } : { top: box.bottom + 6 }) })
     }
     setOpen(!open)
   }

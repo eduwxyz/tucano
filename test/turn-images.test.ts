@@ -51,6 +51,15 @@ async function toolNames(url: string): Promise<string[]> {
     await client.close()
   }
 }
+async function toolsLoaded(url: string): Promise<{ name: string; loaded: boolean }[]> {
+  const client = new Client({ name: 't', version: '0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url)))
+  try {
+    return (await client.listTools()).tools.map((t) => ({ name: t.name, loaded: t._meta?.['anthropic/alwaysLoad'] === true }))
+  } finally {
+    await client.close()
+  }
+}
 // The agent's own replies: who answered which turn.
 const agentTurns = (): Turn[] => turns.filter((t) => !t.system.includes('roteador') && !!t.blocks)
 
@@ -178,7 +187,7 @@ describe('view_image', () => {
     expect(agentTurns().at(-1)!.images ?? []).toEqual([])
   })
 
-  it('is there only when the conversation has an attached image', async () => {
+  it('is there only when the conversation has an attached image (an engine without sessions)', async () => {
     gateway = new Gateway()
     await gateway.start()
     const lists: string[][] = []
@@ -194,5 +203,34 @@ describe('view_image', () => {
     await r.idle()
     expect(lists[0]).not.toContain('view_image')
     expect(lists[1]).toContain('view_image')
+  })
+
+  // The list of tools is part of what a kept session is tied to: one that grew with the first
+  // screenshot ended the session, and the agent forgot all it had read and done.
+  it('is there from the first reply on an engine that keeps sessions, so the first image or file does not end one', async () => {
+    gateway = new Gateway()
+    await gateway.start()
+    const lists: { name: string; loaded: boolean }[][] = []
+    const r = runner({
+      gateway,
+      sessions: true,
+      before: async (t) => {
+        if (t.mcpUrl && t.blocks) lists.push(await toolsLoaded(t.mcpUrl))
+      }
+    })
+    await r.send('d1', 'oi')
+    await r.idle()
+    await r.send('d1', 'olha', [{ name: 'print.png', mime: 'image/png', data: png(10) }])
+    await r.idle()
+    await r.send('d1', 'e este', [], undefined, undefined, { files: [{ name: 'nota.txt', data: Buffer.from('total: 10').toString('base64') }] })
+    await r.idle()
+    const mine = agentTurns()
+    expect(mine.map((t) => t.session?.resume)).toEqual([false, true, true])
+    expect(new Set(mine.map((t) => t.session!.id)).size).toBe(1)
+    expect(mine[1]!.images).toHaveLength(1)
+    // By name only until there is something to use them on: an engine with tool search doesn't read them on every call.
+    const loaded = (i: number): (boolean | undefined)[] => ['view_image', 'read_attachment'].map((n) => lists[i]!.find((t) => t.name === n)?.loaded)
+    expect(loaded(0)).toEqual([false, false])
+    expect(loaded(2)).toEqual([true, true])
   })
 })

@@ -33,7 +33,8 @@ import { WorkDrawer } from './WorkDrawer'
 import { useDesktopLayout } from './DesktopBar'
 import { useWho, WhoButton, WhoColumn } from './Who'
 import { FeedbackDraftCard } from './Feedback'
-import { lentComputersOf } from '../lent'
+import { lentComputersOf, missingComputers, worksOnMine } from '../lent'
+import { workplaceOf } from '../../../shared/workplace'
 import { archiveSkill, archiveThread, canEditChannel, restoreSkill,
   agentById,
   approvalsIn,
@@ -121,7 +122,7 @@ import { archiveSkill, archiveThread, canEditChannel, restoreSkill,
 import { askWay } from './OrgSectors'
 import { runStep } from '../board'
 import { ReachNote } from './Reach'
-import { ResultCard } from './ResultCard'
+import { ReplyFiles, ResultCard, TestPictures } from './ResultCard'
 import { MiniAppCard } from './MiniApp'
 import { LeveAnswered, LeveApproval, LeveArranged, LeveHanded, LeveThinking, LeveWork } from './leve/Message'
 import { LeveReplyLink } from './leve/team/ReplyLink'
@@ -137,7 +138,7 @@ import { COFRE } from '../../../shared/vault'
 import { PanelResize } from './SidebarResize'
 import { canRecord, NoSound, record, type Recording } from '../voice'
 import { useVoice, VoicePopover } from './VoiceSetup'
-import { ArtifactCard, ArtifactGallery, BrowserCard, ServiceCard, SidePanel, WidenButton } from './Panel'
+import { ArtifactCard, BrowserCard, ServiceCard, SidePanel, WidenButton } from './Panel'
 import { onComposerImages } from '../composer-attach'
 import { describeRoutine, when } from './Routines'
 import { Popover } from './Pages'
@@ -280,8 +281,10 @@ export function ConversationView({ id }: { id: string }): ReactNode {
     )
   const dmAgent = conv.kind === 'dm' ? members[0] : undefined
   const calledOnly = useStore(mentionsOnly) && conv.kind === 'channel'
-  // Who here runs its commands right on this computer: said once, up top, not on every message.
-  const onMac = members.filter(isMac)
+  // Who here runs its commands right on this computer: said once, up top, not on every message. In a DM on a server,
+  // not while the agent works on the computer I lent it.
+  const onMine = useStore((s) => !!dmAgent && worksOnMine(s, dmAgent))
+  const onMac = onMine ? [] : members.filter(isMac)
   // On a server an agent's "own computer" is the server: said as that, never as the person's laptop.
   const onServer = windowless()
   const names = onMac.map((a) => a.name).join(', ')
@@ -438,24 +441,40 @@ export function GuestStart({ conversationId }: { conversationId: string }): Reac
   )
 }
 
-// In a DM, while a computer lent to the server that its agent uses is off (the Tucano app is closed there): the
+// In a DM, while a computer lent to the server that its agent uses isn't connected (the Tucano app is closed there): the
 // agent still answers, but can't reach that computer until it's back. Nothing while every one is on.
 export function ComputerOff({ agent }: { agent: Agent }): ReactNode {
   const connectors = useStore((s) => s.connectors)
   const people = useStore((s) => s.people)
   const you = useStore((s) => s.you)
-  const off = lentComputersOf({ connectors, people, you }, agent).filter((c) => !c.on)
+  const isolated = useStore((s) => s.isolatedComputers)
+  const lent = lentComputersOf({ connectors, people, you }, agent)
+  const { off, instead } = missingComputers({ connectors, people, you }, agent)
   if (!off.length) return null
   const names = off.map((c) => c.name)
   const which = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} ${L('ui.conversation.and')} ${names.at(-1)}`
   const one = names.length === 1
+  // Connected again under the same name, as another connection: "it isn't connected, it is connected" would say nothing.
+  const twin = off.every((c) => instead.some((i) => i.name === c.name))
+  // What the agent does meanwhile (core/workplace.ts): nothing changes while another computer of mine is on, nor
+  // for one that works on the server anyway.
+  const where = workplaceOf(agent)
+  const without = off.every((c) => c.mine) && !lent.some((c) => c.mine && c.on) && where !== 'server'
+  const does = !without
+    ? L('ui.conversation.areOffNameAnswersButOnly', { hasOne: !!one, name: agent.name })
+    : where === 'computer_only'
+      ? L('ui.conversation.worksOnlyThere', { hasOne: !!one, name: agent.name })
+      : agent.computer && (agent.computerKind === 'mac' || isolated)
+        ? L('ui.conversation.worksFromTheServerMeanwhile', { hasOne: !!one, name: agent.name })
+        : L('ui.conversation.areOffNameAnswersButOnly', { hasOne: !!one, name: agent.name })
   return (
     <div className="computer-off" role="status" title={L('ui.conversation.tucanoIsClosedOnThisComputer')}>
       <Icon name="laptop" size={14} />
       <span className="grow">
         {L('ui.conversation.computers', { hasOne: !!one })}
         <b>{which}</b>
-        {L('ui.conversation.areOffNameAnswersButOnly', { hasOne: !!one, name: agent.name })}
+        {twin ? L('ui.lent.twinIsConnected', { hasOne: !!one, name: agent.name }) : does}
+        {!twin && instead.length > 0 && L('ui.lent.anotherIsConnected', { others: instead.map((c) => c.name).join(', '), name: agent.name, n: instead.length })}
       </span>
       {off.some((c) => c.mine) && (
         <button className="text-btn small" onClick={() => navigate({ kind: 'connectors' })}>
@@ -1065,13 +1084,8 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           {(run?.agentDraft || proposalsOf(run).some((p) => p.state !== 'applied')) && <Proposals message={message} />}
           {run?.feedbackDraft && <FeedbackDraftCard message={message} />}
           {run && <LeveArranged message={message} />}
-          {run?.artifactIds && (
-            <div className="artifacts">
-              {run.artifactIds.map((aid) => (
-                <ArtifactCard key={aid} id={aid} plain />
-              ))}
-            </div>
-          )}
+          {run?.artifactIds && <ReplyFiles message={message} leve />}
+          {run?.artifactIds && <TestPictures message={message} />}
           {agent && run?.services?.map((name) => <ServiceCard key={name} agentId={agent.id} name={name} />)}
           {agent && run?.browser && <BrowserCard agentId={agent.id} conversationId={message.conversationId} big={liveBrowser} />}
           {run?.status === 'stopped' && <p className="lvm__note">{L('ui.conversation.youStoppedItHere')}</p>}
@@ -1235,11 +1249,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
         {message.run?.delegation && message.conversationId !== message.run.delegation.conversationId && <DelegationChip at={message.run.delegation} from={agent?.id} />}
         {message.run?.delegation && message.id === message.run.delegation.rootId && <RequestNote at={message.run.delegation} from={agent?.name} />}
         {message.run?.wikiChanges?.map((cid) => <WikiChip key={cid} id={cid} />)}
-        {message.run?.artifactIds && (
-          <div className="artifacts">
-            <ArtifactGallery ids={message.run.artifactIds} />
-          </div>
-        )}
+        {message.run?.artifactIds && <ReplyFiles message={message} />}
         {agent && message.run?.services?.map((name) => <ServiceCard key={name} agentId={agent.id} name={name} />)}
         {agent && message.run?.browser && <BrowserCard agentId={agent.id} conversationId={message.conversationId} big={liveBrowser} />}
         {message.run?.status === 'stopped' && <div className="note">{L('ui.conversation.stoppedByYou')}</div>}
@@ -1264,7 +1274,12 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           </button>
         )}
         {/* (Not while what it handed on is still out: the line above says that, and the work isn't over.) */}
-        {message.run && !quiet && <Activity message={message} earlier={earlier} quiet={quiet} ended={ended} />}
+        {message.run && (
+          <div className="msg__record">
+            {!quiet && <Activity message={message} earlier={earlier} quiet={quiet} ended={ended} />}
+            {message.run.artifactIds && <TestPictures message={message} />}
+          </div>
+        )}
         {(hasFooter || resumable || retryable) && (
           <div className="msg__meta">
             {resumable && (

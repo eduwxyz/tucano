@@ -13,6 +13,16 @@ export const NODE_LINK_PATH = '/node/link'
 export const NODE_LINK_HEADER = 'x-tucano-node'
 // The largest message the computer may post (a file read, a screenshot as text).
 export const NODE_LINK_MAX_BYTES = 8 * 1024 * 1024
+// What the server says, in its MCP capabilities, when it can take a file to show in the conversation, with the
+// largest it takes ({ maxBytes }). A server that doesn't say it (an older one) isn't offered the tools that send one.
+export const NODE_FILES = 'tucano/files'
+// The largest file that fits a message, as base64, with room to spare.
+export const NODE_FILE_MAX_BYTES = 6_000_000
+// The tools that send one, and the tool each goes by: on a computer lent before they existed, they come turned on
+// if the person left that one on (it reaches the same things), instead of waiting to be found in the list.
+export const NODE_SHOW_FILE = 'node_show_file'
+export const NODE_SCREENSHOT = 'node_screenshot'
+export const NODE_SHOWS: Readonly<Record<string, string>> = { [NODE_SHOW_FILE]: 'node_read_file', [NODE_SCREENSHOT]: 'node_bash' }
 
 const SCHEME = 'tucano-node:'
 

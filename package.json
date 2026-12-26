@@ -1,6 +1,6 @@
 {
   "name": "tucano",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "private": true,
   "description": "Tucano: your team of AI agents on your computer, with scopes, approvals and budgets.",
   "homepage": "https://tucano.sh",
@@ -15,6 +15,7 @@
     "server": "node out/main/server.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
+    "test:changed": "node scripts/test-changed.mjs",
     "dist": "sh scripts/dist.sh",
     "dist:win": "npm run build && node scripts/whisper.mjs win x64 && electron-builder --win nsis --x64 --publish never",
     "install-app": "npm run dist && sh scripts/install-app.sh",

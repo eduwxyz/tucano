@@ -8,7 +8,7 @@ import type { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
 import { L } from '../shared/lang'
-import { cleanDevice, cleanMachine, NODE_LINK_HEADER, NODE_LINK_PATH, nodeOf, nodeUrl, type UplinkState, type UplinkStatus } from '../shared/node-link'
+import { cleanDevice, cleanMachine, NODE_LINK_HEADER, NODE_LINK_MAX_BYTES, NODE_LINK_PATH, nodeOf, nodeUrl, type UplinkState, type UplinkStatus } from '../shared/node-link'
 import type { Db } from './db'
 
 // What the core gets from the server's HTTP side for each link (or a test's stand-in): Electron's port shape.
@@ -58,43 +58,71 @@ export class PortTransport implements Transport {
 // ---------- on the server ----------
 
 export interface NodeLinksDeps {
-  db: Pick<Db, 'connectors' | 'saveConnector' | 'person' | 'ownerId'>
+  db: Pick<Db, 'connectors' | 'saveConnector' | 'person' | 'ownerId' | 'keyCreatedAt' | 'nodeKeys' | 'setNodeKey' | 'sawNode'>
   attach(connectorId: string, transport: Transport): Promise<void> // the connector manager connects over it
   connected?(connectorId: string): boolean // whether a computer's connector is on a line now
+  answers?(connectorId: string): Promise<boolean> // whether the computer on that line is really there (a dead line looks open for minutes)
   remove?(connectorId: string): Promise<void> // a computer's connector, gone (to make room for a new one)
   emitConnector?(id: string): void
 }
 
-// Computers one person may lend a server: a new one past this replaces their oldest that isn't on a line.
+// Computers one person may lend a server: a new one past this replaces the one of theirs away for the longest.
 export const MAX_COMPUTERS = 5
 
 export class NodeLinks {
   constructor(private deps: NodeLinksDeps) {}
 
-  // A computer called in: `person` signed in (undefined: the Tucano's owner, with its own token), `device` its
-  // id, `name` what it calls itself. Its connector (made the first time, kept after) connects over the port.
-  // Returns the connector's id, or undefined when the call isn't one (no device, an unknown person).
-  attach(port: LinkPort, o: { person?: string; device?: unknown; name?: unknown }): string | undefined {
+  // One call at a time per person: telling whether a call is a computer already here may wait for that computer.
+  private turns = new Map<string, Promise<unknown>>()
+
+  // A computer called in: `person` signed in (undefined: the Tucano's owner, with its own token), `key` the hash of
+  // the device key they signed in with (undefined with that token, which any number of computers may hold), `device`
+  // its id, `name` what it calls itself. Its connector (made the first time, kept after) connects over the port.
+  // Returns the connector's id, or undefined when the call isn't one (no device, an unknown person, hung up already).
+  attach(port: LinkPort, o: { person?: string; key?: unknown; device?: unknown; name?: unknown }): Promise<string | undefined> {
+    let gone = false
+    port.on('close', () => (gone = true))
+    const owner = o.person ?? this.deps.db.ownerId()
+    const p = (this.turns.get(owner) ?? Promise.resolve()).then(() => this.take(port, owner, o, () => gone))
+    const kept = p.catch(() => {})
+    this.turns.set(owner, kept)
+    void kept.then(() => this.turns.get(owner) === kept && this.turns.delete(owner))
+    return p
+  }
+
+  private async take(port: LinkPort, owner: string, o: { key?: unknown; device?: unknown; name?: unknown }, gone: () => boolean): Promise<string | undefined> {
     const { db } = this.deps
     const device = cleanDevice(o.device)
-    const owner = o.person ?? db.ownerId()
-    const who = db.person(owner)
-    if (!device || !who) {
+    if (!device || !db.person(owner)) {
       port.close()
       return undefined
     }
+    // Only a key that is this person's says anything about their computers.
+    const key = typeof o.key === 'string' && db.keyCreatedAt(owner, o.key) !== undefined ? o.key : undefined
     const machine = cleanMachine(o.name) || L('core.nodeLink.computer')
+    const theirs = (): Lent[] =>
+      db.connectors().filter((c) => {
+        const n = nodeOf(c.url)
+        return !!n && (n.owner ?? db.ownerId()) === owner
+      })
+    const byDevice = (): Lent | undefined => theirs().find((c) => nodeOf(c.url)!.device === device)
+    const nameOf = (person: string): string => (owner === db.ownerId() ? machine : L('core.nodeLink.machineNameSComputer', { machine, name: person }))
+    const same = byDevice() ? undefined : await this.sameComputer(theirs(), key, nameOf(db.person(owner)!.name))
+    // It hung up, or its person was removed, while the other line was being asked.
+    const who = db.person(owner)
+    if (gone() || !who) {
+      port.close()
+      return undefined
+    }
     // The Tucano's owner's computer goes by its name; anyone else's says it's a computer, and whose.
-    const name = owner === db.ownerId() ? machine : L('core.nodeLink.machineNameSComputer', { machine, name: who.name })
+    const name = nameOf(who.name)
     const url = nodeUrl(device, owner === db.ownerId() ? undefined : owner)
-    const theirs = db.connectors().filter((c) => {
-      const n = nodeOf(c.url)
-      return !!n && (n.owner ?? db.ownerId()) === owner
-    })
-    const found = theirs.find((c) => nodeOf(c.url)!.device === device)
-    // A new computer past the most one person lends: their oldest not on a line makes room; all on one, it's refused.
-    if (!found && theirs.length >= MAX_COMPUTERS) {
-      const idle = theirs.find((c) => !this.deps.connected?.(c.id))
+    const found = byDevice() ?? theirs().find((c) => c.id === same)
+    // A new computer past the most one person lends: of theirs not on a line, the one away the longest makes
+    // room; all on one, it's refused.
+    const all = theirs()
+    if (!found && all.length >= MAX_COMPUTERS) {
+      const idle = all.filter((c) => !this.deps.connected?.(c.id)).sort((a, b) => (a.seenAt ?? 0) - (b.seenAt ?? 0))[0]
       if (!idle || !this.deps.remove) {
         port.close()
         return undefined
@@ -102,7 +130,11 @@ export class NodeLinks {
       void this.deps.remove(idle.id)
     }
     const id = found?.id ?? randomUUID()
-    if (!found || found.name !== name) db.saveConnector({ id, name, kind: 'remote', url, auth: 'none' })
+    if (!found || found.name !== name || found.url !== url) db.saveConnector({ id, name, kind: 'remote', url, auth: 'none' })
+    db.setNodeKey(id, key)
+    db.sawNode(id)
+    // Before the transport's own, which tells the pages the computer left: they read when it was last here.
+    port.on('close', () => db.sawNode(id))
     if (found?.name !== name) this.deps.emitConnector?.(id)
     void this.deps.attach(id, new PortTransport(port)).catch((e: unknown) => {
       console.error('[node-link]', e)
@@ -110,7 +142,23 @@ export class NodeLinks {
     })
     return id
   }
+
+  // A computer whose app lost its data comes back with another id and the same key: it is the same computer, and
+  // keeps its connector with everything given to it (the agents' access, the tools' classes, what is always allowed).
+  // Not when the computer there still answers: then two computers hold one key (a copied disk), and each has its own.
+  private async sameComputer(theirs: Lent[], key: string | undefined, name: string): Promise<string | undefined> {
+    if (!key) return undefined
+    const keys = this.deps.db.nodeKeys()
+    const held = theirs.filter((c) => keys.get(c.id) === key)
+    // A key already known to be on two computers says which only along with the name; still two, none is guessed.
+    const could = held.length > 1 ? held.filter((c) => c.name === name) : held
+    if (could.length !== 1) return undefined
+    const { id } = could[0]!
+    return (await this.deps.answers?.(id)) ? undefined : id
+  }
 }
+
+type Lent = ReturnType<Db['connectors']>[number]
 
 // ---------- on the computer ----------
 
@@ -245,8 +293,17 @@ export class NodeUplink {
     const post = async (m: JSONRPCMessage): Promise<void> => {
       const url = new URL(NODE_LINK_PATH, this.o.origin)
       url.searchParams.set('id', link)
-      const r = await f(url, { method: 'POST', headers: this.headers({ 'content-type': 'application/json' }), body: JSON.stringify(m), signal: abort.signal, redirect: 'error' })
-      void r.body?.cancel()
+      const send = async (body: string): Promise<Response> => {
+        const r = await f(url, { method: 'POST', headers: this.headers({ 'content-type': 'application/json' }), body, signal: abort.signal, redirect: 'error' })
+        void r.body?.cancel()
+        return r
+      }
+      // An answer too big for the line (or for a proxy in front of the server) goes as the reason, so the call
+      // ends there with it instead of waiting for an answer that never comes.
+      const body = JSON.stringify(m)
+      const over = Buffer.byteLength(body) > NODE_LINK_MAX_BYTES
+      let r = await send(over ? JSON.stringify(tooLong(m, body.length)) : body)
+      if (r.status === 413 && !over) r = await send(JSON.stringify(tooLong(m, body.length)))
       if (!r.ok) throw new Error(`HTTP ${r.status}`)
     }
     try {
@@ -276,6 +333,15 @@ export class NodeUplink {
       await server?.close().catch(() => {})
     }
   }
+}
+
+// The same answer, when it doesn't fit: a tool's says so as its result, any other as an error.
+function tooLong(m: JSONRPCMessage, bytes: number): JSONRPCMessage {
+  if (!('id' in m) || !('result' in m)) return m
+  const text = L('core.nodeLink.answerTooBig', { mb: (bytes / 1_000_000).toFixed(1) })
+  return Array.isArray((m.result as { content?: unknown }).content)
+    ? { jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text }], isError: true } }
+    : { jsonrpc: '2.0', id: m.id, error: { code: -32000, message: text } }
 }
 
 // The computer's side of MCP: what comes down the stream goes in, answers go up as posts.

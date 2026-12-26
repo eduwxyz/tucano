@@ -5,7 +5,8 @@ import { join, sep } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import type { Agent, EngineId, Settings } from '../src/shared/types'
-import { artifactKind, checkFolder, clipOutput, Computers, containerPath, folderName, formatExec, HARDENING, hostUrl, lentProblem, lentWhereTheyAre, listening, mountArgs } from '../src/core/computer'
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import { artifactKind, checkFolder, clipOutput, Computers, containerPath, folderName, formatExec, HARDENING, hostUrl, lentProblem, lentWhereTheyAre, listening, MAX_EDIT_BYTES, mountArgs } from '../src/core/computer'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine } from '../src/core/engines/types'
@@ -142,6 +143,60 @@ describe('lent folders', () => {
   })
 })
 
+// edit_file inside the computer, with a `docker` that runs the command right here: the whole path from
+// the tool to the file, on every machine with bash, Docker or not.
+describe.skipIf(process.platform === 'win32')('editing a file inside the computer', () => {
+  let dir: string
+  let path: string | undefined
+  let computers: Computers
+  const edit = async (file: string, oldText: string, newText: string, all = false): Promise<{ text: string; isError: boolean }> => {
+    const r = await (computers as unknown as { editFile(id: string, a: Record<string, unknown>): Promise<CallToolResult> }).editFile('ana', { path: file, old_text: oldText, new_text: newText, replace_all: all })
+    return { text: (r.content[0] as { text: string }).text, isError: !!r.isError }
+  }
+
+  beforeAll(() => {
+    dir = realpathSync(mkdtempSync(join(tmpdir(), 'ad-edit-')))
+    // `docker exec … timeout -k 5 30 bash -lc <command>`: what comes after the time limit runs here.
+    writeFileSync(join(dir, 'docker'), '#!/bin/bash\nwhile [ "$1" != "timeout" ]; do shift; [ $# -eq 0 ] && exit 1; done\nshift 4\nshift 2\nexec bash -c "$1"\n', { mode: 0o755 })
+    path = process.env['PATH']
+    process.env['PATH'] = `${dir}:${path}`
+    computers = new Computers({ db: new Db(join(dir, 'test.db')), dataDir: dir, emit: () => {} })
+    ;(computers as unknown as { hostOwner(): Promise<null> }).hostOwner = async () => null
+  })
+  afterAll(() => {
+    process.env['PATH'] = path
+  })
+
+  it('keeps the rest of a file longer than what read_file returns', async () => {
+    const lines = Array.from({ length: 60_000 }, (_, i) => `const linha_${i} = 'ação número ${i}'`) // past the 2 MB a command's output keeps, too
+    const file = join(dir, "grande d'água.ts")
+    writeFileSync(file, lines.join('\n'))
+    expect((await edit(file, lines[59_990]!, 'fim $&')).isError).toBe(false)
+    lines[59_990] = 'fim $&'
+    expect(readFileSync(file, 'utf8')).toBe(lines.join('\n'))
+  })
+
+  it('refuses what it would spoil, and leaves the file as it was', async () => {
+    const cases: [string, Buffer, RegExp][] = [
+      ['latin1.txt', Buffer.from('preço da ação\ntotal: 1\n', 'latin1'), /UTF-8/],
+      ['enorme.log', Buffer.alloc(MAX_EDIT_BYTES + 1, 'total: 1\n'), /10 MB/],
+      ['bin.dat', Buffer.from('total: 1\0'), /binário/],
+      ['vazio.txt', Buffer.alloc(0), /não está no arquivo/]
+    ]
+    for (const [name, data, why] of cases) {
+      const file = join(dir, name)
+      writeFileSync(file, data)
+      const r = await edit(file, 'total: 1', 'total: 2', true)
+      expect(r.isError).toBe(true)
+      expect(r.text).toMatch(why)
+      expect(readFileSync(file).equals(data)).toBe(true)
+    }
+    expect((await edit(join(dir, 'nao-existe.txt'), 'a', 'b')).isError).toBe(true)
+    expect(existsSync(join(dir, 'nao-existe.txt'))).toBe(false)
+    expect((await edit(dir, 'a', 'b')).text).toContain('é uma pasta')
+  })
+})
+
 // The rest needs Docker running and the base image; skipped otherwise.
 const hasDocker = ((): boolean => {
   try {
@@ -216,6 +271,10 @@ describe.skipIf(!hasDocker)('computer (Docker)', () => {
     expect((await run('read_file', { path: '/work/notas/a.txt' })).text).toBe('um\ntrês\n')
     expect(readFileSync(join(computers.folder(lia.id), 'notas/a.txt'), 'utf8')).toBe('um\ntrês\n')
     expect((await run('edit_file', { path: 'notas/a.txt', old_text: 'nada', new_text: 'x' })).isError).toBe(true)
+    const big = Array.from({ length: 60_000 }, (_, i) => `linha ${i}: ação`).join('\n')
+    expect((await run('write_file', { path: 'notas/grande.txt', content: big })).isError).toBe(false)
+    expect((await run('edit_file', { path: 'notas/grande.txt', old_text: 'linha 59999: ação', new_text: 'fim' })).isError).toBe(false)
+    expect(readFileSync(join(computers.folder(lia.id), 'notas/grande.txt'), 'utf8')).toBe(big.replace('linha 59999: ação', 'fim'))
   }, 30_000)
 
   it('cannot reach the Mac through a symlink in /work', async () => {

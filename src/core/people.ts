@@ -2,6 +2,7 @@
 // comes in (an invite, then a key). A desktop has one person, its owner; a server has
 // whoever was invited. A DM is its person's alone: not even the owner reads it.
 import { nodeOf } from '../shared/node-link'
+import { workplaceOnGrant } from '../shared/workplace'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { accountEmail } from '../shared/account-email'
 import { isLang, L, type Lang } from '../shared/lang'
@@ -118,6 +119,7 @@ export function shareComputer(db: Db, person: Person, connectorId: string, agent
   if (!owner) throw new Error(L('core.people.thatIsntALentComputer'))
   if (owner !== person.id && !isAdmin(person)) throw new Error(L('core.people.onlyWhoeverLentTheComputer'))
   const want = new Set(agentIds)
+  const connectors = db.connectors()
   const changed: Agent[] = []
   // Only the agents this person sees: someone who reaches part of the team touches only that part.
   for (const a of agentsFor(db, person, db.agents())) {
@@ -127,7 +129,8 @@ export function shareComputer(db: Db, person: Person, connectorId: string, agent
     const grants = { ...a.grants }
     if (want.has(a.id)) grants[connectorId] = 'read_write'
     else delete grants[connectorId]
-    db.saveAgent({ ...a, grants })
+    const workplace = want.has(a.id) ? workplaceOnGrant(a, connectors) : a.workplace
+    db.saveAgent({ ...a, grants, ...(workplace ? { workplace } : {}) })
     changed.push(db.agent(a.id)!)
   }
   return changed
@@ -548,8 +551,12 @@ export class People {
     // the one kept here, which may carry a key): what they are asked to connect shows its name and mark, not a globe.
     const known = c.scope === 'person' ? entryOf(c) : undefined
     const store = known?.local ? { command: known.local.command, args: known.local.args.filter((a) => !a.includes('{')) } : known?.url && !known.url.includes('{') ? { url: known.url } : {}
-    if (!isAdmin(person)) return { id: c.id, name: c.name, kind: c.kind, auth: c.auth, status: c.status, tools: c.tools, ...(c.scope ? { scope: c.scope } : {}), ...store, ...own }
-    return { ...team, ...(c.args ? { args: redactArgs(c.args) } : {}), ...(c.url ? { url: redactUrl(c.url) } : {}), ...(c.error ? { error: maskSecrets(c.error) } : {}), ...(c.errorDetail ? { errorDetail: maskSecrets(c.errorDetail) } : {}), ...own, ...who }
+    // A computer lent to this server: its address is an id and whose it is, no key. Its person needs it to know it as
+    // theirs and pick its agents (shareComputer), whatever their role; anyone else's only an admin sees as a computer.
+    const node = nodeOf(c.url)
+    const lent = node && person.id && node.owner === person.id ? { url: c.url, ...(c.seenAt ? { seenAt: c.seenAt } : {}) } : {}
+    if (!isAdmin(person)) return { id: c.id, name: c.name, kind: c.kind, auth: c.auth, status: c.status, tools: c.tools, ...(c.scope ? { scope: c.scope } : {}), ...store, ...lent, ...own }
+    return { ...team, ...(c.args ? { args: redactArgs(c.args) } : {}), ...(c.url ? { url: node ? c.url : redactUrl(c.url) } : {}), ...(c.error ? { error: maskSecrets(c.error) } : {}), ...(c.errorDetail ? { errorDetail: maskSecrets(c.errorDetail) } : {}), ...own, ...who }
   }
 
   // Whether this person may see a file or page that came from a conversation (none: everyone).

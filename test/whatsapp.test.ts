@@ -126,13 +126,18 @@ describe('settings and access', () => {
       { agentId: 'a1', chat: '', level: 'reply', send: 'auto' },
       { agentId: 'a1', chat: 'c2', level: 'read', send: 'auto' },
       { agentId: 'a1', chat: 'c3', level: 'weird', send: 'weird' },
-      { agentId: 'a1', chat: '120363000000000001@g.us', level: 'reply', send: 'auto' }, // a group is never a conversation here
+      { agentId: 'a1', chat: '120363000000000001@g.us', level: 'reply', send: 'auto' }, // a group: the agent answers when called unless told otherwise
+      { agentId: 'a1', chat: '120363000000000002@g.us', level: 'reply', send: 'ask', wake: 'every' },
+      { agentId: 'a1', chat: 'c4', level: 'reply', send: 'ask', wake: 'every' }, // "wake" only means something in a group
       null
     ] as unknown as WhatsAppAccess[]
     expect(cleanAccess(rows, new Set(['a1']))).toEqual([
       { agentId: 'a1', chat: 'c1', level: 'reply', send: 'auto' },
       { agentId: 'a1', chat: 'c2', level: 'read', send: 'ask' }, // "send" only means something when answering
-      { agentId: 'a1', chat: 'c3', level: 'read', send: 'ask' }
+      { agentId: 'a1', chat: 'c3', level: 'read', send: 'ask' },
+      { agentId: 'a1', chat: '120363000000000001@g.us', level: 'reply', send: 'auto', wake: 'called' },
+      { agentId: 'a1', chat: '120363000000000002@g.us', level: 'reply', send: 'ask', wake: 'every' },
+      { agentId: 'a1', chat: 'c4', level: 'reply', send: 'ask' }
     ])
   })
 
@@ -527,7 +532,7 @@ describe('the tools agents get', () => {
   })
 })
 
-describe('groups are left out', () => {
+describe('groups nobody was given', () => {
   const GROUP = '120363000000000001@g.us'
   const CONTACT = '5511900000001@s.whatsapp.net'
   let dir: string
@@ -540,7 +545,7 @@ describe('groups are left out', () => {
     dir = mkdtempSync(join(tmpdir(), 'wa-groups-'))
     store = new WhatsAppStore(dir)
     store.addNumber({ id: 'n1', name: 'Loja', description: '', kind: 'qr', settings: defaultSettings(), createdAt: 1 })
-    // The agent answers every conversation of the number, so only the group rule can keep a message out.
+    // The agent answers every conversation of the number, which never covers a group.
     store.setAccess('n1', [{ agentId: 'ag', chat: ALL_CHATS, level: 'reply', send: 'auto' }])
     woken = []
     const runtime = { view: { status: 'connected' as const }, paused: new Map<string, number>(), tail: Promise.resolve() }
@@ -565,25 +570,23 @@ describe('groups are left out', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it('ignores a message from a group: nothing is stored and no agent wakes', () => {
-    const base = { fromMe: false, ours: false, text: 'oi', at: Date.now(), live: true }
-    arrivals.message('n1', { ...base, id: 'g1', chat: GROUP, chatName: 'Família' })
+  it('are never opened by "every conversation": nothing said there is stored and no agent wakes', () => {
+    const base = { fromMe: false, ours: false, text: 'oi Vendas', at: Date.now(), live: true }
+    arrivals.message('n1', { ...base, id: 'g1', chat: GROUP, author: { id: CONTACT, name: 'Ana' }, mentionsMe: true })
     arrivals.change('n1', { chat: GROUP, target: 'g1', kind: 'reaction', emoji: '👍', fromMe: false, at: Date.now() })
     arrivals.message('n1', { ...base, id: 'c1', chat: CONTACT, chatName: 'Ana' })
     vi.advanceTimersByTime(60_000)
-    expect(store.chats('n1').map((c) => c.id)).toEqual([CONTACT])
     expect(store.messages('n1', GROUP, 10)).toEqual([])
     expect(store.messages('n1', CONTACT, 10).map((m) => m.id)).toEqual(['c1'])
     expect(woken.map((w) => w.chat.id)).toEqual([CONTACT])
   })
 
-  it('never keeps a group as a conversation, from the directory or from a stray write', () => {
-    expect(keep(GROUP)).toBe(false)
+  it('keep only their name, for the person to pick them by', () => {
+    expect(keep(GROUP)).toBe(true)
+    expect(keep('status@broadcast')).toBe(false)
     expect(keep(CONTACT)).toBe(true)
-    expect(contactPatchOf({ chat: GROUP, name: 'Família' })).toBeUndefined()
+    expect(contactPatchOf({ chat: GROUP, name: 'Família', pushName: 'Ana', phone: '5511900000001' })).toEqual({ id: GROUP, name: 'Família' })
     expect(contactPatchOf({ chat: CONTACT, name: 'Ana' })).toMatchObject({ id: CONTACT, name: 'Ana', phone: '5511900000001' })
-    store.upsertChat('n1', { id: GROUP, name: 'Família' })
-    expect(store.chats('n1')).toEqual([])
   })
 })
 
@@ -829,6 +832,9 @@ class FakeLink implements Link {
   checkPhone(phone: string) {
     return this.rec('check_phone', { phone }, { exists: true, chat: `${phone}@s.whatsapp.net`, phone })
   }
+  groups() {
+    return this.rec('groups', {}, { groups: [] as { chat: string; name?: string }[] }).then((r) => r.groups)
+  }
   contacts() {
     return this.rec('contacts', {}, { contacts: [{ chat: '5511900000009@s.whatsapp.net', name: 'Caio (agenda)' }] }).then((r) => r.contacts)
   }
@@ -836,7 +842,6 @@ class FakeLink implements Link {
 
 describe('WhatsApp service through the link program', () => {
   const ANA = '5511900000001@s.whatsapp.net'
-  const GROUP = '120363000000000001@g.us'
   const agent = { id: 'ag', name: 'Vendas' }
   let dir: string
   let wa: WhatsApp
@@ -974,14 +979,6 @@ describe('WhatsApp service through the link program', () => {
     expect(asked).toMatchObject({ ref: 'REF-1', maxBytes: MEDIA_IN_MAX })
     expect(String(asked['path']).startsWith(join(dir, 'whatsapp-media', id) + sep)).toBe(true)
     await vi.waitFor(async () => expect((await wa.call(agent, 'whatsapp_media', { number: id, chat: ANA, message: 'IMG1' })).image?.mimeType).toBe('image/png'))
-  })
-
-  it('never keeps anything of a group, should one reach it', async () => {
-    const id = await connected()
-    last().emit(message({ chat: GROUP }))
-    last().emit({ event: 'contact', chat: GROUP, name: 'Família' })
-    last().emit({ event: 'change', kind: 'reaction', chat: GROUP, target: 'X', fromMe: false, emoji: '👍', at: Date.now() })
-    expect((await wa.chats(id)).map((c) => c.id)).not.toContain(GROUP)
   })
 
   it('says the number needs linking again when WhatsApp ends the link, and lets the program go', async () => {

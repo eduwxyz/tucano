@@ -197,6 +197,32 @@ describe('Onde trabalha on a server', () => {
     expect(saveAgent).toHaveBeenCalledWith(expect.objectContaining({ id: 'a1', grants: {} }), [])
   })
 
+  it('with the server and your computer: which one it works on, said in the line above; only an admin changes it', async () => {
+    const both = { computer: true, computerKind: 'mac', grants: { mac1: 'read_write' } } as const
+    const choice = (): HTMLElement | null => card().querySelector('[aria-label="Onde fazer o trabalho"]')
+    await onServer(lia({ ...both, workplace: 'computer_first' }), { connectors: [node] })
+    expect(lead()).toContain('Lia trabalha no MacBook Air de Ana. Se não estiver conectado, trabalha direto no servidor.')
+    expect(choice()?.textContent).toContain('Seu computador primeiro')
+    expect(text()).toContain('Num time, é o computador de quem pede')
+    await onServer(lia({ ...both, workplace: 'computer_only' }), { connectors: [node] })
+    expect(lead()).toContain('Lia trabalha só no MacBook Air de Ana.')
+    await onServer(lia({ ...both, workplace: 'server' }), { connectors: [node] })
+    expect(lead()).toContain('Lia trabalha direto no servidor, e no MacBook Air de Ana só quando você pedir.')
+    await onServer(lia(both), { connectors: [node] })
+    expect(choice()?.textContent).toContain('Ele escolhe')
+    await onServer(lia(both), { connectors: [node], you: 'bia' })
+    expect(choice()?.hasAttribute('disabled')).toBe(true)
+  })
+
+  it('nothing to choose with one place only, and the first computer given comes first', async () => {
+    await onServer(lia({ computer: false, grants: { mac1: 'read_write' } }), { connectors: [node] })
+    expect(text()).not.toContain('Onde fazer o trabalho')
+    await onServer(lia({ computer: true, computerKind: 'mac' }), { connectors: [node] })
+    expect(text()).not.toContain('Onde fazer o trabalho')
+    await flip('Usa o MacBook Air de Ana')
+    expect(saveAgent).toHaveBeenCalledWith(expect.objectContaining({ grants: { mac1: 'read_write' }, workplace: 'computer_first' }), [])
+  })
+
   it('a member gives their own computer through the core, since they can’t save the agent', async () => {
     await onServer(lia({ computer: false }), { connectors: [{ ...bias, status: 'connected' } as State['connectors'][number]], you: 'bia' })
     await flip('Usa o iMac de Bia')
@@ -206,11 +232,11 @@ describe('Onde trabalha on a server', () => {
 
   it("someone else's computer shows, off or on, but only its person turns it", async () => {
     await onServer(lia({ computer: false, grants: { mac2: 'read_write' } }), { connectors: [bias] })
-    expect(text()).toContain('iMac de Biaemprestado por Bia ·  desligado')
+    expect(text()).toContain('iMac de Biaemprestado por Bia ·  não conectado')
     expect(text()).toContain('só Bia libera')
     expect(toggle('Usa o iMac de Bia').getAttribute('aria-checked')).toBe('true')
     expect(toggle('Usa o iMac de Bia').hasAttribute('disabled')).toBe(true)
-    expect(lead()).toContain('Lia trabalha no iMac de Bia (desligado agora).')
+    expect(lead()).toContain('Lia trabalha no iMac de Bia (não conectado agora).')
     // None of the viewer's own is lent: how to lend it, still.
     expect(text()).toContain('Deixar este servidor usar este computador')
   })
