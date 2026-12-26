@@ -25,10 +25,7 @@ beforeEach(() => {
   mkdirSync(temp)
   for (const name of ['TMPDIR', 'TEMP', 'TMP']) vi.stubEnv(name, temp)
 })
-afterEach(() => {
-  vi.unstubAllEnvs()
-  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
-})
+afterEach(() => vi.unstubAllEnvs()) // the folder goes with the run's: on Windows a process on its way out still holds it
 
 describe('an agent whose instructions are too long for an argument', () => {
   let engine: Engine
