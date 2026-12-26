@@ -39,6 +39,7 @@ export interface Background {
   told?: boolean // the agent was called back about it
   person?: string // who it is for
   job?: string // the piece of work it is part of (src/core/jobs.ts)
+  lane?: string // Run.lane of the reply that left it
   work?: string
 }
 
@@ -108,6 +109,7 @@ export interface BackgroundsDeps {
 
 export class Backgrounds {
   private watching = new Set<string>()
+  private waiting = new Map<string, (b: Background) => void>() // settled()
   private closed = false
   constructor(private deps: BackgroundsDeps) {}
 
@@ -126,6 +128,21 @@ export class Backgrounds {
     this.deps.changed(b)
     void this.watch(id)
     return b
+  }
+
+  // It ended within `ms`: how. Undefined when it goes on.
+  settled(id: string, ms: number): Promise<Background | undefined> {
+    const b = this.deps.store.get(id)
+    if (b && b.state !== 'running') return Promise.resolve(b)
+    return new Promise((resolve) => {
+      const done = (x?: Background): void => {
+        clearTimeout(timer)
+        this.waiting.delete(id)
+        resolve(x)
+      }
+      const timer = setTimeout(done, ms)
+      this.waiting.set(id, done)
+    })
   }
 
   // The app opened again: what was left running is looked at, and what ended with nobody told is told.
@@ -154,6 +171,7 @@ export class Backgrounds {
     const over = { ...b, ...how, endedAt: this.now() }
     this.deps.store.save(over)
     this.deps.changed(over)
+    this.waiting.get(b.id)?.(over)
     return over
   }
 
@@ -180,6 +198,7 @@ export class Backgrounds {
           await this.wait(AWAY_MS) // the computer isn't there now: it may be back, with this still running
           continue
         }
+        if (this.closed) return // the app is closing: what it finds when it opens again counts
         const still = this.deps.store.get(id)
         if (still?.state !== 'running') return
         if (!look) {

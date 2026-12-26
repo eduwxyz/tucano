@@ -28,6 +28,7 @@ type Play = (call: Call, turn: Turn) => Promise<string>
 const NAMES = ['claude', 'codex', 'opencode', 'pi', 'antigravity', 'cursor', 'grok', 'cline', 'hermes', 'endpoint', 'copilot', 'dsh'] as const
 
 let dir: string, db: Db, connectors: ConnectorManager, gateway: Gateway, lent: Lent, runner: Runner, id: string
+let grace = 0
 let turns: Turn[], told: { title: string; body: string }[], got: string[], plays: Record<string, Play[]>
 
 const bash = async (args: Record<string, unknown>): Promise<ReturnType<typeof textResult>> =>
@@ -67,6 +68,9 @@ const start = (): Runner =>
     notify: (title, body) => void told.push({ title, body }),
     workDir: join(dir, 'work'),
     dataDir: dir,
+    get backgroundGraceMs() {
+      return grace
+    },
     computers: { call: async (_a: Agent, name: string, args: Record<string, unknown>) => ({ result: name === 'bash' ? await bash(args) : textResult('ok') }) } as unknown as Computers
   })
 const replies = (conversation = 'dm'): Message[] => db.recentMessages(conversation, 50, null).filter((m) => m.author.kind === 'agent')
@@ -77,6 +81,8 @@ beforeEach(async () => {
   turns = []
   told = []
   got = []
+  grace = 0
+  delete engine.sessions
   plays = { lia: [], rui: [] }
   db = new Db(join(dir, 'server.db'))
   connectors = new ConnectorManager({ db, secrets: new Secrets(db, plainCipher), emit: () => {}, openUrl: () => {}, oauthCallbackUrl: () => 'http://127.0.0.1:1/cb' })
@@ -123,6 +129,64 @@ describe('a command left running', () => {
     expect(replies()[0]!.run?.steps.find((x) => x.tool === 'bash')).toMatchObject({ status: 'error', error: expect.stringContaining('exit code 2: 12 passaram') })
     expect(card).toContain('Nada como "passaram" rodou') // while it still runs, it proves nothing
     expect(replies()[1]!.run?.result?.proof?.step).toMatchObject({ failed: true })
+  })
+
+  it('one that ends right away is answered like any other, and calls no one back', async () => {
+    grace = 10_000
+    plays['lia'] = [async (call) => ((await call('bash', { command: 'echo pronto; exit 3', description: 'o build', background: true })).includes('pronto') ? 'Montei.' : 'nada')]
+    await runner.send('dm', 'monte')
+    await runner.idle()
+    expect(got[0]).toContain('exit code 3')
+    expect(replies().map((m) => m.text)).toEqual(['Montei.'])
+    expect(db.openBackground()).toEqual([])
+    expect(told).toHaveLength(1)
+  })
+
+  it('one that ends while its reply still works goes with the next call, and calls no one back', async () => {
+    plays['lia'] = [
+      async (call) => {
+        await call('bash', { command: 'echo instalado', description: 'as dependências', background: true })
+        await until(() => db.openBackground()[0]?.state === 'done')
+        return (await call('bash', { command: 'echo li' })).includes('terminou bem: "as dependências"') ? 'Li e instalei.' : 'nada'
+      }
+    ]
+    await runner.send('dm', 'prepare')
+    await runner.idle()
+    expect(got[1]).toContain('instalado')
+    expect(replies().map((m) => m.text)).toEqual(['Li e instalei.'])
+    expect(db.openBackground()).toEqual([])
+  })
+
+  it('two that end together call the agent back once', async () => {
+    plays['lia'] = [
+      async (call) => (await call('bash', { command: 'sleep 1; echo um', description: 'um', background: true }), await call('bash', { command: 'sleep 1; echo dois', description: 'dois', background: true }), await until(() => db.openBackground().every((b) => b.state === 'done')), 'Rodando.'),
+      async () => 'Prontos.'
+    ]
+    await runner.send('dm', 'rode os dois')
+    await until(() => replies().some((m) => m.text === 'Prontos.'))
+    await runner.idle()
+    expect(turns).toHaveLength(2)
+    expect(turns[1]!.prompt).toMatch(/"um"[\s\S]*"dois"/)
+  })
+
+  it("isn't held by another work of the same agent in the same conversation", async () => {
+    engine.sessions = true
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    plays['lia'] = [async (call) => (await call('bash', { command: 'echo a' }), await held, 'Primeiro pronto.'), long('sleep 1; echo b', 'o segundo'), async () => 'Segundo pronto.']
+    await runner.send('dm', 'faz o primeiro')
+    await until(() => got.length === 1)
+    await runner.send('dm', 'faz o segundo')
+    await until(() => replies().some((m) => m.text === 'Segundo pronto.')) // with the first still at work
+    expect(replies().find((m) => m.run?.status === 'working')).toBeDefined()
+    const [second, back] = ['Rodando o segundo.', 'Segundo pronto.'].map((x) => replies().find((m) => m.text === x)!.run!)
+    expect(back!.lane).toBe(second!.lane)
+    expect(second!.lane).toBeDefined()
+    expect(turns[2]!.session).toMatchObject({ id: turns[1]!.session!.id, resume: true }) // it knows what it had read
+    expect(turns[0]!.session!.id).not.toBe(turns[1]!.session!.id)
+    release()
+    await runner.idle()
+    expect(replies().find((m) => m.text === 'Primeiro pronto.')!.run!.lane).toBeUndefined()
   })
 
   it('runs on a lent computer, which is never sent a word it does not know', async () => {

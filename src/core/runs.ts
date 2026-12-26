@@ -90,6 +90,9 @@ const workThread = (d: Pick<Delegation, 'rootId' | 'threadId'>): string => d.thr
 const GITHUB = 'github'
 // A command the agent doesn't wait for (background.ts).
 const BACKGROUND_PARAM = 'background'
+// One that ends this soon is answered like any other: most builds and installs do, and a reply that ended to wait for
+// them came back a moment later, one message more for nothing.
+const BACKGROUND_GRACE_MS = 15_000
 const inBackground = (args: Record<string, unknown>): boolean => args[BACKGROUND_PARAM] === true && typeof args['command'] === 'string' && !!args['command'].trim()
 // A lent computer's terminal doesn't know of it: it never goes there.
 const withoutBackground = (args: Record<string, unknown>): Record<string, unknown> => {
@@ -405,6 +408,7 @@ export interface RunnerDeps {
   wiki?: Pick<Wiki, 'indexText' | 'search' | 'page' | 'count' | 'kinds' | 'view' | 'heldTitles' | 'outOfReach'> // without it, agents have no wiki
   docs?: Docs // Documentos, for the agents' document tools; without it, agents have none
   wikiCurator?: { afterReply(conversationId: string): void } // reads the conversation after a reply, to keep what lasts
+  backgroundGraceMs?: number // tests: how long a command left running is waited for at first (BACKGROUND_GRACE_MS)
   timers?: { wait(ms: number, signal?: AbortSignal): Promise<void>; now(): number } // how the app waits on a pending result; tests pass a fake clock
   feedbackOn?: () => boolean // feedback to the people who make Tucano can be sent from here (core/feedback.ts); without it, the Tuca can't write one
 }
@@ -555,7 +559,7 @@ const doneTitle = (agent: Agent, msg: Message | undefined): string => {
 }
 
 // emptyRetried: this reply already goes on from one that ended without writing anything (see `continue`).
-type ReplyOpts = { background?: string; routineCurrent?: () => boolean; study?: boolean; webhook?: boolean; askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; task?: string; work?: string; routine?: boolean; routineAsk?: string; continues?: string; threadId?: string; trigger?: string; replyTo?: string; for?: string[]; outside?: boolean; whatsapp?: string; handed?: string; emptyRetried?: boolean; rev?: number } // rev: what the message it answers was when this was asked for (revision); for: person id(s) it's for, read fresh when it starts (an answer back or follow-up); whatsapp: woken by messages of that WhatsApp conversation (chatKey)
+type ReplyOpts = { background?: string[]; lane?: string; routineCurrent?: () => boolean; study?: boolean; webhook?: boolean; askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; task?: string; work?: string; routine?: boolean; routineAsk?: string; continues?: string; threadId?: string; trigger?: string; replyTo?: string; for?: string[]; outside?: boolean; whatsapp?: string; handed?: string; emptyRetried?: boolean; rev?: number } // rev: what the message it answers was when this was asked for (revision); for: person id(s) it's for, read fresh when it starts (an answer back or follow-up); whatsapp: woken by messages of that WhatsApp conversation (chatKey)
 
 // What a person wrote into a reply that was already running (`send` with mode 'steer'): the agent
 // reads it with its next tool result, and the reply's own chain carries it, in their words, from the
@@ -1273,13 +1277,13 @@ export class Runner {
   }
 
   // Starts what an agent asked to leave running, with the call as it was judged, and tells it to end its reply.
-  private async leaveRunning(args: Record<string, unknown>, o: { agent: Agent; msg: Message; person?: string; connectorId?: string }, call: (args: Record<string, unknown>) => Promise<CallToolResult>): Promise<CallToolResult> {
+  private async leaveRunning(args: Record<string, unknown>, o: { agent: Agent; msg: Message; person?: string; connectorId?: string; replying?: true }, call: (args: Record<string, unknown>) => Promise<CallToolResult>): Promise<CallToolResult> {
     const command = String(args['command']).trim()
     const what = describedAs(args) || snip(maskSecrets(command), 80)
     const step = o.msg.run?.steps.findLast((s) => s.status === 'running' && s.tool)?.id
     let failed: CallToolResult | undefined
     const b = await this.backgrounds.start(
-      { agentId: o.agent.id, conversationId: o.msg.conversationId, ...(o.msg.threadId ? { threadId: o.msg.threadId } : {}), messageId: o.msg.id, ...(step ? { step } : {}), ...(o.connectorId ? { connectorId: o.connectorId } : {}), what, command: maskSecrets(command), ...(o.person ? { person: o.person } : {}), ...(o.msg.run?.job ? { job: o.msg.run.job } : {}), ...(o.msg.run?.work ? { work: o.msg.run.work } : {}) },
+      { agentId: o.agent.id, conversationId: o.msg.conversationId, ...(o.msg.threadId ? { threadId: o.msg.threadId } : {}), messageId: o.msg.id, ...(step ? { step } : {}), ...(o.connectorId ? { connectorId: o.connectorId } : {}), what, command: maskSecrets(command), ...(o.person ? { person: o.person } : {}), ...(o.msg.run?.job ? { job: o.msg.run.job } : {}), ...(o.msg.run?.work ? { work: o.msg.run.work } : {}), ...(o.msg.run?.lane ? { lane: o.msg.run.lane } : {}) },
       async (script) => {
         const r = await call({ ...withoutBackground(args), command: script, timeout_seconds: 30 })
         if (r.isError) failed = r
@@ -1288,6 +1292,12 @@ export class Runner {
       command
     )
     if ('error' in b) return failed ?? textResult(b.error, true)
+    // The reply is still here to read it: what ends right away is its answer.
+    const over = o.replying && (await this.backgrounds.settled(b.id, this.deps.backgroundGraceMs ?? BACKGROUND_GRACE_MS))
+    if (over && over.state !== 'stopped' && over.state !== 'lost') {
+      this.backgroundTold(b.id)
+      return textResult(`exit code ${over.code ?? -1}\n--- stdout ---\n${this.backgroundOutput(over)}`, over.state !== 'done')
+    }
     return textResult(L('core.background.started', { what }))
   }
 
@@ -1313,9 +1323,38 @@ export class Runner {
     return { ...rest, ...end, ...(whole ? { outputMore: true as const } : {}), status: b.state === 'done' ? 'done' : 'error', ms }
   }
 
-  // Whether a reply still has something to come back for: running, or ended with nobody called back yet.
-  private leftRunning(messageId: string): boolean {
-    return this.deps.db.openBackground().some((b) => b.messageId === messageId)
+  private backgroundOutput(b: Background): string {
+    return b.output ? maskSecrets(this.deps.vault ? this.deps.vault.mask(b.agentId, b.output) : b.output) : ''
+  }
+
+  // Whether the work of a reply still has something to come back for: running, or ended with nobody called back yet.
+  private leftRunning(msg: Message): boolean {
+    return this.deps.db.openBackground().some((b) => b.messageId === msg.id || (!!b.job && b.job === msg.run?.job && msg.author.kind === 'agent' && b.agentId === msg.author.id && b.conversationId === msg.conversationId))
+  }
+
+  // What ended of the same work as this one: its agent hears of it all at once.
+  private endedWith(b: Pick<Background, 'agentId' | 'conversationId' | 'threadId' | 'lane' | 'job'>): Background[] {
+    return this.deps.db.openBackground().filter((x) => x.state !== 'running' && x.agentId === b.agentId && x.conversationId === b.conversationId && x.threadId === b.threadId && x.lane === b.lane && x.job === b.job)
+  }
+
+  private endedSaid(b: Background): string {
+    const output = this.backgroundOutput(b)
+    return [
+      L('core.background.ended', { what: b.what, state: b.state, code: b.code ?? -1, minutes: Math.max(1, Math.round(((b.endedAt ?? Date.now()) - b.startedAt) / 60_000)) }),
+      `\`\`\`\n${b.command.slice(0, 600)}\n\`\`\``,
+      output ? `${L('core.background.output')}\n\`\`\`\n${output}\n\`\`\`` : ''
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+  }
+
+  // What ended while a reply of the same work was at it goes with its next call, instead of calling it again after.
+  private withEnded(r: CallToolResult, msg: Message): CallToolResult {
+    if (msg.author.kind !== 'agent') return r
+    const ended = this.endedWith({ agentId: msg.author.id, conversationId: msg.conversationId, ...(msg.threadId ? { threadId: msg.threadId } : {}), ...(msg.run?.lane ? { lane: msg.run.lane } : {}), ...(msg.run?.job ? { job: msg.run.job } : {}) })
+    if (!ended.length) return r
+    for (const b of ended) this.backgroundTold(b.id)
+    return { ...r, content: [...r.content, { type: 'text', text: ended.map((b) => this.endedSaid(b)).join('\n\n') }] }
   }
 
   private backgroundTold(id: string): void {
@@ -1324,38 +1363,36 @@ export class Runner {
   }
 
   // It ended: the agent gets the turn again in the same place, going on from the reply that left it, with what came
-  // out. While that agent is busy there, this waits for it. Paused, it stays untold until everything goes on.
-  private calling = new Set<string>()
+  // out. While that work has a reply running, this waits for it. Paused, it stays untold until everything goes on.
   private backgroundEnded(b: Background): void {
     const { db } = this.deps
-    if (b.told || this.paused || this.calling.has(b.id)) return
+    if (b.told || this.paused) return
     const agent = db.agent(b.agentId)
     const conv = db.conversation(b.conversationId)
     const from = db.message(b.messageId)
     if (!agent || agent.archived || !conv || !from) return this.backgroundTold(b.id)
+    // The agent is at it: it reads this with its next call (withEnded), or is called when that reply ends.
+    if (this.followups.busy(replyKey(agent.id, conv.id, b.threadId, b.lane))) return
     const handed = this.requestWorkedOn(from)
     if (handed && handed.state !== 'open') return this.backgroundTold(b.id)
     const job = b.job ? this.jobOf(b.job) : undefined
     if (job?.state === 'stopped') return // it goes on when the person says so (its note), and hears of this then
     if (job) db.saveJob(Object.assign(job, { lastProgressAt: Date.now() })) // it wasn't standing still: it was waiting for this
-    const output = b.output ? maskSecrets(this.deps.vault ? this.deps.vault.mask(agent.id, b.output) : b.output) : ''
-    const still = db.openBackground().filter((x) => x.state === 'running' && x.messageId === b.messageId)
+    const ended = this.endedWith(b)
+    const still = db.openBackground().filter((x) => x.state === 'running' && x.agentId === b.agentId && x.conversationId === b.conversationId && x.job === b.job)
     const task = [
-      L('core.background.ended', { what: b.what, state: b.state, code: b.code ?? -1, minutes: Math.max(1, Math.round(((b.endedAt ?? Date.now()) - b.startedAt) / 60_000)) }),
-      `\`\`\`\n${b.command.slice(0, 600)}\n\`\`\``,
-      output ? `${L('core.background.output')}\n\`\`\`\n${output}\n\`\`\`` : '',
+      ...ended.map((x) => this.endedSaid(x)),
       still.length ? L('core.background.stillRunning', { list: still.map((x) => `"${x.what}"`).join(', ') }) : '',
       L('core.background.goOn')
     ]
       .filter(Boolean)
       .join('\n\n')
-    this.calling.add(b.id)
     void this.startReply(
       agent,
       conv,
-      { depth: 1, task, background: b.id, continues: b.messageId, ...(b.threadId ? { threadId: b.threadId } : {}), ...(b.person ? { for: [b.person] } : {}), ...(b.work ? { work: b.work } : {}), ...(handed ? { handed: handed.id } : {}), ...(b.job ? { job: b.job } : {}) },
+      { depth: 1, task, background: ended.map((x) => x.id), continues: b.messageId, ...(b.lane ? { lane: b.lane } : {}), ...(b.threadId ? { threadId: b.threadId } : {}), ...(b.person ? { for: [b.person] } : {}), ...(b.work ? { work: b.work } : {}), ...(handed ? { handed: handed.id } : {}), ...(b.job ? { job: b.job } : {}) },
       { urgent: true }
-    ).finally(() => this.calling.delete(b.id))
+    )
   }
 
   // At the app's start, and each minute after: what was left running is looked at, and what couldn't be told is.
@@ -1371,7 +1408,7 @@ export class Runner {
     const b = this.deps.db.background(id)
     if (!(await this.backgrounds.stop(id)) || !b) return
     const from = this.deps.db.message(b.messageId)
-    if (!from || this.leftRunning(b.messageId) || this.controllers.has(b.messageId)) return
+    if (!from || this.leftRunning(from) || this.controllers.has(b.messageId)) return
     const mine = this.handedIn(from)
     if (mine) return this.settle(mine, 'cancelled', from)
     const job = b.job ? this.jobOf(b.job) : undefined
@@ -1931,12 +1968,16 @@ export class Runner {
   // back is the scheduler's limit, which serves them in the order they came. A reply parked behind
   // another for the same agent is what made a second message in a direct message look unanswered.
   // `parallel`: this one goes beside that reply, not after it (two at once in the same place, which #358
-  // otherwise rules out). The two share a key, so the second one gets no kept session
-  // (`sessions.begin` turns it down) and reads the whole conversation: a session can only go on in one
-  // reply, and the one already there keeps it. A send marked as queued is the only one that waits.
+  // otherwise rules out). A session can only go on in one reply, and the one already there keeps it: the
+  // second reads the whole conversation and starts one of its own (its lane). A send marked as queued is the only one that waits.
   // Resolves with the reply, or undefined when it failed or was dropped.
   private startReply(agent: Agent, conv: Conversation, opts: ReplyOpts, how: { urgent?: boolean; parallel?: boolean } = {}): Promise<Message | undefined> {
-    const key = replyKey(agent.id, conv.id, opts.existing ? opts.existing.threadId : opts.threadId)
+    const at = opts.existing ? opts.existing.threadId : opts.threadId
+    // Beside another reply of its there, a message starts a lane of its own, with its own session: what it leaves
+    // running calls it back there, knowing what it had read, and neither waits for the other.
+    const lane = opts.lane ?? opts.existing?.run?.lane ?? (how.parallel && opts.replyTo && !opts.existing && !opts.routine && this.followups.busy(replyKey(agent.id, conv.id, at)) ? randomUUID() : undefined)
+    if (lane) opts = { ...opts, lane }
+    const key = replyKey(agent.id, conv.id, at, lane)
     // Still studying: nothing of its starts but the study itself (a part handed to it, an answer back, a retry).
     if (!opts.study && studying(this.deps.db.agent(agent.id) ?? agent)) {
       if (!opts.existing && !opts.routine) this.post(conv.id, opts.threadId, L('core.runs.nameIsStillStudying', { name: agent.name }))
@@ -2065,11 +2106,11 @@ export class Runner {
 
   private async executeReply(agent: Agent, conv: Conversation, opts: ReplyOpts & { reserved?: boolean }): Promise<Message | undefined> {
     const threadId = opts.existing ? opts.existing.threadId : opts.threadId
-    const key = replyKey(agent.id, conv.id, threadId)
+    const key = replyKey(agent.id, conv.id, threadId, opts.lane ?? opts.existing?.run?.lane)
     const { reserved, ...rest } = opts
     // Its reply is starting: the waiting mark goes in the same step, so a restart can't start it twice.
     this.clearWaiting(opts.replyTo)
-    if (opts.background) this.backgroundTold(opts.background)
+    for (const id of opts.background ?? []) this.backgroundTold(id)
     this.followups.start(key, reserved)
     let msg: Message | undefined
     const traced: { reply?: ReplyTrace | undefined; turn?: TurnStats } = {}
@@ -2086,6 +2127,7 @@ export class Runner {
       this.followups.end(key)
       this.followups.take(key) // taken even when the reply threw: a stale follow-up must not wait for the next one
       this.startWaiting(key)
+      this.backgrounds.retell()
       throw e
     }
     // Handed work that never got going (no login, the month's limit already used): whoever asked hears now.
@@ -2101,6 +2143,9 @@ export class Runner {
       this.enqueue(() => this.execute(agent, conv, { ...followup, threadId, reserved: true, ...(askers?.length ? { for: askers } : {}) }), false, agent)
     }
     this.startWaiting(key)
+    this.backgrounds.retell() // what ended while this one worked and it didn't read
+    // Its work is over: nothing goes on from its session, so the harness's process isn't kept for it.
+    if (msg?.run?.lane && !msg.run.approvalId && !this.leftRunning(msg) && !this.followups.busy(key)) this.sessions.dropWhere((k) => k === key)
     return msg
   }
 
@@ -2192,12 +2237,13 @@ export class Runner {
     // A routine's run, tried again by the routine or by hand, still answers the routine's message.
     const routineAskId = opts.routineAsk ?? opts.existing?.run?.routineAsk
     const continuesId = opts.continues ?? opts.existing?.run?.continues
+    const lane = opts.lane ?? opts.existing?.run?.lane
     // Tried again, it stays linked to who asked, however it was asked.
     const linkedTo = tracing() ? (this.askingSpan(opts.askedIn ?? (handedId ? db.delegation(handedId)?.originMessageId : undefined)) ?? opts.existing?.run?.trace?.linkedTo) : undefined
     const replyTrace = (traced.reply = traceReply({ agent: { id: agent.id, name: agent.name }, engine: engineId, model: modelName, effort: agent.effort, conversationId: conv.id, jobId, ...(linkedTo ? { linkedTo } : {}) }))
     const stats: TurnStats = (traced.turn = { engine: engineId, model: modelId, compacted: false, webCalls: 0 })
     const spanOn = replyTrace ? { trace: { ...replyTrace.ref, ...(linkedTo ? { linkedTo } : {}) } } : {} // where a reply this one asks for links back to
-    msg.run = { status: 'working', depth: opts.depth, steps: [thinking()], ...again, ...(replyTo ? { replyTo } : {}), ...(routineAskId ? { routineAsk: routineAskId } : {}), ...(continuesId ? { continues: continuesId } : {}), job: jobId, ...spanOn, ...decidedCards(opts.existing?.run) }
+    msg.run = { status: 'working', depth: opts.depth, steps: [thinking()], ...again, ...(replyTo ? { replyTo } : {}), ...(routineAskId ? { routineAsk: routineAskId } : {}), ...(continuesId ? { continues: continuesId } : {}), ...(lane ? { lane } : {}), job: jobId, ...spanOn, ...decidedCards(opts.existing?.run) }
     // Only a new execution replaces this reply's reasoning; tool/steering updates do not.
     let attemptStart = true
     const save = (patch: Partial<Message> = {}): void => {
@@ -2379,7 +2425,9 @@ export class Runner {
     // is another reply's. Replies that came in since to what was before it (its own earlier one,
     // say) are what was already said: they go before it. Replies to it or to later ones, none.
     const anchor = opts.trigger ? db.message(opts.trigger) : undefined
-    const history = anchor ? routedHistory(db, windowed, anchor, msg.id) : windowed
+    // Another reply of its own still being written here isn't part of it yet: what that one is doing is told apart
+    // (under-way.ts), and its words come whole when it ends.
+    const history = (anchor ? routedHistory(db, windowed, anchor, msg.id) : windowed).filter((m) => m.id === msg.id || m.run?.status !== 'working' || m.author.kind !== 'agent' || m.author.id !== agent.id)
     const ownerName = settings.workspaceName // who schedules routines, for now
     if (requester.id && requester.id !== db.ownerId()) settings = { ...settings, workspaceName: requester.name }
     const people = promptPeople(db, { workspaceName: ownerName })
@@ -3729,7 +3777,7 @@ ${note}`,
           msg.run = { ...msg.run!, steps: [...closeThinking('done', THOUGHT()), step] }
           save()
           const runs = (a: Record<string, unknown>): ReturnType<NonNullable<typeof computers>['call']> => computers!.call(current, name, a, { conversationId: conv.id, messageId: msg.id, signal: control.ctl.signal, ...(env ? { env } : {}) })
-          const called = name === 'bash' && inBackground(args) ? { result: await this.leaveRunning(args, { agent, msg, person: requester.id }, async (a) => (await runs(a)).result) } : await runs(args)
+          const called = name === 'bash' && inBackground(args) ? { result: await this.leaveRunning(args, { agent, msg, person: requester.id, replying: true }, async (a) => (await runs(a)).result) } : await runs(args)
           // What the computer printed, with the values of the Cofre's keys it may have had masked, before the agent reads it.
           const out = vault ? { ...called, result: maskResult(called.result, (t) => vault.mask(agent.id, t)) } : called
           const failed = !!out.result.isError
@@ -4246,7 +4294,7 @@ ${note}`,
           // A command on a node runs up to the time it asked for (as on this computer, at most 600 s): the call waits that, and a little more.
           const onAccount = hit.account ? { person: hit.account } : {}
           const calls = (a: Record<string, unknown>): Promise<CallToolResult> => this.deps.connectors!.call(hit.connector.id, current.name, a, { ...(isNode ? nodeTimeout(current.name, a) : {}), ...onAccount })
-          const sent = nodeShell && inBackground(callArgs) ? await this.leaveRunning(callArgs, { agent, msg, person: requester.id, connectorId: hit.connector.id }, calls) : await calls(nodeShell ? withoutBackground(callArgs) : callArgs)
+          const sent = nodeShell && inBackground(callArgs) ? await this.leaveRunning(callArgs, { agent, msg, person: requester.id, connectorId: hit.connector.id, replying: true }, calls) : await calls(nodeShell ? withoutBackground(callArgs) : callArgs)
           // A file a lent computer sent to show goes under this reply, like the ones from the agent's own computer.
           const { result: first, artifact } = this.lentFile(sent, hit.connector, agent.id, msg)
           if (artifact) {
@@ -4360,7 +4408,8 @@ ${note}`,
             for (const n of handed) this.markSteer(msg, n.id, 'done')
             return { ...r, content: [...r.content, { type: 'text', text: said.join('\n\n') }] }
           }
-          const r = withSteers(this.withNotes(handedId, await runTool(name, args)))
+          const ran = this.withNotes(handedId, await runTool(name, args))
+          const r = withSteers(control.ctl.signal.aborted ? ran : this.withEnded(ran, msg))
           const callArgs = withoutContext(args, REASON_PARAM)
           const n = repeated(`${name} ${canonical(callArgs)}`, resultText(r))
           failing = r.isError ? failing + 1 : 0
@@ -4464,10 +4513,11 @@ ${note}`,
     // A kept session: the reply goes on from this agent's last one here (this conversation, or this
     // thread) with only what's new since. Not while another agent is still writing a message this
     // reply would see half of: that one goes the usual way, and the session takes it all next time.
-    const sessionKey = replyKey(agent.id, conv.id, msg.threadId)
+    const sessionKey = replyKey(agent.id, conv.id, msg.threadId, lane)
     // Which tools come loaded (_meta) stays out: a tool used for the first time in this reply mustn't end the session.
     const config = sessionConfig({ engine: engineId, model: modelName, effort: agent.effort, account: account?.id ?? '', web: agent.web !== false, system, tools: toolDefs.map(({ _meta: _m, ...t }) => t), gateway: !!this.deps.gateway })
-    const shown: Shown[] = [...blockOf].map(([id, i]) => ({ id, block: blocks[i]! }))
+    const besideMe = new Set(history.filter((m) => m.author.kind === 'agent' && m.author.id === agent.id).map((m) => m.id))
+    const shown: Shown[] = [...blockOf].map(([id, i]) => ({ id, block: blocks[i]!, ...(besideMe.has(id) ? { late: true as const } : {}) }))
     const writing = history.some((m) => m.author.kind === 'agent' && m.run?.status === 'working')
     // Its session being compacted after the last reply. Awaited only then: an await costs the reply a
     // tick, and one that comes beside another must start right away.
@@ -4663,7 +4713,7 @@ ${note}`,
     // Handed work, as it stands now (cancelled meanwhile, it's no one's any more).
     const handedNow = handed ? this.handedIn(msg) : undefined
     let emptyRetry = false // ended without a word after working: it goes on once by itself (below)
-    const base = { endedAt, ...attempt, depth: opts.depth, ...(msg.run?.background ? { background: msg.run.background } : {}), ...(namedId ? { by: namedId } : {}), work, receipt, question, questions, ...(delegated.length ? { delegations: delegated } : {}), ...(question && (askedTo.id !== requester.id || db.people().length > 1) ? { askedTo: askedTo.id } : {}), approvalId: approval?.id, memoryIds: memoryIds.length ? memoryIds : undefined, artifactIds: artifactIds.length ? artifactIds : undefined, services: services.length ? services : undefined, routineIds: routineIds.length ? routineIds : undefined, ...(msg.run?.skillChanges ? { skillChanges: msg.run.skillChanges } : {}), browser: msg.run?.browser, agentDraft: msg.run?.agentDraft, ...(msg.run?.result ? { result: msg.run.result } : {}), ...(msg.run?.appId ? { appId: msg.run.appId } : {}), feedbackDraft: msg.run?.feedbackDraft, ...(msg.run?.leave ? { leave: msg.run.leave } : {}), proposal: msg.run?.proposal, proposals: msg.run?.proposals, ...(outside ? { outside: true, ...(!outsideElse && chatsRead.size ? { outsideChats: [...chatsRead] } : {}) } : {}), ...(readPrivate && agent.kind === 'tuca' ? { readService: true as const } : {}), ...(replyTo ? { replyTo } : {}), ...(handedId ? { handed: handedId } : {}), ...(routineAskId ? { routineAsk: routineAskId } : {}), ...(continuesId ? { continues: continuesId } : {}), ...(blocked ? { blocked } : {}), job: jobId, ...spanOn }
+    const base = { endedAt, ...attempt, depth: opts.depth, ...(msg.run?.background ? { background: msg.run.background } : {}), ...(namedId ? { by: namedId } : {}), work, receipt, question, questions, ...(delegated.length ? { delegations: delegated } : {}), ...(question && (askedTo.id !== requester.id || db.people().length > 1) ? { askedTo: askedTo.id } : {}), approvalId: approval?.id, memoryIds: memoryIds.length ? memoryIds : undefined, artifactIds: artifactIds.length ? artifactIds : undefined, services: services.length ? services : undefined, routineIds: routineIds.length ? routineIds : undefined, ...(msg.run?.skillChanges ? { skillChanges: msg.run.skillChanges } : {}), browser: msg.run?.browser, agentDraft: msg.run?.agentDraft, ...(msg.run?.result ? { result: msg.run.result } : {}), ...(msg.run?.appId ? { appId: msg.run.appId } : {}), feedbackDraft: msg.run?.feedbackDraft, ...(msg.run?.leave ? { leave: msg.run.leave } : {}), proposal: msg.run?.proposal, proposals: msg.run?.proposals, ...(outside ? { outside: true, ...(!outsideElse && chatsRead.size ? { outsideChats: [...chatsRead] } : {}) } : {}), ...(readPrivate && agent.kind === 'tuca' ? { readService: true as const } : {}), ...(replyTo ? { replyTo } : {}), ...(handedId ? { handed: handedId } : {}), ...(routineAskId ? { routineAsk: routineAskId } : {}), ...(continuesId ? { continues: continuesId } : {}), ...(lane ? { lane } : {}), ...(blocked ? { blocked } : {}), job: jobId, ...spanOn }
     if (control.reason === 'stopped') {
       save({ run: { ...base, ...again, status: 'stopped', steps: closeThinking('error', L('core.runs.stopped')) } })
     } else if (control.reason === 'loop' || control.reason === 'errors' || control.reason === 'stall' || control.reason === 'sleeping') {
@@ -4753,7 +4803,7 @@ ${note}`,
       if (!question && !approval) {
         const finished = (): void => {
           // It left something running: it isn't done. It gets the turn again when that ends (backgroundEnded).
-          if (this.leftRunning(msg.id)) return
+          if (this.leftRunning(msg)) return
           // Handed work that came to rest: its end goes back to whoever asked, who tells the person.
           const mine = this.handedIn(msg)
           // Someone wrote in the request's thread while this reply worked: the reply to that is still to
@@ -4779,7 +4829,7 @@ ${note}`,
         // router sees has something of theirs to do now, and only then is the work done.
         // A reply that hands nothing on and waits on nothing ends the work anyway: there the brakes only keep
         // anyone else from being called in, with no note (the answer is the answer).
-        const waits = this.leftRunning(msg.id)
+        const waits = this.leftRunning(msg)
         const ending = !next.length && !handedNow && !delegated.length && !answeredUp && !waits
         // A reply that ends a request handed to it, with what it found: its part, delivered.
         const answers = !!handedNow && !delegated.length && !answeredUp && !waits
@@ -5158,7 +5208,7 @@ ${note}`,
       // The same job goes on: the answer to an approval is part of the work that asked for it, not new work
       // (a new one left the first saying it was running forever).
       const jobOn = msg?.run?.job && this.jobOf(msg.run.job)?.state !== 'stopped' ? msg.run.job : undefined
-      void this.startReply(agent, conv, { depth: 1, task, work: msg?.run?.work, threadId: msg?.threadId, ...(msg ? { continues: msg.id } : {}), ...(behalf ? { for: [behalf.id] } : {}), ...(handed ? { handed: handed.id } : {}), ...(jobOn ? { job: jobOn } : {}) }, { urgent: true })
+      void this.startReply(agent, conv, { depth: 1, task, work: msg?.run?.work, threadId: msg?.threadId, ...(msg ? { continues: msg.id, ...(msg.run?.lane ? { lane: msg.run.lane } : {}) } : {}), ...(behalf ? { for: [behalf.id] } : {}), ...(handed ? { handed: handed.id } : {}), ...(jobOn ? { job: jobOn } : {}) }, { urgent: true })
     }
   }
 
