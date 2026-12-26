@@ -3,6 +3,7 @@
 // browser keeps them for good and never asks again; the rest are asked again each time, and the
 // server answers "unchanged" when they are. Text goes compressed (brotli, or gzip), made once per
 // file and kept in memory: the page's script is ~3.6 MB as is and ~1 MB compressed.
+import { createHash } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { sep } from 'node:path'
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
@@ -78,4 +79,13 @@ export function appFile(path: string, root: string, type: string, req: { acceptE
     headers: { 'content-type': type, ...base, ...(encoding === 'identity' ? {} : { 'content-encoding': encoding }), 'content-length': String(body.length) },
     body
   }
+}
+
+// The script the server writes for the page (index.ts WEB): where the page finds it and how it is sent. Its
+// address carries its content, so a page never runs on one kept from before an update. And it says that it isn't to
+// be kept, as the files above do: with nothing said, a proxy that caches scripts (Cloudflare, for two hours) hands
+// the old one to a new page, and answers in the server's place when a page asks whether it still gets in.
+export function bridgeFile(script: string): { src: string; headers: Record<string, string> } {
+  const version = createHash('sha256').update(script).digest('hex').slice(0, 16)
+  return { src: `./tucano-web.js?v=${version}`, headers: { 'cache-control': 'private, no-cache' } }
 }
