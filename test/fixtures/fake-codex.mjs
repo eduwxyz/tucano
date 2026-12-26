@@ -1,8 +1,9 @@
 // Stands in for the Codex CLI: `codex app-server` speaking its JSON-RPC over stdio (the method and
 // event names of Codex 0.153), and `codex exec --json` for the fallback. A reply says which process,
 // which thread, which of the thread's turns it was, and whether the thread was resumed into this
-// process. "demore" in the message: it takes 5 s before answering, unless interrupted. A thread
-// not ephemeral is written to CODEX_HOME/sessions as Codex does, and thread/delete takes it away.
+// process. "demore" in the message: it takes 5 s before answering, unless interrupted; with
+// "arranca" too, an interrupt in its first 150 ms is refused, as Codex 0.177 does until the turn has
+// really started. A thread not ephemeral is written to CODEX_HOME/sessions as Codex does, and thread/delete takes it away.
 // FAKE_CODEX_OLD=1: a CLI with no app-server. FAKE_CODEX_LOG: every request goes there, one per line.
 // thread/compact/start runs as a turn of its own, as Codex 0.153 does: a contextCompaction item and
 // the thread's size after it (tokenUsage's last.totalTokens, 6000 here).
@@ -84,6 +85,7 @@ if (process.argv[2] === 'exec') {
       }
       case 'turn/interrupt': {
         const t = threads.get(m.params.threadId)
+        if (t?.running && Date.now() < t.running.from) return fail('no active turn to interrupt')
         if (t?.running) {
           clearTimeout(t.running.timer)
           t.running.end('interrupted')
@@ -112,7 +114,7 @@ if (process.argv[2] === 'exec') {
           say('item/completed', { item: { type: 'agentMessage', id: 'm1', text: words } })
           end('completed')
         }
-        t.running = { end, timer: setTimeout(answer, /demore/.test(text) ? 5000 : 10) }
+        t.running = { end, from: /arranca/.test(text) ? Date.now() + 150 : 0, timer: setTimeout(answer, /demore/.test(text) ? 5000 : 10) }
         return
       }
       default:

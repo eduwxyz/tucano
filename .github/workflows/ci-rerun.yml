@@ -1,8 +1,9 @@
 # When GitHub has no runner for a job, it waits 15 minutes, cancels it ("The job was not
 # acquired by Runner of type hosted") and marks the whole CI run failed, with no test
-# having failed. That happens most on macOS (see ci.yml). This runs those jobs again, up
-# to twice per run, so nobody has to notice and click. A run with a failed test is left
-# alone, and so is a run cancelled by a newer push.
+# having failed. That happens most on macOS (see ci.yml), so also in 1 of 4 runs of the
+# iPhone's tests (mobile.yml). This runs those jobs again, up to twice per run, so nobody has
+# to notice and click. A run with a failed test is left alone, and so is a run cancelled by a
+# newer push.
 #
 # It never checks out or runs the pull request's code: it only reads the run's jobs and
 # asks for a rerun, so the write permission is safe on runs from forks too.
@@ -10,7 +11,7 @@ name: CI rerun
 
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, Mobile, WhatsApp link]
     types: [completed]
 
 permissions:

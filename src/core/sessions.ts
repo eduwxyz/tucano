@@ -5,8 +5,9 @@
 // What the session saw is what decides whether it can go on. It starts over when anything it saw
 // changed: the system prompt or the tools (Claude Code keeps the first system prompt on resume, so a
 // new one needs a new session), a message it saw was edited or deleted, a message turns up in
-// between, or its last reply didn't end well. The live context (memories, the wiki, routines…) is the
-// exception: changed, it goes again with what's new.
+// between, or its last reply didn't end well (one the person stopped ended well, where its engine kept
+// what it had done). The live context (memories, the wiki, routines…) is the exception: changed, it
+// goes again with what's new.
 //
 // Where its engine can compact it (the harness sums up its own history and goes on, with what it
 // learned from the tools it called), a session goes on up to SESSION_COMPACT_AT and is compacted past
@@ -14,11 +15,14 @@
 // it, or at the start of the next reply when that didn't happen. Where it can't, it starts over from
 // the app's summary and window once it grows past what a fresh start would cost.
 //
-// Kept in the database too (`store`), so the app starting again goes on with the sessions still
-// within the prompt cache instead of sending every conversation whole once more.
+// Kept in the database too (`store`), so the app starting again goes on with the sessions that still
+// can instead of sending every conversation whole once more.
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
-export const SESSION_TTL_MS = 55 * 60_000 // the prompt cache lasts an hour: past it, resuming costs what starting over does
+export const SESSION_TTL_MS = 55 * 60_000 // the prompt cache lasts an hour: past it, a big session costs more to resume than to start over
+// Past the cache, a session no bigger than SESSION_MAX_CONTEXT still goes on, for this long: resuming it
+// costs about what a fresh start does, and it knows what the agent read and did, not only what was said.
+export const SESSION_KEEP_MS = 7 * 24 * 60 * 60_000
 export const SESSION_MAX_CONTEXT = 60_000 // tokens; past it, a session its engine can't compact starts over from the summary and the window
 // Tokens; past it, a session its engine can compact is. Each reply reads the session again on every
 // model call (often 20 of them), so it is kept well under the window; and each compaction loses some
@@ -39,6 +43,7 @@ export interface SessionPlan {
   send: string[] // the messages to send, of those shown: all of them when it starts, the new ones when it resumes
   live: boolean // resuming: the live context changed since, so it goes again before the new messages
   compact?: true // resuming, it grew too big: the engine compacts it before this reply
+  cut?: string[] // resuming from a reply the person stopped: the calls that were under way then
 }
 
 // A session as the database keeps it, to go on with after the app starts again.
@@ -53,6 +58,7 @@ export interface StoredSession {
   live: string
   engine?: string // the engine it runs on
   state?: unknown // what that engine needs to go on with it (Engine.saved)
+  cut?: string[]
 }
 
 export interface SessionStore {
@@ -71,6 +77,7 @@ interface Entry {
   live: string // the hash of the live context it last got
   engine?: string
   state?: unknown
+  cut?: string[] // calls under way when its last reply was stopped: they may have happened all the same
 }
 
 const OWN = '*'
@@ -109,18 +116,21 @@ export class Sessions {
     const e = this.entries.get(key)
     if (e && !input.restart) {
       const go = this.since(e, input)
-      if (go && (go.send.length || input.task)) return { id: e.id, token: e.token, resume: true, send: go.send, live: e.live !== hash(input.live ?? ''), ...(go.compact ? { compact: true as const } : {}) }
+      if (go && (go.send.length || input.task)) return { id: e.id, token: e.token, resume: true, send: go.send, live: e.live !== hash(input.live ?? ''), ...(go.compact ? { compact: true as const } : {}), ...(e.cut?.length ? { cut: e.cut } : {}) }
     }
     if (e) this.drop(key)
     return { id: randomUUID(), token: randomBytes(24).toString('hex'), resume: false, send: input.shown.map((s) => s.id), live: false }
   }
 
-  // The reply ended. `ok`: it finished on its own (not stopped, cut or failed), so the session holds
-  // a whole turn and can go on; `reply`: the agent's own message; `context`: its size now, in tokens;
+  // The reply ended. `ok`: it finished on its own (not cut or failed), or the person stopped it and its
+  // engine says the session holds what it did, so it can go on; `reply`: the agent's own message; `context`: its size now, in tokens;
   // `engine` and `state`: where it runs and what that engine needs to go on with it after a restart.
-  end(key: string, plan: SessionPlan, out: { ok: boolean; config: string; shown: Shown[]; live?: string; reply?: string; context?: number; engine?: string; state?: unknown }): void {
+  // `unread`: stopped before the session got anything of this reply, so it stays as it was. `cut`: the
+  // calls under way at the stop.
+  end(key: string, plan: SessionPlan, out: { ok: boolean; unread?: boolean; cut?: string[]; config: string; shown: Shown[]; live?: string; reply?: string; context?: number; engine?: string; state?: unknown }): void {
     this.busy.delete(key)
     const e = this.entries.get(key)
+    if (out.unread && e?.id === plan.id && !this.doomed.has(key)) return
     if (!out.ok || this.doomed.delete(key)) {
       if (e?.id === plan.id) this.drop(key)
       else this.opts.forget(plan)
@@ -133,6 +143,7 @@ export class Sessions {
     entry.live = hash(out.live ?? '')
     entry.usedAt = this.now()
     entry.context = out.context ?? entry.context
+    entry.cut = out.cut?.length ? out.cut : undefined
     if (out.engine !== undefined) entry.engine = out.engine
     if (out.state !== undefined) entry.state = out.state
     this.entries.set(key, entry)
@@ -152,8 +163,8 @@ export class Sessions {
       else this.drop(k)
   }
 
-  // The sessions the database kept from the app's last run, still within the prompt cache, whose
-  // engine takes them back (`accept`); the rest go from the database. Their files on disk go with
+  // The sessions the database kept from the app's last run that can still go on, and whose engine
+  // takes them back (`accept`); the rest go from the database. Their files on disk go with
   // the engines' clean, which leaves alone the sessions they took back.
   restore(accept: (s: StoredSession) => boolean): void {
     const store = this.opts.store
@@ -165,23 +176,28 @@ export class Sessions {
       console.error('[sessions] load', e)
       return
     }
-    const ttl = this.opts.ttlMs ?? SESSION_TTL_MS
     for (const s of kept) {
       let ok = false
       try {
-        ok = this.now() - s.usedAt <= ttl && !this.entries.has(s.key) && accept(s)
+        ok = !this.stale(s) && !this.entries.has(s.key) && accept(s)
       } catch (e) {
         console.error('[sessions] restore', e)
       }
-      if (ok) this.entries.set(s.key, { id: s.id, token: s.token, config: s.config, seen: new Map(s.seen), usedAt: s.usedAt, context: s.context, live: s.live, engine: s.engine, state: s.state })
+      if (ok) this.entries.set(s.key, { id: s.id, token: s.token, config: s.config, seen: new Map(s.seen), usedAt: s.usedAt, context: s.context, live: s.live, engine: s.engine, state: s.state, cut: s.cut })
       else this.unsave(s.key)
     }
   }
 
-  // Sessions whose cache is gone: resuming them would cost what starting over does.
+  // Sessions left too long to go on.
   sweep(): void {
-    const ttl = this.opts.ttlMs ?? SESSION_TTL_MS
-    for (const [k, e] of [...this.entries]) if (!this.busy.has(k) && this.now() - e.usedAt > ttl) this.drop(k)
+    for (const [k, e] of [...this.entries]) if (!this.busy.has(k) && this.stale(e)) this.drop(k)
+  }
+
+  // Its cache is gone, and it is too big to pay for whole again (or its size isn't known), or too old.
+  private stale(e: { usedAt: number; context: number }): boolean {
+    const idle = this.now() - e.usedAt
+    if (idle <= (this.opts.ttlMs ?? SESSION_TTL_MS)) return false
+    return idle > SESSION_KEEP_MS || !e.context || e.context > (this.opts.maxContext ?? SESSION_MAX_CONTEXT)
   }
 
   has(key: string): boolean {
@@ -205,14 +221,14 @@ export class Sessions {
   // The session a reply here would go on from, if it's still good for that (as far as time goes).
   idOf(key: string): string | undefined {
     const e = this.entries.get(key)
-    return e && this.now() - e.usedAt <= (this.opts.ttlMs ?? SESSION_TTL_MS) ? e.id : undefined
+    return e && !this.stale(e) ? e.id : undefined
   }
 
   // What's new since the session's last reply, or undefined when it can't go on. Grown too big, it
   // goes on only where it can be compacted first.
   private since(e: Entry, input: { config: string; shown: Shown[]; compacts?: boolean }): { send: string[]; compact: boolean } | undefined {
     if (e.config !== input.config) return undefined
-    if (this.now() - e.usedAt > (this.opts.ttlMs ?? SESSION_TTL_MS)) return undefined
+    if (this.stale(e)) return undefined
     if (!input.compacts && e.context > (this.opts.maxContext ?? SESSION_MAX_CONTEXT)) return undefined
     const compact = !!input.compacts && e.context > (this.opts.compactAt ?? SESSION_COMPACT_AT)
     const send: string[] = []
@@ -243,7 +259,7 @@ export class Sessions {
   // Failing to write it down only costs the next start a fresh session: the reply goes on.
   private save(key: string, e: Entry): void {
     try {
-      this.opts.store?.put({ key, id: e.id, token: e.token, config: e.config, seen: [...e.seen], usedAt: e.usedAt, context: e.context, live: e.live, ...(e.engine !== undefined ? { engine: e.engine } : {}), ...(e.state !== undefined ? { state: e.state } : {}) })
+      this.opts.store?.put({ key, id: e.id, token: e.token, config: e.config, seen: [...e.seen], usedAt: e.usedAt, context: e.context, live: e.live, ...(e.engine !== undefined ? { engine: e.engine } : {}), ...(e.state !== undefined ? { state: e.state } : {}), ...(e.cut ? { cut: e.cut } : {}) })
     } catch (err) {
       console.error('[sessions] save', err)
     }
