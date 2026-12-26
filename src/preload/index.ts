@@ -44,9 +44,10 @@ contextBridge.exposeInMainWorld('tucano', {
   },
   // A picked file's path, so the core reads a big .zip in parts instead of through the page.
   pathOf: (file: File): string => webUtils.getPathForFile(file),
-  // A click on a notification opens its conversation, and the thread it's about.
-  onNavigate: (cb: (conversationId: string, threadId?: string) => void): void => {
-    ipcRenderer.on('navigate', (_e, id: unknown, thread: unknown) => typeof id === 'string' && cb(id, typeof thread === 'string' ? thread : undefined))
+  // A click on a notification opens its conversation, the thread it's about, and goes to its message.
+  onNavigate: (cb: (conversationId: string, threadId?: string, messageId?: string) => void): void => {
+    const text = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
+    ipcRenderer.on('navigate', (_e, id: unknown, thread: unknown, message: unknown) => typeof id === 'string' && cb(id, text(thread), text(message)))
   },
   // …or a screen (a skill proposal opens Skills).
   onNavigatePage: (cb: (page: 'skills' | 'servers') => void): void => {

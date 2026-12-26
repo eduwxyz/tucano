@@ -6,6 +6,7 @@
 // and the live context again only when it changed.
 import { L, locale } from '../shared/lang'
 import { MENTION } from '../shared/mention-text'
+import { cardText } from '../shared/result'
 import { ACCESS_REQUEST, CODE_SPANS, describeSchedule, REQUEST_ACCOUNT, PROJECTS_DIR, proposalsOf, CONTINUE_IN_DM, type Agent, type AgentApp, type Conversation, type Memory, type Message, type Person, type Routine, type Settings, type Skill } from '../shared/types'
 import type { ToolDef } from './gateway'
 import { describeQuestions, hasOpenSteps, isNextSteps, questionsOf } from '../shared/questions'
@@ -491,6 +492,7 @@ export function transcriptBlocks(opts: TranscriptOpts): { blocks: string[]; bloc
   const body = (m: Message): string =>
     [
       m.text.trim(),
+      m.run?.result && L('core.context.resultCardUnderIt', { card: cardText(m.run.result) }),
       ...(images?.get(m.id) ?? []).map((n) => L('core.context.attachedImageN', { n })),
       ...(files?.get(m.id) ?? []).map((n) => L('core.context.attachedFileN', { n })),
       questionsOf(m.run).some(isNextSteps) && nextStepsLine(m),

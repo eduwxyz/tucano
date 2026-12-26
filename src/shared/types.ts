@@ -1266,9 +1266,24 @@ export const CONTINUE_IN_DM = 'continue_in_dm'
 // sends it as their message, in the same conversation.
 export interface ResultCard {
   title: string // "Consulta marcada"
+  state?: 'done' | 'stopped' // finished, or stopped halfway. Unset on a card from before proofs
   badge?: string // where it stands, short: "já está na sua agenda"
+  proof?: ResultProof // what shows it works
+  unchecked?: string // the agent didn't check it, and why: the card says so
   rows: { label: string; value: string }[] // "Quando" · "quinta, 3/12, às 14h"
+  needs?: string // what is left for the person to do
+  link?: { url: string; label?: string } // a page to open (http or https), apart from the actions
   actions?: string[] // "Avisar minha mãe no WhatsApp": the first is the one it would do
+}
+
+// What shows a result is real. The pictures and the step are things the app saw happen in the work the
+// card ends (src/core/result-card.ts seenIn); before and now are the agent's words for what came out of them.
+export interface ResultProof {
+  image?: string // an artifact: how it is now
+  imageBefore?: string // an artifact: how it was
+  before?: string // "lembrou em 0 de 3 testes"
+  now?: string // "lembrou em 3 de 3"
+  step?: { messageId: string; id: string; what: string; failed?: true } // the step that checked it, and the reply it's in; failed: it ended in an error
 }
 
 // A mini-app an agent made in a conversation (create_app, src/core/mini-apps.ts): a page of its own

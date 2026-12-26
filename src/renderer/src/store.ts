@@ -896,9 +896,10 @@ const stillThere = (view: View | undefined, s: Pick<State, 'conversations' | 'ag
   !view || (view.kind === 'conversation' && !s.conversations.some((c) => c.id === view.id)) || (view.kind === 'agent' && !s.agents.some((a) => a.id === view.id)) ? undefined : view
 
 export async function start(): Promise<void> {
-  window.tucano.onNavigate((id, thread) => {
-    navigate({ kind: 'conversation', id })
-    if (thread) openThread(thread)
+  window.tucano.onNavigate((id, thread, message) => {
+    const at = thread ?? message
+    navigate({ kind: 'conversation', id, ...(message && at ? { message: at } : {}) })
+    if (thread) openThread(thread, message)
   })
   window.tucano.onNavigatePage?.((page) => {
     if (page === 'servers') setTab('settings', 'servidores')
