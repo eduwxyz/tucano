@@ -297,7 +297,8 @@ export class ConnectorStarts {
     return known?.of === settingsOf(asked) ? known : undefined
   }
 
+  // Not saved (the system's vault said no), the connector still opens; it is only asked about again.
   private save(id: string, known: Known): Promise<void> {
-    return this.secrets.setJson(`connector:${id}:start`, known)
+    return this.secrets.setJson(`connector:${id}:start`, known).catch(() => {})
   }
 }

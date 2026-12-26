@@ -236,6 +236,21 @@ describe('a connector added with npx', { timeout: 60_000 }, () => {
     expect(said()).toHaveLength(3) // by npx each time: the one that failed never got to say anything
   })
 
+  it('opens when what is known of it cannot be read or saved', async () => {
+    const id = await add('-y', '@lab/echo')
+    await learn(id)
+    rmSync(join((await known(id))!.npx!.program, '..', '..', '@lab', 'echo', 'cli.js'))
+    const no = async (): Promise<never> => {
+      throw new Error('the vault is closed')
+    }
+    const { setJson, getJson } = secrets
+    secrets.setJson = no
+    await again(id) // by itself it fails, that isn't written down, and npx opens it
+    secrets.getJson = <T>(key: string): Promise<T | undefined> => (key.endsWith(':start') ? no() : getJson.call(secrets, key) as Promise<T | undefined>)
+    await again(id)
+    Object.assign(secrets, { setJson, getJson })
+  })
+
   it('leaves it to npx while there is a program of that name installed globally', async () => {
     published['tools']!['2.0.0'] = ['tools']
     const id = await add('-y', 'tools')
