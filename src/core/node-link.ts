@@ -8,7 +8,7 @@ import type { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
 import { L } from '../shared/lang'
-import { cleanDevice, cleanMachine, NODE_LINK_HEADER, NODE_LINK_PATH, nodeOf, nodeUrl, type UplinkState, type UplinkStatus } from '../shared/node-link'
+import { cleanDevice, cleanMachine, NODE_LINK_HEADER, NODE_LINK_MAX_BYTES, NODE_LINK_PATH, nodeOf, nodeUrl, type UplinkState, type UplinkStatus } from '../shared/node-link'
 import type { Db } from './db'
 
 // What the core gets from the server's HTTP side for each link (or a test's stand-in): Electron's port shape.
@@ -245,8 +245,17 @@ export class NodeUplink {
     const post = async (m: JSONRPCMessage): Promise<void> => {
       const url = new URL(NODE_LINK_PATH, this.o.origin)
       url.searchParams.set('id', link)
-      const r = await f(url, { method: 'POST', headers: this.headers({ 'content-type': 'application/json' }), body: JSON.stringify(m), signal: abort.signal, redirect: 'error' })
-      void r.body?.cancel()
+      const send = async (body: string): Promise<Response> => {
+        const r = await f(url, { method: 'POST', headers: this.headers({ 'content-type': 'application/json' }), body, signal: abort.signal, redirect: 'error' })
+        void r.body?.cancel()
+        return r
+      }
+      // An answer too big for the line (or for a proxy in front of the server) goes as the reason, so the call
+      // ends there with it instead of waiting for an answer that never comes.
+      const body = JSON.stringify(m)
+      const over = Buffer.byteLength(body) > NODE_LINK_MAX_BYTES
+      let r = await send(over ? JSON.stringify(tooLong(m, body.length)) : body)
+      if (r.status === 413 && !over) r = await send(JSON.stringify(tooLong(m, body.length)))
       if (!r.ok) throw new Error(`HTTP ${r.status}`)
     }
     try {
@@ -276,6 +285,15 @@ export class NodeUplink {
       await server?.close().catch(() => {})
     }
   }
+}
+
+// The same answer, when it doesn't fit: a tool's says so as its result, any other as an error.
+function tooLong(m: JSONRPCMessage, bytes: number): JSONRPCMessage {
+  if (!('id' in m) || !('result' in m)) return m
+  const text = L('core.nodeLink.answerTooBig', { mb: (bytes / 1_000_000).toFixed(1) })
+  return Array.isArray((m.result as { content?: unknown }).content)
+    ? { jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text }], isError: true } }
+    : { jsonrpc: '2.0', id: m.id, error: { code: -32000, message: text } }
 }
 
 // The computer's side of MCP: what comes down the stream goes in, answers go up as posts.

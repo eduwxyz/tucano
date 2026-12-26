@@ -21,6 +21,7 @@ import { Browsers } from './browser'
 import { Servers } from './servers'
 import { thisDevice } from './redeem'
 import { placeOf, serverNote, type DesktopPlaces } from '../shared/servers'
+import { shrinkPicture } from './shrink'
 import { artifactImagePath, fileNameFor, freeName, imageBytesOf, mimeOfImage } from './image-bytes'
 import { bundleOf, moveFromAgentDesk, type Moved } from './migrate'
 import { Updates } from './updates'
@@ -208,6 +209,7 @@ type CoreRequest =
   | { type: 'busy'; busy: boolean }
   | { type: 'lang'; lang: Lang }
   | { type: 'screenshot'; id: string; url: string; width: number; height: number; fullPage: boolean }
+  | { type: 'shrink'; id: string; data: string; bytes: number; side: number }
   | { type: 'icons'; id: string; paths: string[] }
   | { type: 'browser'; id: string; agentId: string; op: BrowserOp; args?: Record<string, unknown> }
 
@@ -501,6 +503,14 @@ function handleCore(child: UtilityProcess, msg: CoreRequest, workspace: Workspac
       (png) => child.postMessage({ type: 'screenshot-result', id: msg.id, data: png.toString('base64') }),
       (e: unknown) => child.postMessage({ type: 'screenshot-result', id: msg.id, error: e instanceof Error ? e.message : String(e) })
     )
+  } else if (msg.type === 'shrink') {
+    let small: Buffer | undefined
+    try {
+      small = shrinkPicture(nativeImage.createFromBuffer(Buffer.from(msg.data, 'base64')), { bytes: msg.bytes, side: msg.side })
+    } catch (e) {
+      console.error('[main] shrink', e)
+    }
+    child.postMessage({ type: 'screenshot-result', id: msg.id, data: small?.toString('base64') ?? '' })
   }
 }
 

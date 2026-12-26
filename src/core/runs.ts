@@ -5,7 +5,8 @@ import { L, locale } from '../shared/lang'
 import { monthlyCeiling } from '../shared/limits'
 import { friendly, toolLabel } from '../shared/errors'
 import { NODE_APPROVED, NODE_BASH } from './node-server'
-import { nodeOf } from '../shared/node-link'
+import { NODE_SCREENSHOT, NODE_SHOW_FILE, nodeOf } from '../shared/node-link'
+import { lentStep, takeLentFile } from './lent-files'
 import type { CoreEvent } from '../shared/rpc'
 import { ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
@@ -82,6 +83,10 @@ const GITHUB = 'github'
 // How long the server waits for a command on a node: what it asked for (1 to 600 s, 120 by default, as the
 // node's terminal clamps it), plus a margin for the way back.
 const nodeCommandMs = (args: Record<string, unknown>): number => (Math.min(600, Math.max(1, Number(args['timeout_seconds']) || 120)) + 30) * 1000
+// A file on its way from a lent computer goes up that computer's own network: megabytes, on any connection.
+const SENDS_FILE = new Set([NODE_SHOW_FILE, NODE_SCREENSHOT, 'browser_screenshot'])
+const LENT_FILE_MS = 180_000
+const nodeTimeout = (tool: string, args: Record<string, unknown>): { timeoutMs?: number } => (tool === NODE_BASH ? { timeoutMs: nodeCommandMs(args) } : SENDS_FILE.has(tool) ? { timeoutMs: LENT_FILE_MS } : {})
 const OPEN_PR = 'open_pr'
 
 const MAX_CONCURRENT = 4
@@ -365,7 +370,7 @@ export interface RunnerDeps {
   connectors?: Connectors
   memory?: Memories // without it, agents get no memory and see the last HISTORY_LIMIT messages
   computers?: Pick<Computers, 'call'> & Partial<Pick<Computers, 'mac' | 'unavailable'>> // without it, no agent has a computer
-  vault?: Pick<Vault, 'usable' | 'pick' | 'open' | 'mask' | 'maskAll' | 'warm' | 'loginSites'> // the Cofre's keys, for bash and start_service, and its logins (src/core/vault.ts)
+  vault?: Pick<Vault, 'usable' | 'pick' | 'open' | 'openedFor' | 'mask' | 'maskAll' | 'warm' | 'loginSites'> // the Cofre's keys, for bash and start_service, and its logins (src/core/vault.ts)
   traceText?: (reply: Pick<Message, 'conversationId' | 'at'>) => boolean // Settings › Traces: whether this reply's text goes with its trace
   turnEnded?: (t: TurnReport) => void // each reply that ended, for the usage data (src/core/usage-telemetry.ts): numbers only
   browser?: Pick<Browser, 'call' | 'approved'> & Partial<Pick<Browser, 'loginSites'>> // without it, no agent has a browser
@@ -549,6 +554,7 @@ type Control = {
   msg: Message
   reason?: 'stopped' | 'limit' | 'budget' | 'loop' | 'errors' | 'stall' | 'computer' | 'sleeping'
   cut?: string[] // the calls under way when the person stopped it, in words
+  shown?: string[] // the files under this reply, as it goes (its artifactIds)
   steer?: SteerNote[] // what the person wrote while this reply ran, handed over at the next tool call
   flush?: () => void // the reply's streamed text, sent before a full message of it: the window's order (`execute`)
 }
@@ -1166,6 +1172,13 @@ export class Runner {
       found = m.id
     }
     return found
+  }
+
+  // What a connector answered: a lent computer's may carry a file to show, kept with `msg`. Any other goes as it came.
+  private lentFile(r: CallToolResult, c: Pick<Connector, 'name' | 'url'>, agentId: string, msg: Message): ReturnType<typeof takeLentFile> {
+    const { db, emit, dataDir, vault } = this.deps
+    if (!dataDir || !nodeOf(c.url)) return { result: r }
+    return takeLentFile(r, { db, emit, dataDir, agentId, conversationId: msg.conversationId, messageId: msg.id, computer: c.name, secrets: vault?.openedFor(agentId) })
   }
 
   // An image I attached, kept in the artifact store with my message (no agent made it).
@@ -2366,6 +2379,7 @@ export class Runner {
     let approval: Approval | undefined
     const memoryIds: string[] = []
     const artifactIds: string[] = []
+    control.shown = artifactIds
     const services: string[] = []
     const routineIds: string[] = []
     const exposed = new Map<string, Exposed>()
@@ -3948,7 +3962,8 @@ ${note}`,
         const t0 = Date.now()
         // The rule that let a change through rides beside its name, not in it: what it did reads first.
         const unasked = cls === 'read' ? undefined : judgedNow.why === 'always' ? ('always' as const) : cls === 'sensitive' || judgedNow.why === 'rule' ? ('autonomy' as const) : undefined
-        const step: Step = { id: randomUUID(), label: cls === 'read' ? L('core.runs.lookedUp') : L('core.runs.ran'), detail, tool: current.name, ...(cls === 'read' ? { work: 'look' as const } : {}), ...(unasked ? { unasked } : {}), ...(current.name === NODE_BASH && describedAs(callArgs) ? { what: describedAs(callArgs) } : {}), ...(hit.account ? { account: hit.account } : {}), status: 'running' }
+        const shows = nodeOf(hit.connector.url) ? lentStep(current.name, callArgs) : undefined
+        const step: Step = { id: randomUUID(), label: shows?.label ?? (cls === 'read' ? L('core.runs.lookedUp') : L('core.runs.ran')), detail: shows ? `${hit.connector.name} · ${maskSecrets(shows.what)}` : detail, tool: current.name, ...(cls === 'read' ? { work: 'look' as const } : {}), ...(unasked ? { unasked } : {}), ...(current.name === NODE_BASH && describedAs(callArgs) ? { what: describedAs(callArgs) } : {}), ...(hit.account ? { account: hit.account } : {}), status: 'running' }
         // What it asked (the SQL, the path) shows while it runs; what came back, when it's done.
         const input = keyArg(callArgs)
         if (input) step.input = input
@@ -3968,7 +3983,13 @@ ${note}`,
         try {
           // A command on a node runs up to the time it asked for (as on this computer, at most 600 s): the call waits that, and a little more.
           const onAccount = hit.account ? { person: hit.account } : {}
-          const first = await this.deps.connectors!.call(hit.connector.id, current.name, callArgs, { ...(isNode && current.name === NODE_BASH ? { timeoutMs: nodeCommandMs(callArgs) } : {}), ...onAccount })
+          const sent = await this.deps.connectors!.call(hit.connector.id, current.name, callArgs, { ...(isNode ? nodeTimeout(current.name, callArgs) : {}), ...onAccount })
+          // A file a lent computer sent to show goes under this reply, like the ones from the agent's own computer.
+          const { result: first, artifact } = this.lentFile(sent, hit.connector, agent.id, msg)
+          if (artifact) {
+            artifactIds.push(artifact.id)
+            msg.run = { ...msg.run!, artifactIds: [...artifactIds] }
+          }
           sawOutside() // what a connector answers is someone else's text: an email, an issue, a page
           if (agent.kind === 'tuca' && !readPrivate) {
             readPrivate = true
@@ -4138,6 +4159,7 @@ ${note}`,
       docs: docs?.foldersFor(agent, docsRequester, 'read').map((f) => ({ path: f.path, rule: f.rule })),
       docsRoutine: !!routineOf,
       connectors: exposed.size > 0,
+      lentShow: [...exposed].find(([, e]) => e.tool.name === NODE_SHOW_FILE && nodeOf(e.connector.url))?.[0],
       github,
       people,
       waiting: this.waitingIn(conv, requester),
@@ -4619,6 +4641,7 @@ ${note}`,
 
     let outcome: string
     let ok = false // whether the approved thing went through
+    let shownFile: string | undefined // a file a lent computer sent to show, once approved
     let attempted = false // whether the app itself made the call (a computer that was off never did)
     let task: string
     if (ap.connectorId === GITHUB && ap.tool === OPEN_PR) {
@@ -4797,8 +4820,14 @@ ${note}`,
       } else {
         try {
           attempted = true
-          const onNode = ap.tool === NODE_BASH && db.tools(ap.connectorId).some((t) => t.name === NODE_BASH)
-          const r = await this.deps.connectors!.call(ap.connectorId, ap.tool, ap.args, { ...(onNode ? { timeoutMs: nodeCommandMs(ap.args) } : {}), ...(ap.account ? { person: ap.account } : {}) })
+          const onNode = db.tools(ap.connectorId).some((t) => t.name === NODE_BASH)
+          const sent = await this.deps.connectors!.call(ap.connectorId, ap.tool, ap.args, { ...(onNode ? nodeTimeout(ap.tool, ap.args) : {}), ...(ap.account ? { person: ap.account } : {}) })
+          const asking = this.controllers.get(ap.messageId)?.msg ?? db.message(ap.messageId)
+          const { result: r, artifact } = asking ? this.lentFile(sent, connector, agent.id, asking) : { result: sent }
+          if (artifact) {
+            shownFile = artifact.id
+            this.controllers.get(ap.messageId)?.shown?.push(artifact.id) // still replying: its end writes its own list
+          }
           ok = !r.isError
           outcome = r.isError ? L('core.runs.ranWithAnErrorErrorreason', { errorReason: errorReason(r).slice(0, STEP_ERROR_MAX) }) : ran
           task = L('core.runs.meApprovedYourRequestCall2', { me, call, hasIsError: !!r.isError, resultText: resultText(r) })
@@ -4836,11 +4865,13 @@ ${note}`,
       const step: Step = { id: randomUUID(), label, detail: outcome, approvalId: ap.id, status: decision === 'approved' && ok ? 'done' : 'error', ...(attempted && !noCall && ap.tool !== NODE_APPROVED ? { tool: ap.tool } : {}), ...(attempted && ap.account ? { account: ap.account } : {}) } // whose own account it ran on, or whose own profile of the browser a click ran in
       if (live) {
         live.run!.steps.push(step)
+        if (shownFile) live.run!.artifactIds = [...(live.run!.artifactIds ?? []), shownFile]
         this.update(live, {})
       } else this.update(msg, {
         run: {
           ...msg.run,
           status: msg.run.status === 'waiting_approval' ? 'done' : msg.run.status,
+          ...(shownFile ? { artifactIds: [...(msg.run.artifactIds ?? []), shownFile] } : {}),
           steps: [...msg.run.steps, step]
         }
       })

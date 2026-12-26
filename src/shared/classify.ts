@@ -89,7 +89,7 @@ export const META_FLOOR = 'tucano/floor'
 export const META_HIGH_RISK = 'tucano/highRisk'
 // A node's own tools, whatever the node says: a command is at least a write (and is judged as a command),
 // writing a file is a write, and a risky click goes through the approvals as a browser or app action.
-const NODE_FLOORS: Record<string, ToolClass> = { node_bash: 'write', node_write_file: 'write', node_edit_file: 'write', node_approved: 'sensitive' }
+const NODE_FLOORS: Record<string, ToolClass> = { node_bash: 'write', node_write_file: 'write', node_edit_file: 'write', node_screenshot: 'write', node_approved: 'sensitive' }
 export function floorOf(tool: { name: string; _meta?: Record<string, unknown> }): ToolClass | undefined {
   const said = tool._meta?.[META_FLOOR]
   const meta = said === 'read' || said === 'write' || said === 'sensitive' ? said : undefined

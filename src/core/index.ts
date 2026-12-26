@@ -104,6 +104,7 @@ import { Titles } from './titles'
 import { shortTitle } from '../shared/titles'
 import { loginEnv, MacComputer } from './mac'
 import { NodeLog, NodeServer } from './node-server'
+import type { Shrinker } from './lent-files'
 import { NodeLinks, NodeUplink, type LinkPort } from './node-link'
 import { nodeOf } from '../shared/node-link'
 import { findLocalSkills, unpackSkill } from './local-skills'
@@ -1209,6 +1210,13 @@ if (!serverMode && !fake && (!shelf || Date.now() - shelf.at > 24 * 3600_000)) v
 
 // On a server there's no Electron: the agents' Chrome takes the picture instead.
 const shoot: Shooter = (opts) => (serverMode && chrome ? chrome.shot(opts) : electronShoot(opts))
+// An image made to fit, for a server this computer is lent to (main/shrink.ts); undefined: it couldn't be.
+const shrink: Shrinker = (data, max) =>
+  new Promise((resolve, reject) => {
+    const id = randomUUID()
+    shots.set(id, { resolve: (d) => resolve(d.length ? d : undefined), reject })
+    process.parentPort.postMessage({ type: 'shrink', id, data: data.toString('base64'), ...max })
+  })
 const electronShoot: Shooter = (opts) =>
   new Promise((resolve, reject) => {
     const id = randomUUID()
@@ -1382,7 +1390,9 @@ const nodeServer = new NodeServer(new MacComputer({ db, dataDir, emit, shoot }),
   apps: { tools: appTools, call: (agent, name, args) => desktopApps.call(agent, name, args), approved: (agent, args) => desktopApps.approved(agent, args), lent: () => settings().node?.apps ?? [] },
   folders: () => settings().node?.folders ?? [],
   dataDir,
-  log: nodeLog
+  log: nodeLog,
+  shoot,
+  shrink
 })
 const uplinks = new Map<string, { origin: string; token: string; link: NodeUplink }>()
 // This computer's id on the servers it's lent to: made once, kept in its settings.
