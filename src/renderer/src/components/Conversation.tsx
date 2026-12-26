@@ -121,6 +121,7 @@ import { archiveSkill, archiveThread, canEditChannel, restoreSkill,
   type Person,
   type State
 } from '../store'
+import { ownClick } from '../repeat-click'
 import { askWay } from './OrgSectors'
 import { runStep } from '../board'
 import { ReachNote } from './Reach'
@@ -2667,10 +2668,10 @@ export function MemoryNotes({ ids }: { ids: string[] }): ReactNode {
             <Icon name="book" size={13} />
             <span className="memory-chip__label">{L('ui.conversation.wantsToKeep')}:</span>
             <span className="memory-chip__text">{m.text}</span>
-            <button className="btn btn--xs btn--primary" onClick={() => decideMemory(m.id, true)}>
+            <button className="btn btn--xs btn--primary" onClick={ownClick(() => decideMemory(m.id, true))}>
               {L('ui.conversation.keep')}
             </button>
-            <button className="btn btn--xs btn--ghost" onClick={() => decideMemory(m.id, false)}>
+            <button className="btn btn--xs btn--ghost" onClick={ownClick(() => decideMemory(m.id, false))}>
               {L('ui.conversation.discard')}
             </button>
           </div>
@@ -3005,10 +3006,10 @@ function TextQuestion({ id, agentName, askedTo, question, answered, answeredBy, 
         <p>{question}</p>
         <span className="hint">{L('ui.conversation.nameSeesTheQuestionOnlyNever', { name: target.name })}</span>
         <div className="row question__actions">
-          <button className="btn btn--primary btn--sm" onClick={() => confirmQuestion(id, true)}>
+          <button className="btn btn--primary btn--sm" onClick={ownClick(() => confirmQuestion(id, true))}>
             {L('ui.conversation.goAheadAndAskName', { name: target.name })}
           </button>
-          <button className="btn btn--sm" onClick={() => confirmQuestion(id, false)}>
+          <button className="btn btn--sm" onClick={ownClick(() => confirmQuestion(id, false))}>
             {L('ui.conversation.dontAsk')}
           </button>
         </div>
@@ -3072,10 +3073,10 @@ function TeamAsk({ id, agentName, askedTo, decisions, answers, answeredInText, c
       <AskCard {...card} mode="view" badge={L('ui.conversation.whoWantsToAskName', { who, name: target.name })}>
         <p className="ask__note">{L('ui.conversation.nameSeesTheQuestionOnlyNever', { name: target.name })}</p>
         <div className="ask__foot">
-          <button className="btn btn--sm" onClick={() => confirmQuestion(id, false)}>
+          <button className="btn btn--sm" onClick={ownClick(() => confirmQuestion(id, false))}>
             {L('ui.conversation.dontAsk')}
           </button>
-          <button className="btn btn--primary btn--sm" onClick={() => confirmQuestion(id, true)}>
+          <button className="btn btn--primary btn--sm" onClick={ownClick(() => confirmQuestion(id, true))}>
             {L('ui.conversation.goAheadAndAskName', { name: target.name })}
           </button>
         </div>
@@ -3711,14 +3712,14 @@ function UseRequestCard({ approval, compact }: { approval: Approval; compact?: b
         <pre className="access-ask__run">{command}</pre>
       </Details>
       <div className="access-ask__actions ticket__foot">
-        <button className="btn btn--primary" disabled={asking} onClick={() => decide('approved')}>
+        <button className="btn btn--primary" disabled={asking} onClick={ownClick(() => decide('approved'))}>
           {L('ui.conversation.allowThisOnce')}
         </button>
-        <button className="btn btn--ghost" disabled={asking} onClick={() => decide('refused')}>
+        <button className="btn btn--ghost" disabled={asking} onClick={ownClick(() => decide('refused'))}>
           {L('ui.conversation.notNow')}
         </button>
         <span className="approval__grow" />
-        <button className="link small" disabled={asking} title={L('ui.conversation.nameUsesItWithoutAsking', { name, connector: approval.connectorName })} onClick={() => decide('approved', true)}>
+        <button className="link small" disabled={asking} title={L('ui.conversation.nameUsesItWithoutAsking', { name, connector: approval.connectorName })} onClick={ownClick(() => decide('approved', true))}>
           {L('ui.conversation.allowAlways')}
         </button>
         {unconfirmed && <span className="approval__unconfirmed">{L('ui.conversation.couldntConfirmTheDecision')}</span>}
@@ -3761,19 +3762,19 @@ function AccessRequestCard({ approval, compact }: { approval: Approval; compact?
       <div className="access-ask__actions ticket__foot">
         {rw ? (
           <>
-            <button className="btn btn--primary" disabled={asking} onClick={() => decide('approved', true)}>
+            <button className="btn btn--primary" disabled={asking} onClick={ownClick(() => decide('approved', true))}>
               {L('ui.conversation.askEachUse')}
             </button>
-            <button className="btn" disabled={asking} onClick={() => decide('approved')}>
+            <button className="btn" disabled={asking} onClick={ownClick(() => decide('approved'))}>
               {L('ui.conversation.allowAlways')}
             </button>
           </>
         ) : (
-          <button className="btn btn--primary" disabled={asking} onClick={() => decide('approved')}>
+          <button className="btn btn--primary" disabled={asking} onClick={ownClick(() => decide('approved'))}>
             {L('ui.conversation.allowReading')}
           </button>
         )}
-        <button className="btn btn--ghost" disabled={asking} onClick={() => decide('refused')}>
+        <button className="btn btn--ghost" disabled={asking} onClick={ownClick(() => decide('refused'))}>
           {L('ui.conversation.notNow')}
         </button>
         {unconfirmed && <span className="approval__unconfirmed">{L('ui.conversation.couldntConfirmTheDecision')}</span>}
@@ -4110,7 +4111,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
             </button>
           ) : (
             <>
-              <button className="btn btn--primary approval__approve" disabled={asking} onClick={() => decide('approved')}>
+              <button className="btn btn--primary approval__approve" disabled={asking} onClick={ownClick(() => decide('approved'))}>
                 {asking ? L('ui.conversation.submitting') : own && sends ? L('ui.conversation.send') : L('ui.conversation.approve')}
               </button>
               <button className="btn approval__refuse-btn" disabled={asking} onClick={() => setRefusing(true)}>
@@ -4123,7 +4124,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
               )}
               {(canAlways || (forGood && !own)) && <span className="approval__grow" />}
               {canAlways && (
-                <button className="btn approval__allow" disabled={asking} title={alwaysTitle} onClick={() => decide('approved', undefined, true)}>
+                <button className="btn approval__allow" disabled={asking} title={alwaysTitle} onClick={ownClick(() => decide('approved', undefined, true))}>
                   <span className="approval__allow-label">{everyChat ? L('ui.conversation.approveAndAlwaysSendAlone') : whatsapp ? L('ui.conversation.approveAndAlwaysSendInThis') : L('ui.conversation.approveAndAlwaysAllow')}</span>
                 </button>
               )}
@@ -4132,7 +4133,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
                   className="btn approval__allow"
                   disabled={asking}
                   title={L('ui.conversation.allowTheAgentToRunForgood', { name: agent?.name, hasName: agent?.name != null, forGood: forGood.join(', '), connectorName: approval.connectorName })}
-                  onClick={() => decide('approved', undefined, true)}
+                  onClick={ownClick(() => decide('approved', undefined, true))}
                 >
                   <span className="approval__allow-label">{L('ui.conversation.approveAndAlwaysAllowForgood', { forGood: forGood.join(', ') })}</span>
                 </button>
