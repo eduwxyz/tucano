@@ -1353,6 +1353,28 @@ export class Db {
     }
   }
 
+  // One long answer (a person's opening) asks the same few things for each of its rows: whose a conversation is,
+  // who decides for an agent, which agents this person sees. Inside `reading`, what is asked through `once` is
+  // worked out the first time and kept until `fn` ends. `fn` runs in one go and only reads, so nothing changes
+  // under it, and nothing is kept from one answer to the next. Nested calls join the outer one.
+  private kept: Map<string, unknown> | undefined
+  reading<T>(fn: () => T): T {
+    if (this.kept) return fn()
+    this.kept = new Map()
+    try {
+      return fn()
+    } finally {
+      this.kept = undefined
+    }
+  }
+
+  // Kept inside `reading`; anywhere else, worked out each time.
+  once<T>(key: string, answer: () => T): T {
+    if (!this.kept) return answer()
+    if (!this.kept.has(key)) this.kept.set(key, answer())
+    return this.kept.get(key) as T
+  }
+
   // A backup from another computer just became this database (restore.ts). What only worked there
   // goes: its secrets (sealed with that computer's key), its devices and invites, its extra logins,
   // the agents' use of that computer (its desktop, apps and folders), and routines run there until
@@ -1555,9 +1577,27 @@ export class Db {
     return (this.db.prepare('SELECT * FROM agents ORDER BY created_at').all() as Row[]).map((r) => this.toAgent(r, awaited))
   }
 
+  // Only what says who sees which agent (src/shared/access.ts), without their settings or this month's receipts:
+  // it is asked at every event, for everyone connected.
+  agentTree(): Pick<Agent, 'id' | 'reportsTo' | 'archived' | 'kind' | 'entry'>[] {
+    return (this.db.prepare('SELECT id, reports_to, archived, kind, entry FROM agents ORDER BY created_at').all() as Row[]).map((r) => ({
+      id: str(r['id']),
+      archived: r['archived'] === 1,
+      ...(str(r['kind']) === 'tuca' ? { kind: 'tuca' as const } : {}),
+      ...(r['reports_to'] ? { reportsTo: str(r['reports_to']) } : {}),
+      ...(r['entry'] ? { entry: true as const } : {})
+    }))
+  }
+
   agent(id: string): Agent | undefined {
     const r = this.db.prepare('SELECT * FROM agents WHERE id = ?').get(id) as Row | undefined
     return r && this.toAgent(r)
+  }
+
+  // Only whose an agent is, as toAgent reads it.
+  agentOwnerId(id: string): string | undefined {
+    const r = this.db.prepare('SELECT owner FROM agents WHERE id = ?').get(id) as Row | undefined
+    return r && (r['owner'] ? str(r['owner']) : this.ownerId())
   }
 
   // Who an agent belongs to (its approvals are theirs).
@@ -1615,13 +1655,11 @@ export class Db {
       .all(personId) as Row[]
     const members = this.db.prepare('SELECT conversation_id, agent_id FROM members').all() as { conversation_id: string; agent_id: string }[]
     const people = this.db.prepare('SELECT conversation_id, person_id, joined_at FROM conversation_people ORDER BY joined_at, rowid').all() as { conversation_id: string; person_id: string; joined_at: number }[]
-    return rows.map((r) =>
-      this.toConversation(
-        r,
-        members.filter((m) => m.conversation_id === r['id']).map((m) => m.agent_id),
-        people.filter((p) => p.conversation_id === r['id']).map((p) => ({ id: p.person_id, since: Number(p.joined_at) }))
-      )
-    )
+    // Handed out in one pass: with hundreds of conversations, going through everyone's for each one adds up.
+    const own = new Map(rows.map((r) => [str(r['id']), { row: r, agents: [] as string[], people: [] as ChannelPerson[] }]))
+    for (const m of members) own.get(m.conversation_id)?.agents.push(m.agent_id)
+    for (const p of people) own.get(p.conversation_id)?.people.push({ id: p.person_id, since: Number(p.joined_at) })
+    return [...own.values()].map((c) => this.toConversation(c.row, c.agents, c.people))
   }
 
   // A closed channel's people, oldest first.
@@ -1693,6 +1731,12 @@ export class Db {
         ...(r['created_by'] ? { createdBy: str(r['created_by']) } : {})
       }
     )
+  }
+
+  // Where and when a message was said, without reading the message.
+  messageMoment(id: string): Pick<Message, 'conversationId' | 'at'> | undefined {
+    const r = this.db.prepare('SELECT conversation_id, at FROM messages WHERE id = ?').get(id) as Row | undefined
+    return r && { conversationId: str(r['conversation_id']), at: Number(r['at']) }
   }
 
   // The conversation a message is in, without reading the message.
@@ -2152,14 +2196,17 @@ export class Db {
   // What the window opens with: each conversation's latest `n` messages outside threads, the threads
   // still going wherever they started, and every routine's request with its reply (Routines draws what
   // ran), each with all its replies. `since`: per conversation with older ones left, from when it's whole.
-  openingMessages(n: number): { messages: Message[]; since: Record<string, number> } {
+  // `of`: only from these conversations (the ones whoever is opening it reads); left out, from all.
+  openingMessages(n: number, of?: string[]): { messages: Message[]; since: Record<string, number> } {
     // Two bounded index walks per conversation. The extra timeline row tells us whether
     // to offer another page. Count recent replies before deduplicating their thread ids.
     const latest = this.db.prepare('SELECT id, at FROM messages WHERE conversation_id = ? AND thread_id IS NULL ORDER BY at DESC LIMIT ?')
     const threads = this.db.prepare('SELECT thread_id FROM messages WHERE conversation_id = ? AND thread_id IS NOT NULL ORDER BY at DESC LIMIT ?')
     const roots = new Set<string>()
     const cut: [string, number][] = []
-    for (const { id } of this.db.prepare('SELECT id FROM conversations').all() as { id: string }[]) {
+    const wanted = of && new Set(of)
+    const ids = (this.db.prepare('SELECT id FROM conversations').all() as { id: string }[]).map((c) => c.id).filter((id) => !wanted || wanted.has(id))
+    for (const id of ids) {
       const page = latest.all(id, n + 1) as { id: string; at: number }[]
       const extra = page.length > n ? page.pop() : undefined
       for (const m of page) roots.add(m.id)
@@ -2174,9 +2221,10 @@ export class Db {
       }
       for (const r of threads.all(id, n)) roots.add(str(r['thread_id']))
     }
+    // The + keeps SQLite on the index of the routines' requests: by conversation it would walk every message there.
     const rows = this.db
       .prepare(
-        `WITH asks AS MATERIALIZED (SELECT a.id, a.conversation_id, a.at, x.agent_id FROM messages a LEFT JOIN routines x ON x.id = a.author_id WHERE a.author_kind = 'routine'),
+        `WITH asks AS MATERIALIZED (SELECT a.id, a.conversation_id, a.at, x.agent_id FROM messages a LEFT JOIN routines x ON x.id = a.author_id WHERE a.author_kind = 'routine' AND +a.conversation_id IN (SELECT value FROM json_each(?))),
          roots(id) AS (
            SELECT value FROM json_each(?)
            UNION ALL SELECT id FROM asks
@@ -2184,7 +2232,7 @@ export class Db {
          )
          SELECT * FROM messages WHERE id IN (SELECT id FROM roots) OR thread_id IN (SELECT id FROM roots) ORDER BY at, rowid`
       )
-      .all(JSON.stringify([...roots])) as Row[]
+      .all(JSON.stringify(ids), JSON.stringify([...roots])) as Row[]
     return { messages: rows.map((r) => this.toMessage(r)), since: Object.fromEntries(cut) }
   }
 
@@ -2535,6 +2583,12 @@ export class Db {
     return r && { ...this.toConnector(r), synced: r['synced'] === 1 }
   }
 
+  // Only a connector's address, without its tools.
+  connectorUrl(id: string): string | undefined {
+    const r = this.db.prepare('SELECT url FROM connectors WHERE id = ?').get(id) as Row | undefined
+    return str(r?.['url']) || undefined
+  }
+
   private toConnector(r: Row): Omit<Connector, 'status' | 'error'> {
     const id = str(r['id'])
     return {
@@ -2789,6 +2843,11 @@ export class Db {
   // What the workspace switcher counts, often: only the pending ones, from their index.
   pendingApprovals(): number {
     return Number((this.db.prepare("SELECT COUNT(*) AS n FROM approvals WHERE state = 'pending'").get() as { n: number }).n)
+  }
+
+  // The approvals still waiting, wherever they are, oldest first: not every one ever decided.
+  approvalsWaiting(): Approval[] {
+    return (this.db.prepare("SELECT * FROM approvals WHERE state = 'pending' ORDER BY created_at").all() as Row[]).map((r) => this.toApproval(r))
   }
 
   // The approvals still waiting in one conversation, oldest first.

@@ -20,10 +20,10 @@ import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rp
 import { limitError, paramsError } from '../shared/rpc-shapes'
 import { ACCOUNT_ENGINES, ENGINE_IDS, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, type Account, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, personHandles, routineDetail, stripInvisible, type Purged } from './people'
-import { restricted, seesAgent } from '../shared/access'
+import { restricted } from '../shared/access'
 import { mayDeleteMessage, mayEditMessage } from '../shared/message-rights'
 import { answersInThread, editable, onlyMine, tailOf, underWay } from '../shared/message-versions'
-import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
+import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor, seesAgent } from './access-policy'
 import { adminError, admit, admitComputer, can, isAdmin, must, ownerError } from './policy-people'
 import { cleanRules, freesGuard, isAutonomy } from '../shared/actions'
 import { possibleBosses } from '../shared/org'
@@ -3143,20 +3143,21 @@ const api: Handlers = {
 
   // Finished replies' steps go in brief (src/shared/run-brief.ts): the inbox and the rest are worked out
   // from the whole messages first, and runSteps brings the details when someone opens them.
-  snapshot: (_, ctx) => {
+  snapshot: (_, ctx) => db.reading(() => {
+    const agents = db.agents()
     const snap = people.snapshotFor(ctx.person, {
       storeCatalog: onlineStore.items,
       webhookPort: runtimePorts.webhook,
       defaultWorkspace,
       settings: settings(),
-      agents: db.agents(),
-      ...db.openingMessages(PAGE), // each conversation's latest: the rest come as the scroll gets there
+      agents,
+      ...db.openingMessages(PAGE, people.conversationsFor(ctx.person).map((c) => c.id)), // each conversation's latest: the rest come as the scroll gets there
       connectors: connectors.list(),
       approvals: db.approvals(),
       memories: db.memories(),
       artifacts: db.artifacts(),
       miniApps: db.miniApps(),
-      computers: db.agents().map((a) => computers.info(a)),
+      computers: agents.map((a) => computers.info(a)),
       browsers: browser.list(),
       routines: db.routines(),
       skills: db.skills(),
@@ -3168,7 +3169,7 @@ const api: Handlers = {
       demoServer: existsSync(demoPath) ? { command: 'node', args: [demoPath] } : undefined
     }, { server: serverMode })
     return { ...snap, messages: snap.messages.map(briefSteps), ...(serverMode ? { zone: snap.settings.timeZone ?? '' } : {}) }
-  },
+  }),
   // The whole of what one step got back. A message's steps go to everyone who reads the conversation;
   // this is what a command printed or a tool returned (a file of someone's computer, rows of a
   // database), so it goes to whoever the reply was for and to admins, and to nobody else.
@@ -3388,7 +3389,7 @@ const api: Handlers = {
     const to = db.person(owner)
     if (!agent || agent.kind === 'tuca') throw new Error(L('core.index.thatAgentNoLongerExists'))
     if (!to) throw new Error(L('core.index.thatPersonIsntHereAnyMore'))
-    if (!seesAgent(to, db.agents(), id)) throw new Error(L('core.index.nameDoesntSeeThatAgentChange', { name: to.name }))
+    if (!seesAgent(db, to, id)) throw new Error(L('core.index.nameDoesntSeeThatAgentChange', { name: to.name }))
     if (agent.owner === to.id) return
     db.setAgentOwner(id, to.id)
     record(ctx, 'agent.owner', id, { name: agent.name, to: to.name })

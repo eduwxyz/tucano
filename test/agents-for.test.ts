@@ -2,13 +2,14 @@
 // found by its head, who is not in the list when it is a DM with one agent of that sector (#758).
 import { describe, expect, it } from 'vitest'
 import { agentsFor } from '../src/core/access-policy'
-import type { Db } from '../src/core/db'
+import { Db } from '../src/core/db'
 import type { Agent, PersonAccess } from '../src/shared/types'
 
 const agent = (id: string, extra: Partial<Agent> = {}): Agent => ({ id, name: id, handle: id, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'auto', computer: false, archived: false, ...extra })
 const picked = (p: Partial<PersonAccess> = {}): PersonAccess => ({ mode: 'picked', sectors: [], agents: [], channels: [], ...p })
 const team = [agent('head'), agent('w1', { reportsTo: 'head' }), agent('w2', { reportsTo: 'head' }), agent('other'), agent('tuca', { kind: 'tuca' })]
-const db = { agents: () => team } as unknown as Db
+const db = new Db(':memory:')
+for (const a of team) db.saveAgent(a)
 const ids = (a: Agent[]): string[] => a.map((x) => x.id).sort()
 
 describe('agentsFor', () => {
