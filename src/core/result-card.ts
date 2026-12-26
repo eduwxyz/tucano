@@ -97,7 +97,7 @@ export function seenIn(db: Pick<Db, 'message' | 'delegation' | 'artifactsOf'>, m
   ]).filter((m, i, list) => list.findIndex((x) => x.id === m.id) === i)
   return {
     images: all.flatMap((m) => db.artifactsOf(m.id)).filter((a) => a.kind === 'image').sort((a, b) => a.createdAt - b.createdAt),
-    steps: all.flatMap((m) => (m.run?.steps ?? []).filter((s) => s.kind !== 'steer' && !s.card && s.status !== 'running' && !isWorkless(s)).map((step) => ({ messageId: m.id, step })))
+    steps: all.flatMap((m) => (m.run?.steps ?? []).filter((s) => s.kind !== 'steer' && !s.card && s.status !== 'running' && !isWorkless(s) && !m.run?.background?.some((b) => b.step === s.id && b.state === 'running')).map((step) => ({ messageId: m.id, step })))
   }
 }
 

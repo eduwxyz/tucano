@@ -316,6 +316,16 @@ export interface FeedbackDraft {
   message: string
 }
 
+// A command an agent left running (Run.background), as a screen shows it.
+export interface BackgroundRef {
+  id: string
+  what: string // what it is, in the agent's words: "os testes"
+  state: 'running' | 'done' | 'failed' | 'stopped' | 'lost'
+  startedAt: number
+  endedAt?: number
+  step?: string // the step of the reply that started it: how it ended goes there too
+}
+
 export interface Run {
   cutReason?: 'loop' | 'errors' | 'stall' | 'sleeping'
   status: RunStatus
@@ -349,6 +359,7 @@ export interface Run {
   skillChanges?: SkillChange[] // skills it made or changed on its own in this reply (Agent.skillsAuto)
   wikiChanges?: string[] // what the wiki's curator kept from this exchange (change packages)
   artifactIds?: string[] // files and screenshots shown in this reply
+  background?: BackgroundRef[] // commands it left running when it ended (src/core/background.ts): it is called back when each ends
   services?: string[] // services started in this reply, by name, on the author's computer
   routineIds?: string[] // routines scheduled or changed with `schedule_routine` in this reply
   browser?: boolean // used its browser in this reply (the message links to the live view)

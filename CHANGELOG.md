@@ -4,6 +4,20 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Novo:** um agente não fica mais preso esperando um trabalho demorado, como os testes de um projeto ou o GitHub conferir uma mudança. Ele deixa rodando, encerra a resposta e continua sozinho quando termina. Enquanto isso, a conversa mostra o que ele está esperando e há quanto tempo, com um botão Parar, e o trabalho não aparece como terminado.
+> - **Novo:** antes de mudar o código de um projeto com Git no seu computador, o agente pode abrir uma cópia separada só pra aquele trabalho. A sua pasta fica como está, e dois trabalhos no mesmo projeto não se atropelam. O Tucano apaga a cópia sozinho quando o trabalho entra no repositório; o que ainda não entrou, ou não foi salvo, fica.
+> - **Melhorado:** quando você escreve no meio de um trabalho, na conversa direta com o agente, a resposta já sabe o que está em andamento. Se a mensagem é sobre aquele trabalho, ela chega até ele. Se é outro assunto, ele responde ao lado, sem parar o trabalho.
+
+### Added
+
+- **Long work without holding the conversation.** An agent can leave a command running (`background` on its terminal and on a lent computer's) and end its reply. A line under the reply says what it waits for and for how long, with Stop. When the command ends, the agent gets the turn again in the same place, with the end of the output, and goes on. It works across an app that closes and a computer that drops, for up to 12 hours. Until then the work isn't counted as finished: not in the sidebar, on the Board, in notifications, or for whoever handed it over.
+- **A separate copy for each piece of work.** Before changing a Git project on your computer, an agent can open a copy of its own (`work_copy`): a Git worktree on a new branch off the latest in the repository. Your folder keeps what you have open and uncommitted, and the agent is told what it left out. Tucano deletes the copy once everything in it is in the main branch, also when a pull request was merged as one commit. Anything unsaved or unmerged stays.
+
+### Changed
+
+- **Writing in the middle of a direct message's work.** The reply to your second message now knows what the first is doing and what was left running. If you wrote about that work, it passes your words on to it instead of starting over; if not, it answers beside it.
+
 ## [0.9.1] - 2026-12-26
 
 > **Em português:**

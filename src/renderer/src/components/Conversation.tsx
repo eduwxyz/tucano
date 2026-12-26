@@ -123,6 +123,7 @@ import { askWay } from './OrgSectors'
 import { runStep } from '../board'
 import { ReachNote } from './Reach'
 import { ReplyFiles, ResultCard, TestPictures } from './ResultCard'
+import { LeftRunning } from './LeftRunning'
 import { MiniAppCard } from './MiniApp'
 import { LeveAnswered, LeveApproval, LeveArranged, LeveHanded, LeveThinking, LeveWork } from './leve/Message'
 import { LeveReplyLink } from './leve/team/ReplyLink'
@@ -1088,6 +1089,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           {run?.artifactIds && <TestPictures message={message} />}
           {agent && run?.services?.map((name) => <ServiceCard key={name} agentId={agent.id} name={name} />)}
           {agent && run?.browser && <BrowserCard agentId={agent.id} conversationId={message.conversationId} big={liveBrowser} />}
+          <LeftRunning message={message} />
           {run?.status === 'stopped' && <p className="lvm__note">{L('ui.conversation.youStoppedItHere')}</p>}
           {run?.status === 'interrupted' && <p className="lvm__note">{L('ui.conversation.itStoppedHalfwayTheAppClosed')}</p>}
           {run?.error && <p className="lvm__note lvm__note--bad">{run.error}</p>}
@@ -1252,6 +1254,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
         {message.run?.artifactIds && <ReplyFiles message={message} />}
         {agent && message.run?.services?.map((name) => <ServiceCard key={name} agentId={agent.id} name={name} />)}
         {agent && message.run?.browser && <BrowserCard agentId={agent.id} conversationId={message.conversationId} big={liveBrowser} />}
+        <LeftRunning message={message} />
         {message.run?.status === 'stopped' && <div className="note">{L('ui.conversation.stoppedByYou')}</div>}
         {message.run?.status === 'interrupted' && <div className="note">{L('ui.conversation.interruptedTheAppClosedIn')}</div>}
         {message.run?.error && <div className="note note--error">{message.run.error}</div>}

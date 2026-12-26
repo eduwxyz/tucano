@@ -1975,6 +1975,8 @@ void ready.then(async () => {
   setInterval(() => runner.sweepQuestions(), 60_000).unref()
   setInterval(() => runner.sweepDelegations(), 60_000).unref()
   setInterval(() => runner.sweepRetries(), 60_000).unref()
+  setInterval(() => runner.sweepBackground(), 60_000).unref()
+  setInterval(() => void runner.putCopiesAway(), 3_600_000).unref()
   if (!fake) {
     // A port taken (another Tucano open, say) is logged and the rest goes on: a call there reaches
     // a server that doesn't know its token, never this workspace's data.
@@ -2007,6 +2009,7 @@ void ready.then(async () => {
   routines.start()
   // A prompt of mine that was still queued when the app closed goes now (runs.ts, resumeQueued).
   void runner.resumeQueued()
+  runner.resumeBackground()
   // What the wiki's curator was about to read when the app closed.
   curator.resume()
   // A study the app closed on goes on from the topic it was on; the ones kept weekly look for what changed.
@@ -3249,6 +3252,10 @@ const api: Handlers = {
   },
 
   stopRun: ({ messageId }, ctx) => (reachMessage(ctx, messageId), runner.stop(messageId)),
+  stopBackground: async ({ messageId, id }, ctx) => {
+    reachMessage(ctx, messageId)
+    if (db.background(id)?.messageId === messageId) await runner.stopBackground(id)
+  },
 
   // Edited, it is as if sent again: whoever its new words call answers them, and what followed the old ones goes
   // with them to the version they are now (src/shared/message-versions.ts). Unanswered, it is only corrected.

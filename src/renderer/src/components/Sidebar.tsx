@@ -41,6 +41,7 @@ import {
   type View
 } from '../store'
 import { saidAt } from '../../../shared/types'
+import { stillWaits } from '../../../shared/run-progress'
 import type { SidebarPart } from '../../../shared/onboarding'
 import { addGroup, arrange, moveChannel, nudgeChannel, removeGroup, renameGroup, type ChannelLayout } from '../../../shared/channel-layout'
 import { moveBefore, nudge, ordered } from '../../../shared/list-order'
@@ -852,7 +853,7 @@ function RoleMeta({ role, owner }: { role: string; owner?: string }): ReactNode 
 // unread. One that failed has its own words in the conversation, and here only the count.
 export function endedUnseen(s: State, conversationId: string): 'done' | 'stopped' | undefined {
   const last = messagesIn(s, conversationId).reduce<Message | undefined>((best, m) => (m.author.kind === 'agent' && m.run && (!best || saidAt(m) >= saidAt(best)) ? m : best), undefined)
-  return last?.run?.status !== 'done' ? undefined : last.run.result?.state === 'stopped' ? 'stopped' : 'done'
+  return last?.run?.status !== 'done' || stillWaits(last.run) ? undefined : last.run.result?.state === 'stopped' ? 'stopped' : 'done'
 }
 
 // An agent's row: it opens its DM (made the first time), and is lit there and on the agent's page.

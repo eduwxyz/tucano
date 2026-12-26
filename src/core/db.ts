@@ -69,6 +69,8 @@ import {
 import { stricter } from '../shared/classify'
 import { canAlways } from '../shared/always'
 import { toolKey, upgradeCall } from '../shared/tool-aliases'
+import type { Background } from './background'
+import type { WorkCopy } from './work-copies'
 import type { Job } from './jobs'
 import type { ReachRow } from './reach'
 import { isWorkplace } from '../shared/workplace'
@@ -858,6 +860,28 @@ export const MIGRATIONS = [
     conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
     body TEXT NOT NULL,
     PRIMARY KEY (message_id, n)
+  );
+  `,
+  // Commands the agents left running (src/core/background.ts): kept, so one the app closed on is looked at again.
+  // `told`: its agent was called back about it, or needs no calling.
+  `
+  CREATE TABLE IF NOT EXISTS background (
+    id TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    state TEXT NOT NULL,
+    told INTEGER NOT NULL DEFAULT 0,
+    data TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS background_open ON background (told, state) WHERE told = 0;
+  -- Separate copies of a project the agents opened for a piece of work (src/core/work-copies.ts). A row outlives its
+  -- conversation: it is what the copy is put away by.
+  CREATE TABLE IF NOT EXISTS work_copies (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    conversation_id TEXT NOT NULL,
+    data TEXT NOT NULL,
+    created_at INTEGER NOT NULL
   );
   `
 ]
@@ -4095,6 +4119,42 @@ export class Db {
     } catch {
       return undefined
     }
+  }
+
+  // ---------- commands left running (src/core/background.ts) ----------
+
+  saveBackground(b: Background): void {
+    if (!this.conversationOwner(b.conversationId)) return
+    this.db.prepare('INSERT INTO background (id, conversation_id, state, told, data, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state, told = excluded.told, data = excluded.data').run(b.id, b.conversationId, b.state, b.told ? 1 : 0, JSON.stringify(b), b.startedAt)
+  }
+
+  background(id: string): Background | undefined {
+    const r = this.db.prepare('SELECT data FROM background WHERE id = ?').get(id) as { data: string } | undefined
+    return r && (JSON.parse(r.data) as Background)
+  }
+
+  // Those still running, or ended with their agent not called back yet.
+  openBackground(): Background[] {
+    return (this.db.prepare('SELECT data FROM background WHERE told = 0 ORDER BY created_at').all() as { data: string }[]).map((r) => JSON.parse(r.data) as Background)
+  }
+
+  // ---------- separate copies of a project (src/core/work-copies.ts) ----------
+
+  // One opened already stays whose it was.
+  addWorkCopy(c: WorkCopy): void {
+    this.db.prepare('INSERT OR IGNORE INTO work_copies (id, agent_id, conversation_id, data, created_at) VALUES (?, ?, ?, ?, ?)').run(c.id, c.agentId, c.conversationId, JSON.stringify(c), c.createdAt)
+  }
+
+  workCopies(): WorkCopy[] {
+    return (this.db.prepare('SELECT data FROM work_copies ORDER BY created_at').all() as { data: string }[]).map((r) => JSON.parse(r.data) as WorkCopy)
+  }
+
+  workCopiesOf(agentId: string, conversationId: string): WorkCopy[] {
+    return (this.db.prepare('SELECT data FROM work_copies WHERE agent_id = ? AND conversation_id = ? ORDER BY created_at').all(agentId, conversationId) as { data: string }[]).map((r) => JSON.parse(r.data) as WorkCopy)
+  }
+
+  dropWorkCopy(id: string): void {
+    this.db.prepare('DELETE FROM work_copies WHERE id = ?').run(id)
   }
 
   // ---------- delegations ----------

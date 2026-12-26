@@ -21451,6 +21451,18 @@ button.agent-card__now:hover {
 .steps__live .steps__stop {
   margin-left: 0;
 }
+/* What an agent left running and waits for, under the reply that left it. */
+.left-running {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.left-running__what {
+  min-width: 0;
+  color: var(--text);
+}
+.left-running > :not(.left-running__what) {
+  flex: none;
+}
 /* What it last said about its work, under the line: its words, dim. */
 .steps__said {
   margin: 2px 0 0 16px;

@@ -19,6 +19,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   runSteps: { ids: 'S' },
   stepOutput: { messageId: 's', stepId: 's' },
   stopRun: { messageId: 's' },
+  stopBackground: { messageId: 's', id: 's' },
   editMessage: { messageId: 's', text: 's' },
   showVersion: { messageId: 's', n: 'n' },
   deleteMessage: { messageId: 's' },

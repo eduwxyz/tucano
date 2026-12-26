@@ -8,8 +8,12 @@ import { NODE_APPROVED, NODE_BASH } from './node-server'
 import { awayText, isAway } from './node-away'
 import { NODE_SCREENSHOT, NODE_SHOW_FILE, nodeOf } from '../shared/node-link'
 import { lentStep, takeLentFile } from './lent-files'
+import { Backgrounds, refOfBackground, type Background, type Shell } from './background'
+import { TELL_REPLY, underWaySection, type Beside } from './under-way'
+import { copiesSection, COPY_IDLE_MS, goodBranch, isCopyScript, openCopyScript, openedText, parseOpened, parsePutAway, putAwayScript, WORK_COPY, type Opened } from './work-copies'
 import { osOf } from './platform'
 import { lentPlaces, onlyOnTheirs, whenItDrops, workplaceSection, type Where } from './workplace'
+import { workplaceOf } from '../shared/workplace'
 import type { CoreEvent } from '../shared/rpc'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
@@ -84,6 +88,14 @@ const workThread = (d: Pick<Delegation, 'rootId' | 'threadId'>): string => d.thr
 
 // An old approval of the push-from-the-computer PRs (they left Tucano): still decided, never run.
 const GITHUB = 'github'
+// A command the agent doesn't wait for (background.ts).
+const BACKGROUND_PARAM = 'background'
+const inBackground = (args: Record<string, unknown>): boolean => args[BACKGROUND_PARAM] === true && typeof args['command'] === 'string' && !!args['command'].trim()
+// A lent computer's terminal doesn't know of it: it never goes there.
+const withoutBackground = (args: Record<string, unknown>): Record<string, unknown> => {
+  const { [BACKGROUND_PARAM]: _b, ...rest } = args
+  return rest
+}
 // How long the server waits for a command on a node: what it asked for (1 to 600 s, 120 by default, as the
 // node's terminal clamps it), plus a margin for the way back.
 const nodeCommandMs = (args: Record<string, unknown>): number => (Math.min(600, Math.max(1, Number(args['timeout_seconds']) || 120)) + 30) * 1000
@@ -543,7 +555,7 @@ const doneTitle = (agent: Agent, msg: Message | undefined): string => {
 }
 
 // emptyRetried: this reply already goes on from one that ended without writing anything (see `continue`).
-type ReplyOpts = { routineCurrent?: () => boolean; study?: boolean; webhook?: boolean; askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; task?: string; work?: string; routine?: boolean; routineAsk?: string; continues?: string; threadId?: string; trigger?: string; replyTo?: string; for?: string[]; outside?: boolean; whatsapp?: string; handed?: string; emptyRetried?: boolean; rev?: number } // rev: what the message it answers was when this was asked for (revision); for: person id(s) it's for, read fresh when it starts (an answer back or follow-up); whatsapp: woken by messages of that WhatsApp conversation (chatKey)
+type ReplyOpts = { background?: string; routineCurrent?: () => boolean; study?: boolean; webhook?: boolean; askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; task?: string; work?: string; routine?: boolean; routineAsk?: string; continues?: string; threadId?: string; trigger?: string; replyTo?: string; for?: string[]; outside?: boolean; whatsapp?: string; handed?: string; emptyRetried?: boolean; rev?: number } // rev: what the message it answers was when this was asked for (revision); for: person id(s) it's for, read fresh when it starts (an answer back or follow-up); whatsapp: woken by messages of that WhatsApp conversation (chatKey)
 
 // What a person wrote into a reply that was already running (`send` with mode 'steer'): the agent
 // reads it with its next tool result, and the reply's own chain carries it, in their words, from the
@@ -679,6 +691,7 @@ export class Runner {
   // and the kept sessions go, with their transcripts.
   stopAll(): void {
     this.paused = true
+    this.backgrounds.close()
     this.queue.length = 0
     this.followups = new Followups() // the places the dropped queue held, and what was noted for later
     for (const line of this.parked.values()) for (const p of line) p.done.forEach((d) => d(undefined))
@@ -1232,6 +1245,187 @@ export class Runner {
       read = extname(name).toLowerCase() !== '.zip' && looksLikeText(data) ? { text: data.toString('utf8') } : { error: e instanceof Error ? e.message : String(e) }
     }
     writeFileSync(join(dir, FILE_TEXT_NAME), JSON.stringify(read))
+  }
+
+  // ---------- commands left running (background.ts) ----------
+
+  private backgrounds = new Backgrounds({
+    store: { save: (b) => this.deps.db.saveBackground(b), get: (id) => this.deps.db.background(id), open: () => this.deps.db.openBackground() },
+    shell: (b, command, seconds) => this.backgroundShell(b, command, seconds),
+    changed: (b) => this.showBackground(b),
+    ended: (b) => this.backgroundEnded(b)
+  })
+
+  // Its own terminal, or the lent computer's it was started on. Throws while that one can't be reached.
+  private backgroundShell: Shell = async (b, command, seconds) => {
+    const { db } = this.deps
+    const agent = db.agent(b.agentId)
+    if (!agent) return ''
+    if (b.connectorId) {
+      if (!db.connector(b.connectorId)) return ''
+      const args = { command, timeout_seconds: seconds }
+      return resultText(await this.deps.connectors!.call(b.connectorId, NODE_BASH, args, { timeoutMs: nodeCommandMs(args) }))
+    }
+    if (!this.deps.computers) return ''
+    const out = await this.deps.computers.call(agent, 'bash', { command, timeout_seconds: seconds }, { conversationId: b.conversationId, messageId: b.messageId })
+    if (out.down) throw new Error(out.down)
+    return resultText(out.result)
+  }
+
+  // Starts what an agent asked to leave running, with the call as it was judged, and tells it to end its reply.
+  private async leaveRunning(args: Record<string, unknown>, o: { agent: Agent; msg: Message; person?: string; connectorId?: string }, call: (args: Record<string, unknown>) => Promise<CallToolResult>): Promise<CallToolResult> {
+    const command = String(args['command']).trim()
+    const what = describedAs(args) || snip(maskSecrets(command), 80)
+    const step = o.msg.run?.steps.findLast((s) => s.status === 'running' && s.tool)?.id
+    let failed: CallToolResult | undefined
+    const b = await this.backgrounds.start(
+      { agentId: o.agent.id, conversationId: o.msg.conversationId, ...(o.msg.threadId ? { threadId: o.msg.threadId } : {}), messageId: o.msg.id, ...(step ? { step } : {}), ...(o.connectorId ? { connectorId: o.connectorId } : {}), what, command: maskSecrets(command), ...(o.person ? { person: o.person } : {}), ...(o.msg.run?.job ? { job: o.msg.run.job } : {}), ...(o.msg.run?.work ? { work: o.msg.run.work } : {}) },
+      async (script) => {
+        const r = await call({ ...withoutBackground(args), command: script, timeout_seconds: 30 })
+        if (r.isError) failed = r
+        return resultText(r)
+      },
+      command
+    )
+    if ('error' in b) return failed ?? textResult(b.error, true)
+    return textResult(L('core.background.started', { what }))
+  }
+
+  // The line under the reply that left it running.
+  private showBackground(b: Background): void {
+    const msg = this.controllers.get(b.messageId)?.msg ?? this.deps.db.message(b.messageId)
+    if (!msg?.run) return
+    const refs = msg.run.background ?? []
+    const ref = refOfBackground(b)
+    const steps = b.step && b.state !== 'running' ? msg.run.steps.map((s) => (s.id === b.step ? this.endedStep(s, b) : s)) : msg.run.steps
+    this.update(msg, { run: { ...msg.run, steps, background: refs.some((x) => x.id === b.id) ? refs.map((x) => (x.id === b.id ? ref : x)) : [...refs, ref] } })
+  }
+
+  // The step that started it had only "running" to show: now, how it ended and what came out, as any command's. A
+  // result card that names it as its proof goes by this.
+  private endedStep(s: Step, b: Background): Step {
+    const { output: _o, outputMore: _m, ...rest } = s
+    const ms = (b.endedAt ?? Date.now()) - b.startedAt
+    if (b.state === 'stopped') return { ...rest, status: 'error', ms, error: L('core.runs.stopped') }
+    const said = this.deps.vault ? this.deps.vault.mask(b.agentId, b.output ?? '') : (b.output ?? '')
+    const { whole, ...end } = execSummary(`exit code ${b.code ?? -1}\n--- stdout ---\n${said}`, b.state !== 'done')
+    if (whole) this.deps.db.saveStepOutput(b.messageId, s.id, whole)
+    return { ...rest, ...end, ...(whole ? { outputMore: true as const } : {}), status: b.state === 'done' ? 'done' : 'error', ms }
+  }
+
+  // Whether a reply still has something to come back for: running, or ended with nobody called back yet.
+  private leftRunning(messageId: string): boolean {
+    return this.deps.db.openBackground().some((b) => b.messageId === messageId)
+  }
+
+  private backgroundTold(id: string): void {
+    const b = this.deps.db.background(id)
+    if (b && !b.told) this.deps.db.saveBackground({ ...b, told: true })
+  }
+
+  // It ended: the agent gets the turn again in the same place, going on from the reply that left it, with what came
+  // out. While that agent is busy there, this waits for it. Paused, it stays untold until everything goes on.
+  private calling = new Set<string>()
+  private backgroundEnded(b: Background): void {
+    const { db } = this.deps
+    if (b.told || this.paused || this.calling.has(b.id)) return
+    const agent = db.agent(b.agentId)
+    const conv = db.conversation(b.conversationId)
+    const from = db.message(b.messageId)
+    if (!agent || agent.archived || !conv || !from) return this.backgroundTold(b.id)
+    const handed = this.requestWorkedOn(from)
+    if (handed && handed.state !== 'open') return this.backgroundTold(b.id)
+    const job = b.job ? this.jobOf(b.job) : undefined
+    if (job?.state === 'stopped') return // it goes on when the person says so (its note), and hears of this then
+    if (job) db.saveJob(Object.assign(job, { lastProgressAt: Date.now() })) // it wasn't standing still: it was waiting for this
+    const output = b.output ? maskSecrets(this.deps.vault ? this.deps.vault.mask(agent.id, b.output) : b.output) : ''
+    const still = db.openBackground().filter((x) => x.state === 'running' && x.messageId === b.messageId)
+    const task = [
+      L('core.background.ended', { what: b.what, state: b.state, code: b.code ?? -1, minutes: Math.max(1, Math.round(((b.endedAt ?? Date.now()) - b.startedAt) / 60_000)) }),
+      `\`\`\`\n${b.command.slice(0, 600)}\n\`\`\``,
+      output ? `${L('core.background.output')}\n\`\`\`\n${output}\n\`\`\`` : '',
+      still.length ? L('core.background.stillRunning', { list: still.map((x) => `"${x.what}"`).join(', ') }) : '',
+      L('core.background.goOn')
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+    this.calling.add(b.id)
+    void this.startReply(
+      agent,
+      conv,
+      { depth: 1, task, background: b.id, continues: b.messageId, ...(b.threadId ? { threadId: b.threadId } : {}), ...(b.person ? { for: [b.person] } : {}), ...(b.work ? { work: b.work } : {}), ...(handed ? { handed: handed.id } : {}), ...(b.job ? { job: b.job } : {}) },
+      { urgent: true }
+    ).finally(() => this.calling.delete(b.id))
+  }
+
+  // At the app's start, and each minute after: what was left running is looked at, and what couldn't be told is.
+  resumeBackground(): void {
+    this.backgrounds.resume()
+  }
+  sweepBackground(): void {
+    if (!this.paused) this.backgrounds.retell()
+  }
+
+  // The person stopped one from its line: nobody is called back, so the work it held ends here.
+  async stopBackground(id: string): Promise<void> {
+    const b = this.deps.db.background(id)
+    if (!(await this.backgrounds.stop(id)) || !b) return
+    const from = this.deps.db.message(b.messageId)
+    if (!from || this.leftRunning(b.messageId) || this.controllers.has(b.messageId)) return
+    const mine = this.handedIn(from)
+    if (mine) return this.settle(mine, 'cancelled', from)
+    const job = b.job ? this.jobOf(b.job) : undefined
+    if (job) this.endJob(job)
+  }
+
+  // ---------- separate copies of a project (work-copies.ts) ----------
+
+  // A command that opened one ran, now or after an ok: it is kept, to be named to the agent and put away later.
+  private noteCopy(command: unknown, text: string, o: { agentId: string; conversationId: string; connectorId?: string }): Opened | undefined {
+    if (!isCopyScript(command)) return undefined
+    const c = parseOpened(text)
+    if (c?.state === 'opened' || c?.state === 'reused')
+      this.deps.db.addWorkCopy({ id: `${o.connectorId ?? o.agentId}:${c.path}`, agentId: o.agentId, conversationId: o.conversationId, ...(o.connectorId ? { connectorId: o.connectorId } : {}), main: c.main, path: c.path, branch: c.branch, ours: c.state === 'opened' && c.made, base: c.base, commit: c.commit, createdAt: Date.now() })
+    return c
+  }
+
+  // Each hour: the copies whose work is in the repository go. Never under an agent at work, and one on a computer
+  // that isn't there now waits for it.
+  private putting = false
+  async putCopiesAway(now = Date.now()): Promise<void> {
+    const { db } = this.deps
+    if (this.putting || this.paused) return
+    this.putting = true
+    try {
+      for (const c of db.workCopies()) {
+        const agent = db.agent(c.agentId)
+        if (!agent || (c.connectorId && !db.connector(c.connectorId))) {
+          db.dropWorkCopy(c.id) // that computer isn't reached any more
+          continue
+        }
+        const busy = [...this.controllers.values()].some((x) => x.msg.author.kind === 'agent' && x.msg.author.id === c.agentId) || db.openBackground().some((b) => b.agentId === c.agentId)
+        if (busy || (c.connectorId && this.deps.connectors?.list().find((x) => x.id === c.connectorId)?.status !== 'connected')) continue
+        const text = await this.backgroundShell({ agentId: c.agentId, conversationId: c.conversationId, messageId: '', ...(c.connectorId ? { connectorId: c.connectorId } : {}) }, putAwayScript(c, now - c.createdAt > COPY_IDLE_MS), 120).catch(() => '')
+        const how = parsePutAway(text)
+        if (how === 'removed' || how === 'gone') db.dropWorkCopy(c.id)
+      }
+    } catch (e) {
+      console.error('[copies]', e)
+    } finally {
+      this.putting = false
+    }
+  }
+
+  // Other replies of the same agent working in the same place as this one, the oldest first (under-way.ts).
+  private repliesBeside(msg: Message): Control[] {
+    return [...this.controllers.values()].filter((c) => c.msg.id !== msg.id && !c.reason && c.msg.conversationId === msg.conversationId && (c.msg.threadId ?? '') === (msg.threadId ?? '') && c.msg.author.kind === 'agent' && msg.author.kind === 'agent' && c.msg.author.id === msg.author.id && c.msg.at <= msg.at)
+  }
+  private besideOf(msg: Message): Beside[] {
+    return this.repliesBeside(msg).map((c) => {
+      const step = (c.msg.run?.steps ?? []).findLast((s) => s.kind !== 'steer' && s.work !== 'think')
+      const asked = c.msg.run?.replyTo ? this.deps.db.message(c.msg.run.replyTo)?.text : undefined
+      return { ...(asked ? { asked } : {}), ...(step ? { doing: maskSecrets(step.what || [step.label, step.detail].filter(Boolean).join(': ')) } : {}), startedAt: c.msg.at }
+    })
   }
 
   stop(messageId: string): void {
@@ -1875,6 +2069,7 @@ export class Runner {
     const { reserved, ...rest } = opts
     // Its reply is starting: the waiting mark goes in the same step, so a restart can't start it twice.
     this.clearWaiting(opts.replyTo)
+    if (opts.background) this.backgroundTold(opts.background)
     this.followups.start(key, reserved)
     let msg: Message | undefined
     const traced: { reply?: ReplyTrace | undefined; turn?: TurnStats } = {}
@@ -2537,6 +2732,9 @@ export class Runner {
     // their names, never their values. Without any, the tools stay as they were.
     const usableKeys = computers && this.deps.vault ? this.deps.vault.usable(agent.id, requester.id) : []
     if (usableKeys.length) await this.deps.vault!.warm(agent.id)
+    // A command it doesn't wait for (background.ts): on its own terminal and on a lent computer's, whose tool comes
+    // from there without it.
+    const withBackground = (t: ToolDef): ToolDef => ({ ...t, inputSchema: { ...t.inputSchema, properties: { ...(t.inputSchema.properties ?? {}), [BACKGROUND_PARAM]: { type: 'boolean', description: L('core.background.param') } } } as ToolDef['inputSchema'] })
     const withKeys = (t: ToolDef): ToolDef => {
       if (!usableKeys.length || (t.name !== 'bash' && t.name !== 'start_service')) return t
       const names = usableKeys.map((k) => (k.approve ? L('core.runs.nameAsksForApprovalEachUse', { name: k.name }) : k.name)).join(', ')
@@ -2621,7 +2819,7 @@ ${note}`,
       // Only where a person reads the reply: a routine's run has no one there, and handed work goes back to an agent.
       ...(boss || opts.routine || routineAskId ? [] : [NEXT_STEPS]),
       DELIVER_RESULT, // everywhere: it stays under the reply, and goes in words to whoever asked for the work
-
+      ...(opts.routine || routineAskId ? [] : [TELL_REPLY]), // always, though it has a use only with another reply of its own beside this one: a list of tools that changed would end the kept session
       ...(boss ? [CANT_DO] : []),
       // A mini-app runs under the reply, in the full view and in Leve (the phone doesn't show one yet).
       ...(makesApps ? [APP_GUIDE, CREATE_APP, ...(myApps.length ? [UPDATE_APP.tool(myApps), READ_APP.tool(myApps), EDIT_APP_DATA.tool(myApps)] : [])] : []),
@@ -2638,7 +2836,7 @@ ${note}`,
       ...(helps ? [READ_GUIDE, WORKSPACE_STATE, ...READ_TOOLS(), ...TUCA_PROPOSAL_TOOLS(), ...(leaveAsks ? [DO_IT_MYSELF] : []), ...(this.deps.feedbackOn?.() ? [PROPOSE_FEEDBACK] : [])] : []),
       ...(team.length ? DELEGATION_TOOLS : []),
       ...(postTargets.length ? [POST_IN_CHANNEL] : []),
-      ...(computers ? computerTools(agent).map((t) => withKeys(t.name === 'bash' ? withRules(t) : t)) : []),
+      ...(computers ? computerTools(agent).map((t) => withKeys(t.name === 'bash' ? withBackground(withRules(t)) : t)) : []),
       ...(browser ? browserTools() : []),
       ...(apps ? appTools(agent) : []),
       ...(whatsapp?.has(agent.id) ? whatsapp.tools() : []),
@@ -2657,6 +2855,7 @@ ${note}`,
         .flatMap((u) => (byStep.has(u.detail) ? [byStep.get(u.detail)!] : []))
         .slice(0, PRELOAD_TOOLS)
     )
+    const lentShells = new Set([...exposed].flatMap(([name, x]) => (x.tool.name === NODE_BASH && nodeOf(x.connector.url) ? [name] : [])))
     const toolDefs: ToolDef[] = [
       ...ownTools.map((t) => (unused.has(t.name) ? t : { ...t, _meta: { ...t._meta, ...ALWAYS_LOAD } })),
       ...[...exposed].map(([name, { connector, tool, account }]): ToolDef => {
@@ -2688,6 +2887,9 @@ ${note}`,
         }
       })
         .map((t) => (preload.has(t.name) ? { ...t, _meta: { ...ALWAYS_LOAD } } : t))
+        .map((t) => (lentShells.has(t.name) ? withBackground(t) : t)),
+      // Where the projects are: a computer lent to it, or the person's own that it uses. Its Linux one holds no work of theirs.
+      ...(lentShells.size || (computers && agent.computerKind === 'mac') ? [{ ...WORK_COPY, _meta: { ...ALWAYS_LOAD } }] : [])
     ]
 
     const addSteps = (...steps: Step[]): void => {
@@ -2884,6 +3086,42 @@ ${note}`,
           return textResult(
             L('core.runs.settledThisGoesOnInYourDirect', { me })
           )
+        }
+
+        if (name === TELL_REPLY.name) {
+          const text = typeof args['text'] === 'string' ? args['text'].trim() : ''
+          const other = this.repliesBeside(msg)[0]
+          if (!text || !other) return textResult(L('core.underWay.noneNow'), true)
+          const mine = opts.replyTo ? db.message(opts.replyTo) : undefined
+          this.steerIn(conv.id, msg.threadId, { who: requester.name, by: requester.id, text, ...(mine ? { message: mine.id } : {}) }, other.msg.id)
+          addSteps({ id: randomUUID(), label: L('core.underWay.told'), detail: snip(text, 120), status: 'done', work: 'look' })
+          return textResult(L('core.underWay.toldNow'))
+        }
+
+        if (name === WORK_COPY.name) {
+          const project = typeof args['project'] === 'string' ? args['project'].trim() : ''
+          const topic = typeof args['topic'] === 'string' ? args['topic'].trim() : ''
+          const branch = typeof args['branch'] === 'string' ? args['branch'].trim() : ''
+          if (!project || (!topic && !branch)) return textResult(L('core.workCopy.no', { state: 'missing', project: project || '?', branch }), true)
+          if (branch && !goodBranch(branch)) return textResult(L('core.workCopy.badBranch', { branch }), true)
+          const now = db.agent(agent.id) ?? agent
+          const lent = workplace().places.filter((p) => p.on).map((p) => ({ tool: p.bash, connectorId: p.id }))
+          const own = computers && now.computerKind === 'mac' ? [{ tool: 'bash', connectorId: undefined }] : []
+          const places = workplaceOf(now) === 'server' ? [...own, ...lent] : [...lent, ...own]
+          if (!places.length) return textResult(L('core.workCopy.noComputer'), true)
+          const asked = { project, topic: topic || branch, ...(branch ? { branch } : {}) }
+          let said: CallToolResult | undefined
+          for (const at of places) {
+            // The same terminal, judged as any command of its: an ok it needs is asked on the usual card.
+            const command = openCopyScript(asked)
+            const why = L('core.workCopy.step', { name: project.split(/[\\/]/).filter(Boolean).at(-1) ?? project })
+            const r = await runTool(at.tool, { command, description: why, [REASON_PARAM]: why, timeout_seconds: 180 })
+            const opened = this.noteCopy(command, resultText(r), { agentId: agent.id, conversationId: conv.id, ...(at.connectorId ? { connectorId: at.connectorId } : {}) })
+            if (!opened) return r.isError ? textResult(L('core.workCopy.unread', { text: snip(resultText(r), 600) }), true) : r
+            said = textResult(openedText(opened, asked), opened.state !== 'opened' && opened.state !== 'reused')
+            if (opened.state !== 'missing') break // the next computer may be the one that has it
+          }
+          return said!
         }
 
         if (name === DELIVER_RESULT.name) {
@@ -3470,7 +3708,7 @@ ${note}`,
           // An agent with connectors sleeping with nothing checked after it is waiting for something outside
           // (a query, a job): that holds the reply a minute at a time and makes nothing come sooner. The first
           // runs; the next ones don't. A sleep before checking something here (a server, a build) always runs.
-          const slept = exposed.size && name === 'bash' && typeof args['command'] === 'string' ? idleSleepSeconds(args['command']) : 0
+          const slept = exposed.size && name === 'bash' && !inBackground(args) && typeof args['command'] === 'string' ? idleSleepSeconds(args['command']) : 0
           if (slept >= 20 && ++sleeps > SLEEPS_FREE) {
             if (++refusedSleeps >= SLEEPS_STOP) halt('sleeping')
             addSteps({ id: randomUUID(), label: L('core.runs.didntWaitWithSleep'), detail: snip(String(args['command']), 80), status: 'error' })
@@ -3490,7 +3728,8 @@ ${note}`,
           flush()
           msg.run = { ...msg.run!, steps: [...closeThinking('done', THOUGHT()), step] }
           save()
-          const called = await computers.call(current, name, args, { conversationId: conv.id, messageId: msg.id, signal: control.ctl.signal, ...(env ? { env } : {}) })
+          const runs = (a: Record<string, unknown>): ReturnType<NonNullable<typeof computers>['call']> => computers!.call(current, name, a, { conversationId: conv.id, messageId: msg.id, signal: control.ctl.signal, ...(env ? { env } : {}) })
+          const called = name === 'bash' && inBackground(args) ? { result: await this.leaveRunning(args, { agent, msg, person: requester.id }, async (a) => (await runs(a)).result) } : await runs(args)
           // What the computer printed, with the values of the Cofre's keys it may have had masked, before the agent reads it.
           const out = vault ? { ...called, result: maskResult(called.result, (t) => vault.mask(agent.id, t)) } : called
           const failed = !!out.result.isError
@@ -4006,7 +4245,8 @@ ${note}`,
         try {
           // A command on a node runs up to the time it asked for (as on this computer, at most 600 s): the call waits that, and a little more.
           const onAccount = hit.account ? { person: hit.account } : {}
-          const sent = await this.deps.connectors!.call(hit.connector.id, current.name, callArgs, { ...(isNode ? nodeTimeout(current.name, callArgs) : {}), ...onAccount })
+          const calls = (a: Record<string, unknown>): Promise<CallToolResult> => this.deps.connectors!.call(hit.connector.id, current.name, a, { ...(isNode ? nodeTimeout(current.name, a) : {}), ...onAccount })
+          const sent = nodeShell && inBackground(callArgs) ? await this.leaveRunning(callArgs, { agent, msg, person: requester.id, connectorId: hit.connector.id }, calls) : await calls(nodeShell ? withoutBackground(callArgs) : callArgs)
           // A file a lent computer sent to show goes under this reply, like the ones from the agent's own computer.
           const { result: first, artifact } = this.lentFile(sent, hit.connector, agent.id, msg)
           if (artifact) {
@@ -4179,6 +4419,8 @@ ${note}`,
       docs: docs?.foldersFor(agent, docsRequester, 'read').map((f) => ({ path: f.path, rule: f.rule })),
       docsRoutine: !!routineOf,
       connectors: exposed.size > 0,
+      underWay: underWaySection({ beside: this.besideOf(msg), left: db.openBackground().filter((b) => b.state === 'running' && b.agentId === agent.id && b.conversationId === conv.id), me: settings.workspaceName }),
+      copies: copiesSection(db.workCopiesOf(agent.id, conv.id), (id) => db.connector(id)?.name),
       lentShow: [...exposed].find(([, e]) => e.tool.name === NODE_SHOW_FILE && nodeOf(e.connector.url))?.[0],
       github,
       people,
@@ -4421,7 +4663,7 @@ ${note}`,
     // Handed work, as it stands now (cancelled meanwhile, it's no one's any more).
     const handedNow = handed ? this.handedIn(msg) : undefined
     let emptyRetry = false // ended without a word after working: it goes on once by itself (below)
-    const base = { endedAt, ...attempt, depth: opts.depth, ...(namedId ? { by: namedId } : {}), work, receipt, question, questions, ...(delegated.length ? { delegations: delegated } : {}), ...(question && (askedTo.id !== requester.id || db.people().length > 1) ? { askedTo: askedTo.id } : {}), approvalId: approval?.id, memoryIds: memoryIds.length ? memoryIds : undefined, artifactIds: artifactIds.length ? artifactIds : undefined, services: services.length ? services : undefined, routineIds: routineIds.length ? routineIds : undefined, ...(msg.run?.skillChanges ? { skillChanges: msg.run.skillChanges } : {}), browser: msg.run?.browser, agentDraft: msg.run?.agentDraft, ...(msg.run?.result ? { result: msg.run.result } : {}), ...(msg.run?.appId ? { appId: msg.run.appId } : {}), feedbackDraft: msg.run?.feedbackDraft, ...(msg.run?.leave ? { leave: msg.run.leave } : {}), proposal: msg.run?.proposal, proposals: msg.run?.proposals, ...(outside ? { outside: true, ...(!outsideElse && chatsRead.size ? { outsideChats: [...chatsRead] } : {}) } : {}), ...(readPrivate && agent.kind === 'tuca' ? { readService: true as const } : {}), ...(replyTo ? { replyTo } : {}), ...(handedId ? { handed: handedId } : {}), ...(routineAskId ? { routineAsk: routineAskId } : {}), ...(continuesId ? { continues: continuesId } : {}), ...(blocked ? { blocked } : {}), job: jobId, ...spanOn }
+    const base = { endedAt, ...attempt, depth: opts.depth, ...(msg.run?.background ? { background: msg.run.background } : {}), ...(namedId ? { by: namedId } : {}), work, receipt, question, questions, ...(delegated.length ? { delegations: delegated } : {}), ...(question && (askedTo.id !== requester.id || db.people().length > 1) ? { askedTo: askedTo.id } : {}), approvalId: approval?.id, memoryIds: memoryIds.length ? memoryIds : undefined, artifactIds: artifactIds.length ? artifactIds : undefined, services: services.length ? services : undefined, routineIds: routineIds.length ? routineIds : undefined, ...(msg.run?.skillChanges ? { skillChanges: msg.run.skillChanges } : {}), browser: msg.run?.browser, agentDraft: msg.run?.agentDraft, ...(msg.run?.result ? { result: msg.run.result } : {}), ...(msg.run?.appId ? { appId: msg.run.appId } : {}), feedbackDraft: msg.run?.feedbackDraft, ...(msg.run?.leave ? { leave: msg.run.leave } : {}), proposal: msg.run?.proposal, proposals: msg.run?.proposals, ...(outside ? { outside: true, ...(!outsideElse && chatsRead.size ? { outsideChats: [...chatsRead] } : {}) } : {}), ...(readPrivate && agent.kind === 'tuca' ? { readService: true as const } : {}), ...(replyTo ? { replyTo } : {}), ...(handedId ? { handed: handedId } : {}), ...(routineAskId ? { routineAsk: routineAskId } : {}), ...(continuesId ? { continues: continuesId } : {}), ...(blocked ? { blocked } : {}), job: jobId, ...spanOn }
     if (control.reason === 'stopped') {
       save({ run: { ...base, ...again, status: 'stopped', steps: closeThinking('error', L('core.runs.stopped')) } })
     } else if (control.reason === 'loop' || control.reason === 'errors' || control.reason === 'stall' || control.reason === 'sleeping') {
@@ -4510,6 +4752,8 @@ ${note}`,
       // The Mac tells you when it's your turn: a question, or the end of the work (once, when no other agent takes it on).
       if (!question && !approval) {
         const finished = (): void => {
+          // It left something running: it isn't done. It gets the turn again when that ends (backgroundEnded).
+          if (this.leftRunning(msg.id)) return
           // Handed work that came to rest: its end goes back to whoever asked, who tells the person.
           const mine = this.handedIn(msg)
           // Someone wrote in the request's thread while this reply worked: the reply to that is still to
@@ -4535,15 +4779,16 @@ ${note}`,
         // router sees has something of theirs to do now, and only then is the work done.
         // A reply that hands nothing on and waits on nothing ends the work anyway: there the brakes only keep
         // anyone else from being called in, with no note (the answer is the answer).
-        const ending = !next.length && !handedNow && !delegated.length && !answeredUp
+        const waits = this.leftRunning(msg.id)
+        const ending = !next.length && !handedNow && !delegated.length && !answeredUp && !waits
         // A reply that ends a request handed to it, with what it found: its part, delivered.
-        const answers = !!handedNow && !delegated.length && !answeredUp
+        const answers = !!handedNow && !delegated.length && !answeredUp && !waits
         const turn = this.jobReply(job, agent, msg, requester, ending, answers, handedOn)
         if (turn === 'stop') {
           const mine = this.handedIn(msg)
           if (mine) this.settle(mine, msg.run?.blocked ? 'failed' : 'done', msg)
         } else if (next.length) void this.handOff(conv, msg, agent, next, opts.for?.length ? opts.for : namedId ? [namedId] : undefined, opts.depth, finished, job.id)
-        else if (handedNow || delegated.length || answeredUp || opts.routine || turn === 'end') finished()
+        else if (handedNow || delegated.length || answeredUp || waits || opts.routine || turn === 'end') finished()
         else {
           // Counted as routing until finished() has run: the work isn't idle before the person is told.
           this.routing++
@@ -4691,9 +4936,12 @@ ${note}`,
         task = L('core.runs.meApprovedWhatButItDidnt', { me, what, keyError })
       } else if (decision === 'approved' && agent?.computer && this.deps.computers) {
         attempted = true
-        const called = await this.deps.computers.call(agent, 'bash', ap.args, { conversationId: ap.conversationId, messageId: ap.messageId, ...(env ? { env } : {}) })
+        const runs = (a: Record<string, unknown>): ReturnType<Computers['call']> => this.deps.computers!.call(agent, 'bash', a, { conversationId: ap.conversationId, messageId: ap.messageId, ...(env ? { env } : {}) })
+        const asking = this.controllers.get(ap.messageId)?.msg ?? db.message(ap.messageId)
+        const called = asking && inBackground(ap.args) ? { result: await this.leaveRunning(ap.args, { agent, msg: asking, person: ap.requestedBy }, async (a) => (await runs(a)).result) } : await runs(ap.args)
         const out = vault ? { ...called, result: maskResult(called.result, (t) => vault.mask(agent.id, t)) } : called
         ok = !out.result.isError
+        this.noteCopy(ap.args['command'], resultText(out.result), { agentId: agent.id, conversationId: ap.conversationId })
         outcome = ok ? ran : L('core.runs.ranWithAnError')
         task = L('core.runs.meApprovedWhatTheAppRanExactly', { me, what, hasOk: !!ok, resultText: resultText(out.result) })
       } else if (decision === 'approved') {
@@ -4841,14 +5089,17 @@ ${note}`,
         try {
           attempted = true
           const onNode = db.tools(ap.connectorId).some((t) => t.name === NODE_BASH)
-          const sent = await this.deps.connectors!.call(ap.connectorId, ap.tool, ap.args, { ...(onNode ? nodeTimeout(ap.tool, ap.args) : {}), ...(ap.account ? { person: ap.account } : {}) })
           const asking = this.controllers.get(ap.messageId)?.msg ?? db.message(ap.messageId)
+          const calls = (a: Record<string, unknown>): Promise<CallToolResult> => this.deps.connectors!.call(ap.connectorId, ap.tool, a, { ...(onNode ? nodeTimeout(ap.tool, a) : {}), ...(ap.account ? { person: ap.account } : {}) })
+          const lentShell = ap.tool === NODE_BASH && !!nodeOf(connector.url)
+          const sent = lentShell && asking && inBackground(ap.args) ? await this.leaveRunning(ap.args, { agent, msg: asking, person: ap.requestedBy, connectorId: ap.connectorId }, calls) : await calls(lentShell ? withoutBackground(ap.args) : ap.args)
           const { result: r, artifact } = asking ? this.lentFile(sent, connector, agent.id, asking) : { result: sent }
           if (artifact) {
             shownFile = artifact.id
             this.controllers.get(ap.messageId)?.shown?.push(artifact.id) // still replying: its end writes its own list
           }
           ok = !r.isError
+          if (lentShell) this.noteCopy(ap.args['command'], resultText(r), { agentId: agent.id, conversationId: ap.conversationId, connectorId: ap.connectorId })
           outcome = r.isError ? L('core.runs.ranWithAnErrorErrorreason', { errorReason: errorReason(r).slice(0, STEP_ERROR_MAX) }) : ran
           task = L('core.runs.meApprovedYourRequestCall2', { me, call, hasIsError: !!r.isError, resultText: resultText(r) })
         } catch (e) {
