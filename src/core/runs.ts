@@ -365,7 +365,8 @@ export interface RunnerDeps {
   web?: { search: (query: string, count: number) => Promise<WebResult[]>; read: (url: string) => Promise<string> }
   db: Db
   engines: Record<EngineId, Engine>
-  settings: () => Promise<Settings> // resolves once engine detection is done
+  // Resolves once the harnesses are checked: every one, or with `only`, those (none: at once, for what runs on none).
+  settings: (only?: EngineId[]) => Promise<Settings>
   emit: (e: CoreEvent) => void
   workDir: string // per-agent empty directories live here
   dataDir?: string // the app's data: images I attach are kept in its artifact store; without it, they're dropped
@@ -407,6 +408,10 @@ export interface Connectors {
   // Told each time a person's own account connects: what waited on it (request_account) goes on then.
   onAccount?(listener: (connectorId: string, personId: string) => void): void
 }
+
+// The harness an agent's replies run on, and the model that picks who answers in a channel.
+const engineOf = (agent: Pick<Agent, 'modelId'>): EngineId => modelInfo(agent.modelId)?.engine ?? 'claude'
+const routerModel = (settings: Pick<Settings, 'routerModel'>): NonNullable<ReturnType<typeof modelInfo>> => usable(modelInfo(settings.routerModel)) ?? modelInfo('haiku')!
 
 // A connection whose tools an agent may count on. Dropped for a moment, they stay: the next call connects again.
 // An error that needs the person (a refused token, a sign-in to finish) takes them away.
@@ -624,6 +629,7 @@ export class Runner {
   private convEnded = new Map<string, number>() // when a reply last ended there: a long one's message is dated when it started
   private convStarting = new Map<string, string[]>() // by the prompt's message id, once per reply it sets off
   private convWaiting = new Map<string, { job: () => Promise<unknown>; prompt: Message; cap: number }[]>()
+  private queuedNow = new Set<string>() // the prompts marked as waiting by this run of the app, not left by the last one
   // Jobs under way, by the message that set them off (src/core/jobs.ts): read from the database when not here.
   private jobs = new Map<string, Job>()
   // What a teammate delivered (or was asked) while a request was being worked on, for its next step: by request.
@@ -739,8 +745,17 @@ export class Runner {
     if (!conv || this.paused) return
     if (opened && !answeredByClick(db.recentMessages(conv.id, 1, threadId ?? null)[0]?.run)) return
     const members = this.members(conv)
-    const settings = await this.deps.settings()
-    const ready = (engine: EngineId): boolean => !!settings.engines[engine]?.installed && !!settings.engines[engine]?.loggedIn
+    // Each harness is waited for alone, like the reply it gets ready for: started after that reply, a process would wait for nothing.
+    const ready = async (engine: EngineId): Promise<boolean> => {
+      const st = (await this.deps.settings([engine])).engines[engine]
+      return !!st?.installed && !!st.loggedIn
+    }
+    const again = async (agent: Agent, thread?: string): Promise<void> => {
+      const engine = engineOf(agent)
+      if (!(await ready(engine))) return
+      const id = this.sessions.idOf(replyKey(agent.id, conv.id, thread))
+      if (id) engines[engine].rewarm?.(id)
+    }
     // With more than one person, outside a thread a group's message calls no one unless it names someone:
     // nothing to have ready. In a thread, whoever answered there is still the likeliest to be called.
     if (conv.kind === 'channel' && !threadId && db.severalPeople()) return
@@ -748,10 +763,7 @@ export class Runner {
       const agent = members[0]
       // A message outside threads in a conversation that answers in them opens a new thread: nothing is kept there yet.
       if (!agent || (conv.threads && !threadId)) return
-      const engine = modelInfo(agent.modelId)?.engine ?? 'claude'
-      const id = this.sessions.idOf(replyKey(agent.id, conv.id, threadId))
-      if (id && ready(engine)) engines[engine].rewarm?.(id)
-      return
+      return again(agent, threadId)
     }
     if (members.length < 2) return
     // In a channel, whoever answered last here is the likeliest to answer again: its session too.
@@ -759,17 +771,16 @@ export class Runner {
       .recentMessages(conv.id, 20, conv.threads ? (threadId ?? null) : undefined)
       .reverse()
       .flatMap(({ author }) => (author.kind === 'agent' ? members.filter((a) => a.id === author.id) : []))[0]
-    if (lastAgent) {
-      const engine = modelInfo(lastAgent.modelId)?.engine ?? 'claude'
-      const id = this.sessions.idOf(replyKey(lastAgent.id, conv.id, threadId))
-      if (id && ready(engine)) engines[engine].rewarm?.(id)
+    const router = async (): Promise<void> => {
+      const settings = await this.deps.settings([])
+      if (settings.routerModel === JEV_MODEL || classifierFor(settings, 'routing')) return
+      const model = routerModel(settings)
+      if (!(await ready(model.engine))) return
+      const cwd = join(this.deps.workDir, '_router')
+      mkdirSync(cwd, { recursive: true })
+      engines[model.engine].warm?.(routerTurn(model.id, cwd))
     }
-    if (opened || settings.routerModel === JEV_MODEL || classifierFor(settings, 'routing')) return
-    const model = usable(modelInfo(settings.routerModel)) ?? modelInfo('haiku')!
-    if (!ready(model.engine)) return
-    const cwd = join(this.deps.workDir, '_router')
-    mkdirSync(cwd, { recursive: true })
-    engines[model.engine].warm?.(routerTurn(model.id, cwd))
+    await Promise.all([lastAgent && again(lastAgent, threadId), !opened && router()])
   }
 
   // Saves the human message and decides who answers it: mentioned agents
@@ -1021,6 +1032,7 @@ export class Runner {
     if (this.paused) return // they keep their mark, and go at the next start
     const cap = await this.repliesAtOnce()
     for (const m of db.queuedMessages()) {
+      if (this.queuedNow.has(m.id)) continue // sent since the app opened: it already waits its turn here
       const conv = db.conversation(m.conversationId)
       const members = conv ? this.members(conv) : []
       if (!conv || !members.length || m.author.kind !== 'person') continue
@@ -1038,7 +1050,7 @@ export class Runner {
   // How many replies may run at once in one conversation (Settings › Agents › Replies): 1 is one at a
   // time; unset, as many as the app runs for the person at once.
   private async repliesAtOnce(): Promise<number> {
-    const n = Math.floor(Number((await this.deps.settings()).repliesAtOnce))
+    const n = Math.floor(Number((await this.deps.settings([])).repliesAtOnce))
     return n >= 1 ? Math.min(n, MAX_CONCURRENT_URGENT) : MAX_CONCURRENT_URGENT
   }
 
@@ -1580,7 +1592,7 @@ export class Runner {
       this.update(note, { text: L('core.runs.iCouldntPickWhoAnswersReason', { reason }), run: undefined })
     }
     try {
-      const settings = await this.deps.settings()
+      let settings = await this.deps.settings([])
       const { messages, threads } = contextWindow(db, note, 20)
       const input = {
         messages,
@@ -1606,14 +1618,16 @@ export class Runner {
         console.warn(`[router] ${routing.name} failed (${j.error}); the router model decided`)
       }
 
-      const model = usable(modelInfo(settings.routerModel)) ?? modelInfo('haiku')!
+      // Only the router's own harness has to be checked; picked another meanwhile, that one.
+      let model = routerModel(settings)
+      for (let checked: EngineId | undefined; model.engine !== checked; model = routerModel(settings)) settings = await this.deps.settings([(checked = model.engine)])
       const status = settings.engines[model.engine]
       const cwd = join(this.deps.workDir, '_router')
       mkdirSync(cwd, { recursive: true })
       // The router's model out of quota or not ready: the channel's agents' reserve models pick
       // instead, as their replies would move to them, so a channel doesn't go quiet while a DM still answers.
       const onReserve = async (why: string): Promise<void> => {
-        const reserves = routerReserves(members, settings, model.engine)
+        const reserves = routerReserves(members, await this.deps.settings(), model.engine) // on other harnesses: every one checked
         for (const alt of reserves) {
           const rr = await during({ operation: 'router', sessionId: trigger, conversationId: conv.id }, () => route({ ...input, engine: engines[alt.engine], model: alt.id, cwd }))
           if (rr.usage) db.addReceipt({ ...rr.usage, model: alt.id, ms: rr.ms, messageId: note.id, agentId: 'router', engine: alt.engine, at: Date.now() })
@@ -1659,12 +1673,14 @@ export class Runner {
   private waitingMark(messageId: string | undefined): void {
     const m = messageId ? this.deps.db.message(messageId) : undefined
     if (!m || m.sendMode) return
+    this.queuedNow.add(m.id)
     this.update(m, { sendMode: 'queue' })
   }
 
   private clearWaiting(messageId: string | undefined): void {
     const m = messageId ? this.deps.db.message(messageId) : undefined
     if (m?.sendMode !== 'queue') return
+    this.queuedNow.delete(m.id)
     this.update(m, { sendMode: undefined })
   }
 
@@ -1947,7 +1963,12 @@ export class Runner {
   // `threadId`: the reply goes in that thread (an existing reply keeps its own).
   private async reply(agent: Agent, conv: Conversation, opts: ReplyOpts, traced: { reply?: ReplyTrace | undefined; turn?: TurnStats }): Promise<Message | undefined> {
     const { db, emit, engines } = this.deps
-    let settings = await this.deps.settings()
+    // Its own harness checked, not the others: what runs on another (a reserve) asks for them all, further down.
+    // The agent may move to another one during the wait: then that one is waited for too.
+    const itsHarness = (): EngineId => engineOf(db.agent(agent.id) ?? agent)
+    let checked = itsHarness()
+    let settings = await this.deps.settings([checked])
+    while (itsHarness() !== checked) settings = await this.deps.settings([(checked = itsHarness())])
     const handedId = opts.handed ?? opts.existing?.run?.handed
     if (handedId && db.delegation(handedId)?.state === 'cancelled') return undefined
     // The message it was about to answer was edited while it waited its turn (what it says now has a reply of its
@@ -2410,7 +2431,7 @@ export class Runner {
       return !asking.size || [...asking].some((id) => !may.includes(id))
     }
     const policy: Policy = policyOf(agent, settings, forOther())
-    const policyNow = async (): Promise<Policy> => policyOf(db.agent(agent.id), await this.deps.settings(), forOther())
+    const policyNow = async (): Promise<Policy> => policyOf(db.agent(agent.id), await this.deps.settings([]), forOther())
     // What a connector tool does when the turn starts, for its description (nothing from outside read yet).
     // `personal`: on someone's own account nothing was allowed for good, and a sensitive action always asks them.
     const judged = (t: ConnectorTool, connectorId: string, outside = false, personal = false): Verdict =>
@@ -4352,7 +4373,9 @@ ${note}`,
         }
         // The model's subscription is out before it did anything: the same reply goes to the next reserve, each one once.
         // After a tool call it doesn't, since that would run the call again; the next reply starts on the main model.
-        const reserve = !result && error && !control.reason && !acted && !questions && !approval && (!msg.text.trim() || outOfQuota(msg.text)) && outOfQuota(error) ? this.reserveFor(agent, settings, { modelId, account }, reservesTried) : undefined
+        // It may be on a harness this start hasn't checked yet: every one is waited for, unless the reply is stopped meanwhile.
+        const everyOne = outNow ? await this.deps.settings() : undefined
+        const reserve = everyOne && !control.reason ? this.reserveFor(agent, everyOne, { modelId, account }, reservesTried) : undefined
         if (!reserve) {
           if (outNow && chain && !onReserve) {
             error = L('core.runs.iCouldntReply') + noLoginLeft(chain, { engine: engineId, label: ENGINES[engineId].label, spent: this.spent, now: Date.now() }) + '.'
