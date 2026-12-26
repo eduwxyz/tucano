@@ -3,6 +3,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { parse as parseToml } from 'smol-toml'
 import type { Parser } from '../src/core/engines/cli'
 import { claudeArgs, claudeInput, claudeParser, userProvider } from '../src/core/engines/claude'
 import { CODEX_DISABLED_FEATURES, codexArgs, codexEnv, codexParser, userCodexProvider } from '../src/core/engines/codex'
@@ -142,6 +143,8 @@ describe('Claude Code stream', () => {
     expect(JSON.parse(claudeInput(turn))).toEqual({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }] } })
     expect(claudeArgs({ ...turn, blocks: undefined })).not.toContain('--input-format')
     expect(claudeInput({ prompt: 'só texto' })).toBe('só texto')
+    // half of an emoji, left by a cut, never goes in the JSON
+    expect(claudeInput({ prompt: '', blocks: ['a 🎉', 'b 🎉'.slice(0, 3)] })).toContain('[{"type":"text","text":"a 🎉"},{"type":"text","text":"b "}]')
   })
 
   it('puts an attached image right after the block of its message, read from disk', () => {
@@ -217,6 +220,14 @@ describe('Codex exec stream', () => {
     expect(args[args.indexOf('-C') + 1]).toBe('/tmp/x')
     expect(args).toContain('developer_instructions="Você é \\"Theo\\"."')
     expect(args.at(-1)).toBe('-')
+  })
+
+  it('leaves no half emoji in the instructions, which Codex reads as a TOML value', () => {
+    const cut = 'Party 🎉'.slice(0, 7)
+    const args = codexArgs({ model: 'gpt-5.6-luna', effort: 'low', system: `Whole 🎉, ${cut}`, cwd: '/tmp/x' })
+    const value = args.find((a) => a.startsWith('developer_instructions='))!.slice('developer_instructions='.length)
+    expect(value).not.toMatch(/\\ud[89a-f]/i)
+    expect(parseToml(`x = ${value}`)).toEqual({ x: 'Whole 🎉, Party ' })
   })
 
   it("tells an agent with a computer that Codex's read-only sandbox isn't it", () => {
@@ -370,6 +381,7 @@ describe('Antigravity config', () => {
     expect(args).toEqual(['--output-format', 'stream-json', '--input-format', 'stream-json', '--disable-slash-commands', '--model', 'gemini-4-argon-medium'])
     expect(args).not.toContain('--dangerously-skip-permissions')
     expect(antigravityInput('oi\n"x"')).toBe('{"event":"user","message":{"content":"oi\\n\\"x\\""}}\n')
+    expect(antigravityInput('oi 🎉 🎉'.slice(0, 7))).toBe('{"event":"user","message":{"content":"oi 🎉 "}}\n')
   })
 
   it("denies the CLI's own shell, files and browser, and allows the gateway's tools", () => {
@@ -1636,6 +1648,7 @@ describe('Grok config', () => {
       { type: 'text', text: 'veja' },
       { type: 'image', mimeType: 'image/png', data: Buffer.from([1, 2, 3]).toString('base64') }
     ])
+    expect(JSON.parse(grokPrompt({ prompt: 'veja 🎉'.slice(0, 6), images: [{ block: 0, path: png, mime: 'image/png' }] }).body)[0]).toEqual({ type: 'text', text: 'veja ' })
     expect(grokPrompt({ prompt: '   ', images: [{ block: 0, path: png, mime: 'image/png' }] }).body).toBe(JSON.stringify([{ type: 'image', mimeType: 'image/png', data: Buffer.from([1, 2, 3]).toString('base64') }]))
   })
 
