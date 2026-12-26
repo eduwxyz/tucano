@@ -961,7 +961,7 @@ export function LoginSheet({ screen, name, onDismiss }: { screen: LoginScreen; n
           <>
             <Text style={[body(15), { color: T.warn }]}>{sc.error ?? t('O login foi interrompido.')}</Text>
             <View style={{ alignSelf: 'flex-start' }}>
-              <PillButton title={t('Tentar de novo')} icon={Icons.Refresh} fill={T.action} text="#ffffff" onClick={again} />
+              <PillButton title={t('Tentar de novo')} icon={Icons.Refresh} fill={T.action} text={T.onAction} onClick={again} />
             </View>
           </>
         ) : null}

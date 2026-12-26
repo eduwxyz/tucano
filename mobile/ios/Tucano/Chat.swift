@@ -354,8 +354,8 @@ struct MessageRow: View, Equatable {
                 let made = store.artifacts(of: message.id)
                 if !made.isEmpty { ArtifactStrip(artifacts: made) }
                 if !text.isEmpty || made.isEmpty {
-                    MarkdownView(text: text, size: 16, links: .white)
-                        .foregroundStyle(.white)
+                    MarkdownView(text: text, size: 16, links: Theme.onAction)
+                        .foregroundStyle(Theme.onAction)
                         .padding(.horizontal, 16).padding(.vertical, 12)
                         .background(Theme.action, in: Bubble(mine: true, tail: tail))
                 }
@@ -620,14 +620,14 @@ struct RunFooter: View {
                     HStack(spacing: 8) {
                         // A cut reply that got work done goes on from there first; Try again starts over.
                         if run.canContinue {
-                            pill("Continuar", "play.fill", Theme.action, .white) { Task { await store.continueRun(message) } }
+                            pill("Continuar", "play.fill", Theme.action, Theme.onAction) { Task { await store.continueRun(message) } }
                         }
                         pill("Tentar de novo", "arrow.clockwise", Theme.accentSoft, Theme.actionText) { Task { await store.retry(message) } }
                     }
                 }
             }
             if run.status == "paused" {
-                pill("Continuar", "play.fill", Theme.action, .white) { Task { await store.continueRun(message) } }
+                pill("Continuar", "play.fill", Theme.action, Theme.onAction) { Task { await store.continueRun(message) } }
             }
         }
     }
@@ -780,7 +780,7 @@ struct Composer: View {
                         .padding(.leading, 16).padding(.vertical, 13)
                     if dictation.listening || (draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.images.isEmpty && draft.docs.isEmpty) {
                         Button { ReplyReader.shared.stop(); dictation.toggle { draft.text = $0 } } label: {
-                            Image(systemName: dictation.listening ? "stop.fill" : "mic.fill").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                            Image(systemName: dictation.listening ? "stop.fill" : "mic.fill").font(.system(size: 16, weight: .semibold)).foregroundStyle(dictation.listening ? .white : Theme.onAction)
                                 .frame(width: 38, height: 38).background(dictation.listening ? Theme.danger : Theme.action, in: Circle())
                                 .symbolEffect(.pulse, isActive: dictation.listening)
                         }
@@ -791,9 +791,9 @@ struct Composer: View {
                     if canSend {
                         Button(action: send) {
                             Group {
-                                if draft.busy { ProgressView().tint(.white) } else { Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)) }
+                                if draft.busy { ProgressView().tint(Theme.onAction) } else { Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)) }
                             }
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.onAction)
                             .frame(width: 38, height: 38).background(Theme.action, in: Circle())
                         }
                         .disabled(draft.busy)

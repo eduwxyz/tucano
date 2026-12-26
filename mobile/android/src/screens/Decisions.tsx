@@ -647,7 +647,7 @@ function DecisionStep({
             title={last ? t('Enviar') : t('Próxima')}
             icon={last ? Icons.AutoMirrored.Rounded.Send : null}
             fill={T.action}
-            text={WHITE}
+            text={T.onAction}
             style={{ opacity: typed != null && !sending ? 1 : 0.45 }}
             enabled={typed != null && !sending}
             onClick={confirmTyped}
@@ -808,7 +808,7 @@ function Review({
           title={t('Enviar')}
           icon={Icons.AutoMirrored.Rounded.Send}
           fill={T.action}
-          text={WHITE}
+          text={T.onAction}
           style={{ opacity: sending ? 0.45 : 1 }}
           enabled={!sending}
           onClick={onSend}

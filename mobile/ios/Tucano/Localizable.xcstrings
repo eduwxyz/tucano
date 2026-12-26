@@ -6384,6 +6384,20 @@
       }
     },
     "Preto OLED": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "OLED black"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Preto OLED"}}}},
+    "Tema": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Theme"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Tema"}}}},
+    "Mata": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Forest"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Mata"}}}},
+    "Praia": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Beach"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Praia"}}}},
+    "Ipê": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Ipe"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Ipê"}}}},
+    "Sertão": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Backlands"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Sertão"}}}},
+    "Serra": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Highlands"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Serra"}}}},
+    "Cidade": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "City"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Cidade"}}}},
+    "Olinda": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Olinda"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Olinda"}}}},
+    "Papel": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Paper"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Papel"}}}},
+    "Vale pra você no celular e no computador. Claro, escuro e Preto OLED continuam só neste aparelho.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Applies to you on your phone and computer. Light, dark and OLED black stay on this device."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Vale pra você no celular e no computador. Claro, escuro e Preto OLED continuam só neste aparelho."}}}},
+    "Não consegui salvar o tema.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Couldn't save the theme."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Não consegui salvar o tema."}}}},
+    "Acabamento": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Finish"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Acabamento"}}}},
+    "Pelúcia": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Plush"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Pelúcia"}}}},
+    "Liso": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Flat"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Liso"}}}},
     "Escuro": {
       "localizations": {
         "en": {

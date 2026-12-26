@@ -427,7 +427,7 @@ function Composer({
             accessibilityLabel={listening ? t('Parar de ditar') : t('Ditar')}
             style={{ width: 44, height: 44, borderRadius: 22, overflow: 'hidden', backgroundColor: listening ? T.action : T.bg, alignItems: 'center', justifyContent: 'center' }}
           >
-            <Icon name={listening ? Icons.Stop : Icons.Mic} size={22} color={listening ? '#ffffff' : T.text} />
+            <Icon name={listening ? Icons.Stop : Icons.Mic} size={22} color={listening ? T.onAction : T.text} />
           </Pressable>
         ) : (
           <Pressable
@@ -438,7 +438,7 @@ function Composer({
             accessibilityState={{ disabled: busy }}
             style={{ width: 44, height: 44, borderRadius: 22, overflow: 'hidden', backgroundColor: T.action, alignItems: 'center', justifyContent: 'center' }}
           >
-            <Icon name={Icons.ArrowUpward} size={22} color="#ffffff" />
+            <Icon name={Icons.ArrowUpward} size={22} color={T.onAction} />
           </Pressable>
         )}
       </View>

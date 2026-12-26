@@ -67,10 +67,11 @@ public struct Agent: Decodable, Identifiable, Hashable, Sendable {
     public var sectorDoes: String? // on a sector's head: what the sector solves, in a line, read by the other heads
     public var entry: Bool // the person chose it as an entry point (Org.entries): over the sectors, in none
     public var avatar: JSON? // a drawn character (open-bot-avatar), as its page draws it
+    public var avatarFinish: AvatarFinish? // plush (.felt) or .glass; nil: flat
 
     /// Everything the server sent, kept so a save sends back the fields the app doesn't show.
     public var raw: [String: JSON] = [:]
-    enum K: String, CodingKey { case id, name, handle, role, color, customColor, picture, modelId, limit, used, archived, computer, computerKind, browser, kind, avatar, reportsTo, sectorName, sectorDoes, entry }
+    enum K: String, CodingKey { case id, name, handle, role, color, customColor, picture, modelId, limit, used, archived, computer, computerKind, browser, kind, avatar, avatarFinish, reportsTo, sectorName, sectorDoes, entry }
     public init(from d: Decoder) throws {
         if case .object(let o)? = try? JSON(from: d) { raw = o }
         let c = try d.container(keyedBy: K.self)
@@ -94,11 +95,13 @@ public struct Agent: Decodable, Identifiable, Hashable, Sendable {
         sectorDoes = c.maybe(.sectorDoes)
         entry = c.value(.entry, false)
         avatar = c.maybe(.avatar)
+        avatarFinish = AvatarFinish.parse(c.maybe(.avatarFinish))
     }
 
-    public init(id: String, name: String, role: String = "", color: String = "graphite", reportsTo: String? = nil, archived: Bool = false, kind: String? = nil, sectorName: String? = nil, entry: Bool = false) {
+    public init(id: String, name: String, role: String = "", color: String = "graphite", reportsTo: String? = nil, archived: Bool = false, kind: String? = nil, sectorName: String? = nil, entry: Bool = false, avatar: JSON? = nil, avatarFinish: AvatarFinish? = nil) {
         self.id = id; self.name = name; handle = name.lowercased(); self.role = role; self.color = color
         self.reportsTo = reportsTo; self.kind = kind; self.sectorName = sectorName; self.entry = entry
+        self.avatar = avatar; self.avatarFinish = avatarFinish
         modelId = ""; limit = 0; used = 0; self.archived = archived; computer = false; browser = false
     }
 
@@ -649,17 +652,19 @@ public struct WikiOp: Decodable, Hashable, Sendable {
 public struct Settings: Decodable, Hashable, Sendable {
     public var workspaceName: String
     public var theme: String
+    public var skin: Skin?
     public var defaultLimit: Double { raw["defaultLimit"].flatMap { if case .number(let n) = $0 { n } else { nil } } ?? 20_000_000 }
     /// Everything the server sent, kept so a save sends back the fields the app doesn't show.
     public var raw: [String: JSON] = [:]
-    enum K: String, CodingKey { case workspaceName, theme }
+    enum K: String, CodingKey { case workspaceName, theme, skin }
     public init(from d: Decoder) throws {
         if case .object(let o)? = try? JSON(from: d) { raw = o }
         let c = try d.container(keyedBy: K.self)
         workspaceName = c.value(.workspaceName, "")
         theme = c.value(.theme, "system")
+        skin = c.maybe(.skin).flatMap(Skin.init(rawValue:))
     }
-    public init() { workspaceName = ""; theme = "system" }
+    public init() { workspaceName = ""; theme = "system"; skin = nil }
 }
 
 public struct Snapshot: Decodable, Sendable {

@@ -19,13 +19,16 @@ struct TodayScreen: View {
     @FocusState private var askFocused: Bool
 
     var body: some View {
+        let scenic = Theme.hasArt
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 22) {
                     hello
-                    if store.phase == .live && !store.team.isEmpty { teamLine }
+                    if store.phase == .live && !store.team.isEmpty {
+                        teamLine.padding(.horizontal, 20)
+                    }
                 }
-                if store.phase == .live { WorkSummary() }
+                if store.phase == .live { WorkSummary().padding(.horizontal, 20) }
                 else if store.phase != .signedOut && !store.conversations.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Conversas recentes").font(.headline)
@@ -39,16 +42,16 @@ struct TodayScreen: View {
                                 }.padding(.vertical, 8)
                             }
                         }
-                    }.card()
+                    }.card().padding(.horizontal, 20)
                 }
                 if !needs.isEmpty {
-                    needsYou.padding(.top, 8)
+                    needsYou.padding(.top, 8).padding(.horizontal, 20)
                 } else if !anyoneWorking && store.phase == .live {
-                    allClear
+                    allClear.padding(.horizontal, 20)
                 }
-                if store.phase == .live { ActivityFeed(); FirstSteps() }
+                if store.phase == .live { ActivityFeed().padding(.horizontal, 20); FirstSteps().padding(.horizontal, 20) }
             }
-            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
+            .padding(.top, scenic ? 0 : 8).padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.bg)
@@ -73,12 +76,41 @@ struct TodayScreen: View {
 
     // MARK: the greeting
 
+    @Environment(\.colorScheme) private var colorScheme
+
     private var hello: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)).firstCapitalized)
-                .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text3)
-            Text(greeting).font(.display(34, .black)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
+        let skin = Theme.appearance.skin
+        let isDark = colorScheme == .dark || Theme.appearance.oled
+        return Group {
+            if Theme.hasArt {
+                ZStack(alignment: .topLeading) {
+                    Theme.artSky
+                    LandscapeView(skin: skin, dark: isDark, ground: Theme.bg)
+                        .frame(height: 144)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .offset(y: 1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)).firstCapitalized)
+                            .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.artLogo.opacity(0.78))
+                        Text(greeting).font(.display(34, .black)).foregroundStyle(Theme.artLogo).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 76)
+                }
+                .frame(maxWidth: .infinity, minHeight: 172, alignment: .topLeading)
+                .background(alignment: .top) { Theme.artSky.frame(height: 400).offset(y: -399) }
+                .animation(.easeInOut(duration: 0.25), value: skin)
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)).firstCapitalized)
+                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text3)
+                    Text(greeting).font(.display(34, .black)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .padding(.horizontal, 20)
+            }
         }
     }
 
@@ -103,7 +135,8 @@ struct TodayScreen: View {
                 HStack(spacing: 8) {
                     ForEach(team.prefix(4)) { a in
                         let working = store.isWorking(a.id)
-                        AgentFace(agent: a, size: 44, working: working).opacity(working ? 1 : 0.55)
+                        let asks = store.pendingApprovals.contains { $0.agentId == a.id } || store.asked.contains { $0.agentId == a.id }
+                        AgentFace(agent: a, size: 44, working: working, asks: asks).opacity(working || asks ? 1 : 0.55)
                     }
                     if team.count > 4 {
                         Text("+\(team.count - 4)").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.text2)
@@ -249,9 +282,9 @@ struct TodayScreen: View {
         .buttonStyle(.plain).disabled(disabled).opacity(disabled ? 0.6 : 1)
     }
 
-    private func softButton(_ title: String, color: Color = Theme.text, disabled: Bool = false, _ action: @escaping () -> Void) -> some View {
+    private func softButton(_ title: String, color: Color? = nil, disabled: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(color)
+            Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(color ?? Theme.text)
                 .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 48).background(Theme.chip, in: Capsule())
         }
         .buttonStyle(.plain).disabled(disabled)
@@ -380,7 +413,7 @@ struct TodayScreen: View {
                 .frame(minHeight: 40)
             if empty {
                 Button { dictation.toggle { ask = $0 } } label: {
-                    Image(systemName: dictation.listening ? "stop.fill" : "mic.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                    Image(systemName: dictation.listening ? "stop.fill" : "mic.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(dictation.listening ? .white : Theme.onAction)
                         .frame(width: 40, height: 40).background(dictation.listening ? Theme.danger : Theme.action, in: Circle())
                         .symbolEffect(.pulse, isActive: dictation.listening)
                 }
@@ -388,9 +421,9 @@ struct TodayScreen: View {
             } else {
                 Button(action: send) {
                     Group {
-                        if sending { ProgressView().tint(.white) } else { Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)) }
+                        if sending { ProgressView().tint(Theme.onAction) } else { Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)) }
                     }
-                    .foregroundStyle(.white).frame(width: 40, height: 40).background(Theme.action, in: Circle())
+                    .foregroundStyle(Theme.onAction).frame(width: 40, height: 40).background(Theme.action, in: Circle())
                 }
                 .disabled(sending)
                 .accessibilityLabel(String(localized: "Enviar"))

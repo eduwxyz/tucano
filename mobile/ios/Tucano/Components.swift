@@ -8,24 +8,37 @@ struct AgentFace: View {
     let agent: Agent?
     var size: CGFloat = 36
     var working = false
+    var asks = false
 
     var body: some View {
-        ZStack {
-            if agent?.kind == "tuca" {
-                Image("Toucan").resizable().scaledToFill().scaleEffect(1.24)
-            } else if let image = picture {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else if let a = agent, a.avatar != nil {
-                LinearGradient(colors: [tint.opacity(0.30), tint.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                DrawnAgent(agent: a, live: working && size >= 28, mood: working ? "thinking" : "idle").padding(size * 0.09)
+        let id = Plush.avatarId(agent?.avatar)
+        let inPlush = agent != nil && picture == nil && agent?.kind != "tuca" && agent?.avatarFinish == .felt && Plush.has(id)
+        let isDrawn = agent != nil && picture == nil && agent?.kind != "tuca" && agent?.avatar != nil && (agent?.avatarFinish != nil || id != "tucano-face")
+        Group {
+            if inPlush, let a = agent {
+                DrawnAgent(agent: a, live: (working || asks) && size >= 28, mood: working ? "thinking" : "idle", asks: asks)
+                    .padding(-size * 0.09)
+                    .frame(width: size, height: size)
+                    .overlay { if working { WorkingRing(color: tint, corner: size * 0.36).padding(-4) } }
             } else {
-                LinearGradient(colors: [tint, tint.opacity(0.78)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                HStack(spacing: size * 0.16) { eye; eye }.offset(y: -size * 0.04)
+                ZStack {
+                    if agent?.kind == "tuca" {
+                        Image("Toucan").resizable().scaledToFill().scaleEffect(1.24)
+                    } else if let image = picture {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else if isDrawn, let a = agent {
+                        LinearGradient(colors: [tint.opacity(0.30), tint.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        DrawnAgent(agent: a, live: working && size >= 28, mood: working ? "thinking" : "idle").padding(size * 0.09)
+                    } else {
+                        LinearGradient(colors: [tint, tint.opacity(0.78)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        HStack(spacing: size * 0.16) { eye; eye }.offset(y: -size * 0.04)
+                    }
+                }
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+                .overlay { if working { WorkingRing(color: tint, corner: size * 0.36).padding(-4) } }
             }
         }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
-        .overlay { if working { WorkingRing(color: tint, corner: size * 0.36).padding(-4) } }
         .accessibilityLabel(agent?.name ?? String(localized: "Agente"))
     }
 
@@ -43,14 +56,15 @@ struct AgentFace: View {
 
 /// A ring that turns around whoever's working: the toucan's orange chasing the agent's color.
 struct WorkingRing: View {
-    var color: Color = Theme.accent
+    var color: Color? = nil
     var corner: CGFloat = 14
     var width: CGFloat = 2.5
     @State private var turn = false
 
     var body: some View {
+        let tint = color ?? Theme.accent
         RoundedRectangle(cornerRadius: corner, style: .continuous)
-            .strokeBorder(AngularGradient(colors: [Theme.accent, color, Theme.accent.opacity(0.1), Theme.accent], center: .center, angle: .degrees(turn ? 360 : 0)), lineWidth: width)
+            .strokeBorder(AngularGradient(colors: [Theme.accent, tint, Theme.accent.opacity(0.1), Theme.accent], center: .center, angle: .degrees(turn ? 360 : 0)), lineWidth: width)
             .onAppear { withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) { turn = true } }
     }
 }
@@ -60,18 +74,19 @@ struct FaceStack: View {
     let agents: [Agent]
     var size: CGFloat = 26
     var max = 3
-    var ring: Color = Theme.panel
+    var ring: Color? = nil
 
     var body: some View {
+        let edge = ring ?? Theme.panel
         HStack(spacing: -size * 0.38) {
             ForEach(agents.prefix(max)) { a in
                 AgentFace(agent: a, size: size)
-                    .overlay(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).strokeBorder(ring, lineWidth: 2).padding(-1))
+                    .overlay(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).strokeBorder(edge, lineWidth: 2).padding(-1))
             }
             if agents.count > max {
                 Text("+\(agents.count - max)").font(.system(size: size * 0.36, weight: .bold)).foregroundStyle(Theme.text2)
                     .frame(width: size, height: size).background(Theme.border, in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).strokeBorder(ring, lineWidth: 2).padding(-1))
+                    .overlay(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).strokeBorder(edge, lineWidth: 2).padding(-1))
             }
         }
     }
@@ -81,7 +96,7 @@ struct FaceStack: View {
 struct MarkdownView: View {
     let text: String
     var size: CGFloat = 16
-    var links: Color = Theme.accent
+    var links: Color? = nil
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -91,7 +106,7 @@ struct MarkdownView: View {
             }
         }
         .textSelection(.enabled)
-        .tint(links)
+        .tint(links ?? Theme.accent)
     }
 
     @ViewBuilder private func view(for block: Block) -> some View {
@@ -139,11 +154,12 @@ struct MarkdownView: View {
 /// A small colored label: what state something is in.
 struct Pill: View {
     let text: String
-    var color: Color = Theme.text2
+    var color: Color? = nil
     var body: some View {
-        Text(text).font(.caption.weight(.semibold)).foregroundStyle(color)
+        let tint = color ?? Theme.text2
+        Text(text).font(.caption.weight(.semibold)).foregroundStyle(tint)
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(color.opacity(0.12), in: Capsule())
+            .background(tint.opacity(0.12), in: Capsule())
     }
 }
 

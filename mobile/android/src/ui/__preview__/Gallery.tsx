@@ -67,7 +67,7 @@ export function Gallery() {
         </View>
         <TypingBubble label="pesquisando…" />
         <View style={[{ backgroundColor: T.action, paddingHorizontal: 16, paddingVertical: 12, alignSelf: 'flex-end' }, BubbleShape(true)]}>
-          <Text style={[body(16), { color: '#fff' }]}>Mine</Text>
+          <Text style={[body(16), { color: T.onAction }]}>Mine</Text>
         </View>
         <View style={{ flexDirection: 'row', gap: 20, alignItems: 'center', padding: 8 }}>
           <AgentFace agent={lia} size={52} />

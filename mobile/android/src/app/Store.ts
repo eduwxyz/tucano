@@ -6,6 +6,7 @@ import { Link } from '../core/Link'
 import { MessageIndex } from '../core/MessageIndex'
 import { pushHandle } from '../core/Push'
 import { Outgoing } from '../core/Outgoing'
+import type { Skin } from '../core/Skins'
 import {
   Agent,
   Approval,
@@ -264,6 +265,7 @@ export class Store {
   private lastBump = 0
   private syncing = false // a snapshot is on its way: text chunks before it are in it
   private loaded = false
+  savingSkin = false
 
   /** The conversations on screen, the top one last: quiet notifications, read on the server. */
   private _onScreen: string[] = []
@@ -1058,6 +1060,22 @@ export class Store {
 
   // settings
   updateSettings(patch: Record<string, JSON>): Promise<void> { return this.act('updateSettings', { patch }, t('Não consegui salvar a configuração.')) }
+
+  async setSkin(skin: Skin): Promise<boolean> {
+    this.savingSkin = true
+    try {
+      await this.link.call('updateSettings', { patch: { skin } })
+      this.settings = this.s.settings.copy({ skin })
+      return true
+    } catch (e) {
+      const failed = t('Não consegui salvar o tema.')
+      if (e instanceof Link.Failure.Refused) this.problem = `${failed} ${e.why}`
+      else this.problem = failed
+      return false
+    } finally {
+      this.savingSkin = false
+    }
+  }
 
   private async act(method: string, params: Record<string, JSON>, failed: string): Promise<void> {
     try {

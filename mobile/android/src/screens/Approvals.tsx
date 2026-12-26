@@ -278,7 +278,7 @@ export function ApprovalSheet({
           <View style={{ gap: 8 }}>
             {busy ? (
               <View style={{ alignSelf: 'stretch', minHeight: 58, borderRadius: 999, overflow: 'hidden', backgroundColor: T.action, alignItems: 'center', justifyContent: 'center' }}>
-                <ActivityIndicator color={WHITE} size="small" style={{ width: 20, height: 20 }} />
+                <ActivityIndicator color={T.onAction} size="small" style={{ width: 20, height: 20 }} />
               </View>
             ) : approval.highRisk ? (
               <HoldToApprove onApprove={() => decide(true)} />

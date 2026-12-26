@@ -180,7 +180,7 @@ struct ApprovalSheet: View {
         } else {
             VStack(spacing: 8) {
                 if busy {
-                    ProgressView().tint(.white).frame(maxWidth: .infinity, minHeight: 58).background(Theme.action, in: Capsule())
+                    ProgressView().tint(Theme.onAction).frame(maxWidth: .infinity, minHeight: 58).background(Theme.action, in: Capsule())
                 } else if approval.highRisk {
                     HoldToApprove { decide(approve: true) }
                 } else {

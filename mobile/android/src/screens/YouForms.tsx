@@ -607,7 +607,7 @@ export function YouUnavailable({
   return (
     <View style={[{ alignSelf: 'stretch', alignItems: 'center' }, style]}>
       <Empty title={title} icon={icon} detail={detail} />
-      {action != null ? <PillButton title={action} icon={null} fill={T.action} text="#ffffff" onClick={onAction} /> : null}
+      {action != null ? <PillButton title={action} icon={null} fill={T.action} text={T.onAction} onClick={onAction} /> : null}
     </View>
   )
 }
@@ -952,10 +952,10 @@ export function YouHalfButton({ title, prominent, style, enabled = true, onClick
       disabled={!enabled}
       accessibilityRole="button"
       accessibilityState={{ disabled: !enabled }}
-      android_ripple={{ color: alpha(prominent ? '#ffffff' : T.text, 0.16) }}
+      android_ripple={{ color: alpha(prominent ? T.onAction : T.text, 0.16) }}
       style={[{ minHeight: 48, borderRadius: 999, overflow: 'hidden', backgroundColor: enabled ? fill : alpha(fill, 0.45), alignItems: 'center', justifyContent: 'center' }, style]}
     >
-      <Text style={[body(16, 'semibold'), { color: prominent ? '#ffffff' : enabled ? T.actionText : T.text3 }]}>{title}</Text>
+      <Text style={[body(16, 'semibold'), { color: prominent ? T.onAction : enabled ? T.actionText : T.text3 }]}>{title}</Text>
     </Pressable>
   )
 }

@@ -3,7 +3,7 @@ import { View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { StatusBar } from 'expo-status-bar'
 import { Http, xhrHttp } from './src/core/Http'
-import { Links, useAppearance } from './src/app/Links'
+import { Links, useAppearance, useSkin } from './src/app/Links'
 import { Notifications } from './src/app/Notifications'
 import { installPlatform } from './src/app/Platform'
 import { Servers } from './src/app/Servers'
@@ -26,6 +26,7 @@ export default function App() {
   const fonts = useTucanoFonts()
   const [servers, setServers] = useState<Servers | null>(null)
   const appearance = useAppearance()
+  const skin = useSkin()
 
   useEffect(() => {
     let stopLinks: (() => void) | null = null
@@ -45,7 +46,7 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <ThemeProvider appearance={appearance}>
+      <ThemeProvider appearance={appearance} skin={skin}>
         <Frame>{fonts && servers ? <Home servers={servers} /> : null}</Frame>
         <AvatarArtHost />
       </ThemeProvider>

@@ -177,7 +177,7 @@ struct ChatsScreen: View {
                             .accessibilityLabel("Conversa silenciada")
                     }
                     if c.unread > 0 {
-                        Text("\(c.unread)").font(.system(size: 12, weight: .bold)).foregroundStyle(.white).monospacedDigit()
+                        Text("\(c.unread)").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.onAction).monospacedDigit()
                             .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 22)
                             .background(Theme.action, in: Capsule())
                             .accessibilityLabel(String(localized: "\(c.unread) novas"))
@@ -221,15 +221,16 @@ struct GroupFace: View {
     let agents: [Agent]
     var size: CGFloat = 52
     var working = false
-    var ring: Color = Theme.bg // what's behind it, for the cut between the two faces
+    var ring: Color? = nil // what's behind it, for the cut between the two faces
 
     var body: some View {
+        let edge = ring ?? Theme.bg
         let small = size * 0.65
         ZStack {
             if agents.count >= 2 {
                 AgentFace(agent: agents[0], size: small).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 AgentFace(agent: agents[1], size: small)
-                    .overlay(RoundedRectangle(cornerRadius: small * 0.3 + 3, style: .continuous).strokeBorder(ring, lineWidth: 3).padding(-3))
+                    .overlay(RoundedRectangle(cornerRadius: small * 0.3 + 3, style: .continuous).strokeBorder(edge, lineWidth: 3).padding(-3))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             } else if let a = agents.first {
                 AgentFace(agent: a, size: size)
@@ -496,9 +497,18 @@ struct AgentScreen: View {
         let working = presence.isWorking
         let tint = Theme.agent(a.color, custom: a.customColor)
         let status = presence == .free ? a.role : [a.role, presence.line.lowercased()].filter { !$0.isEmpty }.joined(separator: " · ")
+        let id = Plush.avatarId(a.avatar)
+        let inPlush = a.picture == nil && a.kind != "tuca" && a.avatarFinish == .felt && Plush.has(id)
+        let isDrawn = a.avatar != nil && a.picture == nil && a.kind != "tuca" && (a.avatarFinish != nil || id != "tucano-face")
+        let asks = store.pendingApprovals.contains { $0.agentId == a.id } || store.asked.contains { $0.agentId == a.id }
         return VStack(spacing: 0) {
             Group {
-                if a.avatar != nil && a.picture == nil && a.kind != "tuca" {
+                if inPlush {
+                    DrawnAgent(agent: a, live: true, mood: working ? "thinking" : "idle", asks: asks, follow: true)
+                        .padding(-9)
+                        .frame(width: 100, height: 100)
+                        .overlay { if working { WorkingRing(color: tint, corner: 40, width: 3).padding(-6) } }
+                } else if isDrawn {
                     ZStack {
                         LinearGradient(colors: [tint.opacity(0.30), tint.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing)
                         DrawnAgent(agent: a, live: true, mood: working ? "thinking" : "idle", follow: true).padding(9)

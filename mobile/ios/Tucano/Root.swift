@@ -144,11 +144,13 @@ struct RootView: View {
         }
         .onAppear {
             store.start()
+            if let cached = Theme.cachedSkin(for: server.id) { Theme.appearance.skin = cached }
             #if DEBUG
             // Development only: a tab, and a conversation by name, to look at each screen in the simulator.
             let env = ProcessInfo.processInfo.environment
             if let t = env["TUCANO_TAB"].flatMap(Int.init) { tab = min(max(t, 0), 3) } // 0 Hoje, 1 Conversas, 2 Time, 3 Você
             if let a = env["TUCANO_THEME"] { appearance = a }
+            if let s = env["TUCANO_SKIN"].flatMap(Skin.init(rawValue:)) { Theme.appearance.skin = s }
             if let name = env["TUCANO_CHAT"] {
                 Task {
                     for _ in 0..<50 where store.conversations.isEmpty { try? await Task.sleep(nanoseconds: 200_000_000) }
@@ -191,6 +193,20 @@ struct RootView: View {
         // Above everything, sheets included: a banner in a window of its own (Overlay.swift).
         .background { ProblemWindow(store: store) }
         .onChange(of: appearance, initial: true) { _, value in Theme.appearance.oled = value == "oled" }
+        .onChange(of: store.phase) { _, phase in
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["TUCANO_SKIN"] != nil { return }
+            #endif
+            guard phase == .live, !store.savingSkin else { return }
+            Theme.cacheSkin(store.settings.skin ?? .defaultSkin, for: server.id)
+        }
+        .onChange(of: store.settings.skin) { _, skin in
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["TUCANO_SKIN"] != nil { return }
+            #endif
+            guard store.phase == .live, !store.savingSkin else { return }
+            Theme.cacheSkin(skin ?? .defaultSkin, for: server.id)
+        }
         .preferredColorScheme(appearance == "dark" || appearance == "oled" ? .dark : appearance == "light" ? .light : nil)
     }
 
@@ -288,8 +304,8 @@ struct RootView: View {
 }
 
 private extension View {
-    func banner(_ color: Color = Theme.text2) -> some View {
-        self.font(.footnote.weight(.semibold)).foregroundStyle(color)
+    func banner(_ color: Color? = nil) -> some View {
+        self.font(.footnote.weight(.semibold)).foregroundStyle(color ?? Theme.text2)
             .padding(.horizontal, 14).padding(.vertical, 8)
             .background(.regularMaterial, in: Capsule())
             .padding(.top, 4)
@@ -304,6 +320,7 @@ struct MoreScreen: View {
     let switchServer: () -> Void
     @State private var full = false
     @State private var diagnostics = false
+    @State private var themes = false
     @AppStorage("appearance") private var appearance = "system"
 
     var body: some View {
@@ -348,6 +365,10 @@ struct MoreScreen: View {
                         } label: {
                             row(String(localized: "Aparência"), "circle.lefthalf.filled", appearanceName, trailing: "chevron.up.chevron.down")
                         }
+                        Button { themes = true } label: {
+                            row(String(localized: "Tema"), "paintpalette.fill", ThemeSheet.name(of: Theme.appearance.skin), trailing: "chevron.right")
+                        }
+                        .sheet(isPresented: $themes) { ThemeSheet() }
                         Button { diagnostics = true } label: {
                             row(String(localized: "Notificações"), "bell", store.pushReady ? String(localized: "Registrado") : String(localized: "Sem registro"), trailing: "chevron.right")
                         }.sheet(isPresented: $diagnostics) { PushDetails() }
@@ -462,6 +483,182 @@ struct MoreScreen: View {
         }
         .padding(.horizontal, 14).frame(minHeight: 54)
         .contentShape(Rectangle())
+    }
+}
+
+/// Two-column grid of the eight looks, previewed in the phone's current light/dark/OLED mode.
+struct ThemeSheet: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var saving: Skin? = nil
+
+    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+
+    static func name(of skin: Skin) -> String {
+        switch skin {
+        case .mata: String(localized: "Mata")
+        case .praia: String(localized: "Praia")
+        case .ipe: String(localized: "Ipê")
+        case .sertao: String(localized: "Sertão")
+        case .serra: String(localized: "Serra")
+        case .cidade: String(localized: "Cidade")
+        case .olinda: String(localized: "Olinda")
+        case .papel: String(localized: "Papel")
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Vale pra você no celular e no computador. Claro, escuro e Preto OLED continuam só neste aparelho.")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Theme.text2)
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(Skin.allCases, id: \.self) { id in
+                            tile(for: id)
+                        }
+                    }
+                }
+                .padding(20)
+            }
+            .background(Theme.bg)
+            .navigationTitle("Tema")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Fechar") { dismiss() }
+                }
+            }
+        }
+        .presentationDragIndicator(.visible)
+    }
+
+    private func tile(for id: Skin) -> some View {
+        let isDark = colorScheme == .dark
+        let oled = Theme.appearance.oled
+        let c = id.colors(dark: isDark, oled: oled)
+        let selected = Theme.appearance.skin == id
+        let label = Self.name(of: id)
+        return Button {
+            pick(id)
+        } label: {
+            VStack(spacing: 0) {
+                if id != .papel {
+                    ZStack(alignment: .bottom) {
+                        Color(hex: c.bg)
+                        LandscapeView(skin: id, dark: isDark, ground: Color(hex: c.bg))
+                            .frame(height: 56)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        HStack {
+                            Capsule()
+                                .fill(Color(hex: c.ink))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 18)
+                                .overlay(alignment: .leading) {
+                                    HStack(spacing: 4) {
+                                        Circle().fill(Color(hex: c.onInk)).frame(width: 5, height: 5)
+                                        Circle().fill(Color(hex: c.onInk).opacity(0.55)).frame(width: 5, height: 5)
+                                        Circle().fill(Color(hex: c.onInk).opacity(0.55)).frame(width: 5, height: 5)
+                                    }
+                                    .padding(.leading, 6)
+                                }
+                            Spacer(minLength: 8)
+                            Capsule()
+                                .fill(Color(hex: c.action))
+                                .frame(width: 28, height: 18)
+                                .overlay { Circle().fill(Color(hex: c.onAction)).frame(width: 6, height: 6) }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 8)
+                    }
+                    .frame(height: 80)
+                } else {
+                    VStack(spacing: 0) {
+                        HStack {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(Color(hex: c.panel))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 14)
+                                .overlay(alignment: .leading) {
+                                    Capsule().fill(Color(hex: c.text2)).frame(width: 44, height: 4).padding(.leading, 5)
+                                }
+                            Spacer(minLength: 8)
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(Color(hex: c.accentSoft))
+                                .frame(width: 28, height: 14)
+                                .overlay { Circle().fill(Color(hex: c.actionText)).frame(width: 6, height: 6) }
+                        }
+                        Spacer(minLength: 0)
+                        HStack {
+                            Capsule()
+                                .fill(Color(hex: c.ink))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 18)
+                                .overlay(alignment: .leading) {
+                                    HStack(spacing: 4) {
+                                        Circle().fill(Color(hex: c.onInk)).frame(width: 5, height: 5)
+                                        Circle().fill(Color(hex: c.onInk).opacity(0.55)).frame(width: 5, height: 5)
+                                        Circle().fill(Color(hex: c.onInk).opacity(0.55)).frame(width: 5, height: 5)
+                                    }
+                                    .padding(.leading, 6)
+                                }
+                            Spacer(minLength: 8)
+                            Capsule()
+                                .fill(Color(hex: c.action))
+                                .frame(width: 28, height: 18)
+                                .overlay { Circle().fill(Color(hex: c.onAction)).frame(width: 6, height: 6) }
+                        }
+                    }
+                    .padding(10)
+                    .frame(height: 80)
+                    .background(Color(hex: c.bg))
+                }
+
+                HStack {
+                    Text(label)
+                        .font(.system(size: 15, weight: selected ? .bold : .semibold))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    if selected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(Theme.actionText)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(Theme.panel)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(selected ? Theme.action : Theme.border, lineWidth: 2)
+            )
+            .opacity(saving != nil && saving != id ? 0.65 : 1)
+        }
+        .buttonStyle(.plain)
+        .disabled(saving != nil)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+    }
+
+    private func pick(_ id: Skin) {
+        guard id != Theme.appearance.skin, saving == nil else { return }
+        let previous = Theme.appearance.skin
+        Theme.appearance.skin = id
+        saving = id
+        Task {
+            let ok = await store.setSkin(id)
+            if ok {
+                Theme.cacheSkin(id, for: store.server.id)
+            } else {
+                Theme.appearance.skin = previous
+            }
+            saving = nil
+        }
     }
 }
 

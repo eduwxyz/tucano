@@ -740,7 +740,7 @@ export function SmallButton({
 }) {
   const T = useTheme();
   const c = tint ?? T.actionText;
-  const text = prominent ? WHITE : destructive ? T.danger : c;
+  const text = prominent ? T.onAction : destructive ? T.danger : c;
   const fill = prominent ? T.action : destructive ? alpha(T.danger, 0.12) : alpha(c, 0.12);
   return (
     <Pressable

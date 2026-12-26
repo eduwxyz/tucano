@@ -18,7 +18,7 @@ struct TabBar: View {
             }
             .overlay(alignment: .top) {
                 if store.waitingCount > 0 {
-                    Text(verbatim: "\(store.waitingCount)").font(.system(size: 11, weight: .bold)).foregroundStyle(.white).monospacedDigit()
+                    Text(verbatim: "\(store.waitingCount)").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.onAction).monospacedDigit()
                         .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
                         .background(Theme.action, in: Capsule())
                         .overlay(Capsule().strokeBorder(Theme.ink, lineWidth: 2).padding(-2))
@@ -114,9 +114,9 @@ struct YouGlyph: View {
 /// bold parts in the text's own color, the rest quieter.
 struct Emphasized: View {
     let text: String
-    var color: Color = Theme.text2
-    var strong: Color = Theme.text
-    var body: some View { Text(Self.attributed(text, strong: strong)).foregroundStyle(color) }
+    var color: Color? = nil
+    var strong: Color? = nil
+    var body: some View { Text(Self.attributed(text, strong: strong ?? Theme.text)).foregroundStyle(color ?? Theme.text2) }
 
     static func attributed(_ s: String, strong: Color) -> AttributedString {
         guard var a = try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else { return AttributedString(s) }

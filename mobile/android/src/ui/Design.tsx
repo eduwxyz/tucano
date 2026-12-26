@@ -49,7 +49,7 @@ const rounded = {
   MailOutline: 'mail-outline', ManageAccounts: 'manage-accounts', ManageSearch: 'manage-search', MenuBook: 'menu-book',
   Mic: 'mic', MicOff: 'mic-off', MonitorHeart: 'monitor-heart', MoreHoriz: 'more-horiz', MoreTime: 'more-time',
   NorthEast: 'north-east', Notes: 'notes', Notifications: 'notifications', NotificationsActive: 'notifications-active',
-  PushPin: 'push-pin', NotificationsNone: 'notifications-none', NotificationsOff: 'notifications-off', OpenInNew: 'open-in-new', PanTool: 'pan-tool', PauseCircle: 'pause-circle',
+  PushPin: 'push-pin', NotificationsNone: 'notifications-none', NotificationsOff: 'notifications-off', OpenInNew: 'open-in-new', Palette: 'palette', PanTool: 'pan-tool', PauseCircle: 'pause-circle',
   Person: 'person', PersonAdd: 'person-add', PersonOff: 'person-off', PersonRemove: 'person-remove',
   PhotoLibrary: 'photo-library', PlayArrow: 'play-arrow', PowerSettingsNew: 'power-settings-new',
   PriorityHigh: 'priority-high', Psychology: 'psychology', QrCodeScanner: 'qr-code-scanner',
@@ -181,7 +181,7 @@ export function BigButton({
   style,
   enabled = true,
   color,
-  text = '#ffffff',
+  text,
   icon,
   busy = false,
   onClick,
@@ -199,6 +199,7 @@ export function BigButton({
 }) {
   const T = useTheme();
   const fill = color ?? T.action;
+  const fg = text ?? (color == null ? T.onAction : '#ffffff');
   return (
     <Press
       enabled={enabled && !busy}
@@ -208,11 +209,11 @@ export function BigButton({
       inner={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center' }}
     >
       {busy ? (
-        <ActivityIndicator color={text} size="small" />
+        <ActivityIndicator color={fg} size="small" />
       ) : (
         <>
-          {icon != null ? <View style={{ marginRight: 8 }}><Icon name={icon} size={20} color={text} /></View> : null}
-          <Text style={[body(18, 'bold'), { color: text }]}>{title}</Text>
+          {icon != null ? <View style={{ marginRight: 8 }}><Icon name={icon} size={20} color={fg} /></View> : null}
+          <Text style={[body(18, 'bold'), { color: fg }]}>{title}</Text>
         </>
       )}
     </Press>

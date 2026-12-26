@@ -270,7 +270,7 @@ export function BrowserScreen({ agentId }: { agentId: string }) {
               accessibilityLabel={sendLabel}
               style={{ width: 40, height: 40, borderRadius: 20, overflow: 'hidden', backgroundColor: T.action, alignItems: 'center', justifyContent: 'center' }}
             >
-              <Icon name={Icons.AutoMirrored.Rounded.KeyboardReturn} size={20} color="#ffffff" />
+              <Icon name={Icons.AutoMirrored.Rounded.KeyboardReturn} size={20} color={T.onAction} />
             </Pressable>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

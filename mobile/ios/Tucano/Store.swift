@@ -754,7 +754,22 @@ final class Store {
     func skillVersions(_ id: String) async throws -> [SkillVersion] { try await request("skillVersions", ["skillId": .string(id)], as: [SkillVersion].self) }
 
     // settings
+    private(set) var savingSkin = false
     func updateSettings(_ patch: [String: JSON]) async { await act("updateSettings", ["patch": .object(patch)], failed: String(localized: "Não consegui salvar a configuração.")) }
+
+    func setSkin(_ skin: Skin) async -> Bool {
+        savingSkin = true
+        defer { savingSkin = false }
+        do {
+            try await link.call("updateSettings", ["patch": .object(["skin": .string(skin.rawValue)])])
+            settings.skin = skin
+            return true
+        } catch {
+            let failed = String(localized: "Não consegui salvar o tema.")
+            if case Link.Failure.refused(let why) = error { problem = "\(failed) \(why)" } else { problem = failed }
+            return false
+        }
+    }
 
     private func act(_ method: String, _ params: [String: JSON], failed: String) async {
         do { try await link.call(method, params) } catch {

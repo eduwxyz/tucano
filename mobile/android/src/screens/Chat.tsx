@@ -801,9 +801,9 @@ function Mine({ message, text, grouped, tail, inThread, openThread }: RowProps) 
           <TalkText
             text={text}
             size={16}
-            color="#ffffff"
-            links="#ffffff"
-            quote={alpha('#ffffff', 0.85)}
+            color={T.onAction}
+            links={T.onAction}
+            quote={alpha(T.onAction, 0.85)}
             style={[{ backgroundColor: T.action, paddingHorizontal: 16, paddingVertical: 12 }, BubbleShape(true, tail)]}
           />
         ) : null}
@@ -1104,14 +1104,14 @@ function RunFooter({ message, run }: { message: Message; run: Run }) {
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {/* A cut reply that got work done goes on from there first; Try again starts over. */}
             {run.canContinue ? (
-              <PillButton title={t('Continuar')} icon={Icons.PlayArrow} fill={T.action} text="#ffffff" onClick={() => store.launch(() => store.continueRun(message))} />
+              <PillButton title={t('Continuar')} icon={Icons.PlayArrow} fill={T.action} text={T.onAction} onClick={() => store.launch(() => store.continueRun(message))} />
             ) : null}
             <PillButton title={t('Tentar de novo')} icon={Icons.Refresh} fill={T.accentSoft} text={T.actionText} onClick={() => store.launch(() => store.retry(message))} />
           </View>
         </View>
       ) : null}
       {run.status === 'paused' ? (
-        <PillButton title={t('Continuar')} icon={Icons.PlayArrow} fill={T.action} text="#ffffff" onClick={() => store.launch(() => store.continueRun(message))} />
+        <PillButton title={t('Continuar')} icon={Icons.PlayArrow} fill={T.action} text={T.onAction} onClick={() => store.launch(() => store.continueRun(message))} />
       ) : null}
     </View>
   );
