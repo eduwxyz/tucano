@@ -45,14 +45,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
-      # electron-builder's own fpm (for the .deb) is x64 only.
-      - name: fpm for ARM
-        if: matrix.arch == 'arm64'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ruby ruby-dev build-essential
-          sudo gem install --no-document fpm
+          # What a release's build keeps, no other tag can read, and they had filled the 10 GB there are.
+          package-manager-cache: false
       - run: npm ci
       - run: npm run build
         env:
@@ -67,7 +61,7 @@ jobs:
       - name: Build the .deb and the AppImage
         run: npx electron-builder --linux deb AppImage --${{ matrix.arch }} --publish never --config.directories.output=dist-linux
         env:
-          USE_SYSTEM_FPM: ${{ matrix.arch == 'arm64' && 'true' || 'false' }}
+          XZ_DEFAULTS: -T0 # fpm hands the .deb to xz, which uses a single core unless told to use them all
       - run: ls -la dist-linux && cat dist-linux/latest-linux*.yml
       - name: The version is the release's
         if: env.TAG != ''
@@ -83,4 +77,5 @@ jobs:
           path: |
             dist-linux/tucano-linux-*
             dist-linux/latest-linux*.yml
+          compression-level: 0 # installers are already compressed
           retention-days: 3

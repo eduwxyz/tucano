@@ -11,7 +11,7 @@ import { agentNow } from '../../../agent-card'
 import { amAdmin, canDecide, chatWith, navigate, personName, saveAgent, useStore, type State } from '../../../store'
 import { AgentAvatar, Icon, ownColor } from '../../ui'
 import { message as errorText } from '../../Invite'
-import { clock, dayStart, firstLine } from '../leve-data'
+import { clock, dayStart, firstLine, onIt } from '../leve-data'
 import { useNow } from '../hooks'
 import { leveWhat } from '../what'
 import { Pick, PersonFace, Sheet, firstName } from './bits'
@@ -22,10 +22,10 @@ type Doing = { text: string; kind: 'busy' | 'wait' | 'free' }
 
 // What a colleague is doing now, in a line (as "O time agora" on the first page says it), and whose turn it
 // is when they wait: mine, or the person's whose ok or answer it is.
-function doingOf(s: State, a: Agent, all: State['messages'][string], now: number): Doing {
+function doingOf(s: State, a: Agent, now: number): Doing {
   // Studying (src/core/specialty.ts): at work, on its study, and answering no one meanwhile.
   if (a.specialty?.state === 'studying') return { text: studyingWords(a.specialty), kind: 'busy' }
-  const n = agentNow(a, all)
+  const n = agentNow(a, onIt(s.messages))
   const first = (id: string): string => firstName(personName(s, id))
   if (n.kind === 'working') {
     // What it's on, in the words it was asked: the last thing a person said there before it began.
@@ -58,13 +58,12 @@ export function TeamPage(): ReactNode {
   const now = useNow()
   const [q, setQ] = useState('')
   const [making, setMaking] = useState(false)
-  const all = useMemo(() => Object.values(state.messages).flat(), [state.messages])
   const org = useMemo(() => orgOf(state.agents), [state.agents])
   const found = searchOrg(org, q)
   const asking = !!q.trim()
   const none = asking && found.areas.length === 0 && found.loose.length === 0
   const row = (a: Agent): ReactNode => {
-    const doing = doingOf(state, a, all, now)
+    const doing = doingOf(state, a, now)
     const keeper = keeperOf(a, state.people)
     return (
       <button key={a.id} type="button" role="listitem" className="lvt-mate" onClick={() => chatWith(a.id)}>

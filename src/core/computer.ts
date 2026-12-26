@@ -429,6 +429,7 @@ export interface ComputerDeps {
   emit: (e: CoreEvent) => void
   shoot?: Shooter // screenshots need the main process (Electron's Chromium)
   secrets?: (agentId: string) => ShownKey[] // the Cofre's values this agent may have: a file it shows comes out masked
+  home?: string // where lent folders have to be, when it isn't the person's home: the tests' own folder
 }
 
 export class Computers {
@@ -572,7 +573,7 @@ export class Computers {
 
     // Before the folders are mounted again (docker start remounts them too): an old container whose
     // folder no longer checks out goes, keeping what was installed in it.
-    const lentNow = lentProblem(this.deps.db.agent(agentId)?.folders ?? [], { dataDir: this.deps.dataDir })
+    const lentNow = lentProblem(this.deps.db.agent(agentId)?.folders ?? [], { dataDir: this.deps.dataDir, ...(this.deps.home ? { home: this.deps.home } : {}) })
     if (lentNow) {
       if (state.code === 0) {
         await docker(['commit', name, this.stateImage(agentId)], { timeoutMs: 10 * 60_000 })

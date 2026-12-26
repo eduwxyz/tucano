@@ -8,6 +8,7 @@
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
+    "setup": "node scripts/setup.mjs",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
