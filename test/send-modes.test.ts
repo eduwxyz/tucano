@@ -126,7 +126,7 @@ describe('a prompt that arrives while a reply is running', () => {
     expect(agentMessages().map((m) => m.run?.status)).toEqual(['done', 'done'])
   })
 
-  it('only one of the two holds the kept session, the other reads the whole conversation', async () => {
+  it('each of the two goes on in a session of its own', async () => {
     db.saveAgent(agent())
     db.createConversation({ id: 'd1', kind: 'dm', name: 'a1', members: ['a1'] })
     const seen: string[] = []
@@ -142,9 +142,9 @@ describe('a prompt that arrives while a reply is running', () => {
     await r.send('d1', 'comece, demore 1 s')
     await r.send('d1', 'e isto também')
     await r.idle()
-    // A session can only go on in one reply: the one already there keeps it, the second reads it all.
-    expect(seen.filter((s) => s !== 'no session')).toHaveLength(1)
-    expect(seen.filter((s) => s === 'no session')).toHaveLength(1)
+    // A session can only go on in one reply: the one already there keeps it, the second starts another.
+    expect(seen.every((s) => s.startsWith('new '))).toBe(true)
+    expect(new Set(seen).size).toBe(2)
   })
 
   it('one at a time: it waits, says so, and starts only when the reply above it ended', async () => {

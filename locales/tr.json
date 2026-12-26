@@ -190,7 +190,7 @@
   "core.connectors.youDeclinedAccessOnTheServices": "Hizmetin sayfasında erişimi reddettin. Yeniden dene ve İzin ver düğmesine tıkla.",
   "core.connectors.yourNameAppIsMissingInConnectors": "{name} uygulaman eksik: Bağlayıcılarda {provider, select, google {bir Google bağlayıcısında} other {Slack bağlayıcısında}} Bağlan düğmesine tıkla ve adımları izle.",
   "core.connectors.onlyCustomConnectorsCanChange": "Yalnızca elle eklediğiniz bağlayıcılar düzenlenebilir.",
-  "core.context.replyLanguage": "- Reply in Turkish, unless {me} writes to you in another language.",
+  "core.context.replyLanguage": "- Write in the language {me} wrote the last message in, whichever it is: the reply, the cards, the questions. If {me} or your instructions ask for a fixed language, use that one. If there is no telling (a routine, just a link or code), Turkish. The language of these instructions, of code, documents and command output doesn't count.",
   "core.docs.backToVersionN": "{n}. sürüme geri dön",
   "core.docs.iCantFindTheFileItMayHave": "Dosyayı bulamıyorum. Silinmiş olabilir.",
   "core.docs.iCantSaveInThatFolderItDoesnt": "O klasöre kaydedemiyorum: yok ya da erişim izin vermiyor.",

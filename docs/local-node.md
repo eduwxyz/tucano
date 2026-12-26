@@ -62,6 +62,11 @@ What an agent makes on your computer (the simulator's screen, a chart, a PDF) sh
 - **What the server checks.** It goes by the file's content, not by the name or type the computer gave: a page named `.png` opens as plain text. HTML opens isolated, like any file an agent shows. A value from the Cofre is masked in a text file; any other file holding one isn't kept.
 - **Versions.** Both the app and the server have to be up to date. With an older one on either side, these two tools don't appear and the rest works as before. On a computer already lent, they come turned on if `node_read_file` and `node_bash` are.
 
+## Long work, and a separate copy of the project
+
+- **Commands that take long.** An agent can leave a build or a long test run going on your computer and end its reply. The conversation shows what it is waiting for, with a **Stop** button, and the agent goes on by itself when the command ends. If your computer drops or the app closes meanwhile, the command keeps running, and the server looks at it again when the computer is back. After 12 hours it is stopped. In the list of what the server ran, each look shows as a command that names `tucano-background`.
+- **A copy for each piece of work.** Before changing the code of a Git project, an agent can open a separate copy of it in the node's working folder (`copies/`), on a new branch off the latest in the repository. Your own folder stays as it is, with what you hadn't committed. Tucano deletes the copy, and the branch it made, once everything in it is in the repository's main branch. A copy with anything unsaved or not merged stays, and so does one a program is still working in. Copies need Git, and on Windows, Git Bash.
+
 ## Lent folders
 
 The file tools only reach the folders you lend, plus the node's own working folder. Paths are really resolved, so `..` and symlinks don't escape. Some folders can't be lent, and the screen says which and why:

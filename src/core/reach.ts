@@ -108,7 +108,7 @@ export class Reach {
     return wallClock(at, this.deps.zone?.(person) ?? undefined)
   }
 
-  private mayWrite(person: Person, now: number): boolean {
+  mayWrite(person: Person, now: number): boolean {
     const hour = new Date(this.wall(person, now)).getHours()
     return !this.deps.blocked() && this.deps.zone?.(person) !== null && this.deps.on(person) && hour >= REACH_FROM && hour < REACH_TO && !this.deps.db.wroteSince(person.id, now - WRITING_MS, 1).length
   }

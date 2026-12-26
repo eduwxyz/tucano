@@ -20553,7 +20553,7 @@ button.agent-card__now:hover {
   background: var(--hover);
   cursor: zoom-in;
 }
-/* Tall ones (a phone) whole, up to a height; wide ones fill the card and show their top: a click shows it all. */
+/* Whole, up to a height: what proves the work may be at the bottom. Past it, the top; a click shows it all. */
 .rcard__picture img {
   display: block;
   min-width: min(100%, 180px);
@@ -20565,13 +20565,13 @@ button.agent-card__now:hover {
 }
 .rcard__picture img.is-wide {
   width: 100%;
-  max-height: 280px;
+  max-height: 440px;
 }
 .rcard__proof--pair .rcard__picture img {
   max-height: 320px;
 }
 .rcard__proof--pair .rcard__picture img.is-wide {
-  max-height: 180px;
+  max-height: 260px;
 }
 .rcard__picture:focus-visible {
   outline: 2px solid var(--accent);
@@ -21455,6 +21455,18 @@ button.agent-card__now:hover {
 }
 .steps__live .steps__stop {
   margin-left: 0;
+}
+/* What an agent left running and waits for, under the reply that left it. */
+.left-running {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.left-running__what {
+  min-width: 0;
+  color: var(--text);
+}
+.left-running > :not(.left-running__what) {
+  flex: none;
 }
 /* What it last said about its work, under the line: its words, dim. */
 .steps__said {
