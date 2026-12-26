@@ -4153,6 +4153,10 @@ export class Db {
     return (this.db.prepare('SELECT data FROM work_copies WHERE agent_id = ? AND conversation_id = ? ORDER BY created_at').all(agentId, conversationId) as { data: string }[]).map((r) => JSON.parse(r.data) as WorkCopy)
   }
 
+  saveWorkCopy(c: WorkCopy): void {
+    this.db.prepare('UPDATE work_copies SET data = ? WHERE id = ?').run(JSON.stringify(c), c.id)
+  }
+
   dropWorkCopy(id: string): void {
     this.db.prepare('DELETE FROM work_copies WHERE id = ?').run(id)
   }

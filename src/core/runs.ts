@@ -10,7 +10,7 @@ import { NODE_SCREENSHOT, NODE_SHOW_FILE, nodeOf } from '../shared/node-link'
 import { lentStep, takeLentFile } from './lent-files'
 import { Backgrounds, refOfBackground, type Background, type Shell } from './background'
 import { TELL_REPLY, underWaySection, type Beside } from './under-way'
-import { copiesSection, COPY_IDLE_MS, goodBranch, isCopyScript, openCopyScript, openedText, parseOpened, parsePutAway, putAwayScript, WORK_COPY, type Opened } from './work-copies'
+import { askAbout, copiesSection, COPY_IDLE_MS, discardScript, goodBranch, isCopyScript, openCopyScript, openedText, parseOpened, parsePutAway, putAwayScript, WORK_COPY, type Opened, type PutAway, type WorkCopy } from './work-copies'
 import { osOf } from './platform'
 import { lentPlaces, onlyOnTheirs, whenItDrops, workplaceSection, type Where } from './workplace'
 import { workplaceOf } from '../shared/workplace'
@@ -408,6 +408,7 @@ export interface RunnerDeps {
   wiki?: Pick<Wiki, 'indexText' | 'search' | 'page' | 'count' | 'kinds' | 'view' | 'heldTitles' | 'outOfReach'> // without it, agents have no wiki
   docs?: Docs // Documentos, for the agents' document tools; without it, agents have none
   wikiCurator?: { afterReply(conversationId: string): void } // reads the conversation after a reply, to keep what lasts
+  mayAsk?: (person: Person) => boolean // an agent may write to them first now (src/core/reach.ts): their hours, and their choice
   backgroundGraceMs?: number // tests: how long a command left running is waited for at first (BACKGROUND_GRACE_MS)
   timers?: { wait(ms: number, signal?: AbortSignal): Promise<void>; now(): number } // how the app waits on a pending result; tests pass a fake clock
   feedbackOn?: () => boolean // feedback to the people who make Tucano can be sent from here (core/feedback.ts); without it, the Tuca can't write one
@@ -899,6 +900,8 @@ export class Runner {
     // Nothing here waits (no await): the question is marked answered right below, in the same breath, so a
     // card sent twice is answered once. What he is told about it is put into words after that.
     let granted: { agent: string; ask: LeaveAsk; choice: LeaveChoice; person: string; suggest?: number } | undefined
+    const ticked = asked?.run?.copies?.filter((_, i) => asked!.run!.answers?.[0]?.chosen?.includes(i)) ?? []
+    const thrown = ticked.length && asked?.author.kind === 'agent' ? { agent: asked.author.id, at: asked.at } : undefined
     const leaveAsk = asked?.run?.leave
     if (asked && asked.author.kind === 'agent' && leaveAsk && !leaveAsk.state) {
       const choice = leaveChoice(asked.run?.answers, typed, !!leaveAsk.instead)
@@ -947,6 +950,7 @@ export class Runner {
 
     // What the files say, before anyone answers (after the question is taken: nothing else waits here).
     if (reading.length) await Promise.all(reading)
+    const thrownTask = thrown ? await this.discardTicked(ticked, thrown.at) : ''
     // What the Tuca is told of the leave just answered, by the name he calls that person.
     const allowed = granted
       ? { agent: granted.agent, task: leaveTask(granted.ask, granted.choice, { me: granted.person === db.ownerId() ? (await this.deps.settings()).workspaceName : (db.person(granted.person)?.name ?? writer.name), connectors: this.deps.connectors?.list() ?? [], ...(granted.suggest ? { suggest: granted.suggest } : {}) }) }
@@ -1020,7 +1024,7 @@ export class Runner {
     // An answer to a question asked on a job: the same job goes on (its brakes count from where they were).
     const jobOn = asked?.run?.job && this.jobOf(asked.run.job)?.state === 'running' ? asked.run.job : undefined
     // What the reply is told beyond the transcript: whose answer it was, and what a leave lets it do.
-    const noteFor = (id: string): string | undefined => [onBehalf?.agent === id ? onBehalf.task : '', allowed?.agent === id ? allowed.task : ''].filter(Boolean).join('\n\n') || undefined
+    const noteFor = (id: string): string | undefined => [onBehalf?.agent === id ? onBehalf.task : '', allowed?.agent === id ? allowed.task : '', thrown?.agent === id ? thrownTask : ''].filter(Boolean).join('\n\n') || undefined
     const reply = (agent: Agent, opts: Partial<ReplyOpts> = {}): Promise<Message | undefined> =>
       this.startReply(agent, conv, { depth: 1, threadId: replyIn, replyTo: mine.id, rev, ...(jobOn ? { job: jobOn } : {}), ...opts, ...(noteFor(agent.id) ? { task: noteFor(agent.id)! } : {}) }, // A queued prompt answers the message it was written for, never taking over an earlier one.
       { urgent: true, parallel: true })
@@ -1433,22 +1437,23 @@ export class Runner {
   // ---------- separate copies of a project (work-copies.ts) ----------
 
   // A command that opened one ran, now or after an ok: it is kept, to be named to the agent and put away later.
-  private noteCopy(command: unknown, text: string, o: { agentId: string; conversationId: string; connectorId?: string }): Opened | undefined {
+  private noteCopy(command: unknown, text: string, o: { agentId: string; conversationId: string; connectorId?: string; threadId?: string; person?: string }): Opened | undefined {
     if (!isCopyScript(command)) return undefined
     const c = parseOpened(text)
     if (c?.state === 'opened' || c?.state === 'reused')
-      this.deps.db.addWorkCopy({ id: `${o.connectorId ?? o.agentId}:${c.path}`, agentId: o.agentId, conversationId: o.conversationId, ...(o.connectorId ? { connectorId: o.connectorId } : {}), main: c.main, path: c.path, branch: c.branch, ours: c.state === 'opened' && c.made, base: c.base, commit: c.commit, createdAt: Date.now() })
+      this.deps.db.addWorkCopy({ id: `${o.connectorId ?? o.agentId}:${c.path}`, agentId: o.agentId, conversationId: o.conversationId, ...(o.connectorId ? { connectorId: o.connectorId } : {}), ...(o.threadId ? { threadId: o.threadId } : {}), ...(o.person ? { person: o.person } : {}), main: c.main, path: c.path, branch: c.branch, ours: c.state === 'opened' && c.made, base: c.base, commit: c.commit, createdAt: Date.now() })
     return c
   }
 
-  // Each hour: the copies whose work is in the repository go. Never under an agent at work, and one on a computer
-  // that isn't there now waits for it.
+  // Each hour: the copies whose work is in the repository go, and the ones left for days are asked about. Never under
+  // an agent at work, and one on a computer that isn't there now waits for it.
   private putting = false
   async putCopiesAway(now = Date.now()): Promise<void> {
     const { db } = this.deps
     if (this.putting || this.paused) return
     this.putting = true
     try {
+      const left: { copy: WorkCopy; only: NonNullable<PutAway['only']> }[] = []
       for (const c of db.workCopies()) {
         const agent = db.agent(c.agentId)
         if (!agent || (c.connectorId && !db.connector(c.connectorId))) {
@@ -1456,16 +1461,83 @@ export class Runner {
           continue
         }
         const busy = [...this.controllers.values()].some((x) => x.msg.author.kind === 'agent' && x.msg.author.id === c.agentId) || db.openBackground().some((b) => b.agentId === c.agentId)
-        if (busy || (c.connectorId && this.deps.connectors?.list().find((x) => x.id === c.connectorId)?.status !== 'connected')) continue
-        const text = await this.backgroundShell({ agentId: c.agentId, conversationId: c.conversationId, messageId: '', ...(c.connectorId ? { connectorId: c.connectorId } : {}) }, putAwayScript(c, now - c.createdAt > COPY_IDLE_MS), 120).catch(() => '')
-        const how = parsePutAway(text)
-        if (how === 'removed' || how === 'gone') db.dropWorkCopy(c.id)
+        if (busy) continue
+        if (c.discard) {
+          await this.discardCopy(c, c.discard)
+          continue
+        }
+        const how = parsePutAway(await this.copyShell(c, putAwayScript(c, now - c.createdAt > COPY_IDLE_MS)))
+        if (how?.state === 'removed' || how?.state === 'gone') db.dropWorkCopy(c.id)
+        if (how?.state !== 'kept') continue
+        // Worked in again: what was asked about it is over. A card another one took the place of asked nothing.
+        const asked = c.asked && !how.fresh && !db.message(c.asked)?.run?.stepsReplaced ? c.asked : undefined
+        const next: WorkCopy = { ...c, ...(how.trimmed ? { trimmed: true as const } : {}), asked }
+        if (next.trimmed !== c.trimmed || next.asked !== c.asked) db.saveWorkCopy(next)
+        if (how.only && !asked) left.push({ copy: next, only: how.only })
       }
+      const places = new Map<string, typeof left>()
+      for (const x of left) {
+        const at = JSON.stringify([x.copy.agentId, x.copy.conversationId, x.copy.threadId, x.copy.person])
+        places.set(at, [...(places.get(at) ?? []), x])
+      }
+      for (const some of places.values()) this.askAboutCopies(some.slice(0, MAX_STEPS))
     } catch (e) {
       console.error('[copies]', e)
     } finally {
       this.putting = false
     }
+  }
+
+  // '' when its computer can't be reached now.
+  private copyShell(c: WorkCopy, script: string): Promise<string> {
+    if (c.connectorId && this.deps.connectors?.list().find((x) => x.id === c.connectorId)?.status !== 'connected') return Promise.resolve('')
+    return this.backgroundShell({ agentId: c.agentId, conversationId: c.conversationId, messageId: '', ...(c.connectorId ? { connectorId: c.connectorId } : {}) }, script, 300).catch(() => '')
+  }
+
+  // In the agent's words, where the work was: a card of what could go, which holds nothing up and may be left there.
+  private askAboutCopies(left: { copy: WorkCopy; only: NonNullable<PutAway['only']> }[]): void {
+    const { db, emit } = this.deps
+    const { agentId, conversationId, threadId } = left[0]!.copy
+    const agent = db.agent(agentId)
+    const person = db.person(left[0]!.copy.person ?? db.ownerId())
+    if (!agent || agent.archived || !person || !db.conversation(conversationId) || this.deps.mayAsk?.(person) === false) return
+    if (db.openStepsOf(agentId, conversationId, threadId).length) return // it waits for the card already open there
+    const { text, decision } = askAbout(left)
+    const at = Date.now()
+    const message: Message = {
+      id: randomUUID(),
+      conversationId,
+      author: { kind: 'agent', id: agentId },
+      text,
+      at,
+      run: { status: 'done', steps: [], endedAt: at, by: person.id, questions: [decision], stepsOpen: true, copies: left.map((x) => x.copy.id), ...(db.people().length > 1 ? { askedTo: person.id } : {}) },
+      ...(threadId ? { threadId } : {})
+    }
+    db.tx(() => {
+      db.saveMessage(message)
+      for (const x of left) db.saveWorkCopy({ ...x.copy, asked: message.id })
+    })
+    emit({ type: 'message', message })
+    this.deps.notify?.(agent.name, text, conversationId, undefined, threadId, [person.id])
+  }
+
+  // The person said it can go. Undefined: its computer isn't there now, and it goes when it is back.
+  private async discardCopy(c: WorkCopy, askedAt: number): Promise<PutAway['state'] | undefined> {
+    const { db } = this.deps
+    const how = parsePutAway(await this.copyShell(c, discardScript(c, (Date.now() - askedAt) / 60_000)))?.state
+    if (how === 'removed' || how === 'gone') db.dropWorkCopy(c.id)
+    else db.saveWorkCopy({ ...c, asked: undefined, discard: how ? undefined : askedAt })
+    return how
+  }
+
+  // What was ticked on that card is done before the agent gets the turn, and it is told how it went.
+  private async discardTicked(ids: string[], askedAt: number): Promise<string> {
+    const lines: string[] = []
+    for (const c of this.deps.db.workCopies().filter((x) => ids.includes(x.id))) {
+      const how = await this.discardCopy(c, askedAt)
+      lines.push(`- ${c.branch}: ${L('core.workCopy.discarded', { how: how ?? 'away' })}`)
+    }
+    return lines.length ? L('core.workCopy.discardedTold', { list: lines.join('\n') }) : ''
   }
 
   // Other replies of the same agent working in the same place as this one, the oldest first (under-way.ts).
@@ -3192,7 +3264,7 @@ ${note}`,
             const command = openCopyScript(asked)
             const why = L('core.workCopy.step', { name: project.split(/[\\/]/).filter(Boolean).at(-1) ?? project })
             const r = await runTool(at.tool, { command, description: why, [REASON_PARAM]: why, timeout_seconds: 180 })
-            const opened = this.noteCopy(command, resultText(r), { agentId: agent.id, conversationId: conv.id, ...(at.connectorId ? { connectorId: at.connectorId } : {}) })
+            const opened = this.noteCopy(command, resultText(r), { agentId: agent.id, conversationId: conv.id, person: requester.id, ...(msg.threadId ? { threadId: msg.threadId } : {}), ...(at.connectorId ? { connectorId: at.connectorId } : {}) })
             if (!opened) return r.isError ? textResult(L('core.workCopy.unread', { text: snip(resultText(r), 600) }), true) : r
             said = textResult(openedText(opened, asked), opened.state !== 'opened' && opened.state !== 'reused')
             if (opened.state !== 'missing') break // the next computer may be the one that has it
@@ -5032,7 +5104,7 @@ ${note}`,
         const called = asking && inBackground(ap.args) ? { result: await this.leaveRunning(ap.args, { agent, msg: asking, person: ap.requestedBy }, async (a) => (await runs(a)).result) } : await runs(ap.args)
         const out = vault ? { ...called, result: maskResult(called.result, (t) => vault.mask(agent.id, t)) } : called
         ok = !out.result.isError
-        this.noteCopy(ap.args['command'], resultText(out.result), { agentId: agent.id, conversationId: ap.conversationId })
+        this.noteCopy(ap.args['command'], resultText(out.result), { agentId: agent.id, conversationId: ap.conversationId, ...(db.message(ap.messageId)?.threadId ? { threadId: db.message(ap.messageId)!.threadId! } : {}), ...(ap.requestedBy ? { person: ap.requestedBy } : {}) })
         outcome = ok ? ran : L('core.runs.ranWithAnError')
         task = L('core.runs.meApprovedWhatTheAppRanExactly', { me, what, hasOk: !!ok, resultText: resultText(out.result) })
       } else if (decision === 'approved') {
@@ -5190,7 +5262,7 @@ ${note}`,
             this.controllers.get(ap.messageId)?.shown?.push(artifact.id) // still replying: its end writes its own list
           }
           ok = !r.isError
-          if (lentShell) this.noteCopy(ap.args['command'], resultText(r), { agentId: agent.id, conversationId: ap.conversationId, connectorId: ap.connectorId })
+          if (lentShell) this.noteCopy(ap.args['command'], resultText(r), { agentId: agent.id, conversationId: ap.conversationId, connectorId: ap.connectorId, ...(db.message(ap.messageId)?.threadId ? { threadId: db.message(ap.messageId)!.threadId! } : {}), ...(ap.requestedBy ? { person: ap.requestedBy } : {}) })
           outcome = r.isError ? L('core.runs.ranWithAnErrorErrorreason', { errorReason: errorReason(r).slice(0, STEP_ERROR_MAX) }) : ran
           task = L('core.runs.meApprovedYourRequestCall2', { me, call, hasIsError: !!r.isError, resultText: resultText(r) })
         } catch (e) {

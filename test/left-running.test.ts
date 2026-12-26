@@ -2,7 +2,7 @@
 // message, written while a reply works, starts one that knows of it (src/core/background.ts, under-way.ts). End to
 // end with a scripted agent, real commands, and a real computer lent over HTTP.
 import { execFile, execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -29,6 +29,7 @@ const NAMES = ['claude', 'codex', 'opencode', 'pi', 'antigravity', 'cursor', 'gr
 
 let dir: string, db: Db, connectors: ConnectorManager, gateway: Gateway, lent: Lent, runner: Runner, id: string
 let grace = 0
+let may = true
 let turns: Turn[], told: { title: string; body: string }[], got: string[], plays: Record<string, Play[]>
 
 const bash = async (args: Record<string, unknown>): Promise<ReturnType<typeof textResult>> =>
@@ -68,6 +69,7 @@ const start = (): Runner =>
     notify: (title, body) => void told.push({ title, body }),
     workDir: join(dir, 'work'),
     dataDir: dir,
+    mayAsk: () => may,
     get backgroundGraceMs() {
       return grace
     },
@@ -82,6 +84,7 @@ beforeEach(async () => {
   told = []
   got = []
   grace = 0
+  may = true
   delete engine.sessions
   plays = { lia: [], rui: [] }
   db = new Db(join(dir, 'server.db'))
@@ -365,6 +368,54 @@ describe('a separate copy of a project', () => {
     await runner.putCopiesAway()
     expect(existsSync(gone)).toBe(false)
     expect(db.workCopies()).toEqual([])
+  })
+
+  // Nobody touched it, nor these files of it, for six days.
+  const left = (...files: string[]): void => {
+    const own = git(at(), 'rev-parse', '--absolute-git-dir')
+    const then = Date.now() / 1000 - 6 * 86_400
+    for (const f of [join(own, 'index'), join(own, 'logs', 'HEAD'), ...files.map((x) => join(at(), x))]) utimesSync(f, then, then)
+  }
+
+  it('left for days, asks once in the conversation, and goes when it is ticked', async () => {
+    const me = db.person(db.ownerId())!
+    plays['lia'] = [opens, async (_c, turn) => (expect(turn.prompt).toContain('jogada fora, com o branch'), 'Pronto, joguei fora.')]
+    await runner.send('dm', 'muda o botão')
+    await runner.idle()
+    writeFileSync(join(at(), 'b.txt'), 'b')
+    left('b.txt')
+    may = false // their night, or they turned it off
+    await runner.putCopiesAway()
+    expect(replies()).toHaveLength(1)
+    may = true
+    await runner.putCopiesAway()
+    await runner.putCopiesAway()
+    expect(replies()).toHaveLength(2)
+    const card = replies()[1]!
+    expect(card.text).toContain('- shop · blue-button: 1 arquivo não salvo')
+    expect(card.run).toMatchObject({ status: 'done', stepsOpen: true, copies: [db.workCopies()[0]!.id] })
+    expect(told.at(-1)!.title).toBe('Lia')
+    expect(turns).toHaveLength(1) // no model was asked for this
+
+    // Dismissed, it stays, and is asked about again only if someone worked in it since.
+    runner.cancelQuestion(card.id, me)
+    await runner.putCopiesAway()
+    expect(replies()).toHaveLength(2)
+    writeFileSync(join(at(), 'b.txt'), 'more')
+    await runner.putCopiesAway()
+    left('b.txt')
+    await runner.putCopiesAway()
+    expect(replies()).toHaveLength(3)
+
+    const gone = at()
+    db.saveMessage({ ...replies()[2]!, at: Date.now() - 60_000 })
+    const again = replies().find((m) => m.run?.stepsOpen)!
+    runner.answerDecision(again.id, 0, { chosen: [0] }, me)
+    await runner.submitDecisions(again.id, me)
+    await runner.idle()
+    expect(existsSync(gone)).toBe(false)
+    expect(db.workCopies()).toEqual([])
+    expect(replies().map((m) => m.text)).toContain('Pronto, joguei fora.')
   })
 
   it("on the agent's own computer when that is the person's, and not offered to one that has only a Linux of its own", async () => {

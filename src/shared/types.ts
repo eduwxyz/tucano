@@ -359,6 +359,7 @@ export interface Run {
   skillChanges?: SkillChange[] // skills it made or changed on its own in this reply (Agent.skillsAuto)
   wikiChanges?: string[] // what the wiki's curator kept from this exchange (change packages)
   artifactIds?: string[] // files and screenshots shown in this reply
+  copies?: string[] // on a card that asks which separate copies of a project can be thrown away: the one of each option (src/core/work-copies.ts)
   background?: BackgroundRef[] // commands it left running when it ended (src/core/background.ts): it is called back when each ends
   services?: string[] // services started in this reply, by name, on the author's computer
   routineIds?: string[] // routines scheduled or changed with `schedule_routine` in this reply

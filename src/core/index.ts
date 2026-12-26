@@ -1771,6 +1771,7 @@ const whatsapp = new WhatsApp({
 })
 
 const runner = new Runner({
+  mayAsk: (person) => reachOut.mayWrite(person, Date.now()),
   db,
   feedbackOn: () => feedback.on,
   engines: engineImpls,
