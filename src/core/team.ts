@@ -8,6 +8,7 @@ import { basename, join } from 'node:path'
 import { L, locale } from '../shared/lang'
 import { overlongSkillNote } from '../shared/skills'
 import { bossOf, possibleBosses } from '../shared/org'
+import { isWorkplace, type Workplace } from '../shared/workplace'
 import { describeSchedule, MAX_AGENT_ROUTINES, modelInfo, QUIET_MAX, QUIET_MIN, type Agent, type AgentColor, type Effort, type GrantLevel, type Routine, type Schedule, type Trigger } from '../shared/types'
 import { cleanLook } from './agent-look'
 import { skillName } from './skills'
@@ -34,6 +35,7 @@ interface TeamFile {
     limit: number
     web: boolean
     computer: boolean
+    workplace?: Workplace // on a server, their computer or the server's (src/shared/workplace.ts)
     grants: Record<string, GrantLevel> // by connector name
     reportsTo?: string // the handle of the agent it answers to (src/shared/org.ts)
     sectorName?: string // a sector head's name for its sector
@@ -74,6 +76,7 @@ export function exportTeam(db: Db, by = db.ownerId()): string {
       limit: a.limit,
       web: a.web !== false,
       computer: a.computer,
+      ...(a.workplace ? { workplace: a.workplace } : {}),
       grants: Object.fromEntries(Object.entries(a.grants).flatMap(([id, g]) => (g !== 'none' && connectorName(id) ? [[connectorName(id)!, g]] : []))),
       ...(bossOf(agents, a) ? { reportsTo: bossOf(agents, a)!.handle } : {}),
       ...(a.sectorName ? { sectorName: a.sectorName } : {}),
@@ -175,6 +178,7 @@ export function importTeam(db: Db, text: string, defaultLimit: number, by = db.o
       grants: Object.fromEntries(Object.entries(a.grants ?? {}).flatMap(([name, g]) => (connectorId(name) ? [[connectorId(name)!, g]] : (added.skipped.push(L('core.team.handleSAccessToName', { handle: a.handle, name })), [])))),
       memory: 'auto',
       computer: false, // turned on by hand: it downloads a system
+      ...(isWorkplace(a.workplace) ? { workplace: a.workplace } : {}),
       web: a.web,
       archived: false,
       ...(typeof a.sectorName === 'string' && a.sectorName.trim() ? { sectorName: a.sectorName.trim().slice(0, 40) } : {}),

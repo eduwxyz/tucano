@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Agent, Connector } from '../src/shared/types'
 import type { State } from '../src/renderer/src/store'
 import { nodeUrl } from '../src/shared/node-link'
-import { lentComputersOf, lentWords } from '../src/renderer/src/lent'
+import { lentComputersOf, lentWords, worksOnMine } from '../src/renderer/src/lent'
 
 const { window, document } = parseHTML('<!doctype html><html><body><div id="root"></div></body></html>')
 Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Node: window.Node, IS_REACT_ACT_ENVIRONMENT: true })
@@ -53,6 +53,13 @@ it("finds the lent computers an agent may use, whose they are and whether they'r
   expect(lentComputersOf(s, { grants: { mac: 'none' } })).toEqual([])
 })
 
+it('knows when what I ask for is done on my computer: "runs on the server" would be wrong then', () => {
+  const at = (status: Connector['status'], workplace?: Agent['workplace'], you = 'edu'): boolean => worksOnMine({ connectors: [node('mac', 'MacBook do Edu', status)], people, you }, { grants: { mac: 'read_write' }, workplace })
+  expect([at('connected', 'computer_first'), at('disconnected', 'computer_first')]).toEqual([true, false])
+  expect([at('connected', 'computer_only'), at('disconnected', 'computer_only')]).toEqual([true, true])
+  expect([at('connected', 'server'), at('connected'), at('connected', 'computer_first', 'ana')]).toEqual([false, false, false])
+})
+
 it('says nothing while the computer is on', async () => {
   expect(await render([node('mac', 'MacBook do Edu', 'connected')])).toBe('')
 })
@@ -63,6 +70,19 @@ it("says the computer isn't connected and the agent can't reach it, with the way
   const button = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Ver computadores') as unknown as HTMLElement
   await act(async () => button.click())
   expect(navigate).toHaveBeenCalledWith({ kind: 'connectors' })
+})
+
+it('says what happens meanwhile, as it was chosen: on from the server, or waiting for it', async () => {
+  const mac = [node('mac', 'MacBook do Edu', 'disconnected')]
+  const onServer = { ...nina, computer: true, computerKind: 'mac' } as Agent
+  const from = 'MacBook do Edu não está conectado. Enquanto isso, Nina trabalha pelo servidor, sem a sua tela, os seus logins e os seus arquivos.'
+  expect(await render(mac, { ...onServer, workplace: 'computer_first' })).toContain(from)
+  expect(await render(mac, onServer)).toContain(from) // no choice made: core/workplace.ts says the same to the agent
+  expect(await render(mac, { ...onServer, workplace: 'computer_only' })).toContain('não está conectado. Nina só trabalha por lá: o que precisar de computador fica pra quando voltar.')
+  expect(await render(mac, { ...onServer, workplace: 'server' })).toContain('Nina responde, mas só usa esse computador quando ele voltar.')
+  // Another of mine is on: she works there, not from the server.
+  const two = [...mac, node('pc', 'PC do Edu', 'connected')]
+  expect(await render(two, { ...onServer, grants: { mac: 'read_write', pc: 'read_write' } })).not.toContain('pelo servidor')
 })
 
 it("names someone else's computer without a way to settings that aren't mine", async () => {
