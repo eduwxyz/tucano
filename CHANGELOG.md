@@ -4,7 +4,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
-## [0.10.0] - 2026-12-26
+## [0.9.1] - 2026-12-26
 
 > **Em português:**
 > - **Novo:** quando um agente termina um trabalho, ele entrega com a prova: uma imagem, o antes e depois, ou o que conferiu e o que deu. O app só aceita como prova algo que aconteceu de verdade naquele trabalho. Se ele não conferiu, o cartão diz, e por quê. O aviso agora conta o que ficou pronto e o que falta você fazer, e a barra lateral mostra "terminou" até você abrir a conversa.
