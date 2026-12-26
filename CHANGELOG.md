@@ -4,6 +4,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Fixed
+
+- **A brief folder lock no longer stops the old data folder from moving.** When the rename of the folder fails with EPERM, EACCES or EBUSY, it retries for a moment before giving up.
+
 ## [0.9.1] - 2026-12-26
 
 > **Em português:**
