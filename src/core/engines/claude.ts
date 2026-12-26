@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { lastLines, LiveCli, num, parseJson, runCli, type Parser } from './cli'
 import type { Engine, EngineEvent, Turn, TurnShape } from './types'
 import { L } from '../../shared/lang'
+import { wholeText } from '../../shared/whole-characters'
 
 export const GATEWAY_NAME = 'tucano'
 const WEB_TOOLS = ['WebSearch', 'WebFetch'] // run on Anthropic's side, on the subscription
@@ -91,7 +92,7 @@ export function claudeInput(turn: Pick<Turn, 'prompt' | 'blocks' | 'images' | 's
     }
   })
   if (!content.length) return turn.prompt
-  return `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`
+  return `${JSON.stringify({ type: 'user', message: { role: 'user', content } }, wholeText)}\n`
 }
 
 // A kept session's result reports in total_cost_usd what the whole session has cost so far: the

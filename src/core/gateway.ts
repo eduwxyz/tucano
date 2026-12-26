@@ -12,6 +12,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { L } from '../shared/lang'
 import { upgradeCall } from '../shared/tool-aliases'
+import { wholeCharacters } from '../shared/whole-characters'
 
 export interface ToolDef {
   name: string
@@ -278,7 +279,8 @@ export class Gateway {
       const { name, args } = upgradeCall(r.params.name, (r.params.arguments ?? {}) as Record<string, unknown>)
       // Defense in depth: a tool that was not listed for this turn never runs.
       if (!session.tools.some((t) => t.name === name)) return textResult(L('core.gateway.toolNotAllowedName', { name }), true)
-      return session.call(name, args)
+      const result = await session.call(name, args)
+      return { ...result, content: result.content.map((c) => (c.type === 'text' ? { ...c, text: wholeCharacters(c.text) } : c)) }
     })
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
     res.on('close', () => {

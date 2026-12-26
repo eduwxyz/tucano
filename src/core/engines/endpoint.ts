@@ -13,6 +13,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { L } from '../../shared/lang'
 import { CONNECTOR_TIMEOUT_MAX_S } from '../../shared/types'
+import { wholeText } from '../../shared/whole-characters'
 import type { Engine, EngineEvent, Turn, Usage } from './types'
 
 export interface EndpointTarget {
@@ -257,7 +258,7 @@ export function endpointEngine(target: () => Promise<EndpointTarget | undefined>
         for (let step = 0; ; step++) {
           let res: Response
           try {
-            res = await f(url, { method: 'POST', headers, body: JSON.stringify({ model: turn.model, messages, ...(tools.length ? { tools } : {}), stream: true, stream_options: { include_usage: true } }), signal: turn.signal })
+            res = await f(url, { method: 'POST', headers, body: JSON.stringify({ model: turn.model, messages, ...(tools.length ? { tools } : {}), stream: true, stream_options: { include_usage: true } }, wholeText), signal: turn.signal })
           } catch (e) {
             if (turn.signal.aborted) return
             yield { type: 'error', message: L('core.engines.endpoint.iCouldntReachTheEndpoint', { host: new URL(url).host, message: e instanceof Error ? e.message : String(e) }) }
