@@ -243,7 +243,9 @@ export class Link {
 
   private async read(g: number, response: HttpStream, onBytes: () => void): Promise<void> {
     const parser = new SSEParser()
-    let buffer = ''
+    // A line still coming, in the pieces that brought it: joined once, when its end comes. Kept as
+    // one string, every piece would have the whole line searched again for its end.
+    const coming: string[] = []
     const line = (raw: string) => {
       const item = parser.feed(raw)
       if (item === null) return
@@ -274,18 +276,22 @@ export class Link {
       const piece = await response.read()
       if (piece === null) {
         // The last line, without its newline (okio's readUtf8Line gives it too).
-        if (buffer.length > 0) line(buffer.endsWith('\r') ? buffer.slice(0, -1) : buffer)
+        const last = coming.join('')
+        if (last.length > 0) line(last.endsWith('\r') ? last.slice(0, -1) : last)
         return
       }
       onBytes()
-      buffer += piece
+      let from = 0
       let nl: number
-      while ((nl = buffer.indexOf('\n')) >= 0) {
-        let raw = buffer.slice(0, nl)
-        buffer = buffer.slice(nl + 1)
+      while ((nl = piece.indexOf('\n', from)) >= 0) {
+        coming.push(piece.slice(from, nl))
+        let raw = coming.join('')
+        coming.length = 0
+        from = nl + 1
         if (raw.endsWith('\r')) raw = raw.slice(0, -1)
         line(raw)
       }
+      if (from < piece.length) coming.push(piece.slice(from))
     }
   }
 

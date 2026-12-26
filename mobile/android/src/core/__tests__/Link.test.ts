@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, test } from 'vitest'
-import { fetchHttp } from '../Http'
+import { type Http, fetchHttp } from '../Http'
 import { delay, L } from '../L'
 import { Channel, Link } from '../Link'
 import { Artifact, type JSON, Skill, Snapshot, encodeJSON, obj, parseJSON, plain } from '../Models'
@@ -178,6 +178,26 @@ describe('LinkTests', { timeout: 30_000 }, () => {
   /** What a promise failed with (null when it didn't). */
   const failure = async (p: Promise<unknown>): Promise<unknown> => p.then(() => null, (e: unknown) => e)
 
+  /** A line handed over in the pieces the test chooses, as a network cuts it anywhere (null: the body ended). */
+  const pieces = () => {
+    const queue: (string | null)[] = []
+    let waiter: ((piece: string | null) => void) | null = null
+    const push = (piece: string | null) => {
+      const w = waiter
+      waiter = null
+      if (w !== null) w(piece)
+      else queue.push(piece)
+    }
+    const http: Http = {
+      request: async () => ({ status: 204, text: '', bytes: new Uint8Array(0) }),
+      stream: async (r) => {
+        r.signal?.addEventListener('abort', () => push(null), { once: true })
+        return { status: 200, read: () => (queue.length > 0 ? Promise.resolve(queue.shift()!) : new Promise((resolve) => (waiter = resolve))), close: () => {} }
+      },
+    }
+    return { push, link: new Link('http://tucano.test', 'k', null, Link.OPENING, http) }
+  }
+
   test("a call's answer comes down the stream, and a snapshot's is marked there", async () => {
     const s = await server()
     const l = link(s.origin, s.token)
@@ -195,6 +215,38 @@ describe('LinkTests', { timeout: 30_000 }, () => {
     expect(l.quiet()).toBeLessThan(5)
     l.stop()
     expect(l.quiet()).toBe(Infinity)
+    events.cancel()
+  })
+
+  test('events come whole wherever the line was cut into pieces', async () => {
+    const { push, link: l } = pieces()
+    const events = l.incoming()
+    // Inside a word, between a line's \r and its \n, with two events in one piece, at a blank line.
+    for (const piece of ['event: hel', 'lo\r', '\ndata: c1\r\n\r\n', 'event: ping\ndata: \n\ndata: {"event":', '{"type":', '"wiki"}}\n', '\n']) push(piece)
+    expect(await next(events)).toEqual({ kind: 'hello', client: 'c1' })
+    expect(await next(events)).toEqual({ kind: 'ping' })
+    expect(await next(events)).toEqual({ kind: 'event', event: { kind: 'wiki' } })
+    // The body ends on a line with no newline: read too (here the blank line that ends the event).
+    for (const piece of ['event: ping\r\ndata: \r\n', '\r', null]) push(piece)
+    expect(await next(events)).toEqual({ kind: 'ping' })
+    l.stop()
+    events.cancel()
+  })
+
+  test('a long line is read once, not once again for every piece that brings it', async () => {
+    const { push, link: l } = pieces()
+    const events = l.incoming()
+    push('event: hello\ndata: c1\n\n')
+    expect(await next(events)).toEqual({ kind: 'hello', client: 'c1' })
+    // A snapshot's answer: 8 MB on one line, in the 8 KB pieces React Native's networking hands over.
+    const piece = 'x'.repeat(8 * 1024)
+    const t = performance.now()
+    push('data: {"event":{"type":"wiki"},"pad":"')
+    for (let i = 0; i < 1024; i++) push(piece)
+    push('"}\n\n')
+    expect(await next(events)).toEqual({ kind: 'event', event: { kind: 'wiki' } })
+    expect(performance.now() - t).toBeLessThan(500) // ~0.02 s here, ~2.3 s when every piece searched the whole line again
+    l.stop()
     events.cancel()
   })
 
