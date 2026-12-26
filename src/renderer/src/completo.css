@@ -451,11 +451,12 @@ button.in-room__row:is(:hover, [aria-expanded='true']) {
   border-radius: 18px;
   background: var(--soft);
 }
-:root[data-skin] .lgroup__box > * + * {
+/* A window opened from inside a block is its child too, and stays over the whole page. */
+:root[data-skin] .lgroup__box > * + *:not(.modal) {
   position: relative;
   border-top: 0;
 }
-:root[data-skin] .lgroup__box > * + *::before {
+:root[data-skin] .lgroup__box > * + *:not(.modal)::before {
   content: '';
   position: absolute;
   top: 0;

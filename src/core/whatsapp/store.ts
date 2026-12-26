@@ -1,13 +1,13 @@
 // What the WhatsApp feature keeps: its own SQLite file (whatsapp.db), apart from the app's
 // database, so a big message history never slows the rest. The link's session (its keys) is not
 // here: each number's link program keeps its own database under whatsapp-links/ (see index.ts).
-// Only conversations with contacts are kept: a group's id is never written here.
+// Of a conversation or a group no agent was given, only its name and when it last moved are kept, never what is said.
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { L } from '../../shared/lang'
 import { UserError } from '../../shared/errors'
-import { ALL_CHATS, clampSettings, isGroupChat, type WhatsAppKind, type WhatsAppAccess, type WhatsAppChat, type WhatsAppLevel, type WhatsAppMediaKind, type WhatsAppMessage, type WhatsAppSendMode, type WhatsAppSettings } from '../../shared/whatsapp'
+import { ALL_CHATS, clampSettings, isGroupChat, type WhatsAppKind, type WhatsAppAccess, type WhatsAppChat, type WhatsAppLevel, type WhatsAppMediaKind, type WhatsAppMessage, type WhatsAppSendMode, type WhatsAppSettings, type WhatsAppWake } from '../../shared/whatsapp'
 import { REACTION_PREFIX } from './tools'
 
 const KEEP_MS = 90 * 24 * 3_600_000 // messages older than this are dropped when the app starts
@@ -75,7 +75,10 @@ const NEW_MESSAGE_COLUMNS: [string, string][] = [
   ['quoted_id', 'TEXT'],
   ['quoted_text', 'TEXT'],
   ['edited', 'INTEGER NOT NULL DEFAULT 0'],
-  ['deleted', 'INTEGER NOT NULL DEFAULT 0']
+  ['deleted', 'INTEGER NOT NULL DEFAULT 0'],
+  ['author_id', 'TEXT'],
+  ['author_name', 'TEXT'],
+  ['author_phone', 'TEXT']
 ]
 
 const likeEscape = (v: string): string => v.replace(/[\\%_]/g, (c) => `\\${c}`)
@@ -92,7 +95,7 @@ export class WhatsAppStore {
       this.db.exec(`
         CREATE TABLE IF NOT EXISTS numbers (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, phone TEXT, settings TEXT NOT NULL, created_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS chats (number_id TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, phone TEXT, last_at INTEGER, inbound_at INTEGER, anchor TEXT, PRIMARY KEY (number_id, id));
-        CREATE TABLE IF NOT EXISTS access (number_id TEXT NOT NULL, agent_id TEXT NOT NULL, chat TEXT NOT NULL, level TEXT NOT NULL, send TEXT NOT NULL, PRIMARY KEY (number_id, agent_id, chat));
+        CREATE TABLE IF NOT EXISTS access (number_id TEXT NOT NULL, agent_id TEXT NOT NULL, chat TEXT NOT NULL, level TEXT NOT NULL, send TEXT NOT NULL, wake TEXT, PRIMARY KEY (number_id, agent_id, chat));
         CREATE TABLE IF NOT EXISTS messages (number_id TEXT NOT NULL, chat TEXT NOT NULL, id TEXT NOT NULL, from_me INTEGER NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, agent_id TEXT, "first" INTEGER NOT NULL DEFAULT 0, ${NEW_MESSAGE_COLUMNS.map(([n, t]) => `${n} ${t}`).join(', ')}, PRIMARY KEY (number_id, chat, id));
         CREATE INDEX IF NOT EXISTS messages_by_chat ON messages (number_id, chat, at);
         -- Link keys an earlier build kept here: the link program keeps its own session now.
@@ -106,6 +109,7 @@ export class WhatsAppStore {
       if (!message.has('first')) this.db.exec('ALTER TABLE messages ADD COLUMN "first" INTEGER NOT NULL DEFAULT 0')
       for (const [name, type] of NEW_MESSAGE_COLUMNS) if (!message.has(name)) this.db.exec(`ALTER TABLE messages ADD COLUMN ${name} ${type}`)
       if (!have('chats').has('anchor')) this.db.exec('ALTER TABLE chats ADD COLUMN anchor TEXT')
+      if (!have('access').has('wake')) this.db.exec('ALTER TABLE access ADD COLUMN wake TEXT')
       const number = have('numbers')
       if (!number.has('kind')) this.db.exec("ALTER TABLE numbers ADD COLUMN kind TEXT NOT NULL DEFAULT 'qr'")
       if (!number.has('cloud')) this.db.exec('ALTER TABLE numbers ADD COLUMN cloud TEXT')
@@ -244,7 +248,7 @@ export class WhatsAppStore {
 
   // Merges into what is already known: a missing name never erases one, times only move forward.
   upsertChat(numberId: string, p: ChatPatch): void {
-    if (!p.id || isGroupChat(p.id)) return
+    if (!p.id) return
     const old = this.one('SELECT * FROM chats WHERE number_id = ? AND id = ?', numberId, p.id)
     const later = (a: number | undefined, b: number | undefined): number | null => (a === undefined ? (b ?? null) : b === undefined ? a : Math.max(a, b))
     this.run(
@@ -288,7 +292,8 @@ export class WhatsAppStore {
       agentId: text(r['agent_id']),
       chat: text(r['chat']),
       level: (r['level'] === 'reply' ? 'reply' : 'read') as WhatsAppLevel,
-      send: (r['send'] === 'auto' ? 'auto' : 'ask') as WhatsAppSendMode
+      send: (r['send'] === 'auto' ? 'auto' : 'ask') as WhatsAppSendMode,
+      ...(isGroupChat(text(r['chat'])) ? { wake: (r['wake'] === 'every' ? 'every' : 'called') as WhatsAppWake } : {})
     }))
   }
 
@@ -296,7 +301,7 @@ export class WhatsAppStore {
     this.db.exec('BEGIN')
     try {
       this.run('DELETE FROM access WHERE number_id = ?', numberId)
-      for (const a of rows) this.run('INSERT OR REPLACE INTO access (number_id, agent_id, chat, level, send) VALUES (?, ?, ?, ?, ?)', numberId, a.agentId, a.chat, a.level, a.send)
+      for (const a of rows) this.run('INSERT OR REPLACE INTO access (number_id, agent_id, chat, level, send, wake) VALUES (?, ?, ?, ?, ?, ?)', numberId, a.agentId, a.chat, a.level, a.send, a.wake ?? null)
       this.db.exec('COMMIT')
     } catch (e) {
       this.db.exec('ROLLBACK')
@@ -317,9 +322,9 @@ export class WhatsAppStore {
     this.run('DELETE FROM access WHERE agent_id = ?', agentId)
   }
 
-  // Whether some agent may read this conversation, or every conversation of the number.
+  // Whether some agent may read this conversation, or every conversation of the number (which leaves groups out).
   readable(numberId: string, chat: string): boolean {
-    return this.one('SELECT 1 AS x FROM access WHERE number_id = ? AND (chat = ? OR chat = ?) LIMIT 1', numberId, chat, ALL_CHATS) !== undefined
+    return this.one('SELECT 1 AS x FROM access WHERE number_id = ? AND (chat = ? OR chat = ?) LIMIT 1', numberId, chat, isGroupChat(chat) ? chat : ALL_CHATS) !== undefined
   }
 
   // ---------- messages ----------
@@ -329,7 +334,7 @@ export class WhatsAppStore {
   addMessage(numberId: string, m: StoredMessage): boolean {
     return (
       this.run(
-        'INSERT OR IGNORE INTO messages (number_id, chat, id, from_me, text, at, agent_id, "first", media, file, file_name, mime, size, quoted_id, quoted_text, edited, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT OR IGNORE INTO messages (number_id, chat, id, from_me, text, at, agent_id, "first", media, file, file_name, mime, size, quoted_id, quoted_text, edited, deleted, author_id, author_name, author_phone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         numberId,
         m.chat,
         m.id,
@@ -346,7 +351,10 @@ export class WhatsAppStore {
         m.quoted?.id ?? null,
         m.quoted?.text ?? null,
         m.edited ? 1 : 0,
-        m.deleted ? 1 : 0
+        m.deleted ? 1 : 0,
+        m.author?.id ?? null,
+        m.author?.name ?? null,
+        m.author?.phone ?? null
       ) > 0
     )
   }
@@ -359,6 +367,7 @@ export class WhatsAppStore {
       fromMe: r['from_me'] === 1,
       text: text(r['text']),
       at: num(r['at']) ?? 0,
+      ...(r['author_id'] ? { author: { id: text(r['author_id']), name: text(r['author_name']), ...(r['author_phone'] ? { phone: text(r['author_phone']) } : {}) } } : {}),
       ...(r['agent_id'] ? { agentId: text(r['agent_id']) } : {}),
       ...(media ? { media } : {}),
       ...(r['file_name'] ? { fileName: text(r['file_name']) } : {}),

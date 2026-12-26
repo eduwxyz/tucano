@@ -7,7 +7,7 @@ the details, and the TypeScript side is `src/core/whatsapp/link.ts`.
 
 The program does four things: it links the number, keeps the connection up, hands over what
 arrives, and sends what the core asks it to. Every rule (access, approvals, limits, storage) stays
-in the core. It handles one-to-one chats only, so groups, broadcasts and channels are ignored.
+in the core. It handles one-to-one chats and groups; broadcasts, status and channels are ignored.
 
 ## Build
 

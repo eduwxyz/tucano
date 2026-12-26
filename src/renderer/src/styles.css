@@ -20810,6 +20810,7 @@ button.agent-card__now:hover {
 .wa-modal__body .wa-risk { margin-bottom: 0; }
 .wa-select { flex: none; width: 180px; }
 .wa-select--add { width: 200px; }
+.wa-select--wake { width: 210px; }
 .wa-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .wa-choice { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); padding: 12px 14px; background: var(--panel); transition: var(--transition-ui); }
 .wa-choice:hover { background: var(--hover); }
@@ -20903,7 +20904,7 @@ button.agent-card__now:hover {
   .wa-choices { grid-template-columns: 1fr; }
   .wa-quota { grid-template-columns: minmax(0, 1fr) 88px; }
   .wa-quota__use { grid-column: 1 / -1; }
-  .wa-select, .wa-select--add { flex: 1 1 160px; width: auto; }
+  .wa-select, .wa-select--add, .wa-select--wake { flex: 1 1 160px; width: auto; }
   .wa-chat__ctl { width: 100%; }
   .wa-bubble { max-width: 100%; }
   .wa-modal__foot .btn { flex: 1 1 auto; }
