@@ -1,14 +1,15 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CoreEvent } from '../src/shared/rpc'
 import type { Agent, EngineId, Message, Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
-import { endpointEngine, functionName, userContent } from '../src/core/engines/endpoint'
-import type { Engine } from '../src/core/engines/types'
-import { Gateway } from '../src/core/gateway'
+import { endpointEngine, functionName, SEARCH_ABOVE_CHARS, userContent } from '../src/core/engines/endpoint'
+import type { Engine, Turn } from '../src/core/engines/types'
+import { ALWAYS_LOAD, Gateway, textResult, type ToolDef } from '../src/core/gateway'
 import { cleanEndpoint } from '../src/core/harness'
 import { Runner } from '../src/core/runs'
 import { formatResults, parseExa } from '../src/core/web-tools'
@@ -199,6 +200,59 @@ describe('an agent on an endpoint, with no harness', () => {
   })
 })
 
+describe('a tool that takes long on an endpoint', () => {
+  const slow = (ms: number): ToolDef[] => [{ name: 'slow', description: 'Takes a while', inputSchema: { type: 'object', properties: { ms: { type: 'number', description: String(ms) } } } }]
+  const run = async (ms: number, signal: AbortSignal) => {
+    const { url } = gateway.open({ tools: slow(ms), call: () => new Promise((done) => setTimeout(() => done(textResult('done')), ms)) })
+    const p = provider([() => call('slow', {}), () => words('ok')])
+    const engine = endpointEngine(async () => ({ baseUrl: 'https://x.test/v1' }), p.f)
+    for await (const _ of engine.run({ system: 's', prompt: 'p', model: 'm', mcpUrl: url, signal } as Turn)) void _
+    return p.sent
+  }
+
+  it('is waited for as long as a connector may be set to, not the client\'s own minute', async () => {
+    const callTool = vi.spyOn(Client.prototype, 'callTool')
+    const signal = new AbortController().signal
+    const sent = await run(5, signal)
+    expect(callTool.mock.calls[0]![2]).toEqual({ timeout: 900_000, signal })
+    expect(sent[1]!.body.messages.at(-1)).toMatchObject({ role: 'tool', content: 'done' })
+    callTool.mockRestore()
+  })
+
+  it('is let go of when the reply is stopped', async () => {
+    const stop = new AbortController()
+    setTimeout(() => stop.abort(), 100)
+    const began = Date.now()
+    await run(3_000, stop.signal)
+    expect(Date.now() - began).toBeLessThan(2_000)
+  })
+
+  it('leaves the stopped reply alone when a connector call ends after it', async () => {
+    db.saveConnector({ id: 'rep', name: 'Reports', kind: 'remote', url: 'https://rep.example/mcp', auth: 'none' })
+    db.syncTools('rep', [{ name: 'build_report', description: 'Builds the report', inputSchema: { type: 'object', properties: {} }, cls: 'read' }])
+    db.saveAgent(agent('lia', { grants: { rep: 'read_write' } }))
+    db.createConversation({ id: 'd1', kind: 'dm', name: 'lia', members: ['lia'] })
+    let finish = (): void => {}
+    let started = (): void => {}
+    const calling = new Promise<void>((done) => (started = done))
+    const connectors = {
+      list: () => db.connectors().map((c) => ({ ...c, status: 'connected' })),
+      call: () => new Promise((done) => ((finish = () => done(textResult('ready'))), started())),
+      accountStatus: () => undefined
+    }
+    const p = provider([() => call('reports__build_report', {})])
+    const r = new Runner({ db, gateway, engines: { endpoint: endpointEngine(async () => ({ baseUrl: 'https://x.test/v1' }), p.f) } as Record<EngineId, Engine>, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-work-')), connectors: connectors as never })
+    await r.send('d1', 'build the report')
+    await calling
+    r.stop(reply().id)
+    await r.idle() // the reply closes without waiting for the call
+    expect(reply().run?.status).toBe('stopped')
+    finish()
+    await new Promise((done) => setTimeout(done, 100))
+    expect(reply().run?.steps.filter((s) => s.status === 'running')).toEqual([])
+  })
+})
+
 describe('the pieces', () => {
   it('cleans an address as people paste it', () => {
     expect(cleanEndpoint(' https://openrouter.ai/api/v1/ ')).toBe('https://openrouter.ai/api/v1')
@@ -228,5 +282,48 @@ describe('the pieces', () => {
       { url: 'https://example.com/o', title: 'Outra', text: 'Mais texto.' }
     ])
     expect(formatResults('dólar', found)).toBe('1. Dólar hoje\nhttps://example.com/d\nPublicado: 2026-11-15\nO dólar fechou em alta.\n\n2. Outra\nhttps://example.com/o\nMais texto.')
+  })
+})
+
+describe('connector tools on an endpoint wait behind a search', () => {
+  const tool = (name: string, extra: Partial<ToolDef> = {}): ToolDef => ({ name, description: `Does ${name}.`, inputSchema: { type: 'object', properties: { id: { type: 'string' } } }, ...extra })
+  const connectorTools = (n: number, size = 100): ToolDef[] => Array.from({ length: n }, (_, i) => tool(`tracker__item_${i}`, { description: `Does item ${i}. `.padEnd(size, '.') }))
+  // Enough schema for the search to be worth a call.
+  const many = (): ToolDef[] => connectorTools(12, SEARCH_ABOVE_CHARS / 12)
+
+  // One turn against the real gateway, with what the model got and what reached the app.
+  async function turn(tools: ToolDef[], replies: Parameters<typeof provider>[0]) {
+    const ran: { name: string; args: Record<string, unknown> }[] = []
+    const opened = gateway.open({ tools, call: async (name, args) => (ran.push({ name, args }), textResult('done')) })
+    const p = provider(replies)
+    const engine = endpointEngine(async () => ({ baseUrl: 'https://x.test/v1' }), p.f)
+    for await (const event of engine.run({ model: 'm', effort: 'low', system: 's', prompt: 'p', mcpUrl: opened.url, signal: new AbortController().signal } as Turn)) expect(event.type).not.toBe('error')
+    opened.close()
+    return { sent: p.sent.map((s) => s.body), ran }
+  }
+  const offered = (body: { tools?: { function: { name: string } }[] }): string[] => body.tools!.map((t) => t.function.name)
+
+  it('sends the app tools and two functions, and runs a found tool under its own name', async () => {
+    const tools = [tool('ask_user', { _meta: { ...ALWAYS_LOAD } }), tool('tracker__recent', { _meta: { ...ALWAYS_LOAD } }), ...many()]
+    const { sent, ran } = await turn(tools, [() => call('search_tools', { query: 'tracker__item_3' }), () => call('call_tool', { name: 'tracker__item_3', arguments: { id: '7' } })])
+    expect(offered(sent[0]!)).toEqual(['ask_user', 'tracker__recent', 'search_tools', 'call_tool'])
+    // The names of the hidden ones go with the system prompt, so the model knows what to ask for.
+    expect(sent[0]!.messages[0]!.content).toContain('tracker__item_0, tracker__item_1')
+    expect(sent[0]!.messages[0]!.content).not.toContain('tracker__recent')
+    // The list stays as it was from one call to the next, so the provider's prompt cache holds.
+    for (const body of sent) expect(body.tools).toEqual(sent[0]!.tools)
+    expect(String(sent[1]!.messages.at(-1)!.content)).toContain('"name":"tracker__item_3"')
+    expect(ran).toEqual([{ name: 'tracker__item_3', args: { id: '7' } }])
+  })
+
+  it('takes arguments sent as text, and runs nothing for a tool this turn does not have', async () => {
+    const { sent, ran } = await turn(many(), [() => call('call_tool', { name: 'tracker__item_1', arguments: '{"id":"9"}' }), () => call('call_tool', { name: 'other__tool', arguments: {} })])
+    expect(ran).toEqual([{ name: 'tracker__item_1', args: { id: '9' } }])
+    expect(String(sent[2]!.messages.at(-1)!.content)).toMatch(/^Error: /)
+  })
+
+  it('leaves a short list as it is', async () => {
+    const { sent } = await turn(connectorTools(12), [])
+    expect(offered(sent[0]!)).toEqual(connectorTools(12).map((t) => t.name))
   })
 })

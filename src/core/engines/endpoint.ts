@@ -7,9 +7,12 @@
 // Nothing is kept between turns: every turn carries the whole conversation (the engine has no sessions).
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { request } from 'node:http'
+import { Readable } from 'node:stream'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { L } from '../../shared/lang'
+import { CONNECTOR_TIMEOUT_MAX_S } from '../../shared/types'
 import type { Engine, EngineEvent, Turn, Usage } from './types'
 
 export interface EndpointTarget {
@@ -18,6 +21,60 @@ export interface EndpointTarget {
 }
 
 const MAX_TOOL_RESULT = 60_000 // characters of one tool's result sent back to the model
+// How long one tool may take: what a connector can be set to, and what Claude Code and Codex are told
+// to wait. Without it the MCP client gives up after a minute, while the tool goes on running.
+const TOOL_TIMEOUT_MS = CONNECTOR_TIMEOUT_MAX_S * 1000
+
+// Every tool sent here goes with every call, schema and all. The ones the gateway doesn't mark as
+// always loaded (connector tools not used lately) wait behind a search instead, as tool search does
+// for Claude Code. The two functions below and the list of names, which goes with the system prompt
+// (some providers cap the length of a function's description), never change during a reply, so the
+// provider's prompt cache holds from one call to the next.
+// Hiding them costs a call more (the search), which sends the rest of the prompt again: under about
+// this much schema (some 6k tokens) they go as they are.
+export const SEARCH_ABOVE_CHARS = 24_000
+const SEARCH_RESULTS = 5
+const SEARCH_TOOLS = 'search_tools'
+const CALL_TOOL = 'call_tool'
+type ListedTool = { name: string; description?: string; inputSchema?: unknown; _meta?: Record<string, unknown> }
+type FunctionDef = { type: 'function'; function: { name: string; description: string; parameters: unknown } }
+
+// The hidden tools that best match the words asked for: a whole name wins, then words in the name,
+// then words in the description.
+export function searchTools(tools: ListedTool[], query: string): ListedTool[] {
+  const fold = (s: string): string => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
+  const words = fold(query).split(/[^a-z0-9_]+/).flatMap((w) => [w, ...w.split('_')]).filter((w) => w.length > 1)
+  return tools
+    .map((tool) => {
+      const name = fold(tool.name)
+      const text = fold(tool.description ?? '')
+      const score = words.reduce((n, w) => n + (name === w ? 100 : name.includes(w) ? 3 : text.includes(w) ? 1 : 0), 0)
+      return { tool, score }
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, SEARCH_RESULTS)
+    .map((x) => x.tool)
+}
+
+const searchFunctions = (): FunctionDef[] => [
+  {
+    type: 'function',
+    function: {
+      name: SEARCH_TOOLS,
+      description: L('core.engines.endpoint.searchToolsDescription'),
+      parameters: { type: 'object', properties: { query: { type: 'string', description: L('core.engines.endpoint.searchToolsQuery') } }, required: ['query'] }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: CALL_TOOL,
+      description: L('core.engines.endpoint.callToolDescription'),
+      parameters: { type: 'object', properties: { name: { type: 'string', description: L('core.engines.endpoint.callToolName') }, arguments: { type: 'object', description: L('core.engines.endpoint.callToolArguments') } }, required: ['name', 'arguments'] }
+    }
+  }
+]
 
 type ToolCall = { id: string; type: 'function'; function: { name: string; arguments: string } }
 type Part = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
@@ -37,6 +94,22 @@ type Chunk = {
 export function functionName(name: string): string {
   const clean = name.replace(/[^a-zA-Z0-9_-]/g, '_')
   return clean.length <= 64 ? clean : `${clean.slice(0, 55)}_${createHash('sha1').update(name).digest('hex').slice(0, 8)}`
+}
+
+// fetch for the app's own gateway. Node's gives up when a response takes five minutes to start, and the
+// gateway only answers once the tool is done. It is on this computer, so plain node:http, which waits,
+// is all it takes.
+export function patientFetch(url: string | URL, init: RequestInit = {}): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const req = request(url, { method: init.method ?? 'GET', headers: Object.fromEntries(new Headers(init.headers)), signal: init.signal ?? undefined, agent: false }, (res) => {
+      const status = res.statusCode ?? 500
+      const empty = status === 204 || status === 205 || status === 304
+      if (empty) res.resume()
+      resolve(new Response(empty ? null : (Readable.toWeb(res) as ReadableStream), { status, headers: res.headers as Record<string, string> }))
+    })
+    req.on('error', reject)
+    req.end((init.body as string | undefined) ?? undefined)
+  })
 }
 
 // The person's words, with the images of the conversation after them (a model with no eyes for them is
@@ -128,17 +201,24 @@ export function endpointEngine(target: () => Promise<EndpointTarget | undefined>
 
       // The tools of this turn, as the gateway has them.
       let client: Client | undefined
-      const tools: { type: 'function'; function: { name: string; description: string; parameters: unknown } }[] = []
+      const tools: FunctionDef[] = []
+      let hidden: ListedTool[] = [] // reached through search_tools and call_tool
       const names = new Map<string, string>() // the name the model sees → the gateway's
       try {
         if (turn.mcpUrl) {
           client = new Client({ name: 'tucano-endpoint', version: '1.0.0' })
-          await client.connect(new StreamableHTTPClientTransport(new URL(turn.mcpUrl)))
-          for (const tool of (await client.listTools()).tools) {
+          await client.connect(new StreamableHTTPClientTransport(new URL(turn.mcpUrl), { fetch: patientFetch }))
+          const listed: ListedTool[] = (await client.listTools()).tools
+          const later = listed.filter((t) => !t._meta?.['anthropic/alwaysLoad'])
+          const weight = later.reduce((n, t) => n + JSON.stringify({ name: t.name, description: t.description, parameters: t.inputSchema }).length, 0)
+          hidden = weight > SEARCH_ABOVE_CHARS ? later : []
+          for (const tool of listed) {
             const name = functionName(tool.name)
             names.set(name, tool.name)
+            if (hidden.includes(tool)) continue
             tools.push({ type: 'function', function: { name, description: tool.description ?? '', parameters: tool.inputSchema ?? { type: 'object', properties: {} } } })
           }
+          if (hidden.length) tools.push(...searchFunctions())
         }
       } catch (e) {
         await client?.close().catch(() => {})
@@ -146,8 +226,28 @@ export function endpointEngine(target: () => Promise<EndpointTarget | undefined>
         return
       }
 
+      // One tool the model asked for. Whatever it asks goes through the gateway under its own name, so
+      // approvals, limits and the steps shown in the conversation don't know a search was in between.
+      const run = async (gateway: Client, asked: string, args: Record<string, unknown>): Promise<string> => {
+        let name = asked
+        let input = args
+        if (hidden.length && asked === SEARCH_TOOLS) {
+          const found = searchTools(hidden, String(args['query'] ?? ''))
+          if (!found.length) return L('core.engines.endpoint.noToolMatches')
+          return JSON.stringify(found.map((t) => ({ name: functionName(t.name), description: t.description ?? '', parameters: t.inputSchema ?? {} })))
+        }
+        if (hidden.length && asked === CALL_TOOL) {
+          name = String(args['name'] ?? '')
+          if (!names.has(name)) return `Error: ${L('core.engines.endpoint.noToolMatches')}`
+          // Some models send the arguments as text with the JSON inside.
+          const given = args['arguments'] ?? {}
+          input = (typeof given === 'string' ? JSON.parse(given || '{}') : given) as Record<string, unknown>
+        }
+        return textOf(await gateway.callTool({ name: names.get(name) ?? name, arguments: input }, undefined, { timeout: TOOL_TIMEOUT_MS, signal: turn.signal }))
+      }
+
       const messages: ChatMessage[] = [
-        { role: 'system', content: turn.system },
+        { role: 'system', content: hidden.length ? `${turn.system}\n\n${L('core.engines.endpoint.toolsBehindSearch', { names: hidden.map((t) => functionName(t.name)).join(', ') })}` : turn.system },
         { role: 'user', content: userContent(turn) }
       ]
       const usage: Usage = { inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 }
@@ -223,7 +323,7 @@ export function endpointEngine(target: () => Promise<EndpointTarget | undefined>
             let out: string
             try {
               const args = call.args.trim() ? (JSON.parse(call.args) as Record<string, unknown>) : {}
-              out = client ? textOf(await client.callTool({ name: names.get(call.name) ?? call.name, arguments: args })) : L('core.engines.endpoint.thereAreNoToolsInThisTurn')
+              out = client ? await run(client, call.name, args) : L('core.engines.endpoint.thereAreNoToolsInThisTurn')
             } catch (e) {
               out = `Error: ${e instanceof SyntaxError ? L('core.engines.endpoint.argumentsAreNotValidJson') : e instanceof Error ? e.message : String(e)}`
             }
