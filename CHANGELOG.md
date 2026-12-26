@@ -10,6 +10,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Novo:** o Roam Virtual Office entra na loja de conectores, em Projetos e tarefas: conversas, reuniões, transcrições, gravações e calendário do seu escritório virtual, com o login do próprio Roam no navegador.
 > - **Melhorado:** um agente num endpoint próprio, com muitos conectores, não manda mais todas as ferramentas em cada chamada ao modelo. As que ele não usou nos últimos dias ficam atrás de uma busca: cada chamada fica bem menor, e a primeira vez que ele usa uma delas numa resposta custa uma chamada a mais.
 > - **Corrigido:** num endpoint próprio, uma ferramenta que demorava mais de um minuto era dada como falha, mesmo continuando a rodar, e o agente podia tentar de novo. Agora ele espera até 15 minutos.
+> - **Corrigido:** uma trava breve na pasta não impede mais a pasta antiga de dados de mudar de lugar. Quando o rename falha com EPERM, EACCES ou EBUSY, ele tenta de novo por um instante antes de desistir.
 
 ### Added
 
@@ -24,6 +25,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 ### Fixed
 
 - **Long tools on your own endpoint.** A tool that took more than a minute was reported to the model as failed while it was still running, so the agent could run it again. It is now waited for up to 15 minutes, as on Claude Code and Codex, and stopping the reply no longer waits for the tool to finish.
+- **A brief folder lock no longer stops the old data folder from moving.** When the rename of the folder fails with EPERM, EACCES or EBUSY, it retries for a moment before giving up.
 
 ## [0.9.1] - 2026-12-26
 

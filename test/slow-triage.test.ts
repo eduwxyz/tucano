@@ -302,6 +302,9 @@ describe('waiting on a pending result', () => {
     expect(pollTool(tools, pendingOf(pending)!, () => true)).toMatchObject({ tool: { name: 'poll_sql_result' }, args: { statement_id: 's-1' } })
     expect(pollTool(tools, pendingOf(pending)!, (t) => t.name !== 'poll_sql_result')).toBeUndefined() // not granted
     expect(pollTool([{ ...tools[1]!, cls: 'write' }], pendingOf(pending)!, () => true)).toBeUndefined() // never a write tool
+    // An argument named as something every object has isn't one of the ids.
+    expect(pollTool([{ ...tools[1]!, inputSchema: { required: ['statement_id', 'constructor'] } }], pendingOf(pending)!, () => true)).toBeUndefined()
+    expect(pollTool([{ ...tools[1]!, inputSchema: { properties: { statement_id: {}, constructor: {} } } }], pendingOf(pending)!, () => true)?.args).toStrictEqual({ statement_id: 's-1' })
   })
 
   it('polls with backoff until done, and gives up at the limit with the result still pending', async () => {
