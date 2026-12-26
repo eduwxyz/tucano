@@ -101,7 +101,10 @@ async function refusal(res: Response): Promise<string> {
         : res.status === 429
           ? L('core.engines.endpoint.endpointAskedToWaitRateLimit')
           : L('core.engines.endpoint.endpointAnsweredStatus', { status: res.status })
-  return said.trim() ? `${why}: ${said.trim()}` : why
+  // `why` is in the app's language. The status goes as is, so a limit or a busy service is still known
+  // for what it is (src/shared/errors.ts): tried again later, or passed to the reserve model.
+  const line = res.status === 429 || res.status >= 500 ? `${why} (HTTP ${res.status})` : why
+  return said.trim() ? `${line}: ${said.trim()}` : line
 }
 
 const textOf = (r: unknown): string => {

@@ -167,6 +167,28 @@ describe('an agent on an endpoint, with no harness', () => {
     expect(reply().run).toMatchObject({ status: 'failed', error: 'O endpoint recusou a chave. Confira a chave dele em Configurações › Modelos.', errorDetail: expect.stringContaining('Invalid API key') })
   })
 
+  // The message is in the app's language, so the status goes in it too: that is what tells a failure that passes.
+  it.each([429, 503])('tries again by itself after a %i, whatever language the app is in', async (status) => {
+    db.saveAgent(agent('lia'))
+    db.createConversation({ id: 'd1', kind: 'dm', name: 'lia', members: ['lia'] })
+    const p = provider([() => ({ status, error: '' })])
+    const r = runner(endpointEngine(async () => ({ baseUrl: 'https://x.test/v1' }), p.f))
+    await r.send('d1', 'oi')
+    await r.idle()
+    expect(reply().run).toMatchObject({ status: 'failed', retryAt: expect.any(Number) })
+  })
+
+  it('goes to the reserve model when the endpoint asks to wait', async () => {
+    db.saveAgent(agent('lia', { fallbackModelId: 'endpoint:acme/model-2' }))
+    db.createConversation({ id: 'd1', kind: 'dm', name: 'lia', members: ['lia'] })
+    const p = provider([() => ({ status: 429, error: '' }), () => words('da reserva')])
+    const r = runner(endpointEngine(async () => ({ baseUrl: 'https://x.test/v1' }), p.f))
+    await r.send('d1', 'oi')
+    await r.idle()
+    expect(p.sent.map((s) => s.body.model)).toEqual(['acme/model-1', 'acme/model-2'])
+    expect(reply()).toMatchObject({ text: 'da reserva', run: { status: 'done' } })
+  })
+
   it('fails plainly with no endpoint set up', async () => {
     db.saveAgent(agent('lia'))
     db.createConversation({ id: 'd1', kind: 'dm', name: 'lia', members: ['lia'] })
