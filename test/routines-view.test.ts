@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { setLang } from '../src/shared/lang'
 import type { Message, Routine, RunStatus } from '../src/shared/types'
-import { failedWords, firstLine, isOff, listSections, markOf, nextWords, routineWords, scheduleWords, type Occ } from '../src/renderer/src/components/routines-view'
+import { canTurnOn, failedWords, finished, firstLine, isOff, listSections, markOf, nextWords, routineWords, scheduleWords, type Occ } from '../src/renderer/src/components/routines-view'
 
 const at = (d: number, h = 0, mi = 0): number => new Date(2026, 10, d, h, mi).getTime() // November 2026; the 16th is a Monday
 const WEEKDAYS = [1, 2, 3, 4, 5]
@@ -34,6 +34,26 @@ describe('the marks on a run', () => {
     expect(markOf(run(off, at(16, 9), 'failed'))).toBe('bad')
     // A one-off that already ran is off by itself, done — not a routine someone turned off.
     expect(isOff({ routine: routine('Feita', { enabled: false, schedule: { days: [1], time: '09:00', once: true }, lastAt: at(16, 9) }) })).toBe(false)
+  })
+
+  // It is Monday the 16th, 13:30.
+  it.each([
+    { what: 'its date is over', schedule: { date: '2026-11-16' }, done: true, on: false },
+    { what: 'it was given another date, still to come', schedule: { date: '2026-11-17' }, done: false, on: true },
+    { what: 'its date is today, later', schedule: { date: '2026-11-16', time: '13:31' }, done: false, on: true },
+    { what: 'it has no date: the clock always reaches its day again', schedule: {}, done: true, on: true }
+  ])('tells a one-off that is done from one that can be turned on: $what', ({ schedule, done, on }) => {
+    const r = routine('Feita', { enabled: false, schedule: { days: [1], time: '09:00', once: true, ...schedule }, lastAt: at(16, 9) })
+    expect([finished(r, at(16, 13, 30)), canTurnOn(r, at(16, 13, 30))]).toEqual([done, on])
+    // Its run is done whatever its date is now; a time still to come waits to be turned on.
+    expect(isOff(run(r, at(16, 9), 'done'))).toBe(false)
+    expect(isOff(upcoming(r, at(17, 9)))).toBe(true)
+  })
+
+  it('never takes for done a routine that is on, that repeats or that never ran', () => {
+    const once = { days: [1], time: '09:00', once: true, date: '2026-11-16' }
+    const others = [routine('Ligada', { schedule: once, lastAt: at(16, 9) }), routine('Repete', { enabled: false, lastAt: at(16, 9) }), routine('Não rodou', { enabled: false, schedule: once })]
+    for (const r of others) expect([finished(r, at(16, 13, 30)), canTurnOn(r, at(16, 13, 30))]).toEqual([false, true])
   })
 
   it('marks every run of a several-times-a-day routine on its own', () => {

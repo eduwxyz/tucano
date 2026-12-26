@@ -52,7 +52,7 @@ import { AgentAvatar, Icon, ownColor, shiftWeek, startOfWeek, weekRange } from '
 import { Modal } from './Modal'
 import { AgentFaces, FACES } from './AgentFaces'
 import { Select } from './Select'
-import { calledWords, FAILED, failedWords, finished, firstLine, isOff, listSections, markOf, nextWords, quietWords, routineWords, waitWords, WAITS, type Need, type Occ } from './routines-view'
+import { calledWords, canTurnOn, FAILED, failedWords, finished, firstLine, isOff, listSections, markOf, nextWords, quietWords, routineWords, waitWords, WAITS, type Need, type Occ } from './routines-view'
 import { RoutinePrompt } from './RoutinePrompt'
 
 // Sunday first, seven separated by commas in each catalog.
@@ -216,7 +216,7 @@ export function RoutinesPage(): ReactNode {
   // Dimmed: another agent's (with one picked), or one that went fine while looking at what failed.
   const dim = (list: Occ[]): boolean => list.every((o) => !mine(o.agentId)) || (onlyProblems && !list.some((o) => markOf(o) === 'bad'))
   const watching = routines.filter((r) => r.enabled && r.trigger)
-  const off = routines.filter((r) => !r.enabled && !finished(r))
+  const off = routines.filter((r) => !r.enabled && !finished(r, now))
   const people = agents.filter((a) => routines.some((r) => r.agentId === a.id))
 
   // Only the hours that have something, with some room, and at least a working day.
@@ -433,10 +433,10 @@ function planned(routines: Routine[], week: number, now: number): Occ[] {
   for (const r of routines) {
     if (r.trigger) continue
     // A one-off (a date too) is at its next time; a repeating one, each time it falls in the week.
-    // While it's off the core keeps no next time, so it is read from its own clock — unless it ran.
+    // While it's off the core keeps no next time, so it is read from its own clock — unless it's finished.
     const times: number[] = []
     if (r.schedule.once) {
-      const at = r.nextAt ?? (r.lastAt ? undefined : nextRun(r.schedule, Math.max(week, now) - 1))
+      const at = r.nextAt ?? (finished(r, now) ? undefined : nextRun(r.schedule, Math.max(week, now) - 1))
       if (at !== undefined) times.push(at)
     } else for (let t = nextRun(r.schedule, Math.max(week, now) - 1); t !== undefined && t < dayAt(week, 7); t = nextRun(r.schedule, t)) times.push(t)
     for (const t of times) if (t > now) out.push({ key: `${r.id}-${t}`, routine: r, name: r.name, agentId: r.agentId, at: t, conversationId: r.conversationId, upcoming: true })
@@ -766,7 +766,8 @@ function RoutineList({
                     <button className="text-btn" onClick={() => onEdit(r)}>
                       {L('ui.routines.edit')}
                     </button>
-                    {finished(r) ? <span className="rt-row__done">{L('ui.routines.ranWhen', { when: when(r.lastAt!) })}</span> : <Toggle on={r.enabled} label={L('ui.routines.turnNameOn', { name: r.name })} onChange={(enabled) => turn(r, enabled)} />}
+                    {finished(r, now) && <span className="rt-row__done">{L('ui.routines.ranWhen', { when: when(r.lastAt!) })}</span>}
+                    {canTurnOn(r, now) && <Toggle on={r.enabled} label={L('ui.routines.turnNameOn', { name: r.name })} onChange={(enabled) => turn(r, enabled)} />}
                   </span>
                 </div>
               ))}
@@ -842,6 +843,7 @@ function Popover({ occ, rect, onClose, onEdit, onDuplicate }: { occ: Occ; rect: 
   const conv = useStore((s) => s.conversations.find((c) => c.id === (r?.conversationId ?? occ.conversationId)))
   const history = useStore((s) => (r ? allRuns(s).filter((o) => o.routine?.id === r.id) : []))
   const connector = useStore((s) => (r?.trigger?.kind === 'poll' ? s.connectors.find((c) => c.id === (r.trigger as { connectorId: string }).connectorId) : undefined))
+  const now = useNow()
   const [confirm, setConfirm] = useState(false)
   // Someone else's own routine, or the channel's for a member: seen, not changed here (the editor says why).
   const mayChange = useStore((s) => !r || amAdmin(s) || (r.scope !== 'channel' && (!r.owner || r.owner === s.you)))
@@ -883,7 +885,7 @@ function Popover({ occ, rect, onClose, onEdit, onDuplicate }: { occ: Occ; rect: 
           {agent?.name ?? L('ui.routines.agent')} · {where}
         </span>
         <span className="grow" />
-        {r && !(r.schedule.once && !r.enabled && r.lastAt) && <Toggle on={r.enabled} onChange={(enabled) => turn(r, enabled)} />}
+        {r && canTurnOn(r, now) && <Toggle on={r.enabled} onChange={(enabled) => turn(r, enabled)} />}
         <button className="icon-btn" title={L('ui.routines.closeEsc')} onClick={onClose}>
           <Icon name="x" size={14} />
         </button>
