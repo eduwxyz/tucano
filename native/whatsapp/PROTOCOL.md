@@ -34,10 +34,11 @@ tucano-whatsapp -version
   `shutdown`. Requests still running get up to 5 s to answer. Then the connection and the
   database close.
 - Times are Unix **milliseconds**. Chat ids are `<digits>@s.whatsapp.net`, or `<digits>@lid`
-  while the phone number behind a hidden id is unknown. When a command takes a chat, plain
-  digits (with or without `+`) also work. **Groups, broadcasts, status and channels are not
-  supported.** No event is ever emitted for them, and commands refuse them with
+  while the phone number behind a hidden id is unknown, or `<id>@g.us` for a group. When a command
+  takes a chat, plain digits (with or without `+`) also work. **Broadcasts, status and channels are
+  not supported.** No event is ever emitted for them, and commands refuse them with
   `unsupported_chat`.
+- **Every group** this number is in is reported, chosen or not: which ones are kept is the core's rule.
 
 ### Error codes
 
@@ -47,7 +48,7 @@ tucano-whatsapp -version
 | `unknown_command` | No command has that name. |
 | `not_connected` | The command needs a live, linked connection. |
 | `not_linked` | No number is linked in this database (`contacts`, `contact`). |
-| `unsupported_chat` | A group, broadcast or channel. |
+| `unsupported_chat` | A broadcast or channel, or a group where only a person fits (`contact`). |
 | `too_large` | The file is over the limit. |
 | `not_found` | The file to send isn't there or can't be read. |
 | `timeout` | WhatsApp took too long (an upload or a download). |
@@ -93,7 +94,7 @@ After any reason except `network`, the program stays disconnected until the next
 
 ### `message`
 
-Something a person reads: one-to-one chats only, live or from history.
+Something a person reads, in a one-to-one chat or a group, live or from history.
 
 ```json
 {"event":"message","id":"3EB0…","chat":"5511911112222@s.whatsapp.net","phone":"5511911112222",
@@ -108,6 +109,11 @@ Something a person reads: one-to-one chats only, live or from history.
 - `ours`: this program sent it (within the last 1000 sends of this process). WhatsApp doesn't echo
   a device's own sends, so this mostly marks history copies.
 - `pushName`: the name the sender chose for themselves (absent when `fromMe`).
+- `author`: groups only, and not when `fromMe`: `{id, phone?, name?}`. `id` is the author's id as
+  WhatsApp sent it (often a `@lid`). Keep it with the message: answering, reacting to or marking it as
+  read needs it back. `name` is the one saved on the phone, or else the one the person chose.
+- `mentionsMe`: groups only: this number was mentioned with @. WhatsApp writes a mention as
+  `@<digits>`; in groups `content.text` has it as `@<name>`, or `@<phone>`, when either is known.
 - `live`: false for history (after linking, or after `request_history`). History never wakes
   anyone.
 - `offline`: live, but part of the backlog delivered right after connecting. The flag stays on until
@@ -137,6 +143,8 @@ program's own reactions, edits and deletes are not reported, because the core al
 - `kind: "delete"`: deleted for everyone.
 - `kind: "reaction"`: `emoji` (an empty string means the reaction was taken back).
 - `fromMe`: done from this number's phone or another device.
+- `author`: groups only, as in `message`: who did it. The program doesn't check that they wrote the
+  message they edit or delete; the core does.
 
 ### `contact`
 
@@ -146,7 +154,8 @@ program's own reactions, edits and deletes are not reported, because the core al
 
 Every field except `chat` is optional, and each event carries only what changed. Sources: the
 phone's address book (`name`), profile names (`pushName`), business names, and history
-conversations (`name`, `lastAt`). Merge them by `chat`. A saved `name` wins over `pushName`.
+conversations (`name`, `lastAt`). A group's event has only `name` and `lastAt`: it comes from history,
+from joining it and from someone renaming it. Merge them by `chat`. A saved `name` wins over `pushName`.
 
 ## Commands
 
@@ -161,20 +170,22 @@ conversations (`name`, `lastAt`). Merge them by `chat`. A saved `name` wins over
 | `send_text` | `chat`, `text`, `reply?` | `{messageId, at}` |
 | `send_file` | `chat`, `path`, `kind`, `mime`, `fileName?`, `caption?`, `voice?`, `reply?` | `{messageId, at}` |
 | `send_poll` | `chat`, `name`, `options[]`, `selectableCount` | `{messageId, at}` |
-| `react` | `chat`, `target: {id, fromMe}`, `emoji` | `{messageId, at}`. `emoji: ""` takes the reaction back. |
+| `react` | `chat`, `target: {id, fromMe, author?}`, `emoji` | `{messageId, at}`. `emoji: ""` takes the reaction back. |
 | `edit` | `chat`, `target`, `text` | `{messageId, at}`. Only for this number's own messages (WhatsApp allows about 20 min). |
 | `revoke` | `chat`, `target` | `{messageId, at}`. Deletes for everyone. Only for this number's own messages. |
-| `mark_read` | `chat`, `ids[]` | `{}`. Up to 200 ids. Only mark what the other person wrote. |
+| `mark_read` | `chat`, `ids[]`, `author?` | `{}`. Up to 200 ids. Only mark what other people wrote. In a group, one call per author. |
 | `presence` | `chat`, `state` | `{}`. `state` is `composing`, `recording` or `paused`. |
 | `download` | `ref`, `path`, `maxBytes?` | `{path, size, mime}` |
 | `request_history` | `chat`, `before: {id, fromMe, at}`, `count?` | `{}`. Asks the phone for up to 50 messages older than `before`. They arrive later as `message` events with `live: false`, followed by a `history` event of type `ON_DEMAND`. |
 | `check_phone` | `phone` | `{exists, chat?, phone?}`. Whether the number is on WhatsApp, and its chat id. |
 | `contacts` | — | `{contacts: [{chat, phone?, name?, pushName?, businessName?}]}`. Read from the database, so it works without a connection once linked. |
 | `contact` | `chat` | `{contact: {…} | null}` |
+| `groups` | — | `{groups: [{chat, name?}]}`. The groups this number is in, asked of WhatsApp. A community is left out; its groups are listed. |
 
 Details:
 
-- `reply` is `{id, fromMe, text}`. `text` is the line shown inside the quote. If it's empty, the
+- `reply` is `{id, fromMe, author?, text}`. In a group, `reply`, `target` and `mark_read` need `author`
+  (the message's `author.id`) for a message that isn't `fromMe`: without it they answer `bad_request`. `text` is the line shown inside the quote. If it's empty, the
   quote shows `…`.
 - `send_file`: `path` must be absolute. The file must be non-empty and at most 100 MB (the core
   enforces its own, lower, limit). `kind` is `image | video | audio | document`. An audio whose

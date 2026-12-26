@@ -89,7 +89,8 @@ import { applyForeignTeam, readForeignZip } from './agent-import'
 import { hermesPreview, hermesRoot, hermesTeam, readHermes } from './hermes-import'
 import { extractZip, zipFromBuffer, zipFromFile } from './zip'
 import { Telegram } from './telegram'
-import { chatKey, lineOf, WhatsApp, type Inbound } from './whatsapp'
+import { chatKey, lineOf, shortId, WhatsApp, type Inbound } from './whatsapp'
+import type { WhatsAppMessage } from '../shared/whatsapp'
 import { mainCipher, plainCipher, Secrets } from './secrets'
 import { Vault } from './vault'
 import { COFRE, pageOrigin } from '../shared/vault'
@@ -1706,12 +1707,17 @@ const wakeAgent = (agentId: string, inbound: Inbound): void => {
   const { chat, messages } = inbound
   const last = messages[messages.length - 1]!
   const many = messages.length > 1 ? ` (${messages.length})` : ''
-  const note = `WhatsApp · ${inbound.numberName} · ${chat.name}${many}: ${clip(last.text.replace(/\s+/g, ' '), 200)}`
+  const by = last.author ? `${last.author.name}: ` : ''
+  const note = `WhatsApp · ${inbound.numberName} · ${chat.name}${many}: ${by}${clip(last.text.replace(/\s+/g, ' '), 200)}`
   // Text from outside that spells the block's closing tag would end the block early: its "<" gets a zero-width space.
   const safe = (t: string): string => t.replace(/<\/whatsapp/gi, '<​/whatsapp')
   // Each line carries the message's short id, what it answers and its label ([imagem], an audio's words).
-  const lines = messages.map((m) => safe(lineOf(m, chat.name, hm(m.at)))).join('\n')
-  const task = L('core.index.messagesArrivedOnWhatsapp', { safe: safe(inbound.numberName), numberId: inbound.numberId, safe2: safe(chat.name), id: chat.id, lines, send: inbound.send })
+  const linesOf = (ms: readonly WhatsAppMessage[]): string => ms.map((m) => safe(lineOf(m, chat.name, hm(m.at)))).join('\n')
+  // From a group: its latest messages, with the ones that are for the agent named apart.
+  const recent = inbound.recent ? [...inbound.recent.filter((r) => !messages.some((m) => m.id === r.id)), ...messages].sort((a, b) => a.at - b.at) : []
+  const task = inbound.recent
+    ? L('core.index.messagesInAWhatsappGroup', { number: safe(inbound.numberName), numberId: inbound.numberId, group: safe(chat.name), id: chat.id, lines: linesOf(recent), forYou: messages.map((m) => `#${shortId(m.id)}`).join(', '), send: inbound.send })
+    : L('core.index.messagesArrivedOnWhatsapp', { safe: safe(inbound.numberName), numberId: inbound.numberId, safe2: safe(chat.name), id: chat.id, lines: linesOf(messages), send: inbound.send })
   void runner.runInbound(agent, conv, note, task, chatKey(inbound.numberId, chat.id), `WhatsApp · ${inbound.numberName} · ${chat.name}`).catch((e: unknown) => console.error('[whatsapp]', e))
 }
 

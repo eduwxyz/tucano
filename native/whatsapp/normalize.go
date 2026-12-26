@@ -49,19 +49,29 @@ type Quoted struct {
 	Content *Content `json:"content,omitempty"`
 }
 
+// Author is who wrote in a group. ID is kept as WhatsApp sent it (phone or hidden id): answering, reacting
+// to or marking that message as read has to name its author the same way.
+type Author struct {
+	ID    string `json:"id"`
+	Phone string `json:"phone,omitempty"`
+	Name  string `json:"name,omitempty"` // saved on the phone, or else the one the person chose
+}
+
 type MessageEvent struct {
-	Event    string  `json:"event"` // "message"
-	ID       string  `json:"id"`
-	Chat     string  `json:"chat"`
-	Phone    string  `json:"phone,omitempty"`
-	FromMe   bool    `json:"fromMe"`
-	Ours     bool    `json:"ours"`
-	PushName string  `json:"pushName,omitempty"`
-	At       int64   `json:"at"`
-	Live     bool    `json:"live"`
-	Offline  bool    `json:"offline,omitempty"`
-	Content  Content `json:"content"`
-	Quoted   *Quoted `json:"quoted,omitempty"`
+	Event      string  `json:"event"` // "message"
+	ID         string  `json:"id"`
+	Chat       string  `json:"chat"`
+	Phone      string  `json:"phone,omitempty"`
+	FromMe     bool    `json:"fromMe"`
+	Ours       bool    `json:"ours"`
+	PushName   string  `json:"pushName,omitempty"`
+	Author     *Author `json:"author,omitempty"`     // groups only, and not when fromMe
+	MentionsMe bool    `json:"mentionsMe,omitempty"` // groups only: this number was mentioned with @
+	At         int64   `json:"at"`
+	Live       bool    `json:"live"`
+	Offline    bool    `json:"offline,omitempty"`
+	Content    Content `json:"content"`
+	Quoted     *Quoted `json:"quoted,omitempty"`
 }
 
 type ChangeEvent struct {
@@ -71,6 +81,7 @@ type ChangeEvent struct {
 	Phone   string   `json:"phone,omitempty"`
 	Target  string   `json:"target"`
 	FromMe  bool     `json:"fromMe"`
+	Author  *Author  `json:"author,omitempty"`  // groups only: who did it, not when fromMe
 	Content *Content `json:"content,omitempty"` // edit: the new content
 	Emoji   *string  `json:"emoji,omitempty"`   // reaction: "" means it was taken back
 	At      int64    `json:"at"`
@@ -106,12 +117,18 @@ func (s self) is(j types.JID) bool {
 	return (!s.PN.IsEmpty() && j.User == s.PN.User) || (!s.LID.IsEmpty() && j.User == s.LID.User)
 }
 
-// keepChat: one-to-one conversations only. Groups, broadcasts, status, channels and bots are not.
+// isPerson: a phone id or a hidden id. Broadcasts, status, channels and bots are not.
+func isPerson(j types.JID) bool {
+	return j.User != "" && (j.Server == types.DefaultUserServer || j.Server == types.HiddenUserServer)
+}
+
+func isGroup(j types.JID) bool {
+	return j.User != "" && j.Server == types.GroupServer
+}
+
+// keepChat: the conversations the core hears about, one-to-one and groups. Which groups are read is its choice.
 func keepChat(j types.JID) bool {
-	if j.User == "" {
-		return false
-	}
-	return j.Server == types.DefaultUserServer || j.Server == types.HiddenUserServer
+	return isPerson(j) || isGroup(j)
 }
 
 // canonical is the id a conversation is kept under: the phone id when it is known, since the LID is
@@ -141,7 +158,7 @@ func phoneOf(j types.JID) string {
 
 var digitsOnly = regexp.MustCompile(`^\d{5,20}$`)
 
-// parseChat reads a chat id from the core: "5511900000000", "5511900000000@s.whatsapp.net" or "…@lid".
+// parseChat reads a chat id from the core: "5511900000000", "5511900000000@s.whatsapp.net", "…@lid" or "…@g.us".
 func parseChat(s string) (types.JID, *ProtoError) {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -155,13 +172,19 @@ func parseChat(s string) (types.JID, *ProtoError) {
 		return types.EmptyJID, perr(codeBadRequest, "chat is not a WhatsApp id")
 	}
 	j = j.ToNonAD()
-	if j.Server == types.GroupServer {
-		return types.EmptyJID, perr(codeUnsupportedChat, "groups are not supported")
-	}
 	if !keepChat(j) {
-		return types.EmptyJID, perr(codeUnsupportedChat, "only one-to-one chats are supported")
+		return types.EmptyJID, perr(codeUnsupportedChat, "only one-to-one chats and groups are supported")
 	}
 	return j, nil
+}
+
+// parseAuthor reads who wrote a message of a group, as its message event said it.
+func parseAuthor(s string) (types.JID, *ProtoError) {
+	j, err := types.ParseJID(strings.TrimSpace(s))
+	if err != nil || !isPerson(j) {
+		return types.EmptyJID, perr(codeBadRequest, "author must be the id of who wrote that message in the group")
+	}
+	return j.ToNonAD(), nil
 }
 
 // ---------- names ----------
@@ -181,6 +204,20 @@ func cleanName(name string) string {
 	name = strings.TrimSpace(name)
 	if r := []rune(name); len(r) > 120 {
 		name = strings.TrimSpace(string(r[:120]))
+	}
+	return name
+}
+
+// label: a person's name as one short line. It is chosen by them, so it can't break the lines it is shown in.
+func label(name string) string {
+	name = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			return ' '
+		}
+		return r
+	}, name))
+	if r := []rune(name); len(r) > 60 {
+		name = strings.TrimSpace(string(r[:60]))
 	}
 	return name
 }
@@ -376,19 +413,80 @@ func quotedOf(m *waE2E.Message, me self) *Quoted {
 	return q
 }
 
+// ---------- groups ----------
+
+var mentionToken = regexp.MustCompile(`@\d{5,20}`)
+
+// mentions: whether m names this number with @, and its text with each "@<digits>" WhatsApp writes turned into
+// "@<name>", since the digits are often a hidden id that says nothing to a reader.
+func (n *normalizer) mentions(m *waE2E.Message, text string) (string, bool) {
+	names, mine := map[string]string{}, false
+	for _, id := range contextOf(m).GetMentionedJID() {
+		j, err := types.ParseJID(id)
+		if err != nil || !isPerson(j) {
+			continue
+		}
+		mine = mine || n.me.is(j)
+		if a := n.author(j, types.EmptyJID, ""); a.Name != "" {
+			names["@"+j.User] = "@" + a.Name
+		} else if a.Phone != "" {
+			names["@"+j.User] = "@" + a.Phone
+		}
+	}
+	if len(names) == 0 {
+		return text, mine
+	}
+	return mentionToken.ReplaceAllStringFunc(text, func(t string) string {
+		if name, ok := names[t]; ok {
+			return name
+		}
+		return t
+	}), mine
+}
+
+// author: a person of a group. The name saved on the phone wins over the one they chose.
+func (n *normalizer) author(jid, alt types.JID, pushName string) *Author {
+	jid = jid.ToNonAD()
+	who := canonical(n.r, jid, alt)
+	a := &Author{ID: jid.String(), Phone: phoneOf(who)}
+	if n.name != nil {
+		if a.Name = label(n.name(who)); a.Name == "" && who != jid {
+			a.Name = label(n.name(jid))
+		}
+	}
+	if a.Name == "" {
+		a.Name = label(pushName)
+	}
+	return a
+}
+
+// authorOf: who wrote (or did) something in a group; nil in a one-to-one chat and for this number itself.
+func (n *normalizer) authorOf(info *types.MessageInfo) *Author {
+	if !isGroup(info.Chat) || info.IsFromMe || !isPerson(info.Sender) {
+		return nil
+	}
+	return n.author(info.Sender, info.SenderAlt, info.PushName)
+}
+
 // ---------- events.Message → one event ----------
 
 type normalizer struct {
 	r       resolver
+	name    func(types.JID) string // what a person is called here, "" when unknown; nil is allowed
 	me      self
 	ours    func(id string) bool // this program sent it
 	offline bool                 // the backlog delivered right after connecting is still arriving
 }
 
-// chatOf: the conversation of a message and the id it is kept under; ok false for what isn't one-to-one.
+// chatOf: the conversation of a message and the id it is kept under; ok false for what is neither one-to-one
+// nor a group (whatsmeow also calls a broadcast list a group).
 func (n *normalizer) chatOf(info *types.MessageInfo, alt types.JID) (types.JID, bool) {
 	chat := info.Chat
-	if !keepChat(chat) || info.IsGroup {
+	if isGroup(chat) {
+		// Without its author a group's message can't be shown, answered or told from this number's own.
+		return chat.ToNonAD(), info.IsFromMe || isPerson(info.Sender)
+	}
+	if !isPerson(chat) || info.IsGroup {
 		return types.EmptyJID, false
 	}
 	if alt.IsEmpty() {
@@ -417,6 +515,7 @@ func (n *normalizer) normalize(evt *events.Message, live bool, chatAlt types.JID
 	}
 	m := evt.Message
 	ours := n.ours != nil && n.ours(evt.Info.ID)
+	group := isGroup(chat)
 
 	// Something that happened to a message that already exists. Ours were already known to the core.
 	if r := m.GetReactionMessage(); r != nil && r.GetKey().GetID() != "" {
@@ -424,7 +523,7 @@ func (n *normalizer) normalize(evt *events.Message, live bool, chatAlt types.JID
 			return nil
 		}
 		emoji := r.GetText()
-		return &ChangeEvent{Event: "change", Kind: "reaction", Chat: chat.String(), Phone: phoneOf(chat), Target: r.GetKey().GetID(), FromMe: evt.Info.IsFromMe, Emoji: &emoji, At: at}
+		return &ChangeEvent{Event: "change", Kind: "reaction", Chat: chat.String(), Phone: phoneOf(chat), Target: r.GetKey().GetID(), FromMe: evt.Info.IsFromMe, Author: n.authorOf(&evt.Info), Emoji: &emoji, At: at}
 	}
 	if p := m.GetProtocolMessage(); p != nil {
 		if ours || !live || p.GetKey().GetID() == "" {
@@ -432,16 +531,19 @@ func (n *normalizer) normalize(evt *events.Message, live bool, chatAlt types.JID
 		}
 		switch p.GetType() {
 		case waE2E.ProtocolMessage_REVOKE:
-			return &ChangeEvent{Event: "change", Kind: "delete", Chat: chat.String(), Phone: phoneOf(chat), Target: p.GetKey().GetID(), FromMe: evt.Info.IsFromMe, At: at}
+			return &ChangeEvent{Event: "change", Kind: "delete", Chat: chat.String(), Phone: phoneOf(chat), Target: p.GetKey().GetID(), FromMe: evt.Info.IsFromMe, Author: n.authorOf(&evt.Info), At: at}
 		case waE2E.ProtocolMessage_MESSAGE_EDIT:
 			c := contentOf(p.GetEditedMessage(), false)
 			if c == nil {
 				return nil
 			}
+			if group {
+				c.Text, _ = n.mentions(p.GetEditedMessage(), c.Text)
+			}
 			if ts := p.GetTimestampMS(); ts > 0 {
 				at = ts
 			}
-			return &ChangeEvent{Event: "change", Kind: "edit", Chat: chat.String(), Phone: phoneOf(chat), Target: p.GetKey().GetID(), FromMe: evt.Info.IsFromMe, Content: c, At: at}
+			return &ChangeEvent{Event: "change", Kind: "edit", Chat: chat.String(), Phone: phoneOf(chat), Target: p.GetKey().GetID(), FromMe: evt.Info.IsFromMe, Author: n.authorOf(&evt.Info), Content: c, At: at}
 		}
 		return nil
 	}
@@ -465,6 +567,10 @@ func (n *normalizer) normalize(evt *events.Message, live bool, chatAlt types.JID
 	}
 	if !evt.Info.IsFromMe {
 		out.PushName = evt.Info.PushName
+	}
+	if group {
+		out.Author = n.authorOf(&evt.Info)
+		out.Content.Text, out.MentionsMe = n.mentions(m, out.Content.Text)
 	}
 	return out
 }
