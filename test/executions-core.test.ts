@@ -31,12 +31,15 @@ beforeAll(async () => {
   member = core.connect('exec-member')
 }, 30_000)
 
-const ids = async (c: Client): Promise<string[]> => (await c.call<ExecutionPage>('executions', { days: 1, agentId: agent.id })).rows.map((r) => r.id)
+const ids = async (c: Client, rows?: number): Promise<string[]> => (await c.call<ExecutionPage>('executions', { days: 1, agentId: agent.id, ...(rows ? { rows } : {}) })).rows.map((r) => r.id)
 
 describe('executions through the core', () => {
   it('gives each admin only what they may read', async () => {
     expect((await ids(owner)).sort()).toEqual(['exec-heritage', 'exec-private', 'exec-private-failed', 'exec-public'])
     expect(await ids(admin)).toEqual(['exec-public'])
+    // and the same when a screen asks for many rows at once
+    expect(await ids(owner, 600)).toEqual(await ids(owner))
+    expect(await ids(admin, 600)).toEqual(['exec-public'])
   })
 
   it('opens a reply into its steps only for someone who may read it', async () => {
@@ -47,6 +50,7 @@ describe('executions through the core', () => {
 
   it('refuses a member, for the list and for the steps', async () => {
     await expect(member.call('executions', { days: 1 })).rejects.toThrow()
+    await expect(member.call('executions', { days: 1, rows: 600 })).rejects.toThrow()
     await expect(member.call('executionSteps', { messageId: 'exec-public' })).rejects.toThrow()
   })
 

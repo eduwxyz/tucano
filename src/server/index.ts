@@ -29,12 +29,13 @@ import { HOOK_PATH, hookRequest } from './hook-http'
 import { WHATSAPP_PATH, whatsappRequest } from './whatsapp-http'
 import { Preview } from './preview'
 import { vault } from './vault'
+import type { ServerView } from '../core/people'
 import { applyRestore } from '../core/restore'
 import { openSigned, signedFor, verifyLocal } from '../core/local-paths'
 import { pairingLink } from '../shared/servers'
 import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM, RELOAD_SHIM } from './web-shim'
 import { appFile } from './app-files'
-import { openEventStream } from './event-stream'
+import { messageJson, openEventStream } from './event-stream'
 import { BOOT_SLOW_MS, bootScreen } from '../shared/boot-screen'
 import { Grants, invitePage, joinFields, NO_ACCESS_PAGE, notifyNote, personNotice, Signins, Streams, UNAUTHORIZED_TEXT, Viewers, type Stream, type Who } from './people'
 import type { InviteInfo, Person } from '../shared/types'
@@ -154,6 +155,7 @@ function fromCore(msg: CoreRequest): void {
     setTimeout(() => process.exit(75), 300)
     return
   }
+  if (msg.type === 'server-view-result') return sawWorkspace((msg as unknown as { data: ServerView }).data)
   if (msg.type === 'auth-result') return waits.get(id ?? '')?.(msg.person ?? (msg.removed ? { removed: true } : undefined))
   if (msg.type === 'account-result' || msg.type === 'join-result' || msg.type === 'invite-info-result' || msg.type === 'device-key-result' || msg.type === 'mcp-result' || msg.type === 'hook-result' || msg.type === 'whatsapp-webhook-result') return waits.get(id ?? '')?.((msg as unknown as { data: unknown }).data)
   if (msg.type === 'doc-file-result') return waits.get(id ?? '')?.((msg as unknown as { data: unknown }).data)
@@ -238,6 +240,11 @@ function file(res: ServerResponse, path: string, headers: Record<string, string>
 
 const sameToken = (t: string | undefined): boolean => !!t && t.length === token.length && timingSafeEqual(Buffer.from(t), Buffer.from(token))
 const cookieToken = (req: IncomingMessage): string | undefined => /(?:^|;\s*)tucano=([^;]+)/.exec(req.headers.cookie ?? '')?.[1]
+// A person's key in the cookie, as its hash (how the core keeps it); undefined with the owner's token.
+const keyHash = (req: IncomingMessage): string | undefined => {
+  const cookie = cookieToken(req)
+  return cookie && PERSON_KEY.test(cookie) ? createHash('sha256').update(cookie).digest('base64url') : undefined
+}
 
 // The pages agents serve (a dashboard, an API) listen on the server's own
 // loopback. On a private address (Tailscale, a home network) each running one
@@ -268,18 +275,20 @@ const preview = publicHost
     )
   : undefined
 
-// The server's own connection to the core, to follow the services.
+// The server's own connection to the core, to follow the services: what they are at its start (server-view),
+// then each change.
 const watcher = new Port((msg) => {
-  const m = msg as { id?: number; result?: { settings?: { workspaceLabel?: string }; computers?: Computer[]; you?: string; people?: Person[] }; event?: { type: string; settings?: { workspaceLabel?: string }; computer?: Computer; people?: Person[] } }
-  if (m.id === 1 && m.result) {
-    if (m.result.computers) sawComputers(m.result.computers)
-    teamName = m.result.settings?.workspaceLabel?.trim() ?? ''
-    ownerId = m.result.you
-    sawPeople(m.result.people ?? [])
-  } else if (m.event?.type === 'computer' && m.event.computer) sawComputers([m.event.computer])
-  else if (m.event?.type === 'settings') teamName = m.event.settings?.workspaceLabel?.trim() ?? ''
-  else if (m.event?.type === 'people') sawPeople(m.event.people ?? [])
+  const { event } = msg as { event?: { type: string; settings?: { workspaceLabel?: string }; computer?: Computer; people?: Person[] } }
+  if (event?.type === 'computer' && event.computer) sawComputers([event.computer])
+  else if (event?.type === 'settings') teamName = event.settings?.workspaceLabel?.trim() ?? ''
+  else if (event?.type === 'people') sawPeople(event.people ?? [])
 })
+function sawWorkspace(v: ServerView): void {
+  sawComputers(v.computers)
+  teamName = v.team
+  ownerId = v.you
+  sawPeople(v.people)
+}
 // Everyone's name by id: whom a pairing link's page says the browser signs in as.
 const names = new Map<string, string>()
 function sawPeople(list: Person[]): void {
@@ -396,8 +405,7 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
   void signIn({ cookie: cookieToken(req), offered, ip, doors, isOwnerToken: sameToken, strongOwnerToken: !process.env['TUCANO_TOKEN'], lookup: (key) => signins.lookup(key, callback || linking) })
     .then((r) => {
       const person = r.status === 'owner' ? ownerId : r.status === 'person' ? r.person.id : undefined
-      const signedWith = cookieToken(req)
-      if (callback) return accounts.finish(req, res, url, person, r.status === 'person' && signedWith && PERSON_KEY.test(signedWith) ? createHash('sha256').update(signedWith).digest('base64url') : undefined)
+      if (callback) return accounts.finish(req, res, url, person, r.status === 'person' ? keyHash(req) : undefined)
       if (linking && person) {
         // From this Tucano's own page, or typed in the address bar; never started by another site.
         if (!sameOrigin(req) || !['same-origin', 'none', undefined].includes(req.headers['sec-fetch-site'] as string | undefined)) return void res.writeHead(403, BASE_HEADERS).end()
@@ -531,7 +539,7 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
   }
 
   // A computer lent to this server, calling in with its own key (shared/node-link.ts).
-  if (nodeLinks.handles(url)) return nodeLinks.handle(req, res, url, who, BASE_HEADERS)
+  if (nodeLinks.handles(url)) return nodeLinks.handle(req, res, url, who.owner ? who : { person: who.person, key: keyHash(req) }, BASE_HEADERS)
 
   if (url.pathname === '/events') {
     // Gone while signing in was being checked: its close has passed, so nothing below would ever be undone.
@@ -539,7 +547,7 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     // Once the line is closed (the person removed, a device disconnected), a late answer goes nowhere.
     // Compressed for a page that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
     const line = openEventStream(res, { acceptEncoding: req.headers['accept-encoding'], userAgent: req.headers['user-agent'] }, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
-    const port = new Port((msg) => line.write(`data: ${JSON.stringify(msg)}\n\n`))
+    const port = new Port((msg) => line.write(`data: ${messageJson(msg)}\n\n`))
     const id = randomUUID()
     // Ended by the server (the person was removed) or by the core (it closed the port): the page loses the line.
     const end = (): void => {
@@ -553,10 +561,10 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     const beat = setInterval(() => line.write('event: ping\ndata: \n\n'), 25_000)
     // The core learns whose port this is: nothing named is the owner, as on a desktop. A person's
     // page also says which of their keys (by its hash): the one Settings › Pessoas marks as this device.
-    const cookie = cookieToken(req)
+    const device = keyHash(req)
     // What kind of app opened it (the desktop app's server window, the phone, a browser), for the usage data's count of who opened Tucano.
     const client = clientKind(req.headers['user-agent'])
-    toCore(who.owner ? { client } : { person: who.person, client, ...(cookie && PERSON_KEY.test(cookie) ? { device: createHash('sha256').update(cookie).digest('base64url') } : {}) }, [port])
+    toCore(who.owner ? { client } : { person: who.person, client, ...(device ? { device } : {}) }, [port])
     req.on('close', () => {
       clearInterval(beat)
       streams.delete(id)
@@ -824,7 +832,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   let toConversation = () => {}
   let toPage = () => {}
   const desktop = window.tucanoDesktop
-  if (desktop) desktop.onOpen((n) => (n.conversationId ? toConversation(n.conversationId, n.threadId) : (n.page === 'skills' || n.page === 'connectors') && toPage(n.page)))
+  if (desktop) desktop.onOpen((n) => (n.conversationId ? toConversation(n.conversationId, n.threadId, n.messageId) : (n.page === 'skills' || n.page === 'connectors') && toPage(n.page)))
   const notifyState = () =>
     desktop ? 'on' : !('Notification' in window) ? 'unsupported' : !window.isSecureContext ? 'insecure' : Notification.permission === 'granted' ? 'on' : Notification.permission === 'denied' ? 'blocked' : 'ask'
   const notify = (n) => {
@@ -834,7 +842,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     const shown = new Notification(n.title, { body: n.body, tag: n.conversationId || undefined })
     shown.onclick = () => {
       window.focus()
-      if (n.conversationId) toConversation(n.conversationId, n.threadId)
+      if (n.conversationId) toConversation(n.conversationId, n.threadId, n.messageId)
       else if (n.page === 'skills') toPage('skills')
       shown.close()
     }
@@ -968,8 +976,9 @@ process.env['TUCANO_VERSION'] ??= version
 await import(pathToFileURL(join(import.meta.dirname, 'core.js')).href)
 const configuredOwner = accountsEnabled && ownerEmail(dataDir)
 if (configuredOwner) await ask({ type: 'owner-email', ...configuredOwner })
+// Every change comes here from now on, and what there is already right after, before anything else runs.
 toCore(null, [watcher])
-watcher.emit('message', { data: { id: 1, method: 'snapshot' } })
+toCore({ type: 'server-view' })
 
 // WebSockets: only an agent's page at its preview address has any (a dev server reloading itself).
 server.on('upgrade', (req: IncomingMessage, socket: Socket, head: Buffer) => {

@@ -19673,6 +19673,9 @@ button.agent-card__now:hover {
   .lrow__ctl {
     max-width: 100%;
   }
+  .lrow--pick .lrow__label {
+    flex-basis: 100%;
+  }
   .lrow--field .lrow__key {
     width: 84px;
   }
@@ -20501,14 +20504,85 @@ button.agent-card__now:hover {
 
 /* What a reply settled, as a card under it (components/ResultCard.tsx) */
 .rcard {
+  --rcard-x: 20px;
+  --rcard-y: 18px;
+  container-type: inline-size;
   width: 100%;
   max-width: 560px;
   margin: 10px 0 4px;
-  padding: 18px 20px;
+  padding: var(--rcard-y) var(--rcard-x);
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--panel);
   box-shadow: var(--shadow);
+  overflow: hidden;
+}
+/* The picture that shows it, edge to edge over the title; the one from before and the one from now, side by side. */
+.rcard__proof {
+  margin: calc(-1 * var(--rcard-y)) calc(-1 * var(--rcard-x)) 16px;
+  border-bottom: 1px solid var(--border);
+}
+.rcard__proof--pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.rcard__proof figure {
+  margin: 0;
+  min-width: 0;
+}
+.rcard__proof figure + figure {
+  border-left: 1px solid var(--border);
+}
+.rcard__proof figcaption {
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.rcard__proof figure:first-child figcaption {
+  padding-left: var(--rcard-x);
+}
+.rcard__picture {
+  display: block;
+  width: 100%;
+  background: var(--hover);
+  cursor: zoom-in;
+}
+/* Tall ones (a phone) whole, up to a height; wide ones fill the card and show their top: a click shows it all. */
+.rcard__picture img {
+  display: block;
+  min-width: min(100%, 180px);
+  max-width: 100%;
+  max-height: 380px;
+  margin: 0 auto;
+  object-fit: cover;
+  object-position: top;
+}
+.rcard__picture img.is-wide {
+  width: 100%;
+  max-height: 280px;
+}
+.rcard__proof--pair .rcard__picture img {
+  max-height: 320px;
+}
+.rcard__proof--pair .rcard__picture img.is-wide {
+  max-height: 180px;
+}
+.rcard__picture:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@container (max-width: 400px) {
+  .rcard__proof--pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rcard__proof figure + figure {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+  .rcard__proof figure figcaption {
+    padding-left: var(--rcard-x);
+  }
 }
 .rcard__head {
   display: flex;
@@ -20519,23 +20593,33 @@ button.agent-card__now:hover {
 }
 .rcard__title {
   flex: 1;
+  min-width: 0;
   margin: 0;
   font-size: 18px;
   font-weight: 650;
+  overflow-wrap: anywhere;
 }
 .rcard__badge {
-  flex: none;
+  flex: 0 1 auto;
+  max-width: 50%;
   font-size: 13px;
   color: var(--ok);
+}
+/* Halfway, and not checked: never the green of what is done and seen to work. */
+.rcard__badge.is-stopped {
+  color: color-mix(in srgb, var(--warn) 72%, var(--text));
+}
+.rcard__badge.is-unsure {
+  color: var(--text-2);
 }
 .rcard__rows {
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
 .rcard__rows > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
+  display: grid;
+  grid-template-columns: minmax(84px, 24%) minmax(0, 1fr);
+  gap: 12px;
   padding: 10px 0;
   border-bottom: 1px solid var(--border);
 }
@@ -20543,15 +20627,57 @@ button.agent-card__now:hover {
   border-bottom: 0;
 }
 .rcard__rows dt {
-  flex: none;
-  max-width: 38%;
+  min-width: 0;
   color: var(--text-2);
+  overflow-wrap: anywhere;
 }
-/* A short value sits at the right edge; one that takes more than a line reads from the left, not ragged. */
 .rcard__rows dd {
   margin: 0;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* What the app saw run, quiet: the lines above say what came of it. */
+.rcard__ran {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.rcard__ran > button:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 0;
+  color: inherit;
   text-align: left;
+}
+.rcard__ran > button:first-child:hover {
+  color: var(--text-2);
+}
+.rcard__ran > button:first-child span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rcard__ran .icon {
+  flex: none;
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.rcard__ran.is-open > button:first-child .icon {
+  transform: rotate(90deg);
+}
+.rcard__ran code,
+.rcard__ran pre {
+  display: block;
+  max-height: 220px;
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--hover);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  overflow: auto;
   overflow-wrap: anywhere;
 }
 .rcard__actions {
@@ -20559,6 +20685,31 @@ button.agent-card__now:hover {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
+}
+
+/* How long it worked and the pictures of its tests, on one line; what either opens goes under both. */
+.msg__record:has(> .test-pictures) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: 14px;
+}
+.msg__record > .activity {
+  min-width: 0;
+}
+.msg__record > .is-open,
+.msg__record > .thought,
+.msg__record > .activity:has(> .thought) {
+  flex: 1 0 100%;
+}
+.test-pictures {
+  margin-top: 6px;
+}
+.activity__toggle > svg {
+  flex: none;
+}
+.test-pictures.is-open .activity__toggle > svg {
+  transform: rotate(90deg);
 }
 
 /* A mini-app (components/MiniApp.tsx): under the reply that made it, on its own screen, in the sidebar. */
@@ -20810,6 +20961,7 @@ button.agent-card__now:hover {
 .wa-modal__body .wa-risk { margin-bottom: 0; }
 .wa-select { flex: none; width: 180px; }
 .wa-select--add { width: 200px; }
+.wa-select--wake { width: 210px; }
 .wa-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .wa-choice { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); padding: 12px 14px; background: var(--panel); transition: var(--transition-ui); }
 .wa-choice:hover { background: var(--hover); }
@@ -20903,7 +21055,7 @@ button.agent-card__now:hover {
   .wa-choices { grid-template-columns: 1fr; }
   .wa-quota { grid-template-columns: minmax(0, 1fr) 88px; }
   .wa-quota__use { grid-column: 1 / -1; }
-  .wa-select, .wa-select--add { flex: 1 1 160px; width: auto; }
+  .wa-select, .wa-select--add, .wa-select--wake { flex: 1 1 160px; width: auto; }
   .wa-chat__ctl { width: 100%; }
   .wa-bubble { max-width: 100%; }
   .wa-modal__foot .btn { flex: 1 1 auto; }
@@ -21277,7 +21429,10 @@ button.agent-card__now:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* This color covers the shimmer's light: all that is left of it is letters a little thicker at the edges.
+     So the light stays, still: moving, it painted this line at every frame, unseen, while an agent worked. */
   color: var(--text);
+  animation: none;
 }
 .steps__now-tag {
   margin-left: 6px;
@@ -22624,6 +22779,22 @@ button.agent-card__now:hover {
 .spec-modal .spec-lead { margin: 0 0 6px; }
 .spec-badge { margin-left: 4px; padding: 2px 8px; border-radius: 7px; background: var(--accent-soft); color: var(--toast-ink); font-size: 12px; font-weight: 650; white-space: nowrap; }
 .spec-badge.is-studying { background: var(--warn-soft); color: var(--warn); }
+/* Ended while the person was elsewhere: it stays until they open the conversation. */
+.agent-row .nav-item__ended {
+  flex: 1 0 auto;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 600;
+  color: inherit;
+}
+.nav-item__news {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 4px 0 2px;
+  border-radius: 50%;
+  background: var(--notice);
+}
 .nav-item__studying { flex: none; font-size: 11px; font-weight: 600; color: var(--toast-ink); }
 .spec-status { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
 .spec-status__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

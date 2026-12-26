@@ -16,7 +16,20 @@ Também dá pra liberar um agente só, na página dele (**Ferramentas › Comput
 
 Pronto. Não precisa abrir porta, configurar rede nem copiar chave: o app liga para o servidor, com o mesmo acesso que ele já usa para abrir o servidor nesta janela. Funciona de qualquer rede (casa, escritório, 4G) e atravessa qualquer roteador.
 
-O computador fica disponível enquanto o app estiver aberto. Se você fechar o app, o computador dormir ou a rede cair, o conector aparece desligado no servidor, o agente segue sem ele e diz o que ficou pendente. Quando o computador volta, o app liga de novo sozinho.
+O computador fica disponível enquanto o app estiver aberto. Se você fechar o app, o computador dormir ou a rede cair, o conector aparece como não conectado no servidor (com a última vez em que foi visto), e o que o agente faz então é escolha sua (abaixo). Se você tiver outro computador conectado, o agente avisa e diz como liberar o acesso a ele. Quando o computador volta, o app liga de novo sozinho.
+
+## O seu computador ou o do servidor
+
+Um agente que também tem computador no servidor (na página dele, **Ferramentas › Onde trabalha**) tem dois lugares pra trabalhar, e **Onde fazer o trabalho** diz qual:
+
+- **Seu computador primeiro**: trabalha nele. Se não estiver conectado, continua pelo servidor e diz na primeira frase o que não dá pra fazer: o servidor não tem a sua tela, os seus logins nem os seus arquivos, e simulador de iPhone só existe em Mac.
+- **Só no seu computador**: se não estiver conectado, avisa e para. Nos seus pedidos, ele nem recebe o computador do servidor.
+- **No servidor**: usa o seu computador só quando você pedir.
+- **Ele escolhe**: a cada pedido.
+
+Um agente que ganha o primeiro computador emprestado começa em **Seu computador primeiro**. O que já tinha um antes dessa escolha existir fica em **Ele escolhe**, como era. Quem muda é um admin. Num time, "seu computador" é o de quem pediu; pra quem não emprestou nenhum, o agente trabalha no servidor.
+
+No começo de cada resposta, o Tucano diz ao agente se o computador está conectado; se ele cair no meio, a chamada que falha diz como seguir. Os arquivos não são copiados entre os dois: o que foi feito num fica nele.
 
 ## Só para você
 
@@ -24,7 +37,7 @@ Num servidor com várias pessoas, o seu computador é seu. Um agente só alcanç
 
 O que pede aprovação no seu computador (um push, um clique arriscado) só você aprova: nem um admin, nem o dono do Tucano, nem o Telegram dele. Uma rotina do time (do canal) não alcança o computador de ninguém, e um computador emprestado não serve de gatilho de rotina ("quando aparece algo novo").
 
-No servidor, o computador de outra pessoa aparece com o nome dela (ex.: "iMac · computador de Maria"). Cada pessoa empresta até 5 computadores; um sexto substitui o mais antigo que não está ligado.
+No servidor, o computador de outra pessoa aparece com o nome dela (ex.: "iMac · computador de Maria"). Cada pessoa empresta até 5 computadores; um sexto substitui, dos seus, o que está há mais tempo sem se conectar.
 
 ## O que o servidor recebe
 
@@ -33,10 +46,21 @@ No servidor, o computador de outra pessoa aparece com o nome dela (ex.: "iMac ·
 | `node_bash` | Roda um comando num terminal do seu computador | Como um comando local: ler roda sozinho; push, apagar e publicar seguem as regras de cada agente. Nunca abaixo de "escrever". |
 | `node_read_file`, `node_list` | Lê e lista arquivos | **Só dentro das pastas que você empresta** |
 | `node_write_file`, `node_edit_file` | Grava e edita arquivos | Só dentro das pastas emprestadas, e nunca em `.git`, `.husky`, `.envrc`, perfis do terminal ou LaunchAgents. Nunca abaixo de "escrever". |
+| `node_show_file` | Mostra um arquivo do seu computador na conversa: imagem, vídeo, PDF, HTML, Markdown, CSV ou texto | Como ler um arquivo: **só dentro das pastas que você empresta** e da pasta de trabalho do nó |
+| `node_screenshot` | Tira um print de uma página como o seu computador a vê (`http://localhost:5173`) e mostra na conversa | Como abrir uma página no navegador. Nunca abaixo de "escrever". A página abre numa janela à parte, sem os seus logins |
 | `node_approved` | Um clique ou tecla arriscada no navegador ou num app | Julgado como ação de navegador ou de apps: "Nunca" recusa, "Faz sozinho" roda, senão pede aprovação. Nunca fica "sempre permitido". |
 | `<conector>__<ferramenta>` | Os conectores ligados no seu computador (Figma desktop, Premiere…) | No mínimo a classe que você deu aqui; a marca de "alto risco" posta aqui continua ligada |
 
 São as mesmas travas de um agente que trabalha neste computador. O terminal é um terminal de verdade: um comando alcança o que você alcança, e passa pelas mesmas regras de comando. Os pisos de classe são garantidos pelo núcleo do servidor, não só pela tela: baixar `node_bash` para "ler" no cartão do conector não faz os comandos pularem a aprovação.
+
+## Imagens e arquivos na conversa
+
+O que um agente faz no seu computador (a tela do simulador, um gráfico, um PDF) aparece embaixo da resposta dele, como os arquivos do computador próprio, no app, no navegador e no celular. O agente também recebe a imagem, pra conferir. Os prints do navegador (`browser_screenshot` com `show`) chegam do mesmo jeito.
+
+- **Onde o arquivo precisa estar.** Numa pasta emprestada, ou na pasta de trabalho do nó. A pasta temporária do sistema não é emprestada, porque outros programas deixam arquivos lá. Um comando começa na pasta de trabalho, então um agente que salva `tela.png` pode mostrar `tela.png`. As ferramentas dizem isso, e mostrar algo de uma pasta temporária responde com essa instrução.
+- **Tamanho.** Até 6 MB por arquivo. Um PNG ou JPEG com mais de 4,5 MB, ou com mais de 8000 pixels num lado, é reduzido antes. O que ainda for grande demais é recusado, com o tamanho dele e o limite, e o computador continua ligado.
+- **O que o servidor confere.** Ele se guia pelo conteúdo do arquivo, não pelo nome nem pelo tipo que o computador disse: uma página chamada `.png` abre como texto puro. HTML abre isolado, como qualquer arquivo que um agente mostra. Um valor do Cofre sai mascarado num arquivo de texto; qualquer outro arquivo com um deles não é guardado.
+- **Versões.** O app e o servidor precisam estar atualizados. Com um dos dois antigo, essas duas ferramentas não aparecem e o resto funciona como antes. Num computador que já estava emprestado, elas vêm ligadas se `node_read_file` e `node_bash` estiverem.
 
 ## Pastas emprestadas
 
@@ -56,8 +80,9 @@ Se os seus agentes passaram a morar no servidor, pause este computador (a tela o
 
 ## Para quem cuida do servidor
 
-- O app liga para `<endereço do servidor>/node/link`, um fluxo contínuo como o `/events` das páginas, e responde por POST no mesmo endereço. Com Caddy não precisa de nada. Com nginx, desligue o buffer das respostas nesse caminho como no `/events` (`proxy_buffering off`), ou mande o cabeçalho `X-Accel-Buffering`, que o Tucano já manda.
+- O app liga para `<endereço do servidor>/node/link`, um fluxo contínuo como o `/events` das páginas, e responde por POST no mesmo endereço. Com Caddy não precisa de nada. Com nginx, desligue o buffer das respostas nesse caminho como no `/events` (`proxy_buffering off`), ou mande o cabeçalho `X-Accel-Buffering`, que o Tucano já manda. Ponha também `client_max_body_size 8m`: o padrão do nginx, 1 MB, recusa a maioria das imagens.
 - Cada link entra com a chave de um aparelho (a que o app ganhou ao conectar o servidor). Tirar a pessoa em **Pessoas**, ou tirar a chave daquele aparelho, corta o computador dela na hora.
+- O computador guarda a identidade dele em `node-device.json`, na pasta de dados do app, fora do banco: apagar ou restaurar os dados não faz dele outro computador. O arquivo só vale na máquina em que foi criado. Se a identidade se perder mesmo assim, o servidor reconhece o computador pela chave do aparelho: a mesma pessoa ligando com a mesma chave recebe o mesmo conector, com o acesso dos agentes e as regras. Se o computador que estava nele ainda responde, a chave está em dois computadores e cada um fica com o seu. O token do próprio servidor não prova nada, porque vários computadores podem usar o mesmo.
 - O app nunca segue um redirecionamento: a chave e o que o computador responde só vão pro endereço que a pessoa conectou. Conectar o mesmo servidor de novo, com outro link, desliga o empréstimo até a pessoa ligar outra vez.
 - O servidor não alcança o computador sozinho: só o app abre a ligação, e só para servidores em que ela está ligada.
 

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { Db } from '../src/core/db'
 import { executions, executionSteps, type CanRead } from '../src/core/executions'
 import { report, weekStart } from '../src/core/report'
-import type { Agent, ExecutionCursor, Message, Run, RunStatus } from '../src/shared/types'
+import type { Agent, ExecutionCursor, ExecutionQuery, ExecutionRow, Message, Run, RunStatus } from '../src/shared/types'
 
 const HOUR = 3_600_000
 const NOW = new Date(2026, 10, 20, 12).getTime()
@@ -148,6 +148,36 @@ describe('the list of executions', () => {
     expect(seen).toHaveLength(120)
     expect(new Set(seen).size).toBe(120)
     expect(seen).not.toContain('arrived-meanwhile')
+  })
+
+  it('gives as many rows as a screen asks for, the same ones the pages have, for whoever reads them', () => {
+    db.createConversation({ id: 'c2', kind: 'dm', name: 'theo', members: ['theo'] })
+    const statuses: RunStatus[] = ['done', 'failed', 'done', 'stopped', 'working', 'waiting_input', 'done']
+    for (let i = 0; i < 260; i++) reply(`r${String(i).padStart(3, '0')}`, Math.floor(i / 2) / 6, statuses[i % 7], 1000, {}, i % 3 ? 'lia' : 'theo', i % 5 ? 'c1' : 'c2') // pairs in the same instant
+    const all = (canRead: CanRead, q: ExecutionQuery): ExecutionRow[] => {
+      const { rows, next } = executions(db, canRead, q, NOW)
+      return next ? [...rows, ...all(canRead, { ...q, beforeAt: next.at, beforeId: next.id })] : rows
+    }
+    for (const canRead of [anyone, (r: { conversationId: string }) => r.conversationId === 'c1', (r: { at: number }) => r.at > NOW - 9 * HOUR])
+      for (const q of [{ days: 1 }, { days: 7 }, { days: 7, agentId: 'theo' }, { days: 7, status: 'failed' as const }]) {
+        const pages = all(canRead, q)
+        expect(executions(db, canRead, { ...q, rows: 600 }, NOW)).toEqual({ rows: pages })
+        expect(all(canRead, { ...q, rows: 33 })).toEqual(pages)
+        expect(executions(db, canRead, { ...q, rows: 33 }, NOW).rows).toEqual(pages.slice(0, 33))
+      }
+  })
+
+  it('reads no further than the rows asked for, and gives 600 at most', () => {
+    for (let i = 0; i < 620; i++) reply(`r${i}`, i / 100)
+    let looked = 0
+    const page = executions(db, () => ++looked > 0, { days: 1, rows: 10 }, NOW)
+    expect(page.rows).toHaveLength(10)
+    expect(looked).toBe(11) // one more, to know there is more
+    expect(page.count).toBeUndefined()
+
+    expect(executions(db, anyone, { days: 1, rows: 5000 }, NOW).rows).toHaveLength(600)
+    reply('z-after', 0) // the reading that stopped halfway holds nothing
+    expect(executions(db, anyone, { days: 1, rows: 1 }, NOW).rows.map((r) => r.id)).toEqual(['z-after'])
   })
 
   it('times a retried reply from its last attempt, not from when the message was first written', () => {

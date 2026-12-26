@@ -40,7 +40,7 @@ export function driverOf(h: Host, n: NumberRow): QrDriver {
   return r.driver
 }
 
-export const keyOf = (m: StoredMessage): MsgKey => ({ id: m.id, fromMe: m.fromMe })
+export const keyOf = (m: StoredMessage): MsgKey => ({ id: m.id, fromMe: m.fromMe, ...(m.author ? { author: m.author.id } : {}) })
 
 const megabytes = (bytes: number): string => `${(bytes / 1048576).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`
 
@@ -150,7 +150,7 @@ export class Extras {
       // The bytes say what the picture is: the type the sender's phone gave may be wrong.
       const type = sniffImage(data)
       if (!type || data.length > MAX_IMAGE_BYTES) return done(L('core.whatsapp.extras.iCantShowThatAboutHereOnly', { about, megabytes: megabytes(MAX_IMAGE_BYTES) }))
-      return done(L('core.whatsapp.extras.imageFromSenderText', { sender: chat.name, text: m.text }), { image: { data: data.toString('base64'), mimeType: type } })
+      return done(L('core.whatsapp.extras.imageFromSenderText', { sender: m.author?.name ?? chat.name, text: m.text }), { image: { data: data.toString('base64'), mimeType: type } })
     }
     if (m.media === 'document') {
       // extractAttachment reads up to MAX_WIKI_FILE: a bigger file is said to be too large, not that its kind can't be read.
@@ -388,7 +388,7 @@ export class Extras {
       if (!r.driver || r.view.status !== 'connected') return
       void qrMarkRead(
         r.driver,
-        theirs.map((m) => ({ chat: chat.id, id: m.id, fromMe: false }))
+        theirs.map((m) => ({ chat: chat.id, id: m.id, fromMe: false, ...(m.author ? { author: m.author.id } : {}) }))
       ).catch((e: unknown) => this.h.fail(e))
     } catch (e) {
       this.h.fail(e)
@@ -436,7 +436,7 @@ export class Extras {
   outgoing(plan: Plan): Outgoing {
     return {
       ...(plan.text.trim() && !plan.template ? { text: plan.text } : {}),
-      ...(plan.reply ? { quoted: { id: plan.reply.id, fromMe: plan.reply.fromMe, text: plan.reply.text } } : {}),
+      ...(plan.reply ? { quoted: { id: plan.reply.id, fromMe: plan.reply.fromMe, ...(plan.reply.author ? { author: plan.reply.author.id } : {}), text: plan.reply.text } } : {}),
       ...(plan.file ? { file: { path: resolve(plan.file.path), mime: plan.file.mime, name: plan.file.name, kind: plan.file.kind } } : {}),
       ...(plan.poll ? { poll: { name: plan.poll.question, values: plan.poll.options, selectableCount: plan.poll.multiple ? plan.poll.options.length : 1 } } : {}),
       ...(plan.template ? { template: { name: plan.template.name, language: plan.template.language, variables: plan.template.variables, names: plan.template.names } } : {})

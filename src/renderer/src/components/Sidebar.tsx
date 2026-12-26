@@ -40,6 +40,7 @@ import {
   type State,
   type View
 } from '../store'
+import { saidAt } from '../../../shared/types'
 import type { SidebarPart } from '../../../shared/onboarding'
 import { addGroup, arrange, moveChannel, nudgeChannel, removeGroup, renameGroup, type ChannelLayout } from '../../../shared/channel-layout'
 import { moveBefore, nudge, ordered } from '../../../shared/list-order'
@@ -847,6 +848,13 @@ function RoleMeta({ role, owner }: { role: string; owner?: string }): ReactNode 
   return <span className="nav-item__meta nav-item__role" title={owner ? L('ui.sidebar.ownerS', { hasRole: !!role, role, owner }) : role}>{role}</span>
 }
 
+// How the work the person hasn't seen yet ended there: the agent's last reply in a conversation with something
+// unread. One that failed has its own words in the conversation, and here only the count.
+export function endedUnseen(s: State, conversationId: string): 'done' | 'stopped' | undefined {
+  const last = messagesIn(s, conversationId).reduce<Message | undefined>((best, m) => (m.author.kind === 'agent' && m.run && (!best || saidAt(m) >= saidAt(best)) ? m : best), undefined)
+  return last?.run?.status !== 'done' ? undefined : last.run.result?.state === 'stopped' ? 'stopped' : 'done'
+}
+
 // An agent's row: it opens its DM (made the first time), and is lit there and on the agent's page.
 // Unread makes the name bold with a count; working shows three dots; waiting on me, a shield with how
 // many; the laptop (it runs on this computer) stays last, in one place. The role is at the end of the
@@ -859,23 +867,29 @@ const AgentRow = memo(function AgentRow({ id, dm, unread, owner }: { id: string;
   const waiting = useWaitingTitle(dm)
   const waits = useStore((s) => (dm ? waitingCount(s, dm) : 0))
   const attention = !!dm && waits > 0
+  const ended = useStore((s) => (dm && unread && !working && !waits ? endedUnseen(s, dm) : undefined))
   if (!agent) return null
   // No monthly limit, no dot: undefined share, so nothing here can read as spent.
   const pct = usedShare(agent.used, agent.limit)
   const settingsLabel = L('ui.sidebar.nameSSettings', { name: agent.name })
   return (
     <>
-      <button {...(dm && chatDrop(dm))} className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => (dm ? navigate({ kind: 'conversation', id: dm }) : agent.archived ? navigate({ kind: 'agent', id }) : void openDm(id))}>
+      <button {...(dm && chatDrop(dm))} className={`nav-item ${active ? 'is-active' : ''} ${unread && !working ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => (dm ? navigate({ kind: 'conversation', id: dm }) : agent.archived ? navigate({ kind: 'agent', id }) : void openDm(id))}>
         <AgentAvatar agent={agent} size={FACE_SIZE} busy={working} asks={attention} />
         <span className="nav-item__label">{agent.name}</span>
-        <RoleMeta role={agent.role} owner={owner} />
+        {ended ? <span className="nav-item__meta nav-item__ended">{ended === 'stopped' ? L('ui.sidebar.stoppedHalfway') : L('ui.sidebar.finished')}</span> : <RoleMeta role={agent.role} owner={owner} />}
         {agent.specialty?.state === 'studying' && <span className="nav-item__studying">{L('ui.specialty.studying')}</span>}
         {pct !== undefined && pct >= 0.8 && <span className={`dot ${pct >= 1 ? 'dot--danger' : 'dot--warn'}`} title={pct >= 1 ? L('ui.sidebar.hitTheMonthlyLimit') : L('ui.sidebar.over80OfTheLimitUsed')} />}
         {waits > 0 ? <WaitingPill count={waits} title={waiting} /> : <WorkingDots working={working} />}
-        {unread ? (
-          <span key={unread} className="badge badge--soft">
-            {unread}
-          </span>
+        {/* What it is writing now counts as unread from its first word: the dots say that, and the mark comes when it ends. */}
+        {unread && !working ? (
+          ended && unread === 1 ? (
+            <span className="nav-item__news" />
+          ) : (
+            <span key={unread} className="badge badge--soft">
+              {unread}
+            </span>
+          )
         ) : null}
         {/* On a server, "this computer" is the server's own: said as that, not as the person's laptop. Revealed on hover with the gear. */}
         {agent.computer && agent.computerKind === 'mac' && (

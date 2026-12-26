@@ -5,7 +5,7 @@ import { L, locale } from '../../../../../shared/lang'
 import { approvalKinds } from '../../../../../shared/actions'
 import { covers } from '../../../../../shared/access'
 import type { Agent, Approval, Conversation, Message, Person, Routine } from '../../../../../shared/types'
-import { ago, askOf, clock, DAY, dayStart, type Call, type Done } from '../leve-data'
+import { ago, askOf, clock, DAY, dayStart, eachList, type Call, type Done } from '../leve-data'
 import { handleOf, talksOf } from './talk-data'
 
 type Named = (id: string) => string
@@ -75,21 +75,22 @@ export function doneForMe(d: Pick<Done, 'by' | 'routineId'>, you: string, routin
 // Who asked a colleague for something today, and how many times: each message of a person that a colleague
 // (or the Tuca) took up counts once, however many answered it. Whoever asked the most first.
 export function askedToday(messages: Record<string, Message[]>, now: number): { id: string; count: number }[] {
-  const from = dayStart(now)
   const asks = new Map<string, Set<string>>()
-  for (const list of Object.values(messages)) {
-    if (!list.some((m) => m.at >= from)) continue
-    for (const m of list) {
-      if (m.author.kind !== 'agent' || !m.run || m.at < from) continue
-      const ask = askOf(list, m)
-      if (!ask || ask.author.kind !== 'person' || ask.at < from) continue
-      const set = asks.get(ask.author.id) ?? new Set<string>()
-      set.add(ask.id)
-      asks.set(ask.author.id, set)
-    }
-  }
+  for (const { by, ask } of asksFrom(messages, String(dayStart(now)))) asks.set(by, (asks.get(by) ?? new Set<string>()).add(ask))
   return [...asks].map(([id, set]) => ({ id, count: set.size })).sort((a, b) => b.count - a.count)
 }
+// Each reply since `from` to something a person asked since then: who asked, and with which message.
+const asksFrom = eachList<{ by: string; ask: string }>(
+  (list, key) => {
+    const from = Number(key)
+    return list.flatMap((m) => {
+      if (m.author.kind !== 'agent' || !m.run || m.at < from) return []
+      const ask = askOf(list, m)
+      return ask && ask.author.kind === 'person' && ask.at >= from ? [{ by: ask.author.id, ask: ask.id }] : []
+    })
+  },
+  (a, b) => a.by === b.by && a.ask === b.ask
+)
 
 // ---------- who I answer for ----------
 
@@ -103,17 +104,29 @@ export function coveringFor(people: Person[], you: string, now: number): Person[
 
 const fold = (t: string): string => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
-// The groups where someone called me (@name) in what I haven't read: the newest call of each, with what they wrote.
+// The groups where someone called me (@name) in what I haven't read: the newest call of each, with what they wrote. A
+// group is read again only when it changed, or what I haven't read of it, and the same message is the same call.
+const heard = new WeakMap<Message[], { key: string; m: Message | undefined }>()
+const made = new WeakMap<Message, Call>()
 export function callsOf(s: { conversations: Conversation[]; messages: Record<string, Message[]>; people: Person[]; you: string }): Call[] {
   const mine = handleOf(s.people, s.you)
   if (!mine) return []
   const calls = new RegExp(`(^|[^\\w@])@${mine}\\b`, 'i')
   const out: Call[] = []
   for (const c of talksOf(s).groups) {
-    if (!c.unread) continue
-    const fresh = (s.messages[c.id] ?? []).filter((m) => m.author.kind === 'person' && m.author.id !== s.you).slice(-c.unread)
-    const m = fresh.findLast((x) => calls.test(fold(x.text)))
-    if (m && m.author.kind === 'person') out.push({ conversationId: c.id, by: m.author.id, messageId: m.id, text: m.text, at: m.at })
+    const list = s.messages[c.id]
+    if (!c.unread || !list) continue
+    const key = `${c.unread} ${mine} ${s.you}`
+    let had = heard.get(list)
+    if (had?.key !== key) {
+      const fresh = list.filter((m) => m.author.kind === 'person' && m.author.id !== s.you).slice(-c.unread)
+      heard.set(list, (had = { key, m: fresh.findLast((x) => calls.test(fold(x.text))) }))
+    }
+    const { m } = had
+    if (!m || m.author.kind !== 'person') continue
+    let call = made.get(m)
+    if (!call) made.set(m, (call = { conversationId: c.id, by: m.author.id, messageId: m.id, text: m.text, at: m.at }))
+    out.push(call)
   }
   return out
 }

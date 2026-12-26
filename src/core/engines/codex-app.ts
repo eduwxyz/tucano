@@ -282,7 +282,7 @@ export function codexAppParser(): Parser & { message(m: RpcMessage): EngineEvent
         if (turn['status'] === 'completed') {
           out.push({ type: 'done', text: items.map((i) => i.text).filter(Boolean).join('\n\n'), usage: usage(), context: last.input + last.output })
         } else if (turn['status'] === 'failed') out.push({ type: 'error', message: errorText(turn['error']) })
-        // interrupted: stopped on purpose, nothing to say
+        else if (turn['status'] === 'interrupted') out.push({ type: 'stopped', context: last.input + last.output || undefined }) // on purpose: the thread holds it
         break
       }
     }
@@ -350,6 +350,7 @@ export const SPARE_MS = 2 * 60_000 // a thread started ahead of a turn with no s
 export const MAX_SPARES = 2
 export const HOST_IDLE_MS = 2 * 60_000
 const INTERRUPT_MS = 5_000 // a stopped turn that hasn't ended by then: its process goes
+const INTERRUPT_AGAIN_MS = 50
 const COMPACT_MS = 5 * 60_000 // a compaction still going by then: the turn goes on without waiting
 
 export interface Launch {
@@ -520,7 +521,12 @@ export class CodexApp {
     const interrupt = (): void => {
       wake?.()
       if (!turnId) return
-      void host.server.request('turn/interrupt', { threadId, turnId }, INTERRUPT_MS).catch(() => {})
+      // Refused while the turn is still starting ("no active turn to interrupt"): asked again until it takes.
+      const ask = (): void =>
+        void host.server.request('turn/interrupt', { threadId, turnId }, INTERRUPT_MS).catch(() => {
+          if (!over.has(turnId) && host.server.alive) setTimeout(ask, INTERRUPT_AGAIN_MS).unref()
+        })
+      ask()
       // A turn that doesn't stop takes its process with it: a stop always ends the turn.
       const t = setTimeout(() => host.server.kill(), INTERRUPT_MS)
       t.unref()
@@ -533,7 +539,7 @@ export class CodexApp {
       this.idle(host)
     }
     try {
-      if (turn.signal.aborted) return
+      if (turn.signal.aborted) return turn.session && (yield { type: 'stopped', unread: true })
       const started = await host.server
         .request<{ turn?: { id?: string } }>('turn/start', { threadId, input: codexAppInput(turn) })
         .then((r) => r?.turn?.id)
@@ -544,20 +550,28 @@ export class CodexApp {
       }
       turnId = started
       if (over.has(turnId)) ended()
-      if (turn.signal.aborted) return interrupt()
-      turn.signal.addEventListener('abort', interrupt, { once: true })
+      if (turn.signal.aborted) interrupt()
+      else turn.signal.addEventListener('abort', interrupt, { once: true })
       try {
         for (;;) {
-          if (turn.signal.aborted) return
+          // Stopped: a session's turn is read to its end, to know its thread can go on; any other is left there.
+          if (turn.signal.aborted && !turn.session) return
           const m = queue.shift()
           if (m) {
             if (m.method === '$exit') {
-              yield* parser.end(host.server.exitCode ?? null, host.server.stderr)
+              if (!turn.signal.aborted) yield* parser.end(host.server.exitCode ?? null, host.server.stderr)
               return
             }
             const id = turnOf(m)
             if (id !== undefined && id !== turnId) continue // a turn before this one, ending late
-            yield* parser.message(m)
+            const events = parser.message(m)
+            // What it still writes after a stop isn't the reply's any more; what it did (a page it read, the tokens) is.
+            if (!turn.signal.aborted) yield* events
+            else
+              for (const e of events) {
+                if (e.type === 'web' || e.type === 'progress' || e.type === 'stopped') yield e
+                else if (e.type === 'done') yield { type: 'stopped', context: e.context } // it had just finished on its own
+              }
             if (parser.finished) return
             continue
           }
@@ -607,6 +621,7 @@ export class CodexApp {
   // A turn of a kept session: a new thread when it starts, the same one when it goes on.
   async *session(bin: string, turn: Turn & { session: NonNullable<Turn['session']> }, l: Launch): AsyncIterable<EngineEvent> {
     const { prompt: _p, blocks: _b, images: _i, signal: _s, session, ...shape } = turn
+    if (turn.signal.aborted) return yield { type: 'stopped', unread: true }
     let k = this.kept.get(session.id)
     if (!session.resume || !k) {
       if (session.resume) {
@@ -637,18 +652,23 @@ export class CodexApp {
     const current = k
     const host = current.host!
     let done = false
+    let stopped = false
     try {
       if (session.resume && session.compact) {
         yield* this.compact(host, current.threadId, turn.signal, (p) => (current.busy = p))
-        if (turn.signal.aborted) return
+        if (turn.signal.aborted) {
+          stopped = true
+          return yield { type: 'stopped', unread: true }
+        }
       }
       for await (const ev of this.turn(host, current.threadId, turn, (p) => (current.busy = p))) {
         if (ev.type === 'done') done = true
+        else if (ev.type === 'stopped') stopped = true
         yield ev
       }
     } finally {
       if (this.kept.get(session.id) === current) {
-        if (done && session.keep && !turn.signal.aborted && host.server.alive) this.park(current)
+        if (((done && !turn.signal.aborted) || stopped) && session.keep && host.server.alive) this.park(current)
         else
           void current.busy.then(() => {
             if (this.kept.get(session.id) === current && current.host === host) this.unpark(current)

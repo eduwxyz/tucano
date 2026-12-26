@@ -54,14 +54,23 @@ export interface LinkContent {
   poll?: { name: string; options: string[]; selectableCount: number }
 }
 
+// Who wrote (or did) something in a group. The id goes back to the program to answer, react to or mark that message.
+export interface LinkAuthor {
+  id: string
+  phone?: string
+  name?: string
+}
+
 export interface LinkMessage {
   event: 'message'
   id: string
-  chat: string // phone@s.whatsapp.net, or …@lid while the phone behind it is unknown
+  chat: string // phone@s.whatsapp.net, …@lid while the phone behind it is unknown, or …@g.us for a group
   phone?: string
   fromMe: boolean // sent from this number (by the phone, another device, or this program)
   ours: boolean // this program sent it
   pushName?: string
+  author?: LinkAuthor // groups only, not when fromMe
+  mentionsMe?: boolean // groups only: this number was mentioned with @
   at: number
   live: boolean // false: history the phone sent (after linking, or asked for)
   offline?: boolean // live, but part of the backlog delivered right after connecting
@@ -76,6 +85,7 @@ export interface LinkChange {
   phone?: string
   target: string
   fromMe: boolean
+  author?: LinkAuthor // groups only, not when fromMe
   content?: LinkContent // edit
   emoji?: string // reaction: '' means taken back
   at: number
@@ -104,9 +114,15 @@ export type LinkEvent =
   | ({ event: 'contact'; lastAt?: number } & LinkContact)
   | { event: 'history'; type: string; chats: number; messages: number; progress?: number }
 
+export interface LinkGroup {
+  chat: string
+  name?: string
+}
+
 export interface LinkReply {
   id: string
   fromMe: boolean
+  author?: string // in a group: who wrote it (LinkAuthor.id), unless fromMe
   text: string // the line shown in the quote
 }
 
@@ -126,16 +142,17 @@ export interface LinkCommands {
   send_text: [{ chat: string; text: string; reply?: LinkReply }, Sent]
   send_file: [{ chat: string; path: string; kind: 'image' | 'video' | 'audio' | 'document'; mime: string; fileName?: string; caption?: string; voice?: boolean; reply?: LinkReply }, Sent]
   send_poll: [{ chat: string; name: string; options: string[]; selectableCount: number }, Sent]
-  react: [{ chat: string; target: { id: string; fromMe: boolean }; emoji: string }, Sent]
+  react: [{ chat: string; target: { id: string; fromMe: boolean; author?: string }; emoji: string }, Sent]
   edit: [{ chat: string; target: string; text: string }, Sent]
   revoke: [{ chat: string; target: string }, Sent]
-  mark_read: [{ chat: string; ids: string[] }, Record<string, never>]
+  mark_read: [{ chat: string; ids: string[]; author?: string }, Record<string, never>]
   presence: [{ chat: string; state: 'composing' | 'recording' | 'paused' }, Record<string, never>]
   download: [{ ref: string; path: string; maxBytes?: number }, { path: string; size: number; mime: string }]
   request_history: [{ chat: string; before: { id: string; fromMe: boolean; at: number }; count?: number }, Record<string, never>]
   check_phone: [{ phone: string }, { exists: boolean; chat?: string; phone?: string }]
   contacts: [Record<string, never>, { contacts: LinkContact[] }]
   contact: [{ chat: string }, { contact: LinkContact | null }]
+  groups: [Record<string, never>, { groups: LinkGroup[] }]
 }
 export type LinkCommand = keyof LinkCommands
 
@@ -444,6 +461,10 @@ export class WhatsAppLink {
   }
   contact(chat: string): Promise<LinkContact | null> {
     return this.request('contact', { chat }).then((r) => r.contact)
+  }
+
+  groups(): Promise<LinkGroup[]> {
+    return this.request('groups', {}).then((r) => r.groups)
   }
 
   // ---------- stopping ----------
