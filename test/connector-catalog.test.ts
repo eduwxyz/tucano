@@ -4,7 +4,7 @@ import { LOGOS } from '../src/renderer/src/connector-logos'
 
 describe('the connector catalog', () => {
   it('lists each service once, at an https address, in a category that exists', () => {
-    expect(CATALOG.length).toBe(55)
+    expect(CATALOG.length).toBe(56)
     expect(new Set(CATALOG.map((c) => c.id)).size).toBe(CATALOG.length)
     const remote = CATALOG.filter((c) => !c.local)
     expect(new Set(remote.map((c) => c.url)).size).toBe(remote.length)
@@ -39,6 +39,9 @@ describe('the connector catalog', () => {
     expect(searchCatalog('paginas markdown').map((c) => c.id)).toEqual(['keenable'])
     expect(searchCatalog('edge functions').map((c) => c.id)).toEqual(['supabase'])
     expect(searchCatalog('analytics de produto').map((c) => c.id)).toEqual(['logbrew'])
+    expect(searchCatalog('tiktok').map((c) => c.id)).toEqual(['monid'])
+    expect(searchCatalog('youtube').map((c) => c.id)).toEqual(['monid'])
+    expect(searchCatalog('reddit').map((c) => c.id)).toEqual(['monid'])
     expect(searchCatalog('zzz')).toEqual([])
     expect(searchCatalog('  ')).toHaveLength(CATALOG.length)
   })
@@ -46,6 +49,7 @@ describe('the connector catalog', () => {
   it('fills in what a service asks, however much of its address was pasted', () => {
     const get = (id: string) => CATALOG.find((c) => c.id === id)!
     expect(catalogInput(get('linear'))).toEqual({ name: 'Linear', kind: 'remote', url: 'https://mcp.linear.app/mcp', auth: 'oauth' })
+    expect(catalogInput(get('monid'))).toEqual({ name: 'Monid', kind: 'remote', url: 'https://mcp.monid.ai/v1', auth: 'oauth' })
     expect(catalogInput(get('mofi'))).toEqual({ name: 'Mofi', kind: 'remote', url: 'https://omofi.com.br/api/mcp', auth: 'oauth' }) // the server, not its page at /mcp
     expect(catalogInput(get('supabase'))).toEqual({ name: 'Supabase', kind: 'remote', url: 'https://mcp.supabase.com/mcp', auth: 'oauth' })
     expect(catalogInput(get('logbrew'))).toEqual({ name: 'LogBrew', kind: 'remote', url: 'https://logbrew.co/mcp', auth: 'oauth' })
@@ -69,6 +73,7 @@ describe('the connector catalog', () => {
     const get = (id: string) => CATALOG.find((c) => c.id === id)!
     for (const [id, values] of [
       ['linear', {}],
+      ['monid', {}],
       ['github', { token: 't' }],
       ['dynatrace', { environment: 'abc', token: 't' }],
       ['snowflake', { account: 'a', database: 'b', schema: 'c', server: 'd', token: 't' }],
@@ -109,14 +114,19 @@ describe('the connector catalog', () => {
     expect(get('microsoft-365').note?.()).toMatch(/admin/)
   })
 
-  it('warns, before connecting, when the data goes through a third party', () => {
+  it('warns, before connecting, when the data goes through a third party or costs money', () => {
     const composio = CATALOG.find((c) => c.id === 'composio')!
     expect(catalogInput(composio)).toEqual({ name: 'Composio', kind: 'remote', url: 'https://connect.composio.dev/mcp', auth: 'oauth' })
     expect(composio.about()).toMatch(/Composio/) // on the card, too
     expect(composio.warning?.()).toMatch(/Composio/)
     expect(searchCatalog('composio').map((c) => c.id)).toEqual(['composio'])
+    const monid = CATALOG.find((c) => c.id === 'monid')!
+    expect(monid.about()).toMatch(/TikTok/)
+    expect(monid.warning?.()).toMatch(/Monid/)
+    expect(monid.warning?.()).toMatch(/pago|custam/i)
+    expect(searchCatalog('monid').map((c) => c.id)).toEqual(['monid'])
     // Only the ones that go through someone else's servers say so.
-    expect(CATALOG.filter((c) => c.warning).map((c) => c.id)).toEqual(['composio'])
+    expect(CATALOG.filter((c) => c.warning).map((c) => c.id)).toEqual(['composio', 'monid'])
   })
 
   it("signs in to Google's five with the person's app, asking only what their tools need", () => {
