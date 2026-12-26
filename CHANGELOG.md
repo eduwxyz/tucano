@@ -4,6 +4,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- **Depot in the connector store.** CI runs, container builds and logs from [Depot](https://depot.dev)'s official MCP server, in Development. It signs in through the browser with dynamic registration, so there is no app to set up first.
+
 ## [0.9.0] - 2026-12-24
 
 > **Em português:**

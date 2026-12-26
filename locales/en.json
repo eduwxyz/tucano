@@ -3160,6 +3160,7 @@
   "shared.connectorCatalog.about.composio": "Your data goes through Composio · hundreds of apps with nothing to set up",
   "shared.connectorCatalog.about.context7": "Up-to-date library docs",
   "shared.connectorCatalog.about.cve-now": "Known security vulnerabilities, by package and by CVE",
+  "shared.connectorCatalog.about.depot": "CI runs, container builds and logs",
   "shared.connectorCatalog.about.dynatrace": "Problems, logs and metrics in production",
   "shared.connectorCatalog.about.exa": "Web search",
   "shared.connectorCatalog.about.github": "Repositories, issues and pull requests",
