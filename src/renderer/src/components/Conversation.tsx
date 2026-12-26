@@ -1,4 +1,4 @@
-import { useVisibleClock as useNow } from '../visible-clock'
+import { useVisibleClock as useNow, useVisibleDay } from '../visible-clock'
 import { useVirtualRows } from '../virtual-rows'
 import { dayStarts } from '../day-dividers'
 import { DayDivider } from './DayDivider'
@@ -571,9 +571,10 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
   }, [shown, agents, members])
   // Where each day starts, over the first row of it that shows.
   const root = useStore((s) => (rootId ? messageById(s, rootId, conversationId) : undefined))
+  const today = useVisibleDay(days) // past midnight, "Today" becomes "Yesterday" by itself
   const opens = useMemo(
     () => (days ? dayStarts(shown, (m) => obvious.has(m.id) || chain.hidden.has(m.id) || unsaid(m, leveRows), root) : undefined),
-    [days, shown, obvious, chain, leveRows, root]
+    [days, shown, obvious, chain, leveRows, root, today]
   )
   const editsChannel = useStore((s) => {
     const c = s.conversations.find((x) => x.id === conversationId)

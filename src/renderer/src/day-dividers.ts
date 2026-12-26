@@ -17,13 +17,15 @@ const rowAt = (row: Shown): number =>
 
 // The rows that open a day, with that day. `hidden`: rows that draw nothing, so no line is left over them.
 // `root`: in a thread, the message it started from: replies of its own day need no line.
-// Days only go forward: a reply still being written since yesterday sits after today's messages.
-export function dayStarts(rows: Shown[], hidden: (m: Message) => boolean = () => false, root?: Message): Map<Shown, number> {
+// Days only go forward: a reply still being written since yesterday sits after today's messages. And none
+// opens before it comes here: a server's clock a little ahead would open tomorrow under today's name.
+export function dayStarts(rows: Shown[], hidden: (m: Message) => boolean = () => false, root?: Message, now = Date.now()): Map<Shown, number> {
   const out = new Map<Shown, number>()
+  const today = dayOf(now)
   let last = root ? dayOf(saidAt(root)) : -Infinity
   for (const row of rows) {
     if (row.kind === 'message' && hidden(row.message)) continue
-    const day = dayOf(rowAt(row))
+    const day = Math.min(dayOf(rowAt(row)), today)
     if (day <= last) continue
     out.set(row, day)
     last = day

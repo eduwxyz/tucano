@@ -377,7 +377,8 @@ function MessageList({ conversationId, threadRootId, all }: { conversationId: st
 
   // What's shown is a window (the latest 50), so this stays light.
   const messages = shownCount >= all.length ? all : all.slice(all.length - shownCount);
-  const days = useMemo(() => dayStarts(all, threadRootId != null), [all, threadRootId]);
+  const today = useToday();
+  const days = useMemo(() => dayStarts(messages, threadRootId != null ? all[0] : null), [all, shownCount, threadRootId, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const more = all.length > messages.length || (threadRootId == null && !store.wholeHistory.has(conversationId) && all.length >= 50);
 
   const toEnd = (animated: boolean) => list.current?.scrollToEnd({ animated });
@@ -567,10 +568,9 @@ function useToday(): number {
   return today;
 }
 
-/** Over the first message of a day: "Hoje", "Ontem", "17 de dezembro". */
+/** Over the first message of a day: "Hoje", "Ontem", "17 de dezembro". The list draws it again when the day turns (useToday). */
 function DayDivider({ day }: { day: number }) {
   const T = useTheme();
-  useToday();
   return (
     <View accessibilityRole="header" style={{ alignSelf: 'stretch', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 4, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
       <View style={{ flex: 1, height: 1, backgroundColor: T.border }} />

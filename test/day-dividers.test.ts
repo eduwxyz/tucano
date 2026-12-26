@@ -40,6 +40,13 @@ it('in a thread, only marks replies from after the day of its first message', ()
   expect(opened(rows(said('a', at(24, 13)), said('b', at(25))), undefined, root)).toEqual([['b', at(25, 0)]])
 })
 
+it('never opens a day that has not come here yet: a server ahead at midnight', () => {
+  const list = rows(said('late', at(25, 23, 58)), said('ahead', at(26, 0, 0)))
+  const starts = (now: number): number[] => [...dayStarts(list, undefined, undefined, now).values()]
+  expect(starts(at(25, 23, 59))).toEqual([at(25, 0)])
+  expect(starts(at(26, 0, 1))).toEqual([at(25, 0), at(26, 0)])
+})
+
 it('places a routine line by its last run', () => {
   const runs = [at(24, 9), at(24, 10)].map((t, i) => ({ ask: said('q' + i, t), reply: said('r' + i, t, { status: 'done', endedAt: t }) }))
   const line = { kind: 'no-news', key: 'line', routineId: 'x', name: 'x', runs } as Shown

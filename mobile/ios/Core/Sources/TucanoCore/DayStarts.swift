@@ -2,14 +2,17 @@ import Foundation
 
 /// Where a conversation turns a day: the messages that open one, each with its day. The phone's calendar.
 public enum DayStarts {
-    /// `messages` in the order they show. `inThread`: the first is the thread's own, and replies of its day need no line.
-    public static func of(_ messages: [Message], inThread: Bool = false, calendar: Calendar = .current) -> [String: Date] {
+    /// `messages`: only the ones on screen, in order, so the first shown says its day even when more of it is
+    /// further back. `root`: in a thread, the message it started from; replies of its day need no line.
+    /// No day opens before it comes here (a server's clock a little ahead).
+    public static func of(_ messages: [Message], root: Message? = nil, now: Date = .now, calendar: Calendar = .current) -> [String: Date] {
         var out: [String: Date] = [:]
-        var last: Date?
-        for (i, m) in messages.enumerated() {
-            let day = calendar.startOfDay(for: m.date)
+        let today = calendar.startOfDay(for: now)
+        var last = root.map { calendar.startOfDay(for: $0.date) }
+        for m in messages {
+            let day = min(calendar.startOfDay(for: m.date), today)
             if let last, day <= last { continue }
-            if !(inThread && i == 0) { out[m.id] = day }
+            out[m.id] = day
             last = day
         }
         return out
