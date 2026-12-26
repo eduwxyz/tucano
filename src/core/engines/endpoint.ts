@@ -19,6 +19,54 @@ export interface EndpointTarget {
 
 const MAX_TOOL_RESULT = 60_000 // characters of one tool's result sent back to the model
 
+// Every tool sent here goes with every call, schema and all. The ones the gateway doesn't mark as
+// always loaded (connector tools not used lately) wait behind a search instead, as tool search does
+// for Claude Code. The two functions below never change during a reply, so the provider's prompt
+// cache, which starts with the tools, holds from one call to the next.
+export const SEARCH_ABOVE = 10 // this many or fewer go as they are: a search would cost a call to save little
+const SEARCH_RESULTS = 5
+const SEARCH_TOOLS = 'search_tools'
+const CALL_TOOL = 'call_tool'
+type ListedTool = { name: string; description?: string; inputSchema?: unknown; _meta?: Record<string, unknown> }
+type FunctionDef = { type: 'function'; function: { name: string; description: string; parameters: unknown } }
+
+// The hidden tools that best match the words asked for: a whole name wins, then words in the name,
+// then words in the description.
+export function searchTools(tools: ListedTool[], query: string): ListedTool[] {
+  const fold = (s: string): string => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
+  const words = fold(query).split(/[^a-z0-9_]+/).flatMap((w) => [w, ...w.split('_')]).filter((w) => w.length > 1)
+  return tools
+    .map((tool) => {
+      const name = fold(tool.name)
+      const text = fold(tool.description ?? '')
+      const score = words.reduce((n, w) => n + (name === w ? 100 : name.includes(w) ? 3 : text.includes(w) ? 1 : 0), 0)
+      return { tool, score }
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, SEARCH_RESULTS)
+    .map((x) => x.tool)
+}
+
+const searchFunctions = (hidden: ListedTool[]): FunctionDef[] => [
+  {
+    type: 'function',
+    function: {
+      name: SEARCH_TOOLS,
+      description: L('core.engines.endpoint.searchToolsDescription', { names: hidden.map((t) => functionName(t.name)).join(', ') }),
+      parameters: { type: 'object', properties: { query: { type: 'string', description: L('core.engines.endpoint.searchToolsQuery') } }, required: ['query'] }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: CALL_TOOL,
+      description: L('core.engines.endpoint.callToolDescription'),
+      parameters: { type: 'object', properties: { name: { type: 'string', description: L('core.engines.endpoint.callToolName') }, arguments: { type: 'object', description: L('core.engines.endpoint.callToolArguments') } }, required: ['name', 'arguments'] }
+    }
+  }
+]
+
 type ToolCall = { id: string; type: 'function'; function: { name: string; arguments: string } }
 type Part = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
 type ChatMessage =
@@ -125,22 +173,48 @@ export function endpointEngine(target: () => Promise<EndpointTarget | undefined>
 
       // The tools of this turn, as the gateway has them.
       let client: Client | undefined
-      const tools: { type: 'function'; function: { name: string; description: string; parameters: unknown } }[] = []
+      const tools: FunctionDef[] = []
+      let hidden: ListedTool[] = [] // reached through search_tools and call_tool
       const names = new Map<string, string>() // the name the model sees → the gateway's
       try {
         if (turn.mcpUrl) {
           client = new Client({ name: 'tucano-endpoint', version: '1.0.0' })
           await client.connect(new StreamableHTTPClientTransport(new URL(turn.mcpUrl)))
-          for (const tool of (await client.listTools()).tools) {
+          const listed: ListedTool[] = (await client.listTools()).tools
+          const later = listed.filter((t) => !t._meta?.['anthropic/alwaysLoad'])
+          hidden = later.length > SEARCH_ABOVE ? later : []
+          for (const tool of listed) {
             const name = functionName(tool.name)
             names.set(name, tool.name)
+            if (hidden.includes(tool)) continue
             tools.push({ type: 'function', function: { name, description: tool.description ?? '', parameters: tool.inputSchema ?? { type: 'object', properties: {} } } })
           }
+          if (hidden.length) tools.push(...searchFunctions(hidden))
         }
       } catch (e) {
         await client?.close().catch(() => {})
         yield { type: 'error', message: L('core.engines.endpoint.iCouldntOpenTheAppsTools', { message: e instanceof Error ? e.message : String(e) }) }
         return
+      }
+
+      // One tool the model asked for. Whatever it asks goes through the gateway under its own name, so
+      // approvals, limits and the steps shown in the conversation don't know a search was in between.
+      const run = async (gateway: Client, asked: string, args: Record<string, unknown>): Promise<string> => {
+        let name = asked
+        let input = args
+        if (hidden.length && asked === SEARCH_TOOLS) {
+          const found = searchTools(hidden, String(args['query'] ?? ''))
+          if (!found.length) return L('core.engines.endpoint.noToolMatches')
+          return JSON.stringify(found.map((t) => ({ name: functionName(t.name), description: t.description ?? '', parameters: t.inputSchema ?? {} })))
+        }
+        if (hidden.length && asked === CALL_TOOL) {
+          name = String(args['name'] ?? '')
+          if (!names.has(name)) return `Error: ${L('core.engines.endpoint.noToolMatches')}`
+          // Some models send the arguments as text with the JSON inside.
+          const given = args['arguments'] ?? {}
+          input = (typeof given === 'string' ? JSON.parse(given || '{}') : given) as Record<string, unknown>
+        }
+        return textOf(await gateway.callTool({ name: names.get(name) ?? name, arguments: input }))
       }
 
       const messages: ChatMessage[] = [
@@ -220,7 +294,7 @@ export function endpointEngine(target: () => Promise<EndpointTarget | undefined>
             let out: string
             try {
               const args = call.args.trim() ? (JSON.parse(call.args) as Record<string, unknown>) : {}
-              out = client ? textOf(await client.callTool({ name: names.get(call.name) ?? call.name, arguments: args })) : L('core.engines.endpoint.thereAreNoToolsInThisTurn')
+              out = client ? await run(client, call.name, args) : L('core.engines.endpoint.thereAreNoToolsInThisTurn')
             } catch (e) {
               out = `Error: ${e instanceof SyntaxError ? L('core.engines.endpoint.argumentsAreNotValidJson') : e instanceof Error ? e.message : String(e)}`
             }
