@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { brotliDecompressSync, gunzipSync } from 'node:zlib'
 import { afterAll, describe, expect, it } from 'vitest'
-import { accepts, appFile, pickEncoding } from '../src/server/app-files'
+import { accepts, appFile, bridgeFile, pickEncoding } from '../src/server/app-files'
 
 const root = mkdtempSync(join(tmpdir(), 'tucano-app-files-'))
 mkdirSync(join(root, 'assets'))
@@ -84,5 +84,25 @@ describe("the app's own files", () => {
     expect(appFile(join(root, 'tiny.css'), root, 'text/css', { acceptEncoding: 'br' }).headers['content-encoding']).toBeUndefined()
     expect(appFile(join(root, 'nothing.js'), root, JS, {}).status).toBe(404)
     expect(appFile(join(root, 'assets'), root, JS, {}).status).toBe(404)
+  })
+})
+
+describe("the page's bridge", () => {
+  it('has its content in its address, so a page never runs on the one from before an update', () => {
+    const now = bridgeFile('window.tucano = { a: 1 }')
+    expect(now.src).toMatch(/^\.\/tucano-web\.js\?v=[0-9a-f]{16}$/)
+    expect(bridgeFile('window.tucano = { a: 1 }').src).toBe(now.src)
+    expect(bridgeFile('window.tucano = { a: 1, b: 2 }').src).not.toBe(now.src)
+  })
+
+  it('is kept by nobody without asking: no cache shared between people, and none on the way', () => {
+    expect(bridgeFile('x').headers['cache-control']).toBe('private, no-cache')
+  })
+
+  it('is what the server puts in the page, and how it sends the script', () => {
+    const server = readFileSync(join(import.meta.dirname, '..', 'src', 'server', 'index.ts'), 'utf8')
+    expect(server).toContain('const BRIDGE = bridgeFile(WEB)')
+    expect(server).toContain('<script src="${BRIDGE.src}"></script>')
+    expect(server).toMatch(/url\.pathname === '\/tucano-web\.js'\) return void res\.writeHead\(200, \{[^}]*\.\.\.BRIDGE\.headers/)
   })
 })
