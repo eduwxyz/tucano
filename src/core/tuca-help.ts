@@ -8,7 +8,7 @@ import { L } from '../shared/lang'
 import { safeLimit } from '../shared/limits'
 import { usedShare } from '../shared/limits'
 import { RECOMMENDED_INSTRUCTION_LENGTH } from '../shared/instructions'
-import { channelName, describeSchedule, reservesOf, cleanTimes, dateAt, ENGINES, MAX_TIMES, modelInfo, nextRun, timesOf, validTime, skillAgentsFor, lastFollower, lastFollowerError, type RoutinesAction, type Schedule, type Agent, type AgentChanges, type AgentColor, type Approval, type Connector, type Conversation, type Effort, type GrantLevel, type LentFolder, type Routine, type RoutineInput, type Settings, type Skill, type SkillAssignment, type Proposal, type AgentDraft, proposalsOf } from '../shared/types'
+import { channelName, describeSchedule, reservesOf, cleanTimes, dateAt, ENGINES, MAX_TIMES, modelInfo, nextRun, timesOf, validTime, skillAgentsFor, skillFollowers, lastFollower, lastFollowerError, type RoutinesAction, type Schedule, type Agent, type AgentChanges, type AgentColor, type Approval, type Connector, type Conversation, type Effort, type GrantLevel, type LentFolder, type Routine, type RoutineInput, type Settings, type Skill, type SkillAssignment, type Proposal, type AgentDraft, proposalsOf } from '../shared/types'
 import type { ToolDef } from './gateway'
 import { dateArg } from './routines'
 
@@ -307,7 +307,7 @@ export interface ProposalCtx {
   machine?: Machine // which computers exist where the app runs; without it, both kinds can be asked for
   pending?: string[] // names of the agents proposed earlier in this same reply (a new-agent card, a team): not made yet
   routines?: Routine[] // the routines the person sees: what replaces and propose_routine_action name, and what a new one would repeat
-  everyone?: Pick<Agent, 'id' | 'handle' | 'archived'>[] // every agent there is (archived, deleted and the Tuca too): whose @handle is taken
+  everyone?: Pick<Agent, 'id' | 'handle' | 'archived'>[] // every agent there is (archived, deleted and the Tuca too): whose @handle is taken, and who a skill for all reaches
   renames?: { agentId: string; to: string }[] // the @handle changes proposed earlier in this same reply, in order: they go in before this one
 }
 
@@ -506,7 +506,7 @@ function folderNameFor(path: string, taken: string[]): string {
 // only those that actually change (the same tick the agent page makes).
 function skillsFrom(agent: Agent, args: Record<string, unknown>, ctx: ProposalCtx): { assignments: SkillAssignment[]; error?: string } {
   if (args['skills'] === undefined) return { assignments: [] }
-  const everyone = ctx.agents.map((a) => a.id)
+  const everyone = skillFollowers(ctx.everyone ?? ctx.agents)
   const assignments: SkillAssignment[] = []
   for (const item of (Array.isArray(args['skills']) ? (args['skills'] as unknown[]) : []).slice(0, 50)) {
     const o = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>

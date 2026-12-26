@@ -238,6 +238,26 @@ describe('G. skills on and off through propose_agent_change, end to end', () => 
     await ana.call('undoProposal', { messageId: m.id })
     expect(await skills()).toEqual([lia.id, theo.id].sort())
   })
+
+  // A skill for all (agents []) with the Tuca on the team: unticking Lia lists everyone but her, the Tuca
+  // included, and Desfazer gives back the empty list (#791).
+  it('takes Lia off a skill for all, the Tuca kept on it, and Desfazer gives back everyone', async () => {
+    const lia = await agent('lia')
+    const k = await ana.call<{ id: string }>('saveSkill', { skill: { name: 'geral-tuca', description: 'Quando pedir algo geral', body: 'Responda em português.', agents: [] } })
+    type Listed = { agents: Agent[]; skills: { id: string; agents: string[] }[] }
+    const listed = (): Promise<Listed> => ana.call<Listed>('snapshot')
+    const m = await reply(call('propose_agent_change', { agent: 'lia', skills: [{ skill: 'geral-tuca', on: false }] }))
+    expect(await card(m)).toMatchObject({ kind: 'agent', skills: [{ skillId: k.id, on: false }], state: 'applied' })
+    const s = await listed()
+    const saved = s.skills.find((x) => x.id === k.id)!.agents
+    const tucaAgent = s.agents.find((a) => a.kind === 'tuca')!
+    expect(saved).not.toContain(lia.id)
+    expect(saved).toContain(tucaAgent.id)
+    expect([...saved].sort()).toEqual(s.agents.filter((a) => !a.archived && a.id !== lia.id).map((a) => a.id).sort())
+    await ana.call('undoProposal', { messageId: m.id })
+    expect((await listed()).skills.find((x) => x.id === k.id)!.agents).toEqual([])
+    await ana.call('archiveSkill', { id: k.id, archived: true })
+  })
 })
 
 describe('H. several changes in one reply that touch the same @handle', () => {

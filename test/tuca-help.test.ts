@@ -477,3 +477,15 @@ describe("the Tuca's prompt, for several changes", () => {
     setLang('pt')
   })
 })
+
+describe("the Tuca's skill ticks with the Tuca on the team (#791)", () => {
+  const tuca: Agent = { ...agent('t0', 'Tuca'), kind: 'tuca' }
+  const skill = (id: string, name: string, agents: string[] = []): Skill => ({ id, name, description: 'quando usar', body: 'receita', agents, state: 'active', createdAt: 0, updatedAt: 0 })
+
+  it('proposes taking Lia off a skill for all when the Tuca is the other one who follows it', () => {
+    const sctx = { ...ctx, agents: [lia], everyone: [lia, tuca], skills: [skill('s2', 'geral')] }
+    const r = proposalFrom('propose_agent_change', { agent: 'lia', skills: [{ skill: 'geral', on: false }] }, sctx)
+    expect(r.error).toBeUndefined()
+    expect(r.proposal).toMatchObject({ skills: [{ skillId: 's2', on: false }] })
+  })
+})
