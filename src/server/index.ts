@@ -545,7 +545,7 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     // Gone while signing in was being checked: its close has passed, so nothing below would ever be undone.
     if (req.destroyed || res.destroyed || res.closed) return
     // Once the line is closed (the person removed, a device disconnected), a late answer goes nowhere.
-    // Compressed for a page that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
+    // Compressed for a page or a phone that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
     const line = openEventStream(res, { acceptEncoding: req.headers['accept-encoding'], userAgent: req.headers['user-agent'] }, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
     const port = new Port((msg) => line.write(`data: ${messageJson(msg)}\n\n`))
     const id = randomUUID()
