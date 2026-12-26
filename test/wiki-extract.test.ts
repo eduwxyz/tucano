@@ -41,6 +41,10 @@ describe('reading files and links', () => {
     await expect(extractFile('foto.heic', Buffer.from('x'))).rejects.toThrow('.heic')
   })
 
+  it('reads a table of 150,000 rows', async () => {
+    await expect(extractFile('longa.csv', Buffer.from('n\n'.repeat(150_000)))).resolves.toContain('149599')
+  })
+
   it('splits CSV with quotes, commas and line breaks inside', () => {
     expect(parseCsv('a,b\n"x, y","linha\nquebrada"\n')).toEqual([['a', 'b'], ['x, y', 'linha\nquebrada']])
   })

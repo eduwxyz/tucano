@@ -20,7 +20,8 @@ const clip = (s: string): string => {
 
 // A grid as a Markdown table; a long one keeps its first rows.
 function table(rows: string[][], max = 400): string {
-  const width = Math.max(0, ...rows.map((r) => r.length))
+  let width = 0
+  for (const r of rows) width = Math.max(width, r.length)
   if (!width) return ''
   const cell = (v: string): string => v.replace(/\|/g, '\\|').replace(/\n/g, ' ').trim()
   const pad = (r: string[]): string[] => Array.from({ length: width }, (_, k) => cell(r[k] ?? ''))
