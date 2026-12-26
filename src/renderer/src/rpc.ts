@@ -43,7 +43,7 @@ declare global {
       }
       pathOf?: (file: File) => string // a dropped or picked file's path on this computer (desktop only)
       upload?: (file: File, purpose?: 'message') => Promise<string> // a file sent to the server, and where it landed there (server only)
-      onNavigate: (cb: (conversationId: string, threadId?: string) => void) => void
+      onNavigate: (cb: (conversationId: string, threadId?: string, messageId?: string) => void) => void
       onNavigatePage?: (cb: (page: 'skills' | 'servers' | 'connectors') => void) => void // desktop; on a server's page in the app, Connectors (where its lent computer gets its agents)
       openLending?: () => void // a server's page in the desktop app: this computer's Tucano, on Settings › Servers
       // A server's page in the desktop app: this computer's workspaces and the servers, for its own

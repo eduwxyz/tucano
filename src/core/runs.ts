@@ -23,7 +23,8 @@ import { extractAttachment, looksLikeText } from './wiki-extract'
 import type { Docs } from './docs'
 import { DOCS_TOOL_NAMES, DOCS_TOOLS, docsCall } from './docs-tools'
 import { SEARCH_WEB, formatResults, READ_WEB_PAGE, pagePart, readPage, searchWeb, type WebResult } from './web-tools'
-import { approvalContext, approvalContextSchema, DELIVER_RESULT, parseResult, withoutContext } from './result-card'
+import { approvalContext, approvalContextSchema, DELIVER_RESULT, parseResult, resultHints, seenIn, withoutContext } from './result-card'
+import { cardText, lowerFirst } from '../shared/result'
 import { SCHEDULE_ROUTINE, CANCEL_ROUTINE, outcome, ROUTINE_TOOL_NAMES, whenText, type Routines } from './routines'
 import { noNewsPhrase, noNewsRun } from '../shared/routine-news'
 import { READ_SKILL, PROPOSE_SKILL, SKILL_TOOL_NAMES, withSkillChange, type Skills } from './skills'
@@ -372,7 +373,7 @@ export interface RunnerDeps {
   apps?: Pick<DesktopApps, 'call' | 'approved'> // without it, no agent uses the person's apps
   whatsapp?: Pick<WhatsApp, 'has' | 'tools' | 'call' | 'approved' | 'always' | 'what'> // without it, no agent has WhatsApp
   routines?: Pick<Routines, 'schedule' | 'cancel' | 'forAgent'> // without it, agents can't schedule
-  notify?: (title: string, body: string, conversationId?: string, kind?: 'approval' | 'question' | 'done', threadId?: string, to?: string[]) => void // threadId: a click opens that thread too; to: the people it's for (unset: everyone who sees the conversation)
+  notify?: (title: string, body: string, conversationId?: string, kind?: 'approval' | 'question' | 'done', threadId?: string, to?: string[], messageId?: string) => void // threadId: a click opens that thread too; to: the people it's for (unset: everyone who sees the conversation); messageId: the message a click goes to
   // The classifier that picks who replies, when one is chosen in Settings › Classifiers. `key` and
   // `target` are asked per job: a job with no classifier is off.
   jev?: { key(job?: ClassifierJob): Promise<string | undefined>; target?(job?: ClassifierJob): ClassifierConfig | undefined; fetch?: typeof fetch }
@@ -524,6 +525,14 @@ type TurnStats = { engine: EngineId; model: string; runAt?: number; firstEventAt
 
 // Studying to be a specialist: held back from every reply but the study's own.
 const studying = (a: Agent): boolean => a.specialty?.state === 'studying'
+
+// The notification of a reply that ended: with a result card, it says what is ready (or what stopped halfway).
+const doneTitle = (agent: Agent, msg: Message | undefined): string => {
+  const r = msg?.run?.result
+  if (!r) return L('core.runs.nameIsDone', { name: agent.name })
+  const title = lowerFirst(r.title)
+  return r.state === 'stopped' ? L('core.runs.nameStoppedHalfway', { name: agent.name, title }) : L('core.runs.nameFinishedTitle', { name: agent.name, title })
+}
 
 // emptyRetried: this reply already goes on from one that ended without writing anything (see `continue`).
 type ReplyOpts = { routineCurrent?: () => boolean; study?: boolean; webhook?: boolean; askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; task?: string; work?: string; routine?: boolean; routineAsk?: string; continues?: string; threadId?: string; trigger?: string; replyTo?: string; for?: string[]; outside?: boolean; whatsapp?: string; handed?: string; emptyRetried?: boolean; rev?: number } // rev: what the message it answers was when this was asked for (revision); for: person id(s) it's for, read fresh when it starts (an answer back or follow-up); whatsapp: woken by messages of that WhatsApp conversation (chatKey)
@@ -2583,7 +2592,9 @@ ${note}`,
     const ownTools: ToolDef[] = [
       askUserFor(others.map((p) => (p.id === db.ownerId() ? ownerName || p.name : p.name))),
       // Only where a person reads the reply: a routine's run has no one there, and handed work goes back to an agent.
-      ...(boss || opts.routine || routineAskId ? [] : [NEXT_STEPS, DELIVER_RESULT]),
+      ...(boss || opts.routine || routineAskId ? [] : [NEXT_STEPS]),
+      DELIVER_RESULT, // everywhere: it stays under the reply, and goes in words to whoever asked for the work
+
       ...(boss ? [CANT_DO] : []),
       // A mini-app runs under the reply, in the full view and in Leve (the phone doesn't show one yet).
       ...(makesApps ? [APP_GUIDE, CREATE_APP, ...(myApps.length ? [UPDATE_APP.tool(myApps), READ_APP.tool(myApps), EDIT_APP_DATA.tool(myApps)] : [])] : []),
@@ -2849,17 +2860,14 @@ ${note}`,
         }
 
         if (name === DELIVER_RESULT.name) {
-          const parsed = parseResult(args)
+          const seen = seenIn(db, msg)
+          const parsed = parseResult(args, seen)
           if ('error' in parsed) return textResult(parsed.error, true)
           msg.run = { ...msg.run!, result: parsed }
           addSteps({ id: randomUUID(), label: L('core.runs.handedOverTheResult'), detail: parsed.title, card: true, status: 'done' })
           // In Leve the card is the answer: one sentence beside it. In Completo the reply goes on as usual.
           const leveNow = (requester.role === 'owner' ? settings.viewMode : db.prefs(requester.id).viewMode) === 'leve'
-          return textResult(
-            leveNow
-              ? L('core.runs.cardIsUnderYourReplyEndNow')
-              : L('core.runs.cardIsUnderYourReplyFinish')
-          )
+          return textResult([leveNow ? L('core.runs.cardIsUnderYourReplyEndNow') : L('core.runs.cardIsUnderYourReplyFinish'), ...resultHints(parsed, seen, msg)].join('\n'))
         }
 
         if (name === APP_GUIDE.name && makesApps) {
@@ -4483,7 +4491,7 @@ ${note}`,
           if (delegated.length || (answeredUp && !msg.text.trim())) return
           // The job's last reply: the answer. The person hears it once, here.
           this.endJob(job)
-          if (!opts.routine) this.deps.notify?.(L('core.runs.nameIsDone', { name: agent.name }), outcome(msg) || L('core.runs.repliedInTheConversation'), conv.id, 'done', msg.threadId, tellTo)
+          if (!opts.routine) this.deps.notify?.(doneTitle(agent, msg), outcome(msg) || L('core.runs.repliedInTheConversation'), conv.id, 'done', msg.threadId, tellTo, msg.id)
         }
         this.callPeople(conv, msg, agent.name)
         // On handed work, naming whoever asked ("@lia, pronto") calls no one: the answer already goes back to them.
@@ -4529,7 +4537,7 @@ ${note}`,
     const retrying = st === 'failed' && !!msg.run?.retryAt
     const short = !goesOn && !retrying && (st === 'failed' || st === 'limit_reached' || st === 'paused' || st === 'stopped') ? this.handedIn(msg) : undefined
     if (short) this.settle(short, st === 'stopped' ? 'cancelled' : 'failed', msg)
-    else if (!opts.routine && !retrying && (st === 'failed' || st === 'limit_reached')) this.deps.notify?.(L('core.runs.nameStopped', { name: agent.name }), outcome(msg), conv.id, 'done', msg.threadId, tellTo)
+    else if (!opts.routine && !retrying && (st === 'failed' || st === 'limit_reached')) this.deps.notify?.(L('core.runs.nameStopped', { name: agent.name }), outcome(msg), conv.id, 'done', msg.threadId, tellTo, msg.id)
 
     if (goesOn) void this.continue(msg.id, 'cap')
     else if (emptyRetry && msg.run?.status === 'interrupted') void this.continue(msg.id, 'empty')
@@ -5610,6 +5618,11 @@ ${note}`,
     return { ...d, state, endedAt: Date.now(), asking: undefined, askingTold: false, approval: undefined, parkedTold: false, result: last?.id, ...(state === 'failed' && last?.run?.blocked ? { blocked: last.run.blocked } : {}) }
   }
 
+  // A reply as another agent gets it: its words, and its result card, which it was told not to repeat.
+  private saidWith(m: Message): string {
+    return [m.text.trim(), m.run?.result && cardText(m.run.result, (id) => this.deps.db.artifact(id)?.title)].filter(Boolean).join('\n\n')
+  }
+
   // How a request ended: `last` is the reply it ended with (the answer, or the one that failed or was stopped).
   private settle(d: Delegation, state: 'done' | 'failed' | 'cancelled', last?: Message): void {
     if (d.private) return this.settlePrivate(d, state, last)
@@ -5617,9 +5630,9 @@ ${note}`,
     // and says it to the person; the line under the asker's message shows it ended.
     this.keep(this.closedDelegation(d, state, last))
     // The parts of the same work still under way hear of this one at their next step.
-    if (state === 'done' && last?.text.trim()) {
+    if (state === 'done' && last && this.saidWith(last)) {
       const who = this.deps.db.agent(d.to)?.name ?? L('core.runs.teammate')
-      for (const x of this.deps.db.delegationsFrom(d.from, d.originConversationId, d.originThreadId)) if (x.id !== d.id && x.state === 'open') this.noteFor(x.id, teammateNote('done', who, last.text))
+      for (const x of this.deps.db.delegationsFrom(d.from, d.originConversationId, d.originThreadId)) if (x.id !== d.id && x.state === 'open') this.noteFor(x.id, teammateNote('done', who, this.saidWith(last)))
     }
     this.tellAsker(d.from, d.originConversationId, d.originThreadId)
   }
@@ -5646,7 +5659,7 @@ ${note}`,
           this.say(d.from, d.originConversationId, d.originThreadId, state === 'done' ? L('core.runs.doneTheResultIsInMyConversation', { name }) : L('core.runs.iCouldNotFinishTheDetails', { name }), refOf(d))
         // Not when they stopped it themselves.
         if (agent && person && state !== 'cancelled')
-          this.deps.notify?.(state === 'done' ? L('core.runs.nameIsDone', { name: agent.name }) : L('core.runs.nameStopped', { name: agent.name }), (last && outcome(last)) || L('core.runs.repliedInTheConversation'), d.conversationId, 'done', workThread(d), [person.id])
+          this.deps.notify?.(state === 'done' ? doneTitle(agent, last) : L('core.runs.nameStopped', { name: agent.name }), (last && outcome(last)) || L('core.runs.repliedInTheConversation'), d.conversationId, 'done', workThread(d), [person.id], last?.id)
       })
       .catch((e) => console.error('[runner] settlePrivate', e))
       .finally(() => {
@@ -5695,7 +5708,7 @@ ${note}`,
         if (d.state !== 'open') {
           if (d.told) return []
           const end = d.result ? db.message(d.result) : undefined
-          return [{ ...place(d), what: d.state, ...(d.state === 'failed' && (end?.run?.error || d.blocked) ? { why: end?.run?.error || d.blocked } : {}), ...((d.state === 'done' || d.state === 'failed') && end?.text.trim() ? { text: end.text } : {}) }]
+          return [{ ...place(d), what: d.state, ...(d.state === 'failed' && (end?.run?.error || d.blocked) ? { why: end?.run?.error || d.blocked } : {}), ...((d.state === 'done' || d.state === 'failed') && end && this.saidWith(end) ? { text: this.saidWith(end) } : {}) }]
         }
         if (d.asking && !d.askingTold) {
           const q = db.message(d.asking)

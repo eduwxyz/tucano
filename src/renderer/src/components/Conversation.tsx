@@ -121,7 +121,7 @@ import { archiveSkill, archiveThread, canEditChannel, restoreSkill,
 import { askWay } from './OrgSectors'
 import { runStep } from '../board'
 import { ReachNote } from './Reach'
-import { ResultCard } from './ResultCard'
+import { ReplyFiles, ResultCard, TestPictures } from './ResultCard'
 import { MiniAppCard } from './MiniApp'
 import { LeveAnswered, LeveApproval, LeveArranged, LeveHanded, LeveThinking, LeveWork } from './leve/Message'
 import { LeveReplyLink } from './leve/team/ReplyLink'
@@ -137,7 +137,7 @@ import { COFRE } from '../../../shared/vault'
 import { PanelResize } from './SidebarResize'
 import { canRecord, NoSound, record, type Recording } from '../voice'
 import { useVoice, VoicePopover } from './VoiceSetup'
-import { ArtifactCard, ArtifactGallery, BrowserCard, ServiceCard, SidePanel, WidenButton } from './Panel'
+import { ArtifactCard, BrowserCard, ServiceCard, SidePanel, WidenButton } from './Panel'
 import { onComposerImages } from '../composer-attach'
 import { describeRoutine, when } from './Routines'
 import { Popover } from './Pages'
@@ -1065,13 +1065,8 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           {(run?.agentDraft || proposalsOf(run).some((p) => p.state !== 'applied')) && <Proposals message={message} />}
           {run?.feedbackDraft && <FeedbackDraftCard message={message} />}
           {run && <LeveArranged message={message} />}
-          {run?.artifactIds && (
-            <div className="artifacts">
-              {run.artifactIds.map((aid) => (
-                <ArtifactCard key={aid} id={aid} plain />
-              ))}
-            </div>
-          )}
+          {run?.artifactIds && <ReplyFiles message={message} leve />}
+          {run?.artifactIds && <TestPictures message={message} />}
           {agent && run?.services?.map((name) => <ServiceCard key={name} agentId={agent.id} name={name} />)}
           {agent && run?.browser && <BrowserCard agentId={agent.id} conversationId={message.conversationId} big={liveBrowser} />}
           {run?.status === 'stopped' && <p className="lvm__note">{L('ui.conversation.youStoppedItHere')}</p>}
@@ -1235,11 +1230,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
         {message.run?.delegation && message.conversationId !== message.run.delegation.conversationId && <DelegationChip at={message.run.delegation} from={agent?.id} />}
         {message.run?.delegation && message.id === message.run.delegation.rootId && <RequestNote at={message.run.delegation} from={agent?.name} />}
         {message.run?.wikiChanges?.map((cid) => <WikiChip key={cid} id={cid} />)}
-        {message.run?.artifactIds && (
-          <div className="artifacts">
-            <ArtifactGallery ids={message.run.artifactIds} />
-          </div>
-        )}
+        {message.run?.artifactIds && <ReplyFiles message={message} />}
         {agent && message.run?.services?.map((name) => <ServiceCard key={name} agentId={agent.id} name={name} />)}
         {agent && message.run?.browser && <BrowserCard agentId={agent.id} conversationId={message.conversationId} big={liveBrowser} />}
         {message.run?.status === 'stopped' && <div className="note">{L('ui.conversation.stoppedByYou')}</div>}
@@ -1264,7 +1255,12 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           </button>
         )}
         {/* (Not while what it handed on is still out: the line above says that, and the work isn't over.) */}
-        {message.run && !quiet && <Activity message={message} earlier={earlier} quiet={quiet} ended={ended} />}
+        {message.run && (
+          <div className="msg__record">
+            {!quiet && <Activity message={message} earlier={earlier} quiet={quiet} ended={ended} />}
+            {message.run.artifactIds && <TestPictures message={message} />}
+          </div>
+        )}
         {(hasFooter || resumable || retryable) && (
           <div className="msg__meta">
             {resumable && (

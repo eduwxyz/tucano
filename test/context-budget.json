@@ -2,36 +2,36 @@
   "_": "Ceilings, in characters, for what the app adds to every model call. See test/context-budget.test.ts.",
   "pt": {
     "agent in a DM": {
-      "system": 6696,
+      "system": 6772,
       "live": 2874,
-      "tools": 29990
+      "tools": 30960
     },
     "agent in a channel": {
-      "system": 6966,
+      "system": 7042,
       "live": 2874,
-      "tools": 29503
+      "tools": 30473
     },
     "Tuca": {
-      "system": 13131,
+      "system": 13198,
       "live": 2729,
-      "tools": 34398
+      "tools": 35368
     }
   },
   "en": {
     "agent in a DM": {
-      "system": 6691,
+      "system": 6767,
       "live": 2893,
-      "tools": 30248
+      "tools": 31302
     },
     "agent in a channel": {
-      "system": 6966,
+      "system": 7042,
       "live": 2893,
-      "tools": 29760
+      "tools": 30814
     },
     "Tuca": {
-      "system": 13651,
+      "system": 13717,
       "live": 2710,
-      "tools": 34912
+      "tools": 35966
     }
   }
 }
