@@ -168,8 +168,11 @@ export function claudeParser(session?: SessionCost): Parser {
         finished = true
         const u = (ev['usage'] ?? {}) as Record<string, unknown>
         const text = typeof ev['result'] === 'string' ? ev['result'] : ''
+        const apiCostUsd = costOf(ev['total_cost_usd'], session) // a stopped turn's too: the next one's total has it
         if (ev['is_error'] === true || ev['subtype'] !== 'success') {
-          out.push({ type: 'error', message: text || L('core.engines.claude.claudeCodeEndedWithAnError', { subtype: String(ev['subtype']) }) })
+          // terminal_reason: aborted_streaming or aborted_tools, when it was asked to stop.
+          const stopped = /^aborted/.test(String(ev['terminal_reason'] ?? ''))
+          out.push({ type: 'error', message: text || L('core.engines.claude.claudeCodeEndedWithAnError', { subtype: String(ev['subtype']) }), ...(stopped ? { stopped: { context: callInput + callOutput || undefined } } : {}) })
         } else {
           const cacheRead = num(u['cache_read_input_tokens'])
           out.push({
@@ -180,7 +183,7 @@ export function claudeParser(session?: SessionCost): Parser {
               inputTokens: num(u['input_tokens']) + cacheRead + num(u['cache_creation_input_tokens']),
               cacheReadTokens: cacheRead,
               outputTokens: num(u['output_tokens']),
-              apiCostUsd: costOf(ev['total_cost_usd'], session),
+              apiCostUsd,
               ...(model ? { responseModel: model } : {})
             }
           })
@@ -230,11 +233,14 @@ const configDirOf = (account?: string): string => account || process.env['CLAUDE
 // one more message to the same process, answered with a compact_boundary and an empty result. Only
 // what it says of the sizes comes out (its result reports no usage); a compaction that fails leaves
 // the session as it was, and the turn goes on with it. What it cost lands in the next reply's.
-async function* compacted(cli: LiveCli, session: NonNullable<Turn['session']>, signal: AbortSignal): AsyncIterable<EngineEvent> {
-  for await (const ev of cli.turn(claudeInput({ prompt: '/compact', session }), claudeParser(), signal)) {
+async function* compacted(cli: LiveCli, session: NonNullable<Turn['session']>, signal: AbortSignal): AsyncGenerator<EngineEvent, boolean> {
+  let clean = false // it ended, or stopped when asked: the session can be trusted
+  for await (const ev of cli.turn(claudeInput({ prompt: '/compact', session }), claudeParser(), signal, { interrupt: true })) {
     if (ev.type === 'compacted') yield ev
+    else if (ev.type === 'done' || ev.type === 'stopped') clean = true
     else if (ev.type === 'error') console.error('[claude] compact', ev.message)
   }
+  return clean
 }
 
 // A process kept open after a reply waits this long for the next one, and only this many wait at
@@ -344,6 +350,7 @@ export function claudeEngine(bin: () => string | undefined, provider: () => Prom
         return
       }
 
+      if (turn.signal.aborted) return yield { type: 'stopped', unread: true }
       const { prompt: _p, blocks: _b, images: _i, signal: _s, session: _n, ...shape } = turn
       shapes.set(session.id, shape)
       const cost = (session.resume && costs.get(session.id)) || { spent: 0 }
@@ -362,19 +369,25 @@ export function claudeEngine(bin: () => string | undefined, provider: () => Prom
       }
       const current = k
       let ended = false // a whole turn, with its result
+      let stopped = false // or one it stopped when asked, which its session holds
       try {
         if (session.resume && session.compact) {
-          yield* compacted(current.cli, session, turn.signal)
-          if (turn.signal.aborted) return
+          const clean = yield* compacted(current.cli, session, turn.signal)
+          if (turn.signal.aborted) {
+            stopped = clean
+            if (stopped) yield { type: 'stopped', unread: true }
+            return
+          }
         }
-        for await (const ev of current.cli.turn(claudeInput(turn), claudeParser(cost), turn.signal)) {
+        for await (const ev of current.cli.turn(claudeInput(turn), claudeParser(cost), turn.signal, { interrupt: true })) {
           if (ev.type === 'done') ended = true
+          else if (ev.type === 'stopped') stopped = true
           yield ev
         }
       } finally {
-        // Kept for the next reply only after a clean one; anything else and it goes.
+        // Kept for the next reply only after a clean one, or a clean stop; anything else and it goes.
         if (kept.get(session.id) === current) {
-          if (ended && session.keep && current.cli.alive && !turn.signal.aborted) park(session.id, current)
+          if (((ended && !turn.signal.aborted) || stopped) && session.keep && current.cli.alive) park(session.id, current)
           else close(session.id)
         }
       }
