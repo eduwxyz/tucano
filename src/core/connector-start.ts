@@ -169,6 +169,7 @@ function here(asked: Start, known: Known): Start | undefined {
 function run(s: Start, args: string[], ms: number, quit: AbortSignal): Promise<{ code?: number; out: string; err: string }> {
   return new Promise((resolve) => {
     const r: { code?: number; out: string; err: string } = { out: '', err: '' }
+    if (quit.aborted) return resolve(r)
     const p = spawnable(isWin ? (findOnPath(s.command) ?? s.command) : s.command, args)
     const child = spawn(p.file, p.args, { env: s.env, stdio: ['ignore', 'pipe', 'pipe'], detached: !isWin, windowsHide: true, windowsVerbatimArguments: p.verbatim })
     child.stdout.setEncoding('utf8').on('data', (d: string) => (r.out += d))
