@@ -548,8 +548,12 @@ export class People {
     // the one kept here, which may carry a key): what they are asked to connect shows its name and mark, not a globe.
     const known = c.scope === 'person' ? entryOf(c) : undefined
     const store = known?.local ? { command: known.local.command, args: known.local.args.filter((a) => !a.includes('{')) } : known?.url && !known.url.includes('{') ? { url: known.url } : {}
-    if (!isAdmin(person)) return { id: c.id, name: c.name, kind: c.kind, auth: c.auth, status: c.status, tools: c.tools, ...(c.scope ? { scope: c.scope } : {}), ...store, ...own }
-    return { ...team, ...(c.args ? { args: redactArgs(c.args) } : {}), ...(c.url ? { url: redactUrl(c.url) } : {}), ...(c.error ? { error: maskSecrets(c.error) } : {}), ...(c.errorDetail ? { errorDetail: maskSecrets(c.errorDetail) } : {}), ...own, ...who }
+    // A computer lent to this server: its address is an id and whose it is, no key. Its person needs it to know it as
+    // theirs and pick its agents (shareComputer), whatever their role; anyone else's only an admin sees as a computer.
+    const node = nodeOf(c.url)
+    const lent = node && person.id && node.owner === person.id ? { url: c.url, ...(c.seenAt ? { seenAt: c.seenAt } : {}) } : {}
+    if (!isAdmin(person)) return { id: c.id, name: c.name, kind: c.kind, auth: c.auth, status: c.status, tools: c.tools, ...(c.scope ? { scope: c.scope } : {}), ...store, ...lent, ...own }
+    return { ...team, ...(c.args ? { args: redactArgs(c.args) } : {}), ...(c.url ? { url: node ? c.url : redactUrl(c.url) } : {}), ...(c.error ? { error: maskSecrets(c.error) } : {}), ...(c.errorDetail ? { errorDetail: maskSecrets(c.errorDetail) } : {}), ...own, ...who }
   }
 
   // Whether this person may see a file or page that came from a conversation (none: everyone).

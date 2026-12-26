@@ -766,7 +766,7 @@ export interface EndpointSettings {
 }
 
 export interface Settings {
-  node?: { apps?: AgentApp[]; folders?: string[]; device?: string } // this computer lent to servers' Tucanos (core/node-server.ts): the apps and folders it lends, and its id there
+  node?: { apps?: AgentApp[]; folders?: string[]; device?: string } // this computer lent to servers' Tucanos (core/node-server.ts): the apps and folders it lends (its id there is core/node-device.ts's; `device`: where versions before kept it)
   workspaceName: string // the person's name: what the agents call them
   workspaceLabel?: string // the workspace's own name, in the switcher; unset: workspaceName
   workspacePicture?: string // on a server, the workspace's own picture at the top of the sidebar (a desktop's is in workspaces.json); unset: its initial
@@ -1191,6 +1191,7 @@ export interface Connector {
   scope?: ConnectorScope // unset: the team's
   // Custom per-call timeout in seconds (custom connectors only); unset uses CONNECTOR_TIMEOUT_DEFAULT_S (120 s).
   timeoutSeconds?: number
+  seenAt?: number // a computer lent to this server: when it was last connected (unset: not since this was kept)
   // On a connector that is each person's, `status` and `error` say nothing (there is no team account):
   // `mine` is the reader's own account, when they connected one, and `people` who connected theirs (admins only).
   mine?: { status: ConnectorStatus; error?: string }

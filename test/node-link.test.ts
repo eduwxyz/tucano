@@ -196,19 +196,20 @@ describe('what only its person reaches', () => {
     expect(namedRequester(db, { kind: 'dm', owner: 'maria' }, [])).toBe('maria')
   })
 
-  it(`one person lends at most ${MAX_COMPUTERS} computers: a new one replaces their oldest off the line, or is refused`, () => {
+  it(`one person lends at most ${MAX_COMPUTERS} computers: a new one replaces the one away the longest, or is refused`, async () => {
     db.addPerson({ id: 'maria', name: 'Maria', role: 'member', about: '' })
     const removed: string[] = []
     let live = false
     const links = new NodeLinks({ db, attach: async () => {}, connected: () => live, remove: async (id) => (removed.push(id), db.removeConnector(id)) })
     const port = (): LinkPort & { closed: boolean } => ({ closed: false, postMessage() {}, on() { return this }, close() { this.closed = true } })
-    for (let i = 0; i < MAX_COMPUTERS; i++) expect(links.attach(port(), { person: 'maria', device: `d${i}`, name: 'Mac' })).toBeTruthy()
-    const first = db.connectors()[0]!.id
-    expect(links.attach(port(), { person: 'maria', device: 'd-new', name: 'Mac' })).toBeTruthy()
-    expect(removed).toEqual([first])
+    for (let i = 0; i < MAX_COMPUTERS; i++) expect(await links.attach(port(), { person: 'maria', device: `d${i}`, name: 'Mac' })).toBeTruthy()
+    db.connectors().forEach((c, i) => db.sawNode(c.id, i === 2 ? 1_000 : 2_000))
+    const longest = db.connectors()[2]!.id
+    expect(await links.attach(port(), { person: 'maria', device: 'd-new', name: 'Mac' })).toBeTruthy()
+    expect(removed).toEqual([longest])
     live = true // all of them on a line now
     const p = port()
-    expect(links.attach(p, { person: 'maria', device: 'd-other', name: 'Mac' })).toBeUndefined()
+    expect(await links.attach(p, { person: 'maria', device: 'd-other', name: 'Mac' })).toBeUndefined()
     expect(p.closed).toBe(true)
     expect(db.connectors()).toHaveLength(MAX_COMPUTERS)
   })

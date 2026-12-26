@@ -105,6 +105,7 @@ import { shortTitle } from '../shared/titles'
 import { loginEnv, MacComputer } from './mac'
 import { NodeLog, NodeServer } from './node-server'
 import { NodeLinks, NodeUplink, type LinkPort } from './node-link'
+import { nodeDevice } from './node-device'
 import { nodeOf } from '../shared/node-link'
 import { findLocalSkills, unpackSkill } from './local-skills'
 import { Routines } from './routines'
@@ -1385,14 +1386,17 @@ const nodeServer = new NodeServer(new MacComputer({ db, dataDir, emit, shoot }),
   log: nodeLog
 })
 const uplinks = new Map<string, { origin: string; token: string; link: NodeUplink }>()
-// This computer's id on the servers it's lent to: made once, kept in its settings.
-function nodeDevice(): string {
-  const had = settings().node?.device
-  if (had) return had
-  const device = randomBytes(12).toString('base64url')
-  db.setSettings({ node: { ...(settings().node ?? {}), device } })
-  return device
+// This computer's id on the servers it's lent to (core/node-device.ts), read once. Versions before kept it in the
+// settings: it moves out of them at the first start, so no backup made from here on carries it.
+let deviceId = ''
+function thisNode(): string {
+  if (deviceId) return deviceId
+  const { device: before, ...node } = settings().node ?? {}
+  const r = nodeDevice({ dir: installDir, before })
+  if (before && r.kept) db.setSettings({ node })
+  return (deviceId = r.device)
 }
+if (!serverMode && defaultWorkspace && settings().node?.device) thisNode()
 function nodeInfo(): NodeInfo {
   const n = settings().node ?? {}
   return { apps: n.apps ?? [], folders: n.folders ?? [], links: [...uplinks.values()].map((u) => u.link.state) }
@@ -1413,14 +1417,14 @@ function setUplinks(name: string, links: { serverId: string; origin: string; tok
   }
   for (const l of links) {
     if (uplinks.has(l.serverId)) continue
-    const link = new NodeUplink({ serverId: l.serverId, origin: l.origin, token: l.token, device: nodeDevice(), name, server: () => nodeServer.mcp(), onStatus: () => emit({ type: 'node', info: nodeInfo() }) })
+    const link = new NodeUplink({ serverId: l.serverId, origin: l.origin, token: l.token, device: thisNode(), name, server: () => nodeServer.mcp(), onStatus: () => emit({ type: 'node', info: nodeInfo() }) })
     uplinks.set(l.serverId, { origin: l.origin, token: l.token, link })
     link.start()
   }
   emit({ type: 'node', info: nodeInfo() })
 }
 // A server's side: a computer that called in (src/server/node-link-http.ts) becomes its person's connector.
-const nodeLinks = new NodeLinks({ db, attach: (id, transport) => connectors.attachNode(id, transport), connected: (id) => connectors.get(id)?.status === 'connected', remove: (id) => connectors.remove(id) })
+const nodeLinks = new NodeLinks({ db, attach: (id, transport) => connectors.attachNode(id, transport), connected: (id) => connectors.get(id)?.status === 'connected', answers: (id) => connectors.nodeAnswers(id), remove: (id) => connectors.remove(id) })
 const backups = join(dataDir, 'backups')
 
 // Agents writing to a person first, about what is stopped on them (src/core/reach.ts).
@@ -5352,10 +5356,10 @@ process.parentPort.on('message', (e) => {
   const port = e.ports[0]
   if (!port) return
   // A computer lent to this server, calling in (src/server/node-link-http.ts): a connector of its person's.
-  const link = e.data as { type?: unknown; person?: unknown; device?: unknown; name?: unknown } | null
+  const link = e.data as { type?: unknown; person?: unknown; key?: unknown; device?: unknown; name?: unknown } | null
   if (link?.type === 'node-link') {
     if (!serverMode) return port.close()
-    nodeLinks.attach(port as unknown as LinkPort, { person: typeof link.person === 'string' ? link.person : undefined, device: link.device, name: link.name })
+    nodeLinks.attach(port as unknown as LinkPort, { person: typeof link.person === 'string' ? link.person : undefined, key: link.key, device: link.device, name: link.name }).catch((e: unknown) => (console.error('[node-link]', e), port.close()))
     return
   }
   const person = hub.add(port, e.data)
