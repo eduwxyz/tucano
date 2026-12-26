@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { setLang } from '../src/shared/lang'
 import type { CoreEvent, Snapshot } from '../src/shared/rpc'
 import { personScope, type Agent, type Approval, type EngineId, type Message, type Person, type Settings } from '../src/shared/types'
@@ -151,6 +151,24 @@ describe('two people', () => {
     hub.emit({ type: 'agent', agent: db.agent('a1')! })
     expect(anaPort.got.map((e) => e.type)).toEqual(['message', 'agent'])
     expect(biaPort.got.slice(-2).map((e) => e.type)).toEqual(['message', 'agent'])
+  })
+
+  it('knows which ports are a phone app, until they close', () => {
+    const [page, phone, odd] = [new FakePort(), new FakePort(), new FakePort()]
+    hub.add(page, { person: bia.id, phone: undefined })
+    hub.add(phone, { person: bia.id, phone: 'android' })
+    hub.add(odd, { person: bia.id, phone: 'fridge' })
+    expect([page, phone, odd].map((p) => hub.phoneOf(p))).toEqual([undefined, 'android', undefined])
+    hub.delete(phone)
+    expect(hub.phoneOf(phone)).toBeUndefined()
+  })
+
+  it('takes a phone app for any other page where the server is told so (TUCANO_PHONE_SNAPSHOT=0)', () => {
+    vi.stubEnv('TUCANO_PHONE_SNAPSHOT', '0')
+    onTestFinished(() => void vi.unstubAllEnvs())
+    const phone = new FakePort()
+    hub.add(phone, { person: bia.id, phone: 'android' })
+    expect(hub.phoneOf(phone)).toBeUndefined()
   })
 
   it("an approval from a DM reaches its deciders and requester, never the rest; one in a channel, whoever reads it", () => {

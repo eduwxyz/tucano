@@ -14,6 +14,7 @@ import type { Db } from './db'
 import { can, isAdmin, isPersonalSetting, must } from './policy-people'
 import { maskSecrets } from './step-text'
 import { harnessSummary } from './mcp'
+import { isPhoneApp, type PhoneApp } from './phone-snapshot'
 import { agentsFor, assertAgentVisible, pairLabelFor, peopleFor, seesAgent, viewedConversations, withinAccess } from './access-policy'
 import { cleanAccess, covers, EVERYTHING, restricted, sharedAccess, visibleAgentIds } from '../shared/access'
 import { requesterDecides } from '../shared/actions'
@@ -1205,6 +1206,7 @@ export interface PortLike {
 export class Hub<P extends PortLike> {
   private ports = new Map<P, string>() // port → person id
   private devices = new Map<P, string>() // port → the hash of the key it signed in with (a server's browser)
+  private phones = new Map<P, PhoneApp>() // port → the phone app at the other end, when it is one
 
   constructor(private people: People, private db: Db) {}
 
@@ -1218,16 +1220,24 @@ export class Hub<P extends PortLike> {
     this.ports.set(port, person.id)
     const device = (data as { device?: unknown } | null | undefined)?.device
     if (typeof device === 'string') this.devices.set(port, device)
+    const phone = (data as { phone?: unknown } | null | undefined)?.phone
+    // TUCANO_PHONE_SNAPSHOT=0: the phones get the window's snapshot again, with no new version (docs/server.md).
+    if (isPhoneApp(phone) && process.env['TUCANO_PHONE_SNAPSHOT'] !== '0') this.phones.set(port, phone)
     return person
   }
 
   delete(port: P): void {
     this.ports.delete(port)
     this.devices.delete(port)
+    this.phones.delete(port)
   }
 
   deviceOf(port: P): string | undefined {
     return this.devices.get(port)
+  }
+
+  phoneOf(port: P): PhoneApp | undefined {
+    return this.phones.get(port)
   }
 
   // A device disconnected: the connections it opened end at once.

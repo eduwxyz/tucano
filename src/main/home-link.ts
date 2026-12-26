@@ -13,6 +13,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createServer, type Server } from 'node:https'
 import { homedir } from 'node:os'
 import { extname, join, normalize, resolve, sep } from 'node:path'
+import type { PhoneApp } from '../core/phone-snapshot'
+import { phoneApp } from '../server/event-stream'
 import { ARTIFACT_CSP, BASE_HEADERS, decodedPath, Doors } from '../server/guard'
 import { deviceLabel, PairCodes } from '../server/pair-codes'
 import { pairingLink } from '../shared/servers'
@@ -26,8 +28,8 @@ export interface HomeCore {
   deviceKey(label: string): Promise<string | undefined>
   // A port to the core as this person: what the core says comes to onMessage. `device`: the hash of
   // the key the phone signed in with, so the core can end this line when that device is disconnected
-  // (Settings › Celular › Seu iPhone); then onClose.
-  open(person: string, onMessage: (msg: unknown) => void, o?: { device?: string; onClose?: () => void }): { post(data: unknown): void; close(): void }
+  // (Settings › Celular › Seu iPhone); then onClose. `phone`: which app it is, for the snapshot made for it.
+  open(person: string, onMessage: (msg: unknown) => void, o?: { device?: string; phone?: PhoneApp; onClose?: () => void }): { post(data: unknown): void; close(): void }
   // Where a document of Documentos is, when this person may see it (`v`: an older version); undefined for a refusal and a missing file alike.
   docFile(person: string, doc: string, v?: number): Promise<{ path: string; kind: string } | undefined>
   // Where the workspace keeps what agents showed (artifacts/<id>/<name>) and the documents (documents/).
@@ -201,6 +203,7 @@ export class HomeLink {
       const device = createHash('sha256').update(key).digest('base64url')
       const port = core.open(who.id, (msg) => void (!res.writableEnded && res.write(`data: ${JSON.stringify(msg)}\n\n`)), {
         device,
+        phone: phoneApp(req.headers['user-agent']),
         onClose: () => {
           if (this.streams.delete(id)) this.o.onChange?.()
           if (!res.writableEnded) res.end()

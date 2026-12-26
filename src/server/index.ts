@@ -35,7 +35,7 @@ import { openSigned, signedFor, verifyLocal } from '../core/local-paths'
 import { pairingLink } from '../shared/servers'
 import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM, RELOAD_SHIM } from './web-shim'
 import { appFile } from './app-files'
-import { messageJson, openEventStream } from './event-stream'
+import { messageJson, openEventStream, phoneApp } from './event-stream'
 import { BOOT_SLOW_MS, bootScreen } from '../shared/boot-screen'
 import { Grants, invitePage, joinFields, NO_ACCESS_PAGE, notifyNote, personNotice, Signins, Streams, UNAUTHORIZED_TEXT, Viewers, type Stream, type Who } from './people'
 import type { InviteInfo, Person } from '../shared/types'
@@ -541,7 +541,7 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     // Gone while signing in was being checked: its close has passed, so nothing below would ever be undone.
     if (req.destroyed || res.destroyed || res.closed) return
     // Once the line is closed (the person removed, a device disconnected), a late answer goes nowhere.
-    // Compressed for a page that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
+    // Compressed for a page or a phone that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
     const line = openEventStream(res, { acceptEncoding: req.headers['accept-encoding'], userAgent: req.headers['user-agent'] }, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
     const port = new Port((msg) => line.write(`data: ${messageJson(msg)}\n\n`))
     const id = randomUUID()
@@ -560,7 +560,8 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     const cookie = cookieToken(req)
     // What kind of app opened it (the desktop app's server window, the phone, a browser), for the usage data's count of who opened Tucano.
     const client = clientKind(req.headers['user-agent'])
-    toCore(who.owner ? { client } : { person: who.person, client, ...(cookie && PERSON_KEY.test(cookie) ? { device: createHash('sha256').update(cookie).digest('base64url') } : {}) }, [port])
+    const phone = phoneApp(req.headers['user-agent'])
+    toCore(who.owner ? { client, phone } : { person: who.person, client, phone, ...(cookie && PERSON_KEY.test(cookie) ? { device: createHash('sha256').update(cookie).digest('base64url') } : {}) }, [port])
     req.on('close', () => {
       clearInterval(beat)
       streams.delete(id)

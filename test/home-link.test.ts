@@ -34,13 +34,15 @@ describe('isLocalAddress', () => {
 
 const OWNER: Person = { id: 'owner-1', name: 'Eduardo', role: 'owner' } as Person
 
-function fakeCore(dir: string): HomeCore & { keys: string[]; posted: unknown[]; say: (m: unknown) => void } {
+function fakeCore(dir: string): HomeCore & { keys: string[]; posted: unknown[]; phones: unknown[]; say: (m: unknown) => void } {
   const keys: string[] = []
   const posted: unknown[] = []
+  const phones: unknown[] = []
   let listener: ((m: unknown) => void) | undefined
   return {
     keys,
     posted,
+    phones,
     say: (m) => listener?.(m),
     auth: async (key) => (keys.includes(key) ? OWNER : undefined),
     docFile: async () => undefined,
@@ -49,7 +51,8 @@ function fakeCore(dir: string): HomeCore & { keys: string[]; posted: unknown[]; 
       keys.push(k)
       return k
     },
-    open: (_person, onMessage) => {
+    open: (_person, onMessage, o) => {
+      phones.push(o?.phone)
       listener = onMessage
       return { post: (d) => posted.push(d), close: () => (listener = undefined) }
     },
@@ -72,9 +75,9 @@ function call(port: number, path: string, o: { method?: string; body?: string; c
 }
 
 // The first lines of an event stream, then it hangs up.
-function listen(port: number, key: string, until: (text: string) => boolean): Promise<string> {
+function listen(port: number, key: string, until: (text: string) => boolean, userAgent?: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port, path: '/events', rejectUnauthorized: false, headers: { cookie: `tucano=${key}` } }, (res) => {
+    const req = request({ host: '127.0.0.1', port, path: '/events', rejectUnauthorized: false, headers: { cookie: `tucano=${key}`, ...(userAgent ? { 'user-agent': userAgent } : {}) } }, (res) => {
       let text = ''
       res.on('data', (c) => {
         text += c
@@ -131,6 +134,13 @@ describe('HomeLink', () => {
     const client = /event: hello\ndata: (\S+)/.exec(text)?.[1]
     expect(client).toBeTruthy()
     expect(text).toContain('data: {"hi":true}')
+  })
+
+  it('tells the core which phone app it is, by its user agent', async () => {
+    const port = await link.start(47365, '127.0.0.1')
+    const key = (await core.deviceKey('Celular'))!
+    for (const ua of ['Tucano/12 CFNetwork/1568.100.1 Darwin/24.0.0', 'Tucano/1.4.0', 'okhttp/5.5.1']) await listen(port, key, (t) => t.includes('hello'), ua)
+    expect(core.phones).toEqual(['ios', 'android', undefined])
   })
 
   it('takes requests on the stream it opened, and nobody else’s', async () => {

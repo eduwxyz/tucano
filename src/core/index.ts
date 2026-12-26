@@ -128,6 +128,7 @@ import { companyNetwork } from './network'
 import { flushTelemetry, operationEngines, otelConfig, reloadTelemetry, stopTelemetry, takeOtelEnv, testTelemetry, tracedEngines, tracesWanted, tracing, type OtelConfig } from './telemetry'
 import { endpointError, NO_TRACES, parseHeaders, screenConfig, tracesUrl, type StoredTraces } from './traces-settings'
 import { briefSteps } from '../shared/run-brief'
+import { phoneSnapshot, phoneSteps, type PhoneApp } from './phone-snapshot'
 import { callMiniApp, dataMiniApp, miniAppDir, removeMiniAppPagesIn } from './mini-apps'
 import { readMiniAppDataOp } from '../shared/mini-app-kit'
 import { BUILD_SECRET, consentOf, usageLock, usageTransport, UsageTelemetry } from './usage-telemetry'
@@ -659,7 +660,7 @@ const hub = new Hub<MessagePortMain>(people, db)
 // The conversation each person has open: what arrives there is read already.
 const viewing = new Map<string, string | null>()
 let closing = false
-type Ctx = { person: Person; device?: string; via?: string } // device: the hash of the key a server's page signed in with; via: a harness key's name (src/core/mcp.ts)
+type Ctx = { person: Person; device?: string; phone?: PhoneApp; via?: string } // device: the hash of the key a server's page signed in with; phone: the phone app asking, when it is one; via: a harness key's name (src/core/mcp.ts)
 const ownerCtx = (): Ctx => ({ person: db.owner() })
 // What the workspace switcher shows of this workspace: its name, whether it's paused, and two
 // counts. Coalesced: a reply streaming updates its message many times a second.
@@ -3170,7 +3171,8 @@ const api: Handlers = {
       isolatedComputers: !serverMode || onPath('docker'),
       demoServer: existsSync(demoPath) ? { command: 'node', args: [demoPath] } : undefined
     }, { server: serverMode })
-    return { ...snap, messages: snap.messages.map(briefSteps), ...(serverMode ? { zone: snap.settings.timeZone ?? '' } : {}) }
+    const whole = { ...snap, messages: snap.messages.map(briefSteps), ...(serverMode ? { zone: snap.settings.timeZone ?? '' } : {}) }
+    return ctx.phone ? phoneSnapshot(whole, ctx.phone) : whole
   }),
   // The whole of what one step got back. A message's steps go to everyone who reads the conversation;
   // this is what a command printed or a tool returned (a file of someone's computer, rows of a
@@ -3205,7 +3207,8 @@ const api: Handlers = {
     const page = db.messagesBefore(conversationId, before, PAGE, start?.conversationId === conversationId ? start.at : undefined)
     const messages = people.pageFor(ctx.person, page.messages)
     // Past the heritage, to a member, there's nothing more to read.
-    return { messages: messages.map(briefSteps), since: messages.length < page.messages.length ? 0 : page.since }
+    const brief = messages.map(briefSteps)
+    return { messages: ctx.phone ? brief.map(phoneSteps) : brief, since: messages.length < page.messages.length ? 0 : page.since }
   },
   threadMessages: ({ rootId }, ctx) => {
     const root = db.message(rootId)
@@ -5325,7 +5328,7 @@ function handle(port: MessagePortMain, req: Request): void {
   const wrong = paramsError(req.method as Method, req.params) ?? limitError(req.method as Method, req.params)
   if (wrong) return reply({ error: wrong })
   Promise.resolve()
-    .then(() => (admit(person, req.method as Method), fn(req.params ?? {}, { person, device: hub.deviceOf(port) })))
+    .then(() => (admit(person, req.method as Method), fn(req.params ?? {}, { person, device: hub.deviceOf(port), phone: hub.phoneOf(port) })))
     .then(
       (result) => {
         reply({ result })

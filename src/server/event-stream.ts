@@ -1,22 +1,38 @@
-// A page's event stream (GET /events). Its first answer is the whole workspace (the snapshot), several
-// megabytes of JSON on a big one, and every time a page comes back after a sleep it asks for it again:
-// as is, a slow connection waits minutes on a black page. Compressed (gzip, flushed at each event so
-// nothing waits in the compressor), it's about a quarter of that.
+// The event stream of a page or a phone app (GET /events). Its first answer is the whole workspace (the
+// snapshot), several megabytes of JSON on a big one, and every time a page or a phone comes back after a
+// sleep it asks for it again: as is, a slow connection waits minutes on an empty screen. Compressed (gzip,
+// flushed at each event so nothing waits in the compressor), it's about a third of that.
 //
-// Only for a page (a browser, the desktop app's server window): the phone apps read this stream with
-// their own code (tucano-ios Link.swift, Link.kt), which is left exactly as it was.
+// The phone apps read this stream with their own code (mobile/ios Link.swift, mobile/android Http.ts), but
+// the system's HTTP under it asks for gzip and undoes it by itself, handing over each event as it arrives.
+// Those apps can't be changed once installed: TUCANO_PHONE_GZIP=0 has a server send them the stream as it
+// is again, with no new version (docs/server.md).
 import { constants, createGzip } from 'node:zlib'
 import type { ServerResponse } from 'node:http'
+import type { PhoneApp } from '../core/phone-snapshot'
 import { accepts } from './app-files'
 
 export type EventStream = { write: (text: string) => void; end: () => void; compressed: boolean }
 
 export const isPage = (userAgent: string | undefined): boolean => /\bMozilla\//.test(userAgent ?? '')
 
+// Which phone app opened it, for what the core sends it (src/core/phone-snapshot.ts). The iPhone's network library
+// names the app and its build ("Tucano/12 CFNetwork/3860.500"); on Android, React Native names the app and its version
+// ("Tucano/1.4.0"). Only those whose code was read for it: an iPhone app from before 1.4.0 (build 12), and the Android
+// app from before React Native ("okhttp/5.5.1"), get what they always got, compressed.
+export function phoneApp(userAgent = ''): PhoneApp | undefined {
+  const [, iphone] = /^Tucano\/(\d+)\S* CFNetwork\//.exec(userAgent) ?? []
+  if (iphone) return Number(iphone) >= 12 ? 'ios' : undefined
+  return /^Tucano\/\d+\.\S+$/.test(userAgent) ? 'android' : undefined
+}
+
+export const isPhone = (userAgent: string | undefined): boolean => /\bCFNetwork\/|^(?:okhttp|Tucano)\//.test(userAgent ?? '')
+
 export function openEventStream(res: ServerResponse, req: { acceptEncoding?: string; userAgent?: string }, headers: Record<string, string>): EventStream {
   // Gone while signing in was being checked: nothing to open, and no compressor left behind.
   if (res.destroyed || res.closed) return { compressed: false, write: () => {}, end: () => {} }
-  const gzip = isPage(req.userAgent) && accepts(req.acceptEncoding, 'gzip')
+  const phone = isPhone(req.userAgent) && process.env['TUCANO_PHONE_GZIP'] !== '0'
+  const gzip = (phone || isPage(req.userAgent)) && accepts(req.acceptEncoding, 'gzip')
   if (!gzip) {
     res.writeHead(200, headers).flushHeaders()
     return {
@@ -25,7 +41,7 @@ export function openEventStream(res: ServerResponse, req: { acceptEncoding?: str
       end: () => void (!res.writableEnded && res.end())
     }
   }
-  // Sent now, not with the first bytes the compressor lets out: the page knows at once the line is up.
+  // Sent now, not with the first bytes the compressor lets out: whoever opened it knows at once the line is up.
   res.writeHead(200, { ...headers, 'content-encoding': 'gzip', vary: 'accept-encoding' }).flushHeaders()
   // Z_SYNC_FLUSH on every write: each event leaves at once, whole, as it would uncompressed.
   const z = createGzip({ level: 6, flush: constants.Z_SYNC_FLUSH })
