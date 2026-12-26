@@ -1,0 +1,13 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal" android:background="#211F1D" android:gravity="center"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:id="@+id/quick_today" android:layout_width="0dp"
+        android:layout_height="match_parent" android:gravity="center" android:layout_weight="1"
+        android:textColor="#FFB574" android:textStyle="bold" android:text="@string/quick_today" />
+    <TextView android:id="@+id/quick_chats" android:layout_width="0dp"
+        android:layout_height="match_parent" android:gravity="center" android:layout_weight="1"
+        android:textColor="#FFB574" android:textStyle="bold" android:text="@string/quick_chats" />
+    <TextView android:id="@+id/quick_team" android:layout_width="0dp"
+        android:layout_height="match_parent" android:gravity="center" android:layout_weight="1"
+        android:textColor="#FFB574" android:textStyle="bold" android:text="@string/quick_team" />
+</LinearLayout>

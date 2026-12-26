@@ -19,7 +19,10 @@ struct RootView: View {
     @AppStorage private var aiConsent: Bool // this person said yes to what goes to the AI providers, for this Tucano
     var switchServer: () -> Void
 
-    init(server: Server, token: String, switchServer: @escaping () -> Void) {
+    @Binding private var widgetTab: Int?
+
+    init(server: Server, token: String, widgetTab: Binding<Int?> = .constant(nil), switchServer: @escaping () -> Void) {
+        _widgetTab = widgetTab
         self.server = server
         _store = State(initialValue: Store(server: server, token: token))
         _aiConsent = AppStorage(wrappedValue: false, "ai-consent-\(server.id.uuidString)")
@@ -33,6 +36,13 @@ struct RootView: View {
     var body: some View {
         if aiConsent {
             tabs
+                .onChange(of: widgetTab, initial: true) { _, target in
+                    guard let target else { return }
+                    widgetTab = nil
+                    closeCovers()
+                    paths[target] = []
+                    tab = target
+                }
         } else {
             // The first minutes (Onboarding.swift): ends with the agreement given, then the tabs.
             OnboardingFlow(done: { withAnimation { aiConsent = true } }, leave: switchServer)

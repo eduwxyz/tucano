@@ -35,7 +35,7 @@ import { Icon, Icons, type IconName } from '../ui/Design'
 import { t } from '../ui/L10n'
 import { SheetOverlay } from '../ui/Scaffolds'
 import { alpha, body, useTheme } from '../ui/Theme'
-import { Links } from './Links'
+import { Links, consumeWidgetTab, useWidgetTab } from './Links'
 import { type Entry, LocalNav, LocalTabShown, Nav, Route, useNavState } from './Nav'
 import { Notifications, useOpening } from './Notifications'
 import type { Server } from './Servers'
@@ -102,6 +102,13 @@ function Tabs({ switchServer }: { switchServer: () => void }) {
   const insets = useSafeAreaInsets()
   const nav = useRef(new Nav()).current
   useNavState(nav)
+  const target = useWidgetTab()
+  useEffect(() => {
+    if (target == null) return
+    consumeWidgetTab()
+    nav.top(target)
+    nav.tab = target
+  }, [target, nav])
   const keyboard = useKeyboardShown()
   const [askName, setAskName] = useState(false)
   const askedName = useRef(false)

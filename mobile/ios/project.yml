@@ -23,6 +23,25 @@ packages:
     path: Core
 
 targets:
+  QuickWidget:
+    type: app-extension
+    platform: iOS
+    sources: [QuickWidget]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: sh.tucano.ios.QuickWidget
+        DEVELOPMENT_TEAM: 9N9CL6P6RG
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+    info:
+      path: QuickWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Tucano
+        CFBundleVersion: "12"
+        CFBundleShortVersionString: "1.4.0"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+
   Tucano:
     type: application
     platform: iOS
@@ -30,6 +49,8 @@ targets:
       - path: Tucano
     dependencies:
       - package: TucanoCore
+      - target: QuickWidget
+        embed: true
     scheme:
       testTargets: [TucanoUITests]
     info:
