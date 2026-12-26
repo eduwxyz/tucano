@@ -112,6 +112,7 @@ describe('a server that asks for the sign-in only on a call', () => {
 
   it('the store marks LogBrew, and not a server that asks before connecting', () => {
     expect(signsInFirst('https://logbrew.co/mcp')).toBe(true)
+    expect(signsInFirst('https://mcp.mint.gg/mcp')).toBe(true)
     expect(signsInFirst('https://mcp.sentry.dev/mcp')).toBe(false)
     expect(signsInFirst(undefined)).toBe(false)
   })

@@ -268,6 +268,7 @@ export const CATALOG: CatalogEntry[] = [
   e('canva', 'Canva', 'https://mcp.canva.com/mcp', 'design', 'shared.connectorCatalog.about.canva'),
   e('webflow', 'Webflow', 'https://mcp.webflow.com/mcp', 'design', 'shared.connectorCatalog.about.webflow'),
   e('wix', 'Wix', 'https://mcp.wix.com/mcp', 'design', 'shared.connectorCatalog.about.wix'),
+  e('mint', 'Mint', 'https://mcp.mint.gg/mcp', 'design', 'shared.connectorCatalog.about.mint', 'oauth', { signsInFirst: true }),
 
   e('context7', 'Context7', 'https://mcp.context7.com/mcp', 'research', 'shared.connectorCatalog.about.context7', 'none'),
   e('huggingface', 'Hugging Face', 'https://huggingface.co/mcp', 'research', 'shared.connectorCatalog.about.huggingface', 'none'),

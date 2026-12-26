@@ -3176,6 +3176,7 @@
   "shared.connectorCatalog.about.logbrew": "Errors, logs, traces and product analytics",
   "shared.connectorCatalog.about.metabase": "Questions, dashboards and queries",
   "shared.connectorCatalog.about.microsoft-365": "Outlook, Teams, OneDrive and SharePoint of a work or school account",
+  "shared.connectorCatalog.about.mint": "3D models, images, video and audio, made with paid Credits",
   "shared.connectorCatalog.about.mofi": "Accounts, cards and spending from your Brazilian banks, through Open Finance",
   "shared.connectorCatalog.about.monday": "Boards, items and updates",
   "shared.connectorCatalog.about.neon": "Postgres databases, branches and migrations",
