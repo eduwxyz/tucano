@@ -4,8 +4,25 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Novo:** o 1Password Environments entra na loja de conectores, em Desenvolvimento: o agente vê os nomes dos segredos dos seus Environments, sem nunca ver os valores. Precisa do app do 1Password no computador que roda o conector; escritas e montagens locais de .env começam desligadas.
+> - **Novo:** o Monid entra na loja de conectores, em Pesquisa: dados e endpoints de pesquisa do TikTok, YouTube e Reddit. Ele é um gateway pago: algumas consultas gastam saldo da sua carteira pré-paga no Monid, e o aviso aparece antes de conectar.
+> - **Melhorado:** um agente num endpoint próprio, com muitos conectores, não manda mais todas as ferramentas em cada chamada ao modelo. As que ele não usou nos últimos dias ficam atrás de uma busca: cada chamada fica bem menor, e a primeira vez que ele usa uma delas numa resposta custa uma chamada a mais.
+> - **Corrigido:** num endpoint próprio, uma ferramenta que demorava mais de um minuto era dada como falha, mesmo continuando a rodar, e o agente podia tentar de novo. Agora ele espera até 15 minutos.
+> - **Corrigido:** uma trava breve na pasta não impede mais a pasta antiga de dados de mudar de lugar. Quando o rename falha com EPERM, EACCES ou EBUSY, ele tenta de novo por um instante antes de desistir.
+
+### Added
+
+- **1Password Environments in the connector store.** Runs the 1Password desktop app's MCP server on the machine running the connector, in Development. The agent can list Environments and secret names (never values) after authorizing in 1Password; writes and local .env mounts start off until turned on.
+- **Monid in the connector store.** TikTok, YouTube and Reddit data and research endpoints, in Research. It signs in through the browser with OAuth. Monid is a paid gateway: some queries cost money from your prepaid Monid wallet, and the store says so before connecting.
+
+### Changed
+
+- **Smaller calls on your own endpoint.** An agent on an endpoint sent every connector tool, schema and all, with every model call. When that adds up to more than about 6k tokens, the connector tools it hasn't used lately now wait behind a search, as they already do on Claude Code: with 217 tools from public MCP servers the first call goes from about 82k tokens to 8k. Using one of them costs one more call for the search. Calls still go through the same approvals.
+
 ### Fixed
 
+- **Long tools on your own endpoint.** A tool that took more than a minute was reported to the model as failed while it was still running, so the agent could run it again. It is now waited for up to 15 minutes, as on Claude Code and Codex, and stopping the reply no longer waits for the tool to finish.
 - **A brief folder lock no longer stops the old data folder from moving.** When the rename of the folder fails with EPERM, EACCES or EBUSY, it retries for a moment before giving up.
 
 ## [0.9.1] - 2026-12-26

@@ -1242,14 +1242,16 @@ export class ConnectorManager {
     const listed: Parameters<Db['syncTools']>[1] = []
     // A tool the catalog knows only reads (Microsoft's sign-in, which hands the person a code): a reader may call it too.
     const c = this.deps.db.connector(id)
-    const reads = new Set((c && entryOf(c)?.readTools) ?? [])
+    const entry = c && entryOf(c)
+    const reads = new Set(entry?.readTools ?? [])
+    const off = new Set(entry?.offTools ?? [])
     const had = nodeOf(c?.url) ? new Map(this.deps.db.tools(id).map((t) => [t.name, t.enabled])) : undefined
     let cursor: string | undefined
     do {
       const page = await client.listTools(cursor ? { cursor } : undefined)
       for (const t of page.tools) {
         const known = reads.has(t.name) ? ('read' as const) : undefined
-        listed.push({ name: t.name, description: t.description ?? '', inputSchema: t.inputSchema as Record<string, unknown>, cls: known ?? classify(t), legacyCls: known ?? legacyClassify(t), floor: floorOf(t), highRisk: saysHighRisk(t), ...(had?.get(NODE_SHOWS[t.name] ?? '') ? { on: true } : {}) })
+        listed.push({ name: t.name, description: t.description ?? '', inputSchema: t.inputSchema as Record<string, unknown>, cls: known ?? classify(t), legacyCls: known ?? legacyClassify(t), floor: floorOf(t), highRisk: saysHighRisk(t), ...(had?.get(NODE_SHOWS[t.name] ?? '') ? { on: true } : {}), ...(off.has(t.name) ? { off: true } : {}) })
       }
       cursor = page.nextCursor
     } while (cursor)
