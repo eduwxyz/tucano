@@ -168,6 +168,7 @@ export const CATALOG: CatalogEntry[] = [
   e('prisma', 'Prisma', 'https://mcp.prisma.io/mcp', 'dev', 'shared.connectorCatalog.about.prisma'),
   e('netlify', 'Netlify', 'https://netlify-mcp.netlify.app/mcp', 'dev', 'shared.connectorCatalog.about.netlify'),
   e('railway', 'Railway', 'https://mcp.railway.com', 'dev', 'shared.connectorCatalog.about.railway'),
+  e('depot', 'Depot', 'https://mcp.depot.dev/mcp', 'dev', 'shared.connectorCatalog.about.depot'),
   e('jam', 'Jam', 'https://mcp.jam.dev/mcp', 'dev', 'shared.connectorCatalog.about.jam'),
   // A public database of known vulnerabilities, by package and by CVE: no account, no key. Its two tools
   // only read: execute runs one of its lookups (a CVE, a package, a lockfile checked), never a change.
