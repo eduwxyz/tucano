@@ -90,6 +90,16 @@ describe('a computer lent to a server', () => {
     expect(connectors.get(id)?.status).toBe('disconnected')
   })
 
+  it('gone in the middle of a command, the call ends at once, in the words the reply takes for a computer that is off (runs.ts)', async () => {
+    const mac = { cwd: () => dir, call: async () => (ran.push('hang'), new Promise(() => {})) }
+    lent = await lend({ node: new NodeServer(mac as never, {}), db, connectors })
+    await until(connected)
+    const call = connectors.call(lent.id()!, NODE_BASH, { command: 'sleep 600' }).catch((e: Error) => e.message)
+    await until(() => ran.length === 1)
+    await lent.stop()
+    expect(await call).toMatch(/^Connection closed/)
+  })
+
   it('a key the server no longer takes: refused, and it says to connect the server again', async () => {
     lent = await lend({ node, db, connectors, token: 'old-key', keys: { 'the-key': {} } })
     await until(() => last(lent!.statuses) === 'refused')

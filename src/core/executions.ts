@@ -2,17 +2,17 @@
 import { firstLine } from '../shared/titles'
 import { countedTokens, OK_STATUSES, type ExecutionFilter, type ExecutionPage, type ExecutionQuery, type ExecutionRow, type ExecutionStep, type Message, type RunStatus, type ToolStat } from '../shared/types'
 import { toolName } from '../shared/tool-aliases'
-import type { Db } from './db'
+import type { Db, ReplyOutcome as Outcome } from './db'
 
 const DAY = 86_400_000
 const PREVIEW_MAX = 120
 const PAGE = 50
+const MOST = 600 // rows in one answer, for a screen that only counts them
 
 export type CanRead = (reply: Pick<Message, 'conversationId' | 'at'>) => boolean
 // The Tuca is the app's own, like the router and memory: Usage counts it backstage, not as the team's work.
 export const backstage = (db: Db): Set<string> => new Set(db.agents().flatMap((a) => (a.kind === 'tuca' ? [a.id] : [])))
 
-type Outcome = ReturnType<Db['agentReplyOutcomes']>[number]
 
 // How long it took: what the harness reported, else from when this attempt started to when it ended.
 const durationOf = (r: Outcome): number | undefined => r.ms ?? (r.endedAt === undefined ? undefined : Math.max(0, r.endedAt - (r.startedAt ?? r.at)))
@@ -79,18 +79,30 @@ export function toolStats(replies: Pick<Message, 'run'>[]): ToolStat[] {
   return [...byTool].map(([tool, t]) => ({ tool, uses: t.uses, p95: percentile(t.times, 0.95), errorRate: t.failed / t.uses })).sort((a, b) => (b.p95 ?? -1) - (a.p95 ?? -1))
 }
 
+// `after`: what is left of the list, one more than fits when there is more.
+const pageOf = (db: Db, after: Outcome[], size: number): Pick<ExecutionPage, 'rows' | 'next'> => {
+  const shown = after.slice(0, size)
+  const last = shown.at(-1)
+  return { rows: shown.map((r) => toRow(db, r)), next: after.length > size && last ? { at: last.at, id: last.id } : undefined }
+}
+
 export function executions(db: Db, canRead: CanRead, query: ExecutionQuery, now = Date.now()): ExecutionPage {
   const { agentId, status, beforeAt, beforeId } = query
   const app = backstage(db)
-  const selected = db.agentReplyOutcomes(now - query.days * DAY).filter((r) => r.status !== 'working' && !app.has(r.agentId) && (!agentId || r.agentId === agentId) && (!status || IN_FILTER[status].has(r.status)) && canRead(r))
-  const times = selected.flatMap((r) => durationOf(r) ?? [])
+  const picked = (r: Outcome): boolean => r.status !== 'working' && !app.has(r.agentId) && (!agentId || r.agentId === agentId) && (!status || IN_FILTER[status].has(r.status)) && canRead(r)
   // By position in the order (newest first, then id), so a reply landing meanwhile moves nothing.
-  const after = beforeAt !== undefined && beforeId !== undefined ? selected.filter((r) => r.at < beforeAt || (r.at === beforeAt && r.id < beforeId)) : selected
-  const shown = after.slice(0, PAGE)
-  const last = shown.at(-1)
+  const left = (r: Outcome): boolean => beforeAt === undefined || beforeId === undefined || r.at < beforeAt || (r.at === beforeAt && r.id < beforeId)
+  const since = now - query.days * DAY
+  if (query.rows != null) {
+    const size = Math.min(MOST, Math.max(1, Math.floor(query.rows)))
+    const after: Outcome[] = []
+    for (const r of db.latestReplyOutcomes(since)) if (picked(r) && left(r) && after.push(r) > size) break
+    return pageOf(db, after, size)
+  }
+  const selected = db.agentReplyOutcomes(since).filter(picked)
+  const times = selected.flatMap((r) => durationOf(r) ?? [])
   return {
-    rows: shown.map((r) => toRow(db, r)),
-    next: after.length > PAGE && last ? { at: last.at, id: last.id } : undefined,
+    ...pageOf(db, selected.filter(left), PAGE),
     count: selected.length,
     p50: percentile(times, 0.5),
     p95: percentile(times, 0.95),

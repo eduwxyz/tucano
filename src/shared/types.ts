@@ -1854,6 +1854,7 @@ export const OK_STATUSES: ReadonlySet<RunStatus> = new Set<RunStatus>(['done', '
 export type ExecutionFilter = 'ok' | 'failed' | 'stopped'
 export interface ExecutionQuery {
   days: number // how far back
+  rows?: number // this many rows (600 at most) and nothing worked out over the rest, for a screen that counts them itself; unset, a page of 50
   agentId?: string
   status?: ExecutionFilter
   beforeAt?: number // with beforeId: the page after this row
@@ -1864,7 +1865,7 @@ export type ExecutionCursor = Pick<ExecutionRow, 'at' | 'id'>
 export interface ExecutionPage {
   rows: ExecutionRow[]
   next?: ExecutionCursor // there's more after this page
-  count: number // all that the filters select, past this page
+  count?: number // all that the filters select, past this page; unset when only rows were asked for
   p50?: number // ms; unset with nothing selected
   p95?: number
   errorRate?: number // 0 to 1
