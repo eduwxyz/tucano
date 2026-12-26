@@ -9,6 +9,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Melhorado:** o agente não perde mais o fio quando você aperta **Parar**, quando manda o primeiro print ou arquivo da conversa, ou quando volta depois de uma hora. Antes, a resposta seguinte só via o que tinha sido escrito na conversa: o que ele tinha lido e feito se perdia, e ele lia tudo de novo. Parar guarda o fio no Claude Code e no Codex; depois de uma hora, uma conversa muito longa ainda recomeça do resumo.
 > - **Corrigido:** na página do agente, a janela de adicionar contato do WhatsApp abria dentro do bloco, cortada, e o menu de como ele responde sumia perto do fim da tela.
 > - **Corrigido:** um agente que editava um arquivo com mais de 200 mil caracteres apagava o que vinha depois disso e dizia que tinha editado. Agora ele edita o arquivo inteiro. O que ele não consegue mudar sem estragar (mais de 10 MB, ou um texto que não é UTF-8) ele recusa, e diz por quê.
+> - **Corrigido:** o seu computador emprestado a um servidor continua sendo o mesmo depois que os dados do app são apagados ou trocados. Antes ele aparecia de novo com o mesmo nome, e os agentes diziam que estava desligado, com ele ligado. Se você já tem repetidos, Conectores mostra qual está conectado agora e quando cada um foi visto por último, e o agente diz qual falta liberar.
 
 ### Added
 
@@ -22,6 +23,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 - **The window to add a WhatsApp contact opens over the whole page again.** On an agent's page it opened inside the block it came from, cut by the end of the screen. The menu to choose how an agent answers also opened off the screen when it was near the bottom.
 - **Editing a long file no longer cuts it.** `edit_file` wrote back what `read_file` shows the model, which stops at 200,000 characters: the rest of the file was lost, and the agent was told the edit went fine. It now edits the file as it is on disk, on this computer, on a connected one and in the Linux computer. A file it would spoil (over 10 MB, or text that isn't UTF-8) is refused and left as it was.
+- **A lent computer stays the same computer when its app loses its data.** Its id lived in the app's database: once that was deleted or replaced, the server made a second connector with the same name, and the agents kept their access to the first, which never connected again. The id now has a file of its own, and the server also knows the computer by its device's key, so it gets its connector back with the agents' access and the rules. Repeated ones from before aren't merged, since nothing proves they are the same: Connectors says which is connected now and when each was last seen, and an agent says "not connected" instead of "off", and which computer to give it access to. People who don't own the server now see their own computer in Connectors too.
 
 ## [0.9.0] - 2026-12-24
 
