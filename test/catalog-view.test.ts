@@ -19,6 +19,7 @@ describe('catalogView', () => {
     expect(view.find((v) => v.id === 'monid')).toMatchObject({ category: 'research', auth: 'oauth', warning: expect.stringContaining('Monid') })
     expect(view.find((v) => v.id === '1password')).toMatchObject({ category: 'dev', auth: 'none', runs: '1password-mcp', note: expect.stringContaining('1Password') })
     expect(view.find((v) => v.id === 'microsoft-365')?.note).toBeDefined()
+    expect(view.find((v) => v.id === 'roam')).toMatchObject({ category: 'work', auth: 'oauth', note: expect.stringContaining('admin') })
   })
 
   it('an entry added from the phone becomes the same input as on the desktop', () => {
