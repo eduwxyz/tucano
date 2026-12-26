@@ -504,10 +504,10 @@ export interface RoutineEvent {
 // The reply's tools, each call a span of its trace.
 const tracedTools = (session: Session, reply: ReplyTrace, where: { sessionId: string; conversationId: string }): Session => ({
   ...session,
-  call: async (name, args) => {
+  call: async (name, args, id) => {
     const tool = reply.tool(name)
     try {
-      const r = await inReplyTool(where, () => session.call(name, args))
+      const r = await inReplyTool(where, () => session.call(name, args, id))
       tool.end({ ok: !r.isError })
       return r
     } catch (e) {
@@ -2706,6 +2706,7 @@ export class Runner {
     // Calls per connector tool, whatever the arguments: paging a whole channel changes the cursor each
     // time, so the repeat guard never sees it.
     const callsOf = new Map<string, number>()
+    const helperCalls = new Set<string>() // calls made by helpers the harness opened, by the id each carries
     let sleeps = 0 // commands that started by sleeping
     let refusedSleeps = 0
 
@@ -4461,7 +4462,7 @@ ${note}`,
 
     const tools: Session = {
       tools: toolDefs,
-      call: async (name, args) => {
+      call: async (name, args, callId) => {
         // Stopped: the harness may still ask for one more while it takes the stop, and nothing more is done.
         if (control.ctl.signal.aborted) return textResult(L('core.runs.replyWasStoppedNothingElseRuns'), true)
         if (overBudget) {
@@ -4509,8 +4510,12 @@ ${note}`,
             for (const n of handed) this.markSteer(msg, n.id, 'done')
             return { ...r, content: [...r.content, { type: 'text', text: said.join('\n\n') }] }
           }
-          const ran = this.withNotes(handedId, await runTool(name, args))
-          const r = withSteers(control.ctl.signal.aborted ? ran : this.withEnded(ran, msg))
+          const came = await runTool(name, args)
+          // A helper's result goes back to the helper alone: what the agent has to hear (a colleague's note, a
+          // command that ended, the person's words) waits for a call of its own.
+          const mine = !(callId && helperCalls.has(callId))
+          const ran = mine ? this.withNotes(handedId, came) : came
+          const r = !mine ? ran : withSteers(control.ctl.signal.aborted ? ran : this.withEnded(ran, msg))
           const callArgs = withoutContext(args, REASON_PARAM)
           const n = repeated(`${name} ${canonical(callArgs)}`, resultText(r))
           failing = r.isError ? failing + 1 : 0
@@ -4702,6 +4707,8 @@ ${note}`,
                 overBudget = true
                 if (counted > allowance + budget * (BUDGET_OVERRUN - 1)) halt('budget')
               }
+            } else if (ev.type === 'helper') {
+              helperCalls.add(ev.call)
             } else if (ev.type === 'quota') {
               this.deps.onQuota?.(ev.quota, account?.id) // each login's windows, shown apart
             } else if (ev.type === 'compacted') {
