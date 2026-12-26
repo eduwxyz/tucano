@@ -9,8 +9,8 @@ import { localWorkers } from './test/helpers/test-runs.ts'
 // 60 s, not 30: the whole of team-round3 takes 99 s on GitHub's Windows runner, and one
 // of its wiki tests crossed 30 s while a Chrome test in the same shard held the CPU — the
 // worker was starved, not stuck. A real hang now costs 30 s more before it's called.
-// 15 s on CI's other systems, not vitest's 5: with a test worker per core, one test of team-stress
-// that takes 1 s on its own took 4.6 s there.
+// 15 s elsewhere, not vitest's 5: with a test worker per core, one test of team-stress that takes 1 s on
+// its own took 4.6 s on CI's machines, and more than 5 s on a computer with something else going on.
 export default defineConfig({
   // The catalogs in locales/ (2.5 MB, in nearly every test file) as one parsed string. By default each
   // of their messages becomes JavaScript, with a source map as big, that every file reads again.
@@ -28,7 +28,7 @@ export default defineConfig({
     // No waiting for the disk on each write to a database the test throws away (src/core/db.ts),
     // nor for the fake engine to write its replies at a pace a person could follow (engines/fake.ts).
     env: { TUCANO_DB_SYNC: 'off', TUCANO_FAKE_DELAY_MS: '1' },
-    testTimeout: process.platform === 'win32' ? 60_000 : process.env['CI'] ? 15_000 : 5_000,
-    hookTimeout: process.platform === 'win32' ? 60_000 : process.env['CI'] ? 15_000 : 10_000
+    testTimeout: process.platform === 'win32' ? 60_000 : 15_000,
+    hookTimeout: process.platform === 'win32' ? 60_000 : 15_000
   }
 })
