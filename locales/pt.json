@@ -3295,6 +3295,7 @@
   "shared.connectorCatalog.projectsAndTasks": "Projetos e tarefas",
   "shared.connectorCatalog.ratherNotSetThisUpComposio": "Prefere não configurar? A Composio, na loja, conecta o Google sem isso, mas seus dados passam pelos servidores dela.",
   "shared.connectorCatalog.region": "Região",
+  "shared.connectorCatalog.roamAdminMayNeedToApprove": "Um admin do Roam pode precisar aprovar esta conexão antes de as ferramentas retornarem dados.",
   "shared.connectorCatalog.research": "Pesquisa",
   "shared.connectorCatalog.setUpTheSignInScreen": "Configure a tela de login",
   "shared.connectorCatalog.slackLetsOnlyDirectoryApps": "O Slack só deixa usar o servidor MCP dele apps do diretório ou apps internos de um workspace. Você cria o seu, interno, em uns 2 minutos: o link já traz tudo preenchido. Os dados vão do Slack direto pro seu Tucano.",

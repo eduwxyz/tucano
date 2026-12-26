@@ -43,6 +43,7 @@ describe('the connector catalog', () => {
     expect(searchCatalog('youtube').map((c) => c.id)).toEqual(['monid'])
     expect(searchCatalog('reddit').map((c) => c.id)).toEqual(['monid'])
     expect(searchCatalog('1password').map((c) => c.id)).toEqual(['1password'])
+    expect(searchCatalog('roam').map((c) => c.id)).toEqual(['roam'])
     expect(searchCatalog('zzz')).toEqual([])
     expect(searchCatalog('  ')).toHaveLength(CATALOG.length)
   })
@@ -52,6 +53,7 @@ describe('the connector catalog', () => {
     expect(catalogInput(get('linear'))).toEqual({ name: 'Linear', kind: 'remote', url: 'https://mcp.linear.app/mcp', auth: 'oauth' })
     expect(catalogInput(get('1password'))).toEqual({ name: '1Password Environments', kind: 'stdio', command: '1password-mcp', args: [], env: {} })
     expect(catalogInput(get('monid'))).toEqual({ name: 'Monid', kind: 'remote', url: 'https://mcp.monid.ai/v1', auth: 'oauth' })
+    expect(catalogInput(get('roam'))).toEqual({ name: 'Roam Virtual Office', kind: 'remote', url: 'https://api.ro.am/mcp', auth: 'oauth' })
     expect(catalogInput(get('mofi'))).toEqual({ name: 'Mofi', kind: 'remote', url: 'https://omofi.com.br/api/mcp', auth: 'oauth' }) // the server, not its page at /mcp
     expect(catalogInput(get('supabase'))).toEqual({ name: 'Supabase', kind: 'remote', url: 'https://mcp.supabase.com/mcp', auth: 'oauth' })
     expect(catalogInput(get('logbrew'))).toEqual({ name: 'LogBrew', kind: 'remote', url: 'https://logbrew.co/mcp', auth: 'oauth' })
@@ -77,6 +79,7 @@ describe('the connector catalog', () => {
       ['linear', {}],
       ['1password', {}],
       ['monid', {}],
+      ['roam', {}],
       ['github', { token: 't' }],
       ['dynatrace', { environment: 'abc', token: 't' }],
       ['snowflake', { account: 'a', database: 'b', schema: 'c', server: 'd', token: 't' }],
@@ -126,6 +129,12 @@ describe('the connector catalog', () => {
     expect(op.offTools).toEqual(['append_secrets', 'create_environment', 'rename_environment', 'create_local_env_file'])
     // A connector added by hand with the same command is recognized as this one.
     expect(entryOf({ kind: 'stdio', command: '1password-mcp', args: [] })?.id).toBe('1password')
+  })
+
+  it('keeps Roam personal and says an admin may need to approve it', () => {
+    const roam = CATALOG.find((c) => c.id === 'roam')!
+    expect(roam.scope).toBe('person')
+    expect(roam.note?.()).toMatch(/admin/i)
   })
 
   it('warns, before connecting, when the data goes through a third party or costs money', () => {
