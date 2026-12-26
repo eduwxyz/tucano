@@ -2134,6 +2134,7 @@
   "core.runs.yourAppsWereTurnedOff": "Seus apps foram desligados.",
   "core.runs.yourBrowserWasTurnedOff": "Seu navegador foi desligado.",
   "core.runs.yourComputerWasTurnedOff": "Seu computador foi desligado.",
+  "core.runs.yourLastTryFailedPartWay": "A sua última tentativa desta resposta falhou no meio e está sendo refeita. Os passos abaixo já rodaram: não refaça o que eles fizeram (não envie nem publique de novo). Um passo que deu erro pode ter acontecido mesmo assim: confira antes de repetir. Depois termine com o resultado.",
   "core.runs.yourLastReplyWasCutBecause": "A sua última resposta foi cortada porque o app fechou no meio dela, e ela segue sozinha agora que ele abriu de novo. O que você escreveu está na sua última mensagem acima. Antes de seguir, leia o que foi escrito aqui desde então: alguém pode ter mudado a direção, e aí vale o que é mais novo. Se você estava no meio de uma ação que sai daqui (um deploy, um e-mail, uma publicação, um pagamento), confira se ela aconteceu antes de repetir: nada vai pra fora em dobro.",
   "core.runs.yourLastReplyWasCutCutof": "A sua última resposta foi cortada {cutOf}, e {me} pediu pra continuar. O que você escreveu está na sua última mensagem acima.",
   "core.runs.yourMemoryIsReadOnlyRight": "Sua memória está só leitura agora.",

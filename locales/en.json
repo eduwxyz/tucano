@@ -2134,6 +2134,7 @@
   "core.runs.yourAppsWereTurnedOff": "Your apps were turned off.",
   "core.runs.yourBrowserWasTurnedOff": "Your browser was turned off.",
   "core.runs.yourComputerWasTurnedOff": "Your computer was turned off.",
+  "core.runs.yourLastTryFailedPartWay": "Your last try at this reply failed part way and is being made again. The steps below already ran: don't redo what they did (don't send or post again). A step that failed may still have gone through: check before doing it again. Then finish with the result.",
   "core.runs.yourLastReplyWasCutBecause": "Your last reply was cut because the app closed in the middle of it, and it goes on by itself now that it's open again. What you wrote is in your last message above. Before going on, read what was written here since: someone may have changed the direction, and then what is newest counts. If you were in the middle of an action that leaves here (a deploy, an email, a post, a payment), check whether it happened before doing it again: nothing goes out twice.",
   "core.runs.yourLastReplyWasCutCutof": "Your last reply was cut {cutOf}, and {me} asked you to go on. What you wrote is in your last message above.",
   "core.runs.yourMemoryIsReadOnlyRight": "Your memory is read-only right now.",
