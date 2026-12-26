@@ -82,6 +82,8 @@ const again = async (id: string): Promise<number> => {
   expect(connectors.get(id)?.status).toBe('connected')
   return asked.length - before
 }
+// What npx installed, half gone: a file, or on Windows the package, since npx there doesn't put one missing file back.
+const damage = async (id: string): Promise<void> => rmSync(join((await known(id))!.npx!.program, '..', '..', '@lab', 'echo', ...(isWin ? [] : ['cli.js'])), { recursive: true })
 const toolsOf = (id: string): string[] => db.tools(id).map((t) => t.name)
 const open = (more: object = {}): ConnectorManager => new ConnectorManager({ db, secrets, emit: () => {}, openUrl: () => {}, oauthCallbackUrl: () => '', firstLookMs: 1, ...more })
 
@@ -209,7 +211,7 @@ describe('a connector added with npx', { timeout: 60_000 }, () => {
     await learn(id)
     const a = (await known(id))!
     const installed = join(a.npx!.program, '..', '..')
-    rmSync(join(installed, '@lab', 'echo', 'cli.js')) // npm's own record still says it is all there: it is started, and fails
+    await damage(id)
     expect(await again(id)).toBeGreaterThan(0)
     await learn(id)
     utimesSync(join(installed, '.package-lock.json'), 1, 1) // written by another npx meanwhile
@@ -239,13 +241,13 @@ describe('a connector added with npx', { timeout: 60_000 }, () => {
   it('opens when what is known of it cannot be read or saved', async () => {
     const id = await add('-y', '@lab/echo')
     await learn(id)
-    rmSync(join((await known(id))!.npx!.program, '..', '..', '@lab', 'echo', 'cli.js'))
+    await damage(id)
     const no = async (): Promise<never> => {
       throw new Error('the vault is closed')
     }
     const { setJson, getJson } = secrets
     secrets.setJson = no
-    await again(id) // by itself it fails, that isn't written down, and npx opens it
+    await again(id) // that it is gone isn't written down, and npx opens it
     secrets.getJson = <T>(key: string): Promise<T | undefined> => (key.endsWith(':start') ? no() : getJson.call(secrets, key) as Promise<T | undefined>)
     await again(id)
     Object.assign(secrets, { setJson, getJson })
