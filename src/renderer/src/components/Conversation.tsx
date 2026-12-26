@@ -141,6 +141,7 @@ import { useVoice, VoicePopover } from './VoiceSetup'
 import { ArtifactCard, BrowserCard, ServiceCard, SidePanel, WidenButton } from './Panel'
 import { onComposerImages } from '../composer-attach'
 import { describeRoutine, when } from './Routines'
+import { finished } from './routines-view'
 import { Popover } from './Pages'
 import { idsOf, shownMessages, spanOf, type RoutineRunPair, type Shown } from '../routine-runs'
 import { Proposals } from './Tuca'
@@ -2872,7 +2873,7 @@ export function RoutineNotes({ ids }: { ids: string[] }): ReactNode {
         <div key={r.id} className="note-pop__item">
           <p className="note-pop__text">{r.name}</p>
           <span className="muted small">
-            {describeSchedule(r.schedule)} · {r.enabled && r.nextAt ? L('ui.conversation.nextWhen', { when: when(r.nextAt) }) : r.schedule.once && r.lastAt ? L('ui.conversation.alreadyRan') : L('ui.conversation.off')}
+            {describeSchedule(r.schedule)} · {r.enabled && r.nextAt ? L('ui.conversation.nextWhen', { when: when(r.nextAt) }) : finished(r, Date.now()) ? L('ui.conversation.alreadyRan') : L('ui.conversation.off')}
           </span>
           <span className="note-pop__actions">
             <button className="link" onClick={() => navigate({ kind: 'routines' })}>
