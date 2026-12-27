@@ -85,10 +85,10 @@ afterEach(async () => {
 
 describe('the stages', () => {
   it('what the person approves is under way in the stage it was asked in, until it is done', async () => {
-    const [go, done] = [join(dir, 'go'), join(dir, 'gone')]
-    mkdirSync(done)
+    const go = join(dir, 'go')
+    mkdirSync(join(dir, 'gone')) // named from the folder it is in: a full path under Linux's /tmp is thrown away without asking
     plays.lia!.push(async (call) => {
-      await call('bash', { _stage: 'Limpar a pasta', description: 'Apagar o teste', command: `for i in $(seq 200); do [ -e '${go}' ] && break; sleep 0.05; done; rm -rf '${done}'` })
+      await call('bash', { _stage: 'Limpar a pasta', description: 'Apagar o teste', command: `for i in $(seq 200); do [ -e '${go}' ] && break; sleep 0.05; done; rm -rf gone` })
       return 'preciso do seu ok'
     })
     db.saveAgent(agent('lia', { autonomy: 'careful' }))
