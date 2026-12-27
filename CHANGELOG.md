@@ -44,7 +44,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
-- **A request left without its title.** The model that names a request sometimes did the work instead of naming it, when the request was a list of things to do. Its card then showed the request's own words, cut.
+- **A request left without its title.** The model that names a request sometimes did the work instead of naming it, when the request was a list of things to do. A title that listed the things asked was also thrown away for its length. The card then showed the request's own words, cut.
 - **An agent did another request's work.** With several requests in one thread, each reply was told that "the message above" was its request, and the last one there was someone else's: a research on one subject came back about another, and had to be asked again. Each reply now reads its own request, and what was already delivered for the same thing.
 - **A team was called twice for one message.** In a channel, picking whoever leads and also the agents that answer to them had the team do the work next to what the lead handed them. Now the lead is called alone, and an agent already handed its part isn't called again.
 - **Long tools on your own endpoint.** A tool that took more than a minute was reported to the model as failed while it was still running, so the agent could run it again. It is now waited for up to 15 minutes, as on Claude Code and Codex, and stopping the reply no longer waits for the tool to finish.
