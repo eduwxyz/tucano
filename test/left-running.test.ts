@@ -107,6 +107,29 @@ afterEach(async () => {
 })
 
 describe('a command left running', () => {
+  it('returns to an isolated trigger with the event and result, without opening the conversation', async () => {
+    engine.sessions = true
+    db.saveMessage({ id: 'before', conversationId: 'dm', author: { kind: 'person', id: db.ownerId() }, text: 'PRIVATE-HISTORY', at: 2 })
+    plays['lia'] = [long("sleep 1; printf '%s%s' EVENT RESULT"), async () => 'Passaram.']
+    const reply = await runner.runRoutine(
+      { id: 'hook', name: 'Testes', agentId: 'a1', conversationId: 'dm', prompt: 'Rode os testes.', schedule: { days: [], time: '' }, trigger: { kind: 'webhook', token: 't', includeHistory: false }, enabled: true, createdAt: 1 },
+      { scheduledAt: Date.now(), late: false, event: { source: 'CI', title: 'Build', body: 'EVENT-BODY' } }
+    )
+    const id = reply!.run!.background![0]!.id
+    await until(() => replies().length === 2 && replies()[1]!.run?.status === 'done')
+    expect(turns).toHaveLength(2)
+    for (const turn of turns) {
+      expect(turn.prompt).toContain('Rode os testes.')
+      expect(turn.prompt).toContain('EVENT-BODY')
+      expect(turn.prompt).not.toContain('PRIVATE-HISTORY')
+      expect(turn.session).toBeUndefined()
+    }
+    expect(turns[1]!.prompt).toContain('EVENTRESULT')
+    expect(replies()[1]!.run?.routineAsk).toBe(reply!.run!.routineAsk)
+    expect(db.background(id)).not.toHaveProperty('isolatedTask')
+    expect(replies().every((m) => !m.run?.task)).toBe(true)
+  })
+
   it('stays under a reply that tries again by itself, and still calls the agent back', async () => {
     const go = join(dir, 'go')
     plays['lia'] = [long(`while [ ! -f '${go}' ]; do sleep 0.1; done; echo 12 passaram`), async () => 'Continuo esperando os testes.', async () => 'Passaram.']

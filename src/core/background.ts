@@ -40,6 +40,7 @@ export interface Background {
   person?: string // who it is for
   job?: string // the piece of work it is part of (src/core/jobs.ts)
   lane?: string // Run.lane of the reply that left it
+  isolatedTask?: string // the trigger request and event, until the agent is told or the command is stopped
   work?: string
 }
 
@@ -162,7 +163,7 @@ export class Backgrounds {
   async stop(id: string): Promise<boolean> {
     const b = this.deps.store.get(id)
     if (b?.state !== 'running') return false
-    this.end(b, { state: 'stopped', told: true }) // the person stopped it: nobody is called back
+    this.end(b, { state: 'stopped', told: true, isolatedTask: undefined }) // the person stopped it: nobody is called back
     await this.deps.shell(b, stopScript(b), 20).catch((e: unknown) => console.warn('[background] stop', e instanceof Error ? e.message : e))
     return true
   }

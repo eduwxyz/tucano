@@ -443,6 +443,29 @@ describe('always allow and asking for access', () => {
     expect(db.approvals()).toHaveLength(1)
   })
 
+  it.each(['me', 'channel'] as const)('an isolated webhook keeps the enabled guard and approval audience (%s)', async (scope) => {
+    db.saveAgent({ ...agent('read_write'), autonomy: 'free', outsideGuard: true })
+    db.addPerson({ id: 'bia', name: 'Bia', about: '', role: 'member' })
+    db.createConversation({ id: 'ch', kind: 'channel', name: 'geral', members: ['a1'] })
+    const r = runner(askDelete)
+    db.saveMessage({ id: 'before', conversationId: 'ch', author: { kind: 'person', id: db.ownerId() }, text: 'PRIVATE-HISTORY', at: 2 })
+    const routine = routines.save({ name: 'Tarefa', agentId: 'a1', conversationId: 'ch', prompt: 'apaga a duplicada', schedule: { days: [], time: '' }, trigger: { kind: 'webhook', token: '' }, enabled: true, scope }, scope === 'channel' ? db.ownerId() : 'bia')
+    const reply = await r.runRoutine(routine, { scheduledAt: clock, late: false, event: { source: 'Tarefas', title: 'Duplicada', body: 'Tarefa 2' } })
+    expect(reply?.run).toMatchObject({ outside: true, status: 'waiting_approval' })
+    expect(reply?.run?.by).toBe(scope === 'channel' ? undefined : 'bia')
+    // Bia cannot approve for this agent, so a sensitive action already needs approval.
+    // For the channel owner it is the outside-content guard that makes the agent ask.
+    expect(reply?.run?.steps.some((s) => s.note?.includes('leu algo de fora'))).toBe(scope === 'channel')
+    expect(db.approvals()[0]).toMatchObject({ state: 'pending', requestedBy: scope === 'channel' ? db.ownerId() : 'bia', behalf: scope === 'channel' ? 'rotina do #geral' : 'rotina de Bia' })
+    await r.decide(db.approvals()[0]!.id, 'approved')
+    await r.idle()
+    const after = seen.turns.at(-1)!
+    expect(after.prompt).toContain('aprovou')
+    expect(after.prompt).toContain('Tarefa 2')
+    expect(after.prompt).not.toContain('PRIVATE-HISTORY')
+    expect(db.message(reply!.id)!.run!.task).toBeUndefined()
+  })
+
   it('a high-risk tool never becomes a rule', async () => {
     db.saveAgent(agent('read_write'))
     db.updateTool(connectorId, 'delete_task', { highRisk: true })

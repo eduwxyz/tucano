@@ -560,7 +560,12 @@ const doneTitle = (agent: Agent, msg: Message | undefined): string => {
 }
 
 // emptyRetried: this reply already goes on from one that ended without writing anything (see `continue`).
-type ReplyOpts = { background?: string[]; lane?: string; routineCurrent?: () => boolean; study?: boolean; webhook?: boolean; askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; again?: boolean; task?: string; work?: string; routine?: boolean; routineAsk?: string; continues?: string; threadId?: string; trigger?: string; replyTo?: string; for?: string[]; outside?: boolean; whatsapp?: string; handed?: string; emptyRetried?: boolean; rev?: number } // again: it tries by itself after a failure that passes; rev: what the message it answers was when this was asked for (revision); for: person id(s) it's for, read fresh when it starts (an answer back or follow-up); whatsapp: woken by messages of that WhatsApp conversation (chatKey)
+type ReplyOpts = { background?: string[]; lane?: string; routineCurrent?: () => boolean; study?: boolean; webhook?: boolean; askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; again?: boolean; task?: string; work?: string; routine?: boolean; routineAsk?: string; isolated?: boolean; continues?: string; threadId?: string; trigger?: string; replyTo?: string; for?: string[]; outside?: boolean; whatsapp?: string; handed?: string; emptyRetried?: boolean; rev?: number } // again: it tries by itself after a failure that passes; rev: what the message it answers was when this was asked for (revision); for: person id(s) it's for, read fresh when it starts (an answer back or follow-up); whatsapp: woken by messages of that WhatsApp conversation (chatKey)
+
+// A command or an approval calls the agent back. An isolated trigger's request and event were
+// never in the transcript: carry them only until then, keeping the routine's own audience.
+const afterWait = (task: string, person: string | undefined, isolatedTask: string | undefined, routineAsk: string | undefined) =>
+  isolatedTask ? { task: [isolatedTask, task].join('\n\n'), routine: true, isolated: true, routineAsk } : { task, ...(person ? { for: [person] } : {}) }
 
 // What a person wrote into a reply that was already running (`send` with mode 'steer'): the agent
 // reads it with its next tool result, and the reply's own chain carries it, in their words, from the
@@ -1289,13 +1294,14 @@ export class Runner {
   }
 
   // Starts what an agent asked to leave running, with the call as it was judged, and tells it to end its reply.
-  private async leaveRunning(args: Record<string, unknown>, o: { agent: Agent; msg: Message; person?: string; connectorId?: string; replying?: true }, call: (args: Record<string, unknown>) => Promise<CallToolResult>): Promise<CallToolResult> {
+  private async leaveRunning(args: Record<string, unknown>, o: { agent: Agent; msg: Message; person?: string; connectorId?: string; replying?: true; isolatedTask?: string }, call: (args: Record<string, unknown>) => Promise<CallToolResult>): Promise<CallToolResult> {
     const command = String(args['command']).trim()
     const what = describedAs(args) || snip(maskSecrets(command), 80)
     const step = o.msg.run?.steps.findLast((s) => s.status === 'running' && s.tool)?.id
     let failed: CallToolResult | undefined
+    const isolatedTask = o.isolatedTask ?? (o.msg.run?.isolated ? o.msg.run.task : undefined)
     const b = await this.backgrounds.start(
-      { agentId: o.agent.id, conversationId: o.msg.conversationId, ...(o.msg.threadId ? { threadId: o.msg.threadId } : {}), messageId: o.msg.id, ...(step ? { step } : {}), ...(o.connectorId ? { connectorId: o.connectorId } : {}), what, command: maskSecrets(command), ...(o.person ? { person: o.person } : {}), ...(o.msg.run?.job ? { job: o.msg.run.job } : {}), ...(o.msg.run?.work ? { work: o.msg.run.work } : {}), ...(o.msg.run?.lane ? { lane: o.msg.run.lane } : {}) },
+      { agentId: o.agent.id, conversationId: o.msg.conversationId, ...(o.msg.threadId ? { threadId: o.msg.threadId } : {}), messageId: o.msg.id, ...(step ? { step } : {}), ...(o.connectorId ? { connectorId: o.connectorId } : {}), what, command: maskSecrets(command), ...(o.person ? { person: o.person } : {}), ...(o.msg.run?.job ? { job: o.msg.run.job } : {}), ...(o.msg.run?.work ? { work: o.msg.run.work } : {}), ...(o.msg.run?.lane ? { lane: o.msg.run.lane } : {}), ...(isolatedTask ? { isolatedTask } : {}) },
       async (script) => {
         const r = await call({ ...withoutBackground(args), command: script, timeout_seconds: 30 })
         if (r.isError) failed = r
@@ -1378,7 +1384,7 @@ export class Runner {
 
   private backgroundTold(id: string): void {
     const b = this.deps.db.background(id)
-    if (b && !b.told) this.deps.db.saveBackground({ ...b, told: true })
+    if (b && !b.told) this.deps.db.saveBackground({ ...b, told: true, isolatedTask: undefined })
   }
 
   // It ended: the agent gets the turn again in the same place, going on from the reply that left it, with what came
@@ -1409,7 +1415,7 @@ export class Runner {
     void this.startReply(
       agent,
       conv,
-      { depth: 1, task, background: ended.map((x) => x.id), continues: b.messageId, ...(b.lane ? { lane: b.lane } : {}), ...(b.threadId ? { threadId: b.threadId } : {}), ...(b.person ? { for: [b.person] } : {}), ...(b.work ? { work: b.work } : {}), ...(handed ? { handed: handed.id } : {}), ...(b.job ? { job: b.job } : {}) },
+      { depth: 1, ...afterWait(task, b.person, b.isolatedTask, from.run?.routineAsk), background: ended.map((x) => x.id), continues: b.messageId, ...(b.lane ? { lane: b.lane } : {}), ...(b.threadId ? { threadId: b.threadId } : {}), ...(b.work ? { work: b.work } : {}), ...(handed ? { handed: handed.id } : {}), ...(b.job ? { job: b.job } : {}) },
       { urgent: true }
     )
   }
@@ -1542,7 +1548,7 @@ export class Runner {
 
   // Other replies of the same agent working in the same place as this one, the oldest first (under-way.ts).
   private repliesBeside(msg: Message): Control[] {
-    return [...this.controllers.values()].filter((c) => c.msg.id !== msg.id && !c.reason && c.msg.conversationId === msg.conversationId && (c.msg.threadId ?? '') === (msg.threadId ?? '') && c.msg.author.kind === 'agent' && msg.author.kind === 'agent' && c.msg.author.id === msg.author.id && c.msg.at <= msg.at)
+    return [...this.controllers.values()].filter((c) => c.msg.id !== msg.id && !c.reason && !c.msg.run?.isolated && c.msg.conversationId === msg.conversationId && (c.msg.threadId ?? '') === (msg.threadId ?? '') && c.msg.author.kind === 'agent' && msg.author.kind === 'agent' && c.msg.author.id === msg.author.id && c.msg.at <= msg.at)
   }
   private besideOf(msg: Message): Beside[] {
     return this.repliesBeside(msg).map((c) => {
@@ -1629,7 +1635,7 @@ export class Runner {
     if (!agent || !conv) return
     const said = note?.trim()
     const task = said ? [msg.run.task, RETRY_NOTE(), said].filter(Boolean).join('\n\n') : undefined
-    void this.startReply(agent, conv, { depth: msg.run!.depth ?? 1, existing: msg, ...(again ? { again } : {}), ...(task ? { task } : {}) }, { urgent: true, parallel: true })
+    void this.startReply(agent, conv, { depth: msg.run!.depth ?? 1, existing: msg, ...(msg.run.isolated ? { routine: true } : {}), ...(again ? { again } : {}), ...(task ? { task } : {}) }, { urgent: true, parallel: true })
   }
 
   // A reply that was cut goes on in a new reply that knows what it did: its text is in the
@@ -1673,9 +1679,11 @@ export class Runner {
     ]
       .filter(Boolean)
       .join('\n\n')
+    // A person's Continue reads the conversation again. A trigger resuming on its own stays isolated.
+    const resume = auto && msg.run?.isolated ? { isolated: true, routine: true, routineAsk: msg.run.routineAsk } : {}
     // Beside whatever replies there, like a retry: it answers what the person just did, and a reply that
     // arrives only after the one already on screen reads as an answer to that one.
-    void this.startReply(agent, conv, { depth: msg.run!.depth ?? 1, task, work: msg.run!.work, threadId: msg.threadId, ...(msg.run?.handed ? { handed: msg.run.handed } : {}), ...(autoContinued ? { autoContinued } : {}), ...(msg.run?.job ? { job: msg.run.job } : {}), ...(auto === 'empty' ? { emptyRetried: true } : {}), ...(msg.run?.lane ? { lane: msg.run.lane } : {}) }, { urgent: true, parallel: true })
+    void this.startReply(agent, conv, { depth: msg.run!.depth ?? 1, task, work: msg.run!.work, threadId: msg.threadId, ...(msg.run?.handed ? { handed: msg.run.handed } : {}), ...resume, ...(autoContinued ? { autoContinued } : {}), ...(msg.run?.job ? { job: msg.run.job } : {}), ...(auto === 'empty' ? { emptyRetried: true } : {}), ...(msg.run?.lane ? { lane: msg.run.lane } : {}) }, { urgent: true, parallel: true })
   }
 
   // Whether a reply that paused at its cap goes on by itself: the person didn't turn that off, it hasn't
@@ -1741,7 +1749,7 @@ export class Runner {
 
     // Beside whatever replies there, like a message of the person's: a routine that waits its turn
     // arrives after the reply the person is already reading, and reads as an answer to it.
-    return this.startReply(agent, conv, { depth: 1, task: this.routineTask(r, when, me), work: event ? workIn(event.title) : undefined, routine: true, routineAsk: ask.id, routineCurrent: when.current, ...(r.trigger?.kind === 'webhook' ? { webhook: true } : {}) }, { parallel: true })
+    return this.startReply(agent, conv, { depth: 1, ...this.routineTask(r, when, me), work: event ? workIn(event.title) : undefined, routine: true, routineAsk: ask.id, routineCurrent: when.current, ...(r.trigger?.kind === 'webhook' ? { webhook: true } : {}) }, { parallel: true })
   }
 
   // WhatsApp messages arrived for an agent: a note in its conversation (what people read) and a reply
@@ -1785,25 +1793,28 @@ export class Runner {
     const agent = db.agent(r.agentId)
     if (!msg?.run || msg.run.status !== 'failed' || !conv || !agent || agent.archived) return undefined
     const me = (await this.deps.settings()).workspaceName
+    const request = msg.run.isolated && msg.run.task ? { task: msg.run.task, isolated: true } : this.routineTask(r, when, me)
     // Beside whatever replies there, for the same reason a retry is: asking again doesn't wait its turn.
-    return this.startReply(agent, conv, { depth: 1, existing: msg, task: this.routineTask(r, when, me), work: msg.run!.work, routine: true }, { parallel: true })
+    return this.startReply(agent, conv, { depth: 1, existing: msg, again: true, ...request, work: msg.run!.work, routine: true }, { parallel: true })
   }
 
   // `me`: the owner, by the workspace's name; a person's routine reads with theirs, and the team's as the channel's.
-  private routineTask(r: Routine, when: { scheduledAt: number; late: boolean; event?: RoutineEvent }, owner: string): string {
+  private routineTask(r: Routine, when: { scheduledAt: number; late: boolean; event?: RoutineEvent }, owner: string): { task: string; isolated: boolean } {
     const { event } = when
+    // A clock, a quiet conversation and “Run now” without an event still use the conversation.
+    const isolated = !!event && (r.trigger?.kind === 'poll' || r.trigger?.kind === 'webhook') && r.trigger.includeHistory === false
     const person = r.scope === 'channel' ? undefined : r.owner && r.owner !== this.deps.db.ownerId() ? this.deps.db.person(r.owner) : undefined
     const me = r.scope === 'channel' ? L('core.runs.team') : (person?.name ?? owner)
     // Late for whatever reason (the app closed, the Mac asleep, quiet hours, paused): it only says when.
     const sameDay = new Date(when.scheduledAt).toDateString() === new Date().toDateString()
     const hm = sameDay ? new Date(when.scheduledAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : whenText(when.scheduledAt)
-    return [
+    const task = [
       r.trigger?.kind === 'quiet'
         ? L('core.runs.thisIsTheRoutineNameQuiet', { name: r.name, me, minutes: r.trigger.minutes, stop: QUIET_IDLE_STOP })
         : event
         ? L('core.runs.thisIsTheRoutineNameWhich', { name: r.name, me, source: event.source, title: event.title })
         : L('core.runs.thisIsTheRoutineNameDescribeschedule', { name: r.name, describeSchedule: describeSchedule(r.schedule).toLowerCase(), me, hasLate: !!when.late, hasSameDay: when.late ? (!!sameDay) : undefined, hm }),
-      L('core.runs.meMayNotBeLookingRightNow', { me }),
+      isolated ? L('core.runs.carryOutRoutineRequest', { me, request: r.prompt.trim() }) : L('core.runs.meMayNotBeLookingRightNow', { me }),
       // The app folds these runs into one line by this exact phrase (src/shared/routine-news.ts).
       L('core.runs.ifTheresNothingNewToReport', { noNewsPhrase: noNewsPhrase() }),
       event &&
@@ -1811,6 +1822,7 @@ export class Runner {
     ]
       .filter(Boolean)
       .join(' ')
+    return { task, isolated }
   }
 
   // Resolves when nothing is routing, running or queued (tests and shutdown).
@@ -2319,9 +2331,13 @@ export class Runner {
     const retries = opts.existing?.run?.retries
     // Tried again, the message keeps its first `at`: how long this attempt took is counted from here.
     const attempt = opts.existing ? { startedAt: started } : {}
+    // A retry, even after a restart or a failure before the engine ran, answers the same routine
+    // request with the same choice of history. The routine may have been edited since it fired.
+    const routineAskId = opts.routineAsk ?? opts.existing?.run?.routineAsk
+    const isolated = opts.isolated ?? opts.existing?.run?.isolated
     // Trying again doesn't stop what the reply had left running: its line stays, and its end still calls the agent back.
     const left = (opts.existing?.run?.background ?? []).filter((b) => carried.length || b.state === 'running')
-    const again = { ...attempt, ...(left.length ? { background: left } : {}), ...(task ? { task } : {}), ...(handedId ? { handed: handedId } : {}), ...(autoContinued ? { autoContinued } : {}), ...(retries ? { retries } : {}) }
+    const again = { ...attempt, ...(routineAskId ? { routineAsk: routineAskId } : {}), ...(isolated ? { isolated: true as const } : {}), ...(left.length ? { background: left } : {}), ...(task ? { task } : {}), ...(handedId ? { handed: handedId } : {}), ...(autoContinued ? { autoContinued } : {}), ...(retries ? { retries } : {}) }
     const replyTo = opts.trigger ?? opts.replyTo ?? opts.existing?.run?.replyTo
     // The job this reply is part of: handed along (a hand-off, a request, what came back), kept on a retry, or
     // set off by the message it answers. One with none starts its own (a routine's run, an approval's outcome).
@@ -2329,8 +2345,6 @@ export class Runner {
     // A message sent again, edited, is new work: what its old words set off is over, and its brakes count from here.
     const had = this.jobOf(jobId)
     const job = had && !(opts.rev && had.createdAt < opts.rev) ? had : this.startJob(jobId, conv, msg.threadId, replyTo, task)
-    // A routine's run, tried again by the routine or by hand, still answers the routine's message.
-    const routineAskId = opts.routineAsk ?? opts.existing?.run?.routineAsk
     const continuesId = opts.continues ?? opts.existing?.run?.continues
     const lane = opts.lane ?? opts.existing?.run?.lane
     // Tried again, it stays linked to who asked, however it was asked.
@@ -2338,7 +2352,7 @@ export class Runner {
     const replyTrace = (traced.reply = traceReply({ agent: { id: agent.id, name: agent.name }, engine: engineId, model: modelName, effort: agent.effort, conversationId: conv.id, jobId, ...(linkedTo ? { linkedTo } : {}) }))
     const stats: TurnStats = (traced.turn = { engine: engineId, model: modelId, compacted: false, webCalls: 0 })
     const spanOn = replyTrace ? { trace: { ...replyTrace.ref, ...(linkedTo ? { linkedTo } : {}) } } : {} // where a reply this one asks for links back to
-    msg.run = { status: 'working', depth: opts.depth, steps: [...carried, thinking()], ...again, ...(replyTo ? { replyTo } : {}), ...(routineAskId ? { routineAsk: routineAskId } : {}), ...(continuesId ? { continues: continuesId } : {}), ...(lane ? { lane } : {}), job: jobId, ...spanOn, ...decidedCards(opts.existing?.run) }
+    msg.run = { status: 'working', depth: opts.depth, steps: [...carried, thinking()], ...again, ...(replyTo ? { replyTo } : {}), ...(continuesId ? { continues: continuesId } : {}), ...(lane ? { lane } : {}), job: jobId, ...spanOn, ...decidedCards(opts.existing?.run) }
     // Only a new execution replaces this reply's reasoning; tool/steering updates do not.
     let attemptStart = true
     const save = (patch: Partial<Message> = {}): void => {
@@ -2461,13 +2475,19 @@ export class Runner {
     mkdirSync(cwd, { recursive: true })
     const members = this.members(conv)
     const memory = this.deps.memory
-    const { summary, messages: windowAll, before: beforeAll = [] } = memory?.window(db.conversation(conv.id) ?? conv, msg) ?? contextWindow(db, msg, HISTORY_LIMIT)
+    const { summary, messages: windowAll, before: beforeAll = [] } = isolated
+      ? { messages: [], summary: undefined, before: [] }
+      : memory?.window(db.conversation(conv.id) ?? conv, msg) ?? contextWindow(db, msg, HISTORY_LIMIT)
+    // The exact request identifies the owner, approval audience and outside data even when
+    // the transcript is empty, or someone else wrote in the channel before the run started.
+    const routineAsk = routineAskId ? db.message(routineAskId) : undefined
+    const requestedBy = routineAsk ? [routineAsk] : windowAll
     // Whom this reply is for: the person every "ask", "tell" and "approve" in its prompt and tools
     // means. The owner reads by the workspace's name, so one person's prompts stay as they were.
     const resolved = opts.for?.length ? this.sharedRequester(opts.for) : undefined
-    const requester = resolved ? resolved.person : requesterOf(db, conv, windowAll, msg.threadId)
+    const requester = resolved ? resolved.person : requesterOf(db, conv, requestedBy, msg.threadId)
     // The owner stands in for a channel routine, but that doesn't make it their personal request.
-    const namedId = resolved ? resolved.namedId : namedRequester(db, conv, windowAll, msg.threadId)
+    const namedId = resolved ? resolved.namedId : namedRequester(db, conv, requestedBy, msg.threadId)
     // A reply for several people (nobody's own): the ones still here, to hear when it's done and to keep
     // what it hands on within what they all see. Work handed down from such a reply carries them too.
     const handedHere = !opts.for?.length && !requester.id && msg.threadId ? db.delegationAt(msg.threadId) : undefined
@@ -2552,16 +2572,16 @@ export class Runner {
       return { pt: `${w.pt}Quando ${w.name} decidir`, en: `${w.en}When ${w.name} decides` }
     }
     // A routine's run: its approvals say whose routine (or which channel's) they're for.
-    const routineAsk = opts.routine ? [...history].reverse().find((m) => m.author.kind === 'routine') : undefined
     const routineOf = routineAsk?.author.kind === 'routine' ? db.routine(routineAsk.author.id) : undefined
     const behalf = routineOf ? routineBehalf(db, routineOf, { workspaceName: ownerName }) : undefined
     // Something from outside read before what goes out (OUTBOUND in src/shared/actions.ts): a trigger's event, or an
     // earlier reply of this agent here that read some (a kept session still holds it), or what this reply reads.
-    let outside = !!opts.outside || !!routineAsk?.routine?.event || history.some((m) => m.author.kind === 'agent' && m.author.id === agent.id && !!m.run?.outside)
+    const outsideEvent = !!isolated || !!routineAsk?.routine?.event
+    let outside = !!opts.outside || outsideEvent || history.some((m) => m.author.kind === 'agent' && m.author.id === agent.id && !!m.run?.outside)
     // The same, by where it came from, for WhatsApp (whatsappHold): the conversations whose messages were read
     // (chatKey), and whether anything else from outside was. An earlier reply here that read only WhatsApp says which.
     const readBefore = history.filter((m) => m.author.kind === 'agent' && m.author.id === agent.id && !!m.run?.outside)
-    let outsideElse = (!!opts.outside && !opts.whatsapp) || !!routineAsk?.routine?.event || readBefore.some((m) => !m.run!.outsideChats)
+    let outsideElse = (!!opts.outside && !opts.whatsapp) || outsideEvent || readBefore.some((m) => !m.run!.outsideChats)
     const chatsRead = new Set<string>([...(opts.whatsapp ? [opts.whatsapp] : []), ...readBefore.flatMap((m) => m.run!.outsideChats ?? [])])
     // Who scheduled each routine in the transcript: its person (the owner by the workspace's name); the team's, none.
     const scheduledBy = (id: string): string | undefined => {
@@ -2573,7 +2593,7 @@ export class Runner {
     const forWhom = (body: string): string => (behalf ? `${body} (${behalf})` : body)
     const notifyApproval = (title: string, body: string, account?: string): void => this.deps.notify?.(title, forWhom(body), conv.id, 'approval', msg.threadId, approvers(account))
     // What this reply counts toward: given (a chain, a routine's issue), or an issue named in the message it answers.
-    const asked = [...history].reverse().find((m) => m.author.kind === 'person' || m.author.kind === 'routine')
+    const asked = routineAsk ?? [...history].reverse().find((m) => m.author.kind === 'person' || m.author.kind === 'routine')
     const work = opts.work ?? opts.existing?.run?.work ?? (asked ? workIn(asked.text) : undefined)
     const canRemember = !!memory && !!this.deps.gateway && agent.memory !== 'read'
     // Past the prompt's budget, the older memories are searched instead: the tool shows up only then.
@@ -2582,7 +2602,7 @@ export class Runner {
     const canSearch = !!this.deps.gateway && !!promptMemories?.searchable
     // A thread sees only itself, and the conversation only what's outside threads: the other
     // threads, of the conversations this agent is in, are looked up.
-    const canSeekThreads = !!this.deps.gateway && (!!msg.threadId || db.threadRoots(conv.id).size > 0)
+    const canSeekThreads = !isolated && !!this.deps.gateway && (!!msg.threadId || db.threadRoots(conv.id).size > 0)
     const visible = (conversationId: string | undefined): boolean => sees.canSeeFrom(requester, conversationId)
     const myConversations = (): Conversation[] => db.conversations().filter((c) => c.members.includes(agent.id) && sees.canSeeConversation(requester, c))
     // Any agent may propose agents, teams, routines and channels (a card the person applies); only the
@@ -2643,7 +2663,7 @@ export class Runner {
     const wiki = this.deps.gateway && wikiShown && wikiAccess(agent) !== 'none' && wikiShown.count() > 0 ? wikiShown : undefined
     // Documentos: for an agent that reaches at least one folder, working for this person (a routine of the team's: for no one).
     // A DM is read by its person alone. Any other conversation is read by everyone who sees it, so its documents are only the folders all of them may see.
-    const docsAsker: Person | null = opts.routine ? (routinePerson(db, routineOf) ?? null) : requester.id ? requester : null
+    const docsAsker: Person | null = routineAskId ? (routinePerson(db, routineOf) ?? null) : requester.id ? requester : null
     const readers = conv.kind === 'dm' ? [] : db.people().filter((p) => sees.canSeeConversation(p, conv))
     const docsRequester: Requester = conv.kind === 'dm' ? docsAsker : readers.length ? readers : null
     const docs = this.deps.gateway && this.deps.docs && this.deps.docs.foldersFor(agent, docsRequester, 'read').length > 0 ? this.deps.docs : undefined
@@ -2921,7 +2941,7 @@ ${note}`,
     // sent again with every reply, the model took an old screenshot for a new one, and paid for it each
     // time. Past that, it looks again with view_image.
     const ids = new Set(history.map((m) => m.id))
-    const theirFiles = this.deps.dataDir ? db.attachedIn(conv.id).filter((a) => ids.has(a.messageId)) : []
+    const theirFiles = this.deps.dataDir && ids.size ? db.attachedIn(conv.id).filter((a) => ids.has(a.messageId)) : []
     const attached = theirFiles.filter((a) => a.kind === 'image')
     const names = new Map<string, string[]>()
     for (const a of attached) names.set(a.messageId, [...(names.get(a.messageId) ?? []), a.name])
@@ -2931,7 +2951,7 @@ ${note}`,
     // Where the engine keeps sessions, looking at an attachment again is there from the first reply, by
     // name until there is one: a tool that turned up with the first screenshot was a new list of tools,
     // and the session, with all the agent had read and done, started over.
-    const keepsSessions = !!engines[engineId].sessions
+    const keepsSessions = !isolated && !!engines[engineId].sessions
     const canSeeImages = !!this.deps.gateway && (attached.length > 0 || keepsSessions)
     // Files I attached, the same way: their text goes in until this agent has answered them; then by name.
     const filed = theirFiles.filter((a) => a.kind !== 'image')
@@ -4546,7 +4566,7 @@ ${note}`,
 
     const thread = msg.threadId ? db.message(msg.threadId) : undefined
     const delegationOrigin = this.originThread(msg)
-    const inScope = (d: Delegation): boolean => !d.private && (!isTuca || d.requestedBy === requester.id)
+    const inScope = (d: Delegation): boolean => !isolated && !d.private && (!isTuca || d.requestedBy === requester.id)
     const promptOpts: PromptOpts = {
       agent,
       settings,
@@ -4568,20 +4588,20 @@ ${note}`,
       macFolder: computers?.mac && agent.computerKind === 'mac' ? computers.mac.cwd(agent) : undefined,
       web: agent.web !== false,
       ...(ownRead && !ownSearch ? { pageTool: READ_WEB_PAGE.name } : {}),
-      routines: routines?.forAgent(agent.id).filter((r) => visible(r.conversationId)),
+      routines: isolated ? undefined : routines?.forAgent(agent.id).filter((r) => visible(r.conversationId)),
       skills: skills && mySkills,
       wiki: wiki ? { pages: wiki.count(), kinds: wiki.kinds() } : undefined,
       docs: docs?.foldersFor(agent, docsRequester, 'read').map((f) => ({ path: f.path, rule: f.rule })),
       docsRoutine: !!routineOf,
       connectors: exposed.size > 0,
-      underWay: underWaySection({ beside: this.besideOf(msg), left: db.openBackground().filter((b) => b.state === 'running' && b.agentId === agent.id && b.conversationId === conv.id), me: settings.workspaceName }),
-      copies: copiesSection(db.workCopiesOf(agent.id, conv.id), (id) => db.connector(id)?.name),
+      underWay: isolated ? undefined : underWaySection({ beside: this.besideOf(msg), left: db.openBackground().filter((b) => b.state === 'running' && b.agentId === agent.id && b.conversationId === conv.id), me: settings.workspaceName }),
+      copies: isolated ? undefined : copiesSection(db.workCopiesOf(agent.id, conv.id), (id) => db.connector(id)?.name),
       noteMark,
       lentShow: [...exposed].find(([, e]) => e.tool.name === NODE_SHOW_FILE && nodeOf(e.connector.url))?.[0],
       github,
       people,
-      waiting: this.waitingIn(conv, requester),
-      doneAside: this.doneAside([...(root ? [root] : []), ...above, ...history].filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i)),
+      waiting: isolated ? undefined : this.waitingIn(conv, requester),
+      doneAside: isolated ? undefined : this.doneAside([...(root ? [root] : []), ...above, ...history].filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i)),
       // The Tuca is told of the team even with no one on it yet: that is when he builds the first colleague.
       team: team.length || isTuca ? teamSection({ agent, agents: agentsFor(db, requester, db.agents(), agent.id), conversations: db.conversations().filter((c) => sees.canSeeConversation(requester, c)), connectors: this.deps.connectors?.list() ?? [], open: db.openDelegationsFrom(agent.id, conv.id, delegationOrigin).filter(inScope), ended: db.delegationsFrom(agent.id, conv.id, delegationOrigin).filter((d) => inScope(d) && !!db.message(d.originMessageId)), elsewhere: db.openDelegations().filter((d) => d.from === agent.id && d.originConversationId === conv.id && d.originThreadId !== delegationOrigin && inScope(d)), me: settings.workspaceName }) : undefined,
       builder: proposes
@@ -4595,7 +4615,7 @@ ${note}`,
     const told = ran.length
       ? [task, L('core.runs.yourLastTryFailedPartWay'), `${L('core.runs.stepsYouTook')}:\n${stepList(ran)}`].filter(Boolean).join('\n\n')
       : task
-    const { blocks, blockOf } = transcriptBlocks({ agent, conversation: conv, messages: history, agents: db.agents(), me: settings.workspaceName, people: named, routineOwner: scheduledBy, task: told, summary, images: names, thread, before: above, files: fileNames, searchable: canSeekThreads, unix: exposed.size > 0, live, ...(anchor && history.some((m) => m.id === anchor.id) ? { answering: anchor } : {}) })
+    const { blocks, blockOf } = transcriptBlocks({ agent, conversation: conv, messages: history, isolated, agents: db.agents(), me: settings.workspaceName, people: named, routineOwner: scheduledBy, task: told, summary, images: names, thread, before: above, files: fileNames, searchable: canSeekThreads, unix: exposed.size > 0, live, ...(anchor && history.some((m) => m.id === anchor.id) ? { answering: anchor } : {}) })
     const images: TurnImage[] = fresh
       .slice(-MAX_TURN_IMAGES)
       .flatMap((a) => (blockOf.has(a.messageId) ? [{ block: blockOf.get(a.messageId)!, path: join(this.deps.dataDir!, 'artifacts', a.id, a.name), mime: mimeOf(a.name) }] : []))
@@ -4632,9 +4652,10 @@ ${note}`,
     const writing = history.some((m) => m.author.kind === 'agent' && m.run?.status === 'working')
     // Its session being compacted after the last reply. Awaited only then: an await costs the reply a
     // tick, and one that comes beside another must start right away.
-    const compacting = this.compacting.get(sessionKey)
+    // An isolated event neither resumes nor replaces the conversation's kept session.
+    const compacting = !isolated && this.compacting.get(sessionKey)
     if (compacting) await compacting
-    let plan = engines[engineId].sessions && !writing ? this.sessions.begin(sessionKey, { config, shown, live, restart: !!opts.existing, task: !!told, compacts: !!engines[engineId].compacts }) : undefined
+    let plan = !isolated && engines[engineId].sessions && !writing ? this.sessions.begin(sessionKey, { config, shown, live, restart: !!opts.existing, task: !!told, compacts: !!engines[engineId].compacts }) : undefined
     let lost: SessionPlan | undefined // given up on in the middle (the reserve took the reply)
     // An engine whose daemon holds the MCP connection between turns keeps the URL it was given
     // (Hermes): its token is the agent's, not the turn's. Every other engine gets a fresh one, or
@@ -4889,7 +4910,7 @@ ${note}`,
       // no inbox item and no slot. An approval or a question in the same turn is what counts instead.
       const carded = !!proposed && !questions && !waiting
       const card = carded ? { questions: [proposed!], stepsOpen: true as const, ...(db.people().length > 1 ? { askedTo: requester.id } : {}) } : {}
-      const run: Run = { ...base, ...card, status: questions ? 'waiting_input' : waiting ? 'waiting_approval' : 'done', steps: closeThinking('done', L('core.runs.replied')) }
+      const run: Run = { ...base, ...card, ...(waiting && isolated ? { isolated: true, task } : {}), status: questions ? 'waiting_input' : waiting ? 'waiting_approval' : 'done', steps: closeThinking('done', L('core.runs.replied')) }
       // The new card and the closing of the one it replaces are written together: a restart finds one open, never two.
       const replaced = db.tx(() => {
         const closed = carded ? this.closeOpenSteps(agent.id, msg) : []
@@ -4993,7 +5014,8 @@ ${note}`,
 
     const updated = db.agent(agent.id)
     if (updated) emit({ type: 'agent', agent: updated })
-    void memory?.consolidate(conv.id)
+    // Consolidation itself sends past messages to a model. Leave it for the next ordinary reply.
+    if (!isolated) void memory?.consolidate(conv.id)
     if (msg.threadId) void memory?.consolidateThread(msg.threadId, 'grown')
     if (!opts.routine && msg.run?.status === 'done') this.deps.wikiCurator?.afterReply(conv.id)
     return msg
@@ -5041,9 +5063,12 @@ ${note}`,
     // The reply the decision was holding is over: it asked, and it got an answer. Closing it here
     // rather than after the call means a quit in the middle of that call can't leave it saying
     // "waiting for you" with nothing left to wake it. A live reply keeps its run, which ends itself.
-    if (!this.controllers.has(ap.messageId)) {
-      const waiting = db.message(ap.messageId)
-      if (waiting?.run?.status === 'waiting_approval') this.update(waiting, { run: { ...waiting.run, status: 'done' } })
+    const current = this.controllers.get(ap.messageId)?.msg
+    const waiting = current ?? db.message(ap.messageId)
+    const isolatedTask = waiting?.run?.isolated ? waiting.run.task : undefined
+    if (!current && waiting?.run?.status === 'waiting_approval') {
+      const { task: _task, isolated: _isolated, ...done } = waiting.run
+      this.update(waiting, { run: { ...done, status: 'done' } })
     }
     // On someone's own account the team's log says that they decided, on which connector, and not what it was.
     if (decider) db.addActivity({ personId: decider, kind: 'approval.decided', target: id, detail: { decision, agentId: ap.agentId, connector: ap.connectorName, ...(ap.account ? { personal: true } : { tool: ap.tool }) } })
@@ -5108,7 +5133,7 @@ ${note}`,
         attempted = true
         const runs = (a: Record<string, unknown>): ReturnType<Computers['call']> => this.deps.computers!.call(agent, 'bash', a, { conversationId: ap.conversationId, messageId: ap.messageId, ...(env ? { env } : {}) })
         const asking = this.controllers.get(ap.messageId)?.msg ?? db.message(ap.messageId)
-        const called = asking && inBackground(ap.args) ? { result: await this.leaveRunning(ap.args, { agent, msg: asking, person: ap.requestedBy }, async (a) => (await runs(a)).result) } : await runs(ap.args)
+        const called = asking && inBackground(ap.args) ? { result: await this.leaveRunning(ap.args, { agent, msg: asking, isolatedTask, person: ap.requestedBy }, async (a) => (await runs(a)).result) } : await runs(ap.args)
         const out = vault ? { ...called, result: maskResult(called.result, (t) => vault.mask(agent.id, t)) } : called
         ok = !out.result.isError
         this.noteCopy(ap.args['command'], resultText(out.result), { agentId: agent.id, conversationId: ap.conversationId, ...(db.message(ap.messageId)?.threadId ? { threadId: db.message(ap.messageId)!.threadId! } : {}), ...(ap.requestedBy ? { person: ap.requestedBy } : {}) })
@@ -5262,7 +5287,7 @@ ${note}`,
           const asking = this.controllers.get(ap.messageId)?.msg ?? db.message(ap.messageId)
           const calls = (a: Record<string, unknown>): Promise<CallToolResult> => this.deps.connectors!.call(ap.connectorId, ap.tool, a, { ...(onNode ? nodeTimeout(ap.tool, a) : {}), ...(ap.account ? { person: ap.account } : {}) })
           const lentShell = ap.tool === NODE_BASH && !!nodeOf(connector.url)
-          const sent = lentShell && asking && inBackground(ap.args) ? await this.leaveRunning(ap.args, { agent, msg: asking, person: ap.requestedBy, connectorId: ap.connectorId }, calls) : await calls(lentShell ? withoutBackground(ap.args) : ap.args)
+          const sent = lentShell && asking && inBackground(ap.args) ? await this.leaveRunning(ap.args, { agent, msg: asking, isolatedTask, person: ap.requestedBy, connectorId: ap.connectorId }, calls) : await calls(lentShell ? withoutBackground(ap.args) : ap.args)
           const { result: r, artifact } = asking ? this.lentFile(sent, connector, agent.id, asking) : { result: sent }
           if (artifact) {
             shownFile = artifact.id
@@ -5328,7 +5353,7 @@ ${note}`,
       // The same job goes on: the answer to an approval is part of the work that asked for it, not new work
       // (a new one left the first saying it was running forever).
       const jobOn = msg?.run?.job && this.jobOf(msg.run.job)?.state !== 'stopped' ? msg.run.job : undefined
-      void this.startReply(agent, conv, { depth: 1, task, work: msg?.run?.work, threadId: msg?.threadId, ...(msg ? { continues: msg.id, ...(msg.run?.lane ? { lane: msg.run.lane } : {}) } : {}), ...(behalf ? { for: [behalf.id] } : {}), ...(handed ? { handed: handed.id } : {}), ...(jobOn ? { job: jobOn } : {}) }, { urgent: true })
+      void this.startReply(agent, conv, { depth: 1, ...afterWait(task, behalf?.id, isolatedTask, msg?.run?.routineAsk), work: msg?.run?.work, threadId: msg?.threadId, ...(msg ? { continues: msg.id, ...(msg.run?.lane ? { lane: msg.run.lane } : {}) } : {}), ...(handed ? { handed: handed.id } : {}), ...(jobOn ? { job: jobOn } : {}) }, { urgent: true })
     }
   }
 

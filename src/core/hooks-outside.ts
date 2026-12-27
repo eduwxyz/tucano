@@ -85,7 +85,7 @@ export class OutsideHooks {
   }
 
   private setOutside(r: Routine & { trigger: { kind: 'webhook'; token: string } }, outside: HookOutside | undefined): Routine {
-    const next: Routine = { ...r, trigger: { kind: 'webhook', token: r.trigger.token, ...(outside ? { outside } : {}) } }
+    const next: Routine = { ...r, trigger: { ...r.trigger, outside } }
     this.deps.save(next)
     return next
   }

@@ -24,7 +24,7 @@ import {
 /** Everything the form changes, to compare with how it opened. */
 type RoutineFields = {
   name: string; agentId: string; place: string; prompt: string; whenKind: string; connectorId: string;
-  tool: string; args: string; enabled: boolean; once: boolean; time: number; days: Set<number>; every: number;
+  tool: string; args: string; enabled: boolean; once: boolean; includeHistory: boolean; time: number; days: Set<number>; every: number;
 };
 
 /** Kotlin's String.toIntOrNull. */
@@ -48,6 +48,7 @@ export function RoutineEditor({ existing, onDismiss }: { existing: Routine | nul
   const [place, setPlace] = useState(''); // a channel's id, or "dm"
   const [prompt, setPrompt] = useState('');
   const [enabled, setEnabled] = useState(true);
+  const [includeHistory, setIncludeHistory] = useState(false);
   const [whenKind, setWhenKind] = useState('time'); // time, poll
   const [time, setTime] = useState(9 * 60); // minutes since midnight, on the phone's clock
   const partial = useRef<{ id: string; offset: number } | null>(null);
@@ -65,7 +66,7 @@ export function RoutineEditor({ existing, onDismiss }: { existing: Routine | nul
   const [start, setStart] = useState<RoutineFields | null>(null); // as it opened, to know what changed
   const [pickingTime, setPickingTime] = useState(false);
 
-  const fields = (): RoutineFields => ({ name, agentId, place, prompt, whenKind, connectorId, tool, args, enabled, once, time, days, every });
+  const fields = (): RoutineFields => ({ name, agentId, place, prompt, whenKind, connectorId, tool, args, enabled, once, includeHistory, time, days, every });
 
   // The channels the chosen agent is in: a routine posts only where its agent is.
   const channels = store.conversations.filter((c) => c.isChannel && c.members.includes(agentId)).sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
@@ -119,6 +120,7 @@ export function RoutineEditor({ existing, onDismiss }: { existing: Routine | nul
         f.once = at(s, 'once') === true;
       }
       const tr = obj(r.trigger);
+      if (tr?.kind === 'poll' || tr?.kind === 'webhook') f.includeHistory = tr.includeHistory !== false;
       if (tr !== undefined && plain(at(tr, 'kind')) === 'poll') {
         f.whenKind = 'poll';
         f.connectorId = plain(at(tr, 'connectorId')) ?? '';
@@ -131,6 +133,7 @@ export function RoutineEditor({ existing, onDismiss }: { existing: Routine | nul
       }
     }
     setName(f.name); setAgentId(f.agentId); setPlace(f.place); setPrompt(f.prompt); setEnabled(f.enabled);
+    setIncludeHistory(f.includeHistory);
     setTime(f.time); setDays(f.days); setOnce(f.once);
     setWhenKind(f.whenKind); setConnectorId(f.connectorId); setTool(f.tool); setEvery(f.every); setArgs(f.args);
     setStart(f);
@@ -152,7 +155,8 @@ export function RoutineEditor({ existing, onDismiss }: { existing: Routine | nul
   })();
 
   const savedClock = obj(existing?.schedule);
-  const preserveSchedule = plain(at(obj(existing?.trigger), 'kind')) === 'webhook' ||
+  const webhook = plain(at(obj(existing?.trigger), 'kind')) === 'webhook';
+  const preserveSchedule = webhook ||
     ['date','monthDay','times'].some(key => at(savedClock,key) != null);
   const canSave = name.trim().length > 0 && agentId.length > 0 && prompt.trim().length > 0 && (preserveSchedule || (whenKind === 'time' ? days.size > 0 : trigger != null));
 
@@ -199,7 +203,10 @@ export function RoutineEditor({ existing, onDismiss }: { existing: Routine | nul
           else delete r.schedule;
           if (existing?.trigger) r.trigger = existing.trigger;
         } else if (whenKind === 'poll') { if (trigger != null) r.trigger = trigger; }
-        else if (plain(at(obj(existing?.trigger), 'kind')) === 'webhook' && existing?.trigger != null) r.trigger = existing.trigger; // a webhook stays as it was
+        const savedTrigger = obj(r.trigger);
+        if (savedTrigger?.kind === 'webhook' || (savedTrigger?.kind === 'poll' && store.isAdmin)) {
+          r.trigger = { ...savedTrigger, includeHistory };
+        }
         const back = obj(await store.request('saveRoutine', { routine: r }));
         // No routine said the server's clock before: this one's next run does. On another
         // clock, it goes again with the time moved, so it runs when it was picked here.
@@ -365,6 +372,11 @@ export function RoutineEditor({ existing, onDismiss }: { existing: Routine | nul
               )}
             </FormSection>
           </View>}
+          {(whenKind === 'poll' || webhook) && (
+            <FormSection footer={t('Ligue se o agente precisar das mensagens anteriores, dos anexos ou do resumo da conversa pra lidar com o evento.')}>
+              <FormToggle title={t('Incluir histórico da conversa')} checked={includeHistory} onChange={setIncludeHistory} enabled={webhook || store.isAdmin} />
+            </FormSection>
+          )}
           <FormSection>
             <FormToggle title={t('Ligada')} checked={enabled} onChange={setEnabled} />
           </FormSection>
