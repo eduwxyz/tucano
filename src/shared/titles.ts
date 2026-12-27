@@ -22,6 +22,7 @@ const clean = (line: string): string =>
   line
     .replace(/@[\w.-]+/g, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\s*\([^()]*[~/\\][^()]*[/\\][^()]*\)/g, '') // where a project is on the computer: "(~/dev/shop)"
     .replace(/[*_`]+/g, '')
     .replace(/^\s*(?:#+|>+|[-•])\s+/, '')
     .replace(/\s+/g, ' ')

@@ -5997,7 +5997,11 @@ ${note}`,
           const text = await this.copyShell(c, changesScript(c))
           const now = parseChanges(text, (t) => this.masked(agentId, t))
           const mine = now ? touchedBy(reply, now, Date.now()) : []
-          return now && mine.length ? [{ copy: c, now, mine }] : []
+          if (!now || !mine.length) return []
+          // The same as an earlier reply already showed: its files were only written over (a branch looked at and back).
+          const before = db.workCopies().find((x) => x.id === c.id)?.shownBy
+          if (before && before !== reply.id && db.stepOutput(before, changesKey(c.id)) === JSON.stringify(now.patches)) return []
+          return [{ copy: c, now, mine }]
         })
       )).flat()
       // Read again: the reply may have ended, or been answered, while the computer was asked.
@@ -6007,7 +6011,11 @@ ${note}`,
       const had = msg.run.changes ?? []
       const loose = edits?.read(copies.map((c) => c.path), (t) => this.masked(agentId, t))
       if (!read.length && !(edits && had.some((c) => c.id === EDITS))) return
-      for (const { copy, now } of read) db.saveStepOutput(msg.id, changesKey(copy.id), JSON.stringify(now.patches))
+      for (const { copy, now } of read) {
+        db.saveStepOutput(msg.id, changesKey(copy.id), JSON.stringify(now.patches))
+        const kept = db.workCopies().find((x) => x.id === copy.id)
+        if (kept && kept.shownBy !== msg.id) db.saveWorkCopy({ ...kept, shownBy: msg.id })
+      }
       if (loose) db.saveStepOutput(msg.id, changesKey(EDITS), JSON.stringify(loose.patches))
       const changes: ChangeSet[] = [
         ...had.filter((c) => c.id !== EDITS && !read.some((x) => x.copy.id === c.id)),

@@ -145,6 +145,9 @@ describe('the versions of a picture', () => {
     const all = [pic('a', 1, { source: '/w/kit.png' }), pic('other', 1), pic('b', 2, { source: '/w/kit.png' }), pic('mark', 3, { agentId: '', source: marksOf('b') }), pic('c', 4, { source: '/w/kit-v3.png' }), pic('new', 5)]
     expect(pictureVersions('a', all)).toEqual(['a', 'b', 'c'])
     expect(pictureVersions('c', all)).toEqual(['a', 'b', 'c'])
+    // A picture from someone's computer says only which computer: two of them are two pictures, unless they have one name.
+    const mac = [pic('m1', 1, { title: 'Antes', source: 'MacBook da Ana' }), pic('m2', 2, { title: 'Depois', source: 'MacBook da Ana' }), pic('m3', 3, { title: 'depois', source: 'MacBook da Ana' })]
+    expect(newestOf(['m1', 'm2', 'm3'], mac)).toEqual(['m1', 'm3'])
     expect(pictureVersions('new', all)).toEqual(['new'])
     expect(newestOf(['a', 'other', 'b'], all)).toEqual(['other', 'b'])
   })

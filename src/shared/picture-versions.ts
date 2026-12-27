@@ -7,6 +7,8 @@ const MARKS = 'marks:'
 export const marksOf = (id: string): string => `${MARKS}${id}`
 export const markedPictureOf = (a: Pick<Artifact, 'source'>): string | undefined => (a.source.startsWith(MARKS) ? a.source.slice(MARKS.length) : undefined)
 
+// Where a picture came from may be only a place (the name of the computer it was on): there, its title says which one it is.
+const FILE = /\.(?:png|jpe?g|gif|webp|avif|svg|bmp|heic|tiff?)$/i
 type Picture = Pick<Artifact, 'id' | 'agentId' | 'conversationId' | 'kind' | 'title' | 'source' | 'createdAt'>
 const plain = (t: string): string => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
@@ -27,7 +29,7 @@ export function pictureVersions(id: string, all: readonly Picture[]): string[] {
   const before = new Map<string, string>() // a picture → the one it takes the place of
   const taken = new Set<string>() // pictures that already have a next one
   for (const [i, a] of mine.entries()) {
-    const same = a.source ? mine.slice(0, i).findLast((x) => x.source === a.source) : undefined
+    const same = a.source ? mine.slice(0, i).findLast((x) => x.source === a.source && (FILE.test(a.source) || plain(x.title) === plain(a.title))) : undefined
     let was = same?.id
     if (!was) {
       // Marked and not answered yet: the first picture after it, or the one of the same name when several came.

@@ -2,7 +2,7 @@
 // their words reaching a colleague halfway, a result checked again after a change, and a choice between pictures.
 // End to end with scripted agents, real commands and a real repository.
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -136,7 +136,6 @@ describe('the files', () => {
     ])
     expect(patches(first, id)['a.txt']).toContain('-two\n+2')
     expect(patches(first, EDITS)['notas.md']).not.toContain('abcdefghijklmnop') // a key never gets to a screen
-    for (const f of ['a.txt', 'b.txt']) utimesSync(join(copy, f), Date.now() / 1000, Date.now() / 1000 - 60)
     await runner.send('dm', 'olha')
     await runner.idle()
     await new Promise((r) => setTimeout(r, 400))

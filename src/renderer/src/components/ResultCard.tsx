@@ -264,10 +264,11 @@ export function StepOutput({ messageId, step }: { messageId: string; step: Step 
 const foldsPictures = (m: Message): boolean => !!m.run?.result?.state
 const NONE: string[] = []
 
-// The reply's files under it: all of them, or, with a card, the ones that aren't pictures.
-export function ReplyFiles({ message, leve = false }: { message: Message; leve?: boolean }): ReactNode {
+// The reply's files under it: all of them, or the ones that aren't pictures when a card has those: its result's, or the
+// one that follows the work while it goes on (`onCard`).
+export function ReplyFiles({ message, leve = false, onCard = false }: { message: Message; leve?: boolean; onCard?: boolean }): ReactNode {
   const ids = message.run?.artifactIds ?? NONE
-  const pictures = useStore((s) => (foldsPictures(message) ? s.artifacts.filter((a) => a.kind === 'image' && ids.includes(a.id)).map((a) => a.id).join(',') : ''))
+  const pictures = useStore((s) => (onCard || foldsPictures(message) ? s.artifacts.filter((a) => a.kind === 'image' && ids.includes(a.id)).map((a) => a.id).join(',') : ''))
   // The pictures a question offers are on it already.
   const offered = (message.run?.questions ?? []).flatMap((q) => (q.options ?? []).flatMap((o) => o.image ?? []))
   const shown = (pictures ? ids.filter((id) => !pictures.split(',').includes(id)) : ids).filter((id) => !offered.includes(id))

@@ -50,6 +50,11 @@ describe('following a piece of work', () => {
     expect(v.endedAt).toBeUndefined()
   })
 
+  it('the first stage began with the reply, and one told only once it was over shares the time of the one before', () => {
+    const v = view([reply('m1', 'lia', 0, 9, { plan: [{ title: 'Entender', state: 'done', at: at(1), endedAt: at(4) }, { title: 'Fazer a linha', state: 'done', at: at(4), endedAt: at(4) }, { title: 'Testar', state: 'done', at: at(4), endedAt: at(9) }], steps: [step('a', 0), step('b', 3), step('c', 5)], changes: [{ id: 'copy', name: 'loja', whole: true, files: [] }] })])
+    expect(v.stages.map((s) => [s.title, s.at, s.endedAt, s.rows.length, s.changes.length])).toEqual([['Entender, fazer a linha', at(0), at(4), 2, 0], ['Testar', at(4), at(9), 1, 1]])
+  })
+
   it('a stage over two replies is one, and only the last word on a place counts', () => {
     const files = (n: number) => [{ path: 'a.ts', adds: n, dels: 0, state: 'changed' as const }]
     const plan = (state: 'now' | 'done'): Stage[] => [{ title: 'Testar', state, at: at(1), ...(state === 'done' ? { endedAt: at(9) } : {}) }]
@@ -58,7 +63,7 @@ describe('following a piece of work', () => {
       reply('m2', 'lia', 6, 9, { continues: 'm1', plan: plan('done'), changes: [{ id: 'copy', name: 'loja', whole: true, files: files(5) }, { id: 'edits', name: '', files: files(2) }] })
     ])
     expect(v.stages).toHaveLength(1)
-    expect(v.stages[0]).toMatchObject({ at: at(1), endedAt: at(9), state: 'done' })
+    expect(v.stages[0]).toMatchObject({ at: at(0), endedAt: at(9), state: 'done' })
     expect(changesIn(v).map((c) => [c.messageId, c.set.id, c.set.files[0]!.adds])).toEqual([['m2', 'copy', 5], ['m2', 'edits', 2]])
   })
 

@@ -47,6 +47,18 @@ export interface WorkInput {
 const ended = (run: Run): boolean => run.status !== 'working'
 const FAILED: readonly Run['status'][] = ['failed', 'interrupted', 'limit_reached', 'paused']
 
+// The stages as they went. The first one began with the reply, and one that was only told once it was over, together with
+// the one before it, shares its time: nobody knows where one ended and the other began, so they are one stage here.
+function told(stages: Stage[], start: number): Stage[] {
+  const out: Stage[] = []
+  for (const s of stages) {
+    const last = out.at(-1)
+    if (last && s.state === 'done' && s.at !== undefined && s.endedAt === s.at && last.endedAt === s.at) last.title += `, ${s.title.charAt(0).toLocaleLowerCase()}${s.title.slice(1)}`
+    else out.push({ ...s, ...(!last && s.at !== undefined ? { at: Math.min(s.at, start) } : {}) })
+  }
+  return out
+}
+
 // Steps a stage of the reply holds: the ones that started in it. Steps from before the app kept when each one started
 // go to the last stage before them that says so, or the first.
 function split(steps: readonly Step[], stages: readonly Stage[]): Step[][] {
@@ -109,15 +121,18 @@ export function workView(o: WorkInput): WorkView | undefined {
     const plan = run.plan
     const images = o.artifacts.filter((a) => a.messageId === m.id && a.kind === 'image').sort((a, b) => a.createdAt - b.createdAt)
     const end: WorkStageState = over === undefined ? 'now' : run.status === 'stopped' ? 'stopped' : FAILED.includes(run.status) || run.blocked ? 'failed' : 'done'
-    const on = (plan ?? []).filter((s) => s.state !== 'next')
+    const on = told((plan ?? []).filter((s) => s.state !== 'next'), start)
     if (plan) {
       planned = true
       left.set(part, plan.filter((s) => s.state === 'next').map((s) => ({ agentId, title: s.title })))
     }
     if (on.length) {
       const steps = split(run.steps, on)
-      // The files belong to the last stage that wrote any: that is where they came to be what they are.
-      const wrote = Math.max(0, steps.findLastIndex((list) => list.some((s) => WRITES.test(s.tool ?? ''))))
+      // The files belong to the last stage that wrote any: that is where they came to be what they are. Written by a
+      // command, which stage did isn't known: the last one that did anything.
+      const last = (is: (s: Step) => boolean): number => steps.findLastIndex((list) => list.some(is))
+      const byTool = last((s) => WRITES.test(s.tool ?? ''))
+      const wrote = byTool < 0 ? Math.max(0, last((s) => !isWorkless(s))) : byTool
       on.forEach((s, i) => {
         const at = s.at ?? start
         const until = s.state === 'now' ? over : (s.endedAt ?? over ?? at)

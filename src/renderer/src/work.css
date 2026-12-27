@@ -85,7 +85,7 @@
   display: flex;
   align-self: flex-start;
   gap: 2px;
-  margin: -2px -8px 0 -6px;
+  margin: 0 -8px 0 -6px;
   pointer-events: auto;
 }
 .work-card__acts .icon-btn {
