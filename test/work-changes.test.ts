@@ -8,7 +8,7 @@ import { changesScript, Edits, inside, parseChanges, parseRepos, Places, readWho
 import { formatExec } from '../src/core/computer'
 import { shellCommand } from '../src/core/platform'
 import type { WorkCopy } from '../src/core/work-copies'
-import { changedPart, parsePatch, totals } from '../src/shared/patch'
+import { changedPart, mostFirst, parsePatch, totals } from '../src/shared/patch'
 
 let repo: string, base: string
 const env: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'a', GIT_AUTHOR_EMAIL: 'a@b.c', GIT_COMMITTER_NAME: 'a', GIT_COMMITTER_EMAIL: 'a@b.c' }
@@ -271,6 +271,10 @@ describe('reading a patch', () => {
     expect(changedPart("  return { ok: s.ok }", '  return { ok: until > now }')).toEqual({ del: [15, 19], add: [15, 26] })
     expect(changedPart('const a = 1', 'import x')).toBeUndefined()
     expect(totals([{ path: 'a', adds: 2, dels: 1, state: 'new' }, { path: 'b', adds: 3, dels: 0, state: 'new' }])).toEqual({ adds: 5, dels: 1 })
+  })
+  it('files are told with what changed most first, and tests last', () => {
+    const f = (path: string, adds: number) => ({ path, adds, dels: 0 })
+    expect(mostFirst([f('test/a.ts', 99), f('src/b.ts', 1), f('src/latest.ts', 5), f('src/b.test.ts', 50)]).map((x) => x.path)).toEqual(['src/latest.ts', 'src/b.ts', 'test/a.ts', 'src/b.test.ts'])
   })
   it('the repository file is really untouched', () => expect(readFileSync(join(repo, 'gone.txt'), 'utf8')).toBe('bye\n'))
 })

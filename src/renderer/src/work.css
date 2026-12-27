@@ -231,8 +231,10 @@
   gap: 0 10px;
 }
 .how-done__title small {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
   font-size: 13px;
-  white-space: nowrap;
 }
 .how-done__title .count b {
   color: var(--ok);

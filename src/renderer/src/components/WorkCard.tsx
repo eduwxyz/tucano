@@ -155,7 +155,8 @@ export function HowItWasDone({ work, now, faces = false }: { work: WorkView; now
           <b>{L('ui.work.howItWasDone')}</b>
           {made.files > 0 && (
             <small>
-              {L('ui.work.nFiles', { n: made.files })} <Count of={made} />
+              <span>{L('ui.work.nFiles', { n: made.files })}</span>
+              <Count of={made} />
             </small>
           )}
         </span>

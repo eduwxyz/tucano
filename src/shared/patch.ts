@@ -110,7 +110,8 @@ export function changedPart(del: string, add: string): { del: [number, number]; 
   return { del: [start, del.length - end], add: [start, add.length - end] }
 }
 
-// The ones that changed most first: past a few, a list of files is told by its first ones.
-export const mostFirst = <T extends Pick<FileChange, 'adds' | 'dels' | 'path'>>(files: readonly T[]): T[] => [...files].sort((a, b) => b.adds + b.dels - (a.adds + a.dels) || (a.path < b.path ? -1 : 1))
+// The ones that changed most first, with tests after what they test: past a few, a list of files is told by its first ones.
+const isTest = (path: string): boolean => /(^|[\\/])(tests?|__tests__|specs?)[\\/]|[._-](test|spec)\.[^.\\/]+$/i.test(path)
+export const mostFirst = <T extends Pick<FileChange, 'adds' | 'dels' | 'path'>>(files: readonly T[]): T[] => [...files].sort((a, b) => Number(isTest(a.path)) - Number(isTest(b.path)) || b.adds + b.dels - (a.adds + a.dels) || (a.path < b.path ? -1 : 1))
 
 export const totals = (files: readonly FileChange[]): { adds: number; dels: number } => files.reduce((t, f) => ({ adds: t.adds + f.adds, dels: t.dels + f.dels }), { adds: 0, dels: 0 })
