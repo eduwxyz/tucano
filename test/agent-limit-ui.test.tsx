@@ -68,3 +68,38 @@ describe("an agent's monthly limit", () => {
     expect(limitField()).toBeNull()
   })
 })
+
+describe("an agent's delegation limits", () => {
+  const fields = (): HTMLInputElement[] => [...document.querySelectorAll<HTMLInputElement>('.delegation-limits input')]
+  const set = async (index: number, value: string): Promise<void> => {
+    const input = fields()[index]!
+    input.value = value
+    await act(async () => void input.dispatchEvent(new window.Event('focusout', { bubbles: true })))
+    await wait(10)
+  }
+
+  it('shows the defaults and warns about spending without a monthly ceiling', async () => {
+    await show(<AgentPage id="a1" />, [lia], 'perfil')
+    expect(fields().map((el) => el.value)).toEqual(['5', '12', '5'])
+    expect(fields().map((el) => el.getAttribute('max'))).toEqual(['20', '50', '8'])
+    expect(document.querySelector('.delegation-limits')?.textContent).toContain('Sem limite mensal de tokens')
+    await flip('Pôr limite no mês')
+    expect(document.querySelector('.delegation-limits')?.textContent).not.toContain('Sem limite mensal de tokens')
+  })
+
+  it('rejects out-of-range input, saves valid changes and can explicitly restore defaults', async () => {
+    await show(<AgentPage id="a1" />, [{ ...lia, delegationLimits: { depth: 3 } }], 'perfil')
+    await set(0, '2.5')
+    await set(1, '51')
+    await set(2, '0')
+    expect(document.querySelector('.delegation-limits [role="alert"]')?.textContent).toContain('inteiros')
+    expect(saveAgent).not.toHaveBeenCalled()
+    expect(fields().map((el) => el.value)).toEqual(['5', '12', '3'])
+    await set(0, '8')
+    expect(saveAgent).toHaveBeenCalledWith(expect.objectContaining({ delegationLimits: { perReply: 8, depth: 3 } }), [])
+    await act(async () => void document.querySelector('.delegation-limits button')!.dispatchEvent(new window.Event('click', { bubbles: true })))
+    await wait(10)
+    expect(saveAgent).toHaveBeenLastCalledWith(expect.objectContaining({ delegationLimits: {} }), [])
+    expect(fields().map((el) => el.value)).toEqual(['5', '12', '5'])
+  })
+})

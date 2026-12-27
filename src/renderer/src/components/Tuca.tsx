@@ -5,6 +5,8 @@
 // (Settings.tucaApplyNow): its card is then a receipt of what was done, with
 // Desfazer for a while; what grants access stays a card to confirm.
 import { L } from '../../../shared/lang'
+import { hasMonthlyLimit } from '../../../shared/limits'
+import { delegationRows } from './DelegationSettings'
 import { onlyAccessChanges, type LentFolder } from '../../../shared/types'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import {
@@ -305,6 +307,7 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
       if (c.web !== undefined) rows.push(['Web', was.web !== false ? L('ui.tuca.on') : L('ui.tuca.off'), c.web ? L('ui.tuca.on') : L('ui.tuca.off')])
       if (c.grants !== undefined) rows.push([L('ui.tuca.connectors'), grantList(was.grants ?? {}), grantList(c.grants)])
       // 0 is no limit, so the card says that instead of a figure that reads as "set it to zero".
+      if (c.delegationLimits !== undefined) rows.push(...delegationRows(was.delegationLimits, c.delegationLimits))
       if (c.limit !== undefined) rows.push([L('ui.tuca.monthsLimit'), monthlyLimitText(was.limit ?? agent.limit), monthlyLimitText(c.limit)])
       // A computer, a browser and folders, said plainly: what each lets the agent do.
       if (c.computer !== undefined || c.computerKind !== undefined)
@@ -341,6 +344,9 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
               </div>
             ))}
           </div>
+        )}
+        {c.delegationLimits && !p.state && !hasMonthlyLimit(c.limit ?? agent?.limit ?? 0) && (
+          <p className="hint proposal__risk">{L('ui.delegationLimits.noMonthlyLimit')}</p>
         )}
         {onMac && !p.state && here !== 'server' && (
           <p className="hint proposal__risk">
@@ -552,7 +558,7 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
   // What was done, in the first person, once it applied by itself: the card is its receipt.
   const receipt = (): string => {
     if (p.kind === 'agent') {
-      const FIELDS: Record<string, string> = { name: L('ui.tuca.name2'), handle: '@handle', role: L('ui.tuca.role2'), color: L('ui.tuca.color2'), instructions: L('ui.tuca.instructions'), modelId: L('ui.tuca.model2'), effort: L('ui.tuca.effort2'), web: 'web', grants: L('ui.tuca.connectors2'), limit: L('ui.tuca.limit'), computer: L('ui.tuca.computer2'), computerKind: L('ui.tuca.computer2'), browser: L('ui.tuca.browser2'), folders: L('ui.tuca.folders2'), fallbackModelId: L('ui.tuca.reserveModel2') }
+      const FIELDS: Record<string, string> = { name: L('ui.tuca.name2'), handle: '@handle', role: L('ui.tuca.role2'), color: L('ui.tuca.color2'), instructions: L('ui.tuca.instructions'), modelId: L('ui.tuca.model2'), effort: L('ui.tuca.effort2'), web: 'web', grants: L('ui.tuca.connectors2'), limit: L('ui.tuca.limit'), delegationLimits: L('ui.delegationLimits.title'), computer: L('ui.tuca.computer2'), computerKind: L('ui.tuca.computer2'), browser: L('ui.tuca.browser2'), folders: L('ui.tuca.folders2'), fallbackModelId: L('ui.tuca.reserveModel2') }
       const what = [...Object.keys(p.changes).map((k) => FIELDS[k] ?? k), ...(p.skills?.length ? [L('ui.tuca.skills')] : [])]
       return L('ui.tuca.iChangedTheAgentWhat', { name: agentOf(p.agentId)?.name, hasName: agentOf(p.agentId)?.name != null, what: what.join(', ') })
     }
@@ -714,7 +720,7 @@ function ProposalGroup({ message, withDraft }: { message: Message; withDraft: bo
     }
   }
   const nameOf = (id: string): string => agents.find((a) => a.id === id)?.name ?? L('ui.tuca.agent3')
-  const FIELDS = (): Record<string, string> => ({ name: L('ui.tuca.name2'), handle: '@handle', role: L('ui.tuca.role2'), color: L('ui.tuca.color2'), instructions: L('ui.tuca.instructions'), modelId: L('ui.tuca.model2'), effort: L('ui.tuca.effort2'), web: 'web', grants: L('ui.tuca.connectors2'), limit: L('ui.tuca.limit'), computer: L('ui.tuca.computer2'), computerKind: L('ui.tuca.computer2'), browser: L('ui.tuca.browser2'), folders: L('ui.tuca.folders2'), fallbackModelId: L('ui.tuca.reserveModel2') })
+  const FIELDS = (): Record<string, string> => ({ name: L('ui.tuca.name2'), handle: '@handle', role: L('ui.tuca.role2'), color: L('ui.tuca.color2'), instructions: L('ui.tuca.instructions'), modelId: L('ui.tuca.model2'), effort: L('ui.tuca.effort2'), web: 'web', grants: L('ui.tuca.connectors2'), limit: L('ui.tuca.limit'), delegationLimits: L('ui.delegationLimits.title'), computer: L('ui.tuca.computer2'), computerKind: L('ui.tuca.computer2'), browser: L('ui.tuca.browser2'), folders: L('ui.tuca.folders2'), fallbackModelId: L('ui.tuca.reserveModel2') })
   // One line per card, as "apply all" will do it.
   const line = (it: Item): string => {
     if (it.draft) return L('ui.tuca.createTheAgentName', { name: draft!.name })

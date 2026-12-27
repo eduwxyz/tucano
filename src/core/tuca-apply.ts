@@ -2,7 +2,7 @@
 // Desfazer: making agents, teams, channels and routines, and changing an agent's name, role,
 // instructions, model, effort or web. Every click it saves was an interruption for something that
 // only touches the app's own setup and is easy to take back. What grants access or spends money (a
-// connector's reach, the month's limit) still waits on a card for the person to confirm.
+// connector's reach, monthly or delegation limits) still waits on a card for the person to confirm.
 // This holds the rules for both halves and for taking a change back safely; index.ts applies them.
 import { L } from '../shared/lang'
 import { isAccessChange, UNDO_HOURS, proposalsOf, type Agent, type AgentChanges, type AgentDraft, type Proposal, type Routine, type Run, type Settings } from '../shared/types'
@@ -46,6 +46,14 @@ export function accessCard(agentId: string, d: Pick<AgentDraft, 'name' | 'grants
   }
 }
 
+// The values shown on a card and saved for undo. An absent field would disappear in JSON:
+// delegation limits use {} to say explicitly that all three were at their defaults.
+export function priorAgentChanges(agent: Agent, changes: AgentChanges): AgentChanges {
+  const before = Object.fromEntries(Object.keys(changes).map((k) => [k, agent[k as keyof AgentChanges]])) as AgentChanges
+  if (changes.delegationLimits !== undefined) before.delegationLimits = agent.delegationLimits ?? {}
+  return before
+}
+
 // The same value however its keys were ordered.
 const stable = (v: unknown): string => JSON.stringify(v ?? null, (_k, x: unknown) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x))
 
@@ -56,13 +64,13 @@ export const sameAgentSet = (a: string[] | undefined, b: string[] | undefined): 
 // since, and deleting it would throw that away. Its connectors are left out: confirming the access
 // card is part of the same proposal, and taking the agent back takes that access away too.
 export const agentStamp = (a: Agent): string =>
-  stable({ name: a.name, handle: a.handle, role: a.role, color: a.color, instructions: a.instructions, modelId: a.modelId, effort: a.effort, web: a.web !== false, limit: a.limit, computer: !!a.computer, browser: !!a.browser, autonomy: a.autonomy, actionRules: a.actionRules, memory: a.memory, archived: !!a.archived, folders: a.folders ?? [], reportsTo: a.reportsTo })
+  stable({ name: a.name, handle: a.handle, role: a.role, color: a.color, instructions: a.instructions, modelId: a.modelId, effort: a.effort, web: a.web !== false, limit: a.limit, delegationLimits: a.delegationLimits, computer: !!a.computer, browser: !!a.browser, autonomy: a.autonomy, actionRules: a.actionRules, memory: a.memory, archived: !!a.archived, folders: a.folders ?? [], reportsTo: a.reportsTo })
 // A routine's, the same way. On or off is left out: a one-time routine turns itself off once it ran.
 export const routineStamp = (r: Routine): string => stable({ name: r.name, agentId: r.agentId, conversationId: r.conversationId, prompt: r.prompt, schedule: r.schedule, trigger: r.trigger, scope: r.scope })
 
 // The fields an applied change set that the agent no longer has: someone changed them since.
 export function changedSince(agent: Agent, changes: AgentChanges): (keyof AgentChanges)[] {
-  const norm = (k: string, v: unknown): unknown => (k === 'web' ? v !== false : k === 'computer' || k === 'browser' ? !!v : k === 'computerKind' ? (v === 'mac' ? 'mac' : 'linux') : k === 'folders' ? (v ?? []) : k === 'fallbackModelId' ? (v || '') : v)
+  const norm = (k: string, v: unknown): unknown => (k === 'web' ? v !== false : k === 'computer' || k === 'browser' ? !!v : k === 'computerKind' ? (v === 'mac' ? 'mac' : 'linux') : k === 'folders' ? (v ?? []) : k === 'delegationLimits' ? (v ?? {}) : k === 'fallbackModelId' ? (v || '') : v)
   return (Object.keys(changes) as (keyof AgentChanges)[]).filter((k) => stable(norm(k, agent[k])) !== stable(norm(k, changes[k])))
 }
 
@@ -72,7 +80,7 @@ export function renameMention(text: string, from: string, to: string): string {
   return text.replace(new RegExp(`(^|[^\\w@])@${old}(?![a-z0-9_-])`, 'gi'), `$1@${to}`)
 }
 
-const FIELDS = (): Record<string, string> => ({ name: L('core.tucaApply.name'), handle: L('core.tucaApply.handle'), role: L('core.tucaApply.role'), color: L('core.tucaApply.color'), instructions: L('core.tucaApply.instructions'), modelId: L('core.tucaApply.model'), effort: L('core.tucaApply.effort'), web: L('core.tucaApply.web'), grants: L('core.tucaApply.connectors'), limit: L('core.tucaApply.limit'), computer: L('core.tucaApply.computer'), computerKind: L('core.tucaApply.computer'), browser: L('core.tucaApply.browser'), folders: L('core.tucaApply.folders'), fallbackModelId: L('core.tucaApply.reserveModel') })
+const FIELDS = (): Record<string, string> => ({ name: L('core.tucaApply.name'), handle: L('core.tucaApply.handle'), role: L('core.tucaApply.role'), color: L('core.tucaApply.color'), instructions: L('core.tucaApply.instructions'), modelId: L('core.tucaApply.model'), effort: L('core.tucaApply.effort'), web: L('core.tucaApply.web'), grants: L('core.tucaApply.connectors'), limit: L('core.tucaApply.limit'), delegationLimits: L('core.tucaApply.delegationLimits'), computer: L('core.tucaApply.computer'), computerKind: L('core.tucaApply.computer'), browser: L('core.tucaApply.browser'), folders: L('core.tucaApply.folders'), fallbackModelId: L('core.tucaApply.reserveModel') })
 const list = (xs: string[]): string => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} ${L('core.tucaApply.and')} ${xs.at(-1)}`)
 
 // Why it can't be taken back, said so instead of undoing blindly, with what to do instead.

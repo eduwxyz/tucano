@@ -8,6 +8,7 @@
 // other sectors, and only their heads, who pass it down their own branch.
 // With no one answering to anyone there is no tree: then each agent may ask any other, as colleagues.
 import type { Agent, Conversation } from './types'
+import { DELEGATION_DEFAULTS } from './delegation-limits'
 
 type Node = Pick<Agent, 'id' | 'reportsTo'> & Partial<Pick<Agent, 'archived' | 'kind' | 'entry'>>
 
@@ -146,8 +147,8 @@ export function askKind(agents: Node[], from: string, to: string): AskKind {
   return heads.some((h) => h.id === to) ? 'sector' : 'other'
 }
 
-// The most requests one piece of work stacks up, each made inside the thread of the one before.
-export const MAX_CHAIN = 5
+// The default for work started by an agent with no depth override.
+export const MAX_CHAIN = DELEGATION_DEFAULTS.depth
 
 // Whether `id` answering to `boss` would close a loop (or is itself, or is below itself).
 export const loops = (agents: Node[], id: string, boss: string): boolean => id === boss || reportsOf(agents, id).some((a) => a.id === boss)

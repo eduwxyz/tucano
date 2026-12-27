@@ -213,6 +213,27 @@ describe('the conversation with a colleague still studying', () => {
   })
 })
 
+describe('delegation limits in Leve', () => {
+  it('shows the same controls to admins and leaves members without an editor', async () => {
+    fake = state({ agents: [{ ...agent('lia', 'Lia'), delegationLimits: { open: 15 } }] })
+    await draw(<Colleague id="lia" />)
+    expect(document.querySelector('.delegation-limits')?.textContent).toContain('15 em aberto')
+    fake = { ...fake, people: fake.people.map((p) => ({ ...p, role: 'member' })) }
+    await draw(<Colleague id="lia" />)
+    expect(document.querySelector('.delegation-limits')).toBeNull()
+  })
+
+  it('shows changed limits and the cost warning before approval', async () => {
+    fake = state({ agents: [{ ...agent('lia', 'Lia'), limit: 0 }] })
+    const proposal = { kind: 'agent' as const, id: 'p1', agentId: 'lia', changes: { delegationLimits: { depth: 4 } }, before: { delegationLimits: {} } }
+    await draw(<LeveChange message={{ id: 'm1' } as Message} index={0} proposal={proposal} />)
+    expect(document.body.textContent).toContain('Pedidos seguidos')
+    expect(document.body.textContent).toContain('5 → 4')
+    expect(document.body.textContent).toContain('Sem limite mensal de tokens')
+    expect(document.body.textContent).toContain('só vale quando você confirmar')
+  })
+})
+
 describe("a colleague's page", () => {
   it('specializes one who never studied: in what, the topics suggested, then its study', async () => {
     fake = state({ agents: [agent('lia', 'Lia')] })
