@@ -218,25 +218,33 @@ describe('the budget per reply', () => {
   })
   const agentReplies = () => db.messages().filter((m) => m.author.kind === 'agent')
 
-  it(`goes on by itself when it paused while getting somewhere, ${AUTO_CONTINUES} times in a row at most, then waits`, async () => {
+  it(`goes on by itself past it while getting somewhere, in the same reply, ${AUTO_CONTINUES} times in a row at most, then waits`, async () => {
     settings = { ...settings, runBudgetPct: 1 } // 10 mil per reply: the month's limit lasts the whole test
-    const seen: { turns: Turn[] } = { turns: [] }
-    const r = runner(working(12_000, seen))
+    const turns: Turn[] = []
+    const r = runner({
+      id: 'claude',
+      async *run(turn) {
+        turns.push(turn)
+        for (let i = 1; i <= 20; i++) {
+          const said = (await callTool(turn.mcpUrl!, 'bash', { command: `passo ${i}` })) as CallToolResult
+          if ((said.content[0] as { text: string }).text.includes('teto')) break
+          yield { type: 'progress', tokens: i * 10_000 + 2_000, cacheRead: 0 }
+        }
+        yield { type: 'done', text: 'Falta o filtro.', usage: { inputTokens: 112_000, cacheReadTokens: 0, outputTokens: 0 } }
+      }
+    })
     await r.send('d1', 'investiga o bug')
     await r.idle()
-    expect(seen.turns).toHaveLength(AUTO_CONTINUES + 1)
-    expect(seen.turns[1]!.prompt).toContain(`como estava avançando, segue sozinho agora (1 de ${AUTO_CONTINUES} vezes seguidas`)
-    expect(seen.turns[AUTO_CONTINUES]!.prompt).toContain(`(${AUTO_CONTINUES} de ${AUTO_CONTINUES} vezes seguidas`)
-    const replies = agentReplies()
-    expect(replies[0]!.run).toMatchObject({ status: 'done' })
-    expect(replies[0]!.run!.steps.at(-1)?.label).toBe('Continuou sozinho')
-    expect(replies[1]!.run).toMatchObject({ status: 'done', autoContinued: 1 })
-    // The last paused too, and now it's the person's call.
-    expect(replies.at(-1)!.run).toMatchObject({ status: 'paused', autoContinued: AUTO_CONTINUES })
+    expect(turns).toHaveLength(1)
+    expect(agentReplies()).toHaveLength(1)
+    expect(labels().filter((l) => l === 'Continuou sozinho')).toHaveLength(AUTO_CONTINUES)
+    // Past the last, it is the person's call.
+    expect(reply().run).toMatchObject({ status: 'paused', autoContinued: AUTO_CONTINUES })
     // Continuing by hand starts the count over.
-    await r.continue(replies.at(-1)!.id)
+    await r.continue(reply().id)
     await r.idle()
-    expect(seen.turns).toHaveLength(2 * (AUTO_CONTINUES + 1))
+    expect(turns).toHaveLength(2)
+    expect(labels().filter((l) => l === 'Continuou sozinho')).toHaveLength(AUTO_CONTINUES)
   })
 
   it('waits for the person when the month has no room for another reply that size, or when that is turned off', async () => {

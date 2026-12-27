@@ -253,6 +253,23 @@ describe('a tool that takes long on an endpoint', () => {
   })
 })
 
+describe('what goes to an endpoint', () => {
+  // Strict JSON readers refuse half of an emoji ("\\ud83d"), and with it every call of the reply that carries it.
+  it('has no half of an emoji, in the prompt or where a long result was cut', async () => {
+    const bodies: string[] = []
+    const p = provider([() => call('read_page', {}), () => words('ok')])
+    const f = ((url: RequestInfo | URL, init?: RequestInit) => (bodies.push(String(init?.body)), p.f(url, init))) as typeof fetch
+    const page = `${'x'.repeat(59_999)}🎉 and more`
+    const { url } = gateway.open({ tools: [{ name: 'read_page', description: 'Reads', inputSchema: { type: 'object' } }], call: async () => textResult(page) })
+    const turn = { system: 's 🎉', prompt: 'Look 🎉'.slice(0, 6), model: 'm', mcpUrl: url, signal: new AbortController().signal } as Turn
+    for await (const _ of endpointEngine(async () => ({ baseUrl: 'https://x.test/v1' }), f).run(turn)) void _
+    expect(bodies).toHaveLength(2)
+    for (const body of bodies) expect(body).not.toMatch(/\\ud[89a-f]/i)
+    expect(p.sent[1]!.body.messages[0]).toMatchObject({ role: 'system', content: 's 🎉' })
+    expect(p.sent[1]!.body.messages.at(-1)).toMatchObject({ role: 'tool', content: `${'x'.repeat(59_999)}\n[…]` })
+  })
+})
+
 describe('the pieces', () => {
   it('cleans an address as people paste it', () => {
     expect(cleanEndpoint(' https://openrouter.ai/api/v1/ ')).toBe('https://openrouter.ai/api/v1')

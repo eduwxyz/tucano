@@ -97,7 +97,7 @@ export function seenIn(db: Pick<Db, 'message' | 'delegation' | 'artifactsOf'>, m
   ]).filter((m, i, list) => list.findIndex((x) => x.id === m.id) === i)
   return {
     images: all.flatMap((m) => db.artifactsOf(m.id)).filter((a) => a.kind === 'image').sort((a, b) => a.createdAt - b.createdAt),
-    steps: all.flatMap((m) => (m.run?.steps ?? []).filter((s) => s.kind !== 'steer' && !s.card && s.status !== 'running' && !isWorkless(s)).map((step) => ({ messageId: m.id, step })))
+    steps: all.flatMap((m) => (m.run?.steps ?? []).filter((s) => s.kind !== 'steer' && !s.card && s.status !== 'running' && !isWorkless(s) && !m.run?.background?.some((b) => b.step === s.id && b.state === 'running')).map((step) => ({ messageId: m.id, step })))
   }
 }
 
@@ -199,11 +199,13 @@ const CHANGES = new Set(['write_file', 'edit_file', 'node_write_file', 'node_edi
 
 // What the agent should know about the card it just made, beyond that it's there: a file it changed after
 // what it calls the proof, and the pictures that went out of sight.
-export function resultHints(card: ResultCard, seen: Seen, msg: Message): string[] {
+// `before`: the card this reply had already handed over, which this one takes the place of.
+export function resultHints(card: ResultCard, seen: Seen, msg: Message, before?: ResultCard): string[] {
   const at = card.proof?.step ? seen.steps.findIndex((x) => x.step.id === card.proof!.step!.id) : -1
   const changed = at < 0 ? undefined : seen.steps.slice(at + 1).findLast((x) => x.step.status === 'done' && CHANGES.has(x.step.tool ?? ''))
   const folded = seen.images.filter((a) => a.messageId === msg.id && a.id !== card.proof?.image && a.id !== card.proof?.imageBefore)
   return [
+    ...(before ? [L('core.resultCard.tookThePlaceOf', { title: before.title })] : []),
     ...(changed ? [L('core.resultCard.changedAfterTheCheck', { what: stepWords(changed.step) })] : []),
     ...(card.proof?.step?.failed ? [L('core.resultCard.checkEndedInError')] : []),
     ...(folded.length ? [L('core.resultCard.otherImagesAreFolded', { names: imageNames(folded) })] : [])

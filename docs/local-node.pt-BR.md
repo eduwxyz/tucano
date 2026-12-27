@@ -62,6 +62,11 @@ O que um agente faz no seu computador (a tela do simulador, um gráfico, um PDF)
 - **O que o servidor confere.** Ele se guia pelo conteúdo do arquivo, não pelo nome nem pelo tipo que o computador disse: uma página chamada `.png` abre como texto puro. HTML abre isolado, como qualquer arquivo que um agente mostra. Um valor do Cofre sai mascarado num arquivo de texto; qualquer outro arquivo com um deles não é guardado.
 - **Versões.** O app e o servidor precisam estar atualizados. Com um dos dois antigo, essas duas ferramentas não aparecem e o resto funciona como antes. Num computador que já estava emprestado, elas vêm ligadas se `node_read_file` e `node_bash` estiverem.
 
+## Trabalho demorado, e uma cópia separada do projeto
+
+- **Comandos que demoram.** Um agente pode deixar um build ou testes longos rodando no seu computador e encerrar a resposta. A conversa mostra o que ele está esperando, com um botão **Parar**, e o agente continua sozinho quando o comando termina. Se o seu computador cair ou o app fechar no meio, o comando segue rodando, e o servidor olha de novo quando o computador voltar. Depois de 12 horas ele é parado. Na lista do que o servidor rodou, cada olhada aparece como um comando que cita `tucano-background`.
+- **Uma cópia pra cada trabalho.** Antes de mudar o código de um projeto com Git, um agente pode abrir uma cópia separada dele na pasta de trabalho do nó (`copies/`), num branch novo a partir do mais recente do repositório. A sua pasta fica como está, com o que você ainda não tinha salvo no Git. O Tucano apaga a cópia, e o branch que criou, quando tudo o que há nela já está no branch principal do repositório. Uma cópia com algo não salvo ou que ainda não entrou fica, e também uma em que um programa ainda está trabalhando. As cópias precisam do Git e, no Windows, do Git Bash.
+
 ## Pastas emprestadas
 
 As ferramentas de arquivo só alcançam as pastas que você empresta, mais a pasta de trabalho do próprio nó. Os caminhos são resolvidos de verdade, então `..` e symlinks não escapam. Algumas pastas não podem ser emprestadas, e a tela diz qual e por quê:
