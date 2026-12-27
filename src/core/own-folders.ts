@@ -16,6 +16,7 @@ const join = (dir: string, p: string): string => (/^([~/]|[A-Za-z]:)/.test(p) ||
 
 export function foldersRemoved(command: string): Removed | undefined {
   const all = simpleCommands(command)
+  if (all.flat().some((x) => /^[A-Za-z_]\w*(\+=|\[)/.test(x))) return undefined // a name added to, or a list
   const vars = new Map<string, string | undefined>()
   const expand = (t: string): string | undefined => {
     let known = true

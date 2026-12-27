@@ -21,7 +21,7 @@ describe('which folders a command takes away', () => {
   it('and not when anything about it can’t be read for sure', () => {
     for (const c of [
       'rm -rf $T', 'rm -rf ~', 'rm -rf .', 'rm -rf ..', 'rm -rf /', 'rm -rf ~/dev/*', 'rm -rf "$(pwd)"', 'T=~/a; T=~/b; rm -rf $T', 'T=~/a; for T in x y; do rm -rf $T; done',
-      'T=~/a; read T; rm -rf $T', 'mv ~/docs ~/a; rm -rf ~/a', 'cd a; ls; cd b; rm -rf c', 'eval "x"; rm -rf ~/a', 'bash -c "rm -rf ~/a"', 'find ~/a -delete', 'ls | xargs rm -rf', 'rm -rf ~/a; git clean -fd', 'rm -rf ~/a; git stash drop', 'sudo rm -rf ~/a', 'cd -; rm -rf a', 'rm -rf ~/a/..'
+      'T=~/a; read T; rm -rf $T', 'T=~/a; T+=/b; rm -rf $T', 'T=(~/a ~/b); T[0]=~/c; rm -rf $T', 'while T=$(next); do rm -rf $T; done', 'T=~/a; printf -v T %s ~/b; rm -rf $T', 'mv ~/docs ~/a; rm -rf ~/a', 'cd a; ls; cd b; rm -rf c', 'eval "x"; rm -rf ~/a', 'bash -c "rm -rf ~/a"', 'find ~/a -delete', 'ls | xargs rm -rf', 'rm -rf ~/a; git clean -fd', 'rm -rf ~/a; git stash drop', 'sudo rm -rf ~/a', 'cd -; rm -rf a', 'rm -rf ~/a/..'
     ])
       expect(of(c), c).toBeUndefined()
   })
