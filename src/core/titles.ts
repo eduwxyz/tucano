@@ -14,6 +14,8 @@ export const titleSystem = (): string =>
   L('core.titles.youGiveShortTitlesToWork')
 
 const PROMPT_MAX = 1500
+// Marked as what to name: bare, a request that says what to do ("four videos, with research and script") was done, not named.
+export const titlePrompt = (text: string): string => `<request>\n${text.slice(0, PROMPT_MAX)}\n</request>`
 
 export interface TitlesDeps {
   db: Db
@@ -50,7 +52,7 @@ export class Titles {
     mkdirSync(cwd, { recursive: true })
     const started = Date.now()
     let text = ''
-    for await (const ev of this.deps.engines[model.engine].run({ model: model.id, effort: 'low', system: titleSystem(), prompt: m.text.slice(0, PROMPT_MAX), cwd, signal: AbortSignal.timeout(60_000) })) {
+    for await (const ev of this.deps.engines[model.engine].run({ model: model.id, effort: 'low', system: titleSystem(), prompt: titlePrompt(m.text), cwd, signal: AbortSignal.timeout(60_000) })) {
       if (ev.type === 'text') text += ev.delta
       else if (ev.type === 'done') {
         text = ev.text || text

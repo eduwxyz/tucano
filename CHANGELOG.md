@@ -6,6 +6,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 > **Em português:**
 > - **Novo:** um trabalho mais longo agora aparece num cartão só na conversa: quem está nele, o que cada agente está fazendo e há quanto tempo. Clique pra abrir ao lado as etapas, os arquivos que mudaram, com o antes e o depois de cada linha, e as imagens. No fim, o cartão vira o resultado, com o que ficou pronto e como foi feito. Uma pergunta rápida continua uma linha, como sempre.
+> - **Novo:** peça várias coisas de uma vez e acompanhe cada uma. Peça quatro vídeos a quem lidera o time e o cartão mostra os quatro, um por linha: quem está em cada um, o que já ficou pronto (pesquisa, roteiro, capa) e quantos faltam. Clique num deles pra ler só o que foi feito pra ele.
+> - **Melhorado:** coisas diferentes pedidas ao mesmo agente andam ao mesmo tempo, em vez de uma por vez, e cada uma segue pra próxima parte assim que a dela volta, sem esperar as outras.
+> - **Corrigido:** com vários pedidos na mesma thread, um agente podia fazer o trabalho de outro pedido no lugar do seu. Agora cada um lê só o que é dele.
+> - **Corrigido:** num canal, quem responde a um líder era chamado de novo por fora quando o líder já ia passar a parte dele, e o trabalho saía em dobro.
 > - **Novo:** peça mudanças apontando. Clique num ponto da imagem ou numa linha do código, escreva o que quer ali, junte quantos pedidos quiser e envie tudo numa mensagem. A versão anterior da imagem fica guardada, e dá pra comparar as duas.
 > - **Novo:** quando um agente pergunta qual imagem você prefere, elas aparecem lado a lado no cartão pra escolher.
 > - **Melhorado:** o que você escreve no meio de um trabalho dividido chega também aos colegas que estão com uma parte dele.
@@ -21,6 +25,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 ### Added
 
 - **One card for a longer piece of work.** When a request takes several agents, leaves something running or takes a while, one card in the conversation follows it: who is on it, what each one is doing and for how long. It opens a panel beside the conversation with the stages and the real time of each (every step an agent takes carries the stage it is in, `_stage`, so none can be left behind), the files that changed, line by line, and the pictures. Once over, the card becomes the result, with a way back into how it was done. A quick reply stays the line it always was. Files come from Git in a work copy and from the file tools anywhere else, and only whoever asked and admins can open them.
+- **Follow several things asked at once.** Ask whoever leads a team for four videos and the card has a line for each: who is on it, which of its parts are ready (research, script, cover) and how many are done. A line opens what was made for that one alone, part by part, with the others a step away. The agent that splits the work names both on each request (`subject` and `piece`, on `delegate`), and how each stands is read off the replies.
 - **Point at what to change.** Click a spot on a picture or a line of code, write what you want there, gather as many as you like and send them in one message; a click never sends anything. A picture done again keeps its earlier versions, side by side when you want to compare.
 - **Choose between pictures.** A question whose options are pictures shows them side by side.
 - **Long work without holding the conversation.** An agent can leave a command running (`background` on its terminal and on a lent computer's) and end its reply. A line under the reply says what it waits for and for how long, with Stop. When the command ends, the agent gets the turn again in the same place, with the end of the output, and goes on. It works across an app that closes and a computer that drops, for up to 12 hours. Until then the work isn't counted as finished: not in the sidebar, on the Board, in notifications, or for whoever handed it over.
@@ -30,6 +35,8 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ### Changed
 
+- **Different things asked of the same agent run side by side.** Several requests made in one thread to the same agent used to wait for each other, even when it was asked for them "in parallel". Different things now run side by side, and each goes on to its next part as soon as the one before is back, without waiting for the others. Two requests on the same thing still go in order. A reply may hand on up to 10 requests (it was 5), with 24 open per agent (it was 12).
+- **One row per request over the message field.** The list of what is under way there had a row for each reply an agent gave on the way; it has one for each thing you asked.
 - **What you write halfway reaches everyone on it.** When the work was handed on in parts, the colleagues still on theirs read your message at their next step. If one ends before reading it, the agent that asked is told.
 - **Claude Code may split a big job on its own.** Agents on Claude Code can use its subagents when it judges they're worth it. Nothing changes on the screen: it's the same reply, with the same access, approvals and Stop, and all of it counts in the receipt.
 - **Writing in the middle of a direct message's work.** The reply to your second message now knows what the first is doing and what was left running. If you wrote about that work, it passes your words on to it instead of starting over; if not, it answers beside it.
@@ -37,6 +44,9 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
+- **A request left without its title.** The model that names a request sometimes did the work instead of naming it, when the request was a list of things to do. Its card then showed the request's own words, cut.
+- **An agent did another request's work.** With several requests in one thread, each reply was told that "the message above" was its request, and the last one there was someone else's: a research on one subject came back about another, and had to be asked again. Each reply now reads its own request, and what was already delivered for the same thing.
+- **A team was called twice for one message.** In a channel, picking whoever leads and also the agents that answer to them had the team do the work next to what the lead handed them. Now the lead is called alone, and an agent already handed its part isn't called again.
 - **Long tools on your own endpoint.** A tool that took more than a minute was reported to the model as failed while it was still running, so the agent could run it again. It is now waited for up to 15 minutes, as on Claude Code and Codex, and stopping the reply no longer waits for the tool to finish.
 - **A brief folder lock no longer stops the old data folder from moving.** When the rename of the folder fails with EPERM, EACCES or EBUSY, it retries for a moment before giving up.
 

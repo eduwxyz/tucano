@@ -5,7 +5,8 @@ import { useState, type CSSProperties, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
 import { lanes, madeIn, timeOf, widths, type WorkView } from '../../../shared/work-view'
 import { agentById, artifactUrl, openWork, sendMessage, stopRun, useStore } from '../store'
-import { isLive, workNow, workPlace, workTitle } from '../work'
+import { isLive, useSubjects, workNow, workPlace, workTitle } from '../work'
+import { Pieces, Subjects, subjectsCount } from './Subjects'
 import { AgentAvatar, agentHex, Icon, roughly } from './ui'
 
 const PEEK = 4
@@ -63,16 +64,18 @@ export function WorkCard({ work, now, children }: { work: WorkView; now: number;
   const images = work.stages.flatMap((x) => x.images)
   const pictures = useStore((s) => images.slice(-PEEK).reverse().flatMap((id) => s.artifacts.find((a) => a.id === id) ?? []))
   const [steering, setSteering] = useState(false)
+  const subjects = useSubjects(work)
+  const several = subjects.length > 1
   const waiting = work.state === 'waiting'
   return (
     <>
-      <section className={`work-card ${open ? 'is-open' : ''}`} aria-label={title}>
+      <section className={`work-card ${open ? 'is-open' : ''} ${several ? 'is-several' : ''}`} aria-label={title}>
         <button type="button" className="work-card__open" aria-label={L('ui.work.followTitle', { title })} onClick={() => openWork(work.job)} />
         <div className="work-card__top">
-          <Crew ids={work.crew} busy={workingNow(work)} />
+          {!several && <Crew ids={work.crew} busy={workingNow(work)} />}
           <div className="work-card__text">
             <strong>{title}</strong>
-            <span className={`work-card__now ${waiting ? 'is-you' : 'shimmer'}`}>{line}</span>
+            {subjects.length === 1 && !waiting ? <Pieces subject={subjects[0]!} /> : <span className={`work-card__now ${waiting ? 'is-you' : several ? '' : 'shimmer'}`}>{several && !waiting ? subjectsCount(subjects) : line}</span>}
           </div>
           <span className="work-card__time">{roughly(Math.max(1000, timeOf(work, now).worked))}</span>
           {running && (
@@ -86,7 +89,7 @@ export function WorkCard({ work, now, children }: { work: WorkView; now: number;
             </span>
           )}
         </div>
-        <WorkBar work={work} now={now} />
+        {several ? <Subjects job={work.job} subjects={subjects} /> : <WorkBar work={work} now={now} />}
         {pictures.length > 0 && !waiting && (
           <div className="work-card__peek">
             {pictures.map((a) => (
@@ -145,9 +148,11 @@ function Steer({ messageId, job, onDone }: { messageId: string; job: string; onD
 }
 
 // Over: the way back into how it went, with the same line of colors. `faces`: nothing above it shows who took part.
-export function HowItWasDone({ work, now, faces = false }: { work: WorkView; now: number; faces?: boolean }): ReactNode {
+// `list`: with each of the things asked over it, when it was several (in their thread, they are where the work was done).
+export function HowItWasDone({ work, now, faces = false, list = false }: { work: WorkView; now: number; faces?: boolean; list?: boolean }): ReactNode {
   const made = madeIn(work)
-  return (
+  const subjects = useSubjects(work)
+  const how = (
     <button type="button" className="how-done" onClick={() => openWork(work.job)}>
       {faces && <Crew ids={work.crew} size={26} />}
       <span className="how-done__main">
@@ -165,5 +170,14 @@ export function HowItWasDone({ work, now, faces = false }: { work: WorkView; now
       <span className="how-done__time">{roughly(Math.max(1000, timeOf(work, now).worked))}</span>
       <Icon name="chevron" size={14} />
     </button>
+  )
+  // Of several things asked at once, each is right here: what was made for it is one press away.
+  return list && subjects.length > 1 ? (
+    <div className="made-of">
+      <Subjects job={work.job} subjects={subjects} />
+      {how}
+    </div>
+  ) : (
+    how
   )
 }

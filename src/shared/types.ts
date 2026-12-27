@@ -423,6 +423,8 @@ export interface DelegationRef {
   threadId?: string // the thread it is worked in, when it was asked inside another's (rootId is then the asking message)
   back?: 'result' // on the message that brought the answer back to where it was asked: shown folded there
   private?: true // the agent going on by itself in its DM with `person` (continue_in_dm): whoever can't open that DM sees only that
+  subject?: string // as on the Delegation: kept here too, since that one leaves the window a day after it ends
+  piece?: string
   person?: string
 }
 
@@ -459,6 +461,8 @@ export interface Delegation {
   requestedBy: string // the person that reply was for ('' when it was for several people)
   askers?: string[] // a reply for several people: who they were, so what's handed on stays within what they all see
   text: string // what to do
+  subject?: string // of several things asked at once, the one it is part of ("Bitter coffee"), the same on every part of it
+  piece?: string // what it delivers, in a word or two ("Script")
   done?: string // what counts as finished
   dueAt?: number
   state: 'open' | 'done' | 'failed' | 'cancelled'

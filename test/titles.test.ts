@@ -39,6 +39,8 @@ describe('request titles', () => {
     expect(emit).toHaveBeenCalledWith({ type: 'message', message: expect.objectContaining({ title: 'Notas da versão 0.2.37' }) })
     expect(await titles.title('req')).toBeUndefined()
     expect(runs).toHaveLength(1)
+    // Marked as what to name: bare, it was at times done instead of named.
+    expect(runs[0]).toMatch(/^<request>\nOtto, publique[\s\S]*\n<\/request>$/)
   })
 
   it('a short request is its own title: no model call', async () => {
