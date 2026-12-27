@@ -2550,7 +2550,7 @@ p.group-start__title {
   flex: 1 1 auto;
   min-width: 120px;
 }
-/* The hold carries a longer sentence ("Hold to approve · high-risk action") and is alone with
+/* The hold carries a longer sentence ("Hold to approve") and is alone with
    Refuse, so it keeps its own width; the plain Approve stops growing at the 244 the card was drawn
    for — while the row is a row. Stacked, the three are the card's width, as before. */
 @media (min-width: 561px) {
@@ -2635,8 +2635,35 @@ p.group-start__title {
   font-size: 12.5px;
   white-space: pre-wrap;
   word-break: break-word;
-  max-height: 180px;
+  line-height: 1.5;
+  max-height: calc(6em + 16px); /* four lines */
+  overflow: hidden;
+}
+.approval__command.is-all {
+  max-height: 50vh;
   overflow: auto;
+}
+.approval__run {
+  margin: 8px 0;
+}
+.approval__run > .approval__command {
+  margin: 0;
+}
+.approval__run > .link {
+  margin-top: 6px;
+}
+.approval__gone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 8px 0;
+}
+.approval__gone > code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  overflow-wrap: anywhere;
 }
 /* The hint wraps before the buttons do: they stay on the right, one under the other. */
 .rules .grant {
@@ -20591,13 +20618,14 @@ button.agent-card__now:hover {
 }
 .rcard__head {
   display: flex;
+  flex-wrap: wrap; /* on a phone where it stands goes under the title, instead of squeezing it */
   align-items: baseline;
-  gap: 12px;
+  gap: 4px 12px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--border);
 }
 .rcard__title {
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 0;
   margin: 0;
   font-size: 18px;
@@ -20606,7 +20634,7 @@ button.agent-card__now:hover {
 }
 .rcard__badge {
   flex: 0 1 auto;
-  max-width: 50%;
+  max-width: min(100%, max(50%, 240px));
   font-size: 13px;
   color: var(--ok);
 }

@@ -12,6 +12,8 @@ import type { ToolDef } from './gateway'
 import { describeAgent } from './router'
 
 export const MAX_DELEGATIONS_PER_REPLY = 5
+// How many times one request goes to the same colleague and back before going on is for the person to say.
+export const MAX_ROUNDS = 4
 export const MAX_OPEN_DELEGATIONS = 12 // per asker, everywhere
 const RESULT_MAX = 8_000 // what goes back to the asker's conversation; the thread keeps it whole
 const TEXT_MAX = 6_000
@@ -221,7 +223,7 @@ export function returnTask(returned: Returned[], open: { d: Delegation; to: stri
   const line = (r: Returned): string => {
     const head = `- [${codeOf(r.d)}] ${r.to}, ${r.channel}`
     if (r.what === 'done')
-      return `${head}: ${L('core.delegations.finishedWhatTheyAnswered')}${r.text?.trim() ? `:\n${quoted(r.text)}` : ` ${L('core.delegations.isInTheRequestsThread')}.`}`
+      return `${head}: ${L('core.delegations.finishedWhatTheyAnswered')}${r.text?.trim() ? `:\n${quoted(r.text)}` : ` ${L('core.delegations.isInTheRequestsThread')}.`}${r.d.missed ? `\n  ${L('core.delegations.endedBeforeReading', { to: r.to, text: r.d.missed.replace(/\s+/g, ' ') })}` : ''}`
     if (r.what === 'failed')
       return `${head}: ${front ? L('core.delegations.didNotFinishTellMeInOneLine', { hasWhy: !!r.why, why: r.why ? r.why.replace(/[.\s]+$/, '') : undefined, hasText: !!r.text?.trim(), quoted: r.text?.trim() ? quoted(r.text) : undefined, me, to: r.to }) : L('core.delegations.didNotFinishDecideTheWay', { hasWhy: !!r.why, why: r.why ? r.why.replace(/[.\s]+$/, '') : undefined, hasText: !!r.text?.trim(), quoted: r.text?.trim() ? quoted(r.text) : undefined, me })}.`
     if (r.what === 'cancelled') return `${head}: ${L('core.delegations.wasStoppedBeforeItFinished')}.`

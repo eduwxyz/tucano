@@ -28,6 +28,7 @@ export type PromptOpts = {
   computerOff?: string // it has a computer, but Docker is off right now: what the person has to do
   lentShell?: boolean // it runs commands on the computer its person lent the server, whether or not that one is on now
   workplace?: string // where it works, on a server (core/workplace.ts)
+  stages?: boolean // its tools ask which stage of the work each step is in (step-stage.ts)
   noteMark?: string // what the app's own notes in a tool's answer start with (runs.ts, noteMark)
   underWay?: string // its own work still under way here (core/under-way.ts)
   copies?: string // the separate copies of a project it has open here (core/work-copies.ts)
@@ -155,6 +156,7 @@ export function systemPrompt(opts: PromptOpts): string {
       connectors && readingData(me),
       lentShow && L('core.context.toShowFromALentComputer', { lentShow }),
       opts.noteMark && L('core.context.noteMark', { me, mark: opts.noteMark }),
+      opts.stages && L('core.stepStage.rule', { me }),
       (opts.lentShell || (hasComputer && agent.computerKind === 'mac')) && L('core.workCopy.rule', { me, tool: WORK_COPY.name }),
       hasComputer || opts.lentShell
         ? L('core.context.dontSayYouDidSomethingNone')

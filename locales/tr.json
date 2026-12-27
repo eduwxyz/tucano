@@ -2495,7 +2495,7 @@
   "ui.conversation.hideTheDetails": "Ayrıntıları gizle",
   "ui.conversation.hideWhatTheRoutineAsked": "Rutinin ne sorduğunu gizle",
   "ui.conversation.highRisk": "yüksek risk",
-  "ui.conversation.holdToApproveHighRiskAction": "Onaylamak için basılı tut · yüksek riskli eylem",
+  "ui.conversation.holdToApproveHighRiskAction": "Onaylamak için basılı tut",
   "ui.conversation.howShouldItGoOn": "Nasıl devam etsin?",
   "ui.conversation.iCouldntFindAMicrophone": "Mikrofon bulamadım.",
   "ui.conversation.iDidntHearAnythingInThat": "O kayıtta hiçbir şey duymadım.",

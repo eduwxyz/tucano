@@ -9,6 +9,7 @@ import type { InboxDoc, InboxDocDate } from './docs'
 import type { PageSigns } from './wall'
 import type { Skin } from './skins'
 import type { Workplace } from './workplace'
+import type { ChangeSet } from './patch'
 import { L, locale, type Lang } from './lang'
 
 export type AgentColor = 'sky' | 'indigo' | 'violet' | 'rose' | 'amber' | 'green' | 'teal' | 'graphite'
@@ -253,7 +254,9 @@ export interface Step {
   tool?: string // the tool that ran, by its own name (no connector): set on tool calls since Execuções
   account?: string // the person whose own account the call ran on (a connector each person connects), or whose own profile of the agent's browser, for its label; unset: the team's
   status: StepStatus
+  at?: number // when it started
   ms?: number
+  stage?: string // the stage of the work it was in, in the agent's words (src/core/step-stage.ts)
   what?: string // what a command does, in the agent's words ("Listar os PRs abertos"): the row's name when it has one
   unasked?: 'always' | 'autonomy' // a change that ran without asking, and the rule that let it (always allowed, the agent's autonomy)
   card?: true // only says a card on the reply exists (a question, a memory, a request): the screen leaves it to the card
@@ -372,6 +375,7 @@ export interface Run {
   retries?: number // how many times it already tried again by itself
   task?: string // what this reply was asked beyond the conversation; kept only while it can be tried again or go on
   work?: string // the piece of work it counts toward, e.g. the issue "OAB-65" (spec §20)
+  changes?: ChangeSet[] // the files it changed, without what changed in them: that is kept apart (src/core/changes.ts)
   result?: ResultCard // what this reply settled, as a card (deliver_result): a title, a few lines, what could come next
   appId?: string // the mini-app this reply made or changed (create_app, update_app): shown running under it
   agentDraft?: AgentDraft // an agent the Tuca proposed with propose_agent, shown as a card
@@ -470,6 +474,7 @@ export interface Delegation {
   // account: nothing it writes there goes back to where it was asked, only a fixed line that it ended.
   private?: true
   blocked?: string // why the one asked couldn't do it (cant_do): it ended without what was asked
+  missed?: string // what the person wrote meanwhile to whoever asked, when this ended before reading it
   createdAt: number
   endedAt?: number
 }
@@ -1458,6 +1463,7 @@ export interface ImageUpload {
   name: string
   mime: string // image/png, image/jpeg, image/gif or image/webp
   data: string // base64
+  marks?: string // it is a picture an agent showed (an artifact), with the person's marks on it
 }
 export const IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024 // what the models take per image

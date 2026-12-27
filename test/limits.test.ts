@@ -22,7 +22,7 @@ const commands = (list: string[], replies: string[] = []): Engine => ({
   async *run(turn): AsyncIterable<EngineEvent> {
     for (const command of list) {
       if (turn.signal.aborted) return
-      const r = (await callTool(turn.mcpUrl!, 'bash', { command }).catch(() => null)) as CallToolResult | null
+      const r = (await callTool(turn.mcpUrl!, 'bash', { _stage: 'Work', command }).catch(() => null)) as CallToolResult | null
       replies.push(r ? r.content.map((c) => (c.type === 'text' ? c.text : '')).join('\n') : '')
       yield { type: 'text', delta: '.' }
     }
@@ -105,7 +105,7 @@ describe('a loop', () => {
       id: 'claude',
       async *run(turn) {
         for (let i = 0; i < 20 && !turn.signal.aborted; i++) {
-          const r = (await callTool(turn.mcpUrl!, 'bash', { cmd: `tentativa ${i}` }).catch(() => null)) as CallToolResult | null
+          const r = (await callTool(turn.mcpUrl!, 'bash', { _stage: 'Work', cmd: `tentativa ${i}` }).catch(() => null)) as CallToolResult | null
           if (r) replies.push((r.content[0] as { text: string }).text)
         }
         yield { type: 'done', text: 'pronto', usage: { inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 } }
@@ -181,7 +181,7 @@ describe('the budget per reply', () => {
     async *run(turn) {
       seen.turns.push(turn)
       yield { type: 'progress', tokens, cacheRead }
-      const r = (await callTool(turn.mcpUrl!, 'bash', { command: 'swift build' })) as CallToolResult
+      const r = (await callTool(turn.mcpUrl!, 'bash', { _stage: 'Work', command: 'swift build' })) as CallToolResult
       seen.refused ??= r.isError ? (r.content[0] as { text: string }).text : undefined
       yield { type: 'text', delta: 'Instalei o Swift; falta rodar os testes.' }
       yield { type: 'done', text: 'Instalei o Swift; falta rodar os testes.', usage: { inputTokens: tokens, cacheReadTokens: cacheRead, outputTokens: 0 } }
@@ -210,7 +210,7 @@ describe('the budget per reply', () => {
     id: 'claude',
     async *run(turn) {
       seen.turns.push(turn)
-      await callTool(turn.mcpUrl!, 'bash', { command: 'swift test' })
+      await callTool(turn.mcpUrl!, 'bash', { _stage: 'Work', command: 'swift test' })
       yield { type: 'progress', tokens, cacheRead: 0 }
       yield { type: 'text', delta: 'Rodei os testes; falta o filtro.' }
       yield { type: 'done', text: 'Rodei os testes; falta o filtro.', usage: { inputTokens: tokens, cacheReadTokens: 0, outputTokens: 0 } }
@@ -226,7 +226,7 @@ describe('the budget per reply', () => {
       async *run(turn) {
         turns.push(turn)
         for (let i = 1; i <= 20; i++) {
-          const said = (await callTool(turn.mcpUrl!, 'bash', { command: `passo ${i}` })) as CallToolResult
+          const said = (await callTool(turn.mcpUrl!, 'bash', { _stage: 'Work', command: `passo ${i}` })) as CallToolResult
           if ((said.content[0] as { text: string }).text.includes('teto')) break
           yield { type: 'progress', tokens: i * 10_000 + 2_000, cacheRead: 0 }
         }

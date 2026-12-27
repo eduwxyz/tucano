@@ -1021,6 +1021,8 @@ const COLUMNS: [string, string, string][] = [
   ['delegations', 'private', 'INTEGER NOT NULL DEFAULT 0'],
   // A request handed on from a reply for several people (requested_by ''): their ids, as JSON.
   ['delegations', 'askers', 'TEXT'],
+  // What the person wrote to whoever asked, when the work ended before reading it (Delegation.missed).
+  ['delegations', 'missed', 'TEXT'],
   // Custom per-call timeout in seconds (custom connectors only); unset falls back to CALL_TIMEOUT_MS (120 s).
   ['connectors', 'timeout_seconds', 'INTEGER'],
   // When a person changed a message of theirs, and when a thread was set aside (on the message that started it).
@@ -2245,6 +2247,18 @@ export class Db {
     return rows.reverse().map((r) => this.toMessage(r))
   }
 
+  // When a person last wrote in a conversation, or in one of its threads (the message it hangs from counts).
+  lastWordOfPerson(conversationId: string, threadId?: string): number {
+    const r = this.db.prepare(`SELECT MAX(at) AS at FROM messages WHERE conversation_id = ? AND author_kind = 'person'${threadId ? ' AND (thread_id = ? OR id = ?)' : ''}`).get(...[conversationId, ...(threadId ? [threadId, threadId] : [])]) as { at: number | null }
+    return r.at ?? 0
+  }
+
+  // Every agent's replies of a piece of work (Run.job), since it began. Its first reply may be written down a moment
+  // before the work itself is.
+  repliesOfJob(job: string, since: number): Message[] {
+    return (this.db.prepare("SELECT * FROM messages WHERE author_kind = 'agent' AND at >= ? AND run IS NOT NULL AND json_extract(run, '$.job') = ? ORDER BY at").all(since - 60_000, job) as Row[]).map((r) => this.toMessage(r))
+  }
+
   // A thread's summary, on its first message; leave `until` out to keep it (a hand edit).
   setThreadSummary(rootId: string, text: string, until?: number): void {
     const kept = until ?? this.message(rootId)?.threadSummary?.until ?? 0
@@ -2636,7 +2650,15 @@ export class Db {
         run: { ...m.run, status: 'interrupted', steps: m.run.steps.map((s) => (s.status === 'running' ? { ...s, status: 'error' } : s)) }
       })
     }
+    for (const r of this.db.prepare("SELECT id, message_id FROM approvals WHERE state = 'approved' AND outcome IS NULL").all() as Row[]) this.dropApprovedCall(str(r['id']), str(r['message_id']))
     return ids
+  }
+
+  // An approved call the app was making and never finished (it closed, or the call broke): no longer running.
+  dropApprovedCall(id: string, messageId: string): void {
+    const m = this.message(messageId)
+    const on = (s: { approvalId?: string; status: string }): boolean => s.approvalId === id && s.status === 'running'
+    if (m?.run?.steps.some(on)) this.saveMessage({ ...m, run: { ...m.run, steps: m.run.steps.map((s) => (on(s) ? { ...s, status: 'error' } : s)) } })
   }
 
   // ---------- kept sessions ----------
@@ -4190,6 +4212,7 @@ export class Db {
       ...(r['approval'] ? { approval: str(r['approval']) } : {}),
       ...(r['private'] === 1 ? { private: true as const } : {}),
       ...(r['askers'] ? { askers: idList(r['askers']) } : {}),
+      ...(r['missed'] ? { missed: str(r['missed']) } : {}),
       createdAt: Number(r['created_at']),
       ...(r['ended_at'] ? { endedAt: Number(r['ended_at']) } : {})
     }
@@ -4203,7 +4226,7 @@ export class Db {
          ON CONFLICT (id) DO UPDATE SET origin_conversation_id = excluded.origin_conversation_id, origin_thread_id = excluded.origin_thread_id, origin_message_id = excluded.origin_message_id, requested_by = excluded.requested_by, text = excluded.text, done = excluded.done, due_at = excluded.due_at, state = excluded.state, asking = excluded.asking, asking_told = excluded.asking_told, parked_told = excluded.parked_told, nudges = excluded.nudges, result = excluded.result, told = excluded.told, late_told = excluded.late_told, approval = excluded.approval, created_at = excluded.created_at, ended_at = excluded.ended_at`
       )
       .run(d.id, d.from, d.to, d.conversationId, d.rootId, d.threadId ?? null, d.originConversationId, d.originThreadId ?? null, d.originMessageId, d.requestedBy, d.text, d.done ?? null, d.dueAt ?? null, d.state, d.asking ?? null, d.asking && d.askingTold ? 1 : 0, d.parkedTold ? 1 : 0, d.nudges ?? 0, d.result ?? null, d.told ? 1 : 0, d.lateTold ? 1 : 0, d.approval ?? null, d.private ? 1 : 0, d.createdAt, d.endedAt ?? null)
-    this.db.prepare('UPDATE delegations SET blocked = ?, askers = ? WHERE id = ?').run(d.blocked?.trim() || null, d.askers?.length ? JSON.stringify(d.askers) : null, d.id)
+    this.db.prepare('UPDATE delegations SET blocked = ?, askers = ?, missed = ? WHERE id = ?').run(d.blocked?.trim() || null, d.askers?.length ? JSON.stringify(d.askers) : null, d.missed ?? null, d.id)
   }
 
   delegation(id: string): Delegation | undefined {

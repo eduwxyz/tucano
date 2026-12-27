@@ -3,6 +3,7 @@
 // _motivo). Both are the agent's words, kept short and plain, and only shown: nothing here runs. The one
 // thing on the card that isn't its word is the proof, which has to be something the app saw (Seen).
 import { L } from '../shared/lang'
+import type { Decision, DecisionOption } from '../shared/questions'
 import { isWorkless } from '../shared/run-progress'
 import type { ApprovalSource, Artifact, Message, ResultCard, ResultProof, Step } from '../shared/types'
 import type { Db } from './db'
@@ -104,12 +105,31 @@ export function seenIn(db: Pick<Db, 'message' | 'delegation' | 'artifactsOf'>, m
 const plain = (t: string): string => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
 // The pictures a name could mean: by its file name, title or path, or, with none, the ones that contain it.
-function imagesNamed(images: Artifact[], name: string): Artifact[] {
+export function imagesNamed(images: Artifact[], name: string): Artifact[] {
   const want = plain(name)
   if (!want) return []
   const names = (a: Artifact): string[] => [a.name, a.title, a.source, a.source.split(/[\\/]/).pop() ?? ''].map(plain)
   const exact = images.filter((a) => a.id === name || names(a).includes(want))
   return exact.length || want.length < 3 ? exact : images.filter((a) => names(a).some((n) => n.includes(want)))
+}
+
+// The options of a question that are pictures, by the name the agent gave them: what it showed in this work.
+export function withPictures(questions: Decision[], images: Artifact[]): { questions: Decision[] } | { error: string } {
+  const out: Decision[] = []
+  for (const q of questions) {
+    const options: DecisionOption[] = []
+    for (const o of q.options ?? []) {
+      if (!o.image) {
+        options.push(o)
+        continue
+      }
+      const hit = imagesNamed(images, o.image).at(-1)
+      if (!hit) return { error: L('core.resultCard.noSuchImage', { name: o.image, names: imageNames(images) }) }
+      options.push({ ...o, image: hit.id })
+    }
+    out.push(q.options ? { ...q, options } : q)
+  }
+  return { questions: out }
 }
 
 // The last step that ran what it names: a piece of the command, or the tool.
@@ -124,7 +144,7 @@ function stepNamed(steps: Seen['steps'], name: string): Seen['steps'][number] | 
 const SCREENS = new Set(['screenshot', 'node_screenshot', 'browser_screenshot'])
 const stepWords = (s: Step): string => clip(SCREENS.has(s.tool ?? '') ? [s.label, s.detail?.split(' · ').pop()].filter(Boolean).join(': ') : s.what || s.input || (s.tool && s.detail?.includes(' · ') ? s.detail : [s.label, s.detail].filter(Boolean).join(' · ')), STEP_MAX)
 
-const imageNames = (images: Artifact[]): string => [...new Set(images.map((a) => `"${a.title || a.name}"`))].slice(-8).join(', ') || '-'
+export const imageNames = (images: Artifact[]): string => [...new Set(images.map((a) => `"${a.title || a.name}"`))].slice(-8).join(', ') || '-'
 const stepNames = (steps: Seen['steps']): string => [...new Set(steps.map((x) => `"${stepWords(x.step).slice(0, 60)}"`))].slice(-6).join(', ') || '-'
 
 function parseProof(raw: unknown, seen: Seen): { proof?: ResultProof; unchecked?: string } | { error: string } {
@@ -197,16 +217,25 @@ export function parseResult(args: Record<string, unknown>, seen: Seen = NOTHING)
 // The tools that change a file, on its own computer and on a lent one.
 const CHANGES = new Set(['write_file', 'edit_file', 'node_write_file', 'node_edit_file'])
 
+// The last file changed after what the card gives as its proof, in words: the check says nothing of how things are now.
+export function changedSince(card: ResultCard, seen: Seen): string | undefined {
+  const { step, image } = card.proof ?? {}
+  const after = step ? seen.steps.slice(seen.steps.findIndex((x) => x.step.id === step.id) + 1) : []
+  const shown = !step && image ? seen.images.find((a) => a.id === image)?.createdAt : undefined
+  const late = step ? after : shown === undefined ? [] : seen.steps.filter((x) => (x.step.at ?? 0) > shown)
+  const changed = late.findLast((x) => x.step.status === 'done' && CHANGES.has(x.step.tool ?? ''))
+  return changed && stepWords(changed.step)
+}
+
 // What the agent should know about the card it just made, beyond that it's there: a file it changed after
 // what it calls the proof, and the pictures that went out of sight.
 // `before`: the card this reply had already handed over, which this one takes the place of.
 export function resultHints(card: ResultCard, seen: Seen, msg: Message, before?: ResultCard): string[] {
-  const at = card.proof?.step ? seen.steps.findIndex((x) => x.step.id === card.proof!.step!.id) : -1
-  const changed = at < 0 ? undefined : seen.steps.slice(at + 1).findLast((x) => x.step.status === 'done' && CHANGES.has(x.step.tool ?? ''))
+  const changed = changedSince(card, seen)
   const folded = seen.images.filter((a) => a.messageId === msg.id && a.id !== card.proof?.image && a.id !== card.proof?.imageBefore)
   return [
     ...(before ? [L('core.resultCard.tookThePlaceOf', { title: before.title })] : []),
-    ...(changed ? [L('core.resultCard.changedAfterTheCheck', { what: stepWords(changed.step) })] : []),
+    ...(changed ? [L('core.resultCard.changedAfterTheCheck', { what: changed })] : []),
     ...(card.proof?.step?.failed ? [L('core.resultCard.checkEndedInError')] : []),
     ...(folded.length ? [L('core.resultCard.otherImagesAreFolded', { names: imageNames(folded) })] : [])
   ]

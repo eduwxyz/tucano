@@ -374,7 +374,7 @@ const WRAPPERS: Record<string, string[]> = {
 }
 const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish'])
 // Folders a build makes again: wiping them isn't deleting anything of value.
-const REGENERABLE = /(^|\/)(node_modules|dist|build|out|\.next|\.nuxt|\.cache|\.turbo|\.parcel-cache|coverage|__pycache__|\.pytest_cache|\.venv|venv|target)\/?$|^\/tmp\//
+export const REGENERABLE = /(^|\/)(node_modules|dist|build|out|\.next|\.nuxt|\.cache|\.turbo|\.parcel-cache|coverage|__pycache__|\.pytest_cache|\.venv|venv|target)\/?$|^\/tmp\//
 const base = (w: string): string => w.slice(w.lastIndexOf('/') + 1)
 const flag = (args: string[], re: RegExp, ...long: string[]): boolean => args.some((a) => re.test(a) || long.includes(a))
 
@@ -412,7 +412,7 @@ function gitKinds(args: string[]): ActionKind[] {
   }
 }
 
-function commandKinds(words: string[], depth: number): ActionKind[] {
+export function commandKinds(words: string[], depth: number): ActionKind[] {
   let w = words
   // Skip what only sets up the real command: VAR=1, sudo, env, xargs and their options.
   for (;;) {
@@ -497,4 +497,40 @@ export function shellActions(command: string, depth = 0): ActionKind[] {
   const out: ActionKind[] = []
   for (const words of simpleCommands(command)) for (const k of commandKinds(words, depth)) if (!out.includes(k)) out.push(k)
   return out
+}
+
+// What a command that deletes takes away, for the person deciding on it: its folders, with the names given in the same
+// line read into them, or the words of any other command that does it (`git stash drop`).
+export function takenAway(command: string): string[] {
+  const vars = new Map<string, string>()
+  const read = (t: string): string => t.replace(/\$(?:\{(\w+)\}|(\w+))/g, (all, a?: string, b?: string) => vars.get(a ?? b!) ?? all)
+  const out: string[] = []
+  for (const w of simpleCommands(command)) {
+    for (const x of w) {
+      const m = /^([A-Za-z_]\w*)=(.*)$/s.exec(x)
+      if (!m) break
+      vars.set(m[1]!, read(m[2]!))
+    }
+    if (!commandKinds(w, 0).includes('delete')) continue
+    out.push(...(w[0] === 'rm' ? w.slice(1).filter((x) => !x.startsWith('-')).map(read) : [w.map(read).join(' ').slice(0, 120)]))
+  }
+  return [...new Set(out)]
+}
+
+// A command that only looks: every one in it reads or prints, and nothing is sent to a file.
+const LOOKS_ONLY = new Set(['cat', 'sed', 'grep', 'egrep', 'rg', 'head', 'tail', 'ls', 'wc', 'find', 'cd', 'echo', 'printf', 'nl', 'awk', 'sort', 'uniq', 'cut', 'tr', 'jq', 'pwd', 'test', '[', 'which', 'file', 'stat', 'tree', 'diff', 'true', 'less', 'column', 'xargs', 'set', 'date', 'basename', 'dirname'])
+const GIT_LOOKS = new Set(['show', 'log', 'diff', 'status', 'grep', 'blame', 'branch', 'ls-files', 'rev-parse', 'merge-base', 'worktree', 'remote', 'fetch'])
+export function onlyLooks(command: string): boolean {
+  if (/(^|[^=\-<&0-9])[12]?>>?\s*(?!&|\/dev\/null)[^\s=]/.test(command)) return false
+  const all = simpleCommands(command.replace(/\d?>&\d/g, ' '))
+  return all.length > 0 && all.every((words) => {
+    const w = words.slice(Math.max(0, words.findIndex((x) => !/^[A-Za-z_]\w*=/.test(x))))
+    const head = w[0] ?? ''
+    if (/^[A-Za-z_]\w*=/.test(head) || /^(for|while|do|done|if|then|else|elif|fi|in|!)$/.test(head)) return true
+    if (head === 'git') return GIT_LOOKS.has(gitSub(w.slice(1)).sub)
+    if (head === 'sed') return !w.some((x) => /^-[a-zA-Z]*i/.test(x) || x === '--in-place')
+    if (head === 'find') return !w.some((x) => x === '-delete' || x.startsWith('-exec'))
+    if (head === 'xargs') return LOOKS_ONLY.has(w.slice(1).find((x) => !x.startsWith('-') && !/^\d+$/.test(x)) ?? 'echo')
+    return LOOKS_ONLY.has(head)
+  })
 }

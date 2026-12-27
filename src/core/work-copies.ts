@@ -34,6 +34,7 @@ export interface WorkCopy {
   trimmed?: true // what was installed in it went
   asked?: string // the message that asked about it
   discard?: number // the person said it can go, asked at this time, and its computer hasn't done it yet
+  shownBy?: string // the last reply that showed what changed in it (changes.ts)
 }
 
 export const WORK_COPY: ToolDef = {
