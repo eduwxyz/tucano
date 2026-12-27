@@ -51,7 +51,7 @@ export function WorkCard({ work, now, children }: { work: WorkView; now: number;
   })
   const open = useStore((s) => s.panel?.kind === 'work' && s.panel.job === work.job)
   const images = work.stages.flatMap((x) => x.images)
-  const pictures = useStore((s) => images.slice(-PEEK).flatMap((id) => s.artifacts.find((a) => a.id === id) ?? []))
+  const pictures = useStore((s) => images.slice(-PEEK).reverse().flatMap((id) => s.artifacts.find((a) => a.id === id) ?? []))
   const [steering, setSteering] = useState(false)
   const waiting = work.state === 'waiting'
   return (

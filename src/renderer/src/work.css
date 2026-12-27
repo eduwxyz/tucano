@@ -140,18 +140,21 @@
   background: color-mix(in srgb, var(--text) 9%, transparent);
 }
 .work-card__peek {
+  --peek: 104px;
   position: relative;
   display: flex;
+  /* Newest first, whole: what doesn't fit goes to a line that isn't shown, instead of all of them cut to a strip. */
+  flex-flow: row wrap;
   gap: 8px;
   width: fit-content;
   max-width: 100%;
+  height: var(--peek);
   margin-top: 14px;
   overflow: hidden;
 }
 .work-card__peek button {
-  flex: 0 1 auto;
-  min-width: 0;
-  height: 104px;
+  flex: none;
+  height: var(--peek);
   border-radius: 10px;
   overflow: hidden;
   background: var(--hover);
@@ -164,6 +167,14 @@
   height: 100%;
   object-fit: cover;
   object-position: top;
+}
+@media (max-width: 640px) {
+  .work-card__peek {
+    --peek: 72px;
+  }
+  .work-card__peek img {
+    max-width: 114px;
+  }
 }
 @keyframes picture-in {
   from {
