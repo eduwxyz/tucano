@@ -10940,5 +10940,13 @@
   "ui.workspaces.switchToLight": "Switch to light",
   "ui.workspaces.youAreHere": "You're here",
   "ui.resultCard.open": "Open",
-  "ui.resultCard.nTestPictures": "{n, plural, one {# test picture} other {# test pictures}}"
+  "ui.resultCard.nTestPictures": "{n, plural, one {# test picture} other {# test pictures}}",
+  "shared.workPlan.sendAtLeast": "Send the stages in \"stages\": {min} or more, each with a title and a state.",
+  "core.workStages.description": "Tells the person the stages of a longer piece of work, who follows them on a card. Call it when you start something that will take several minutes, and again each time a stage ends. Send every stage each time. Not for a quick answer, and no need to repeat it in words.",
+  "core.workStages.title": "2 to 5 words, in the person's language and terms: \"Write the code\", \"Compare the prices\".",
+  "core.workStages.noted": "Noted. Go on.",
+  "core.resultCard.checkAgain": "You changed a file after what you gave as the proof ({what}), so it does not show how things are now. Check again and call this once more; if the change has nothing to do with the result, call it again as it is.",
+  "core.runs.optionImage": "Optional, when the choice is between pictures: the name of one you already showed.",
+  "core.delegations.personSaidMeanwhile": "While you were working, {person} wrote to {name}, who asked you for this: \"{text}\". If it changes your part, do it that way and say so in your answer. If not, go on.",
+  "core.delegations.endedBeforeReading": "{to} ended before reading what was written to you meanwhile: \"{text}\". If it changes that part, ask again with \"continues\"."
 }

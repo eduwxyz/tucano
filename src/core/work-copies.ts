@@ -33,6 +33,7 @@ export interface WorkCopy {
   person?: string
   trimmed?: true // what was installed in it went
   asked?: string // the message that asked about it
+  seen?: string // what it changed the last time it was looked at, in short (src/core/changes.ts): the same again is nothing new
   discard?: number // the person said it can go, asked at this time, and its computer hasn't done it yet
 }
 
