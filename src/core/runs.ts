@@ -32,7 +32,7 @@ import type { Docs } from './docs'
 import { DOCS_TOOL_NAMES, DOCS_TOOLS, docsCall } from './docs-tools'
 import { SEARCH_WEB, formatResults, READ_WEB_PAGE, pagePart, readPage, searchWeb, type WebResult } from './web-tools'
 import { approvalContext, approvalContextSchema, changedSince, DELIVER_RESULT, parseResult, resultHints, seenIn, withoutContext, withPictures } from './result-card'
-import { foldersRemoved, madeSinceScript, saidMadeSince } from './own-folders'
+import { foldersRemoved, madeSinceScript, mayBring, saidMadeSince } from './own-folders'
 import { changesKey, changesScript, EDITS, Edits, parseChanges, parseRepos, Places, readWhole, repoScript, repoSet, reposScript, setOf, touchedBy, workedInCopies, type Piece, type RepoFound } from './changes'
 import { runInStage, STAGE_GRACE, STAGE_PARAM, staged, takeStage, withStage } from './step-stage'
 import type { ChangeSet } from '../shared/patch'
@@ -6034,9 +6034,10 @@ ${note}`,
     if (!gone) return kinds
     const since = this.jobOf(msg.run?.job)?.createdAt ?? msg.run?.startedAt ?? msg.at
     // A work that ran nothing yet made nothing.
-    const ran = (m: Message): boolean => !!m.run?.steps.some((x) => x.tool)
-    if (!ran(msg) && !(msg.run?.job && this.deps.db.repliesOfJob(msg.run.job, since).some(ran))) return kinds
-    const said = await this.placeShell({ agentId: msg.author.id, conversationId: msg.conversationId, ...(connectorId ? { connectorId } : {}) }, madeSinceScript(gone, (Date.now() - since) / 1000))
+    const steps = [msg, ...(msg.run?.job ? this.deps.db.repliesOfJob(msg.run.job, since).filter((m) => m.id !== msg.id) : [])].flatMap((m) => m.run?.steps ?? []).filter((x) => x.tool)
+    if (!steps.length) return kinds
+    const plain = !mayBring(command) && !steps.some((x) => mayBring(x.input ?? ''))
+    const said = await this.placeShell({ agentId: msg.author.id, conversationId: msg.conversationId, ...(connectorId ? { connectorId } : {}) }, madeSinceScript(gone, (Date.now() - since) / 1000, plain))
     return saidMadeSince(said) ? kinds.filter((k) => k !== 'delete') : kinds
   }
 

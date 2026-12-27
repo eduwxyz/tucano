@@ -73,16 +73,25 @@ const MARK = 'TUCANO_MADE'
 const sq = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`
 const at = (p: string): string => (p === '~' ? '"$HOME"' : p.startsWith('~/') ? `"$HOME"/${sq(p.slice(2))}` : sq(p))
 
-// Says so only if every one of them is gone already, or it and all that is in it came to be in the last `secs`. By when
-// each was created: what is moved or copied with its dates into one is still seen as older. (Packages come with old
-// dates of their own, and one command brings them back.)
-export function madeSinceScript(r: Removed, secs: number): string {
+// Whether a command may bring something of the person's into a folder the work made, or touch its dates without making
+// it: one that moves, links or changes who may open it. One too long to be kept whole might too.
+export const mayBring = (command: string): boolean => command.length >= 4_000 || /\b(mv|ln|rename|rsync|chmod|chown|chgrp|xattr|SetFile|ditto|shutil\.move|os\.(rename|replace|link|symlink)|rename(Sync)?|link(Sync)?)\b/.test(command)
+
+// Says so only if every one of them is gone already, or it and all that is in it came to be in the last `secs`, by when
+// each was created: what is moved into one is still seen as older. (Packages come with old dates of their own, and one
+// command brings them back.) What is unpacked or copied with its dates (tar, cp -p) is given a creation date as old as
+// they are on a Mac, though it was made now. So when nothing in the work could have brought something in (`plain`), it
+// goes by when each thing was last put there, a date no command can set, as long as the folder itself is new or bears
+// that mark: created, by its date, the very moment it was last changed.
+export function madeSinceScript(r: Removed, secs: number, plain = false): string {
   return [
     '# Tucano: whether this work made what it takes away',
     ...(r.dir ? [`[ -d ${at(r.dir)} ] || exit 0`] : []),
     `s=$(($(date +%s)-${Math.max(0, Math.ceil(secs))})); t=$(date -d "@$s" +%Y%m%d%H%M.%S 2>/dev/null || date -r "$s" +%Y%m%d%H%M.%S) || exit 0`,
     'f=$(mktemp) && touch -t "$t" "$f" || exit 0',
-    'made() { [ ! -L "$1" ] || return 1; [ -e "$1" ] || return 0; [ -z "$(find "$1" -name node_modules -prune -o ! -newerBm "$f" -print 2>&1 | head -n 1)" ]; }',
+    'none() { [ -z "$(find "$@" -print 2>&1 | head -n 1)" ]; }',
+    ...(plain ? ['put() { d=$(stat -f "%B %m %c" "$1" 2>/dev/null || stat -c "%W %Y %Z" "$1") || return 1; set -- "$1" $d; [ "$4" -gt $s ] && [ "$2" -gt 0 ] && { [ "$2" -gt $s ] || [ "$2" = "$3" ]; } && none "$1" ! -newercm "$f"; }'] : []),
+    `made() { [ ! -L "$1" ] || return 1; [ -e "$1" ] || return 0; none "$1" -name node_modules -prune -o ! -newerBm "$f"${plain ? ' || put "$1"' : ''}; }`,
     `ok=1; for p in ${r.paths.map(at).join(' ')}; do made "$p" || ok=0; done; rm -f "$f"; echo "${MARK} $ok"`
   ].join('\n')
 }

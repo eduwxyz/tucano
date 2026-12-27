@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, renameSync, symlinkSync, utimesSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { foldersRemoved, madeSinceScript, saidMadeSince } from '../src/core/own-folders'
+import { foldersRemoved, madeSinceScript, mayBring, saidMadeSince } from '../src/core/own-folders'
 import { onlyLooks, takenAway } from '../src/shared/actions'
 import { isWin, shellCommand } from '../src/core/platform'
 
@@ -42,8 +42,8 @@ describe('a command that only looks', () => {
 })
 
 describe.skipIf(isWin)('whether this work made them', () => {
-  const run = (paths: string[], secs: number, dir = ''): boolean => {
-    const s = shellCommand(madeSinceScript({ dir, paths }, secs))
+  const run = (paths: string[], secs: number, dir = '', plain = false): boolean => {
+    const s = shellCommand(madeSinceScript({ dir, paths }, secs, plain))
     return saidMadeSince(execFileSync(s.file, s.args, { encoding: 'utf8', env: s.env }))
   }
   it('new, or not there at all; never one with something older in it, a link, or gone into a folder that isn’t there', async () => {
@@ -66,4 +66,28 @@ describe.skipIf(isWin)('whether this work made them', () => {
     renameSync(theirs, join(fresh, 'moved'))
     expect(run([fresh], 2)).toBe(false)
   }, 20_000)
+
+  it('unpacked or copied with old dates it is still new, unless something may have been brought in', async () => {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'own-')))
+    const sh = (c: string): void => void execFileSync('/bin/bash', ['-c', c], { cwd: root })
+    sh('mkdir theirs src && echo x > theirs/thesis.txt && echo y > src/a.txt && touch -t 202001010000 src/a.txt src')
+    await new Promise((r) => setTimeout(r, 3_100))
+    sh('mkdir out && tar -cf - src | tar -xf - -C out && cp -Rp src copy')
+    const at = (p: string): string => join(root, p)
+    // Where a folder's dates can be read. (On a Mac they always are; without them it asks, as for any other.)
+    if (process.platform === 'darwin') {
+      expect([run([at('out')], 2), run([at('copy')], 2)]).toEqual([false, false])
+      expect([run([at('out')], 2, '', true), run([at('copy')], 2, '', true)]).toEqual([true, true])
+    }
+    // The person's own folder, as it was or with everything in it written again.
+    expect(run([at('theirs')], 2, '', true)).toBe(false)
+    sh('echo z > theirs/new.txt && rm theirs/thesis.txt')
+    expect(run([at('theirs')], 2, '', true)).toBe(false)
+    sh('mkdir deep && mkdir deep/theirs2 && true')
+    expect(run([at('src')], 2, '', true)).toBe(false)
+  }, 20_000)
+  it('what may bring something in', () => {
+    for (const c of ['mv ~/docs out', 'ln a b', 'chmod -R u+w x', 'python3 -c "import shutil; shutil.move(1, 2)"', 'node -e "fs.renameSync(a, b)"', 'x'.repeat(4_000)]) expect(mayBring(c), c).toBe(true)
+    for (const c of ['git archive main | tar -x -C out', 'cp -a a b', 'npm test', 'sed -i s/remove/x/ a.ts', 'ls linha']) expect(mayBring(c), c).toBe(false)
+  })
 })
