@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, Conversation } from '../src/shared/types'
 import { liveContext, systemPrompt } from '../src/core/context'
-import { artifactKind, Computers, computerTools, linuxTools, stepFor } from '../src/core/computer'
+import { artifactKind, Computers, computerTools, linuxTools, MAX_EDIT_BYTES, stepFor } from '../src/core/computer'
 import { Db } from '../src/core/db'
 import { loginEnv, MacComputer, macPath } from '../src/core/mac'
 import { maskResult } from '../src/core/runs'
@@ -113,6 +113,41 @@ describe('an agent whose computer is this Mac', () => {
     expect(text((await mac.call(me, 'read_file', { path: 'falas.py' }, ctx)).result)).toBe('FALAS = {"e1": 2}\n')
     writeFileSync(join(work, 'bin.dat'), Buffer.from([0, 1, 2]))
     expect((await mac.call(me, 'read_file', { path: 'bin.dat' }, ctx)).result.isError).toBe(true)
+  })
+
+  // edit_file used to write back what read_file returns, which is cut at 200,000 characters for the
+  // model: everything past it was lost, and the agent was told the edit went fine.
+  it('edits a file longer than what read_file returns, and keeps the rest of it', async () => {
+    const me = db.agent('prod-0001')!
+    const lines = Array.from({ length: 12_000 }, (_, i) => `const linha_${i} = 'ação número ${i}'`)
+    const file = join(work, 'grande.ts')
+    writeFileSync(file, lines.join('\n'))
+    const seen = text((await mac.call(me, 'read_file', { path: 'grande.ts' }, ctx)).result)
+    expect(seen).toContain('arquivo cortado') // what the model reads is still cut
+    for (const [at, to] of [[3, 'começo'], [11_990, 'fim']] as const) {
+      const r = await mac.call(me, 'edit_file', { path: 'grande.ts', old_text: lines[at], new_text: `// ${to} $& $1` }, ctx)
+      expect(r.result.isError).toBeFalsy()
+      lines[at] = `// ${to} $& $1`
+    }
+    expect(readFileSync(file, 'utf8')).toBe(lines.join('\n'))
+  })
+
+  it('refuses to edit what it would spoil, and leaves the file as it was', async () => {
+    const me = db.agent('prod-0001')!
+    const cases: [string, Buffer, RegExp][] = [
+      ['latin1.txt', Buffer.from('preço da ação\ntotal: 1\n', 'latin1'), /UTF-8/],
+      ['enorme.log', Buffer.alloc(MAX_EDIT_BYTES + 1, 'total: 1\n'), /10 MB/],
+      ['bin.dat', Buffer.from('total: 1\0'), /binário/]
+    ]
+    for (const [name, data, why] of cases) {
+      writeFileSync(join(work, name), data)
+      const r = await mac.call(me, 'edit_file', { path: name, old_text: 'total: 1', new_text: 'total: 2', replace_all: true }, ctx)
+      expect(r.result.isError).toBe(true)
+      expect(text(r.result)).toMatch(why)
+      expect(readFileSync(join(work, name)).equals(data)).toBe(true)
+    }
+    expect((await mac.call(me, 'edit_file', { path: 'nao-existe.txt', old_text: 'a', new_text: 'b' }, ctx)).result.isError).toBe(true)
+    expect((await mac.call(me, 'edit_file', { path: '.', old_text: 'a', new_text: 'b' }, ctx)).result.isError).toBe(true)
   })
 
   it('shows a file in the chat as an artifact', async () => {

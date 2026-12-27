@@ -896,9 +896,10 @@ const stillThere = (view: View | undefined, s: Pick<State, 'conversations' | 'ag
   !view || (view.kind === 'conversation' && !s.conversations.some((c) => c.id === view.id)) || (view.kind === 'agent' && !s.agents.some((a) => a.id === view.id)) ? undefined : view
 
 export async function start(): Promise<void> {
-  window.tucano.onNavigate((id, thread) => {
-    navigate({ kind: 'conversation', id })
-    if (thread) openThread(thread)
+  window.tucano.onNavigate((id, thread, message) => {
+    const at = thread ?? message
+    navigate({ kind: 'conversation', id, ...(message && at ? { message: at } : {}) })
+    if (thread) openThread(thread, message)
   })
   window.tucano.onNavigatePage?.((page) => {
     if (page === 'servers') setTab('settings', 'servidores')
@@ -1503,8 +1504,8 @@ export const muteReach = (messageId: string, on: boolean): void => void fire(L('
 export const submitDecisions = (messageId: string): Promise<void> => fire(L('ui.store.iCouldntSendTheAnswers'), 'submitDecisions', { messageId })
 
 // The person is writing: the core gets what will answer ready. Once in a while per place, and
-// nobody needs to hear if it didn't work. `opened`: they only opened it (the agent's kept session
-// starts again, while they read; the router waits for them to type).
+// nobody needs to hear if it didn't work. `opened`: they only opened it (nothing starts for that,
+// unless a click on its last card would call the agent).
 const typed = new Map<string, number>()
 export const typing = (conversationId: string, threadId?: string, opened = false): void => {
   const where = `${conversationId}:${threadId ?? ''}:${opened ? 'o' : 't'}`
@@ -1514,6 +1515,7 @@ export const typing = (conversationId: string, threadId?: string, opened = false
 }
 
 export const stopRun = (messageId: string): void => void fire(L('ui.store.iCouldntStopTheReply'), 'stopRun', { messageId })
+export const stopBackground = (messageId: string, id: string): void => void fire(L('ui.store.iCouldntStopTheReply'), 'stopBackground', { messageId, id })
 // A message of mine sent again with other words, or shown in another of its versions; one gone for good, with its
 // thread (src/shared/message-rights.ts says who may).
 export const editMessage = (messageId: string, text: string): Promise<void> => call('editMessage', { messageId, text })

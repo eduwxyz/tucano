@@ -65,8 +65,8 @@ describe('Codex app-server stream', () => {
     const retried = feed([n('error', { willRetry: true, error: { message: 'Reconnecting... 1/5' } }), n('turn/completed', { turn: { id: 'u', status: 'completed' } })])
     expect(retried.some((e) => e.type === 'error')).toBe(false)
     expect(feed([n('error', { willRetry: false, error: { message: 'stream disconnected' } })])).toEqual([{ type: 'error', message: 'stream disconnected' }])
-    // stopped on purpose: nothing to report
-    expect(feed([n('turn/completed', { turn: { id: 'u', status: 'interrupted' } })])).toEqual([])
+    // stopped on purpose: no error, and the thread holds it
+    expect(feed([n('turn/completed', { turn: { id: 'u', status: 'interrupted' } })])).toEqual([{ type: 'stopped', context: undefined }])
     expect(feed([], 1, 'boom')).toEqual([{ type: 'error', message: expect.stringMatching(/boom/) }])
   })
 
@@ -198,6 +198,16 @@ describe('Codex app-server process', () => {
     expect(argv.join(' ')).not.toContain('/mcp/')
     const start = requests().find((r) => r.method === 'thread/start')!.params!
     expect(start).toMatchObject({ sandbox: 'read-only', approvalPolicy: 'never', ephemeral: false, cwd: cwd() })
+  }, 20_000)
+
+  // The real app-server doesn't answer a request with half of an emoji in it ("unexpected end of hex escape"):
+  // the reply waits a minute and fails. A routine's prompt cut for the instructions is enough to leave one.
+  it('sends no half of an emoji, in the instructions or in the message', async () => {
+    const cut = 'Party 🎉'.slice(0, 7)
+    await collect(make().run({ ...turn('s1', false, cut), system: `Whole 🎉, ${cut}` }))
+    const params = (method: string) => requests().find((r) => r.method === method)!.params!
+    expect(params('thread/start')['developerInstructions']).toMatch(/^Whole 🎉, Party \n/)
+    expect((params('turn/start')['input'] as { text: string }[])[0]!.text).toBe('Party ')
   }, 20_000)
 
   it('past the cap of waiting threads, unloads the oldest; its next turn resumes it from disk', async () => {
@@ -348,7 +358,7 @@ describe('Codex app-server process', () => {
     expect(isAlive(replaced)).toBe(false)
   }, 20_000)
 
-  it('interrupts a stopped turn and lets its thread go', async () => {
+  it('interrupts a stopped turn and goes on in the same thread', async () => {
     const e = make()
     const stop = new AbortController()
     const running = collect(e.run(turn('s1', false, 'demore', stop.signal)))
@@ -358,9 +368,35 @@ describe('Codex app-server process', () => {
     const cut = await running
     expect(Date.now() - t0).toBeLessThan(2000) // it doesn't wait the 5 s
     expect(cut.some((x) => x.type === 'done' || x.type === 'error')).toBe(false)
-    await until(() => requests().some((r) => r.method === 'thread/unsubscribe'))
+    expect(cut.at(-1)?.type).toBe('stopped')
     expect(requests().some((r) => r.method === 'turn/interrupt')).toBe(true)
-    expect(requests().some((r) => r.method === 'thread/unsubscribe')).toBe(true)
+    const next = reply(await collect(e.run(turn('s1', true, 'segue'))))
+    expect(next).toMatch(/turn=2 resumed=false/) // the thread, still loaded
+    expect(requests().some((r) => r.method === 'thread/unsubscribe')).toBe(false)
+  }, 20_000)
+
+  it('asks again when Codex refuses the interrupt of a turn still starting, and leaves the other turns alone', async () => {
+    const e = make()
+    const other = collect(e.run(turn('s2', false, 'demore')))
+    await until(() => requests().some((r) => r.method === 'turn/start'))
+    const stop = new AbortController()
+    const running = collect(e.run(turn('s1', false, 'demore arranca', stop.signal)))
+    await until(() => requests().filter((r) => r.method === 'turn/start').length === 2)
+    const t0 = Date.now()
+    stop.abort()
+    expect((await running).at(-1)?.type).toBe('stopped')
+    expect(Date.now() - t0).toBeLessThan(2_000)
+    expect(requests().filter((r) => r.method === 'turn/interrupt').length).toBeGreaterThan(1)
+    expect(reply(await other)).toMatch(/turn=1/)
+  }, 20_000)
+
+  it('keeps the thread as it was when the stop comes before the turn goes to it', async () => {
+    const e = make()
+    await collect(e.run(turn('s1', false)))
+    const stop = new AbortController()
+    stop.abort()
+    expect(await collect(e.run(turn('s1', true, 'nunca vai', stop.signal)))).toEqual([{ type: 'stopped', unread: true }])
+    expect(reply(await collect(e.run(turn('s1', true, 'segue'))))).toMatch(/turn=2 resumed=false/)
   }, 20_000)
 
   it('starts a thread of its own, not on disk, ahead of a turn with no session, and uses it', async () => {

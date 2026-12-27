@@ -3,11 +3,12 @@
 # break one of them unnoticed. A pull request waits for the slowest runner, so each
 # system's tests are split across several, by how long each file takes there
 # (test/helpers/shards.ts): the runners are free for a public repository, and up to 20
-# run at once (5 of them macOS). Windows runs the same tests about twice as slow and
-# takes 50 s to set up, so it gets the most; a sixth runner there would not help, since
-# its longest file alone takes about a minute. macOS's runners have two test workers
-# where the others have three. A pull request runs the heaviest randomized tests with
-# fewer rounds (TUCANO_QUICK_TESTS); main runs them all.
+# run at once (5 of them macOS), which this and another pull request share. Windows takes
+# longer to set up and to run the same tests, so it gets the most; an eighth runner there
+# didn't help, since its longest file alone takes 45 s. macOS gets two: each one more is
+# another that may wait 15 minutes for a runner. A pull request runs the heaviest randomized
+# tests with fewer rounds (TUCANO_QUICK_TESTS); main runs them all. When a run warns that the
+# weights are out of date, `node scripts/shard-weights.mjs` writes them again.
 #
 # A pull request skips macOS. Its runners are scarce: a job often waits minutes for one,
 # and about one run in six failed because a macOS job got no runner in 15 minutes and was
@@ -37,42 +38,56 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, shard: 1/2 }
-          - { os: ubuntu-latest, shard: 2/2 }
-          - { os: windows-latest, shard: 1/5 }
-          - { os: windows-latest, shard: 2/5 }
-          - { os: windows-latest, shard: 3/5 }
-          - { os: windows-latest, shard: 4/5 }
-          - { os: windows-latest, shard: 5/5 }
+          - { os: ubuntu-latest, shard: 1/4 }
+          - { os: ubuntu-latest, shard: 2/4 }
+          - { os: ubuntu-latest, shard: 3/4 }
+          - { os: ubuntu-latest, shard: 4/4 }
+          - { os: windows-latest, shard: 1/7 }
+          - { os: windows-latest, shard: 2/7 }
+          - { os: windows-latest, shard: 3/7 }
+          - { os: windows-latest, shard: 4/7 }
+          - { os: windows-latest, shard: 5/7 }
+          - { os: windows-latest, shard: 6/7 }
+          - { os: windows-latest, shard: 7/7 }
     runs-on: ${{ matrix.os }}
     env: &env
       # The tests and the build don't run Electron itself.
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       TUCANO_QUICK_TESTS: ${{ github.event_name == 'pull_request' && '1' || '' }}
+      # A test worker per core; vitest keeps one core free, but the tests wait more than they compute.
+      # Six workers were slower and timed out. macOS (3 cores) keeps vitest's two.
+      VITEST_MAX_WORKERS: ${{ !startsWith(matrix.os, 'macos') && '4' || '' }}
     steps: &steps
-      # Defender scans every file the tests write (databases, temp folders), which is
-      # most of Windows' extra time. The runner is thrown away after the job.
+      # The tests write thousands of small files and databases. Windows' temp folder is on C:, the
+      # runner's slow disk; the workspace is on the fast one, D:, and tests take a third less there.
+      # The folder is as the usual one is: only ours, or ssh refuses a key others can read, and known
+      # by a short name (TUCANO~1, as RUNNER~1), which people with a long user name have in every path.
+      # D: makes no short names unless told to. (Defender needs nothing from us: the runner's image
+      # comes with it off and both disks excluded.)
       - if: runner.os == 'Windows'
-        run: Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP, $env:TEMP, "$env:USERPROFILE\AppData\Local\npm-cache"
+        shell: cmd
+        run: |
+          fsutil 8dot3name set D: 0
+          mkdir "%RUNNER_TEMP%\tucano-tests" || exit /b 1
+          fsutil 8dot3name set D: 1
+          icacls "%RUNNER_TEMP%\tucano-tests" /inheritance:r /grant:r "%USERNAME%:(OI)(CI)F" "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" || exit /b 1
+          for %%I in ("%RUNNER_TEMP%\tucano-tests") do (
+            echo TEMP=%%~sI>>"%GITHUB_ENV%"
+            echo TMP=%%~sI>>"%GITHUB_ENV%"
+          )
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - if: startsWith(matrix.shard, '1/') # once per system
-        run: npm run typecheck
       - run: npx vitest run --shard=${{ matrix.shard }}
-      - if: startsWith(matrix.shard, '1/') # once per system
+      # Linux and Windows have a job for these (checks, below). macOS does them here, once: a job of its
+      # own there is one more that may wait 15 minutes for a runner.
+      - if: runner.os == 'macOS' && startsWith(matrix.shard, '1/')
+        run: npm run typecheck
+      - if: runner.os == 'macOS' && startsWith(matrix.shard, '1/')
         run: npm run build
-      - if: startsWith(matrix.shard, '1/')
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: native/whatsapp/go.mod
-          cache-dependency-path: native/whatsapp/go.sum
-      - if: startsWith(matrix.shard, '1/') # the WhatsApp link program: vet and its own tests
-        working-directory: native/whatsapp
-        run: go vet ./... && go test ./...
 
   # The same steps on macOS, on main only (see the top of this file). No `name` with the
   # matrix in it: a skipped job never expands its matrix, so the PR would show it raw.
@@ -82,10 +97,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, shard: 1/4 }
-          - { os: macos-latest, shard: 2/4 }
-          - { os: macos-latest, shard: 3/4 }
-          - { os: macos-latest, shard: 4/4 }
+          - { os: macos-latest, shard: 1/2 }
+          - { os: macos-latest, shard: 2/2 }
     runs-on: ${{ matrix.os }}
     env: *env
     steps: *steps
+
+  # Once per system, beside the tests: no shard waits for them. The WhatsApp link program's own
+  # checks (Go) are in whatsapp-link.yml, for when it changes.
+  checks:
+    name: Typecheck and build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env: *env
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build

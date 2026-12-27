@@ -75,6 +75,7 @@ async function measure(lang: Lang): Promise<Record<Profile, Sizes>> {
     const seen: Seen[] = []
     const probe: Engine = {
       id: 'claude',
+      sessions: true, // as Claude Code and Codex: some tools are there from the first reply for it
       async *run(turn: Turn) {
         if (turn.mcpUrl) {
           const client = new Client({ name: 'context-budget', version: '0.0.0' })

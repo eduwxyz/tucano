@@ -289,6 +289,7 @@ export function browserStep(name: string, args: Record<string, unknown>): { labe
 export interface BrowserOutcome {
   result: CallToolResult
   artifact?: Artifact
+  title?: string // of the page a picture was taken of
   approval?: { args: Record<string, unknown>; why: string; detail: string } // a click that waits for me
   detail?: string // what it clicked or typed in, by name, for the step in the chat
 }
@@ -737,7 +738,8 @@ export class Browser {
           const artifact = args['show'] === true ? this.keep(agent.id, ctx, Buffer.from(r.frame, 'base64'), r.title || r.url, r.url) : undefined
           return {
             result: { content: [{ type: 'image', data: r.frame, mimeType: 'image/jpeg' }, { type: 'text', text: L('core.browser.screenOfUrl', { url: r.url, hasArtifact: !!artifact }) }] },
-            artifact
+            artifact,
+            ...(r.title ? { title: r.title } : {})
           }
         }
         case BROWSER_DOWNLOADS: {
