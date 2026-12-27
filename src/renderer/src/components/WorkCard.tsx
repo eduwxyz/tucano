@@ -3,7 +3,7 @@
 // the work is over it is the last line of its result: how it was done.
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
-import { lanes, type WorkView } from '../../../shared/work-view'
+import { lanes, timeOf, widths, type WorkView } from '../../../shared/work-view'
 import { agentById, artifactUrl, openWork, sendMessage, stopRun, useStore } from '../store'
 import { isLive, workNow, workPlace, workTitle } from '../work'
 import { AgentAvatar, agentHex, Icon, roughly } from './ui'
@@ -23,13 +23,14 @@ export function Crew({ ids, busy = [], size = 36 }: { ids: string[]; busy?: stri
 export function WorkBar({ work, now }: { work: WorkView; now: number }): ReactNode {
   const colors = useStore((s) => Object.fromEntries(work.crew.map((id) => [id, agentById(s, id) ? agentHex(agentById(s, id)!) : ''])))
   const all = lanes(work, now)
-  const span = Math.max(1, all.reduce((n, l) => n + l.to - l.from, 0))
+  const sizes = widths(work, now).map((w) => w.size)
+  const span = Math.max(1, sizes.reduce((a, b) => a + b, 0))
   // Not over yet: a bit of the line stays empty, always the same, since nobody knows how much is left.
   const rest = isLive(work) ? 0.12 : 0
   return (
     <span className="work-bar" aria-hidden>
-      {all.map((l) => (
-        <span key={l.from} style={{ flexGrow: (l.to - l.from) / span }}>
+      {all.map((l, i) => (
+        <span key={l.from} style={{ flexGrow: sizes[i]! / span }}>
           {l.you ? <i className="is-you" /> : l.agents.length ? l.agents.slice(0, 3).map((id) => <i key={id} style={{ background: colors[id] || undefined }} />) : <i className="is-idle" />}
         </span>
       ))}
@@ -64,7 +65,7 @@ export function WorkCard({ work, now, children }: { work: WorkView; now: number;
             <strong>{title}</strong>
             <span className={`work-card__now ${waiting ? 'is-you' : 'shimmer'}`}>{line}</span>
           </div>
-          <span className="work-card__time">{roughly(Math.max(1000, now - work.startedAt))}</span>
+          <span className="work-card__time">{roughly(Math.max(1000, timeOf(work, now).worked))}</span>
           {running && (
             <span className="work-card__acts">
               <button type="button" className="icon-btn icon-btn--sm" aria-expanded={steering} title={L('ui.conversation.sayHowToGoOnWithoutStopping')} aria-label={L('ui.conversation.steer')} onClick={() => setSteering(!steering)}>
@@ -143,7 +144,7 @@ export function HowItWasDone({ work, now, faces = false }: { work: WorkView; now
         <b>{L('ui.work.howItWasDone')}</b>
         <WorkBar work={work} now={now} />
       </span>
-      <span className="how-done__time">{roughly(Math.max(1000, (work.endedAt ?? now) - work.startedAt))}</span>
+      <span className="how-done__time">{roughly(Math.max(1000, timeOf(work, now).worked))}</span>
       <Icon name="chevron" size={14} />
     </button>
   )

@@ -2635,8 +2635,35 @@ p.group-start__title {
   font-size: 12.5px;
   white-space: pre-wrap;
   word-break: break-word;
-  max-height: 180px;
+  line-height: 1.5;
+  max-height: calc(6em + 16px); /* four lines */
+  overflow: hidden;
+}
+.approval__command.is-all {
+  max-height: 50vh;
   overflow: auto;
+}
+.approval__run {
+  margin: 8px 0;
+}
+.approval__run > .approval__command {
+  margin: 0;
+}
+.approval__run > .link {
+  margin-top: 6px;
+}
+.approval__gone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 8px 0;
+}
+.approval__gone > code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  overflow-wrap: anywhere;
 }
 /* The hint wraps before the buttons do: they stay on the right, one under the other. */
 .rules .grant {

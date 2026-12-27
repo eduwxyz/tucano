@@ -2,7 +2,7 @@
 // their words reaching a colleague halfway, a result checked again after a change, and a choice between pictures.
 // End to end with scripted agents, real commands and a real repository.
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -215,6 +215,106 @@ describe('the files', () => {
     await until(() => replies('rui')[0]?.run?.changes)
     expect(replies()[1]!.run!.changes![0]).toMatchObject({ mine: ['lia.txt'], files: [{ path: 'lia.txt' }, { path: 'rui.txt' }] })
     expect(replies('rui')[0]!.run!.changes![0]).toMatchObject({ mine: ['rui.txt'] })
+  })
+})
+
+describe('the files of a repository the app did not open', () => {
+  const open = (): string => {
+    const at = join(dir, 'loja')
+    mkdirSync(at)
+    git(at, 'init', '-qb', 'main')
+    writeFileSync(join(at, 'a.txt'), 'one\ntwo\n')
+    writeFileSync(join(at, 'dele.txt'), 'um\n')
+    git(at, 'add', '.')
+    execFileSync('git', ['commit', '-qm', 'start'], { cwd: at, env: { ...env, GIT_COMMITTER_DATE: '2020-01-01T00:00:00Z' } })
+    return at.replaceAll('\\', '/')
+  }
+  it('a separate folder the agent made with git, edited by commands and committed, shows as any copy', async () => {
+    const loja = open()
+    const work = `${loja}-azul`
+    plays.lia!.push(
+      async (call) => {
+        await call('bash', { _stage: 'Abrir', command: `git -C '${loja}' worktree add -q -b azul '${work}'` })
+        await call('bash', { _stage: 'Mudar', command: `cd '${work}' && printf 'one\\n2\\n' > a.txt && echo novo > b.txt` })
+        await call('write_file', { _stage: 'Mudar', path: `${work}/b.txt`, content: 'novo\n' })
+        await call('bash', { _stage: 'Salvar', command: `cd '${work}' && git add . && git commit -qm azul` })
+        return call('delegate', { to: 'rui', request: `reveja ${work}` })
+      },
+      async () => 'Pronto.'
+    )
+    plays.rui!.push(async (call) => (await call('bash', { _stage: 'Rever', command: `git -C '${loja}' worktree add -q --detach '${loja}-rever' azul && cd '${loja}-rever' && cat a.txt b.txt` }), 'Aprovado.'))
+    await runner.send('dm', 'muda')
+    await runner.idle()
+    await until(() => replies()[0]!.run!.changes?.some((c) => c.whole))
+    const [set, ...more] = replies()[0]!.run!.changes!
+    expect(more).toEqual([])
+    expect(set).toMatchObject({ name: 'loja', branch: 'azul', whole: true, files: [{ path: 'a.txt', adds: 1, dels: 1 }, { path: 'b.txt', adds: 1, state: 'new' }] })
+    expect(set!.mine).toBeUndefined()
+    expect(patches(replies()[0]!, set!.id)['a.txt']).toContain('-two\n+2')
+    await new Promise((r) => setTimeout(r, 500))
+    expect(replies('rui')[0]!.run!.changes).toBeUndefined()
+  })
+  it("in the person's own folder, their unsaved work is not shown as the agent's", async () => {
+    const loja = open()
+    writeFileSync(join(loja, 'dele.txt'), 'dois\n')
+    utimesSync(join(loja, 'dele.txt'), 1_600_000_000, 1_600_000_000)
+    plays.lia!.push(async (call) => (await call('bash', { _stage: 'Mudar', command: `cd '${loja}' && echo tres >> a.txt` }), 'Mudei.'))
+    await runner.send('dm', 'muda')
+    await runner.idle()
+    await until(() => last().run!.changes)
+    expect(last().run!.changes![0]!.files.map((f) => f.path)).toEqual(['a.txt'])
+    expect(Object.keys(patches(last(), last().run!.changes![0]!.id))).toEqual(['a.txt'])
+  })
+  it('what an approved command changed shows too, though the reply was over', async () => {
+    const loja = open()
+    plays.lia!.push(async (call) => (await call('bash', { _stage: 'Mudar', command: `cd '${loja}' && echo tres >> a.txt && git commit -qam tres` }), 'preciso do seu ok'))
+    db.saveAgent(agent('lia', { autonomy: 'careful' }))
+    await runner.send('dm', 'muda')
+    await until(() => db.approvals()[0]?.state === 'pending' && last().run!.status === 'waiting_approval')
+    const asked = last().id
+    await runner.decide(db.approvals()[0]!.id, 'approved')
+    await until(() => db.message(asked)!.run!.changes)
+    expect(db.message(asked)!.run!.changes![0]).toMatchObject({ name: 'loja', files: [{ path: 'a.txt', adds: 1 }] })
+    await runner.idle()
+  })
+})
+
+describe('what waits for the person', () => {
+  it.skipIf(process.platform !== 'darwin')('not a folder the work itself made; one that was there before, yes', async () => {
+    const theirs = join(dir, 'dela')
+    mkdirSync(theirs)
+    await new Promise((r) => setTimeout(r, 2_100))
+    let first = ''
+    plays.lia!.push(async (call) => {
+      await call('bash', { _stage: 'Testar', command: `mkdir -p '${dir}/minha/x'` })
+      first = await call('bash', { _stage: 'Testar', command: `rm -rf '${dir}/minha' && echo apagada` })
+      await call('bash', { _stage: 'Testar', command: `rm -rf '${theirs}'` })
+      return 'preciso do seu ok'
+    })
+    db.saveAgent(agent('lia', { autonomy: 'normal' }))
+    await runner.send('dm', 'testa')
+    await until(() => last()?.run!.status === 'waiting_approval')
+    expect(first).toContain('apagada')
+    expect(db.approvals().map((a) => a.args['command'])).toEqual([`rm -rf '${theirs}'`])
+  })
+
+  it('and a request that keeps going round to the same colleague', async () => {
+    const said: string[] = []
+    const again: Play = async (call) => {
+      const code = last().run!.delegations?.[0]?.id.slice(0, 8) ?? db.messages().flatMap((m) => m.run?.delegations ?? [])[0]!.id.slice(0, 8)
+      said.push(await call('delegate', { to: 'rui', request: `reveja de novo ${said.length}`, continues: code }))
+      return said.at(-1)!.includes('ask_user') ? (await call('ask_user', { questions: [{ question: 'Mais uma rodada?', kind: 'single', options: [{ label: 'Sim' }, { label: 'Não' }] }] }), '') : ''
+    }
+    plays.lia!.push(async (call) => (await call('delegate', { to: 'rui', request: 'reveja' }), ''), again, again, again, again, again)
+    plays.rui!.push(...Array.from({ length: 6 }, (_, i): Play => async () => `Achei mais um problema, o número ${i}, bem diferente dos outros: ${'abcdef'[i]!.repeat(30)}.`))
+    await runner.send('dm', 'faz e pede revisão')
+    await until(() => last()?.run!.status === 'waiting_input')
+    expect(replies('rui')).toHaveLength(4)
+    expect(said).toHaveLength(4)
+    expect(said[3]).toContain('4 vezes')
+    await runner.send('dm', 'Sim', [], last().threadId)
+    await until(() => replies('rui').length === 5)
+    await runner.idle()
   })
 })
 

@@ -74,12 +74,15 @@ export function useFollowed(job: string | undefined): { work: WorkView; now: num
   return work && worthFollowing(work, now) ? { work, now } : undefined
 }
 
-// What the work is about, in a few words: the request's own title, or what the result came to be called.
+// What the work is about, in a few words: the request's own title and, once it is over, what its result is called, as on
+// the card it is opened from. (A request often says what was the matter then: "waiting for your decision".)
 export function workTitle(s: State, work: WorkView): string {
+  const result = isLive(work) ? undefined : repliesOfJob(s, work.job).filter((m) => m.run?.result && !m.run.handed).sort((a, b) => a.at - b.at).at(-1)?.run?.result?.title
+  if (result) return result
   const asked = messageById(s, work.job)
   if (asked?.author.kind === 'routine') return asked.routine?.name || shortTitle(asked.text)
   if (asked) return asked.title || shortTitle(asked.text) || L('ui.work.work')
-  return repliesOfJob(s, work.job).findLast((m) => m.run?.result)?.run?.result?.title ?? L('ui.work.work')
+  return L('ui.work.work')
 }
 
 const lowerFirst = (t: string): string => (/^\p{Lu}\p{Ll}/u.test(t) ? t.charAt(0).toLocaleLowerCase() + t.slice(1) : t)

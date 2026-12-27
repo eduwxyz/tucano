@@ -326,6 +326,21 @@ export interface Lane {
   you?: true // it waited on the person
 }
 
+// How long the work itself took, and how long nobody was at it because it waited on the person.
+export function timeOf(v: WorkView, now: number): { worked: number; waited: number } {
+  const waited = lanes(v, now).reduce((n, l) => n + (l.you ? l.to - l.from : 0), 0)
+  return { worked: Math.max(0, (v.endedAt ?? now) - v.startedAt - waited), waited }
+}
+
+// What each stretch takes of a drawn line: its time, but a wait on the person never more than a slice of the work's own,
+// or a night without an answer would leave the work a dot.
+const WAIT_SHARE = 0.12
+export function widths(v: WorkView, now: number): { from: number; to: number; size: number }[] {
+  const all = lanes(v, now)
+  const most = timeOf(v, now).worked * WAIT_SHARE
+  return all.map((l) => ({ from: l.from, to: l.to, size: l.you && most > 0 ? Math.min(l.to - l.from, most) : l.to - l.from }))
+}
+
 // The work from start to end as stretches, each with who was at it: what the line of colors on the card is drawn from.
 export function lanes(v: WorkView, now: number): Lane[] {
   const until = v.endedAt ?? now

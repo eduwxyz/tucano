@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { changesScript, Edits, inside, parseChanges, touchedBy, workedInCopies, type Read } from '../src/core/changes'
+import { changesScript, Edits, inside, parseChanges, parseRepos, Places, readWhole, repoScript, repoSet, reposScript, touchedBy, workedInCopies, type Read } from '../src/core/changes'
 import { formatExec } from '../src/core/computer'
 import { shellCommand } from '../src/core/platform'
 import type { WorkCopy } from '../src/core/work-copies'
@@ -13,13 +13,17 @@ import { changedPart, parsePatch, totals } from '../src/shared/patch'
 let repo: string, base: string
 const env: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'a', GIT_AUTHOR_EMAIL: 'a@b.c', GIT_COMMITTER_NAME: 'a', GIT_COMMITTER_EMAIL: 'a@b.c' }
 const git = (...args: string[]): string => execFileSync('git', args, { cwd: repo, env, encoding: 'utf8' }).trim()
+const inTheDays = (when: string): NodeJS.ProcessEnv => ({ ...env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when })
+const gitAt = (secsAgo: number, ...args: string[]): string => execFileSync('git', args, { cwd: repo, env: inTheDays(new Date(Date.now() - secsAgo * 1000).toISOString()), encoding: 'utf8' }).trim()
 const put = (file: string, text: string | Buffer): void => writeFileSync(join(repo, file), text)
 // As the agent's terminal gives it back: with its exit code, and cut when it is long.
-const read = async (mask?: (t: string) => string): Promise<Read> => {
-  const s = shellCommand(changesScript({ path: repo.replaceAll('\\', '/'), base: 'main', commit: base }), env)
-  const out = await new Promise<string>((r) => execFile(s.file, s.args, { cwd: tmpdir(), env: s.env, windowsVerbatimArguments: s.verbatim, maxBuffer: 1e8 }, (_e, stdout, stderr) => r(formatExec({ code: 0, stdout, stderr }, 60))))
-  return parseChanges(out, mask)!
+const shell = (script: string, cwd = tmpdir(), more: NodeJS.ProcessEnv = {}): Promise<string> => {
+  const s = shellCommand(script, { ...env, ...more })
+  return new Promise((r) => execFile(s.file, s.args, { cwd, env: s.env, windowsVerbatimArguments: s.verbatim, maxBuffer: 1e8 }, (_e, stdout, stderr) => r(formatExec({ code: 0, stdout, stderr }, 60))))
 }
+const posix = (p: string): string => p.replaceAll('\\', '/')
+const read = async (mask?: (t: string) => string): Promise<Read> => parseChanges(await readWhole((next) => shell(changesScript({ path: posix(repo), base: 'main', commit: base }, next))), mask)!
+const readRepo = async (secs = 60, at = repo): Promise<Read> => parseChanges(await readWhole((next) => shell(repoScript(posix(at), secs, next))))!
 const numbered = (n: number, word = 'line'): string => Array.from({ length: n }, (_, i) => `${word} ${i + 1}\n`).join('')
 
 beforeEach(() => {
@@ -31,7 +35,7 @@ beforeEach(() => {
   put('gone.txt', 'bye\n')
   put('.gitignore', 'node_modules\n')
   git('add', '.')
-  git('commit', '-qm', 'start')
+  gitAt(86_400, 'commit', '-qm', 'start')
   base = git('rev-parse', 'HEAD')
   git('checkout', '-qb', 'work')
 })
@@ -88,7 +92,7 @@ describe('what Git tells of a copy', () => {
 
   it('nothing changed is no files, and a folder that is not there is nothing at all', async () => {
     expect(await read()).toEqual({ files: [], more: 0, patches: {}, ages: {} })
-    expect(parseChanges('exit code 0\n--- stdout ---\n')).toBeUndefined()
+    expect(parseChanges(await readWhole(async () => 'exit code 0\n--- stdout ---\n'))).toBeUndefined()
   })
 
   it('masks what must not be shown', () => {
@@ -107,7 +111,9 @@ describe('whose each file is', () => {
     utimesSync(join(repo, 'src/a.ts'), Date.now() / 1000, Date.now() / 1000 - 3_600)
     const r = await read()
     const now = Date.now()
-    expect(touchedBy(run('cat > src/new.ts', now - 60_000), r, now)).toEqual(['src/new.ts'])
+    expect(touchedBy(run('cat > src/new.ts', now - 60_000), r, now).sort()).toEqual(['src/new.ts', 'src/ours.ts'])
+    expect(touchedBy(run('cat > src/new.ts', now - 60_000), r, now, now, [run('echo > src/ours.ts', now - 60_000)])).toEqual(['src/new.ts'])
+    expect(touchedBy(run('npm test', now - 60_000), r, now, now, [run('echo x | tee src/new.ts src/ours.ts', now - 60_000)])).toEqual([])
     expect(touchedBy(run('make', now - 60_000), r, now).sort()).toEqual(['src/new.ts', 'src/ours.ts'])
     expect(touchedBy(run('cat src/a.ts', now - 60_000), r, now).includes('src/a.ts')).toBe(false)
     expect(touchedBy(run('make', now - 2 * 3_600_000), r, now)).toHaveLength(3)
@@ -119,6 +125,102 @@ describe('whose each file is', () => {
     const r = await read()
     expect(touchedBy(run('rm gone.txt', Date.now()), r, Date.now())).toEqual(['gone.txt'])
     expect(touchedBy(run('cat gone.txt', Date.now()), r, Date.now())).toEqual([])
+  })
+})
+
+const old = (file: string, secs = 3_600): void => utimesSync(join(repo, file), Date.now() / 1000, Date.now() / 1000 - secs)
+
+describe('a repository the app did not open', () => {
+  const names = (r: Read): string[] => r.files.map((f) => f.path).sort()
+  it('tells what was committed there and what was not saved yet, and leaves out what was there before', async () => {
+    put('src/before.ts', 'theirs, not saved\n')
+    old('src/before.ts')
+    put('src/a.ts', numbered(41))
+    git('commit', '-qam', 'one')
+    put('src/a.ts', numbered(42))
+    git('commit', '-qam', 'two')
+    put("it's new.ts", 'olá\n')
+    rmSync(join(repo, 'gone.txt'))
+    const status = git('status', '--porcelain')
+    const r = await readRepo()
+    expect(git('status', '--porcelain')).toBe(status)
+    expect(Object.fromEntries(r.files.map((f) => [f.path, [f.state, f.adds, f.dels]]))).toEqual({ 'src/a.ts': ['changed', 2, 0], "it's new.ts": ['new', 1, 0], 'gone.txt': ['gone', 0, 1] })
+    expect(r.patches["it's new.ts"]).toContain('+olá')
+    expect(r.ages!['src/a.ts']!.length).toBeGreaterThan(0)
+  })
+  it('older commits of the same branch are not this work', async () => {
+    put('src/a.ts', numbered(41))
+    gitAt(7_200, 'commit', '-qam', 'yesterday')
+    old('src/a.ts')
+    put('b.ts', 'x\n')
+    git('add', '.')
+    git('commit', '-qm', 'now')
+    expect(names(await readRepo())).toEqual(['b.ts'])
+  })
+  it('looking at a branch, or bringing the main one in, changes nothing; a rebase keeps what is its own', async () => {
+    put('src/a.ts', numbered(41))
+    git('commit', '-qam', 'mine')
+    git('checkout', '-q', 'main')
+    put('theirs.txt', 'x\n')
+    git('add', '.')
+    gitAt(7_200, 'commit', '-qm', 'theirs')
+    old('theirs.txt')
+    git('update-ref', 'refs/remotes/origin/main', 'main')
+    git('checkout', '-q', 'work')
+    git('rebase', '-q', 'main')
+    expect(names(await readRepo())).toEqual(['src/a.ts'])
+    // Someone reviewing it, in a folder of their own opened just now.
+    const review = `${repo}-review`
+    git('worktree', 'add', '-q', '--detach', review, 'work')
+    expect(names(await readRepo(60, review))).toEqual([])
+    git('worktree', 'remove', review)
+  })
+  it('a first commit, and one already sent to the main branch', async () => {
+    const at = join(repo, 'nova')
+    mkdirSync(at)
+    const g = (...a: string[]): string => execFileSync('git', a, { cwd: at, env, encoding: 'utf8' })
+    g('init', '-qb', 'main')
+    writeFileSync(join(at, 'x.ts'), 'one\n')
+    expect(names(await readRepo(60, at))).toEqual(['x.ts'])
+    g('add', '.')
+    expect(names(await readRepo(60, at))).toEqual(['x.ts'])
+    g('commit', '-qm', 'start')
+    g('update-ref', 'refs/remotes/origin/main', 'main')
+    expect((await readRepo(60, at)).files).toMatchObject([{ path: 'x.ts', adds: 1, state: 'new' }])
+  })
+  it('a big change comes whole, in pieces', async () => {
+    for (let f = 0; f < 100; f++) put(`src/f${f}.ts`, Array.from({ length: 60 }, (_, i) => `${Math.sin(f * 1000 + i)}\n`).join(''))
+    git('add', '.')
+    git('commit', '-qm', 'many')
+    const r = await readRepo()
+    expect(r.files).toHaveLength(100)
+    expect(Object.keys(r.patches)).toHaveLength(100)
+    expect(parsePatch(r.patches['src/f99.ts']!)[0]!.adds).toBe(60)
+  })
+  it('is found by the paths the commands name, once, and never the home folder nor a copy already known', async () => {
+    const home = join(repo, '..')
+    execFileSync('git', ['init', '-q'], { cwd: home, env })
+    const p = new Places()
+    p.add(`W=~/"x"; cd "${posix(repo)}/src" && cat a.ts; cd ~ && ls ${posix(home)}/nothing/here.txt; echo 'sed s/a/b/' https://github.com/a/b`)
+    p.file(`${posix(repo)}/src/deep/new.ts`)
+    const found = parseRepos(await shell(reposScript(p.paths), home, { HOME: posix(home) }))
+    expect(found.map((f) => [posix(realpathSync.native(f.path)), f.branch])).toEqual([[posix(repo), 'work']])
+    expect(parseRepos(await shell(reposScript(p.paths, [posix(repo)]), home, { HOME: posix(home) }))).toEqual([])
+    git('worktree', 'add', '-q', '-b', 'side', `${repo}-side`)
+    expect(parseRepos(await shell(reposScript([`${posix(repo)}-side`])))[0]).toMatchObject({ branch: 'side', main: expect.stringMatching(/it's a repo$/) })
+    git('worktree', 'remove', `${repo}-side`)
+  })
+  it('names folders in every way a command does', () => {
+    const p = new Places()
+    p.add('T=$HOME/dev/loja; cd ~/dev/loja/ && git -C ../api status; git clone https://github.com/a/site.git && python3 - <<EOF\nopen("/tmp/x y/z.py")\nEOF')
+    expect(p.paths).toEqual(expect.arrayContaining(['~/dev/loja', '../api', 'site', '/tmp/x y/z.py']))
+    expect(p.paths.some((x) => x.includes('github'))).toBe(false)
+  })
+  it('shows only what this work says is its own', () => {
+    const r: Read = { files: ['a', 'b', 'c'].map((path) => ({ path, adds: 1, dels: 0, state: 'changed' as const })), more: 0, patches: { a: 'A', b: 'B', c: 'C' }, ages: { a: [1] } }
+    const { set, patches } = repoSet({ id: 'x', path: '/w/loja', main: '/w/loja', branch: 'm' }, r, ['a'], new Set(['b']), 5_000)
+    expect(set).toMatchObject({ id: 'x', name: 'loja', mine: ['a'], files: [{ path: 'a', at: 4_000 }, { path: 'b' }] })
+    expect(patches).toEqual({ a: 'A', b: 'B' })
   })
 })
 

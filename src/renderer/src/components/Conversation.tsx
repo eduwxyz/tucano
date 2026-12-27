@@ -8,7 +8,7 @@ import { sectorName } from '../../../shared/org'
 import { actionLabel, innerActions, isRunner } from '../../../shared/composio'
 import { alwaysRules, whatsappAlways } from '../../../shared/always'
 import { ruleTool, runnerRules } from '../../../shared/classify'
-import { kindLabel, actionVerb, COMPUTADOR, shellActions } from '../../../shared/actions'
+import { kindLabel, actionVerb, COMPUTADOR, shellActions, takenAway } from '../../../shared/actions'
 import { isValidElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type DragEvent, type ReactNode, type RefObject } from 'react'
 import { StreamingMarkdown } from './StreamingMarkdown'
 import Markdown, { type ExtraProps } from 'react-markdown'
@@ -3770,6 +3770,28 @@ function AccessRequestCard({ approval, compact }: { approval: Approval; compact?
   )
 }
 
+// The command being approved: whole when it is short, its first lines and a way to all of it when it isn't, so the
+// buttons are never a long scroll away on a phone.
+function ApprovedCommand({ text }: { text: string }): ReactNode {
+  const [all, setAll] = useState(false)
+  const [long, setLong] = useState(false)
+  const box = useRef<HTMLPreElement>(null)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (el && !all) setLong(el.scrollHeight > el.clientHeight + 2)
+  }, [text, all])
+  return (
+    <div className="approval__run">
+      <pre ref={box} className={`approval__command ${all ? 'is-all' : ''}`}>{text}</pre>
+      {(long || all) && (
+        <button type="button" className="link small" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? L('ui.conversation.seeLessOfTheCommand') : L('ui.conversation.seeTheWholeCommand')}
+        </button>
+      )}
+    </div>
+  )
+}
+
 function CallApprovalCard({ approval, compact }: { approval: Approval; compact?: boolean }): ReactNode {
   const agent = useStore((s) => agentById(s, approval.agentId))
   const me = useStore((s) => s.me)
@@ -3835,6 +3857,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
   // A command on a lent computer goes as one on this computer's: only its kind of action is ever allowed for good.
   const command = onComputer || approval.tool === 'node_bash'
   const kinds = command ? shellActions(String(approval.args['command'] ?? '')) : []
+  const gone = command ? takenAway(String(approval.args['command'] ?? '')) : []
   // "Sempre permitir": a connector tool for good, or, for a command, that kind of action on that computer.
   // A WhatsApp send: shown as the message itself. "Always" means that conversation's sends go alone, never for a first contact.
   const whatsapp = approval.connectorId === 'whatsapp'
@@ -3867,9 +3890,9 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
   // A long reason is a paragraph, not a title.
   const why = approval.why?.trim() ?? ''
   const reason1st = plain && !!why && why.length <= 140 && !why.includes('\n')
-  const showArgs = approval.tool !== ACCESS_REQUEST && approval.connectorId !== 'apps' && approval.connectorId !== 'navegador' && !whatsapp && !runner && !onComputer && summary.shown.length > 0
+  const showArgs = approval.tool !== ACCESS_REQUEST && approval.connectorId !== 'apps' && approval.connectorId !== 'navegador' && !whatsapp && !runner && !command && summary.shown.length > 0
   // The rest waits behind "Ver detalhes", except when nothing on the card says what it is done to.
-  const [open, setOpen] = useState(!decided && (approval.highRisk || (showArgs && !targetMeta)))
+  const [open, setOpen] = useState(!decided && !command && (approval.highRisk || (showArgs && !targetMeta)))
   const route = (team || !!approval.account) && <ApprovalRoute approval={approval} agent={agent} requester={requester} decider={decider} you={you} {...(approval.account ? { account: accountOf?.name ?? L('ui.conversation.someoneElse') } : {})} />
   // Mine to decide and asked by me: who it goes to is no news. Anything else is said on the card.
   const routeFolded = mine && !approval.account && !approval.behalf && approval.requestedBy === you
@@ -3941,8 +3964,17 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
         </div>
       )}
       {whatsapp && <WhatsAppBody approval={approval} />}
-      {/* A command is what is being approved: it shows in full, not behind a click. */}
-      {onComputer && <pre className="approval__command">{String(approval.args['command'] ?? '')}</pre>}
+      {/* A command that deletes says what goes, in a line of its own: its words are often about something else. */}
+      {command && gone.length > 0 && (
+        <p className="approval__gone">
+          <span>{L('ui.conversation.takesAway')}</span>
+          {gone.slice(0, 4).map((x) => (
+            <code key={x}>{x}</code>
+          ))}
+          {gone.length > 4 && <span>{L('ui.conversation.andNMore', { n: gone.length - 4 })}</span>}
+        </p>
+      )}
+      {command && <ApprovedCommand text={String(approval.args['command'] ?? '')} />}
       {!routeFolded && route}
       <div className="approval__ref">
         <Icon name={onComputer ? 'terminal' : 'plug'} size={16} />
@@ -3975,8 +4007,8 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
           )}
           {routeFolded && route}
           {/* High risk: the exact call shows in full from the start. */}
-          {(!onComputer || approval.highRisk) && (
-            <Details label={L('ui.conversation.seeExactDetails')} initiallyOpen={approval.highRisk && !decided}>
+          {(!command || approval.highRisk) && (
+            <Details label={L('ui.conversation.seeExactDetails')} initiallyOpen={approval.highRisk && !decided && !command}>
               <div className="approval__call">
                 <code>
                   {approval.connectorName} · {approval.tool}

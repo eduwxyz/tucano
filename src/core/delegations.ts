@@ -12,6 +12,8 @@ import type { ToolDef } from './gateway'
 import { describeAgent } from './router'
 
 export const MAX_DELEGATIONS_PER_REPLY = 5
+// How many times one request goes to the same colleague and back before going on is for the person to say.
+export const MAX_ROUNDS = 4
 export const MAX_OPEN_DELEGATIONS = 12 // per asker, everywhere
 const RESULT_MAX = 8_000 // what goes back to the asker's conversation; the thread keeps it whole
 const TEXT_MAX = 6_000

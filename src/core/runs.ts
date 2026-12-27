@@ -32,7 +32,8 @@ import type { Docs } from './docs'
 import { DOCS_TOOL_NAMES, DOCS_TOOLS, docsCall } from './docs-tools'
 import { SEARCH_WEB, formatResults, READ_WEB_PAGE, pagePart, readPage, searchWeb, type WebResult } from './web-tools'
 import { approvalContext, approvalContextSchema, changedSince, DELIVER_RESULT, parseResult, resultHints, seenIn, withoutContext, withPictures } from './result-card'
-import { changesKey, changesScript, EDITS, Edits, parseChanges, setOf, touchedBy, workedInCopies } from './changes'
+import { foldersRemoved, madeSinceScript, saidMadeSince } from './own-folders'
+import { changesKey, changesScript, EDITS, Edits, parseChanges, parseRepos, Places, readWhole, repoScript, repoSet, reposScript, setOf, touchedBy, workedInCopies, type Piece, type RepoFound } from './changes'
 import { runInStage, STAGE_GRACE, STAGE_PARAM, staged, takeStage, withStage } from './step-stage'
 import type { ChangeSet } from '../shared/patch'
 import { marksOf } from '../shared/picture-versions'
@@ -72,7 +73,7 @@ import { awaitDone, idleSleepSeconds, isStatusTool, pendingOf, pollTool } from '
 import { callError, contentText, errorReason } from './connectors'
 import { commandStep, describedAs, execSummary, keyArg, maskSecrets, resultOutput, resultSummary } from './step-text'
 import { during, inReplyTool, traceReply, tracing, type ReplyText, type ReplyTrace, type SpanRef } from './telemetry'
-import { askMessage, askTask, followMessage, followTask, fromPlace, byCode, wantsDm, inPlace, placeOf, CANCEL_DELEGATION, channelNamed, codeOf, DELEGATION_TOOL_NAMES, DELEGATION_TOOLS, MAX_DELEGATIONS_PER_REPLY, MAX_OPEN_DELEGATIONS, parseAsk, DELEGATE, ANSWER_DELEGATION, returnTask, teamMember, teammateNote, teamSection, type AskContext, type Returned } from './delegations'
+import { askMessage, askTask, followMessage, followTask, fromPlace, byCode, wantsDm, inPlace, placeOf, CANCEL_DELEGATION, channelNamed, codeOf, DELEGATION_TOOL_NAMES, DELEGATION_TOOLS, MAX_DELEGATIONS_PER_REPLY, MAX_ROUNDS, MAX_OPEN_DELEGATIONS, parseAsk, DELEGATE, ANSWER_DELEGATION, returnTask, teamMember, teammateNote, teamSection, type AskContext, type Returned } from './delegations'
 import { anyoneOf, askKind, channelsOf, entriesOf, headsOf, MAX_CHAIN, sectorName, sectorOf } from '../shared/org'
 import type { Delegation, DelegationRef } from '../shared/types'
 import type { Requester } from '../shared/doc-access'
@@ -109,6 +110,14 @@ const nodeCommandMs = (args: Record<string, unknown>): number => (Math.min(600, 
 // A file on its way from a lent computer goes up that computer's own network: megabytes, on any connection.
 const SENDS_FILE = new Set([NODE_SHOW_FILE, NODE_SCREENSHOT, 'browser_screenshot'])
 const LENT_FILE_MS = 180_000
+const LOOK_AT_CHANGES_MS = 15_000 // between looks at what a reply at work changed in files
+interface Following {
+  places: Map<string, Places> // by computer, '' the agent's own
+  found: Map<string, { asked: string; repos: RepoFound[] }>
+  next: number
+  timer?: ReturnType<typeof setTimeout>
+  turn: Promise<void>
+}
 const nodeTimeout = (tool: string, args: Record<string, unknown>): { timeoutMs?: number } => (tool === NODE_BASH ? { timeoutMs: nodeCommandMs(args) } : SENDS_FILE.has(tool) ? { timeoutMs: LENT_FILE_MS } : {})
 const OPEN_PR = 'open_pr'
 
@@ -1334,6 +1343,7 @@ export class Runner {
     const ref = refOfBackground(b)
     const steps = b.step && b.state !== 'running' ? msg.run.steps.map((s) => (s.id === b.step ? this.endedStep(s, b) : s)) : msg.run.steps
     this.update(msg, { run: { ...msg.run, steps, background: refs.some((x) => x.id === b.id) ? refs.map((x) => (x.id === b.id ? ref : x)) : [...refs, ref] } })
+    if (b.state !== 'running') this.wentTo(msg, undefined, b.connectorId, { command: b.command })
   }
 
   // The step that started it had only "running" to show: now, how it ended and what came out, as any command's. A
@@ -1503,6 +1513,9 @@ export class Runner {
 
   // '' when its computer can't be reached now.
   private copyShell(c: WorkCopy, script: string): Promise<string> {
+    return this.placeShell(c, script)
+  }
+  private placeShell(c: { agentId: string; conversationId: string; connectorId?: string }, script: string): Promise<string> {
     if (c.connectorId && this.deps.connectors?.list().find((x) => x.id === c.connectorId)?.status !== 'connected') return Promise.resolve('')
     return this.backgroundShell({ agentId: c.agentId, conversationId: c.conversationId, messageId: '', ...(c.connectorId ? { connectorId: c.connectorId } : {}) }, script, 300).catch(() => '')
   }
@@ -3172,6 +3185,9 @@ ${note}`,
           if (job.state === 'stopped') return textResult(L('core.runs.thisWorkStoppedOnItsBrakes'), true)
           if (asks >= MAX_DELEGATIONS_PER_REPLY) return textResult(L('core.runs.thatsMaxdelegationsperreply', { maxDelegationsPerReply: MAX_DELEGATIONS_PER_REPLY }), true)
           if (before?.state !== 'open' && myOpen().length >= MAX_OPEN_DELEGATIONS) return textResult(L('core.runs.youAlreadyHaveMaxopendelegations', { maxOpenDelegations: MAX_OPEN_DELEGATIONS }), true)
+          // Each round finds a little more, and nobody but the person can say it is enough.
+          const rounds = before && before.state !== 'open' ? this.roundsOf(before, agent, msg) : 0
+          if (rounds >= MAX_ROUNDS) return textResult(L('core.delegations.enoughRounds', { codeOf: codeOf(before!), name: to.name, rounds, person: requester.name || settings.workspaceName }), true)
           let d: Delegation
           let channel: Conversation
           // A request never ends up more visible than where it was asked: from a DM, a closed channel or a
@@ -3851,10 +3867,10 @@ ${note}`,
           // A command that commits, pushes, deletes…: by the rules, it runs, waits for me, or never runs.
           if (name === 'bash' || name === 'start_service') {
             const command = typeof args['command'] === 'string' ? args['command'] : ''
-            const kinds = shellActions(command)
             // Only a command that does something that matters is judged; any other runs, as always. The Tuca's, after
             // he read someone's service in this reply, waits for an ok whatever it does, unless he acts with no guardrails.
             const p = await policyNow()
+            const kinds = await this.judgedKinds(command, p, msg)
             const tucaHeld = agent.kind === 'tuca' && readPrivate && name === 'bash' && !(nothingAsks(p) && p.guard === false)
             const rules: Verdict = kinds.length ? shellVerdict({ kinds, p, outside, allowed: commandsAllowed(COMPUTADOR, db.agent(agent.id)?.autoApprove) }) : tucaHeld ? { run: false, why: 'guard', kinds: [] } : { run: true, why: 'class', kinds: [] }
             const words = (rules.kinds.length ? rules.kinds : kinds).map((k) => kindLabel(k).toLowerCase()).join(', ') || L('core.runs.runACommandAfterReadingA')
@@ -3938,6 +3954,7 @@ ${note}`,
             halt('computer')
           }
           if (!failed) noteEdit(name, args)
+          this.wentTo(msg, edits, undefined, args)
           if (out.artifact) artifactIds.push(out.artifact.id)
           if (out.service && !services.includes(out.service)) services.push(out.service)
           msg.run = {
@@ -4351,11 +4368,11 @@ ${note}`,
         // this computer's browser or apps: by that rule ("never" refuses), asking when none decides, never for good.
         const risky: ActionKind | null | undefined = isNode && current.name === NODE_APPROVED ? (callArgs['kind'] === 'browser' ? 'browser' : callArgs['kind'] === 'apps' ? 'apps' : null) : undefined
         if (risky === null) return textResult(L('core.runs.refusedKindHasToBeBrowser'), true)
-        // A command on a node is judged like one on this computer: deleting or publishing asks at normal.
-        const nodeShell = isNode && current.name === NODE_BASH
-        const kinds: ActionKind[] = risky ? [risky] : inner ? inner.flatMap((a) => (a.kind === 'tool' ? toolActions(a.slug, true) : [])) : nodeShell ? shellActions(String(callArgs['command'] ?? '')) : kindsOf({ cls, name: current.name })
         // How far it goes on its own, read now: the rules may have changed since the turn started.
         const p = await policyNow()
+        // A command on a node is judged like one on this computer: deleting or publishing asks at normal.
+        const nodeShell = isNode && current.name === NODE_BASH
+        const kinds: ActionKind[] = risky ? [risky] : inner ? inner.flatMap((a) => (a.kind === 'tool' ? toolActions(a.slug, true) : [])) : nodeShell ? await this.judgedKinds(String(callArgs['command'] ?? ''), p, msg, hit.connector.id) : kindsOf({ cls, name: current.name })
         const unplaced = perCall && cls === 'sensitive' && !runnerRules(hit.connector.id, current.name, callArgs) && !nothingAsks(p)
         let judgedNow = risky
           ? verdict({ cls: 'write', kinds, p, highRisk: current.highRisk || readerLink, outside, askByDefault: true })
@@ -4449,8 +4466,12 @@ ${note}`,
           const pending = cls === 'read' && !isStatusTool(current.name) ? pendingOf(first) : undefined
           const poller = pending && pollTool(db.tools(hit.connector.id), pending, (t) => allowed(t, grantNow(hit.connector.id)))
           const done = (r: CallToolResult): void => {
-            if (r.isError) return finish('error', errorReason(r))
+            if (r.isError) {
+              if (isNode) this.wentTo(msg, edits, hit.connector.id, callArgs)
+              return finish('error', errorReason(r))
+            }
             if (isNode) noteEdit(current.name, callArgs)
+            if (isNode) this.wentTo(msg, edits, hit.connector.id, callArgs)
             // What a connector or a lent computer sent back, with the Cofre's values masked as the shell's output is.
             const text = this.deps.vault ? this.deps.vault.mask(agent.id, resultText(r)) : resultText(r)
             const output = resultSummary(text)
@@ -5390,6 +5411,7 @@ ${note}`,
           steps: [...msg.run.steps.filter((s) => s.id !== stepId), step]
         }
       })
+      if (attempted && typeof ap.args['command'] === 'string') this.wentTo(msg, undefined, ap.connectorId === COMPUTADOR ? undefined : ap.connectorId, ap.args)
     }
     // Decided while the agent is still replying: this one starts when that reply ends.
     const behalf = conv && msg ? this.askedIt(ap, conv, msg) : undefined
@@ -6002,51 +6024,156 @@ ${note}`,
     return maskSecrets(this.deps.vault ? this.deps.vault.mask(agentId, text) : text)
   }
 
-  // What a reply changed in files (changes.ts): each separate copy it worked in, as Git tells it, and what it wrote
-  // with the file tools outside them. A copy where it changed nothing was only read here.
-  private async noteChanges(reply: Message, edits?: Edits): Promise<void> {
+  // What a command does that matters. Taking away folders this same work made is tidying up, not deleting: that
+  // computer says whether everything in them is newer than the work. Whoever wants to be asked about deleting anyway (a
+  // rule, or the careful level) still is.
+  private async judgedKinds(command: string, p: Policy, msg: Message, connectorId?: string): Promise<ActionKind[]> {
+    const kinds = shellActions(command)
+    if (!kinds.includes('delete') || actionMode('delete', p) !== undefined || msg.author.kind !== 'agent') return kinds
+    const gone = foldersRemoved(command)
+    if (!gone) return kinds
+    const since = this.jobOf(msg.run?.job)?.createdAt ?? msg.run?.startedAt ?? msg.at
+    // A work that ran nothing yet made nothing.
+    const ran = (m: Message): boolean => !!m.run?.steps.some((x) => x.tool)
+    if (!ran(msg) && !(msg.run?.job && this.deps.db.repliesOfJob(msg.run.job, since).some(ran))) return kinds
+    const said = await this.placeShell({ agentId: msg.author.id, conversationId: msg.conversationId, ...(connectorId ? { connectorId } : {}) }, madeSinceScript(gone, (Date.now() - since) / 1000))
+    return saidMadeSince(said) ? kinds.filter((k) => k !== 'delete') : kinds
+  }
+
+  // Where each reply went into on each computer ('' the agent's own), and when what it changed there is looked at again.
+  private following = new Map<string, Following>()
+
+  // A command or a file tool of a reply ended: where it went is kept, and what changed there is told soon, while the
+  // work goes on, or now when the reply is over (a command approved after it, one left running that ended).
+  private wentTo(msg: Message, edits: Edits | undefined, connectorId: string | undefined, args: Record<string, unknown>): void {
+    const f = this.following.get(msg.id) ?? { places: new Map<string, Places>(), found: new Map<string, { asked: string; repos: RepoFound[] }>(), next: Date.now() + LOOK_AT_CHANGES_MS, turn: Promise.resolve() }
+    this.following.set(msg.id, f)
+    const places = f.places.get(connectorId ?? '') ?? new Places()
+    f.places.set(connectorId ?? '', places)
+    if (typeof args['command'] === 'string') places.add(args['command'])
+    if (typeof args['path'] === 'string') places.file(args['path'])
+    if (!this.controllers.has(msg.id)) return void this.noteChanges(msg)
+    if (f.timer) return
+    f.timer = setTimeout(() => {
+      f.timer = undefined
+      if (!this.controllers.has(msg.id)) return
+      const t0 = Date.now()
+      // A place slow to tell is asked less often.
+      void this.noteChanges(msg, edits).then(() => (f.next = Date.now() + Math.max(LOOK_AT_CHANGES_MS, 10 * (Date.now() - t0))))
+    }, Math.max(0, f.next - Date.now()))
+    f.timer.unref?.()
+  }
+
+  // What a reply changed in files (changes.ts), one look at a time: the last one is the last word.
+  private noteChanges(reply: Message, edits?: Edits): Promise<void> {
+    const f = this.following.get(reply.id)
+    if (!f) return this.readChanges(reply, edits)
+    const turn = f.turn.then(() => this.readChanges(reply, edits))
+    f.turn = turn
+    return turn.then(() => {
+      if (f.turn !== turn || this.controllers.has(reply.id)) return
+      clearTimeout(f.timer)
+      this.following.delete(reply.id)
+    })
+  }
+
+  // The repositories a reply's commands and files are in, on each computer, that aren't copies the app opened.
+  private async reposOf(reply: Message, agent: Agent, f: Following | undefined): Promise<(RepoFound & { id: string; connectorId?: string })[]> {
+    const known = this.deps.db.workCopies().map((c) => c.path)
+    const all = await Promise.all(
+      [...(f?.places ?? [])].map(async ([at, places]) => {
+        const connectorId = at || undefined
+        const paths = places.paths
+        const asked = JSON.stringify([paths, known])
+        let found = f!.found.get(at)
+        if (!found || found.asked !== asked || !this.controllers.has(reply.id)) {
+          const text = paths.length ? await this.placeShell({ agentId: agent.id, conversationId: reply.conversationId, ...(connectorId ? { connectorId } : {}) }, reposScript(paths, known)) : ''
+          found = { asked, repos: parseRepos(text) }
+          f!.found.set(at, found)
+        }
+        // Agents that work on this very computer share its folders; any other has its own.
+        const computer = connectorId ?? (agent.computerKind === 'mac' ? 'mac' : agent.id)
+        return found.repos.map((r) => ({ ...r, id: `git:${computer}:${r.path}`, ...(connectorId ? { connectorId } : {}) }))
+      })
+    )
+    return all.flat()
+  }
+
+  // Each separate copy it worked in and each other repository it went into, as Git tells it, and what it wrote with the
+  // file tools outside them. A place where it changed nothing was only read here.
+  private async readChanges(reply: Message, edits?: Edits): Promise<void> {
     const { db } = this.deps
     try {
       if (reply.author.kind !== 'agent') return
       const agentId = reply.author.id
+      const agent = db.agent(agentId)
+      if (!agent) return
+      const at = { agentId, conversationId: reply.conversationId }
       const copies = workedInCopies(reply.run, db.workCopies())
-      const read = (await Promise.all(
+      const repos = await this.reposOf(reply, agent, this.following.get(reply.id))
+      if (!copies.length && !repos.length && !edits?.paths.length) return
+      // Read as it is by the time the place is asked: the reply goes on meanwhile, and so do its colleagues.
+      const now = (m: Message): Message => this.controllers.get(m.id)?.msg ?? db.message(m.id) ?? m
+      const since = this.jobOf(reply.run?.job)?.createdAt ?? reply.run?.startedAt ?? reply.at
+      const team = (): Message[] => (reply.run?.job ? db.repliesOfJob(reply.run.job, since) : []).filter((m) => m.id !== reply.id).map(now)
+      const others = (): Message[] => [...new Map([...team(), ...[...this.controllers.values()].map((c) => c.msg)].filter((m) => m.id !== reply.id).map((m) => [m.id, m])).values()]
+      // What an earlier reply already showed as its own, and reads the same now, wasn't changed by this one: it was only
+      // written over (a branch looked at and back) or saved. Shown there as somebody else's, it is this one's, done while
+      // that one was reading.
+      const toldBefore = (shown: Message | undefined, id: string, patches: Record<string, string>): ((p: string) => boolean) => {
+        const set = shown?.run?.changes?.find((x) => x.id === id)
+        if (!set) return () => false
+        const were = JSON.parse(db.stepOutput(shown!.id, changesKey(id)) ?? '{}') as Record<string, string>
+        return (p) => (!set.mine || set.mine.includes(p)) && were[p] !== undefined && were[p] === patches[p]
+      }
+      const mask = (t: string): string => this.masked(agentId, t)
+      const fromCopies = (await Promise.all(
         copies.map(async (c) => {
-          const asked = Date.now()
-          const text = await this.copyShell(c, changesScript(c))
-          const now = parseChanges(text, (t) => this.masked(agentId, t))
-          const at = Date.now()
-          const mine = now ? touchedBy(reply, now, at, asked) : []
-          if (!now || !mine.length) return []
-          // The same as an earlier reply already showed as its own: its files were only written over (a branch looked at
-          // and back). Shown there as somebody else's, they are this one's, done while that one was reading.
+          const whole = await readWhole((next?: Piece) => this.copyShell(c, changesScript(c, next)))
+          const read = parseChanges(whole, mask)
+          if (!read) return []
           const before = db.workCopies().find((x) => x.id === c.id)?.shownBy
-          const shown = before && before !== reply.id ? db.message(before)?.run?.changes?.find((x) => x.id === c.id) : undefined
-          if (shown && mine.every((p) => !shown.mine || shown.mine.includes(p)) && db.stepOutput(before!, changesKey(c.id)) === JSON.stringify(now.patches)) return []
-          return [{ copy: c, now, mine, at }]
+          const told = toldBefore(before && before !== reply.id ? db.message(before) : undefined, c.id, read.patches)
+          const mine = touchedBy(now(reply), read, whole!.at, whole!.asked, others()).filter((p) => !told(p))
+          if (!mine.length) return []
+          return [{ copy: c, set: setOf(c, read, mine, whole!.at), patches: read.patches }]
         })
       )).flat()
+      const fromRepos = (await Promise.all(
+        repos.map(async (r) => {
+          const whole = await readWhole((next?: Piece) => this.placeShell({ ...at, ...(r.connectorId ? { connectorId: r.connectorId } : {}) }, repoScript(r.path, (Date.now() - since) / 1000 + 2, next)))
+          const read = parseChanges(whole, mask)
+          if (!read?.files.length) return []
+          const claimed = (m: Message): string[] => (m.run?.changes ?? []).filter((x) => x.id === r.id).flatMap((x) => x.mine ?? x.files.map((f) => f.path))
+          const rest = team()
+          const told = rest.map((m) => toldBefore(m, r.id, read.patches))
+          // What an earlier look said is its own stays so: the file may have been written again by a colleague since.
+          const own = new Set([...claimed(now(reply)), ...touchedBy(now(reply), read, whole!.at, whole!.asked, others()).filter((p) => !told.some((was) => was(p)))])
+          const mine = read.files.map((f) => f.path).filter((p) => own.has(p))
+          return mine.length ? [repoSet(r, read, mine, new Set(rest.flatMap(claimed)), whole!.at)] : []
+        })
+      )).flat()
+      const read = [...fromCopies, ...fromRepos]
       // Read again: the reply may have ended, or been answered, while the computer was asked.
-      const live = this.controllers.get(reply.id)?.msg
-      const msg = live ?? db.message(reply.id)
-      if (!msg?.run) return
+      const msg = now(reply)
+      if (!msg.run) return
       const had = msg.run.changes ?? []
-      const loose = edits?.read(copies.map((c) => c.path), (t) => this.masked(agentId, t))
+      const loose = edits?.read([...copies, ...repos].map((c) => c.path), mask)
       if (!read.length && !(edits && had.some((c) => c.id === EDITS))) return
-      for (const { copy, now } of read) {
-        db.saveStepOutput(msg.id, changesKey(copy.id), JSON.stringify(now.patches))
+      for (const { set, patches } of read) db.saveStepOutput(msg.id, changesKey(set.id), JSON.stringify(patches))
+      for (const { copy } of fromCopies) {
         const kept = db.workCopies().find((x) => x.id === copy.id)
         if (kept && kept.shownBy !== msg.id) db.saveWorkCopy({ ...kept, shownBy: msg.id })
       }
       if (loose) db.saveStepOutput(msg.id, changesKey(EDITS), JSON.stringify(loose.patches))
       const changes: ChangeSet[] = [
-        ...had.filter((c) => c.id !== EDITS && !read.some((x) => x.copy.id === c.id)),
-        ...read.map((x) => setOf(x.copy, x.now, x.mine, x.at)),
+        ...had.filter((c) => c.id !== EDITS && !read.some((x) => x.set.id === c.id)),
+        ...read.map((x) => x.set),
         ...(edits ? (loose ? [{ id: EDITS, name: '', files: loose.files, ...(loose.more ? { more: loose.more } : {}) }] : []) : had.filter((c) => c.id === EDITS))
       ]
-      this.update(msg, { run: { ...msg.run, changes: changes.length ? changes : undefined } })
+      if (JSON.stringify(changes) !== JSON.stringify(had)) this.update(msg, { run: { ...msg.run, changes: changes.length ? changes : undefined } })
     } catch (e) {
-      console.error('[changes]', e)
+      if (!this.paused) console.error('[changes]', e) // closing, there is nowhere left to keep it
     }
   }
 
@@ -6084,6 +6211,15 @@ ${note}`,
     }
     for (let at = d; at && !chain.some((c) => c.id === at!.id) && chain.length < 16; at = above(at)) chain.push(at)
     return chain
+  }
+
+  // How many times this request was handed on since a person last wrote where it was asked.
+  private roundsOf(d: Delegation, from: Agent, reply: Message): number {
+    const { db } = this.deps
+    const origin = this.originThread(reply)
+    const said = db.lastWordOfPerson(reply.conversationId, origin)
+    return db.recentMessages(d.conversationId, 200, workThread(d)).filter((m) => m.at > said && m.author.kind === 'agent' && m.author.id === from.id && m.run?.delegation?.id === d.id).length
+      + (d.threadId || !db.message(d.rootId) || db.message(d.rootId)!.at <= said ? 0 : 1) // the message that opened its own thread
   }
 
   // The open request this reply works on: the one it was started for, or else the one whose thread it is

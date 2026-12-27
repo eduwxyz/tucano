@@ -1,7 +1,7 @@
 // A piece of work as a person follows it (src/shared/work-view.ts), in the stages its steps say they are in.
 import { describe, expect, it } from 'vitest'
 import type { Artifact, Delegation, Message, Run, Step } from '../src/shared/types'
-import { changesIn, lanes, spentOn, workView, worthFollowing, type WorkInput } from '../src/shared/work-view'
+import { changesIn, lanes, spentOn, timeOf, widths, workView, worthFollowing, type WorkInput } from '../src/shared/work-view'
 
 const MIN = 60_000
 const at = (m: number): number => 1_000_000 + m * MIN
@@ -14,6 +14,14 @@ const asked = (id: string, to: string, by: string, from: number, d: Partial<Dele
 const view = (replies: Message[], more: Partial<WorkInput> = {}) => workView({ job: 'j', replies, delegations: [], artifacts: [], titleOf: (d) => d.text, waitsOnPerson: (m) => m.run?.status === 'waiting_input', ...more })!
 
 describe('following a piece of work', () => {
+  it('its time is the work’s: a wait on the person is told apart, and takes only a slice of the line', () => {
+    const v = view([reply('m1', 'lia', 0, 10, { status: 'waiting_input', answeredBy: 'eu', questions: [{ question: 'Qual?', kind: 'single', options: [] }] } as Partial<Run>), reply('m2', 'lia', 173, 179)], { waitsOnPerson: () => false })
+    const t = timeOf(v, at(999))
+    expect([t.worked / MIN, t.waited / MIN]).toEqual([16, 163])
+    const w = widths(v, at(999))
+    expect(w.map((x) => +(x.size / MIN).toFixed(2))).toEqual([10, 1.92, 6])
+  })
+
   it('who is on it and in what, while two agents work', () => {
     const v = view(
       [

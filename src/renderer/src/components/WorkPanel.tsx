@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { L } from '../../../shared/lang'
 import { parsePatch, totals, type ChangeSet, type FileChange, type FilePatch } from '../../../shared/patch'
 import { stepsSummary } from '../../../shared/step-view'
-import { lanes, spentOn, type WorkStage, type WorkView } from '../../../shared/work-view'
+import { lanes, spentOn, timeOf, widths, type WorkStage, type WorkView } from '../../../shared/work-view'
 import { agentById, artifactUrl, closePanel, navigate, openThread, sendMessage, stepOutput, stopBackground, useStore, useWholeSteps, type WorkPlace } from '../store'
 import { useVisibleClock } from '../visible-clock'
 import { isLive, useWork, workPlace, workTitle } from '../work'
@@ -85,11 +85,12 @@ export function WorkPanel({ job, at }: { job: string; at?: WorkPlace }): ReactNo
       </PictureTitle>
     )
   }
-  const took = roughly(Math.max(1000, (work.endedAt ?? now) - work.startedAt))
+  const { worked, waited } = timeOf(work, now)
+  const took = roughly(Math.max(1000, worked))
   return (
     <PanelFrame title={title} kind="stages">
       <div className="work-panel__body">
-        <p className="work-panel__when">{work.state === 'waiting' ? L('ui.work.waitingForYou') : isLive(work) ? L('ui.work.timeSoFar', { time: took }) : work.state === 'done' ? L('ui.work.doneInTime', { time: took }) : L('ui.work.stoppedAfterTime', { time: took })}</p>
+        <p className="work-panel__when">{isLive(work) ? L('ui.work.timeSoFar', { time: took }) : work.state === 'done' ? L('ui.work.doneInTime', { time: took }) : L('ui.work.stoppedAfterTime', { time: took })}{waited >= 60_000 && ` · ${L('ui.work.waitedTimeForYou', { time: roughly(waited) })}`}</p>
         <Times work={work} now={now} open={open ?? undefined} onPick={(id) => setPicked(id)} />
         <ol className="stages">
           {work.stages.map((s) => (
@@ -137,8 +138,10 @@ const stageTitle = (s: WorkStage): string => {
 function Times({ work, now, open, onPick }: { work: WorkView; now: number; open?: string; onPick: (id: string) => void }): ReactNode {
   const agents = useStore((s) => work.crew.map((id) => agentById(s, id)))
   const until = work.endedAt ?? now
-  const span = Math.max(1, until - work.startedAt) * (isLive(work) ? 1.05 : 1)
-  const at = (t: number): number => ((Math.min(Math.max(t, work.startedAt), until) - work.startedAt) / span) * 100
+  // By the same measure as the card's line: a long wait on the person takes a slice, not the whole of it.
+  const sizes = widths(work, now)
+  const span = Math.max(1, sizes.reduce((n, w) => n + w.size, 0)) * (isLive(work) ? 1.05 : 1)
+  const at = (t: number): number => (sizes.reduce((n, w) => n + (t <= w.from ? 0 : t >= w.to ? w.size : ((t - w.from) / Math.max(1, w.to - w.from)) * w.size), 0) / span) * 100
   // On nothing that took any time there is no line to draw.
   if (lanes(work, now).length === 0) return null
   const busy = workingNow(work)

@@ -1,6 +1,7 @@
 // A request's short title (src/core/titles.ts): made once, by the memory's model, when a reply starts on it.
 import { describe, expect, it, vi } from 'vitest'
 import { Titles } from '../src/core/titles'
+import { cleanTitle } from '../src/shared/titles'
 import type { Db } from '../src/core/db'
 import type { Engine, EngineEvent } from '../src/core/engines/types'
 import type { Message, Settings } from '../src/shared/types'
@@ -54,5 +55,12 @@ describe('request titles', () => {
     other.titles.forReply(reply({ handed: 'd1' }))
     await vi.waitFor(() => expect(other.runs).toHaveLength(1))
     expect(other.db.delegation).toHaveBeenCalledWith('d1')
+  })
+})
+
+describe('a title says the subject, not where it stands', () => {
+  it('what was the matter when it was asked goes', () => {
+    expect(cleanTitle('Filtro de modelos gratuitos (aguardando sua decisão)')).toBe('Filtro de modelos gratuitos')
+    expect(cleanTitle('(só isto)')).toBe('(só isto)')
   })
 })

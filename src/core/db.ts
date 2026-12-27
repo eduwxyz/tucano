@@ -2247,6 +2247,17 @@ export class Db {
     return rows.reverse().map((r) => this.toMessage(r))
   }
 
+  // When a person last wrote in a conversation, or in one of its threads (the message it hangs from counts).
+  lastWordOfPerson(conversationId: string, threadId?: string): number {
+    const r = this.db.prepare(`SELECT MAX(at) AS at FROM messages WHERE conversation_id = ? AND author_kind = 'person'${threadId ? ' AND (thread_id = ? OR id = ?)' : ''}`).get(...[conversationId, ...(threadId ? [threadId, threadId] : [])]) as { at: number | null }
+    return r.at ?? 0
+  }
+
+  // Every agent's replies of a piece of work (Run.job), since it began.
+  repliesOfJob(job: string, since: number): Message[] {
+    return (this.db.prepare("SELECT * FROM messages WHERE author_kind = 'agent' AND at >= ? AND run IS NOT NULL AND json_extract(run, '$.job') = ? ORDER BY at").all(since, job) as Row[]).map((r) => this.toMessage(r))
+  }
+
   // A thread's summary, on its first message; leave `until` out to keep it (a hand edit).
   setThreadSummary(rootId: string, text: string, until?: number): void {
     const kept = until ?? this.message(rootId)?.threadSummary?.until ?? 0
