@@ -23,6 +23,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ### Changed
 
+- **Claude Code may split a big job on its own.** Agents on Claude Code can use its subagents when it judges they're worth it. Nothing changes on the screen: it's the same reply, with the same access, approvals and Stop, and all of it counts in the receipt.
 - **Writing in the middle of a direct message's work.** The reply to your second message now knows what the first is doing and what was left running. If you wrote about that work, it passes your words on to it instead of starting over; if not, it answers beside it.
 - **Smaller calls on your own endpoint.** An agent on an endpoint sent every connector tool, schema and all, with every model call. When that adds up to more than about 6k tokens, the connector tools it hasn't used lately now wait behind a search, as they already do on Claude Code: with 217 tools from public MCP servers the first call goes from about 82k tokens to 8k. Using one of them costs one more call for the search. Calls still go through the same approvals.
 

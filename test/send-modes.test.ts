@@ -421,6 +421,35 @@ describe('a steer reaches the agent between two tool calls', () => {
     expect(row?.input).toBe('mude de plano: só as abertas')
     expect(row?.status).toBe('done')
   })
+  it('waits for a call of the agent itself, not of a helper its harness opened', async () => {
+    const results: unknown[] = []
+    const engine: Engine = {
+      id: 'claude',
+      async *run(turn: Turn) {
+        if (turn.mcpUrl) {
+          const client = new Client({ name: 'scripted', version: '0' })
+          await client.connect(new StreamableHTTPClientTransport(new URL(turn.mcpUrl)))
+          const list = (await client.listTools()).tools.map((t) => t.name).find((n) => n.endsWith('__list_tasks'))!
+          const call = async (id: string): Promise<unknown> => client.callTool({ name: list, arguments: {}, _meta: { 'claudecode/toolUseId': id } })
+          results.push(await call('own-1'))
+          await new Promise((res) => setTimeout(res, 400))
+          yield { type: 'helper', call: 'helper-1' }
+          results.push(await call('helper-1'))
+          results.push(await call('own-2'))
+          await client.close()
+        }
+        yield { type: 'done', text: 'ok', usage: { inputTokens: 10, cacheReadTokens: 0, outputTokens: 2 } }
+      }
+    }
+    db.saveAgent(agent('read_write'))
+    db.createConversation({ id: 'd1', kind: 'dm', name: 'a1', members: ['a1'] })
+    const r = runnerWith(engine)
+    await r.send('d1', 'quais tarefas?')
+    await expect.poll(() => results.length, { timeout: 20_000 }).toBe(1)
+    await r.send('d1', 'mude de plano', [], undefined, undefined, { mode: 'steer' })
+    await r.idle()
+    expect(results.map((x) => allText(x).includes('mude de plano'))).toEqual([false, false, true])
+  })
 })
 
 describe('a steer the reply ended without taking', () => {

@@ -28,7 +28,7 @@ export const ALWAYS_LOAD = { 'anthropic/alwaysLoad': true } as const
 
 export interface Session {
   tools: ToolDef[]
-  call(name: string, args: Record<string, unknown>): Promise<CallToolResult>
+  call(name: string, args: Record<string, unknown>, id?: string): Promise<CallToolResult> // `id`: the harness's own for this call, when it sends one
 }
 
 export const textResult = (text: string, isError = false): CallToolResult => ({ content: [{ type: 'text', text }], isError })
@@ -280,7 +280,8 @@ export class Gateway {
       const { name, args } = upgradeCall(r.params.name, (r.params.arguments ?? {}) as Record<string, unknown>)
       // Defense in depth: a tool that was not listed for this turn never runs.
       if (!session.tools.some((t) => t.name === name)) return textResult(L('core.gateway.toolNotAllowedName', { name }), true)
-      const result = await session.call(name, args)
+      const id = r.params._meta?.['claudecode/toolUseId']
+      const result = await session.call(name, args, typeof id === 'string' ? id : undefined)
       return { ...result, content: result.content.map((c) => (c.type === 'text' ? { ...c, text: wholeCharacters(c.text) } : c)) }
     })
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
