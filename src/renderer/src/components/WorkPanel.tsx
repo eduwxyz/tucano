@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { L } from '../../../shared/lang'
 import { parsePatch, totals, type ChangeSet, type FileChange, type FilePatch } from '../../../shared/patch'
 import { stepsSummary } from '../../../shared/step-view'
-import { lanes, type WorkStage, type WorkView } from '../../../shared/work-view'
+import { lanes, spentOn, type WorkStage, type WorkView } from '../../../shared/work-view'
 import { agentById, artifactUrl, closePanel, navigate, openThread, sendMessage, stepOutput, stopBackground, useStore, useWholeSteps, type WorkPlace } from '../store'
 import { useVisibleClock } from '../visible-clock'
 import { isLive, useWork, workPlace, workTitle } from '../work'
@@ -105,16 +105,6 @@ export function WorkPanel({ job, at }: { job: string; at?: WorkPlace }): ReactNo
             </button>
           </div>
         ))}
-        {work.left.length > 0 && (
-          <section className="work-panel__left">
-            <h3>{L('ui.work.stillToCome')}</h3>
-            <ul>
-              {work.left.map((x) => (
-                <li key={`${x.agentId} ${x.title}`}>{x.title}</li>
-              ))}
-            </ul>
-          </section>
-        )}
       </div>
     </PanelFrame>
   )
@@ -160,11 +150,12 @@ function Times({ work, now, open, onPick }: { work: WorkView; now: number; open?
           <div>
             {work.stages
               .filter((s) => s.agentId === id)
-              .map((s) => {
-                const from = at(s.at)
-                const live = s.endedAt === undefined
-                return <button key={s.id} type="button" title={stageTitle(s)} aria-label={stageTitle(s)} className={`${s.asks !== undefined ? 'is-you' : live ? 'is-live' : ''} ${open && open !== s.id ? 'is-dim' : ''}`} style={{ left: `${from}%`, width: `max(6px, calc(${at(s.endedAt ?? until) - from}% - 2px))` }} onClick={() => onPick(s.id)} />
-              })}
+              .flatMap((s) =>
+                s.spans.map((x, n) => {
+                  const from = at(x.from)
+                  return <button key={`${s.id} ${n}`} type="button" title={stageTitle(s)} aria-label={stageTitle(s)} className={`${s.asks !== undefined ? 'is-you' : x.to === undefined ? 'is-live' : ''} ${open && open !== s.id ? 'is-dim' : ''}`} style={{ left: `${from}%`, width: `max(6px, calc(${at(x.to ?? until) - from}% - 2px))` }} onClick={() => onPick(s.id)} />
+                })
+              )}
           </div>
         </div>
       ))}
@@ -191,14 +182,14 @@ function Stage({ stage: s, work, now, open, onToggle, onOpen }: { stage: WorkSta
   return (
     <li className={`stage is-${s.state} ${open ? 'is-open' : ''}`} style={{ '--ag': agent ? agentHex(agent) : 'var(--text-3)' } as CSSProperties}>
       <button type="button" className="stage__head" aria-expanded={open} onClick={onToggle}>
-        {agent ? <AgentAvatar agent={agent} size={32} busy={live && s.state === 'now'} still={!live || s.state !== 'now'} /> : <span />}
+        {agent ? <AgentAvatar agent={agent} size={32} busy={live && s.state === 'now' && !s.running} still={!live || s.state !== 'now' || !!s.running} /> : <span />}
         <span className="stage__title">
           <strong>{stageTitle(s)}</strong>
           {live && <small>{s.state === 'you' ? s.asks : [agent?.name, s.doing && s.doing !== s.title ? s.doing : L('ui.work.now')].filter(Boolean).join(' · ')}</small>}
           {s.state === 'failed' && <small className="is-bad">{L('ui.work.didNotFinish')}</small>}
           {s.state === 'stopped' && <small>{L('ui.work.stopped')}</small>}
         </span>
-        <span className="stage__time">{roughly(Math.max(1000, (s.endedAt ?? now) - s.at))}</span>
+        <span className="stage__time">{roughly(Math.max(1000, spentOn(s, now)))}</span>
       </button>
       <div className="stage__fold">
         <div>

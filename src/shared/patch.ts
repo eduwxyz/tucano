@@ -6,6 +6,7 @@ export interface FileChange {
   dels: number
   state: 'new' | 'changed' | 'gone'
   binary?: true
+  at?: number // when it was last written, where that is known
 }
 // What changed in one place: a separate copy of a project, or files edited with nothing to compare them against.
 export interface ChangeSet {

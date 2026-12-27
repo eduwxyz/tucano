@@ -21,7 +21,7 @@ import { until as soon } from './helpers/node-link'
 
 const until = (f: () => unknown): Promise<unknown> => soon(f as () => boolean, 15_000)
 type Call = (tool: string, args: Record<string, unknown>) => Promise<string>
-type Play = (call: Call, prompt: string) => Promise<string>
+type Play = (call: Call, prompt: string, tools: unknown) => Promise<string>
 const NAMES = ['claude', 'codex', 'opencode', 'pi', 'antigravity', 'cursor', 'grok', 'cline', 'hermes', 'endpoint', 'copilot', 'dsh'] as const
 
 const system: Record<string, string> = {}
@@ -42,7 +42,7 @@ const engine: Engine = {
     const who = /Rui\b/.test(turn.system.slice(0, 60)) ? 'rui' : 'lia'
     system[who] = turn.system
     const play = plays[who]!.shift() ?? (async () => 'ok')
-    const text = await play(async (tool, args) => ((await client.callTool({ name: tool, arguments: args })).content as { text?: string }[]).map((c) => c.text ?? '').join('\n'), turn.prompt)
+    const text = await play(async (tool, args) => ((await client.callTool({ name: tool, arguments: args })).content as { text?: string }[]).map((c) => c.text ?? '').join('\n'), turn.prompt, (await client.listTools()).tools)
     await client.close()
     yield { type: 'done', text, usage: { inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 }, context: 1_000 }
   }
@@ -83,22 +83,35 @@ afterEach(async () => {
 })
 
 describe('the stages', () => {
-  it('are kept as the agent tells them, with the app’s clock, and the last one ends with the reply', async () => {
-    plays.lia!.push(async (call) => {
-      expect(await call('work_stages', { stages: [{ title: 'Uma', state: 'now' }] })).toContain('2')
-      await call('work_stages', { stages: [{ title: 'Escrever', state: 'now' }, { title: 'Testar', state: 'next' }] })
-      expect(last().run!.plan!.map((s) => s.state)).toEqual(['now', 'next'])
-      await call('bash', { command: 'echo a' })
-      await call('work_stages', { stages: [{ title: 'Escrever', state: 'done' }, { title: 'Testar', state: 'now' }] })
+  it('go with each step, in the words the agent gave, and never reach the tool', async () => {
+    let shown: { name: string; inputSchema: { required?: string[] } }[] = []
+    plays.lia!.push(async (call, _p, tools) => {
+      shown = tools as typeof shown
+      await call('bash', { _stage: 'Escrever  o código. ', command: 'echo a' })
+      await Promise.all([call('bash', { _stage: 'Testar', command: 'echo b' }), call('bash', { _stage: 'Escrever o código', command: 'echo c' })])
       return 'Pronto.'
     })
     await runner.send('dm', 'faz')
     await runner.idle()
-    const run = last().run!
-    expect(run.plan).toMatchObject([{ title: 'Escrever', state: 'done', at: expect.any(Number), endedAt: expect.any(Number) }, { title: 'Testar', state: 'done', endedAt: run.endedAt }])
-    const ran = run.steps.find((s) => s.tool === 'bash')!
-    expect(ran.at).toBeGreaterThanOrEqual(run.plan![0]!.at!)
-    expect(ran.at).toBeLessThanOrEqual(run.plan![0]!.endedAt!)
+    expect(shown.find((t) => t.name === 'bash')!.inputSchema.required).toContain('_stage')
+    expect(shown.find((t) => t.name === 'ask_user')!.inputSchema.required ?? []).not.toContain('_stage')
+    expect(system.lia).toContain('_stage')
+    const by = Object.fromEntries(last().run!.steps.filter((s) => s.tool === 'bash').map((s) => [s.input, s.stage]))
+    expect(by).toEqual({ 'echo a': 'Escrever o código', 'echo b': 'Testar', 'echo c': 'Escrever o código' })
+    expect(JSON.stringify(last().run)).not.toContain('_stage')
+  })
+  it('a step without one is refused before it runs, though not on a short reply, nor for ever', async () => {
+    const said: string[] = []
+    plays.lia!.push(async (call) => {
+      for (let i = 0; i < 8; i++) said.push(await call('bash', { command: `echo n${i}` }))
+      return 'Pronto.'
+    })
+    await runner.send('dm', 'faz')
+    await runner.idle()
+    expect(said.map((t, i) => t.includes(`n${i}`))).toEqual([true, true, true, false, false, true, true, true])
+    expect(said[3]).toContain('_stage')
+    expect(last().run!.steps.filter((s) => s.tool === 'bash')).toHaveLength(6)
+    expect(last().run!.status).toBe('done')
   })
 })
 
@@ -117,13 +130,13 @@ describe('the files', () => {
       async (call) => {
         const said = await call('work_copy', { project: join(dir, 'loja'), topic: 'azul' })
         copy = db.workCopies()[0]?.path ?? said
-        await call('bash', { command: `cd '${copy}' && printf 'one\\n2\\n' > a.txt && echo novo > b.txt` })
-        await call('write_file', { path: `${copy}/b.txt`, content: 'novo\n' })
-        await call('write_file', { path: 'notas.md', content: 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789\n' })
+        await call('bash', { _stage: 'Mudar', command: `cd '${copy}' && printf 'one\\n2\\n' > a.txt && echo novo > b.txt` })
+        await call('write_file', { _stage: 'Mudar', path: `${copy}/b.txt`, content: 'novo\n' })
+        await call('write_file', { _stage: 'Mudar', path: 'notas.md', content: 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789\n' })
         return 'Mudei.'
       },
-      async (call) => (await call('bash', { command: `cd '${copy}' && cat a.txt` }), 'Só olhei.'),
-      async (call) => (await call('bash', { command: `cd '${copy}' && echo mais >> b.txt` }), 'Mudei de novo.')
+      async (call) => (await call('bash', { _stage: 'Mudar', command: `cd '${copy}' && cat a.txt` }), 'Só olhei.'),
+      async (call) => (await call('bash', { _stage: 'Mudar', command: `cd '${copy}' && echo mais >> b.txt` }), 'Mudei de novo.')
     )
     await runner.send('dm', 'muda')
     await runner.idle()
@@ -131,8 +144,8 @@ describe('the files', () => {
     const first = last()
     const id = db.workCopies()[0]!.id
     expect(first.run!.changes).toEqual([
-      { id, name: 'loja', branch: 'azul', whole: true, files: [{ path: 'a.txt', adds: 1, dels: 1, state: 'changed' }, { path: 'b.txt', adds: 1, dels: 0, state: 'new' }] },
-      { id: EDITS, name: '', files: [{ path: 'notas.md', adds: 1, dels: 0, state: 'new' }] }
+      { id, name: 'loja', branch: 'azul', whole: true, files: [{ path: 'a.txt', adds: 1, dels: 1, state: 'changed', at: expect.any(Number) }, { path: 'b.txt', adds: 1, dels: 0, state: 'new', at: expect.any(Number) }] },
+      { id: EDITS, name: '', files: [{ path: 'notas.md', adds: 1, dels: 0, state: 'new', at: expect.any(Number) }] }
     ])
     expect(patches(first, id)['a.txt']).toContain('-two\n+2')
     expect(patches(first, EDITS)['notas.md']).not.toContain('abcdefghijklmnop') // a key never gets to a screen
@@ -146,6 +159,38 @@ describe('the files', () => {
     expect(last().run!.changes![0]!.files).toMatchObject([{ path: 'a.txt' }, { path: 'b.txt', adds: 2 }])
     expect(last().run!.changes![0]!.mine).toEqual(['b.txt'])
   })
+
+  it('two agents in one copy at once: each reply has its own, also when the other one’s was read first', async () => {
+    const seed = join(dir, 'seed')
+    mkdirSync(seed)
+    git(seed, 'init', '-qb', 'main')
+    writeFileSync(join(seed, 'a.txt'), 'one\n')
+    git(seed, 'add', '.')
+    git(seed, 'commit', '-qm', 'start')
+    git(dir, 'clone', '-q', '--bare', seed, 'loja.git')
+    git(dir, 'clone', '-q', 'loja.git', 'loja')
+    const [wrote, read] = [gate(), gate()]
+    let copy = ''
+    plays.lia!.push(
+      async (call) => {
+        await call('work_copy', { _stage: 'Abrir', project: join(dir, 'loja'), topic: 'dois' })
+        copy = db.workCopies()[0]!.path
+        return call('delegate', { to: 'rui', request: `escreva rui.txt em ${copy}` })
+      },
+      async (call) => (await wrote.wait, await call('bash', { _stage: 'Escrever', command: `cd '${copy}' && echo lia > lia.txt` }), 'Fiz a minha.'),
+      async () => 'Pronto.'
+    )
+    plays.rui!.push(async (call) => (await call('bash', { _stage: 'Escrever', command: `cd '${copy}' && echo rui > rui.txt` }), wrote.open(), await read.wait, 'Fiz a minha.'))
+    await runner.send('dm', 'dividam')
+    await until(() => replies('rui').length)
+    await runner.send('dm', 'e você faz a sua')
+    await until(() => replies()[1]?.run?.changes) // read with both files there
+    read.open()
+    await runner.idle()
+    await until(() => replies('rui')[0]?.run?.changes)
+    expect(replies()[1]!.run!.changes![0]).toMatchObject({ mine: ['lia.txt'], files: [{ path: 'lia.txt' }, { path: 'rui.txt' }] })
+    expect(replies('rui')[0]!.run!.changes![0]).toMatchObject({ mine: ['rui.txt'] })
+  })
 })
 
 describe('the person changes something halfway', () => {
@@ -156,7 +201,7 @@ describe('the person changes something halfway', () => {
     plays.rui!.push(async (call) => {
       ready.open()
       await said.wait
-      heard = await call('bash', { command: 'echo oi' })
+      heard = await call('bash', { _stage: 'Mudar', command: 'echo oi' })
       return 'Fiz em azul.'
     })
     await runner.send('dm', 'faz a página')
@@ -190,11 +235,11 @@ describe('the result', () => {
     let first = ''
     let second = ''
     plays.lia!.push(async (call) => {
-      await call('bash', { command: 'echo npm test' })
+      await call('bash', { _stage: 'Mudar', command: 'echo npm test' })
       await call('edit_file', { path: 'a.ts', old_text: 'a', new_text: 'b' })
       first = await call('deliver_result', card)
       expect(last().run!.result).toBeUndefined()
-      await call('bash', { command: 'echo npm test' })
+      await call('bash', { _stage: 'Mudar', command: 'echo npm test' })
       second = await call('deliver_result', card)
       return 'Pronto.'
     })

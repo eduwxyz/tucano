@@ -98,7 +98,7 @@ describe('what Git tells of a copy', () => {
 })
 
 describe('whose each file is', () => {
-  const run = (input: string, startedAt: number) => ({ at: startedAt, run: { status: 'done' as const, steps: [{ id: '1', label: 'Ran', input, status: 'done' as const }] } })
+  const run = (input: string, startedAt: number, ms = Date.now() - startedAt) => ({ run: { status: 'done' as const, steps: [{ id: '1', label: 'Ran', tool: 'bash', input, status: 'done' as const, at: startedAt, ms }] } })
   it('what was written while it worked, and with colleagues in the same copy, what its own steps name', async () => {
     utimesSync(join(repo, 'src/a.ts'), Date.now() / 1000, Date.now() / 1000 - 3_600)
     put('src/new.ts', 'x\n')
@@ -111,6 +111,8 @@ describe('whose each file is', () => {
     expect(touchedBy(run('make', now - 60_000), r, now).sort()).toEqual(['src/new.ts', 'src/ours.ts'])
     expect(touchedBy(run('cat src/a.ts', now - 60_000), r, now).includes('src/a.ts')).toBe(false)
     expect(touchedBy(run('make', now - 2 * 3_600_000), r, now)).toHaveLength(3)
+    // Written between two things it ran, by somebody else.
+    expect(touchedBy(run('make', now - 60_000, 1_000), r, now)).toEqual([])
   })
   it('a file taken away is of whoever took it', async () => {
     rmSync(join(repo, 'gone.txt'))
@@ -128,7 +130,7 @@ describe('what the file tools wrote', () => {
     e.add('node_edit_file', { path: 'a.ts', old_text: 'nine', new_text: 'nine\nten' })
     e.add('write_file', { path: 'b.md', content: 'hi\n' })
     const r = e.read()!
-    expect(r.files).toEqual([{ path: 'a.ts', adds: 2, dels: 1, state: 'changed' }, { path: 'b.md', adds: 1, dels: 0, state: 'new' }])
+    expect(r.files).toEqual([{ path: 'a.ts', adds: 2, dels: 1, state: 'changed', at: expect.any(Number) }, { path: 'b.md', adds: 1, dels: 0, state: 'new', at: expect.any(Number) }])
     expect(parsePatch(r.patches['a.ts']!)[0]!.lines).toEqual([
       { kind: 'same', text: 'one' },
       { kind: 'del', text: 'two' },
@@ -139,7 +141,7 @@ describe('what the file tools wrote', () => {
       { kind: 'add', text: 'ten' }
     ])
     e.add('write_file', { path: 'a.ts', content: 'all\nnew\n' })
-    expect(e.read()!.files[0]).toEqual({ path: 'a.ts', adds: 2, dels: 0, state: 'new' })
+    expect(e.read()!.files[0]).toMatchObject({ path: 'a.ts', adds: 2, dels: 0, state: 'new' })
   })
 
   it('leaves out what is inside a copy Git already told of', () => {

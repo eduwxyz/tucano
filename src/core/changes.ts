@@ -6,7 +6,7 @@ import { gunzipSync, constants } from 'node:zlib'
 import { basename } from 'node:path'
 import { parsePatch, type ChangeSet, type FileChange } from '../shared/patch'
 import type { Message, Run, Step } from '../shared/types'
-import type { WorkCopy } from './work-copies'
+import { isCopyScript, type WorkCopy } from './work-copies'
 
 const MARK = 'TUCANO_CHANGES'
 const MAX_FILES = 60
@@ -92,16 +92,23 @@ export function parseChanges(text: string, mask: (t: string) => string = (t) => 
   return { files: kept, ages, more: files.length - kept.length, patches: Object.fromEntries(kept.flatMap((f) => (pieces.has(f.path) ? [[f.path, pieces.get(f.path)!.text]] : []))) }
 }
 
-export const setOf = (c: Pick<WorkCopy, 'id' | 'main' | 'branch'>, read: Read, mine: string[]): ChangeSet => ({ id: c.id, name: basename(c.main), branch: c.branch, files: read.files, ...(read.more ? { more: read.more } : {}), whole: true, ...(mine.length < read.files.length ? { mine } : {}) })
+export const setOf = (c: Pick<WorkCopy, 'id' | 'main' | 'branch'>, read: Read, mine: string[], now: number): ChangeSet => ({ id: c.id, name: basename(c.main), branch: c.branch, files: read.files.map((f) => (read.ages?.[f.path] === undefined ? f : { ...f, at: now - read.ages[f.path]! * 1000 })), ...(read.more ? { more: read.more } : {}), whole: true, ...(mine.length < read.files.length ? { mine } : {}) })
 
-// The files a reply changed itself, of all that changed in the place: written while it worked, and among several agents
-// at once in one copy, the ones its own steps name. One taken away has no date: a step that names it says so.
-const SLACK_S = 1 // the dates are in whole seconds
-export function touchedBy(m: Pick<Message, 'at' | 'run'>, read: Read, now: number): string[] {
-  const lasted = (now - (m.run?.startedAt ?? m.at)) / 1000 + SLACK_S
-  const said = (m.run?.steps ?? []).filter((s) => s.kind !== 'steer').map((s) => slashed(`${s.input ?? ''} ${s.detail ?? ''}`)).join('\n')
+// The files a reply changed itself, of all that changed in the place: written while something of its own ran, and among
+// several agents at once in one copy, the ones its own steps name. One taken away has no date: a step that names it says so.
+// The dates are in whole seconds, and were asked for at some moment between `asked` and `now`.
+const SLACK_MS = 1_000
+export function touchedBy(m: Pick<Message, 'run'>, read: Read, now: number, asked = now): string[] {
+  const ran = (m.run?.steps ?? []).filter((s) => s.tool && s.at !== undefined && s.kind !== 'steer' && !isCopyScript(s.input))
+  const said = ran.map((s) => slashed(`${s.input ?? ''} ${s.detail ?? ''}`)).join('\n')
   const named = (f: FileChange): boolean => said.includes(slashed(f.path).split('/').pop()!)
-  const during = read.files.filter((f) => (f.state === 'gone' ? named(f) && /\b(rm|del|unlink|mv)\b/.test(said) : (read.ages?.[f.path] ?? Infinity) <= lasted))
+  const during = read.files.filter((f) => {
+    if (f.state === 'gone') return named(f) && /\b(rm|del|unlink|mv)\b/.test(said)
+    const age = read.ages?.[f.path]
+    if (age === undefined) return false
+    const [from, to] = [asked - age * 1000 - SLACK_MS, now - age * 1000 + SLACK_MS]
+    return ran.some((s) => to >= s.at! && from <= (s.status === 'running' || s.ms === undefined ? now : s.at! + s.ms))
+  })
   const own = during.filter(named)
   return (own.length ? own : during).map((f) => f.path)
 }
@@ -128,7 +135,7 @@ export function editOf(tool: string, args: Record<string, unknown>): { file: Fil
   const around = [del.slice(Math.max(0, top - 3), top), del.slice(del.length - end, del.length - end + 3)] as const
   const n = around[0].length + around[1].length
   const text = [`@@ -0,${out.length + n} +0,${in_.length + n} @@`, ...around[0].map((l) => ` ${l}`), ...out.map((l) => `-${l}`), ...in_.map((l) => `+${l}`), ...around[1].map((l) => ` ${l}`)].join('\n')
-  return { file: { path, adds: in_.length, dels: out.length, state: WRITES.has(tool) ? 'new' : 'changed' }, text }
+  return { file: { path, adds: in_.length, dels: out.length, state: WRITES.has(tool) ? 'new' : 'changed', at: Date.now() }, text }
 }
 
 // The edits of a reply so far, one entry per file. Writing a file whole takes the place of what was written of it before.
@@ -140,7 +147,7 @@ export class Edits {
     const had = this.by.get(e.file.path)
     if (!had || WRITES.has(tool)) this.by.set(e.file.path, { file: e.file, parts: [e.text] })
     else {
-      had.file = { ...had.file, adds: had.file.adds + e.file.adds, dels: had.file.dels + e.file.dels }
+      had.file = { ...had.file, adds: had.file.adds + e.file.adds, dels: had.file.dels + e.file.dels, at: e.file.at }
       had.parts.push(e.text)
     }
     return true

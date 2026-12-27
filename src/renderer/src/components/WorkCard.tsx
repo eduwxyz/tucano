@@ -24,8 +24,8 @@ export function WorkBar({ work, now }: { work: WorkView; now: number }): ReactNo
   const colors = useStore((s) => Object.fromEntries(work.crew.map((id) => [id, agentById(s, id) ? agentHex(agentById(s, id)!) : ''])))
   const all = lanes(work, now)
   const span = Math.max(1, all.reduce((n, l) => n + l.to - l.from, 0))
-  // What is still to come takes a share by how many stages are left, never a promise of when it ends.
-  const rest = isLive(work) ? Math.max(0.12, Math.min(0.5, work.left.length / Math.max(1, work.stages.length + work.left.length))) : 0
+  // Not over yet: a bit of the line stays empty, always the same, since nobody knows how much is left.
+  const rest = isLive(work) ? 0.12 : 0
   return (
     <span className="work-bar" aria-hidden>
       {all.map((l) => (
@@ -42,7 +42,7 @@ export function WorkBar({ work, now }: { work: WorkView; now: number }): ReactNo
   )
 }
 
-export const workingNow = (work: WorkView): string[] => (work.state === 'waiting' ? [] : [...new Set(work.stages.filter((x) => x.state === 'now' && x.endedAt === undefined).map((x) => x.agentId))])
+export const workingNow = (work: WorkView): string[] => (work.state === 'waiting' ? [] : [...new Set(work.stages.filter((x) => x.state === 'now' && x.endedAt === undefined && !x.running).map((x) => x.agentId))])
 
 export function WorkCard({ work, now, children }: { work: WorkView; now: number; children?: ReactNode }): ReactNode {
   const { title, line, running } = useStore((s) => {

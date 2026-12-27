@@ -5,7 +5,7 @@ import { L } from '../../shared/lang'
 import { shortTitle } from '../../shared/titles'
 import type { Approval, Artifact, Delegation, Message } from '../../shared/types'
 import { newestOf } from '../../shared/picture-versions'
-import { workView, worthFollowing, type WorkView } from '../../shared/work-view'
+import { workView, worthFollowing, type WorkStage, type WorkView } from '../../shared/work-view'
 import { agentById, messageById, useStore, type State } from './store'
 import { firstSentence } from './plain'
 import { useVisibleClock } from './visible-clock'
@@ -89,10 +89,12 @@ export function workNow(s: State, work: WorkView): string {
   const you = work.stages.findLast((x) => x.state === 'you')
   if (you) return you.asks || L('ui.work.waitingForYou')
   const name = (id: string): string => agentById(s, id)?.name ?? L('ui.conversation.agent')
-  const on = work.stages.filter((x) => x.state === 'now' && x.endedAt === undefined)
+  // The stage each one is in (of two at once, the newer) and, with one agent alone, what it is running, as the app sees it.
+  const on = work.stages.filter((x) => x.state === 'now' && x.endedAt === undefined && !x.running).sort((a, b) => a.spans.at(-1)!.from - b.spans.at(-1)!.from)
   const one = new Map(on.map((x) => [x.agentId, x]))
   if (one.size > 2) return L('ui.work.atWork', { names: listed([...one.keys()].map(name)) })
-  if (one.size) return [...one.values()].map((x) => `${name(x.agentId)}: ${lowerFirst(x.title || x.doing || L('ui.conversation.thinking'))}`).join(' · ')
+  const said = (x: WorkStage): string => lowerFirst(x.title || x.doing || L('ui.conversation.thinking')) + (one.size === 1 && !x.part && x.title && x.doing && x.doing !== x.title ? ` · ${lowerFirst(x.doing)}` : '')
+  if (one.size) return [...one.values()].map((x) => `${name(x.agentId)}: ${said(x)}`).join(' · ')
   if (work.waits.length) return L('ui.background.waiting', { what: work.waits.at(-1)!.what })
   return L('ui.work.workingOnIt')
 }

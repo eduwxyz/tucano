@@ -10,7 +10,6 @@ import type { PageSigns } from './wall'
 import type { Skin } from './skins'
 import type { Workplace } from './workplace'
 import type { ChangeSet } from './patch'
-import type { Stage } from './work-plan'
 import { L, locale, type Lang } from './lang'
 
 export type AgentColor = 'sky' | 'indigo' | 'violet' | 'rose' | 'amber' | 'green' | 'teal' | 'graphite'
@@ -257,6 +256,7 @@ export interface Step {
   status: StepStatus
   at?: number // when it started
   ms?: number
+  stage?: string // the stage of the work it was in, in the agent's words (src/core/step-stage.ts)
   what?: string // what a command does, in the agent's words ("Listar os PRs abertos"): the row's name when it has one
   unasked?: 'always' | 'autonomy' // a change that ran without asking, and the rule that let it (always allowed, the agent's autonomy)
   card?: true // only says a card on the reply exists (a question, a memory, a request): the screen leaves it to the card
@@ -375,7 +375,6 @@ export interface Run {
   retries?: number // how many times it already tried again by itself
   task?: string // what this reply was asked beyond the conversation; kept only while it can be tried again or go on
   work?: string // the piece of work it counts toward, e.g. the issue "OAB-65" (spec §20)
-  plan?: Stage[] // the stages of its work, as the agent told them (work_stages, src/shared/work-plan.ts)
   changes?: ChangeSet[] // the files it changed, without what changed in them: that is kept apart (src/core/changes.ts)
   result?: ResultCard // what this reply settled, as a card (deliver_result): a title, a few lines, what could come next
   appId?: string // the mini-app this reply made or changed (create_app, update_app): shown running under it

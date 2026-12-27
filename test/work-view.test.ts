@@ -1,8 +1,7 @@
-// A piece of work as a person follows it (src/shared/work-view.ts) and the stages an agent tells (src/shared/work-plan.ts).
+// A piece of work as a person follows it (src/shared/work-view.ts), in the stages its steps say they are in.
 import { describe, expect, it } from 'vitest'
 import type { Artifact, Delegation, Message, Run, Step } from '../src/shared/types'
-import { closeStages, nextStages, type Stage } from '../src/shared/work-plan'
-import { changesIn, lanes, workView, worthFollowing, type WorkInput } from '../src/shared/work-view'
+import { changesIn, lanes, spentOn, workView, worthFollowing, type WorkInput } from '../src/shared/work-view'
 
 const MIN = 60_000
 const at = (m: number): number => 1_000_000 + m * MIN
@@ -14,57 +13,76 @@ const reply = (id: string, agent: string, from: number, to: number | undefined, 
 const asked = (id: string, to: string, by: string, from: number, d: Partial<Delegation> = {}): Delegation => ({ id, from: 'lia', to, conversationId: 'c', rootId: `r-${id}`, originConversationId: 'c', originMessageId: by, requestedBy: 'eu', text: `do ${id}`, state: 'open', createdAt: at(from), ...d })
 const view = (replies: Message[], more: Partial<WorkInput> = {}) => workView({ job: 'j', replies, delegations: [], artifacts: [], titleOf: (d) => d.text, waitsOnPerson: (m) => m.run?.status === 'waiting_input', ...more })!
 
-describe('the stages an agent tells', () => {
-  const told = (raw: unknown, before?: Stage[], now = at(5)) => (nextStages(raw, before, now, at(0)) as { stages: Stage[] }).stages
-  it('takes its times from the clock: one already on keeps its start, one that ended unseen started when the last did', () => {
-    const one = told([{ title: 'Pesquisar', state: 'now' }, { title: 'Escrever', state: 'next' }], undefined, at(1))
-    expect(one).toEqual([{ title: 'Pesquisar', state: 'now', at: at(1) }, { title: 'Escrever', state: 'next' }])
-    const two = told([{ title: 'pesquisar ', state: 'done' }, { title: 'Escrever', state: 'done' }, { title: 'Testar', state: 'now' }], one)
-    expect(two).toEqual([{ title: 'pesquisar', state: 'done', at: at(1), endedAt: at(5) }, { title: 'Escrever', state: 'done', at: at(5), endedAt: at(5) }, { title: 'Testar', state: 'now', at: at(5) }])
-    // Told again later, what had ended keeps when it did.
-    expect(told([{ title: 'Pesquisar', state: 'done' }, { title: 'Testar', state: 'done' }], two, at(9))[0]).toMatchObject({ endedAt: at(5) })
-  })
-  it('asks for a list worth telling, drops repeats, and never keeps more than fit', () => {
-    expect(nextStages([{ title: 'Só uma', state: 'now' }], undefined, 1, 0)).toMatchObject({ error: expect.any(String) })
-    expect(nextStages('x', undefined, 1, 0)).toMatchObject({ error: expect.any(String) })
-    expect(told([{ title: 'A', state: 'now' }, { title: 'a', state: 'next' }, { title: 'B', state: 'whatever' }]).map((s) => [s.title, s.state])).toEqual([['A', 'now'], ['B', 'next']])
-    expect(told(Array.from({ length: 12 }, (_, i) => ({ title: `Etapa ${i}`, state: 'next' })))).toHaveLength(8)
-  })
-  it('the one it was on ends with the reply', () => {
-    expect(closeStages([{ title: 'A', state: 'now', at: at(1) }, { title: 'B', state: 'next' }], at(3))).toEqual([{ title: 'A', state: 'done', at: at(1), endedAt: at(3) }, { title: 'B', state: 'next' }])
-  })
-})
-
 describe('following a piece of work', () => {
-  it('who is on it, in what, and what is left, while two agents work', () => {
+  it('who is on it and in what, while two agents work', () => {
     const v = view(
       [
-        reply('m1', 'lia', 0, undefined, { plan: [{ title: 'Pesquisar', state: 'done', at: at(0), endedAt: at(3) }, { title: 'Escrever o código', state: 'now', at: at(3) }, { title: 'Abrir o PR', state: 'next' }], steps: [step('a', 1), step('b', 4, { status: 'running', what: 'Rodar os testes' })] }),
+        reply('m1', 'lia', 0, undefined, { steps: [step('a', 1, { stage: 'Pesquisar' }), step('b', 4, { stage: 'Escrever o código', status: 'running', what: 'Rodar os testes' })] }),
         reply('m2', 'theo', 4, undefined, { handed: 'd1' }, { conversationId: 'dm' })
       ],
       { delegations: [asked('d1', 'theo', 'm1', 4), asked('d2', 'nina', 'm1', 5)] }
     )
-    expect(v).toMatchObject({ crew: ['lia', 'theo', 'nina'], state: 'working', planned: true, left: [{ agentId: 'lia', title: 'Abrir o PR' }] })
+    expect(v).toMatchObject({ crew: ['lia', 'theo', 'nina'], state: 'working' })
     expect(v.stages.map((s) => [s.agentId, s.title, s.state, s.rows.length])).toEqual([['lia', 'Pesquisar', 'done', 1], ['lia', 'Escrever o código', 'now', 1], ['theo', 'do d1', 'now', 1], ['nina', 'do d2', 'now', 0]])
     expect(v.stages[1]!.doing).toBe('Rodar os testes')
     expect(v.endedAt).toBeUndefined()
   })
 
-  it('the first stage began with the reply, and one told only once it was over shares the time of the one before', () => {
-    const v = view([reply('m1', 'lia', 0, 9, { plan: [{ title: 'Entender', state: 'done', at: at(1), endedAt: at(4) }, { title: 'Fazer a linha', state: 'done', at: at(4), endedAt: at(4) }, { title: 'Testar', state: 'done', at: at(4), endedAt: at(9) }], steps: [step('a', 0), step('b', 3), step('c', 5)], changes: [{ id: 'copy', name: 'loja', whole: true, files: [] }] })])
-    expect(v.stages.map((s) => [s.title, s.at, s.endedAt, s.rows.length, s.changes.length])).toEqual([['Entender, fazer a linha', at(0), at(4), 2, 0], ['Testar', at(4), at(9), 1, 1]])
+  const times = (v: ReturnType<typeof view>, now = at(99)) => v.stages.map((s) => [s.title, s.spans.map((x) => [(x.from - at(0)) / MIN, x.to === undefined ? 'now' : (x.to - at(0)) / MIN]), spentOn(s, now) / MIN])
+
+  it('a stage begins with its first step and lasts until the next one’s; what says nothing stays where it is', () => {
+    const think = (id: string, m: number): Step => ({ id, label: 'Pensou', work: 'think', status: 'done', at: at(m), ms: 1000 })
+    const v = view([reply('m1', 'lia', 0, 9, { steps: [think('t', 0), step('a', 1, { stage: 'Entender' }), think('u', 2), step('b', 3), step('c', 4, { stage: 'Fazer a linha' }), step('d', 5, { stage: 'fazer a linha.' }), step('e', 6, { stage: 'Testar' })] })])
+    expect(times(v)).toEqual([['Entender', [[0, 4]], 4], ['Fazer a linha', [[4, 6]], 2], ['Testar', [[6, 9]], 3]])
+    expect(v.stages.map((s) => s.rows.length)).toEqual([2, 2, 1])
+  })
+
+  it('going back to a stage is the same one, and only the time in it counts', () => {
+    const v = view([reply('m1', 'lia', 0, 10, { steps: [step('a', 0, { stage: 'Escrever' }), step('b', 3, { stage: 'Testar' }), step('c', 5, { stage: 'Escrever' }), step('d', 6, { stage: 'Testar' })] })])
+    expect(times(v)).toEqual([['Escrever', [[0, 3], [5, 6]], 4], ['Testar', [[3, 5], [6, 10]], 6]])
+  })
+
+  it('two calls side by side are each in their own, for as long as each one takes', () => {
+    const steps = (done: boolean): Step[] => [step('a', 0, { stage: 'Escrever' }), step('t', 2, { stage: 'Testar', ...(done ? { ms: 4 * MIN } : { status: 'running', ms: undefined }) }), step('b', 2, { stage: 'Escrever' })]
+    expect(times(view([reply('m1', 'lia', 0, 9, { steps: steps(true) })]))).toEqual([['Escrever', [[0, 9]], 9], ['Testar', [[2, 6]], 4]])
+    expect(view([reply('m1', 'lia', 0, undefined, { steps: steps(false) })]).stages.map((s) => s.state)).toEqual(['now', 'now'])
+  })
+
+  it('a command that goes on after the reply keeps its stage on, and its whole time is the stage’s', () => {
+    const run = (state: 'running' | 'done'): Partial<Run> => ({ steps: [step('a', 0, { stage: 'Escrever' }), step('t', 5, { stage: 'Testar' })], background: [{ id: 'b', what: 'os testes', state, startedAt: at(5), step: 't', ...(state === 'done' ? { endedAt: at(8) } : {}) }] })
+    const on = view([reply('m1', 'lia', 0, 6, run('running'))])
+    expect(on.stages[1]).toMatchObject({ state: 'now', running: true, doing: 'os testes' })
+    const over = view([reply('m1', 'lia', 0, 6, run('done')), reply('m2', 'lia', 8, 9, { steps: [step('c', 8, { stage: 'Testar' })] })])
+    expect(times(over)).toEqual([['Escrever', [[0, 5]], 5], ['Testar', [[5, 9]], 4]])
+    expect(over.stages[1]).not.toHaveProperty('running')
+  })
+
+  it('with a new name at every step, only so many stages show, and no step nor time is lost', () => {
+    const v = view([reply('m1', 'lia', 0, 30, { steps: Array.from({ length: 20 }, (_, i) => step(`s${i}`, i, { stage: `Etapa ${i}` })) })])
+    expect(v.stages).toHaveLength(12)
+    expect(v.stages.flatMap((s) => s.rows)).toHaveLength(20)
+    expect(v.stages.reduce((n, s) => n + spentOn(s, 0), 0)).toBe(30 * MIN)
   })
 
   it('a stage over two replies is one, and only the last word on a place counts', () => {
     const files = (n: number) => [{ path: 'a.ts', adds: n, dels: 0, state: 'changed' as const }]
-    const plan = (state: 'now' | 'done'): Stage[] => [{ title: 'Testar', state, at: at(1), ...(state === 'done' ? { endedAt: at(9) } : {}) }]
     const v = view([
-      reply('m1', 'lia', 0, 4, { plan: closeStages(plan('now'), at(4)), changes: [{ id: 'copy', name: 'loja', whole: true, files: files(1) }] }),
-      reply('m2', 'lia', 6, 9, { continues: 'm1', plan: plan('done'), changes: [{ id: 'copy', name: 'loja', whole: true, files: files(5) }, { id: 'edits', name: '', files: files(2) }] })
+      reply('m1', 'lia', 0, 4, { steps: [step('a', 1, { stage: 'Testar' })], changes: [{ id: 'copy', name: 'loja', whole: true, files: files(1) }] }),
+      reply('m2', 'lia', 6, 9, { continues: 'm1', steps: [step('b', 7, { stage: 'Testar' })], changes: [{ id: 'copy', name: 'loja', whole: true, files: files(5) }, { id: 'edits', name: '', files: files(2) }] })
     ])
-    expect(v.stages).toHaveLength(1)
-    expect(v.stages[0]).toMatchObject({ at: at(0), endedAt: at(9), state: 'done' })
+    expect(times(v)).toEqual([['Testar', [[0, 4], [6, 9]], 7]])
     expect(changesIn(v).map((c) => [c.messageId, c.set.id, c.set.files[0]!.adds])).toEqual([['m2', 'copy', 5], ['m2', 'edits', 2]])
+  })
+
+  it('a file is in the stage that wrote it, not in the last one, told as it is now', () => {
+    const file = (path: string, m: number, adds = 1) => ({ path, adds, dels: 0, state: 'changed' as const, at: at(m) })
+    const steps = [step('r', 0, { stage: 'Entender', input: 'cat src/a.ts', work: 'look' }), step('w', 2, { stage: 'Escrever', input: "cat > src/a.ts <<'E'" }), step('t', 4, { stage: 'Testar', input: 'npm test' }), step('g', 6, { stage: 'Enviar', input: 'git push' })]
+    const set = (files: ReturnType<typeof file>[]) => [{ id: 'copy', name: 'loja', whole: true as const, files }]
+    const where = (v: ReturnType<typeof view>) => v.stages.map((s) => [s.title, s.changes.flatMap((c) => c.set.mine!.map((p) => `${p} ${c.set.files.find((f) => f.path === p)!.adds}`))])
+    // "b.ts" is named by no step: the one on when it was written. "a.ts", written over by a branch looked at and back, stays.
+    expect(where(view([reply('m1', 'lia', 0, 7, { steps, changes: set([file('src/a.ts', 4.5), file('src/b.ts', 3)]) })]))).toEqual([['Entender', []], ['Escrever', ['src/a.ts 1', 'src/b.ts 1']], ['Testar', []], ['Enviar', []]])
+    const again = view([reply('m1', 'lia', 0, 7, { steps, changes: set([file('src/a.ts', 2)]) }), reply('m2', 'lia', 8, 9, { steps: [step('x', 8, { stage: 'Corrigir', input: 'sed -i s/a/b/ src/c.ts' })], changes: set([file('src/a.ts', 2, 6), file('src/c.ts', 8)]).map((c) => ({ ...c, mine: ['src/c.ts'] })) })])
+    expect(where(again)).toEqual([['Entender', []], ['Escrever', ['src/a.ts 6']], ['Testar', []], ['Enviar', []], ['Corrigir', ['src/c.ts 1']]])
   })
 
   it('waits on the person until they answer, and says for how long after', () => {
@@ -77,18 +95,18 @@ describe('following a piece of work', () => {
     expect(after.stages.map((s) => [s.asks, s.at, s.endedAt])).toEqual([[undefined, at(0), at(3)], ['Posso trocar?', at(3), at(8)], [undefined, at(8), at(9)]])
   })
 
-  it('a reply that only passed work on, or only wrote the answer, is no stage; pictures go with the stage they were made in', () => {
+  it('a reply that only passed work on is no stage, a colleague’s part is one, and pictures go with the stage they were made in', () => {
     const pic = (id: string, m: number): Artifact => ({ id, agentId: 'lia', conversationId: 'c', messageId: 'm3', kind: 'image', name: `${id}.png`, title: id, source: `/${id}.png`, size: 1, createdAt: at(m) })
     const v = view(
       [
         reply('m1', 'nina', 0, 1, { steps: [] }),
-        reply('m3', 'lia', 1, 6, { handed: 'd1', plan: [{ title: 'Rascunho', state: 'done', at: at(1), endedAt: at(3) }, { title: 'Final', state: 'done', at: at(3), endedAt: at(6) }] }),
-        reply('m4', 'nina', 6, 7, { steps: [] })
+        reply('m3', 'lia', 1, 6, { handed: 'd1', steps: [step('r', 1, { stage: 'Rascunho' }), step('f', 3, { stage: 'Final' })] }),
+        reply('m4', 'nina', 6, 9, { steps: [step('x', 6, { stage: 'Rever' }), step('y', 8, { stage: 'Publicar' })] })
       ],
-      { delegations: [asked('d1', 'lia', 'm1', 1, { state: 'done' })], artifacts: [pic('p1', 2), pic('p2', 5)] }
+      { delegations: [asked('d1', 'lia', 'm1', 1, { state: 'done' })], artifacts: [pic('p1', 2), pic('p2', 5), { ...pic('p3', 7), messageId: 'm4' }, { ...pic('p4', 8.5), messageId: 'm4' }] }
     )
     expect(v.crew).toEqual(['nina', 'lia'])
-    expect(v.stages.map((s) => [s.title, s.images])).toEqual([['Rascunho', ['p1']], ['Final', ['p2']]])
+    expect(v.stages.map((s) => [s.title, s.images])).toEqual([['do d1', ['p1', 'p2']], ['Rever', ['p3']], ['Publicar', ['p4']]])
   })
 
   it('a command left running keeps it going, and one that failed says so', () => {
@@ -103,10 +121,12 @@ describe('following a piece of work', () => {
 })
 
 describe('when it is worth a card, and the line of colors on it', () => {
-  it('two agents, told stages, something left running, or two minutes', () => {
+  it('two agents, a second stage after a minute, something left running, or two minutes', () => {
     const alone = view([reply('m1', 'lia', 0, undefined)])
     expect(worthFollowing(alone, at(1))).toBe(false)
     expect(worthFollowing(alone, at(2))).toBe(true)
+    const staged = view([reply('m1', 'lia', 0, undefined, { steps: [step('a', 0, { stage: 'Ler' }), step('b', 0.5, { stage: 'Escrever' })] })])
+    expect([worthFollowing(staged, at(0.9)), worthFollowing(staged, at(1))]).toEqual([false, true])
     expect(worthFollowing(view([reply('m1', 'lia', 0, 1)]), at(99))).toBe(false)
     expect(worthFollowing(view([reply('m1', 'lia', 0, 1)], { delegations: [asked('d', 'theo', 'm1', 0)] }), at(1))).toBe(true)
   })

@@ -752,39 +752,6 @@
   color: var(--text-2);
   font-size: 14px;
 }
-.work-panel__left {
-  padding: 16px 2px 0;
-}
-.work-panel__left h3 {
-  margin: 0 0 9px;
-  color: var(--text-2);
-  font-size: 13px;
-  font-weight: 600;
-}
-.work-panel__left ul {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  color: var(--text-3);
-  font-size: 14.5px;
-  list-style: none;
-}
-.work-panel__left li {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  align-items: center;
-  gap: 15px;
-}
-.work-panel__left li::before {
-  content: '';
-  justify-self: center;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1.6px var(--border-strong);
-}
-
 /* ---------- the files and the steps ---------- */
 .files {
   display: grid;

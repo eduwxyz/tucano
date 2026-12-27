@@ -4,34 +4,34 @@
     "agent in a DM": {
       "system": 7305,
       "live": 2874,
-      "tools": 32381
+      "tools": 31671
     },
     "agent in a channel": {
       "system": 7575,
       "live": 2874,
-      "tools": 31894
+      "tools": 31184
     },
     "Tuca": {
       "system": 13884,
       "live": 2729,
-      "tools": 36813
+      "tools": 36103
     }
   },
   "en": {
     "agent in a DM": {
       "system": 7295,
       "live": 2893,
-      "tools": 32737
+      "tools": 32033
     },
     "agent in a channel": {
       "system": 7570,
       "live": 2893,
-      "tools": 32249
+      "tools": 31545
     },
     "Tuca": {
       "system": 14395,
       "live": 2710,
-      "tools": 37425
+      "tools": 36721
     }
   }
 }

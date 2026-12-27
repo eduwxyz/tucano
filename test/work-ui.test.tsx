@@ -107,13 +107,13 @@ describe('once it is over', () => {
 })
 
 describe('the panel', () => {
-  it('tells the stages, what came of them and what is left', () => {
-    const m = reply('m1', 'theo', 0, undefined, { plan: [{ title: 'Rodar no Airflow', state: 'done', at: at(0), endedAt: at(2) }, { title: 'Testar', state: 'now', at: at(2) }, { title: 'Trocar a base', state: 'next' }], changes: [{ id: 'c', name: 'dags', whole: true, files: [{ path: 'dags/separar.py', adds: 2, dels: 1, state: 'changed' }] }] })
+  it('tells the stages, what came of them and what is running', () => {
+    const m = reply('m1', 'theo', 0, undefined, { steps: [{ id: 'a', label: 'Rodou', tool: 'bash', input: 'cat > dags/separar.py', status: 'done', at: at(0), ms: 1, stage: 'Rodar no Airflow' }, { id: 'b', label: 'Rodou', tool: 'bash', what: 'Fazer 20 perguntas', input: 'x', status: 'running', at: at(2), stage: 'Testar' }], changes: [{ id: 'c', name: 'dags', whole: true, files: [{ path: 'dags/separar.py', adds: 2, dels: 1, state: 'changed' }] }] })
     put([m])
     const said = words(html(createElement(WorkPanel, { job: 'p' })))
     expect(said).toMatch(/5 min até agora/)
     expect(said).toMatch(/Rodar no Airflow.*separar\.py \+2 −1/)
-    expect(said).toMatch(/Ainda falta Trocar a base/)
+    expect(said).toMatch(/Testar.*Fazer 20 perguntas/)
   })
   it('a work that is gone says so', () => {
     put([])
