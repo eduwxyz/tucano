@@ -15,6 +15,7 @@ describe('which folders a command takes away', () => {
     expect(of('cd ~/dev/loja && B=~/dev/apoio/novo && mkdir -p $B && cp a.ts $B/a.ts && npm test; rm -rf $B')).toEqual(['~/dev/apoio/novo'])
     expect(of("cd ~/dev/loja && python3 - <<'EOF'\nprint(1)\nEOF\nnpm test; rm -rf ../apoio/antigo")).toEqual(['~/dev/loja/../apoio/antigo'])
     expect(of('git add -A && git commit -qm "x" ; D=~/a; rm -rf "$D/t1" $D/h2')).toBeUndefined() // named halfway: maybe never
+    expect(of('set -euo pipefail\nR=~/a\ncd "$R" && ls && rm -rf ~/b')).toEqual(['~/b'])
     expect(of('D=~/a; git commit -qm "x"; rm -rf "$D/t1" ${D}/h2')).toEqual(['~/a/t1', '~/a/h2'])
   })
   it('and not when anything about it can’t be read for sure', () => {

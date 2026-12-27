@@ -38,6 +38,7 @@ export function foldersRemoved(command: string): Removed | undefined {
         if (vars.has(name!)) return undefined
         vars.set(name!, expand(value!))
       }
+    else if (w[0] === 'set' && w.slice(1).every((x) => /^[-+][a-z]+$|^pipefail$/.test(x))) continue
     else if (w[0] === 'cd' && w.length === 2) {
       const to = expand(w[1]!)
       if (!to || to === '-') return undefined
