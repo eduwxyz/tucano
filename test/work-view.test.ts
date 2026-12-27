@@ -14,6 +14,11 @@ const asked = (id: string, to: string, by: string, from: number, d: Partial<Dele
 const view = (replies: Message[], more: Partial<WorkInput> = {}) => workView({ job: 'j', replies, delegations: [], artifacts: [], titleOf: (d) => d.text, waitsOnPerson: (m) => m.run?.status === 'waiting_input', ...more })!
 
 describe('following a piece of work', () => {
+  it('a file only read in one stage and written in the next, by something that never names it, is of the next', () => {
+    const v = view([reply('m1', 'lia', 0, 9, { steps: [step('a', 1, { stage: 'Entender', input: 'cd loja && grep -n "x => y" locales/pt.json | head -3 2>/dev/null' }), step('b', 5, { stage: 'Escrever os textos', input: "python3 - <<'EOF'\nfor l in ['en', 'pt']: open(f'locales/{l}.json', 'w')\nEOF" })], changes: [{ id: 'p', name: 'loja', whole: true, files: [{ path: 'locales/pt.json', adds: 9, dels: 1, state: 'changed', at: at(5) }] }] })])
+    expect(v.stages.map((s) => s.changes.length)).toEqual([0, 1])
+  })
+
   it('a file changed again while testing stays where it was made', () => {
     const file = (o: object) => ({ path: 'src/devin.ts', adds: 9, dels: 0, state: 'new' as const, at: at(6), ...o })
     const v = (o: object) => view([reply('m1', 'lia', 0, 9, { steps: [step('a', 1, { stage: 'Escrever', input: 'cat > src/devin.ts' }), step('b', 5, { stage: 'Testar', input: 'sed -i x src/devin.ts' })], changes: [{ id: 'p', name: 'loja', whole: true, files: [file(o)] }] })]).stages.map((s) => s.changes.length)

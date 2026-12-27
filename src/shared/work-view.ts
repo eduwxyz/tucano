@@ -3,6 +3,7 @@
 // that took part. Nothing is kept for it: it is read off those replies, so it is the same while they work and after.
 // A stage is the steps that say they are in it (src/core/step-stage.ts), and its time is theirs.
 import { totals, type ChangeSet, type FileChange } from './patch'
+import { onlyLooks } from './actions'
 import { questionHeadline, questionsOf } from './questions'
 import { isWorkless, stillWaits } from './run-progress'
 import { doingNowText, stepViews, type StepRowView } from './step-view'
@@ -111,7 +112,8 @@ function partsOf(run: Run, start: number, over: number | undefined): Part[] {
 const isDecision = (s: Step, over: number | undefined): boolean => over !== undefined && !!s.approvalId && s.work !== 'look' && s.at !== undefined && s.at >= over
 const carriedOut = (s: Step): Span => ({ from: s.at!, ...(s.status === 'running' ? {} : { to: s.at! + (s.ms ?? 0) }) })
 
-// Which stretch a file belongs to: the one with the last step that names it, up to when it was first written; else the one on
+const WROTE = /(write|edit)_file$/
+// Which stretch a file belongs to: the one with the last step that names it, and could write it, up to when it was first written; else the one on
 // at that moment. (Written over later by something that never names it, a branch looked at and back, it stays put.)
 function placeOf(f: FileChange, parts: readonly Part[]): number {
   const name = f.path.split(/[\\/]/).pop()!
@@ -121,7 +123,7 @@ function placeOf(f: FileChange, parts: readonly Part[]): number {
   let at = -1
   parts.forEach((p, i) => {
     for (const s of p.steps) {
-      if (!s.tool || s.at === undefined || s.at > until || s.at < at || s.work === 'look' || s.kind === 'steer' || !`${s.input ?? ''} ${s.detail ?? ''}`.includes(name)) continue
+      if (!s.tool || s.at === undefined || s.at > until || s.at < at || s.work === 'look' || s.kind === 'steer' || (s.input && !WROTE.test(s.tool) && onlyLooks(s.input)) || !`${s.input ?? ''} ${s.detail ?? ''}`.includes(name)) continue
       best = i
       at = s.at
     }

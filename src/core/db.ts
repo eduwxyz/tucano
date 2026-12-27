@@ -2253,9 +2253,10 @@ export class Db {
     return r.at ?? 0
   }
 
-  // Every agent's replies of a piece of work (Run.job), since it began.
+  // Every agent's replies of a piece of work (Run.job), since it began. Its first reply may be written down a moment
+  // before the work itself is.
   repliesOfJob(job: string, since: number): Message[] {
-    return (this.db.prepare("SELECT * FROM messages WHERE author_kind = 'agent' AND at >= ? AND run IS NOT NULL AND json_extract(run, '$.job') = ? ORDER BY at").all(since, job) as Row[]).map((r) => this.toMessage(r))
+    return (this.db.prepare("SELECT * FROM messages WHERE author_kind = 'agent' AND at >= ? AND run IS NOT NULL AND json_extract(run, '$.job') = ? ORDER BY at").all(since - 60_000, job) as Row[]).map((r) => this.toMessage(r))
   }
 
   // A thread's summary, on its first message; leave `until` out to keep it (a hand edit).

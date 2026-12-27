@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { foldersRemoved, madeSinceScript, saidMadeSince } from '../src/core/own-folders'
-import { takenAway } from '../src/shared/actions'
+import { onlyLooks, takenAway } from '../src/shared/actions'
 import { isWin, shellCommand } from '../src/core/platform'
 
 describe('which folders a command takes away', () => {
@@ -31,6 +31,13 @@ describe('what the person deciding is told goes', () => {
   it('in words they can check', () => {
     expect(takenAway('cd ~/dev && D=~/a; T=$D/t1; rm -rf $T "$X/y"; git stash drop -q; git commit -m "rm -rf z"')).toEqual(['~/a/t1', '$X/y', 'git stash drop -q'])
     expect(takenAway('npm test')).toEqual([])
+  })
+})
+
+describe('a command that only looks', () => {
+  it('and one that may change something', () => {
+    for (const c of ['cd ~/a && cat x.ts | head -20 2>/dev/null', 'git -C ~/a log --oneline -3; git diff', "sed -n '1,9p' x.ts 2>&1", 'grep -n "() => x" a.ts', 'for f in a b; do echo $f; cat $f; done', 'find . -name x | xargs grep y']) expect(onlyLooks(c), c).toBe(true)
+    for (const c of ['cat > x.ts <<EOF\na\nEOF', 'echo a >> x.ts', "sed -i '' s/a/b/ x.ts", 'python3 x.py', 'git checkout x.ts', 'cat a | tee x.ts', 'npm test', 'find . -delete', '']) expect(onlyLooks(c), c).toBe(false)
   })
 })
 

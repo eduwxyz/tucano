@@ -254,6 +254,29 @@ describe('the files of a repository the app did not open', () => {
     await new Promise((r) => setTimeout(r, 500))
     expect(replies('rui')[0]!.run!.changes).toBeUndefined()
   })
+  it('goes on in another reply of the same work: the list keeps what the first one changed', async () => {
+    const loja = open()
+    plays.lia!.push(
+      async (call) => {
+        await call('bash', { _stage: 'Mudar', command: `cd '${loja}' && echo tres >> a.txt && echo novo > b.txt && git add . && git commit -qm um` })
+        return call('delegate', { to: 'rui', request: `reveja ${loja}` })
+      },
+      async (call) => {
+        // The first reply written down a moment before the work it is part of, as it may be.
+        const job = (runner as unknown as { jobs: Map<string, { createdAt: number }> }).jobs.get(replies()[0]!.run!.job!)!
+        job.createdAt = replies()[0]!.at + 1
+        await call('bash', { _stage: 'Corrigir', command: `cd '${loja}' && echo mais > c.txt && git add . && git commit -qm dois` })
+        return 'Pronto.'
+      }
+    )
+    plays.rui!.push(async () => 'Falta o c.txt.')
+    await runner.send('dm', 'muda')
+    await runner.idle()
+    await until(() => last().run!.changes?.some((c) => c.whole))
+    const set = last().run!.changes!.find((c) => c.whole)!
+    expect(set.files.map((f) => f.path)).toEqual(['a.txt', 'b.txt', 'c.txt'])
+    expect(set.mine).toEqual(['c.txt'])
+  })
   it("in the person's own folder, their unsaved work is not shown as the agent's", async () => {
     const loja = open()
     writeFileSync(join(loja, 'dele.txt'), 'dois\n')
