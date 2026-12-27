@@ -10990,6 +10990,7 @@
   "ui.work.thisWorkIsNotHere": "Este trabalho não está mais aqui.",
   "ui.work.timeSoFar": "{time} até agora",
   "ui.work.doneInTime": "Pronto em {time}",
+  "ui.work.answer": "Responder",
   "ui.work.waitedTimeForYou": "esperou você por {time}",
   "ui.work.stoppedAfterTime": "Parou depois de {time}",
   "ui.work.now": "agora",

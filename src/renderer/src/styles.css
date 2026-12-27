@@ -2550,7 +2550,7 @@ p.group-start__title {
   flex: 1 1 auto;
   min-width: 120px;
 }
-/* The hold carries a longer sentence ("Hold to approve · high-risk action") and is alone with
+/* The hold carries a longer sentence ("Hold to approve") and is alone with
    Refuse, so it keeps its own width; the plain Approve stops growing at the 244 the card was drawn
    for — while the row is a row. Stacked, the three are the card's width, as before. */
 @media (min-width: 561px) {

@@ -14,6 +14,12 @@ const asked = (id: string, to: string, by: string, from: number, d: Partial<Dele
 const view = (replies: Message[], more: Partial<WorkInput> = {}) => workView({ job: 'j', replies, delegations: [], artifacts: [], titleOf: (d) => d.text, waitsOnPerson: (m) => m.run?.status === 'waiting_input', ...more })!
 
 describe('following a piece of work', () => {
+  it('a file changed again while testing stays where it was made', () => {
+    const file = (o: object) => ({ path: 'src/devin.ts', adds: 9, dels: 0, state: 'new' as const, at: at(6), ...o })
+    const v = (o: object) => view([reply('m1', 'lia', 0, 9, { steps: [step('a', 1, { stage: 'Escrever', input: 'cat > src/devin.ts' }), step('b', 5, { stage: 'Testar', input: 'sed -i x src/devin.ts' })], changes: [{ id: 'p', name: 'loja', whole: true, files: [file(o)] }] })]).stages.map((s) => s.changes.length)
+    expect([v({}), v({ since: at(1) })]).toEqual([[0, 1], [1, 0]])
+  })
+
   it('its time is the work’s: a wait on the person is told apart, and takes only a slice of the line', () => {
     const v = view([reply('m1', 'lia', 0, 10, { status: 'waiting_input', answeredBy: 'eu', questions: [{ question: 'Qual?', kind: 'single', options: [] }] } as Partial<Run>), reply('m2', 'lia', 173, 179)], { waitsOnPerson: () => false })
     const t = timeOf(v, at(999))

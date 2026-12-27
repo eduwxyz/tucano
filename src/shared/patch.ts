@@ -7,6 +7,7 @@ export interface FileChange {
   state: 'new' | 'changed' | 'gone'
   binary?: true
   at?: number // when it was last written, where that is known
+  since?: number // when a reply at work was first seen to have changed it, if it did it again later
 }
 // What changed in one place: a separate copy of a project, or files edited with nothing to compare them against.
 export interface ChangeSet {
@@ -108,5 +109,8 @@ export function changedPart(del: string, add: string): { del: [number, number]; 
   if (shared < 4 || shared < Math.min(del.trim().length, add.trim().length) * 0.25) return undefined
   return { del: [start, del.length - end], add: [start, add.length - end] }
 }
+
+// The ones that changed most first: past a few, a list of files is told by its first ones.
+export const mostFirst = <T extends Pick<FileChange, 'adds' | 'dels' | 'path'>>(files: readonly T[]): T[] => [...files].sort((a, b) => b.adds + b.dels - (a.adds + a.dels) || (a.path < b.path ? -1 : 1))
 
 export const totals = (files: readonly FileChange[]): { adds: number; dels: number } => files.reduce((t, f) => ({ adds: t.adds + f.adds, dels: t.dels + f.dels }), { adds: 0, dels: 0 })

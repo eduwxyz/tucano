@@ -10990,6 +10990,7 @@
   "ui.work.thisWorkIsNotHere": "This work is no longer here.",
   "ui.work.timeSoFar": "{time} so far",
   "ui.work.doneInTime": "Done in {time}",
+  "ui.work.answer": "Answer",
   "ui.work.waitedTimeForYou": "waited {time} for you",
   "ui.work.stoppedAfterTime": "Stopped after {time}",
   "ui.work.now": "now",

@@ -645,7 +645,9 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     const el = focusAt ? ref.current?.querySelector<HTMLElement>(`:scope > [data-id="${CSS.escape(focusAt)}"]`) : null
     if (!el) return
     stick.current = false
-    el.scrollIntoView({ block: 'center' })
+    // A long reply that waits on the person: to what it waits for, not to the middle of its text.
+    const asks = el.offsetHeight > (ref.current?.clientHeight ?? Infinity) * 0.8 ? el.querySelector<HTMLElement>('.ask--answer, .approval--pending, .access-ask') : null
+    ;(asks ?? el).scrollIntoView({ block: 'center' })
     el.classList.add('is-flash')
     const t = setTimeout(() => el.classList.remove('is-flash'), 1800)
     return () => clearTimeout(t)

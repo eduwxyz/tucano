@@ -111,11 +111,12 @@ function partsOf(run: Run, start: number, over: number | undefined): Part[] {
 const isDecision = (s: Step, over: number | undefined): boolean => over !== undefined && !!s.approvalId && s.work !== 'look' && s.at !== undefined && s.at >= over
 const carriedOut = (s: Step): Span => ({ from: s.at!, ...(s.status === 'running' ? {} : { to: s.at! + (s.ms ?? 0) }) })
 
-// Which stretch a file belongs to: the one with the last step that names it, up to when it was written; else the one on
+// Which stretch a file belongs to: the one with the last step that names it, up to when it was first written; else the one on
 // at that moment. (Written over later by something that never names it, a branch looked at and back, it stays put.)
 function placeOf(f: FileChange, parts: readonly Part[]): number {
   const name = f.path.split(/[\\/]/).pop()!
-  const until = f.at === undefined ? Infinity : f.at + 1000
+  const written = f.since ?? f.at
+  const until = written === undefined ? Infinity : written + 1000
   let best = -1
   let at = -1
   parts.forEach((p, i) => {
@@ -126,7 +127,7 @@ function placeOf(f: FileChange, parts: readonly Part[]): number {
     }
   })
   if (best >= 0) return best
-  if (f.at !== undefined) return Math.max(0, parts.findLastIndex((p) => p.span.from <= until))
+  if (written !== undefined) return Math.max(0, parts.findLastIndex((p) => p.span.from <= until))
   return Math.max(0, parts.findLastIndex((p) => p.steps.some((s) => !isWorkless(s))))
 }
 

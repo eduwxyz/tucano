@@ -3,10 +3,10 @@
 // opens in place of the list, with a way back.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
-import { parsePatch, totals, type ChangeSet, type FileChange, type FilePatch } from '../../../shared/patch'
+import { mostFirst, parsePatch, totals, type ChangeSet, type FileChange, type FilePatch } from '../../../shared/patch'
 import { stepsSummary } from '../../../shared/step-view'
 import { lanes, spentOn, timeOf, widths, type WorkStage, type WorkView } from '../../../shared/work-view'
-import { agentById, artifactUrl, closePanel, navigate, openThread, sendMessage, stepOutput, stopBackground, useStore, useWholeSteps, type WorkPlace } from '../store'
+import { agentById, artifactUrl, closePanel, getState, messageById, navigate, openThread, sendMessage, stepOutput, stopBackground, useStore, useWholeSteps, type WorkPlace } from '../store'
 import { useVisibleClock } from '../visible-clock'
 import { isLive, useWork, workPlace, workTitle } from '../work'
 import { DelegationActions } from './DelegationActions'
@@ -174,6 +174,16 @@ function Times({ work, now, open, onPick }: { work: WorkView; now: number; open?
 
 const FILES_SHOWN = 5
 
+// To the question or the approval itself, under the reply that waits on it. Over the whole page, as on a phone, the
+// panel is in its way.
+const goAnswer = (messageId: string): void => {
+  const m = messageById(getState(), messageId)
+  if (!m) return
+  if ((document.querySelector('.side-panel--work')?.clientWidth ?? 0) > window.innerWidth * 0.7) closePanel()
+  navigate({ kind: 'conversation', id: m.conversationId, message: m.id })
+  if (m.threadId) openThread(m.threadId, m.id)
+}
+
 function Stage({ stage: s, work, now, open, onToggle, onOpen }: { stage: WorkStage; work: WorkView; now: number; open: boolean; onToggle: () => void; onOpen: (at: WorkPlace) => void }): ReactNode {
   const agent = useStore((st) => agentById(st, s.agentId))
   // Its part was asked of it by a colleague: the conversation where they did it, and a way to call it off.
@@ -181,7 +191,7 @@ function Stage({ stage: s, work, now, open, onToggle, onOpen }: { stage: WorkSta
   const pictures = useStore((st) => s.images.flatMap((id) => st.artifacts.find((a) => a.id === id) ?? []))
   const live = s.endedAt === undefined
   const failed = s.rows.filter((r) => r.row.status === 'error').length
-  const files = s.changes.flatMap((c) => c.set.files.filter((f) => !c.set.mine || c.set.mine.includes(f.path)).map((f) => ({ ...c, file: f })))
+  const files = s.changes.flatMap((c) => mostFirst(c.set.files.filter((f) => !c.set.mine || c.set.mine.includes(f.path))).map((f) => ({ ...c, file: f })))
   return (
     <li className={`stage is-${s.state} ${open ? 'is-open' : ''}`} style={{ '--ag': agent ? agentHex(agent) : 'var(--text-3)' } as CSSProperties}>
       <button type="button" className="stage__head" aria-expanded={open} onClick={onToggle}>
@@ -237,6 +247,13 @@ function Stage({ stage: s, work, now, open, onToggle, onOpen }: { stage: WorkSta
                   )}
                 </div>
               )}
+              {s.state === 'you' && (
+                <div className="stage__links">
+                  <button type="button" className="btn btn--primary btn--sm" onClick={() => goAnswer(s.id.slice(0, s.id.lastIndexOf(':')))}>
+                    {L('ui.work.answer')}
+                  </button>
+                </div>
+              )}
               {live && s.state === 'now' && !s.rows.length && !files.length && !s.said.length && <p>{L('ui.work.itJustStarted')}</p>}
               {handed && !handed.private && (
                 <div className="stage__links">
@@ -275,7 +292,7 @@ function Files({ work, place, onBack }: { work: WorkView; place: Extract<WorkPla
   // The last word on this place, whatever stage it was opened from.
   const all = useMemo(() => work.stages.flatMap((s) => s.changes), [work])
   const found = all.findLast((c) => c.set.id === place.set && (c.set.whole || c.messageId === place.messageId))
-  const set = found?.set
+  const set = useMemo(() => found && { ...found.set, files: mostFirst(found.set.files) }, [found?.set])
   const { patches, failed } = usePatches(found?.messageId, set)
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(place.path ? [place.path] : set?.files[0] ? [set.files[0].path] : []))
   const [notes, setNotes] = useState<Note[]>([])

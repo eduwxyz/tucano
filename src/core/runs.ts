@@ -6167,13 +6167,18 @@ ${note}`,
         if (kept && kept.shownBy !== msg.id) db.saveWorkCopy({ ...kept, shownBy: msg.id })
       }
       if (loose) db.saveStepOutput(msg.id, changesKey(EDITS), JSON.stringify(loose.patches))
+      // One changed again later in the same reply stays in the stage it was made in.
+      const kept = (set: ChangeSet): ChangeSet => {
+        const were = new Map(had.find((c) => c.id === set.id)?.files.map((f) => [f.path, f.since ?? f.at]))
+        return { ...set, files: set.files.map((f) => { const first = were.get(f.path); return first !== undefined && f.at !== undefined && first < f.at - 2_000 ? { ...f, since: first } : f }) }
+      }
       const changes: ChangeSet[] = [
         ...had.filter((c) => c.id !== EDITS && !read.some((x) => x.set.id === c.id)),
-        ...read.map((x) => x.set),
+        ...read.map((x) => kept(x.set)),
         ...(edits ? (loose ? [{ id: EDITS, name: '', files: loose.files, ...(loose.more ? { more: loose.more } : {}) }] : []) : had.filter((c) => c.id === EDITS))
       ]
       // When each was written is told to the second, and wavers by one from look to look: that alone is no news.
-      const told = (all: ChangeSet[]): string => JSON.stringify(all.map((c) => ({ ...c, files: c.files.map(({ at: _at, ...f }) => f) })))
+      const told = (all: ChangeSet[]): string => JSON.stringify(all.map((c) => ({ ...c, files: c.files.map(({ at: _at, since: _since, ...f }) => f) })))
       if (told(changes) !== told(had) || !this.controllers.has(msg.id)) this.update(msg, { run: { ...msg.run, changes: changes.length ? changes : undefined } })
     } catch (e) {
       if (!this.paused) console.error('[changes]', e) // closing, there is nowhere left to keep it
