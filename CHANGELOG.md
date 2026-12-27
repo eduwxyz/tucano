@@ -16,6 +16,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Melhorado:** quando você escreve no meio de um trabalho, na conversa direta com o agente, a resposta já sabe o que está em andamento. Se a mensagem é sobre aquele trabalho, ela chega até ele. Se é outro assunto, ele responde ao lado, sem parar o trabalho.
 > - **Melhorado:** um agente num endpoint próprio, com muitos conectores, não manda mais todas as ferramentas em cada chamada ao modelo. As que ele não usou nos últimos dias ficam atrás de uma busca: cada chamada fica bem menor, e a primeira vez que ele usa uma delas numa resposta custa uma chamada a mais.
 > - **Corrigido:** num endpoint próprio, uma ferramenta que demorava mais de um minuto era dada como falha, mesmo continuando a rodar, e o agente podia tentar de novo. Agora ele espera até 15 minutos.
+> - **Melhorado:** o texto que você digitou e não enviou agora continua no campo depois de fechar ou recarregar o Tucano. Imagens e arquivos anexados ainda precisam ser anexados de novo.
 > - **Corrigido:** uma trava breve na pasta não impede mais a pasta antiga de dados de mudar de lugar. Quando o rename falha com EPERM, EACCES ou EBUSY, ele tenta de novo por um instante antes de desistir.
 
 ### Added
@@ -30,6 +31,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ### Changed
 
+- **Unsent text survives closing the app.** What you typed in a conversation or thread and didn't send is kept on your computer and is back in the field after a restart or a reload. Attached pictures and files still have to be added again.
 - **What you write halfway reaches everyone on it.** When the work was handed on in parts, the colleagues still on theirs read your message at their next step. If one ends before reading it, the agent that asked is told.
 - **Claude Code may split a big job on its own.** Agents on Claude Code can use its subagents when it judges they're worth it. Nothing changes on the screen: it's the same reply, with the same access, approvals and Stop, and all of it counts in the receipt.
 - **Writing in the middle of a direct message's work.** The reply to your second message now knows what the first is doing and what was left running. If you wrote about that work, it passes your words on to it instead of starting over; if not, it answers beside it.

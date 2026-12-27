@@ -1,6 +1,7 @@
 import { useVisibleClock as useNow } from '../visible-clock'
 import { useVirtualRows } from '../virtual-rows'
 import { readingPosition, rememberReading } from '../session'
+import { keepDraft, keptDraft } from '../drafts'
 import { captureThoughtLine, restoreThoughtLine, type ThoughtLine } from '../thought-reading'
 import { L, lang, locale } from '../../../shared/lang'
 import { overMonthlyLimit } from '../../../shared/limits'
@@ -4161,25 +4162,19 @@ function ApprovalRoute({ approval, agent, requester, decider, you, account }: { 
 // The paste rule lives with the attachments now; the composer's tests still reach it from here.
 export { pastedFiles }
 
-// One draft per conversation (and per thread), kept while the app runs: leaving a
-// channel doesn't lose the message you were typing.
+// One draft per conversation (and per thread): leaving a channel doesn't lose the message you
+// were typing, and neither does closing or reloading the app (drafts.ts).
 const drafts = new Map<string, MessageDraft>()
 function draftFor(key: string): MessageDraft {
   let draft = drafts.get(key)
   if (!draft) {
-    draft = new MessageDraft()
-    drafts.set(key, draft)
+    const made = new MessageDraft()
+    made.setText(keptDraft(key))
+    made.subscribe(() => keepDraft(key, made.read().text))
+    drafts.set(key, (draft = made))
   }
   return draft
 }
-// On a server the page reloads to reconnect (src/server's bridge): the texts are kept in this
-// tab for that moment, and come back once. Images aren't: attach them again.
-const RELOAD_KEY = 'tucano-drafts'
-try {
-  const kept = JSON.parse(sessionStorage.getItem(RELOAD_KEY) ?? '{}') as Record<string, string>
-  for (const [k, text] of Object.entries(kept)) if (typeof text === 'string' && text.trim()) draftFor(k).setText(text)
-  sessionStorage.removeItem(RELOAD_KEY)
-} catch {}
 // What a conversation's field starts with next time it opens (the introduction leaves the first message there, unsent).
 export const setComposerDraft = (key: string, text: string): void => draftFor(key).setText(text)
 export function dropOnChat(id: string, files: File[]): void {
@@ -4207,14 +4202,7 @@ export function chatDrop(id: string) {
     }
   }
 }
-export const composerDraft = (key: string): string => drafts.get(key)?.read().text ?? ''
-const keepForReload = (): void => {
-  const texts: Record<string, string> = {}
-  for (const [k, d] of drafts) if (d.read().text.trim()) texts[k] = d.read().text
-  try {
-    sessionStorage.setItem(RELOAD_KEY, JSON.stringify(texts))
-  } catch {}
-}
+export const composerDraft = (key: string): string => draftFor(key).read().text
 
 type DictationState = 'idle' | 'starting' | 'recording' | 'transcribing'
 type DictationControls = { press: () => void; release: () => void; stop: () => void; cancel: () => void; startedAt: () => number }
@@ -4546,13 +4534,6 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
   const askInSight = useInSight(wrap, !leve && !calling && asked && !plain ? `[data-id="${asked.id}"] .ask--answer` : undefined)
   const reminding = calling && !approvalInSight
 
-  // What's typed but not sent, per conversation, so leaving a channel and coming
-  // back keeps it (like a draft). In memory: closing the app drops the drafts.
-  useEffect(() => {
-    const save = (): void => keepForReload()
-    window.addEventListener('tucano:reloading', save)
-    return () => window.removeEventListener('tucano:reloading', save)
-  }, [])
   // Opened: only a card a click answers gets the agent's process up already (src/core/runs.ts).
   useEffect(() => typing(conversationId, threadId, true), [conversationId, threadId])
   // Something to send in the field, however it got there (keys, a paste, dictation, a file, a draft left here):
