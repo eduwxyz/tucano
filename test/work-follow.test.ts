@@ -2,7 +2,7 @@
 // their words reaching a colleague halfway, a result checked again after a change, and a choice between pictures.
 // End to end with scripted agents, real commands and a real repository.
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -24,6 +24,7 @@ type Call = (tool: string, args: Record<string, unknown>) => Promise<string>
 type Play = (call: Call, prompt: string) => Promise<string>
 const NAMES = ['claude', 'codex', 'opencode', 'pi', 'antigravity', 'cursor', 'grok', 'cline', 'hermes', 'endpoint', 'copilot', 'dsh'] as const
 
+const system: Record<string, string> = {}
 let dir: string, db: Db, gateway: Gateway, runner: Runner, plays: Record<string, Play[]>
 const env: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'a', GIT_AUTHOR_EMAIL: 'a@b.c', GIT_COMMITTER_NAME: 'a', GIT_COMMITTER_EMAIL: 'a@b.c' }
 const git = (cwd: string, ...args: string[]): string => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim()
@@ -39,6 +40,7 @@ const engine: Engine = {
     const client = new Client({ name: 'scripted', version: '0' })
     await client.connect(new StreamableHTTPClientTransport(new URL(turn.mcpUrl!)))
     const who = /Rui\b/.test(turn.system.slice(0, 60)) ? 'rui' : 'lia'
+    system[who] = turn.system
     const play = plays[who]!.shift() ?? (async () => 'ok')
     const text = await play(async (tool, args) => ((await client.callTool({ name: tool, arguments: args })).content as { text?: string }[]).map((c) => c.text ?? '').join('\n'), turn.prompt)
     await client.close()
@@ -134,6 +136,7 @@ describe('the files', () => {
     ])
     expect(patches(first, id)['a.txt']).toContain('-two\n+2')
     expect(patches(first, EDITS)['notas.md']).not.toContain('abcdefghijklmnop') // a key never gets to a screen
+    for (const f of ['a.txt', 'b.txt']) utimesSync(join(copy, f), Date.now() / 1000, Date.now() / 1000 - 60)
     await runner.send('dm', 'olha')
     await runner.idle()
     await new Promise((r) => setTimeout(r, 400))
@@ -142,6 +145,7 @@ describe('the files', () => {
     await runner.idle()
     await until(() => last().run!.changes)
     expect(last().run!.changes![0]!.files).toMatchObject([{ path: 'a.txt' }, { path: 'b.txt', adds: 2 }])
+    expect(last().run!.changes![0]!.mine).toEqual(['b.txt'])
   })
 })
 
@@ -161,7 +165,9 @@ describe('the person changes something halfway', () => {
     await runner.send('dm', 'troca pra azul')
     said.open()
     await runner.idle()
-    expect(heard).toContain('troca pra azul')
+    // With the mark that says it is the person's: without it an agent takes it for text from outside.
+    const mark = /começando com \[([^\]]+)\]/.exec(system.rui!)![1]!
+    expect(heard).toMatch(new RegExp(`\\[${mark}\\][^\\n]*troca pra azul`))
     expect(db.delegationsFrom('lia', 'dm', undefined).concat(db.delegationsFrom('lia', 'dm', db.messages()[0]!.id)).every((d) => !d.missed)).toBe(true)
   })
 

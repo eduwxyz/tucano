@@ -32,7 +32,7 @@ import type { Docs } from './docs'
 import { DOCS_TOOL_NAMES, DOCS_TOOLS, docsCall } from './docs-tools'
 import { SEARCH_WEB, formatResults, READ_WEB_PAGE, pagePart, readPage, searchWeb, type WebResult } from './web-tools'
 import { approvalContext, approvalContextSchema, changedSince, DELIVER_RESULT, parseResult, resultHints, seenIn, withoutContext, withPictures } from './result-card'
-import { changesKey, changesScript, EDITS, Edits, parseChanges, setOf, workedInCopies } from './changes'
+import { changesKey, changesScript, EDITS, Edits, parseChanges, setOf, touchedBy, workedInCopies } from './changes'
 import { WORK_STAGES } from './work-stages'
 import { closeStages, nextStages, type Stage } from '../shared/work-plan'
 import type { ChangeSet } from '../shared/patch'
@@ -4559,7 +4559,7 @@ ${note}`,
           // A helper's result goes back to the helper alone: what the agent has to hear (a colleague's note, a
           // command that ended, the person's words) waits for a call of its own.
           const mine = !(callId && helperCalls.has(callId))
-          const ran = mine ? this.withNotes(handedId, came) : came
+          const ran = mine ? this.withNotes(handedId, came, noteMark) : came
           const r = !mine ? ran : withSteers(control.ctl.signal.aborted ? ran : this.withEnded(ran, msg))
           const callArgs = withoutContext(args, REASON_PARAM)
           const n = repeated(`${name} ${canonical(callArgs)}`, resultText(r))
@@ -5985,7 +5985,7 @@ ${note}`,
   }
 
   // What a reply changed in files (changes.ts): each separate copy it worked in, as Git tells it, and what it wrote
-  // with the file tools outside them. One left as it was the last time it was looked at was only read here.
+  // with the file tools outside them. A copy where it changed nothing was only read here.
   private async noteChanges(reply: Message, edits?: Edits): Promise<void> {
     const { db } = this.deps
     try {
@@ -5996,12 +5996,8 @@ ${note}`,
         copies.map(async (c) => {
           const text = await this.copyShell(c, changesScript(c))
           const now = parseChanges(text, (t) => this.masked(agentId, t))
-          const seen = createHash('sha1').update(JSON.stringify(now ?? '')).digest('hex')
-          const kept = now && db.workCopies().find((x) => x.id === c.id)
-          if (!now || !kept) return []
-          if (kept.seen === seen) return []
-          db.saveWorkCopy({ ...kept, seen })
-          return [{ copy: c, now }]
+          const mine = now ? touchedBy(reply, now, Date.now()) : []
+          return now && mine.length ? [{ copy: c, now, mine }] : []
         })
       )).flat()
       // Read again: the reply may have ended, or been answered, while the computer was asked.
@@ -6015,7 +6011,7 @@ ${note}`,
       if (loose) db.saveStepOutput(msg.id, changesKey(EDITS), JSON.stringify(loose.patches))
       const changes: ChangeSet[] = [
         ...had.filter((c) => c.id !== EDITS && !read.some((x) => x.copy.id === c.id)),
-        ...read.filter((x) => x.now.files.length).map((x) => setOf(x.copy, x.now)),
+        ...read.map((x) => setOf(x.copy, x.now, x.mine)),
         ...(edits ? (loose ? [{ id: EDITS, name: '', files: loose.files, ...(loose.more ? { more: loose.more } : {}) }] : []) : had.filter((c) => c.id === EDITS))
       ]
       this.update(msg, { run: { ...msg.run, changes: changes.length ? changes : undefined } })
@@ -6030,11 +6026,12 @@ ${note}`,
     this.notes.set(id, [...(this.notes.get(id) ?? []), { text: note, ...(said ? { said } : {}) }].slice(-5))
   }
 
-  private withNotes(handed: string | undefined, r: CallToolResult): CallToolResult {
+  // They start with the app's own mark (noteMark): without it an agent takes them for text from outside, and it is right to.
+  private withNotes(handed: string | undefined, r: CallToolResult, mark: string): CallToolResult {
     const notes = handed ? this.notes.get(handed) : undefined
     if (!handed || !notes?.length) return r
     this.notes.delete(handed)
-    return { ...r, content: [...r.content, ...notes.map(({ text }) => ({ type: 'text' as const, text }))] }
+    return { ...r, content: [...r.content, ...notes.map(({ text }) => ({ type: 'text' as const, text: `[${mark}] ${text}` }))] }
   }
 
   // ---------- work handed down the tree (src/core/delegations.ts) ----------

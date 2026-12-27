@@ -1,10 +1,10 @@
 // What a piece of work changed in files (src/core/changes.ts, src/shared/patch.ts), with a real repository.
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { changesScript, Edits, inside, parseChanges, workedInCopies, type Read } from '../src/core/changes'
+import { changesScript, Edits, inside, parseChanges, touchedBy, workedInCopies, type Read } from '../src/core/changes'
 import { formatExec } from '../src/core/computer'
 import { shellCommand } from '../src/core/platform'
 import type { WorkCopy } from '../src/core/work-copies'
@@ -87,13 +87,36 @@ describe('what Git tells of a copy', () => {
   })
 
   it('nothing changed is no files, and a folder that is not there is nothing at all', async () => {
-    expect(await read()).toEqual({ files: [], more: 0, patches: {} })
+    expect(await read()).toEqual({ files: [], more: 0, patches: {}, ages: {} })
     expect(parseChanges('exit code 0\n--- stdout ---\n')).toBeUndefined()
   })
 
   it('masks what must not be shown', () => {
     put('.env.example', 'KEY=abc123\n')
     return read((t) => t.replaceAll('abc123', '•••')).then((r) => expect(r.patches['.env.example']).toContain('+KEY=•••'))
+  })
+})
+
+describe('whose each file is', () => {
+  const run = (input: string, startedAt: number) => ({ at: startedAt, run: { status: 'done' as const, steps: [{ id: '1', label: 'Ran', input, status: 'done' as const }] } })
+  it('what was written while it worked, and with colleagues in the same copy, what its own steps name', async () => {
+    utimesSync(join(repo, 'src/a.ts'), Date.now() / 1000, Date.now() / 1000 - 3_600)
+    put('src/new.ts', 'x\n')
+    put('src/ours.ts', 'y\n')
+    put('src/a.ts', 'z\n')
+    utimesSync(join(repo, 'src/a.ts'), Date.now() / 1000, Date.now() / 1000 - 3_600)
+    const r = await read()
+    const now = Date.now()
+    expect(touchedBy(run('cat > src/new.ts', now - 60_000), r, now)).toEqual(['src/new.ts'])
+    expect(touchedBy(run('make', now - 60_000), r, now).sort()).toEqual(['src/new.ts', 'src/ours.ts'])
+    expect(touchedBy(run('cat src/a.ts', now - 60_000), r, now).includes('src/a.ts')).toBe(false)
+    expect(touchedBy(run('make', now - 2 * 3_600_000), r, now)).toHaveLength(3)
+  })
+  it('a file taken away is of whoever took it', async () => {
+    rmSync(join(repo, 'gone.txt'))
+    const r = await read()
+    expect(touchedBy(run('rm gone.txt', Date.now()), r, Date.now())).toEqual(['gone.txt'])
+    expect(touchedBy(run('cat gone.txt', Date.now()), r, Date.now())).toEqual([])
   })
 })
 

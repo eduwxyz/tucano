@@ -187,7 +187,7 @@ function Stage({ stage: s, work, now, open, onToggle, onOpen }: { stage: WorkSta
   const pictures = useStore((st) => s.images.flatMap((id) => st.artifacts.find((a) => a.id === id) ?? []))
   const live = s.endedAt === undefined
   const failed = s.rows.filter((r) => r.row.status === 'error').length
-  const files = s.changes.flatMap((c) => c.set.files.map((f) => ({ ...c, file: f })))
+  const files = s.changes.flatMap((c) => c.set.files.filter((f) => !c.set.mine || c.set.mine.includes(f.path)).map((f) => ({ ...c, file: f })))
   return (
     <li className={`stage is-${s.state} ${open ? 'is-open' : ''}`} style={{ '--ag': agent ? agentHex(agent) : 'var(--text-3)' } as CSSProperties}>
       <button type="button" className="stage__head" aria-expanded={open} onClick={onToggle}>

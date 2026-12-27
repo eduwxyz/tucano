@@ -15,6 +15,7 @@ export interface ChangeSet {
   files: FileChange[]
   more?: number // files past the ones listed
   whole?: true // everything the work changed there so far: a later one of the same id takes its place
+  mine?: string[] // of those, the ones this reply itself changed: colleagues may work in the same place at once
 }
 
 export type PatchLine = { kind: 'add' | 'del' | 'same'; text: string; n?: number } | { kind: 'gap'; same: number }

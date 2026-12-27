@@ -5,7 +5,7 @@
 import { gunzipSync, constants } from 'node:zlib'
 import { basename } from 'node:path'
 import { parsePatch, type ChangeSet, type FileChange } from '../shared/patch'
-import type { Run, Step } from '../shared/types'
+import type { Message, Run, Step } from '../shared/types'
 import type { WorkCopy } from './work-copies'
 
 const MARK = 'TUCANO_CHANGES'
@@ -31,6 +31,9 @@ export function changesScript(c: Pick<WorkCopy, 'path' | 'base' | 'commit'>): st
     `echo ${MARK}`,
     'g diff --no-ext-diff --numstat -M "$b" -- | head -n 400',
     'g ls-files --others --exclude-standard | head -n 100 | sed "s/^/new\t/"',
+    `echo ${MARK}_AGES`,
+    // How long ago each one was written, by that computer's own clock: whose work it is (touchedBy).
+    'now=$(date +%s); { g diff --no-ext-diff --name-only --no-renames -z "$b" --; g ls-files -z --others --exclude-standard; } | head -c 40000 | while IFS= read -r -d "" f; do m=$(date -r "./$f" +%s 2>/dev/null) && printf "%s\t%s\n" $((now-m)) "$f"; done | head -n 400',
     `echo ${MARK}_PATCH`,
     '{ g diff --no-ext-diff -M "$b" --; g ls-files -z --others --exclude-standard | head -c 20000 | xargs -0 -n 1 git -c core.quotepath=off -c color.ui=never diff --no-ext-diff --no-index -- /dev/null 2>/dev/null; } ' +
       `| head -c ${PATCH_BYTES} | gzip -c | base64 | tr -d '\\r\\n' | head -c ${PACKED}`,
@@ -53,6 +56,7 @@ function unpack(b64: string): string {
 
 export interface Read {
   files: FileChange[]
+  ages?: Record<string, number> // seconds since each was last written
   more: number
   patches: Record<string, string>
 }
@@ -73,7 +77,9 @@ export function parseChanges(text: string, mask: (t: string) => string = (t) => 
     pieces.set(file.path, { file, text: mask(piece.length > FILE_PATCH ? piece.slice(0, FILE_PATCH) : piece) })
   }
   const files: FileChange[] = []
-  for (const line of out.slice(from + MARK.length + 1, at).split('\n')) {
+  const split = out.indexOf(`${MARK}_AGES`)
+  const ages = Object.fromEntries((split < 0 ? '' : out.slice(split, at)).split('\n').flatMap((l) => (/^-?\d+\t./.test(l) ? [[l.slice(l.indexOf('\t') + 1), Number.parseInt(l, 10)]] : [])))
+  for (const line of out.slice(from + MARK.length + 1, split < 0 ? at : split).split('\n')) {
     const added = /^new\t(.+)$/.exec(line)
     const m = added ? undefined : /^(\d+|-)\t(\d+|-)\t(.+)$/.exec(line)
     const path = added?.[1] ?? (m ? renamed(m[3]!) : undefined)
@@ -83,10 +89,22 @@ export function parseChanges(text: string, mask: (t: string) => string = (t) => 
     files.push(m ? { path, adds: Number(m[1]) || 0, dels: Number(m[2]) || 0, state: known?.state ?? 'changed', ...(m[1] === '-' ? { binary: true as const } : {}) } : (known ?? { path, adds: 0, dels: 0, state: 'new' }))
   }
   const kept = files.slice(0, MAX_FILES)
-  return { files: kept, more: files.length - kept.length, patches: Object.fromEntries(kept.flatMap((f) => (pieces.has(f.path) ? [[f.path, pieces.get(f.path)!.text]] : []))) }
+  return { files: kept, ages, more: files.length - kept.length, patches: Object.fromEntries(kept.flatMap((f) => (pieces.has(f.path) ? [[f.path, pieces.get(f.path)!.text]] : []))) }
 }
 
-export const setOf = (c: Pick<WorkCopy, 'id' | 'main' | 'branch'>, read: Read): ChangeSet => ({ id: c.id, name: basename(c.main), branch: c.branch, files: read.files, ...(read.more ? { more: read.more } : {}), whole: true })
+export const setOf = (c: Pick<WorkCopy, 'id' | 'main' | 'branch'>, read: Read, mine: string[]): ChangeSet => ({ id: c.id, name: basename(c.main), branch: c.branch, files: read.files, ...(read.more ? { more: read.more } : {}), whole: true, ...(mine.length < read.files.length ? { mine } : {}) })
+
+// The files a reply changed itself, of all that changed in the place: written while it worked, and among several agents
+// at once in one copy, the ones its own steps name. One taken away has no date: a step that names it says so.
+const SLACK_S = 1 // the dates are in whole seconds
+export function touchedBy(m: Pick<Message, 'at' | 'run'>, read: Read, now: number): string[] {
+  const lasted = (now - (m.run?.startedAt ?? m.at)) / 1000 + SLACK_S
+  const said = (m.run?.steps ?? []).filter((s) => s.kind !== 'steer').map((s) => slashed(`${s.input ?? ''} ${s.detail ?? ''}`)).join('\n')
+  const named = (f: FileChange): boolean => said.includes(slashed(f.path).split('/').pop()!)
+  const during = read.files.filter((f) => (f.state === 'gone' ? named(f) && /\b(rm|del|unlink|mv)\b/.test(said) : (read.ages?.[f.path] ?? Infinity) <= lasted))
+  const own = during.filter(named)
+  return (own.length ? own : during).map((f) => f.path)
+}
 
 // ---------- what the file tools wrote ----------
 
