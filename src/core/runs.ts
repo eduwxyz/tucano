@@ -6058,6 +6058,7 @@ ${note}`,
       f.timer = undefined
       if (!this.controllers.has(msg.id)) return
       const t0 = Date.now()
+      f.next = t0 + LOOK_AT_CHANGES_MS
       // A place slow to tell is asked less often.
       void this.noteChanges(msg, edits).then(() => (f.next = Date.now() + Math.max(LOOK_AT_CHANGES_MS, 10 * (Date.now() - t0))))
     }, Math.max(0, f.next - Date.now()))
@@ -6171,7 +6172,9 @@ ${note}`,
         ...read.map((x) => x.set),
         ...(edits ? (loose ? [{ id: EDITS, name: '', files: loose.files, ...(loose.more ? { more: loose.more } : {}) }] : []) : had.filter((c) => c.id === EDITS))
       ]
-      if (JSON.stringify(changes) !== JSON.stringify(had)) this.update(msg, { run: { ...msg.run, changes: changes.length ? changes : undefined } })
+      // When each was written is told to the second, and wavers by one from look to look: that alone is no news.
+      const told = (all: ChangeSet[]): string => JSON.stringify(all.map((c) => ({ ...c, files: c.files.map(({ at: _at, ...f }) => f) })))
+      if (told(changes) !== told(had) || !this.controllers.has(msg.id)) this.update(msg, { run: { ...msg.run, changes: changes.length ? changes : undefined } })
     } catch (e) {
       if (!this.paused) console.error('[changes]', e) // closing, there is nowhere left to keep it
     }

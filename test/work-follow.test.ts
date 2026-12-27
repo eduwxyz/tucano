@@ -283,7 +283,7 @@ describe('what waits for the person', () => {
   it.skipIf(process.platform !== 'darwin')('not a folder the work itself made; one that was there before, yes', async () => {
     const theirs = join(dir, 'dela')
     mkdirSync(theirs)
-    await new Promise((r) => setTimeout(r, 2_100))
+    await new Promise((r) => setTimeout(r, 3_100))
     let first = ''
     plays.lia!.push(async (call) => {
       await call('bash', { _stage: 'Testar', command: `mkdir -p '${dir}/minha/x'` })

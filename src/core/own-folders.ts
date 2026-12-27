@@ -78,7 +78,7 @@ export function madeSinceScript(r: Removed, secs: number): string {
   return [
     '# Tucano: whether this work made what it takes away',
     ...(r.dir ? [`[ -d ${at(r.dir)} ] || exit 0`] : []),
-    `s=$(($(date +%s)-${Math.max(0, Math.floor(secs))})); t=$(date -d "@$s" +%Y%m%d%H%M.%S 2>/dev/null || date -r "$s" +%Y%m%d%H%M.%S) || exit 0`,
+    `s=$(($(date +%s)-${Math.max(0, Math.ceil(secs))})); t=$(date -d "@$s" +%Y%m%d%H%M.%S 2>/dev/null || date -r "$s" +%Y%m%d%H%M.%S) || exit 0`,
     'f=$(mktemp) && touch -t "$t" "$f" || exit 0',
     'made() { [ ! -L "$1" ] || return 1; [ -e "$1" ] || return 0; [ -z "$(find "$1" -name node_modules -prune -o ! -newerBm "$f" -print 2>&1 | head -n 1)" ]; }',
     `ok=1; for p in ${r.paths.map(at).join(' ')}; do made "$p" || ok=0; done; rm -f "$f"; echo "${MARK} $ok"`
