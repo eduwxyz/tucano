@@ -72,6 +72,7 @@ export interface Api {
   sendMessage(p: { conversationId: string; text: string; images?: ImageUpload[]; files?: FileUpload[]; threadId?: string; mode?: 'steer'; steerTo?: string }): void // threadId: a reply in the thread that message started; mode 'steer': from a running reply's own pill, for that reply (steerTo), not a prompt
   typing(p: { conversationId: string; threadId?: string; opened?: boolean }): void // the person is writing there (or just opened it): what will answer gets ready
   stopRun(p: { messageId: string }): void
+  stopBackground(p: { messageId: string; id: string }): Promise<void> // a command a reply left running, from its line
   editMessage(p: { messageId: string; text: string }): void // my own message, sent again with other words: whoever it calls answers them, and what followed the old ones stays in the version they were
   showVersion(p: { messageId: string; n: number }): void // which version of my edited message the conversation goes on from, with what followed it there
   deleteMessage(p: { messageId: string }): void // a message for good, with its whole thread and its files (src/shared/message-rights.ts says who may)
@@ -279,7 +280,7 @@ export interface Api {
   // adding nothing. Throws, in the person's words, when the folder isn't Hermes's or has nothing to bring.
   hermesPreview(p: { path?: string }): HermesPreview
   importHermes(p: { path: string; profiles: string[] }): string // the chosen profiles (by key) as agents; what was added
-  backupNow(): string // where the copy went
+  backupNow(): Promise<string> // where the copy went
   // Everything in one .zip, to take this Tucano to a server (desktop): where it went, and what's in it.
   exportBackup(): { path: string } & BackupSummary
   // On a server, the owner: a backup sent up (/upload) checked and set apart; nothing changes yet.
@@ -290,7 +291,7 @@ export interface Api {
   openBackups(): void
   report(p: { week?: number }): Report // the calendar week starting at `week` (a Monday); this one by default
   usage(): UsageReport
-  executions(p: { days: number; agentId?: string; status?: ExecutionFilter; beforeAt?: number; beforeId?: string }): ExecutionPage // finished replies the viewer may read, a page at a time
+  executions(p: { days: number; rows?: number; agentId?: string; status?: ExecutionFilter; beforeAt?: number; beforeId?: string }): ExecutionPage // finished replies the viewer may read, a page at a time
   executionSteps(p: { messageId: string }): ExecutionStep[]
   traces(): TracesView // Settings › Connections › Traces
   setTraces(p: { on: boolean; endpoint: string; text?: boolean; headers?: string | null }): Promise<TracesView> // headers: one per line, "Name: value"; left out, the saved ones stay; null removes them

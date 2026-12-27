@@ -218,7 +218,7 @@ export function Executions({ filter, refresh }: { filter?: { agentId?: string; d
       {page && (
         <>
           <div className="exec-stats">
-            {stat(L('ui.executions.executions2'), page.count.toLocaleString(locale()))}
+            {stat(L('ui.executions.executions2'), (page.count ?? 0).toLocaleString(locale()))}
             {stat('p50', durationOrDash(page.p50))}
             {stat('p95', durationOrDash(page.p95))}
             {stat(L('ui.executions.errorRate'), page.errorRate === undefined ? '—' : share(page.errorRate))}

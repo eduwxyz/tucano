@@ -163,7 +163,7 @@ describe('grants', () => {
     const r = runner((_, tools) => ({ tool: tools.find((t) => t.endsWith('__create_task')) ?? 'tarefas__create_task', args: { title: 'invasora' } }))
     await r.send('d1', 'oi')
     await r.idle()
-    expect(seen.tools[0]).toEqual(['ask_user', 'next_steps', 'deliver_result', 'request_access', 'propose_agent', 'propose_team', 'propose_agent_change', 'propose_routine', 'propose_channel', 'schedule_routine', 'cancel_routine', 'tarefas__list_tasks']) // it can ask for more, not take it
+    expect(seen.tools[0]).toEqual(['ask_user', 'next_steps', 'deliver_result', 'tell_running_reply', 'request_access', 'propose_agent', 'propose_team', 'propose_agent_change', 'propose_routine', 'propose_channel', 'schedule_routine', 'cancel_routine', 'tarefas__list_tasks']) // it can ask for more, not take it
     // Claude Code keeps the app's own tools in the prompt; the connector's wait behind tool search.
     expect(seen.alwaysLoad[0]).toEqual(seen.tools[0]!.filter((t) => !t.startsWith('tarefas__')))
     expect(seen.results[0]).toMatchObject({ isError: true })
@@ -448,6 +448,7 @@ describe('always allow and asking for access', () => {
     db.addPerson({ id: 'bia', name: 'Bia', about: '', role: 'member' })
     db.createConversation({ id: 'ch', kind: 'channel', name: 'geral', members: ['a1'] })
     const r = runner(askDelete)
+    db.saveMessage({ id: 'before', conversationId: 'ch', author: { kind: 'person', id: db.ownerId() }, text: 'PRIVATE-HISTORY', at: 2 })
     const routine = routines.save({ name: 'Tarefa', agentId: 'a1', conversationId: 'ch', prompt: 'apaga a duplicada', schedule: { days: [], time: '' }, trigger: { kind: 'webhook', token: '' }, enabled: true, scope }, scope === 'channel' ? db.ownerId() : 'bia')
     const reply = await r.runRoutine(routine, { scheduledAt: clock, late: false, event: { source: 'Tarefas', title: 'Duplicada', body: 'Tarefa 2' } })
     expect(reply?.run).toMatchObject({ outside: true, status: 'waiting_approval' })
@@ -456,6 +457,13 @@ describe('always allow and asking for access', () => {
     // For the channel owner it is the outside-content guard that makes the agent ask.
     expect(reply?.run?.steps.some((s) => s.note?.includes('leu algo de fora'))).toBe(scope === 'channel')
     expect(db.approvals()[0]).toMatchObject({ state: 'pending', requestedBy: scope === 'channel' ? db.ownerId() : 'bia', behalf: scope === 'channel' ? 'rotina do #geral' : 'rotina de Bia' })
+    await r.decide(db.approvals()[0]!.id, 'approved')
+    await r.idle()
+    const after = seen.turns.at(-1)!
+    expect(after.prompt).toContain('aprovou')
+    expect(after.prompt).toContain('Tarefa 2')
+    expect(after.prompt).not.toContain('PRIVATE-HISTORY')
+    expect(db.message(reply!.id)!.run!.task).toBeUndefined()
   })
 
   it('a high-risk tool never becomes a rule', async () => {

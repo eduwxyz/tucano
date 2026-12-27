@@ -212,6 +212,8 @@ describe('a local call', () => {
     db.saveMessage({ id: 'sent', conversationId: 'c1', author: { kind: 'agent', id: 'a1' }, at: 3, text: '', run: { status: 'done', steps: [{ id: 'mail', label: 'Aprovado', detail: 'PRIVATE-SENT', status: 'done' }] } })
     db.swapVersion('before', ['sent'], [], { text: 'PRIVATE-HISTORY edited' }, 4)
     db.setSummary('c1', 'PRIVATE-SUMMARY', 1)
+    db.saveBackground({ id: 'bg', agentId: 'a1', conversationId: 'c1', messageId: 'before', what: 'PRIVATE-RUNNING', command: 'true', dir: '/tmp/bg', pid: 1, startedAt: 2, state: 'running' })
+    db.addWorkCopy({ id: 'copy', agentId: 'a1', conversationId: 'c1', main: '/repo', path: '/PRIVATE-COPY', branch: 'work', ours: true, base: 'main', commit: 'abc', createdAt: 2 })
     db.saveQuestion({ id: 'q', conversationId: 'c1', agentId: 'a1', text: 'PRIVATE-QUESTION', askedTo: db.ownerId(), requestedBy: db.ownerId(), state: 'open', deadlineAt: Date.now() + 60_000, createdAt: 2 })
     for (const [kind, name] of [['image', 'PRIVATE-IMAGE.png'], ['text', 'PRIVATE-FILE.txt']] as const) {
       db.saveArtifact({ id: kind, agentId: '', conversationId: 'c1', messageId: 'before', kind, name, title: name, source: '', size: 5, createdAt: 2 })
@@ -237,7 +239,7 @@ describe('a local call', () => {
     await settle()
     expect(window).toHaveBeenCalledOnce()
     expect(consolidate).toHaveBeenCalledOnce()
-    for (const part of ['PRIVATE-HISTORY', 'PRIVATE-SENT', 'PRIVATE-SUMMARY', 'PRIVATE-QUESTION', 'PRIVATE-FILE.txt', 'PRIVATE-IMAGE.png']) expect(turns[1]!.prompt).toContain(part)
+    for (const part of ['PRIVATE-HISTORY', 'PRIVATE-SENT', 'PRIVATE-SUMMARY', 'PRIVATE-QUESTION', 'PRIVATE-RUNNING', 'PRIVATE-COPY', 'PRIVATE-FILE.txt', 'PRIVATE-IMAGE.png']) expect(turns[1]!.prompt).toContain(part)
   })
 
   it('a webhook saved before the choice keeps reading history until explicitly switched off', async () => {
@@ -303,7 +305,12 @@ describe('trying a failed routine run again by hand', () => {
   it('the routine’s own retry repeats the isolated task in place', async () => {
     failingOnce()
     history()
-    routines = new Routines({ db, runner, emit: () => {}, wait: async () => {} })
+    // The provider went down after an action, before it could write the reply.
+    const wait = async () => {
+      const m = failedReply()
+      db.saveMessage({ ...m, run: { ...m.run!, steps: [{ id: 'mail', label: 'Enviado', detail: 'SENT-ONCE', status: 'done' }] } })
+    }
+    routines = new Routines({ db, runner, emit: () => {}, wait })
     const r = create({ kind: 'webhook', token: '' })
     if (r.trigger?.kind !== 'webhook') throw new Error('expected webhook')
     routines.webhook(r.trigger.token, 'TRACK-THE-EVENT')
@@ -314,6 +321,9 @@ describe('trying a failed routine run again by hand', () => {
       expect(t.prompt).toContain('TRACK-THE-EVENT')
       expect(t.prompt).not.toContain('PRIVATE-HISTORY')
     }
+    expect(turns[0]!.prompt).not.toContain('SENT-ONCE')
+    expect(turns[1]!.prompt).toContain('SENT-ONCE')
+    expect(failedReply().run!.steps.filter((s) => s.id === 'mail')).toHaveLength(1)
     expect(posted()).toHaveLength(1)
     expect(failedReply().run).toMatchObject({ status: 'done', outside: true, routineAsk: posted()[0]!.id })
   })

@@ -87,6 +87,13 @@ describe('DeepSeek Harness turn', () => {
     expect(r.at(-1)).toEqual({ insert: [{ id: 'mcp-tucano', name: '@deepseek-ai/dsh-mcp-client', config: { serverName: 'tucano', transport: 'streamable-http', url: 'http://127.0.0.1:9/mcp/tok', startupTimeoutMs: 30_000 } }] })
   })
 
+  it('leaves no half emoji in the instructions written to the YAML rows', () => {
+    const cut = 'Party 🎉'.slice(0, 7)
+    const yml = dshPatch({ ...turn, system: `Whole 🎉, ${cut}` }, { root: '/t' }, '/c')
+    expect(yml).not.toMatch(/\\ud[89a-f]/i)
+    expect(rows(yml).find((x) => x['id'] === 'system-prompt')).toMatchObject({ config: { personaPrefix: 'Whole 🎉, Party ' } })
+  })
+
   it('keeps the web tools with the web, and adds no MCP server without a gateway', () => {
     const r = rows(dshPatch({ ...turn, web: true, mcpUrl: undefined }, { root: '/t' }, '/c'))
     expect(r.some((x) => x['id'] === 'tool-web')).toBe(false)

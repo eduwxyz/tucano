@@ -2,7 +2,7 @@ import { request, createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { createGunzip } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
-import { isPage, openEventStream, type EventStream } from '../src/server/event-stream'
+import { isPage, messageJson, openEventStream, type EventStream } from '../src/server/event-stream'
 
 const BROWSER = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
 const DESKTOP = 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Tucano/0.6.0 Chrome/138.0 Electron/37.2.0 Safari/537.36'
@@ -101,5 +101,38 @@ describe("a page's event stream", () => {
     const s = openEventStream(res, { userAgent: BROWSER, acceptEncoding: 'gzip' }, {})
     expect(s.compressed).toBe(false)
     expect(() => (s.write('data: x\n\n'), s.end())).not.toThrow()
+  })
+})
+
+describe('the text of what the core sends a page', () => {
+  // Counts how many times it's written out.
+  const counted = (value: unknown): { value: unknown; times: () => number } => {
+    let n = 0
+    return { value: { toJSON: () => (n++, value) }, times: () => n }
+  }
+
+  it('is the same bytes as ever, made once for an event that goes to many pages', () => {
+    const said = counted({ type: 'delta', id: 'm1', text: 'olá, “mundo” 🦜\n' })
+    const wire = { event: said.value }
+    const pages = Array.from({ length: 50 }, () => messageJson(wire))
+    expect(new Set(pages)).toEqual(new Set([JSON.stringify({ event: { type: 'delta', id: 'm1', text: 'olá, “mundo” 🦜\n' } })]))
+    expect(said.times()).toBe(1)
+  })
+
+  it('is each object’s own: one that only looks like another, or changed since, is never sent in its place', () => {
+    const a = { event: { type: 'conversation', unread: 1 } }, b = { event: { type: 'conversation', unread: 2 } }
+    expect([a, b, a, b].map((x) => JSON.parse(messageJson(x)).event.unread)).toEqual([1, 2, 1, 2])
+    const event = { type: 'message', text: 'um' }
+    expect(messageJson({ event })).toContain('"um"')
+    event.text = 'dois' // the core goes on writing the same message: each time it's sent is an object of its own
+    expect(messageJson({ event })).toContain('"dois"')
+  })
+
+  it('an answer to a call isn’t kept: only its page asked for it, and it can be the whole workspace', () => {
+    const snapshot = counted({ messages: [] })
+    const answer = { id: 1, result: snapshot.value }
+    expect(messageJson(answer)).toBe('{"id":1,"result":{"messages":[]}}')
+    messageJson(answer)
+    expect(snapshot.times()).toBe(2)
   })
 })

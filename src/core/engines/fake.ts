@@ -12,13 +12,26 @@ import type { Engine, EngineEvent, Turn } from './types'
 // What makes a reply hand work on, continue a request or pass an answer on (see each branch below).
 const HANDS = /(?:delegue|hand) (?:a|à|ao|pr[ao]|to) @?[\w-]+(?: (?:em|in) #[\w-]+)?: [^\n]+|^continue (?:com|with) @?[\w-]+: .+|^repasse: .+/im
 
+// A wait between two words. Windows' timers tick every 15.6 ms, so a wait of 1 ms takes as long as
+// one of 15 there: a short one is counted on the event loop instead, and lasts the same everywhere.
+function pause(ms: number): Promise<void> {
+  if (process.platform !== 'win32' || ms >= 16) return new Promise((r) => setTimeout(r, ms))
+  const end = performance.now() + ms
+  return new Promise((r) => {
+    const turn = (): void => void (performance.now() < end ? setImmediate(turn) : r())
+    setImmediate(turn)
+  })
+}
+
 // Deterministic engine for tests and screenshots. Never spawns anything, but
 // behaves like the real ones where it matters: it routes when given the
 // router prompt, and calls ask_user through the gateway when asked to ask.
+// It writes a word each `delayMs`: 25 by default, slow enough to watch, or TUCANO_FAKE_DELAY_MS
+// (1 in the tests, vitest.config.ts: nobody watches there, and the replies were most of their time).
 // `sessions`: it takes kept sessions like Claude Code does, and `released` gets the ones let go;
 // `warmed` gets what was started ahead ("warm <model>", "rewarm <session id>").
 export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (turn: Turn) => string; sessions?: boolean; released?: string[]; warmed?: string[] } = {}): Engine {
-  const delay = opts.delayMs ?? 25
+  const delay = opts.delayMs ?? Number(process.env['TUCANO_FAKE_DELAY_MS'] ?? 25)
   return {
     id,
     ...(id === 'codex' ? { planUsage: async () => ({ windows: [{ minutes: 300, utilization: 0.12, resetsAt: Date.now() + 3 * 3_600_000 }, { minutes: 10_080, utilization: 0.09, resetsAt: Date.now() + 5 * 86_400_000 }], plan: 'plus', at: Date.now() }) } : {}),
@@ -197,8 +210,12 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
           reply = L('core.engines.fake.iSetUpNinaBeforeSheStarts')
         } else if (/cardiologista|cardiologist/i.test(last)) {
           // A request settled in something concrete: handed over as a card, with what could come next.
+          const looked = L('core.engines.fake.drPauloMendesCardiologist')
+          yield { type: 'web', action: 'search', detail: looked }
           await callTool(turn.mcpUrl, 'deliver_result', {
             title: L('core.engines.fake.appointmentBooked'),
+            state: 'done',
+            proof: { ran: looked },
             badge: L('core.engines.fake.alreadyOnYourCalendar'),
             rows: [
               { label: L('core.engines.fake.when'), value: L('core.engines.fake.thursdayDec32pm') },
@@ -308,6 +325,12 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
       } else if (turn.mcpUrl && /^rode no computador: (.+)/i.test(last)) {
         // A command on a computer lent to this server (core/node-link.ts), for trying the line end to end.
         const r = await callTool(turn.mcpUrl, await toolNamed(turn.mcpUrl, 'node_bash'), { command: /^rode no computador: (.+)/i.exec(last)![1]! })
+        reply = textOf(r)
+      } else if (turn.mcpUrl && /^mostre do computador `([^`]+)`(?: como (.+))?/i.test(last)) {
+        // A file, or a page's picture, from a computer lent to this server (core/lent-files.ts).
+        const [, what, title] = /^mostre do computador `([^`]+)`(?: como (.+))?/i.exec(last)!
+        const page = /^https?:/.test(what!)
+        const r = await callTool(turn.mcpUrl, await toolNamed(turn.mcpUrl, page ? 'node_screenshot' : 'node_show_file'), { ...(page ? { url: what! } : { path: what! }), ...(title ? { title } : {}) })
         reply = textOf(r)
       } else if (turn.mcpUrl && /(lista|liste|mostra|quais).*tarefas/i.test(last)) {
         const r = await callTool(turn.mcpUrl, await toolNamed(turn.mcpUrl, 'list_tasks'), {})
@@ -483,7 +506,7 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
       let text = ''
       for (const word of reply.split(/(\s+)/)) {
         if (turn.signal.aborted) return
-        await new Promise((r) => setTimeout(r, delay))
+        await pause(delay)
         text += word
         yield { type: 'text', delta: word }
       }
