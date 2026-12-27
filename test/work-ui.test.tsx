@@ -17,6 +17,9 @@ vi.mock('../src/renderer/src/store', async (original) => {
   const real = await original<typeof import('../src/renderer/src/store')>()
   return { ...real, useStore: <T,>(select: (s: State) => T): T => select(fake), useLiveText: (m: Message) => m.text, useLiveThoughtState: () => ({ text: '', done: true }) }
 })
+// The panel reads its width from localStorage, which only some versions of Node have by themselves.
+const kept = new Map<string, string>()
+Object.assign(globalThis, { localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } })
 const { getState } = await import('../src/renderer/src/store')
 const { MessageRow } = await import('../src/renderer/src/components/Conversation')
 const { WorkPanel } = await import('../src/renderer/src/components/WorkPanel')
