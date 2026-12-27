@@ -10,6 +10,7 @@ import { Icon, ownColor, type IconName } from './ui'
 import { PanelResize } from './SidebarResize'
 import { bytes, FileViewer, parseCsv } from './FileViewer'
 import { SaveToDocs } from './docs/SaveToDocs'
+import { PicturePanel, WorkPanel } from './WorkPanel'
 import { VideoAttachmentCard } from './VideoPreview'
 import { pathText, useDocs, useSavedArtifacts } from './docs/useDocs'
 
@@ -624,6 +625,8 @@ export function SidePanel(): ReactNode {
   const under = useStore((s) => !!s.panelUnder)
   useEffect(() => setRawMd(false), [artifact?.id])
   if (!panel || panel.kind === 'thread') return null // a thread is drawn by its conversation
+  if (panel.kind === 'work') return <WorkPanel key={`${panel.job} ${panel.token ?? ''}`} job={panel.job} {...(panel.at ? { at: panel.at } : {})} />
+  if (panel.kind === 'picture') return <PicturePanel id={panel.id} />
 
   const title = artifact?.title ?? service?.name ?? (panel.kind === 'browser' ? L('ui.panel.agentsBrowser', { browserName, hasBrowserName: browserName != null }) : '')
   return (

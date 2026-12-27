@@ -36,6 +36,7 @@ import { changesKey, changesScript, EDITS, Edits, parseChanges, setOf, workedInC
 import { WORK_STAGES } from './work-stages'
 import { closeStages, nextStages, type Stage } from '../shared/work-plan'
 import type { ChangeSet } from '../shared/patch'
+import { marksOf } from '../shared/picture-versions'
 import { cardText, lowerFirst } from '../shared/result'
 import { SCHEDULE_ROUTINE, CANCEL_ROUTINE, outcome, ROUTINE_TOOL_NAMES, whenText, type Routines } from './routines'
 import { noNewsPhrase, noNewsRun } from '../shared/routine-news'
@@ -1243,7 +1244,10 @@ export class Runner {
     const dir = join(this.deps.dataDir!, 'artifacts', id)
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, name), data)
-    const artifact: Artifact = { id, agentId: '', conversationId: message.conversationId, messageId: message.id, kind: 'image', name, title: name, source: 'anexo', size: data.length, createdAt: message.at }
+    // Of a picture shown in this very conversation, or it is a picture like any other.
+    const of = typeof img.marks === 'string' ? this.deps.db.artifact(img.marks) : undefined
+    const source = of?.kind === 'image' && of.conversationId === message.conversationId ? marksOf(of.id) : 'anexo'
+    const artifact: Artifact = { id, agentId: '', conversationId: message.conversationId, messageId: message.id, kind: 'image', name, title: name, source, size: data.length, createdAt: message.at }
     this.deps.db.saveArtifact(artifact)
     this.deps.emit({ type: 'artifact', artifact })
   }

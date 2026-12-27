@@ -134,8 +134,9 @@ export function workView(o: WorkInput): WorkView | undefined {
       if (d || over === undefined || st.rows.length || st.images.length || end !== 'done') stages.push(st)
     }
     // It stopped on the person: from there until it went on.
+    // (A colleague's question goes to whoever asked for its part: nobody waited on the person for it.)
     const open = o.waitsOnPerson(m)
-    if (over !== undefined && (open || run.status === 'waiting_input' || run.status === 'waiting_approval' || ((run.answeredBy || run.answers) && questionsOf(run).length && !run.questions?.some((q) => q.nextSteps)))) {
+    if (over !== undefined && (open || !(run.handed && run.status === 'waiting_input')) && (open || run.status === 'waiting_input' || run.status === 'waiting_approval' || ((run.answeredBy || run.answers) && questionsOf(run).length && !run.questions?.some((q) => q.nextSteps)))) {
       const went = replies.find((x) => x.at >= over && x.id !== m.id && (x.run!.handed ?? (x.author as { id: string }).id) === part)
       stages.push({ id: `${m.id}:you`, agentId, title: '', state: open ? 'you' : 'done', at: over, ...(open ? {} : { endedAt: Math.max(over, went?.at ?? over) }), asks: questionHeadline(questionsOf(run)), said: [], rows: [], images: [], changes: [] })
     }
@@ -223,6 +224,23 @@ export function lanes(v: WorkView, now: number): Lane[] {
     // A moment between two stages, with nobody at work, belongs to the one before it.
     if (prev && ((!agents.length && !you) || (prev.agents.join() === agents.join() && !!prev.you === you))) prev.to = to
     else out.push({ from, to, agents, ...(you ? { you: true as const } : {}) })
+  }
+  // A moment too short to see is part of what is beside it; one of the person's always shows.
+  const least = (until - v.startedAt) * 0.015
+  for (let i = 0; i < out.length && out.length > 1; ) {
+    const l = out[i]!
+    if (l.you || l.to - l.from >= least) {
+      i++
+      continue
+    }
+    const next = out[i + 1]
+    if (next && !next.you) next.from = l.from
+    else if (i > 0) out[i - 1]!.to = l.to
+    else {
+      i++
+      continue
+    }
+    out.splice(i, 1)
   }
   return out
 }

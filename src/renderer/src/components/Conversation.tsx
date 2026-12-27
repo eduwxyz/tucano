@@ -30,6 +30,8 @@ import { localLinkFor } from './LocalLink'
 import remarkGfm from 'remark-gfm'
 import { KeepInWiki, WikiChip, WikiLink, wikiLinks } from './Wiki'
 import { WorkDrawer } from './WorkDrawer'
+import { HowItWasDone, WorkCard } from './WorkCard'
+import { carriesWork, isLive, useFollowed } from '../work'
 import { useDesktopLayout } from './DesktopBar'
 import { useWho, WhoButton, WhoColumn } from './Who'
 import { FeedbackDraftCard } from './Feedback'
@@ -979,6 +981,11 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
   // While the work it handed on is out, the line under it says what's going on and its words wait in its activity;
   // once it's all back, a reply that wasn't followed by another speaks again (never an empty message).
   const quiet = handing && stillOut.some((d) => !d.private)
+  // A longer piece of work is followed on one card, here where it was asked: it stands for the reply's live line, the
+  // requests it handed on and what it left running, and once it's over, for its activity.
+  const carries = useStore((s) => !leve && carriesWork(s, message))
+  const followed = useFollowed(carries ? message.run?.job : undefined)
+  const onCard = !!followed && isLive(followed.work)
   const copyable = canCopyMarkdown(message)
   const stoppedAnswer = message.author.kind === 'agent' && message.run?.status === 'stopped' && !!message.text.trim() && answered(message.run)
   const hasFooter = stoppedAnswer || !!message.run?.receipt || (message.run?.status === 'done' && message.text.trim() && !message.run.wikiChanges?.length && !message.run.delegation)
@@ -1175,7 +1182,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
             without a run, it stays where it was, at the corner of the message (ThreadLink). */}
         {/* While it works, what it's doing now, live, where the answer will be. Once it's done, the steps (and the
             replies it went on from) are its activity, under the answer. */}
-        {message.run?.status === 'working' ? (
+        {message.run?.status === 'working' && !onCard ? (
           replies ? (
             <div className="msg__anchor">
               <div className="msg__anchor-pin">
@@ -1198,7 +1205,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
         {/* A reply that only handed work on doesn't speak: the line under it says what's going on, and what it wrote is in its activity. */}
         {editing ? (
           <EditMessage message={message} onDone={() => setEditing(false)} />
-        ) : text && quiet ? null : text ? (
+        ) : text && quiet && !onCard ? null : text ? (
           <ReadingText fold={fold && message.author.kind === 'agent' && message.run?.status !== 'working'}>
             {agent && message.run?.status !== 'working' ? (
               <MessageMarkdown source={message} urlTransform={safeUrl} remarkPlugins={AGENT_PLUGINS} components={agentMarkdown}>{wikiLinks(readable(text))}</MessageMarkdown>
@@ -1214,6 +1221,8 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
         ) : null}
         {message.run?.reach && <ReachNote message={message} />}
         {!editing && <Edited message={message} />}
+        {onCard && <WorkCard work={followed.work} now={followed.now} />}
+        {onCard && <WaitingApprovals refs={stillOut} />}
         {message.run?.result && <ResultCard message={message} />}
         {message.run?.appId && <MiniAppCard appId={message.run.appId} />}
         {attached.length > 0 && (
@@ -1248,14 +1257,14 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
         {message.run?.memoryIds?.length ? <MemoryNotes ids={message.run.memoryIds} /> : null}
         {message.run?.skillChanges?.length ? <SkillNotes changes={message.run.skillChanges} /> : null}
         {message.run?.routineIds?.length ? <RoutineNotes ids={message.run.routineIds} /> : null}
-        {stillOut.map((d) => <DelegationChip key={d.id} at={d} from={agent?.id} asked />)}
+        {stillOut.filter((d) => !onCard || d.private).map((d) => <DelegationChip key={d.id} at={d} from={agent?.id} asked />)}
         {message.run?.delegation && message.conversationId !== message.run.delegation.conversationId && <DelegationChip at={message.run.delegation} from={agent?.id} />}
         {message.run?.delegation && message.id === message.run.delegation.rootId && <RequestNote at={message.run.delegation} from={agent?.name} />}
         {message.run?.wikiChanges?.map((cid) => <WikiChip key={cid} id={cid} />)}
         {message.run?.artifactIds && <ReplyFiles message={message} />}
         {agent && message.run?.services?.map((name) => <ServiceCard key={name} agentId={agent.id} name={name} />)}
         {agent && message.run?.browser && <BrowserCard agentId={agent.id} conversationId={message.conversationId} big={liveBrowser} />}
-        <LeftRunning message={message} />
+        {!onCard && <LeftRunning message={message} />}
         {message.run?.status === 'stopped' && <div className="note">{L('ui.conversation.stoppedByYou')}</div>}
         {message.run?.status === 'interrupted' && <div className="note">{L('ui.conversation.interruptedTheAppClosedIn')}</div>}
         {message.run?.error && <div className="note note--error">{message.run.error}</div>}
@@ -1280,7 +1289,8 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
         {/* (Not while what it handed on is still out: the line above says that, and the work isn't over.) */}
         {message.run && (
           <div className="msg__record">
-            {!quiet && <Activity message={message} earlier={earlier} quiet={quiet} ended={ended} />}
+            {/* With a result, its card carries the way back into how it was done. */}
+            {followed && !onCard ? !message.run.result && <HowItWasDone work={followed.work} now={followed.now} faces /> : !quiet && !onCard && <Activity message={message} earlier={earlier} quiet={quiet} ended={ended} />}
             {message.run.artifactIds && <TestPictures message={message} />}
           </div>
         )}
@@ -1407,7 +1417,27 @@ function ThreadResponseCard({ message, replies, asked }: { message: Message; rep
   const tags = useMemo(() => [...asked].sort((a, b) => a.createdAt - b.createdAt), [asked])
 
   const go = (): void => openThread(message.id)
+  const job = useMemo(() => replies.findLast((m) => m.author.kind === 'agent' && m.run?.job && !m.run.handed && !m.run.delegation)?.run?.job, [replies])
+  const followed = useFollowed(job)
+  const result = closing.findLast((m) => m.run?.result) ?? (lastWithText?.run?.result ? lastWithText : undefined)
   const aria = done.length > 0 ? L('ui.conversation.openTheThreadReplieslabel', { repliesLabel: repliesLabel(done.length) }) : L('ui.conversation.openTheThread')
+
+  const count = done.length > 0 ? repliesLabel(done.length) : L('ui.conversation.viewThread')
+  if (followed && isLive(followed.work))
+    return (
+      <div className="thread-reply-row">
+        <WorkCard work={followed.work} now={followed.now}>
+          <button type="button" className="work-card__thread" onClick={go} aria-label={aria}>
+            {fresh > 0 && <span className="thread-link__dot" aria-label={L('ui.conversation.freshNew', { fresh })} />}
+            {open ? L('ui.conversation.threadOpen') : count}
+            <Icon name="chevron" size={12} />
+          </button>
+        </WorkCard>
+        {pendingApprovals.map((a) => (
+          <ApprovalCard key={a.id} approval={a} compact />
+        ))}
+      </div>
+    )
 
   return (
     <div className={`thread-reply-row ${open ? 'is-open' : ''}`}>
@@ -1481,7 +1511,8 @@ function ThreadResponseCard({ message, replies, asked }: { message: Message; rep
             ) : null}
           </span>
         </button>
-        {line && (
+        {followed && !result && <HowItWasDone work={followed.work} now={followed.now} faces />}
+        {line && !followed && (
           <div className="thread-reply__work">
             <WorkLine line={line} open={showSteps} {...(tags.length ? { onToggle: () => setShowSteps(!showSteps) } : {})} />
             {showSteps && (
@@ -1502,6 +1533,7 @@ function ThreadResponseCard({ message, replies, asked }: { message: Message; rep
           </div>
         ))}
       </div>
+      {result && <ResultCard message={result} />}
     </div>
   )
 }
@@ -2787,6 +2819,15 @@ function PrivateHandoff({ at }: { at: DelegationRef }): ReactNode {
       <DelegationActions delegation={d} />
     </div>
   )
+}
+
+// Under the card of a piece of work: the approvals its colleagues stopped on, decided right here.
+function WaitingApprovals({ refs }: { refs: DelegationRef[] }): ReactNode {
+  const waiting = useStore((s) => refs.flatMap((r) => {
+    const d = s.delegations.find((x) => x.id === r.id)
+    return d?.state === 'open' && d.approval ? s.approvals.filter((a) => a.id === d.approval && a.state === 'pending') : []
+  }))
+  return waiting.map((a) => <ApprovalCard key={a.id} approval={a} compact />)
 }
 
 function HandedChip({ at, asked, from }: { at: DelegationRef; asked?: boolean; from?: string }): ReactNode {

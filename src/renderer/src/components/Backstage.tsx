@@ -8,6 +8,8 @@ import { firstSentence } from '../plain'
 import type { Shown } from '../routine-runs'
 import { agentById, teamMode, useStore, type Agent } from '../store'
 import { AgentAvatar, Icon, roughly } from './ui'
+import { carriesWork, isLive, useFollowed } from '../work'
+import { WorkCard } from './WorkCard'
 import { mineIn } from './waiting'
 
 // One agent's part of the work, for a line to add up: from a step of a thread, or from work asked in another place.
@@ -132,6 +134,18 @@ export const BackstageLine = memo(function BackstageLine({ line, focus, row }: {
   const agents = useStore((s) => s.agents)
   const mine = useMine()
   const text = useMemo(() => lineOf(partsOfSteps(steps, mine), (id) => agents.find((a) => a.id === id)?.name ?? L('ui.conversation.agent')), [steps, agents, mine])
+  // While a longer piece of work goes on, its card says all of this. The reply that carries it is in here when all it did
+  // was hand the work on, and then the card takes the line's place; otherwise it is right below, and the line waits.
+  const job = steps.flatMap((x) => [...x.replies, ...x.notes]).findLast((m) => m.run?.job)?.run?.job
+  const folded = useStore((s) => steps.some((x) => x.notes.some((m) => carriesWork(s, m))))
+  const followed = useFollowed(job)
+  if (followed && isLive(followed.work) && !open && !folded) return null
+  if (followed && isLive(followed.work) && !open)
+    return (
+      <div className="backstage backstage--card" data-id={line.key}>
+        <WorkCard work={followed.work} now={followed.now} />
+      </div>
+    )
   return (
     <div className={`backstage ${open ? 'is-open' : ''}`} data-id={line.key}>
       <WorkLine line={text} open={open} onToggle={() => setOpen(!open)} />

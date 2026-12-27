@@ -52,7 +52,8 @@ export function WorkDrawer({
   const ids = useStore((s) => allWorkingIds(s, conversationId))
   const messages = useStore((s) => messagesIn(s, conversationId))
   const remember = drawerFor(conversationId)
-  const running = messages.filter((m) => ids.includes(m.id))
+  // What a colleague does on a request is on the card of the work it is part of, not a reply of its own here.
+  const running = messages.filter((m) => ids.includes(m.id) && !m.run?.handed)
   const busy = running.length > 1
   const [open, setOpen] = useState<boolean>(remember.open ?? busy)
   const [ended, setEnded] = useState<string[]>(remember.done)
@@ -115,7 +116,7 @@ export function WorkDrawer({
     if (over.length) keep([...remember.done, ...over])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [working])
-  const finished = ended.map((id) => messages.find((m) => m.id === id)).filter((m): m is Message => !!m?.run && ENDED.includes(m.run.status))
+  const finished = ended.map((id) => messages.find((m) => m.id === id)).filter((m): m is Message => !!m?.run && !m.run.handed && ENDED.includes(m.run.status))
   if (!running.length && !finished.length) return null
   const counts = [
     running.length > 0 ? L('ui.workDrawer.runningcountReplying', { runningCount: running.length }) : '',
