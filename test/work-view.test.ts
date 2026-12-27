@@ -57,6 +57,19 @@ describe('following a piece of work', () => {
     expect(over.stages[1]).not.toHaveProperty('running')
   })
 
+  it('what the person approved runs in the stage it was asked in, and the wait on them ends with their yes', () => {
+    const asks = step('q', 2, { stage: 'Testar', label: 'Pediu aprovação', what: 'Rodar a suíte', approvalId: 'p', work: 'look', tool: undefined })
+    const yes = (s: Partial<Step>): Step => step('y', 6, { stage: 'Testar', label: 'Aprovado', approvalId: 'p', input: undefined, ...s })
+    const run = (s: Partial<Step>): Message => reply('m1', 'lia', 0, 3, { steps: [step('a', 0, { stage: 'Escrever' }), asks, yes(s)] })
+    const on = view([run({ status: 'running', ms: undefined })])
+    expect(on.state).toBe('working')
+    expect(on.endedAt).toBeUndefined()
+    expect(on.stages.find((s) => s.title === 'Testar')).toMatchObject({ state: 'now', doing: 'Rodar a suíte' })
+    expect(times(on, at(8))).toEqual([['Escrever', [[0, 2]], 2], ['Testar', [[2, 3], [6, 'now']], 3]])
+    const over = view([run({ ms: 4 * MIN }), reply('m2', 'lia', 10, 12, { steps: [step('c', 10, { stage: 'Testar' })] })])
+    expect(times(over)).toEqual([['Escrever', [[0, 2]], 2], ['Testar', [[2, 3], [6, 12]], 7]])
+  })
+
   it('with a new name at every step, only so many stages show, and no step nor time is lost', () => {
     const v = view([reply('m1', 'lia', 0, 30, { steps: Array.from({ length: 20 }, (_, i) => step(`s${i}`, i, { stage: `Etapa ${i}` })) })])
     expect(v.stages).toHaveLength(12)

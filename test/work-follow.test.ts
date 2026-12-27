@@ -16,6 +16,7 @@ import type { Engine } from '../src/core/engines/types'
 import { Gateway, textResult } from '../src/core/gateway'
 import { shellCommand } from '../src/core/platform'
 import { Runner } from '../src/core/runs'
+import { stillWaits } from '../src/shared/run-progress'
 import type { Agent, Message, Settings } from '../src/shared/types'
 import { until as soon } from './helpers/node-link'
 
@@ -83,6 +84,30 @@ afterEach(async () => {
 })
 
 describe('the stages', () => {
+  it('what the person approves is under way in the stage it was asked in, until it is done', async () => {
+    const [go, done] = [join(dir, 'go'), join(dir, 'gone')]
+    mkdirSync(done)
+    plays.lia!.push(async (call) => {
+      await call('bash', { _stage: 'Limpar a pasta', description: 'Apagar o teste', command: `for i in $(seq 200); do [ -e '${go}' ] && break; sleep 0.05; done; rm -rf '${done}'` })
+      return 'preciso do seu ok'
+    })
+    db.saveAgent(agent('lia', { autonomy: 'careful' }))
+    await runner.send('dm', 'limpa')
+    await until(() => db.approvals()[0]?.state === 'pending' && last().run!.status === 'waiting_approval')
+    const deciding = runner.decide(db.approvals()[0]!.id, 'approved')
+    const yes = () => last().run!.steps.find((s) => s.label === 'Aprovado' || s.label === 'Approved')
+    await until(() => yes())
+    expect(yes()).toMatchObject({ status: 'running', stage: 'Limpar a pasta', tool: 'bash' })
+    expect(stillWaits(last().run)).toBe(true)
+    const asked = last().id
+    writeFileSync(go, '')
+    await deciding
+    const over = db.message(asked)!.run!
+    expect(over.steps.filter((s) => s.approvalId).map((s) => [s.status, s.stage])).toEqual([['done', 'Limpar a pasta'], ['done', 'Limpar a pasta']])
+    expect(over.steps.at(-1)!.ms).toBeGreaterThan(0)
+    expect(stillWaits(over)).toBe(false)
+  })
+
   it('go with each step, in the words the agent gave, and never reach the tool', async () => {
     let shown: { name: string; inputSchema: { required?: string[] } }[] = []
     plays.lia!.push(async (call, _p, tools) => {

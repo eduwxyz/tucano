@@ -5085,6 +5085,7 @@ ${note}`,
       await this.finishApproval(ap, decision, reason, always, decider, askEach)
     } finally {
       this.decidingApprovals.delete(id)
+      if (!this.controllers.has(ap.messageId)) db.dropApprovedCall(id, ap.messageId)
     }
   }
 
@@ -5128,6 +5129,22 @@ ${note}`,
     const call = L('core.runs.toolOnConnectornameWithThe', { tool: ap.tool, connectorName: ap.connectorName, canonical: canonical(ap.args) })
     const expired = L('core.runs.expiredWithoutADecision')
     const ran = L('core.runs.ran2')
+
+    // A call the app makes once approved is work under way, in the stage it was asked in, from the yes on: the reply
+    // that asked is over, and with nothing saying it runs the work looked finished until the next one began.
+    const decidedAt = Date.now()
+    const stepId = randomUUID()
+    const askedIn = (steps: Step[]): string | undefined => steps.find((s) => s.approvalId === id)?.stage
+    const makesCall = decision === 'approved' && ![ACCESS_REQUEST, CONNECT_ACCOUNT, OPEN_PR].includes(ap.tool) && ap.connectorId !== COFRE && ap.connectorId !== APPS && ap.tool !== NODE_APPROVED
+    if (makesCall) {
+      const live = this.controllers.get(ap.messageId)?.msg
+      const msg = live ?? db.message(ap.messageId)
+      if (msg?.run) {
+        const stage = askedIn(msg.run.steps)
+        const step: Step = { id: stepId, label: L('core.runs.approved'), approvalId: id, status: 'running', at: decidedAt, tool: ap.tool, ...(stage ? { stage } : {}) }
+        this.update(msg, { run: { ...msg.run, steps: [...msg.run.steps, step] } })
+      }
+    }
 
     let outcome: string
     let ok = false // whether the approved thing went through
@@ -5359,9 +5376,10 @@ ${note}`,
       const connects = ap.tool === CONNECT_ACCOUNT // nothing was approved or refused: an account was connected, or not for now
       const label = decision === 'approved' ? (connects ? L('core.runs.accountConnected2') : L('core.runs.approved')) : decision === 'refused' ? (connects ? L('core.runs.notNow') : L('core.runs.refused')) : L('core.runs.expired')
       // The call the app made once approved is the tool's use; a refusal or an expiry ran nothing.
-      const step: Step = { id: randomUUID(), label, detail: outcome, approvalId: ap.id, status: decision === 'approved' && ok ? 'done' : 'error', ...(attempted && !noCall && ap.tool !== NODE_APPROVED ? { tool: ap.tool } : {}), ...(attempted && ap.account ? { account: ap.account } : {}) } // whose own account it ran on, or whose own profile of the browser a click ran in
+      const stage = askedIn(msg.run.steps)
+      const step: Step = { id: stepId, label, detail: outcome, approvalId: ap.id, status: decision === 'approved' && ok ? 'done' : 'error', at: decidedAt, ...(attempted ? { ms: Date.now() - decidedAt } : {}), ...(stage ? { stage } : {}), ...(attempted && !noCall && ap.tool !== NODE_APPROVED ? { tool: ap.tool } : {}), ...(attempted && ap.account ? { account: ap.account } : {}) } // whose own account it ran on, or whose own profile of the browser a click ran in
       if (live) {
-        live.run!.steps.push(step)
+        live.run!.steps = [...live.run!.steps.filter((s) => s.id !== stepId), step]
         if (shownFile) live.run!.artifactIds = [...(live.run!.artifactIds ?? []), shownFile]
         this.update(live, {})
       } else this.update(msg, {
@@ -5369,7 +5387,7 @@ ${note}`,
           ...msg.run,
           status: msg.run.status === 'waiting_approval' ? 'done' : msg.run.status,
           ...(shownFile ? { artifactIds: [...(msg.run.artifactIds ?? []), shownFile] } : {}),
-          steps: [...msg.run.steps, step]
+          steps: [...msg.run.steps.filter((s) => s.id !== stepId), step]
         }
       })
     }

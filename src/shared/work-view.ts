@@ -99,12 +99,17 @@ function partsOf(run: Run, start: number, over: number | undefined): Part[] {
       const left = run.background?.find((b) => b.step === s.id)
       if (left?.state === 'running') running = left.what
       else if (to !== undefined && left?.endedAt) to = Math.max(to, left.endedAt)
+      else if (isDecision(s, over)) continue // after the reply, with a stretch of its own
       else if (to !== undefined && s.at !== undefined && !isWorkless(s)) to = s.status === 'running' && over === undefined ? undefined : Math.max(to, Math.min(over ?? Infinity, s.at + (s.ms ?? 0)))
     }
     if (running) to = undefined
     return { title: p.title, steps: p.steps, span: { from: p.from, ...(to !== undefined ? { to } : {}) }, ...(running ? { running } : {}) }
   })
 }
+
+// What the person decided once the reply was over: what they approved runs from then on, in the stage it was asked in.
+const isDecision = (s: Step, over: number | undefined): boolean => over !== undefined && !!s.approvalId && s.work !== 'look' && s.at !== undefined && s.at >= over
+const carriedOut = (s: Step): Span => ({ from: s.at!, ...(s.status === 'running' ? {} : { to: s.at! + (s.ms ?? 0) }) })
 
 // Which stretch a file belongs to: the one with the last step that names it, up to when it was written; else the one on
 // at that moment. (Written over later by something that never names it, a branch looked at and back, it stays put.)
@@ -139,17 +144,19 @@ function changesOf(m: Message, parts: readonly Part[]): WorkStage['changes'][] {
   return out
 }
 
-function stageOf(m: Message, id: string, o: { title: string; state: WorkStageState; span: Span; steps: readonly Step[]; images: string[]; changes: WorkStage['changes']; running?: string; part?: boolean }): WorkStage {
+function stageOf(m: Message, id: string, o: { title: string; state: WorkStageState; span: Span; steps: readonly Step[]; images: string[]; changes: WorkStage['changes']; running?: string; part?: boolean; after?: Span[] }): WorkStage {
   const views = stepViews([...o.steps])
-  const doing = o.running ?? (o.span.to === undefined ? doingNowText([...o.steps]) : undefined)
+  const spans = [o.span, ...(o.after ?? [])]
+  const to = spans.some((x) => x.to === undefined) ? undefined : Math.max(...spans.map((x) => x.to!))
+  const doing = o.running ?? (to === undefined ? doingNowText([...o.steps]) : undefined)
   return {
     id,
     agentId: (m.author as { id: string }).id,
     title: o.title,
     state: o.state,
-    spans: [o.span],
+    spans,
     at: o.span.from,
-    ...(o.span.to !== undefined ? { endedAt: o.span.to } : {}),
+    ...(to !== undefined ? { endedAt: to } : {}),
     ...(o.part ? { part: true as const } : {}),
     ...(o.running ? { running: true as const } : {}),
     said: views.flatMap((v) => (v.kind === 'say' ? [v.text] : v.step.note?.trim() ? [v.step.note.trim()] : [])),
@@ -193,7 +200,8 @@ export function workView(o: WorkInput): WorkView | undefined {
       const last = i === shown.length - 1
       const next = shown[i + 1]?.span.from ?? Infinity
       const own = images.filter((a) => (i === 0 || a.createdAt >= p.span.from) && a.createdAt < next).map((a) => a.id)
-      const st = stageOf(m, `${m.id}:${i}`, { ...p, state: p.span.to === undefined ? 'now' : last ? end : 'done', images: own, changes: changes[i]!, part: !!d })
+      const after = p.steps.filter((s) => isDecision(s, over) && (s.status === 'running' || !!s.ms)).map(carriedOut)
+      const st = stageOf(m, `${m.id}:${i}`, { ...p, after, state: p.span.to === undefined || after.some((x) => x.to === undefined) ? 'now' : last ? end : 'done', images: own, changes: changes[i]!, part: !!d })
       // A reply that only passed the work on, or only wrote the answer, is no stage of its own.
       if (d || over === undefined || st.rows.length || st.images.length || st.changes.length || (last && end !== 'done')) stages.push(st)
     })
@@ -202,7 +210,8 @@ export function workView(o: WorkInput): WorkView | undefined {
     const open = o.waitsOnPerson(m)
     if (over !== undefined && (open || !(run.handed && run.status === 'waiting_input')) && (open || run.status === 'waiting_input' || run.status === 'waiting_approval' || ((run.answeredBy || run.answers) && questionsOf(run).length && !run.questions?.some((q) => q.nextSteps)))) {
       const went = replies.find((x) => x.at >= over && x.id !== m.id && (x.run!.handed ?? (x.author as { id: string }).id) === part)
-      const to = open ? undefined : Math.max(over, went?.at ?? over)
+      const decided = run.steps.findLast((s) => isDecision(s, over))?.at
+      const to = open ? undefined : Math.max(over, decided ?? went?.at ?? over)
       stages.push({ id: `${m.id}:you`, agentId, title: '', state: open ? 'you' : 'done', spans: [{ from: over, ...(to !== undefined ? { to } : {}) }], at: over, ...(to !== undefined ? { endedAt: to } : {}), asks: questionHeadline(questionsOf(run)), said: [], rows: [], images: [], changes: [] })
     }
   }

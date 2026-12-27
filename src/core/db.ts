@@ -2638,7 +2638,15 @@ export class Db {
         run: { ...m.run, status: 'interrupted', steps: m.run.steps.map((s) => (s.status === 'running' ? { ...s, status: 'error' } : s)) }
       })
     }
+    for (const r of this.db.prepare("SELECT id, message_id FROM approvals WHERE state = 'approved' AND outcome IS NULL").all() as Row[]) this.dropApprovedCall(str(r['id']), str(r['message_id']))
     return ids
+  }
+
+  // An approved call the app was making and never finished (it closed, or the call broke): no longer running.
+  dropApprovedCall(id: string, messageId: string): void {
+    const m = this.message(messageId)
+    const on = (s: { approvalId?: string; status: string }): boolean => s.approvalId === id && s.status === 'running'
+    if (m?.run?.steps.some(on)) this.saveMessage({ ...m, run: { ...m.run, steps: m.run.steps.map((s) => (on(s) ? { ...s, status: 'error' } : s)) } })
   }
 
   // ---------- kept sessions ----------
