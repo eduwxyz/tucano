@@ -9,7 +9,7 @@ import { L } from '../shared/lang'
 import type { Agent, Connector, Message, Person } from '../shared/types'
 import { ask, badFormat, checkClassifierKey, failure, noAnswer, type ClassifierAnswers, type ClassifierQuestion } from './classifiers'
 import type { ThreadDigest } from './memory'
-import { describeAgent, MAX_ROUTED, REPLY_JSON, routerPrompt } from './router'
+import { describeAgent, MAX_ROUTED, REPLY_JSON, routerPrompt, type RoutingDecision } from './router'
 import { classifierCall } from './telemetry'
 
 export const JEV_MODEL = 'jev' // the routerModel value that picks the routing classifier
@@ -17,6 +17,8 @@ export const JEV_SECRET = 'typesafe:key' // the key an install from before Setti
 const API = 'https://api.typesafe.ai/v1'
 const NOBODY = '__ninguem' // can't clash with a handle: handles never start with "_"
 const EVERYONE = '__todos'
+const UNASSIGNED = '__sem_responsavel'
+const SILENT_AT = 0.7 // below this, let the regular router decide whether the message needs a reply
 const SECOND_AT = 0.3 // a second agent is called when the model gives it at least this
 const TIMEOUT_MS = 10_000
 
@@ -47,7 +49,7 @@ export async function routeJev(opts: {
   thread?: Message
   threads?: ThreadDigest[]
   fetch?: Fetch
-}): Promise<{ agents: Agent[]; reason: string; ms: number } | { error: string; ms: number }> {
+}): Promise<(RoutingDecision | { error: string }) & { ms: number }> {
   const started = Date.now()
   const ms = (): number => Date.now() - started
   const { agents } = opts
@@ -59,6 +61,7 @@ export async function routeJev(opts: {
   for (const a of agents) criteria[a.handle] = describeAgent(a, opts.connectors)
   criteria[EVERYONE] = L('core.jev.everyoneTheMessageIsForThe')
   criteria[NOBODY] = L('core.jev.noOneTheMessageAsksNothing')
+  criteria[UNASSIGNED] = L('core.jev.unassignedRequest')
 
   const questions: ClassifierQuestion[] = [
     {
@@ -75,16 +78,22 @@ export async function routeJev(opts: {
   if (typeof who?.choice !== 'string') return { error: badFormat(target), ms: ms() }
   const probs = who.probabilities ?? {}
   const pct = (h: string): string => `${Math.round((probs[h] ?? 0) * 100)}%`
-  if (who.choice === NOBODY) return { agents: [], reason: `${target.name}, ${pct(NOBODY)}`, ms: ms() }
-  if (who.choice === EVERYONE) return { agents: [...agents], reason: `${target.name}, ${pct(EVERYONE)}`, ms: ms() }
+  if (who.choice === NOBODY) {
+    const score = probs[NOBODY]
+    if (score === undefined || !Number.isFinite(score) || score < SILENT_AT || score > 1)
+      return { kind: 'inconclusive', agents: [], reason: '', ms: ms() }
+    return { kind: 'silent', agents: [], reason: `${target.name}, ${pct(NOBODY)}`, ms: ms() }
+  }
+  if (who.choice === UNASSIGNED) return { kind: 'unassigned', agents: [], reason: '', ms: ms() }
+  if (who.choice === EVERYONE) return { kind: 'picked', agents: [...agents], reason: `${target.name}, ${pct(EVERYONE)}`, ms: ms() }
 
   const first = agents.find((a) => a.handle === who.choice)
-  if (!first) return { error: L('core.jev.enPickedSomeoneOutsideThe', { pt: inSentence(target).pt, en: inSentence(target).en }), ms: ms() }
+  if (!first) return { kind: 'inconclusive', agents: [], reason: L('core.jev.enPickedSomeoneOutsideThe', { pt: inSentence(target).pt, en: inSentence(target).en }), ms: ms() }
   const second = agents
     .filter((a) => a !== first && (probs[a.handle] ?? 0) >= SECOND_AT)
     .sort((a, b) => (probs[b.handle] ?? 0) - (probs[a.handle] ?? 0))[0]
   const picked = [first, ...(second ? [second] : [])].slice(0, MAX_ROUTED)
-  return { agents: picked, reason: `${target.name}, ${picked.map((a) => pct(a.handle)).join(L('core.jev.and'))}`, ms: ms() }
+  return { kind: 'picked', agents: picked, reason: `${target.name}, ${picked.map((a) => pct(a.handle)).join(L('core.jev.and'))}`, ms: ms() }
 }
 
 // ---------- the browser (spec §24) ----------

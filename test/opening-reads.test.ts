@@ -115,8 +115,12 @@ describe.each([['no heritage', undefined], ['a heritage half way', T0 + 10 * 100
 describe('what an opening holds', () => {
   it('nothing of a conversation, an agent or a person a restricted member does not see', () => {
     const { db, people, who } = office()
+    db.setChannelDefaultAgent('open', 'hidden')
+    db.setChannelDefaultAgent('closed', 'worker')
     const bia = open(db, people, who.bia)
     expect(idsOf(bia.conversations).sort()).toEqual(['bia-worker', 'closed', 'open', 'pair'])
+    expect(bia.conversations.find((c) => c.id === 'open')).not.toHaveProperty('defaultAgentId')
+    expect(bia.conversations.find((c) => c.id === 'closed')).toHaveProperty('defaultAgentId', 'worker')
     expect(new Set(bia.messages.map((m) => m.conversationId))).toEqual(new Set(['bia-worker', 'closed', 'open', 'pair']))
     expect(idsOf(bia.agents)).toEqual(['head', 'lead', 'worker', 'tuca'])
     expect(bia.memories.filter((m) => m.scope === 'hidden' || m.scope === 'solo' || (m.privateTo ?? 'bia') !== 'bia')).toEqual([])

@@ -140,10 +140,15 @@ describe('what a restricted member can reach', () => {
   it('the snapshot lists only visible agents and takes the hidden ones out of channel members', () => {
     const { db, people, ana, bia } = team()
     const base = (): Omit<Snapshot, 'people' | 'you' | 'needsName' | 'conversations' | 'inbox'> => ({ settings: {} as Settings, agents: db.agents(), messages: [], connectors: [], approvals: [], memories: [], artifacts: [], computers: [], browsers: [], routines: [], skills: [], platform: 'mac', packaged: false, isolatedComputers: true })
+    db.setChannelDefaultAgent('ch', 'hidden')
     const mine = people.snapshotFor(bia, base())
     expect(mine.agents.map((a) => a.id).sort()).toEqual(['head', 'tuca', 'w1'])
     expect(mine.conversations.map((c) => c.id)).toEqual(['ch'])
     expect(mine.conversations[0]?.members).toEqual(['head'])
+    expect(mine.conversations[0]).not.toHaveProperty('defaultAgentId')
+    const event = { type: 'conversation' as const, conversation: db.conversation('ch')! }
+    expect(people.eventFor(event, bia)).not.toHaveProperty('conversation.defaultAgentId')
+    expect(people.eventFor(event, ana)).toHaveProperty('conversation.defaultAgentId', 'hidden')
     expect(people.snapshotFor(ana, base()).agents).toHaveLength(4)
     expect(db.conversation('ch')?.members).toEqual(['head', 'hidden']) // stored as it was
   })

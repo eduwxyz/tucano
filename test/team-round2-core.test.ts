@@ -118,6 +118,34 @@ describe("3. a channel's threads, wiki capture and summary", () => {
   })
 })
 
+describe('a channel default agent', () => {
+  it('allows channel editors to set or clear a member, and keeps the setting across older clients’ unrelated edits', async () => {
+    const snapshot = () => ana.call<{ conversations: Conversation[]; agents: { id: string; handle: string }[] }>('snapshot')
+    const agents = (await snapshot()).agents
+    const lia = agents.find((a) => a.handle === 'lia')!.id
+    const id = await ana.call<string>('createChannel', { name: 'roteamento', agentIds: [lia] })
+    const choice = async () => (await snapshot()).conversations.find((c) => c.id === id)?.defaultAgentId
+    expect(await choice()).toBeUndefined()
+    await expect(bruno.call('setChannelDefaultAgent', { id, agentId: lia })).rejects.toThrow('Só quem criou o canal ou um admin')
+    await expect(ana.call('setChannelDefaultAgent', { id, agentId: 'unknown' })).rejects.toThrow('Escolha um agente disponível')
+    await expect(ana.call('setChannelDefaultAgent', { id, agentId: agents.find((a) => a.id !== lia)!.id })).rejects.toThrow('Escolha um agente disponível')
+    await carla.call('setChannelDefaultAgent', { id, agentId: lia })
+    await ana.call('setTopic', { id, topic: 'Pautas' })
+    await ana.call('setChannelMembers', { id, agentIds: [lia] })
+    expect(await choice()).toBe(lia)
+    await ana.call('setChannelDefaultAgent', { id, agentId: null })
+    expect(await choice()).toBeUndefined()
+    await ana.call('setChannelDefaultAgent', { id, agentId: lia })
+    await ana.call('setChannelMembers', { id, agentIds: [] })
+    await ana.call('setChannelMembers', { id, agentIds: [lia] })
+    expect(await choice()).toBeUndefined()
+    const dm = await ana.call<string>('openDm', { agentId: lia })
+    await expect(ana.call('setChannelDefaultAgent', { id: dm, agentId: lia })).rejects.toThrow()
+    const pair = await ana.call<string>('openPair', { personId: ids.bruno })
+    await expect(ana.call('setChannelDefaultAgent', { id: pair, agentId: lia })).rejects.toThrow()
+  })
+})
+
 describe("4. a removed person's DM routines", () => {
   it('stay theirs, off while they are away, and come back as they were; a channel routine of theirs goes to the owner', async () => {
     const davi = await join('member', 'Davi')

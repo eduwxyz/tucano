@@ -3,12 +3,13 @@
 // menu and the channel's header open the same ones.
 import { L } from '../../../shared/lang'
 import { Fragment, useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
-import { pairOther, personName, conversationTitle, agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openPair, openThread, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, teamMode, useStore, type Agent, type Conversation, type State, type View } from '../store'
+import { pairOther, personName, conversationTitle, agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openPair, openThread, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelDefaultAgent, setChannelMembers, setThreads, setTopic, shortcut, teamMode, useStore, type Agent, type Conversation, type State, type View } from '../store'
 import { AgentAvatar, Icon, MeAvatar, type IconName } from './ui'
 import { searchClosed, used } from '../usage'
 import { WorkspaceManager } from './WorkspaceManager'
 import { WorkspacePage } from './WorkspacePage'
 import { Modal } from './Modal'
+import { ChannelDefaultAgent } from './ChannelDefaultAgent'
 import { LoginHost } from './LoginTerminal'
 import { FeedbackDialog } from './Feedback'
 import { STORE } from '../../../shared/store'
@@ -126,6 +127,7 @@ function SettingsDialog({ conv, onClose }: { conv?: Conversation; onClose: () =>
   const [name, setName] = useState(conv?.name ?? '')
   const [topic, setTopicText] = useState(conv?.topic ?? '')
   const [threads, setThreadsOn] = useState(!!conv?.threads)
+  const [defaultAgent, setDefaultAgent] = useState<string | null>()
   const [error, setError] = useState<string | null>(null)
   // Saving with no name: the field shakes and goes red, instead of nothing happening.
   const [invalid, setInvalid] = useState(false)
@@ -137,7 +139,8 @@ function SettingsDialog({ conv, onClose }: { conv?: Conversation; onClose: () =>
       : Promise.all([
           channel && editable && name.trim() !== conv.name ? renameChannel(conv.id, name) : undefined,
           channel && editable && topic.trim() !== (conv.topic ?? '') ? setTopic(conv.id, topic) : undefined,
-          editable && threads !== !!conv.threads ? setThreads(conv.id, threads) : undefined
+          editable && threads !== !!conv.threads ? setThreads(conv.id, threads) : undefined,
+          channel && editable && !calledOnly && defaultAgent !== undefined && defaultAgent !== (conv.defaultAgentId ?? null) ? setChannelDefaultAgent(conv.id, defaultAgent) : undefined
         ])
     done.then(onClose, (e: unknown) => setError(message(e)))
   }
@@ -176,6 +179,7 @@ function SettingsDialog({ conv, onClose }: { conv?: Conversation; onClose: () =>
           </span>
         </label>
       )}
+      {conv && channel && editable && !calledOnly && <ChannelDefaultAgent conv={conv} value={defaultAgent} onChange={setDefaultAgent} />}
       {editable && calledOnly && (
         <div className="field">
           <span className="field__label">{L('ui.dialogs.whereTheAgentsAnswer')}</span>
