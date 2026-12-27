@@ -32,8 +32,8 @@ const all = (): HTMLInputElement => document.querySelector<HTMLInputElement>('.s
 const boxes = (): HTMLInputElement[] => [...document.querySelectorAll<HTMLInputElement>('.skill-row input')]
 const count = (): string | null => document.querySelector('[role="status"]')!.textContent
 const dialog = (): Element => document.querySelector('[role="dialog"]')!
-const archive = (): HTMLButtonElement => button('Archive selected')
-const confirm = (): Promise<void> => click(button('Archive selected', dialog()))
+const archive = (): HTMLButtonElement => button('Archive')
+const confirm = (): Promise<void> => click(button('Archive', dialog()))
 
 beforeEach(async () => {
   root = createRoot(document.getElementById('root')!)
@@ -46,8 +46,10 @@ afterEach(async () => {
 
 it('selects just the active rows, allows exceptions, and keeps the selection on cancel', async () => {
   await render()
-  expect(archive().disabled).toBe(true)
-  expect(all().closest('label')?.textContent).toContain('Select all visible skills')
+  // Nothing ticked: no count, nothing to press.
+  expect(archive()).toBeUndefined()
+  expect(count()).toBe('')
+  expect(all().closest('label')?.textContent).toBe('Select all')
   expect(boxes().map((box) => box.getAttribute('aria-label'))).toEqual(['Select skill “first”', 'Select skill “keep”', 'Select skill “linked”'])
   expect(document.querySelector('button input[type="checkbox"]')).toBeNull()
   await tick(all())
@@ -69,7 +71,7 @@ it('selects just the active rows, allows exceptions, and keeps the selection on 
     ['archiveSkill', { id: 'id-first', archived: true }],
     ['archiveSkill', { id: 'id-linked', archived: true }]
   ])
-  expect(count()).toBe('0 selected')
+  expect(count()).toBe('')
   expect(getState().toasts.map((t) => t.text)).toEqual(['2 skills are archived.'])
 })
 
@@ -137,7 +139,7 @@ it('unchecks a queued skill after reactivation and unlocks the list after a sile
     await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
     expect(calls()).toEqual([['archiveSkill', { id: 'id-first', archived: true }]])
     expect([all(), ...boxes()].every((box) => !box.disabled)).toBe(true)
-    expect(count()).toBe('0 selected')
+    expect(count()).toBe('')
     expect(getState().toasts.map((t) => t.text)).toEqual([
       'Couldn’t confirm the archive for 1 skill. Check Skills before retrying. 1 skill changed in the meantime.'
     ])
@@ -152,8 +154,8 @@ it('clears selected rows and keeps navigation separate from selection', async ()
   await render()
   await tick(boxes()[0]!)
   expect(count()).toBe('1 selected')
-  await click(button('Clear selection'))
-  expect(count()).toBe('0 selected')
+  await click(button('Clear'))
+  expect(count()).toBe('')
   await click(document.querySelectorAll('button.skill-line')[2]!)
   expect(document.querySelector('h1')?.textContent).toBe('linked')
   expect(calls()).toEqual([])
@@ -177,7 +179,7 @@ it('prevents a second archive from the detail page while the batch is waiting, t
   await click(button('Archive'))
   expect(calls()[1]).toEqual(['archiveSkill', { id: 'id-linked', archived: true }])
   await saved(1, 'linked')
-  expect(count()).toBe('0 selected')
+  expect(count()).toBe('')
   await click(document.querySelector('.read-group h2 button')!)
   const row = [...document.querySelectorAll('.skill-line--off')].find((el) => el.textContent?.includes('linked'))!
   await click(button('Reactivate', row))
@@ -199,8 +201,8 @@ it('forgets stale selections even when a skill is later reactivated', async () =
   })
   expect(document.querySelector('.skill-selection')).toBeNull()
   await act(async () => port.emit({ type: 'skill', skill: skill('first') }))
-  expect(count()).toBe('0 selected')
-  expect(archive().disabled).toBe(true)
+  expect(count()).toBe('')
+  expect(archive()).toBeUndefined()
 })
 
 it('keeps members read-only', async () => {

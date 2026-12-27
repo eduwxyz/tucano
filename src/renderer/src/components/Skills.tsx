@@ -53,6 +53,9 @@ function Skills({ admin }: { admin: boolean }): ReactNode {
   const allSelected = count > 0 && count === active.length
   const busy = !!phase
   const archiving = phase === 'archiving'
+  useEffect(() => {
+    if (all.current) all.current.indeterminate = count > 0 && !allSelected
+  })
   const toggle = (id: string): void => {
     const next = new Set(selected)
     if (next.has(id)) next.delete(id)
@@ -69,6 +72,7 @@ function Skills({ admin }: { admin: boolean }): ReactNode {
   const edit = (k: Skill): void => setDraft({ id: k.id, name: k.name, description: k.description, body: k.body, agents: k.agents, source: k.source })
   const toList = (): void => setPlace({ kind: 'list' })
   const picker = useRef<HTMLInputElement>(null)
+  const all = useRef<HTMLInputElement>(null)
   // A .skill or SKILL.md: linked first, then the form opens to pick who uses it.
   const importFile = (f: File): void => {
     const r = new FileReader()
@@ -152,26 +156,31 @@ function Skills({ admin }: { admin: boolean }): ReactNode {
         <section className="read-group">
           <h2>{L('ui.skills.inUse')}</h2>
           {admin && (
-            <div className="skill-selection">
+            <div className={`skill-selection ${count ? 'is-on' : ''}`}>
               <label>
                 <input
                   type="checkbox"
+                  aria-label={L('ui.skills.selectAll')}
                   checked={allSelected}
-                  ref={(box) => { if (box) box.indeterminate = count > 0 && !allSelected }}
+                  ref={all}
                   disabled={busy}
                   onChange={() => selectSkills(new Set(allSelected ? [] : active.map((k) => k.id)))}
                 />
-                {L('ui.skills.selectAllVisible')}
+                {!count && L('ui.skills.selectAll')}
               </label>
-              <span className="muted small" role="status">
-                {archiving ? L('ui.skills.archiving') : L('ui.skills.selectedCount', { count })}
+              <span className="skill-selection__count" role="status">
+                {archiving ? L('ui.skills.archiving') : count > 0 && L('ui.skills.selectedCount', { count })}
               </span>
-              <button className="text-btn" disabled={busy || !count} onClick={() => selectSkills(new Set())}>
-                {L('ui.skills.clearSelection')}
-              </button>
-              <button className="btn btn--sm" disabled={busy || !count} aria-busy={archiving} onClick={() => void archiveSelection()}>
-                {L('ui.skills.archiveSelected')}
-              </button>
+              {count > 0 && (
+                <>
+                  <button className="text-btn" disabled={busy} onClick={() => (selectSkills(new Set()), all.current?.focus())}>
+                    {L('ui.skills.clearSelection')}
+                  </button>
+                  <button className="btn btn--sm" disabled={busy} aria-busy={archiving} onClick={() => void archiveSelection()}>
+                    {L('ui.skills.archiveSelected')}
+                  </button>
+                </>
+              )}
             </div>
           )}
           {active.map((k) => (
