@@ -6417,6 +6417,8 @@ ${note}`,
     const { db } = this.deps
     this.keep({ ...this.closedDelegation(d, 'cancelled'), told: true })
     this.stopDelegationWork(d, reason)
+    // What they left running was for it: nobody is called back when it ends.
+    for (const b of db.openBackground()) if (db.message(b.messageId)?.run?.handed === d.id) void this.backgrounds.stop(b.id)
     if (db.conversation(d.conversationId)) this.post(d.conversationId, workThread(d), L('core.runs.nameCancelledThisRequest', { name: by.name, hasReason: !!reason, reason: reason ? reason.replace(/[.\s]+$/, '') : undefined }))
     for (const below of this.openParts(d)) this.cancelDelegation(below, by, reason)
   }
