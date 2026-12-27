@@ -378,6 +378,106 @@ describe('the curator and replies that overlap', () => {
   })
 })
 
+describe('a reading that fell behind', () => {
+  const MIN = 60_000
+  const agent = { id: 'lia', name: 'Lia', handle: 'lia', role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1000, used: 0, grants: {}, memory: 'auto', computer: false, archived: false } as Agent
+  // The same numbers in every run.
+  const dice = (seed: number) => (): number => (seed = (seed * 1_103_515_245 + 12_345) & 0x7fffffff) / 0x7fffffff
+  const place = (): Db => {
+    const db = new Db(':memory:')
+    db.saveAgent(agent)
+    db.createConversation({ id: 'c', kind: 'channel', name: 'geral', members: ['lia'] })
+    return db
+  }
+  // A curator on this database whose model isn't signed in, and all it asked it.
+  const reader = (db: Db, bounded = true) => {
+    const w = fresh()
+    const prompts: string[] = []
+    const waits: number[] = []
+    const count = { read: 0 }
+    const set = w.setDueReading.bind(w)
+    w.setDueReading = (c, at) => (waits.push(at - Date.now()), set(c, at))
+    const reads = { conversation: (id: string) => db.conversation(id), messagesAfter: () => [], messagesSaidAfter: (c: string, at: number) => ((list) => ((count.read += list.length), list))(db.messagesSaidAfter(c, at)), message: (id: string) => db.message(id), saveMessage: () => {}, agents: () => db.agents() }
+    const curator = new WikiCurator({
+      wiki: w,
+      db: bounded ? { ...reads, nthNewestAt: (c, n) => db.nthNewestAt(c, n) } : reads, // without it: everything since the mark
+      settings: () => ({}) as Settings,
+      llm: async (_s, prompt) => {
+        prompts.push(prompt)
+        throw new Error('not signed in')
+      },
+      emitMessage: () => {}
+    })
+    return { w, prompts, waits, count, curator }
+  }
+  beforeEach(() => void (vi.useFakeTimers(), vi.spyOn(console, 'error').mockImplementation(() => {})))
+  afterEach(() => void (vi.useRealTimers(), vi.restoreAllMocks()))
+
+  it('reads what reading everything since the mark would, and as soon', async () => {
+    const read = { now: 0, whole: 0 }
+    let short = 0
+    for (let seed = 1; seed <= 9; seed++) {
+      const rnd = dice(seed * 17)
+      const db = place()
+      const all: Message[] = []
+      const notes = [0.02, 0.4, 0.8][seed % 3]! // sometimes few of the newest messages count
+      let clock = 1_760_000_000_000
+      db.tx(() => {
+        for (let i = 0; i < 350; i++) {
+          clock += Math.floor(rnd() * 6 * MIN) - (rnd() < 0.03 ? 90 * MIN : 0)
+          const x = rnd()
+          const took = rnd() < 0.8 ? rnd() * 5 * MIN : rnd() * 900 * MIN // some end hours after they began
+          const m: Message = { id: `m${i}`, conversationId: 'c', author: { kind: 'system' }, text: rnd() < 0.05 ? ' ' : `${i} ${rnd() < 0.02 ? 'guarda isso na wiki ' : ''}${'palavra '.repeat(Math.ceil(rnd() * 9))}`, at: clock }
+          if (x > notes) m.author = rnd() < 0.5 ? { kind: 'person', id: db.ownerId() } : { kind: 'agent', id: 'lia' }
+          if (m.author.kind === 'agent') m.run = rnd() < 0.1 ? { status: 'working', steps: [] } : { status: 'done', steps: [], endedAt: clock + Math.floor(took) }
+          db.saveMessage(m)
+          all.push(m)
+        }
+        for (const m of all) if (m.author.kind === 'person' && rnd() < 0.3) db.editMessage(m.id, `${m.text} editada`, rnd() < 0.5 ? clock : m.at + Math.floor(rnd() * 900 * MIN))
+      })
+      const now = reader(db)
+      const whole = reader(db, false)
+      for (let k = 0; k < 12; k++) {
+        const mark = k ? all[Math.floor(rnd() * all.length)]!.at + Math.floor(rnd() * 3) - 1 : 0
+        // Kept on purpose: not read a second time.
+        const share = rnd() < 0.7 ? 0.05 : 0.85
+        const kept = all.slice(-120).filter(() => rnd() < share).map((m) => m.id)
+        for (const one of [now, whole]) {
+          one.w.addSource({ title: `Guardada ${k}`, text: 'x', kind: 'message', origin: { conversationId: 'c', messageIds: kept }, by: 'me' })
+          one.w.setMark('c', mark)
+          one.curator.afterReply('c')
+          vi.clearAllTimers()
+          await one.curator.read('c')
+        }
+        expect(now.w.mark('c')).toBe(whole.w.mark('c'))
+        if (now.count.read - read.now < whole.count.read - read.whole) short++
+        Object.assign(read, { now: now.count.read, whole: whole.count.read })
+      }
+      expect(now.waits).toEqual(whole.waits)
+      expect(now.prompts).toEqual(whole.prompts)
+      Object.assign(read, { now: 0, whole: 0 })
+      db.close()
+    }
+    expect(short).toBeGreaterThan(25) // of 108: the short way was taken often enough to say something
+  })
+
+  it('does not open everything said since the mark after each reply', async () => {
+    const db = place()
+    db.tx(() => {
+      for (let i = 0; i < 1000; i++) db.saveMessage({ id: `m${i}`, conversationId: 'c', author: i % 2 ? { kind: 'agent', id: 'lia' } : { kind: 'person', id: db.ownerId() }, text: `${i} ${'z'.repeat(40)}`, at: i, ...(i % 2 ? { run: { status: 'done', steps: [], endedAt: i } } : {}) })
+    })
+    const { w, prompts, curator } = reader(db)
+    const opened = vi.spyOn(db as unknown as { toMessage(r: unknown): Message }, 'toMessage')
+    curator.afterReply('c')
+    await curator.read('c')
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0]).toContain('999 zzz')
+    expect(w.mark('c')).toBe(0)
+    expect(opened.mock.calls.length).toBeLessThan(250) // twice: whether it is time to read, and the reading
+    db.close()
+  })
+})
+
 describe('when the curator reads', () => {
   const NOTHING = JSON.stringify({ worth: false, changes: [] })
   beforeEach(() => void vi.useFakeTimers())

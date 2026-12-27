@@ -22,8 +22,8 @@ export function isNoNews(text: string): boolean {
 
 // A routine's reply that is only the phrase: nothing asked, nothing waiting, nothing made or handed on.
 // Anything that came with it is something the person should see.
-export function noNewsRun(text: string, run: Pick<Run, 'status' | 'question' | 'questions' | 'approvalId' | 'artifactIds' | 'memoryIds' | 'skillChanges' | 'routineIds' | 'services' | 'delegations' | 'proposals' | 'proposal' | 'agentDraft' | 'error'>): boolean {
+export function noNewsRun(text: string, run: Pick<Run, 'status' | 'question' | 'questions' | 'approvalId' | 'artifactIds' | 'memoryIds' | 'skillChanges' | 'routineIds' | 'services' | 'delegations' | 'proposals' | 'proposal' | 'agentDraft' | 'error' | 'result'>): boolean {
   if (run.status !== 'done' || run.error || run.question || run.questions?.length || run.approvalId) return false
-  if (run.artifactIds?.length || run.memoryIds?.length || run.skillChanges?.length || run.routineIds?.length || run.services?.length || run.delegations?.length || run.proposals?.length || run.proposal || run.agentDraft) return false
+  if (run.artifactIds?.length || run.memoryIds?.length || run.skillChanges?.length || run.routineIds?.length || run.services?.length || run.delegations?.length || run.proposals?.length || run.proposal || run.agentDraft || run.result) return false
   return isNoNews(text)
 }

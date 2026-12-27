@@ -138,4 +138,48 @@ describe('the routines page', () => {
     expect(button(/^Lista$/).getAttribute('aria-checked')).toBe('true')
     await click(button(/^Semana$/))
   })
+
+  // It is Wednesday the 18th, 08:00. It ran on Tuesday and turned itself off.
+  const ranOn = (date: string | undefined): Routine => ({ id: 'r6', name: 'Relatório', agentId: 'a1', conversationId: 'd1', prompt: 'r', schedule: { days: [4], time: '09:00', once: true, ...(date ? { date } : {}) }, enabled: false, createdAt: 0, lastAt: new Date(2026, 10, 17, 9, 0).getTime() })
+  const offRow = (): Element => document.querySelector('.rt-row.is-off')!
+  const openList = async (r: Routine): Promise<void> => {
+    fake = { ...fake, routines: [r], messages: { d1: [] } }
+    await act(async () => root.render(<RoutinesPage />))
+    await click(button(/^Lista$/))
+    await click(document.querySelector('.rt-offbtn')!)
+  }
+
+  it('lets a one-off that ran be turned on once it has a date still to come, in the list, in its card and in the week', async () => {
+    const again = ranOn('2026-11-19')
+    await openList(again)
+    expect(offRow().querySelector('.rt-row__done')).toBeNull()
+    await click(offRow().querySelector('.toggle')!)
+    await click(offRow().querySelector('.rt-open')!)
+    await click(document.querySelector('.cal-pop .toggle')!)
+    await click(button(/^Semana$/))
+    expect(document.querySelector('.cal__ev.is-off')?.textContent).toContain('Relatório')
+    await click(document.querySelector('.cal__ev.is-off')!)
+    expect(document.querySelector('.cal-pop__when')?.textContent).toContain('Desligada')
+    await click(document.querySelector('.cal-pop .toggle')!)
+    const on = [expect.objectContaining({ id: 'r6', enabled: true, schedule: again.schedule })]
+    expect(vi.mocked(saveRoutine).mock.calls).toEqual([on, on, on])
+  })
+
+  it('keeps one that is done with its only date without the switch, and out of the week', async () => {
+    await openList(ranOn('2026-11-17'))
+    expect(offRow().querySelector('.rt-row__done')?.textContent).toMatch(/^rodou /)
+    expect(offRow().querySelector('.toggle')).toBeNull()
+    await click(offRow().querySelector('.rt-open')!)
+    expect(document.querySelector('.cal-pop .toggle')).toBeNull()
+    await click(button(/^Semana$/))
+    expect(document.querySelector('.cal__ev')).toBeNull()
+  })
+
+  it('lets one with no date run once more on its next day, and still says that it ran', async () => {
+    await openList(ranOn(undefined))
+    expect(offRow().querySelector('.rt-row__done')?.textContent).toMatch(/^rodou /)
+    await click(offRow().querySelector('.toggle')!)
+    expect(saveRoutine).toHaveBeenCalledWith(expect.objectContaining({ id: 'r6', enabled: true }))
+    await click(button(/^Semana$/))
+  })
 })

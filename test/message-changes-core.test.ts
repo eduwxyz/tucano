@@ -182,3 +182,14 @@ describe('a thread set aside', () => {
     expect(await fails(ana.call('archiveThread', { rootId: reply.id, archived: true }))).not.toBe('')
   })
 })
+
+describe('on a server', () => {
+  // The counts for the desktop's workspace switcher (test/workspace-rename-core.test.ts) read every conversation,
+  // up to four times a second while a reply works.
+  it('nothing is counted for a workspace switcher that is not there', async () => {
+    await send(ana, channel, '@lia fecha a lista')
+    await quiet()
+    await new Promise((r) => setTimeout(r, 400))
+    expect(core.toMain.filter((m) => m['type'] === 'workspace-summary')).toEqual([])
+  })
+})

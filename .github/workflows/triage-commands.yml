@@ -19,7 +19,13 @@ permissions:
 
 jobs:
   triage:
-    if: contains(github.event.comment.body, '/') && github.event.comment.user.type != 'Bot'
+    # Only for the commands themselves: any comment with a link has a "/". A new command in
+    # .github/triage/commands.cjs goes here too.
+    if: >-
+      github.event.comment.user.type != 'Bot' && (
+      contains(github.event.comment.body, '/label') || contains(github.event.comment.body, '/unlabel') ||
+      contains(github.event.comment.body, '/close') || contains(github.event.comment.body, '/reopen') ||
+      contains(github.event.comment.body, '/duplicate'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

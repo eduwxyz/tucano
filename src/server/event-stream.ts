@@ -46,3 +46,15 @@ export function openEventStream(res: ServerResponse, req: { acceptEncoding?: str
     }
   }
 }
+
+// What the core sends a page, as JSON. An event reaches everyone who gets it as it is as one object (Hub.emit,
+// core/people.ts), page after page: the text made for the first serves the rest. Known by the object itself, so no
+// page ever gets the text of another's. An answer to a call (the whole workspace, say) is one page's alone and isn't
+// kept.
+let last: { message: object; json: string } | undefined
+export function messageJson(message: unknown): string {
+  if (last && last.message === message) return last.json
+  const json = JSON.stringify(message)
+  if (typeof message === 'object' && message !== null && 'event' in message) last = { message, json }
+  return json
+}

@@ -5,6 +5,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { L, locale } from '../shared/lang'
 import { firstSentence } from '../shared/errors'
+import { noteText, resultNote, cardText } from '../shared/result'
 import type { CoreEvent } from '../shared/rpc'
 import { cleanTimes, dateAt, describeSchedule, isoDay, MAX_AGENT_ROUTINES, MAX_TIMES, nextRun, QUIET_DAY_MAX, QUIET_IDLE_STOP, QUIET_MAX, QUIET_MIN, routineCap, validDate, validTime, type Schedule, type Agent, type Connector, type Conversation, type Message, type Routine, type RoutineInput, type RunStatus, type Trigger } from '../shared/types'
 import type { Db } from './db'
@@ -677,10 +678,11 @@ export class Routines {
         const latest = this.deps.db.routine(id)
         if (latest) this.store({ ...latest, lastAt: this.now(), lastMessageId: reply.id })
         const title = `${agentName(this.deps.db, r.agentId)} · ${r.name}`
-        const fullText = reply.run?.status === 'done' ? reply.text.trim() : ''
+        const card = reply.run?.status === 'done' ? reply.run.result : undefined
+        const fullText = reply.run?.status === 'done' ? [reply.text.trim(), card && cardText(card)].filter(Boolean).join('\n\n') : ''
         // A person's routine tells them; the team's, only who asked to be told.
         const to = (latest ?? r).scope === 'channel' ? ((latest ?? r).watchers ?? []) : (latest ?? r).owner ? [(latest ?? r).owner!] : undefined
-        if (!to || to.length) this.deps.notify?.(title, outcome(reply), r.conversationId, fullText || undefined, to)
+        if (!to || to.length) this.deps.notify?.(title, card ? `${card.title}. ${outcome(reply)}` : outcome(reply), r.conversationId, fullText || undefined, to)
       })
       .catch((e: unknown) => console.error('[routines]', e))
       .finally(() => {
@@ -769,11 +771,8 @@ export function outcome(reply: Message): string {
     case 'stopped':
       return L('core.routines.wasInterrupted')
   }
-  const plain = reply.text
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/[#*_`>[\]]|\(https?:[^)]*\)/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
+  // Handed over as a card: what's left for the person, or what came of it.
+  const plain = reply.run?.result ? resultNote(reply.run.result) : noteText(reply.text)
   return plain.length > 140 ? `${plain.slice(0, 139)}…` : plain || L('core.routines.done')
 }
 

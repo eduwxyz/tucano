@@ -7,6 +7,8 @@
 import { L } from '../shared/lang'
 import { DELEGATION_KEYS, DELEGATION_MAX, delegationLimits, delegationLimitsError, delegationOverrides, validDelegationLimits } from '../shared/delegation-limits'
 import { priorAgentChanges } from './tuca-apply'
+import { nodeOf } from '../shared/node-link'
+import { workplaceOf } from '../shared/workplace'
 import { safeLimit } from '../shared/limits'
 import { usedShare } from '../shared/limits'
 import { RECOMMENDED_INSTRUCTION_LENGTH } from '../shared/instructions'
@@ -403,6 +405,8 @@ export function readAgent(args: Record<string, unknown>, x: ReadCtx): { text: st
     delegation_limits: { per_reply: limits.perReply, open: limits.open, depth: limits.depth },
     web: a.web !== false,
     computer: !a.computer ? 'none' : a.computerKind === 'mac' ? 'mac' : 'linux',
+    // Only where there is a choice: on a server, with a lent computer given to it.
+    ...(x.connectors.some((c) => nodeOf(c.url) && (a.grants[c.id] ?? 'none') !== 'none') ? { works_on: { now: workplaceOf(a), means: L('core.tucaHelp.worksOnChoice') } } : {}),
     browser: !!a.browser,
     folders: (a.folders ?? []).map((f) => ({ path: f.path, write: !f.readOnly })),
     connectors: Object.entries(a.grants).map(([id, g]) => ({ connector: x.connectors.find((c) => c.id === id)?.name ?? id, level: g === 'read_write' ? 'write' : 'read' })),

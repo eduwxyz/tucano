@@ -398,7 +398,7 @@ export class Servers {
     await this.show(id)
     const v = this.views.get(id)
     if (!v || v.webContents.isDestroyed()) return
-    const go = (): void => v.webContents.send('server:open', { conversationId: note.conversationId, threadId: note.threadId, page: note.page })
+    const go = (): void => v.webContents.send('server:open', { conversationId: note.conversationId, threadId: note.threadId, messageId: note.messageId, page: note.page })
     if (v.webContents.isLoading()) v.webContents.once('did-finish-load', go)
     else go()
   }

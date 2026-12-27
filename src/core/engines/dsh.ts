@@ -7,6 +7,7 @@ import { lastLines, num, parseJson, runCli, type Parser } from './cli'
 import type { Engine, EngineEvent, Turn, Usage } from './types'
 import type { Effort } from '../../shared/types'
 import { L } from '../../shared/lang'
+import { wholeText } from '../../shared/whole-characters'
 
 // DeepSeek Harness, the `dsh` CLI (@deepseek-ai/dsh), on the DeepSeek API or on OpenCode Go
 // (OpenCode's subscription, which serves DeepSeek's models and others). A turn is its
@@ -221,7 +222,7 @@ export function dshPatch(turn: Pick<Turn, 'model' | 'effort' | 'system' | 'web' 
     ...[...OFF, ...(turn.web ? [] : ['tool-web'])].map((id) => ({ id, disabled: true }))
   ]
   if (inserts.length) rows.push({ insert: inserts })
-  return rows.map((r) => `- ${JSON.stringify(r)}`).join('\n') + '\n'
+  return rows.map((r) => `- ${JSON.stringify(r, wholeText)}`).join('\n') + '\n'
 }
 
 // No approval: nobody is there to answer one, and the gateway decides what runs.

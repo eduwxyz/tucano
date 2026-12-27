@@ -16,6 +16,7 @@ export const COUNTED: Record<Method, boolean> = {
   threadMessages: false,
   runSteps: false,
   stepOutput: false,
+  stopBackground: true,
   stopRun: true,
   editMessage: true,
   showVersion: true,

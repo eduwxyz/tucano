@@ -36,6 +36,7 @@ const iris = agent('a1', 'Iris')
 const bob = agent('a2', 'Bob')
 const ANA: WhatsAppChat = { id: '5511900000001@s.whatsapp.net', name: 'Ana', phone: '5511900000001' }
 const BIA: WhatsAppChat = { id: '5511900000002@s.whatsapp.net', name: 'Bia', phone: '5511900000002' }
+const FAMILIA: WhatsAppChat = { id: '120363000000000001@g.us', name: 'Família' }
 const number = (access: WhatsAppAccess[] = [], chats: WhatsAppChat[] = []): WhatsAppNumber => ({
   id: 'n1', name: 'Loja', description: '', kind: 'qr', phone: '5511999990000', status: 'connected', settings: defaultSettings(), access, chats, sentToday: 0, newToday: 0, createdAt: 1
 })
@@ -45,11 +46,11 @@ const show = async (numbers: WhatsAppNumber[]): Promise<void> => {
   let current = numbers
   answers = {
     whatsappState: () => ({ numbers: current }),
-    whatsappChats: () => [ANA, BIA],
+    whatsappChats: () => [ANA, BIA, FAMILIA],
     // The core keeps what it is given, and names the conversations the rows point to.
     whatsappSetAccess: (p) => {
       const { id, access } = p as { id: string; access: WhatsAppAccess[] }
-      const chats = [ANA, BIA].filter((c) => access.some((a) => a.chat === c.id))
+      const chats = [ANA, BIA, FAMILIA].filter((c) => access.some((a) => a.chat === c.id))
       current = current.map((n) => (n.id === id ? { ...n, access, chats } : n))
       return current.find((n) => n.id === id)
     }
@@ -91,8 +92,8 @@ describe("where an agent answers on WhatsApp, on its page", () => {
     ['Só ler', { level: 'read', send: 'ask' }]
   ] as const)('adds a contact that the agent then handles as "%s"', async (mode, expected) => {
     await show([number()])
-    expect(section()!.textContent).toContain('Nenhum contato neste número ainda.')
-    await click(button('Adicionar contato', section()!))
+    expect(section()!.textContent).toContain('Nenhum contato ou grupo neste número ainda.')
+    await click(button('Adicionar contato ou grupo', section()!))
     const dialog = document.querySelector('[role="dialog"]')!
     // All three ways are in view when adding, and one of them is already picked.
     expect([...dialog.querySelectorAll('[role="radio"]')].map((b) => b.textContent)).toEqual(['Manda sozinho', 'Me pergunta antes', 'Só ler'])
@@ -116,9 +117,36 @@ describe("where an agent answers on WhatsApp, on its page", () => {
     expect(saved().at(-1)).toEqual([])
   })
 
+  it('adds a group, where the agent answers when called until it is told to answer every message', async () => {
+    await show([number()])
+    await click(button('Adicionar contato ou grupo', section()!))
+    const dialog = document.querySelector('[role="dialog"]')!
+    expect(contact('Família').textContent).toContain('Grupo')
+    expect(dialog.textContent).not.toContain('só responde quando chamarem')
+    await click(contact('Família'))
+    expect(dialog.textContent).toContain('Em grupo, Iris só responde quando chamarem')
+    await click(button('Liberar 1 conversa', dialog))
+    expect(saved().at(-1)).toEqual([{ agentId: 'a1', chat: FAMILIA.id, level: 'reply', send: 'ask' }])
+    const row = (): Element => section()!.querySelector(`[data-chat="${FAMILIA.id}"]`)!
+    expect(row().textContent).toContain('Só quando chamarem')
+    // The owner chats there too: that quiets nobody, so the line about it isn't shown.
+    expect(section()!.textContent).not.toContain('Se você responder pelo celular')
+  })
+
+  it('warns about a group answered at every message with nobody looking', async () => {
+    await show([number([{ agentId: 'a1', chat: FAMILIA.id, level: 'reply', send: 'auto', wake: 'every' }], [FAMILIA])])
+    expect(section()!.textContent).toContain('responde sem te perguntar')
+    expect(section()!.textContent).toContain('Se você responder pelo celular')
+  })
+
+  it('has no such warning where the agent waits to be called', async () => {
+    await show([number([{ agentId: 'a1', chat: FAMILIA.id, level: 'reply', send: 'auto', wake: 'called' }], [FAMILIA])])
+    expect(section()!.textContent).not.toContain('responde sem te perguntar')
+  })
+
   it('offers a contact another agent answers only to read, and says who answers it', async () => {
     await show([number([{ agentId: 'a2', chat: ANA.id, level: 'reply', send: 'auto' }], [ANA])])
-    await click(button('Adicionar contato', section()!))
+    await click(button('Adicionar contato ou grupo', section()!))
     const dialog = document.querySelector('[role="dialog"]')!
     // Picked to answer: Ana is taken by Bob, Bia is free.
     expect(dialog.querySelector('[role="radio"][aria-checked="true"] strong')!.textContent).toBe('Me pergunta antes')

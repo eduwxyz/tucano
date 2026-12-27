@@ -13,7 +13,7 @@
 // credentials folder or Tucano's data, and never write what runs later (.git, a shell profile). Every
 // call is kept in a log here (NodeLog), for the owner to read what the server ran.
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js'
@@ -21,11 +21,14 @@ import { L } from '../shared/lang'
 import { upgradeCall } from '../shared/tool-aliases'
 import type { Agent, AgentApp, ConnectorStatus, ConnectorTool, NodeLogEntry, ToolClass } from '../shared/types'
 import { META_FLOOR, META_HIGH_RISK } from '../shared/classify'
+import { NODE_FILE_MAX_BYTES, NODE_FILES, NODE_SCREENSHOT, NODE_SHOW_FILE } from '../shared/node-link'
 import { NEVER } from './local-paths'
 import { DESCRIPTION_HINT, maskSecrets } from './step-text'
 import type { AppOutcome } from './apps'
 import type { BrowserOutcome } from './browser'
+import { linuxTools, noShots, type Shooter } from './computer'
 import { textResult, type ToolDef } from './gateway'
+import { carry, fitting, showable, type Shrinker } from './lent-files'
 import { macPath, type MacComputer } from './mac'
 import { systemName } from './platform'
 
@@ -42,12 +45,13 @@ const MAX_SUMMARY = 300
 
 const meta = (floor: ToolClass, highRisk = false): Record<string, unknown> => ({ [META_FLOOR]: floor, ...(highRisk ? { [META_HIGH_RISK]: true } : {}) })
 
-export function nodeTools(machine = systemName()): Tool[] {
+// `shows`: the server takes files to show in the conversation; `screens`: this computer can picture a page.
+export function nodeTools(machine = systemName(), shows = false, screens = false): Tool[] {
   const path = { type: 'string', description: L('core.nodeServer.absolutePathWithOrRelative') }
   return [
     {
       name: NODE_BASH,
-      description: L('core.nodeServer.runsACommandOnThePersons', { machine }),
+      description: L('core.nodeServer.runsACommandOnThePersons', { machine }) + (shows ? ` ${L('core.nodeServer.toShowWhatYouMakeHere')}` : ''),
       inputSchema: { type: 'object', properties: { command: { type: 'string' }, description: { type: 'string', description: DESCRIPTION_HINT() }, timeout_seconds: { type: 'number', description: L('core.nodeServer.upTo600120ByDefault') } }, required: ['command'] },
       annotations: { readOnlyHint: false },
       _meta: meta('write')
@@ -61,7 +65,21 @@ export function nodeTools(machine = systemName()): Tool[] {
       inputSchema: { type: 'object', properties: { path, old_text: { type: 'string' }, new_text: { type: 'string' }, replace_all: { type: 'boolean' } }, required: ['path', 'old_text', 'new_text'] },
       annotations: { readOnlyHint: false },
       _meta: meta('write')
-    }
+    },
+    ...(shows ? showTools(path, screens) : [])
+  ]
+}
+
+// Showing in the conversation, as show_file and screenshot do on an agent's own computer. Reading a file to show
+// it is a read, like node_read_file; opening an address isn't (browser_open's class).
+function showTools(path: Record<string, unknown>, screens: boolean): Tool[] {
+  const title = { type: 'string', description: L('core.nodeServer.shortTitleInPlainWords') }
+  const own = linuxTools().find((t) => t.name === 'screenshot')!.inputSchema as { properties: Record<string, object> }
+  return [
+    { name: NODE_SHOW_FILE, description: L('core.nodeServer.showsAFileOfThisComputer'), inputSchema: { type: 'object', properties: { path, title }, required: ['path'] }, annotations: { readOnlyHint: true } },
+    ...(screens
+      ? [{ name: NODE_SCREENSHOT, description: L('core.nodeServer.takesAPictureOfAPage'), inputSchema: { type: 'object' as const, properties: { ...own.properties, title }, required: ['url'] }, annotations: { readOnlyHint: false }, _meta: meta('write') }]
+      : [])
   ]
 }
 
@@ -92,6 +110,8 @@ export interface NodeReach {
   folders?: () => string[]
   dataDir?: string
   log?: NodeLog // where each call is kept, for the owner
+  shoot?: Shooter // a page's picture, in a window with no one's sign-ins
+  shrink?: Shrinker // makes an image fit the line
 }
 
 // Whether a connector exists only on this computer, so only the node can lend it: one that runs a command
@@ -133,8 +153,9 @@ export class NodeServer {
 
   // Everything the node offers now: its own tools, then the browser's and the lent apps', then each
   // connected connector's enabled tools. A connector that comes or goes shows on the server's next refresh.
-  tools(): Tool[] {
-    const own = nodeTools()
+  // `files`: the largest file the server asking takes to show in its conversation (undefined: it takes none).
+  tools(files?: number): Tool[] {
+    const own = nodeTools(undefined, !!files, !!this.reach.shoot)
     const agent = nodeAgent(this.reach.apps?.lent())
     const fromDefs = (defs: ToolDef[]): Tool[] =>
       defs.map((t) => (READS.test(t.name) ? { name: t.name, description: t.description, inputSchema: t.inputSchema as Tool['inputSchema'], annotations: { readOnlyHint: true } } : { name: t.name, description: t.description, inputSchema: t.inputSchema as Tool['inputSchema'], annotations: { readOnlyHint: false }, _meta: meta('write') }))
@@ -169,21 +190,25 @@ export class NodeServer {
   // An MCP server with this node's tools, for one line to a server (core/node-link.ts makes one per link).
   mcp(): Server {
     const server = new Server({ name: 'tucano-node', version: '1.0.0' }, { capabilities: { tools: {} } })
-    server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: this.tools() }))
+    const files = (): number | undefined => {
+      const says = server.getClientCapabilities()?.experimental?.[NODE_FILES] as { maxBytes?: unknown } | undefined
+      return typeof says?.maxBytes === 'number' && says.maxBytes > 0 ? Math.min(says.maxBytes, NODE_FILE_MAX_BYTES) : undefined
+    }
+    server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: this.tools(files()) }))
     // A server from before the tools moved to English still calls them by their old names.
     server.setRequestHandler(CallToolRequestSchema, async (r) => {
       const { name, args } = upgradeCall(r.params.name, (r.params.arguments ?? {}) as Record<string, unknown>)
-      return this.call(name, args)
+      return this.call(name, args, files())
     })
     return server
   }
 
   // Each call the server makes, kept in the log here with what it asked and how it ended.
-  async call(name: string, args: Record<string, unknown>): Promise<CallToolResult> {
+  async call(name: string, args: Record<string, unknown>, files?: number): Promise<CallToolResult> {
     const at = Date.now()
     let r: CallToolResult
     try {
-      r = await this.run(name, args)
+      r = await this.run(name, args, files)
     } catch (e) {
       this.reach.log?.add({ at, tool: name, summary: summary(name, args), ok: false, ms: Date.now() - at, error: clipText((e as Error).message) })
       throw e
@@ -198,7 +223,42 @@ export class NodeServer {
     return nodePath(String(raw ?? ''), { cwd, folders: this.reach.folders?.() ?? [], dataDir: this.reach.dataDir }, write)
   }
 
-  private async run(name: string, args: Record<string, unknown>): Promise<CallToolResult> {
+  // A file of this computer for the server's conversation: what the file tools may read, no more. An agent often
+  // leaves a picture in the system's temporary folder, which isn't lent: it's told to make it in the working folder.
+  private async show(args: Record<string, unknown>, max: number): Promise<CallToolResult> {
+    const cwd = this.mac.cwd(nodeAgent())
+    const at = this.reachable(args['path'], false)
+    if ('error' in at) return textResult(inTemp(String(args['path'] ?? ''), cwd) ? L('core.nodeServer.temporaryFolderIsntLent', { cwd }) : at.error, true)
+    const file = await showable(at.path, max, this.reach.shrink)
+    return 'error' in file ? textResult(file.error, true) : carry({ name: basename(at.path), title: titleOf(args), data: file.data })
+  }
+
+  private async screen(args: Record<string, unknown>, max: number): Promise<CallToolResult> {
+    if (!this.reach.shoot) return textResult(noShots(), true)
+    const url = String(args['url'] ?? '').trim()
+    if (!URL.canParse(url)) return textResult(L('core.mac.invalidUrlUrl', { url }), true)
+    if (!/^https?:$/.test(new URL(url).protocol)) return textResult(L('core.mac.onlyHttpAndHttpsUrls'), true)
+    let png: Buffer
+    try {
+      png = await this.reach.shoot({ url: new URL(url).toString(), width: Math.min(2560, Math.max(320, Number(args['width']) || 1280)), height: 800, fullPage: args['full_page'] === true })
+    } catch (e) {
+      return textResult(L('core.mac.iCouldntOpenUrlMessage', { url, message: e instanceof Error ? e.message : String(e) }), true)
+    }
+    const fit = await fitting('screen.png', png, max, this.reach.shrink)
+    return 'error' in fit ? textResult(fit.error, true) : carry({ name: 'screen.png', title: titleOf(args), screen: true, data: fit.data })
+  }
+
+  // browser_screenshot, whose `show` would put the picture in this computer's own Tucano: it goes to the server's
+  // conversation, when it takes one.
+  private async browserScreen(agent: Agent, args: Record<string, unknown>, ctx: { conversationId: string; messageId: string }, files?: number): Promise<CallToolResult> {
+    const { show, ...rest } = args
+    const out = await this.reach.browser!.call(agent, 'browser_screenshot', rest, ctx)
+    const image = out.result.content.find((c) => c.type === 'image')
+    if (show !== true || !files || out.result.isError || !image) return asked('browser', out)
+    return carry({ name: 'screen.jpg', title: out.title, screen: true, data: Buffer.from(image.data, 'base64') }, firstText(out.result))
+  }
+
+  private async run(name: string, args: Record<string, unknown>, files?: number): Promise<CallToolResult> {
     const ctx = { conversationId: 'node', messageId: 'node' }
     const agent = nodeAgent(this.reach.apps?.lent())
     const file = async (tool: 'read_file' | 'write_file' | 'edit_file', write: boolean): Promise<CallToolResult> => {
@@ -223,7 +283,14 @@ export class NodeServer {
       }
       case NODE_APPROVED:
         return this.approved(agent, args)
+      case NODE_SHOW_FILE:
+        if (files) return this.show(args, files)
+        break
+      case NODE_SCREENSHOT:
+        if (files) return this.screen(args, files)
+        break
     }
+    if (this.reach.browser && name === 'browser_screenshot') return this.browserScreen(agent, args, ctx, files)
     if (this.reach.browser && name.startsWith('browser_')) return asked('browser', await this.reach.browser.call(agent, name, args, ctx))
     if (this.reach.apps && /^app_/.test(name)) return asked('apps', await this.reach.apps.call(agent, name, args))
     const hit = this.connectorTools().find((t) => t.tool.name === name)
@@ -245,6 +312,13 @@ export class NodeServer {
     }
     return textResult(L('core.nodeServer.nothingToApproveHere'), true)
   }
+}
+
+const titleOf = (args: Record<string, unknown>): string | undefined => (typeof args['title'] === 'string' && args['title'].trim()) || undefined
+// The system's temporary folders, as an agent writes them.
+const inTemp = (raw: string, cwd: string): boolean => {
+  const path = realish(macPath(raw, cwd))
+  return [tmpdir(), '/tmp', '/var/tmp', '/var/folders'].some((d) => inside(path, realish(d)))
 }
 
 // A browser's or app's answer through the node: a risky action it turned down says how to ask for it.
@@ -345,7 +419,8 @@ function untyped(v: unknown, key = ''): unknown {
 export function summary(name: string, args: Record<string, unknown>): string {
   if (name === NODE_BASH) return clipText(String(args['command'] ?? ''))
   if (name === 'node_write_file') return clipText(`${String(args['path'] ?? '')} (${String(args['content'] ?? '').length} B)`)
-  if (name === 'node_read_file' || name === 'node_edit_file' || name === 'node_list') return clipText(String(args['path'] ?? ''))
+  if (name === 'node_read_file' || name === 'node_edit_file' || name === 'node_list' || name === NODE_SHOW_FILE) return clipText(String(args['path'] ?? ''))
+  if (name === NODE_SCREENSHOT) return clipText(String(args['url'] ?? ''))
   return clipText(JSON.stringify(untyped(args)))
 }
 
