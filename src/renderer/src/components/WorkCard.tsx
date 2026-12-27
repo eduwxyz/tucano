@@ -3,7 +3,7 @@
 // the work is over it is the last line of its result: how it was done.
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
-import { lanes, timeOf, widths, type WorkView } from '../../../shared/work-view'
+import { lanes, madeIn, timeOf, widths, type WorkView } from '../../../shared/work-view'
 import { agentById, artifactUrl, openWork, sendMessage, stopRun, useStore } from '../store'
 import { isLive, workNow, workPlace, workTitle } from '../work'
 import { AgentAvatar, agentHex, Icon, roughly } from './ui'
@@ -39,6 +39,15 @@ export function WorkBar({ work, now }: { work: WorkView; now: number }): ReactNo
           <i />
         </span>
       )}
+    </span>
+  )
+}
+
+export function Count({ of: f }: { of: { adds: number; dels: number } }): ReactNode {
+  return (
+    <span className="count">
+      <b>+{f.adds}</b>
+      {f.dels > 0 && <s>−{f.dels}</s>}
     </span>
   )
 }
@@ -137,11 +146,19 @@ function Steer({ messageId, job, onDone }: { messageId: string; job: string; onD
 
 // Over: the way back into how it went, with the same line of colors. `faces`: nothing above it shows who took part.
 export function HowItWasDone({ work, now, faces = false }: { work: WorkView; now: number; faces?: boolean }): ReactNode {
+  const made = madeIn(work)
   return (
     <button type="button" className="how-done" onClick={() => openWork(work.job)}>
       {faces && <Crew ids={work.crew} size={26} />}
       <span className="how-done__main">
-        <b>{L('ui.work.howItWasDone')}</b>
+        <span className="how-done__title">
+          <b>{L('ui.work.howItWasDone')}</b>
+          {made.files > 0 && (
+            <small>
+              {L('ui.work.nFiles', { n: made.files })} <Count of={made} />
+            </small>
+          )}
+        </span>
         <WorkBar work={work} now={now} />
       </span>
       <span className="how-done__time">{roughly(Math.max(1000, timeOf(work, now).worked))}</span>

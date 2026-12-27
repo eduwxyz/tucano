@@ -20618,13 +20618,14 @@ button.agent-card__now:hover {
 }
 .rcard__head {
   display: flex;
+  flex-wrap: wrap; /* on a phone where it stands goes under the title, instead of squeezing it */
   align-items: baseline;
-  gap: 12px;
+  gap: 4px 12px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--border);
 }
 .rcard__title {
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 0;
   margin: 0;
   font-size: 18px;
@@ -20633,7 +20634,7 @@ button.agent-card__now:hover {
 }
 .rcard__badge {
   flex: 0 1 auto;
-  max-width: 50%;
+  max-width: min(100%, max(50%, 240px));
   font-size: 13px;
   color: var(--ok);
 }

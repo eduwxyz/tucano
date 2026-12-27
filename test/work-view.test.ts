@@ -1,7 +1,7 @@
 // A piece of work as a person follows it (src/shared/work-view.ts), in the stages its steps say they are in.
 import { describe, expect, it } from 'vitest'
 import type { Artifact, Delegation, Message, Run, Step } from '../src/shared/types'
-import { changesIn, lanes, spentOn, timeOf, widths, workView, worthFollowing, type WorkInput } from '../src/shared/work-view'
+import { changesIn, lanes, madeIn, spentOn, timeOf, widths, workView, worthFollowing, type WorkInput } from '../src/shared/work-view'
 
 const MIN = 60_000
 const at = (m: number): number => 1_000_000 + m * MIN
@@ -145,6 +145,10 @@ describe('when it is worth a card, and the line of colors on it', () => {
   it('two agents, a second stage after a minute, something left running, or two minutes', () => {
     const alone = view([reply('m1', 'lia', 0, undefined)])
     expect(worthFollowing(alone, at(1))).toBe(false)
+    const set = (whole?: true) => ({ changes: [{ id: 'p', name: 'loja', ...(whole ? { whole } : {}), files: [{ path: 'a.ts', adds: 3, dels: 1, state: 'changed' as const }, { path: 'dela.ts', adds: 9, dels: 9, state: 'changed' as const }], mine: ['a.ts'] }] })
+    const short = view([reply('m1', 'lia', 0, 0.2, set(true))])
+    expect([worthFollowing(short, at(1)), worthFollowing(view([reply('m1', 'lia', 0, 0.2, set())]), at(1))]).toEqual([true, false])
+    expect(madeIn(short)).toEqual({ files: 1, adds: 3, dels: 1 })
     expect(worthFollowing(alone, at(2))).toBe(true)
     const staged = view([reply('m1', 'lia', 0, undefined, { steps: [step('a', 0, { stage: 'Ler' }), step('b', 0.5, { stage: 'Escrever' })] })])
     expect([worthFollowing(staged, at(0.9)), worthFollowing(staged, at(1))]).toEqual([false, true])

@@ -16,7 +16,7 @@ import { PictureView } from './PictureView'
 import { StepOutput } from './ResultCard'
 import { PanelResize } from './SidebarResize'
 import { AgentAvatar, agentHex, duration, Icon, roughly, time } from './ui'
-import { workingNow } from './WorkCard'
+import { Count, workingNow } from './WorkCard'
 
 // The panel's own frame: a title, a way back when something inside is open, and out.
 export function PanelFrame({ title, onBack, children, kind }: { title: string; onBack?: () => void; children: ReactNode; kind: string }): ReactNode {
@@ -261,15 +261,6 @@ function Stage({ stage: s, work, now, open, onToggle, onOpen }: { stage: WorkSta
   )
 }
 
-function Count({ of: f }: { of: Pick<FileChange, 'adds' | 'dels'> }): ReactNode {
-  return (
-    <span className="count">
-      <b>+{f.adds}</b>
-      {f.dels > 0 && <s>−{f.dels}</s>}
-    </span>
-  )
-}
-
 // ---------- the files ----------
 
 interface Note {
@@ -379,7 +370,7 @@ function Files({ work, place, onBack }: { work: WorkView; place: Extract<WorkPla
           {!!set.more && <p className="work-panel__when">{L('ui.work.nMoreFiles', { n: set.more })}</p>}
         </div>
         {notes.length > 0 ? (
-          <div className="files__send">
+          <div className={`files__send ${writing === null ? 'is-ready' : ''}`}>
             <span>{L('ui.work.nothingWasSentYetCode')}</span>
             {writing === null && written.length > 0 && (
               <button type="button" className="btn btn--primary btn--sm" disabled={sending} onClick={() => void send()}>

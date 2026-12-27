@@ -224,6 +224,20 @@
   font-size: 13.5px;
   font-weight: 580;
 }
+.how-done__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+}
+.how-done__title small {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.how-done__title .count b {
+  color: var(--ok);
+  font-size: inherit;
+}
 .how-done .work-bar {
   height: 6px;
   margin-top: 6px;
@@ -489,18 +503,21 @@
   align-items: center;
   gap: 8px;
   min-height: 60px;
-  padding: 0 14px 0 24px;
+  padding: 8px 14px 8px 24px;
 }
 .work-panel__head h2 {
   flex: 1;
   min-width: 0;
   margin: 0;
+  display: -webkit-box;
   overflow: hidden;
   font-size: 17px;
   font-weight: 650;
   letter-spacing: -0.01em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .work-panel__back {
   margin-left: -10px;
@@ -898,12 +915,17 @@
   font-size: 12.8px;
   line-height: 1.8;
   overflow-x: auto;
+  container-type: inline-size; /* what is written about a line is as wide as what shows, not as the longest line */
+}
+/* Every line as wide as the longest one, or its color would end halfway when the code is scrolled sideways. */
+.patch__lines {
+  width: max-content;
+  min-width: 100%;
 }
 .patch__line {
   display: grid;
   grid-template-columns: 46px 20px max-content;
-  width: max-content;
-  min-width: 100%;
+  width: 100%;
   padding-right: 18px;
   font: inherit;
   text-align: left;
@@ -1001,7 +1023,7 @@
   left: 46px;
   display: block;
   width: fit-content;
-  max-width: min(420px, calc(100% - 62px));
+  max-width: min(420px, calc(100cqw - 62px));
   margin: 8px 16px 12px 46px;
   padding: 10px 14px;
   border-radius: 14px;
@@ -1020,9 +1042,12 @@
 .files + .work-panel__when {
   margin-top: 14px;
 }
-.files__send {
+/* With something to send it stays in sight; while a request is being written it never covers the box. */
+.files__send.is-ready {
   position: sticky;
   bottom: 0;
+}
+.files__send {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -1040,6 +1065,7 @@
 /* ---------- writing about one spot ---------- */
 .note-box {
   box-sizing: border-box;
+  scroll-margin-block: 20px;
   width: 280px;
   padding: 11px;
   border-radius: 16px;
@@ -1079,7 +1105,7 @@
 .patch .note-box {
   position: sticky;
   left: 46px;
-  width: min(420px, calc(100% - 62px));
+  width: min(420px, calc(100cqw - 62px));
   margin: 8px 16px 12px 46px;
   box-shadow: 0 0 0 1.5px var(--primary);
 }

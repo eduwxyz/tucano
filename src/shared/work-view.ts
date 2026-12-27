@@ -2,7 +2,7 @@
 // them. A piece of work is a job (src/core/jobs.ts): what one message set off, over every reply of every agent
 // that took part. Nothing is kept for it: it is read off those replies, so it is the same while they work and after.
 // A stage is the steps that say they are in it (src/core/step-stage.ts), and its time is theirs.
-import type { ChangeSet, FileChange } from './patch'
+import { totals, type ChangeSet, type FileChange } from './patch'
 import { questionHeadline, questionsOf } from './questions'
 import { isWorkless, stillWaits } from './run-progress'
 import { doingNowText, stepViews, type StepRowView } from './step-view'
@@ -313,11 +313,24 @@ export function changesIn(view: Pick<WorkView, 'stages'>): { messageId: string; 
   return out.filter((c) => c.set.files.length)
 }
 
-// Work worth following: more than one agent on it, something left running, or long already; sooner once it is in its
-// second stage. Anything shorter is a reply like any other, and its own line says enough.
+// How much it changed, in all: each file once, and only the ones the work itself changed.
+export function madeIn(view: Pick<WorkView, 'stages'>): { files: number; adds: number; dels: number } {
+  const all = new Map<string, FileChange>()
+  let more = 0
+  const cut = new Set<string>()
+  for (const { messageId, set } of view.stages.flatMap((s) => s.changes)) {
+    const place = set.whole ? set.id : `${set.id} ${messageId}`
+    for (const f of set.files) if (!set.mine || set.mine.includes(f.path)) all.set(`${place} ${f.path}`, f)
+    if (set.more && !cut.has(place)) (cut.add(place), (more += set.more))
+  }
+  return { files: all.size + more, ...totals([...all.values()]) }
+}
+
+// Work worth following: more than one agent on it, something left running, files of a project changed, or long already;
+// sooner once it is in its second stage. Anything shorter is a reply like any other, and its own line says enough.
 export const LONG_WORK_MS = 2 * 60_000
 const STAGED_WORK_MS = 60_000
-export const worthFollowing = (v: WorkView, now: number): boolean => v.crew.length > 1 || v.waits.length > 0 || (v.endedAt ?? now) - v.startedAt >= (v.stages.filter((s) => s.title).length > 1 ? STAGED_WORK_MS : LONG_WORK_MS)
+export const worthFollowing = (v: WorkView, now: number): boolean => v.crew.length > 1 || v.waits.length > 0 || v.stages.some((s) => s.changes.some((c) => c.set.whole)) || (v.endedAt ?? now) - v.startedAt >= (v.stages.filter((s) => s.title).length > 1 ? STAGED_WORK_MS : LONG_WORK_MS)
 
 export interface Lane {
   from: number

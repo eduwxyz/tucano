@@ -64,25 +64,27 @@ export function Diff({ patch, onLine, under, marked }: { patch: FilePatch; onLin
   const lines = all ? patch.lines : patch.lines.slice(0, SHOWN)
   return (
     <div className="patch">
-      {lines.map((l, i) =>
-        l.kind === 'gap' ? (
-          <span key={i} className="patch__gap">
-            {l.same > 0 ? L('ui.work.nSameLines', { n: l.same }) : ' '}
-          </span>
-        ) : (
-          <Fragment key={i}>
-            <button type="button" className={`patch__line is-${l.kind} ${marked?.(i) ? 'is-marked' : ''}`} disabled={!onLine} title={onLine ? L('ui.work.writeAboutThisLine') : undefined} onClick={() => onLine?.(i, l)}>
-              <i>{l.n ?? ''}</i>
-              <em aria-hidden>{SIGN[l.kind]}</em>
-              <code>
-                <Code text={l.text} part={parts.get(i)} />
-                {l.text === '' && ' '}
-              </code>
-            </button>
-            {under?.(i)}
-          </Fragment>
-        )
-      )}
+      <div className="patch__lines">
+        {lines.map((l, i) =>
+          l.kind === 'gap' ? (
+            <span key={i} className="patch__gap">
+              {l.same > 0 ? L('ui.work.nSameLines', { n: l.same }) : ' '}
+            </span>
+          ) : (
+            <Fragment key={i}>
+              <button type="button" className={`patch__line is-${l.kind} ${marked?.(i) ? 'is-marked' : ''}`} disabled={!onLine} title={onLine ? L('ui.work.writeAboutThisLine') : undefined} onClick={() => onLine?.(i, l)}>
+                <i>{l.n ?? ''}</i>
+                <em aria-hidden>{SIGN[l.kind]}</em>
+                <code>
+                  <Code text={l.text} part={parts.get(i)} />
+                  {l.text === '' && ' '}
+                </code>
+              </button>
+              {under?.(i)}
+            </Fragment>
+          )
+        )}
+      </div>
       {patch.lines.length > lines.length && (
         <button type="button" className="patch__more link" onClick={() => setAll(true)}>
           {L('ui.work.showTheOtherNLines', { n: patch.lines.length - lines.length })}
