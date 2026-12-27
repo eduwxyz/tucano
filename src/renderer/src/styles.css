@@ -10068,6 +10068,62 @@ kbd {
 }
 
 /* ---------- skills ---------- */
+.skill-selection,
+.skill-selection label,
+.skill-row,
+.skill-row__pick {
+  display: flex;
+  align-items: center;
+}
+/* With something ticked it stays in sight: unticking the few to keep happens far down the list. */
+.skill-selection {
+  gap: 14px;
+  min-height: 46px;
+  font-size: 13px;
+}
+.skill-selection.is-on {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.skill-selection label {
+  align-self: stretch;
+  gap: 14px;
+  cursor: pointer;
+}
+.skill-selection__count {
+  white-space: nowrap;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.skill-selection .btn {
+  margin-left: auto;
+}
+/* Wide enough for a thumb: a near miss would open the skill. */
+.skill-row__pick {
+  align-self: stretch;
+  margin-left: -14px;
+  padding: 0 14px;
+  cursor: pointer;
+}
+.skill-selection input,
+.skill-row__pick input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}
+.skill-row > .skill-line {
+  flex: 1;
+  min-width: 0;
+}
+.skill-row input,
+.skill-row > .skill-line {
+  scroll-margin-top: 56px; /* tabbing back up, not under the bar */
+}
 .skill-line {
   width: 100%;
   display: flex;
@@ -10080,7 +10136,8 @@ kbd {
   color: inherit;
   cursor: pointer;
 }
-.skill-line + .skill-line {
+.skill-line + .skill-line,
+.skill-row + .skill-row {
   border-top: 1px solid var(--border);
 }
 .skill-line > .icon {
