@@ -425,7 +425,17 @@ export const NEEDS: Record<Method, Need> = {
   whatsappHistory: 'admin',
   whatsappTemplates: 'admin',
   whatsappSubscribe: 'admin',
-  whatsappReplaceKeys: 'admin'
+  whatsappReplaceKeys: 'admin',
+  // Slack bots: who connects a bot and which agent reads or answers each channel is the admins' to say
+  slackState: 'admin',
+  slackAdd: 'admin',
+  slackUpdate: 'admin',
+  slackRemove: 'admin',
+  slackConnect: 'admin',
+  slackDisconnect: 'admin',
+  slackChannels: 'admin',
+  slackSetAccess: 'admin',
+  slackReplaceTokens: 'admin'
 }
 
 // An agent's computer: anyone who sees the agent may look at it again (its page does, opening);

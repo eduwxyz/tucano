@@ -23,7 +23,7 @@ export const kindOfRule = (tool: string): string | undefined => ((ACTION_KINDS a
 export const computerOfRule = (connectorId: string): string | undefined => (connectorId === COMPUTADOR ? L('shared.always.computer') : undefined)
 
 // What asks each time by design: the browser and the apps (each click is its own), a key, an access, an account.
-const EACH_TIME_IN = new Set(['navegador', 'apps', COFRE, 'github', 'whatsapp']) // WhatsApp's is the number's: whatsappAlways
+const EACH_TIME_IN = new Set(['navegador', 'apps', COFRE, 'github', 'whatsapp', 'slack-bot']) // WhatsApp & Slack bots use per-chat/channel always rules
 const EACH_TIME = new Set([ACCESS_REQUEST, CONNECT_ACCOUNT, 'open_pr'])
 
 // The rules "always allow" saves on the agent; none when this can't be allowed for good.
@@ -42,7 +42,10 @@ export function alwaysRules(a: Asked, runner = isRunner(a.tool)): string[] {
 export const whatsappAlways = (a: Pick<Approval, 'connectorId' | 'tool' | 'args' | 'highRisk'>): boolean =>
   a.connectorId === 'whatsapp' && a.tool === 'whatsapp_send' && !a.highRisk && !(a.args['first_contact'] === true && a.args['template'] !== undefined)
 
-export const canAlways = (a: Asked): boolean => alwaysRules(a).length > 0 || whatsappAlways(a)
+export const slackAlways = (a: Pick<Approval, 'connectorId' | 'tool' | 'highRisk'>): boolean =>
+  a.connectorId === 'slack-bot' && a.tool === 'slack_send' && !a.highRisk
+
+export const canAlways = (a: Asked): boolean => alwaysRules(a).length > 0 || whatsappAlways(a) || slackAlways(a)
 
 // Whether a connector's tool waits for an ok when whoever looks after the agent asks for it, with nothing from
 // outside read yet: what the agent's page counts, by the same verdict its calls get (src/core/runs.ts).

@@ -334,7 +334,16 @@ export const COUNTED: Record<Method, boolean> = {
   whatsappHistory: false,
   whatsappTemplates: false,
   whatsappSubscribe: true,
-  whatsappReplaceKeys: true
+  whatsappReplaceKeys: true,
+  slackState: false,
+  slackAdd: true,
+  slackUpdate: true,
+  slackRemove: true,
+  slackConnect: true,
+  slackDisconnect: true,
+  slackChannels: false,
+  slackSetAccess: true,
+  slackReplaceTokens: true
 }
 
 export const USAGE_ACTIONS = Object.keys(COUNTED).filter((m) => COUNTED[m as Method])
@@ -476,6 +485,7 @@ export const WINDOWS = [
   'feedback',
   'sign_in',
   'whatsapp',
+  'slack',
   'specialty',
   'mini_app',
   'import_team',

@@ -16,3 +16,12 @@ Pra trocar de app: na página do conector, **Seu app do Slack**.
 - O Slack diz que o app precisa de aprovação: num workspace de empresa, o admin aprova em **Gerenciar apps**; depois, **Autorizar no navegador**.
 - "redirect_uri did not match": o app foi criado com o link de outro workspace do Tucano. Crie de novo pelo link deste.
 - O login não volta pro Tucano: outro programa está na porta dos gatilhos (outro Tucano aberto, por exemplo). Feche-o e autorize de novo.
+
+## Bots do Slack (Socket Mode)
+Se quiser que agentes conversem e respondam no Slack **como um bot próprio** (em canais ou mensagens diretas) em tempo real, cadastre um bot em **Configurações › Conexões › Bots do Slack**:
+1. Clique no link para criar o app já preenchido com **Socket Mode** ligado, permissões de bot e assinatura de eventos.
+2. Em **Basic Information › App-Level Tokens**, gere um token (`xapp-…`) com o escopo `connections:write`.
+3. Em **OAuth & Permissions**, instale no workspace e copie o **Bot User OAuth Token** (`xoxb-…`).
+4. Convide o bot aos canais (`/invite @bot`) e escolha, por agente e por canal ou DM, quem só lê, quem responde (pedindo aprovação ou sozinho) e se o agente acorda só quando chamado (`@bot`, nome ou resposta em thread do bot) ou em toda mensagem.
+
+O Socket Mode abre uma conexão de saída por WebSocket — não precisa de endereço público nem túnel. Os tokens ficam cifrados no cofre do sistema. Não conecte o mesmo App-Level Token (`xapp-…`) em dois programas ao mesmo tempo: o Slack divide os eventos entre as conexões ativas.

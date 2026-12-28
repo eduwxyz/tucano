@@ -6,7 +6,7 @@ import { L, lang, locale } from '../../../shared/lang'
 import { overMonthlyLimit } from '../../../shared/limits'
 import { sectorName } from '../../../shared/org'
 import { actionLabel, innerActions, isRunner } from '../../../shared/composio'
-import { alwaysRules, whatsappAlways } from '../../../shared/always'
+import { alwaysRules, slackAlways, whatsappAlways } from '../../../shared/always'
 import { ruleTool, runnerRules } from '../../../shared/classify'
 import { kindLabel, actionVerb, COMPUTADOR, shellActions, takenAway } from '../../../shared/actions'
 import { isValidElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type DragEvent, type ReactNode, type RefObject } from 'react'
@@ -134,6 +134,7 @@ import { PersonFace } from './leve/team/bits'
 import { AttachButton, AttachedList, DropOverlay, isFile, pastedFiles, touchScreen, MessageDraft, useAttachments, useFileDrop, type Attached } from './Attachments'
 import { AgentAvatar, Icon, type IconName, MeAvatar, ago, ownColor, duration, roughly, time, tokens, usd, useJustEnded } from './ui'
 import { WhatsAppBody, WhatsAppTitle } from './WhatsAppApproval'
+import { SlackBotBody, SlackBotTitle } from './SlackBotApproval'
 import { KeyRequestCard } from './Vault'
 import { ConnectAccountCard, isConnectRequest } from './ConnectorStore'
 import { historyStatus } from '../approval-history'
@@ -3869,16 +3870,17 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
   const kinds = command ? shellActions(String(approval.args['command'] ?? '')) : []
   const gone = command ? takenAway(String(approval.args['command'] ?? '')) : []
   // "Sempre permitir": a connector tool for good, or, for a command, that kind of action on that computer.
-  // A WhatsApp send: shown as the message itself. "Always" means that conversation's sends go alone, never for a first contact.
+  // A WhatsApp or Slack bot send: shown as the message itself. "Always" means that conversation's sends go alone.
   const whatsapp = approval.connectorId === 'whatsapp'
-  // It changes who answers alone on the number, which is the admins' to set (Configurações › Celular).
+  const slackBot = approval.connectorId === 'slack-bot'
+  // It changes who answers alone on the number/bot, which is the admins' to set in Settings › Connections.
   const admin = useStore(amAdmin)
-  const canAlways = whatsapp ? admin && whatsappAlways(approval) : !runner && alwaysRules(approval).length > 0
-  // The agent answers every conversation of the number: "always" lets it answer all of them alone, and says so.
-  const everyChat = whatsapp && approval.args['every_chat'] === true
+  const canAlways = whatsapp ? admin && whatsappAlways(approval) : slackBot ? admin && slackAlways(approval) : !runner && alwaysRules(approval).length > 0
+  // The agent answers every conversation of the number (or all DMs of a Slack bot): "always" says so.
+  const everyChat = (whatsapp && approval.args['every_chat'] === true) || (slackBot && approval.args['all_dms'] === true)
   const alwaysTitle = everyChat
     ? L('ui.conversation.fromNowOnTheAgentSendsOnEvery', { name: agent?.name, hasName: agent?.name != null })
-    : whatsapp
+    : whatsapp || slackBot
     ? L('ui.conversation.fromNowOnTheAgentSendsOn', { name: agent?.name, hasName: agent?.name != null })
     : command
     ? L('ui.conversation.fromNowOnTheAgentDoesItAlone', { name: agent?.name, hasName: agent?.name != null, kinds: kinds.map((k) => kindLabel(k).toLocaleLowerCase(locale())).join(', ') })
@@ -3896,11 +3898,11 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
   // An ordinary connector call leads with the reason, in the agent's words, and says the action and its target
   // right under it. Where the action is what must be read first (high risk, a command, a click, a runner, an
   // access), it is the title and the reason comes under it.
-  const plain = !approval.highRisk && !whatsapp && !runner && !command && approval.tool !== ACCESS_REQUEST && approval.connectorId !== 'apps' && approval.connectorId !== 'navegador'
+  const plain = !approval.highRisk && !whatsapp && !slackBot && !runner && !command && approval.tool !== ACCESS_REQUEST && approval.connectorId !== 'apps' && approval.connectorId !== 'navegador'
   // A long reason is a paragraph, not a title.
   const why = approval.why?.trim() ?? ''
   const reason1st = plain && !!why && why.length <= 140 && !why.includes('\n')
-  const showArgs = approval.tool !== ACCESS_REQUEST && approval.connectorId !== 'apps' && approval.connectorId !== 'navegador' && !whatsapp && !runner && !command && summary.shown.length > 0
+  const showArgs = approval.tool !== ACCESS_REQUEST && approval.connectorId !== 'apps' && approval.connectorId !== 'navegador' && !whatsapp && !slackBot && !runner && !command && summary.shown.length > 0
   // The rest waits behind "Ver detalhes", except when nothing on the card says what it is done to.
   const [open, setOpen] = useState(!decided && !command && (approval.highRisk || (showArgs && !targetMeta)))
   const route = (team || !!approval.account) && <ApprovalRoute approval={approval} agent={agent} requester={requester} decider={decider} you={you} {...(approval.account ? { account: accountOf?.name ?? L('ui.conversation.someoneElse') } : {})} />
@@ -3922,6 +3924,8 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
       <h3 className="approval__title" tabIndex={-1}>
         {whatsapp ? (
           <WhatsAppTitle approval={approval} agent={agent?.name ?? L('ui.conversation.agent')} />
+        ) : slackBot ? (
+          <SlackBotTitle approval={approval} agent={agent?.name ?? L('ui.conversation.agent')} />
         ) : reason1st ? (
           why.replace(/\.$/, '')
         ) : (
@@ -3974,6 +3978,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
         </div>
       )}
       {whatsapp && <WhatsAppBody approval={approval} />}
+      {slackBot && <SlackBotBody approval={approval} />}
       {/* A command that deletes says what goes, in a line of its own: its words are often about something else. */}
       {command && gone.length > 0 && (
         <p className="approval__gone">
@@ -4109,7 +4114,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
               {(canAlways || forGood) && <span className="approval__grow" />}
               {canAlways && (
                 <button className="btn approval__allow" disabled={asking} title={alwaysTitle} onClick={() => decide('approved', undefined, true)}>
-                  <span className="approval__allow-label">{everyChat ? L('ui.conversation.approveAndAlwaysSendAlone') : whatsapp ? L('ui.conversation.approveAndAlwaysSendInThis') : L('ui.conversation.approveAndAlwaysAllow')}</span>
+                  <span className="approval__allow-label">{everyChat ? L('ui.conversation.approveAndAlwaysSendAlone') : whatsapp || slackBot ? L('ui.conversation.approveAndAlwaysSendInThis') : L('ui.conversation.approveAndAlwaysAllow')}</span>
                 </button>
               )}
               {forGood && (

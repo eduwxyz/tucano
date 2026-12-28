@@ -24,6 +24,7 @@ import { WIKI_TOOL_NAMES, WIKI_TOOLS, wikiCall, type Wiki } from './wiki'
 import { BROWSER_LOOKS, BROWSER_TOOL_NAMES, browserStep, browserTools, NAVEGADOR, type Browser } from './browser'
 import { APP_TOOL_NAMES, APPS, appStep, appTools, type DesktopApps } from './apps'
 import { chatKey, WHATSAPP, WHATSAPP_TOOL_NAMES, type WhatsApp } from './whatsapp'
+import { SLACK_BOT, SLACK_TOOL_NAMES, slackChatKey, type Slack } from './slack'
 import { artifactKind, COMPUTER_TOOL_NAMES, computerTools, folderToLend, stepFor, type Computers } from './computer'
 import type { Vault } from './vault'
 import { COFRE, keyNameError, loginOrigin, REQUEST_KEY } from '../shared/vault'
@@ -57,7 +58,7 @@ import { ALWAYS_LOAD, missingArgs, textResult, type Gateway, type Session, type 
 import { Followups, replyKey } from './followups'
 import { sessionConfig, Sessions, type SessionPlan, type Shown } from './sessions'
 import { formatAnswers, MAX_CONTEXT_LENGTH, MAX_DESCRIPTION_LENGTH, MAX_LABEL_LENGTH, MAX_OPTIONS, MAX_QUESTION_LENGTH, MAX_QUESTIONS, MAX_STEPS, MIN_OPTIONS, hasOpenSteps, isNextSteps, parseNextSteps, parseQuestions, questionHeadline, questionsAsText, questionsOf, type Answer, type Decision } from '../shared/questions'
-import { alwaysRules, commandsAllowed, whatsappAlways } from '../shared/always'
+import { alwaysRules, commandsAllowed, slackAlways, whatsappAlways } from '../shared/always'
 import { classifierFor, providerSpec, type ClassifierJob, type ClassifierConfig } from '../shared/classifiers'
 import { JEV_MODEL, routeJev } from './jev'
 import { chimeIn, ROUTER_HISTORY, route, routerTurn, screenHandoff } from './router'
@@ -414,6 +415,7 @@ export interface RunnerDeps {
   browser?: Pick<Browser, 'call' | 'approved'> & Partial<Pick<Browser, 'loginSites'>> // without it, no agent has a browser
   apps?: Pick<DesktopApps, 'call' | 'approved'> // without it, no agent uses the person's apps
   whatsapp?: Pick<WhatsApp, 'has' | 'tools' | 'call' | 'approved' | 'always' | 'what'> // without it, no agent has WhatsApp
+  slack?: Pick<Slack, 'has' | 'tools' | 'call' | 'approved' | 'always' | 'what'> // without it, no agent has Slack bots
   routines?: Pick<Routines, 'schedule' | 'cancel' | 'forAgent'> // without it, agents can't schedule
   notify?: (title: string, body: string, conversationId?: string, kind?: 'approval' | 'question' | 'done', threadId?: string, to?: string[], messageId?: string) => void // threadId: a click opens that thread too; to: the people it's for (unset: everyone who sees the conversation); messageId: the message a click goes to
   // The classifier that picks who replies, when one is chosen in Settings › Classifiers. `key` and
@@ -580,7 +582,7 @@ const doneTitle = (agent: Agent, msg: Message | undefined): string => {
 }
 
 // emptyRetried: this reply already goes on from one that ended without writing anything (see `continue`).
-type ReplyOpts = { background?: string[]; lane?: string; routineCurrent?: () => boolean; study?: boolean; webhook?: boolean; askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; again?: boolean; task?: string; work?: string; routine?: boolean; routineAsk?: string; continues?: string; threadId?: string; trigger?: string; replyTo?: string; for?: string[]; outside?: boolean; whatsapp?: string; handed?: string; emptyRetried?: boolean; rev?: number } // again: it tries by itself after a failure that passes; rev: what the message it answers was when this was asked for (revision); for: person id(s) it's for, read fresh when it starts (an answer back or follow-up); whatsapp: woken by messages of that WhatsApp conversation (chatKey)
+type ReplyOpts = { background?: string[]; lane?: string; routineCurrent?: () => boolean; study?: boolean; webhook?: boolean; askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; again?: boolean; task?: string; work?: string; routine?: boolean; routineAsk?: string; continues?: string; threadId?: string; trigger?: string; replyTo?: string; for?: string[]; outside?: boolean; whatsapp?: string; slack?: string; handed?: string; emptyRetried?: boolean; rev?: number } // again: it tries by itself after a failure that passes; rev: what the message it answers was when this was asked for (revision); for: person id(s) it's for, read fresh when it starts (an answer back or follow-up); whatsapp/slack: woken by messages of that external conversation (chatKey)
 
 // What a person wrote into a reply that was already running (`send` with mode 'steer'): the agent
 // reads it with its next tool result, and the reply's own chain carries it, in their words, from the
@@ -1903,11 +1905,18 @@ export class Runner {
   // `chat`: the conversation they came from (chatKey): what was read there may be answered there alone.
   // `chat`: woken by a WhatsApp conversation (chatKey). Each one is a thread of its own in the DM, titled `title`:
   // its own session, so what one contact wrote never counts as read when answering another (whatsappHold).
-  async runInbound(agent: Agent, conv: Conversation, note: string, task: string, chat?: string, title?: string): Promise<Message | undefined> {
+  async runInbound(agent: Agent, conv: Conversation, note: string, task: string, chat?: string, title?: string, opts?: { kind?: 'whatsapp' | 'slack'; threadKey?: string }): Promise<Message | undefined> {
     if (this.paused || agent.archived) return undefined
-    const threadId = chat ? this.inboundThread(conv.id, chat, title ?? note) : undefined
+    const kind = opts?.kind ?? 'whatsapp'
+    const threadId = opts?.threadKey || chat ? this.inboundThread(conv.id, opts?.threadKey ?? chat!, title ?? note, kind === 'slack' ? 'sl' : 'wa') : undefined
     this.post(conv.id, threadId, note)
-    return this.startReply(agent, conv, { depth: 1, task, outside: true, ...(threadId ? { threadId } : {}), ...(chat ? { whatsapp: chat } : {}) })
+    return this.startReply(agent, conv, {
+      depth: 1,
+      task,
+      outside: true,
+      ...(threadId ? { threadId } : {}),
+      ...(chat ? (kind === 'slack' ? { slack: chat } : { whatsapp: chat }) : {})
+    })
   }
 
   // One reply of the agent's in a thread, on `task`, after a note people read there (an agent studying to be
@@ -1918,9 +1927,9 @@ export class Runner {
     return this.startReply(agent, conv, { depth: 1, task, threadId, study: true }, { parallel: true })
   }
 
-  // The thread a WhatsApp conversation's wakes go to in this DM: found by an id made from both, or started.
-  private inboundThread(conversationId: string, chat: string, title: string): string {
-    const id = `wa-${createHash('sha256').update(`${conversationId}\n${chat}`).digest('hex').slice(0, 32)}`
+  // The thread an external conversation's wakes go to in this DM: found by an id made from both, or started.
+  private inboundThread(conversationId: string, chat: string, title: string, prefix: 'wa' | 'sl' = 'wa'): string {
+    const id = `${prefix}-${createHash('sha256').update(`${conversationId}\n${chat}`).digest('hex').slice(0, 32)}`
     if (!this.deps.db.message(id)) {
       const m: Message = { id, conversationId, author: { kind: 'system' }, text: title, at: Date.now() }
       this.deps.db.saveMessage(m)
@@ -2746,8 +2755,8 @@ export class Runner {
     // The same, by where it came from, for WhatsApp (whatsappHold): the conversations whose messages were read
     // (chatKey), and whether anything else from outside was. An earlier reply here that read only WhatsApp says which.
     const readBefore = history.filter((m) => m.author.kind === 'agent' && m.author.id === agent.id && !!m.run?.outside)
-    let outsideElse = (!!opts.outside && !opts.whatsapp) || !!routineAsk?.routine?.event || readBefore.some((m) => !m.run!.outsideChats)
-    const chatsRead = new Set<string>([...(opts.whatsapp ? [opts.whatsapp] : []), ...readBefore.flatMap((m) => m.run!.outsideChats ?? [])])
+    let outsideElse = (!!opts.outside && !opts.whatsapp && !opts.slack) || !!routineAsk?.routine?.event || readBefore.some((m) => !m.run!.outsideChats)
+    const chatsRead = new Set<string>([...(opts.whatsapp ? [opts.whatsapp] : []), ...(opts.slack ? [opts.slack] : []), ...readBefore.flatMap((m) => m.run!.outsideChats ?? [])])
     // Who scheduled each routine in the transcript: its person (the owner by the workspace's name); the team's, none.
     const scheduledBy = (id: string): string | undefined => {
       const r = db.routine(id)
@@ -2810,6 +2819,7 @@ export class Runner {
     const apps = this.deps.gateway && agent.apps?.length ? this.deps.apps : undefined
     // The team's WhatsApp numbers send as their owner: an agent reaches them working for an admin, or woken there.
     const whatsapp = this.deps.gateway && (!!opts.whatsapp || isAdmin(db.person(requester.id) ?? requester)) ? this.deps.whatsapp : undefined
+    const slack = this.deps.gateway && (!!opts.slack || isAdmin(db.person(requester.id) ?? requester)) ? this.deps.slack : undefined
     const routines = this.deps.gateway ? this.deps.routines : undefined
     const skills = this.deps.gateway ? this.deps.skills : undefined
     const mySkills = skills?.forAgent(agent.id) ?? []
@@ -3187,6 +3197,7 @@ ${note}`,
       ...(browser ? browserTools().map(withStage) : []),
       ...(apps ? appTools(agent).map(withStage) : []),
       ...(whatsapp?.has(agent.id) ? whatsapp.tools() : []),
+      ...(slack?.has(agent.id) ? slack.tools() : []),
       ...(routines ? [SCHEDULE_ROUTINE, CANCEL_ROUTINE] : []),
       ...(skills ? [...(mySkills.length ? [READ_SKILL] : []), PROPOSE_SKILL] : []),
       ...(wiki ? WIKI_TOOLS : []),
@@ -4378,6 +4389,73 @@ ${note}`,
           return clip(textResult(out.text, !!out.isError))
         }
 
+        // The team's Slack bots: reading, sending and reacting are steps; a write that asks first becomes an approval.
+        if (slack && SLACK_TOOL_NAMES.has(name)) {
+          const t0 = Date.now()
+          const step: Step = { id: randomUUID(), label: 'Slack', detail: '', status: 'running', ...(name === 'slack_read' || name === 'slack_channels' ? { work: 'look' as const } : {}) }
+          flush()
+          msg.run = { ...msg.run!, steps: [...closeThinking('done', THOUGHT()), ...staged([step])] }
+          save()
+          const close = (status: Step['status'], patch: Partial<Step> = {}): Step[] => msg.run!.steps.map((s) => (s.id === step.id ? { ...s, ...patch, status, ms: Date.now() - t0 } : s))
+          const p = await policyNow()
+          const hold = (botId: string, channelId: string): 'auto' | 'ask' | 'off' => {
+            const v = verdict({ cls: 'write', kinds: ['send'], p })
+            if (v.off) return 'off'
+            if (!v.run) return 'ask'
+            const here = slackChatKey(botId, channelId)
+            return p.guard !== false && (outsideElse || [...chatsRead].some((c) => c !== here)) ? 'ask' : 'auto'
+          }
+          let out: Awaited<ReturnType<typeof slack.call>>
+          try {
+            out = await slack.call({ id: agent.id, name: agent.name }, name, args, { hold })
+          } catch (e) {
+            msg.run = { ...msg.run!, steps: andThink(close('error')) }
+            stepStarted = Date.now()
+            save()
+            return textResult(e instanceof Error && e.message ? e.message : L('core.runs.slackDidntAnswerJustNow'), true)
+          }
+          if (out.outside) sawWhatsApp(out.seen)
+          const shown = { label: out.step.label, detail: out.step.detail }
+          if (out.approval) {
+            if (questions || approval) {
+              msg.run = { ...msg.run!, steps: andThink(close('error', shown)) }
+              save()
+              return textResult(L('core.runs.thereIsAlreadyARequestWaiting'), true)
+            }
+            approval = {
+              id: randomUUID(),
+              hash: approvalHash(SLACK_BOT, name, out.approval.args),
+              agentId: agent.id,
+              conversationId: conv.id,
+              messageId: msg.id,
+              connectorId: SLACK_BOT,
+              connectorName: 'Slack',
+              tool: name,
+              args: out.approval.args,
+              why: out.approval.why,
+              highRisk: false,
+              state: 'pending',
+              createdAt: Date.now(),
+              expiresAt: Date.now() + settings.approvalTtlHours * 3_600_000,
+              requestedBy: requester.id,
+              ...(behalf ? { behalf } : {})
+            }
+            db.createApproval(approval)
+            emit({ type: 'approval', approval: db.approval(approval.id)! })
+            msg.run = { ...msg.run!, approvalId: approval.id, steps: andThink(close('done', { label: L('core.runs.askedForApproval'), detail: out.approval.detail, work: 'look' })) }
+            stepStarted = Date.now()
+            save()
+            notifyApproval(L('core.runs.nameAsksForApproval', { name: agent.name }), `${out.approval.detail}: ${out.approval.why}`)
+            return textResult(
+              L('core.runs.approvalRequestCreatedThe3', { pt: okFrom(approval).pt, en: okFrom(approval).en })
+            )
+          }
+          msg.run = { ...msg.run!, steps: andThink(close(out.isError ? 'error' : 'done', shown)) }
+          stepStarted = Date.now()
+          save()
+          return clip(textResult(out.text, !!out.isError))
+        }
+
         if (name === REQUEST_KEY && keyTool) {
           const vault = this.deps.vault!
           const keyName = asksKeys && typeof args['name'] === 'string' ? args['name'].trim() : ''
@@ -5323,6 +5401,10 @@ ${note}`,
       this.deps.whatsapp.always(ap.agentId, ap.args)
       db.addActivity({ personId: decider, kind: 'approval.always', target: ap.agentId, detail: { connector: ap.connectorName, tool: ap.tool } })
     }
+    if (always && decision === 'approved' && slackAlways(ap) && this.deps.slack) {
+      this.deps.slack.always(ap.agentId, ap.args)
+      db.addActivity({ personId: decider, kind: 'approval.always', target: ap.agentId, detail: { connector: ap.connectorName, tool: ap.tool } })
+    }
     const settings = await this.deps.settings()
     // Who decided, or (expired) who it was waiting on: the requester.
     const who = decider ?? ap.requestedBy
@@ -5457,6 +5539,30 @@ ${note}`,
       } else if (decision === 'approved') {
         outcome = L('core.runs.didntSendWhatsappIsntAvailable')
         task = L('core.runs.meApprovedWhatButWhatsapp', { me, what })
+      } else {
+        outcome = decision === 'refused' ? L('core.runs.nothingWasSent') : expired
+        task = L('core.runs.meDidntAnswerTheRequestFor6', { me, decision, what, hasReason: (decision === 'refused') ? (!!reason) : undefined, reason })
+      }
+    } else if (ap.connectorId === SLACK_BOT) {
+      const sl = this.deps.slack
+      const what = sl ? sl.what(ap.args, ap.tool) : L('core.runs.sendingASlackMessage')
+      if (decision === 'approved' && sl) {
+        attempted = true
+        let r: { ok: boolean; text: string }
+        try {
+          r = await sl.approved(ap.agentId, ap.args, ap.tool)
+        } catch (e) {
+          r = { ok: false, text: e instanceof Error && e.message ? e.message : L('core.runs.slackDidntAnswer') }
+        }
+        ok = r.ok
+        const sends = ap.tool === 'slack_send'
+        outcome = r.ok ? (sends ? L('core.runs.sent') : L('core.runs.done')) : sends ? L('core.runs.didntSendText', { text: r.text }) : L('core.runs.didntDoItText', { text: r.text })
+        task = r.ok
+          ? L('core.runs.meApprovedWhatAndTheAppDid', { me, what, hasSends: !!sends, text: r.text })
+          : L('core.runs.meApprovedWhatButItWasNot', { me, what, hasSends: !!sends, text: r.text })
+      } else if (decision === 'approved') {
+        outcome = L('core.runs.didntSendSlackIsntAvailable')
+        task = L('core.runs.meApprovedWhatButSlack', { me, what })
       } else {
         outcome = decision === 'refused' ? L('core.runs.nothingWasSent') : expired
         task = L('core.runs.meDidntAnswerTheRequestFor6', { me, decision, what, hasReason: (decision === 'refused') ? (!!reason) : undefined, reason })
