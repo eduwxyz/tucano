@@ -163,6 +163,7 @@ describe('G. every event reaches only who may see what it is about', () => {
       skill_removed: { event: { type: 'skill_removed', id: 's1' }, is: 'shown' },
       wiki: { event: { type: 'wiki' }, is: 'shown' },
       whatsapp: { event: { type: 'whatsapp' }, is: 'hidden' },
+      slack: { event: { type: 'slack' }, is: 'hidden' },
       docs: { event: { type: 'docs' }, is: 'shown' },
       people: { event: { type: 'people', people: db.people() }, is: 'shown' },
       inbox: { event: { type: 'inbox' }, is: 'own' },
