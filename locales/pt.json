@@ -10976,6 +10976,9 @@
   "core.delegations.goOnWithThese": "O que voltou aqui já pode seguir: peça a próxima parte dele agora, se houver. Não espere o que ainda está andando, que é outra coisa.",
   "core.delegations.pieceParam": "O que esta parte entrega, em 1 ou 2 palavras: \"Roteiro\". A pessoa lê.",
   "core.delegations.subjectParam": "Só quando pediram várias coisas (quatro vídeos, três clientes): de qual delas é esta parte, em 1 a 4 palavras, igual em todas as partes dela. Um pedido por coisa, mesmo pro mesmo agente: andam lado a lado, e cada uma segue assim que a parte dela volta.",
+  "core.views.cantUseTool": "Esta tela não pode usar \"{name}\".",
+  "core.views.fromTheView": "Pela tela do {name}",
+  "core.views.notShown": "Esta tela não é mais mostrada.",
   "ui.work.work": "Trabalho",
   "ui.work.workingOnIt": "Trabalhando nisso",
   "ui.work.waitingForYou": "Esperando você",
@@ -11044,5 +11047,16 @@
   "ui.decisions.choose": "Escolher",
   "ui.decisions.chooseLabel": "Escolher {label}",
   "ui.decisions.seeItLarge": "Ver grande",
-  "ui.lightbox.askForAChange": "Pedir uma mudança"
+  "ui.lightbox.askForAChange": "Pedir uma mudança",
+  "ui.views.allow": "Mostrar telas",
+  "ui.views.askDomains": "Ela carrega código ou dados de: {list}. O que ela mostra pode ser enviado pra lá.",
+  "ui.views.askLead": "É uma página feita por {name}, que roda separada do Tucano. O que ela quiser mudar ou enviar pelo conector pede a sua confirmação antes. A resposta vale pra todas as telas de {name}.",
+  "ui.views.askTitle": "{name} pode mostrar este resultado numa tela interativa",
+  "ui.views.couldntChange": "Não consegui mudar isso.",
+  "ui.views.keepText": "Deixar só o texto",
+  "ui.views.setting": "Telas interativas",
+  "ui.views.settingDomains": "Pode carregar de: {list}.",
+  "ui.views.settingHint": "Mostra os resultados deste conector como páginas embaixo da resposta, quando ele tem uma. Desligado, as respostas são só texto.",
+  "ui.views.tag": "tela",
+  "ui.views.unanswered": "Esta tela não pede mais nada: você disse não algumas vezes. Abra a conversa de novo pra usar."
 }

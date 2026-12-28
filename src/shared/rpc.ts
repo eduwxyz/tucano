@@ -4,6 +4,9 @@ import type { MiniApp } from './types'
 
 // What a mini-app's call comes back as (src/core/mini-apps.ts callMiniApp).
 export type MiniAppCallResult = { ok: true; result: unknown } | { ok: false; error: string; confirm?: true }
+// A connector's view under a reply (src/core/connector-views.ts): the question first, then its page and data.
+export type ConnectorViewShown = { id: string; connectorId: string; name: string; tool: string; agentId: string; conversationId: string; domains: string[] } & ({ state: 'ask' } | { state: 'on'; page: string; input: Record<string, unknown>; result: unknown })
+export type ConnectorViewCall = MiniAppCallResult
 // What a page asks of its own data, and a change to it as open pages hear it (src/core/mini-apps.ts).
 export type MiniAppDataOp = { op: 'list' } | { op: 'put'; id: string; value: unknown } | { op: 'remove'; id: string } | { op: 'summary'; text: string }
 export type MiniAppDataChange = { op: 'put'; id: string; value: unknown; by?: string; at: number } | { op: 'remove'; id: string; at: number }
@@ -163,6 +166,7 @@ export interface Api {
   setConnectorToken(p: { id: string; token: string }): Promise<void>
   setConnectorIcon(p: { id: string; icon: string }): Promise<void> // the picture it wears; empty goes back
   setConnectorScope(p: { id: string; scope: ConnectorScope }): Promise<void> // whose its account is: the team's, or each person's (nothing saved is deleted)
+  setConnectorViews(p: { id: string; on: boolean; view?: string }): void // whether it may show views; view: the one asked about, whose domains go with the yes
   setConnectorTimeout(p: { id: string; timeoutSeconds: number | null }): Promise<void> // custom per-call timeout in seconds; null resets to 120 s
   connectMyAccount(p: { id: string; approval?: string }): Promise<{ url?: string }> // my own account on a connector that is each person's; url: on a server, the sign-in page to open; approval: the request_account card it was clicked on
   setMyConnectorToken(p: { id: string; token: string; approval?: string }): Promise<void> // the same, for one that takes a token
@@ -189,6 +193,8 @@ export interface Api {
   decideApproval(p: { id: string; decision: 'approved' | 'refused'; reason?: string; always?: boolean; askEach?: boolean }): void // always: the agent may use that tool without asking again; askEach: an access given asking before each use
   miniAppCall(p: { appId: string; name: string; args: Record<string, unknown>; confirmed?: boolean }): Promise<MiniAppCallResult> // a mini-app's call; one that writes only once confirmed in the window
   miniAppData(p: { appId: string; op: MiniAppDataOp }): Promise<MiniAppCallResult> // what a mini-app keeps of its own: its records and its summary line
+  connectorView(p: { id: string }): ConnectorViewShown | null // a connector's view under a reply; null: not to be shown
+  connectorViewCall(p: { id: string; name: string; args: Record<string, unknown>; confirmed?: boolean }): Promise<ConnectorViewCall> // its page's call; one that writes only once confirmed in the window
   pinMiniApp(p: { id: string; pinned: boolean }): void // in my sidebar, or out of it
   addMemory(p: { scope: MemoryScope; text: string }): void
   editMemory(p: { id: string; text: string }): void
