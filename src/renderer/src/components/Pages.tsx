@@ -813,7 +813,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
             <strong>{L('ui.pages.nameIsArchived', { name: savedName })}</strong> {L('ui.pages.itDoesntReplyDoesntRunRoutines')}
           </span>
           {admin && existing?.kind !== 'tuca' && (
-            <button className="btn btn--sm btn--ghost" onClick={() => void confirmDeleteAgent({ id: draft.id, name: savedName })}>
+            <button className="btn btn--sm btn--ghost" onClick={() => void confirmDeleteAgent({ handle: existing?.handle ?? draft.handle, id: draft.id, name: savedName })}>
               {L('ui.pages.deleteForGood')}
             </button>
           )}

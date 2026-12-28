@@ -101,6 +101,7 @@ const show = async (lia: Partial<Agent> = {}, people: Person[] = [ANA]): Promise
     agents: [{ ...LIA, ...lia }, THEO],
     connectors: [],
     conversations: [],
+    dialog: null,
     people,
     ready: true,
     tabs: { agent: 'ferramentas' },
@@ -113,6 +114,22 @@ const show = async (lia: Partial<Agent> = {}, people: Person[] = [ANA]): Promise
         <Dialogs />
       </>
     )
+  })
+  await settle()
+}
+// The list of archived agents, with this one in it.
+const showList = async (lia: Partial<Agent>): Promise<void> => {
+  state = {
+    ...state,
+    agents: [{ ...LIA, archived: true, ...lia }, THEO],
+    conversations: [],
+    dialog: { kind: 'archived' },
+    people: [ANA],
+    ready: true,
+    you: 'ana'
+  }
+  await act(async () => {
+    root.render(<Dialogs />)
   })
   await settle()
 }
@@ -138,7 +155,8 @@ const button = (label: string): Element | undefined => [...document.querySelecto
 const openMenu = async (): Promise<void> => {
   await click(document.querySelector('.agent-hero__more')!)
 }
-const question = (): Element | null => document.querySelector('[role="dialog"]')
+// The last one: a question can be over the list of archived agents.
+const question = (): Element | null => [...document.querySelectorAll('[role="dialog"]')].at(-1) ?? null
 const title = (): string | null | undefined => question()?.getAttribute('aria-label')
 // Another name in the field, which stays there: another agent has the @handle, so nothing is saved.
 const typeUnsaved = async (name: string): Promise<void> => {
@@ -255,4 +273,65 @@ describe("when the agent's name changes with its page open", () => {
     await show({ archived: true, deleted: true, name: 'Nina' })
     expect(document.querySelector('.archived-banner strong')?.textContent).toBe('Nina was deleted.')
   })
+})
+
+// An import can bring an agent with no name: its @handle is what is asked for then.
+describe.each([
+  {
+    ask: async (lia: Partial<Agent>): Promise<void> => {
+      await show({ archived: true, ...lia })
+      await click(button('Delete for good'))
+    },
+    where: 'on its page'
+  },
+  {
+    ask: async (lia: Partial<Agent>): Promise<void> => {
+      await showList(lia)
+      await click(document.querySelector('.member__delete')!)
+    },
+    where: 'in the list of archived agents'
+  }
+])('deleting an agent for good $where', ({ ask }) => {
+  const confirm = (): Element => question()!.querySelector('.btn--danger')!
+
+  it.each([
+    { name: '', saved: 'an empty name' },
+    { name: '  \t ', saved: 'a name with only spaces' }
+  ])('asks for its @handle with $saved', async ({ name }) => {
+    await ask({ handle: 'agente', name })
+    expect(confirm().matches(':disabled')).toBe(true)
+    expect(title()).toBe('Delete @agente for good?')
+    expect(question()?.textContent).toContain('Messages written by @agente remain')
+    expect(question()?.textContent).toContain('Type @agente to confirm')
+    expect(confirm().textContent).toBe('Delete @agente')
+    const typed = question()!.querySelector('input')!
+    await type(typed, '   ')
+    expect(confirm().matches(':disabled')).toBe(true)
+    await type(typed, '@agente')
+    expect(confirm().matches(':disabled')).toBe(false)
+    await click(confirm())
+    expect(asked.mock.calls).toEqual([['deleteAgent', { id: 'a1' }]])
+  })
+
+  it('asks for its name when it has one', async () => {
+    await ask({})
+    expect(title()).toBe('Delete Lia for good?')
+    expect(question()?.textContent).toContain('Type Lia to confirm')
+    expect(confirm().matches(':disabled')).toBe(true)
+  })
+
+  it('stays blocked with nothing to type', async () => {
+    await ask({ handle: '', name: ' ' })
+    expect(confirm().matches(':disabled')).toBe(true)
+    expect(title()).toBe('Delete the agent for good?')
+    expect(question()!.querySelector('input')).toBeNull()
+  })
+})
+
+it('asks for the @handle the agent has, not the one in the field', async () => {
+  await show({ archived: true, name: '' })
+  await type(field('@handle'), 'theo')
+  await click(button('Delete for good'))
+  expect(title()).toBe('Delete @lia for good?')
+  expect(question()?.textContent).toContain('Type @lia to confirm')
 })
