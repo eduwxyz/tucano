@@ -76,6 +76,7 @@ import { settingsPatchError } from './settings-patch'
 import { WikiCurator } from './wiki-curator'
 import { WikiReviewer } from './wiki-review'
 import { extractFile, extractLink } from './wiki-extract'
+import { writtenText } from './written-text'
 import { Docs } from './docs'
 import { DocsBrain } from './docs-brain'
 import { mayApprove } from '../shared/doc-access'
@@ -3151,7 +3152,7 @@ const api: Handlers = {
     if (!a || !people.canSeeConversation(ctx.person, db.conversation(a.conversationId)) || !people.artifactVisible(ctx.person, a)) return null
     const file = join(dataDir, 'artifacts', a.id, a.name)
     try {
-      return readFileSync(file, 'utf8').slice(0, 2_000_000)
+      return writtenText(readFileSync(file)).slice(0, 2_000_000)
     } catch {
       return null
     }
