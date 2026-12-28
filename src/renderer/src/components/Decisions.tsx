@@ -387,7 +387,7 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, re
             if (o.image)
               return (
                 <PictureOption key={i} id={o.image} label={o.label}>
-                  <button role={multiple ? 'checkbox' : 'radio'} aria-checked={on} aria-label={L('ui.decisions.chooseLabel', { label: o.label })} className={`btn btn--sm ${on ? 'btn--primary' : ''} ${focus === i ? 'is-focus' : ''}`} onMouseEnter={() => setFocus(i)} onClick={() => pick(i)}>
+                  <button data-use="picture_choose" role={multiple ? 'checkbox' : 'radio'} aria-checked={on} aria-label={L('ui.decisions.chooseLabel', { label: o.label })} className={`btn btn--sm ${on ? 'btn--primary' : ''} ${focus === i ? 'is-focus' : ''}`} onMouseEnter={() => setFocus(i)} onClick={() => pick(i)}>
                     {on && <Icon name="check" size={12} />} {L('ui.decisions.choose')}
                   </button>
                   {o.description && <span className="ask-option__detail">{o.description}</span>}

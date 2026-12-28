@@ -24,8 +24,8 @@ app, a browser, the phone) never send usage data themselves, so:
 The exception is what only a window sees, which it hands to its core (the `trackUsage` call), never anywhere else:
 the introduction's screens, kept in memory until it ends with a yes, and how the app is moved around in
 (`src/renderer/src/usage.ts`), every 10 seconds. The core checks them against the same lists as everything else
-and accepts only `onboarding_step`, `onboarding_completed`, `screen_viewed`, `window_closed`, `feature_used` and
-`lost_signal` that way. A window hands over 60 events a minute at most.
+and accepts only `onboarding_step`, `onboarding_completed`, `screen_viewed`, `window_closed`, `feature_used`, `change_asked`
+and `lost_signal` that way. A window hands over 60 events a minute at most.
 
 ## Where it goes
 
@@ -102,15 +102,17 @@ catalog as `custom`.
 | `onboarding_completed` | window → core | The introduction ends with a yes | `flow`, `engine` (the first agent's harness, or none) |
 | `engine_connected` | core | A harness becomes signed in, or the introduction's setup fails or is cancelled | `engine`, `method` (subscription, api_key, oauth, none), `result` (ok, failed, cancelled) |
 | `agent_created` | core | An agent is made | `engine`, `model`, `computer` (none, linux, mac), `source` (tuca, manual, import; `store` and `template` reserved) |
-| `turn_completed` | core | Each agent reply ends | `engine`, `model`, `effort` (low, medium, high, xhigh, none), `origin` (person, routine, agent, webhook, other), `status` (done, error, stopped), `duration_ms`, `first_output_ms`, `queue_ms`, `start_ms`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `tool_calls`, `compacted` |
+| `turn_completed` | core | Each agent reply ends | `engine`, `model`, `effort` (low, medium, high, xhigh, none), `origin` (person, routine, agent, webhook, other), `status` (done, error, stopped), `duration_ms`, `first_output_ms`, `queue_ms`, `start_ms`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `tool_calls`, `compacted`, `helpers` |
+| `work_done` | core | A longer piece of work, the kind that gets a card of its own, comes to rest: done, stopped or failed. Taken up again, it counts again | `status` (done, error, stopped), `duration_ms` (the work itself), `waited_ms` (waiting on the person), `agents`, `subjects` (the things asked in it, when they were told apart; 0 otherwise), `stages`, `files`, `lines` (in and out), `pictures`, `left_running` (commands left running), `copies` (separate copies of a project) |
 | `routine_run` | core | A routine run ends | `trigger` (schedule, webhook, manual, event), `status` (done, error, stopped), `duration_ms` |
 | `connector_added` | core | A connector is added | `type` (a catalog id, or custom), `result` (ok, failed) |
 | `error_shown` | core | A reply fails, or a call from a window is refused | `area` (turn, action, connector, engine), `code` (see below), `action` (what was being done, as in `action_done`) |
 | `action_done` | core | A person does something that has no event of its own: saves a routine, archives a thread, adds a memory. The same action again within a minute counts once | `action` (the name of the app's own call, such as `saveRoutine`; the list is `USAGE_ACTIONS`) |
 | `setting_changed` | core | A person changes a setting | `setting` (which one, such as `quietHours`; never to what; the list is `USAGE_SETTINGS`) |
 | `screen_viewed` | window → core | A person leaves a screen | `screen` and `from` (a kind of place, such as `chat_channel` or `wiki_map`, never which one; the list is `SCREENS`), `door` (sidebar, account_menu, notices, search, tabs, link, window, toast, back, keyboard, auto), `seconds` (while the window was being used), `used` (whether anything was pressed or typed there), `mode` (leve, completo) |
-| `window_closed` | window → core | A window over the app closes | `window` (the list is `WINDOWS`), `screen`, `seconds`, `used` (whether its main button, a switch or a field was used) |
+| `window_closed` | window → core | A window over the app closes, or the panel of a piece of work (`work`) or of a picture (`picture`) beside the conversation | `window` (the list is `WINDOWS`), `screen`, `seconds`, `used` (whether its main button, a switch or a field was used) |
 | `feature_used` | window → core | A button that calls nothing in the core is pressed: the bell, the search, trying a look on | `feature` (the list is `FEATURES`), `screen` |
+| `change_asked` | window → core | A person sends what they wrote on a line of code or on a spot of a picture | `on` (code, picture), `notes` (how many went together), `files` (how many files they were in, for code) |
 | `lost_signal` | window → core | Someone seems not to find what they want (below) | `sign`, `screen` |
 | `inventory_daily` | core | Once per local day | `agents`, `channels`, `routines_enabled`, `connectors`, `skills`, `people`, `workspaces`, `mode` |
 | `app_updated` | core | The first start of a new version | `from_version`, `to_version` |
@@ -121,8 +123,8 @@ catalog as `custom`.
 to the first text it wrote; `queue_ms`, from the person's message to the reply starting (first tries only);
 `start_ms`, from starting the harness to its first event; tokens come from the reply's receipt
 (`cache_write_tokens` only when a harness reports it, which none does today); `tool_calls` counts its tool
-steps and web searches; `compacted` says the harness summed the conversation up during it. A reply a person
-asked for carries their usage id.
+steps and web searches; `compacted` says the harness summed the conversation up during it; `helpers`, that it
+opened helpers of its own (Claude Code's subagents). A reply a person asked for carries their usage id.
 
 `error_shown` codes, from `errorKind` in `src/shared/errors.ts` and the app's own stops: `auth`, `quota`,
 `offline`, `timeout`, `service_down`, `busy`, `missing_command`, `permission`, `not_found`, `disk_full`,
@@ -153,6 +155,23 @@ And from the other events:
 - **What goes unused:** what is missing from `feature_used`, `action_done` and `setting_changed`.
 - **The looks:** `window_closed` with `window` `looks`, then `look_try`, `look_keep`, `look_later` and `look_settings`
   in `feature_used`, and `skin_chosen`.
+
+## Reading whether the work's card is used
+
+`work_done` is how many there were, and the rest is what people did with them:
+
+- **Opened while it worked:** `work_card` in `feature_used`. **Opened once it was over:** `work_how`.
+- **Worth opening:** `window_closed` with `window` `work`: `seconds`, and `used` for whether anything in it was pressed.
+- **Several things asked at once:** `subjects` in `work_done`; `work_subject` (one of them opened), `work_piece` and
+  `work_subject_next` inside it.
+- **What they look for in it:** `work_stage`, `work_lane`, `work_file`, `work_steps`, `work_picture`, `work_answer`.
+- **Pointing at the code:** `code_file` (a file opened), `code_line` (a line pressed), then `change_asked` with `on` `code`.
+  Pressed and never sent is a gap to look at: `note_remove` is a note given up, `notes_left` one written and left unsent.
+- **Pointing at a picture:** `picture_open`, `picture_spot`, then `change_asked` with `on` `picture`; `picture_compare`,
+  `picture_version` and `picture_restore` for the versions, `picture_choose` for picking one of several.
+- **Work left running, and work in a copy:** `left_running` and `copies` in `work_done`; `stopBackground` in `action_done`.
+
+The iPhone and Android apps tell none of this: only the desktop app and the browser do.
 
 ## Never sent
 

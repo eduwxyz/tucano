@@ -7,7 +7,8 @@ import { pictureVersions } from '../../../shared/picture-versions'
 import type { Message } from '../../../shared/types'
 import { markedPicture } from '../picture-marks'
 import { agentById, answerDecision, artifactUrl, canSaveArtifact, getState, isWorking, messagesIn, navigate, saveArtifact, saveLabel, sendMessage, submitDecisions, toast, useStore } from '../store'
-import { NoteBox, sendLabel } from './NoteBox'
+import { askedForChange } from '../usage'
+import { NoteBox, sendLabel, useNotesLeft } from './NoteBox'
 import { showImages } from './Panel'
 import { Icon } from './ui'
 
@@ -44,6 +45,7 @@ export function PictureView({ id, others, onPick }: { id: string; others: string
     const q = askedOf(picture ? messagesIn(s, picture.conversationId) : [], picture?.id ?? '')
     return { agent: picture ? agentById(s, picture.agentId)?.name : undefined, threadId: from?.threadId, asked: q && `${q.message.id} ${q.option}`, busy: !!picture && isWorking(s, picture.conversationId) }
   })
+  useNotesLeft(marks.filter((m) => m.text.trim()).length)
   if (!picture) return <p className="empty">{L('ui.panel.thisFileNoLongerExistsAsk')}</p>
   const current = picture.id === newest && shown !== 'both'
   const written = marks.filter((m) => m.text.trim())
@@ -59,6 +61,7 @@ export function PictureView({ id, others, onPick }: { id: string; others: string
     const sent = await sendMessage(picture.conversationId, text, image ? [image] : [], threadId)
     setSending(false)
     if (!sent) return
+    askedForChange('picture', written.length)
     setMarks([])
     setOpen(null)
     // Made on a request, the picture is in another conversation: what was asked is there, with whoever made it.
@@ -75,11 +78,11 @@ export function PictureView({ id, others, onPick }: { id: string; others: string
       {versions.length > 1 && (
         <div className="picture__versions" role="group" aria-label={L('ui.work.versions')}>
           {versions.map((v, i) => (
-            <button key={v} type="button" aria-pressed={shown === v || (!shown && v === newest)} onClick={() => (setShown(v === newest ? undefined : v), setOpen(null))}>
+            <button key={v} type="button" data-use="picture_version" aria-pressed={shown === v || (!shown && v === newest)} onClick={() => (setShown(v === newest ? undefined : v), setOpen(null))}>
               {v === newest ? L('ui.work.currentVersion') : L('ui.work.nthVersion', { n: i + 1 })}
             </button>
           ))}
-          <button type="button" aria-pressed={shown === 'both'} onClick={() => (setShown('both'), setOpen(null))}>
+          <button type="button" data-use="picture_compare" aria-pressed={shown === 'both'} onClick={() => (setShown('both'), setOpen(null))}>
             {L('ui.work.compare')}
           </button>
         </div>
@@ -104,6 +107,7 @@ export function PictureView({ id, others, onPick }: { id: string; others: string
             <button
               type="button"
               className={`picture__image ${current ? '' : 'is-old'}`}
+              data-use="picture_spot"
               disabled={!current}
               aria-label={L('ui.work.clickWhereToChange')}
               onClick={(e) => {
@@ -163,7 +167,7 @@ export function PictureView({ id, others, onPick }: { id: string; others: string
             </button>
           )}
           {!current && shown !== 'both' && (
-            <button type="button" className="btn btn--sm" onClick={() => void back()}>
+            <button type="button" className="btn btn--sm" data-use="picture_restore" onClick={() => void back()}>
               {L('ui.work.goBackToThisVersion')}
             </button>
           )}
@@ -171,6 +175,7 @@ export function PictureView({ id, others, onPick }: { id: string; others: string
             <button
               type="button"
               className="btn btn--primary btn--sm"
+              data-use="picture_choose"
               onClick={() => {
                 const [message, option] = asked.split(' ') as [string, string]
                 answerDecision(message, 0, { chosen: [Number(option)] })
@@ -186,7 +191,7 @@ export function PictureView({ id, others, onPick }: { id: string; others: string
             </button>
           )}
           {shown !== 'both' && !marks.length && (
-            <button type="button" className="btn btn--ghost btn--sm" onClick={() => showImages(picture)}>
+            <button type="button" className="btn btn--ghost btn--sm" data-use="picture_full" onClick={() => showImages(picture)}>
               <Icon name="expand" size={13} /> {L('ui.work.fullSize')}
             </button>
           )}
@@ -199,7 +204,7 @@ export function PictureView({ id, others, onPick }: { id: string; others: string
             const a = all.find((x) => x.id === last)
             return (
               a && (
-                <button key={o} type="button" className={last === newest ? 'is-on' : ''} title={a.title} aria-label={a.title} onClick={() => onPick(o)}>
+                <button key={o} type="button" data-use="picture_next" className={last === newest ? 'is-on' : ''} title={a.title} aria-label={a.title} onClick={() => onPick(o)}>
                   <img src={artifactUrl(a)} alt="" />
                 </button>
               )

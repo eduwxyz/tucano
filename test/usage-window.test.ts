@@ -6,15 +6,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, Conversation, Settings } from '../src/shared/types'
 import type { State, View } from '../src/renderer/src/store'
 
-const { window, document } = parseHTML('<!doctype html><html><body><div class="sidebar"><button id="nav">x</button></div><div class="notices"><button id="aviso">x</button></div><main><p id="texto">x</p><button id="botao" data-use="agent_talk">x</button><button id="outro" data-use="segredo">x</button><input id="campo"></main></body></html>')
+const { window, document } = parseHTML('<!doctype html><html><body><div class="sidebar"><button id="nav">x</button></div><div class="notices"><button id="aviso">x</button></div><main><p id="texto">x</p><button id="botao" data-use="agent_talk">x</button><button id="outro" data-use="segredo">x</button><input id="campo"></main><aside class="side-panel side-panel--work"><header class="work-panel__head"><button id="fechar">x</button></header><button id="linha" data-use="code_line">x</button></aside></body></html>')
 Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Element: window.Element, Node: window.Node })
 const call = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('../src/renderer/src/rpc', async (original) => ({ ...(await original<typeof import('../src/renderer/src/rpc')>()), call }))
 
 let state: State
-vi.mock('../src/renderer/src/store', async (original) => ({ ...(await original<typeof import('../src/renderer/src/store')>()), getState: () => state }))
+let changed = (): void => {}
+vi.mock('../src/renderer/src/store', async (original) => ({ ...(await original<typeof import('../src/renderer/src/store')>()), getState: () => state, subscribe: (f: () => void) => ((changed = f), () => {}) }))
 const real = await vi.importActual<typeof import('../src/renderer/src/store')>('../src/renderer/src/store')
-const { keptUsage, look, onKey, onPress, openedWindow, resetUsage, screenOf, searchClosed, sendUsage, used } = await import('../src/renderer/src/usage')
+const { askedForChange, keptUsage, look, onKey, onPress, openedWindow, resetUsage, screenOf, searchClosed, sendUsage, startUsage, used } = await import('../src/renderer/src/usage')
 
 const settings = (p: Partial<Settings> = {}): Settings => ({ ...real.getState().settings, telemetryOn: true, onboarding: { done: true }, ...p })
 const conv = (id: string, p: Partial<Conversation> = {}): Conversation => ({ id, kind: 'channel', name: id, members: [], ...p }) as Conversation
@@ -158,6 +159,44 @@ describe('what is pressed and closed', () => {
     close(false)
     openedWindow('skill')(true) // drawn twice in development: nobody saw it
     expect(of('window_closed')).toEqual([{ window: 'routine', screen: 'board', seconds: 8, used: false }])
+  })
+})
+
+describe('the panel beside the conversation', () => {
+  const show = (panel: State['panel']): void => {
+    state = { ...state, panel }
+    changed()
+  }
+
+  it('of a piece of work is a window: how long it stayed open, and whether anything in it was used', () => {
+    const stop = startUsage()
+    go({ kind: 'conversation', id: 'geral' })
+    show({ kind: 'work', job: 'segredo', token: 1 })
+    wait(3_000)
+    press('fechar')
+    show(null)
+    show({ kind: 'work', job: 'segredo', token: 2 })
+    show({ kind: 'work', job: 'outro', token: 3 }) // another work in the same panel
+    wait(4_000)
+    press('linha')
+    show({ kind: 'picture', id: 'segredo' })
+    wait(2_000)
+    show(null)
+    expect(of('window_closed')).toEqual([
+      { window: 'work', screen: 'chat_channel', seconds: 3, used: false },
+      { window: 'work', screen: 'chat_channel', seconds: 4, used: true },
+      { window: 'picture', screen: 'chat_channel', seconds: 2, used: false }
+    ])
+    // Which button opened the work is said by the button; no event goes without a name.
+    expect(of('feature_used').map((e) => e['feature'])).toEqual(['code_line', 'picture_open'])
+    expect(JSON.stringify(keptUsage())).not.toMatch(/segredo|outro/)
+    stop()
+  })
+
+  it('counts a change asked for by pointing, never what it says', () => {
+    askedForChange('code', 3, 2)
+    askedForChange('picture', 1)
+    expect(of('change_asked')).toEqual([{ on: 'code', notes: 3, files: 2 }, { on: 'picture', notes: 1 }])
   })
 })
 

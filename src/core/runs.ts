@@ -410,6 +410,7 @@ export interface RunnerDeps {
   vault?: Pick<Vault, 'usable' | 'pick' | 'open' | 'openedFor' | 'mask' | 'maskAll' | 'warm' | 'loginSites'> // the Cofre's keys, for bash and start_service, and its logins (src/core/vault.ts)
   traceText?: (reply: Pick<Message, 'conversationId' | 'at'>) => boolean // Settings › Traces: whether this reply's text goes with its trace
   turnEnded?: (t: TurnReport) => void // each reply that ended, for the usage data (src/core/usage-telemetry.ts): numbers only
+  workEnded?: (job: Pick<Job, 'id' | 'createdAt'>) => void // a piece of work came to rest: done, stopped or failed (for the same data)
   browser?: Pick<Browser, 'call' | 'approved'> & Partial<Pick<Browser, 'loginSites'>> // without it, no agent has a browser
   apps?: Pick<DesktopApps, 'call' | 'approved'> // without it, no agent uses the person's apps
   whatsapp?: Pick<WhatsApp, 'has' | 'tools' | 'call' | 'approved' | 'always' | 'what'> // without it, no agent has WhatsApp
@@ -561,10 +562,11 @@ export interface TurnReport {
   cacheReadTokens?: number
   toolCalls: number
   compacted: boolean
+  helpers: boolean // the harness opened helpers of its own for it (Claude Code's subagents)
 }
 
 // Filled in as the reply goes: when its harness started and first said something, whether its history was summed up.
-type TurnStats = { engine: EngineId; model: string; runAt?: number; firstEventAt?: number; firstTextAt?: number; compacted: boolean; webCalls: number; reason?: string; error?: unknown }
+type TurnStats = { engine: EngineId; model: string; runAt?: number; firstEventAt?: number; firstTextAt?: number; compacted: boolean; helpers: boolean; webCalls: number; reason?: string; error?: unknown }
 
 // Studying to be a specialist: held back from every reply but the study's own.
 const studying = (a: Agent): boolean => a.specialty?.state === 'studying'
@@ -2438,7 +2440,8 @@ export class Runner {
         ...(t.runAt && t.firstEventAt ? { startMs: Math.max(0, t.firstEventAt - t.runAt) } : {}),
         ...(r ? { inputTokens: r.inputTokens, outputTokens: r.outputTokens, cacheReadTokens: r.cacheReadTokens } : {}),
         toolCalls: run.steps.filter((s) => !!s.tool).length + t.webCalls,
-        compacted: t.compacted
+        compacted: t.compacted,
+        helpers: t.helpers
       })
     } catch (e) {
       console.error('[usage] turn', e instanceof Error ? e.message : e)
@@ -2511,7 +2514,7 @@ export class Runner {
     // Tried again, it stays linked to who asked, however it was asked.
     const linkedTo = tracing() ? (this.askingSpan(opts.askedIn ?? (handedId ? db.delegation(handedId)?.originMessageId : undefined)) ?? opts.existing?.run?.trace?.linkedTo) : undefined
     const replyTrace = (traced.reply = traceReply({ agent: { id: agent.id, name: agent.name }, engine: engineId, model: modelName, effort: agent.effort, conversationId: conv.id, jobId, ...(linkedTo ? { linkedTo } : {}) }))
-    const stats: TurnStats = (traced.turn = { engine: engineId, model: modelId, compacted: false, webCalls: 0 })
+    const stats: TurnStats = (traced.turn = { engine: engineId, model: modelId, compacted: false, helpers: false, webCalls: 0 })
     const spanOn = replyTrace ? { trace: { ...replyTrace.ref, ...(linkedTo ? { linkedTo } : {}) } } : {} // where a reply this one asks for links back to
     msg.run = { status: 'working', depth: opts.depth, steps: [...carried, thinking()], ...again, ...(replyTo ? { replyTo } : {}), ...(routineAskId ? { routineAsk: routineAskId } : {}), ...(continuesId ? { continues: continuesId } : {}), ...(lane ? { lane } : {}), job: jobId, ...spanOn, ...decidedCards(opts.existing?.run) }
     // Only a new execution replaces this reply's reasoning; tool/steering updates do not.
@@ -4957,6 +4960,7 @@ ${note}`,
                 if (counted > allowance + budget * (BUDGET_OVERRUN - 1)) halt('budget')
               }
             } else if (ev.type === 'helper') {
+              stats.helpers = true
               helperCalls.add(ev.call)
             } else if (ev.type === 'quota') {
               this.deps.onQuota?.(ev.quota, account?.id) // each login's windows, shown apart
@@ -5238,6 +5242,9 @@ ${note}`,
     const short = !goesOn && !retrying && (st === 'failed' || st === 'limit_reached' || st === 'paused' || st === 'stopped') ? this.handedIn(msg) : undefined
     if (short) this.settle(short, st === 'stopped' ? 'cancelled' : 'failed', msg)
     else if (!opts.routine && !retrying && (st === 'failed' || st === 'limit_reached')) this.deps.notify?.(L('core.runs.nameStopped', { name: agent.name }), outcome(msg), conv.id, 'done', msg.threadId, tellTo, msg.id)
+
+    // Stopped, failed or at its limit, the work is at rest until someone takes it up again.
+    if (!goesOn && !retrying && !short && (st === 'failed' || st === 'limit_reached' || st === 'paused' || st === 'stopped')) this.deps.workEnded?.(job)
 
     if (goesOn) void this.continue(msg.id, 'cap')
     else if (emptyRetry && msg.run?.status === 'interrupted') void this.continue(msg.id, 'empty')
@@ -5982,6 +5989,7 @@ ${note}`,
     job.state = 'done'
     job.endedAt = Date.now()
     this.saveJob(job)
+    this.deps.workEnded?.(job)
   }
 
   // One more reply on the job, counted. Past a brake, the job stops: a note where it was asked says why,
@@ -6012,6 +6020,7 @@ ${note}`,
     job.stoppedAt = msg.id
     job.noteId = note.id
     this.saveJob(job)
+    this.deps.workEnded?.(job)
     this.deps.notify?.(L('core.runs.iStoppedAPieceOfWork'), L('core.runs.nothingWasMovingSeeWhere'), here.conversationId, 'done', here.threadId, [job.requestedBy ?? requester.id])
     return 'stop'
   }

@@ -70,7 +70,7 @@ export function WorkCard({ work, now, children }: { work: WorkView; now: number;
   return (
     <>
       <section className={`work-card ${open ? 'is-open' : ''} ${several ? 'is-several' : ''}`} aria-label={title}>
-        <button type="button" className="work-card__open" aria-label={L('ui.work.followTitle', { title })} onClick={() => openWork(work.job)} />
+        <button type="button" className="work-card__open" data-use="work_card" aria-label={L('ui.work.followTitle', { title })} onClick={() => openWork(work.job)} />
         <div className="work-card__top">
           {!several && <Crew ids={work.crew} busy={workingNow(work)} />}
           <div className="work-card__text">
@@ -80,7 +80,7 @@ export function WorkCard({ work, now, children }: { work: WorkView; now: number;
           <span className="work-card__time">{roughly(Math.max(1000, timeOf(work, now).worked))}</span>
           {running && (
             <span className="work-card__acts">
-              <button type="button" className="icon-btn icon-btn--sm" aria-expanded={steering} title={L('ui.conversation.sayHowToGoOnWithoutStopping')} aria-label={L('ui.conversation.steer')} onClick={() => setSteering(!steering)}>
+              <button type="button" className="icon-btn icon-btn--sm" data-use="work_steer" aria-expanded={steering} title={L('ui.conversation.sayHowToGoOnWithoutStopping')} aria-label={L('ui.conversation.steer')} onClick={() => setSteering(!steering)}>
                 <Icon name="pointer" size={13} />
               </button>
               <button type="button" className="icon-btn icon-btn--sm" title={L('ui.conversation.stop')} aria-label={L('ui.conversation.stop')} onClick={() => stopRun(running)}>
@@ -93,7 +93,7 @@ export function WorkCard({ work, now, children }: { work: WorkView; now: number;
         {pictures.length > 0 && !waiting && (
           <div className="work-card__peek">
             {pictures.map((a) => (
-              <button type="button" key={a.id} title={a.title} onClick={() => openWork(work.job, { view: 'picture', id: a.id })}>
+              <button type="button" key={a.id} data-use="work_peek" title={a.title} onClick={() => openWork(work.job, { view: 'picture', id: a.id })}>
                 <img src={artifactUrl(a)} alt={a.title} />
               </button>
             ))}
@@ -153,7 +153,7 @@ export function HowItWasDone({ work, now, faces = false, list = false }: { work:
   const made = madeIn(work)
   const subjects = useSubjects(work)
   const how = (
-    <button type="button" className="how-done" onClick={() => openWork(work.job)}>
+    <button type="button" className="how-done" data-use="work_how" onClick={() => openWork(work.job)}>
       {faces && <Crew ids={work.crew} size={26} />}
       <span className="how-done__main">
         <span className="how-done__title">

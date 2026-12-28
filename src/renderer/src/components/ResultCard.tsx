@@ -49,7 +49,7 @@ export function ResultCard({ message }: { message: Message }): ReactNode {
   const scene = !!work && !r.proof?.image && r.state !== 'stopped'
   const justEnded = !!work && Date.now() - (message.run?.endedAt ?? 0) < 4_000
   const link = r.link && open && (
-    <button key="link" className={button(linkFirst)} title={r.link.url} onClick={() => follow(agentId, open)}>
+    <button key="link" data-use="result_link" className={button(linkFirst)} title={r.link.url} onClick={() => follow(agentId, open)}>
       <Icon name="out" size={13} /> {r.link.label ?? L('ui.resultCard.open')}
     </button>
   )
@@ -82,7 +82,7 @@ export function ResultCard({ message }: { message: Message }): ReactNode {
         <div className="rcard__actions">
           {linkFirst && link}
           {r.actions?.map((a, i) => (
-            <button key={a} className={button(i === 0 && !(link && linkFirst))} disabled={sent !== null || after} onClick={() => go(a)}>
+            <button key={a} data-use="result_action" className={button(i === 0 && !(link && linkFirst))} disabled={sent !== null || after} onClick={() => go(a)}>
               {a}
             </button>
           ))}

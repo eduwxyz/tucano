@@ -73,7 +73,7 @@ export function Subjects({ job, subjects, title = '', onPick }: { job: string; s
     <ul className="subjects">
       {subjects.map((s) => (
         <li key={s.key}>
-          <button type="button" className={`subject is-${s.state}`} aria-label={`${s.name || title}: ${STATE[s.state]()}`} onClick={() => (onPick ? onPick(s.key) : openWork(job, { view: 'subject', key: s.key }))}>
+          <button type="button" data-use="work_subject" className={`subject is-${s.state}`} aria-label={`${s.name || title}: ${STATE[s.state]()}`} onClick={() => (onPick ? onPick(s.key) : openWork(job, { view: 'subject', key: s.key }))}>
             <Mark subject={s} />
             <span className="subject__name">{s.name || title}</span>
             <Pieces subject={s} quiet={s.state === 'done'} />
