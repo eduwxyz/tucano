@@ -3,7 +3,8 @@
 // it, and the next one runs behind. A check takes seconds and starts a dozen processes, so
 // whoever asks while one runs shares it instead of starting another.
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { ENGINE_IDS, type EngineId, type EngineStatus } from '../shared/types'
+import { hasAccounts } from '../shared/primary-login'
+import { ENGINE_IDS, type EngineId, type EngineStatus, type Settings } from '../shared/types'
 import { codexModels, detectClaude, detectCodex, detectCursor, detectAntigravity, detectGrok, detectCline, detectHermes, detectCopilot, detectDsh, detectOpenCode, detectPi, type CodexModel } from './engines/detect'
 import { withInstallDirs } from './platform'
 
@@ -38,11 +39,14 @@ export const checkingFindings = (): EngineFindings => ({
 })
 
 export interface EngineCheckDeps {
-  all: () => Promise<Omit<EngineFindings, 'accounts'>>
+  // `heard`: to be told of each harness as its own answer comes, with others still being asked.
+  all: (heard: (engine: EngineId, status: EngineStatus) => void) => Promise<Omit<EngineFindings, 'accounts'>>
   one: (engine: EngineId) => Promise<OneFinding>
   // Runs inside the same check, so whoever waits on it gets the accounts too.
   after?: (found: EngineFindings, engine?: EngineId) => Promise<Partial<EngineFindings> | void>
   file?: string // where the last check is kept
+  // One harness's answer is in `current`, ahead of the rest of the run's first check.
+  answered?: (current: EngineFindings) => void
 }
 
 export class EngineCheck {
@@ -51,6 +55,9 @@ export class EngineCheck {
   known: boolean
   private all?: Promise<EngineFindings>
   private one = new Map<EngineId, Promise<EngineFindings>>()
+  // The harnesses not checked in this run yet: what lets go of whoever waits for each.
+  private unchecked = new Map<EngineId, () => void>()
+  private answers = new Map(IDS.map((e) => [e, new Promise<void>((done) => this.unchecked.set(e, done))]))
 
   constructor(private deps: EngineCheckDeps) {
     const kept = deps.file ? readKept(deps.file) : undefined
@@ -60,7 +67,27 @@ export class EngineCheck {
 
   // Every harness. A call while a check runs gets that check.
   detect(): Promise<EngineFindings> {
-    return (this.all ??= this.run(async () => ({ ...(await this.deps.all()), accounts: this.current.accounts })).finally(() => (this.all = undefined)))
+    return (this.all ??= this.run(async () => ({ ...(await this.deps.all((e, status) => this.heard(e, status))), accounts: this.current.accounts })).finally(() => (this.all = undefined)))
+  }
+
+  // Settles once this harness was checked in this run, whatever the others are doing. It never fails, and doesn't
+  // settle for one whose check broke: whoever waits on it waits for the whole check too.
+  checked(engine: EngineId): Promise<void> {
+    return this.answers.get(engine)!
+  }
+
+  // Only in the run's first check, which replies wait for; and only over one kept from before: until there has
+  // been one, nothing is known of the others, and every screen says they are being checked.
+  private heard(engine: EngineId, status: EngineStatus): void {
+    if (!this.known || !this.unchecked.has(engine)) return
+    this.current = { ...this.current, engines: { ...this.current.engines, [engine]: status } }
+    this.deps.answered?.(this.current)
+    this.settle(engine)
+  }
+
+  private settle(engine: EngineId): void {
+    this.unchecked.get(engine)?.()
+    this.unchecked.delete(engine)
   }
 
   // Only this harness, unless every one is being checked already.
@@ -88,6 +115,7 @@ export class EngineCheck {
     this.current = { ...found, ...more }
     this.known = true
     this.save()
+    for (const e of engine ? [engine] : IDS) this.settle(e)
     return this.current
   }
 
@@ -106,6 +134,21 @@ export class EngineCheck {
     } catch (e) {
       console.warn('[engines] could not keep the last check', e)
     }
+  }
+}
+
+// The settings for what needs harnesses checked first: every one, or, with `only`, those alone ([]: none), so a reply
+// doesn't wait for harnesses it doesn't use. Nothing goes by the last run's check: one of `only` that isn't found
+// signed in, or that has logins to choose from (they're checked after every harness), waits for the whole check.
+export function settingsOnceChecked(o: { check: Pick<EngineCheck, 'checked'>; all: Promise<unknown>; started: Promise<unknown>; settings: () => Settings }): (only?: EngineId[]) => Promise<Settings> {
+  return async (only) => {
+    if (only) {
+      if (only.length) await Promise.race([o.all, Promise.all([o.started, ...only.map((e) => o.check.checked(e))])])
+      const s = o.settings()
+      if (only.every((e) => s.engines[e]?.installed && s.engines[e].loggedIn && !hasAccounts(s, e))) return s
+    }
+    await o.all
+    return o.settings()
   }
 }
 

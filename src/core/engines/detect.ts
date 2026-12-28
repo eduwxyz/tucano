@@ -478,16 +478,34 @@ export async function detectDsh(shell: NodeJS.ProcessEnv = {}): Promise<{ status
   }
 }
 
-export async function detectEngines(codexHome: string, clineLogin: string, shellEnv: () => Promise<NodeJS.ProcessEnv> = async () => ({})): Promise<{ engines: Record<EngineId, EngineStatus>; listed: Partial<Record<EngineId, string[]>>; codexCatalog: CodexModel[] }> {
+// `heard`: told of each harness as soon as its own answer comes.
+export async function detectEngines(codexHome: string, clineLogin: string, shellEnv: () => Promise<NodeJS.ProcessEnv> = async () => ({}), heard: (engine: EngineId, status: EngineStatus) => void = () => {}): Promise<{ engines: Record<EngineId, EngineStatus>; listed: Partial<Record<EngineId, string[]>>; codexCatalog: CodexModel[] }> {
   // A CLI installed while the app is open may have created its folder just now.
   process.env['PATH'] = withInstallDirs(process.env['PATH'] ?? '')
   // Codex's catalog is read alongside (it can take a couple of seconds), used once the login is known.
   const catalog = which('codex').then((p) => (p ? codexModels(p, codexHome) : []))
-  const [claude, codex, opencode, pi, antigravity, cursor, grok, cline, hermes, copilot, dsh] = await Promise.all([detectClaude(), detectCodex(codexHome), detectOpenCode(), detectPi(), detectAntigravity(), detectCursor(), detectGrok(), detectCline(clineLogin), detectHermes(), detectCopilot(), shellEnv().then(detectDsh)])
+  const status = (engine: EngineId, look: Promise<EngineStatus>): Promise<EngineStatus> => look.then((s) => (heard(engine, s), s))
+  const listing = (engine: EngineId, look: Promise<{ status: EngineStatus; models: string[] }>): Promise<{ status: EngineStatus; models: string[] }> => look.then((r) => (heard(engine, r.status), r))
+  const none: EngineStatus = { installed: false, loggedIn: false }
+  heard('endpoint', none) // nothing to look for: it's set up in Settings (see the core's settings())
+  const [claude, codex, opencode, pi, antigravity, cursor, grok, cline, hermes, copilot, dsh] = await Promise.all([
+    status('claude', detectClaude()),
+    status('codex', detectCodex(codexHome)),
+    listing('opencode', detectOpenCode()),
+    listing('pi', detectPi()),
+    listing('antigravity', detectAntigravity()),
+    listing('cursor', detectCursor()),
+    listing('grok', detectGrok()),
+    listing('cline', detectCline(clineLogin)),
+    listing('hermes', detectHermes()),
+    listing('copilot', detectCopilot()),
+    // Only DeepSeek Harness asks for the shell's variables: without it, a slow profile holds nothing up here.
+    listing('dsh', which('dsh').then(async (p) => detectDsh(p ? await shellEnv() : {})))
+  ])
   // A gateway serves its own list (asked when picking); a plan or an API key gets Codex's catalog.
   const codexCatalog = codex.loggedIn && codex.route !== 'gateway' ? await catalog : []
   return {
-    engines: { claude, codex, opencode: opencode.status, pi: pi.status, antigravity: antigravity.status, cursor: cursor.status, grok: grok.status, cline: cline.status, hermes: hermes.status, endpoint: { installed: false, loggedIn: false }, copilot: copilot.status, dsh: dsh.status },
+    engines: { claude, codex, opencode: opencode.status, pi: pi.status, antigravity: antigravity.status, cursor: cursor.status, grok: grok.status, cline: cline.status, hermes: hermes.status, endpoint: none, copilot: copilot.status, dsh: dsh.status },
     listed: { opencode: opencode.models, pi: pi.models, antigravity: antigravity.models, cursor: cursor.models, grok: grok.models, cline: cline.models, hermes: hermes.models, copilot: copilot.models, dsh: dsh.models, ...(codexCatalog.length ? { codex: codexCatalog.map((m) => m.slug) } : {}) },
     codexCatalog
   }
