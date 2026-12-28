@@ -574,21 +574,27 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
   // in the conversation): the face that starts working says who it is. A change of agent keeps its line.
   const agents = useStore((s) => s.agents)
   const members = useStore((s) => s.conversations.find((c) => c.id === conversationId)?.members)
+  const movedKey = useStore((s) => (rootId ? '' : [...new Set(messagesIn(s, conversationId).flatMap((m) => (m.threadId && m.run?.job === m.threadId ? [m.threadId] : [])))].join(',')))
   const obvious = useMemo(() => {
+    const moved = new Set(movedKey.split(','))
     const out = new Set<string>()
     const nameOf = (id: string): string | undefined => agents.find((a) => a.id === id)?.name
     const only = members?.filter((id) => agents.some((a) => a.id === id)).length === 1
     let last: string | undefined // the last agent that answered here
+    let asked: string | undefined // the last thing a person wrote here
     for (const item of shown) {
       if (item.kind !== 'message') continue
       const m = item.message
       if (m.author.kind === 'agent') last = nameOf(m.author.id)
+      if (m.author.kind === 'person') asked = m.id
       if (m.author.kind !== 'system' || m.run) continue
       const called = routedNames(m.text)
       if (called?.length === 1 && (only || called[0] === last)) out.add(m.id)
+      // Their work went on in the thread under the message, which its card shows: who was called is there already.
+      else if (called && asked && moved.has(asked)) out.add(m.id)
     }
     return out
-  }, [shown, agents, members])
+  }, [shown, agents, members, movedKey])
   const editsChannel = useStore((s) => {
     const c = s.conversations.find((x) => x.id === conversationId)
     return !!c && canEditChannel(s, c)
@@ -1292,7 +1298,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
         {message.run && (
           <div className="msg__record">
             {/* With a result, its card carries the way back into how it was done. */}
-            {followed && !onCard ? !message.run.result && <HowItWasDone work={followed.work} now={followed.now} faces /> : !quiet && !onCard && <Activity message={message} earlier={earlier} quiet={quiet} ended={ended} />}
+            {followed && !onCard ? !message.run.result && <HowItWasDone work={followed.work} now={followed.now} faces list={!message.threadId || inDm} /> : !quiet && !onCard && <Activity message={message} earlier={earlier} quiet={quiet} ended={ended} />}
             {message.run.artifactIds && <TestPictures message={message} />}
           </div>
         )}
@@ -1405,13 +1411,15 @@ function ThreadResponseCard({ message, replies, asked }: { message: Message; rep
   // How the whole piece of work stands, in one word on the card: what a person reads first.
   const anyOpen = asked.some((d) => d.state === 'open')
   const unfinished = asked.some((d) => d.state === 'failed')
+  // One called off along the way (asked by mistake, no longer needed) didn't stop the work whoever asked went on to close.
+  const stoppedShort = asked.some((d) => d.state === 'cancelled' && !(asked.some((x) => x.state === 'done') && replies.some((m) => m.run?.status === 'done' && !m.run.handed && !m.run.delegation && (m.run.startedAt ?? m.at) >= (d.endedAt ?? d.createdAt))))
   const standing = asks || pendingApprovals.length > 0
     ? { tone: 'is-warn', text: asks?.run?.status === 'waiting_input' ? L('ui.conversation.workNeedsYou') : L('ui.conversation.workWaitingApproval') }
     : atWork || anyOpen
       ? { tone: 'is-live', text: L('ui.conversation.workUnderWay') }
       : unfinished
         ? { tone: 'is-warn', text: L('ui.conversation.workNotFinished') }
-        : asked.some((d) => d.state === 'cancelled')
+        : stoppedShort
           ? { tone: '', text: L('ui.conversation.workStopped') }
         : asked.length > 0 || done.length > 0
           ? { tone: 'is-done', text: L('ui.conversation.workDone') }
@@ -1513,7 +1521,7 @@ function ThreadResponseCard({ message, replies, asked }: { message: Message; rep
             ) : null}
           </span>
         </button>
-        {followed && !result && <HowItWasDone work={followed.work} now={followed.now} faces />}
+        {followed && !result && <HowItWasDone work={followed.work} now={followed.now} faces list />}
         {line && !followed && (
           <div className="thread-reply__work">
             <WorkLine line={line} open={showSteps} {...(tags.length ? { onToggle: () => setShowSteps(!showSteps) } : {})} />

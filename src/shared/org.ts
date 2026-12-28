@@ -45,6 +45,10 @@ export function reportsOf<T extends Node>(agents: T[], id: string): T[] {
   return out
 }
 
+// Of several picked for one message, the ones nobody else picked is over: whoever leads passes each its part, and called
+// besides, they did the whole of it a second time, next to what they were handed.
+export const withoutTheirTeams = <T extends Node, P extends Node>(agents: T[], picked: P[]): P[] => picked.filter((p) => !picked.some((o) => o.id !== p.id && reportsOf(agents, o.id).some((r) => r.id === p.id)))
+
 // Those who answer to the same agent as `id` does: its colleagues, who may ask each other for work.
 // Answering to no agent (to the person alone) makes no colleagues.
 export function peersOf<T extends Node>(agents: T[], id: string): T[] {

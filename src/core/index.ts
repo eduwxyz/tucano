@@ -55,6 +55,7 @@ import { fakeEngine } from './engines/fake'
 import { relocating } from './engines/relocate'
 import { WORK_COPY } from './work-copies'
 import { madeIn, timeOf, workView, worthFollowing } from '../shared/work-view'
+import { subjectsOf } from '../shared/work-subjects'
 import { appTools, DesktopApps, macApps, SELF } from './apps'
 import { linuxApps, windowsApps, type SystemApp } from './apps-os'
 import type { Engine } from './engines/types'
@@ -902,10 +903,11 @@ function usageWork(job: { id: string; createdAt: number }): void {
   try {
     if (!usageData.on) return
     const replies = db.repliesOfJob(job.id, job.createdAt)
+    const delegations = replies.flatMap((m) => m.run?.delegations ?? []).flatMap((d) => db.delegation(d.id) ?? [])
     const view = workView({
       job: job.id,
       replies,
-      delegations: replies.flatMap((m) => m.run?.delegations ?? []).flatMap((d) => db.delegation(d.id) ?? []),
+      delegations,
       artifacts: replies.flatMap((m) => db.artifactsOf(m.id)),
       titleOf: () => '',
       waitsOnPerson: () => false
@@ -921,6 +923,7 @@ function usageWork(job: { id: string; createdAt: number }): void {
         duration_ms: time.worked,
         waited_ms: time.waited,
         agents: view.crew.length,
+        subjects: subjectsOf({ replies, delegations, live: false, waitsOnPerson: () => false }).length,
         stages: view.stages.length,
         files: made.files,
         lines: made.adds + made.dels,

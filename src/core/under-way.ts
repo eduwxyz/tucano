@@ -17,7 +17,7 @@ export const TELL_REPLY: ToolDef = {
     return L('core.underWay.tellDescription')
   },
   get inputSchema() {
-    return { type: 'object' as const, properties: { text: { type: 'string', description: L('core.underWay.tellText') } }, required: ['text'] }
+    return { type: 'object' as const, properties: { text: { type: 'string', description: L('core.underWay.tellText') }, reply: { type: 'number', description: L('core.underWay.tellReply') } }, required: ['text'] }
   }
 }
 
@@ -27,16 +27,18 @@ const short = (s: string, max: number): string => {
   return t.length > max ? `${t.slice(0, max)}…` : t
 }
 
-export function underWaySection(o: { beside: Beside[]; left: { what: string; startedAt: number }[]; me: string }, now = Date.now()): string {
-  if (!o.beside.length && !o.left.length) return ''
+export function underWaySection(o: { files?: boolean; beside: Beside[]; left: { what: string; startedAt: number }[]; over?: { asked: string; endedAt: number }[]; me: string }, now = Date.now()): string {
+  const over = o.over ?? []
+  if (!o.beside.length && !o.left.length && !over.length) return ''
   return [
     L('core.underWay.title'),
     ...(o.beside.length
       ? [
-          L('core.underWay.besides', { me: o.me, tell: TELL_REPLY.name }),
-          ...o.beside.map((b) => `- ${[b.asked && `"${short(b.asked, 200)}"`, b.doing && L('core.underWay.now', { doing: short(b.doing, 100) }), minutes(b.startedAt, now)].filter(Boolean).join(' · ')}`)
+          [L('core.underWay.besides', { me: o.me, tell: TELL_REPLY.name }), o.files && L('core.underWay.ownFolder')].filter(Boolean).join(' '),
+          ...o.beside.map((b, i) => `${o.beside.length > 1 ? `${i + 1}.` : '-'} ${[b.asked && `"${short(b.asked, 200)}"`, b.doing && L('core.underWay.now', { doing: short(b.doing, 100) }), minutes(b.startedAt, now)].filter(Boolean).join(' · ')}`)
         ]
       : []),
-    ...(o.left.length ? [L('core.underWay.leftRunning'), ...o.left.map((b) => `- ${short(b.what, 120)} · ${minutes(b.startedAt, now)}`)] : [])
+    ...(o.left.length ? [L('core.underWay.leftRunning'), ...o.left.map((b) => `- ${short(b.what, 120)} · ${minutes(b.startedAt, now)}`)] : []),
+    ...(over.length ? [L('core.underWay.over'), ...over.map((b) => `- "${short(b.asked, 120)}" · ${minutes(b.endedAt, now)}`)] : [])
   ].join('\n')
 }

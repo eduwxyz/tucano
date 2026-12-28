@@ -122,6 +122,7 @@ function eventRules(): Record<string, Record<string, Rule>> {
       duration_ms: MS,
       waited_ms: MS,
       agents: count(1_000),
+      subjects: count(1_000),
       stages: count(1_000),
       files: count(100_000),
       lines: count(10_000_000),

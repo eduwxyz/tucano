@@ -157,7 +157,7 @@ describe('the usage data, from the real core', () => {
     expect(works()).toEqual([]) // every reply so far was a short one, of one agent
     await owner.call('sendMessage', { conversationId: channel, text: `@lia delegue a nina: escreva o texto ${MARK}` })
     await arrive('work_done')
-    expect(works()[0]).toMatchObject({ status: 'done', agents: 2, files: 0, lines: 0, pictures: 0, left_running: 0, copies: 0, duration_ms: expect.any(Number), waited_ms: 0, stages: expect.any(Number) })
+    expect(works()[0]).toMatchObject({ status: 'done', agents: 2, subjects: 0, files: 0, lines: 0, pictures: 0, left_running: 0, copies: 0, duration_ms: expect.any(Number), waited_ms: 0, stages: expect.any(Number) })
     for (const c of captured) expect(c.body.toLowerCase()).not.toContain(MARK)
   })
 

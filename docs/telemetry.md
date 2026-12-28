@@ -103,7 +103,7 @@ catalog as `custom`.
 | `engine_connected` | core | A harness becomes signed in, or the introduction's setup fails or is cancelled | `engine`, `method` (subscription, api_key, oauth, none), `result` (ok, failed, cancelled) |
 | `agent_created` | core | An agent is made | `engine`, `model`, `computer` (none, linux, mac), `source` (tuca, manual, import; `store` and `template` reserved) |
 | `turn_completed` | core | Each agent reply ends | `engine`, `model`, `effort` (low, medium, high, xhigh, none), `origin` (person, routine, agent, webhook, other), `status` (done, error, stopped), `duration_ms`, `first_output_ms`, `queue_ms`, `start_ms`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `tool_calls`, `compacted`, `helpers` |
-| `work_done` | core | A longer piece of work, the kind that gets a card of its own, comes to rest: done, stopped or failed. Taken up again, it counts again | `status` (done, error, stopped), `duration_ms` (the work itself), `waited_ms` (waiting on the person), `agents`, `stages`, `files`, `lines` (in and out), `pictures`, `left_running` (commands left running), `copies` (separate copies of a project) |
+| `work_done` | core | A longer piece of work, the kind that gets a card of its own, comes to rest: done, stopped or failed. Taken up again, it counts again | `status` (done, error, stopped), `duration_ms` (the work itself), `waited_ms` (waiting on the person), `agents`, `subjects` (the things asked in it, when they were told apart; 0 otherwise), `stages`, `files`, `lines` (in and out), `pictures`, `left_running` (commands left running), `copies` (separate copies of a project) |
 | `routine_run` | core | A routine run ends | `trigger` (schedule, webhook, manual, event), `status` (done, error, stopped), `duration_ms` |
 | `connector_added` | core | A connector is added | `type` (a catalog id, or custom), `result` (ok, failed) |
 | `error_shown` | core | A reply fails, or a call from a window is refused | `area` (turn, action, connector, engine), `code` (see below), `action` (what was being done, as in `action_done`) |
@@ -162,6 +162,8 @@ And from the other events:
 
 - **Opened while it worked:** `work_card` in `feature_used`. **Opened once it was over:** `work_how`.
 - **Worth opening:** `window_closed` with `window` `work`: `seconds`, and `used` for whether anything in it was pressed.
+- **Several things asked at once:** `subjects` in `work_done`; `work_subject` (one of them opened), `work_piece` and
+  `work_subject_next` inside it.
 - **What they look for in it:** `work_stage`, `work_lane`, `work_file`, `work_steps`, `work_picture`, `work_answer`.
 - **Pointing at the code:** `code_file` (a file opened), `code_line` (a line pressed), then `change_asked` with `on` `code`.
   Pressed and never sent is a gap to look at: `note_remove` is a note given up, `notes_left` one written and left unsent.

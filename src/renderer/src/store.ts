@@ -198,7 +198,7 @@ export type Dialog = { kind: 'members' | 'settings' | 'channel-people'; id: stri
 export type Panel = { kind: 'artifact'; id: string } | { kind: 'service'; agentId: string; name: string } | { kind: 'browser'; agentId: string } | { kind: 'thread'; id: string; focus?: string; token?: number } | { kind: 'work'; job: string; at?: WorkPlace; token?: number } | { kind: 'picture'; id: string }
 
 // What a piece of work's panel opens on: its stages, or something inside them.
-export type WorkPlace = { view: 'files'; messageId: string; set: string; path?: string } | { view: 'steps'; stage: string; failed?: true } | { view: 'picture'; id: string }
+export type WorkPlace = { view: 'files'; messageId: string; set: string; path?: string } | { view: 'steps'; stage: string; failed?: true } | { view: 'picture'; id: string } | { view: 'subject'; key: string }
 
 export const initials = (name: string): string =>
   name

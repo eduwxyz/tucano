@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "%lld prontos": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%lld ready"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "%lld prontos"}}}},
+    "%lld de %lld prontos": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%lld of %lld ready"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "%lld de %lld prontos"}}}},
+    "Abre o que foi feito": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Opens what was made"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Abre o que foi feito"}}}},
+    "%@: esperando você": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@: waiting for you"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "%@: esperando você"}}}},
+    "%@: não terminou": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@: didn't finish"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "%@: não terminou"}}}},
+    "%@: parado": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@: stopped"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "%@: parado"}}}},
+    "Trabalhando": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Working"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Trabalhando"}}}},
+    "Não terminou": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Didn't finish"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Não terminou"}}}},
+    "Parado": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Stopped"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Parado"}}}},
+    "Esconder os bastidores": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Hide backstage"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Esconder os bastidores"}}}},
+    "Ver os bastidores": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "See backstage"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Ver os bastidores"}}}},
     "5 horas": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "5 hours"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "5 horas"}}}},
     "Semana": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Week"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Semana"}}}},
     "Renova em": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Resets on"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Renova em"}}}},

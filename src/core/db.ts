@@ -956,6 +956,9 @@ const COLUMNS: [string, string, string][] = [
   // the one asked was knocked on after leaving no reply at all (src/core/delegations.ts).
   ['delegations', 'parked_told', 'INTEGER NOT NULL DEFAULT 0'],
   ['delegations', 'nudges', 'INTEGER NOT NULL DEFAULT 0'],
+  // Of several things asked at once, the one a request is part of, and what it delivers.
+  ['delegations', 'subject', 'TEXT'],
+  ['delegations', 'piece', 'TEXT'],
   // The approval a request's work stopped on, shown with the request where it was asked from.
   ['delegations', 'approval', 'TEXT'],
   // The thread a request is worked in, when it was asked inside another's in the same channel.
@@ -4199,6 +4202,8 @@ export class Db {
       originMessageId: str(r['origin_message_id']),
       requestedBy: str(r['requested_by']),
       text: str(r['text']),
+      ...(r['subject'] ? { subject: str(r['subject']) } : {}),
+      ...(r['piece'] ? { piece: str(r['piece']) } : {}),
       ...(r['done'] ? { done: str(r['done']) } : {}),
       ...(r['due_at'] ? { dueAt: Number(r['due_at']) } : {}),
       state: str(r['state']) as Delegation['state'],
@@ -4226,7 +4231,7 @@ export class Db {
          ON CONFLICT (id) DO UPDATE SET origin_conversation_id = excluded.origin_conversation_id, origin_thread_id = excluded.origin_thread_id, origin_message_id = excluded.origin_message_id, requested_by = excluded.requested_by, text = excluded.text, done = excluded.done, due_at = excluded.due_at, state = excluded.state, asking = excluded.asking, asking_told = excluded.asking_told, parked_told = excluded.parked_told, nudges = excluded.nudges, result = excluded.result, told = excluded.told, late_told = excluded.late_told, approval = excluded.approval, created_at = excluded.created_at, ended_at = excluded.ended_at`
       )
       .run(d.id, d.from, d.to, d.conversationId, d.rootId, d.threadId ?? null, d.originConversationId, d.originThreadId ?? null, d.originMessageId, d.requestedBy, d.text, d.done ?? null, d.dueAt ?? null, d.state, d.asking ?? null, d.asking && d.askingTold ? 1 : 0, d.parkedTold ? 1 : 0, d.nudges ?? 0, d.result ?? null, d.told ? 1 : 0, d.lateTold ? 1 : 0, d.approval ?? null, d.private ? 1 : 0, d.createdAt, d.endedAt ?? null)
-    this.db.prepare('UPDATE delegations SET blocked = ?, askers = ?, missed = ? WHERE id = ?').run(d.blocked?.trim() || null, d.askers?.length ? JSON.stringify(d.askers) : null, d.missed ?? null, d.id)
+    this.db.prepare('UPDATE delegations SET blocked = ?, askers = ?, missed = ?, subject = ?, piece = ? WHERE id = ?').run(d.blocked?.trim() || null, d.askers?.length ? JSON.stringify(d.askers) : null, d.missed ?? null, d.subject ?? null, d.piece ?? null, d.id)
   }
 
   delegation(id: string): Delegation | undefined {
