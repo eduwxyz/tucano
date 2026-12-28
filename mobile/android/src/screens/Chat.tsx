@@ -41,6 +41,7 @@ import { TalkText } from './TalkText';
 import { ReplyQuestionCard } from './Decisions';
 import { ApprovalCard } from './Approvals';
 import { ArtifactStrip, CitedFiles } from './Artifacts';
+import { ConnectorViewStrip } from './ConnectorViews';
 import { AskNotes, ReturnedLine, cameBack, shownText } from './OrgScreen';
 import { SummarySheet } from './AgentPanels';
 import { DraftCard } from './AgentEditor';
@@ -930,6 +931,7 @@ function Theirs({ message, text, grouped, tail, inThread, openThread }: RowProps
         </>
       )}
       {made.length > 0 ? <ArtifactStrip artifacts={made} /> : null}
+      {run != null && run.views.length > 0 ? <ConnectorViewStrip ids={run.views} /> : null}
       {text.includes('`/') ? <CitedFiles message={message} /> : null}
       {run != null ? <RunFooter message={message} run={run} /> : null}
       {run != null && (run.ask != null || run.asks.length > 0) ? <AskNotes message={message} run={run} /> : null}

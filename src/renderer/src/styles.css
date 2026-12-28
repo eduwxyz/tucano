@@ -20847,6 +20847,32 @@ button.agent-card__now:hover {
   border-radius: 5px;
   padding: 2px 6px;
 }
+.view-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.view-ask p {
+  margin: 0;
+}
+.view-alone {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  background: var(--panel);
+}
+.view-alone > p {
+  margin: auto;
+  padding: 24px;
+  text-align: center;
+}
+.view-alone > .mapp-card {
+  width: auto;
+  margin: 16px;
+}
 .mapp-frame {
   position: relative;
   display: flex;

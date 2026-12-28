@@ -753,6 +753,12 @@ final class Store {
         return o["url"]?.plain.flatMap(URL.init(string:))
     }
     func setConnectorToken(_ id: String, _ token: String) async throws { try await request("setConnectorToken", ["id": .string(id), "token": .string(token)]) }
+    /// Whether a connector may show its views. `asked`: the view the question was about, whose domains go with the yes.
+    func setConnectorViews(_ id: String, _ on: Bool, asked: String? = nil) async {
+        var p: [String: JSON] = ["id": .string(id), "on": .bool(on)]
+        if let asked { p["view"] = .string(asked) }
+        await act("setConnectorViews", p, failed: String(localized: "Não consegui mudar isso."))
+    }
     func updateTool(_ connector: String, _ tool: String, _ patch: [String: JSON]) async { await act("updateTool", ["connectorId": .string(connector), "name": .string(tool), "patch": .object(patch)], failed: String(localized: "Não consegui mudar a ferramenta.")) }
 
     // skills

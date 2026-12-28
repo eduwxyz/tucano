@@ -136,6 +136,8 @@ import { flushTelemetry, operationEngines, otelConfig, reloadTelemetry, stopTele
 import { endpointError, NO_TRACES, parseHeaders, screenConfig, tracesUrl, type StoredTraces } from './traces-settings'
 import { briefSteps } from '../shared/run-brief'
 import { callMiniApp, dataMiniApp, miniAppDir, removeMiniAppPagesIn } from './mini-apps'
+import { callFromView, decidedViews, seesViewPage, showView, type ConnectorView } from './connector-views'
+import { sweepViewPages } from './view-pages'
 import { readMiniAppDataOp } from '../shared/mini-app-kit'
 import { BUILD_SECRET, consentOf, usageLock, usageTransport, UsageTelemetry } from './usage-telemetry'
 import { DEFAULT_SKIN } from '../shared/skins'
@@ -968,7 +970,7 @@ const shots = new Map<string, { resolve: (b: Buffer) => void; reject: (e: Error)
 // Agents' browsers too (spec §24).
 const pages = new Map<string, { resolve: (r: BrowserReply) => void; reject: (e: Error) => void }>()
 process.parentPort.on('message', (e) => {
-  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; about?: unknown; email?: unknown; replace?: boolean; device?: unknown; lang?: unknown; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; app?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown } | undefined
+  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; about?: unknown; email?: unknown; replace?: boolean; device?: unknown; lang?: unknown; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; app?: unknown; view?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown } | undefined
   if (r?.type === 'flush-traces') return void (cleanQuit(), flushTelemetry())
   // The app is quitting: what usage data is queued gets a second, then the app goes on closing.
   if (r?.type === 'usage-flush') {
@@ -1112,7 +1114,7 @@ process.parentPort.on('message', (e) => {
     const a = typeof r.artifact === 'string' ? db.artifacts().find((x) => x.id === r.artifact) : undefined
     const svc = typeof r.port === 'number' ? db.agents().flatMap((x) => computers.info(x).services).find((x) => x.url && Number(new URL(x.url).port) === r.port) : undefined
     const app = typeof r.app === 'string' ? db.miniAppOfVersion(r.app) : undefined
-    const ok = !!who && (a ? people.canSeeFrom(who, a.conversationId) : svc ? people.canSeeFrom(who, svc.conversationId) : app ? people.miniAppVisible(who, app) : false)
+    const ok = !!who && (a ? people.canSeeFrom(who, a.conversationId) : svc ? people.canSeeFrom(who, svc.conversationId) : app ? people.miniAppVisible(who, app) : typeof r.view === 'string' && seesViewPage(viewsOf, who, r.view))
     return process.parentPort.postMessage({ type: 'access-result', id: r.id, ok })
   }
   // A file of Documentos for a server's page or the desktop's window: where it is, when this person may see it
@@ -1394,6 +1396,8 @@ const connectors = new ConnectorManager({
 })
 // A connector comes to exist: the store's agents that were waiting for one like it get its access.
 connectors.onAdded(() => giveAwaitedAccess())
+// A connector's views (connector-views.ts): seen by whoever sees the reply they are under, as a mini-app is.
+const viewsOf = { db, connectors, sees: (p: Person, v: ConnectorView): boolean => people.miniAppVisible(p, v) }
 const oauthCallback = async (url: URL): Promise<string> => {
   const code = url.searchParams.get('code')
   const state = url.searchParams.get('state') ?? ''
@@ -2686,6 +2690,7 @@ function dropConversation(ctx: Ctx, c: Conversation): void {
   runner.forgetSessions({ conversationId: id })
   removeMiniAppPagesIn(db, dataDir, id)
   db.deleteConversation(id)
+  sweepViewPages(db, dataDir)
   emit({ type: 'conversation_removed', id, ...(c.kind === 'dm' ? { for: dmOwner(c, db.ownerId()) } : {}) })
 }
 
@@ -2699,6 +2704,7 @@ function dropMessages(ctx: Ctx, c: Conversation, messageId: string): void {
   runner.forgetSessions({ conversationId: c.id }) // the harness's own transcript of it, on disk, goes too: the next reply reads what is left
   const { artifacts } = db.deleteMessages(ids)
   for (const a of artifacts) rmSync(join(dataDir, 'artifacts', a.id), { recursive: true, force: true })
+  sweepViewPages(db, dataDir)
   // A channel's people may ask where a message went; a DM, and what two people say to each other, is theirs alone.
   if (c.kind === 'channel' && !c.pair) record(ctx, 'message.deleted', c.id, c.people ? { closed: true } : { name: c.name })
   emit({ type: 'messages_removed', conversationId: c.id, ids, artifacts: artifacts.map((a) => a.id) })
@@ -3085,6 +3091,7 @@ function browserSessionsFor(person: Person): BrowserSessions {
 // What a removed person's DMs had running stops; their files go from the disk, and what the wiki
 // took from those DMs goes too. Only they could see any of it: no one else is told (not even the ids).
 function purged(all: Purged[]): void {
+  if (all.length) sweepViewPages(db, dataDir)
   for (const p of all) {
     for (const id of p.dms) {
       runner.forgetSessions({ conversationId: id })
@@ -4363,13 +4370,18 @@ const api: Handlers = {
     await connectors.update(id, patch)
     record(ctx, 'connector.updated', id, { name: connectors.get(id)?.name })
   },
-  removeConnector: ({ id }, ctx) => (record(ctx, 'connector.removed', id, { name: connectors.list().find((c) => c.id === id)?.name }), bg(connectors.remove(id), 'removeConnector')),
+  removeConnector: ({ id }, ctx) => (record(ctx, 'connector.removed', id, { name: connectors.list().find((c) => c.id === id)?.name }), bg(connectors.remove(id).then(() => sweepViewPages(db, dataDir)), 'removeConnector')),
   reconnectConnector: ({ id }) => {
     if (!connectors.list().some((c) => c.id === id)) throw new Error(L('core.index.thatConnectorNoLongerExists'))
     bg(connectors.connect(id), 'reconnectConnector')
   },
   setConnectorToken: ({ id, token }) => connectors.setToken(id, token),
   setConnectorIcon: ({ id, icon }) => connectors.setIcon(id, icon),
+  setConnectorViews: ({ id, on, view }, ctx) => {
+    const c = connectors.get(id)
+    if (!c) throw new UserError(L('core.connectors.thatConnectorNoLongerExists'))
+    connectors.setViews(id, decidedViews(viewsOf, ctx.person, c, on, view))
+  },
   setConnectorTimeout: ({ id, timeoutSeconds }) => connectors.setTimeout(id, timeoutSeconds),
   // The store for a screen without the catalog's file (the iPhone app): its entries as data, in the
   // person's language; a connector added by its entry and the values asked, filled in here.
@@ -4449,6 +4461,12 @@ const api: Handlers = {
     if (!read) throw new UserError(L('core.miniApps.badDataOp'))
     return dataMiniApp({ db, emit, sees: (p, a) => people.miniAppVisible(p, a) }, ctx.person, String(appId), read)
   },
+  connectorView: ({ id, brief }, ctx) => {
+    const shown = showView(viewsOf, ctx.person, String(id))
+    return brief === true && shown?.state === 'on' ? { ...shown, input: {}, result: {} } : shown
+  },
+  connectorViewCall: ({ id, name, args, confirmed }, ctx) =>
+    callFromView({ ...viewsOf, emit, settings, decides: (p, a) => people.canDecide(p, a), toolOf: (c, tool, person) => connectors.viewTool(c, tool, person) }, ctx.person, String(id), String(name), args && typeof args === 'object' ? args : {}, confirmed === true),
   pinMiniApp: ({ id, pinned }, ctx) => {
     const app = db.miniApp(String(id))
     if (!app || !people.miniAppVisible(ctx.person, app)) throw new UserError(L('core.miniApps.appNotFound'))

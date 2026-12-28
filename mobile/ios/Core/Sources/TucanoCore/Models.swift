@@ -296,8 +296,9 @@ public struct Run: Decodable, Hashable, Sendable {
     public var endedAt: Double?
     public var retryAt: Double? // it tries again by itself then: not over yet
     public var blocked: Bool // it ended saying it couldn't
+    public var views: [String] // what its connectors' tools show under it, by id (ConnectorView)
 
-    enum K: String, CodingKey { case job, handed, startedAt, endedAt, retryAt, blocked, status, steps, receipt, approvalId, error, question, questions, answers, answeredInText, answerMessage, answerTyped, askedTo, replyTo, answeredBy, agentDraft, ask = "delegation", asks = "delegations" }
+    enum K: String, CodingKey { case views, job, handed, startedAt, endedAt, retryAt, blocked, status, steps, receipt, approvalId, error, question, questions, answers, answeredInText, answerMessage, answerTyped, askedTo, replyTo, answeredBy, agentDraft, ask = "delegation", asks = "delegations" }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         status = c.value(.status, "done")
@@ -323,6 +324,7 @@ public struct Run: Decodable, Hashable, Sendable {
         endedAt = c.maybe(.endedAt)
         retryAt = c.maybe(.retryAt)
         blocked = (c.maybe(.blocked) as JSON?) != nil
+        views = c.value(.views, [])
     }
 
     public var isWorking: Bool { status == "working" }
@@ -501,6 +503,7 @@ public struct Connector: Decodable, Identifiable, Hashable, Sendable {
     public var command: String?
     public var auth: String = "none"
     public var tools: [ConnectorTool] = []
+    public var views: ConnectorViews? // whether it may show its views under a reply; nil: never asked
 
     /// Everything the server sent, kept so a save sends back the fields the app doesn't show.
     public var raw: [String: JSON] = [:]
@@ -517,6 +520,7 @@ public struct Connector: Decodable, Identifiable, Hashable, Sendable {
         command = raw["command"]?.plain
         if let v: String = raw["auth"]?.plain { auth = v }
         tools = (raw["tools"].flatMap { try? $0.decode([ConnectorTool].self) }) ?? []
+        views = raw["views"].flatMap { try? $0.decode(ConnectorViews.self) }
     }
 }
 

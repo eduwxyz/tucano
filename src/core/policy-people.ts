@@ -142,6 +142,8 @@ export const NEEDS: Record<Method, Need> = {
   decideApproval: 'target',
   miniAppCall: 'anyone', // the core checks they see the app's conversation
   miniAppData: 'anyone', // the same: whoever sees the app keeps its data
+  connectorView: 'anyone', // the core checks they see the reply it is under
+  connectorViewCall: 'anyone', // the same, and who may confirm what it sends
   pinMiniApp: 'anyone', // one's own sidebar, for an app they see
   addMemory: 'target',
   editMemory: 'target',
@@ -320,6 +322,7 @@ export const NEEDS: Record<Method, Need> = {
   setConnectorToken: 'admin',
   setConnectorIcon: 'admin',
   setConnectorScope: 'admin',
+  setConnectorViews: 'admin',
   setConnectorTimeout: 'admin',
   // One's own account on a connector that is each person's: the core takes the caller as whose it is.
   connectMyAccount: 'anyone',

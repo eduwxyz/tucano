@@ -100,6 +100,7 @@ struct ImageViewer: View {
 /// A page of the server's in the app, signed in: a file an agent made, a site it's running.
 struct ServerPage: View {
     let url: URL
+    var title: String? = nil // what it is, when its address doesn't say
     @Environment(Store.self) private var store
     @Environment(Servers.self) private var servers
     @Environment(\.dismiss) private var dismiss
@@ -115,7 +116,7 @@ struct ServerPage: View {
                 }
             }
             .ignoresSafeArea(edges: .bottom)
-            .navigationTitle(url.host?.hasPrefix(String(url.port ?? 0)) == true ? String(localized: "Prévia") : url.lastPathComponent.removingPercentEncoding ?? "")
+            .navigationTitle(title ?? (url.host?.hasPrefix(String(url.port ?? 0)) == true ? String(localized: "Prévia") : url.lastPathComponent.removingPercentEncoding ?? ""))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Fechar") { dismiss() } }

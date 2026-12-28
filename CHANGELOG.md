@@ -4,6 +4,17 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Novo:** no computador, no servidor e no celular, um conector que tem telas próprias (um diagrama, um quadro, um formulário) pode mostrá-las na conversa, embaixo da resposta. O Tucano pergunta antes, uma vez por conector, e diz de onde a tela carrega código. O que ela quiser mudar ou enviar pelo conector pede a sua confirmação. Dá pra desligar em Conectores, nos ajustes de cada um. No iPhone e no Android, a tela abre por um cartão embaixo da resposta.
+
+### Added
+
+- On the desktop, on a server and on the phones, connectors that support MCP Apps can show their interactive views (a diagram, a board, a form) in a card under the reply. Tucano asks first, once per connector, and lists the external domains the view loads from; a view that needs a new domain asks again. The page runs in the mini-apps' sandbox, its tool calls follow the agent's access, and anything that writes waits for your yes in Tucano's own dialog. It can be turned off in each connector's settings. On a server, an admin answers for the whole team. On iPhone and Android a card under the reply opens the view on a screen of its own.
+
+### Changed
+
+- Tools a server marks as meant only for its own view are no longer listed to the agents.
+
 ## [0.9.2] - 2026-12-28
 
 > **Em português:**

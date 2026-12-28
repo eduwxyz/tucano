@@ -10976,6 +10976,9 @@
   "core.delegations.goOnWithThese": "What came back here can go on now: ask for its next part right away, if there is one. Do not wait for what is still going, which is something else.",
   "core.delegations.pieceParam": "What this part delivers, in 1 or 2 words: \"Script\". The person reads it.",
   "core.delegations.subjectParam": "Only when several things were asked (four videos, three clients): which one this part is of, in 1 to 4 words, the same on all its parts. One request per thing, even to the same agent: they run side by side, and each goes on as soon as its part is back.",
+  "core.views.cantUseTool": "This view can't use \"{name}\".",
+  "core.views.fromTheView": "From {name}'s view",
+  "core.views.notShown": "This view isn't shown any more.",
   "ui.work.work": "Work",
   "ui.work.workingOnIt": "Working on it",
   "ui.work.waitingForYou": "Waiting for you",
@@ -11044,5 +11047,17 @@
   "ui.decisions.choose": "Choose",
   "ui.decisions.chooseLabel": "Choose {label}",
   "ui.decisions.seeItLarge": "See it large",
-  "ui.lightbox.askForAChange": "Ask for a change"
+  "ui.lightbox.askForAChange": "Ask for a change",
+  "ui.views.allow": "Show views",
+  "ui.views.askDomains": "It loads code or data from: {list}. What it shows may be sent there.",
+  "ui.views.askLead": "This is a page made by {name}, running apart from Tucano. Anything it wants to change or send through the connector asks you first. Your answer holds for every view from {name}.",
+  "ui.views.askTitle": "{name} can show this result as an interactive view",
+  "ui.views.couldntChange": "I couldn't change that.",
+  "ui.views.gone": "This view isn't shown any more.",
+  "ui.views.keepText": "Keep it as text",
+  "ui.views.setting": "Interactive views",
+  "ui.views.settingDomains": "Allowed to load from: {list}.",
+  "ui.views.settingHint": "Shows this connector's results as pages under the reply, when it has one. Off, replies are only text.",
+  "ui.views.tag": "view",
+  "ui.views.unanswered": "No more requests from this view: you said no a few times. Open the conversation again to use it."
 }

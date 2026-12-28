@@ -501,13 +501,13 @@ export async function shareFile(file: File): Promise<void> {
 }
 
 /** A page of the server's in the app, signed in: a file an agent made, a site it's running. */
-export function ServerPage({ url, onDismiss }: { url: string; onDismiss: () => void }) {
+export function ServerPage({ url, title: named, onDismiss }: { url: string; /** What it is, when its address doesn't say. */ title?: string; onDismiss: () => void }) {
   const store = useStoreRef();
   const token = useMemo(() => Secrets.get(store.server.id), [store.server.id]);
   // A link the page opened in a new window: here, in its place (remember(url)).
   const [openedFor, setOpenedFor] = useState<{ url: string; opened: string } | null>(null);
   const opened = openedFor?.url === url ? openedFor.opened : null;
-  const title = useMemo(() => pageTitle(url), [url]);
+  const title = useMemo(() => named ?? pageTitle(url), [named, url]);
   const page = opened ?? url;
   return (
     <Sheet onDismiss={onDismiss} title={title} cancel={t('Fechar')}>

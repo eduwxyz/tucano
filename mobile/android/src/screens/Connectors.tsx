@@ -23,6 +23,7 @@ import {
   YouSection,
   YouSpinner,
   YouSwitch,
+  YouToggle,
   YouText,
   YouUnavailable,
   youOpenInApp,
@@ -226,6 +227,16 @@ export function ConnectorScreen({ id }: { id: string }) {
             {error != null ? (
               <YouSection>
                 <YouText text={error} color={T.danger} />
+              </YouSection>
+            ) : null}
+            {c.views != null ? (
+              <YouSection
+                footer={[
+                  t('Mostra os resultados deste conector como páginas embaixo da resposta, quando ele tem uma. Desligado, as respostas são só texto.'),
+                  ...(c.views.domains.length > 0 ? [t('Pode carregar de: %@.', c.views.domains.join(', '))] : []),
+                ].join('\n')}
+              >
+                <YouToggle title={t('Telas interativas')} checked={c.views.on} onChange={(on: boolean) => store.launch(() => store.setConnectorViews(c.id, on))} />
               </YouSection>
             ) : null}
             {c.tools.length > 0 ? (

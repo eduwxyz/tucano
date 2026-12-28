@@ -381,16 +381,38 @@ export async function callMiniApp(c: CallContext, person: Person, appId: string,
   if (!app || !c.sees(person, app)) return { ok: false, error: L('core.miniApps.appNotFound') }
   const t = app.tools.find((x) => x.name === name)
   if (!t) return { ok: false, error: L('core.miniApps.appCantUseTool', { name }) }
-  const agent = db.agent(app.agentId)
-  if (!agent || agent.archived) return { ok: false, error: L('core.miniApps.agentIsGone') }
   const connector = c.connectors?.list().find((x) => x.id === t.connectorId)
   const tool = db.tools(t.connectorId).find((x) => x.name === t.tool)
+  const from = { agentId: app.agentId, conversationId: app.conversationId, messageId: app.messageId, why: L('core.miniApps.fromTheApp', { title: app.title }), activity: { app: app.id } }
+  const r = await callFromPage(c, person, from, { connector, tool, name }, args, confirmed)
+  if (!r.ok) return r
+  const result = dataOf(r.result)
+  if (JSON.stringify(result ?? null).length > RESULT_MAX) return { ok: false, error: L('core.miniApps.resultTooBig') }
+  return { ok: true, result }
+}
+
+// Where a page's call comes from: the reply it is under, and how the history names it.
+export interface PageFrom {
+  agentId: string
+  conversationId: string
+  messageId: string
+  why: string
+  activity: Record<string, string>
+}
+
+// One call from a page under a reply (a mini-app's, a connector's view), on its agent's access as it is now
+// and with the person's yes for anything that writes: what the tool returned, or why not.
+export async function callFromPage(c: Omit<CallContext, 'sees'>, person: Person, from: PageFrom, on: { connector: Connector | undefined; tool: ConnectorTool | undefined; name: string }, args: Record<string, unknown>, confirmed: boolean): Promise<{ ok: true; result: CallToolResult } | Extract<MiniAppCallResult, { ok: false }>> {
+  const { db } = c
+  const { connector, tool, name } = on
+  const agent = db.agent(from.agentId)
+  if (!agent || agent.archived) return { ok: false, error: L('core.miniApps.agentIsGone') }
   if (!connector || !tool || NOT_FOR_APPS.has(connector.id) || nodeOf(connector.url)) return { ok: false, error: L('core.miniApps.toolIsGone', { name }) }
   const settings = await c.settings()
   if (settings.paused) return { ok: false, error: L('core.miniApps.agentsArePaused') }
   // The agent's access now, as its replies have it: the Tuca's is his reach for this person, and their leaves.
   const admin = isAdmin(person)
-  const grant = (agent.kind === 'tuca' ? withLeaves(tucaReach(agent, c.connectors?.list() ?? [], admin), forRole(leavesFor(db.tucaLeaves(person.id), app.conversationId), admin)) : agent).grants[connector.id]
+  const grant = (agent.kind === 'tuca' ? withLeaves(tucaReach(agent, c.connectors?.list() ?? [], admin), forRole(leavesFor(db.tucaLeaves(person.id), from.conversationId), admin)) : agent).grants[connector.id]
   const kinds = tool.cls === 'read' ? [] : toolActions(tool.name)
   const cls = callClass(tool, connector.url, args)
   if (!allowed(tool, grant, forReaders(connector.url, tool.name)) || !permits(cls, grant) || gate(kinds, policyOf(agent, settings)).mode === 'off')
@@ -412,24 +434,24 @@ export async function callMiniApp(c: CallContext, person: Person, appId: string,
       id: randomUUID(),
       hash: approvalHash(connector.id, tool.name, args),
       agentId: agent.id,
-      conversationId: app.conversationId,
-      messageId: app.messageId,
+      conversationId: from.conversationId,
+      messageId: from.messageId,
       connectorId: connector.id,
       connectorName: connector.name,
       tool: tool.name,
       args,
-      why: L('core.miniApps.fromTheApp', { title: app.title }),
+      why: from.why,
       highRisk: !!tool.highRisk,
       state: 'pending',
       createdAt: now,
       expiresAt: now,
       requestedBy: person.id,
-      behalf: L('core.miniApps.fromTheApp', { title: app.title }),
+      behalf: from.why,
       ...(account ? { account } : {})
     }
     db.createApproval(approval)
     db.decideApproval(approval.id, 'approved', undefined, person.id)
-    db.addActivity({ personId: person.id, kind: 'approval.decided', target: approval.id, detail: { decision: 'approved', agentId: agent.id, connector: connector.name, ...(account ? { personal: true } : { tool: tool.name }), app: app.id } })
+    db.addActivity({ personId: person.id, kind: 'approval.decided', target: approval.id, detail: { decision: 'approved', agentId: agent.id, connector: connector.name, ...(account ? { personal: true } : { tool: tool.name }), ...from.activity } })
   }
   const settle = (ok: boolean, outcome: string): void => {
     if (!approval) return
@@ -445,9 +467,7 @@ export async function callMiniApp(c: CallContext, person: Person, appId: string,
       return { ok: false, error: why.slice(0, 2000) }
     }
     settle(true, L('core.miniApps.ranFromTheApp'))
-    const result = dataOf(r)
-    if (JSON.stringify(result ?? null).length > RESULT_MAX) return { ok: false, error: L('core.miniApps.resultTooBig') }
-    return { ok: true, result }
+    return { ok: true, result: r }
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e)
     settle(false, L('core.miniApps.failed', { why: why.slice(0, 300) }))
