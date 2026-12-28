@@ -33,6 +33,26 @@ describe('the wiki map settles without flinging pages away', () => {
       expect(far).toBeLessThan(5000)
     }
   })
+
+  it('keeps a minimum distance so dots do not overlap in a dense 65-page wiki', () => {
+    const n = 65
+    const bodies: Body[] = Array.from({ length: n }, (_, i) => ({ x: Math.cos(i * 2.399963) * 16 * Math.sqrt(i + 1), y: Math.sin(i * 2.399963) * 16 * Math.sqrt(i + 1), vx: 0, vy: 0 }))
+    const links: (readonly [number, number])[] = []
+    for (let i = 1; i < n; i++) links.push([i, (i * 7) % i] as const)
+    const deg = new Uint16Array(n)
+    for (const [a, b] of links) deg[a]!++, deg[b]!++
+    for (let it = 0; it < 300; it++) tick(bodies, links, deg, 0.3 + (1 - it / 300))
+    let overlapping = 0
+    for (let i = 0; i < n; i++) {
+      const ri = 5 + Math.sqrt(deg[i]!) * 2.4
+      for (let j = i + 1; j < n; j++) {
+        const rj = 5 + Math.sqrt(deg[j]!) * 2.4
+        const d = Math.hypot((bodies[i]!.x - bodies[j]!.x) * 1.6, (bodies[i]!.y - bodies[j]!.y) * 1.6)
+        if (d < ri + rj) overlapping++
+      }
+    }
+    expect(overlapping).toBe(0)
+  })
 })
 
 // A wiki of thousands of pages (an imported vault) froze the screen for seconds when the map
@@ -109,20 +129,31 @@ describe('a big wiki map stays readable', () => {
     expect(shown.edges).toEqual([['Untitled', 'a']])
   })
 
-  it('draws the most linked names that fit, never one over another, and always the one asked for', () => {
+  it('draws the most linked names that fit, never one over another or a dot, and always the one asked for', () => {
     // a pile of names on the same spot, and one far away
     const items = [
-      ...Array.from({ length: 50 }, (_, i) => ({ title: `n${i}`, x: 100 + (i % 3), y: 100, w: 80, first: false, links: i })),
-      { title: 'far', x: 600, y: 600, w: 80, first: false, links: 0 },
-      { title: 'lit', x: 101, y: 101, w: 80, first: true, links: 0 }
+      ...Array.from({ length: 50 }, (_, i) => ({ title: `n${i}`, x: 100 + (i % 3), y: 100, r: 6, w: 80, first: false, links: i })),
+      { title: 'far', x: 600, y: 600, r: 6, w: 80, first: false, links: 0 },
+      { title: 'lit', x: 101, y: 101, r: 6, w: 80, first: true, links: 0 }
     ]
     const named = fitLabels(items)
     expect(named.has('lit')).toBe(true)
     expect(named.has('far')).toBe(true)
-    expect([...named].filter((t) => t.startsWith('n'))).toHaveLength(0)
+    // candidates around (101, 101) allow a second non-overlapping label (e.g. above vs below)
+    expect([...named.keys()].filter((t) => t.startsWith('n')).length).toBeLessThanOrEqual(7)
     const apart = fitLabels(items.filter((i) => i.title !== 'lit'))
     expect(apart.has('n49')).toBe(true)
-    expect(apart.size).toBe(2)
-    expect(fitLabels(Array.from({ length: 1000 }, (_, i) => ({ title: `m${i}`, x: (i % 40) * 200, y: Math.floor(i / 40) * 40, w: 60, first: false, links: 1 })), 220).size).toBe(220)
+    expect(apart.has('far')).toBe(true)
+    expect(fitLabels(Array.from({ length: 1000 }, (_, i) => ({ title: `m${i}`, x: (i % 40) * 200, y: Math.floor(i / 40) * 40, r: 6, w: 60, first: false, links: 1 })), [], 220).size).toBe(220)
+  })
+
+  it('moves a name to a free spot around its dot when another dot sits below it', () => {
+    const target = { title: 'page', x: 200, y: 200, r: 8, w: 60, first: false, links: 3 }
+    const blockerBelow = { x: 200, y: 223, r: 8 }
+    const spots = fitLabels([target], [{ x: target.x, y: target.y, r: target.r }, blockerBelow])
+    const spot = spots.get('page')
+    expect(spot).toBeDefined()
+    // moved away from the default below position (y = 200 + 8 + 15 = 223)
+    expect(spot!.y).not.toBe(223)
   })
 })
