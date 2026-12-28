@@ -164,6 +164,7 @@
   "core.underWay.now": "agora: {doing}",
   "core.underWay.minutes": "há {n} min",
   "core.underWay.leftRunning": "Rodando, e você será chamado quando acabar:",
+  "core.underWay.over": "Já terminou (o que foi feito está na thread de cada um; não diga que falta):",
   "core.underWay.tellDescription": "Passa pro seu outro trabalho em andamento nesta mesma conversa o que a pessoa acabou de dizer sobre ele. Só tem uso quando o contexto diz que há um em andamento.",
   "core.underWay.tellText": "O que muda no trabalho, com as palavras da pessoa e o que for preciso pra entender.",
   "core.underWay.waitingFor": "esperando {who}",

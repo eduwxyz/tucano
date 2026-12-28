@@ -94,7 +94,7 @@ struct ThingsCard: View {
         return HStack(spacing: 10) {
             if let words {
                 if let who { AgentFace(agent: who, size: 22) }
-                Text(words.text.replacingOccurrences(of: #"[*_`#>]"#, with: "", options: .regularExpression).replacingOccurrences(of: "\n", with: " "))
+                Text(words.text.replacingOccurrences(of: #"(?m)^\s*[-•]\s+|[*_`#>]"#, with: "", options: .regularExpression).replacingOccurrences(of: "\n", with: " "))
                     .font(.system(size: 14)).foregroundStyle(Theme.text2).lineLimit(2).multilineTextAlignment(.leading)
             } else {
                 Text("Abrir a conversa").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.actionText)

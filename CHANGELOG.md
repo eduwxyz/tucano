@@ -58,6 +58,8 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **The same work twice from a thread.** What you wrote in a thread while its first message was still being picked up started a second reply beside the first. It now goes into that one.
 - **The turn passed on with the wrong subject.** An agent called in by another's reply went by the last message of the channel, which could be about something else.
 - **"Stopped" on work that was finished.** One request called off along the way marked the whole piece of work as stopped.
+- **An earlier batch told as still under way.** Asked for more once the first things were done, a lead could say those were still to come: it now sees what is over.
+- **The iPhone stays at the end of the conversation.** What grows by more than a line at the end, like a card, no longer ends up under the message field.
 - **A team was called twice for one message.** In a channel, picking whoever leads and also the agents that answer to them had the team do the work next to what the lead handed them. Now the lead is called alone, and an agent already handed its part isn't called again.
 - **Long tools on your own endpoint.** A tool that took more than a minute was reported to the model as failed while it was still running, so the agent could run it again. It is now waited for up to 15 minutes, as on Claude Code and Codex, and stopping the reply no longer waits for the tool to finish.
 - **A brief folder lock no longer stops the old data folder from moving.** When the rename of the folder fails with EPERM, EACCES or EBUSY, it retries for a moment before giving up.

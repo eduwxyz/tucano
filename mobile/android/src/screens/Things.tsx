@@ -48,7 +48,7 @@ const asked = (message: Message): string => {
   const said = message.text.replace(/@\S+\s*/g, '').trim();
   return said.charAt(0).toUpperCase() + said.slice(1);
 };
-const plainWords = (text: string): string => text.replace(/[*_`#>]/g, '').replace(/\s+/g, ' ');
+const plainWords = (text: string): string => text.replace(/^\s*[-•]\s+/gm, '').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ');
 
 /** Several things asked at once ("four videos"): a line each, with who is on it and which of its parts are ready. */
 export function ThingsCard({ message, things, openThread }: { message: Message; things: Thing[]; openThread?: () => void }) {
@@ -170,7 +170,7 @@ function ThingSheet({ message, name, title, onDismiss }: { message: Message; nam
   const part = parts.find((p) => p.ref.id === picked) ?? parts.find((p) => p.state === 'you') ?? [...parts].reverse().find((p) => p.state === 'done') ?? parts[0];
   return (
     <Sheet onDismiss={onDismiss} title="" cancel={t('Fechar')}>
-      <View style={{ gap: 16, paddingBottom: 24 }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 16, paddingHorizontal: 20, paddingTop: 4, paddingBottom: 40 }}>
         <Text numberOfLines={3} style={[display(24), { color: T.text }]}>{title}</Text>
         {parts.length > 1 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
@@ -188,7 +188,7 @@ function ThingSheet({ message, name, title, onDismiss }: { message: Message; nam
           </ScrollView>
         ) : null}
         {part != null ? <PartContent key={part.ref.id} message={message} part={part} onDismiss={onDismiss} /> : null}
-      </View>
+      </ScrollView>
     </Sheet>
   );
 }

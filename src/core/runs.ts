@@ -1655,6 +1655,22 @@ export class Runner {
     ]
   }
 
+  // Work of its own asked by the messages it reads here, and already over: what came of it is in their threads, out of
+  // its sight, and an agent asked for more took the first ones for still under way, and said so.
+  private overOf(msg: Message, read: readonly Message[]): { asked: string; endedAt: number }[] {
+    const { db } = this.deps
+    if (msg.author.kind !== 'agent' || msg.run?.handed) return []
+    const own = this.originThread(msg)
+    const { id } = msg.author
+    return read
+      .flatMap((m) => {
+        if (m.author.kind !== 'person' || m.threadId || m.id === own) return []
+        const all = db.delegationsFrom(id, msg.conversationId, m.id).filter((d) => !d.private)
+        return all.length && all.every((d) => d.state !== 'open') ? [{ asked: m.text, endedAt: Math.max(...all.map((d) => d.endedAt ?? d.createdAt)) }] : []
+      })
+      .slice(-MAX_UNDER_WAY)
+  }
+
   private comes(agentId: string, conversationId: string, prompt: string): void {
     this.readying.set(`${agentId}:${prompt}`, { conversationId, agentId, prompt })
   }
@@ -4806,7 +4822,7 @@ ${note}`,
       docs: docs?.foldersFor(agent, docsRequester, 'read').map((f) => ({ path: f.path, rule: f.rule })),
       docsRoutine: !!routineOf,
       connectors: exposed.size > 0,
-      underWay: underWaySection({ beside: (beside = this.underWayOf(msg)), files: this.writesFiles(agent), left: db.openBackground().filter((b) => b.state === 'running' && b.agentId === agent.id && b.conversationId === conv.id), me: settings.workspaceName }),
+      underWay: underWaySection({ beside: (beside = this.underWayOf(msg)), files: this.writesFiles(agent), left: db.openBackground().filter((b) => b.state === 'running' && b.agentId === agent.id && b.conversationId === conv.id), over: this.overOf(msg, [...above, ...history]), me: settings.workspaceName }),
       copies: copiesSection(db.workCopiesOf(agent.id, conv.id), (id) => db.connector(id)?.name),
       noteMark,
       stages: toolDefs.some((t) => t.inputSchema.required?.includes(STAGE_PARAM)),

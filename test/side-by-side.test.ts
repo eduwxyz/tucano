@@ -194,6 +194,7 @@ describe('a lead that splits several things', () => {
     expect([turns.filter((t) => t.who === 'rui').length, /Não enviado|Not sent/.test(said)]).toEqual([1, true])
     await r.send('c', '@duda e a camisa, de novo') // that work is over: asked again, it is done again
     await r.idle()
+    expect(turns.findLast((t) => t.who === 'duda' && !back(t))!.prompt).toMatch(/(?:Já terminou|Already over)[^\n]*\n- "@duda vídeo do gelo"/)
     expect(turns.filter((t) => t.who === 'rui')).toHaveLength(2)
   }, 20_000)
 

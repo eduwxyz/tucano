@@ -950,18 +950,21 @@ private struct FollowTail: View {
 /// view kept there while what's below grows (a reply, a picture that loads). iOS 17 can't read the
 /// scroll: there the view follows the end always.
 private struct FollowsEnd: ViewModifier {
+    private struct Place: Equatable { var height: CGFloat, seen: CGFloat, top: CGFloat, end: Bool }
     @Binding var atBottom: Bool
     let proxy: ScrollViewProxy
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             content
-                .onScrollGeometryChange(for: Bool.self) { g in
-                    g.contentOffset.y + g.containerSize.height - g.contentInsets.bottom >= g.contentSize.height - 60
-                } action: { _, end in
-                    if atBottom != end { atBottom = end }
-                }
-                .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { old, new in
-                    if atBottom && new > old { proxy.scrollTo("end", anchor: .bottom) }
+                .onScrollGeometryChange(for: Place.self) { g in
+                    let seen = g.containerSize.height - g.contentInsets.bottom
+                    return Place(height: g.contentSize.height, seen: seen, top: g.contentOffset.y, end: g.contentOffset.y + seen >= g.contentSize.height - 60)
+                } action: { old, new in
+                    // Only the person going up leaves the end: what grows below (a card, a line at a time), or a field that
+                    // takes more or less of the screen, keeps the view there.
+                    if new.end { if !atBottom { atBottom = true } }
+                    else if new.height != old.height || new.seen != old.seen { if atBottom { Task { @MainActor in proxy.scrollTo("end", anchor: .bottom) } } }
+                    else if new.top < old.top - 1, atBottom { atBottom = false }
                 }
         } else {
             content

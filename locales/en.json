@@ -164,6 +164,7 @@
   "core.underWay.now": "now: {doing}",
   "core.underWay.minutes": "{n} min ago",
   "core.underWay.leftRunning": "Running, and you will be called when it ends:",
+  "core.underWay.over": "Already over (what was made is in each one's thread; do not say it is still to come):",
   "core.underWay.tellDescription": "Passes to your other work under way in this same conversation what the person just said about it. Of use only when the context says there is some.",
   "core.underWay.tellText": "What changes in the work, in the person's words and with what it takes to understand it.",
   "core.underWay.waitingFor": "waiting for {who}",
