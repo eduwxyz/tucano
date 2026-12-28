@@ -11053,6 +11053,7 @@
   "ui.views.askLead": "É uma página feita por {name}, que roda separada do Tucano. O que ela quiser mudar ou enviar pelo conector pede a sua confirmação antes. A resposta vale pra todas as telas de {name}.",
   "ui.views.askTitle": "{name} pode mostrar este resultado numa tela interativa",
   "ui.views.couldntChange": "Não consegui mudar isso.",
+  "ui.views.gone": "Esta tela não é mais mostrada.",
   "ui.views.keepText": "Deixar só o texto",
   "ui.views.setting": "Telas interativas",
   "ui.views.settingDomains": "Pode carregar de: {list}.",

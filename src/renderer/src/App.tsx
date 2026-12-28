@@ -253,7 +253,7 @@ export function App(): ReactNode {
 // On a server the page already shows it before the app starts, so it stays, at once and without fading
 // in again; on this computer the workspace is there at once, so it waits a moment before showing.
 // Past BOOT_SLOW_MS from the page's start, it says it's taking longer than usual.
-function BootWait(): ReactNode {
+export function BootWait(): ReactNode {
   const web = !!(window as { __TUCANO_WEB__?: boolean }).__TUCANO_WEB__
   const [shown, setShown] = useState(web)
   const [slow, setSlow] = useState(() => performance.now() >= BOOT_SLOW_MS)

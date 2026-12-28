@@ -1,3 +1,4 @@
+import { viewAlone } from '../../shared/connector-views'
 import { answersInThread, tailOf } from '../../shared/message-versions'
 import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from '../../shared/vault'
 // Renderer state. Everything except the current view comes from the core and
@@ -979,7 +980,8 @@ export async function start(): Promise<void> {
   set((s) => {
     const first = snap.conversations.find((c) => c.kind === 'channel') ?? snap.conversations[0]
     const there = web ? stillThere(hashToView(location.hash), snap) : resume || undefined
-    const view: View = s.view ?? arrival ?? there ?? (snap.settings.viewMode === 'leve' ? { kind: 'home' } : first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' })
+    // A view alone on the page (the phones) shows no conversation, so it leaves none as read.
+    const view: View = web && viewAlone(location.search) ? { kind: 'home' } : s.view ?? arrival ?? there ?? (snap.settings.viewMode === 'leve' ? { kind: 'home' } : first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' })
     return {
       ...withSettings({ ...s, you: snap.you, people: snap.people }, snap.settings),
       ready: true,

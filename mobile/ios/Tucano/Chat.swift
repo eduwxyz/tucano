@@ -458,6 +458,7 @@ struct MessageRow: View, Equatable {
                 }
                 let made = store.artifacts(of: message.id)
                 if !made.isEmpty { ArtifactStrip(artifacts: made) }
+                if let views = message.run?.views, !views.isEmpty { ConnectorViewStrip(ids: views) }
                 if text.contains("`/") { CitedFiles(message: message) }
                 if let run = message.run { RunFooter(message: message, run: run) }
                 if let run = message.run, run.ask != nil || !run.asks.isEmpty { AskNotes(message: message, run: run) }

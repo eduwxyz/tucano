@@ -124,7 +124,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   decideApproval: { id: 's', decision: '[approved,refused]', reason: 's?', always: 'b?', askEach: 'b?' },
   miniAppCall: { appId: 's', name: 's', args: 'o', confirmed: 'b?' },
   miniAppData: { appId: 's', op: 'o' },
-  connectorView: { id: 's' },
+  connectorView: { id: 's', brief: 'b?' },
   connectorViewCall: { id: 's', name: 's', args: 'o', confirmed: 'b?' },
   pinMiniApp: { id: 's', pinned: 'b' },
   addMemory: { scope: 's', text: 's' },

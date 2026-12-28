@@ -6,7 +6,7 @@ import type { ConnectorViewShown } from '../../../shared/rpc'
 import { connectorView, setConnectorViews, useStore } from '../store'
 import { MiniAppMark } from './MiniApp'
 
-const ConnectorViewFrame = lazy(() => import('./ConnectorViewFrame').then((m) => ({ default: m.ConnectorViewFrame })))
+export const ConnectorViewFrame = lazy(() => import('./ConnectorViewFrame').then((m) => ({ default: m.ConnectorViewFrame })))
 
 export function ConnectorViews({ ids }: { ids: string[] }): ReactNode {
   // Decided on one card, every card of that connector follows.
@@ -48,7 +48,7 @@ function ViewCard({ view }: { view: Extract<ConnectorViewShown, { state: 'on' }>
 
 // Before a connector's first view, or one that reaches somewhere the person hasn't seen: whose code it is and
 // where it goes. Nothing of the page runs until the yes.
-function AskViews({ view }: { view: ConnectorViewShown }): ReactNode {
+export function AskViews({ view }: { view: ConnectorViewShown }): ReactNode {
   const { name, connectorId, id, domains } = view
   return (
     <section className="mapp-card" aria-label={L('ui.views.askTitle', { name })}>

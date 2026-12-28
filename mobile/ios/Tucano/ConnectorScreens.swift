@@ -106,6 +106,17 @@ struct ConnectorScreen: View {
                     .listRowBackground(Theme.panel)
                 }
                 if let error { Section { Text(error).foregroundStyle(Theme.danger) }.listRowBackground(Theme.panel) }
+                if let views = c.views {
+                    Section {
+                        Toggle("Telas interativas", isOn: Binding(get: { views.on }, set: { on in Task { await store.setConnectorViews(c.id, on) } }))
+                    } footer: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Mostra os resultados deste conector como páginas embaixo da resposta, quando ele tem uma. Desligado, as respostas são só texto.")
+                            if !views.domains.isEmpty { Text("Pode carregar de: \(views.domains.joined(separator: ", ")).") }
+                        }
+                    }
+                    .listRowBackground(Theme.panel)
+                }
                 if !c.tools.isEmpty {
                     Section {
                         ForEach(c.tools) { t in toolRow(c, t) }

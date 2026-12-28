@@ -193,7 +193,7 @@ export interface Api {
   decideApproval(p: { id: string; decision: 'approved' | 'refused'; reason?: string; always?: boolean; askEach?: boolean }): void // always: the agent may use that tool without asking again; askEach: an access given asking before each use
   miniAppCall(p: { appId: string; name: string; args: Record<string, unknown>; confirmed?: boolean }): Promise<MiniAppCallResult> // a mini-app's call; one that writes only once confirmed in the window
   miniAppData(p: { appId: string; op: MiniAppDataOp }): Promise<MiniAppCallResult> // what a mini-app keeps of its own: its records and its summary line
-  connectorView(p: { id: string }): ConnectorViewShown | null // a connector's view under a reply; null: not to be shown
+  connectorView(p: { id: string; brief?: boolean }): ConnectorViewShown | null // a connector's view under a reply; null: not to be shown. brief: without the call's data (the phones' cards)
   connectorViewCall(p: { id: string; name: string; args: Record<string, unknown>; confirmed?: boolean }): Promise<ConnectorViewCall> // its page's call; one that writes only once confirmed in the window
   pinMiniApp(p: { id: string; pinned: boolean }): void // in my sidebar, or out of it
   addMemory(p: { scope: MemoryScope; text: string }): void

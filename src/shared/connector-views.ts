@@ -73,3 +73,6 @@ export const viewsState = (v: ConnectorViews | undefined, domains: string[]): Vi
 // (main/index.ts), or a server's own /view path (server/artifact-http.ts).
 export const VIEW_PAGE = /^[0-9a-f]{64}$/
 export const viewUrl = (page: string): string => `${(globalThis as { __TUCANO_WEB__?: boolean }).__TUCANO_WEB__ ? './view/' : 'tucano://view/'}${page}/index.html`
+
+// A view on a page of its own (./?view=<id>), where the phone apps open one: the view asked for, by id.
+export const viewAlone = (search: string): string | undefined => /^[0-9a-f-]{36}$/.exec(new URLSearchParams(search).get('view') ?? '')?.[0]

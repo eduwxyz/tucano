@@ -1,4 +1,5 @@
 import { L } from './L'
+import { ConnectorViews } from './ConnectorViews'
 import { Answer, Decision } from './Questions'
 
 // What the server's core sends, as its own page reads it (src/shared/types.ts). Read leniently:
@@ -789,6 +790,8 @@ export class Run {
   readonly retryAt: number | null
   /** It ended saying it couldn't. */
   readonly blocked: boolean
+  /** What its connectors' tools show under it, by id (ConnectorView). */
+  readonly views: string[]
 
   constructor(f: RunInit = {}) {
     this.status = f.status ?? 'done'
@@ -814,6 +817,7 @@ export class Run {
     this.endedAt = f.endedAt ?? null
     this.retryAt = f.retryAt ?? null
     this.blocked = f.blocked ?? false
+    this.views = f.views ?? []
   }
 
   get isWorking(): boolean {
@@ -879,6 +883,7 @@ export class Run {
       endedAt: c.dbl('endedAt'),
       retryAt: c.dbl('retryAt'),
       blocked: obj(json)?.['blocked'] != null,
+      views: c.value('views', [], listOf(Decodable.string)),
     })
   }
 
@@ -1199,6 +1204,8 @@ export class Connector {
   readonly command: string | null
   readonly auth: string
   readonly tools: ConnectorTool[]
+  /** Whether it may show its views under a reply; null: never asked. */
+  readonly views: ConnectorViews | null
   /** Everything the server sent, kept so a save sends back the fields the app doesn't show. */
   readonly raw: Record<string, JSON>
 
@@ -1212,6 +1219,7 @@ export class Connector {
     this.command = f.command ?? null
     this.auth = f.auth ?? 'none'
     this.tools = f.tools ?? []
+    this.views = f.views ?? null
     this.raw = f.raw ?? {}
   }
 
@@ -1245,6 +1253,7 @@ export class Connector {
       command: plain(at(raw, 'command')) ?? null,
       auth: plain(at(raw, 'auth')) ?? 'none',
       tools: decoded ?? [],
+      views: ConnectorViews.read(at(raw, 'views')),
       raw,
     })
   }

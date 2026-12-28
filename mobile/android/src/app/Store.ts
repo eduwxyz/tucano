@@ -1051,6 +1051,10 @@ export class Store {
   async addConnector(input: Record<string, JSON>): Promise<string | null> { return plain(await this.request('addConnector', { input })) ?? null }
   async authorizeConnector(id: string): Promise<string | null> { return plain(obj(await this.request('authorizeConnector', { id }))?.url) ?? null }
   async setConnectorToken(id: string, token: string): Promise<void> { await this.request('setConnectorToken', { id, token }) }
+  /** Whether a connector may show its views. `asked`: the view the question was about, whose domains go with the yes. */
+  setConnectorViews(id: string, on: boolean, asked: string | null = null): Promise<void> {
+    return this.act('setConnectorViews', { id, on, ...(asked !== null ? { view: asked } : {}) }, t('Não consegui mudar isso.'))
+  }
   updateTool(connector: string, tool: string, patch: Record<string, JSON>): Promise<void> {
     return this.act('updateTool', { connectorId: connector, name: tool, patch }, t('Não consegui mudar a ferramenta.'))
   }

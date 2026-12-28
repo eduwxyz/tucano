@@ -1,7 +1,8 @@
 // A connector's view running: the service's page in a sandbox with no origin, and the bridge it talks through
 // (MCP Apps, @modelcontextprotocol/ext-apps). It gets the call's data and nothing else of Tucano. A tool that
 // writes and a link are shown first in Tucano's own dialog, outside the page, as a mini-app's are (MiniApp.tsx);
-// a message goes to the composer, for the person to read and send.
+// a message goes to the composer, for the person to read and send. `alone`: it fills a page of its own, on a phone,
+// where there is no composer, so it can't send one.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AppBridge, PostMessageTransport, type McpUiHostContext } from '@modelcontextprotocol/ext-apps/app-bridge'
@@ -19,11 +20,17 @@ const REFUSALS_MAX = 3 // after so many noes the page can't ask any more, or a l
 type Result = Parameters<AppBridge['sendToolResult']>[0]
 const failed = (text: string): Result => ({ content: [{ type: 'text', text }], isError: true })
 
-const context = (theme: 'light' | 'dark'): McpUiHostContext => ({ theme, locale: locale(), platform: windowless() ? 'web' : 'desktop', displayMode: 'inline', availableDisplayModes: ['inline'], containerDimensions: { maxHeight: HEIGHT.max } })
+const context = (theme: 'light' | 'dark', alone: boolean): McpUiHostContext => ({
+  theme,
+  locale: locale(),
+  ...(alone
+    ? { platform: 'mobile', displayMode: 'fullscreen', availableDisplayModes: ['fullscreen'], containerDimensions: { width: window.innerWidth, height: window.innerHeight } }
+    : { platform: windowless() ? 'web' : 'desktop', displayMode: 'inline', availableDisplayModes: ['inline'], containerDimensions: { maxHeight: HEIGHT.max } })
+})
 
 let asked = 0
 
-export function ConnectorViewFrame({ view }: { view: Extract<ConnectorViewShown, { state: 'on' }> }): ReactNode {
+export function ConnectorViewFrame({ view, alone = false }: { view: Extract<ConnectorViewShown, { state: 'on' }>; alone?: boolean }): ReactNode {
   const frame = useRef<HTMLIFrameElement>(null)
   const dark = useDark()
   const theme = dark ? ('dark' as const) : ('light' as const)
@@ -51,8 +58,8 @@ export function ConnectorViewFrame({ view }: { view: Extract<ConnectorViewShown,
         waiting.add(answer)
         show(answer)
       })
-    const b = new AppBridge(null, { name: 'Tucano', version: '1' }, { serverTools: {}, openLinks: {}, message: { text: {} } }, {
-      hostContext: context(now.current.theme)
+    const b = new AppBridge(null, { name: 'Tucano', version: '1' }, { serverTools: {}, openLinks: {}, ...(alone ? {} : { message: { text: {} } }) }, {
+      hostContext: context(now.current.theme, alone)
     })
     bridge.current = b
     b.oninitialized = () => {
@@ -84,7 +91,7 @@ export function ConnectorViewFrame({ view }: { view: Extract<ConnectorViewShown,
       if (yes) openExternal(url)
       return yes ? {} : { isError: true }
     }
-    b.onmessage = async ({ content }) => {
+    if (!alone) b.onmessage = async ({ content }) => {
       const text = content.map((c) => (c.type === 'text' ? c.text : '')).join('\n').trim().slice(0, MESSAGE_MAX)
       if (!text) return { isError: true }
       const { name: title, agentId, conversationId } = now.current.view
@@ -100,11 +107,11 @@ export function ConnectorViewFrame({ view }: { view: Extract<ConnectorViewShown,
       setLink(null)
       void b.close().catch(() => {})
     }
-  }, [view.id, view.page])
+  }, [view.id, view.page, alone])
 
   useEffect(() => {
-    bridge.current?.setHostContext(context(theme))
-  }, [theme])
+    bridge.current?.setHostContext(context(theme, alone))
+  }, [theme, alone])
 
   const settle = (yes: boolean, keys: number[]): void =>
     setAsks((list) => {
@@ -114,8 +121,8 @@ export function ConnectorViewFrame({ view }: { view: Extract<ConnectorViewShown,
     })
 
   return (
-    <div className="mapp-frame">
-      <iframe key={view.page} ref={frame} src={viewUrl(view.page)} sandbox="allow-scripts allow-forms" title={view.name} style={{ height }} />
+    <div className={`mapp-frame${alone ? ' mapp-frame--fill' : ''}`}>
+      <iframe key={view.page} ref={frame} src={viewUrl(view.page)} sandbox="allow-scripts allow-forms" title={view.name} style={alone ? undefined : { height }} />
       {/* Over the whole window: a message's row holds what is fixed inside it, and the question could sit out of sight. */}
       {(asks[0] || link) && createPortal(asks[0] ? <Confirm asks={asks} onAnswer={settle} /> : link && <OpenLink app={{ title: view.name }} url={link.url} onAnswer={link.answer} />, document.body)}
     </div>

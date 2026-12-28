@@ -11053,6 +11053,7 @@
   "ui.views.askLead": "This is a page made by {name}, running apart from Tucano. Anything it wants to change or send through the connector asks you first. Your answer holds for every view from {name}.",
   "ui.views.askTitle": "{name} can show this result as an interactive view",
   "ui.views.couldntChange": "I couldn't change that.",
+  "ui.views.gone": "This view isn't shown any more.",
   "ui.views.keepText": "Keep it as text",
   "ui.views.setting": "Interactive views",
   "ui.views.settingDomains": "Allowed to load from: {list}.",

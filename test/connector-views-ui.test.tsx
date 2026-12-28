@@ -5,6 +5,7 @@ import { act } from 'react'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLang } from '../src/shared/lang'
+import { viewAlone } from '../src/shared/connector-views'
 import type { ConnectorViewShown } from '../src/shared/rpc'
 import type { Connector } from '../src/shared/types'
 import type { State } from '../src/renderer/src/store'
@@ -45,6 +46,7 @@ const { setComposerDraft } = await import('../src/renderer/src/components/Conver
 const { createRoot } = await import('react-dom/client')
 const { CONFIRM_SETTLE } = await import('../src/renderer/src/components/MiniApp')
 const { ConnectorViews } = await import('../src/renderer/src/components/ConnectorViews')
+const { ConnectorViewAlone } = await import('../src/renderer/src/components/ConnectorViewAlone')
 await import('../src/renderer/src/components/ConnectorViewFrame')
 CONFIRM_SETTLE.ms = 0
 
@@ -160,5 +162,28 @@ describe('the page', () => {
     expect(await p).toMatchObject({ isError: true })
     expect(bridges[0]!.closed).toBe(true)
     expect(connectorViewCall).not.toHaveBeenCalledWith('v1', 'save', expect.anything(), true)
+  })
+
+  it('alone on a page, for the phones: it fills the page, still asks, and can write nothing in a composer', async () => {
+    expect(viewAlone('?view=0f8fad5b-d9cb-469f-a165-70867728950e')).toBe('0f8fad5b-d9cb-469f-a165-70867728950e')
+    for (const no of ['', '?view=', '?view=../app', '?v=0f8fad5b-d9cb-469f-a165-70867728950e']) expect(viewAlone(no)).toBeUndefined()
+    fake = { ...getState(), ready: true, connectors: [board], agents: [], conversations: [] }
+    shown = { v1: on('v1'), v2: { ...at, id: 'v2', state: 'ask' } }
+    const open = async (id: string): Promise<void> => {
+      await act(async () => root.render(<ConnectorViewAlone key={id} id={id} />))
+      await tick()
+    }
+    await open('v2')
+    expect(document.querySelector('iframe')).toBeNull()
+    await click('Mostrar telas')
+    expect(setConnectorViews).toHaveBeenCalledWith('board', true, 'v2')
+    await open('gone')
+    expect(document.body.textContent).toContain('Esta tela não é mais mostrada.')
+    await open('v1')
+    expect(document.querySelector('.mapp-frame--fill iframe')!.getAttribute('sandbox')).toBe('allow-scripts allow-forms')
+    expect(bridges.at(-1)!.onmessage).toBeUndefined()
+    const [call] = await ask(bridges.at(-1)!.oncalltool({ name: 'save', arguments: {} }))
+    await click('Confirmar')
+    expect(await call).toMatchObject({ content: [{ text: 'feito' }] })
   })
 })

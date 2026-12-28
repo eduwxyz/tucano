@@ -4461,7 +4461,10 @@ const api: Handlers = {
     if (!read) throw new UserError(L('core.miniApps.badDataOp'))
     return dataMiniApp({ db, emit, sees: (p, a) => people.miniAppVisible(p, a) }, ctx.person, String(appId), read)
   },
-  connectorView: ({ id }, ctx) => showView(viewsOf, ctx.person, String(id)),
+  connectorView: ({ id, brief }, ctx) => {
+    const shown = showView(viewsOf, ctx.person, String(id))
+    return brief === true && shown?.state === 'on' ? { ...shown, input: {}, result: {} } : shown
+  },
   connectorViewCall: ({ id, name, args, confirmed }, ctx) =>
     callFromView({ ...viewsOf, emit, settings, decides: (p, a) => people.canDecide(p, a), toolOf: (c, tool, person) => connectors.viewTool(c, tool, person) }, ctx.person, String(id), String(name), args && typeof args === 'object' ? args : {}, confirmed === true),
   pinMiniApp: ({ id, pinned }, ctx) => {
