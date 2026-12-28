@@ -205,6 +205,11 @@ The server restarts on confirmation. If you started it without a service supervi
 | `TUCANO_TRUST_PROXY` | off | `1` behind a reverse proxy: each visitor's address comes from `X-Forwarded-For` |
 | `TUCANO_TELEMETRY` | the owner's setting | `off` keeps the anonymous usage data off whatever the setting says (so does `DO_NOT_TRACK=1`). See [telemetry.md](telemetry.md) |
 | `TUCANO_TELEMETRY_DEFAULT` | off | `on`: the usage data is on until the owner turns it off in Settings (Tucano Pro) |
+| `TUCANO_ROUTINE_PARALLEL` | `1` | How many runs of one webhook routine may go at once. Above 1, calls from outside run beside each other instead of one after the other, and up to 10,000 wait instead of 20 |
+| `TUCANO_MAX_CONCURRENT` | `4` | How many replies run at once in the whole server (what a person just asked may go 2 past it) |
+| `TUCANO_HOOKS_PER_MINUTE` | `30` | Calls a minute each webhook address takes. Twice that many turned away in ten minutes pause the address |
+| `TUCANO_MIN_FREE_MB` | off | Linux: a new reply waits in the queue while it would leave the machine with less free memory than this. Set it when raising the two limits above |
+| `TUCANO_REPLY_MB` | `350` | The memory a reply that just started counts as, for `TUCANO_MIN_FREE_MB` |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | none | An outbound proxy for connectors and the server's other requests (`http://user:password@proxy:3128`); `localhost` never goes through it |
 | `TUCANO_SYSTEM_CA` | on | Tucano trusts the system's root certificates (`/etc/ssl`) as well as Node's, for a network that inspects HTTPS; `0` turns that off |
 
