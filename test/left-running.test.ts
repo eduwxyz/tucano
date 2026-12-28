@@ -322,7 +322,7 @@ describe('a second message while a reply works', () => {
         return 'Página pronta, com cenoura.'
       },
       async (call, turn) => {
-        expect(turn.prompt).toContain('Você tem outra resposta sua em andamento')
+        expect(turn.prompt).toContain('Você tem trabalho seu em andamento')
         expect(turn.prompt).toContain('"faz a página" · agora: Montar a página')
         await call('tell_running_reply', { text: 'também quer bolo de cenoura' })
         return 'Coloquei junto.'

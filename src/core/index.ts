@@ -53,6 +53,9 @@ import { Push, pushUrl } from './push'
 import { Feedback, feedbackUrl } from './feedback'
 import { fakeEngine } from './engines/fake'
 import { relocating } from './engines/relocate'
+import { WORK_COPY } from './work-copies'
+import { madeIn, timeOf, workView, worthFollowing } from '../shared/work-view'
+import { subjectsOf } from '../shared/work-subjects'
 import { appTools, DesktopApps, macApps, SELF } from './apps'
 import { linuxApps, windowsApps, type SystemApp } from './apps-os'
 import type { Engine } from './engines/types'
@@ -893,6 +896,46 @@ function usageConnector<T>(type: string | undefined, ctx: { person: Person }, ad
       throw e
     }
   )
+}
+// A longer piece of work at rest: only the kind that gets a card of its own (worthFollowing), so what is opened of it
+// can be read against how many there were. In counts: never what it was about, or which files.
+function usageWork(job: { id: string; createdAt: number }): void {
+  try {
+    if (!usageData.on) return
+    const replies = db.repliesOfJob(job.id, job.createdAt)
+    const delegations = replies.flatMap((m) => m.run?.delegations ?? []).flatMap((d) => db.delegation(d.id) ?? [])
+    const view = workView({
+      job: job.id,
+      replies,
+      delegations,
+      artifacts: replies.flatMap((m) => db.artifactsOf(m.id)),
+      titleOf: () => '',
+      waitsOnPerson: () => false
+    })
+    if (!view || view.state === 'working' || !worthFollowing(view, Date.now())) return
+    const made = madeIn(view)
+    const time = timeOf(view, view.endedAt ?? Date.now())
+    const asked = db.message(job.id)
+    usageData.track(
+      'work_done',
+      {
+        status: view.state === 'failed' ? 'error' : view.state === 'stopped' ? 'stopped' : 'done',
+        duration_ms: time.worked,
+        waited_ms: time.waited,
+        agents: view.crew.length,
+        subjects: subjectsOf({ replies, delegations, live: false, waitsOnPerson: () => false }).length,
+        stages: view.stages.length,
+        files: made.files,
+        lines: made.adds + made.dels,
+        pictures: view.stages.reduce((n, s) => n + s.images.length, 0),
+        left_running: replies.reduce((n, m) => n + (m.run?.background?.length ?? 0), 0),
+        copies: replies.reduce((n, m) => n + (m.run?.steps ?? []).filter((s) => s.tool === WORK_COPY.name && s.status === 'done').length, 0)
+      },
+      asked?.author.kind === 'person' ? asked.author.id : undefined
+    )
+  } catch (e) {
+    console.error('[usage] work', e instanceof Error ? e.message : e)
+  }
 }
 // Once a day: how big this Tucano is, in counts.
 function usageInventory(): void {
@@ -1792,6 +1835,8 @@ const runner = new Runner({
     const by = s.text && s.textBy ? db.person(s.textBy) : undefined // gone, or no longer an admin: it goes nowhere until another admin turns it on
     return !!by && isAdmin(by) && readsFor(by)(reply)
   },
+  // Once the reply it ended with is written down.
+  workEnded: (job) => void setImmediate(usageWork, job),
   turnEnded: (t) => {
     const status = t.status === 'stopped' ? 'stopped' : t.status === 'failed' || t.status === 'limit_reached' || t.status === 'interrupted' ? 'error' : 'done'
     usageData.track(
@@ -1810,7 +1855,8 @@ const runner = new Runner({
         output_tokens: t.outputTokens,
         cache_read_tokens: t.cacheReadTokens,
         tool_calls: t.toolCalls,
-        compacted: t.compacted
+        compacted: t.compacted,
+        helpers: t.helpers
       },
       t.person
     )

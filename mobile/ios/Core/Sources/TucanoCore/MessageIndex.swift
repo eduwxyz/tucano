@@ -14,6 +14,7 @@ public struct MessageIndex {
     public private(set) var messages: [String: Message]
     private var conversations: [String: Group] = [:]
     private var threads: [String: Group] = [:]
+    private var jobs: [String: Set<String>] = [:] // the replies of each piece of work, wherever they are
     private var active: Set<String> = []
 
     public init(_ messages: [String: Message] = [:]) {
@@ -24,13 +25,14 @@ public struct MessageIndex {
     private mutating func append(_ m: Message) {
         conversations[m.conversationId, default: Group()].append(m)
         if let root = m.threadId { threads[root, default: Group()].append(m) }
+        if let job = m.run?.job { jobs[job, default: []].insert(m.id) }
         if m.run?.isWorking == true { active.insert(m.id) }
     }
 
     public mutating func put(_ m: Message) {
         guard let old = messages.updateValue(m, forKey: m.id) else { append(m); return }
         // A correction can move a reply or change which message is newest.
-        if old.conversationId != m.conversationId || old.threadId != m.threadId || old.at != m.at {
+        if old.conversationId != m.conversationId || old.threadId != m.threadId || old.at != m.at || old.run?.job != m.run?.job {
             self = MessageIndex(messages)
         } else if m.run?.isWorking == true {
             active.insert(m.id)
@@ -61,6 +63,9 @@ public struct MessageIndex {
     public func thread(_ root: String) -> [Message] {
         (threads[root]?.ids ?? []).compactMap { messages[$0] }.sorted { $0.at < $1.at }
     }
+
+    /// Every reply of one piece of work, oldest first: the lead's where it was asked, and each colleague's.
+    public func job(_ id: String) -> [Message] { (jobs[id] ?? []).compactMap { messages[$0] }.sorted { $0.at < $1.at } }
 
     public var working: [Message] { active.compactMap { messages[$0] }.sorted { $0.at > $1.at } }
     public func isWorking(_ agent: String) -> Bool { active.contains { messages[$0]?.author.agentId == agent } }

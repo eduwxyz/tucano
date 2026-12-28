@@ -13,7 +13,7 @@ const PER_MINUTE = 60 // events from one window: past it, the rest of that minut
 const DOOR_MS = 1_500 // a press opens a screen within this, or the app went there by itself
 const IDLE_MS = 5 * 60_000 // without a press or a key, a screen left open isn't being looked at
 
-type UsageEvent = { name: 'screen_viewed' | 'window_closed' | 'feature_used' | 'lost_signal'; props: Record<string, string | number | boolean> }
+type UsageEvent = { name: 'screen_viewed' | 'window_closed' | 'feature_used' | 'change_asked' | 'lost_signal'; props: Record<string, string | number | boolean> }
 
 let kept: UsageEvent[] = []
 let minute = { at: 0, n: 0 }
@@ -177,6 +177,11 @@ export function used(feature: UsageFeature): void {
   keep('feature_used', { feature, ...(here ? { screen: here.screen } : {}) })
 }
 
+// A change asked for by pointing at it (a line of code, a spot on a picture), sent: on what, and how many went together.
+export function askedForChange(on: 'code' | 'picture', notes: number, files?: number): void {
+  keep('change_asked', { on, notes, ...(files === undefined ? {} : { files }) })
+}
+
 const DOOR_OF: [string, Door][] = [
   ['.notices', 'notices'],
   ['.workspace-picker__menu', 'account_menu'],
@@ -200,6 +205,7 @@ export function onPress(e: Pick<MouseEvent, 'target' | 'clientX' | 'clientY'>): 
   const feature = el.closest('[data-use]')?.getAttribute('data-use')
   if (feature && (FEATURES as readonly string[]).includes(feature)) used(feature as UsageFeature)
   const answers = !!el.closest(ANSWERS)
+  if (answers && el.closest(IN_PANEL) && !el.closest(PANEL_HEAD)) panelUsed = true
   if (here && answers && !['sidebar', 'account_menu', 'notices', 'search', 'back'].includes(lastPress.door)) here.used = true
   if (answers || window.getSelection?.()?.isCollapsed === false) return void (pokes = [])
   pokes = [...pokes.filter((p) => now() - p.at < 1_500 && Math.hypot(p.x - e.clientX, p.y - e.clientY) < 24), { x: e.clientX, y: e.clientY, at: now() }]
@@ -228,17 +234,40 @@ export function openedWindow(name: UsageWindow): (used: boolean) => void {
   }
 }
 
-const PANELS: Record<string, UsageFeature> = { thread: 'thread_open', artifact: 'file_open', service: 'service_open', browser: 'browser_open' }
+// What opens beside the conversation. A piece of work says by itself which button opened it (WorkCard.tsx); it and a
+// picture are also windows: how long they stay open, and whether anything in them was used.
+const PANELS: Record<string, { feature?: UsageFeature; window?: UsageWindow }> = {
+  thread: { feature: 'thread_open' },
+  artifact: { feature: 'file_open' },
+  service: { feature: 'service_open' },
+  browser: { feature: 'browser_open' },
+  work: { window: 'work' },
+  picture: { feature: 'picture_open', window: 'picture' }
+}
+const IN_PANEL = '.side-panel--work'
+const PANEL_HEAD = '.work-panel__head' // its close button and its way back
+let panelUsed = false
 
 // From here on, for as long as the window is open. Returns what stops it.
 export function startUsage(): () => void {
   let panel = getState().panel
+  let panelClosed: ((used: boolean) => void) | undefined
+  const closePanel = (): void => {
+    panelClosed?.(panelUsed)
+    panelClosed = undefined
+  }
   const changed = (): void => {
     const s = getState()
     if (s.panel !== panel) {
       const was = panel
       panel = s.panel
-      if (panel && panel.kind !== was?.kind) used(PANELS[panel.kind]!)
+      if (panel?.kind !== was?.kind) {
+        closePanel()
+        const opened = panel && PANELS[panel.kind]
+        if (opened?.feature) used(opened.feature)
+        panelUsed = false
+        if (opened?.window && usageOn()) panelClosed = openedWindow(opened.window)
+      }
     }
     look()
   }
@@ -249,7 +278,7 @@ export function startUsage(): () => void {
     else sendUsage()
   }
   const [came, went] = [focus(true), focus(false)]
-  const gone = (): void => (leave(), sendUsage())
+  const gone = (): void => (closePanel(), leave(), sendUsage())
   const off = subscribe(changed)
   const timer = setInterval(sendUsage, SEND_EVERY_MS)
   lastInput = mark = now()
@@ -279,6 +308,7 @@ export function resetUsage(): void {
   pokes = []
   said.clear()
   minute = { at: 0, n: 0 }
+  panelUsed = false
   lastPress = { door: 'auto', at: 0 }
   lastInput = mark = now()
   looking = true
