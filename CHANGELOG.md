@@ -4,38 +4,48 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-28
+
 > **Em português:**
 > - **Novo:** um trabalho mais longo agora aparece num cartão só na conversa: quem está nele, o que cada agente está fazendo e há quanto tempo. Clique pra abrir ao lado as etapas, os arquivos que mudaram, com o antes e o depois de cada linha, e as imagens. No fim, o cartão vira o resultado, com o que ficou pronto e como foi feito. Uma pergunta rápida continua uma linha, como sempre.
+> - **Novo:** peça mudanças apontando. Clique num ponto da imagem ou numa linha do código, escreva o que quer ali, junte quantos pedidos quiser e envie tudo numa mensagem. A versão anterior da imagem fica guardada, e dá pra comparar as duas.
 > - **Novo:** peça várias coisas de uma vez e acompanhe cada uma. Peça quatro vídeos a quem lidera o time e o cartão mostra os quatro, um por linha: quem está em cada um, o que já ficou pronto (pesquisa, roteiro, capa) e quantos faltam. Clique num deles pra ler só o que foi feito pra ele.
 > - **Melhorado:** coisas diferentes pedidas ao mesmo agente andam ao mesmo tempo, em vez de uma por vez, e cada uma segue pra próxima parte assim que a dela volta, sem esperar as outras.
 > - **Corrigido:** com vários pedidos na mesma thread, um agente podia fazer o trabalho de outro pedido no lugar do seu. Agora cada um lê só o que é dele.
 > - **Corrigido:** num canal, quem responde a um líder era chamado de novo por fora quando o líder já ia passar a parte dele, e o trabalho saía em dobro.
 > - **Corrigido:** temas mandados em mensagens seguidas, ou um em cada thread, não se misturam mais nem saem em dobro: cada resposta faz só o que a mensagem dela pede.
 > - **Melhorado:** falou de um dos trabalhos no meio do caminho ("no do avião, capa em preto e branco")? O recado vai pra aquele trabalho e vale pro que falta, sem parar os outros.
-> - **Novo:** os apps de iPhone e Android mostram o mesmo cartão, com uma linha por coisa pedida e o que foi feito em cada uma a um toque.
-> - **Novo:** peça mudanças apontando. Clique num ponto da imagem ou numa linha do código, escreva o que quer ali, junte quantos pedidos quiser e envie tudo numa mensagem. A versão anterior da imagem fica guardada, e dá pra comparar as duas.
+> - **Novo:** com a próxima atualização dos apps de iPhone e Android, eles mostram o mesmo cartão, com uma linha por coisa pedida e o que foi feito em cada uma a um toque.
 > - **Novo:** quando um agente pergunta qual imagem você prefere, elas aparecem lado a lado no cartão pra escolher.
 > - **Melhorado:** o que você escreve no meio de um trabalho dividido chega também aos colegas que estão com uma parte dele.
 > - **Novo:** um agente não fica mais preso esperando um trabalho demorado, como os testes de um projeto ou o GitHub conferir uma mudança. Ele deixa rodando, encerra a resposta e continua sozinho quando termina. Enquanto isso, a conversa mostra o que ele está esperando e há quanto tempo, com um botão Parar, e o trabalho não aparece como terminado.
 > - **Novo:** antes de mudar o código de um projeto com Git no seu computador, o agente pode abrir uma cópia separada só pra aquele trabalho. A sua pasta fica como está, e dois trabalhos no mesmo projeto não se atropelam. O Tucano apaga a cópia sozinho quando o trabalho entra no repositório ou o PR é fechado. Uma cópia parada há 3 dias perde só o que estava instalado nela, e aos 5 dias o agente pergunta se pode jogar fora o que só existe ali.
 > - **Novo:** o 1Password Environments entra na loja de conectores, em Desenvolvimento: o agente vê os nomes dos segredos dos seus Environments, sem nunca ver os valores. Precisa do app do 1Password no computador que roda o conector; escritas e montagens locais de .env começam desligadas.
+> - **Novo:** arquive várias skills de uma vez, em Conhecimento › Skills: marque as que não quer mais e confirme uma vez só. Dá pra reativar cada uma depois.
 > - **Novo:** o Monid entra na loja de conectores, em Pesquisa: dados e endpoints de pesquisa do TikTok, YouTube e Reddit. Ele é um gateway pago: algumas consultas gastam saldo da sua carteira pré-paga no Monid, e o aviso aparece antes de conectar.
 > - **Melhorado:** quando você escreve no meio de um trabalho, na conversa direta com o agente, a resposta já sabe o que está em andamento. Se a mensagem é sobre aquele trabalho, ela chega até ele. Se é outro assunto, ele responde ao lado, sem parar o trabalho.
 > - **Melhorado:** um agente num endpoint próprio, com muitos conectores, não manda mais todas as ferramentas em cada chamada ao modelo. As que ele não usou nos últimos dias ficam atrás de uma busca: cada chamada fica bem menor, e a primeira vez que ele usa uma delas numa resposta custa uma chamada a mais.
 > - **Melhorado:** quem ligou "Ajudar a melhorar o Tucano" passa a mandar também o uso das telas novas: se o cartão do trabalho foi aberto, quais botões dele e quantos pedidos de mudança saíram, sempre em números. O que está escrito, os nomes dos arquivos e o código nunca vão.
 > - **Corrigido:** num endpoint próprio, uma ferramenta que demorava mais de um minuto era dada como falha, mesmo continuando a rodar, e o agente podia tentar de novo. Agora ele espera até 15 minutos.
+> - **Melhorado:** quando uma resposta cai por uma falha passageira e tenta de novo sozinha, o agente sabe o que já tinha feito, pra não fazer duas vezes. E num endpoint próprio, a recusa por limite de uso é tentada de novo com o app em qualquer idioma.
+> - **Corrigido:** planilhas do Excel com texto formatado, link, fórmula com erro, hora ou data são lidas certo pelos agentes. Uma data podia sair com um dia a menos. Planilhas com mais de 100 mil linhas não falham mais.
+> - **Corrigido:** um emoji cortado ao meio num texto longo podia travar todas as respostas de um agente no Codex.
+> - **Corrigido:** o Tucano no navegador não fica mais preso na tela de abertura quando a conexão cai na hora errada, nem usa um arquivo antigo depois que o servidor é atualizado.
+> - **Corrigido:** uma rotina de uma vez só, que já rodou, pode ser ligada de novo com outra data.
+> - **Corrigido:** no Safari, a foto de perfil ou do workspace não é mais recusada por ser grande demais; no celular, o nome da conversa aparece inteiro quando há espaço; e um conector não perde mais todas as ferramentas por causa do nome de uma delas.
 > - **Corrigido:** uma trava breve na pasta não impede mais a pasta antiga de dados de mudar de lugar. Quando o rename falha com EPERM, EACCES ou EBUSY, ele tenta de novo por um instante antes de desistir.
 
 ### Added
 
 - **One card for a longer piece of work.** When a request takes several agents, leaves something running or takes a while, one card in the conversation follows it: who is on it, what each one is doing and for how long. It opens a panel beside the conversation with the stages and the real time of each (every step an agent takes carries the stage it is in, `_stage`, so none can be left behind), the files that changed, line by line, and the pictures. Once over, the card becomes the result, with a way back into how it was done. A quick reply stays the line it always was. Files come from Git in a work copy and from the file tools anywhere else, and only whoever asked and admins can open them.
 - **Follow several things asked at once.** Ask whoever leads a team for four videos and the card has a line for each: who is on it, which of its parts are ready (research, script, cover) and how many are done. A line opens what was made for that one alone, part by part, with the others a step away. The agent that splits the work names both on each request (`subject` and `piece`, on `delegate`), and how each stands is read off the replies.
-- **The same card on the phone.** The iPhone and Android apps show the things asked on one card under your message: a line each, who is on it and which parts are ready. A tap opens what was made, part by part, pictures and videos first. The requests between agents no longer fill the conversation or the thread; "See backstage" shows them.
+- **The same card on the phone.** With their next update, the iPhone and Android apps show the things asked on one card under your message: a line each, who is on it and which parts are ready. A tap opens what was made, part by part, pictures and videos first. The requests between agents no longer fill the conversation or the thread; "See backstage" shows them.
 - **Point at what to change.** Click a spot on a picture or a line of code, write what you want there, gather as many as you like and send them in one message; a click never sends anything. A picture done again keeps its earlier versions, side by side when you want to compare.
 - **Choose between pictures.** A question whose options are pictures shows them side by side.
 - **Long work without holding the conversation.** An agent can leave a command running (`background` on its terminal and on a lent computer's) and end its reply. A line under the reply says what it waits for and for how long, with Stop. When the command ends, the agent gets the turn again in the same place, with the end of the output, and goes on. It works across an app that closes and a computer that drops, for up to 12 hours. Until then the work isn't counted as finished: not in the sidebar, on the Board, in notifications, or for whoever handed it over.
 - **A separate copy for each piece of work.** Before changing a Git project on your computer, an agent can open a copy of its own (`work_copy`): a Git worktree on a new branch off the latest in the repository. Your folder keeps what you have open and uncommitted, and the agent is told what it left out. Tucano deletes the copy once everything in it is in the main branch, also when a pull request was merged as one commit, or once its pull request is closed. A copy nobody touched for 3 days loses what was installed in it (`node_modules` and the like), and after 5 it goes if the server has all of it. When part of it exists only there, the agent asks once whether it can be thrown away, and nothing goes without a yes.
 - **1Password Environments in the connector store.** Runs the 1Password desktop app's MCP server on the machine running the connector, in Development. The agent can list Environments and secret names (never values) after authorizing in 1Password; writes and local .env mounts start off until turned on.
+- **Archive several skills at once.** In Knowledge › Skills, an owner or admin ticks the ones to go, or all of them and unticks the ones to keep, and confirms once. Any that was refused stays ticked, and each can be brought back from Archived.
 - **Monid in the connector store.** TikTok, YouTube and Reddit data and research endpoints, in Research. It signs in through the browser with OAuth. Monid is a paid gateway: some queries cost money from your prepaid Monid wallet, and the store says so before connecting.
 
 ### Changed
@@ -51,6 +61,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **Writing in the middle of a direct message's work.** The reply to your second message now knows what the first is doing and what was left running. If you wrote about that work, it passes your words on to it instead of starting over; if not, it answers beside it.
 - **Usage data covers the new screens.** For whoever turned on "Help improve Tucano": whether the card of a longer piece of work is opened, what is pressed in it, how long its panel stays open, how many notes go in one change request, and how big each piece of work was, in counts. Never what was written, a file's name or a line of code. The whole list is in [docs/telemetry.md](docs/telemetry.md).
 - **Smaller calls on your own endpoint.** An agent on an endpoint sent every connector tool, schema and all, with every model call. When that adds up to more than about 6k tokens, the connector tools it hasn't used lately now wait behind a search, as they already do on Claude Code: with 217 tools from public MCP servers the first call goes from about 82k tokens to 8k. Using one of them costs one more call for the search. Calls still go through the same approvals.
+- **An automatic retry knows what already ran.** When a reply fails on something that passes and tries again by itself, it keeps the steps it had done and the model is told not to do them again, and to check any that failed.
 
 ### Fixed
 
@@ -64,6 +75,15 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **The iPhone stays at the end of the conversation.** What grows by more than a line at the end, like a card, no longer ends up under the message field.
 - **A team was called twice for one message.** In a channel, picking whoever leads and also the agents that answer to them had the team do the work next to what the lead handed them. Now the lead is called alone, and an agent already handed its part isn't called again.
 - **Long tools on your own endpoint.** A tool that took more than a minute was reported to the model as failed while it was still running, so the agent could run it again. It is now waited for up to 15 minutes, as on Claude Code and Codex, and stopping the reply no longer waits for the tool to finish.
+- **A rate-limited endpoint is tried again in any language.** With the app in Portuguese or Turkish, a 429 or a 5xx from your own endpoint wasn't recognized as something that passes: the reply failed instead of waiting, or going to the reserve model.
+- **Spreadsheet cells read as what they show.** Formatted text, links, errors and some formulas in an `.xlsx` came out as `[object Object]`, a date could read as the day before, and a time alone as a date. Sheets with well over 100,000 rows no longer fail, and formulas saved without a result are pointed out instead of read as empty.
+- **Half of an emoji no longer blocks an agent.** A long text cut in the middle of an emoji made Codex, and some endpoints, refuse or never answer the whole message.
+- **A page that stayed on the opening screen.** When only the answer to its first request was lost, the page never opened. It now opens as soon as the state arrives.
+- **The browser runs the version the server does.** A proxy could keep the script that connects the page to the server, so a new page ran with the old one for a while after an update.
+- **A one-off routine can run again.** Given a new date after it ran, it can be turned on, and shows in the week.
+- **Photos picked in Safari.** A profile or workspace photo could be refused for being too long. It is now saved as a JPEG when needed.
+- **A conversation's name isn't cut with room beside it.** On a phone or in a narrow window, it takes the whole line when nothing is next to it.
+- **A connector with a tool named `constructor`.** It stayed in error, with none of its tools. They all show now.
 - **A brief folder lock no longer stops the old data folder from moving.** When the rename of the folder fails with EPERM, EACCES or EBUSY, it retries for a moment before giving up.
 
 ## [0.9.1] - 2026-12-26
