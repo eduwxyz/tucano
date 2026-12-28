@@ -3,12 +3,12 @@
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Db } from '../src/core/db'
-import { knownSubject, laneOfAsk, sameSubject, threadForAsk } from '../src/core/delegations'
+import { knownSubject, laneOfAsk, samePart, sameSubject, threadForAsk } from '../src/core/delegations'
 import { callTool, fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
 import { Gateway } from '../src/core/gateway'
 import { routerSystem } from '../src/core/router'
-import { Runner } from '../src/core/runs'
+import { passedHistory, Runner } from '../src/core/runs'
 import { withoutTheirTeams } from '../src/shared/org'
 import type { Agent, Delegation, DelegationRef, EngineId, Message, Run, Settings } from '../src/shared/types'
 import { doneOf, subjectsOf } from '../src/shared/work-subjects'
@@ -55,7 +55,7 @@ describe('a lead that splits several things', () => {
     return new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir: testDir('ad-side-w-'), gateway })
   }
   const ask = (t: Turn, to: string, subject: string, piece: string): Promise<unknown> => callTool(t.mcpUrl!, 'delegate', { to, request: `${piece} do ${subject}`, subject, piece })
-  const back = (t: Turn): string => /(?:Voltou do que você pediu ao seu time|Back from what you asked of your team):[\s\S]*$/.exec(t.prompt)?.[0] ?? ''
+  const back = (t: Pick<Turn, 'prompt'>): string => /(?:Voltou do que você pediu ao seu time|Back from what you asked of your team):[\s\S]*$/.exec(t.prompt)?.[0] ?? ''
 
   it('runs several requests to the same agent at once, and each one does its own', async () => {
     const r = runner(async (who, t) => {
@@ -122,6 +122,98 @@ describe('a lead that splits several things', () => {
     expect([db.delegation(a!.id)?.state, db.delegation(b!.id)?.state]).toEqual(['cancelled', 'done'])
   }, 20_000)
 
+  // Four messages in a row: each reply does its own, though all of them are there by the time it starts.
+  it('messages in a row are each answered for what they ask, and each knows the ones before it are taken', async () => {
+    for (const place of ['c', 'dm']) {
+      if (place === 'dm') db.createConversation({ id: 'dm', kind: 'dm', name: 'duda', members: ['duda'], owner: db.ownerId() })
+      turns = []
+      const r = runner(async () => (await nap(300), 'Feito.'))
+      const say = (t: string): Promise<void> => r.send(place, `${place === 'c' ? '@duda ' : ''}${t}`)
+      await Promise.all([say('vídeo do café'), nap(5).then(() => say('outro: gelo')), nap(10).then(() => say('mais um: camisa'))])
+      await r.idle()
+      const last = turns.map((t) => [...t.prompt.matchAll(/(vídeo do café|outro: gelo|mais um: camisa)/g)].at(-1)![1])
+      expect(last.sort()).toEqual(['mais um: camisa', 'outro: gelo', 'vídeo do café'])
+      const camisa = turns.find((t) => /mais um: camisa/.test(t.prompt))!.prompt
+      expect(camisa).toMatch(/^1\. "(@duda )?vídeo do café"/m)
+      expect(camisa).toMatch(/^2\. "(@duda )?outro: gelo"/m)
+    }
+  }, 20_000)
+
+  it('what is said in a thread while its first message is still being picked up goes into that reply', async () => {
+    const r = runner(async (who, t) => {
+      if (who === 'duda' && !back(t)) {
+        await nap(300)
+        const got = JSON.stringify(await ask(t, 'rui', 'café', 'Pesquisa'))
+        return got.includes('com capa') ? 'Li: com capa.' : 'Pedi.'
+      }
+      return 'Feito.'
+    })
+    await r.send('c', 'vídeo: café') // the router is picking
+    const root = db.messages().find((m) => m.author.kind === 'person')!.id
+    await r.send('c', '@duda faz esse aqui, com capa', [], root)
+    await r.idle()
+    expect(turns.filter((t) => t.who === 'rui')).toHaveLength(1) // asked once
+    expect(db.recentMessages('c', 50, root).some((m) => m.text === 'Li: com capa.')).toBe(true)
+    expect(db.message(db.recentMessages('c', 50, root).find((m) => m.author.kind === 'person')!.id)?.sendMode).toBeUndefined()
+  }, 20_000)
+
+  it('a word about one of several works goes to that one, with what comes back, and nothing is asked again', async () => {
+    const r = runner(async (who, t) => {
+      if (who === 'rui') await nap(700)
+      if (who !== 'duda' || back(t)) return 'Feito.'
+      if (!t.prompt.includes('capa preta')) await ask(t, 'rui', /avião/.test(t.prompt.split('café').at(-1)!) ? 'Avião' : 'Café', 'Pesquisa')
+      else {
+        // As its context numbers them: the works it waits on, by what was asked.
+        const n = Number(/^(\d+)\. "(?:@duda )?vídeo do avião" .*Rui \(Avião, Pesquisa\)/m.exec(t.prompt)?.[1])
+        await callTool(t.mcpUrl!, 'tell_running_reply', { text: 'capa preta', reply: n })
+      }
+      return 'Certo.'
+    })
+    await r.send('c', '@duda vídeo do café')
+    await nap(200)
+    await r.send('c', '@duda vídeo do avião')
+    await nap(200)
+    await r.send('c', '@duda no do avião, capa preta')
+    await r.idle()
+    expect(turns.filter((t) => t.who === 'rui')).toHaveLength(2)
+    const heard = turns.filter((t) => t.who === 'duda' && back(t) && t.prompt.includes('capa preta'))
+    expect(heard.map((t) => /\((Café|Avião), Pesquisa\)/.exec(back(t))?.[1])).toEqual(['Avião'])
+  }, 20_000)
+
+  it('a part under way in work asked apart is not asked twice', async () => {
+    let said = ''
+    const r = runner(async (who, t) => {
+      if (who === 'rui') await nap(500)
+      if (who === 'duda' && !back(t)) said = JSON.stringify(await ask(t, 'rui', t.prompt.includes('e a camisa') ? 'Gelo' : 'Gelo na airfryer', 'Pesquisa'))
+      return 'Feito.'
+    })
+    await r.send('c', '@duda vídeo do gelo')
+    await nap(200)
+    await r.send('c', '@duda e a camisa')
+    await r.idle()
+    expect([turns.filter((t) => t.who === 'rui').length, /Não enviado|Not sent/.test(said)]).toEqual([1, true])
+    await r.send('c', '@duda e a camisa, de novo') // that work is over: asked again, it is done again
+    await r.idle()
+    expect(turns.filter((t) => t.who === 'rui')).toHaveLength(2)
+  }, 20_000)
+
+  it('the turn passed on by a reply goes on with what that one was about, whatever was asked since', () => {
+    const say = (id: string, at: number, job?: string): Message => ({ id, conversationId: 'c', author: job ? { kind: 'agent', id: 'rui' } : { kind: 'person', id: 'eu' }, text: id, at, ...(job ? { run: { status: 'done', steps: [], job } } : {}) }) as Message
+    expect(passedHistory([say('café', 0), say('gelo', 1), say('r-café', 2, 'café'), say('r-gelo', 3, 'gelo')], 'café').map((m) => m.id)).toEqual(['gelo', 'r-gelo', 'café', 'r-café'])
+  })
+
+  it('an agent with a computer keeps each thing in a folder of its own', async () => {
+    db.saveAgent(agent('rui', { reportsTo: 'duda', computer: true }))
+    const r = runner(async (who, t) => {
+      if (who === 'duda' && !back(t)) for (const x of ['Café amargo', 'Gelo']) (await ask(t, 'rui', x, 'Vídeo'), await ask(t, 'bia', x, 'Texto'))
+      return 'Feito.'
+    })
+    await r.send('c', '@duda dois vídeos')
+    await r.idle()
+    const folder = (who: string): unknown[] => turns.filter((t) => t.who === who).map((t) => /(?:na pasta|in the folder) "([^"]+)"/.exec(t.prompt)?.[1]).sort()
+    expect([folder('rui'), folder('bia')]).toEqual([['cafe-amargo', 'gelo'], [undefined, undefined]])
+  }, 20_000)
+
   it('the router picking a lead and its team calls the lead alone', async () => {
     const r = runner(async () => 'Feito.', ['duda', 'rui', 'bia'])
     await r.send('c', 'preciso de quatro vídeos, com pesquisa e roteiro')
@@ -167,6 +259,12 @@ describe('what a request reads and what it is called', () => {
     const x = { subject: 'Café amargo' }
     expect([d('a', x), d('b', { subject: 'cafe  amargo' }), d('c', { subject: 'Gelo' })].map(laneOfAsk)).toEqual(['cafe amargo', 'cafe amargo', 'gelo'])
     expect([d('a'), d('a', { ...x, threadId: undefined }), d('a', { ...x, private: true }), undefined].map(laneOfAsk)).toEqual([undefined, undefined, undefined, undefined])
+  })
+
+  it('the same part asked from elsewhere is known by its names, or by what the person wrote', () => {
+    const is = (subject: string, piece: string, d: Partial<Delegation>, about = ''): boolean => samePart({ subject, piece }, d as Delegation, about)
+    expect([is('Gelo', 'Capa', { subject: 'Gelo na airfryer', piece: 'Capa e edição' }), is('Café amargo', 'Pesquisa', { piece: 'Pesquisa' }, 'um vídeo sobre por que o café fica amargo')]).toEqual([true, true])
+    expect([is('Camisa', 'Capa', { subject: 'Gelo', piece: 'Capa' }), is('Gelo', 'Roteiro', { subject: 'Gelo', piece: 'Capa' }), is('Camisa', 'Capa', { piece: 'Capa' }, 'vídeo do café')]).toEqual([false, false, false])
   })
 
   it('one thing keeps one name, and two things are never made one', () => {

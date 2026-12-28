@@ -152,6 +152,14 @@ export function knownSubject(asked: string, known: readonly string[], later: boo
   return near.length === 1 ? near[0]! : asked
 }
 
+// Whether what is asked now is the same part of the same thing as one asked before, elsewhere: the names are an agent's,
+// so one may be shorter ("Capa", "Capa e edição"). One asked alone has no name of its own: `about` is what the person wrote.
+export function samePart(ask: Pick<Delegation, 'subject' | 'piece'>, d: Pick<Delegation, 'subject' | 'piece'>, about: string): boolean {
+  const near = (a: string | undefined, b: string | undefined): boolean => within(nameWords(a ?? ''), nameWords(b ?? '')) || within(nameWords(b ?? ''), nameWords(a ?? ''))
+  if (!ask.subject || !(plainName(ask.piece) === plainName(d.piece) || near(ask.piece, d.piece))) return false
+  return d.subject ? near(ask.subject, d.subject) : within(nameWords(ask.subject), nameWords(about))
+}
+
 // A request asked inside a thread others are worked in too.
 export const sharesThread = (d: Pick<Delegation, 'threadId' | 'private'> | undefined): boolean => !!d?.threadId && !d.private
 
@@ -159,6 +167,10 @@ export const sharesThread = (d: Pick<Delegation, 'threadId' | 'private'> | undef
 // each with a session that never saw the others. Two requests on the same thing go one after the other, as they may
 // touch the same files, or the second may build on the first; so do the ones that name none.
 export const laneOfAsk = (d: Pick<Delegation, 'threadId' | 'private' | 'subject'> | undefined): string | undefined => (d && sharesThread(d) && plainName(d.subject)) || undefined
+
+// Where the files of one thing go, when the same agent does several at once: all its replies work on one computer, in
+// one folder, and four of them saving "video.mp4" there were one video, the last one's. '' when nothing runs beside.
+export const folderOfAsk = (d: Parameters<typeof laneOfAsk>[0]): string => (laneOfAsk(d) ?? '').replace(/ /g, '-')
 
 // What whoever does a request asked inside a thread reads of that thread. "The message above" is its request, and with
 // several asked at once the last one there was someone else's: each did the last one's work, or all of it. So the other
@@ -225,6 +237,7 @@ export function askTask(from: Agent, me: string, done?: string, kind: AskKind = 
 // What goes with a request so whoever does a part doesn't lose the whole: what the person asked to begin
 // with, how the work was split (who does what, how each stands) and what the others already delivered.
 export interface AskContext {
+  folder?: string // for whoever works with files: where this thing's go, as others of its replies write beside it
   asked?: { by: string; text: string }
   split?: { to: string; text: string; state: Delegation['state']; code: string; mine?: boolean; own?: boolean }[] // own: another request to the same agent, which another reply of its does
   delivered?: { to: string; text: string }[]
@@ -244,6 +257,7 @@ export function askContext(c: AskContext): string {
     const state = (x: { state: Delegation['state'] }): string => (x.state === 'open' ? L('core.delegations.underWay') : x.state === 'done' ? L('core.delegations.done') : x.state === 'failed' ? L('core.delegations.didNotFinish') : L('core.delegations.stopped'))
     parts.push(`${L('core.delegations.howTheWorkWasSplitTheRest')}:\n${others.map((x) => `- ${x.own ? L('core.delegations.anotherReplyOfYours') : x.to} [${x.code}], ${state(x)}: ${x.text.replace(/\s+/g, ' ').slice(0, 200)}`).join('\n')}\n${L('core.delegations.doNotDoAnothersPartIfYours')}`)
   }
+  if (c.folder) parts.push(L('core.delegations.filesInTheirOwnFolder', { folder: c.folder }))
   if (c.delivered?.length) parts.push(`${L('core.delegations.alreadyDelivered')}:\n${c.delivered.map((x) => `- ${x.to}:\n${quoted(x.text.slice(0, DELIVERED_MAX))}`).join('\n')}`)
   return parts.length ? `\n\n${parts.join('\n\n')}` : ''
 }

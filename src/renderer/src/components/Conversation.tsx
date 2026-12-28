@@ -1298,7 +1298,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
         {message.run && (
           <div className="msg__record">
             {/* With a result, its card carries the way back into how it was done. */}
-            {followed && !onCard ? !message.run.result && <HowItWasDone work={followed.work} now={followed.now} faces list={!message.threadId} /> : !quiet && !onCard && <Activity message={message} earlier={earlier} quiet={quiet} ended={ended} />}
+            {followed && !onCard ? !message.run.result && <HowItWasDone work={followed.work} now={followed.now} faces list={!message.threadId || inDm} /> : !quiet && !onCard && <Activity message={message} earlier={earlier} quiet={quiet} ended={ended} />}
             {message.run.artifactIds && <TestPictures message={message} />}
           </div>
         )}
@@ -1411,13 +1411,15 @@ function ThreadResponseCard({ message, replies, asked }: { message: Message; rep
   // How the whole piece of work stands, in one word on the card: what a person reads first.
   const anyOpen = asked.some((d) => d.state === 'open')
   const unfinished = asked.some((d) => d.state === 'failed')
+  // One called off along the way (asked by mistake, no longer needed) didn't stop the work whoever asked went on to close.
+  const stoppedShort = asked.some((d) => d.state === 'cancelled' && !(asked.some((x) => x.state === 'done') && replies.some((m) => m.run?.status === 'done' && !m.run.handed && !m.run.delegation && (m.run.startedAt ?? m.at) >= (d.endedAt ?? d.createdAt))))
   const standing = asks || pendingApprovals.length > 0
     ? { tone: 'is-warn', text: asks?.run?.status === 'waiting_input' ? L('ui.conversation.workNeedsYou') : L('ui.conversation.workWaitingApproval') }
     : atWork || anyOpen
       ? { tone: 'is-live', text: L('ui.conversation.workUnderWay') }
       : unfinished
         ? { tone: 'is-warn', text: L('ui.conversation.workNotFinished') }
-        : asked.some((d) => d.state === 'cancelled')
+        : stoppedShort
           ? { tone: '', text: L('ui.conversation.workStopped') }
         : asked.length > 0 || done.length > 0
           ? { tone: 'is-done', text: L('ui.conversation.workDone') }

@@ -341,11 +341,13 @@ describe('what waits for the person', () => {
   })
 })
 
+// (Whoever they wrote to says which work it is about: another thing asked meanwhile isn't told to who is on the first.)
 describe('the person changes something halfway', () => {
   it('and the colleague doing a part hears it at the next step', async () => {
     const [ready, said] = [gate(), gate()]
+    const pass = async (call: (tool: string, args: Record<string, unknown>) => Promise<string>): Promise<string> => (await call('tell_running_reply', { text: 'troca pra azul' }), said.open(), 'Certo, mudo.')
     let heard = ''
-    plays.lia!.push(async (call) => (await call('delegate', { to: 'rui', request: 'escreva os testes' }), ''), async () => 'Certo, mudo.', async () => 'Pronto.')
+    plays.lia!.push(async (call) => (await call('delegate', { to: 'rui', request: 'escreva os testes' }), ''), pass, async () => 'Pronto.')
     plays.rui!.push(async (call) => {
       ready.open()
       await said.wait
@@ -355,7 +357,6 @@ describe('the person changes something halfway', () => {
     await runner.send('dm', 'faz a página')
     await ready.wait
     await runner.send('dm', 'troca pra azul')
-    said.open()
     await runner.idle()
     // With the mark that says it is the person's: without it an agent takes it for text from outside.
     const mark = /começando com \[([^\]]+)\]/.exec(system.rui!)![1]!
@@ -365,13 +366,13 @@ describe('the person changes something halfway', () => {
 
   it('and whoever asked is told when the colleague ended without reading it', async () => {
     const [ready, said] = [gate(), gate()]
+    const pass = async (call: (tool: string, args: Record<string, unknown>) => Promise<string>): Promise<string> => (await call('tell_running_reply', { text: 'troca pra azul' }), said.open(), 'Certo, mudo.')
     let back = ''
-    plays.lia!.push(async (call) => (await call('delegate', { to: 'rui', request: 'escreva os testes' }), ''), async () => 'Certo.', async (_c, prompt) => ((back = prompt), 'Pronto.'))
+    plays.lia!.push(async (call) => (await call('delegate', { to: 'rui', request: 'escreva os testes' }), ''), pass, async (_c, prompt) => ((back = prompt), 'Pronto.'))
     plays.rui!.push(async () => (ready.open(), await said.wait, 'Fiz.'))
     await runner.send('dm', 'faz a página')
     await ready.wait
     await runner.send('dm', 'troca pra azul')
-    said.open()
     await runner.idle()
     expect(back).toMatch(/terminou antes de ler[^\n]*troca pra azul/)
   })

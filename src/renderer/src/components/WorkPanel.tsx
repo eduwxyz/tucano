@@ -132,7 +132,7 @@ function SubjectView({ title, subject, all, onBack, onPick }: { title: string; s
   const go = (by: number): void => onPick(all[(at + by + all.length) % all.length]!.key)
   return (
     <PanelFrame title={title} onBack={onBack} kind="subject">
-      <div className="work-panel__body">
+      <div className="work-panel__body subject-view">
         <div className="subject-view__bar">
           <div className="segmented" role="group" aria-label={title}>
             {subject.pieces.map((p) => (

@@ -1509,6 +1509,20 @@
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
+/* What was made comes before what is said of it: a video asked for is watched, not looked for under the text. */
+.subject-view .msg__body {
+  display: flex;
+  flex-direction: column;
+}
+.subject-view .msg__body > * {
+  order: 1;
+}
+.subject-view .msg__body > :is(.msg__head, .msg__more, .artifacts) {
+  order: 0;
+}
+.subject-view .msg__body > .artifacts {
+  margin: 6px 0 14px;
+}
 .backstage > .subjects {
   margin: 2px -10px 8px;
 }
