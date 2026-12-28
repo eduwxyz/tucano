@@ -234,7 +234,6 @@ export interface ConnectorDeps {
   ownAppOf?: (url: string | undefined) => CatalogEntry['app'] // which servers sign in with the person's app; tests point it at their own
   signsInFirst?: (url: string | undefined) => boolean // which servers sign in before connecting (CatalogEntry.signsInFirst); tests too
   personalIdleMs?: number // how long a person's own process stays open unused; tests shorten it
-  views?: boolean // this Tucano shows a connector's views (the desktop): servers are told so
   githubFetch?: typeof fetch // what reaches github.com for the sign-in by code and its renewals; tests fake it
 }
 
@@ -1002,7 +1001,7 @@ export class ConnectorManager {
     const client = new Client(
       { name: 'tucano', version: '0.1.0' },
       {
-        ...(this.deps.views ? { capabilities: { extensions: { [VIEW_EXTENSION]: { mimeTypes: [VIEW_MIME] } } } } : {}),
+        capabilities: { extensions: { [VIEW_EXTENSION]: { mimeTypes: [VIEW_MIME] } } },
         listChanged: { tools: { autoRefresh: false, onChanged: () => void this.refreshTools(slot).catch(() => {}) } } // the SDK would ask for the list too, and only drop it
       }
     )
@@ -1291,7 +1290,7 @@ export class ConnectorManager {
     const slot = slotOf(id, person)
     const uri = this.viewTools.get(slot)?.get(name)?.meta.uri
     const client = this.live.get(slot)?.client
-    if (!this.deps.views || !uri || !client) return undefined
+    if (!uri || !client) return undefined
     const page = (await client.readResource({ uri }, { timeout: VIEW_TIMEOUT_MS })).contents.find((x) => x.mimeType === VIEW_MIME)
     if (!page) return undefined
     const html = 'text' in page ? String(page.text) : Buffer.from(String(page.blob), 'base64').toString('utf8')

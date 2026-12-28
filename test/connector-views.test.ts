@@ -1,5 +1,7 @@
 // Connectors' views (MCP Apps; src/core/connector-views.ts), with a real MCP server on stdio: what the agent
 // hears of, what a reply keeps, who is asked and what the page may call.
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -8,7 +10,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ConnectorManager } from '../src/core/connectors'
-import { callFromView, decidedViews, showView, type ConnectorView, type ViewContext } from '../src/core/connector-views'
+import { callFromView, decidedViews, seesViewPage, showView, type ConnectorView, type ViewContext } from '../src/core/connector-views'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
@@ -17,6 +19,7 @@ import { People } from '../src/core/people'
 import { Runner } from '../src/core/runs'
 import { plainCipher, Secrets } from '../src/core/secrets'
 import { readViewPage, sweepViewPages } from '../src/core/view-pages'
+import { serveView } from '../src/server/artifact-http'
 import { setLang } from '../src/shared/lang'
 import { viewCsp, viewDomains, viewMeta, viewsState } from '../src/shared/connector-views'
 import { frameMayLeave } from '../src/shared/mini-app-kit'
@@ -51,6 +54,7 @@ describe('what a server declares', () => {
 
   it("a view's page never leaves for another address", () => {
     expect(frameMayLeave(`tucano://view/${'a'.repeat(64)}/index.html`, false)).toBe(false)
+    expect(frameMayLeave(`https://time.example/view/${'a'.repeat(64)}/index.html`, false)).toBe(false)
   })
 })
 
@@ -122,8 +126,8 @@ async function reply(...names: string[]): Promise<{ message: Message; runner: Ru
   return { runner, message: db.messages().filter((m) => m.author.kind === 'agent').at(-1)! }
 }
 
-function manager(views: boolean): ConnectorManager {
-  return new ConnectorManager({ db, secrets: new Secrets(db, plainCipher), emit: () => {}, openUrl: () => {}, oauthCallbackUrl: () => 'http://127.0.0.1:1/oauth/callback', views })
+function manager(): ConnectorManager {
+  return new ConnectorManager({ db, secrets: new Secrets(db, plainCipher), emit: () => {}, openUrl: () => {}, oauthCallbackUrl: () => 'http://127.0.0.1:1/oauth/callback' })
 }
 
 const allow = (view?: string): void => connectors.setViews(id, decidedViews(page, ana, connectors.get(id)!, true, view))
@@ -141,7 +145,7 @@ beforeEach(async () => {
   settings = { workspaceName: 'Edu', context: '', engines: Object.fromEntries(['claude', 'codex', 'opencode', 'pi', 'antigravity', 'cursor', 'grok', 'cline', 'hermes', 'endpoint', 'copilot', 'dsh'].map((e) => [e, ready])), routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' } as unknown as Settings
   gateway = new Gateway()
   await gateway.start()
-  connectors = manager(true)
+  connectors = manager()
   writeFileSync(join(dir, 'server.mjs'), SERVER)
   id = await connectors.add({ kind: 'stdio', name: 'Board', command: process.execPath, args: [join(dir, 'server.mjs')] })
   await connectors.connect(id)
@@ -196,16 +200,6 @@ describe('under a reply', () => {
     expect(message.run!.steps.filter((s) => s.tool).map((s) => s.status)).toEqual(['done', 'done'])
   })
 
-  it('a Tucano that shows no views says nothing of them to the server, and still hides the page’s own tools', async () => {
-    await connectors.closeAll()
-    connectors = manager(false)
-    await connectors.connect(id)
-    const { message } = await reply('get_board')
-    expect(message.run!.views).toBeUndefined()
-    expect(tools).not.toContain('board__save_page_only')
-    expect((await connectors.call(id, 'get_board', {})).structuredContent).toMatchObject({ declared: false })
-  })
-
   it('a call that waited for approval shows its view too, under the reply that asked', async () => {
     const { message, runner } = await reply('delete_board')
     expect(message.run!.views).toBeUndefined()
@@ -220,6 +214,47 @@ describe('under a reply', () => {
     expect(shownTo(bia, view)).toBeNull()
     allow(view)
     expect(shownTo(bia, view)).toBeNull()
+  })
+
+  it('on a server: the page goes only to who sees the reply, only while its connector is allowed, under its own policy', async () => {
+    const view = (await reply('get_board')).message.run!.views![0]!
+    const hash = db.connectorView(view)!.page
+    let who = ana
+    const server = createServer((req, res) => void (serveView(res, new URL(req.url!, 'http://x'), { dataDir: dir, may: async (p) => seesViewPage(page, who, p) }) || res.writeHead(418).end()))
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+    const get = (path = `/view/${hash}/index.html`): Promise<Response> => fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`)
+    expect((await get()).status).toBe(404) // not asked yet
+    allow(view)
+    const ok = await get()
+    expect(ok.status).toBe(200)
+    expect(await ok.text()).toContain('<p>board</p>')
+    const csp = ok.headers.get('content-security-policy')!
+    expect(csp).toContain('sandbox allow-scripts allow-forms')
+    expect(csp).not.toContain('allow-same-origin')
+    expect(csp).toContain("frame-ancestors 'self'")
+    expect((await get(`/view/${'0'.repeat(64)}/index.html`)).status).toBe(404)
+    expect((await get(`/view/${hash}/csp.txt`)).status).toBe(418) // not this route's
+    who = bia
+    expect((await get()).status).toBe(404)
+    who = ana
+    connectors.setViews(id, { on: false, domains: [] })
+    expect((await get()).status).toBe(404)
+    await new Promise((r) => server.close(r))
+  })
+
+  it('in a channel the admin answers for everyone, and then everyone sees it', async () => {
+    db.createConversation({ id: 'c1', kind: 'channel', name: 'time', members: ['a1'] })
+    const { message } = await reply('get_board')
+    const kept = db.connectorView(message.run!.views![0]!)!
+    db.saveMessage({ id: 'mc', conversationId: 'c1', author: { kind: 'agent', id: 'a1' }, text: 'ok', at: Date.now() })
+    db.saveConnectorView({ ...kept, id: 'in-channel', conversationId: 'c1', messageId: 'mc' })
+    expect(shownTo(bia, 'in-channel')).toBeNull()
+    expect(shownTo(ana, 'in-channel')).toMatchObject({ state: 'ask' })
+    allow('in-channel')
+    expect(shownTo(bia, 'in-channel')).toMatchObject({ state: 'on' })
+    expect(seesViewPage(page, bia, kept.page)).toBe(true)
+    expect(await callFromView(page, bia, 'in-channel', 'get_board', {}, false)).toMatchObject({ ok: true })
+    expect(await callFromView(page, bia, 'in-channel', 'create_board', {}, true)).toMatchObject({ ok: false }) // not Bia's to confirm
   })
 
   it('goes with its conversation, page and all; another address for the connector asks again', async () => {

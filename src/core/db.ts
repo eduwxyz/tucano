@@ -2838,6 +2838,10 @@ export class Db {
     }
   }
 
+  viewsOfPage(page: string): string[] {
+    return (this.db.prepare('SELECT id FROM connector_views WHERE page = ? ORDER BY created_at DESC').all(page) as Row[]).map((r) => str(r['id']))
+  }
+
   // The pages some view still shows (sweepViewPages).
   viewPages(): Set<string> {
     return new Set((this.db.prepare('SELECT DISTINCT page FROM connector_views').all() as Row[]).map((r) => str(r['page'])))

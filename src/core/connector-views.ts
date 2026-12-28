@@ -85,6 +85,11 @@ export function showView(c: Pick<ViewContext, 'db' | 'sees' | 'connectors'>, per
   return state === 'on' ? { ...at, state, page: view.page, input: view.input, result: view.result } : null
 }
 
+// Whether a server may hand this page to this person: only while some view of theirs shows it.
+export function seesViewPage(c: Pick<ViewContext, 'db' | 'sees' | 'connectors'>, person: Person, page: string): boolean {
+  return c.db.viewsOfPage(page).some((id) => showView(c, person, id)?.state === 'on')
+}
+
 // What a yes or a no leaves decided. A yes on a view takes the domains it showed; those allowed before stay.
 export function decidedViews(c: Pick<ViewContext, 'db' | 'sees' | 'connectors'>, person: Person, connector: Pick<Connector, 'id' | 'views'>, on: boolean, viewId?: string): ConnectorViews {
   const view = viewId ? seen(c, person, viewId)?.view : undefined

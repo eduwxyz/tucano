@@ -5,11 +5,11 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 ## [Unreleased]
 
 > **Em português:**
-> - **Novo:** no app de computador, um conector que tem telas próprias (um diagrama, um quadro, um formulário) pode mostrá-las na conversa, embaixo da resposta. O Tucano pergunta antes, uma vez por conector, e diz de onde a tela carrega código. O que ela quiser mudar ou enviar pelo conector pede a sua confirmação. Dá pra desligar em Conectores, nos ajustes de cada um. No servidor e no celular, as respostas continuam em texto.
+> - **Novo:** no app de computador e no Tucano em servidor, um conector que tem telas próprias (um diagrama, um quadro, um formulário) pode mostrá-las na conversa, embaixo da resposta. O Tucano pergunta antes, uma vez por conector, e diz de onde a tela carrega código. O que ela quiser mudar ou enviar pelo conector pede a sua confirmação. Dá pra desligar em Conectores, nos ajustes de cada um. No celular, as respostas continuam em texto.
 
 ### Added
 
-- On the desktop, connectors that support MCP Apps can show their interactive views (a diagram, a board, a form) in a card under the reply. Tucano asks first, once per connector, and lists the external domains the view loads from; a view that needs a new domain asks again. The page runs in the mini-apps' sandbox, its tool calls follow the agent's access, and anything that writes waits for your yes in Tucano's own dialog. It can be turned off in each connector's settings. Servers and phones keep showing text.
+- On the desktop and on a server, connectors that support MCP Apps can show their interactive views (a diagram, a board, a form) in a card under the reply. Tucano asks first, once per connector, and lists the external domains the view loads from; a view that needs a new domain asks again. The page runs in the mini-apps' sandbox, its tool calls follow the agent's access, and anything that writes waits for your yes in Tucano's own dialog. It can be turned off in each connector's settings. On a server, an admin answers for the whole team. Phones keep showing text.
 
 ### Changed
 

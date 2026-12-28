@@ -136,7 +136,7 @@ import { flushTelemetry, operationEngines, otelConfig, reloadTelemetry, stopTele
 import { endpointError, NO_TRACES, parseHeaders, screenConfig, tracesUrl, type StoredTraces } from './traces-settings'
 import { briefSteps } from '../shared/run-brief'
 import { callMiniApp, dataMiniApp, miniAppDir, removeMiniAppPagesIn } from './mini-apps'
-import { callFromView, decidedViews, showView, type ConnectorView } from './connector-views'
+import { callFromView, decidedViews, seesViewPage, showView, type ConnectorView } from './connector-views'
 import { sweepViewPages } from './view-pages'
 import { readMiniAppDataOp } from '../shared/mini-app-kit'
 import { BUILD_SECRET, consentOf, usageLock, usageTransport, UsageTelemetry } from './usage-telemetry'
@@ -970,7 +970,7 @@ const shots = new Map<string, { resolve: (b: Buffer) => void; reject: (e: Error)
 // Agents' browsers too (spec §24).
 const pages = new Map<string, { resolve: (r: BrowserReply) => void; reject: (e: Error) => void }>()
 process.parentPort.on('message', (e) => {
-  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; about?: unknown; email?: unknown; replace?: boolean; device?: unknown; lang?: unknown; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; app?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown } | undefined
+  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; about?: unknown; email?: unknown; replace?: boolean; device?: unknown; lang?: unknown; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; app?: unknown; view?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown } | undefined
   if (r?.type === 'flush-traces') return void (cleanQuit(), flushTelemetry())
   // The app is quitting: what usage data is queued gets a second, then the app goes on closing.
   if (r?.type === 'usage-flush') {
@@ -1114,7 +1114,7 @@ process.parentPort.on('message', (e) => {
     const a = typeof r.artifact === 'string' ? db.artifacts().find((x) => x.id === r.artifact) : undefined
     const svc = typeof r.port === 'number' ? db.agents().flatMap((x) => computers.info(x).services).find((x) => x.url && Number(new URL(x.url).port) === r.port) : undefined
     const app = typeof r.app === 'string' ? db.miniAppOfVersion(r.app) : undefined
-    const ok = !!who && (a ? people.canSeeFrom(who, a.conversationId) : svc ? people.canSeeFrom(who, svc.conversationId) : app ? people.miniAppVisible(who, app) : false)
+    const ok = !!who && (a ? people.canSeeFrom(who, a.conversationId) : svc ? people.canSeeFrom(who, svc.conversationId) : app ? people.miniAppVisible(who, app) : typeof r.view === 'string' && seesViewPage(viewsOf, who, r.view))
     return process.parentPort.postMessage({ type: 'access-result', id: r.id, ok })
   }
   // A file of Documentos for a server's page or the desktop's window: where it is, when this person may see it
@@ -1392,8 +1392,7 @@ const connectors = new ConnectorManager({
   fixedCallbackUrl: () => (serverMode && publicUrl?.startsWith('https://') ? `${publicUrl}/oauth/callback` : `http://localhost:${runtimePorts.webhook}/oauth/callback`),
   // The Microsoft connector's server, inside Tucano: its sign-in under the data folder, run by the app itself.
   builtinRoot: join(dataDir, 'connectors'),
-  runtime: process.env['TUCANO_RUNTIME'] || process.execPath,
-  views: !serverMode // a browser needs another origin to show them safely: on a server, replies stay as text
+  runtime: process.env['TUCANO_RUNTIME'] || process.execPath
 })
 // A connector comes to exist: the store's agents that were waiting for one like it get its access.
 connectors.onAdded(() => giveAwaitedAccess())

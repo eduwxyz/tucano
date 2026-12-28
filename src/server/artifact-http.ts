@@ -7,6 +7,7 @@ import { createReadStream, readFileSync, statSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
 import { basename, join, normalize, sep } from 'node:path'
 import { ARTIFACT_CSP, attachment, BASE_HEADERS, decodedPath } from './guard'
+import { readViewPage } from '../core/view-pages'
 import { MINI_APP_CSP, wrapMiniApp } from '../shared/mini-app-kit'
 
 const ARTIFACT = /^\/artifact\/([0-9a-f-]{36})\/([^/]+)$/
@@ -74,6 +75,25 @@ export function serveMiniApp(res: ServerResponse, url: URL, o: { dataDir: string
     }
     const body = Buffer.from(wrapMiniApp(page), 'utf8')
     res.writeHead(200, { ...BASE_HEADERS, 'content-type': 'text/html; charset=utf-8', 'content-length': String(body.length), 'cache-control': 'no-store', 'content-security-policy': `${MINI_APP_CSP}; frame-ancestors 'self'` })
+    res.end(body)
+  }, notFound)
+  return true
+}
+
+const VIEW = /^\/view\/([0-9a-f]{64})\/index\.html$/
+
+// A connector's view at /view/<page>/index.html, under the policy made from the domains it declared. Its own
+// `sandbox` gives it an origin apart from this server's, however it is opened: it reads no cookie, storage or
+// page of Tucano, and only the server's own page may frame it. Anyone who doesn't see it gets a plain 404.
+export function serveView(res: ServerResponse, url: URL, o: { dataDir: string; may(page: string): Promise<boolean> }): boolean {
+  const m = VIEW.exec(url.pathname)
+  if (!m) return false
+  const notFound = (): void => void (!res.headersSent && res.writeHead(404, BASE_HEADERS).end())
+  void o.may(m[1]!).then((ok) => {
+    const found = ok ? readViewPage(o.dataDir, m[1]!) : undefined
+    if (!found) return notFound()
+    const body = Buffer.from(found.html, 'utf8')
+    res.writeHead(200, { ...BASE_HEADERS, 'content-type': 'text/html; charset=utf-8', 'content-length': String(body.length), 'cache-control': 'no-store', 'content-security-policy': `${found.csp}; frame-ancestors 'self'` })
     res.end(body)
   }, notFound)
   return true

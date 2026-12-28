@@ -69,6 +69,7 @@ export type ViewsState = 'on' | 'off' | 'ask'
 // A page that wants a domain the person hasn't seen asks again.
 export const viewsState = (v: ConnectorViews | undefined, domains: string[]): ViewsState => (!v ? 'ask' : !v.on ? 'off' : domains.every((d) => v.domains.includes(d)) ? 'on' : 'ask')
 
-// Where the desktop serves a page (main/index.ts), by what is in it: the same page is kept once.
+// Where a page is served, by what is in it (the same page is kept once): the desktop's tucano:// scheme
+// (main/index.ts), or a server's own /view path (server/artifact-http.ts).
 export const VIEW_PAGE = /^[0-9a-f]{64}$/
-export const viewUrl = (page: string): string => `tucano://view/${page}/index.html`
+export const viewUrl = (page: string): string => `${(globalThis as { __TUCANO_WEB__?: boolean }).__TUCANO_WEB__ ? './view/' : 'tucano://view/'}${page}/index.html`

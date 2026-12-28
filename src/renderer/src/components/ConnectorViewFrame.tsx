@@ -8,7 +8,7 @@ import { AppBridge, PostMessageTransport, type McpUiHostContext } from '@modelco
 import { viewUrl } from '../../../shared/connector-views'
 import { L, locale } from '../../../shared/lang'
 import type { ConnectorViewShown } from '../../../shared/rpc'
-import { connectorViewCall, openExternal } from '../store'
+import { connectorViewCall, openExternal, windowless } from '../store'
 import { useDark } from './Intro'
 import { askFromApp, Confirm, OpenLink, type Ask } from './MiniApp'
 
@@ -19,7 +19,7 @@ const REFUSALS_MAX = 3 // after so many noes the page can't ask any more, or a l
 type Result = Parameters<AppBridge['sendToolResult']>[0]
 const failed = (text: string): Result => ({ content: [{ type: 'text', text }], isError: true })
 
-const context = (theme: 'light' | 'dark'): McpUiHostContext => ({ theme, locale: locale(), platform: 'desktop', displayMode: 'inline', availableDisplayModes: ['inline'], containerDimensions: { maxHeight: HEIGHT.max } })
+const context = (theme: 'light' | 'dark'): McpUiHostContext => ({ theme, locale: locale(), platform: windowless() ? 'web' : 'desktop', displayMode: 'inline', availableDisplayModes: ['inline'], containerDimensions: { maxHeight: HEIGHT.max } })
 
 let asked = 0
 
