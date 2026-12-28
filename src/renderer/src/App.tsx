@@ -199,7 +199,6 @@ export function App(): ReactNode {
       <Sidebar />
       <SidebarResize />
       <main className="main">
-        {view.kind !== 'conversation' && <DesktopCornerControls />}
         {atHome && <EmailBanner />}
         <Suspense fallback={<div role="status" className="muted small">{L('ui.workspaceManager.loading')}</div>}>
           {view.kind === 'conversation' && <ConversationView key={view.id} id={view.id} />}
@@ -229,6 +228,9 @@ export function App(): ReactNode {
           {view.kind === 'apps' && <MiniAppsPage />}
           {view.kind === 'store' && <StorePage item={view.item} tab={view.tab} />}
         </Suspense>
+        {/* After the page: macOS gives the window the last region that covers a point, so a page's drag strip
+            drawn after this button took its clicks, and the sidebar couldn't be brought back with the mouse. */}
+        {view.kind !== 'conversation' && <DesktopCornerControls />}
       </main>
       <CoachLayer />
       <AgentCardLayer />
