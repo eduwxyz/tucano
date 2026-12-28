@@ -661,6 +661,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   // Agents are the admins': a member sees the page, changes nothing.
   const admin = useStore(amAdmin)
   const name = draft.name || L('ui.pages.agent')
+  // What happens to the agent is asked and told by the name it has: another one can be in the field, unsaved.
+  const savedName = existing?.name ?? draft.name
 
   // Opened from Aprovações' "always allow" link: those rules open and come into view.
   const [rulesOpen, setRulesOpen] = useState(() => !!id && rulesFor === id)
@@ -688,14 +690,17 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
     return () => watch.disconnect()
   }, [isNew])
 
-  const archive = (): void =>
+  const archive = (): void => {
+    // The menu keeps this function from when it opened, and the name may have been saved since.
+    const nameNow = agentById(getState(), draft.id)?.name ?? savedName
     void confirmDialog({
-      title: L('ui.pages.archiveName', { name: draft.name }),
+      title: L('ui.pages.archiveName', { name: nameNow }),
       body: L('ui.pages.itLeavesTheSidebarAndStops'),
-      confirm: L('ui.pages.archiveName2', { name: draft.name })
+      confirm: L('ui.pages.archiveName2', { name: nameNow })
     }).then((ok) => {
       if (ok) void archiveAgent(draft.id, true)
     })
+  }
   const menuItems: MenuItem[] = [
     ...(!isNew && !archived ? [{ label: L('ui.pages.openDm'), icon: 'thread' as const, onClick: () => void openDm(draft.id) }] : []),
     ...(admin && !isNew && !archived && existing?.kind !== 'tuca' && existing?.specialty?.state !== 'studying' ? [{ label: L('ui.specialty.specialize'), icon: 'book' as const, onClick: () => setSpecOpen(true) }] : []),
@@ -798,17 +803,17 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
         <div className="archived-banner">
           <Icon name="trash" size={15} />
           <span className="grow">
-            <strong>{L('ui.pages.nameWasDeleted', { name: draft.name })}</strong> {L('ui.pages.itsMessagesRemainInConversations')}
+            <strong>{L('ui.pages.nameWasDeleted', { name: savedName })}</strong> {L('ui.pages.itsMessagesRemainInConversations')}
           </span>
         </div>
       ) : archived && (
         <div className="archived-banner">
           <Icon name="archive" size={15} />
           <span className="grow">
-            <strong>{L('ui.pages.nameIsArchived', { name: draft.name })}</strong> {L('ui.pages.itDoesntReplyDoesntRunRoutines')}
+            <strong>{L('ui.pages.nameIsArchived', { name: savedName })}</strong> {L('ui.pages.itDoesntReplyDoesntRunRoutines')}
           </span>
           {admin && existing?.kind !== 'tuca' && (
-            <button className="btn btn--sm btn--ghost" onClick={() => void confirmDeleteAgent(draft)}>
+            <button className="btn btn--sm btn--ghost" onClick={() => void confirmDeleteAgent({ id: draft.id, name: savedName })}>
               {L('ui.pages.deleteForGood')}
             </button>
           )}
@@ -1148,8 +1153,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                               className="link link--quiet"
                               onClick={() =>
                                 void confirmDialog({
-                                  title: L('ui.pages.deleteTheTeamsLoginsInName', { name: draft.name }),
-                                  body: L('ui.pages.onlyTheTeamsProfileIsCleared', { name: draft.name }),
+                                  title: L('ui.pages.deleteTheTeamsLoginsInName', { name: savedName }),
+                                  body: L('ui.pages.onlyTheTeamsProfileIsCleared', { name: savedName }),
                                   confirm: L('ui.pages.deleteTheTeamsLogins'),
                                   danger: true
                                 }).then((ok) => ok && browserAction(draft.id, 'clear', 'team'))
@@ -1170,8 +1175,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                           className="link link--quiet"
                           onClick={() =>
                             void confirmDialog({
-                              title: L('ui.pages.deleteTheLoginsInNameSBrowser', { name: draft.name }),
-                              body: L('ui.pages.loginsCookiesHistoryAndDownloaded', { name: draft.name }),
+                              title: L('ui.pages.deleteTheLoginsInNameSBrowser', { name: savedName }),
+                              body: L('ui.pages.loginsCookiesHistoryAndDownloaded', { name: savedName }),
                               confirm: L('ui.pages.deleteLogins'),
                               danger: true
                             }).then((ok) => ok && browserAction(draft.id, 'clear'))
