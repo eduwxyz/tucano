@@ -4,6 +4,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+<<<<<<< HEAD
 ## [0.9.4] - 2026-12-31
 
 > **Em português:**
@@ -75,7 +76,6 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **Archiving or deleting an agent asks by the name it has.** The question used what was in the name field, even when it wasn't saved; with the field empty, deleting for good asked for no name.
 - **The order of what people do in the usage data.** Everything a window saw in ten seconds took the same time as it was handed over; now each has the time it happened.
 - **Cloudflare's check in any language.** The page of the check was recognized by its English words, so a browser in Portuguese never got the window that passes it. It now goes by the script that runs it.
-
 ## [0.9.2] - 2026-12-28
 
 > **Em português:**
