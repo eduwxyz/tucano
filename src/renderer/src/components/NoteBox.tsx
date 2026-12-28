@@ -3,10 +3,18 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
 import { useStore } from '../store'
+import { used } from '../usage'
 import { useDictation, VoiceButton } from './Conversation'
 import { Icon } from './ui'
 
 export const sendLabel = (n: number): string => (n > 1 ? L('ui.work.sendNRequests', { n }) : L('ui.work.send'))
+
+// Gone with something written and never sent, for the usage data: only that it happened.
+export function useNotesLeft(written: number): void {
+  const left = useRef(written)
+  left.current = written
+  useEffect(() => () => void (left.current > 0 && used('notes_left')), [])
+}
 
 export function NoteBox({ id, text, count, className = '', style, sending, onChange, onRemove, onClose, onSend }: { id: string; text: string; count: number; className?: string; style?: CSSProperties; sending?: boolean; onChange: (text: string) => void; onRemove: () => void; onClose: () => void; onSend: () => void }): ReactNode {
   const field = useRef<HTMLTextAreaElement>(null)
@@ -53,7 +61,7 @@ export function NoteBox({ id, text, count, className = '', style, sending, onCha
       />
       <div className="note-box__row">
         <VoiceButton controls={controls} state={voice} clock={false} />
-        <button type="button" className="icon-btn icon-btn--sm" title={L('ui.work.removeThisRequest')} aria-label={L('ui.work.removeThisRequest')} onClick={onRemove}>
+        <button type="button" className="icon-btn icon-btn--sm" data-use="note_remove" title={L('ui.work.removeThisRequest')} aria-label={L('ui.work.removeThisRequest')} onClick={onRemove}>
           <Icon name="trash" size={14} />
         </button>
         <span className="grow" />
