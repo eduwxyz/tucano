@@ -11382,16 +11382,18 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 .wk-canvas { position: absolute; inset: 0; cursor: grab; touch-action: none; user-select: none; background-image: radial-gradient(circle, color-mix(in srgb, var(--text-3) 32%, transparent) 1px, transparent 1.3px); }
 .wk-canvas.is-panning { cursor: grabbing; }
 .wk-canvas > svg { display: block; position: absolute; inset: 0; }
-.wk-canvas__edges line { stroke: color-mix(in srgb, var(--text-3) 45%, transparent); stroke-width: 1.3; transition: opacity var(--dur-enter) var(--ease-out), stroke var(--dur-enter) var(--ease-out); }
-.wk-canvas__edges line.is-hot { stroke: var(--accent); stroke-width: 2; }
-.wk-canvas__edges line.is-dim { opacity: 0.18; }
+.wk-canvas__edges path { fill: none; stroke: color-mix(in srgb, var(--k, var(--text-3)) 45%, transparent); stroke-width: 1.1; transition: opacity var(--dur-enter) var(--ease-out), stroke var(--dur-enter) var(--ease-out); }
+.wk-canvas__edges path.is-hot { stroke: var(--k, var(--accent)); stroke-width: 1.8; opacity: 0.95; }
+.wk-canvas__edges path.is-dim { opacity: 0.14; }
+.wk-particle { fill: color-mix(in srgb, var(--k, var(--text-3)) 70%, transparent); pointer-events: none; }
+.wk-particle.is-hot { fill: var(--k, var(--accent)); }
 .wk-node { cursor: pointer; transition: opacity var(--dur-enter) var(--ease-out); animation: fade var(--dur-data) var(--ease-out) both; animation-delay: var(--d, 0ms); }
 /* A big map arrives in one fade. Each node carries its own opacity animation for the stagger, and an
    animated element is a layer of its own: eighty of them at once is a first frame the compositor can
    leave unpainted until something else invalidates it. */
 .wk-canvas.is-many .wk-node, .wk-canvas.is-no-anim .wk-node { animation: none; }
 /* thousands of dots fading at once on every hover is what a busy map can't afford */
-.wk-canvas.is-many .wk-node, .wk-canvas.is-many .wk-node text, .wk-canvas.is-many .wk-canvas__edges line { transition: none; }
+.wk-canvas.is-many .wk-node, .wk-canvas.is-many .wk-node text, .wk-canvas.is-many .wk-canvas__edges path { transition: none; }
 /* a page lit: a veil over the map, and the page and its links over the veil */
 .wk-canvas__over { pointer-events: none; }
 .wk-canvas__veil { fill: var(--bg); opacity: 0.8; animation: wk-veil var(--dur-enter) var(--ease-out); }
@@ -11414,7 +11416,8 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 @keyframes wk-ping { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
 @media (prefers-reduced-motion: reduce) {
   .wk-node, .wk-canvas > svg, .wk-canvas__veil, .wk-node.is-sel .wk-node__halo, .wk-node__ping, .wk-empty__art circle { animation: none; }
-  .wk-node, .wk-node__halo, .wk-node text, .wk-canvas__edges line { transition: none; }
+  .wk-node, .wk-node__halo, .wk-node text, .wk-canvas__edges path { transition: none; }
+  .wk-particle { display: none; }
 }
 .wk-node text { font: 500 12px var(--font); fill: var(--text-2); paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; pointer-events: none; transition: fill var(--dur-base) var(--ease-out); }
 .wk-node.is-lit text, .wk-node.is-sel text { fill: var(--text); font-weight: 650; }

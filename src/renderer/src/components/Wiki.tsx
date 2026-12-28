@@ -557,6 +557,31 @@ export function fitLabels(items: LabelItem[], dots: LabelDot[] = [], max = MAX_L
   }
   return out
 }
+export function edgeCurve(p: Pos, q: Pos): string {
+  const dx = q.x - p.x
+  const dy = q.y - p.y
+  const len = Math.hypot(dx, dy) || 1
+  const bend = Math.min(24, len * 0.14)
+  const cx = (p.x + q.x) / 2 - (dy / len) * bend
+  const cy = (p.y + q.y) / 2 + (dx / len) * bend
+  return `M ${p.x.toFixed(1)} ${p.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${q.x.toFixed(1)} ${q.y.toFixed(1)}`
+}
+
+export type ParticleShape = 'circle' | 'diamond' | 'triangle' | 'square'
+const SHAPES: ParticleShape[] = ['circle', 'diamond', 'triangle', 'square']
+export function kindShape(kind: string): ParticleShape {
+  let h = 0
+  for (let i = 0; i < kind.length; i++) h = (h * 31 + kind.charCodeAt(i)) | 0
+  return SHAPES[Math.abs(h) % SHAPES.length]!
+}
+
+function particleGlyph(shape: ParticleShape): ReactNode {
+  if (shape === 'diamond') return <polygon points="0,-2.8 2.8,0 0,2.8 -2.8,0" />
+  if (shape === 'triangle') return <polygon points="0,-2.8 2.6,2.2 -2.6,2.2" />
+  if (shape === 'square') return <rect x="-2" y="-2" width="4" height="4" />
+  return <circle r="2.2" />
+}
+
 const ease = (p: number): number => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2)
 
 // The whole wiki as a map you can move around: drag the empty map to move it, drag a page to
@@ -762,11 +787,25 @@ export function WikiCanvas({ graph: whole, selected, pending, only, panel }: { g
     return (
       <>
         <g className="wk-canvas__edges">
-          {graph.edges.map(([a, b]) => {
+          {graph.edges.map(([a, b], idx) => {
             const p = at(a)
             const q = at(b)
             if (!p || !q || side(p) & side(q)) return null
-            return <line key={`${a}\n${b}`} x1={p.x} y1={p.y} x2={q.x} y2={q.y} className={!shown(a) && !shown(b) ? 'is-dim' : ''} />
+            const kind = kindOf.get(a) ?? ''
+            const d = edgeCurve(p, q)
+            const dim = !shown(a) && !shown(b)
+            const showParticle = !noOpeningAnim && !dim && graph.edges.length <= 120
+            return (
+              <g key={`${a}\n${b}`} style={{ ['--k' as string]: kindColor(kind) }}>
+                <path d={d} className={dim ? 'is-dim' : ''} />
+                {showParticle && (
+                  <g className="wk-particle">
+                    {particleGlyph(kindShape(kind))}
+                    <animateMotion dur={`${2.4 + (idx % 5) * 0.35}s`} begin={`${-(idx % 7) * 0.3}s`} repeatCount="indefinite" path={d} />
+                  </g>
+                )}
+              </g>
+            )
           })}
         </g>
         {/* The rings are all under the dots: one drawn with its own page covered the dots of the pages
@@ -807,15 +846,28 @@ export function WikiCanvas({ graph: whole, selected, pending, only, panel }: { g
       items.push({ title: t, x: p.x, y: p.y, r, w: short(t).length * (6.6 * (fs / 12)), first: t === lit, links: nd.links })
     }
     const spots = many ? fitLabels(items, dots) : null
-    const from = at(lit)
+    const hotEdges = graph.edges.filter(([a, b]) => a === lit || b === lit)
     return (
       <>
         <g className="wk-canvas__edges">
-          {from &&
-            ids.slice(1).map((t) => {
-              const q = at(t)
-              return q && <line key={t} x1={from.x} y1={from.y} x2={q.x} y2={q.y} className="is-hot" />
-            })}
+          {hotEdges.map(([a, b], idx) => {
+            const p = at(a)
+            const q = at(b)
+            if (!p || !q) return null
+            const kind = kindOf.get(a) ?? ''
+            const d = edgeCurve(p, q)
+            return (
+              <g key={`${a}\n${b}`} style={{ ['--k' as string]: kindColor(kind) }}>
+                <path d={d} className="is-hot" />
+                {!noOpeningAnim && (
+                  <g className="wk-particle is-hot">
+                    {particleGlyph(kindShape(kind))}
+                    <animateMotion dur={`${1.8 + (idx % 4) * 0.3}s`} repeatCount="indefinite" path={d} />
+                  </g>
+                )}
+              </g>
+            )
+          })}
         </g>
         {ids.map((t) => {
           const i = index.get(t)!

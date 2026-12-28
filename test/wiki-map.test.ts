@@ -2,7 +2,7 @@
 // pull grows with the distance, and two pages too close oscillate through each other),
 // which landed every page on the same spot of the screen. No force may do that.
 import { describe, expect, it } from 'vitest'
-import { fitLabels, tick, forTheMap, type Body } from '../src/renderer/src/components/Wiki'
+import { edgeCurve, fitLabels, kindShape, tick, forTheMap, type Body } from '../src/renderer/src/components/Wiki'
 
 type Graph = Parameters<typeof forTheMap>[0]
 import { repelGrouped } from '../src/renderer/src/components/wiki-quadtree'
@@ -155,5 +155,12 @@ describe('a big wiki map stays readable', () => {
     expect(spot).toBeDefined()
     // moved away from the default below position (y = 200 + 8 + 15 = 223)
     expect(spot!.y).not.toBe(223)
+  })
+
+  it('draws directed quadratic curves and assigns a consistent particle shape per kind', () => {
+    const d = edgeCurve({ x: 0, y: 0 }, { x: 100, y: 0 })
+    expect(d).toMatch(/^M 0\.0 0\.0 Q 50\.0 [\d.-]+ 100\.0 0\.0$/)
+    expect(kindShape('Assunto')).toBe(kindShape('Assunto'))
+    expect(['circle', 'diamond', 'triangle', 'square']).toContain(kindShape('Pessoa'))
   })
 })
