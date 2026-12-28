@@ -615,6 +615,12 @@ export class AskRef {
   readonly threadId: string | null
   /** "result": the message that brought the answer back to where it was asked. */
   readonly back: string | null
+  /** Of several things asked at once, which one this is part of. */
+  readonly subject: string | null
+  /** What it delivers ("Roteiro"). */
+  readonly piece: string | null
+  /** Its agent going on in the person's own conversation: no part of the team's work. */
+  readonly isPrivate: boolean
 
   constructor(f: AskRefInit = {}) {
     this.id = f.id ?? ''
@@ -623,6 +629,9 @@ export class AskRef {
     this.rootId = f.rootId ?? ''
     this.threadId = f.threadId ?? null
     this.back = f.back ?? null
+    this.subject = f.subject ?? null
+    this.piece = f.piece ?? null
+    this.isPrivate = f.isPrivate ?? false
   }
 
   /** The thread the work happens in: its own, or the one it was asked inside. */
@@ -647,6 +656,9 @@ export class AskRef {
       rootId: c.str('rootId', ''),
       threadId: c.str('threadId'),
       back: c.str('back'),
+      subject: c.str('subject'),
+      piece: c.str('piece'),
+      isPrivate: c.bool('private', false),
     })
   }
 
@@ -676,6 +688,7 @@ export class Ask {
   readonly threadId: string | null
   readonly createdAt: number
   readonly dueAt: number | null
+  readonly endedAt: number | null
 
   constructor(f: AskInit) {
     this.id = f.id
@@ -690,6 +703,7 @@ export class Ask {
     this.threadId = f.threadId ?? null
     this.createdAt = f.createdAt ?? 0
     this.dueAt = f.dueAt ?? null
+    this.endedAt = f.endedAt ?? null
   }
 
   get isOpen(): boolean {
@@ -724,6 +738,7 @@ export class Ask {
       threadId: c.str('threadId'),
       createdAt: c.dbl('createdAt', 0),
       dueAt: c.dbl('dueAt'),
+      endedAt: c.dbl('endedAt'),
     })
   }
 
@@ -764,6 +779,16 @@ export class Run {
   readonly ask: AskRef | null
   /** What this reply handed to the agents below. */
   readonly asks: AskRef[]
+  /** The message that set off the work this reply is part of. */
+  readonly job: string | null
+  /** The request it is doing. */
+  readonly handed: string | null
+  readonly startedAt: number | null
+  readonly endedAt: number | null
+  /** It tries again by itself then: not over yet. */
+  readonly retryAt: number | null
+  /** It ended saying it couldn't. */
+  readonly blocked: boolean
 
   constructor(f: RunInit = {}) {
     this.status = f.status ?? 'done'
@@ -783,6 +808,12 @@ export class Run {
     this.agentDraft = f.agentDraft ?? null
     this.ask = f.ask ?? null
     this.asks = f.asks ?? []
+    this.job = f.job ?? null
+    this.handed = f.handed ?? null
+    this.startedAt = f.startedAt ?? null
+    this.endedAt = f.endedAt ?? null
+    this.retryAt = f.retryAt ?? null
+    this.blocked = f.blocked ?? false
   }
 
   get isWorking(): boolean {
@@ -842,6 +873,12 @@ export class Run {
       agentDraft: c.maybe('agentDraft', AgentDraft),
       ask: c.maybe('delegation', AskRef),
       asks: c.value('delegations', [], AskRef.list),
+      job: c.str('job'),
+      handed: c.str('handed'),
+      startedAt: c.dbl('startedAt'),
+      endedAt: c.dbl('endedAt'),
+      retryAt: c.dbl('retryAt'),
+      blocked: obj(json)?.['blocked'] != null,
     })
   }
 

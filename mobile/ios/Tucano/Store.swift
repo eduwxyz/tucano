@@ -444,6 +444,12 @@ final class Store {
         return index.thread(rootId)
     }
 
+    /// Every reply of one piece of work (the message that set it off), wherever it is.
+    func job(_ id: String) -> [Message] {
+        _ = revision
+        return index.job(id)
+    }
+
     func replies(to rootId: String) -> Int {
         _ = revision
         return index.replies(to: rootId)

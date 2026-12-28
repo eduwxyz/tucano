@@ -700,6 +700,8 @@ export class Store {
   /** The latest reply in a thread, for the chip that opens it. */
   lastReply(rootId: string): Message | null { return this.index.lastReply(rootId) }
   thread(rootId: string): Message[] { return this.index.thread(rootId) }
+  /** Every reply of one piece of work (the message that set it off), wherever it is. */
+  job(id: string): Message[] { return this.index.job(id) }
   replies(rootId: string): number { return this.index.replies(rootId) }
   last(conversationId: string): Message | null { return this.index.last(conversationId) }
 

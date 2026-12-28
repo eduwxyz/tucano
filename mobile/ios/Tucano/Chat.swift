@@ -20,6 +20,7 @@ struct ChatScreen: View {
     @State private var shown = 50 // the latest ones; earlier ones on demand
     @State private var atBottom = true // the end of the conversation is on screen
     @State private var loadingOlder = false
+    @State private var showBackstage = false // each request of a split work, message by message
 
     /// The thread's first message as it is now (its run goes on while the thread is open).
     private var threadRoot: Message? { threadRootId.flatMap { store.messageById($0) } }
@@ -77,7 +78,10 @@ struct ChatScreen: View {
 
     private func list(_ everything: [Message]) -> some View {
         // An answer sent from a decisions card shows on the card, not again as a message (CardAnswers).
-        let (all, typed) = CardAnswers.shown(everything) { $0.author.isHuman }
+        // The work a card of things follows (ThingsCard) doesn't show again message by message, unless asked.
+        let behind = store.backstage(everything)
+        let open = showBackstage || store.focusMessage.map(behind.contains) == true
+        let (all, typed) = CardAnswers.shown(open ? everything : everything.filter { !behind.contains($0.id) }) { $0.author.isHuman }
         let messages = Array(all.suffix(shown))
         let more = all.count > messages.count || (threadRootId == nil && !store.wholeHistory.contains(conversationId) && all.count >= 50)
         return ScrollViewReader { proxy in
@@ -112,6 +116,10 @@ struct ChatScreen: View {
                             HStack {
                                 Rectangle().fill(Theme.border).frame(height: 1)
                                 Text(all.count == 2 ? String(localized: "1 resposta") : String(localized: "\(all.count - 1) respostas")).font(.caption).foregroundStyle(Theme.text3)
+                                if !behind.isEmpty {
+                                    Button(open ? "Esconder os bastidores" : "Ver os bastidores") { withAnimation(.spring(duration: 0.3)) { showBackstage = !open } }
+                                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.actionText).buttonStyle(.plain).fixedSize()
+                                }
                                 Rectangle().fill(Theme.border).frame(height: 1)
                             }
                             .padding(.horizontal, 20).padding(.vertical, 8)
@@ -123,6 +131,7 @@ struct ChatScreen: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .task(id: tabShown ? store.focusMessage : nil) {
+                if tabShown, let id = store.focusMessage, behind.contains(id) { showBackstage = true }
                 guard tabShown, let id = store.focusMessage, let i = all.firstIndex(where: { $0.id == id }) else { return }
                 shown = max(shown, all.count - i)
                 atBottom = false
@@ -348,6 +357,14 @@ struct MessageRow: View, Equatable {
     }
 
     private var mine: some View {
+        let things = store.things(askedBy: message.id)
+        return VStack(alignment: .leading, spacing: 10) {
+            said(chip: things.isEmpty)
+            if !things.isEmpty { ThingsCard(message: message, things: things, openThread: inThread || !inChannel ? nil : openThread).padding(.horizontal, 16) }
+        }
+    }
+
+    private func said(chip: Bool) -> some View {
         HStack {
             Spacer(minLength: 56)
             VStack(alignment: .trailing, spacing: 4) {
@@ -359,7 +376,7 @@ struct MessageRow: View, Equatable {
                         .padding(.horizontal, 16).padding(.vertical, 12)
                         .background(Theme.action, in: Bubble(mine: true, tail: tail))
                 }
-                threadChip
+                if chip { threadChip }
             }
         }
         .padding(.horizontal, 16).padding(.top, grouped ? 3 : 12)
