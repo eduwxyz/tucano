@@ -126,6 +126,7 @@ import { runStep } from '../board'
 import { ReachNote } from './Reach'
 import { ReplyFiles, ResultCard, TestPictures } from './ResultCard'
 import { LeftRunning } from './LeftRunning'
+import { ConnectorViews } from './ConnectorViews'
 import { MiniAppCard } from './MiniApp'
 import { LeveAnswered, LeveApproval, LeveArranged, LeveHanded, LeveThinking, LeveWork } from './leve/Message'
 import { LeveReplyLink } from './leve/team/ReplyLink'
@@ -1096,6 +1097,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           {run?.reach && <ReachNote message={message} />}
           {run?.result && <ResultCard message={message} />}
           {run?.appId && <MiniAppCard appId={run.appId} />}
+          {run?.views && <ConnectorViews ids={run.views} />}
           {questionsOf(run).length > 0 && (hasOpenSteps(run) ? <NextStepsCard message={message} agentName={agent?.name} /> : run?.stepsReplaced ? null : run?.status === 'waiting_input' ? <AnswersSummary message={message} /> : <LeveAnswered message={message} />)}
           {approval?.state === 'pending' && <LeveApproval approval={approval} agent={agent} />}
           {(run?.agentDraft || proposalsOf(run).some((p) => p.state !== 'applied')) && <Proposals message={message} />}
@@ -1233,6 +1235,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
         {onCard && <WaitingApprovals refs={stillOut} />}
         {message.run?.result && <ResultCard message={message} />}
         {message.run?.appId && <MiniAppCard appId={message.run.appId} />}
+        {message.run?.views && <ConnectorViews ids={message.run.views} />}
         {attached.length > 0 && (
           <div className="artifacts artifacts--mine">
             {attached.map((a) => (

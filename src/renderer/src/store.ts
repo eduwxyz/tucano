@@ -9,7 +9,7 @@ import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } f
 import { L, setLang } from '../../shared/lang'
 import type { Answer } from '../../shared/questions'
 import type { HermesPreview } from '../../shared/hermes-import'
-import type { CoreEvent, Method, MiniAppCallResult, MiniAppDataChange, MiniAppDataOp, ModelRefreshResult, Params, Snapshot } from '../../shared/rpc'
+import type { ConnectorViewCall, ConnectorViewShown, CoreEvent, Method, MiniAppCallResult, MiniAppDataChange, MiniAppDataOp, ModelRefreshResult, Params, Snapshot } from '../../shared/rpc'
 import type { AppProvider } from '../../shared/connector-catalog'
 import {
   artifactUrl,
@@ -1573,6 +1573,17 @@ export const miniAppCall = async (appId: string, name: string, args: Record<stri
 }
 
 // In my sidebar, or out of it.
+// A connector's view under a reply (components/ConnectorView.tsx): what to show for it, and its page's calls.
+export const connectorView = async (id: string): Promise<ConnectorViewShown | null> => call('connectorView', { id })
+export const connectorViewCall = async (id: string, name: string, args: Record<string, unknown>, confirmed = false): Promise<ConnectorViewCall> => {
+  try {
+    return await call('connectorViewCall', { id, name, args, confirmed })
+  } catch (e) {
+    return { ok: false, error: e instanceof Error && e.message ? e.message : L('ui.store.tryAgain') }
+  }
+}
+export const setConnectorViews = (id: string, on: boolean, view?: string): void => void fire(L('ui.views.couldntChange'), 'setConnectorViews', { id, on, ...(view ? { view } : {}) })
+
 // What a mini-app keeps of its own (core/mini-apps.ts dataMiniApp), and the pages that hear its changes.
 export const miniAppData = async (appId: string, op: MiniAppDataOp): Promise<MiniAppCallResult> => {
   try {

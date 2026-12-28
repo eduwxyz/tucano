@@ -43,6 +43,7 @@ import {
   setConnectorGitHub, setConnectorToken,
   setConnectorScope,
   setConnectorTimeout,
+  setConnectorViews,
   isPersonal,
   sharesConnectors,
   removeConnector,
@@ -2398,6 +2399,23 @@ function parseTimeoutInput(raw: string): number | null {
   return n
 }
 
+// Whether the connector may show its views under a reply: here once it was asked, on the first one.
+function ConnectorViewsSetting({ c, views }: { c: Connector; views: NonNullable<Connector['views']> }): ReactNode {
+  return (
+    <div className="conn-modal__how">
+      <div className="row">
+        <strong className="small">{L('ui.views.setting')}</strong>
+        <span className="grow" />
+        <Toggle on={views.on} onChange={(on) => setConnectorViews(c.id, on)} />
+      </div>
+      <p className="muted small">
+        {L('ui.views.settingHint')}
+        {views.domains.length > 0 && ` ${L('ui.views.settingDomains', { list: views.domains.join(', ') })}`}
+      </p>
+    </div>
+  )
+}
+
 // Per-call timeout on a custom connector, editable without removing and re-adding it.
 function ConnectorTimeout({ c }: { c: Connector }): ReactNode {
   const inputId = useId()
@@ -2906,6 +2924,7 @@ export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => 
           </div>
           {!personal && c.kind === 'remote' && c.auth === 'token' && <ConnectorToken id={c.id} github={entryOf(c)?.id === 'github'} />}
           {!entry && !node && <ConnectorTimeout c={c} />}
+          {c.views && <ConnectorViewsSetting c={c} views={c.views} />}
           {own && (
             <div>
               <button className="btn btn--sm" onClick={() => setChanging(true)}>

@@ -15,14 +15,14 @@ import { Icon } from './ui'
 const CARD_MAX = 520 // the tallest a card in the chat grows; the rest scrolls inside the page
 const ARG_MAX = 400 // characters of one argument shown in the confirmation
 
-type Ask = { key: number; app: MiniApp; tool: MiniAppTool; args: Record<string, unknown>; resolve: (yes: boolean) => void }
+export type Ask = { key: number; app: Pick<MiniApp, 'title'>; tool: MiniAppTool; args: Record<string, unknown>; resolve: (yes: boolean) => void }
 
 let asked = 0
 
 // A request to the agent that made the app, from the page (tucano.ask): written in the app's
 // conversation, addressed to the agent in a channel, for the person to read and send. Nothing goes
 // to the agent from here.
-export function askFromApp(app: MiniApp, text: string): void {
+export function askFromApp(app: Pick<MiniApp, 'title' | 'agentId' | 'conversationId'>, text: string): void {
   const s = getState()
   const channel = s.conversations.find((c) => c.id === app.conversationId)?.kind === 'channel'
   const agent = s.agents.find((a) => a.id === app.agentId)
@@ -176,7 +176,7 @@ function AskShown({ ask }: { ask: Ask }): ReactNode {
 // moment can't ride on a click meant for what was there before (as a browser's permission prompt).
 export const CONFIRM_SETTLE = { ms: 700 }
 
-function Confirm({ asks, onAnswer }: { asks: Ask[]; onAnswer: (yes: boolean, keys: number[]) => void }): ReactNode {
+export function Confirm({ asks, onAnswer }: { asks: Ask[]; onAnswer: (yes: boolean, keys: number[]) => void }): ReactNode {
   const all = asks.map((a) => a.key)
   const shownNow = all.join(' ')
   const [ready, setReady] = useState(CONFIRM_SETTLE.ms <= 0)
@@ -219,7 +219,7 @@ function Confirm({ asks, onAnswer }: { asks: Ask[]; onAnswer: (yes: boolean, key
 }
 
 // The address a page wants to open, whole, before it goes to the browser.
-function OpenLink({ app, url, onAnswer }: { app: MiniApp; url: string; onAnswer: (yes: boolean) => void }): ReactNode {
+export function OpenLink({ app, url, onAnswer }: { app: Pick<MiniApp, 'title'>; url: string; onAnswer: (yes: boolean) => void }): ReactNode {
   let where = url
   try {
     where = new URL(url).host

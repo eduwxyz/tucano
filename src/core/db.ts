@@ -73,6 +73,8 @@ import type { Background } from './background'
 import type { WorkCopy } from './work-copies'
 import type { Job } from './jobs'
 import type { ReachRow } from './reach'
+import type { ConnectorViews } from '../shared/connector-views'
+import type { ConnectorView } from './connector-views'
 import { isWorkplace } from '../shared/workplace'
 import { isHarnessLevel, type HarnessKey, type HarnessLevel } from '../shared/harness-keys'
 
@@ -883,6 +885,24 @@ export const MIGRATIONS = [
     data TEXT NOT NULL,
     created_at INTEGER NOT NULL
   );
+  `,
+  // What a connector's tool shows under the reply that called it (src/core/connector-views.ts). `page`: the hash
+  // its files are under (views/<page>/). data: the call's arguments and result, which only the page gets.
+  `
+  CREATE TABLE IF NOT EXISTS connector_views (
+    id TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    connector_id TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    page TEXT NOT NULL,
+    domains TEXT NOT NULL,
+    data TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS connector_views_by_message ON connector_views (message_id);
+  CREATE INDEX IF NOT EXISTS connector_views_by_conversation ON connector_views (conversation_id);
   `
 ]
 
@@ -1028,6 +1048,8 @@ const COLUMNS: [string, string, string][] = [
   ['delegations', 'missed', 'TEXT'],
   // Custom per-call timeout in seconds (custom connectors only); unset falls back to CALL_TIMEOUT_MS (120 s).
   ['connectors', 'timeout_seconds', 'INTEGER'],
+  // Whether a connector may show its views, and the domains allowed with them (JSON; Connector.views). Unset: never asked.
+  ['connectors', 'views', 'TEXT'],
   // When a person changed a message of theirs, and when a thread was set aside (on the message that started it).
   ['messages', 'edited_at', 'INTEGER'],
   ['messages', 'thread_archived_at', 'INTEGER'],
@@ -1300,6 +1322,7 @@ export class Db {
           DELETE FROM mini_app_versions;
           DELETE FROM mini_app_pins;
           DELETE FROM mini_app_records;
+          DELETE FROM connector_views;
           UPDATE conversations SET summary = NULL, summary_until = NULL, summary_at = NULL, title = NULL;
           DELETE FROM settings WHERE key IN ('quota', 'codexQuota', 'opencodeQuota', 'accountQuotas', 'telegram', 'accounts');
           UPDATE agents SET account = NULL, fallback_account = NULL, more_reserves = ${RESERVES_NO_ACCOUNT};
@@ -1969,6 +1992,7 @@ export class Db {
   deleteConversation(id: string): void {
     this.db.prepare('DELETE FROM conversations WHERE id = ?').run(id)
     this.db.prepare('DELETE FROM tuca_leaves WHERE conversation_id = ?').run(id) // what was allowed only there
+    this.db.prepare('DELETE FROM connector_views WHERE conversation_id = ?').run(id)
     this.removeMiniAppsIn(id) // the apps made there (their pages are files: removeMiniAppsIn in mini-apps.ts)
   }
 
@@ -2469,6 +2493,7 @@ export class Db {
       this.db.prepare(`DELETE FROM messages WHERE id ${among}`).run(these)
       this.db.prepare(`DELETE FROM questions WHERE id ${among}`).run(these)
       this.db.prepare(`DELETE FROM delegations WHERE root_id ${among}`).run(these)
+      this.db.prepare(`DELETE FROM connector_views WHERE message_id ${among}`).run(these)
       // A file another message still shows (the Tuca hands on what a colleague made) stays with that one.
       const files = (this.db.prepare(`SELECT id, name FROM artifacts WHERE message_id ${among}`).all(these) as Row[]).map((r) => ({ id: str(r['id']), name: str(r['name']) }))
       const used = this.db.prepare('SELECT 1 FROM messages WHERE run IS NOT NULL AND instr(run, ?) > 0 UNION ALL SELECT 1 FROM message_versions WHERE instr(body, ?) > 0 LIMIT 1')
@@ -2756,6 +2781,7 @@ export class Db {
       icon: r['icon'] ? str(r['icon']) : undefined,
       scope: r['scope'] === 'person' ? 'person' : 'team',
       timeoutSeconds: typeof r['timeout_seconds'] === 'number' ? r['timeout_seconds'] : undefined,
+      ...(r['views'] ? { views: JSON.parse(str(r['views'])) as ConnectorViews } : {}),
       ...(r['node_seen'] ? { seenAt: Number(r['node_seen']) } : {}),
       tools: (this.db.prepare(`SELECT ${TOOL_COLUMNS} FROM connector_tools WHERE connector_id = ? ORDER BY rowid`).all(id) as Row[]).map((t) => this.toTool(t))
     }
@@ -2782,6 +2808,39 @@ export class Db {
   // Custom per-call timeout in seconds; null goes back to the 120 s default.
   setConnectorTimeout(id: string, timeoutSeconds: number | null): void {
     this.db.prepare('UPDATE connectors SET timeout_seconds = ? WHERE id = ?').run(timeoutSeconds, id)
+  }
+
+  // Whether it may show its views (Connector.views); null: never asked.
+  setConnectorViews(id: string, views: ConnectorViews | null): void {
+    this.db.prepare('UPDATE connectors SET views = ? WHERE id = ?').run(views && JSON.stringify(views), id)
+  }
+
+  saveConnectorView(v: ConnectorView): void {
+    this.db
+      .prepare('INSERT INTO connector_views (id, conversation_id, message_id, agent_id, connector_id, tool, page, domains, data, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(v.id, v.conversationId, v.messageId, v.agentId, v.connectorId, v.tool, v.page, JSON.stringify(v.domains), JSON.stringify({ input: v.input, result: v.result }), v.createdAt)
+  }
+
+  connectorView(id: string): ConnectorView | undefined {
+    const r = this.db.prepare('SELECT * FROM connector_views WHERE id = ?').get(id) as Row | undefined
+    if (!r) return undefined
+    return {
+      id: str(r['id']),
+      conversationId: str(r['conversation_id']),
+      messageId: str(r['message_id']),
+      agentId: str(r['agent_id']),
+      connectorId: str(r['connector_id']),
+      tool: str(r['tool']),
+      page: str(r['page']),
+      domains: JSON.parse(str(r['domains'])) as string[],
+      ...(JSON.parse(str(r['data'])) as Pick<ConnectorView, 'input' | 'result'>),
+      createdAt: Number(r['created_at'])
+    }
+  }
+
+  // The pages some view still shows (sweepViewPages).
+  viewPages(): Set<string> {
+    return new Set((this.db.prepare('SELECT DISTINCT page FROM connector_views').all() as Row[]).map((r) => str(r['page'])))
   }
 
   // `scope`: whose its account is, when it is made (unset: the team's); saving one again never changes it.
@@ -2866,6 +2925,7 @@ export class Db {
   removeConnector(id: string): void {
     this.tx(() => {
       this.db.prepare('DELETE FROM connectors WHERE id = ?').run(id)
+      this.db.prepare('DELETE FROM connector_views WHERE connector_id = ?').run(id)
       this.db.prepare("DELETE FROM secrets WHERE key LIKE ?").run(`connector:${id}:%`)
     })
   }
@@ -2927,6 +2987,11 @@ export class Db {
       if (prune) for (const name of known) if (!names.has(name)) this.db.prepare('DELETE FROM connector_tools WHERE connector_id = ? AND name = ?').run(connectorId, name)
       this.db.prepare('UPDATE connectors SET synced = 1 WHERE id = ?').run(connectorId)
     })
+  }
+
+  // Tools an agent never gets (only the service's own page calls them), kept from before that was told apart.
+  dropTools(connectorId: string, names: string[]): void {
+    this.db.prepare('DELETE FROM connector_tools WHERE connector_id = ? AND name IN (SELECT value FROM json_each(?))').run(connectorId, JSON.stringify(names))
   }
 
   // Any review clears the "new" flag.
