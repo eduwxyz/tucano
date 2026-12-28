@@ -1,5 +1,6 @@
 // Domain types shared by the core (utility process) and the renderer.
 import type { UplinkStatus } from './node-link'
+import type { ConnectorViews } from './connector-views'
 import type { AvatarDefinition } from 'open-bot-avatar'
 import type { ActionKind, ActionRules, Autonomy } from './actions'
 import type { ClassifierConfig, ClassifierJob } from './classifiers'
@@ -378,6 +379,7 @@ export interface Run {
   changes?: ChangeSet[] // the files it changed, without what changed in them: that is kept apart (src/core/changes.ts)
   result?: ResultCard // what this reply settled, as a card (deliver_result): a title, a few lines, what could come next
   appId?: string // the mini-app this reply made or changed (create_app, update_app): shown running under it
+  views?: string[] // what its connectors' tools show under it, by id (src/core/connector-views.ts)
   agentDraft?: AgentDraft // an agent the Tuca proposed with propose_agent, shown as a card
   feedbackDraft?: FeedbackDraft // a bug or an idea for the people who make Tucano, written by the Tuca with propose_feedback: the person reviews and sends it
   leave?: LeaveAsk // the Tuca's question on this reply asks leave to do something himself (do_it_myself): what for, and how it was answered
@@ -1215,6 +1217,7 @@ export interface Connector {
   scope?: ConnectorScope // unset: the team's
   // Custom per-call timeout in seconds (custom connectors only); unset uses CONNECTOR_TIMEOUT_DEFAULT_S (120 s).
   timeoutSeconds?: number
+  views?: ConnectorViews // whether it may show its views under a reply; unset: never asked
   seenAt?: number // a computer lent to this server: when it was last connected (unset: not since this was kept)
   // On a connector that is each person's, `status` and `error` say nothing (there is no team account):
   // `mine` is the reader's own account, when they connected one, and `people` who connected theirs (admins only).

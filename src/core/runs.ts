@@ -46,6 +46,7 @@ import { appliesNow, decidedCards, keepDecided } from './tuca-apply'
 import { READ_GUIDE, readGuide } from './guide'
 import { feedbackFrom, READ_AGENT, READ_ROUTINES, pendingAgents, PROPOSE_FEEDBACK, proposalFrom, PROPOSAL_TOOLS, readAgent, readRoutines, READ_TOOLS, TUCA_PROPOSAL_TOOLS, WORKSPACE_STATE, workspaceState, type Machine, type ReadCtx } from './tuca-help'
 import { covering, DO_IT_MYSELF, forRole, freeAsk, freeLeave, kindKey, leaveChoice, leaveDecision, leaveFrom, leaveSection, leavesFor, leaveTask, leaveTools, newLeave, shouldSuggest, suggestNote, timesDone, tucaReach, withLeaves, type LeaveChoice } from './tuca-leave'
+import { keepView, VIEWS_PER_REPLY, type ViewPage } from './connector-views'
 import type { Db } from './db'
 import type { Engine, TurnImage } from './engines/types'
 import { accountDir } from './engines/detect'
@@ -438,6 +439,8 @@ export interface Connectors {
   list(): Connector[]
   // `person`: the call runs on that person's own account (a connector each person connects for themselves).
   call(id: string, name: string, args: Record<string, unknown>, opts?: { timeoutMs?: number; person?: string }): Promise<CallToolResult>
+  // The page a tool shows its result with (src/core/connector-views.ts), when it has one.
+  viewPage?(id: string, name: string, person?: string): Promise<ViewPage | undefined>
   // A person's own account on such a connector: how its connection is, or nothing when they connected none.
   accountStatus?(id: string, personId: string): { status: Connector['status']; error?: string } | undefined
   // Told each time a person's own account connects: what waited on it (request_account) goes on then.
@@ -4655,8 +4658,15 @@ ${note}`,
             const output = resultSummary(text)
             finish('done', undefined, output, resultOutput(text, output))
           }
+          const view = async (r: CallToolResult): Promise<void> => {
+            const id = await this.viewOf(msg, { agentId: agent.id, connector: hit.connector, tool: current.name, input: callArgs, result: r, ...(hit.account ? { account: hit.account } : {}) })
+            if (!id) return
+            msg.run = { ...msg.run!, views: [...(msg.run!.views ?? []), id] }
+            save()
+          }
           if (!pending || !poller) {
             done(first)
+            await view(first)
             return clip(first)
           }
           const w = await awaitDone(first, async (p) => this.deps.connectors!.call(hit.connector.id, poller.tool.name, pollTool([poller.tool], p, () => true)?.args ?? poller.args, onAccount), {
@@ -4668,6 +4678,7 @@ ${note}`,
           const took = w.ms >= 60_000 ? `${Math.round(w.ms / 60_000)} min` : `${Math.max(1, Math.round(w.ms / 1000))} s`
           msg.run = { ...msg.run!, steps: msg.run!.steps.map((s) => (s.id === step.id ? { ...s, detail: `${detail} · ${L('core.runs.waitedTook', { took })}` } : s)) }
           done(w.result)
+          if (!w.pending) await view(w.result)
           if (!w.pending) return clip(w.result)
           const ids = Object.entries(poller.args).map(([k, v]) => `${k}=${v}`).join(', ')
           const r = clip(w.result)
@@ -5086,7 +5097,7 @@ ${note}`,
     // Handed work, as it stands now (cancelled meanwhile, it's no one's any more).
     const handedNow = handed ? this.handedIn(msg) : undefined
     let emptyRetry = false // ended without a word after working: it goes on once by itself (below)
-    const base = { endedAt, ...attempt, depth: opts.depth, ...(msg.run?.background ? { background: msg.run.background } : {}), ...(namedId ? { by: namedId } : {}), work, receipt, question, questions, ...(delegated.length ? { delegations: delegated } : {}), ...(question && (askedTo.id !== requester.id || db.people().length > 1) ? { askedTo: askedTo.id } : {}), approvalId: approval?.id, memoryIds: memoryIds.length ? memoryIds : undefined, artifactIds: artifactIds.length ? artifactIds : undefined, services: services.length ? services : undefined, routineIds: routineIds.length ? routineIds : undefined, ...(msg.run?.skillChanges ? { skillChanges: msg.run.skillChanges } : {}), browser: msg.run?.browser, agentDraft: msg.run?.agentDraft, ...(msg.run?.result ? { result: msg.run.result } : {}), ...(msg.run?.appId ? { appId: msg.run.appId } : {}), feedbackDraft: msg.run?.feedbackDraft, ...(msg.run?.leave ? { leave: msg.run.leave } : {}), proposal: msg.run?.proposal, proposals: msg.run?.proposals, ...(outside ? { outside: true, ...(!outsideElse && chatsRead.size ? { outsideChats: [...chatsRead] } : {}) } : {}), ...(readPrivate && agent.kind === 'tuca' ? { readService: true as const } : {}), ...(replyTo ? { replyTo } : {}), ...(handedId ? { handed: handedId } : {}), ...(routineAskId ? { routineAsk: routineAskId } : {}), ...(continuesId ? { continues: continuesId } : {}), ...(lane ? { lane } : {}), ...(blocked ? { blocked } : {}), ...(msg.run?.changes ? { changes: msg.run.changes } : {}), job: jobId, ...spanOn }
+    const base = { endedAt, ...attempt, depth: opts.depth, ...(msg.run?.background ? { background: msg.run.background } : {}), ...(namedId ? { by: namedId } : {}), work, receipt, question, questions, ...(delegated.length ? { delegations: delegated } : {}), ...(question && (askedTo.id !== requester.id || db.people().length > 1) ? { askedTo: askedTo.id } : {}), approvalId: approval?.id, memoryIds: memoryIds.length ? memoryIds : undefined, artifactIds: artifactIds.length ? artifactIds : undefined, services: services.length ? services : undefined, routineIds: routineIds.length ? routineIds : undefined, ...(msg.run?.skillChanges ? { skillChanges: msg.run.skillChanges } : {}), browser: msg.run?.browser, agentDraft: msg.run?.agentDraft, ...(msg.run?.result ? { result: msg.run.result } : {}), ...(msg.run?.appId ? { appId: msg.run.appId } : {}), ...(msg.run?.views ? { views: msg.run.views } : {}), feedbackDraft: msg.run?.feedbackDraft, ...(msg.run?.leave ? { leave: msg.run.leave } : {}), proposal: msg.run?.proposal, proposals: msg.run?.proposals, ...(outside ? { outside: true, ...(!outsideElse && chatsRead.size ? { outsideChats: [...chatsRead] } : {}) } : {}), ...(readPrivate && agent.kind === 'tuca' ? { readService: true as const } : {}), ...(replyTo ? { replyTo } : {}), ...(handedId ? { handed: handedId } : {}), ...(routineAskId ? { routineAsk: routineAskId } : {}), ...(continuesId ? { continues: continuesId } : {}), ...(lane ? { lane } : {}), ...(blocked ? { blocked } : {}), ...(msg.run?.changes ? { changes: msg.run.changes } : {}), job: jobId, ...spanOn }
     // Once it is kept as ended, right below: asking a computer what changed there takes a moment, and holds nothing up.
     void Promise.resolve().then(() => this.noteChanges(msg, edits))
     if (control.reason === 'stopped') {
@@ -5351,6 +5362,7 @@ ${note}`,
 
     let outcome: string
     let ok = false // whether the approved thing went through
+    let shownView: string | undefined // what the approved call's tool shows (connector-views.ts)
     let shownFile: string | undefined // a file a lent computer sent to show, once approved
     let attempted = false // whether the app itself made the call (a computer that was off never did)
     let task: string
@@ -5544,6 +5556,7 @@ ${note}`,
             this.controllers.get(ap.messageId)?.shown?.push(artifact.id) // still replying: its end writes its own list
           }
           ok = !r.isError
+          if (asking) shownView = await this.viewOf(asking, { agentId: agent.id, connector, tool: ap.tool, input: ap.args, result: r, ...(ap.account ? { account: ap.account } : {}) })
           if (lentShell) this.noteCopy(ap.args['command'], resultText(r), { agentId: agent.id, conversationId: ap.conversationId, connectorId: ap.connectorId, ...(db.message(ap.messageId)?.threadId ? { threadId: db.message(ap.messageId)!.threadId! } : {}), ...(ap.requestedBy ? { person: ap.requestedBy } : {}) })
           outcome = r.isError ? L('core.runs.ranWithAnErrorErrorreason', { errorReason: errorReason(r).slice(0, STEP_ERROR_MAX) }) : ran
           task = L('core.runs.meApprovedYourRequestCall2', { me, call, hasIsError: !!r.isError, resultText: resultText(r) })
@@ -5583,12 +5596,14 @@ ${note}`,
       const step: Step = { id: stepId, label, detail: outcome, approvalId: ap.id, status: decision === 'approved' && ok ? 'done' : 'error', at: decidedAt, ...(attempted ? { ms: Date.now() - decidedAt } : {}), ...(stage ? { stage } : {}), ...(attempted && !noCall && ap.tool !== NODE_APPROVED ? { tool: ap.tool } : {}), ...(attempted && ap.account ? { account: ap.account } : {}) } // whose own account it ran on, or whose own profile of the browser a click ran in
       if (live) {
         live.run!.steps = [...live.run!.steps.filter((s) => s.id !== stepId), step]
+        if (shownView) live.run!.views = [...(live.run!.views ?? []), shownView]
         if (shownFile) live.run!.artifactIds = [...(live.run!.artifactIds ?? []), shownFile]
         this.update(live, {})
       } else this.update(msg, {
         run: {
           ...msg.run,
           status: msg.run.status === 'waiting_approval' ? 'done' : msg.run.status,
+          ...(shownView ? { views: [...(msg.run.views ?? []), shownView] } : {}),
           ...(shownFile ? { artifactIds: [...(msg.run.artifactIds ?? []), shownFile] } : {}),
           steps: [...msg.run.steps.filter((s) => s.id !== stepId), step]
         }
@@ -5607,6 +5622,22 @@ ${note}`,
       const jobOn = msg?.run?.job && this.jobOf(msg.run.job)?.state !== 'stopped' ? msg.run.job : undefined
       void this.startReply(agent, conv, { depth: 1, task, work: msg?.run?.work, threadId: msg?.threadId, ...(msg ? { continues: msg.id, ...(msg.run?.lane ? { lane: msg.run.lane } : {}) } : {}), ...(behalf ? { for: [behalf.id] } : {}), ...(handed ? { handed: handed.id } : {}), ...(jobOn ? { job: jobOn } : {}) }, { urgent: true })
     }
+  }
+
+  // What a connector's tool shows under the reply that called it, kept for the window. Nothing for a tool with no
+  // page, a call that failed, or a connector whose views were turned down: the reply is text, as always. A page
+  // that doesn't come only costs the view.
+  private async viewOf(msg: Message, of: { agentId: string; connector: Pick<Connector, 'id' | 'url'>; tool: string; input: Record<string, unknown>; result: CallToolResult; account?: string }): Promise<string | undefined> {
+    const { db, dataDir, connectors, vault } = this.deps
+    const page = connectors?.viewPage?.bind(connectors)
+    const { connector, ...call } = of
+    if (!dataDir || !page || of.result.isError || nodeOf(connector.url) || (msg.run?.views?.length ?? 0) >= VIEWS_PER_REPLY) return undefined
+    if (db.connector(connector.id)?.views?.on === false) return undefined
+    const mask = (t: string): string => maskSecrets(vault ? vault.mask(of.agentId, t) : t)
+    return keepView({ db, dataDir, page, mask }, { ...call, connectorId: connector.id, conversationId: msg.conversationId, messageId: msg.id }).catch((e: unknown) => {
+      console.warn(`[views] ${of.tool}: ${maskSecrets(e instanceof Error ? e.message : String(e))}`)
+      return undefined
+    })
   }
 
   // A person's own account on a connector that is each person's, connected right now.

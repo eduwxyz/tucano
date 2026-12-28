@@ -29,6 +29,8 @@ import {
   type ConnectorStatus,
   type ConnectorTool
 } from '../shared/types'
+import { VIEW_EXTENSION, VIEW_MIME, viewMeta, type ConnectorViews, type ViewMeta } from '../shared/connector-views'
+import type { ViewPage } from './connector-views'
 import type { Db } from './db'
 import { classify, legacyClassify } from './policy'
 import { floorOf, saysHighRisk } from '../shared/classify'
@@ -305,6 +307,8 @@ interface GitHubAttempt {
   tokens?: GitHubTokens
 }
 
+const VIEW_TIMEOUT_MS = 10_000 // a view's page: the reply waits for it no longer
+
 const key = (slot: string, what: string): string => `connector:${slot}:${what}`
 const appKey = (provider: AppProvider): string => `${provider}:app`
 const PROVIDER = { google: 'Google', slack: 'Slack' } satisfies Record<AppProvider, string>
@@ -404,6 +408,8 @@ export class ConnectorManager {
 
   // By slot (slotOf): the team's account of a connector, or one person's own.
   private live = new Map<string, Live>()
+  // What each connection's tools say about views, by slot and name.
+  private viewTools = new Map<string, Map<string, { meta: ViewMeta; tool: ConnectorTool }>>()
   private githubAttempts = new Map<string, GitHubAttempt>()
   private githubRenewals = new Map<string, Promise<GitHubTokens>>()
   private accountListeners: ((connectorId: string, personId: string) => void)[] = []
@@ -744,6 +750,7 @@ export class ConnectorManager {
     }
     for (const slot of this.slotsOf(id)) await this.drop(slot) // what runs on the old setup ends first
     await save()
+    this.deps.db.setConnectorViews(id, null) // its views were allowed for what it was: it asks again
     this.setStatus(id, 'disconnected')
     if (c.scope === 'person') for (const person of this.deps.db.connectorAccounts(id)) void this.connect(id, false, person)
     else void this.connect(id)
@@ -770,6 +777,7 @@ export class ConnectorManager {
     clearTimeout(this.live.get(id)?.retry)
     await this.disconnect(id)
     this.live.delete(id)
+    this.viewTools.delete(id)
     if (isBuiltin(this.deps.db.connector(id)?.command)) forgetBuiltin(this.builtinRoot(), id) // its sign-in goes with it
     this.deps.db.removeConnector(id)
     this.deps.emit({ type: 'connector_removed', id })
@@ -790,6 +798,7 @@ export class ConnectorManager {
     clearTimeout(l?.idle)
     await this.disconnect(slot)
     this.live.delete(slot)
+    this.viewTools.delete(slot)
     this.authUrls.delete(slot)
     this.freshSignIn.delete(slot)
     for (const [state, pending] of this.oauthStates) if (pending.slot === slot) this.oauthStates.delete(state)
@@ -991,7 +1000,10 @@ export class ConnectorManager {
 
     const client = new Client(
       { name: 'tucano', version: '0.1.0' },
-      { listChanged: { tools: { autoRefresh: false, onChanged: () => void this.refreshTools(slot).catch(() => {}) } } } // the SDK would ask for the list too, and only drop it
+      {
+        capabilities: { extensions: { [VIEW_EXTENSION]: { mimeTypes: [VIEW_MIME] } } },
+        listChanged: { tools: { autoRefresh: false, onChanged: () => void this.refreshTools(slot).catch(() => {}) } } // the SDK would ask for the list too, and only drop it
+      }
     )
     let transport: Transport
     const renewal: Renewal = {}
@@ -1246,17 +1258,48 @@ export class ConnectorManager {
     const reads = new Set(entry?.readTools ?? [])
     const off = new Set(entry?.offTools ?? [])
     const had = nodeOf(c?.url) ? new Map(this.deps.db.tools(id).map((t) => [t.name, t.enabled])) : undefined
+    const views = new Map<string, { meta: ViewMeta; tool: ConnectorTool }>()
     let cursor: string | undefined
     do {
       const page = await client.listTools(cursor ? { cursor } : undefined)
       for (const t of page.tools) {
         const known = reads.has(t.name) ? ('read' as const) : undefined
+        const meta = viewMeta(t._meta)
+        views.set(t.name, { meta, tool: { name: t.name, description: t.description ?? '', cls: known ?? classify(t), enabled: true, highRisk: saysHighRisk(t), isNew: false } })
+        if (!meta.model) continue // only the service's own page calls it: no agent hears of it
         listed.push({ name: t.name, description: t.description ?? '', inputSchema: t.inputSchema as Record<string, unknown>, cls: known ?? classify(t), legacyCls: known ?? legacyClassify(t), floor: floorOf(t), highRisk: saysHighRisk(t), ...(had?.get(NODE_SHOWS[t.name] ?? '') ? { on: true } : {}), ...(off.has(t.name) ? { off: true } : {}) })
       }
       cursor = page.nextCursor
     } while (cursor)
     // One person's account adds what it lists and takes nothing away: another's may list more.
     this.deps.db.syncTools(id, listed, !personOf(slot))
+    this.deps.db.dropTools(id, [...views].filter(([, v]) => !v.meta.model).map(([name]) => name))
+    this.viewTools.set(slot, views)
+    this.emitConnector(id)
+  }
+
+  // What a tool says about views, on the account it runs on, connecting if nothing did yet.
+  async viewTool(id: string, name: string, person?: string): Promise<{ meta: ViewMeta; tool: ConnectorTool } | undefined> {
+    const slot = slotOf(id, person)
+    if (!this.viewTools.has(slot) && !this.live.get(slot)?.client) await this.connectSlot(slot)
+    return this.viewTools.get(slot)?.get(name)
+  }
+
+  // The page a tool shows its result with, when it names one and the server gives it.
+  async viewPage(id: string, name: string, person?: string): Promise<ViewPage | undefined> {
+    const slot = slotOf(id, person)
+    const uri = this.viewTools.get(slot)?.get(name)?.meta.uri
+    const client = this.live.get(slot)?.client
+    if (!uri || !client) return undefined
+    const page = (await client.readResource({ uri }, { timeout: VIEW_TIMEOUT_MS })).contents.find((x) => x.mimeType === VIEW_MIME)
+    if (!page) return undefined
+    const html = 'text' in page ? String(page.text) : Buffer.from(String(page.blob), 'base64').toString('utf8')
+    return { html, csp: (page._meta as { ui?: { csp?: unknown } } | undefined)?.ui?.csp }
+  }
+
+  // Whether a connector may show its views (Connector.views).
+  setViews(id: string, views: ConnectorViews): void {
+    this.deps.db.setConnectorViews(id, views)
     this.emitConnector(id)
   }
 

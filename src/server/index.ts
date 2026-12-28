@@ -17,7 +17,7 @@ import type { Socket } from 'node:net'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, normalize, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { serveArtifact, serveMiniApp } from './artifact-http'
+import { serveArtifact, serveMiniApp, serveView } from './artifact-http'
 import { Forwarder, isPrivate } from './forward'
 import { saveUpload, UploadTooLarge } from './upload'
 import { ARTIFACT_CSP, attachment, BASE_HEADERS, body, clientIp, decodedPath, Doors, doorOf, PAGE_HEADERS, PERSON_KEY, sameOrigin, signIn } from './guard'
@@ -680,6 +680,8 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
   if (serveArtifact(res, url, { dataDir, may: (id) => grants.may(who.person ?? ownerId, { artifact: id }), type: (path) => TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream' })) return
   // A mini-app's page, for who sees the conversation it was made in (src/core/mini-apps.ts).
   if (serveMiniApp(res, url, { dataDir, may: (id) => grants.may(who.person ?? ownerId, { app: id }) })) return
+  // A connector's view, for who sees a reply it is under, once its connector was allowed to show views (src/core/connector-views.ts).
+  if (serveView(res, url, { dataDir, may: (page) => grants.may(who.person ?? ownerId, { view: page }) })) return
 
   // A document (Documentos): the core says where its file is when this person may see it (`v`: an older version).
   // A refusal and a missing file answer the same, so nothing says a document is there.

@@ -192,8 +192,8 @@ export function readMiniAppDataOp(raw: unknown): MiniAppDataOp | undefined {
   return undefined
 }
 
-// A page of a mini-app, on the desktop (tucano://app/…) or a server (/app/<id>/index.html).
-export const isMiniAppPage = (url: string): boolean => /^tucano:\/\/app\//i.test(url) || /^https?:\/\/[^/]+\/app\/[0-9a-f-]{36}\/index\.html(?:[?#]|$)/i.test(url)
+// A page of a mini-app or a connector's view, on the desktop (tucano://app/…, tucano://view/…) or a server (/app/<id>/index.html, /view/<page>/index.html).
+export const isMiniAppPage = (url: string): boolean => /^tucano:\/\/(?:app|view)\//i.test(url) || /^https?:\/\/[^/]+\/(?:app\/[0-9a-f-]{36}|view\/[0-9a-f]{64})\/index\.html(?:[?#]|$)/i.test(url)
 
 // Whether a frame may go where it's heading. A mini-app's page stays the page it was served as:
 // swapping itself for an address out there would carry what it read in that address. Its links go

@@ -15,6 +15,7 @@ import { homedir, hostname } from 'node:os'
 import { L, langOf, setLang, type Lang } from '../shared/lang'
 import { chirpOf, type BrowserOp, type Settings } from '../shared/types'
 import { isHolidaySeason } from '../shared/holiday'
+import { readViewPage } from '../core/view-pages'
 import { frameMayLeave, MINI_APP_CSP, wrapMiniApp } from '../shared/mini-app-kit'
 import { appMayCheck, appMayHave, isAppPage, isOutsideLink } from '../shared/links'
 import { Browsers } from './browser'
@@ -583,10 +584,19 @@ function serveMiniApp(u: URL): Response {
   return new Response(wrapMiniApp(page), { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': MINI_APP_CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' } })
 }
 
+// A connector's view (src/core/connector-views.ts), under the policy made from what its service declared.
+function serveView(u: URL): Response {
+  const [id = '', name = ''] = u.pathname.slice(1).split('/')
+  const found = name === 'index.html' ? readViewPage(registry.selected().dataDir, id) : undefined
+  if (!found) return new Response('not found', { status: 404 })
+  return new Response(found.html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': found.csp, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' } })
+}
+
 function serveArtifact(req: Request): Promise<Response> | Response {
   const u = new URL(req.url)
   if (u.host === 'doc') return serveDoc(u)
   if (u.host === 'app') return serveMiniApp(u)
+  if (u.host === 'view') return serveView(u)
   if (u.host === 'local') {
     // A file the core checked and signed for the window: see resolveLocal.
     const signed = verifyLocalUrl(localKey, u)
