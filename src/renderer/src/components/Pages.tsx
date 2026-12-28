@@ -108,6 +108,8 @@ import { ActivityPane, AdminOnly, OpenInAppButton, PeoplePane } from './People'
 import { WhatsAppPane } from './WhatsApp'
 import { UsageRow } from './UsageSetting'
 import { AgentWhatsApp } from './WhatsAppAgent'
+import { SlackBotPane } from './SlackBot'
+import { AgentSlackBot } from './SlackBotAgent'
 import { HarnessesPane } from './HarnessKeys'
 import { TracesPane } from './Traces'
 import { voiceRefusal } from '../../../shared/voice'
@@ -980,6 +982,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
 
           {/* Where it answers on WhatsApp: read and saved through admin-only calls, so only an admin sees it. */}
           {!isNew && admin && pane('canais') && existing && !existing.deleted && isTeam(existing) && <AgentWhatsApp agent={existing} />}
+          {!isNew && admin && pane('canais') && existing && !existing.deleted && isTeam(existing) && <AgentSlackBot agent={existing} />}
 
           {pane('ferramentas') && (
             <Section
@@ -4839,6 +4842,7 @@ export function SettingsPage(): ReactNode {
             <WhatsAppPane onOpen={setNumberOpen} />
           </SectionAnchor>
         )}
+        {on('conexoes') && admin && <SectionAnchor id="connections-slack" sections={structure}><SlackBotPane /></SectionAnchor>}
         {on('conexoes') && admin && hasServers() && (
           <SectionAnchor id="connections-servers" sections={structure}>
             <ServersCard />

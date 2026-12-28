@@ -94,6 +94,8 @@ import { extractZip, zipFromBuffer, zipFromFile } from './zip'
 import { Telegram } from './telegram'
 import { chatKey, lineOf, shortId, WhatsApp, type Inbound } from './whatsapp'
 import type { WhatsAppMessage } from '../shared/whatsapp'
+import { Slack, slackChatKey, slackLineOf, type SlackInbound } from './slack'
+import type { SlackMessage } from '../shared/slack'
 import { mainCipher, plainCipher, Secrets } from './secrets'
 import { Vault } from './vault'
 import { COFRE, pageOrigin } from '../shared/vault'
@@ -1032,6 +1034,7 @@ process.parentPort.on('message', (e) => {
     routines.stop()
     telegram?.stop()
     void whatsapp.stop()
+    slack.stop()
     hooks.close()
     outsideHooks.stop()
     runner.stopAll()
@@ -1813,6 +1816,49 @@ const whatsapp = new WhatsApp({
   failed: (agentId, text) => notifyAll(`WhatsApp · ${db.agent(agentId)?.name ?? ''}`, text, dmWith(agentId, db.ownerId()))
 })
 
+// Slack messages arrived for an agent: woken in a dedicated thread of its DM with the owner.
+const wakeSlackAgent = (agentId: string, inbound: SlackInbound): void => {
+  const agent = db.agent(agentId)
+  if (!agent || agent.archived || !inbound.messages.length) return
+  const conv = db.conversation(dmWith(agentId, db.ownerId()))
+  if (!conv) return
+  const clip = (t: string, n: number): string => (t.length > n ? `${t.slice(0, n - 1)}…` : t)
+  const hm = (at: number): string => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+  const { channel, messages } = inbound
+  const last = messages[messages.length - 1]!
+  const many = messages.length > 1 ? ` (${messages.length})` : ''
+  const where = channel.kind === 'dm' ? channel.name : `#${channel.name}`
+  const by = last.userName ? `${last.userName}: ` : ''
+  const note = `Slack · ${inbound.botName} · ${where}${many}: ${by}${clip(last.text.replace(/\s+/g, ' '), 200)}`
+  const safe = (t: string): string => t.replace(/<\/slack/gi, '<\u200B/slack')
+  const fmtLines = (ms: readonly SlackMessage[]): string => ms.map((m) => safe(slackLineOf(m, hm(m.at)))).join('\n')
+  const combined = inbound.recent ? [...inbound.recent.filter((r) => !messages.some((m) => m.ts === r.ts)), ...messages].sort((a, b) => a.at - b.at) : messages
+  const threadNote = inbound.threadTs ? L('core.index.slackReplyInThreadHint', { threadTs: inbound.threadTs }) : ''
+  const task = L('core.index.messagesArrivedOnSlack', {
+    bot: safe(inbound.botName),
+    botId: inbound.botId,
+    channel: safe(where),
+    channelId: channel.id,
+    lines: fmtLines(combined),
+    forYou: messages.map((m) => `ts:${m.ts}`).join(', '),
+    threadNote,
+    send: inbound.send
+  })
+  const chat = slackChatKey(inbound.botId, channel.id)
+  const threadKey = inbound.threadTs ? `${chat}:${inbound.threadTs}` : chat
+  const title = `Slack · ${inbound.botName} · ${where}${inbound.threadTs ? ` · ${clip(last.text.replace(/\s+/g, ' '), 48)}` : ''}`
+  void runner.runInbound(agent, conv, note, task, chat, title, { kind: 'slack', threadKey }).catch((e: unknown) => console.error('[slack]', e))
+}
+
+const slack = new Slack({
+  dir: dataDir,
+  secrets,
+  agents: () => db.agents().map((a) => ({ id: a.id, name: a.name, ...(a.archived ? { archived: true } : {}) })),
+  changed: () => emit({ type: 'slack' }),
+  wake: wakeSlackAgent,
+  log: (text) => console.log(`[slack] ${text}`)
+})
+
 const runner = new Runner({
   mayAsk: (person) => reachOut.mayWrite(person, Date.now()),
   db,
@@ -1868,6 +1914,7 @@ const runner = new Runner({
   browser,
   ...(serverMode ? {} : { apps: desktopApps }),
   whatsapp,
+  slack,
   routines,
   skills,
   wiki,
@@ -2030,6 +2077,7 @@ void ready.then(async () => {
     hooks.listen(runtimePorts.webhook, '127.0.0.1')
     void telegram?.start()
     void whatsapp.start().catch((e: unknown) => console.error('[whatsapp]', e))
+    void slack.start().catch((e: unknown) => console.error('[slack]', e))
   }
   // The addresses from outside its people turned on: each one's line to the relay (none: nothing to do).
   void outsideHooks.sync()
@@ -3488,6 +3536,7 @@ const api: Handlers = {
       runner.forgetSessions({ agentId: id })
       if (agent.browser) bg(browser.close(id), 'archiveAgent')
       whatsapp.agentGone(id) // its numbers and conversations go back to nobody
+      slack.agentGone(id)
     }
     db.saveAgent({ ...agent, archived })
     refreshRestricted()
@@ -3959,6 +4008,51 @@ const api: Handlers = {
     must(ctx.person, { kind: 'admin' })
     const updated = await whatsapp.replaceKeys(id, { token, appSecret })
     record(ctx, 'whatsapp.updated', id, { name: updated.name, keys: true })
+    return updated
+  },
+  // Slack bots (admins only).
+  slackState: (_, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return slack.state()
+  },
+  slackAdd: async ({ bot }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    const added = await slack.add(bot)
+    record(ctx, 'slack.created', added.id, { name: added.name })
+    return added
+  },
+  slackUpdate: ({ id, ...patch }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return slack.update(id, patch)
+  },
+  slackRemove: async ({ id }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    const name = slack.state().bots.find((b) => b.id === id)?.name
+    await slack.remove(id)
+    record(ctx, 'slack.removed', id, { name })
+  },
+  slackConnect: ({ id }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return slack.connect(id)
+  },
+  slackDisconnect: ({ id }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    slack.disconnect(id)
+  },
+  slackChannels: ({ id, q }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return slack.channels(id, q)
+  },
+  slackSetAccess: ({ id, access }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    const updated = slack.setAccess(id, access)
+    record(ctx, 'slack.updated', id, { name: updated.name, access: true })
+    return updated
+  },
+  slackReplaceTokens: async ({ id, botToken, appToken }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    const updated = await slack.replaceTokens(id, { botToken, appToken })
+    record(ctx, 'slack.updated', id, { name: updated.name, tokens: true })
     return updated
   },
   exportTeam: (_, ctx) => exportTeam(db, ctx.person.id),
@@ -5441,6 +5535,7 @@ process.parentPort.on('message', (e) => {
 process.on('exit', () => {
   for (const e of Object.values(engineImpls)) e.dispose?.() // the Claude Code processes kept open between replies
   void whatsapp.stop() // each number's link program is told to shut down (and its input closes with this process anyway)
+  slack.stop()
   db.close()
 })
 // The app stops the core with SIGTERM, which by default skips the 'exit' handlers

@@ -47,6 +47,7 @@ export function settingsStructure({ admin, owner, team, servers }: SettingsAcces
     { id: 'models-router', page: 'modelos', label: L('ui.settingsStructure.router'), icon: 'route', color: 'var(--c-teal)', keys: ['routerModel'], scope: 'workspace', visible: admin },
     { id: 'knowledge-memory', page: 'modelos', label: L('ui.settingsStructure.memory'), icon: 'book', color: 'var(--c-violet)', keys: ['memoryModel', 'memoryLearning'], scope: 'workspace', visible: admin },
     { id: 'connections-phone', page: 'conexoes', label: L('ui.settingsStructure.phoneAndTelegram'), icon: 'phone', color: 'var(--c-green)', keys: ['telegram'], scope: 'mixed', visible: owner },
+    { id: 'connections-slack', page: 'conexoes', label: L('ui.settingsStructure.slackBots'), icon: 'thread', color: 'var(--c-violet)', keys: [], scope: 'workspace', visible: admin },
     { id: 'connections-servers', page: 'conexoes', label: L('ui.settingsStructure.servers'), icon: 'server', color: 'var(--c-graphite)', keys: ['paused', 'node'], scope: 'computer', visible: admin && servers },
     { id: 'connections-traces', page: 'conexoes', label: 'Traces', icon: 'report', color: 'var(--c-violet)', keys: [], scope: 'workspace', visible: admin },
     { id: 'harnesses-keys', page: 'conexoes', label: L('ui.settingsStructure.mcpAccess'), icon: 'plug', color: 'var(--c-indigo)', keys: [], scope: 'workspace', visible: true },
@@ -69,7 +70,7 @@ const tabSections: Readonly<Record<string, readonly SettingsSectionId[]>> = {
   geral: ['workspace-context', 'app-account', 'app-appearance', 'app-notifications', 'app-dictation', 'app-conversation'],
   agentes: ['agents-permissions', 'agents-replies', 'agents-limits', 'agents-routines', 'agents-tuca', 'agents-browser'],
   modelos: ['models-agents', 'models-runtimes', 'models-accounts', 'models-classifiers', 'models-router', 'knowledge-memory'],
-  conexoes: ['connections-phone', 'connections-servers', 'connections-traces', 'harnesses-keys'],
+  conexoes: ['connections-phone', 'connections-slack', 'connections-servers', 'connections-traces', 'harnesses-keys'],
   workspace: ['workspace-people', 'workspace-activity', 'workspace-team', 'workspace-backups', 'app-updates', 'workspace-danger']
 }
 
@@ -123,6 +124,7 @@ function settingsTerms(): Readonly<Record<SettingsSectionId, readonly string[]>>
     'models-router': [L('ui.settingsStructure.routerModel'), L('ui.settingsStructure.whoRepliesInChannels')],
     'knowledge-memory': [L('ui.settingsStructure.memoryModel'), L('ui.settingsStructure.whatItLearnsAboutYou')],
     'connections-phone': ['Telegram', L('ui.settingsStructure.phone'), 'iPhone', 'WhatsApp', L('ui.settingsStructure.whatsappNumbers')],
+    'connections-slack': ['Slack', 'Socket Mode', L('ui.settingsStructure.slackBots')],
     'connections-servers': [L('ui.settingsStructure.server'), L('ui.settingsStructure.lendThisComputer'), L('ui.settingsStructure.apps')],
     'connections-traces': ['OpenTelemetry', 'OTLP', 'Langfuse', 'Grafana', 'Honeycomb', 'Datadog', L('ui.settingsStructure.observability'), L('ui.settingsStructure.latency')],
     'harnesses-keys': ['MCP', L('ui.settingsStructure.accessKey'), 'Cursor', 'Claude Code', 'Codex'],
