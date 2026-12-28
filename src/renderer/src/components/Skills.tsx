@@ -160,6 +160,7 @@ function Skills({ admin }: { admin: boolean }): ReactNode {
               <label>
                 <input
                   type="checkbox"
+                  data-use="skills_select_all"
                   aria-label={L('ui.skills.selectAll')}
                   checked={allSelected}
                   ref={all}
@@ -189,6 +190,7 @@ function Skills({ admin }: { admin: boolean }): ReactNode {
                 <label className="skill-row__pick">
                   <input
                     type="checkbox"
+                    data-use="skills_select"
                     aria-label={L('ui.skills.selectSkill', { name: k.name })}
                     checked={selected.has(k.id)}
                     disabled={busy}
