@@ -3,7 +3,7 @@
 // want it is looking.
 import { useState, type ReactNode } from 'react'
 import { L, locale } from '../../../shared/lang'
-import type { Message, ReachSource } from '../../../shared/types'
+import type { Message, Reach, ReachSource } from '../../../shared/types'
 import { muteReach, navigate, toast, updateSettings, useStore } from '../store'
 
 const when = (at: number): string => new Date(at).toLocaleString(locale(), { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace('.', '')
@@ -13,7 +13,26 @@ const said = (s: ReachSource): string =>
     ? L('ui.reach.askedAndWaiting', { at: when(s.at), text: s.text })
     : s.kind === 'routine'
       ? L('ui.reach.routineFailed', { name: s.name ?? '', times: s.times ?? 0, at: when(s.at), text: s.text })
-      : L('ui.reach.youSaid', { at: when(s.at), text: s.text })
+      : s.kind === 'change'
+        ? L('ui.reach.changed', { at: when(s.at), text: s.text })
+        : L('ui.reach.youSaid', { at: when(s.at), text: s.text })
+
+// Each thing it goes on, with where to see it: of a change, first who was left without, then what is different now.
+const lines = (reach: Reach): Pick<ReachSource, 'text' | 'conversationId' | 'messageId'>[] =>
+  reach.sources.flatMap((s) => [...(s.waiting ?? []).map((w) => ({ ...w, text: L('ui.reach.waited', { who: w.who, at: when(w.at), text: w.text }) })), { ...s, text: said(s) }])
+
+export function ReachWhy({ reach }: { reach: Reach }): ReactNode {
+  return lines(reach).map((s, i) => (
+    <p key={i}>
+      {s.text}{' '}
+      {s.conversationId && s.messageId && (
+        <button type="button" className="reach__link" onClick={() => navigate({ kind: 'conversation', id: s.conversationId!, message: s.messageId! })}>
+          {L('ui.reach.seeTheMessage')}
+        </button>
+      )}
+    </p>
+  ))
+}
 
 export function ReachNote({ message }: { message: Message }): ReactNode {
   const [open, setOpen] = useState(false)
@@ -43,16 +62,7 @@ export function ReachNote({ message }: { message: Message }): ReactNode {
       </div>
       {open && (
         <div className="reach__why">
-          {reach.sources.map((s, i) => (
-            <p key={i}>
-              {said(s)}{' '}
-              {s.conversationId && s.messageId && (
-                <button type="button" className="reach__link" onClick={() => navigate({ kind: 'conversation', id: s.conversationId!, message: s.messageId! })}>
-                  {L('ui.reach.seeTheMessage')}
-                </button>
-              )}
-            </p>
-          ))}
+          <ReachWhy reach={reach} />
           {on && (
             <button
               type="button"

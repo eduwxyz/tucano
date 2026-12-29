@@ -14,7 +14,7 @@ vi.mock('../src/renderer/src/store', async (original) => {
   return { ...real, useStore: <T,>(select: (s: State) => T): T => select(fake) }
 })
 const { getState } = await import('../src/renderer/src/store')
-const { ReachNote } = await import('../src/renderer/src/components/Reach')
+const { ReachNote, ReachWhy } = await import('../src/renderer/src/components/Reach')
 
 const at = new Date(2027, 0, 11, 10, 12).getTime()
 const message = (run: Partial<NonNullable<Message['run']>> = {}): Message => ({
@@ -37,6 +37,11 @@ describe('a message an agent wrote first', () => {
     expect(html()).toContain('Por que agora?')
     expect(html()).toContain('Não me avise disso')
     expect(html()).not.toContain('mando a proposta até quinta')
+  })
+  it('of a change, shows who was left without and what is different now', () => {
+    const out = renderToStaticMarkup(<ReachWhy reach={{ sources: [{ kind: 'change', at, text: 'chegou do 36 ao 39', conversationId: 'dm', messageId: 'c', waiting: [{ id: 'w', who: 'Carla', at, text: 'a Carla quer a preta no 38', conversationId: 'dm', messageId: 'w0' }] }] }} />)
+    expect(out).toMatch(/Carla, .*a Carla quer a preta no 38.*O que mudou, .*chegou do 36 ao 39/)
+    expect(out.match(/Ver a mensagem/g)).toHaveLength(2)
   })
   it('says it is muted, with a way back', () => {
     const m = message()
