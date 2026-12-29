@@ -19,7 +19,7 @@ const durationOf = (r: Outcome): number | undefined => r.ms ?? (r.endedAt === un
 
 // Only the rows on the page read their whole reply.
 const toRow = (db: Db, r: Outcome): ExecutionRow => {
-  const m = db.message(r.id)!
+  const m = db.storedMessage(r.id)!
   const { receipt, steps } = m.run!
   // Work another agent handed it: in the request's thread (or carried on a reply that goes on with it).
   const handed = m.run!.handed ? db.delegation(m.run!.handed) : m.threadId ? db.delegationAt(m.threadId) : undefined
@@ -57,7 +57,7 @@ function percentile(values: number[], share: number): number | undefined {
 
 // One reply's steps. What a person steered is theirs, and isn't a step of the work.
 export function executionSteps(db: Db, messageId: string): ExecutionStep[] | undefined {
-  const m = db.message(messageId)
+  const m = db.storedMessage(messageId)
   if (!m?.run || m.author.kind !== 'agent') return undefined
   return m.run.steps.filter((s) => s.kind !== 'steer').map(({ id, label, detail, tool, status, ms, error }) => ({ id, label, detail, tool, status, ms, error }))
 }

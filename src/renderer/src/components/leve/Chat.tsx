@@ -9,6 +9,7 @@ import { isTeam, type Agent, type Conversation } from '../../../../shared/types'
 import { amAdmin, ensureTuca, getState, loadOlder, markRead, messagesIn, navigate, sendMessage, useStore } from '../../store'
 import { lastSaid, tucaConversations, tucaOf, tucaTitle } from '../../tuca-conversations'
 import { Composer, MessageList } from '../Conversation'
+import { ClearHistoryButton } from '../Dialogs'
 import { AgentAvatar, Icon, TucaMark } from '../ui'
 import { Back, PageHead } from './Leve'
 import { askTuca, newRequest } from './Home'
@@ -133,6 +134,7 @@ export function LeveConversation({ id, focus }: { id: string; focus?: string }):
             <span>{title}</span>
           </div>
         )}
+        <ClearHistoryButton id={id} className="lv-chat__new" />
         {/* A new request to the Tuca, beside this one (once this one has something asked: an empty one is
             already the new one). A colleague has one conversation per person, so this is the Tuca's alone. */}
         {isTuca && messages.some((m) => m.author.kind === 'person') && (
@@ -144,7 +146,7 @@ export function LeveConversation({ id, focus }: { id: string; focus?: string }):
       </header>
       <div className="lv-chat__body">
         {/* Studying and nothing said yet: no "write what you need" over a field that isn't there. */}
-        {!(colleague && isStudying(colleague) && shown.length === 0) && <MessageList messages={shown} conversationId={id} focus={focus} />}
+        {!(colleague && isStudying(colleague) && shown.length === 0 && conv.clearedAt === undefined) && <MessageList messages={shown} conversationId={id} focus={focus} />}
       </div>
       <div className="lv-chat__compose">
         {/* Still studying: they answer no one until it's done, so there's nothing to write yet (src/core/specialty.ts). */}

@@ -3732,6 +3732,17 @@ const api: Handlers = {
     if (found) toMain({ type: 'open_local', path: found.path, how: how === 'open' && (found.kind === 'folder' || found.kind === 'pdf') ? 'open' : 'reveal' })
   },
 
+  clearConversation: ({ id }, ctx) => {
+    reach(ctx, id)
+    const c = db.conversation(id)
+    if (!c) return
+    if (c.kind === 'channel') {
+      if (c.pair) throw new Error(L('core.index.conversationBetweenTwoPeople'))
+      must(ctx.person, { kind: 'admin' })
+    }
+    runner.clearConversation(id, ctx.person)
+  },
+
   deleteConversation: ({ id }, ctx) => {
     const c = db.conversation(id)
     if (!c) return

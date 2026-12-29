@@ -35,6 +35,7 @@ export const COUNTED: Record<Method, boolean> = {
   openPair: true,
   setTopic: true,
   setChannelMembers: true,
+  clearConversation: true,
   deleteConversation: true,
   openDm: true,
   tasks: false,

@@ -3,6 +3,7 @@ import { useVirtualRows } from '../virtual-rows'
 import { readingPosition, rememberReading } from '../session'
 import { captureThoughtLine, restoreThoughtLine, type ThoughtLine } from '../thought-reading'
 import { L, lang, locale } from '../../../shared/lang'
+import { confirmClearHistory } from './Dialogs'
 import { overMonthlyLimit } from '../../../shared/limits'
 import { sectorName } from '../../../shared/org'
 import { actionLabel, innerActions, isRunner } from '../../../shared/composio'
@@ -54,6 +55,7 @@ import { archiveSkill, archiveThread, canEditChannel, restoreSkill,
   loadThread,
   messageById,
   repliesOf,
+  canClearHistory,
   timelineOf,
   useLiveText,
   useLiveThoughtState,
@@ -230,7 +232,6 @@ export function ConversationView({ id }: { id: string }): ReactNode {
   // shows in it, in the order it was said, and no thread opens there.
   const chat = conv?.kind === 'dm'
   const timeline = useMemo(() => (chat ? asSaid([...ownTimeline, ...ownTimeline.flatMap((m) => replies.get(m.id) ?? [])]) : ownTimeline), [chat, ownTimeline, replies])
-  const older = useStore((s) => !!s.history[id])
   const focus = useStore((s) => (s.view?.kind === 'conversation' && s.view.id === id ? s.view.message : undefined))
   // Opened on a message from before what's here (a routine's run, a report): it comes first.
   const focusHere = !!focus && timeline.some((m) => m.id === focus)
@@ -393,7 +394,7 @@ export function ConversationView({ id }: { id: string }): ReactNode {
 
         {showSummary && <SummaryPanel conv={conv} messages={timeline} onClose={() => setShowSummary(false)} />}
 
-        <MessageList messages={timeline} replies={chat ? undefined : replies} older={older} conversationId={id} empty={conv.kind === 'channel' && !conv.pair && members.length === 0} focus={jump ? (jump.rootId ? undefined : jump.id) : focus} focusKey={jump && !jump.rootId ? jump.n : undefined} />
+        <MessageList messages={timeline} replies={chat ? undefined : replies} conversationId={id} empty={conv.kind === 'channel' && !conv.pair && members.length === 0} focus={jump ? (jump.rootId ? undefined : jump.id) : focus} focusKey={jump && !jump.rootId ? jump.n : undefined} />
         {dmAgent?.kind === 'tuca' && <GuestStart conversationId={id} />}
         {gone ? (
           <p className="composer-off muted small">{L('ui.conversation.nameWasDeletedTheConversation', { name: gone.name })}</p>
@@ -545,11 +546,13 @@ const rowKey = (row: Shown): string => (row.kind === 'message' ? row.message.id 
 type MessageListProps = { rootId?: string; messages: Message[]; replies?: Map<string, Message[]>; older?: boolean; conversationId: string; empty?: boolean; focus?: string; focusKey?: number; lead?: ReactNode }
 
 export function MessageList(props: MessageListProps): ReactNode {
-  return <ConversationRows key={props.conversationId} {...props} />
+  const older = useStore((s) => !props.rootId && !!s.history[props.conversationId])
+  return <ConversationRows key={props.conversationId} {...props} older={props.older ?? older} />
 }
 
 function ConversationRows({ rootId, messages: all, replies, older, conversationId, empty, focus, focusKey, lead }: MessageListProps): ReactNode {
   // An answer sent from a decisions card shows on the card, not again as a message (Decisions.asShown).
+  const clearedAt = useStore((s) => !rootId && !older ? s.conversations.find((c) => c.id === conversationId)?.clearedAt : undefined)
   const everything = useStore((s) => messagesIn(s, conversationId)) // a list: the store compares a Map as always equal
   const messages = useMemo(() => asShown(all, cardAnswers(everything)), [all, everything])
   // A routine's message rides on its reply, and its runs with nothing new fold into one line (routine-runs.ts).
@@ -752,6 +755,13 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const divider = clearedAt !== undefined && (
+    <div className="history-cut muted small" role="separator">
+      {L('ui.conversation.historyCleared', { date: new Date(clearedAt).toLocaleDateString(locale(), { dateStyle: 'medium' }) })}
+    </div>
+  )
+  if (!messages.length && divider && !lead) return <div className="messages">{divider}</div>
+
   if (messages.length === 0 && empty && !lead) {
     return (
       <div className="messages messages--empty">
@@ -808,6 +818,7 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     >
       {loading && <div className="messages__older muted small">{L('ui.conversation.loadingEarlierMessages')}</div>}
       {lead}
+      {windowed.from === 0 && divider}
       {windowed.top > 0 && <div aria-hidden="true" className="row-space" style={{ height: windowed.top }} />}
       {visible.map((item, i) => {
         if (item.kind === 'no-news') return <NoNewsLine key={item.key} line={item} focus={holder === item ? focus : undefined} replies={replies} />
@@ -4503,6 +4514,8 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
   const key = threadId ?? conversationId // the draft's
   const draft = draftFor(key)
   const [mention, setMention] = useState<{ query: string; start: number } | null>(null)
+  const canClear = useStore((s) => !threadId && canClearHistory(s, conversationId))
+  const [dismissed, setDismissed] = useState<string | null>(null)
   const [active, setActive] = useState(0)
   const ref = useRef<HTMLTextAreaElement>(null)
   const focusField = useCallback((): void => void (touchScreen() || ref.current?.focus()), [])
@@ -4657,6 +4670,12 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
     )
   })
 
+  const offerNew = canClear && !images.length && !!text && '/new'.startsWith(text) && dismissed !== text
+  const pickNew = (): void => {
+    setText('/new')
+    setDismissed('/new')
+    focusField()
+  }
   const agentOptions = mention
     ? members.filter((a) => a.handle.startsWith(mention.query.toLowerCase()) || a.name.toLowerCase().startsWith(mention.query.toLowerCase()))
     : []
@@ -4704,6 +4723,11 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
   // past them it waits its turn (see `send` in src/core/runs.ts). A running reply is steered from its own pill.
   const submit = (): void => {
     if (uploading) return
+    if (canClear && text === '/new' && !images.length) {
+      setDismissed(text)
+      void draft.send(() => confirmClearHistory(conversationId))
+      return
+    }
     void draft.send((body, { images, files }) => sendMessage(conversationId, body, images, threadId, files))
     setMention(null)
   }
@@ -4749,6 +4773,13 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
         </div>
       )}
       {dragging && !inThread && <DropOverlay who={L('ui.conversation.agentsSeeTheContentAlong')} />}
+      {offerNew && (
+        <div className="mention-menu" role="listbox">
+          <button type="button" role="option" aria-selected="true" className="mention-menu__item is-active" onMouseDown={(e) => e.preventDefault()} onClick={pickNew}>
+            <b>/new</b><span className="mention-menu__role">{L('ui.conversation.clearHistory')}</span>
+          </button>
+        </div>
+      )}
       {mention && (options.length > 0 || outsiders.length > 0) && (
         <div className="mention-menu" role="listbox">
           {options.map((o, i) => (
@@ -4808,6 +4839,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
             placeholder={asker ? L('ui.conversation.replyToAsker', { asker }) : placeholder}
             onChange={(e) => {
               setText(e.target.value)
+              setDismissed(null)
               updateMention(e.target.value, e.target.selectionStart)
             }}
             onPaste={(e) => {
@@ -4823,6 +4855,8 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
                 return
               }
               if (e.key === 'Escape' && voice !== 'idle') return voiceControls.cancel()
+              if (offerNew && e.key === 'Escape') return (e.stopPropagation(), setDismissed(text))
+              if (offerNew && e.key === 'Tab' && !e.shiftKey) return (e.preventDefault(), pickNew())
               if (mention && options.length > 0) {
                 if (e.key === 'ArrowDown') return (e.preventDefault(), setActive((active + 1) % options.length))
                 if (e.key === 'ArrowUp') return (e.preventDefault(), setActive((active - 1 + options.length) % options.length))

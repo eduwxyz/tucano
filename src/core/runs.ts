@@ -855,6 +855,7 @@ export class Runner {
     // Threads are one level deep: replying to a reply goes in its thread. A root that isn't
     // in this conversation (or is gone) doesn't make one: the message goes to the conversation.
     const root = threadId ? db.message(threadId) : undefined
+    if (threadId && !root && db.wasCleared(threadId)) return
     const thread = root?.conversationId === conv.id ? (root.threadId ?? root.id) : undefined
     // A question an agent left waiting is answered by my next message in its thread. What I
     // write outside threads stays outside: it only answers a question that is outside too.
@@ -905,7 +906,7 @@ export class Runner {
       return
     }
 
-    const mine: Message = edited ?? { id: opts.id ?? randomUUID(), conversationId, author: { kind: 'person', id: writer.id }, text: body, at: Date.now(), ...(thread ? { threadId: thread } : {}), ...(opts.via ? { via: opts.via } : {}) }
+    const mine: Message = edited ?? { id: opts.id ?? randomUUID(), conversationId, author: { kind: 'person', id: writer.id }, text: body, at: Math.max(Date.now(), (conv.clearedAt ?? 0) + 1), ...(thread ? { threadId: thread } : {}), ...(opts.via ? { via: opts.via } : {}) }
     // An answer goes in the thread of what it answers. A message of mine outside one opens it
     // only where the conversation answers in threads; elsewhere the answers follow in the conversation.
     // With more than one person a call opens its thread too, but an answer to a question asked outside one
@@ -1705,6 +1706,31 @@ export class Runner {
     return all.filter((m) => [...this.readying.values()].some((p) => p.prompt === m.id) || mentioned(m.text, this.members(conv)).some((a) => a.id === agentId))
   }
 
+  clearConversation(id: string, by: Person): void {
+    const { db, emit } = this.deps
+    const reason = L('core.runs.historyCleared')
+    this.convWaiting.delete(id)
+    for (const [key, line] of this.parked) {
+      if (line[0]?.conv.id !== id) continue
+      this.parked.delete(key)
+      for (const p of line) p.done.forEach((done) => done(undefined))
+    }
+    for (const c of this.controllers.values()) if (c.msg.conversationId === id) {
+      c.flush?.()
+      this.stop(c.msg.id)
+    }
+    for (const d of db.openDelegations()) {
+      if ((d.conversationId === id || d.originConversationId === id) && db.delegation(d.id)?.state === 'open') this.cancelDelegation(d, by, reason)
+    }
+    this.forgetSessions({ conversationId: id })
+    for (const a of db.pendingApprovalsIn(id)) this.closeDelegationApproval(a, reason)
+    const ids = db.clearConversation(id)
+    // Paired clients already understand these events. The rows and their files are still kept.
+    emit({ type: 'messages_removed', conversationId: id, ids, artifacts: [] })
+    emit({ type: 'conversation', conversation: db.conversation(id)! })
+    emit({ type: 'inbox' })
+  }
+
   stop(messageId: string): void {
     const c = this.controllers.get(messageId)
     if (!c) return
@@ -2053,6 +2079,7 @@ export class Runner {
     }
     try {
       const settings = await this.deps.settings()
+      if (db.messageDeleted(note)) return
       const { messages, threads } = contextWindow(db, note, 20)
       const input = {
         messages,
@@ -2452,6 +2479,8 @@ export class Runner {
   private async reply(agent: Agent, conv: Conversation, opts: ReplyOpts, traced: { reply?: ReplyTrace | undefined; turn?: TurnStats }): Promise<Message | undefined> {
     const { db, emit, engines } = this.deps
     let settings = await this.deps.settings()
+    // A queued lane can outlive the history that started it.
+    if (db.conversation(conv.id)?.clearedAt !== conv.clearedAt) return undefined
     const handedId = opts.handed ?? opts.existing?.run?.handed
     if (handedId && db.delegation(handedId)?.state === 'cancelled') return undefined
     // The message it was about to answer was edited while it waited its turn (what it says now has a reply of its
@@ -2468,7 +2497,7 @@ export class Runner {
     let engineId: EngineId = model?.engine ?? 'claude'
     let engineLabel = `${ENGINES[engineId].label} · ${model?.label ?? agent.modelId}`
 
-    const msg: Message = opts.existing ?? { id: randomUUID(), conversationId: conv.id, author: { kind: 'agent', id: agent.id }, text: '', at: Date.now(), ...(opts.threadId ? { threadId: opts.threadId } : {}) }
+    const msg: Message = opts.existing ?? { id: randomUUID(), conversationId: conv.id, author: { kind: 'agent', id: agent.id }, text: '', at: Math.max(Date.now(), (conv.clearedAt ?? 0) + 1), ...(opts.threadId ? { threadId: opts.threadId } : {}) }
     const started = Date.now()
     let stepStarted = started
     // The "Thinking" rows, by id: only these close as "Thought" when a tool starts.
@@ -5069,7 +5098,7 @@ ${note}`,
         this.compactLater(sessionKey, plan.id, engines[engineId])
       }
       this.controllers.delete(msg.id)
-      this.steerLeftovers(control, msg)
+      if (!db.wasCleared(msg.id)) this.steerLeftovers(control, msg)
     }
 
     const endedAt = Date.now()
@@ -5082,6 +5111,10 @@ ${note}`,
         ? { model: modelId, ms, inputTokens: progress.tokens, cacheReadTokens: progress.cacheRead, outputTokens: 0 } // partial: what the stream reported before it ended
         : undefined
     if (receipt) db.addReceipt({ ...receipt, messageId: msg.id, agentId: agent.id, engine: engineId, at: Date.now(), work })
+    if (db.wasCleared(msg.id)) {
+      save({ run: { ...msg.run!, endedAt, receipt, status: 'stopped', steps: closeThinking('error', L('core.runs.stopped')) } })
+      return msg
+    }
     const usedNow = db.usedThisMonth(agent.id)
     // Only an agent with a ceiling has a share of it to warn about.
     if (Number.isFinite(ceiling) && used < ceiling * USAGE_ALERT && usedNow >= ceiling * USAGE_ALERT && usedNow < ceiling) {

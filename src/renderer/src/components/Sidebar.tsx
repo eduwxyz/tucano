@@ -11,6 +11,7 @@ import {
   makeAgent,
   openTuca,
   isTeam,
+  canClearHistory,
   deleteConversation,
   personName,
   restoreChannel,
@@ -48,7 +49,7 @@ import { moveBefore, nudge, ordered } from '../../../shared/list-order'
 import { useHoldReorder, type HoldReorder } from '../reorder'
 import { call } from '../rpc'
 import { SurveyLine } from './Feedback'
-import { ContextMenu, confirmDialog, type MenuItem, type MenuState } from './Dialogs'
+import { ContextMenu, confirmClearHistory, confirmDialog, type MenuItem, type MenuState } from './Dialogs'
 import { FoldToggle, useFold } from './Fold'
 import { MissionsCard, useSidebarParts } from './Missions'
 import { UpdateNote } from './Update'
@@ -414,9 +415,13 @@ export function Sidebar(): ReactNode {
     onNudge: (id, by) => updateSettings({ sectorOrder: nudge(groups ?? [], settings.sectorOrder, id, by) })
   })
   // Its "•••", on hover like the top items': open it, or take it out of the sidebar (or put it back).
+  const clearItem = (c: Conversation): MenuItem[] => canClearHistory({ people, you, conversations: [c] }, c.id)
+    ? [{ label: L('ui.conversation.clearHistory'), icon: 'clock', onClick: () => void confirmClearHistory(c.id) }]
+    : []
   const channelShort = (c: (typeof channels)[number]): MenuItem[] => [
     { label: L('ui.sidebar.open'), icon: 'expand', onClick: () => navigate({ kind: 'conversation', id: c.id }) },
-    channelHide(c)
+    channelHide(c),
+    ...clearItem(c)
   ]
   const channelHide = (c: (typeof channels)[number]): MenuItem =>
     hiddenChannels.includes(c.id)
@@ -460,6 +465,7 @@ export function Sidebar(): ReactNode {
     ...(c.unread ? [{ label: L('ui.sidebar.markAsRead'), icon: 'check' as const, onClick: () => markRead(c.id) }] : []),
     ...(canEditChannel({ people, you }, c) ? [wikiItem(c.id, c.wikiCapture !== false), proactiveItem(c.id, c.proactive !== false)] : []),
     channelHide(c),
+    ...clearItem(c),
     ...channelMenuRest(c)
   ]
   const channelMenuRest = (c: (typeof channels)[number]): MenuItem[] => [
@@ -503,6 +509,7 @@ export function Sidebar(): ReactNode {
   const dmMenu = (dm: Conversation, agentName: string): MenuItem[] => [
     { label: L('ui.sidebar.markAsRead'), icon: 'check', onClick: () => markRead(dm.id) },
     wikiItem(dm.id, dm.wikiCapture !== false),
+    ...clearItem(dm),
     'separator',
     {
       label: L('ui.sidebar.deleteTheConversation'),

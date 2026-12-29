@@ -48,7 +48,7 @@ import { Composer, MessageList } from './Conversation'
 import { draftAgent, EFFORT, UseDraft } from './Tuca'
 import { describeRoutine } from './Routines'
 import { AutonomyPick } from './AutonomyPick'
-import { confirmDialog } from './Dialogs'
+import { ClearHistoryButton, confirmDialog } from './Dialogs'
 import { autonomyChosen, FIRST_AUTONOMY, storedAutonomy } from '../../../shared/onboarding'
 import { FELT_LOOK } from '../../../shared/felt'
 import { AgentAvatar, ago, Icon, type IconName } from './ui'
@@ -648,6 +648,7 @@ function MeetTuca({ conv: session, setConv, onUse, onManual, subject, onBuild, o
           </div>
           {conv && tuca && <TucaLeavesMenu />}
           {conv && tuca && <TucaConversations current={conv} onPick={setConv} />}
+          {conv && tuca && <ClearHistoryButton id={conv} />}
           {conv && tuca && (
             <button
               className="btn btn--ghost btn--sm"

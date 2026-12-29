@@ -252,10 +252,16 @@ export class Reach {
     })
   }
 
+  // A selection can span a clear in any source conversation, even when the Tuca writes elsewhere.
+  private cleared(items: Item[]): boolean {
+    return items.some(({ source }) => source.messageId && this.deps.db.wasCleared(source.messageId))
+  }
+
   // ---------- which of it is worth saying ----------
 
   private async pick(person: Person, items: Item[], now: number): Promise<{ raise: { item: Item; with: Item[] }[]; close: Item[] } | undefined> {
     const settings = await this.deps.settings()
+    if (this.cleared(items)) return undefined
     const text = await this.ask(settings, [settings.routerModel, settings.memoryModel, 'haiku', items.find((i) => i.agent)?.agent?.modelId], pickSystem(called(person)), this.pickPrompt(person, items, now), items[0]!, now)
     return text === undefined ? undefined : parsePick(text, items)
   }
@@ -302,8 +308,10 @@ export class Reach {
     const now = this.now()
     const { agent } = from
     // Its own model speaks, unless it runs on a login of its own: this isn't work asked of it.
+    if (this.cleared(items)) return undefined
+    const clearedAt = db.conversation(from.conversationId)?.clearedAt
     const text = await this.ask(settings, [agent.accountId ? undefined : agent.modelId, settings.routerModel, settings.memoryModel, 'haiku'], writeSystem(agent, called(person)), this.writePrompt(person, from.conversationId, threadId, items, !!own, now), first, now)
-    if (text === undefined) return undefined
+    if (text === undefined || db.conversation(from.conversationId)?.clearedAt !== clearedAt) return undefined
     const said = text.trim().replace(/^["“]|["”]$/g, '').trim()
     const at = this.now()
     // Nothing to say after all. Or an address in it: it has no tools and nothing to link to, so it came from

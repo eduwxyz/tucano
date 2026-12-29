@@ -180,3 +180,37 @@ describe('a conversation between two people', () => {
     expect(ana.events.some((e) => e.type === 'message' && e.message.conversationId === pair)).toBe(false)
   })
 })
+
+describe('clearConversation access', () => {
+  it('allows a member in their own DM only and removes cached messages on other devices', async () => {
+    const agentId = (await snap(bruno)).agents.find((a) => a.handle === 'lia')!.id
+    const id = await bruno.call<string>('openDm', { agentId })
+    await bruno.call('sendMessage', { conversationId: id, text: 'private history' })
+    await until(async () => (await said(bruno, id)).some((m) => m.run?.status === 'done'))
+    const first = (await said(bruno, id))[0]!
+    await expect(ana.call('clearConversation', { id })).rejects.toThrow()
+    expect((await said(bruno, id)).length).toBeGreaterThan(0)
+    const phone = core.connect(ids.bruno)
+    await snap(phone)
+    await bruno.call('clearConversation', { id })
+    expect((await conv(phone, id))?.clearedAt).toBeGreaterThanOrEqual(first.at)
+    expect(await said(phone, id)).toEqual([])
+    expect(phone.events.some((e) => e.type === 'messages_removed' && e.ids.includes(first.id))).toBe(true)
+    expect(await phone.call('threadMessages', { rootId: first.id })).toEqual([])
+    expect(await phone.call('olderMessages', { conversationId: id, before: Date.now() })).toEqual({ messages: [], since: 0 })
+  })
+
+  it('requires an admin with access and excludes person-to-person chats', async () => {
+    const id = await ana.call<string>('createChannel', { name: 'clear-test' })
+    await bruno.call('sendMessage', { conversationId: id, text: 'still here' })
+    await expect(bruno.call('clearConversation', { id })).rejects.toThrow()
+    expect((await said(ana, id))[0]?.text).toBe('still here')
+    await carla.call('clearConversation', { id })
+    expect(await said(ana, id)).toEqual([])
+    const pair = await ana.call<string>('openPair', { personId: ids.carla })
+    await expect(ana.call('clearConversation', { id: pair })).rejects.toThrow()
+    const closed = await bruno.call<string>('createChannel', { name: 'private-test', people: [ids.carla] })
+    await expect(ana.call('clearConversation', { id: closed })).rejects.toThrow()
+    await expect(bruno.call('clearConversation', { id: closed })).rejects.toThrow()
+  })
+})

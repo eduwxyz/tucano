@@ -3,7 +3,7 @@
 // menu and the channel's header open the same ones.
 import { L } from '../../../shared/lang'
 import { Fragment, useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
-import { pairOther, personName, conversationTitle, agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openPair, openThread, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, teamMode, useStore, type Agent, type Conversation, type State, type View } from '../store'
+import { canClearHistory, toast, pairOther, personName, conversationTitle, agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openPair, openThread, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, teamMode, useStore, type Agent, type Conversation, type State, type View } from '../store'
 import { AgentAvatar, Icon, MeAvatar, type IconName } from './ui'
 import { searchClosed, used } from '../usage'
 import { WorkspaceManager } from './WorkspaceManager'
@@ -45,6 +45,31 @@ const setAsking = (a: Ask | null): void => {
 export function confirmDialog(o: { title: string; body?: string; confirm: string; danger?: boolean; typeToConfirm?: string }): Promise<boolean> {
   asking?.resolve(false)
   return new Promise((resolve) => setAsking({ ...o, resolve }))
+}
+
+export async function confirmClearHistory(id: string): Promise<boolean> {
+  const s = getState()
+  const c = s.conversations.find((x) => x.id === id)
+  if (!c || !canClearHistory(s, id)) return false
+  const ok = await confirmDialog({
+    title: L('ui.conversation.clearTitle', { name: conversationTitle(s, c) }),
+    body: L('ui.conversation.clearBody'),
+    confirm: L('ui.conversation.clearHistory'),
+    danger: true
+  })
+  if (!ok) return false
+  try {
+    await call('clearConversation', { id })
+    return true
+  } catch (e) {
+    toast(message(e))
+    return false
+  }
+}
+
+export function ClearHistoryButton({ id, className = 'btn btn--ghost btn--sm' }: { id: string; className?: string }): ReactNode {
+  if (!useStore((s) => canClearHistory(s, id))) return null
+  return <button type="button" className={className} onClick={() => void confirmClearHistory(id)}>{L('ui.conversation.clearHistory')}</button>
 }
 
 function ConfirmHost(): ReactNode {
@@ -200,6 +225,7 @@ function SettingsDialog({ conv, onClose }: { conv?: Conversation; onClose: () =>
       </div>}
       {error && <p className="field__error">{error}</p>}
       <footer className="modal__foot">
+        {conv && <ClearHistoryButton id={conv.id} />}
         <span className="grow" />
         <button className="btn btn--ghost btn--sm" onClick={onClose}>
           {L('ui.dialogs.cancel')}
@@ -564,7 +590,8 @@ const messagesFor = (q: string, conversationId?: string): Promise<MessageHit[]> 
     e instanceof Error && /busy/.test(e.message) ? new Promise<MessageHit[]>((done) => setTimeout(() => done(call('searchMessages', { q, ...(conversationId && { conversationId }) }).catch(() => [])), 600)) : []
   )
 export function useFoundHits(q: string, conversationId?: string): { hits: Hit[]; pending: boolean } {
-  const [found, setFound] = useState<{ words: string; hits: Hit[] }>({ words: '', hits: [] })
+  const cuts = useStore((s) => s.conversations.filter((c) => c.clearedAt !== undefined).map((c) => c.id + ':' + c.clearedAt).join(','))
+  const [found, setFound] = useState<{ words: string; cuts: string; hits: Hit[] }>({ words: '', cuts: '', hits: [] })
   const words = q.trim()
   useEffect(() => {
     if (!words) return
@@ -574,7 +601,7 @@ export function useFoundHits(q: string, conversationId?: string): { hits: Hit[];
         if (!live) return
         const said = L('ui.dialogs.messages')
         setFound({
-          words,
+          words, cuts,
           hits: [
             ...(pages ?? []).slice(0, FOUND_EACH).map((p): Hit => ({ key: `wiki-${p.title}`, label: p.title, detail: L('ui.dialogs.wikiPage'), icon: 'layers', go: () => navigate({ kind: 'wiki', title: p.title }) })),
             ...(docs ?? [])
@@ -603,8 +630,8 @@ export function useFoundHits(q: string, conversationId?: string): { hits: Hit[];
       live = false
       clearTimeout(t)
     }
-  }, [words, conversationId])
-  const ready = !!words && found.words === words
+  }, [words, conversationId, cuts])
+  const ready = !!words && found.words === words && found.cuts === cuts
   return { hits: ready ? found.hits : [], pending: !!words && !ready }
 }
 

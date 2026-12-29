@@ -1621,6 +1621,18 @@ h3 {
 .messages > :nth-last-child(-n + 12) {
   content-visibility: visible;
 }
+.history-cut {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 16px;
+}
+.history-cut::before, .history-cut::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid currentColor;
+  opacity: .25;
+}
 /* Older messages on their way, over the top of the list (it takes no room, so nothing jumps). */
 .messages__older {
   position: sticky;
