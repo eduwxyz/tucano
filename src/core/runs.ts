@@ -5438,6 +5438,7 @@ ${note}`,
     let ok = false // whether the approved thing went through
     let shownFile: string | undefined // a file a lent computer sent to show, once approved
     let attempted = false // whether the app itself made the call (a computer that was off never did)
+    let later = false // approved, and made by the app once a captcha that expired is solved again
     let task: string
     if (ap.connectorId === GITHUB && ap.tool === OPEN_PR) {
       // A PR asked for before pushing from the agent's computer left Tucano: nothing is opened.
@@ -5516,10 +5517,13 @@ ${note}`,
         // In the profile it was asked in: a person's own, when the approval was theirs alone.
         const r = await this.deps.browser.approved(agent, ap.args, ap.account ? { profile: ap.account } : {})
         ok = r.ok
-        outcome = r.ok ? ran : L('core.runs.didntRunText', { text: r.text })
-        task = r.ok
-          ? L('core.runs.meApprovedWhatAndTheAppClicked', { me, what, text: r.text })
-          : L('core.runs.meApprovedWhatButTheAppDidnt', { me, what, text: r.text })
+        later = !!r.later
+        outcome = r.later ? L('core.runs.allowedOnceTheCaptchaIsSolved') : r.ok ? ran : L('core.runs.didntRunText', { text: r.text })
+        task = r.later
+          ? L('core.runs.meApprovedWhatOnceTheCaptcha', { me, what, text: r.text })
+          : r.ok
+            ? L('core.runs.meApprovedWhatAndTheAppClicked', { me, what, text: r.text })
+            : L('core.runs.meApprovedWhatButTheAppDidnt', { me, what, text: r.text })
       } else if (decision === 'approved') {
         outcome = L('core.runs.didntRunThisAgentsBrowser')
         task = L('core.runs.meApprovedWhatButYourBrowser', { me, what })
@@ -5657,7 +5661,7 @@ ${note}`,
     // Never read out of the outcome text, which is prose. Only a call the app made has one: a grant
     // or a key is just given, and an app's action is only let through here (the agent makes it on
     // its next turn), so none of those may ever read "completed".
-    const letThrough = ok && (ap.connectorId === APPS || (ap.tool === NODE_APPROVED && ap.args['kind'] === 'apps'))
+    const letThrough = ok && (later || ap.connectorId === APPS || (ap.tool === NODE_APPROVED && ap.args['kind'] === 'apps'))
     const noCall = ap.tool === ACCESS_REQUEST || ap.tool === CONNECT_ACCOUNT || ap.connectorId === COFRE || letThrough
     if (!noCall) db.setApprovalResult(id, ok ? 'done' : attempted ? 'error' : 'not_run')
     db.setApprovalOutcome(id, outcome)

@@ -379,6 +379,7 @@ export class ChromeBrowsers {
   private handingBack = new Set<string>()
   private used = new Map<string, number>() // when each agent last asked its Chrome for something
   private busy = new Map<string, number>() // what it's doing right now
+  private stays = new Map<string, number>() // not to be closed for idling before then: what it filled in would be lost
   private resumeAt = new Map<string, string>() // the page a Chrome closed for idling was on
   private closing = new Map<string, Promise<void>>() // a Chrome closed for idling, still writing its cookies
   // Sites that only let a real browser through: which one each agent's lane is drawn in a window for
@@ -424,12 +425,18 @@ export class ChromeBrowsers {
     return this.tabs.has(agentId)
   }
 
+  // Something on its page waits for the person: it stays open this long, however idle. 0: as any other again.
+  stay(agentId: string, ms: number): void {
+    if (ms) this.stays.set(agentId, Date.now() + ms)
+    else this.stays.delete(agentId)
+  }
+
   // Not one taken over (the person is on it), nor one handing back or in the middle of something.
   private async closeIdle(): Promise<void> {
     const now = Date.now()
     for (const [agentId, t] of this.tabs) {
       if ((t.headed && !this.windowless) || t.remote || this.handingBack.has(agentId) || this.starting.has(agentId) || (this.busy.get(agentId) ?? 0) > 0) continue
-      if (now - (this.used.get(agentId) ?? now) < this.idleMs!) continue
+      if (now - (this.used.get(agentId) ?? now) < this.idleMs! || (this.stays.get(agentId) ?? 0) > now) continue
       this.tabs.delete(agentId)
       // It comes back with no window, and may meet the same wall: it can ask for one again.
       if (this.wallHeaded.delete(agentId)) this.wallTried.delete(agentId)

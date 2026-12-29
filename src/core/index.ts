@@ -1393,7 +1393,8 @@ const browser = new Browser({
       return p ? { when: p.when, label: p.label ?? '' } : undefined
     }
   },
-  onCheck: (e) => usageData.track('bot_check', { ...e })
+  onCheck: (e) => usageData.track('bot_check', { ...e }),
+  stay: (lane, ms) => chrome?.stay(lane, ms)
 })
 // Once, for a Tucano that became a team's before browser profiles had owners (an invite sent, never taken) and
 // has only ever had one person: no one else used its agents' browsers, so each profile stays that person's, as

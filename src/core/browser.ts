@@ -251,6 +251,10 @@ export function describePage(p: BrowserReply, opts: { all?: boolean; max?: numbe
 const failed = (e: unknown): string => L('core.browser.browserFailedMessage', { message: e instanceof Error ? e.message : String(e) })
 
 const sameUrl = (a: string, b: string): boolean => a.split('#')[0] === b.split('#')[0]
+// What only looks, or deals with the captcha: an approved click that waits for one still stands after it.
+const LEAVES_THE_FORM = new Set([CAPTCHA, 'browser_read', 'browser_screenshot', 'browser_scroll', 'browser_wait', BROWSER_DOWNLOADS])
+// What the page's fields hold, to tell whether a form is still the one that was approved.
+const formOf = (p: BrowserReply): string => JSON.stringify((p.elements ?? []).filter((e) => e.value !== undefined || e.checked !== undefined).map((e) => [e.label, e.value, e.checked]))
 
 const labels = (): Record<string, string> => ({
   browser_open: L('core.browser.opened'),
@@ -373,6 +377,8 @@ export interface BrowserDeps {
   }
   // A bot check met and what came of it, for the usage numbers: never the site.
   onCheck?: (e: BotCheck) => void
+  // Keeps a lane's browser open though idle: a form filled in waits there for a yes. 0: no more.
+  stay?(lane: string, ms: number): void
   wallWaitMs?: number // how long a check that passes by itself is waited for (tests shorten it)
   downloadWaitMs?: number // how long an action waits for a download under way to finish (tests shorten it)
 }
@@ -389,6 +395,8 @@ const CAPTCHA_TRIES = 3 // wrong answers; then it's the person's
 const CAPTCHA_ROUNDS = 16 // and answers in all: a site that doubts the browser goes on asking after right ones, 8 and more
 const CAPTCHA_CALLS = 48
 const SOLVING_MS = 10 * 60_000 // a site met again later starts over
+const STAY_MS = 2 * 3_600_000 // a page with a click waiting for approval is kept as it is this long
+const HELD_MS = 10 * 60_000 // an approved click waits this long for its captcha
 const ALLOWED_MS = 30 * 60_000 // what one "allow" covers: this piece of work, not the site for good
 const WALL_WAIT_MS = 6000 // most checks that run by themselves are done by then
 const EXIT_MS = 7 * 86_400_000 // how long a site that needed the proxy goes straight there: sites change their minds
@@ -416,6 +424,9 @@ export class Browser {
   private frames = new Map<string, { next?: string; timer?: ReturnType<typeof setTimeout> }>()
   private solving = new Map<string, Solving>()
   private vendorOf = new Map<string, CaptchaVendor>() // of the captcha a lane is on
+  // The last click or key a lane asked approval for with no captcha in the way, and what the form held. `yes`: it was
+  // approved, but a captcha solved before it had expired by then: it is made once that is solved again, until when.
+  private held = new Map<string, { args: string; form: string; yes?: number }>()
   private allowed = new Map<string, { site: string; until: number }>() // the captchas this lane may answer now, once asked
   private waited = new Map<string, { site: string; until: number }>() // a check already waited for
   private turned = new Map<string, number>() // a site already tried another way in a lane, and until when that stands
@@ -604,6 +615,7 @@ export class Browser {
     if (this.views.get(lane)?.shown === shown) return
     this.live(lane)
     this.solving.delete(lane) // the person was on it: what is left there is a new one
+    this.held.delete(lane)
     const who = this.driver(lane)
     this.update(lane, { shown }, { label: shown ? L('core.browser.whoTookOver', { who }) : L('core.browser.whoHandedBack', { who }), detail: '' })
     if (!shown) {
@@ -902,6 +914,16 @@ export class Browser {
       this.solving.delete(id)
       this.vendorOf.delete(id)
       if (vendor) said(moves ? 'solved' : 'ticked', vendor)
+      const held = this.held.get(id)
+      if (vendor && held?.yes) {
+        this.held.delete(id)
+        if (held.yes > now && held.form === formOf(page!)) {
+          const t0 = Date.now()
+          const done = await this.approvedNow(id, JSON.parse(held.args) as Record<string, unknown>)
+          const file = done.ok ? await this.downloaded(id, t0) : undefined
+          return { result: textResult([L('core.browser.captchaPassedAndClicked', { ok: done.ok }), done.text, file].filter(Boolean).join('\n'), !done.ok), detail: site }
+        }
+      }
       return { result: textResult(`${vendor ? L('core.browser.captchaPassed') : L('core.browser.noCaptchaHere', { driver: this.driver(id) })}\n${describePage(page!, { me: this.deps.me() })}`), detail: site }
     }
     this.vendorOf.set(id, left.vendor)
@@ -958,6 +980,10 @@ export class Browser {
     const t0 = Date.now()
     // The profile of whoever this work is for, in their own conversation with the agent; anywhere else, the team's.
     const lane = this.lane(agent.id, ctx.profile)
+    if (!LEAVES_THE_FORM.has(name)) {
+      this.held.delete(lane)
+      this.deps.stay?.(lane, 0)
+    }
     const out = await this.act(lane, agent, name, args, ctx)
     if (!ACTS.has(name) || out.approval) return out
     const said = await this.downloaded(lane, t0)
@@ -1186,6 +1212,9 @@ export class Browser {
   // An action that waits for me: the screen as it is now, kept with the request.
   private async ask(id: string, agentId: string, ctx: Ctx, page: BrowserReply, args: Record<string, unknown>, callArgs: Record<string, unknown>, detail: string, said: string): Promise<BrowserOutcome> {
     const shot = page.frame ? { frame: page.frame } : await this.deps.host(id, 'frame')
+    const as = await this.deps.host(id, 'snapshot')
+    this.deps.stay?.(id, STAY_MS)
+    if (!as.captcha) this.held.set(id, { args: JSON.stringify(callArgs), form: formOf(as) })
     const artifact = shot.frame ? this.keep(agentId, ctx, Buffer.from(shot.frame, 'base64'), L('core.browser.beforeDetail', { detail }), page.url) : undefined
     const why = typeof args['reason'] === 'string' ? args['reason'].trim() : ''
     return { result: textResult(said), artifact, approval: { args: callArgs, why: why || `${detail} ${L('core.browser.on')} ${page.title || page.url}`, detail } }
@@ -1193,7 +1222,8 @@ export class Browser {
 
   // An approved click or key: only on the same page, on the element with that text (or the same spot),
   // and in the profile it was asked in (`profile`: the person's whose approval it was, when it was theirs alone).
-  async approved(agent: Agent, args: Record<string, unknown>, opts: { profile?: string } = {}): Promise<{ ok: boolean; text: string }> {
+  // `later`: not made yet, and it will be by itself once the captcha that expired meanwhile is solved.
+  async approved(agent: Agent, args: Record<string, unknown>, opts: { profile?: string } = {}): Promise<{ ok: boolean; text: string; later?: boolean }> {
     // A site's captchas: allowed from here, and the agent goes on (it needs to see the puzzle as it is then).
     if (typeof args['captcha'] === 'string') {
       this.allowCaptcha(agent, args['captcha'], opts)
@@ -1201,9 +1231,29 @@ export class Browser {
     }
     const t0 = Date.now()
     const lane = this.lane(agent.id, opts.profile)
+    this.deps.stay?.(lane, 0)
+    const waits = await this.waitsForCaptcha(lane, args)
+    if (waits === 'yes') return { ok: true, later: true, text: L('core.browser.captchaExpiredMeanwhile', { tool: CAPTCHA }) }
+    this.held.delete(lane)
+    if (waits === 'changed') return { ok: false, text: L('core.browser.formChangedMeanwhile') }
     const done = await this.approvedNow(lane, args)
     const said = done.ok ? await this.downloaded(lane, t0) : undefined
     return said ? { ...done, text: `${done.text}\n${said}` } : done
+  }
+
+  // A solved captcha is good for some 2 minutes, and a person may take longer to approve what comes after it.
+  // Clicked like that the form is refused, and asking again would only start the same over.
+  private async waitsForCaptcha(lane: string, args: Record<string, unknown>): Promise<'yes' | 'no' | 'changed'> {
+    const held = this.held.get(lane)
+    if (held?.args !== JSON.stringify(args)) return 'no'
+    const now = await this.deps.host(lane, 'snapshot').catch(() => undefined)
+    if (!now?.captcha || !sameUrl(now.url, String(args['url'] ?? ''))) return 'no'
+    if (held.form !== formOf(now)) return 'changed' // it loaded again, or was written over: not what was approved
+    held.yes = Date.now() + HELD_MS
+    // The person let it solve this site's before: that is still the same piece of work.
+    const may = this.allowed.get(lane)
+    if (may && may.site === siteOf(now.url)) may.until = Date.now() + ALLOWED_MS
+    return 'yes'
   }
 
   private async approvedNow(lane: string, args: Record<string, unknown>): Promise<{ ok: boolean; text: string }> {
