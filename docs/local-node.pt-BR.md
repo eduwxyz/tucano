@@ -18,6 +18,24 @@ Pronto. Não precisa abrir porta, configurar rede nem copiar chave: o app liga p
 
 O computador fica disponível enquanto o app estiver aberto. Se você fechar o app, o computador dormir ou a rede cair, o conector aparece como não conectado no servidor (com a última vez em que foi visto), e o que o agente faz então é escolha sua (abaixo). Se você tiver outro computador conectado, o agente avisa e diz como liberar o acesso a ele. Quando o computador volta, o app liga de novo sozinho.
 
+## Só a internet dele
+
+Muitos sites recusam um endereço de datacenter, que é onde fica um servidor (ou o Tucano Pro). Medido em 28/12/2026 com 24 sites, 15 pararam o navegador dos agentes num servidor do Pro; por uma internet de casa, 12 desses abriram.
+
+**Usar a internet deste computador**, a segunda chave embaixo do servidor em **Configurações › Servidores**, deixa os agentes do servidor abrirem esses sites pelo seu computador. Ela funciona sozinha: não precisa emprestar o computador.
+
+- **Quando é usada.** Só quando um site recusa o servidor ou o para numa verificação. O site passa a ir por esse caminho por uma semana, e depois é tentado direto de novo. Os outros sites continuam saindo pelo servidor.
+- **Onde a página fica.** O navegador, os logins e os cookies ficam no servidor. O seu computador só repassa os bytes e não consegue lê-los: a criptografia é entre o navegador e o site.
+- **O que ela alcança.** Endereços públicos, nas portas 80 e 443. Nunca o seu computador, a rede dele (o roteador, uma impressora, outra máquina), o Tailscale, nem o seu roteador pelo endereço público. Os nomes são resolvidos no seu computador, e o endereço conferido é o mesmo em que ele conecta.
+- **Pra quem.** Só agentes que trabalham pra você, como no resto do computador. Num time, o perfil de navegador do time não usa a internet de ninguém.
+- **O que o site vê.** O seu endereço, como se você tivesse aberto em casa. O que um agente faz ali sai da sua conexão.
+- **O que você vê.** Embaixo da chave, quanto passou e os últimos sites. No painel do navegador do agente, **Pela internet de MacBook Pro de Eduardo**.
+- **Se o app fechar** ou o computador dormir, volta a valer a conexão do servidor.
+
+Nem todo site abre: alguns recusam um navegador novo de qualquer lugar. Com o computador desligado, um proxy seu faz o mesmo papel: **Configurações › Agentes › Navegador**, em qualquer Tucano. O app testa antes de salvar, e usa só nos sites que recusarem, ou sempre, se você quiser. Um proxy que falha nunca volta pro endereço de sempre.
+
+Pra quem cuida do servidor: essa linha é um WebSocket em `<endereço do servidor>/node/net`. O Caddy não precisa de nada; o nginx precisa dos cabeçalhos `Upgrade` e `Connection` de sempre.
+
 ## O seu computador ou o do servidor
 
 Um agente que também tem computador no servidor (na página dele, **Ferramentas › Onde trabalha**) tem dois lugares pra trabalhar, e **Onde fazer o trabalho** diz qual:

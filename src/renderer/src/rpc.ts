@@ -91,6 +91,7 @@ declare global {
         local: () => void // back to this computer's Tucano
         forget: (id: string) => Promise<boolean>
         setNode: (id: string, on: boolean) => void // lends this computer to that server, or stops
+        setNet?: (id: string, on: boolean) => void // lets that server's browsers use this computer's internet, or stops
         openAgents?: (id: string) => void // that server on screen, at Connectors: the agents that use this computer
         onChanged: (cb: () => void) => () => void // returns the unsubscribe
       }
