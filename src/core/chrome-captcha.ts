@@ -94,10 +94,11 @@ async function inFrame(tab: CaptchaTab, frameId: string, expression: string): Pr
 const SHOWS = (sel: string): string => `[...document.querySelectorAll('${sel}')].some((e) => e.getBoundingClientRect().height > 0 && getComputedStyle(e).display !== 'none')`
 
 // Whether reCAPTCHA says the last answer was wrong. A new picture alone doesn't say it: the right answer to one of
-// several brings the next. Undefined where there is no telling.
+// several brings the next, and nor does "check the new images too", which only says it was handed in too soon.
+// Undefined where there is no telling.
 const refused = async (tab: CaptchaTab, c: Found): Promise<boolean | undefined> =>
   c.vendor === 'recaptcha' && c.part === 'puzzle' && c.frame
-    ? inFrame(tab, c.frame, SHOWS('.rc-imageselect-incorrect-response, .rc-imageselect-error-select-more, .rc-imageselect-error-dynamic-more, .rc-imageselect-error-select-something'))
+    ? inFrame(tab, c.frame, SHOWS('.rc-imageselect-incorrect-response, .rc-imageselect-error-select-more, .rc-imageselect-error-select-something'))
     : undefined
 
 type FrameTree = { frame: { id: string; url: string; urlFragment?: string }; childFrames?: FrameTree[] }
@@ -190,6 +191,8 @@ export async function tick(tab: CaptchaTab): Promise<{ was?: Found; left?: Found
 
 const LOADS_MS = 3000
 const SETTLES_MS = 5000 // reCAPTCHA fades a tile out and another in, over some 3 s
+const CHANGES_MS = 8000 // and longer on a slow line: the tile stays blank until its picture is here
+const CHANGING = '.rc-imageselect-dynamic-selected' // a reCAPTCHA tile on its way from one picture to another, see-through
 const PLAIN = 0.045 // bytes a pixel: hCaptcha's empty frame has 0.03, a puzzle with its pictures twice that or more
 export const PICTURE_SIDE = 1000 // the picture's longest side: small tiles come out readable, and a page's worth of pixels doesn't
 
@@ -202,6 +205,9 @@ export async function picture(tab: CaptchaTab, found: Found): Promise<{ found: F
   const h = Math.round(c.box.h * scale)
   const shot = async (): Promise<string | undefined> =>
     ((await tab.cmd('Page.captureScreenshot', { format: 'jpeg', quality: 80, clip: { x: c.box.x + scroll.x, y: c.box.y + scroll.y, width: c.box.w, height: c.box.h, scale } }).catch(() => ({}))) as { data?: string }).data
+  // A blank tile holds as still as a whole one: here reCAPTCHA itself says when it is done.
+  if (c.vendor === 'recaptcha' && c.part === 'puzzle' && c.frame)
+    for (const end = Date.now() + CHANGES_MS; Date.now() < end && (await inFrame(tab, c.frame, SHOWS(CHANGING))); ) await wait(250)
   let data = await shot()
   // It opens empty and its pictures come after, fading in: an empty one is plain, and a plain JPEG is small.
   const empty = (): boolean => !!data && (data.length * 0.75) / (w * h) < PLAIN

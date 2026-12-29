@@ -350,16 +350,27 @@ describe('a site that refuses the server', () => {
     expect(readWall(page("your browsing activity has been paused we've detected unusual behavior"), { url: 'https://www.ticketmaster.com.br/' })?.kind).toBe('blocked')
   })
 
-  it('opens through the person’s computer, goes straight there the next time, and other sites go as always', async () => {
+  it('never sees the server’s address while the person’s computer is there: every site goes through it', async () => {
     const s = site({ lets: ['home'], home: 'MacBook do Edu' })
+    expect(await s.open('https://outro.example/')).not.toMatch(/Barreira|Wall/)
     expect(await s.open()).not.toMatch(/Barreira|Wall/)
-    expect(s.ops).toEqual(['open direct', 'exit home'])
+    expect(s.ops).toEqual(['exit home', 'open home', 'open home'])
     expect(s.browser.view('lia')?.exit).toEqual({ way: 'home', name: 'MacBook do Edu' })
-    expect(s.checks).toMatchObject([{ kind: 'blocked', result: 'passed', exit: 'home' }])
+    // The app closed: the server's own connection, and back when the computer is.
+    delete s.at.home
     await s.open('https://outro.example/')
-    expect(s.ops.slice(2)).toEqual(['exit direct', 'open direct'])
-    await s.open()
-    expect(s.ops.slice(4)).toEqual(['exit home', 'open home'])
+    expect(s.ops.slice(3)).toEqual(['exit direct', 'open direct'])
+    s.at.home = 'MacBook do Edu'
+    await s.open('https://outro.example/')
+    expect(s.ops.slice(5)).toEqual(['exit home', 'open home'])
+  })
+
+  it('leaves the server’s own pages, and ports a home doesn’t open, to the server', async () => {
+    const s = site({ lets: ['home'], home: 'MacBook do Edu' })
+    for (const u of ['http://localhost:3000/', 'http://192.168.0.10/', 'https://outro.example:8443/']) await s.open(u)
+    expect(s.ops).toEqual(['open direct', 'open direct', 'open direct'])
+    await s.open('https://outro.example:443/')
+    expect(s.ops.slice(3)).toEqual(['exit home', 'open home'])
   })
 
   it('tells the agent how the person can lend theirs, only on a server and only when there is none', async () => {
@@ -373,10 +384,23 @@ describe('a site that refuses the server', () => {
 
   it('that refuses that way too is left alone, and doesn’t keep the lane there', async () => {
     const s = site({ lets: [], home: 'MacBook do Edu' })
-    expect(await s.open()).toMatch(/outro caminho|other way/)
-    expect(s.ops).toEqual(['open direct', 'exit home', 'exit direct'])
+    expect(await s.open()).toMatch(/por qualquer caminho|whichever way/)
+    expect(s.ops).toEqual(['exit home', 'open home'])
     await s.open()
-    expect(s.ops.slice(3)).toEqual(['open direct'])
+    expect(s.ops.slice(2)).toEqual(['open home'])
+  })
+
+  it('that refuses the person’s computer goes through their proxy, and only that site does', async () => {
+    const s = site({ lets: ['proxy'], home: 'MacBook do Edu', proxy: 'blocked' })
+    expect(await s.open()).not.toMatch(/Barreira|Wall/)
+    expect(s.ops).toEqual(['exit home', 'open home', 'exit proxy'])
+    await s.open('https://outro.example/')
+    expect(s.ops.slice(3)).toEqual(['exit home', 'open home'])
+    await s.open()
+    expect(s.ops.slice(5)).toEqual(['exit proxy', 'open proxy'])
+    const none = site({ lets: [], home: 'MacBook do Edu', proxy: 'blocked' })
+    await none.open()
+    expect(none.ops).toEqual(['exit home', 'open home', 'exit proxy', 'exit home'])
   })
 
   it('goes through a proxy when no computer is there, or on every site when it is for always', async () => {

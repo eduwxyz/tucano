@@ -9,7 +9,7 @@ import type { Duplex } from 'node:stream'
 import { connect as tlsConnect } from 'node:tls'
 import { blockedAddress } from '../shared/net'
 import type { BrowserExit, ProxyAddress } from '../shared/exit'
-import { join, type Tunnel } from './tunnel'
+import { join, PORTS, type Tunnel } from './tunnel'
 
 const CONNECT_MS = 20_000
 // Asked for once by each Chrome, right after it starts, so it has the password before any page (core/chrome.ts).
@@ -27,7 +27,7 @@ interface Lane {
 }
 
 // A name only this computer or its network answers: it never goes out another way.
-const inside = (host: string): boolean => (isIP(host) ? blockedAddress(host) : !host.includes('.') || /\.(local|localhost|internal|lan|home\.arpa)$/i.test(host))
+export const inside = (host: string): boolean => (isIP(host) ? blockedAddress(host) : !host.includes('.') || /\.(local|localhost|internal|lan|home\.arpa)$/i.test(host))
 
 export class ExitGate {
   private lanes = new Map<string, Lane>()
@@ -106,8 +106,9 @@ export class ExitGate {
         return dialProxy(proxy, host, port)
       }
       const home = this.deps.home(this.laneOf(l))
-      if (home) return home.open(host, port)
-      l.way = 'direct'
+      // A person's computer opens a website's ports only (tunnel.ts): what a page has on another one still loads.
+      if (home && PORTS.includes(port)) return home.open(host, port)
+      if (!home) l.way = 'direct'
     }
     return plug(connect({ host, port, autoSelectFamily: true }), 'connect')
   }

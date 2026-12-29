@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Browser, browserTools, CAPTCHA, describePage, type BotCheck, type BrowserHost } from '../src/core/browser'
+import { picture, type CaptchaTab } from '../src/core/chrome-captcha'
 import { Db } from '../src/core/db'
 import { VirtualDisplay, xauthority } from '../src/core/display'
 import { callTool, fakeEngine } from '../src/core/engines/fake'
@@ -11,7 +12,7 @@ import { Gateway } from '../src/core/gateway'
 import { Runner } from '../src/core/runs'
 import { alwaysRules, captchaRule, kindOfRule } from '../src/shared/always'
 import { captchaFirst, captchaSized, frameCaptcha, readMoves } from '../src/shared/captcha'
-import type { Agent, BrowserReply, Settings } from '../src/shared/types'
+import type { Agent, BrowserElement, BrowserReply, Settings } from '../src/shared/types'
 import { readWall, type PageSigns } from '../src/shared/wall'
 
 describe('what a captcha is', () => {
@@ -158,10 +159,106 @@ describe('an agent on a captcha', () => {
     expect(pictures((await b.call(lia, CAPTCHA, {}, ctx)).result)).toBe(1)
   })
 
+  it('that goes on asking after right answers is answered on, well past eight, and not for ever', async () => {
+    const site = fakeSite()
+    const b = browserOf((lane, op, args) => site.host(lane, op, args).then((r) => (op === 'captcha' && args?.['moves'] ? { ...r, captchaWrong: false } : r)))
+    b.allowCaptcha(lia, SITE)
+    await b.call(lia, CAPTCHA, {}, ctx)
+    const right = { moves: [{ kind: 'click', x: 5, y: 5 }], final: true }
+    for (let i = 0; i < 15; i++) expect(pictures((await b.call(lia, CAPTCHA, right, ctx)).result), `answer ${i + 1}`).toBe(1)
+    expect((await b.call(lia, CAPTCHA, right, ctx)).result.isError).toBe(true)
+  })
+
+  it('whose puzzle closed for taking too long has its box ticked again, and that is no wrong answer', async () => {
+    const site = fakeSite()
+    const b = browserOf((lane, op, args) => {
+      if (op === 'captcha' && args?.['moves']) site.state.captcha = 'box'
+      return site.host(lane, op, args)
+    })
+    b.allowCaptcha(lia, SITE)
+    await b.call(lia, CAPTCHA, {}, ctx)
+    for (let i = 0; i < 4; i++) {
+      const r = (await b.call(lia, CAPTCHA, { moves: [{ kind: 'click', x: 5, y: 5 }], final: true }, ctx)).result
+      expect(pictures(r)).toBe(1)
+      expect(said(r)).toMatch(/3 (respostas erradas|wrong answers)/)
+    }
+  })
+
   it('says so when ticking the box doesn’t convince the site', async () => {
     const out = await browserOf(fakeSite({ opens: 'box' }).host).call(lia, CAPTCHA, {}, ctx)
     expect(out.approval).toBeUndefined()
     expect(checks).toEqual([{ kind: 'captcha', vendor: 'recaptcha', result: 'stuck', window: false, exit: 'direct' }])
+  })
+
+  describe('solved, that expires while the person decides on what comes after it', () => {
+    const el = (o: Partial<BrowserElement>): BrowserElement => ({ ref: 1, role: 'campo', label: 'Nome', inView: true, ...o })
+    // A form whose captcha passed, with its send button waiting for approval; by the time of the yes, it expired.
+    const asked = async () => {
+      const site = fakeSite()
+      const form = { name: 'Ana', clicks: 0 }
+      const b = browserOf(async (lane, op, args) => {
+        if (op === 'click') form.clicks++
+        const r = await site.host(lane, op, args)
+        return op === 'snapshot' ? { ...r, elements: [el({ value: form.name }), el({ ref: 2, role: 'botão', label: 'Enviar' })] } : r
+      })
+      b.allowCaptcha(lia, SITE)
+      await b.call(lia, CAPTCHA, {}, ctx)
+      await b.call(lia, CAPTCHA, right, ctx)
+      const send = await b.call(lia, 'browser_click', { target: 'Enviar' }, ctx)
+      expect(send.approval).toBeTruthy()
+      site.state.captcha = 'box'
+      return { site, form, b, args: send.approval!.args }
+    }
+    const right = { moves: [{ kind: 'click', x: 100, y: 100 }], final: true }
+
+    it('is solved again, and the app makes the approved click by itself, once, with no other question', async () => {
+      const { b, form, args } = await asked()
+      const yes = await b.approved(lia, args)
+      expect(yes).toMatchObject({ ok: true, later: true })
+      expect(yes.text).toContain(CAPTCHA)
+      expect(form.clicks).toBe(0) // clicked now, the site would refuse it
+      await b.call(lia, CAPTCHA, {}, ctx)
+      const out = await b.call(lia, CAPTCHA, right, ctx)
+      expect(out.approval).toBeUndefined()
+      expect(out.result.isError).toBeFalsy()
+      expect(form.clicks).toBe(1)
+      expect((await b.call(lia, 'browser_click', { target: 'Enviar' }, ctx)).approval).toBeTruthy() // the next one asks
+      expect(form.clicks).toBe(1)
+    })
+
+    it('counts for nothing once the agent does something else, the form says something else, or the person took over', async () => {
+      const spoil = [
+        async (x: Awaited<ReturnType<typeof asked>>) => void (await x.b.call(lia, 'browser_type', { target: 'Nome', text: 'Outra' }, ctx)),
+        async (x: Awaited<ReturnType<typeof asked>>) => void (x.form.name = 'Outra'),
+        async (x: Awaited<ReturnType<typeof asked>>) => (x.b.setShown('lia-0001', true), x.b.setShown('lia-0001', false))
+      ]
+      for (const change of spoil) {
+        const x = await asked()
+        await x.b.approved(lia, x.args)
+        await change(x)
+        x.b.allowCaptcha(lia, SITE)
+        await x.b.call(lia, CAPTCHA, {}, ctx)
+        await x.b.call(lia, CAPTCHA, right, ctx)
+        expect(x.site.state.captcha).toBe('none')
+        expect(x.form.clicks).toBe(0)
+      }
+    })
+
+    it('with the form no longer as approved by then, nothing is clicked and it says so', async () => {
+      const { b, form, args } = await asked()
+      form.name = '' // the page loaded again
+      const r = await b.approved(lia, args)
+      expect(r.ok).toBe(false)
+      expect(r.later).toBeUndefined()
+      expect(form.clicks).toBe(0)
+    })
+
+    it('still good by then, the click is made right away', async () => {
+      const { b, form, site, args } = await asked()
+      site.state.captcha = 'none'
+      expect(await b.approved(lia, args)).toMatchObject({ ok: true })
+      expect(form.clicks).toBe(1)
+    })
   })
 
   it('can be allowed for good, one site at a time, never in someone’s own profile', () => {
@@ -176,20 +273,24 @@ describe('an agent on a captcha', () => {
 describe('the permission, through a reply', () => {
   const ready = { installed: true, loggedIn: true }
   const settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' } as Settings
-  async function reply(agent: Partial<Agent>, run: (o: { db: Db; r: Runner; results: { content: { type: string; text?: string }[] }[] }) => Promise<void>): Promise<void> {
+  async function reply(agent: Partial<Agent>, run: (o: { db: Db; r: Runner; results: { content: { type: string; text?: string }[] }[] }) => Promise<void>, o: { host?: BrowserHost; turn?: (call: (tool: string, args: Record<string, unknown>) => Promise<{ content: { type: string; text?: string }[] }>, prompt: string) => Promise<void> } = {}): Promise<void> {
     const dataDir = mkdtempSync(join(tmpdir(), 'ad-captcha-run-'))
     const db = new Db(join(dataDir, 'test.db'))
     db.saveAgent({ ...lia, ...agent })
     db.createConversation({ id: 'c1', kind: 'channel', name: 'compras', members: [lia.id] })
-    const browser = new Browser({ host: fakeSite().host, db, dataDir, emit: () => {}, me: () => 'Edu', wallWaitMs: 0 })
+    const browser = new Browser({ host: o.host ?? fakeSite().host, db, dataDir, emit: () => {}, me: () => 'Edu', wallWaitMs: 0 })
     const gateway = new Gateway()
     await gateway.start()
     const results: { content: { type: string; text?: string }[] }[] = []
     const claude: Engine = {
       id: 'claude',
       async *run(turn) {
-        await callTool(turn.mcpUrl!, 'browser_open', { url: `https://www.${SITE}/entrar` })
-        results.push((await callTool(turn.mcpUrl!, CAPTCHA, {})) as (typeof results)[number])
+        const call = async (tool: string, args: Record<string, unknown>) => (await callTool(turn.mcpUrl!, tool, { _stage: 'Entrar', ...args })) as (typeof results)[number]
+        if (o.turn) await o.turn(call, turn.prompt)
+        else {
+          await call('browser_open', { url: `https://www.${SITE}/entrar` })
+          results.push(await call(CAPTCHA, {}))
+        }
         yield { type: 'done', text: 'ok', usage: { inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 } }
       }
     }
@@ -217,6 +318,42 @@ describe('the permission, through a reply', () => {
     })
   })
 
+  it('a click approved after its captcha expired is made once, with one approval in all', async () => {
+    const site = fakeSite()
+    let clicks = 0
+    const host: BrowserHost = async (lane, op, args) => {
+      if (op === 'click') clicks++
+      const r = await site.host(lane, op, args)
+      return op === 'snapshot' ? { ...r, elements: [{ ref: 1, role: 'botão', label: 'Enviar', inView: true }] } : r
+    }
+    const solve = { moves: [{ kind: 'click', x: 100, y: 100 }], final: true }
+    const told: string[] = []
+    const turn = async (call: (tool: string, args: Record<string, unknown>) => Promise<unknown>, prompt: string): Promise<void> => {
+      told.push(prompt)
+      if (told.length === 1) {
+        await call('browser_open', { url: `https://www.${SITE}/entrar` })
+        await call(CAPTCHA, {}) // told it may: the puzzle comes with the next
+      }
+      await call(CAPTCHA, {})
+      await call(CAPTCHA, solve)
+      if (told.length === 1) await call('browser_click', { target: 'Enviar' })
+    }
+    await reply({ autoApprove: [captchaRule(SITE)] }, async ({ db, r }) => {
+      await r.send('c1', '@lia envia o formulário')
+      await r.idle()
+      expect(db.approvals()).toHaveLength(1)
+      expect(clicks).toBe(0)
+      site.state.captcha = 'box' // it expired while the person was away
+      await r.decide(db.approvals()[0]!.id, 'approved')
+      await r.idle()
+      expect(told).toHaveLength(2)
+      expect(told[1]).toContain('venceu')
+      expect(clicks).toBe(1)
+      expect(db.approvals()).toHaveLength(1)
+      expect(db.approvals()[0]!.result).toBeUndefined() // it was let through; the app hadn't clicked by then
+    }, { host, turn })
+  })
+
   it('refused, it doesn’t try', async () => {
     await reply({}, async ({ db, r, results }) => {
       await r.send('c1', '@lia entra na loja')
@@ -236,5 +373,30 @@ describe('the permission, through a reply', () => {
       expect(pictures(results[0]!)).toBe(1)
       expect(db.message(db.messages().at(-1)!.id)!.run!.artifactIds ?? []).toEqual([]) // and no picture of a question nobody was asked
     })
+  })
+})
+
+describe('the picture of a reCAPTCHA', () => {
+  // A tab whose captcha has a tile changing for its first few looks.
+  const tab = (changing: number): { tab: CaptchaTab; did: string[] } => {
+    const did: string[] = []
+    let left = changing
+    const cmd: CaptchaTab['cmd'] = async (method, params) => {
+      if (method === 'Page.createIsolatedWorld') return { executionContextId: 1 }
+      if (method === 'Runtime.evaluate') {
+        const shows = String(params?.['expression']).includes('dynamic-selected') && left-- > 0
+        did.push(shows ? 'changing' : 'whole')
+        return { result: { value: shows } }
+      }
+      if (method === 'Page.captureScreenshot') return did.push('picture'), { data: 'A'.repeat(200_000) }
+      return {}
+    }
+    return { did, tab: { cmd, send: cmd, run: async () => ({ w: 1280, h: 800, x: 0, y: 0 }) as never, context: async () => 1, press: async () => {}, drag: async () => {} } }
+  }
+  it('is taken once no tile is on its way to another photo', async () => {
+    const t = tab(3)
+    const r = await picture(t.tab, { vendor: 'recaptcha', part: 'puzzle', box: { x: 0, y: 0, w: 400, h: 580 }, frame: 'f' })
+    expect(r.picture).toBeTruthy()
+    expect(t.did.slice(0, 5)).toEqual(['changing', 'changing', 'changing', 'whole', 'picture'])
   })
 })

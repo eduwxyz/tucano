@@ -9,7 +9,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import type { Readable, Writable } from 'node:stream'
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { L } from '../shared/lang'
+import { L, locale } from '../shared/lang'
 import { cookieOfSite, onSite, siteOrigins } from '../shared/lane'
 import { chromeKeyringFlags, chromeProfileLink, findChrome, isWin, sweepChromeProfileLinks, userAgentPlatform } from './platform'
 import { fillRefused, FILL, HIDE_SECRETS, POINT, PICK, SNAPSHOT, TEXT } from '../shared/page'
@@ -24,6 +24,11 @@ import type { CaptchaMove } from '../shared/captcha'
 // Google Chrome on this computer, where it usually is on each system (see platform.ts).
 export const CHROME = findChrome()
 
+// The languages a page is asked in, as Chrome lists them for someone who speaks this one.
+const tongues = (): string => [...new Set([locale(), locale().split('-')[0]!, 'en-US', 'en'])].join(',')
+// Every agent's window sits in the same place of a server's screen, so all but one are covered. Chrome puts a covered
+// window to sleep: its page is told it is hidden, and each move of the mouse on it took 5 s (measured 2026-12-29).
+const COVERED = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling']
 const W = 1280
 const H = 800
 // How long a first open gets before it's called failed. Generous on purpose: a cold Chrome
@@ -374,6 +379,7 @@ export class ChromeBrowsers {
   private handingBack = new Set<string>()
   private used = new Map<string, number>() // when each agent last asked its Chrome for something
   private busy = new Map<string, number>() // what it's doing right now
+  private stays = new Map<string, number>() // not to be closed for idling before then: what it filled in would be lost
   private resumeAt = new Map<string, string>() // the page a Chrome closed for idling was on
   private closing = new Map<string, Promise<void>>() // a Chrome closed for idling, still writing its cookies
   // Sites that only let a real browser through: which one each agent's lane is drawn in a window for
@@ -419,12 +425,18 @@ export class ChromeBrowsers {
     return this.tabs.has(agentId)
   }
 
+  // Something on its page waits for the person: it stays open this long, however idle. 0: as any other again.
+  stay(agentId: string, ms: number): void {
+    if (ms) this.stays.set(agentId, Date.now() + ms)
+    else this.stays.delete(agentId)
+  }
+
   // Not one taken over (the person is on it), nor one handing back or in the middle of something.
   private async closeIdle(): Promise<void> {
     const now = Date.now()
     for (const [agentId, t] of this.tabs) {
       if ((t.headed && !this.windowless) || t.remote || this.handingBack.has(agentId) || this.starting.has(agentId) || (this.busy.get(agentId) ?? 0) > 0) continue
-      if (now - (this.used.get(agentId) ?? now) < this.idleMs!) continue
+      if (now - (this.used.get(agentId) ?? now) < this.idleMs! || (this.stays.get(agentId) ?? 0) > now) continue
       this.tabs.delete(agentId)
       // It comes back with no window, and may meet the same wall: it can ask for one again.
       if (this.wallHeaded.delete(agentId)) this.wallTried.delete(agentId)
@@ -491,13 +503,14 @@ export class ChromeBrowsers {
       '--disable-features=Translate,MediaRouter',
       '--deny-permission-prompts',
       ...chromeKeyringFlags(),
+      ...(this.windowless ? [`--accept-lang=${tongues()}`] : []), // a server's own language is nobody's: sites open in the workspace's
       `--window-size=${W},${H}`,
       // A window opened to get past a bot check is off the screen: it is a real window, drawn by the
       // real renderer, which is what these walls let through (measured 2026-11-22: at -24000,-24000
       // Cloudflare, idealo's 403 and google all cleared exactly as in the middle of the screen), but
       // it stays out of my way. Taking the lane over opens it in front of me instead, at a fixed place:
       // left to itself Chrome would reopen where the last window of this profile was, off the screen.
-      ...(screen ? ['--new-window', '--window-position=0,0', '--ozone-platform=x11', '--mute-audio'] : headed ? ['--new-window', `--window-position=${offscreen ? `${OFF_SCREEN},${OFF_SCREEN}` : `${IN_VIEW},${IN_VIEW}`}`] : ['--headless=new', '--mute-audio']),
+      ...(screen ? ['--new-window', '--window-position=0,0', '--ozone-platform=x11', '--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...COVERED] : headed ? ['--new-window', `--window-position=${offscreen ? `${OFF_SCREEN},${OFF_SCREEN}` : `${IN_VIEW},${IN_VIEW}`}`] : ['--headless=new', '--mute-audio']),
       // Behind the proxy, nothing but it: a page's calls (WebRTC) would show the address it is there not to use.
       ...(gate ? [`--proxy-server=${gate.url}`, '--webrtc-ip-handling-policy=disable_non_proxied_udp', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] : []),
       !gate && url && /^https?:/.test(url) ? url : 'about:blank'
@@ -604,7 +617,27 @@ export class ChromeBrowsers {
     await gone(t.proc)
   }
 
-  // The agent's Chrome, headless, started when first needed.
+  // As an agent's Chrome normally is: with no window where one would be in the way. On a server with a screen in
+  // memory it is a window from the start. Without one, Chrome tells sites of a screen smaller than its own window
+  // and of no mouse, and by the time a site shows a captcha for it the page has already made up its mind.
+  private async begin(agentId: string, url?: string): Promise<Tab> {
+    const quits = this.quits
+    if (this.windowless && this.display.can) {
+      try {
+        return await this.launch(agentId, true, url, true)
+      } catch (e) {
+        if (this.quits !== quits) throw e
+      }
+    }
+    return this.launch(agentId, false, url)
+  }
+
+  // Whether this lane is a window because sites need one, and not because the person has it in front of them.
+  private forSites(agentId: string): boolean {
+    return !!this.tabs.get(agentId)?.headed && (this.windowless || this.wallHeaded.has(agentId))
+  }
+
+  // The agent's Chrome, started when first needed.
   private async tab(agentId: string): Promise<Tab> {
     const t = this.tabs.get(agentId)
     if (t) return t
@@ -613,7 +646,7 @@ export class ChromeBrowsers {
     const back = this.resumeAt.get(agentId)
     this.resumeAt.delete(agentId)
     const closing = this.closing.get(agentId)
-    const p = (closing ? closing.then(() => this.launch(agentId, false, back)) : this.launch(agentId, false, back))
+    const p = (closing ? closing.then(() => this.begin(agentId, back)) : this.begin(agentId, back))
       .then(async (tab) => {
         if (back) await this.settle(tab)
         return tab
@@ -631,7 +664,7 @@ export class ChromeBrowsers {
     if (t?.headed) this.tabs.delete(agentId)
     this.wallHeaded.delete(agentId) // back to a headless lane: a wall can ask for a window again
     const p = (t?.headed ? this.shutDown(t) : Promise.resolve())
-      .then(() => this.launch(agentId, false, url))
+      .then(() => this.begin(agentId, url))
       .then(async (tab) => {
         await this.settle(tab)
         return tab
@@ -658,7 +691,7 @@ export class ChromeBrowsers {
     const going = this.relaunching.get(agentId)
     if (going) return going // two calls that met the same wall get the same window
     if (!t || this.starting.has(agentId) || this.handingBack.has(agentId) || this.closing.has(agentId)) return { ...here, headful: false }
-    if (t.headed) return { ...here, headful: this.wallHeaded.has(agentId), shown: t.inView }
+    if (t.headed) return { ...here, headful: this.forSites(agentId), shown: t.inView }
     const site = siteOf(t.url)
     const tried = this.wallTried.get(agentId) ?? new Set<string>()
     if (!site || tried.has(site)) return { ...here, headful: false }
@@ -753,7 +786,7 @@ export class ChromeBrowsers {
       const reply = way === 'direct' ? answer : { ...answer, exit: way }
       // Every answer from a lane that is in a window for a wall says so, so the note the agent reads
       // (shared/wall.ts) stops advising a wait or a takeover that can't help.
-      return this.tabs.get(agentId)?.headed && this.wallHeaded.has(agentId) ? { ...reply, headful: true } : reply
+      return this.forSites(agentId) ? { ...reply, headful: true } : reply
     } finally {
       this.busy.set(agentId, (this.busy.get(agentId) ?? 1) - 1)
       this.used.set(agentId, Date.now())

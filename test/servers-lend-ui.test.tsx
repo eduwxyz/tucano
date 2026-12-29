@@ -89,7 +89,7 @@ describe('lending this computer to a server', () => {
     expect(api.setNode).not.toHaveBeenCalled()
     const at = 1
     const on = await net(true, [{ status: { serverId: 's1', origin: 'https://ana.example.com', state: 'connected' }, bytes: 5_300_000, pages: ['reddit.com', 'olx.com.br'], sites: [{ host: 'alb.reddit.com', at, ok: true }, { host: 'www.reddit.com', at, ok: true }, { host: 'www.olx.com.br', at, ok: true }] }])
-    expect(on).toContain('Pronto')
+    expect(on).toContain('Ligado')
     expect(on).toContain('5.3 MB desde que o app abriu. Últimos sites: reddit.com, olx.com.br')
   })
 
