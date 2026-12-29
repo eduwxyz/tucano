@@ -796,6 +796,7 @@ type ToMain =
   | { type: 'login_item'; open: boolean }
   | { type: 'dock'; hide: boolean }
   | { type: 'holiday'; on: boolean } // the Christmas decoration's switch: the Dock's icon wears the hat too
+  | { type: 'mascot'; tuco: boolean } // Tuco in the toucan's place: on the Dock's icon too
   | { type: 'busy'; busy: boolean }
   | { type: 'lang'; lang: Lang }
   | { type: 'usage-pending'; any: boolean } // usage data waits to leave: the app gives it a second when it quits
@@ -806,6 +807,7 @@ const toMain = (msg: ToMain): void =>
 toMain({ type: 'lang', lang: db.getSettings(DEFAULTS).language })
 if (!serverMode && defaultWorkspace) toMain({ type: 'theme', theme: db.getSettings(DEFAULTS).theme, initial: true })
 if (!serverMode && defaultWorkspace) toMain({ type: 'dock', hide: !!db.getSettings(DEFAULTS).menuBarOnly })
+if (!serverMode && defaultWorkspace) toMain({ type: 'mascot', tuco: !!db.getSettings(DEFAULTS).tucoMascot })
 if (!serverMode && defaultWorkspace) toMain({ type: 'holiday', on: db.getSettings(DEFAULTS).holidayDecor !== false })
 
 // ---------- usage data (src/core/usage-telemetry.ts, docs/telemetry.md) ----------
@@ -4427,6 +4429,7 @@ const api: Handlers = {
     if (patch.openAtLogin !== undefined) toMain({ type: 'login_item', open: patch.openAtLogin })
     if (!serverMode && defaultWorkspace && patch.menuBarOnly !== undefined) toMain({ type: 'dock', hide: !!patch.menuBarOnly })
     if (!serverMode && defaultWorkspace && patch.holidayDecor !== undefined) toMain({ type: 'holiday', on: patch.holidayDecor !== false })
+    if (!serverMode && defaultWorkspace && patch.tucoMascot !== undefined) toMain({ type: 'mascot', tuco: !!patch.tucoMascot })
     if (patch.onboarding?.done) bg(enginesReady.then(() => ensureTuca()), 'ensureTuca') // skipping the introduction still gets the Tuca
     if (patch.language) toMain({ type: 'lang', lang: patch.language })
     // Turned off (one last event says so), on (what the introduction kept goes), or the introduction ended without a yes.

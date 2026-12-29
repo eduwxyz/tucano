@@ -173,6 +173,14 @@
         "to": "icon-natal.png"
       },
       {
+        "from": "build/icon-tuco.png",
+        "to": "icon-tuco.png"
+      },
+      {
+        "from": "build/icon-tuco-natal.png",
+        "to": "icon-tuco-natal.png"
+      },
+      {
         "from": "build/whisper/${os}-${arch}",
         "to": "whisper",
         "filter": [

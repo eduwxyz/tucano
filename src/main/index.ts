@@ -15,6 +15,7 @@ import { homedir, hostname } from 'node:os'
 import { L, langOf, setLang, type Lang } from '../shared/lang'
 import { chirpOf, type BrowserOp, type Settings } from '../shared/types'
 import { isHolidaySeason } from '../shared/holiday'
+import { dockIconFile } from '../shared/mascot'
 import { frameMayLeave, MINI_APP_CSP, wrapMiniApp } from '../shared/mini-app-kit'
 import { appMayCheck, appMayHave, isAppPage, isOutsideLink } from '../shared/links'
 import { Browsers } from './browser'
@@ -206,6 +207,7 @@ type CoreRequest =
   | { type: 'login_item'; open: boolean }
   | { type: 'dock'; hide: boolean }
   | { type: 'holiday'; on: boolean }
+  | { type: 'mascot'; tuco: boolean }
   | { type: 'busy'; busy: boolean }
   | { type: 'lang'; lang: Lang }
   | { type: 'screenshot'; id: string; url: string; width: number; height: number; fullPage: boolean }
@@ -343,22 +345,23 @@ function setDock(hide: boolean): void {
 }
 // Christmas (shared/holiday.ts): the Dock's toucan wears the hat while the season lasts and the
 // default workspace's switch is on. Checked again every hour, so it comes off on January 7th.
-let holidayWanted = false
-let holidayIcon = false
-let holidayTimer: ReturnType<typeof setInterval> | undefined
-function setHolidayIcon(on: boolean): void {
+// The same workspace says whether the toucan is Tuco.
+const dockWants = { holiday: false, tuco: false }
+let dockIcon = dockIconFile(false, false)
+let dockTimer: ReturnType<typeof setInterval> | undefined
+function setDockIcon(wants: Partial<typeof dockWants>): void {
   if (process.platform !== 'darwin' || !app.dock) return
-  holidayWanted = on
+  Object.assign(dockWants, wants)
   const apply = (): void => {
-    const wear = holidayWanted && isHolidaySeason(new Date())
-    if (wear === holidayIcon) return
-    const image = nativeImage.createFromPath(resource(wear ? 'icon-natal.png' : 'icon.png'))
+    const file = dockIconFile(dockWants.tuco, dockWants.holiday && isHolidaySeason(new Date()))
+    if (file === dockIcon) return
+    const image = nativeImage.createFromPath(resource(file))
     if (image.isEmpty()) return
     app.dock?.setIcon(image)
-    holidayIcon = wear
+    dockIcon = file
   }
   apply()
-  holidayTimer ??= setInterval(apply, 60 * 60 * 1000)
+  dockTimer ??= setInterval(apply, 60 * 60 * 1000)
 }
 // The tray's Show in Dock: the setting is the default workspace's, so its core keeps it and says
 // so back (a 'dock' message), the way the switch in Settings does.
@@ -475,7 +478,9 @@ function handleCore(child: UtilityProcess, msg: CoreRequest, workspace: Workspac
   } else if (msg.type === 'dock') {
     if (workspace.isDefault) setDock(msg.hide)
   } else if (msg.type === 'holiday') {
-    if (workspace.isDefault) setHolidayIcon(msg.on)
+    if (workspace.isDefault) setDockIcon({ holiday: msg.on })
+  } else if (msg.type === 'mascot') {
+    if (workspace.isDefault) setDockIcon({ tuco: msg.tuco })
   } else if (msg.type === 'busy') {
     runtime.busy = msg.busy
     syncBusy()
