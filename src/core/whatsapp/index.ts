@@ -693,6 +693,14 @@ export class WhatsApp {
     }
   }
 
+  // What was written in one conversation (chatKey) between two moments, oldest first (src/core/stale.ts).
+  between(key: string, from: number, to: number): { at: number; who: string; mine: boolean; text: string }[] {
+    const cut = key.indexOf('/')
+    const [numberId, chat] = [key.slice(0, cut), key.slice(cut + 1)]
+    const name = this.store.chat(numberId, chat)?.name ?? ''
+    return this.store.messages(numberId, chat, 60).flatMap((m) => (m.at > from && m.at <= to && !m.deleted && m.text.trim() ? [{ at: m.at, who: m.author?.name || name, mine: m.fromMe, text: m.text }] : []))
+  }
+
   // ---------- earlier messages ----------
 
   // The screen's "bring earlier messages" button: the phone is asked and they arrive on their own.
