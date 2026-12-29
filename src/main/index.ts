@@ -22,6 +22,7 @@ import { Browsers } from './browser'
 import { Servers } from './servers'
 import { thisDevice } from './redeem'
 import { placeOf, serverNote, type DesktopPlaces } from '../shared/servers'
+import { launchersOf, setLauncherIcon } from './launcher-icon'
 import { shrinkPicture } from './shrink'
 import { artifactImagePath, fileNameFor, freeName, imageBytesOf, mimeOfImage } from './image-bytes'
 import { bundleOf, moveFromAgentDesk, type Moved } from './migrate'
@@ -363,6 +364,9 @@ function setAppIcon(wants: Partial<typeof iconWants>): void {
   }
   apply()
   if (mac) iconTimer ??= setInterval(apply, 60 * 60 * 1000)
+  // The launcher has the name of the app's command (package.json, executableName).
+  if (process.platform === 'linux' && wants.tuco !== undefined && app.isPackaged && !launch.qa)
+    setLauncherIcon(launchersOf(basename(process.execPath)), resource(appIconFile(wants.tuco, false)), join(dataDir(), 'launcher-icon.png'), process.env['APPIMAGE'] ?? process.execPath, wants.tuco)
 }
 // The tray's Show in Dock: the setting is the default workspace's, so its core keeps it and says
 // so back (a 'dock' message), the way the switch in Settings does.
