@@ -439,7 +439,10 @@ export class Reach {
         .join('\n')
     })
     // Not items(): the conversation is busy now with this very turn.
-    const still = (): boolean => this.changes(person, this.now()).some((i) => i.key === item.key)
+    // The key is shared by everyone waiting on this change. A draft may mention all of them.
+    const still = (): boolean => this.changes(person, this.now()).some((i) =>
+      i.key === item.key && found.waiting.every(({ waiting }) => i.found?.waiting.some((w) => w.waiting.messageId === waiting.messageId))
+    )
     const out = await this.deps.bring!({ ...from, ...(item.agent && item.threadId ? { threadId: item.threadId } : {}), person, task, reach: { sources: [item.source] }, may: () => this.mayWrite(person, this.now()) && still() })
     if (out.state === 'put-off') return undefined
     const at = this.now()

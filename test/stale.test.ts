@@ -182,6 +182,97 @@ afterEach(async () => {
 })
 
 describe('what is noted, and when a model is asked', () => {
+  it('only offers visible stretches after a clear, including when an old thread gets a late reply', async () => {
+    await stale.sweep()
+    go(at(11, 10, 5))
+    const root = say('dm-bia', 'obsolete request from yesterday')
+    db.clearConversation('dm-bia')
+    go(at(11, 10, 6))
+    say('dm-bia', 'obsolete reply to the old request', 'bia', {}, { threadId: root.id })
+    const fresh = say('dm-bia', 'new request for today')
+    go(at(11, 11))
+    expect.soft(db.quietStretches(Date.now(), 0)).toEqual([{ conversationId: 'dm-bia', stretch: '', last: fresh.at, until: 0 }])
+    await stale.sweep()
+    expect(reads).toHaveLength(1)
+    expect(reads[0]!.prompt).toContain(fresh.text)
+    expect(reads[0]!.prompt).not.toContain('obsolete')
+    expect(db.quietStretches(Date.now(), 0)).toEqual([])
+  })
+
+  it.each(['dm-bia', 'dm-davi'])('does not bring back a saved match after clearing its source in %s', async (id) => {
+    await untilFound({ where: 'dm-davi' })
+    const [found] = stale.found(me, Date.now())
+    expect(found).toBeDefined()
+    db.clearConversation(id)
+    expect(stale.found(me, Date.now())).toEqual([])
+    expect(!!db.waiting(found!.waiting[0]!.waiting.id)).toBe(id !== 'dm-bia')
+    expect(!!db.change(found!.change.id)).toBe(id !== 'dm-davi')
+    stale.settle(found!, 'closed') // a late result cannot recreate the pair
+    expect(db.matches(me.id, 'closed')).toEqual([])
+    expect(await comes()).toBeUndefined()
+    expect(turns).toHaveLength(0)
+    expect(firsts()).toEqual([])
+  })
+
+  it('drops a pending read if its conversation is cleared while loading settings', async () => {
+    await stale.sweep()
+    go(at(11, 10, 5))
+    say('dm-bia', 'obsolete request from yesterday')
+    go(at(11, 11))
+    const ask = vi.fn(async () => '{}')
+    const reader = new Stale({
+      db, ask, on: () => true, busy: () => false, blocked: () => false,
+      settings: async () => { db.clearConversation('dm-bia'); return settings }
+    })
+    await reader.sweep()
+    expect(ask).not.toHaveBeenCalled()
+  })
+
+  it('does not revive a cleared note when an unrelated conversation is read', async () => {
+    await untilFound()
+    const w = db.openWaiting(me.id, 0)[0]!
+    go(at(14, 13))
+    say('dm-davi', 'another customer bought shoes')
+    go(at(14, 13, 30))
+    readAnswer = (t) => {
+      db.clearConversation('dm-bia')
+      return { settled: [{ id: 'w1', from: lineOf(t, 'another customer') }] }
+    }
+    await stale.sweep()
+    expect(db.waiting(w.id)).toBeUndefined()
+    expect(db.quietStretches(Date.now(), 0).some((x) => x.conversationId === 'dm-davi')).toBe(true)
+  })
+
+  it('withdraws a draft when one of two waiting conversations is cleared as the agent writes', async () => {
+    await untilFound({ where: 'dm-davi' })
+    const { waiting, match } = stale.found(me, Date.now())[0]!.waiting[0]!
+    db.createConversation({ id: 'shop', kind: 'channel', name: 'shop', members: ['bia'] })
+    const other = say('shop', 'Another customer wants the same size', me, undefined, { at: waiting.at })
+    db.saveWaiting({ ...waiting, id: 'second', conversationId: 'shop', messageId: other.id, said: other.text, who: 'Alice' })
+    db.saveMatch({ ...match, waitingId: 'second' })
+    expect(stale.found(me, Date.now())[0]!.waiting).toHaveLength(2)
+    agentDoes = async () => {
+      db.clearConversation('shop')
+      return 'Carla and Alice can order now.'
+    }
+    expect(await comes()).toBeUndefined()
+    expect(turns).toHaveLength(1)
+    expect(stale.found(me, Date.now())[0]?.waiting.map((x) => x.waiting.who)).toEqual(['Carla'])
+  })
+
+  it('skips a comparison cleared while loading settings', async () => {
+    await untilFound({ where: 'dm-davi' })
+    const { change } = stale.found(me, Date.now())[0]!
+    db.saveChange({ ...change, id: 'again' })
+    const ask = vi.fn(async () => '{}')
+    const reader = new Stale({
+      db, ask, on: () => true, busy: () => false, blocked: () => false,
+      settings: async () => { db.clearConversation('dm-bia'); return settings }
+    })
+    await reader.sweep()
+    expect(ask).not.toHaveBeenCalled()
+  })
+
   it('notes who is waiting and what changed, and compares the two only once both are there', async () => {
     await untilFound()
     expect(reads).toHaveLength(2)
