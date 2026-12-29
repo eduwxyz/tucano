@@ -91,6 +91,7 @@ declare global {
         local: () => void // back to this computer's Tucano
         forget: (id: string) => Promise<boolean>
         setNode: (id: string, on: boolean) => void // lends this computer to that server, or stops
+        setNet?: (id: string, on: boolean) => void // lets that server's browsers use this computer's internet, or stops
         openAgents?: (id: string) => void // that server on screen, at Connectors: the agents that use this computer
         onChanged: (cb: () => void) => () => void // returns the unsubscribe
       }
@@ -101,6 +102,9 @@ declare global {
 let port: MessagePort | null = null
 let seq = 0
 const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
+
+// An explicit refusal is different from losing the reply to a request that may have run.
+export class RpcRejection extends Error {}
 
 // Resolves once the core's port arrives. Events flow to onEvent from then on.
 export function connect(onEvent: (e: CoreEvent) => void): Promise<void> {
@@ -115,8 +119,8 @@ export function connect(onEvent: (e: CoreEvent) => void): Promise<void> {
         const p = pending.get(data.id)
         if (!p) return
         pending.delete(data.id)
-        if ('transport' in data) p.reject(new Error(data.transport === 413 ? L('ui.rpc.tooLarge') : L('ui.rpc.noConfirmation')))
-        else if (data.error !== undefined) p.reject(new Error(data.error))
+        if ('transport' in data) p.reject(data.transport === 413 ? new RpcRejection(L('ui.rpc.tooLarge')) : new Error(L('ui.rpc.noConfirmation')))
+        else if (data.error !== undefined) p.reject(new RpcRejection(data.error))
         else p.resolve(data.result)
       }
       resolve()
@@ -136,16 +140,22 @@ export function disconnect(): void {
   pending.clear()
 }
 
-export function call<M extends Method>(method: M, ...params: Params<M> extends undefined ? [] : [Params<M>]): Promise<Result<M>> {
-  if (!port) return Promise.reject(down ? downError() : new Error(L('ui.rpc.tucanoIsStillStartingTry')))
+type Args<M extends Method> = Params<M> extends undefined ? [] : [Params<M>]
+
+export function call<M extends Method>(method: M, ...params: Args<M>): Promise<Result<M>> {
+  return callWithTimeout(method === 'sendMessage' || method === 'openDm' ? 120_000 : undefined, method, ...params)
+}
+
+export function callWithTimeout<M extends Method>(timeoutMs: number | undefined, method: M, ...params: Args<M>): Promise<Result<M>> {
+  if (!port) return Promise.reject(new RpcRejection(down ? downError().message : L('ui.rpc.tucanoIsStillStartingTry')))
   const id = ++seq
   const req: Request = { id, method, params: params[0] }
   return new Promise((resolve, reject) => {
     // A successful POST can still lose its reply on the event stream. Never retry a send automatically.
-    const timer = method === 'sendMessage' || method === 'openDm' ? setTimeout(() => {
+    const timer = timeoutMs === undefined ? undefined : setTimeout(() => {
       pending.delete(id)
       reject(new Error(L('ui.rpc.noConfirmation')))
-    }, 120_000) : undefined
+    }, timeoutMs)
     pending.set(id, {
       resolve: (value) => { clearTimeout(timer); resolve(value as Result<M>) },
       reject: (error) => { clearTimeout(timer); reject(error) }

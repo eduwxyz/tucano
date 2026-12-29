@@ -25,6 +25,7 @@ import { Accounts, accountNavigation, accountSite, ownerEmail } from './account'
 import { codeMinutes, PairCodes } from './pair-codes'
 import { htmlPage, pairLinkPage, pairPost, type PairDoor } from './pair-http'
 import { NodeLinkHttp } from './node-link-http'
+import { NetLinkHttp } from './net-link-http'
 import { HOOK_PATH, hookRequest } from './hook-http'
 import { WHATSAPP_PATH, whatsappRequest } from './whatsapp-http'
 import { Preview } from './preview'
@@ -137,6 +138,8 @@ function ask<T>(msg: Record<string, unknown>, timeoutMs = 10_000): Promise<T | u
 }
 // Computers lent to this server (shared/node-link.ts): each link's port goes to the core, as a page's does.
 const nodeLinks = new NodeLinkHttp((data, port) => toCore(data, [port as unknown as Port]))
+// And a person's internet, lent to this server's browsers (NODE_NET_PATH).
+const netLinks = new NetLinkHttp((data, port) => toCore(data, [port as unknown as Port]))
 const signins = new Signins((key) => ask<Person | { removed: true } | undefined>({ type: 'auth', key }))
 const grants = new Grants((person, what) => ask<boolean>({ type: 'access', person, ...what }))
 
@@ -163,7 +166,7 @@ function fromCore(msg: CoreRequest): void {
   // Removed, or their role changed: what the server remembered of them goes (see personNotice).
   // A person removed, or one of their keys (or their role) changed: their computers' lines end at once. Each
   // computer calls again in a moment, with its key checked anew: a removed one is turned away.
-  if ((msg.type === 'person-removed' || msg.type === 'person-changed') && msg.id) nodeLinks.closeAll(msg.id)
+  if ((msg.type === 'person-removed' || msg.type === 'person-changed') && msg.id) (nodeLinks.closeAll(msg.id), netLinks.closeAll(msg.id))
   if (personNotice(msg, { signins, grants, viewers, streams })) return
   // Only to the pages of the people it's for.
   if (msg.type === 'notify') {
@@ -540,6 +543,9 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
 
   // A computer lent to this server, calling in with its own key (shared/node-link.ts).
   if (nodeLinks.handles(url)) return nodeLinks.handle(req, res, url, who.owner ? who : { person: who.person, key: keyHash(req) }, BASE_HEADERS)
+
+  // A person's internet comes as a WebSocket (below): asked for plainly, by a computer finding out why it was refused.
+  if (netLinks.handles(req)) return void res.writeHead(426, { ...BASE_HEADERS, upgrade: 'websocket' }).end()
 
   if (url.pathname === '/events') {
     // Gone while signing in was being checked: its close has passed, so nothing below would ever be undone.
@@ -980,11 +986,18 @@ if (configuredOwner) await ask({ type: 'owner-email', ...configuredOwner })
 toCore(null, [watcher])
 toCore({ type: 'server-view' })
 
-// WebSockets: only an agent's page at its preview address has any (a dev server reloading itself).
+// WebSockets: an agent's page at its preview address (a dev server reloading itself), and a person's internet lent
+// to this server, signed in with the key its app keeps, as every other request of that app is.
 server.on('upgrade', (req: IncomingMessage, socket: Socket, head: Buffer) => {
   const p = preview?.portOf(req.headers.host)
   if (p) preview!.upgrade(req, socket, head, p)
-  else socket.destroy()
+  else if (netLinks.handles(req)) {
+    const ip = clientIp(req, trustProxy)
+    void netLinks.upgrade(req, socket, head, ip, async () => {
+      const r = await signIn({ cookie: cookieToken(req), offered: undefined, ip, doors, isOwnerToken: sameToken, strongOwnerToken: !process.env['TUCANO_TOKEN'], lookup: (key) => signins.lookup(key, false) })
+      return r.status === 'owner' ? { owner: true } : r.status === 'person' ? { person: r.person.id } : undefined
+    })
+  } else socket.destroy()
 })
 
 server.listen(port, host, () => {

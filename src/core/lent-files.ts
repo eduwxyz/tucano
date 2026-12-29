@@ -168,7 +168,14 @@ export function lentStep(tool: string, args: Record<string, unknown>): { label: 
   const said = plain(args['title'])
   if (tool === NODE_SHOW_FILE) return { label: L('core.computer.showed'), what: said || plain(String(args['path'] ?? '').split(/[/\\]/).pop()) }
   if (tool === NODE_SCREENSHOT) return { label: L('core.computer.tookAScreenshot'), what: said || plain(args['url']) }
-  return undefined
+  const file = LENT_FILE_STEPS[tool]
+  return file && { label: file(), what: plain(String(args['path'] ?? '').split(/[/\\]/).pop()) }
+}
+
+const LENT_FILE_STEPS: Record<string, () => string> = {
+  node_read_file: () => L('core.computer.read'),
+  node_write_file: () => L('core.computer.wrote'),
+  node_edit_file: () => L('core.computer.edited')
 }
 
 const plain = (s: unknown): string => (typeof s === 'string' ? s.replace(/\p{C}/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE) : '')

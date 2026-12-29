@@ -9,11 +9,11 @@ import { Icon } from './ui'
 import { AppsCard } from './Apps'
 import { call } from '../rpc'
 import { updateSettings, useStore } from '../store'
-import type { NodeInfo, NodeLogEntry } from '../../../shared/types'
+import type { NetLent, NodeInfo, NodeLogEntry } from '../../../shared/types'
 import type { UplinkStatus } from '../../../shared/node-link'
 import { FoldToggle } from './Fold'
 
-type Server = { id: string; name: string; origin: string; open: boolean; node: boolean; own?: boolean }
+type Server = { id: string; name: string; origin: string; open: boolean; node: boolean; net?: boolean; own?: boolean }
 
 export const hasServers = (): boolean => !!window.tucano?.servers
 
@@ -88,6 +88,7 @@ export function ServersCard(): ReactNode {
               </div>
             </div>
             <Lend server={s} status={links.find((l) => l.serverId === s.id)} main={main} folders={node?.folders ?? []} />
+            {window.tucano.servers?.setNet && <Internet server={s} lent={node?.nets?.find((n) => n.status.serverId === s.id)} main={main} />}
           </div>
         ))}
       </Card>
@@ -250,6 +251,37 @@ function Lend({ server, status, main, folders }: { server: Server; status?: Upli
             </div>
             {error && <p className="note note--error">{error}</p>}
           </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// Under a server: let its agents' browsers go out through this computer's internet (core/net-link.ts), or stop.
+// Apart from lending the computer itself: a person may want only this.
+function Internet({ server, lent, main }: { server: Server; lent?: NetLent; main: boolean }): ReactNode {
+  const turn = async (on: boolean): Promise<void> => {
+    if (on && !(await confirmDialog({ title: L('ui.servers.net.ask', { name: server.name }), body: L('ui.servers.net.askBody'), confirm: L('ui.servers.letIt') }))) return
+    window.tucano.servers!.setNet!(server.id, on)
+  }
+  const shown = server.net && lent ? LINK[lent.status.state] : undefined
+  const pages = lent?.pages ?? []
+  return (
+    <div className="server-lend">
+      <Toggle on={!!server.net} label={L('ui.servers.net.title')} onChange={(on) => void turn(on)} />
+      <div className="grow">
+        <span className="small">{L('ui.servers.net.title')}</span>
+        {!server.net && <p className="muted small">{L('ui.servers.net.about')}</p>}
+        {server.net && !main && <p className="muted small">{L('ui.servers.mainWorkspaceSharesThisComputer')}</p>}
+        {shown && (
+          <p className={`small server-lend__state ${shown.tone}`} role={shown.tone === 'is-bad' ? 'alert' : undefined}>
+            {lent!.status.error ?? L(lent!.status.state === 'connected' ? 'ui.servers.net.connected' : 'ui.servers.link.connecting')}
+          </p>
+        )}
+        {server.net && pages.length > 0 && (
+          <p className="muted small" title={lent!.sites.map((s) => s.host).join('\n')}>
+            {L('ui.servers.net.used', { mb: (lent!.bytes / 1e6).toFixed(lent!.bytes < 1e7 ? 1 : 0), sites: pages.join(', ') })}
+          </p>
         )}
       </div>
     </div>

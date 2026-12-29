@@ -151,6 +151,16 @@ describe('the usage data, from the real core', () => {
     for (const c of captured) expect(c.body.toLowerCase()).not.toContain(MARK)
   })
 
+  it('counts a longer piece of work once it is over, in numbers, and says nothing of a quick reply', async () => {
+    const channel = (await owner.call<{ conversations: { id: string; kind: string }[] }>('snapshot')).conversations.find((c) => c.kind === 'channel')!.id
+    const works = (): Record<string, unknown>[] => captured.filter((c) => c.event.payload.name === 'work_done').map((c) => c.event.payload.properties)
+    expect(works()).toEqual([]) // every reply so far was a short one, of one agent
+    await owner.call('sendMessage', { conversationId: channel, text: `@lia delegue a nina: escreva o texto ${MARK}` })
+    await arrive('work_done')
+    expect(works()[0]).toMatchObject({ status: 'done', agents: 2, subjects: 0, files: 0, lines: 0, pictures: 0, left_running: 0, copies: 0, duration_ms: expect.any(Number), waited_ms: 0, stages: expect.any(Number) })
+    for (const c of captured) expect(c.body.toLowerCase()).not.toContain(MARK)
+  })
+
   it("names a person by their own id for this, never their internal one, and no call hands it out", async () => {
     const theirs = db.telemetryId(db.ownerId())
     const byPerson = captured.filter((c) => c.event.payload.profileId)

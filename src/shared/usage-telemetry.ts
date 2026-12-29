@@ -2,6 +2,7 @@
 // right before it leaves. Every property is from a closed list, a bounded count, a version or a yes/no;
 // anything else is dropped, so a name, a text, a path, an id or an error message can't get through even
 // by mistake. docs/telemetry.md lists the same, for people.
+import { CAPTCHA_VENDORS } from './captcha'
 import { LANGS } from './lang'
 import { SKINS } from './skins'
 import { CATALOG } from './connector-catalog'
@@ -32,7 +33,13 @@ export const EFFORT_IDS = ['low', 'medium', 'high', 'xhigh', 'none'] as const
 export const ORIGINS = ['person', 'routine', 'agent', 'webhook', 'other'] as const
 export const END_STATES = ['done', 'error', 'stopped'] as const
 // 'event': a routine a connector's new item set off (a poll trigger).
+// A site checking for robots, met by an agent's browser, and how it ended (core/browser.ts).
+export const BOT_CHECKS = ['challenge', 'blocked', 'captcha'] as const
+export const BROWSER_EXITS = ['direct', 'home', 'proxy'] as const // straight out, through the person's computer, through their proxy
+export const BOT_CHECK_RESULTS = ['passed', 'ticked', 'solved', 'stuck'] as const
 export const TRIGGERS = ['schedule', 'webhook', 'manual', 'event'] as const
+// What a person pointed at to ask for a change: a line of code or a spot on a picture.
+export const CHANGE_ON = ['code', 'picture'] as const
 export const ERROR_AREAS = ['turn', 'action', 'connector', 'engine'] as const
 // What kind of error a person was shown, never its text (shared/errors.ts errorKind).
 export const ERROR_CODES = [
@@ -112,8 +119,24 @@ function eventRules(): Record<string, Record<string, Rule>> {
       cache_read_tokens: TOKENS,
       cache_write_tokens: TOKENS,
       tool_calls: count(100_000),
-      compacted: { kind: 'bool' }
+      compacted: { kind: 'bool' },
+      helpers: { kind: 'bool' }
     },
+    work_done: {
+      status: oneOf(END_STATES),
+      duration_ms: MS,
+      waited_ms: MS,
+      agents: count(1_000),
+      subjects: count(1_000),
+      stages: count(1_000),
+      files: count(100_000),
+      lines: count(10_000_000),
+      pictures: count(10_000),
+      left_running: count(1_000),
+      copies: count(1_000)
+    },
+    change_asked: { on: oneOf(CHANGE_ON), notes: count(1_000), files: count(1_000) },
+    bot_check: { kind: oneOf(BOT_CHECKS), vendor: oneOf(CAPTCHA_VENDORS), result: oneOf(BOT_CHECK_RESULTS), window: { kind: 'bool' }, exit: oneOf(BROWSER_EXITS) },
     routine_run: { trigger: oneOf(TRIGGERS), status: oneOf(END_STATES), duration_ms: MS },
     connector_added: { type: oneOf([...CATALOG.map((c) => c.id), 'custom']), result: oneOf(['ok', 'failed']) },
     error_shown: { area: oneOf(ERROR_AREAS), code: oneOf(ERROR_CODES), action: oneOf(USAGE_ACTIONS) },
@@ -148,6 +171,9 @@ export type UsageEventName =
   | 'engine_connected'
   | 'agent_created'
   | 'turn_completed'
+  | 'work_done'
+  | 'change_asked'
+  | 'bot_check'
   | 'routine_run'
   | 'connector_added'
   | 'error_shown'
@@ -165,7 +191,7 @@ export type UsageEventName =
 export const isUsageEvent = (name: unknown): name is UsageEventName => typeof name === 'string' && Object.hasOwn(eventRules(), name)
 
 // The only events a window may hand the core (trackUsage): the rest the core sees for itself.
-export const CLIENT_EVENTS: readonly UsageEventName[] = ['onboarding_step', 'onboarding_completed', 'screen_viewed', 'window_closed', 'feature_used', 'lost_signal']
+export const CLIENT_EVENTS: readonly UsageEventName[] = ['onboarding_step', 'onboarding_completed', 'screen_viewed', 'window_closed', 'feature_used', 'change_asked', 'lost_signal']
 
 export type UsageProps = Record<string, string | number | boolean | string[]>
 

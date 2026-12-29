@@ -336,7 +336,7 @@ describe("the connectors' tools", () => {
         try {
           offered.push((await client.listTools()).tools.map((t) => t.name).filter((n) => n.startsWith('tasks__')))
           await script(async (name) => {
-            const r = (await client.callTool({ name: `tasks__${name}`, arguments: {} })) as CallToolResult
+            const r = (await client.callTool({ name: `tasks__${name}`, arguments: { _stage: 'Work' } })) as CallToolResult
             return r.isError ? 'refused' : r.content.some((c) => c.type === 'text' && c.text === 'ok') ? 'ran' : 'waits'
           })
           yield { type: 'done', text: 'done', usage: { inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 } }

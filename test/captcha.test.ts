@@ -1,0 +1,240 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { Browser, browserTools, CAPTCHA, describePage, type BotCheck, type BrowserHost } from '../src/core/browser'
+import { Db } from '../src/core/db'
+import { VirtualDisplay, xauthority } from '../src/core/display'
+import { callTool, fakeEngine } from '../src/core/engines/fake'
+import type { Engine } from '../src/core/engines/types'
+import { Gateway } from '../src/core/gateway'
+import { Runner } from '../src/core/runs'
+import { alwaysRules, captchaRule, kindOfRule } from '../src/shared/always'
+import { captchaFirst, captchaSized, frameCaptcha, readMoves } from '../src/shared/captcha'
+import type { Agent, BrowserReply, Settings } from '../src/shared/types'
+import { readWall, type PageSigns } from '../src/shared/wall'
+
+describe('what a captcha is', () => {
+  it('goes by the address of the frame, and only by its vendor’s own', () => {
+    expect(frameCaptcha('https://www.google.com/recaptcha/api2/anchor?ar=1&k=x&size=normal')).toEqual({ vendor: 'recaptcha', part: 'checkbox' })
+    expect(frameCaptcha('https://www.google.com/recaptcha/enterprise/bframe?k=x')).toEqual({ vendor: 'recaptcha', part: 'puzzle' })
+    expect(frameCaptcha('https://www.google.com/recaptcha/api2/anchor?size=invisible')).toBeUndefined()
+    expect(frameCaptcha('https://newassets.hcaptcha.com/captcha/v1/a/static/hcaptcha.html#frame=checkbox&id=0')).toEqual({ vendor: 'hcaptcha', part: 'checkbox' })
+    expect(frameCaptcha('https://newassets.hcaptcha.com/captcha/v1/a/static/hcaptcha.html#frame=challenge&id=0')).toEqual({ vendor: 'hcaptcha', part: 'puzzle' })
+    expect(frameCaptcha('https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0')).toEqual({ vendor: 'turnstile', part: 'checkbox' })
+    for (const other of ['https://hcaptcha.com.evil.example/#frame=challenge', 'https://evilhcaptcha.com/#frame=challenge', 'http://challenges.cloudflare.com/x', 'https://www.google.com/maps', 'about:blank', ''])
+      expect(frameCaptcha(other), other).toBeUndefined()
+  })
+
+  it('has the size of one, and the puzzle comes before the box that opened it', () => {
+    const box = { x: 0, y: 0, w: 300, h: 65 }
+    expect(captchaSized('checkbox', box)).toBe(true)
+    expect(captchaSized('checkbox', { ...box, w: 1, h: 1 })).toBe(false)
+    expect(captchaSized('puzzle', { ...box, w: 1280, h: 800 })).toBe(false)
+    expect(captchaFirst([{ vendor: 'hcaptcha', part: 'checkbox', box }, { vendor: 'hcaptcha', part: 'puzzle', box }])?.part).toBe('puzzle')
+  })
+
+  it('takes moves inside the picture, all of them or none', () => {
+    const size = { w: 400, h: 580 }
+    expect(readMoves([{ kind: 'click', x: 10, y: 20 }, { kind: 'drag', x: 5, y: 500, x2: 200 }], size)).toEqual([
+      { kind: 'click', x: 10, y: 20 },
+      { kind: 'drag', x: 5, y: 500, x2: 200, y2: 500 }
+    ])
+    expect(readMoves([{ kind: 'hold', x: 1, y: 1, ms: 99_999 }], size)).toEqual([{ kind: 'hold', x: 1, y: 1, ms: 15_000 }])
+    for (const bad of [[], 'click', [{ kind: 'click', x: 401, y: 1 }], [{ kind: 'click', x: 1, y: 1 }, { kind: 'drag', x: 1, y: 1 }], [{ kind: 'click', x: 'a', y: 1 }], [null]]) expect(readMoves(bad, size)).toBeUndefined()
+  })
+
+  it('knows Cloudflare’s page in another language', () => {
+    const signs: PageSigns = { chars: 260, more: false, words: 'nopecha.com ellenőrzés folyamatban', links: 2, fields: 0, buttons: 0, password: 0, frames: [], marks: ['cloudflare-challenge'] }
+    expect(readWall(signs, { url: 'https://nopecha.com/demo/cloudflare', title: 'Egy pillanat…' })?.kind).toBe('challenge')
+    expect(readWall({ ...signs, marks: [], words: 'não é possível acessar a página (erro 403 ) por favor, tente' }, { url: 'https://www.magazineluiza.com.br/' })?.kind).toBe('blocked')
+  })
+})
+
+describe('the screen in memory', () => {
+  it('has a password of its own, in the format X reads', () => {
+    const file = xauthority(Buffer.alloc(16, 7))
+    expect(file.subarray(0, 6)).toEqual(Buffer.from([255, 255, 0, 0, 0, 0]))
+    expect(file.subarray(6, 26).toString('latin1')).toBe('\0\x12MIT-MAGIC-COOKIE-1')
+    expect(file.subarray(26)).toEqual(Buffer.concat([Buffer.from([0, 16]), Buffer.alloc(16, 7)]))
+  })
+
+  it('is no screen where the program is missing or won’t start', async () => {
+    expect(new VirtualDisplay(10, 10, undefined).can).toBe(process.platform === 'linux' && new VirtualDisplay(10, 10).can)
+    const broken = new VirtualDisplay(10, 10, join(tmpdir(), 'no-xvfb-here'))
+    expect(await broken.env()).toBeUndefined()
+    expect(broken.can).toBe(false)
+  })
+})
+
+const lia: Agent = { id: 'lia-0001', name: 'Lia', handle: 'lia', role: '', color: 'rose', instructions: '', modelId: 'opus', effort: 'high', limit: 1_000_000, used: 0, grants: {}, memory: 'read', computer: false, browser: true, archived: false }
+const SITE = 'loja.example'
+const box = { x: 0, y: 0, w: 400, h: 580 }
+const ctx = { conversationId: 'c1', messageId: 'm1' }
+const said = (r: { content: unknown[] }): string => (r.content as { type: string; text?: string }[]).filter((c) => c.type === 'text').map((c) => c.text).join('\n')
+const pictures = (r: { content: unknown[] }): number => (r.content as { type: string }[]).filter((c) => c.type === 'image').length
+
+// A site whose box opens a puzzle, which the click at 100,100 answers.
+function fakeSite(o: { opens?: 'puzzle' | 'nothing' | 'box' } = {}): { host: BrowserHost; ops: { op: string; args?: Record<string, unknown> }[]; state: { captcha: 'box' | 'puzzle' | 'none' } } {
+  const state = { captcha: 'box' as 'box' | 'puzzle' | 'none' }
+  const ops: { op: string; args?: Record<string, unknown> }[] = []
+  const host: BrowserHost = async (_lane, op, args) => {
+    ops.push({ op, args })
+    const seen = (): Partial<BrowserReply> => (state.captcha === 'none' ? {} : { captcha: { vendor: 'recaptcha', part: state.captcha === 'box' ? 'checkbox' : 'puzzle', box } })
+    const here: BrowserReply = { url: `https://www.${SITE}/entrar`, title: 'Entrar', frame: 'anBlZw==', w: 1280, h: 800, shown: false }
+    if (op !== 'captcha') return { ...here, ...(op === 'snapshot' ? { elements: [], ...seen() } : {}) }
+    const was = state.captcha === 'none' ? {} : { captchaWas: 'recaptcha' as const }
+    if (args?.['tick'] && state.captcha === 'box') state.captcha = o.opens === 'nothing' ? 'none' : o.opens === 'box' ? 'box' : 'puzzle'
+    const moves = args?.['moves'] as { x: number; y: number }[] | undefined
+    if (moves?.some((m) => m.x === 100 && m.y === 100)) state.captcha = 'none'
+    return { ...here, ...was, ...seen(), ...(state.captcha === 'puzzle' ? { picture: { data: 'anBlZw==', w: 690, h: 1000 } } : {}) }
+  }
+  return { host, ops, state }
+}
+
+describe('an agent on a captcha', () => {
+  let db: Db
+  let dir: string
+  let checks: BotCheck[]
+  const browserOf = (host: BrowserHost): Browser => new Browser({ host, db, dataDir: dir, emit: () => {}, me: () => 'Edu', wallWaitMs: 0, onCheck: (e) => checks.push(e) })
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'ad-captcha-'))
+    db = new Db(join(dir, 'test.db'))
+    db.saveAgent(lia)
+    checks = []
+  })
+
+  it('is told of it on the page, by the tool that deals with it', () => {
+    expect(describePage({ url: 'https://x.example', title: 'X', captcha: { vendor: 'hcaptcha', part: 'checkbox', box } })).toContain(CAPTCHA)
+    expect(browserTools().find((t) => t.name === CAPTCHA)).toBeTruthy()
+  })
+
+  it('that only wants its box ticked passes with no question', async () => {
+    const site = fakeSite({ opens: 'nothing' })
+    const out = await browserOf(site.host).call(lia, CAPTCHA, {}, ctx)
+    expect(out.approval).toBeUndefined()
+    expect(out.result.isError).toBeFalsy()
+    expect(checks).toEqual([{ kind: 'captcha', vendor: 'recaptcha', result: 'ticked', window: false, exit: 'direct' }])
+  })
+
+  it('with a puzzle asks first, and shows none of it until allowed; then answers it', async () => {
+    const site = fakeSite()
+    const b = browserOf(site.host)
+    const asked = await b.call(lia, CAPTCHA, {}, ctx)
+    expect(asked.approval).toMatchObject({ args: { captcha: SITE, vendor: 'recaptcha' }, granted: false })
+    expect(pictures(asked.result)).toBe(0)
+    // Not yet allowed: moves go nowhere.
+    expect((await b.call(lia, CAPTCHA, { moves: [{ kind: 'click', x: 100, y: 100 }] }, ctx)).result.isError).toBe(true)
+    expect(site.ops.some((o) => o.args?.['moves'])).toBe(false)
+
+    expect((await b.approved(lia, asked.approval!.args)).ok).toBe(true)
+    const shown = await b.call(lia, CAPTCHA, {}, ctx)
+    expect(pictures(shown.result)).toBe(1)
+    expect(said(shown.result)).toContain('690')
+    expect((await b.call(lia, CAPTCHA, { moves: [{ kind: 'click', x: 700, y: 1 }] }, ctx)).result.isError).toBe(true) // off the picture
+    const done = await b.call(lia, CAPTCHA, { moves: [{ kind: 'click', x: 100, y: 100 }], final: true }, ctx)
+    expect(done.result.isError).toBeFalsy()
+    expect(site.state.captcha).toBe('none')
+    expect(checks.at(-1)).toMatchObject({ result: 'solved' })
+  })
+
+  it('stops after three answers that don’t pass, and leaves it to the person', async () => {
+    const site = fakeSite()
+    const b = browserOf(site.host)
+    b.allowCaptcha(lia, SITE)
+    await b.call(lia, CAPTCHA, {}, ctx)
+    const wrong = { moves: [{ kind: 'click', x: 5, y: 5 }], final: true }
+    expect(pictures((await b.call(lia, CAPTCHA, wrong, ctx)).result)).toBe(1)
+    expect(pictures((await b.call(lia, CAPTCHA, wrong, ctx)).result)).toBe(1)
+    const over = await b.call(lia, CAPTCHA, wrong, ctx)
+    expect(over.result.isError).toBe(true)
+    expect(said(over.result)).toContain('ask_user')
+    const n = site.ops.length
+    expect((await b.call(lia, CAPTCHA, {}, ctx)).result.isError).toBe(true)
+    expect(site.ops).toHaveLength(n) // nothing more was tried on the page
+    // I took it over and gave it back: what is there now is a new one.
+    b.setShown('lia-0001', true)
+    b.setShown('lia-0001', false)
+    expect(pictures((await b.call(lia, CAPTCHA, {}, ctx)).result)).toBe(1)
+  })
+
+  it('says so when ticking the box doesn’t convince the site', async () => {
+    const out = await browserOf(fakeSite({ opens: 'box' }).host).call(lia, CAPTCHA, {}, ctx)
+    expect(out.approval).toBeUndefined()
+    expect(checks).toEqual([{ kind: 'captcha', vendor: 'recaptcha', result: 'stuck', window: false, exit: 'direct' }])
+  })
+
+  it('can be allowed for good, one site at a time, never in someone’s own profile', () => {
+    const a = { connectorId: 'navegador', tool: CAPTCHA, args: { captcha: SITE }, highRisk: false }
+    expect(alwaysRules(a)).toEqual([captchaRule(SITE)])
+    expect(kindOfRule(captchaRule(SITE).slice('navegador:'.length))).toContain(SITE)
+    expect(alwaysRules({ ...a, account: 'ana' })).toEqual([])
+    expect(alwaysRules({ connectorId: 'navegador', tool: 'browser_click', args: { target: 'Publicar' }, highRisk: false })).toEqual([])
+  })
+})
+
+describe('the permission, through a reply', () => {
+  const ready = { installed: true, loggedIn: true }
+  const settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' } as Settings
+  async function reply(agent: Partial<Agent>, run: (o: { db: Db; r: Runner; results: { content: { type: string; text?: string }[] }[] }) => Promise<void>): Promise<void> {
+    const dataDir = mkdtempSync(join(tmpdir(), 'ad-captcha-run-'))
+    const db = new Db(join(dataDir, 'test.db'))
+    db.saveAgent({ ...lia, ...agent })
+    db.createConversation({ id: 'c1', kind: 'channel', name: 'compras', members: [lia.id] })
+    const browser = new Browser({ host: fakeSite().host, db, dataDir, emit: () => {}, me: () => 'Edu', wallWaitMs: 0 })
+    const gateway = new Gateway()
+    await gateway.start()
+    const results: { content: { type: string; text?: string }[] }[] = []
+    const claude: Engine = {
+      id: 'claude',
+      async *run(turn) {
+        await callTool(turn.mcpUrl!, 'browser_open', { url: `https://www.${SITE}/entrar` })
+        results.push((await callTool(turn.mcpUrl!, CAPTCHA, {})) as (typeof results)[number])
+        yield { type: 'done', text: 'ok', usage: { inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 } }
+      }
+    }
+    const others = Object.fromEntries((['codex', 'opencode', 'pi', 'antigravity', 'cursor', 'grok', 'cline', 'hermes', 'endpoint', 'copilot', 'dsh'] as const).map((id) => [id, fakeEngine(id)]))
+    const r = new Runner({ db, engines: { claude, ...others } as never, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'w-')), gateway, browser })
+    await run({ db, r, results })
+    await gateway.stop()
+  }
+
+  it('asked once, it goes on by itself; "always" keeps it for that site, and it isn’t asked again', async () => {
+    await reply({}, async ({ db, r, results }) => {
+      await r.send('c1', '@lia entra na loja')
+      await r.idle()
+      const [ap] = db.approvals()
+      expect(ap).toMatchObject({ connectorId: 'navegador', tool: CAPTCHA, args: { captcha: SITE }, state: 'pending' })
+      expect(db.message(ap!.messageId)!.run!.artifactIds).toHaveLength(1) // the card shows the screen
+      expect(pictures(results[0]!)).toBe(0)
+      await r.decide(ap!.id, 'approved', undefined, true)
+      await r.idle()
+      expect(db.agent(lia.id)!.autoApprove).toEqual([captchaRule(SITE)])
+      expect(pictures(results.at(-1)!)).toBe(1)
+      await r.send('c1', '@lia de novo')
+      await r.idle()
+      expect(db.approvals()).toHaveLength(1)
+    })
+  })
+
+  it('refused, it doesn’t try', async () => {
+    await reply({}, async ({ db, r, results }) => {
+      await r.send('c1', '@lia entra na loja')
+      await r.idle()
+      await r.decide(db.approvals()[0]!.id, 'refused')
+      await r.idle()
+      expect(results.every((x) => pictures(x) === 0)).toBe(true)
+      expect(db.agent(lia.id)!.autoApprove ?? []).toEqual([])
+    })
+  })
+
+  it('with no guardrails it isn’t asked at all', async () => {
+    await reply({ autonomy: 'free', outsideGuard: false }, async ({ db, r, results }) => {
+      await r.send('c1', '@lia entra na loja')
+      await r.idle()
+      expect(db.approvals()).toEqual([])
+      expect(pictures(results[0]!)).toBe(1)
+      expect(db.message(db.messages().at(-1)!.id)!.run!.artifactIds ?? []).toEqual([]) // and no picture of a question nobody was asked
+    })
+  })
+})

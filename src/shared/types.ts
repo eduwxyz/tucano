@@ -6,9 +6,12 @@ import type { ClassifierConfig, ClassifierJob } from './classifiers'
 import type { ChannelLayout } from './channel-layout'
 import type { Answer, Decision } from './questions'
 import type { InboxDoc, InboxDocDate } from './docs'
+import type { CaptchaSeen, CaptchaVendor } from './captcha'
 import type { PageSigns } from './wall'
+import type { BrowserExit, ProxyWhen } from './exit'
 import type { Skin } from './skins'
 import type { Workplace } from './workplace'
+import type { ChangeSet } from './patch'
 import { L, locale, type Lang } from './lang'
 
 export type AgentColor = 'sky' | 'indigo' | 'violet' | 'rose' | 'amber' | 'green' | 'teal' | 'graphite'
@@ -253,7 +256,9 @@ export interface Step {
   tool?: string // the tool that ran, by its own name (no connector): set on tool calls since Execuções
   account?: string // the person whose own account the call ran on (a connector each person connects), or whose own profile of the agent's browser, for its label; unset: the team's
   status: StepStatus
+  at?: number // when it started
   ms?: number
+  stage?: string // the stage of the work it was in, in the agent's words (src/core/step-stage.ts)
   what?: string // what a command does, in the agent's words ("Listar os PRs abertos"): the row's name when it has one
   unasked?: 'always' | 'autonomy' // a change that ran without asking, and the rule that let it (always allowed, the agent's autonomy)
   card?: true // only says a card on the reply exists (a question, a memory, a request): the screen leaves it to the card
@@ -316,6 +321,16 @@ export interface FeedbackDraft {
   message: string
 }
 
+// A command an agent left running (Run.background), as a screen shows it.
+export interface BackgroundRef {
+  id: string
+  what: string // what it is, in the agent's words: "os testes"
+  state: 'running' | 'done' | 'failed' | 'stopped' | 'lost'
+  startedAt: number
+  endedAt?: number
+  step?: string // the step of the reply that started it: how it ended goes there too
+}
+
 export interface Run {
   cutReason?: 'loop' | 'errors' | 'stall' | 'sleeping'
   status: RunStatus
@@ -349,6 +364,8 @@ export interface Run {
   skillChanges?: SkillChange[] // skills it made or changed on its own in this reply (Agent.skillsAuto)
   wikiChanges?: string[] // what the wiki's curator kept from this exchange (change packages)
   artifactIds?: string[] // files and screenshots shown in this reply
+  copies?: string[] // on a card that asks which separate copies of a project can be thrown away: the one of each option (src/core/work-copies.ts)
+  background?: BackgroundRef[] // commands it left running when it ended (src/core/background.ts): it is called back when each ends
   services?: string[] // services started in this reply, by name, on the author's computer
   routineIds?: string[] // routines scheduled or changed with `schedule_routine` in this reply
   browser?: boolean // used its browser in this reply (the message links to the live view)
@@ -360,6 +377,7 @@ export interface Run {
   retries?: number // how many times it already tried again by itself
   task?: string // what this reply was asked beyond the conversation; kept only while it can be tried again or go on
   work?: string // the piece of work it counts toward, e.g. the issue "OAB-65" (spec §20)
+  changes?: ChangeSet[] // the files it changed, without what changed in them: that is kept apart (src/core/changes.ts)
   result?: ResultCard // what this reply settled, as a card (deliver_result): a title, a few lines, what could come next
   appId?: string // the mini-app this reply made or changed (create_app, update_app): shown running under it
   agentDraft?: AgentDraft // an agent the Tuca proposed with propose_agent, shown as a card
@@ -372,14 +390,17 @@ export interface Run {
   delegations?: DelegationRef[] // the work this reply handed to the agents below its author
   routineAsk?: string // a routine's run: the message the routine posted, which this reply answers
   blocked?: string // on handed work: why it couldn't do what was asked, in its own words (cant_do). The request goes back as not done
+  lane?: string // work that started beside another reply of the same agent's there: what goes on from it keeps to itself, with its own session (src/core/followups.ts)
   continues?: string // the reply this one goes on from: woken by an approval it asked for, or by work it handed on coming back. The conversation shows them as one
   reach?: Reach // a message the agent wrote first, without being asked (src/core/reach.ts): what it goes on, shown under it
+  own?: true // work nobody asked for: the agent came with it (src/core/stale.ts). It may look at things; whatever changes anything waits for a yes, at every level
   noNews?: true // a routine's run that found nothing new (it answered only noNewsPhrase): the conversation folds these into one line
 }
 
 // What an agent that wrote first goes on (src/core/reach.ts): the person's own words, the question still
-// waiting, or the routine that keeps failing. Shown as it was said, never as a model tells it.
-export type ReachKind = 'deadline' | 'question' | 'routine'
+// waiting, the routine that keeps failing, or something that changed and who it now answers. Shown as it was
+// said, never as a model tells it.
+export type ReachKind = 'deadline' | 'question' | 'routine' | 'change'
 export interface ReachSource {
   kind: ReachKind
   at: number // when it was said or asked; a routine: when it last failed
@@ -389,6 +410,15 @@ export interface ReachSource {
   routineId?: string
   name?: string // a routine's
   times?: number // a routine's failures in a row
+  waiting?: ReachWaiting[] // a change's: who left without what they wanted, and would get it today
+}
+export interface ReachWaiting {
+  id: string
+  who: string
+  at: number
+  text: string // the message it comes from, as it was written
+  conversationId: string
+  messageId: string
 }
 export interface Reach {
   sources: ReachSource[]
@@ -406,6 +436,8 @@ export interface DelegationRef {
   threadId?: string // the thread it is worked in, when it was asked inside another's (rootId is then the asking message)
   back?: 'result' // on the message that brought the answer back to where it was asked: shown folded there
   private?: true // the agent going on by itself in its DM with `person` (continue_in_dm): whoever can't open that DM sees only that
+  subject?: string // as on the Delegation: kept here too, since that one leaves the window a day after it ends
+  piece?: string
   person?: string
 }
 
@@ -442,6 +474,8 @@ export interface Delegation {
   requestedBy: string // the person that reply was for ('' when it was for several people)
   askers?: string[] // a reply for several people: who they were, so what's handed on stays within what they all see
   text: string // what to do
+  subject?: string // of several things asked at once, the one it is part of ("Bitter coffee"), the same on every part of it
+  piece?: string // what it delivers, in a word or two ("Script")
   done?: string // what counts as finished
   dueAt?: number
   state: 'open' | 'done' | 'failed' | 'cancelled'
@@ -457,6 +491,7 @@ export interface Delegation {
   // account: nothing it writes there goes back to where it was asked, only a fixed line that it ended.
   private?: true
   blocked?: string // why the one asked couldn't do it (cant_do): it ended without what was asked
+  missed?: string // what the person wrote meanwhile to whoever asked, when this ended before reading it
   createdAt: number
   endedAt?: number
 }
@@ -786,6 +821,7 @@ export interface Settings {
   voice?: VoiceSettings
   channelLayout?: ChannelLayout // the person's order and groups in the sidebar
   orgLayout?: Record<string, { x: number; y: number }> // the organogram's cards placed by hand (an agent's id, or 'me'); unset: laid out on its own
+  browserProxy?: { when: ProxyWhen; label?: string } // the agents' browsers' own proxy: when it is used, and (computed) its address, with no user or password
   browserJev?: boolean // Jev finds what agents click in their browsers (each click sends the page to TypeSafe)
   memoryModel: string // summarizes conversations and extracts memories
   memoryLearning: 'approve' | 'auto' | 'off' // what extracted memories about me become
@@ -911,11 +947,15 @@ export type BrowserOp =
   | 'clear'
   | 'input'
   | 'headful' // the page is a bot check: the same lane, in a real window (chrome.ts)
+  | 'exit' // from now on it goes out to the internet this way ({ way }), and opens { url } again
+  | 'captcha' // looks at the page's captcha, ticks its box ({ tick }) or answers its puzzle ({ moves }): chrome-captcha.ts
   | 'forget' // signs the profile out of one site ({ site }): its cookies and what it stored go, the rest stays
 
 // What I do on the agent's browser from the panel, when it has no window of its own
-// (Tucano as a server): x and y are fractions of the screen.
-export type BrowserInput = { kind: 'click'; x: number; y: number } | { kind: 'text'; text: string } | { kind: 'key'; key: string } | { kind: 'scroll'; dx?: number; dy: number }
+// (Tucano as a server): x and y are fractions of the screen. A mouse sends its press, its moves and its release
+// as they happen, so a drag is a drag on the page too; `click` is both at once (the phone's tap). `at`: when it
+// was made, by the sender's clock, so a drag that arrives in bunches still plays at the pace of the hand.
+export type BrowserInput = { kind: 'click'; x: number; y: number } | { kind: 'down' | 'move' | 'up'; x: number; y: number; at?: number } | { kind: 'text'; text: string } | { kind: 'key'; key: string } | { kind: 'scroll'; dx?: number; dy: number }
 
 export interface BrowserElement {
   ref: number // its number in the last snapshot of the page
@@ -944,6 +984,11 @@ export interface BrowserReply {
   headful?: boolean // drawn in a real window because this site only lets a real browser through (not a takeover)
   point?: { x: number; y: number } // where it just clicked or typed, as a fraction of the viewport
   signs?: PageSigns // what the page is when it isn't the page: a bot check, a refusal, a wall (shared/wall.ts)
+  captcha?: CaptchaSeen // a captcha on the page that still wants an answer (shared/captcha.ts)
+  captchaWas?: CaptchaVendor // the one the 'captcha' op found when it started, passed since or not
+  captchaWrong?: boolean // whether it said the answer just handed in was wrong, where it says so
+  picture?: { data: string; w: number; h: number } // the one still there alone, base64 JPEG, for that op
+  exit?: BrowserExit // the way it goes out to the internet now, when it isn't the usual one (core/exits.ts)
 }
 
 // An agent's browser as the side panel shows it (spec §24): the last frame and what it did.
@@ -961,6 +1006,7 @@ export interface BrowserView {
   doing?: { label: string; detail: string } // the action under way ("Clicando em", "Buscar")
   cursor?: { x: number; y: number; at: number } // where the agent last clicked or typed, as a fraction of the screen
   conversationId?: string // the conversation whose reply drives it now: only who sees that one sees the page
+  exit?: { way: Exclude<BrowserExit, 'direct'>; name: string } // going out through the person's computer (its name) or a proxy (its address)
   at: number
 }
 
@@ -1445,6 +1491,7 @@ export interface ImageUpload {
   name: string
   mime: string // image/png, image/jpeg, image/gif or image/webp
   data: string // base64
+  marks?: string // it is a picture an agent showed (an artifact), with the person's marks on it
 }
 export const IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024 // what the models take per image
@@ -1700,6 +1747,13 @@ export interface NodeInfo {
   apps: AgentApp[] // the apps the node lends the servers' agents
   folders: string[] // the folders it lends: the servers' file tools reach only these (absolute, real paths)
   links: UplinkStatus[] // one per server it's lent to (Settings › Servers)
+  nets?: NetLent[] // one per server that uses this computer's internet
+}
+export interface NetLent {
+  status: UplinkStatus
+  bytes: number // carried since the app opened, both ways
+  pages: string[] // the sites its agents opened through here, newest first
+  sites: { host: string; at: number; ok: boolean }[] // and every address those pages asked for, as this computer saw them
 }
 
 // One call the server made on this computer as a node, kept here for the owner to read (newest first).

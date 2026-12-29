@@ -24,6 +24,11 @@ export const NODE_SHOW_FILE = 'node_show_file'
 export const NODE_SCREENSHOT = 'node_screenshot'
 export const NODE_SHOWS: Readonly<Record<string, string>> = { [NODE_SHOW_FILE]: 'node_read_file', [NODE_SCREENSHOT]: 'node_bash' }
 
+// A second line, apart from the one above, for a person who lets the server's browsers go out through this
+// computer's internet (core/net-link.ts): a WebSocket the app opens, carrying connections (core/tunnel.ts). It needs
+// nothing else lent, and gives nothing else: no terminal, files, browser or apps.
+export const NODE_NET_PATH = '/node/net'
+
 const SCHEME = 'tucano-node:'
 
 // The connector's address on the server: the computer (its device id) and whose it is (unset: the Tucano's owner).

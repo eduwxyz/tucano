@@ -2550,7 +2550,7 @@ p.group-start__title {
   flex: 1 1 auto;
   min-width: 120px;
 }
-/* The hold carries a longer sentence ("Hold to approve · high-risk action") and is alone with
+/* The hold carries a longer sentence ("Hold to approve") and is alone with
    Refuse, so it keeps its own width; the plain Approve stops growing at the 244 the card was drawn
    for — while the row is a row. Stacked, the three are the card's width, as before. */
 @media (min-width: 561px) {
@@ -2635,8 +2635,35 @@ p.group-start__title {
   font-size: 12.5px;
   white-space: pre-wrap;
   word-break: break-word;
-  max-height: 180px;
+  line-height: 1.5;
+  max-height: calc(6em + 16px); /* four lines */
+  overflow: hidden;
+}
+.approval__command.is-all {
+  max-height: 50vh;
   overflow: auto;
+}
+.approval__run {
+  margin: 8px 0;
+}
+.approval__run > .approval__command {
+  margin: 0;
+}
+.approval__run > .link {
+  margin-top: 6px;
+}
+.approval__gone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 8px 0;
+}
+.approval__gone > code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  overflow-wrap: anywhere;
 }
 /* The hint wraps before the buttons do: they stay on the right, one under the other. */
 .rules .grant {
@@ -5758,6 +5785,7 @@ button.backstage__line:hover,
   cursor: zoom-in;
 }
 .screen--driven {
+  touch-action: none; /* a finger drags on the page in the picture, not this one */
   cursor: pointer;
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -10041,6 +10069,62 @@ kbd {
 }
 
 /* ---------- skills ---------- */
+.skill-selection,
+.skill-selection label,
+.skill-row,
+.skill-row__pick {
+  display: flex;
+  align-items: center;
+}
+/* With something ticked it stays in sight: unticking the few to keep happens far down the list. */
+.skill-selection {
+  gap: 14px;
+  min-height: 46px;
+  font-size: 13px;
+}
+.skill-selection.is-on {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.skill-selection label {
+  align-self: stretch;
+  gap: 14px;
+  cursor: pointer;
+}
+.skill-selection__count {
+  white-space: nowrap;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.skill-selection .btn {
+  margin-left: auto;
+}
+/* Wide enough for a thumb: a near miss would open the skill. */
+.skill-row__pick {
+  align-self: stretch;
+  margin-left: -14px;
+  padding: 0 14px;
+  cursor: pointer;
+}
+.skill-selection input,
+.skill-row__pick input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}
+.skill-row > .skill-line {
+  flex: 1;
+  min-width: 0;
+}
+.skill-row input,
+.skill-row > .skill-line {
+  scroll-margin-top: 56px; /* tabbing back up, not under the bar */
+}
 .skill-line {
   width: 100%;
   display: flex;
@@ -10053,7 +10137,8 @@ kbd {
   color: inherit;
   cursor: pointer;
 }
-.skill-line + .skill-line {
+.skill-line + .skill-line,
+.skill-row + .skill-row {
   border-top: 1px solid var(--border);
 }
 .skill-line > .icon {
@@ -10933,6 +11018,7 @@ kbd {
 }
 .local-link {
   display: inline;
+  max-width: 100%;
   padding: 0;
   border: 0;
   background: none;
@@ -10946,6 +11032,7 @@ kbd {
 }
 .local-link code {
   color: inherit;
+  overflow-wrap: anywhere;
 }
 
 /* An agent's own color and picture */
@@ -20566,7 +20653,7 @@ button.agent-card__now:hover {
   background: var(--hover);
   cursor: zoom-in;
 }
-/* Tall ones (a phone) whole, up to a height; wide ones fill the card and show their top: a click shows it all. */
+/* Whole, up to a height: what proves the work may be at the bottom. Past it, the top; a click shows it all. */
 .rcard__picture img {
   display: block;
   min-width: min(100%, 180px);
@@ -20578,13 +20665,13 @@ button.agent-card__now:hover {
 }
 .rcard__picture img.is-wide {
   width: 100%;
-  max-height: 280px;
+  max-height: 440px;
 }
 .rcard__proof--pair .rcard__picture img {
   max-height: 320px;
 }
 .rcard__proof--pair .rcard__picture img.is-wide {
-  max-height: 180px;
+  max-height: 260px;
 }
 .rcard__picture:focus-visible {
   outline: 2px solid var(--accent);
@@ -20604,13 +20691,14 @@ button.agent-card__now:hover {
 }
 .rcard__head {
   display: flex;
+  flex-wrap: wrap; /* on a phone where it stands goes under the title, instead of squeezing it */
   align-items: baseline;
-  gap: 12px;
+  gap: 4px 12px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--border);
 }
 .rcard__title {
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 0;
   margin: 0;
   font-size: 18px;
@@ -20619,7 +20707,7 @@ button.agent-card__now:hover {
 }
 .rcard__badge {
   flex: 0 1 auto;
-  max-width: 50%;
+  max-width: min(100%, max(50%, 240px));
   font-size: 13px;
   color: var(--ok);
 }
@@ -21468,6 +21556,18 @@ button.agent-card__now:hover {
 }
 .steps__live .steps__stop {
   margin-left: 0;
+}
+/* What an agent left running and waits for, under the reply that left it. */
+.left-running {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.left-running__what {
+  min-width: 0;
+  color: var(--text);
+}
+.left-running > :not(.left-running__what) {
+  flex: none;
 }
 /* What it last said about its work, under the line: its words, dim. */
 .steps__said {

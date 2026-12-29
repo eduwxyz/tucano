@@ -209,11 +209,14 @@ public struct AskRef: Decodable, Hashable, Sendable {
     public var rootId: String
     public var threadId: String? // the thread it's worked in, when asked inside another's (rootId is then the asking message)
     public var back: String? // "result": the message that brought the answer back to where it was asked
+    public var subject: String? // of several things asked at once, which one this is part of
+    public var piece: String? // what it delivers ("Roteiro")
+    public var isPrivate: Bool // its agent going on in the person's own conversation: no part of the team's work
 
     /// The thread the work happens in: its own, or the one it was asked inside.
     public var workThread: String { threadId ?? rootId }
 
-    enum K: String, CodingKey { case id, to, conversationId, rootId, threadId, back }
+    enum K: String, CodingKey { case id, to, conversationId, rootId, threadId, back, subject, piece, isPrivate = "private" }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         id = c.value(.id, "")
@@ -222,6 +225,9 @@ public struct AskRef: Decodable, Hashable, Sendable {
         rootId = c.value(.rootId, "")
         threadId = c.maybe(.threadId)
         back = c.maybe(.back)
+        subject = c.maybe(.subject)
+        piece = c.maybe(.piece)
+        isPrivate = c.value(.isPrivate, false)
     }
 }
 
@@ -240,11 +246,12 @@ public struct Ask: Decodable, Identifiable, Hashable, Sendable {
     public var threadId: String? // the thread it's worked in, when asked inside another's
     public var createdAt: Double
     public var dueAt: Double?
+    public var endedAt: Double?
 
     /// The thread the work happens in: its own, or the one it was asked inside.
     public var workThread: String { threadId ?? rootId }
 
-    enum K: String, CodingKey { case id, from, to, conversationId, rootId, text, state, asking, approval, threadId, createdAt, dueAt }
+    enum K: String, CodingKey { case id, from, to, conversationId, rootId, text, state, asking, approval, threadId, createdAt, dueAt, endedAt }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         id = try c.decode(String.self, forKey: .id)
@@ -259,6 +266,7 @@ public struct Ask: Decodable, Identifiable, Hashable, Sendable {
         threadId = c.maybe(.threadId)
         createdAt = c.value(.createdAt, 0)
         dueAt = c.maybe(.dueAt)
+        endedAt = c.maybe(.endedAt)
     }
 
     public var isOpen: Bool { state == "open" }
@@ -282,8 +290,14 @@ public struct Run: Decodable, Hashable, Sendable {
     public var agentDraft: AgentDraft? // an agent the Tuca proposes, shown as a card
     public var ask: AskRef? // handed work this message belongs to (the request itself, or what came back from it)
     public var asks: [AskRef] // what this reply handed to the agents below
+    public var job: String? // the message that set off the work this reply is part of
+    public var handed: String? // the request it is doing
+    public var startedAt: Double?
+    public var endedAt: Double?
+    public var retryAt: Double? // it tries again by itself then: not over yet
+    public var blocked: Bool // it ended saying it couldn't
 
-    enum K: String, CodingKey { case status, steps, receipt, approvalId, error, question, questions, answers, answeredInText, answerMessage, answerTyped, askedTo, replyTo, answeredBy, agentDraft, ask = "delegation", asks = "delegations" }
+    enum K: String, CodingKey { case job, handed, startedAt, endedAt, retryAt, blocked, status, steps, receipt, approvalId, error, question, questions, answers, answeredInText, answerMessage, answerTyped, askedTo, replyTo, answeredBy, agentDraft, ask = "delegation", asks = "delegations" }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         status = c.value(.status, "done")
@@ -303,6 +317,12 @@ public struct Run: Decodable, Hashable, Sendable {
         agentDraft = c.maybe(.agentDraft)
         ask = c.maybe(.ask)
         asks = c.value(.asks, [])
+        job = c.maybe(.job)
+        handed = c.maybe(.handed)
+        startedAt = c.maybe(.startedAt)
+        endedAt = c.maybe(.endedAt)
+        retryAt = c.maybe(.retryAt)
+        blocked = (c.maybe(.blocked) as JSON?) != nil
     }
 
     public var isWorking: Bool { status == "working" }

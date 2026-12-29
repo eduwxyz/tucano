@@ -58,6 +58,7 @@ To build the image yourself, `docker build -t tucano .` in a clone.
 | At least one harness, installed and signed in | Signed in **on the server**, as the user that runs Tucano (see below) |
 | Optional: Docker Engine | For agents' isolated Linux computers |
 | Optional: Chromium or Google Chrome | For agents' browsers (`apt install chromium`) |
+| Optional: Xvfb | A screen in memory, for the sites that refuse a browser with no window (`apt install xvfb`). In the Docker image already |
 
 ## From the source
 
