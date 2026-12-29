@@ -196,7 +196,7 @@ export class WikiCurator {
     const last = stretch.at(-1)!
     if (stretch.reduce((n, m) => n + m.text.length, 0) < MIN_CHARS) return wiki.setMark(conversationId, saidAt(last))
     await this.curate({ messages: stretch, kind: 'conversation', conversationId, force: false })
-    wiki.setMark(conversationId, saidAt(last))
+    if (this.deps.db.message(last.id)) wiki.setMark(conversationId, saidAt(last))
   }
 
   // A message kept on purpose: with the one it answers, if it's a reply (in a thread, my last message there).
@@ -312,6 +312,8 @@ export class WikiCurator {
     // What the repository has now, before writing on top of it (a failed pull doesn't stop it: the
     // sync deals with it later, conflicts included).
     await this.deps.beforeWrite?.().catch(() => {})
+    // Both the model and repository sync can outlive the history they read.
+    if (p.messages.some((m) => !this.deps.db.message(m.id)) || (p.source && !wiki.source(p.source.id))) return []
     if (wiki.readOnly()) throw new Error(wiki.readOnly())
     const source = p.source ?? wiki.addSource({ title: out.title, text, kind: p.kind === 'document' ? 'file' : p.kind, origin: { conversationId: p.conversationId, messageIds: p.messages.map((m) => m.id) }, by: 'auto' })
     const cite = ` ([[${source.file}|${L('core.wikiCurator.source')}]])`

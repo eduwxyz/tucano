@@ -98,6 +98,25 @@ describe('the curator', () => {
     ]
   })
 
+  it.each(['model', 'sync'])('discards a reading cleared during %s', async (stage) => {
+    const db = new Db(':memory:')
+    const wiki = fresh()
+    db.createConversation({ id: 'c', kind: 'channel', name: 'general', members: [] })
+    db.saveMessage({ id: 'm', conversationId: 'c', author: { kind: 'person', id: db.ownerId() }, text: 'old decision', at: 1 })
+    const curator = new WikiCurator({
+      db, wiki, settings: () => ({ workspaceName: 'Ana' }) as Settings, emitMessage: () => {},
+      llm: async () => {
+        if (stage === 'model') db.clearConversation('c')
+        return decision
+      },
+      beforeWrite: async () => { if (stage === 'sync') db.clearConversation('c') }
+    })
+    expect(await curator.keepMessage('m')).toEqual([])
+    expect(wiki.sources()).toEqual([])
+    expect(wiki.page('Reforma do apto 302')).toBeUndefined()
+    db.close()
+  })
+
   it('keeps a decision: the new page goes in, the edit waits for you, the reply says so', async () => {
     const { w, curator, say, emitted } = setup(() => '```json\n' + decision + '\n```')
     w.save({ title: 'Marcos Lima', kind: 'Pessoa', body: 'Cliente.\n\n## Histórico\n- 28/10: pediu orçamento.', ...by })

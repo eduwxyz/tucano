@@ -198,10 +198,8 @@ export class Specializer {
     const topics = [...kept, ...fresh].slice(0, SPECIALTY_MAX_TOPICS + SPECIALTY_MAX_SOURCES + 1)
     if (!topics.some((t) => t.state === 'pending')) throw new Error(L('core.specialty.pickATopic'))
     const conv = this.deps.dm(agentId, input.by)
-    const root: Message = { id: randomUUID(), conversationId: conv, author: { kind: 'system' }, text: L('core.specialty.threadTitle', { area }), at: this.now() }
-    db.saveMessage(root)
-    this.deps.emit({ type: 'message', message: root })
-    const s: Specialty = { area, topics, sources, state: 'studying', by: input.by, threadId: root.id, startedAt: this.now(), ...(prev?.weekly ? { weekly: true } : {}), ...(prev?.lastStudiedAt ? { lastStudiedAt: prev.lastStudiedAt } : {}) }
+    const threadId = this.openThread(conv, area)
+    const s: Specialty = { area, topics, sources, state: 'studying', by: input.by, threadId, startedAt: this.now(), ...(prev?.weekly ? { weekly: true } : {}), ...(prev?.lastStudiedAt ? { lastStudiedAt: prev.lastStudiedAt } : {}) }
     this.save(agentId, s)
     void this.study(agentId)
     return s
@@ -288,9 +286,22 @@ export class Specializer {
     }
   }
 
-  private conv(s: Specialty): Conversation | undefined {
-    const id = s.threadId ? this.deps.db.messageConversation(s.threadId) : undefined
-    return id ? this.deps.db.conversation(id) : undefined
+  private openThread(conversationId: string, area: string): string {
+    const root: Message = { id: randomUUID(), conversationId, author: { kind: 'system' }, text: L('core.specialty.threadTitle', { area }), at: this.now() }
+    this.deps.db.saveMessage(root)
+    this.deps.emit({ type: 'message', message: root })
+    return root.id
+  }
+
+  private conv(agentId: string, s: Specialty): Conversation | undefined {
+    const { db } = this.deps
+    const id = s.threadId && db.messageConversation(s.threadId)
+    if (!id) return undefined
+    if (s.threadId && db.wasCleared(s.threadId)) {
+      s.threadId = this.openThread(id, s.area)
+      this.save(agentId, s)
+    }
+    return db.conversation(id)
   }
 
   private async study(agentId: string): Promise<void> {
@@ -302,7 +313,7 @@ export class Specializer {
         const agent = this.deps.db.agent(agentId)
         const s = agent?.specialty
         if (!agent || !s || s.state !== 'studying' || run.stopped || agent.archived) return
-        const conv = this.conv(s)
+        const conv = this.conv(agentId, s)
         const i = s.topics.findIndex((t) => t.state === 'pending' || t.state === 'studying')
         if (i < 0 || !conv || !s.threadId) {
           // Everything studied: it writes how it's going to work from what it learned, for the person to approve.
@@ -366,7 +377,7 @@ export class Specializer {
     try {
       const agent = this.deps.db.agent(agentId)
       const s = agent?.specialty
-      const conv = s && this.conv(s)
+      const conv = s && this.conv(agentId, s)
       if (!agent || !s || !conv || !s.threadId) return
       const task = L('core.specialty.newsTask', { area: s.area, topics: s.topics.filter((t) => t.state === 'done' && !t.own).map((t) => t.title).join(' · ') })
       const reply = await this.deps.reply(agent, conv, s.threadId, L('core.specialty.lookingForNews', { area: s.area }), task)
