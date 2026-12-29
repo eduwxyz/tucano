@@ -2704,6 +2704,8 @@ export class Db {
       // Editing follows timestamp order, including while the clock catches up with the cut.
       m.at = Math.max(m.at, Number(cut) + 1, this.lastMessageAt(m.conversationId) + 1)
     }
+    // The timeline and wiki use the finish time. Keep it on the same clock as the reply, without changing its receipt.
+    if (cut != null && m.at > Number(cut) && m.run?.endedAt != null && m.run.endedAt < m.at) m.run.endedAt = m.at
     this.db
       .prepare(
         `INSERT INTO messages (id, conversation_id, author_kind, author_id, text, at, run, routine, thread_id, via, stop_job, send_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

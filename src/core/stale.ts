@@ -196,7 +196,8 @@ export class Stale {
       const lines: Line[] = []
       let chars = 0
       const from = fresh[0]?.at ?? 0
-      let heard = from - HOUR // a contact's words come before the reply they woke
+      // A contact's words can precede the reply they woke, but never reach back across a clear.
+      let heard = Math.max(from - HOUR, c.clearedAt ?? 0)
       // The last few already read, for the new ones to make sense: nothing is noted from them again.
       for (const m of all.filter((x) => x.at <= stretch.until && x.author.kind !== 'system' && x.text.trim() && !inConfidence(x.text)).slice(-3))
         lines.push({ n: ++n, message: m, who: m.author.kind === 'agent' ? `${agents.get(m.author.id) ?? ''} · ${L('core.stale.agent')}` : m.author.kind === 'person' ? (names.get(m.author.id) ?? '') : L('core.stale.routine'), text: snip(m.text, 400), at: m.at, notes: false, tells: false })

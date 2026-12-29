@@ -613,6 +613,7 @@ const RETRY_NOTE = (): string =>
   L('core.runs.whenAskingYouToTryAgainThe')
 type Control = {
   ctl: AbortController
+  sources?: Reach['sources'] // only the proactive turn, not ordinary replies in its conversation
   msg: Message
   reason?: 'stopped' | 'limit' | 'budget' | 'loop' | 'errors' | 'stall' | 'computer' | 'sleeping'
   cut?: string[] // the calls under way when the person stopped it, in words
@@ -1754,7 +1755,8 @@ export class Runner {
       this.parked.delete(key)
       for (const p of line) p.done.forEach((done) => done(undefined))
     }
-    for (const c of this.controllers.values()) if (c.msg.conversationId === id) {
+    for (const c of this.controllers.values()) {
+      if (c.msg.conversationId !== id && !c.sources?.some((s) => s.conversationId === id || s.waiting?.some((w) => w.conversationId === id))) continue
       c.flush?.()
       this.stop(c.msg.id)
     }
@@ -2931,7 +2933,7 @@ export class Runner {
 
     // The same, while this one got ready: from here on it can be stopped.
     if (db.messageDeleted(msg)) return void traced.reply?.end({ status: 'stopped' })
-    const control: Control = { ctl: new AbortController(), msg }
+    const control: Control = { ctl: new AbortController(), msg, sources: opts.bring?.reach.sources }
     control.flush = () => flush() // a steer's row goes in after the words streamed so far
     this.controllers.set(msg.id, control)
     this.arrived(agent.id, replyTo)
@@ -5029,6 +5031,11 @@ ${note}`,
     try {
       for (;;) {
         try {
+          // The destination may have been cleared before registration, or a source while preparing this attempt.
+          if (opts.bring && (control.reason || db.conversation(conv.id)?.clearedAt !== conv.clearedAt || !opts.bring.may())) {
+            halt('stopped')
+            break
+          }
           stats.runAt ??= Date.now()
           if (plan?.compact) stats.compacted = true
           const events = engines[engineId].run({

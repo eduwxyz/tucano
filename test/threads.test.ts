@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Agent, Author, EngineId, Message, Settings } from '../src/shared/types'
+import { asSaid, type Agent, type Author, type EngineId, type Message, type Settings } from '../src/shared/types'
 import { Db, MIGRATIONS } from '../src/core/db'
 import { callTool, fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
@@ -525,6 +525,20 @@ describe('clearing a conversation', () => {
     db.clearConversation('d1')
     await expect(runner().send('d1', 'draft', [], root.id)).rejects.toThrow(/limp|cleared/i)
     expect(db.messages().map((m) => m.id)).toEqual([root.id])
+  })
+
+  it('keeps a finished answer after its question in the DM and the wiki when the clock trails the cut', async () => {
+    const cut = Date.now() + 120_000
+    db.clearConversation('d1', cut)
+    const r = runner({ reply: () => 'The order is ready.' })
+    await r.send('d1', 'Is my order ready?')
+    await r.idle()
+    const [question, answer] = db.recentMessages('d1', 10)
+    expect(question?.author.kind).toBe('person')
+    expect(answer?.run?.status).toBe('done')
+    expect.soft(asSaid([question!, answer!]).map((m) => m.id)).toEqual([question!.id, answer!.id])
+    expect.soft(db.messagesSaidAfter('d1', question!.at).map((m) => m.id)).toEqual([answer!.id])
+    expect(answer!.run!.receipt!.ms).toBeLessThan(120_000)
   })
 
   it('keeps the router and new writes visible when the clock moves back', async () => {
