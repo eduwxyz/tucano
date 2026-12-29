@@ -39,6 +39,7 @@ class TunnelStream extends Duplex {
   private sent?: (e?: Error | null) => void
   private owed = 0 // bytes taken in and not told back yet
   private full = false
+  whole = false // the other end said that was all: a close before it is a cut, not an end
 
   constructor(private put: (type: number, payload?: Buffer) => void, private gone: () => void) {
     super({ readableHighWaterMark: WINDOW, writableHighWaterMark: 64 * 1024 })
@@ -171,7 +172,7 @@ export class Tunnel {
       this.bytes += rest.length
       s.came(rest)
     } else if (type === CREDIT && rest.length === 4) s.more(rest.readUInt32BE(0))
-    else if (type === END) s.push(null)
+    else if (type === END) (s.whole = true), s.push(null)
     else if (type === READY || type === FAIL) {
       const a = this.asked.get(id)
       this.asked.delete(id)
@@ -182,9 +183,10 @@ export class Tunnel {
       this.streams.delete(id)
       this.asked.get(id)?.no(new DialFailed('unreachable'))
       this.asked.delete(id)
-      // What it already sent is still to be read: the end comes after it.
-      if (s.readableEnded || s.readableLength === 0) s.destroy()
-      else (s.push(null), s.once('end', () => s.destroy()))
+      // Cut in the middle, whoever reads it must know. All sent, what is still to be read comes before the close.
+      if (!s.whole) s.destroy(new DialFailed('unreachable'))
+      else if (s.readableEnded) s.destroy()
+      else s.once('end', () => s.destroy())
     }
   }
 
@@ -219,12 +221,17 @@ export class Tunnel {
   }
 }
 
-// Two connections made one: bytes both ways, and either one's end is the other's.
+// Two connections made one: bytes both ways, and either one's end is the other's. One that closed after giving all
+// it had leaves the other the time to pass it on: a site closes long before a slow line has carried its last bytes.
 export function join(a: Duplex, b: Duplex): void {
   a.on('error', () => b.destroy())
   b.on('error', () => a.destroy())
-  a.on('close', () => b.destroy())
-  b.on('close', () => a.destroy())
+  const after = (gone: Duplex, left: Duplex): void => {
+    if (!gone.readableEnded || left.writableFinished) left.destroy()
+    else left.once('finish', () => left.destroy())
+  }
+  a.on('close', () => after(a, b))
+  b.on('close', () => after(b, a))
   a.pipe(b)
   b.pipe(a)
 }

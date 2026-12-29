@@ -68,6 +68,29 @@ describe('many connections on one line', () => {
     await until(() => server.size === 0 && mac.size === 0)
   })
 
+  it('a site that closes right after its last byte loses none of them on a slow line, and a cut is never an end', async () => {
+    // Around what fits on the way: in some of these the last bytes still wait for their turn with the site long gone.
+    const sizes = [900_000, 960_000, 1_000_000, 1_020_000, 1_040_000, 1_060_000, 1_080_000, 1_100_000]
+    const site = await up(createTcp((s) => void s.on('error', () => {}).once('data', (d) => s.end(Buffer.alloc(Number(d), 'tucano')))))
+    const { server, mac } = pair(() => to(portOf(site)))
+    const got = await Promise.all(
+      sizes.map(async (size) => {
+        const s = await server.open('loja.example', 443)
+        s.write(String(size))
+        await new Promise((r) => setTimeout(r, 200))
+        return (await all(s)).length
+      })
+    )
+    expect(got).toEqual(sizes)
+    await until(() => server.size === 0 && mac.size === 0)
+    const cut = await server.open('loja.example', 443)
+    cut.write('4000000')
+    await new Promise((r) => cut.once('data', r))
+    mac.close()
+    server.receive(Buffer.concat([Buffer.from([6, 0, 0, 0, 9])])) // CLOSE with no END before it
+    await expect(all(cut)).rejects.toThrow()
+  })
+
   it('a page that stops reading holds up only itself, and never fills the memory', async () => {
     let sent = 0
     const site = await up(
