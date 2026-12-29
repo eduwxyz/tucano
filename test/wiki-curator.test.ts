@@ -98,6 +98,37 @@ describe('the curator', () => {
     ]
   })
 
+  it.each(['delete', 'edit'])('reads the surviving messages again after a concurrent %s', async (action) => {
+    const db = new Db(':memory:')
+    const wiki = fresh()
+    db.createConversation({ id: 'c', kind: 'channel', name: 'general', members: [] })
+    for (const [i, text] of ['first decision', 'obsolete wording', 'last decision'].entries())
+      db.saveMessage({ id: String(i), conversationId: 'c', author: { kind: 'person', id: db.ownerId() }, text: text.repeat(12), at: i + 1 })
+    const prompts: string[] = []
+    const curator = new WikiCurator({
+      db, wiki, settings: () => ({ workspaceName: 'Ana' }) as Settings, emitMessage: () => {},
+      llm: async (_system, prompt) => {
+        prompts.push(prompt)
+        if (prompts.length === 1) {
+          if (action === 'delete') db.deleteMessages(['1'])
+          else db.editMessage('1', 'corrected wording', 4)
+        }
+        return decision
+      }
+    })
+    await curator.read('c')
+    expect(wiki.sources()).toEqual([])
+    expect(wiki.mark('c')).toBe(0)
+    await curator.read('c')
+    expect(prompts[1]).toContain('first decision')
+    expect(prompts[1]).toContain('last decision')
+    expect(prompts[1]).not.toContain('obsolete wording')
+    if (action === 'edit') expect(prompts[1]).toContain('corrected wording')
+    expect(wiki.sources()).toHaveLength(1)
+    expect(wiki.mark('c')).toBe(3)
+    db.close()
+  })
+
   it.each(['model', 'sync'])('discards a reading cleared during %s', async (stage) => {
     const db = new Db(':memory:')
     const wiki = fresh()

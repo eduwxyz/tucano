@@ -2050,6 +2050,10 @@ export class Db {
       this.db.prepare('UPDATE messages SET thread_summary = NULL WHERE conversation_id = ? AND thread_summary IS NOT NULL').run(id)
       this.db.prepare('DELETE FROM unread WHERE message_id IN (SELECT id FROM messages WHERE conversation_id = ?)').run(id)
       this.db.prepare("UPDATE questions SET state = 'closed' WHERE conversation_id = ? AND state = 'open'").run(id)
+      // A match goes with either source. Keep notes from other conversations.
+      this.db.prepare('DELETE FROM waiting WHERE conversation_id = ?').run(id)
+      this.db.prepare('DELETE FROM changes WHERE conversation_id = ?').run(id)
+      this.db.prepare('DELETE FROM stale_read WHERE conversation_id = ?').run(id)
       this.db.prepare("UPDATE messages SET send_mode = NULL WHERE conversation_id = ? AND send_mode = 'queue'").run(id)
       // A reply waiting for approval has no live controller to record its stop. Retire retries too.
       const pending = this.db.prepare(`SELECT id, run FROM messages WHERE conversation_id = ? AND run IS NOT NULL
@@ -2696,7 +2700,10 @@ export class Db {
     // New messages must also be visible to event listeners when the clock moves back.
     // An old reply finishing its receipt keeps its original timestamp.
     const cut = this.db.prepare('SELECT cleared_at FROM conversations WHERE id = ?').get(m.conversationId)?.['cleared_at']
-    if (cut != null && m.at <= Number(cut) && !this.messageConversation(m.id)) m.at = Number(cut) + 1
+    if (cut != null && !this.messageConversation(m.id)) {
+      // Editing follows timestamp order, including while the clock catches up with the cut.
+      m.at = Math.max(m.at, Number(cut) + 1, this.lastMessageAt(m.conversationId) + 1)
+    }
     this.db
       .prepare(
         `INSERT INTO messages (id, conversation_id, author_kind, author_id, text, at, run, routine, thread_id, via, stop_job, send_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -4255,7 +4262,7 @@ export class Db {
       .prepare(
         `SELECT t.conversation_id, t.stretch, t.last, COALESCE(r.until, 0) AS until FROM (
            SELECT m.conversation_id, CASE WHEN m.thread_id IS NOT NULL THEN m.thread_id WHEN c.threads THEN m.id ELSE '' END AS stretch, MAX(m.at) AS last
-           FROM conversations c CROSS JOIN messages m ON m.conversation_id = c.id
+           FROM conversations c CROSS JOIN visible_messages m ON m.conversation_id = c.id
            WHERE COALESCE(c.archived, 0) = 0 AND m.at > ? AND m.author_kind <> 'system' GROUP BY 1, 2
          ) t LEFT JOIN stale_read r ON r.conversation_id = t.conversation_id AND r.stretch = t.stretch
          WHERE t.last < ? AND t.last > COALESCE(r.until, 0) ORDER BY t.last`

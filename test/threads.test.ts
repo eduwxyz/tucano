@@ -543,6 +543,29 @@ describe('clearing a conversation', () => {
     expect(db.storedMessage(old.id)?.at).toBe(at)
   })
 
+  it('preserves an ambiguous legacy title when the original request is gone', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'history-')), 'titles.db')
+    const old = new Db(file)
+    for (const id of ['automatic', 'manual']) {
+      old.createConversation({ id, kind: 'dm', name: 'tuca', members: [] })
+      old.saveMessage({ id, conversationId: id, author: me(), text: 'Original request', at: 1 })
+      old.setConversationTitle(id, 'Original request', id === 'manual')
+      old.saveMessage({ id: id + '-next', conversationId: id, author: me(), text: 'Different request', at: 2 })
+      old.deleteMessages([id])
+    }
+    old.close()
+    const raw = new DatabaseSync(file)
+    raw.exec('ALTER TABLE conversations DROP COLUMN title_manual')
+    raw.close()
+    const migrated = new Db(file)
+    for (const id of ['automatic', 'manual']) {
+      migrated.clearConversation(id)
+      // With no origin flag or first request both titles look exactly alike.
+      expect(migrated.conversation(id)?.title).toBe('Original request')
+    }
+    migrated.close()
+  })
+
   it('migrates existing rows without hiding anything until the first cut', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'history-')), 'old.db')
     const raw = new DatabaseSync(file)
