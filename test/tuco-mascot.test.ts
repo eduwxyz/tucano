@@ -6,7 +6,7 @@ import { settingsPatchError } from '../src/core/settings-patch'
 import { Db } from '../src/core/db'
 import { People } from '../src/core/people'
 import { can } from '../src/core/policy-people'
-import { dockIconFile } from '../src/shared/mascot'
+import { appIconFile } from '../src/shared/mascot'
 import type { Settings } from '../src/shared/types'
 
 describe('the switch', () => {
@@ -31,19 +31,19 @@ describe('the switch', () => {
   })
 })
 
-describe("the Dock's icon", () => {
+describe("the app's icon", () => {
   it('is the one of the toucan picked, with the hat or without it', () => {
-    expect(dockIconFile(false, false)).toBe('icon.png')
-    expect(dockIconFile(false, true)).toBe('icon-natal.png')
-    expect(dockIconFile(true, false)).toBe('icon-tuco.png')
-    expect(dockIconFile(true, true)).toBe('icon-tuco-natal.png')
+    expect(appIconFile(false, false)).toBe('icon.png')
+    expect(appIconFile(false, true)).toBe('icon-natal.png')
+    expect(appIconFile(true, false)).toBe('icon-tuco.png')
+    expect(appIconFile(true, true)).toBe('icon-tuco-natal.png')
   })
 
   // The app keeps the icon it has when a file isn't there, and says nothing.
   it('ships with the app, whichever it is', () => {
     const root = join(import.meta.dirname, '..')
     const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { build: { extraResources: { from: string; to: string }[] } }
-    for (const file of [dockIconFile(false, false), dockIconFile(false, true), dockIconFile(true, false), dockIconFile(true, true)]) {
+    for (const file of [appIconFile(false, false), appIconFile(false, true), appIconFile(true, false), appIconFile(true, true)]) {
       expect(existsSync(join(root, 'build', file)), file).toBe(true)
       expect(pkg.build.extraResources).toContainEqual({ from: `build/${file}`, to: file })
     }

@@ -8290,7 +8290,7 @@
   "ui.pages.tucanoTeam": "tucano-team",
   "ui.pages.tucanosAppearanceForYouOnly": "Tucano’s appearance for you only.",
   "ui.pages.tucasChangesApplyAfterHis": "Tuca’s changes apply after his reply, with Undo on the card for {undoHours} hours. Connector access and monthly limits still need confirmation. When off, all changes wait for Apply.",
-  "ui.pages.tucoTakesTheToucansPlace": "Tuco takes the toucan’s place in the app and, on a Mac, in the Dock.",
+  "ui.pages.tucoTakesTheToucansPlace": "Tuco takes the toucan’s place in the app and on its icon.",
   "ui.pages.type": "Type",
   "ui.pages.typesafeOpenrouterOpenai": "TypeSafe, OpenRouter, OpenAI, Google or your own gateway.",
   "ui.pages.unblockSiteNotifications": "Unblock site notifications, then reload. ",

@@ -796,7 +796,7 @@ type ToMain =
   | { type: 'login_item'; open: boolean }
   | { type: 'dock'; hide: boolean }
   | { type: 'holiday'; on: boolean } // the Christmas decoration's switch: the Dock's icon wears the hat too
-  | { type: 'mascot'; tuco: boolean } // Tuco in the toucan's place: on the Dock's icon too
+  | { type: 'mascot'; tuco: boolean } // Tuco in the toucan's place: on the app's icon too
   | { type: 'busy'; busy: boolean }
   | { type: 'lang'; lang: Lang }
   | { type: 'usage-pending'; any: boolean } // usage data waits to leave: the app gives it a second when it quits
