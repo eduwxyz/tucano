@@ -115,7 +115,16 @@ function plans(db: Db): { late: string; rest: string; waiting: string; inThread:
   return { late: late!, rest: rest!, waiting: waiting!, inThread: inThread! }
 }
 function boundedPlans(db: Db): void {
-  const p = plans(db)
+  const all = plans(db)
+  // The visibility checks look up the conversation and root by id. Neither may scan a table.
+  for (const plan of Object.values(all)) {
+    expect(plan).not.toMatch(/\bSCAN\b/)
+    expect(plan).toContain('SEARCH c USING INDEX sqlite_autoindex_conversations_1 (id=?)')
+    expect(plan).toContain('SEARCH r USING INDEX sqlite_autoindex_messages_1 (id=?)')
+  }
+  expect(all.rest).not.toContain('TEMP B-TREE')
+  const first = (plan: string): string => plan.split(' | ')[0]!.replace('SEARCH main.messages ', 'SEARCH messages ')
+  const p = { late: first(all.late), rest: first(all.rest), waiting: first(all.waiting), inThread: first(all.inThread) }
   expect(p.late).toMatch(/^SEARCH messages USING INDEX messages_said_late \(conversation_id=\? AND <expr>>\?\)/)
   expect(p.rest).toBe('SEARCH messages USING INDEX messages_by_conversation (conversation_id=? AND at>?)')
   expect(p.waiting).toMatch(/^SEARCH messages USING INDEX messages_waiting \(conversation_id=\?\)/)
