@@ -10,6 +10,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Melhorado:** num servidor, o navegador dos agentes é uma janela de verdade e abre os sites no idioma do seu workspace, então menos sites desconfiam dele. A verificação do Cloudflare é reconhecida em qualquer idioma: antes, só em inglês.
 > - **Novo:** deixe o seu Tucano no servidor usar a internet do seu computador, em Configurações › Servidores. Muitos sites recusam o endereço de um servidor: Reddit, Instagram, OLX, Mercado Livre e YouTube, por exemplo. Com o app aberto, o agente abre os sites pelo seu computador, só nos seus pedidos, sem alcançar a rede da sua casa. O navegador e os logins continuam no servidor.
 > - **Novo:** se você contrata um proxy, cole o endereço em Configurações › Agentes › Navegador. O app testa antes de salvar e usa só quando um site recusar, ou sempre.
+> - **Mudou:** quem ajuda a melhorar o Tucano pode mandar também o caminho que faz no app: os botões que usa, em ordem, o nome dos modelos de IA e o tipo do computador. Quem já mandava números continua mandando só isso, até o app perguntar e a pessoa dizer sim. O que você escreve, os nomes que você dá e os arquivos continuam sem ir.
 
 ### Added
 
@@ -19,8 +20,13 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **A server's agents can use your computer's internet.** Many sites refuse a data center's address. With **Use this computer's internet** on (Settings › Servers), every site opens through your computer while the app is open, and through the server while it isn't. The browser and its sign-ins stay on the server, the bytes stay encrypted end to end, and only public addresses on ports 80 and 443 are reached, never your own network. It works without lending the computer, and only for agents working for you ([docs](docs/local-node.md)).
 - **Your own proxy for the agents' browsers.** HTTP, HTTPS or SOCKS5, with or without a password, in Settings › Agents › Browser. Tried before it is saved; used only on the sites that refuse, or always. When it fails, the page doesn't open another way.
 
+### Changed
+
+- **The usage data can tell the path.** With a yes to the new terms, it also tells each control used, in order and by its name in the code, the visit it was in, whether a new agent got to its first reply, the kind of computer, and the model's name, less whatever isn't from a published one. Whoever was sending numbers goes on sending only those: a card asks once, and the introduction and Settings say what goes ([docs](docs/telemetry.md)).
+
 ### Fixed
 
+- **The order of what people do in the usage data.** Everything a window saw in ten seconds took the same time as it was handed over; now each has the time it happened.
 - **Cloudflare's check in any language.** The page of the check was recognized by its English words, so a browser in Portuguese never got the window that passes it. It now goes by the script that runs it.
 
 ## [0.9.2] - 2026-12-28

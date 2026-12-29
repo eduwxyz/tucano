@@ -67,7 +67,7 @@ import { ENGINE_LOGOS } from '../engine-logos'
 import { AgentAvatar, Icon, ownColor, TucaMark } from './ui'
 import { finishOnboarding, onboardingStep } from '../usage-onboarding'
 import { UsageLockNote } from './UsageSetting'
-import { USAGE_PRIVACY_URL } from '../../../shared/usage-telemetry'
+import { USAGE_PRIVACY_URL, USAGE_TERMS } from '../../../shared/usage-telemetry'
 
 // The opening plays once per run of the app, not again when the language changes.
 let opened = false
@@ -191,6 +191,7 @@ export function Intro(): ReactNode {
         // Saved either way, ticked or not: the answer is the person's, not a default.
         telemetry: share,
         telemetryInvited: true,
+        ...(share ? { telemetryTerms: USAGE_TERMS } : {}),
         onboarding: { ...o, done: true, channel: channelId }
       })
       finishOnboarding(share && !getState().settings.telemetryLock, mode, modelInfo(agent.modelId)?.engine)
@@ -671,7 +672,7 @@ function ShareUsage({ on, lock, onChange }: { on: boolean; lock?: 'do_not_track'
         <input type="checkbox" checked={on} disabled={!!lock} onChange={(e) => onChange(e.target.checked)} />
         <span className="intro-share__text">
           <b>{L('ui.intro.helpImproveTucano')}</b>
-          <span>{L('ui.intro.sendsUsageNumbersHowMany')}</span>
+          <span>{L('ui.intro.sendsHowTheAppIsUsed')}</span>
         </span>
       </label>
       <p className="intro-share__more">

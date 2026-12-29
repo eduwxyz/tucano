@@ -10,7 +10,7 @@ import { windowNow } from '../../../../shared/quota-window'
 import { windowless, amAdmin, amOwner, browserSessions, isPersonal, myAccountOn, navigate, setMyName, setViewMode, sharesConnectors, teamMode, toast, updateSettings, useStore, vaultLogins, youPerson } from '../../store'
 import { message as errorText } from '../Invite'
 import { Toggle } from '../Pages'
-import { UsageToggle } from '../UsageSetting'
+import { sendsNumbersOnly, UsageToggle } from '../UsageSetting'
 import { Icon, type IconName } from '../ui'
 import { PageHead } from './Leve'
 import { startWithTuca } from './Home'
@@ -116,8 +116,9 @@ function LanguageRow(): ReactNode {
 // "Ajudar a melhorar o Tucano": the owner's switch for the usage data (components/UsageSetting.tsx).
 function ShareUsageRow(): ReactNode {
   const owner = useStore(amOwner)
+  const numbersOnly = useStore(sendsNumbersOnly)
   if (!owner) return null
-  return <Row icon="chart" color="#0f8a86" title={L('ui.leve.leveSettings.helpImproveTucano')} sub={L('ui.leve.leveSettings.usageNumbersNeverWhatYou')} right={<UsageToggle />} />
+  return <Row icon="chart" color="#0f8a86" title={L('ui.leve.leveSettings.helpImproveTucano')} sub={numbersOnly ? L('ui.leve.leveSettings.usageNumbersNeverWhatYou') : L('ui.leve.leveSettings.screensAndButtonsInOrder')} right={<UsageToggle />} />
 }
 
 function SoundRow(): ReactNode {

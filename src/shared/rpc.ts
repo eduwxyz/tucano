@@ -431,6 +431,7 @@ export interface Api {
 export interface UsageEventInput {
   name: string
   props?: Record<string, unknown>
+  ago?: number // how long before this call it happened, in milliseconds: a window hands over what it saw every few seconds
 }
 
 // A survey as the app shows it, already in the person's language (core/feedback.ts).
