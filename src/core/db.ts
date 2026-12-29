@@ -74,6 +74,7 @@ import type { Background } from './background'
 import type { WorkCopy } from './work-copies'
 import type { Job } from './jobs'
 import type { ReachRow } from './reach'
+import type { Change, Match, Stretch, Waiting } from './stale'
 import { isWorkplace } from '../shared/workplace'
 import { isHarnessLevel, type HarnessKey, type HarnessLevel } from '../shared/harness-keys'
 
@@ -884,6 +885,53 @@ export const MIGRATIONS = [
     data TEXT NOT NULL,
     created_at INTEGER NOT NULL
   );
+  `,
+  // Who left without what they wanted, what changed since, and which of them it answers (src/core/stale.ts). Each
+  // goes with the message it came from: deleted, or put away with a version, takes it along. `stale_read`: how far
+  // each stretch of conversation was read (`stretch`: its thread, or '' for what is outside them).
+  `
+  CREATE TABLE IF NOT EXISTS waiting (
+    id TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    agent_id TEXT,
+    who TEXT NOT NULL,
+    wants TEXT NOT NULL,
+    told TEXT NOT NULL,
+    said TEXT NOT NULL,
+    state TEXT NOT NULL,
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS waiting_open ON waiting (person_id, at) WHERE state = 'open';
+  CREATE INDEX IF NOT EXISTS waiting_by_message ON waiting (message_id);
+  CREATE TABLE IF NOT EXISTS changes (
+    id TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    what TEXT NOT NULL,
+    said TEXT NOT NULL,
+    matched INTEGER NOT NULL DEFAULT 0,
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS changes_by_message ON changes (message_id);
+  CREATE TABLE IF NOT EXISTS change_matches (
+    change_id TEXT NOT NULL REFERENCES changes(id) ON DELETE CASCADE,
+    waiting_id TEXT NOT NULL REFERENCES waiting(id) ON DELETE CASCADE,
+    verdict TEXT NOT NULL,
+    missing TEXT NOT NULL,
+    state TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (change_id, waiting_id)
+  );
+  CREATE INDEX IF NOT EXISTS change_matches_by_waiting ON change_matches (waiting_id);
+  CREATE TABLE IF NOT EXISTS stale_read (
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    stretch TEXT NOT NULL,
+    until INTEGER NOT NULL,
+    PRIMARY KEY (conversation_id, stretch)
+  );
   `
 ]
 
@@ -1337,6 +1385,10 @@ export class Db {
           DELETE FROM routine_inbox;
           DELETE FROM questions;
           DELETE FROM reaches;
+          DELETE FROM waiting;
+          DELETE FROM changes;
+          DELETE FROM change_matches;
+          DELETE FROM stale_read;
           DELETE FROM tuca_leaves;
           DELETE FROM delegations;
           DELETE FROM jobs;
@@ -4029,6 +4081,8 @@ export class Db {
       this.db.prepare(`UPDATE routines SET owner = ? WHERE owner = ? AND NOT ${inDms}`).run(owner, personId, personId)
       this.db.prepare('DELETE FROM routine_watchers WHERE person_id = ?').run(personId)
       this.db.prepare('DELETE FROM reaches WHERE person_id = ?').run(personId)
+      this.db.prepare('DELETE FROM waiting WHERE person_id = ?').run(personId)
+      this.db.prepare('DELETE FROM changes WHERE person_id = ?').run(personId)
       this.db.prepare('UPDATE people SET delegate_to = NULL, delegate_until = NULL WHERE delegate_to = ?').run(personId)
       return { agents, routines: [...routines, ...channels.flatMap((c) => (this.db.prepare('SELECT id FROM routines WHERE conversation_id = ? AND owner = ?').all(c.id, c.to) as Row[]).map((r) => str(r['id'])))], channels }
     })
@@ -4190,6 +4244,91 @@ export class Db {
       const r = reply.get(str(a['conversation_id']), Number(a['at']), str(a['id'])) as Row | undefined
       return r ? [this.toMessage(r)] : []
     })
+  }
+
+  // ---------- answers that got old (src/core/stale.ts) ----------
+
+  // Stretches of conversation with something said after what was read of them, quiet since `before`. A thread is
+  // one; so is a conversation's talk outside threads, or each message that opens one where it answers in threads.
+  quietStretches(before: number, since: number): Stretch[] {
+    const rows = this.db
+      .prepare(
+        `SELECT t.conversation_id, t.stretch, t.last, COALESCE(r.until, 0) AS until FROM (
+           SELECT m.conversation_id, CASE WHEN m.thread_id IS NOT NULL THEN m.thread_id WHEN c.threads THEN m.id ELSE '' END AS stretch, MAX(m.at) AS last
+           FROM conversations c CROSS JOIN messages m ON m.conversation_id = c.id
+           WHERE COALESCE(c.archived, 0) = 0 AND m.at > ? AND m.author_kind <> 'system' GROUP BY 1, 2
+         ) t LEFT JOIN stale_read r ON r.conversation_id = t.conversation_id AND r.stretch = t.stretch
+         WHERE t.last < ? AND t.last > COALESCE(r.until, 0) ORDER BY t.last`
+      )
+      .all(since, before) as Row[]
+    return rows.map((r) => ({ conversationId: str(r['conversation_id']), stretch: str(r['stretch']), last: Number(r['last']), until: Number(r['until']) }))
+  }
+
+  saveStaleRead(s: Pick<Stretch, 'conversationId' | 'stretch'>, until: number): void {
+    this.db.prepare('INSERT INTO stale_read (conversation_id, stretch, until) VALUES (?, ?, ?) ON CONFLICT (conversation_id, stretch) DO UPDATE SET until = excluded.until').run(s.conversationId, s.stretch, until)
+  }
+
+  private toWaiting(r: Row): Waiting {
+    return { id: str(r['id']), personId: str(r['person_id']), conversationId: str(r['conversation_id']), messageId: str(r['message_id']), ...(r['agent_id'] ? { agentId: str(r['agent_id']) } : {}), who: str(r['who']), wants: str(r['wants']), told: str(r['told']), said: str(r['said']), state: str(r['state']) as Waiting['state'], at: Number(r['at']) }
+  }
+
+  // Newest first.
+  openWaiting(personId: string, since: number): Waiting[] {
+    return (this.db.prepare("SELECT * FROM waiting WHERE state = 'open' AND person_id = ? AND at > ? ORDER BY at DESC").all(personId, since) as Row[]).map((r) => this.toWaiting(r))
+  }
+
+  waiting(id: string): Waiting | undefined {
+    const r = this.db.prepare('SELECT * FROM waiting WHERE id = ?').get(id) as Row | undefined
+    return r && this.toWaiting(r)
+  }
+
+  saveWaiting(w: Waiting): void {
+    this.db
+      .prepare(
+        'INSERT INTO waiting (id, person_id, conversation_id, message_id, agent_id, who, wants, told, said, state, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET conversation_id = excluded.conversation_id, message_id = excluded.message_id, agent_id = excluded.agent_id, who = excluded.who, wants = excluded.wants, told = excluded.told, said = excluded.said, state = excluded.state, at = excluded.at'
+      )
+      .run(w.id, w.personId, w.conversationId, w.messageId, w.agentId ?? null, w.who, w.wants, w.told, w.said, w.state, w.at)
+  }
+
+  private toChange(r: Row): Change {
+    return { id: str(r['id']), personId: str(r['person_id']), conversationId: str(r['conversation_id']), messageId: str(r['message_id']), what: str(r['what']), said: str(r['said']), at: Number(r['at']) }
+  }
+
+  // The changes not looked at yet against who is waiting, oldest first.
+  newChanges(personId: string, since: number): Change[] {
+    return (this.db.prepare('SELECT * FROM changes WHERE matched = 0 AND person_id = ? AND at > ? ORDER BY at').all(personId, since) as Row[]).map((r) => this.toChange(r))
+  }
+
+  change(id: string): Change | undefined {
+    const r = this.db.prepare('SELECT * FROM changes WHERE id = ?').get(id) as Row | undefined
+    return r && this.toChange(r)
+  }
+
+  saveChange(c: Change): void {
+    this.db.prepare('INSERT OR IGNORE INTO changes (id, person_id, conversation_id, message_id, what, said, at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(c.id, c.personId, c.conversationId, c.messageId, c.what, c.said, c.at)
+  }
+
+  changeMatched(id: string): void {
+    this.db.prepare('UPDATE changes SET matched = 1 WHERE id = ?').run(id)
+  }
+
+  private toMatch(r: Row): Match {
+    return { changeId: str(r['change_id']), waitingId: str(r['waiting_id']), verdict: str(r['verdict']) as Match['verdict'], missing: str(r['missing']), state: str(r['state']) as Match['state'], at: Number(r['at']) }
+  }
+
+  // Each change and who it answers, once ever.
+  saveMatch(m: Match): void {
+    this.db.prepare('INSERT INTO change_matches (change_id, waiting_id, verdict, missing, state, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (change_id, waiting_id) DO UPDATE SET state = excluded.state, at = excluded.at').run(m.changeId, m.waitingId, m.verdict, m.missing, m.state, m.at)
+  }
+
+  matches(personId: string, state: Match['state']): Match[] {
+    return (this.db.prepare('SELECT m.* FROM change_matches m JOIN changes c ON c.id = m.change_id WHERE c.person_id = ? AND m.state = ? ORDER BY c.at, m.at').all(personId, state) as Row[]).map((r) => this.toMatch(r))
+  }
+
+  dropStaleBefore(waiting: number, changes: number): void {
+    this.db.prepare('DELETE FROM waiting WHERE at < ?').run(waiting)
+    this.db.prepare('DELETE FROM changes WHERE at < ?').run(changes)
+    this.db.prepare('DELETE FROM stale_read WHERE until < ?').run(changes)
   }
 
   // ---------- jobs (src/core/jobs.ts) ----------

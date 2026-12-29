@@ -394,12 +394,14 @@ export interface Run {
   lane?: string // work that started beside another reply of the same agent's there: what goes on from it keeps to itself, with its own session (src/core/followups.ts)
   continues?: string // the reply this one goes on from: woken by an approval it asked for, or by work it handed on coming back. The conversation shows them as one
   reach?: Reach // a message the agent wrote first, without being asked (src/core/reach.ts): what it goes on, shown under it
+  own?: true // work nobody asked for: the agent came with it (src/core/stale.ts). It may look at things; whatever changes anything waits for a yes, at every level
   noNews?: true // a routine's run that found nothing new (it answered only noNewsPhrase): the conversation folds these into one line
 }
 
 // What an agent that wrote first goes on (src/core/reach.ts): the person's own words, the question still
-// waiting, or the routine that keeps failing. Shown as it was said, never as a model tells it.
-export type ReachKind = 'deadline' | 'question' | 'routine'
+// waiting, the routine that keeps failing, or something that changed and who it now answers. Shown as it was
+// said, never as a model tells it.
+export type ReachKind = 'deadline' | 'question' | 'routine' | 'change'
 export interface ReachSource {
   kind: ReachKind
   at: number // when it was said or asked; a routine: when it last failed
@@ -409,6 +411,15 @@ export interface ReachSource {
   routineId?: string
   name?: string // a routine's
   times?: number // a routine's failures in a row
+  waiting?: ReachWaiting[] // a change's: who left without what they wanted, and would get it today
+}
+export interface ReachWaiting {
+  id: string
+  who: string
+  at: number
+  text: string // the message it comes from, as it was written
+  conversationId: string
+  messageId: string
 }
 export interface Reach {
   sources: ReachSource[]

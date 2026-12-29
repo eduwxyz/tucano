@@ -67,7 +67,8 @@ import { classifierFor, classifierJobsOf, classifierList, cleanClassifierJobs, c
 import { checkClassifierKey, classifierSecret } from './classifiers'
 import { checkJevKey, JEV_MODEL, JEV_SECRET } from './jev'
 import { isZone, serverZone } from './due'
-import { Reach } from './reach'
+import { askOnce, Reach } from './reach'
+import { Stale } from './stale'
 import { report } from './report'
 import { usage } from './usage'
 import { executions, executionSteps, type CanRead } from './executions'
@@ -1555,24 +1556,42 @@ function setUplinks(name: string, links: { serverId: string; origin: string; tok
 const nodeLinks = new NodeLinks({ db, attach: (id, transport) => connectors.attachNode(id, transport), connected: (id) => connectors.get(id)?.status === 'connected', answers: (id) => connectors.nodeAnswers(id), remove: (id) => connectors.remove(id) })
 const backups = join(dataDir, 'backups')
 
+// Who left without what they wanted, and what changed since (src/core/stale.ts).
+const reachEngines = operationEngines(engineImpls, { operation: 'reach' })
+const reachOn = (person: Person): boolean => settings().onboarding?.done !== false && people.settingsFor(person, settings()).reachOut !== false
+// A server's clock is its own (often UTC): each person's window says where they are.
+const zoneOf = (person: Person): string | null | undefined => (serverMode ? serverZone(people.settingsFor(person, settings()).timeZone, process.env['TZ']) : undefined)
+const stale = new Stale({
+  db,
+  settings: () => enginesReady.then(settings),
+  ask: (o) => askOnce({ db, engines: reachEngines, workDir: join(dataDir, 'agents') }, { ...o, timeoutMs: 180_000 }),
+  blocked: () => !!settings().paused,
+  busy: (id) => runner.quietSince(id) === undefined,
+  on: reachOn,
+  zone: zoneOf,
+  chat: (key, from, to) => whatsapp.between(key, from, to)
+})
+
 // Agents writing to a person first, about what is stopped on them (src/core/reach.ts).
 const reachOut: Reach = new Reach({
   db,
-  engines: operationEngines(engineImpls, { operation: 'reach' }),
+  engines: reachEngines,
   settings: () => enginesReady.then(settings),
   workDir: join(dataDir, 'agents'),
   emit,
   notify: (title, text, conversationId, threadId, to) => notifyAll(title, text, conversationId, undefined, { ...(threadId ? { threadId } : {}), to }),
   blocked: () => !!settings().paused || inQuietHours(settings().quietHours),
   busy: (id) => runner.quietSince(id) === undefined,
-  on: (person) => settings().onboarding?.done !== false && people.settingsFor(person, settings()).reachOut !== false,
+  on: reachOn,
   turnOff: (person) => {
     const off = people.takePrefs(person, { reachOut: false })
     if (Object.keys(off).length) db.setSettings(off)
     emit({ type: 'settings', settings: settings() })
   },
-  // A server's clock is its own (often UTC): each person's window says where they are.
-  zone: (person) => (serverMode ? serverZone(people.settingsFor(person, settings()).timeZone, process.env['TZ']) : undefined),
+  zone: zoneOf,
+  changes: { found: (person, now) => stale.found(person, now), settle: (found, state) => stale.settle(found, state), mute: (ids, on) => stale.mute(ids, on) },
+  bring: (o) => runner.bring(o),
+  dm: (agentId, personId) => dmWith(agentId, personId),
   // His conversation with them, once the introduction made him.
   tuca: (person) => {
     const agent = db.agents().find((a) => a.kind === 'tuca' && !a.archived)
@@ -1889,6 +1908,8 @@ const whatsapp = new WhatsApp({
 
 const runner = new Runner({
   mayAsk: (person) => reachOut.mayWrite(person, Date.now()),
+  // With one person to write to, a yes that went through settles it; with several, the next reading says who was told.
+  ownDone: (waiting) => waiting.length === 1 && stale.told(waiting[0]!.id),
   db,
   feedbackOn: () => feedback.on,
   engines: engineImpls,
@@ -2137,7 +2158,10 @@ void ready.then(async () => {
   specializer.resume()
   setInterval(() => specializer.sweepWeekly(), 3_600_000).unref()
   // Not with the test engines: what they answer isn't an answer to this.
-  if (!fake) setInterval(() => void reachOut.sweep(), 60_000).unref()
+  if (!fake) {
+    setInterval(() => void reachOut.sweep(), 60_000).unref()
+    setInterval(() => void stale.sweep(), 60_000).unref()
+  }
   // A Tucano that had more people (or an invite out) before the heritage existed gets it now.
   if (db.people({ removed: true }).length > 1 || db.invites().length) inherit()
 }).catch((e: unknown) => {
