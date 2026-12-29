@@ -7175,6 +7175,8 @@
   "ui.rpc.tooLarge": "Mesaj 64 MB sınırını aşıyor. Bir eki kaldır ya da metni kısalt.",
   "ui.rpc.tucanoIsStillStartingTry": "Tucano hâlâ başlıyor. Biraz sonra yeniden dene.",
   "ui.rpc.tucanoStoppedWorkingReopen": "Tucano çalışmayı durdurdu. Devam etmek için yeniden aç.",
+  "ui.screenGuard.failed": "Bu ekran açılmadı. Yeniden denemek için sayfayı yenile.",
+  "ui.screenGuard.reload": "Yenile",
   "ui.select.filter": "Filtrele…",
   "ui.select.filterOptions": "Seçenekleri filtrele",
   "ui.select.noMatches": "Eşleşme yok",

@@ -9028,6 +9028,8 @@
   "ui.rpc.tooLarge": "A mensagem excede o limite de 64 MB. Remova um anexo ou reduza o texto.",
   "ui.rpc.tucanoIsStillStartingTry": "O Tucano ainda está abrindo. Tente de novo em instantes.",
   "ui.rpc.tucanoStoppedWorkingReopen": "O Tucano parou de funcionar. Reabra pra continuar.",
+  "ui.screenGuard.failed": "Não deu pra abrir esta tela. Recarregue a página pra tentar de novo.",
+  "ui.screenGuard.reload": "Recarregar",
   "ui.select.filter": "Filtrar…",
   "ui.select.filterOptions": "Filtrar opções",
   "ui.select.noMatches": "Nenhuma correspondência",

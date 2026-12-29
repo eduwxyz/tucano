@@ -11642,6 +11642,19 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   margin: 2px 0 6px;
 }
 
+/* In the place of a screen that did not open (ScreenGuard.tsx). */
+.screen-failed {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 28px 20px;
+  color: var(--text-2);
+  text-align: center;
+}
+
 /* Toasts and the core-down banner */
 .toasts {
   position: fixed;
