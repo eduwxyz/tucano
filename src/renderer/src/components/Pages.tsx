@@ -4481,6 +4481,14 @@ export function SettingsPage(): ReactNode {
               {/* Leve has a look of its own. */}
               {settings.viewMode !== 'leve' && <SkinPicker />}
               {settings.viewMode !== 'leve' && <DensityRow />}
+              <div className="key-row">
+                <Icon name="user" />
+                <div className="grow">
+                  <strong>{L('ui.pages.useTucoAsTheMascot')}</strong>
+                  <p className="muted small">{L('ui.pages.tucoTakesTheToucansPlace')}</p>
+                </div>
+                <Toggle on={!!settings.tucoMascot} onChange={(v) => updateSettings({ tucoMascot: v })} label={L('ui.pages.useTucoAsTheMascot')} />
+              </div>
               {/* Only while it lasts: out of season there's nothing to turn off. */}
               {isHolidaySeason(new Date()) && (
                 <div className="key-row">
