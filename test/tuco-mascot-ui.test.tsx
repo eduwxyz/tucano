@@ -24,6 +24,10 @@ describe('off', () => {
     state.settings = { tucoMascot: false }
     expect(renderToStaticMarkup(<><TucaMark busy happy /><SleepingToucan /></>)).toBe(never)
   })
+
+  it('has nothing new to show while he waits on the person', () => {
+    expect(renderToStaticMarkup(<TucaMark asks />)).toBe(renderToStaticMarkup(<TucaMark />))
+  })
 })
 
 describe('on', () => {
@@ -36,6 +40,19 @@ describe('on', () => {
     expect(html).not.toContain('tuca__jaw')
     expect(renderToStaticMarkup(<TucaMark busy />)).toContain('is-busy')
     expect(renderToStaticMarkup(<TucaMark happy />)).toContain('is-happy')
+  })
+
+  it('pecks at his tile while he waits on the person, and not while he works', () => {
+    const tuca = { name: 'Tuca', color: 'amber', kind: 'tuca' } as const
+    const asking = renderToStaticMarkup(<AgentAvatar agent={tuca} asks />)
+    expect(asking).toContain('is-asking')
+    expect(asking).toContain('tuco__knock')
+    for (const other of [<AgentAvatar agent={tuca} />, <AgentAvatar agent={tuca} asks busy />]) {
+      const html = renderToStaticMarkup(other)
+      expect(html).not.toContain('is-asking')
+      expect(html).not.toContain('tuco__knock')
+      expect(html).not.toContain('tuco__glint')
+    }
   })
 
   it('sleeps on an empty page, and says nothing to a screen reader there', () => {

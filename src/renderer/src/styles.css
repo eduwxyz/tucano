@@ -8654,6 +8654,167 @@ kbd {
     transform: translate(26px, -24px);
   }
 }
+/* Waiting on the person: he pecks the edge of his tile three times, the last one hardest, and the tile
+   shakes with it. Then he looks at them, his head to one side and the other. */
+.avatar--tuco.is-asking {
+  overflow: visible; /* the knocks' marks, just outside the tile */
+}
+.avatar--tuco.is-asking .tuco__tile {
+  transform-origin: 512px 512px;
+  animation: tuco-shake 4s linear infinite;
+}
+.avatar--tuco.is-asking .tuco__whole {
+  animation: tuco-lunge 4s infinite;
+}
+.avatar--tuco.is-asking .tuco__bird {
+  animation: tuco-peck 4s infinite;
+}
+.avatar--tuco.is-asking .tuco__pupil {
+  transform-origin: 380px 353px;
+  animation: tuco-look 4s infinite;
+}
+.tuco__glint,
+.tuco__knock {
+  opacity: 0;
+}
+.tuco__glint {
+  animation: tuco-glint 4s infinite;
+}
+.tuco__knock {
+  animation: tuco-knock 4s linear infinite;
+}
+@keyframes tuco-lunge {
+  0%,
+  3%,
+  38%,
+  100% {
+    transform: none;
+  }
+  8%,
+  17% {
+    transform: translateX(-16px);
+  }
+  11.5%,
+  20.5%,
+  30% {
+    transform: translateX(50px);
+  }
+  26% {
+    transform: translateX(-24px);
+  }
+}
+@keyframes tuco-peck {
+  0%,
+  3%,
+  40%,
+  100% {
+    transform: none;
+  }
+  8% {
+    transform: translateX(-20px) rotate(-7deg);
+    animation-timing-function: cubic-bezier(0.7, 0, 1, 0.6);
+  }
+  11.5%,
+  20.5% {
+    transform: translateX(4px) rotate(1deg);
+  }
+  17% {
+    transform: translateX(-18px) rotate(-6deg);
+    animation-timing-function: cubic-bezier(0.7, 0, 1, 0.6);
+  }
+  26% {
+    transform: translateX(-34px) rotate(-11deg);
+    animation-timing-function: cubic-bezier(0.7, 0, 1, 0.6);
+  }
+  30% {
+    transform: translateX(4px) rotate(2deg);
+  }
+  48%,
+  60% {
+    transform: rotate(-5deg);
+  }
+  54%,
+  66% {
+    transform: rotate(2deg);
+  }
+}
+@keyframes tuco-shake {
+  0%,
+  11.4%,
+  16%,
+  20.4%,
+  25%,
+  29.9%,
+  37%,
+  100% {
+    transform: none;
+  }
+  12%,
+  21% {
+    transform: translate(20px, -3px) rotate(0.8deg);
+  }
+  13.1%,
+  22.1% {
+    transform: translate(-14px, 3px) rotate(-0.6deg);
+  }
+  14.3%,
+  23.3% {
+    transform: translate(8px, 0) rotate(0.3deg);
+  }
+  30.5% {
+    transform: translate(34px, -6px) rotate(1.6deg);
+  }
+  31.8% {
+    transform: translate(-24px, 5px) rotate(-1.2deg);
+  }
+  33% {
+    transform: translate(16px, -3px) rotate(0.8deg);
+  }
+  34.2% {
+    transform: translate(-9px, 2px) rotate(-0.4deg);
+  }
+  35.5% {
+    transform: translate(4px, 0);
+  }
+}
+@keyframes tuco-knock {
+  0%,
+  11.4%,
+  15%,
+  20.4%,
+  24%,
+  29.9%,
+  35%,
+  100% {
+    opacity: 0;
+  }
+  11.5%,
+  13.5%,
+  20.5%,
+  22.5%,
+  30%,
+  33% {
+    opacity: 1;
+  }
+}
+@keyframes tuco-look {
+  42%,
+  74% {
+    transform: translate(-31px, 2px) scale(1.14);
+  }
+}
+@keyframes tuco-glint {
+  0%,
+  43%,
+  72%,
+  100% {
+    opacity: 0;
+  }
+  44%,
+  71% {
+    opacity: 1;
+  }
+}
 /* Christmas: he makes room for the hat (.tuca__hat shows it). */
 :root[data-holiday] .tuco__under-hat {
   transform-origin: 430px 720px;

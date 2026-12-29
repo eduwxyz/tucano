@@ -15,10 +15,12 @@ const WING = 'M-52 0C-52 -104 104 -150 296 -132C392 -122 452 -92 448 -48C444 -8 
 // only his eye moves.
 const BREATHES_FROM = 40
 
-export function Tuco({ size, busy, happy, asleep, onHat }: { size: number; busy?: boolean; happy?: boolean; asleep?: boolean; onHat?: () => void }): ReactNode {
+// asks: he is waiting on the person. He pecks the edge of his tile, three times, then looks at them and waits.
+export function Tuco({ size, busy, happy, asleep, asks, onHat }: { size: number; busy?: boolean; happy?: boolean; asleep?: boolean; asks?: boolean; onHat?: () => void }): ReactNode {
   // Of his own: a gradient taken from another drawing goes away when that one is hidden.
   const id = useId()
-  const state = `${busy ? 'is-busy' : ''} ${happy ? 'is-happy' : ''} ${asleep ? 'is-asleep' : ''} ${size >= BREATHES_FROM ? 'is-breathing' : ''}`
+  const calls = !!asks && !busy
+  const state = `${busy ? 'is-busy' : ''} ${happy ? 'is-happy' : ''} ${asleep ? 'is-asleep' : ''} ${calls ? 'is-asking' : ''} ${size >= BREATHES_FROM ? 'is-breathing' : ''}`
   return (
     <svg className={`avatar avatar--tuca avatar--tuco ${state}`} width={size} height={size} viewBox="0 0 1024 1024" {...(asleep ? { 'aria-hidden': true } : { 'aria-label': 'Tuca' })}>
       <defs>
@@ -42,7 +44,7 @@ export function Tuco({ size, busy, happy, asleep, onHat }: { size: number; busy?
           <circle cx="1042" cy="466" r="135.4" />
         </mask>
       </defs>
-      <g clipPath={`url(#${id}tile)`}>
+      <g className="tuco__tile" clipPath={`url(#${id}tile)`}>
         <path fill={CREAM} d="M0 0H1024V1024H0Z" />
         <g transform="translate(-67 -18)">
           <g className="tuco__whole">
@@ -60,7 +62,8 @@ export function Tuco({ size, busy, happy, asleep, onHat }: { size: number; busy?
                 </g>
                 <g className="tuco__eye">
                   <circle cx="338" cy="353" r="95" fill="#fff" />
-                  <circle cx="380" cy="353" r="48" fill={INK} />
+                  <circle className="tuco__pupil" cx="380" cy="353" r="48" fill={INK} />
+                  {calls && <circle className="tuco__glint" cx="370" cy="334" r="15" fill="#fff" />}
                 </g>
                 {asleep ? (
                   <path d="M262 345Q338 435 414 345" fill="none" stroke="#fff" strokeWidth="32" strokeLinecap="round" />
@@ -93,6 +96,7 @@ export function Tuco({ size, busy, happy, asleep, onHat }: { size: number; busy?
           </g>
         )}
       </g>
+      {calls && <path className="tuco__knock" fill="none" stroke="#FFC078" strokeWidth="18" strokeLinecap="round" d="M1052 440L1092 404M1064 505H1118M1052 570L1092 606" />}
     </svg>
   )
 }

@@ -47,6 +47,7 @@ import { addGroup, arrange, moveChannel, nudgeChannel, removeGroup, renameGroup,
 import { moveBefore, nudge, ordered } from '../../../shared/list-order'
 import { useHoldReorder, type HoldReorder } from '../reorder'
 import { call } from '../rpc'
+import { tucaConversations } from '../tuca-conversations'
 import { SurveyLine } from './Feedback'
 import { ContextMenu, confirmDialog, type MenuItem, type MenuState } from './Dialogs'
 import { FoldToggle, useFold } from './Fold'
@@ -92,9 +93,11 @@ function NavItem({ view, icon, label, badge, fresh }: { view: View; icon: IconNa
 // The Tuca is a screen, not one of the agents, but he sits first in their list: the one who passes
 // a request to whoever does it. What he does shows on hover: his row stays the quietest.
 function TucaItem(): ReactNode {
+  // Unless he is Tuco, who pecks while something of his waits on me.
+  const asks = useStore((s) => !!s.settings.tucoMascot && tucaConversations(s).some((c) => waitingCount(s, c.id) > 0))
   return (
     <button className="nav-item" data-coach="tuca" onClick={openTuca} title={L('ui.sidebar.askTucaHePassesItToWhoever')}>
-      <TucaMark size={FACE_SIZE} />
+      <TucaMark size={FACE_SIZE} asks={asks} />
       <span className="nav-item__label">Tuca</span>
       <span className="nav-item__meta nav-item__role">{L('ui.sidebar.routesYourRequests')}</span>
     </button>
