@@ -4,6 +4,25 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Novo:** os agentes passam por captcha. O agente espera o teste passar, marca a caixinha uma vez e, se sobrar um enigma, pede pra resolver os captchas daquele site; no Sem travas, resolve sem pedir. Depois de 3 respostas erradas, ele chama você. Nada vai pra um serviço de resolver captcha, e alguns sites continuam recusando o navegador.
+> - **Novo:** num servidor, você arrasta na página do navegador do agente, também pelos apps de celular: antes só dava pra clicar, e um captcha de deslizar era impossível.
+> - **Melhorado:** num servidor, um site que recusa o navegador sem janela é aberto numa janela de verdade. A verificação do Cloudflare é reconhecida em qualquer idioma: antes, só em inglês.
+> - **Novo:** deixe o seu Tucano no servidor usar a internet do seu computador, em Configurações › Servidores. Muitos sites recusam o endereço de um servidor: Reddit, Instagram, OLX, Mercado Livre e YouTube, por exemplo. Agora o agente abre esses sites pelo seu computador, só nos seus pedidos, sem alcançar a rede da sua casa. O navegador e os logins continuam no servidor.
+> - **Novo:** se você contrata um proxy, cole o endereço em Configurações › Agentes › Navegador. O app testa antes de salvar e usa só quando um site recusar, ou sempre.
+
+### Added
+
+- **Agents get past captchas.** `browser_captcha` waits for a check to pass, ticks its box once and, when a puzzle is left (reCAPTCHA, hCaptcha, a slider), gives the agent a picture of it to answer. A puzzle asks first, site by site, on an approval card that can allow it for good; an agent with No guardrails doesn't ask. Three wrong answers hand it to the person. Presses land on the captcha or nowhere, and nothing goes to a solving service.
+- **Dragging in an agent's browser on a server.** Taken over, its picture takes a press, its moves and its release, on the web and in the phone apps: a slider can be solved by hand.
+- **A real window on a server.** Where Xvfb is installed (the Docker image has it), a site that refuses a browser with no window gets one, on a screen in memory with a password of its own.
+- **A server's agents can use your computer's internet.** Many sites refuse a data center's address. With **Use this computer's internet** on (Settings › Servers), a site that refuses the server opens again through your computer, and goes straight that way for a week. The browser and its sign-ins stay on the server, the bytes stay encrypted end to end, and only public addresses on ports 80 and 443 are reached, never your own network. It works without lending the computer, and only for agents working for you ([docs](docs/local-node.md)).
+- **Your own proxy for the agents' browsers.** HTTP, HTTPS or SOCKS5, with or without a password, in Settings › Agents › Browser. Tried before it is saved; used only on the sites that refuse, or always. When it fails, the page doesn't open another way.
+
+### Fixed
+
+- **Cloudflare's check in any language.** The page of the check was recognized by its English words, so a browser in Portuguese never got the window that passes it. It now goes by the script that runs it.
+
 ## [0.9.2] - 2026-12-28
 
 > **Em português:**

@@ -272,6 +272,7 @@ export const COUNTED: Record<Method, boolean> = {
   cancelEngineSetup: true,
   engineModels: false,
   testEngine: true,
+  setBrowserProxy: true,
   setJevKey: true,
   probeEndpoint: false,
   setEndpoint: true,

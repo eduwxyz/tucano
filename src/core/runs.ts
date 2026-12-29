@@ -57,7 +57,7 @@ import { ALWAYS_LOAD, missingArgs, textResult, type Gateway, type Session, type 
 import { Followups, replyKey } from './followups'
 import { sessionConfig, Sessions, type SessionPlan, type Shown } from './sessions'
 import { formatAnswers, MAX_CONTEXT_LENGTH, MAX_DESCRIPTION_LENGTH, MAX_LABEL_LENGTH, MAX_OPTIONS, MAX_QUESTION_LENGTH, MAX_QUESTIONS, MAX_STEPS, MIN_OPTIONS, hasOpenSteps, isNextSteps, parseNextSteps, parseQuestions, questionHeadline, questionsAsText, questionsOf, type Answer, type Decision } from '../shared/questions'
-import { alwaysRules, commandsAllowed, whatsappAlways } from '../shared/always'
+import { captchaAsked, alwaysRules, commandsAllowed, whatsappAlways } from '../shared/always'
 import { classifierFor, providerSpec, type ClassifierJob, type ClassifierConfig } from '../shared/classifiers'
 import { JEV_MODEL, routeJev } from './jev'
 import { chimeIn, ROUTER_HISTORY, route, routerTurn, screenHandoff } from './router'
@@ -411,7 +411,7 @@ export interface RunnerDeps {
   traceText?: (reply: Pick<Message, 'conversationId' | 'at'>) => boolean // Settings › Traces: whether this reply's text goes with its trace
   turnEnded?: (t: TurnReport) => void // each reply that ended, for the usage data (src/core/usage-telemetry.ts): numbers only
   workEnded?: (job: Pick<Job, 'id' | 'createdAt'>) => void // a piece of work came to rest: done, stopped or failed (for the same data)
-  browser?: Pick<Browser, 'call' | 'approved'> & Partial<Pick<Browser, 'loginSites'>> // without it, no agent has a browser
+  browser?: Pick<Browser, 'call' | 'approved'> & Partial<Pick<Browser, 'loginSites' | 'allowCaptcha'>> // without it, no agent has a browser
   apps?: Pick<DesktopApps, 'call' | 'approved'> // without it, no agent uses the person's apps
   whatsapp?: Pick<WhatsApp, 'has' | 'tools' | 'call' | 'approved' | 'always' | 'what'> // without it, no agent has WhatsApp
   routines?: Pick<Routines, 'schedule' | 'cancel' | 'forAgent'> // without it, agents can't schedule
@@ -4156,7 +4156,15 @@ ${note}`,
           flush()
           msg.run = { ...msg.run!, browser: true, steps: [...closeThinking('done', THOUGHT()), ...staged([step])] }
           save()
-          const out = await browser.call(current, name, args, { conversationId: conv.id, messageId: msg.id, personId: requester.id, ...(profileOf ? { profile: profileOf } : {}) })
+          const calling = (): ReturnType<Browser['call']> => browser.call(current, name, args, { conversationId: conv.id, messageId: msg.id, personId: requester.id, ...(profileOf ? { profile: profileOf } : {}) })
+          let out = await calling()
+          // A site's captchas: judged as a risky click is, with what was allowed for good counting. Let through,
+          // it is the same call again, which now brings the puzzle.
+          const captcha = out.approval && captchaAsked({ connectorId: NAVEGADOR, args: out.approval.args })
+          if (captcha && verdict({ cls: 'write', kinds: ['browser'], p: await policyNow(), highRisk: !!profileOf, outside, askByDefault: true, alwaysAllowed: out.approval?.granted }).run) {
+            browser.allowCaptcha?.(current, captcha, profileOf ? { profile: profileOf } : {})
+            out = await calling()
+          }
           sawOutside() // a page is someone else's text
           if (out.artifact) artifactIds.push(out.artifact.id)
           const close = (status: Step['status'], patch: Partial<Step> = {}): Step[] => msg.run!.steps.map((s) => (s.id === step.id ? { ...s, ...patch, status, ms: Date.now() - t0 } : s))
@@ -4182,6 +4190,8 @@ ${note}`,
               save()
               return textResult(L('core.runs.thereIsAlreadyARequestWaiting'), true)
             }
+            const shot = out.approval.shot?.()
+            if (shot) artifactIds.push(shot.id)
             approval = {
               id: randomUUID(),
               hash: approvalHash(NAVEGADOR, name, out.approval.args),
@@ -5338,7 +5348,7 @@ ${note}`,
     const decidedAt = Date.now()
     const stepId = randomUUID()
     const askedIn = (steps: Step[]): string | undefined => steps.find((s) => s.approvalId === id)?.stage
-    const makesCall = decision === 'approved' && ![ACCESS_REQUEST, CONNECT_ACCOUNT, OPEN_PR].includes(ap.tool) && ap.connectorId !== COFRE && ap.connectorId !== APPS && ap.tool !== NODE_APPROVED
+    const makesCall = decision === 'approved' && ![ACCESS_REQUEST, CONNECT_ACCOUNT, OPEN_PR].includes(ap.tool) && ap.connectorId !== COFRE && ap.connectorId !== APPS && ap.tool !== NODE_APPROVED && !captchaAsked(ap)
     if (makesCall) {
       const live = this.controllers.get(ap.messageId)?.msg
       const msg = live ?? db.message(ap.messageId)
@@ -5420,7 +5430,13 @@ ${note}`,
       const target = String(ap.args['target'] ?? '') || L('core.runs.elementWithNoName')
       const key = typeof ap.args['key'] === 'string' ? (ap.args['key'] === 'enter' ? 'Enter' : L('core.runs.space')) : undefined
       const what = key ? L('core.runs.pressingKeyOnAlvo', { key, target }) : L('core.runs.clickingAlvo', { target })
-      if (decision === 'approved' && agent?.browser && this.deps.browser) {
+      if (captchaAsked(ap)) {
+        const site = captchaAsked(ap)!
+        const can = decision === 'approved' && !!agent?.browser && !!this.deps.browser
+        if (can) ok = (await this.deps.browser!.approved(agent!, ap.args, ap.account ? { profile: ap.account } : {})).ok
+        outcome = can ? L('core.runs.allowedTheAgentDoesItNow') : decision === 'approved' ? L('core.runs.didntRunThisAgentsBrowser') : decision === 'refused' ? L('core.runs.nothingWasClicked') : expired
+        task = can ? L('core.runs.meAllowedTheCaptchas', { me, site }) : decision === 'approved' ? L('core.runs.meApprovedWhatButYourBrowser', { me, what: L('core.browser.captchaOfSite', { site }) }) : L('core.runs.meDidntAllowTheCaptchas', { me, site, decision })
+      } else if (decision === 'approved' && agent?.browser && this.deps.browser) {
         attempted = true
         // In the profile it was asked in: a person's own, when the approval was theirs alone.
         const r = await this.deps.browser.approved(agent, ap.args, ap.account ? { profile: ap.account } : {})

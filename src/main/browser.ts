@@ -135,6 +135,8 @@ export class Browsers {
       if (op === 'clear') await session.fromPartition(this.partition(agentId)).clearData()
       return { url: '', title: '' }
     }
+    // Another way out to the internet is the real Chrome's alone (core/exits.ts).
+    if (op === 'exit') return { url: this.wins.get(agentId)?.webContents.getURL() ?? '', title: '' }
     // Signs this profile out of one site: its cookies (the site's, its parts' and its domain's) and what it
     // stored there go; every other site stays signed in. No window is made for it: the session is enough.
     if (op === 'forget') {
@@ -178,6 +180,9 @@ export class Browsers {
       // own note (shared/wall.ts) is the answer, and the person can take it over.
       case 'headful':
         return { ...here(), headful: false }
+      // Only Google Chrome is driven closely enough for it (core/chrome-captcha.ts): here it's the person's to solve.
+      case 'captcha':
+        return { ...here(), frame: await this.frame(win) }
       case 'open': {
         const url = String(args['url'] ?? '')
         if (!/^https?:\/\//.test(url)) throw new Error(L('main.browser.onlyHttpAndHttpsAddresses'))

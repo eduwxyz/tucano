@@ -5785,6 +5785,7 @@ button.backstage__line:hover,
   cursor: zoom-in;
 }
 .screen--driven {
+  touch-action: none; /* a finger drags on the page in the picture, not this one */
   cursor: pointer;
   outline: 2px solid var(--accent);
   outline-offset: -2px;

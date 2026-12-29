@@ -81,6 +81,8 @@ export const SNAPSHOT = `(() => { ${SECRETS}
   const count = (role) => out.filter((e) => e.role === role).length
   const marks = []
   for (const m of ['challenge-form', 'challenge-stage', 'cf-turnstile', 'g-recaptcha', 'h-captcha', 'px-captcha', 'datadome']) if (document.querySelector('#' + m + ', .' + m)) marks.push(m)
+  // Cloudflare's own page of the check, in whatever language it came: the script that runs it.
+  if (document.querySelector('script[src*="/cdn-cgi/challenge-platform/"][src*="/chl_page/"]')) marks.push('cloudflare-challenge')
   const signs = {
     chars: words.length,
     more,

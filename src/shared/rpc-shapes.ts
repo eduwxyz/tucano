@@ -155,6 +155,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   folderAction: { agentId: 's', name: 's', action: '[read_only,read_write,return]' },
   openExternal: { url: 's' },
   saveRoutine: { routine: 'o' },
+  setBrowserProxy: { address: 's?', when: '[blocked,always]?' },
   setJevKey: { key: 's|null' },
   probeEndpoint: { baseUrl: 's', key: 's?' },
   setEndpoint: { baseUrl: 's', models: 'S', key: 's|null?' },
