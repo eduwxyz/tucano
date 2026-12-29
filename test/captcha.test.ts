@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Browser, browserTools, CAPTCHA, describePage, type BotCheck, type BrowserHost } from '../src/core/browser'
+import { picture, type CaptchaTab } from '../src/core/chrome-captcha'
 import { Db } from '../src/core/db'
 import { VirtualDisplay, xauthority } from '../src/core/display'
 import { callTool, fakeEngine } from '../src/core/engines/fake'
@@ -158,6 +159,31 @@ describe('an agent on a captcha', () => {
     expect(pictures((await b.call(lia, CAPTCHA, {}, ctx)).result)).toBe(1)
   })
 
+  it('that goes on asking after right answers is answered on, well past eight, and not for ever', async () => {
+    const site = fakeSite()
+    const b = browserOf((lane, op, args) => site.host(lane, op, args).then((r) => (op === 'captcha' && args?.['moves'] ? { ...r, captchaWrong: false } : r)))
+    b.allowCaptcha(lia, SITE)
+    await b.call(lia, CAPTCHA, {}, ctx)
+    const right = { moves: [{ kind: 'click', x: 5, y: 5 }], final: true }
+    for (let i = 0; i < 15; i++) expect(pictures((await b.call(lia, CAPTCHA, right, ctx)).result), `answer ${i + 1}`).toBe(1)
+    expect((await b.call(lia, CAPTCHA, right, ctx)).result.isError).toBe(true)
+  })
+
+  it('whose puzzle closed for taking too long has its box ticked again, and that is no wrong answer', async () => {
+    const site = fakeSite()
+    const b = browserOf((lane, op, args) => {
+      if (op === 'captcha' && args?.['moves']) site.state.captcha = 'box'
+      return site.host(lane, op, args)
+    })
+    b.allowCaptcha(lia, SITE)
+    await b.call(lia, CAPTCHA, {}, ctx)
+    for (let i = 0; i < 4; i++) {
+      const r = (await b.call(lia, CAPTCHA, { moves: [{ kind: 'click', x: 5, y: 5 }], final: true }, ctx)).result
+      expect(pictures(r)).toBe(1)
+      expect(said(r)).toMatch(/3 (respostas erradas|wrong answers)/)
+    }
+  })
+
   it('says so when ticking the box doesn’t convince the site', async () => {
     const out = await browserOf(fakeSite({ opens: 'box' }).host).call(lia, CAPTCHA, {}, ctx)
     expect(out.approval).toBeUndefined()
@@ -236,5 +262,30 @@ describe('the permission, through a reply', () => {
       expect(pictures(results[0]!)).toBe(1)
       expect(db.message(db.messages().at(-1)!.id)!.run!.artifactIds ?? []).toEqual([]) // and no picture of a question nobody was asked
     })
+  })
+})
+
+describe('the picture of a reCAPTCHA', () => {
+  // A tab whose captcha has a tile changing for its first few looks.
+  const tab = (changing: number): { tab: CaptchaTab; did: string[] } => {
+    const did: string[] = []
+    let left = changing
+    const cmd: CaptchaTab['cmd'] = async (method, params) => {
+      if (method === 'Page.createIsolatedWorld') return { executionContextId: 1 }
+      if (method === 'Runtime.evaluate') {
+        const shows = String(params?.['expression']).includes('dynamic-selected') && left-- > 0
+        did.push(shows ? 'changing' : 'whole')
+        return { result: { value: shows } }
+      }
+      if (method === 'Page.captureScreenshot') return did.push('picture'), { data: 'A'.repeat(200_000) }
+      return {}
+    }
+    return { did, tab: { cmd, send: cmd, run: async () => ({ w: 1280, h: 800, x: 0, y: 0 }) as never, context: async () => 1, press: async () => {}, drag: async () => {} } }
+  }
+  it('is taken once no tile is on its way to another photo', async () => {
+    const t = tab(3)
+    const r = await picture(t.tab, { vendor: 'recaptcha', part: 'puzzle', box: { x: 0, y: 0, w: 400, h: 580 }, frame: 'f' })
+    expect(r.picture).toBeTruthy()
+    expect(t.did.slice(0, 5)).toEqual(['changing', 'changing', 'changing', 'whole', 'picture'])
   })
 })

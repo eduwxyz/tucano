@@ -21,8 +21,10 @@ import { readWall, wallNote, windowGetsPast } from '../shared/wall'
 import { artifactKind } from './computer'
 import type { Db } from './db'
 import { downloaded, downloadsFolder, downloadsSince, listDownloads, pendingDownloads } from './downloads'
+import { inside } from './exits'
 import { textResult, type ToolDef } from './gateway'
 import { jevBox, jevElement } from './jev'
+import { PORTS } from './tunnel'
 
 export const NAVEGADOR = 'navegador' // the "connector" of browser click approvals
 export const BROWSER_CLICK = 'browser_click'
@@ -361,7 +363,8 @@ export interface BrowserDeps {
     loginSites(agentId: string, personId?: string): string[]
     loginFor(agentId: string, origin: string, use: { conversationId?: string; messageId?: string; personId?: string }, own?: { person: string | undefined }): Promise<{ username: string; password: string } | undefined>
   }
-  // The other ways out to the internet, for the sites that refuse the usual one (core/exits.ts).
+  // The other ways out to the internet (core/exits.ts): the person's own computer for every site while it is
+  // there, and a proxy for every one or for those that refuse the rest.
   exits?: {
     server: boolean // Tucano runs on a server, whose address is a data center's
     home(lane: string): string | undefined // the computer lending its internet to whoever the lane works for, by name
@@ -383,18 +386,27 @@ const LOG = 14
 const LIVE_MS = 20_000 // frames stream at full speed while it works, and a little after
 const USED_MS = 60_000 // a site it is signed in to is marked as used at most this often
 const CAPTCHA_TRIES = 3 // wrong answers; then it's the person's
-const CAPTCHA_ROUNDS = 8 // and answers in all: a site that doubts the browser goes on asking after right ones
-const CAPTCHA_CALLS = 24
+const CAPTCHA_ROUNDS = 16 // and answers in all: a site that doubts the browser goes on asking after right ones, 8 and more
+const CAPTCHA_CALLS = 48
 const SOLVING_MS = 10 * 60_000 // a site met again later starts over
 const ALLOWED_MS = 30 * 60_000 // what one "allow" covers: this piece of work, not the site for good
 const WALL_WAIT_MS = 6000 // most checks that run by themselves are done by then
-const EXIT_MS = 7 * 86_400_000 // how long a site that needed another way out goes straight there: sites change their minds
+const EXIT_MS = 7 * 86_400_000 // how long a site that needed the proxy goes straight there: sites change their minds
 const EXIT_SITES = 'browserExitSites' // the meta that keeps them, by lane and site
 const DOWNLOAD_WAIT_MS = 20_000 // a bill a click started: most are whole in a second or two
 // What an action may start a download with.
 const ACTS = new Set(['browser_open', BROWSER_CLICK, 'browser_type', 'browser_key', 'browser_back', 'browser_wait', LOGIN])
 
 const kb = (bytes: number): string => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`)
+// What a person's computer can open (tunnel.ts): a public site, on a website's ports.
+const throughHome = (url: string): boolean => {
+  try {
+    const u = new URL(url)
+    return !inside(u.hostname.replace(/^\[|\]$/g, '')) && (!u.port || PORTS.includes(Number(u.port)))
+  } catch {
+    return false
+  }
+}
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
 export class Browser {
@@ -489,9 +501,19 @@ export class Browser {
     return this.views.get(lane)?.exit?.way ?? 'direct'
   }
 
-  // The way there is besides the usual one: the person's own computer, or else their proxy.
+  // The way every site goes unless it needs another: the person's own computer whenever it is there (they turned
+  // that on for this), and the server's address only while it isn't.
+  private usualWay(lane: string): BrowserExit {
+    if (this.deps.exits?.proxy()?.when === 'always') return 'proxy'
+    return this.deps.exits?.home(lane) !== undefined ? 'home' : 'direct'
+  }
+
+  // The way left to try from the one the lane is on: the person's computer (one that came since the page opened),
+  // then their proxy. Direct: none.
   private otherWay(lane: string): BrowserExit {
-    return this.deps.exits?.home(lane) !== undefined ? 'home' : this.deps.exits?.proxy() ? 'proxy' : 'direct'
+    const way = this.way(lane)
+    if (way === 'direct' && this.deps.exits?.home(lane) !== undefined) return 'home'
+    return way !== 'proxy' && this.deps.exits?.proxy() ? 'proxy' : 'direct'
   }
 
   private exitSites(): Record<string, number> {
@@ -502,7 +524,7 @@ export class Browser {
     }
   }
 
-  // Whether that site needed another way in this lane: it goes straight there from now on, or stops.
+  // Whether that site needed the proxy in this lane: it goes straight there from now on, or stops.
   private needsExit(lane: string, site: string, needs: boolean): void {
     const all = this.exitSites()
     const key = `${lane} ${site}`
@@ -514,8 +536,9 @@ export class Browser {
 
   private wayTo(lane: string, url: string): BrowserExit {
     if (!this.deps.exits) return 'direct'
-    if (this.deps.exits.proxy()?.when === 'always') return 'proxy'
-    return (this.exitSites()[`${lane} ${siteOf(url) ?? ''}`] ?? 0) > Date.now() ? this.otherWay(lane) : 'direct'
+    if (this.deps.exits.proxy() && (this.exitSites()[`${lane} ${siteOf(url) ?? ''}`] ?? 0) > Date.now()) return 'proxy'
+    const way = this.usualWay(lane)
+    return way === 'home' && !throughHome(url) ? 'direct' : way
   }
 
   private async turn(lane: string, way: BrowserExit, url?: string): Promise<BrowserReply> {
@@ -742,12 +765,10 @@ export class Browser {
       if (this.otherWay(lane) === 'home') page = await this.anotherWay(lane, page, asked)
       if (refused(page)) page = await this.pageAfterWall(lane)
       if (refused(page) && this.otherWay(lane) === 'proxy') page = await this.anotherWay(lane, page, asked)
-      const way = this.way(lane)
-      if (way !== 'direct') {
+      if (this.way(lane) === 'proxy' && this.usualWay(lane) !== 'proxy') {
         const none = refused(page) && !page.captcha
         this.needsExit(lane, siteOf(asked ?? page.url) ?? '', !none)
-        // No use there: the next site doesn't go that way.
-        if (none && this.deps.exits?.proxy()?.when !== 'always') await this.turn(lane, 'direct')
+        if (none) await this.turn(lane, this.usualWay(lane)) // no use there: the next site doesn't go that way
       }
     }
     const still = refused(page) && !page.captcha
@@ -759,11 +780,12 @@ export class Browser {
   private async anotherWay(lane: string, page: BrowserReply, asked?: string): Promise<BrowserReply> {
     const site = siteOf(asked ?? page.url) ?? ''
     const way = this.otherWay(lane)
-    const key = `${lane} ${site}`
-    if (!site || this.way(lane) !== 'direct' || (this.turned.get(key) ?? 0) > Date.now()) return page
+    const key = `${lane} ${site} ${way}`
+    const from = this.way(lane)
+    if (!site || way === 'direct' || (this.turned.get(key) ?? 0) > Date.now()) return page
     this.turned.set(key, Date.now() + SOLVING_MS)
     await this.turn(lane, way, asked ?? page.url)
-    if (this.way(lane) === 'direct') return page
+    if (this.way(lane) === from) return page
     const now = await this.passing(lane, await this.deps.host(lane, 'snapshot'))
     const was = readWall(page.signs, page)?.kind === 'blocked' ? 'blocked' : 'challenge'
     const stuck = windowGetsPast(readWall(now.signs, now))
@@ -777,7 +799,7 @@ export class Browser {
   // What the agent tells the person when a site refuses the address, and nothing here gets around it.
   private exitNote(lane: string): string {
     if (!this.deps.exits?.server) return ''
-    if (this.otherWay(lane) !== 'direct') return L('core.browser.refusedThatWayToo')
+    if (this.deps.exits.home(lane) !== undefined || this.deps.exits.proxy()) return L('core.browser.refusedThatWayToo')
     return L('core.browser.lendYourInternet', { who: this.driver(lane) })
   }
 
@@ -844,16 +866,21 @@ export class Browser {
       moves = readMoves(args['moves'], s.size)
       if (!moves) return { result: textResult(L('core.browser.captchaMovesWrong', { w: s.size.w, h: s.size.h }), true) }
     } else if (s && this.spent(s)) return this.giveUp(id, s)
-    const r = await this.deps.host(id, 'captcha', moves ? { moves, final: args['final'] === true } : { tick: true })
+    let r = await this.deps.host(id, 'captcha', moves ? { moves, final: args['final'] === true } : { tick: true })
+    // Answered too slowly, the puzzle closes and leaves its box to tick again: that is no refusal.
+    const closed = !!moves && !!s && r.captcha?.part === 'checkbox'
+    if (closed) {
+      r = await this.deps.host(id, 'captcha', { tick: true })
+    }
     this.seen(id, r, step)
     const site = siteOf(r.url) ?? ''
     if (!s || s.site !== site) this.solving.set(id, (s = { site, tries: 0, rounds: 0, calls: 0, until: now + SOLVING_MS }))
     if (moves) {
       s.calls++
-      if (args['final'] === true && r.captcha) {
+      if ((closed || args['final'] === true) && r.captcha) {
         s.rounds++
         // One that doesn't say counts as refused, except hCaptcha's, whose right answers bring a second page.
-        if (r.captchaWrong ?? r.captcha.vendor !== 'hcaptcha') s.tries++
+        if (!closed && (r.captchaWrong ?? r.captcha.vendor !== 'hcaptcha')) s.tries++
       }
     }
     const left = r.captcha

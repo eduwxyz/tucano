@@ -239,7 +239,7 @@ export function join(a: Duplex, b: Duplex): void {
 // ---------- what the computer lets through ----------
 
 type Found = { address: string; family: number }
-const PORTS = [80, 443]
+export const PORTS = [80, 443]
 const CONNECT_MS = 15_000
 
 // The networks this computer sits on: a home's IPv6 addresses are public, and its printer has one.

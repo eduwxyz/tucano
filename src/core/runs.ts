@@ -4762,7 +4762,9 @@ ${note}`,
           const ran = mine ? this.withNotes(handedId, came, noteMark) : came
           const r = !mine ? ran : withSteers(control.ctl.signal.aborted ? ran : this.withEnded(ran, msg))
           const callArgs = withoutContext(args, REASON_PARAM)
-          const n = repeated(`${name} ${canonical(callArgs)}`, resultText(r))
+          // Another picture is another result: a captcha's next puzzle comes with the same words as the last.
+          const pictures = r.content.map((c) => (c.type === 'image' ? createHash('sha256').update(c.data).digest('base64') : '')).join('')
+          const n = repeated(`${name} ${canonical(callArgs)}`, resultText(r) + pictures)
           failing = r.isError ? failing + 1 : 0
           if (n >= REPEAT_STOP) halt('loop')
           else if (failing >= ERRORS_STOP) halt('errors')
