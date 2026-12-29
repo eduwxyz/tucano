@@ -254,6 +254,7 @@ function General({ sections, open, admin, owner }: Parts & { admin: boolean; own
         <Block title={L('ui.pages.conversations')}>
           <Switch name={L('ui.set.showEveryStep')} on={settings.stepsOpen === true} onChange={(stepsOpen) => updateSettings({ stepsOpen })} />
           <Switch name={L('ui.set.showThinking')} on={settings.showThinking === true} onChange={(showThinking) => updateSettings({ showThinking })} />
+          <Switch name={L('ui.pages.showHowItWasDone')} about={L('ui.pages.showsHowItWasDoneUnderFinished')} on={settings.showHowItWasDone !== false} onChange={(showHowItWasDone) => updateSettings({ showHowItWasDone })} />
           {admin && <Line name={L('ui.set.speakInstead')} open={() => open('voice')}>{settings.voice?.hidden ? L('ui.set.off') : ''}</Line>}
         </Block>
       </Subject>
