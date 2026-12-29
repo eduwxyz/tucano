@@ -197,10 +197,23 @@ describe('clearConversation access', () => {
     expect(await said(phone, id)).toEqual([])
     expect(phone.events.some((e) => e.type === 'messages_removed' && e.ids.includes(first.id))).toBe(true)
     expect(await phone.call('threadMessages', { rootId: first.id })).toEqual([])
+    await expect(phone.call('sendMessage', { conversationId: id, threadId: first.id, text: 'keep draft' })).rejects.toThrow(/limp|cleared/i)
+    expect(await said(phone, id)).toEqual([])
     expect(await phone.call('olderMessages', { conversationId: id, before: Date.now() })).toEqual({ messages: [], since: 0 })
   })
 
-  it('requires an admin with access and excludes person-to-person chats', async () => {
+  it('records only the actor and target for a successful clear', async () => {
+    const id = await ana.call<string>('createChannel', { name: 'audit-clear' })
+    await bruno.call('sendMessage', { conversationId: id, text: 'private text' })
+    await expect(bruno.call('clearConversation', { id })).rejects.toThrow()
+    await carla.call('clearConversation', { id })
+    const entries = await ana.call<{ personId: string; target: string; detail?: unknown }[]>('activity', { kind: 'conversation.cleared' })
+    const here = entries.filter((e) => e.target === id)
+    expect(here).toMatchObject([{ personId: ids.carla }])
+    expect(here[0]?.detail).toBeUndefined()
+  })
+
+  it('allows admins in open channels, only the keeper in closed ones and neither person in a pair', async () => {
     const id = await ana.call<string>('createChannel', { name: 'clear-test' })
     await bruno.call('sendMessage', { conversationId: id, text: 'still here' })
     await expect(bruno.call('clearConversation', { id })).rejects.toThrow()
@@ -211,6 +224,8 @@ describe('clearConversation access', () => {
     await expect(ana.call('clearConversation', { id: pair })).rejects.toThrow()
     const closed = await bruno.call<string>('createChannel', { name: 'private-test', people: [ids.carla] })
     await expect(ana.call('clearConversation', { id: closed })).rejects.toThrow()
-    await expect(bruno.call('clearConversation', { id: closed })).rejects.toThrow()
+    await expect(carla.call('clearConversation', { id: closed })).rejects.toThrow()
+    await bruno.call('clearConversation', { id: closed })
+    expect((await conv(bruno, closed))?.clearedAt).toBeDefined()
   })
 })

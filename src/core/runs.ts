@@ -855,7 +855,7 @@ export class Runner {
     // Threads are one level deep: replying to a reply goes in its thread. A root that isn't
     // in this conversation (or is gone) doesn't make one: the message goes to the conversation.
     const root = threadId ? db.message(threadId) : undefined
-    if (threadId && !root && db.wasCleared(threadId)) return
+    if (threadId && !root) this.checkThread(conversationId, threadId)
     const thread = root?.conversationId === conv.id ? (root.threadId ?? root.id) : undefined
     // A question an agent left waiting is answered by my next message in its thread. What I
     // write outside threads stays outside: it only answers a question that is outside too.
@@ -906,7 +906,7 @@ export class Runner {
       return
     }
 
-    const mine: Message = edited ?? { id: opts.id ?? randomUUID(), conversationId, author: { kind: 'person', id: writer.id }, text: body, at: Math.max(Date.now(), (conv.clearedAt ?? 0) + 1), ...(thread ? { threadId: thread } : {}), ...(opts.via ? { via: opts.via } : {}) }
+    const mine: Message = edited ?? { id: opts.id ?? randomUUID(), conversationId, author: { kind: 'person', id: writer.id }, text: body, at: Date.now(), ...(thread ? { threadId: thread } : {}), ...(opts.via ? { via: opts.via } : {}) }
     // An answer goes in the thread of what it answers. A message of mine outside one opens it
     // only where the conversation answers in threads; elsewhere the answers follow in the conversation.
     // With more than one person a call opens its thread too, but an answer to a question asked outside one
@@ -1366,6 +1366,11 @@ export class Runner {
       command
     )
     if ('error' in b) return failed ?? textResult(b.error, true)
+    // The shell may only have acknowledged the start after the conversation was cleared.
+    if (this.deps.db.wasCleared(b.messageId)) {
+      await this.backgrounds.stop(b.id)
+      return textResult(L('core.runs.historyCleared'), true)
+    }
     // The reply is still here to read it: what ends right away is its answer.
     const over = o.replying && (await this.backgrounds.settled(b.id, this.deps.backgroundGraceMs ?? BACKGROUND_GRACE_MS))
     if (over && over.state !== 'stopped' && over.state !== 'lost') {
@@ -1563,7 +1568,8 @@ export class Runner {
   // In the agent's words, where the work was: a card of what could go, which holds nothing up and may be left there.
   private askAboutCopies(left: { copy: WorkCopy; only: NonNullable<PutAway['only']> }[]): void {
     const { db, emit } = this.deps
-    const { agentId, conversationId, threadId } = left[0]!.copy
+    const { agentId, conversationId, threadId: original } = left[0]!.copy
+    const threadId = original && db.wasCleared(original) ? undefined : original
     const agent = db.agent(agentId)
     const person = db.person(left[0]!.copy.person ?? db.ownerId())
     if (!agent || agent.archived || !person || !db.conversation(conversationId) || this.deps.mayAsk?.(person) === false) return
@@ -1706,10 +1712,23 @@ export class Runner {
     return all.filter((m) => [...this.readying.values()].some((p) => p.prompt === m.id) || mentioned(m.text, this.members(conv)).some((a) => a.id === agentId))
   }
 
+  // The RPC acknowledges dispatch before send finishes. Reject a stale draft before that acknowledgement.
+  checkThread(conversationId: string, threadId: string): void {
+    const { db } = this.deps
+    if (db.messageConversation(threadId) === conversationId && db.wasCleared(threadId)) throw new Error(L('core.runs.clearedThread'))
+  }
+
   clearConversation(id: string, by: Person): void {
     const { db, emit } = this.deps
     const reason = L('core.runs.historyCleared')
     this.convWaiting.delete(id)
+    for (const b of db.openBackground()) {
+      if (b.conversationId !== id) continue
+      if (b.state === 'running') void this.backgrounds.stop(b.id)
+      else this.backgroundTold(b.id)
+      const job = this.jobOf(b.job)
+      if (job?.conversationId === id) this.endJob(job)
+    }
     for (const [key, line] of this.parked) {
       if (line[0]?.conv.id !== id) continue
       this.parked.delete(key)
@@ -2497,7 +2516,7 @@ export class Runner {
     let engineId: EngineId = model?.engine ?? 'claude'
     let engineLabel = `${ENGINES[engineId].label} · ${model?.label ?? agent.modelId}`
 
-    const msg: Message = opts.existing ?? { id: randomUUID(), conversationId: conv.id, author: { kind: 'agent', id: agent.id }, text: '', at: Math.max(Date.now(), (conv.clearedAt ?? 0) + 1), ...(opts.threadId ? { threadId: opts.threadId } : {}) }
+    const msg: Message = opts.existing ?? { id: randomUUID(), conversationId: conv.id, author: { kind: 'agent', id: agent.id }, text: '', at: Date.now(), ...(opts.threadId ? { threadId: opts.threadId } : {}) }
     const started = Date.now()
     let stepStarted = started
     // The "Thinking" rows, by id: only these close as "Thought" when a tool starts.

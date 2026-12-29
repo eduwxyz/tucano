@@ -4856,7 +4856,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
               }
               if (e.key === 'Escape' && voice !== 'idle') return voiceControls.cancel()
               if (offerNew && e.key === 'Escape') return (e.stopPropagation(), setDismissed(text))
-              if (offerNew && e.key === 'Tab' && !e.shiftKey) return (e.preventDefault(), pickNew())
+              if (offerNew && !e.shiftKey && !e.nativeEvent.isComposing && (e.key === 'Tab' || (e.key === 'Enter' && text !== '/new'))) return (e.preventDefault(), pickNew())
               if (mention && options.length > 0) {
                 if (e.key === 'ArrowDown') return (e.preventDefault(), setActive((active + 1) % options.length))
                 if (e.key === 'ArrowUp') return (e.preventDefault(), setActive((active - 1 + options.length) % options.length))

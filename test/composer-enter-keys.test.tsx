@@ -24,7 +24,7 @@ vi.mock('../src/renderer/src/store', async (original) => {
     useStore: <T,>(select: (s: State) => T): T => select(fake),
     getState: () => fake,
     voiceStatus: vi.fn(() => new Promise(() => {})),
-    sendMessage: (...args: unknown[]): void => void sent.push(args)
+    sendMessage: vi.fn(async (...args: unknown[]) => { sent.push(args); return true })
   }
 })
 const { createRoot } = await import('react-dom/client')
@@ -132,13 +132,44 @@ describe('starting over in the composer', () => {
     await act(async () => setComposerDraft(key, text))
   }
 
+  it('keeps the thread draft when the server rejects delivery', async () => {
+    const { sendMessage } = await import('../src/renderer/src/store')
+    vi.mocked(sendMessage).mockResolvedValueOnce(false)
+    await render('stale')
+    await type('keep draft', 'stale')
+    await press({ key: 'Enter' })
+    expect(sendMessage).toHaveBeenCalledWith('c1', 'keep draft', [], 'stale', [])
+    expect(document.querySelector('textarea')!.value).toBe('keep draft')
+  })
+
+  it('completes a highlighted prefix without sending or confirming', async () => {
+    await render()
+    await type('/n')
+    await press({ key: 'Enter' })
+    expect(sent).toEqual([])
+    expect(clear).not.toHaveBeenCalled()
+    expect(document.querySelector('textarea')!.value).toBe('/new')
+  })
+
+  it('offers clearing to the closed channel keeper alone', async () => {
+    const closed = { ...channel, people: [{ id: 'ana', since: 0 }], createdBy: 'someone' }
+    fake = { ...fake, conversations: [closed] }
+    await render()
+    await type('/n')
+    expect(menu()).toBeNull()
+    fake = { ...fake, conversations: [{ ...closed, createdBy: 'ana' }], people: fake.people.map((p) => ({ ...p, role: 'member' as const })) }
+    await render()
+    await type('/ne')
+    expect(menu()).not.toBeNull()
+  })
+
   it.each([false, true])('offers one command, confirms only the exact text and keeps a cancelled draft (plain=%s)', async (plain) => {
     await render(undefined, plain)
     await type('/n')
     expect(menu()?.textContent).toContain('/new')
     await press({ key: 'Escape' })
     expect(menu()).toBeNull()
-    for (const text of ['/new later', '/new ', ' /new', '/NEW', '/ne']) {
+    for (const text of ['/new later', '/new ', ' /new', '/NEW', '/next']) {
       await type(text)
       await press({ key: 'Enter' })
       expect(sent.at(-1)?.[1]).toBe(text)

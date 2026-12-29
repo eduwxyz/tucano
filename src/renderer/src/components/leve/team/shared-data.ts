@@ -260,6 +260,8 @@ export function activityWords(e: ActivityEntry, ctx: { person: (id: string) => s
       return L('ui.leve.team.sharedData.broughtInAReadyMadeTeam')
     case 'wiki.source_removed':
       return text('title') ? L('ui.leve.team.sharedData.deletedTextFromWhatTheTeam', { text: text('title') }) : L('ui.leve.team.sharedData.deletedASourceFromWhatThe')
+    case 'conversation.cleared':
+      return L('ui.people.clearedConversationHistory')
     case 'channel.deleted':
       return named ? L('ui.leve.team.sharedData.deletedTheGroupNamed', { named }) : L('ui.leve.team.sharedData.deletedAGroup')
     case 'channel.created':

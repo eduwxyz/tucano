@@ -11,6 +11,7 @@ import { constants, copyFileSync, existsSync, mkdirSync, renameSync, rmSync } fr
 import { ALL_PARTS, GENERAL_SETTINGS, WORKSPACE_PARTS, type WorkspaceParts } from '../shared/workspaces'
 import { dirname, join } from 'node:path'
 import { foldText } from '../shared/fold-text'
+import { shortTitle } from '../shared/titles'
 import {
   AVATAR_FINISHES,
   CACHE_READ_WEIGHT,
@@ -989,6 +990,7 @@ const COLUMNS: [string, string, string][] = [
   ['agents', 'workplace', 'TEXT'],
   // What a conversation with the Tuca is about, in a few words: the person has several, one per request.
   ['conversations', 'title', 'TEXT'],
+  ['conversations', 'title_manual', 'INTEGER'],
   // What became of an approved call: 'done', 'error' or 'not_run' (src/shared/types.ts).
   ['approvals', 'result', 'TEXT'],
   // What the agent checked before asking, and where it got that from (JSON), shown on the approval (src/core/result-card.ts).
@@ -1211,14 +1213,14 @@ export class Db {
     }
     // Filter before ordering and paging. A reply belongs to its root even if it arrived after a clear.
     // Keep the view local to this connection: backups and usage still read the complete tables.
+    // Look up the cut by primary key so the time index skips old rows. The lower bound for an
+    // untouched conversation is below every SQLite integer timestamp.
     this.db.exec(`CREATE TEMP VIEW visible_messages AS
-      SELECT messages.rowid AS rowid, messages.* FROM main.messages
-      WHERE NOT EXISTS (
-        SELECT 1 FROM conversations c WHERE c.id = messages.conversation_id AND c.cleared_at IS NOT NULL
-          AND (messages.at <= c.cleared_at OR (messages.thread_id IS NOT NULL AND NOT EXISTS (
-            SELECT 1 FROM main.messages r WHERE r.id = messages.thread_id AND r.conversation_id = c.id AND r.at > c.cleared_at
-          )))
-      )`)
+      SELECT m.rowid AS rowid, m.* FROM conversations c INDEXED BY sqlite_autoindex_conversations_1 JOIN main.messages m ON m.conversation_id = c.id
+      WHERE m.at > coalesce(c.cleared_at, -1e99)
+        AND (c.cleared_at IS NULL OR m.thread_id IS NULL OR EXISTS (
+          SELECT 1 FROM main.messages r WHERE r.id = m.thread_id AND r.conversation_id = c.id AND r.at > c.cleared_at
+        ))`)
   }
 
   // Whole or not at all: other test files are looking for it. One that can't be left (Windows refuses to
@@ -1936,8 +1938,17 @@ export class Db {
   }
 
   // What a conversation with the Tuca is about; '' takes it away.
-  setConversationTitle(id: string, title: string): void {
-    this.db.prepare('UPDATE conversations SET title = ? WHERE id = ?').run(title.trim() || null, id)
+  setConversationTitle(id: string, title: string, manual = true): void {
+    this.db.prepare('UPDATE conversations SET title = ?, title_manual = ? WHERE id = ?').run(title.trim() || null, Number(manual && !!title.trim()), id)
+  }
+
+  manualTitle(id: string): boolean {
+    const row = this.db.prepare('SELECT title, title_manual FROM conversations WHERE id = ?').get(id)
+    if (!row?.['title']) return false
+    if (row['title_manual'] != null) return !!row['title_manual']
+    // Older databases only kept the title itself. Check both forms of the automatic suggestion.
+    const first = this.firstRequest(id)
+    return !first || (row['title'] !== first.title && row['title'] !== shortTitle(first.text))
   }
 
   // The first thing a person wrote in a conversation, outside any thread: what a conversation with the Tuca is named after.
@@ -1982,8 +1993,8 @@ export class Db {
       const removed = this.db.prepare('SELECT id FROM visible_messages WHERE conversation_id = ?').all(id).map((r) => str(r['id']))
       // Equal timestamps belong to the cleared side. A clock change must not reveal an older cut.
       at = Math.max(at, this.conversation(id)?.clearedAt ?? 0, this.lastMessageAt(id))
-      this.db.prepare(`UPDATE conversations SET cleared_at = ?, summary = NULL, summary_until = ?, summary_at = NULL, title = NULL
-        WHERE id = ?`).run(at, at, id)
+      this.db.prepare(`UPDATE conversations SET cleared_at = ?, summary = NULL, summary_until = ?, summary_at = NULL,
+        title = CASE WHEN ? THEN title END WHERE id = ?`).run(at, at, Number(this.manualTitle(id)), id)
       this.db.prepare('UPDATE messages SET thread_summary = NULL WHERE conversation_id = ? AND thread_summary IS NOT NULL').run(id)
       this.db.prepare('DELETE FROM unread WHERE message_id IN (SELECT id FROM messages WHERE conversation_id = ?)').run(id)
       this.db.prepare("UPDATE questions SET state = 'closed' WHERE conversation_id = ? AND state = 'open'").run(id)
@@ -2266,10 +2277,13 @@ export class Db {
 
   // The latest question waiting for me, however much was said after it. `threadId`: in that thread; null: outside threads.
   waitingQuestion(conversationId: string, threadId: string | null): Message | undefined {
-    // The + keeps SQLite on messages_waiting (the few that wait) instead of opening every message there.
+    // Start with the few waiting questions, even when the view also offers a range by time.
     const where = threadId === null ? '+thread_id IS NULL' : '+thread_id = ?'
     const args = threadId === null ? [conversationId] : [conversationId, threadId]
-    const row = this.db.prepare(`SELECT * FROM visible_messages WHERE conversation_id = ? AND ${where} AND ${WAITS_ANSWER} ORDER BY +at DESC, rowid DESC LIMIT 1`).get(...args) as Row | undefined
+    const row = this.db.prepare(`SELECT * FROM messages AS q
+      WHERE conversation_id = ? AND ${where} AND ${WAITS_ANSWER}
+        AND EXISTS (SELECT 1 FROM visible_messages v WHERE v.id = q.id)
+      ORDER BY +at DESC, rowid DESC LIMIT 1`).get(...args) as Row | undefined
     return row ? this.toMessage(row) : undefined
   }
 
@@ -2627,6 +2641,10 @@ export class Db {
   saveMessage(m: Message): void {
     // A stopped reply can still finish its receipt in storage. Only a physical deletion prevents a write.
     if (this.deletedMessages.has(m.id) || (m.threadId && this.deletedMessages.has(m.threadId))) return
+    // New messages must also be visible to event listeners when the clock moves back.
+    // An old reply finishing its receipt keeps its original timestamp.
+    const cut = this.db.prepare('SELECT cleared_at FROM conversations WHERE id = ?').get(m.conversationId)?.['cleared_at']
+    if (cut != null && m.at <= Number(cut) && !this.messageConversation(m.id)) m.at = Number(cut) + 1
     this.db
       .prepare(
         `INSERT INTO messages (id, conversation_id, author_kind, author_id, text, at, run, routine, thread_id, via, stop_job, send_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

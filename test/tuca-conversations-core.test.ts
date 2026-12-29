@@ -112,6 +112,19 @@ describe('several conversations with the Tuca', () => {
     if (rafa) expect(await err(ana.call('setConversationTitle', { id: await ana.call<string>('openDm', { agentId: rafa.id }), title: 'x' }))).toContain('Tuca')
   })
 
+  it('clears automatic titles but keeps even a manual title matching the suggestion', async () => {
+    const id = first.conversationId
+    const title = (await conv(id))!.title!
+    await ana.call('setConversationTitle', { id, title })
+    await ana.call('clearConversation', { id })
+    expect((await conv(id))?.title).toBe(title)
+    await ana.call('setConversationTitle', { id, title: '' })
+    await say(ana, id, 'nova pesquisa')
+    await until(async () => !!(await conv(id))?.title)
+    await ana.call('clearConversation', { id })
+    expect((await conv(id))?.title).toBeUndefined()
+  })
+
   it('deleting one leaves the other, and he opens what is left', async () => {
     await ana.call('deleteConversation', { id: first.conversationId })
     expect((await withTuca()).map((c) => c.id)).toEqual([second.conversationId])

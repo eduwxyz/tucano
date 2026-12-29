@@ -520,6 +520,29 @@ describe('memory keeps what was said in threads', () => {
 describe('clearing a conversation', () => {
   const me = (): Author => ({ kind: 'person', id: db.ownerId() })
 
+  it('rejects a reply to a cleared thread without posting the draft elsewhere', async () => {
+    const root = put('d1', me(), 'old')
+    db.clearConversation('d1')
+    await expect(runner().send('d1', 'draft', [], root.id)).rejects.toThrow(/limp|cleared/i)
+    expect(db.messages().map((m) => m.id)).toEqual([root.id])
+  })
+
+  it('keeps the router and new writes visible when the clock moves back', async () => {
+    const at = Date.now() + 60_000
+    db.saveMessage({ id: 'ahead', conversationId: 'c1', author: me(), text: 'old', at })
+    const r = runner()
+    r.clearConversation('c1', db.owner())
+    await r.send('c1', 'qual a média de retenção da semana?')
+    await r.idle()
+    const visible = db.recentMessages('c1', 20)
+    expect(visible.map((m) => m.author.kind).sort()).toEqual(['agent', 'person', 'system'])
+    expect(visible.every((m) => m.at > at)).toBe(true)
+    const old = db.storedMessage('ahead')!
+    db.saveMessage(old)
+    expect(db.message(old.id)).toBeUndefined()
+    expect(db.storedMessage(old.id)?.at).toBe(at)
+  })
+
   it('migrates existing rows without hiding anything until the first cut', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'history-')), 'old.db')
     const raw = new DatabaseSync(file)

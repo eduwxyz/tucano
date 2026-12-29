@@ -1,3 +1,4 @@
+import { mayClearHistory } from '../../shared/message-rights'
 import { answersInThread, tailOf } from '../../shared/message-versions'
 import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from '../../shared/vault'
 // Renderer state. Everything except the current view comes from the core and
@@ -1507,9 +1508,9 @@ export const setThreads = (conversationId: string, on: boolean): Promise<void> =
 export const setChannelMembers = (id: string, agentIds: string[]): Promise<void> => call('setChannelMembers', { id, agentIds })
 export function canClearHistory(s: Pick<State, 'people' | 'you' | 'conversations'>, id: string): boolean {
   const c = s.conversations.find((x) => x.id === id)
-  if (!c || c.pair) return false
-  if (c.kind === 'channel') return amAdmin(s) && (!c.people || c.people.some((p) => p.id === s.you))
-  return (c.owner ?? s.people.find((p) => p.role === 'owner')?.id ?? '') === s.you
+  const me = youPerson(s)
+  if (!c || !me || (c.people && !c.people.some((p) => p.id === me.id))) return false
+  return mayClearHistory(me, c, s.people.find((p) => p.role === 'owner')?.id ?? '')
 }
 
 export const deleteConversation = (id: string): Promise<void> => call('deleteConversation', { id })
