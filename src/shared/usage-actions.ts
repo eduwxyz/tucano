@@ -363,6 +363,7 @@ export const USAGE_SETTINGS = [
   'questionDeadlineHours',
   'theme',
   'holidayDecor',
+  'tucoMascot',
   'language',
   'viewMode',
   'openAtLogin',
