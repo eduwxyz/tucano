@@ -75,7 +75,8 @@ describe('who is invited', () => {
 
   const never: [string, State][] = [
     ['someone who is not the owner', state({}, 'bia')],
-    ['whoever has it on, by the terms of today', state({ telemetry: true, telemetryTerms: 2, telemetryOn: true, telemetryFull: true })],
+    ['whoever has it on, since whichever version', state({ telemetry: true, telemetryOn: true })],
+    ['nor on Tucano Pro, where it is on by the plan', state({ telemetryOn: true })],
     ['where DO_NOT_TRACK keeps it off', state({ telemetryLock: 'do_not_track' })],
     ['where TUCANO_TELEMETRY=off keeps it off', state({ telemetryLock: 'env' })],
     ['whoever already answered it, the introduction or the switch', state({ telemetry: false, telemetryInvited: true })],
@@ -102,7 +103,7 @@ describe('what each answer saves', () => {
     await shown(state())
     await click(button('Ligar'))
     expect(store.updateSettings).toHaveBeenCalledTimes(1)
-    expect(store.updateSettings).toHaveBeenCalledWith({ telemetry: true, telemetryInvited: true, telemetryTerms: 2, telemetryTermsAsked: 2, telemetryOn: true, telemetryFull: true })
+    expect(store.updateSettings).toHaveBeenCalledWith({ telemetry: true, telemetryInvited: true, telemetryOn: true })
   })
 
   it('"Agora não" saves only that it was answered, and it is the last time', async () => {
@@ -111,35 +112,4 @@ describe('what each answer saves', () => {
     expect(store.updateSettings).toHaveBeenCalledWith({ telemetryInvited: true })
     expect(await shown(state({ telemetryInvited: true }))).toBe(false)
   })
-})
-
-describe('whoever said yes to less', () => {
-  const numbers = { telemetry: true, telemetryInvited: true, telemetryOn: true }
-  it('is asked once about what goes now, and keeps sending only the numbers until they answer', async () => {
-    expect(await shown(state(numbers))).toBe(true)
-    const t = card()!.textContent!
-    expect(t).toContain('Podemos ver também o caminho que você faz no app?')
-    for (const said of ['os botões que você usa, em ordem', 'o nome dos modelos de IA', 'chip, memória e tela', 'continuam sem ir']) expect(t).toContain(said)
-    expect(store.updateSettings).not.toHaveBeenCalled()
-  })
-
-  it('also on Tucano Pro, where it is on by the terms of the plan', async () => {
-    expect(await shown(state({ telemetryOn: true }))).toBe(true)
-  })
-
-  it('"Só os números" leaves it as it was, for good', async () => {
-    await shown(state(numbers))
-    await click(button('Só os números'))
-    expect(store.updateSettings).toHaveBeenCalledTimes(1)
-    expect(store.updateSettings).toHaveBeenCalledWith({ telemetryTermsAsked: 2 })
-    expect(await shown(state({ ...numbers, telemetryTermsAsked: 2 }))).toBe(false)
-  })
-
-  it('"Pode ver" is a yes to it all', async () => {
-    await shown(state(numbers))
-    await click(button('Pode ver'))
-    expect(store.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ telemetry: true, telemetryTerms: 2, telemetryTermsAsked: 2 }))
-  })
-
-  it('is not someone who is not the owner', async () => expect(await shown(state(numbers, 'bia'))).toBe(false))
 })

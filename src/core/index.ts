@@ -143,7 +143,7 @@ import { callMiniApp, dataMiniApp, miniAppDir, removeMiniAppPagesIn } from './mi
 import { readMiniAppDataOp } from '../shared/mini-app-kit'
 import { BUILD_SECRET, consentOf, usageLock, usageTransport, UsageTelemetry } from './usage-telemetry'
 import { DEFAULT_SKIN } from '../shared/skins'
-import { attachmentKind, CLIENT_EVENTS, CLIENTS, knowControls, modelForUsage, modelNameOf, USAGE_TERMS, type Client, type Surface } from '../shared/usage-telemetry'
+import { attachmentKind, CLIENT_EVENTS, CLIENTS, knowControls, modelForUsage, modelNameOf, type Client, type Surface } from '../shared/usage-telemetry'
 import { memoryForUsage, systemForUsage } from '../shared/usage-hardware'
 import usageControls from 'virtual:usage-controls'
 import { COUNTED, USAGE_SETTINGS } from '../shared/usage-actions'
@@ -507,10 +507,9 @@ const settings = (): Settings => {
   }
 }
 // The usage data's switch as the screens show it: whether it's on now, and what keeps it off if anything.
-function telemetryView(s: Omit<Settings, 'engines'>): Pick<Settings, 'telemetryOn' | 'telemetryFull' | 'telemetryLock'> {
+function telemetryView(s: Omit<Settings, 'engines'>): Pick<Settings, 'telemetryOn' | 'telemetryLock'> {
   const lock = usageLock()
-  const on = consentOf(s.telemetry, process.env, s.onboarding?.done) === 'on'
-  return { telemetryOn: on, telemetryFull: on && (s.telemetryTerms ?? 1) >= USAGE_TERMS, ...(lock ? { telemetryLock: lock } : {}) }
+  return { telemetryOn: consentOf(s.telemetry, process.env, s.onboarding?.done) === 'on', ...(lock ? { telemetryLock: lock } : {}) }
 }
 
 // More logins of Claude Code, Codex and Antigravity (Settings › Accounts): each in its own folder, checked with
@@ -823,7 +822,6 @@ const usageData = new UsageTelemetry({
     const s = db.getSettings(DEFAULTS)
     return consentOf(s.telemetry, process.env, s.onboarding?.done)
   },
-  terms: () => db.getSettings(DEFAULTS).telemetryTerms ?? 1,
   session: usageLook,
   store: { get: (k) => db.meta(k), set: (k, v) => db.setMeta(k, v) },
   personId: (person) => db.telemetryId(person),
@@ -984,7 +982,7 @@ function usageWork(job: { id: string; createdAt: number }): void {
 }
 // Once a day: the computer it runs on, by what it is sold as (usage-hardware.ts), never by its own name.
 function usageComputer(): void {
-  if (usageData.terms < USAGE_TERMS || !usageData.firstToday('computer')) return
+  if (!usageData.firstToday('computer')) return
   const all = cpus()
   usageData.track('computer_daily', { os_version: systemForUsage(osOf(), release()), arch: arch(), chip: all[0]?.model ?? '', cores: all.length, memory_gb: memoryForUsage(totalmem()) })
 }
@@ -4430,7 +4428,7 @@ const api: Handlers = {
   },
   cancelTranscribe: ({ id }) => transcriber.cancel(id),
 
-  updateSettings: ({ patch: { jevKey: _computed, classifierKeys: _computedKeys, telegram: _phone, accounts: _own, endpoint: _endpoint, telemetryOn: _usageOn, telemetryFull: _usageFull, telemetryLock: _usageLock, ...all } }, ctx) => {
+  updateSettings: ({ patch: { jevKey: _computed, classifierKeys: _computedKeys, telegram: _phone, accounts: _own, endpoint: _endpoint, telemetryOn: _usageOn, telemetryLock: _usageLock, ...all } }, ctx) => {
     // Only the settings there are, each of its kind and size: what's kept goes to everyone, every snapshot.
     const bad = settingsPatchError(all)
     if (bad) throw new Error(bad)
@@ -4447,7 +4445,7 @@ const api: Handlers = {
       if (clean && people.nameTaken(clean, ctx.person.id)) throw new Error(nameTakenError())
     }
     // Whether this Tucano sends usage data is the owner's to say.
-    if ((['telemetry', 'telemetryInvited', 'telemetryTerms', 'telemetryTermsAsked'] as const).some((k) => all[k] !== undefined) && ctx.person.role !== 'owner') throw new Error(ownerError())
+    if ((all.telemetry !== undefined || all.telemetryInvited !== undefined) && ctx.person.role !== 'owner') throw new Error(ownerError())
     // The workspace's picture, as a desktop's: an inline image or a safe https address, never one into this network.
     if (typeof all.workspacePicture === 'string') validateWorkspacePicture(all.workspacePicture)
     if (all.theme !== undefined && !isTheme(all.theme)) throw new Error('Invalid theme')
@@ -4482,7 +4480,7 @@ const api: Handlers = {
     if (patch.language) toMain({ type: 'lang', lang: patch.language })
     // Turned off (one last event says so), on (what the introduction kept goes), or the introduction ended without a yes.
     if (patch.telemetry !== undefined || patch.onboarding !== undefined) usageData.settle()
-    if (patch.telemetryTerms !== undefined) usageComputer()
+    if (patch.telemetry) usageComputer()
     emit({ type: 'settings', settings: settings() })
   },
 
@@ -4823,7 +4821,7 @@ const api: Handlers = {
     for (const e of events.slice(0, 100)) {
       const { name, props, ago } = (e ?? {}) as { name?: unknown; props?: Record<string, unknown>; ago?: unknown }
       if (!CLIENT_EVENTS.includes(name as never)) continue
-      if (name === 'display_daily' && (usageData.terms < USAGE_TERMS || !usageData.firstToday(`display:${ctx.person.id}`))) continue
+      if (name === 'display_daily' && !usageData.firstToday(`display:${ctx.person.id}`)) continue
       usageData.track(name as (typeof CLIENT_EVENTS)[number], name === 'display_daily' ? { ...props, client: cameBy.get(ctx.person.id) } : (props ?? {}), ctx.person.id, typeof ago === 'number' ? ago : 0)
     }
   },

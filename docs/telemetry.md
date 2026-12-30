@@ -65,25 +65,12 @@ One setting per Tucano, `telemetry` (the core's settings), changed by the **owne
 | Before that answer | Events are kept in memory (400 at most, and as many from the introduction's window) and sent only on a yes; a no throws them away. |
 | An install with it **off**, whether its owner was never asked or said no in an earlier version | **Off.** A few seconds after the app opens (never during the introduction or over another window), a card in the corner invites the owner once, with what goes and what never does: "Ligar" saves `true`; "Agora não" saves only `telemetryInvited`, which says nothing about consent, so it stays off and isn't asked again. Whoever answers in the introduction or with the switch from now on isn't invited. |
 | Introduction closed before its last screen | Nothing was asked: what was kept is thrown away, and it stays off. |
-| On, by a yes to the first terms (below) | It goes on sending what that yes covered, and no more. The card asks once about the rest: "Pode ver" saves `telemetryTerms` `2`; "Só os números" saves only `telemetryTermsAsked`, and leaves it as it was. Settings has the same choice, whenever they want it. |
-| `TUCANO_TELEMETRY_DEFAULT=on` (Tucano Pro), no setting | **On**, under the first terms, with notice in the plan's terms; the owner can turn it off. |
+| On since a version before 0.9.3, which sent less (below) | It stays on and sends everything below. Nobody is asked again: the version's notes and the privacy page say what is new, and that it can be turned off. |
+| `TUCANO_TELEMETRY_DEFAULT=on` (Tucano Pro), no setting | **On**, with notice in the plan's terms; the owner can turn it off. |
 | `DO_NOT_TRACK=1` or `true`, or `TUCANO_TELEMETRY=off` | **Off**, whatever is saved. Settings shows the switch off and disabled, with the reason. |
 | A saved value that isn't `true` or `false` | **Off.** |
 | Turned off | One last `telemetry_disabled` event, then nothing. |
 | Turned on again | A fresh install id and fresh person ids: nothing ties it to before. |
-
-### What the yes was to
-
-`telemetryTerms` says what the owner was told when they said yes, and every event says it as `schema`:
-
-| Terms | Goes |
-|---|---|
-| `1` (unset): until 0.9.2, and Tucano Pro by its plan's terms | The events in the first table below |
-| `2`: from 0.9.3 | Also the second table: the path itself, the computer, and the models' names |
-
-What came with the second terms is dropped in `cleanUsageEvent` for an install under the first, whoever tries to send it.
-Anything new that people weren't told about needs terms of its own: raise `USAGE_TERMS`, say it in the introduction, in the
-card and in Settings (`UsageSetting.tsx`), here and in `site/privacidade.html`, and put it behind the new number.
 
 Development and unpackaged builds send nothing, and neither do test runs with fake engines, unless
 `TUCANO_TELEMETRY_URL` points at a loopback address (below).
@@ -98,14 +85,14 @@ Development and unpackaged builds send nothing, and neither do test runs with fa
   it; system events (routine runs, the daily inventory, an update) carry none.
 - Both are replaced when the data is turned back on. A person's id is deleted when they are purged; a duplicated
   workspace starts with none.
-- `session` (terms 2): a random UUID per visit, only in memory. A visit ends after 30 minutes without the person doing
+- `session`: a random UUID per visit, only in memory. A visit ends after 30 minutes without the person doing
   anything; a reply that ends by itself keeps none going. On what a window hands over and on what the core sees of that
   person alike, so a click and what came of it are in the same visit.
 
 ## The events
 
 Every event carries `install_id`, `surface` (`desktop`, `server`, or `pro` on a server with
-`TUCANO_TELEMETRY_DEFAULT=on`), `app_version`, `os` (`mac`, `windows`, `linux`) and `schema` (the terms: `1` or `2`).
+`TUCANO_TELEMETRY_DEFAULT=on`), `app_version`, `os` (`mac`, `windows`, `linux`) and `schema` (below).
 
 Every property is checked as the event leaves (`cleanUsageEvent`): a value from a closed list, a whole number
 that is finite, not negative and within a bound, a version like `0.3.9`, or a yes/no. Anything else, and any
@@ -113,7 +100,11 @@ property not listed for its event, is dropped. A model outside the app's own cat
 `fable`, `haiku`, `gpt-5.6-luna`, `gpt-5.6-terra`, `gpt-5.6-sol`) is sent as `custom`; a connector outside the
 catalog as `custom`.
 
-### Under any terms
+`schema` tells the data of the two apart: `1`, until 0.9.2, had only the first table; `2`, from 0.9.3, has both. Whoever adds
+something people weren't told about says it in the version's notes, in the introduction and in Settings (`ui.intro.sendsHowTheAppIsUsed`,
+`ui.usageSetting.sendsHowTheAppIsUsed`), here and in `site/privacidade.html`, before it goes out.
+
+### Since the start
 
 | Event | Sent by | When | Properties |
 |---|---|---|---|
@@ -142,7 +133,7 @@ catalog as `custom`.
 | `unclean_exit` | core | A start after a run that didn't end with a clean quit (a marker file in the data folder) | none |
 | `telemetry_disabled` | core | The data is turned off | none |
 
-### Under the second terms
+### Since 0.9.3: the path, the computer and the models' names
 
 | Event | Sent by | When | Properties |
 |---|---|---|---|
@@ -212,8 +203,8 @@ useEffect(() => {
 }, [])
 ```
 
-What is pressed in it is in `control_used` by itself, with `window` `pro_offer`. `window_opened` and `control_used` go only under the second
-terms, `window_closed` under both; a button marked `data-use` is counted under both too.
+What is pressed in it is in `control_used` by itself, with `window` `pro_offer`. A button marked
+`data-use` is also counted by its own name, in `feature_used`.
 
 ## Reading whether people get lost
 

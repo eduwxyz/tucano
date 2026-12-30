@@ -1,6 +1,6 @@
 // How the app is moved around in, for the usage data (docs/telemetry.md): which screen, by which door, for how
 // long and whether anything was done there; which windows are closed without being used; what is pressed; and the
-// signs that someone doesn't find what they want. With a yes to today's terms (USAGE_TERMS), also the path itself:
+// signs that someone doesn't find what they want. Also the path itself:
 // each control used, in order, by the name it has in the code (scripts/lib/usage-controls.mjs writes it on the
 // control as data-ui). Ids from closed lists (src/shared/usage-actions.ts), never a name someone gave, a text or
 // which conversation. Kept here a few seconds, then handed to the core, which checks each one
@@ -18,7 +18,6 @@ const DOOR_MS = 1_500 // a press opens a screen within this, or the app went the
 const IDLE_MS = 5 * 60_000 // without a press or a key, a screen left open isn't being looked at
 
 type UsageEvent = { name: 'screen_viewed' | 'window_closed' | 'feature_used' | 'change_asked' | 'lost_signal' | 'screen_opened' | 'window_opened' | 'control_used' | 'display_daily'; props: Record<string, string | number | boolean>; at: number }
-const FULL_ONLY: readonly UsageEvent['name'][] = ['screen_opened', 'window_opened', 'control_used', 'display_daily']
 
 let kept: UsageEvent[] = []
 let minute = { at: 0, n: 0 }
@@ -30,7 +29,7 @@ export function usageOn(s: Pick<State, 'ready' | 'settings'> = getState()): bool
 }
 
 function keep(name: UsageEvent['name'], props: UsageEvent['props']): void {
-  if (!usageOn() || (FULL_ONLY.includes(name) && getState().settings.telemetryFull !== true)) return
+  if (!usageOn()) return
   if (now() - minute.at > 60_000) minute = { at: now(), n: 0 }
   if (++minute.n > PER_MINUTE) return
   // No two at the same time: what one press does (a button, the screen it opens) is told in the order it happened.
@@ -282,7 +281,7 @@ export function openedWindow(name: UsageWindow): (used: boolean) => void {
 const DISPLAY_DAY = 'tucano.usage.display'
 let displayTold = false
 function display(): void {
-  if (displayTold || !usageOn() || getState().settings.telemetryFull !== true) return
+  if (displayTold || !usageOn()) return
   displayTold = true
   setTimeout(() => {
     try {

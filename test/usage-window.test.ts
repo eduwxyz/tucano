@@ -7,7 +7,7 @@ import type { Agent, Conversation, Settings } from '../src/shared/types'
 import type { State, View } from '../src/renderer/src/store'
 
 const { window, document } = parseHTML('<!doctype html><html><body><div class="sidebar"><button id="nav">x</button></div><div class="notices"><button id="aviso">x</button></div><main><p id="texto">x</p><button id="botao" data-use="agent_talk">x</button><button id="outro" data-use="segredo">x</button><input id="campo"></main><aside class="side-panel side-panel--work"><header class="work-panel__head"><button id="fechar">x</button></header><button id="linha" data-use="code_line">x</button></aside><button id="nomeado" data-ui="Board.newTask"><b id="dentro">Contrato da Ana</b></button><div data-ui-of="Pages.AgentPage.patch_modelId"><button id="opcao" role="option" data-ui="Select.Row.onPick">x</button></div><input id="nome" data-ui="Board.name"><select id="lista" data-ui="Board.sort"></select></body></html>')
-Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Element: window.Element, Node: window.Node })
+Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Element: window.Element, Node: window.Node, screen: { width: 1440, height: 900 }, devicePixelRatio: 2 })
 const call = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('../src/renderer/src/rpc', async (original) => ({ ...(await original<typeof import('../src/renderer/src/rpc')>()), call }))
 
@@ -163,8 +163,8 @@ describe('what is pressed and closed', () => {
   })
 })
 
-describe('the path, with a yes to today’s terms', () => {
-  const full = (p: Partial<Settings> = {}): void => void (state = { ...state, settings: settings({ telemetryFull: true, ...p }) })
+describe('the path', () => {
+  const full = (p: Partial<Settings> = {}): void => void (state = { ...state, settings: settings(p) })
   const path = (): string[] => keptUsage().map((e) => [e.name, e.props['control'] ?? e.props['window'] ?? e.props['screen'] ?? e.props['feature'], e.props['how']].filter(Boolean).join(' '))
 
   it('is every control used, by its name in the code, in the order it happened', () => {
@@ -201,15 +201,8 @@ describe('the path, with a yes to today’s terms', () => {
     expect(events.map((e) => [e.name, e.ago])).toEqual([['screen_opened', 5_000], ['control_used', 1_000]])
   })
 
-  it('is not kept with a yes to less', () => {
-    go({ kind: 'board' })
-    press('nomeado')
-    openedWindow('routine')
-    expect(keptUsage()).toEqual([])
-  })
-
   it('of the introduction waits for its answer, apart', () => {
-    full({ telemetryOn: false, telemetryFull: false, onboarding: { done: false } })
+    full({ telemetryOn: false, onboarding: { done: false } })
     onboardingStep('goal', 'viewed')
     press('nomeado')
     expect(keptUsage()).toEqual([])
