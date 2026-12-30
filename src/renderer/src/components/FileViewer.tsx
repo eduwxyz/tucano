@@ -7,6 +7,7 @@ import { L } from '../../../shared/lang'
 import type { DocKind } from '../../../shared/docs'
 import { safeUrl } from '../links'
 import type { ArtifactKind } from '../store'
+import { Picture } from './Picture'
 import { Icon } from './ui'
 
 export const bytes = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`)
@@ -56,7 +57,9 @@ export function FileViewer({ url, kind, name, title, size, loadText, missing, fa
     case 'image':
       return (
         <div className="side-panel__image">
-          <img src={url} alt={title} />
+          <Picture title={title} url={url}>
+            {({ attempt, frame, img }) => <img key={attempt} {...frame} {...img} tabIndex={-1} alt={title} />}
+          </Picture>
         </div>
       )
     case 'video':
