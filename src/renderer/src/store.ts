@@ -176,6 +176,8 @@ export interface State {
   panelWide: boolean // that panel over the whole page, the conversation set aside until it's shrunk or closed
   panelUnder: Panel | null // the thread a file, service or browser was opened over: closing that goes back to it
   dialog: Dialog | null // a small window: a channel's members, name or topic; archived agents; new channel; search
+  // How many times openDialog ran: two asks for the same window look alike in useStore.
+  dialogAsks: number
   tabs: Record<string, string> // the open tab of each page with tabs, kept while the app is open
   demoServer?: { command: string; args: string[] }
   toasts: Toast[] // short notes at the bottom: an action that didn't go through
@@ -280,6 +282,7 @@ let state: State = {
   panelWide: false,
   panelUnder: null,
   dialog: null,
+  dialogAsks: 0,
   tabs: {},
   toasts: [],
   coreDown: false
@@ -1677,7 +1680,7 @@ export const openLightbox = (items: LightboxItem[], index: number): void => set(
 export const closeLightbox = (): void => set((s) => ({ ...s, lightbox: null }))
 export const moveLightbox = (by: number): void =>
   set((s) => (s.lightbox ? { ...s, lightbox: { ...s.lightbox, index: (s.lightbox.index + by + s.lightbox.items.length) % s.lightbox.items.length } } : s))
-export const openDialog = (dialog: Dialog | null): void => set((s) => ({ ...s, dialog, navOpen: dialog ? false : s.navOpen }))
+export const openDialog = (dialog: Dialog | null): void => set((s) => ({ ...s, dialog, dialogAsks: s.dialogAsks + 1, navOpen: dialog ? false : s.navOpen }))
 export const setTab = (page: string, tab: string): void => set((s) => ({ ...s, tabs: { ...s.tabs, [page]: tab } }))
 export const computerAction = (agentId: string, action: 'start' | 'restart' | 'erase' | 'open_folder' | 'refresh'): void =>
   void fire(L('ui.store.iCouldntActOnTheAgentsComputer'), 'computerAction', { agentId, action })

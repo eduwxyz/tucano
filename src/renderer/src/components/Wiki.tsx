@@ -879,11 +879,25 @@ function WikiShell({ view }: { view: WikiViewState }): ReactNode {
     })
   }
 
-  // ⌘K or / searches, N writes a new page, E edits the open one, Esc closes the panel.
+  // ⌘K is this search's here, and only with a window over the wiki does it go on to the app's (App.tsx): both would open.
+  // Captured, or the app could hear it first.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k') return
+      if (document.querySelector('.modal:not(.wk-palette-back), [aria-modal="true"]')) return setSearching(false)
+      e.preventDefault()
+      e.stopPropagation()
+      // The one that closed the app's search, still held down, doesn't open this one.
+      if (!e.repeat) setSearching(true)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+
+  // / searches too, N writes a new page, E edits the open one, Esc closes the panel.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const typing = (e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]')
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') return void (e.preventDefault(), setSearching(true))
       if (typing || e.metaKey || e.ctrlKey || e.altKey || searching || settings) return
       if (e.key === '/') setSearching(true)
       else if (e.key.toLowerCase() === 'n') navigate({ kind: 'wiki', edit: true, title: '' })
