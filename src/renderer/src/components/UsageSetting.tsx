@@ -3,7 +3,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
 import { USAGE_PRIVACY_URL, USAGE_TERMS } from '../../../shared/usage-telemetry'
+import type { PanelView } from '../../../shared/panels'
+import { useSkin } from '../skin'
 import { amOwner, openExternal, updateSettings, useStore, type State } from '../store'
+import { PanelCard } from './PanelCard'
 import { Icon } from './ui'
 
 export function UsageLockNote({ lock }: { lock: 'do_not_track' | 'env' }): ReactNode {
@@ -73,7 +76,7 @@ export function UsageRow(): ReactNode {
 // one is on their way to something.
 export const INVITE_AFTER_MS = 4_000
 export const INVITE_LATER_MS = 25_000
-const OVERLAYS = '.modal, .lightbox, .search, .coach__card, [role="dialog"]'
+const OVERLAYS = '.modal, .lightbox, .search, .coach__card, [role="dialog"], .panel-card'
 
 // Who is invited: the owner of a Tucano with the data off, whether they said no before or were never asked, once.
 // Not where the environment keeps it off, nor whoever just answered (the introduction, the switch in Settings).
@@ -88,48 +91,62 @@ export function usageTermsDue(s: Pick<State, 'ready' | 'people' | 'you' | 'setti
   return s.ready && amOwner(s) && st.onboarding?.done !== false && !st.telemetryLock && sendsNumbersOnly(s) && (st.telemetryTermsAsked ?? 1) < USAGE_TERMS
 }
 
-// A card in the corner, over nothing: what the switch in Settings says, and a yes or a no. Either one is the last
-// time it's asked; left alone, it's there the next time the app opens.
+const ask = (again: boolean): PanelView => ({
+  id: 'usage',
+  scene: 'own',
+  face: 'tuca',
+  place: 'corner',
+  steps: [
+    {
+      id: 'ask',
+      title: again ? L('ui.usageSetting.mayWeAlsoSeeThePath') : L('ui.usageSetting.willYouHelpUsImproveTucano'),
+      body: again ? L('ui.usageSetting.todayOnlyNumbers') : L('ui.usageSetting.neverWhatYouWrite'),
+      ask: { kind: 'list', items: [L('ui.usageSetting.goesThePath'), L('ui.usageSetting.goesTheKind'), ...(again ? [] : [L('ui.usageSetting.goesTheWork')])] },
+      buttons: [
+        { label: again ? L('ui.usageSetting.onlyTheNumbers') : L('ui.usageSetting.notNow'), do: 'close' },
+        { label: again ? L('ui.usageSetting.yesYouMay') : L('ui.usageSetting.turnOn'), do: 'next' }
+      ]
+    },
+    { id: 'thanks', title: L('ui.usageSetting.thanks'), body: L('ui.usageSetting.changeItAnyTime') }
+  ]
+})
+
+// A panel (PanelCard.tsx) with what the switch in Settings says, and a yes or a no. Either one, or closing it, is the
+// last time it's asked; left alone, it's there the next time the app opens.
 export function UsageInvite(): ReactNode {
   const invite = useStore(usageInviteDue)
   const again = useStore(usageTermsDue)
+  const skin = useSkin()
   const due = invite || again
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState<PanelView | null>(null)
+  const [thanked, setThanked] = useState(false)
   useEffect(() => {
-    if (!due) return void setOpen(false)
+    if (thanked) return
+    if (!due) return void setOpen(null)
     let timer: ReturnType<typeof setTimeout>
     const tryOpen = (): void => {
       if (document.querySelector(OVERLAYS)) timer = setTimeout(tryOpen, INVITE_LATER_MS)
-      else setOpen(true)
+      else setOpen(ask(again))
     }
     timer = setTimeout(tryOpen, INVITE_AFTER_MS)
     return () => clearTimeout(timer)
-  }, [due])
-  if (!due || !open) return null
-  const title = again ? L('ui.usageSetting.mayWeAlsoSeeThePath') : L('ui.usageSetting.willYouHelpUsImproveTucano')
+  }, [due, thanked])
+  if (!open) return null
+  const close = (): void => {
+    if (!thanked) updateSettings(again ? { telemetryTermsAsked: USAGE_TERMS } : { telemetryInvited: true })
+    setOpen(null)
+    setThanked(false)
+  }
   return (
-    <aside className="usage-invite" aria-label={title}>
-      <strong>{title}</strong>
-      <p>
-        {again ? (
-          <>
-            {L('ui.usageSetting.todayUsageNumbersGo')}{' '}
-            <button type="button" className="link" onClick={() => openExternal(USAGE_PRIVACY_URL)}>
-              {L('ui.usageSetting.seeEverythingThatIsSent')}
-            </button>
-          </>
-        ) : (
-          <UsageAbout />
-        )}
-      </p>
-      <div>
-        <button type="button" className="btn btn--ghost btn--sm" onClick={() => updateSettings(again ? { telemetryTermsAsked: USAGE_TERMS } : { telemetryInvited: true })}>
-          {again ? L('ui.usageSetting.onlyTheNumbers') : L('ui.usageSetting.notNow')}
+    <PanelCard
+      panel={open}
+      skin={skin}
+      deeds={{ answer: () => {}, open: openExternal, screen: () => {}, close, arrived: () => (setThanked(true), accept()) }}
+      more={
+        <button type="button" className="link" onClick={() => openExternal(USAGE_PRIVACY_URL)}>
+          {L('ui.usageSetting.seeEverythingThatIsSent')}
         </button>
-        <button type="button" className="btn btn--primary btn--sm" onClick={accept}>
-          {again ? L('ui.usageSetting.yesYouMay') : L('ui.usageSetting.turnOn')}
-        </button>
-      </div>
-    </aside>
+      }
+    />
   )
 }

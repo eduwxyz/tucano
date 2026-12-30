@@ -1,5 +1,6 @@
 // tucano.sh: the static pages (dist/, served as assets), the push relay for iPhone and Android (push.js,
-// /api/push/*), the app's feedback and surveys (feedback.js, /api/feedback and /api/surveys*) and
+// /api/push/*), the app's feedback and surveys (feedback.js, /api/feedback and /api/surveys*), the
+// panels the app shows (paineis.js, /api/paineis*) and
 // /api/empresa (the company form, below), /api/stripe (payments, to the owner: stripe.js), /api/gatilho/*
 // (the relay for routines' addresses from outside: hook-relay.js) and /api/lista, where
 // the email forms land: a plan's waitlist (pro.html) and, on a phone, "send me the download link"
@@ -15,6 +16,7 @@ import { empresaCheckout, recharge } from './checkout.js'
 import { conta } from './conta.js'
 import { loja } from './loja.js'
 import { answer as surveyAnswer, feedback, surveys, sweep } from './feedback.js'
+import { paineis } from './paineis.js'
 import { register as pushRegister, send as pushSend } from './push.js'
 import { email as sendEmail, tell } from './notify.js'
 import { stripe } from './stripe.js'
@@ -235,6 +237,8 @@ export default {
     if (url.pathname === '/api/feedback') return feedback(request, env)
     if (url.pathname === '/api/surveys') return surveys(request, env)
     if (url.pathname === '/api/surveys/answer') return surveyAnswer(request, env)
+    // What the app shows with no update, and the answers (paineis.js).
+    if (url.pathname === '/api/paineis' || url.pathname.startsWith('/api/paineis/')) return paineis(request, env, ctx)
     // A routine's address from outside, and the app's line to it (hook-relay.js).
     if (url.pathname.startsWith('/api/gatilho/')) return hookRelay(request, env)
     // The Tucano account, optional: sign-in by email code and the Tucanos linked to it (conta.js).

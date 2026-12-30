@@ -148,6 +148,7 @@ catalog as `custom`.
 |---|---|---|---|
 | `session_started` | core | A visit starts, with the first thing the person does in it | `client`, `mode`, `lang`, `theme`, `skin`, as in `app_opened` |
 | `screen_opened` | window → core | A person gets to a screen | `screen`, `from`, `door`, `mode`, as in `screen_viewed` (which tells the same visit to a screen on leaving it) |
+| `panel` | core | What came of a panel from tucano.sh ([panels.md](panels.md)) | `panel` (the name it was given there), `step` (the step's), `what` (shown, answered, button, finished, closed). Never the answer, which goes to tucano.sh only when someone gives one |
 | `window_opened` | window → core | A window over the app opens, or a panel or card that counts as one | `window`, `screen` |
 | `control_used` | window → core | A person uses a control: presses it, picks from it, or types in it (once each time they go into it) | `control` (its name in the code, below), `of` (for one shared by many screens, such as a switch: where it is), `how` (press, keyboard, choose, type), `screen`, `window` (the one it is in), `step` (in the introduction) |
 | `agent_first_reply` | core | A new agent answers for the first time, or fails to before it ever did | `engine`, `model`, `model_name`, `status`, `source`, as in `agent_created`, and `since_ms` (since it was made). Which agent never goes |

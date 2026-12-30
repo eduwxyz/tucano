@@ -35,3 +35,9 @@ A recognized event returns 503 until the configured channels accept it. A Durabl
 event retains the pending note and retries with exponential backoff up to an hour. With no
 channel configured the note stays pending. After delivery only a completion marker remains
 for 30 days. The event ID is also the email idempotency key and the phone alert UID.
+
+## Panels
+
+What the app shows with no update is written at `tucano.sh/paineis/` ([docs/panels.md](../docs/panels.md)). `build.mjs` builds that page
+from `src/panels-page` with the app's own component, so the repository's `npm ci` comes first. Before the first deploy with it, run
+`supabase/migrations/0008_paineis.sql`.

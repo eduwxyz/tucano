@@ -3711,6 +3711,23 @@ export class Db {
     return (this.db.prepare("SELECT named FROM people WHERE role = 'owner'").get() as Row | undefined)?.['named'] === 1
   }
 
+  // What decides whether a panel is for this Tucano (core/panels.ts). It stays here. `here`: on the person's computer,
+  // where each key of theirs is a phone; on a server a key may be a browser, so only the ones that take notifications.
+  panelFacts(here: boolean, now = Date.now()): { days: number; sent: number; phone: boolean; routines: boolean; failing: boolean; happy: boolean } {
+    const you = this.ownerId()
+    const n = (sql: string, ...args: string[]): number => Number((this.db.prepare(sql).get(...args) as Row)['n'] ?? 0)
+    const last = (this.db.prepare("SELECT json_extract(run, '$.status') AS status, json_extract(run, '$.endedAt') AS ended FROM messages WHERE author_kind = 'agent' AND run IS NOT NULL ORDER BY at DESC, id DESC LIMIT 4").all() as Row[]).filter((r) => r['ended'])
+    const wrong = last.filter((r) => r['status'] === 'failed').length
+    return {
+      days: Math.floor((now - (n('SELECT MIN(at) AS n FROM messages WHERE author_id = ?', you) || now)) / 86_400_000), // since the first thing they wrote
+      sent: n('SELECT COUNT(*) AS n FROM (SELECT 1 FROM messages WHERE author_id = ? LIMIT 10000)', you),
+      phone: here ? n('SELECT COUNT(*) AS n FROM person_keys WHERE person_id = ?', you) > 0 : this.pushTargets([you]).length > 0,
+      routines: n('SELECT COUNT(*) AS n FROM routines WHERE enabled = 1') > 0,
+      failing: last[0]?.['status'] === 'failed' && wrong >= 2 && now - Number(last[0]['ended']) < 86_400_000,
+      happy: last[0]?.['status'] === 'done' && now - Number(last[0]['ended']) < 5 * 60_000
+    }
+  }
+
   // Who has access now; `removed`: also those whose access ended (kept for 30 days). With when each
   // was last seen and on how many devices (their keys), for the people screen.
   people(opts: { removed?: boolean } = {}): Person[] {
