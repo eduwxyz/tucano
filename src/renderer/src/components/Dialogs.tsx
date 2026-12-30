@@ -86,7 +86,8 @@ function ConfirmBody({ ask }: { ask: Ask }): ReactNode {
         <button className="btn btn--ghost btn--sm" autoFocus={ask.danger && !wanted} onClick={() => answer(false)}>
           {L('ui.dialogs.cancel')}
         </button>
-        <button className={`btn btn--sm ${ask.danger ? 'btn--danger' : 'btn--primary'}`} autoFocus={!ask.danger} disabled={blocked} onClick={() => answer(true)}>
+        {/* One question may come right after another: the second click of a double click answers neither. */}
+        <button className={`btn btn--sm ${ask.danger ? 'btn--danger' : 'btn--primary'}`} autoFocus={!ask.danger} disabled={blocked} onClick={(e) => (e.detail > 1 ? undefined : answer(true))}>
           {ask.confirm}
         </button>
       </footer>
