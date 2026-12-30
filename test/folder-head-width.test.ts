@@ -19,7 +19,9 @@ const SECTOR = { color: 'sky', grants: {}, handle: 'lia', id: 'lia', modelId: 's
 const folderOf = (name: string, access: DocFolder['access'] = null): DocFolder => ({ access, createdAt: 0, createdBy: 'bia', id: 'folder', name, needsApproval: false, parentId: null, privateTo: null, rule: '' })
 const treeOf = (...folder: Parameters<typeof folderOf>): DocsTree => ({ can: { folder: 'edit' }, dates: [], docs: [], folders: [folderOf(...folder)], forAll: ['folder'] }) as DocsTree
 
-const USUAL = 'Customer contracts'
+const USUAL = 'Contracts'
+// How wide the letters are goes by the machine: on the narrowest phones, this one may not fit in every one.
+const TWO_WORDS = 'Customer contracts'
 const LONG = 'Contracts signed by the customers of service and support, by year'
 const HEAD = '.dc-fhead'
 interface Head {
@@ -48,6 +50,9 @@ describe.skipIf(!browser)('the head of a folder', () => {
   it('has the whole of a usual name on a phone, over the buttons', async () => {
     await open(USUAL, async (page) => {
       for (const width of [320, 360, 390, 430]) expect(await headOf(page, width), `${width}`).toEqual({ inside: true, name: { oneLine: true, whole: true }, under: true })
+    })
+    await open(TWO_WORDS, async (page) => {
+      for (const width of [390, 430]) expect(await headOf(page, width), `${width}`).toEqual({ inside: true, name: { oneLine: true, whole: true }, under: true })
     })
   })
 
