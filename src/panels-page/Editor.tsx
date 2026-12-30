@@ -122,6 +122,7 @@ function missing(e: string): string {
   const what = { title: 'o título', body: 'o texto', ask: 'a pergunta', buttons: 'o botão' }
   if (m) return `${m[2] ? what[m[2] as keyof typeof what] : 'algo'} do passo ${Number(m[1]) + 1}`
   if (e.startsWith('no language')) return 'um idioma com todos os textos'
+  if (e === 'who.min') return 'a versão com três números, como 0.9.3'
   return e === 'id' ? 'o nome interno' : e
 }
 
@@ -275,6 +276,10 @@ function Who({ panel, set, others }: { panel: PanelDoc; set: (p: Partial<PanelDo
             <option value="failing">Quando os agentes estão dando erro</option>
             <option value="happy">Logo depois de um agente terminar bem</option>
           </select>
+        </label>
+        <label className="pp-field">
+          <span>Versão do app, a partir da</span>
+          <input inputMode="decimal" placeholder="Qualquer uma com painéis" value={who.min ?? ''} onChange={(e) => put('min', e.target.value.trim() || undefined)} />
         </label>
         {yesNo('phone', 'Celular conectado')}
         {yesNo('routines', 'Rotina ligada')}

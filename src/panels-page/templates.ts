@@ -77,6 +77,6 @@ export const TEMPLATES: { name: string; about: string; panel: PanelDoc }[] = [
   {
     name: 'Em branco',
     about: 'Um aviso com um botão',
-    panel: { id: 'novo-painel', scene: 'own', face: 'tuca', place: 'corner', who: {}, steps: [{ id: 'passo-1', title: {}, body: {}, buttons: [{ label: w('Entendi', 'Got it'), do: 'close' }] }] }
+    panel: { id: 'novo-painel', scene: 'own', face: 'tuca', place: 'corner', who: {}, steps: [{ id: 'passo-1', title: {}, buttons: [{ label: w('Entendi', 'Got it'), do: 'close' }] }] }
   }
 ]
