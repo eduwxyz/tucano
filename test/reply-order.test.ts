@@ -23,8 +23,23 @@ describe('asSaid', () => {
     expect(ids([said('pedido', 1), said('lenta', 2, 'done', 9), said('rápida', 3, 'done', 4), said('depois', 5)])).toEqual(['pedido', 'rápida', 'depois', 'lenta'])
   })
 
-  it('leaves whoever is still working at the end, in the order they started', () => {
-    expect(ids([said('pedido', 1), said('b', 3, 'working'), said('a', 2, 'working'), said('pronta', 4, 'done', 5), said('depois', 6)])).toEqual(['pedido', 'pronta', 'depois', 'a', 'b'])
+  it('keeps a reply still at work above a prompt sent after it', () => {
+    expect(ids([said('antes', 5), said('trabalhando', 10, 'working'), said('depois', 15)])).toEqual(['antes', 'trabalhando', 'depois'])
+  })
+
+  it('keeps whoever is still working where it started, between the messages said around it', () => {
+    expect(ids([said('pedido', 1), said('b', 3, 'working'), said('a', 2, 'working'), said('pronta', 4, 'done', 5), said('depois', 6)])).toEqual(['pedido', 'a', 'b', 'pronta', 'depois'])
+  })
+
+  it('keeps that order however the timeline arrives, with every status and equal times', () => {
+    const base = [said('pedido', 1), said('a', 2, 'working'), said('lenta', 3, 'done', 9), said('b', 4, 'working'), said('pronta', 5, 'done', 6), said('depois', 7), said('cortada', 8, 'interrupted'), said('parada', 10, 'waiting_approval', 11)]
+    const expected = ['pedido', 'a', 'b', 'pronta', 'depois', 'cortada', 'lenta', 'parada']
+    const permutations = (list: Message[]): Message[][] => (list.length <= 1 ? [list] : list.flatMap((x, i) => permutations([...list.slice(0, i), ...list.slice(i + 1)]).map((rest) => [x, ...rest])))
+    for (const list of permutations(base)) expect(ids(list)).toEqual(expected)
+    // A message said after a reply at work never goes above it, even when both share a time.
+    expect(ids([said('depois', 15), said('trabalhando', 10, 'working'), said('antes', 5)])).toEqual(['antes', 'trabalhando', 'depois'])
+    expect(ids([said('trabalhando', 10, 'working'), said('junto', 10), said('tarde', 11)])).toEqual(['trabalhando', 'junto', 'tarde'])
+    expect(ids([said('junto', 10), said('trabalhando', 10, 'working'), said('tarde', 11)])).toEqual(['junto', 'trabalhando', 'tarde'])
   })
 
   it('counts a reply as said however it ended, or that it asks something', () => {
