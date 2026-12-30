@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from 'node:util'
 import { createHash, randomBytes } from 'node:crypto'
 import { request } from 'node:http'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -9,6 +10,8 @@ import { lastLines, num, parseJson, retryOnRefusal, runCli, type Parser } from '
 import type { Engine, EngineEvent, Turn, Usage } from './types'
 import { isWin, osOf } from '../platform'
 import type { Os } from '../../shared/types'
+import { grokEngine } from './grok'
+import { grokBuildModel, isGrokBuild } from './grok-build'
 import { L } from '../../shared/lang'
 
 // Cursor's agent CLI (`cursor-agent`, also installed as `agent`). In headless
@@ -685,7 +688,10 @@ export async function cursorCleanup(dirs: Pick<CursorTurnDirs, 'root' | 'data' |
     }
 }
 
-export function cursorEngine(bin: () => string | undefined, appDir: string, shellEnv: () => Promise<NodeJS.ProcessEnv> = async () => ({})): Engine {
+// `listed`: the models the last check found, to match the names agents were given before the CLI became
+// Grok Build (grok-build.ts), whose turns go through Grok's engine.
+export function cursorEngine(bin: () => string | undefined, appDir: string, shellEnv: () => Promise<NodeJS.ProcessEnv> = async () => ({}), listed: () => readonly string[] = () => []): Engine {
+  const grokBuild = grokEngine(bin, shellEnv)
   let fastFlags = true
   let sessionsSupported = true
   const kept = new Map<string, string>() // session id -> session root dir
@@ -694,7 +700,7 @@ export function cursorEngine(bin: () => string | undefined, appDir: string, shel
   return {
     id: 'cursor',
     get sessions() {
-      return sessionsSupported
+      return sessionsSupported && !isGrokBuild(bin())
     },
     saved(id) {
       const dir = kept.get(id)
@@ -738,11 +744,18 @@ export function cursorEngine(bin: () => string | undefined, appDir: string, shel
         yield { type: 'error', message: L('core.engines.cursor.cursorCliIsntInstalledSee') }
         return
       }
+      if (isGrokBuild(path)) {
+        yield* grokBuild.run({ ...turn, ...grokBuildModel(turn.model, turn.effort, listed()), session: undefined })
+        return
+      }
       const model = turn.model.includes('/') ? turn.model.slice(turn.model.indexOf('/') + 1) : turn.model
       const session = turn.session && SESSION_ID.test(turn.session.id) && sessionsSupported ? turn.session : undefined
       const dirs = cursorTurnDirs(appDir, { ...turn, session })
       // CURSOR_API_KEY may live in the person's shell, which an app opened from Finder doesn't get.
       const env: NodeJS.ProcessEnv = { ...process.env, ...(await shellEnv()), ...cursorHomeEnv(dirs.home, appDir), CURSOR_CONFIG_DIR: dirs.config, CURSOR_DATA_DIR: dirs.data, NO_OPEN_BROWSER: '1' }
+      // Grok Build's ways in. If this ever runs it unrecognized, it stops at the sign-in: Cursor's
+      // options don't keep it from the shell or the files.
+      for (const name of ['GROK_HOME', 'GROK_AUTH_PATH', 'XAI_API_KEY', 'GROK_CODE_XAI_API_KEY', 'GROK_BUILD_API_KEY']) delete env[name]
       let ended = false
       try {
         const sent = turn.system.length + turn.prompt.length
@@ -805,7 +818,7 @@ export function cursorEngine(bin: () => string | undefined, appDir: string, shel
 
 // `cursor-agent models` prints "<id> - <label>" per line, under a title.
 export function parseCursorModels(out: string): string[] {
-  return out
+  return stripVTControlCharacters(out)
     .split('\n')
     .map((l) => /^\s*([a-z0-9][\w.\-[\]=,]*)\s+-\s+\S/i.exec(l)?.[1])
     .filter((id): id is string => !!id)
