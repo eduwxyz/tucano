@@ -245,7 +245,7 @@ describe('the files', () => {
     expect(replies()[2]!.run!.changes![0]).toMatchObject({ files: [{ path: 'b.txt', adds: 2 }] })
   })
 
-  it('a reply in another copy, ended while this one’s was read, doesn’t hide a file of the same name', async () => {
+  it('a reply in another copy, ended while this one’s was read, doesn’t hide a file of the same name, though the names start alike', async () => {
     const seed = join(dir, 'seed')
     mkdirSync(seed)
     git(seed, 'init', '-qb', 'main')
@@ -258,8 +258,9 @@ describe('the files', () => {
     let slow: ReturnType<typeof hold> | undefined
     plays.lia!.push(
       async (call) => {
-        for (const topic of ['um', 'dois']) await call('work_copy', { _stage: 'Abrir', project: join(dir, 'loja'), topic })
-        copies.push(...['um', 'dois'].map((b) => db.workCopies().find((c) => c.branch === b)!.path))
+        for (let i = 0; i < 2; i++) await call('work_copy', { _stage: 'Abrir', project: join(dir, 'loja'), topic: 'x' })
+        copies.push(...['x', 'x-2'].map((b) => db.workCopies().find((c) => c.branch === b)!.path))
+        expect(copies.map((c) => c.replaceAll('\\', '/').split('/').pop())).toEqual(['loja-x', 'loja-x-2'])
         holds.push((slow = hold(copies[0]!)))
         // Written without naming it, as a generator does.
         await call('bash', { _stage: 'Gerar', command: `cd '${copies[0]}' && for f in index; do echo um > $f.ts; done` })
@@ -274,7 +275,7 @@ describe('the files', () => {
     await runner.idle()
     slow!.open()
     await until(() => replies()[0]!.run!.changes) // it goes on to ask about the project the copy came from
-    expect(replies()[0]!.run!.changes).toMatchObject([{ branch: 'um', files: [{ path: 'index.ts', state: 'new' }] }])
+    expect(replies()[0]!.run!.changes).toMatchObject([{ branch: 'x', files: [{ path: 'index.ts', state: 'new' }] }])
     expect(replies()[1]!.run!.changes).toBeUndefined()
   })
 
@@ -346,6 +347,36 @@ describe('the files of a repository the app did not open', () => {
     expect(patches(replies()[0]!, set!.id)['a.txt']).toContain('-two\n+2')
     await new Promise((r) => setTimeout(r, 500))
     expect(replies('rui')[0]!.run!.changes).toBeUndefined()
+  })
+  it('a colleague still at work there, gone in from the home folder, keeps what it wrote from one who only read', async () => {
+    const loja = open()
+    const home = dir.replaceAll('\\', '/')
+    const wrote = gate()
+    const going = gate()
+    db.createConversation({ id: 'dm-rui', kind: 'dm', name: 'rui', members: ['rui'], owner: db.ownerId() })
+    plays.rui!.push(async (call) => {
+      await call('bash', { _stage: 'Mudar', command: `HOME='${home}'; cd ~/loja && echo mais > b.txt` })
+      wrote.open()
+      await going.wait
+      await call('bash', { _stage: 'Conferir', command: `git -C '${loja}' status --short` }) // the app finds the repository by this one
+      return 'Mudei.'
+    })
+    plays.lia!.push(async (call) => (await call('bash', { _stage: 'Ler', command: `cd '${loja}' && cat a.txt` }), 'Só olhei.'))
+    await runner.send('dm-rui', 'escreve')
+    await wrote.wait
+    const look = hold(loja)
+    holds.push(look)
+    await runner.send('dm', 'olha')
+    await until(() => replies()[0]?.run?.status === 'done')
+    await look.entered
+    look.open()
+    await look.came
+    await settled()
+    expect(replies()[0]!.run!.changes).toBeUndefined()
+    going.open()
+    await runner.idle()
+    await until(() => replies('rui')[0]?.run?.changes)
+    expect(replies('rui')[0]!.run!.changes![0]).toMatchObject({ files: [{ path: 'b.txt', state: 'new' }] })
   })
   it('goes on in another reply of the same work: the list keeps what the first one changed', async () => {
     const loja = open()

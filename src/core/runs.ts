@@ -34,7 +34,7 @@ import { DOCS_TOOL_NAMES, DOCS_TOOLS, docsCall } from './docs-tools'
 import { SEARCH_WEB, formatResults, READ_WEB_PAGE, pagePart, readPage, searchWeb, type WebResult } from './web-tools'
 import { approvalContext, approvalContextSchema, changedSince, DELIVER_RESULT, parseResult, resultHints, seenIn, withoutContext, withPictures } from './result-card'
 import { foldersRemoved, madeSinceScript, mayBring, saidMadeSince } from './own-folders'
-import { changesKey, changesScript, EDITS, Edits, parseChanges, parseRepos, Places, readWhole, repoScript, repoSet, reposScript, setOf, touchedBy, workedInCopies, type Piece, type RepoFound } from './changes'
+import { changesKey, changesScript, EDITS, Edits, parseChanges, parseRepos, Places, readWhole, repoScript, repoSet, reposScript, setOf, touchedBy, workedIn, workedInCopies, type Piece, type RepoFound } from './changes'
 import { runInStage, STAGE_GRACE, STAGE_PARAM, staged, takeStage, withStage } from './step-stage'
 import type { ChangeSet } from '../shared/patch'
 import { marksOf } from '../shared/picture-versions'
@@ -6431,7 +6431,7 @@ ${note}`,
       // A lent computer's isn't told by the steps, so there it goes by the folder alone.
       const computerOf = (a: Agent | undefined): string | undefined => a && (a.computerKind === 'mac' ? 'mac' : a.id)
       const othersIn = (place: { path: string; connectorId?: string }, computer: string | undefined): Message[] =>
-        others().filter((m) => workedInCopies(m.run, [place]).length > 0 && (!!place.connectorId || (m.author.kind === 'agent' && computerOf(db.agent(m.author.id)) === computer)))
+        others().filter((m) => workedIn(m.run, place.path) && (!!place.connectorId || (m.author.kind === 'agent' && computerOf(db.agent(m.author.id)) === computer)))
       // What an earlier reply already showed as its own, and reads the same now, wasn't changed by this one: it was only
       // written over (a branch looked at and back) or saved. Shown there as somebody else's, it is this one's, done while
       // that one was reading.
