@@ -22,6 +22,7 @@ vi.mock('../src/renderer/src/store', async (original) => {
 const store = await import('../src/renderer/src/store')
 const { createRoot } = await import('react-dom/client')
 const { INVITE_AFTER_MS, INVITE_LATER_MS, UsageInvite } = await import('../src/renderer/src/components/UsageSetting')
+const { GOODBYE_MS } = await import('../src/renderer/src/components/PanelCard')
 
 const base = (await vi.importActual<typeof import('../src/renderer/src/store')>('../src/renderer/src/store')).getState()
 const ana: Person = { id: 'ana', name: 'Ana', role: 'owner', about: '' }
@@ -45,8 +46,8 @@ afterEach(async () => {
 
 const render = async (): Promise<void> => act(async () => root.render(<UsageInvite />))
 const wait = async (ms: number): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
-const card = (): Element | null => document.querySelector('.usage-invite')
-const button = (name: string): Element => [...document.querySelectorAll('.usage-invite button')].find((b) => b.textContent === name)!
+const card = (): Element | null => document.querySelector('.panel-card')
+const button = (name: string): Element => [...document.querySelectorAll('.panel-card button')].find((b) => b.textContent === name)!
 const click = async (el: Element): Promise<void> => act(async () => void el.dispatchEvent(new window.Event('click', { bubbles: true })))
 const shown = async (s: State): Promise<boolean> => {
   fake = s
@@ -62,9 +63,9 @@ describe('who is invited', () => {
     await wait(INVITE_AFTER_MS)
     const t = card()?.textContent ?? ''
     expect(t).toContain('Ajuda a gente a melhorar o Tucano?')
-    expect(t).toContain('as telas e os botões que você usa, em ordem')
-    expect(t).toContain('Nunca o que você escreve, os nomes que você dá, arquivos ou quem você é.')
-    expect([...document.querySelectorAll('.usage-invite > div button')].map((b) => b.textContent)).toEqual(['Agora não', 'Ligar'])
+    expect(t).toContain('As telas e os botões que você usa, em ordem')
+    expect(t).toContain('Nunca vai o que você escreve, os nomes que você dá, os seus arquivos ou quem você é.')
+    expect([...document.querySelectorAll('.panel-card__buttons button')].map((b) => b.textContent)).toEqual(['Agora não', 'Ligar'])
     expect(document.querySelector('.modal')).toBeNull()
   })
 
@@ -104,6 +105,19 @@ describe('what each answer saves', () => {
     await click(button('Ligar'))
     expect(store.updateSettings).toHaveBeenCalledTimes(1)
     expect(store.updateSettings).toHaveBeenCalledWith({ telemetry: true, telemetryInvited: true, telemetryOn: true })
+    fake = state({ telemetry: true, telemetryInvited: true, telemetryOn: true })
+    await render()
+    expect(card()?.textContent).toContain('Valeu!')
+    await wait(GOODBYE_MS)
+    expect(card()).toBeNull()
+    expect(store.updateSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it('the X is a no, and the last time it is asked', async () => {
+    await shown(state())
+    await click(document.querySelector('.panel-card__x')!)
+    expect(store.updateSettings).toHaveBeenCalledWith({ telemetryInvited: true })
+    expect(card()).toBeNull()
   })
 
   it('"Agora não" saves only that it was answered, and it is the last time', async () => {

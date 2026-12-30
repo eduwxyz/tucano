@@ -10,6 +10,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Melhorado:** num servidor, o navegador dos agentes é uma janela de verdade e abre os sites no idioma do seu workspace, então menos sites desconfiam dele. A verificação do Cloudflare é reconhecida em qualquer idioma: antes, só em inglês.
 > - **Novo:** deixe o seu Tucano no servidor usar a internet do seu computador, em Configurações › Servidores. Muitos sites recusam o endereço de um servidor: Reddit, Instagram, OLX, Mercado Livre e YouTube, por exemplo. Com o app aberto, o agente abre os sites pelo seu computador, só nos seus pedidos, sem alcançar a rede da sua casa. O navegador e os logins continuam no servidor.
 > - **Novo:** se você contrata um proxy, cole o endereço em Configurações › Agentes › Navegador. O app testa antes de salvar e usa só quando um site recusar, ou sempre.
+> - **Novo:** painéis dentro do app. De vez em quando, no máximo uma vez por dia, quem faz o Tucano pode avisar de uma novidade ou fazer uma pergunta, sem precisar de atualização. O app decide sozinho se o painel serve pra você, sem mandar nada, e dá pra desligar em Configurações › Pesquisas e avisos.
 > - **Mudou:** se você deixou ligado "Ajudar a melhorar o Tucano", agora vai também o caminho que você faz no app: os botões que usa, em ordem, o nome dos modelos de IA e o tipo do computador. O que você escreve, os nomes que você dá e os arquivos continuam sem ir. Para desligar: Configurações › Geral.
 
 ### Added
@@ -19,6 +20,8 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **A real window on a server.** Where Xvfb is installed (the Docker image has it), the agents' browsers are windows from the start, on a screen in memory with a password of its own, and ask for pages in the workspace's language. With no window, Chrome told sites of a screen smaller than itself and of no mouse, and captchas got harder for it. It costs about 70 MB more for each agent browsing.
 - **A server's agents can use your computer's internet.** Many sites refuse a data center's address. With **Use this computer's internet** on (Settings › Servers), every site opens through your computer while the app is open, and through the server while it isn't. The browser and its sign-ins stay on the server, the bytes stay encrypted end to end, and only public addresses on ports 80 and 443 are reached, never your own network. It works without lending the computer, and only for agents working for you ([docs](docs/local-node.md)).
 - **Your own proxy for the agents' browsers.** HTTP, HTTPS or SOCKS5, with or without a password, in Settings › Agents › Browser. Tried before it is saved; used only on the sites that refuse, or always. When it fails, the page doesn't open another way.
+
+- **Panels in the app.** A notice, an invitation or a short form from the people who make Tucano, with no update: one a day at most, only in a quiet moment, and only to the owner. The list is the same for everyone and is matched on your computer, so nothing about you is sent unless you answer; an email you leave is stored apart from the answers. Off in Settings › Surveys and notices ([docs](docs/panels.md)).
 
 ### Changed
 

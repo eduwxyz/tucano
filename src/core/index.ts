@@ -51,6 +51,7 @@ import { CATALOG, CATEGORIES, catalogInput, catalogView, defaultScope, entryOf, 
 import { LoginTerminal, type LoginKey } from './login-terminal'
 import { Push, pushUrl } from './push'
 import { Feedback, feedbackUrl } from './feedback'
+import { Panels } from './panels'
 import { fakeEngine } from './engines/fake'
 import { relocating } from './engines/relocate'
 import { WORK_COPY } from './work-copies'
@@ -832,6 +833,17 @@ const usageData = new UsageTelemetry({
   pending: (any) => void (!serverMode && toMain({ type: 'usage-pending', any }))
 })
 usageData.start()
+// The panels tucano.sh has for the app, each matched here (core/panels.ts).
+const panels = new Panels({
+  url: feedbackUrl(),
+  dir: installDir,
+  version: appVersion,
+  fresh: db.created && installDir === dataDir,
+  os: osOf(),
+  surface: usageSurface,
+  facts: () => db.panelFacts(!serverMode),
+  track: (what, panel, step) => usageData.track('panel', { what, panel, ...(step ? { step } : {}) }, db.ownerId())
+})
 // A start after one that didn't end well (the app crashed, the computer lost power): said once, here.
 const RUNNING_MARK = join(dataDir, 'usage-running')
 if (existsSync(RUNNING_MARK)) usageData.track('unclean_exit')
@@ -4825,6 +4837,9 @@ const api: Handlers = {
       usageData.track(name as (typeof CLIENT_EVENTS)[number], name === 'display_daily' ? { ...props, client: cameBy.get(ctx.person.id) } : (props ?? {}), ctx.person.id, typeof ago === 'number' ? ago : 0)
     }
   },
+  panel: ({ lang: l }) => (settings().surveys === false ? Promise.resolve(null) : panels.due(l ?? lang())),
+  panelWent: ({ id, what }) => panels.went(id, what),
+  answerPanel: ({ id, step, value, lang: l }) => panels.answer({ id, step, value, lang: l ?? lang() }),
   // Off in the settings: no survey, and nothing asked of tucano.sh.
   survey: ({ lang: l }) => (settings().surveys === false ? Promise.resolve(null) : feedback.survey({ lang: l ?? lang() })),
   answerSurvey: ({ survey, choice, comment, dismiss, lang: l }) => feedback.answer({ survey, ...(choice ? { choice } : {}), ...(comment ? { comment } : {}), ...(dismiss ? { dismiss } : {}), lang: l ?? lang() }),

@@ -85,6 +85,7 @@ type Rule =
   | { kind: 'chip' }
   | { kind: 'card' }
   | { kind: 'release' } // a system's version: 26.1, 11
+  | { kind: 'slug' } // the name of a panel or of a step in it, as tucano.sh wrote it (shared/panels.ts); the core alone fills it
 
 const oneOf = (values: readonly string[]): Rule => ({ kind: 'enum', values })
 const count = (max: number): Rule => ({ kind: 'count', max })
@@ -107,6 +108,8 @@ const COMMON: Record<string, Rule> = {
 }
 
 const MODEL_NAME: Rule = { kind: 'model' }
+// What came of a panel: which one and on which step, never what was answered.
+export const PANEL_DEEDS = ['shown', 'answered', 'button', 'finished', 'closed'] as const
 
 // The events and what each may carry. Read once, when first asked (the lists come from other modules).
 let events: Record<string, Record<string, Rule>> | undefined
@@ -119,6 +122,7 @@ function eventRules(): Record<string, Record<string, Rule>> {
     agent_first_reply: { engine: oneOf(engines()), model: oneOf(models()), model_name: MODEL_NAME, status: oneOf(END_STATES), source: oneOf(SOURCES), since_ms: count(30 * 24 * HOUR_MS) },
     computer_daily: { os_version: { kind: 'release' }, arch: oneOf(ARCHS), chip: { kind: 'chip' }, cores: count(1_024), memory_gb: count(1_024) },
     display_daily: { client: oneOf(CLIENTS), width: count(20_000), height: count(20_000), scale: count(1_000), card: { kind: 'card' }, touch: { kind: 'bool' } },
+    panel: { panel: { kind: 'slug' }, step: { kind: 'slug' }, what: oneOf(PANEL_DEEDS) },
     app_opened: { client: oneOf(CLIENTS), mode: oneOf(MODES), lang: oneOf(LANGS), skin: oneOf(SKINS), theme: oneOf(THEMES) },
     skin_chosen: { skin: oneOf(SKINS) },
     person_action: { kind: oneOf(ACTION_KINDS), where: oneOf(WHERES), attachment_kinds: { kind: 'set', values: ATTACHMENT_KINDS } },
@@ -197,6 +201,7 @@ export type UsageEventName =
   | 'agent_first_reply'
   | 'computer_daily'
   | 'display_daily'
+  | 'panel'
   | 'app_opened'
   | 'skin_chosen'
   | 'person_action'
@@ -230,6 +235,7 @@ export const CLIENT_EVENTS: readonly UsageEventName[] = ['onboarding_step', 'onb
 export type UsageProps = Record<string, string | number | boolean | string[]>
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const SLUG = /^[a-z0-9-]{1,40}$/
 const RELEASE = /^\d{1,3}(\.\d{1,3})?$/
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/
 
@@ -257,6 +263,8 @@ function clean(rule: Rule, v: unknown): string | number | boolean | string[] | u
       return typeof v === 'string' ? chipForUsage(v) : undefined
     case 'card':
       return typeof v === 'string' ? cardForUsage(v) : undefined
+    case 'slug':
+      return typeof v === 'string' && SLUG.test(v) ? v : undefined
     case 'release':
       return typeof v === 'string' && RELEASE.test(v) ? v : undefined
   }
