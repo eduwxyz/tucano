@@ -1374,7 +1374,11 @@ const transcriber = new Transcriber()
 // folder is the desktop's, for every workspace, so a new workspace doesn't download hundreds of MB again; a model a
 // workspace downloaded into its own folder before is still found there.
 const voicePlaces = { ...(process.env['TUCANO_WHISPER'] ? { bundled: process.env['TUCANO_WHISPER'] } : {}), models: join(installDir, 'voice'), own: join(dataDir, 'voice') }
-const modelDownload = new ModelDownload(voicePlaces.models, () => emit({ type: 'voice' }), fetch, undefined, () => void dictation().then((s) => warmUp(transcriber, s)))
+const modelDownload = new ModelDownload(voicePlaces.models, () => emit({ type: 'voice' }), fetch, undefined, (picked) => {
+  // An older copy of the other model in this workspace's own folder would still be the one found.
+  if (voicePlaces.own !== voicePlaces.models) for (const m of Object.values(VOICE_MODELS)) if (m.file !== VOICE_MODELS[picked].file) rmSync(join(voicePlaces.own, m.file), { force: true })
+  void dictation().then((s) => warmUp(transcriber, s))
+})
 const dictation = async () => {
   const s = voiceStatus(settings().voice, await loginEnv(), undefined, voicePlaces)
   return { ...s, ...(modelDownload.progress ? { downloading: modelDownload.progress } : {}), ...(modelDownload.error ? { error: modelDownload.error } : {}) }

@@ -74,7 +74,7 @@ export class ModelDownload {
     private changed: () => void,
     private fetcher: typeof fetch = fetch,
     private models: Record<VoiceModelId, { file: string; bytes: number; sha256: string }> = VOICE_MODELS, // tests use small ones
-    private downloaded: () => void = () => {}
+    private downloaded: (id: VoiceModelId) => void = () => {}
   ) {}
 
   async start(id: VoiceModelId): Promise<void> {
@@ -111,7 +111,9 @@ export class ModelDownload {
       }
       if (this.progress.received !== m.bytes || hash.digest('hex') !== m.sha256) throw new Error(L('core.transcribe.downloadedFileIsntTheExpected'))
       renameSync(part, join(this.dir, m.file))
-      this.downloaded()
+      // The one picked takes the other's place: with both there, findModel goes on using the turbo one.
+      for (const other of Object.values(this.models)) if (other.file !== m.file) rmSync(join(this.dir, other.file), { force: true })
+      this.downloaded(id)
     } catch (e) {
       rmSync(part, { force: true })
       if (!abort.signal.aborted) this.error = e instanceof Error ? e.message : String(e)
