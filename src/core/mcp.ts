@@ -15,7 +15,7 @@ import { L } from '../shared/lang'
 import { cardText } from '../shared/result'
 import { levelAllows, type HarnessKey, type HarnessLevel } from '../shared/harness-keys'
 import type { Method, Params, Result, Snapshot } from '../shared/rpc'
-import { channelName, MAX_AGENT_ROUTINES, QUIET_DAY_MAX, QUIET_IDLE_STOP, QUIET_MAX, QUIET_MIN, type Agent, type AgentColor, type Conversation, type Effort, type Message, type Routine, type RoutineInput, type Schedule } from '../shared/types'
+import { ACCESS_REQUEST, channelName, MAX_AGENT_ROUTINES, QUIET_DAY_MAX, QUIET_IDLE_STOP, QUIET_MAX, QUIET_MIN, type Agent, type AgentColor, type Approval, type Conversation, type Effort, type Message, type Routine, type RoutineInput, type Schedule } from '../shared/types'
 import { FELT_LOOK } from '../shared/felt'
 
 export interface McpCaller {
@@ -202,6 +202,45 @@ function pendingQuestionView(snap: Snapshot, q: Snapshot['inbox']['questions'][n
   }
 }
 
+// A long argument (a file's content, a whole script) would drown the rest: the app's card shows it whole.
+const ARG_SHOWN = 4000
+const shownArg = (v: unknown): unknown => {
+  if (typeof v === 'string') return v.length > ARG_SHOWN ? `${v.slice(0, ARG_SHOWN)}… [truncated, ${v.length} characters: see the card in the app]` : v
+  if (Array.isArray(v)) return v.map(shownArg)
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shownArg(x)]))
+  return v
+}
+
+// What waits for this person's yes, as the app's card says it. The list comes from their inbox, so it holds
+// only what they may see and decide there; deciding stays in the app.
+function pendingApprovalView(snap: Snapshot, a: Approval, threadId?: string): Json {
+  return {
+    id: a.id,
+    kind: a.tool === ACCESS_REQUEST ? 'access_request' : 'tool_call',
+    agent: agentName(snap, a.agentId),
+    tool: `${a.connectorName} · ${a.tool}`,
+    args: shownArg(a.args),
+    ...(a.why ? { why: a.why } : {}),
+    ...(a.checked ? { checked: a.checked } : {}),
+    ...(a.sources?.length ? { sources: a.sources } : {}),
+    high_risk: a.highRisk,
+    ...(a.requestedBy ? { requested_by: personName(snap, a.requestedBy) } : {}),
+    ...(a.behalf ? { on_behalf_of: a.behalf } : {}),
+    conversation: placeName(snap, a.conversationId),
+    ...(threadId ? { thread: threadId } : {}),
+    message: a.messageId,
+    created_at: new Date(a.createdAt).toISOString(),
+    expires_at: new Date(a.expiresAt).toISOString()
+  }
+}
+
+// The approval a reply is held on, while it is still this person's to decide. Asked mid-turn, the reply
+// still says "working": this is what tells it waits on someone too.
+const approvalOf = (snap: Snapshot, m: Message): Json => {
+  const ap = m.run?.approvalId ? snap.inbox.approvals.find((a) => a.id === m.run!.approvalId) : undefined
+  return ap ? { approval: pendingApprovalView(snap, ap, m.threadId) } : {}
+}
+
 function cleanSchedule(v: unknown): Schedule {
   if (!v || typeof v !== 'object' || Array.isArray(v)) fail('"schedule" is required: { days, time } (or date, or month_day).')
   const o = v as Args
@@ -325,7 +364,7 @@ export class McpDoor {
       'Call tucano_guide first if you are unsure what something is, and get_state to see the team as it is now.',
       levelAllows(who.key.level, 'configure') ? 'To set the team up, create or update one thing at a time and check get_state after. Creating something whose name already exists returns the existing one unchanged: use the update_* tools to change it.' : '',
       levelAllows(who.key.level, 'talk') ? 'send_message talks to an agent (its DM) or a channel; it can wait for the answer, and wait_for_reply waits more. When an agent asks something (status waiting_input, or pending_questions in get_state), answer_question answers its card.' : '',
-      'Nothing here deletes anything, decides approvals, or changes people, logins or secrets: those stay in the Tucano app.'
+      'What waits for this person\'s approval (pending_approvals in get_state, or "approval" on a message) can be told to them; nothing here deletes anything, decides approvals, or changes people, logins or secrets: those stay in the Tucano app.'
     ]
       .filter(Boolean)
       .join(' ')
@@ -366,6 +405,7 @@ export class McpDoor {
       ...(m.text.trim() ? { text: m.text } : {}),
       ...(m.run?.result ? { result_card: cardText(m.run.result) } : {}),
       ...(m.run?.question ? { question: m.run.question } : {}),
+      ...approvalOf(snap, m),
       ...(m.run?.error ? { error: m.run.error } : {})
     }))
     const status = each.some((r) => r.status === 'still_running') ? 'still_running' : each.length ? (each.every((r) => r.status === 'done') ? 'done' : each.find((r) => r.status !== 'done')!.status) : notices.length ? 'no_reply' : 'still_running'
@@ -384,7 +424,11 @@ export class McpDoor {
       while (this.now() < until) {
         await this.sleep(POLL_MS)
         answer = this.replies(this.deps.message(sent.id) ?? sent, snap)
-        if (answer['status'] !== 'still_running') break
+        if (answer['status'] !== 'still_running') {
+          // The inbox it was read with is older than the wait: an approval asked meanwhile is only in a new one.
+          answer = this.replies(this.deps.message(sent.id) ?? sent, await this.snap(who))
+          break
+        }
       }
     } finally {
       const n = (this.waiting.get(who.key.id) ?? 1) - 1
@@ -444,7 +488,7 @@ export class McpDoor {
       {
         name: 'get_state',
         level: 'read',
-        description: 'The team as this person sees it now: agents (instructions, model, channels, skills, connectors), channels, routines, skills, connectors with their tools, people, and the models ready to use.',
+        description: 'The team as this person sees it now: agents (instructions, model, channels, skills, connectors), channels, routines, skills, connectors with their tools, people, the models ready to use, and what waits on this person: questions to answer and approvals to decide in the app (what each would run, who asked, where).',
         inputSchema: schema({}),
         run: async (_a, who) => {
           const snap = await this.snap(who)
@@ -459,6 +503,7 @@ export class McpDoor {
             connectors: snap.connectors.map((c) => ({ id: c.id, name: c.name, status: c.status, tools: c.tools.map((t) => ({ name: t.name, enabled: t.enabled, class: t.cls, ...(t.highRisk ? { high_risk: true } : {}) })) })),
             people: snap.people.map((p) => ({ name: p.name, role: p.role })),
             pending_questions: snap.inbox.questions.map((q) => pendingQuestionView(snap, q, d.message(q.id)?.run)),
+            pending_approvals: snap.inbox.approvals.map((ap) => pendingApprovalView(snap, ap, d.message(ap.messageId)?.threadId)),
             models: d.models(),
             default_model: d.newAgent().modelId
           })
@@ -519,6 +564,7 @@ export class McpDoor {
               ...(m.run?.status === 'waiting_input' && questionsOf(m.run).length
                 ? { question: questionHeadline(questionsOf(m.run)), questions: questionsOf(m.run), ...(m.run.answers ? { answers: m.run.answers } : {}) }
                 : {}),
+              ...approvalOf(snap, m),
               ...(m.run?.error ? { error: m.run.error } : {})
             })),
             ...(messages.length ? { older_before: messages[0]!.at } : {})
@@ -579,7 +625,7 @@ export class McpDoor {
       {
         name: 'wait_for_reply',
         level: 'talk',
-        description: 'Waits (up to 45 s) for the answers to a message sent with send_message, and returns them with their status: still_running, done, waiting_approval (someone approves in the app), waiting_input (the agent asked something: answer with answer_question or send_message in the same place), failed.',
+        description: 'Waits (up to 45 s) for the answers to a message sent with send_message, and returns them with their status: still_running, done, waiting_approval (someone approves in the app; "approval" says what it would run), waiting_input (the agent asked something: answer with answer_question or send_message in the same place), failed.',
         inputSchema: schema({ message: s('The message id send_message returned.'), wait_seconds: { type: 'integer', minimum: 0, maximum: MAX_WAIT_SECONDS, description: 'Default 30.' } }, ['message']),
         run: async (a, who) => {
           const sent = d.message(need(a, 'message', 100))
