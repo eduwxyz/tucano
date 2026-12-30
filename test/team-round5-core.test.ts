@@ -4,6 +4,7 @@ import { rmSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Agent, Conversation, Message, Person, WikiChange, WikiPage } from '../src/shared/types'
 import { bootCore, type Client, type TestCore } from './helpers/core'
+import { keptAt, longAt } from './helpers/cuts'
 
 vi.setConfig({ testTimeout: process.platform === 'win32' ? 60_000 : 30_000 })
 
@@ -113,6 +114,23 @@ describe('B. names, titles and wordings over the API', () => {
     expect(await err(ana.call('saveAgent', { agent: fresh({ handle: 'bia' }), channelIds: [] }))).toMatch(/pessoa/)
     expect(await err(ana.call('saveAgent', { agent: fresh({}), channelIds: [] }))).toBe('ok')
   })
+
+  it('a sector keeps its long name and what it solves with no half of an emoji where they are cut', async () => {
+    const does = longAt(200)
+    await Promise.all(longAt(40).map(async (sectorName, i) => {
+      await ana.call('saveAgent', { agent: { ...lia, id: `setor-${i}`, name: `Setor ${i}`, handle: `setor-${i}`, sectorName, sectorDoes: does[i] }, channelIds: [] })
+    }))
+    const { agents } = await ana.call<Snap>('snapshot')
+    const saved = [0, 1, 2].map((i) => agents.find((a) => a.id === `setor-${i}`))
+    expect(saved.map((a) => a?.sectorName)).toStrictEqual(keptAt(40))
+    expect(saved.map((a) => a?.sectorDoes)).toStrictEqual(keptAt(200))
+  })
+
+  it('a note with no title is called by its first words, with no half of an emoji where they are cut', async () => {
+    const notes = await Promise.all(longAt(60).map(async (text) => await ana.call<{ title: string }>('wikiAddNote', { text })))
+    expect(notes.map((n) => n.title)).toStrictEqual(keptAt(60))
+  })
+
   it('a title of invisible characters is refused; one with them inside is the plain title', async () => {
     expect(await err(ana.call('wikiSave', { title: '​‎', body: 'x' }))).toMatch(/título/)
     expect((await ana.call<WikiPage>('wikiSave', { title: 'Pla​no\u0007 X', body: 'x' })).title).toBe('Plano X')

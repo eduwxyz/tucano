@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, Connector, EngineId, Routine, Settings, Trigger } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
@@ -9,6 +9,7 @@ import type { Engine, Turn } from '../src/core/engines/types'
 import { textResult } from '../src/core/gateway'
 import { eventItems, Routines } from '../src/core/routines'
 import { Runner } from '../src/core/runs'
+import { keptAt, longAt } from './helpers/cuts'
 
 const ready = { installed: true, loggedIn: true }
 const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
@@ -57,6 +58,11 @@ const poll: Trigger = { kind: 'poll', connectorId: 'lin', tool: 'list_issues', a
 const create = (trigger: Trigger = poll): Routine =>
   routines.save({ name: 'Issues novas', agentId: 'a1', conversationId: 'c1', prompt: 'Leia a issue nova e planeje com o @staff.', schedule: { days: [], time: '' }, trigger, enabled: true })
 const posted = () => db.messages().filter((m) => m.author.kind === 'routine')
+// Posts a text to the address of a new routine.
+const post = (text: string): string => {
+  const { trigger } = create({ kind: 'webhook', token: '' })
+  return routines.webhook(trigger?.kind === 'webhook' ? trigger.token : '', text)
+}
 
 describe('a connector trigger', () => {
   it.each([true, false])('discards stale poll responses after editing a filter (error: %s)', async (error) => {
@@ -189,6 +195,16 @@ describe('a local call', () => {
     routines.save({ id: r.id, name: 'Build', agentId: 'a1', conversationId: 'c1', prompt: 'x', schedule: { days: [], time: '' }, trigger: { kind: 'webhook', token: '' }, enabled: true })
     expect((db.routine(r.id)!.trigger as { token: string }).token).toBe(token)
   })
+
+  it('keeps what was posted with no half of an emoji where it is cut', async () => {
+    const runs = vi.spyOn(runner, 'runRoutine')
+    // The title is the first line, 120 at most; the rest fills the 6000 of the whole text.
+    const title = 'x'.repeat(119)
+    const room = 6000 - `${title}😀\n`.length
+    expect(longAt(room).map((rest) => post(`${title}😀\n${rest}`))).toStrictEqual(['ok', 'ok', 'ok'])
+    await settle()
+    expect(runs.mock.calls.map(([, when]) => when.event)).toMatchObject(keptAt(room).map((rest) => ({ title, body: `${title}😀\n${rest}` })))
+  })
 })
 
 describe('eventItems', () => {
@@ -197,6 +213,17 @@ describe('eventItems', () => {
     expect(eventItems(JSON.stringify({ data: { workflow_runs: [{ id: 1, name: 'build' }] } })).map((i) => i.key)).toEqual(['1'])
     expect(eventItems(JSON.stringify({ issues: [{ id: 'OAB-65', uuid: '8ab2d95b-c681-4106-8728-d2487ec5d958', title: 'Artigo no toque' }], hasNextPage: true })).map((i) => i.title)).toEqual(['OAB-65 · Artigo no toque']) // Linear's MCP
     expect(eventItems('3 issues abertas')).toEqual([expect.objectContaining({ whole: true, title: 'a resposta mudou' })])
+  })
+
+  it('cuts a long title and a long body with no half of an emoji', () => {
+    // An item with no title is called by its own first words.
+    const start = '{\n "text": "'
+    const [titled, long] = [80, 6000].map((max) => longAt(max - start.length).map((text) => eventItems(JSON.stringify([{ text }]))[0]))
+    expect(titled?.map((i) => i?.title)).toStrictEqual(keptAt(80 - start.length).map((text) => `${start}${text}`))
+    expect(long?.map((i) => i?.body)).toStrictEqual(keptAt(6000 - start.length).map((text) => `${start}${text}`))
+    // An answer that isn't JSON, and one that isn't a list.
+    expect(longAt(6000).map((text) => eventItems(text)[0]?.body)).toStrictEqual(keptAt(6000))
+    expect(longAt(5999).map((text) => eventItems(JSON.stringify(text))[0]?.body)).toStrictEqual(keptAt(5999).map((text) => `"${text}`))
   })
 })
 

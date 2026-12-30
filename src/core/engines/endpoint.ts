@@ -11,6 +11,7 @@ import { request } from 'node:http'
 import { Readable } from 'node:stream'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { cut } from '../../shared/cut'
 import { L } from '../../shared/lang'
 import { CONNECTOR_TIMEOUT_MAX_S } from '../../shared/types'
 import { wholeText } from '../../shared/whole-characters'
@@ -165,7 +166,7 @@ async function refusal(res: Response): Promise<string> {
     const j = JSON.parse(body) as { error?: { message?: string } | string; message?: string }
     said = typeof j.error === 'string' ? j.error : (j.error?.message ?? j.message ?? '')
   } catch {
-    said = body.slice(0, 300)
+    said = cut(body, 300).text
   }
   const why =
     res.status === 401 || res.status === 403
@@ -328,7 +329,7 @@ export function endpointEngine(target: () => Promise<EndpointTarget | undefined>
             } catch (e) {
               out = `Error: ${e instanceof SyntaxError ? L('core.engines.endpoint.argumentsAreNotValidJson') : e instanceof Error ? e.message : String(e)}`
             }
-            messages.push({ role: 'tool', tool_call_id: call.id, content: out.length > MAX_TOOL_RESULT ? `${out.slice(0, MAX_TOOL_RESULT)}\n[…]` : out })
+            messages.push({ role: 'tool', tool_call_id: call.id, content: out.length > MAX_TOOL_RESULT ? `${cut(out, MAX_TOOL_RESULT).text}\n[…]` : out })
           }
           yield { type: 'progress', tokens: usage.inputTokens + usage.outputTokens, cacheRead: usage.cacheReadTokens }
         }

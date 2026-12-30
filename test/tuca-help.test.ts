@@ -15,6 +15,7 @@ import { builderGuide, teamFrom, tucaAgent, tucaInstructions, tucaUpToDate } fro
 import { setLang } from '../src/shared/lang'
 import { proposalFrom, workspaceState } from '../src/core/tuca-help'
 import { screenOf } from '../src/shared/screens'
+import { keptAt, longAt } from './helpers/cuts'
 
 const ready = { installed: true, loggedIn: true }
 const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: { installed: true, loggedIn: false }, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
@@ -48,6 +49,12 @@ describe("the Tuca's proposals for what exists", () => {
     expect(proposalFrom('propose_agent_change', { agent: 'lia', connectors: [{ connector: 'Jira' }] }, ctx).error).toContain('"Jira"')
     // An empty list takes every connector away.
     expect(proposalFrom('propose_agent_change', { agent: 'lia', connectors: [] }, ctx).proposal).toMatchObject({ changes: { grants: {} } })
+  })
+
+  it('proposes long texts with no half of an emoji where they are cut', () => {
+    const [reasons, whys] = [longAt(300), keptAt(300)]
+    const proposals = longAt(40).map((name, i) => proposalFrom('propose_agent_change', { agent: 'lia', name, role: name, reason: reasons[i] }, ctx).proposal)
+    expect(proposals).toMatchObject(keptAt(40).map((name, i) => ({ changes: { name, role: name }, reason: whys[i] })))
   })
 
   it('proposes a routine in the DM or a channel the agent is in', () => {
@@ -287,6 +294,7 @@ describe('the Tuca helping, in a conversation', () => {
     const { feedbackFrom } = await import('../src/core/tuca-help')
     expect(feedbackFrom({ kind: 'idea', text: '   ' }).error).toBeTruthy()
     expect(feedbackFrom({ kind: 'whatever', text: 'x' }).draft).toEqual({ kind: 'bug', message: 'x' })
+    expect(longAt(5000).map((text) => feedbackFrom({ text }).draft?.message)).toStrictEqual(keptAt(5000))
   })
 
   it('lets any agent propose, but only the Tuca reads the guide and the workspace', async () => {

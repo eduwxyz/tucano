@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { basename, join } from 'node:path'
+import { cut } from '../shared/cut'
 import { L, locale } from '../shared/lang'
 import { overlongSkillNote } from '../shared/skills'
 import { bossOf, possibleBosses } from '../shared/org'
@@ -181,8 +182,8 @@ export function importTeam(db: Db, text: string, defaultLimit: number, by = db.o
       ...(isWorkplace(a.workplace) ? { workplace: a.workplace } : {}),
       web: a.web,
       archived: false,
-      ...(typeof a.sectorName === 'string' && a.sectorName.trim() ? { sectorName: a.sectorName.trim().slice(0, 40) } : {}),
-      ...(typeof a.sectorDoes === 'string' && a.sectorDoes.trim() ? { sectorDoes: a.sectorDoes.replace(/\s+/g, ' ').trim().slice(0, 200) } : {}),
+      ...(typeof a.sectorName === 'string' && a.sectorName.trim() ? { sectorName: cut(a.sectorName.trim(), 40).text } : {}),
+      ...(typeof a.sectorDoes === 'string' && a.sectorDoes.trim() ? { sectorDoes: cut(a.sectorDoes.replace(/\s+/g, ' ').trim(), 200).text } : {}),
       ...(a.entry === true ? { entry: true } : {})
     }
     db.saveAgent(cleanLook(agent))

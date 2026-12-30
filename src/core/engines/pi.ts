@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { lastLines, num, parseJson, runCli, type Parser } from './cli'
+import { CUT_SOURCE } from '../../shared/cut'
 import { L } from '../../shared/lang'
 import type { Effort } from '../../shared/types'
 import type { Engine, EngineEvent, Turn } from './types'
@@ -15,6 +16,7 @@ export const piSource = (): string => `// Written by Tucano: the app's tools for
 import { request } from 'node:http'
 
 const url = process.env.TUCANO_MCP_URL
+const cut = ${CUT_SOURCE}
 let id = 0
 function rpc(method, params) {
   return new Promise((resolve, reject) => {
@@ -28,7 +30,7 @@ function rpc(method, params) {
           const r = JSON.parse(text)
           r.error ? reject(new Error(r.error.message)) : resolve(r.result)
         } catch (e) {
-          reject(new Error(${JSON.stringify(L('core.engines.pi.invalidAnswerFromTucano'))} + text.slice(0, 200)))
+          reject(new Error(${JSON.stringify(L('core.engines.pi.invalidAnswerFromTucano'))} + cut(text, 200)))
         }
       })
     })
@@ -65,7 +67,7 @@ export default async function (pi) {
         const res = await fetch(params.url, { signal, headers: { 'user-agent': 'Mozilla/5.0 (Tucano)' } })
         const html = await res.text()
         const text = html.replace(/<script[\\s\\S]*?<\\/script>|<style[\\s\\S]*?<\\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\\s+/g, ' ').trim()
-        return { content: [{ type: 'text', text: \`\${res.status} \${params.url}\\n\\n\${text.slice(0, 40000)}\` }], details: {} }
+        return { content: [{ type: 'text', text: \`\${res.status} \${params.url}\\n\\n\${cut(text, 40000)}\` }], details: {} }
       }
     })
 }

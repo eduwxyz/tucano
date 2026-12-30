@@ -10,6 +10,7 @@ import { claudeParser } from '../src/core/engines/claude'
 import { report } from '../src/core/report'
 import { backup, backupIfDue, exportTeam, importTeam } from '../src/core/team'
 import { Skills } from '../src/core/skills'
+import { keptAt, longAt } from './helpers/cuts'
 
 const agent = (id: string, handle: string, extra: Partial<Agent> = {}): Agent => ({
   id, name: handle[0]!.toUpperCase() + handle.slice(1), handle, role: 'Engenharia', color: 'sky', instructions: 'Dev do app.', modelId: 'opus', effort: 'high', limit: 10_000_000, used: 0, grants: {}, memory: 'auto', computer: true, archived: false, ...extra
@@ -72,6 +73,16 @@ describe('the team as a file', () => {
       expect(out.error).toBeUndefined()
       expect(out.skill?.name).toBe('checklist-de-lancamento')
     }
+  })
+
+  it('keeps what a file says of a sector with no half of an emoji where it is cut', () => {
+    const does = longAt(200)
+    const agents = longAt(40).map((sectorName, i) => ({ handle: `setor-${i}`, name: `Setor ${i}`, model: 'opus', sectorName, sectorDoes: does[i] }))
+    const db = fresh()
+    importTeam(db, ['```json tucano-team', JSON.stringify({ version: 1, agents }), '```'].join('\n'), 1_000_000)
+    const saved = agents.map((a) => db.agents().find((x) => x.handle === a.handle))
+    expect(saved.map((a) => a?.sectorName)).toStrictEqual(keptAt(40))
+    expect(saved.map((a) => a?.sectorDoes)).toStrictEqual(keptAt(200))
   })
 
   it('still reads a skill an earlier import kept under its title', () => {

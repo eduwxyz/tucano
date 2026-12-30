@@ -11,6 +11,8 @@ import { callTool, fakeEngine } from '../src/core/engines/fake'
 import type { Engine } from '../src/core/engines/types'
 import { Gateway } from '../src/core/gateway'
 import { Runner } from '../src/core/runs'
+import { L } from '../src/shared/lang'
+import { keptAt, longAt } from './helpers/cuts'
 
 const lia = (extra: Partial<Agent> = {}): Agent => ({
   id: 'lia-0001',
@@ -35,15 +37,15 @@ const el = (ref: number, role: string, label: string, extra: Partial<BrowserElem
 const ELEMENTS = [el(1, 'campo', 'Destino', { value: '' }), el(2, 'botão', 'Buscar'), el(3, 'botão', 'Publicar'), el(4, 'link', 'Ajuda', { inView: false }), el(5, 'botão', ''), el(6, 'link', 'Buscar ajuda', { inView: false })]
 
 // A page in memory: what the main process would do in Chromium, recorded.
-function fakeHost(): { host: BrowserHost; calls: { op: string; args?: Record<string, unknown> }[]; page: { url: string; title: string; shown: boolean; elements: BrowserElement[] } } {
-  const page = { url: '', title: '', shown: false, elements: ELEMENTS }
+function fakeHost(): { host: BrowserHost; calls: { op: string; args?: Record<string, unknown> }[]; page: { url: string; title: string; text: string; shown: boolean; elements: BrowserElement[] } } {
+  const page = { url: '', title: '', text: 'Retenção média 42%', shown: false, elements: ELEMENTS }
   const calls: { op: string; args?: Record<string, unknown> }[] = []
   const host: BrowserHost = async (_agentId, op, args) => {
     calls.push({ op, args })
     const here: BrowserReply = { url: page.url, title: page.title, frame: Buffer.from('jpeg').toString('base64'), w: 1280, h: 800, shown: page.shown }
     if (op === 'open') Object.assign(page, { url: String(args?.['url']), title: 'Studio' })
     if (op === 'snapshot') return { ...here, frame: undefined, elements: page.elements }
-    if (op === 'text') return { ...here, text: 'Retenção média 42%' }
+    if (op === 'text') return { ...here, text: page.text }
     return { ...here, url: page.url, title: page.title }
   }
   return { host, calls, page }
@@ -95,6 +97,10 @@ describe('finding what the agent names', () => {
     expect(d).not.toContain('Ajuda')
     expect(d).toContain('+2 elementos fora da tela')
     expect(d).toContain('20% da página')
+  })
+
+  it('cuts what a step shows with no half of an emoji', () => {
+    expect(longAt(140).map((url) => browserStep('browser_open', { url }).detail)).toStrictEqual(keptAt(140).map((kept) => `${kept}…`))
   })
 
   it('never shows what was typed in the step', () => {
@@ -249,6 +255,13 @@ describe("an agent's browser", () => {
     const seen = await browser.call(lia(), 'browser_screenshot', { show: true }, ctx)
     expect(seen.result.content[0]).toMatchObject({ type: 'image', mimeType: 'image/jpeg' })
     expect(seen.artifact?.kind).toBe('image')
+  })
+
+  it.each([0, 1, 2])('reads a long page with no half of an emoji where it is cut (%i)', async (i) => {
+    await browser.call(lia(), 'browser_open', { url: 'https://studio.youtube.com' }, ctx)
+    fake.page.text = longAt(30_000)[i]!
+    const r = await browser.call(lia(), 'browser_read', {}, ctx)
+    expect(text(r.result)).toContain(`${keptAt(30_000)[i]}\n${L('core.browser.textCut')}`)
   })
 
   it('while I drive it (Assumir), the agent only reads and waits', async () => {

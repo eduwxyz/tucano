@@ -1,9 +1,10 @@
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, symlinkSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { Workspaces, workspaceId } from '../src/main/workspaces'
 import { suggestWorkspaceCopyName, workspaceCreatedAt, workspaceLabel, workspaceParts } from '../src/shared/workspaces'
+import { keptAt, longAt } from './helpers/cuts'
 
 const dirs: string[] = []
 const root = (): string => { const dir = mkdtempSync(join(tmpdir(), 'tucano-workspaces-')); dirs.push(dir); return dir }
@@ -14,6 +15,12 @@ it('suggests the current name with the next available duplicate count', () => {
   expect(suggestWorkspaceCopyName('Company', ['Company', 'Company (2)', 'Company (3)'])).toBe('Company (4)')
   expect(suggestWorkspaceCopyName('Company', ['Company', 'Company (3)'])).toBe('Company (2)')
   expect(suggestWorkspaceCopyName('A'.repeat(120), [])).toHaveLength(120)
+})
+
+describe('a copy of a workspace with a long name', () => {
+  it('has a name with no half of an emoji where it is cut', () => {
+    expect(longAt(116).map((name) => suggestWorkspaceCopyName(name, []))).toStrictEqual(keptAt(116).map((kept) => `${kept} (2)`))
+  })
 })
 
 it('reads what comes along to a new workspace, routines only with their agents', () => {

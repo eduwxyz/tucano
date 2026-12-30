@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,6 +9,7 @@ import type { Engine, EngineEvent, Turn } from '../src/core/engines/types'
 import { Runner } from '../src/core/runs'
 import { applyOp, Wiki } from '../src/core/wiki'
 import { ASKED_QUIET_MS, curatorSystem, FULL, parseCuration, QUIET_MS, WikiCurator } from '../src/core/wiki-curator'
+import { keptAt, longAt } from './helpers/cuts'
 
 const fresh = (): Wiki => {
   const root = mkdtempSync(join(tmpdir(), 'tucano-wiki-'))
@@ -614,5 +615,66 @@ describe('the wiki in another folder', () => {
     w.relocate(join(root, 'a'), join(root, 'a.db'))
     expect(w.list().map((p) => p.title)).toEqual(['Na pasta A'])
     w.close()
+  })
+})
+
+// A curator with no conversations to read: only what is brought to the wiki.
+const alone: Pick<ConstructorParameters<typeof WikiCurator>[0], 'db' | 'settings'> = {
+  db: { conversation: () => undefined, messagesAfter: () => [], messagesSaidAfter: () => [], message: () => undefined, saveMessage: () => {}, agents: () => [] },
+  settings: () => ({ workspaceName: 'Ana' }) as Settings
+}
+
+describe('a document brought to the wiki', () => {
+  it.each([0, 1, 2])('reads a long one in parts without parting, losing or repeating an emoji (%i)', async (n) => {
+    const w = fresh()
+    const prompts: string[] = []
+    const curator = new WikiCurator({
+      wiki: w,
+      ...alone,
+      llm: async (_s, prompt) => {
+        prompts.push(prompt)
+        return JSON.stringify({ guardar: false, mudancas: [] })
+      },
+      emitMessage: () => {}
+    })
+    const text = longAt(30_000)[n]!
+    const kept = keptAt(30_000)[n]!
+    const src = w.addSource({ title: 'Longo', text, kind: 'file', file: { name: 'longo.txt', data: Buffer.from(text) }, by: 'me', status: 'reading' })
+    await curator.ingest(src.id)
+    expect(prompts).toHaveLength(2)
+    expect(/x{29000,}(?:😀|\p{Surrogate})?/u.exec(prompts[0]!)?.[0]).toBe(kept)
+    expect(prompts[1]).toContain(`\n${text.slice(kept.length)}`)
+  })
+
+  it('keeps the original, reads it in parts and turns it into pages', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'tucano-wiki-'))
+    const w = new Wiki({ dir: join(root, 'wiki'), indexPath: join(root, 'wiki.db') })
+    w.init(false)
+    const prompts: string[] = []
+    const curator = new WikiCurator({
+      wiki: w,
+      ...alone,
+      llm: async (_s, prompt) => {
+        prompts.push(prompt)
+        const part = /parte (\d) de/.exec(prompt)?.[1] ?? '1'
+        return JSON.stringify({ guardar: true, titulo_fonte: 'Contrato', mudancas: [{ op: 'create', pagina: `Cláusulas ${part}`, tipo: 'Assunto', texto: `Parte ${part} do contrato.` }] })
+      },
+      emitMessage: () => {}
+    })
+    const long = Array.from({ length: 30 }, (_, k) => `Cláusula ${k + 1}. ${'Texto do contrato. '.repeat(120)}`).join('\n\n')
+    const src = w.addSource({ title: 'Contrato Silva', text: long, kind: 'file', file: { name: 'contrato.pdf', data: Buffer.from('%PDF') }, by: 'me', status: 'reading' })
+    expect(existsSync(w.originalPath(src.id)!)).toBe(true)
+    expect(readFileSync(w.originalPath(src.id)!, 'utf8')).toBe('%PDF')
+    await curator.ingest(src.id)
+    expect(prompts.length).toBeGreaterThan(1)
+    expect(prompts[0]).toContain('documento que a pessoa trouxe')
+    expect(w.source(src.id)).toMatchObject({ status: 'done', changes: prompts.length })
+    expect(w.page('Cláusulas 1')!.body).toMatch(/Fontes: \[\[fontes\/.+\|Contrato Silva\]\]/)
+
+    // a note: kept on purpose; a curator that fails marks the source as failed
+    const broken = new WikiCurator({ wiki: w, db: { conversation: () => undefined, messagesAfter: () => [], messagesSaidAfter: () => [], message: () => undefined, saveMessage: () => {}, agents: () => [] }, settings: () => ({}) as Settings, llm: async () => { throw new Error('sem modelo') }, emitMessage: () => {} })
+    const note = w.addSource({ title: 'Lembrete', text: 'O Marcos prefere WhatsApp depois das 18h.', kind: 'note', by: 'me', status: 'reading' })
+    await broken.ingest(note.id)
+    expect(w.source(note.id)).toMatchObject({ status: 'failed', error: 'sem modelo' })
   })
 })

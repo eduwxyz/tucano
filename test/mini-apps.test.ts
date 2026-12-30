@@ -11,6 +11,7 @@ import type { Agent, Person, Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { callMiniApp, CREATE_APP, dataMiniApp, EDIT_APP_DATA, editMiniAppData, makeMiniApp, MINI_APP_GUIDE, RECORD_MAX_CHARS, SUMMARY_MAX, miniAppFile, READ_APP, readMiniApp, removeMiniAppPagesIn, UPDATE_APP, type CallContext, type ExposedTool } from '../src/core/mini-apps'
 import { People } from '../src/core/people'
+import { keptAt, longAt } from './helpers/cuts'
 
 const agent = (id: string, extra: Partial<Agent> = {}): Agent => ({ id, name: 'Fin', handle: 'fin', role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'auto', computer: false, archived: false, ...extra })
 const settings = { workspaceName: 'Doce Lar', theme: 'system', language: 'pt' } as Settings
@@ -246,6 +247,40 @@ describe('what an app keeps of its own', () => {
     expect(s.db.miniApp(app.id)?.summary).toHaveLength(SUMMARY_MAX)
     dataMiniApp(s.ctx, s.ana, app.id, { op: 'summary', text: '' })
     expect(s.db.miniApp(app.id)?.summary).toBeUndefined()
+  })
+
+  it('keeps a long title and a long line with no half of an emoji where they are cut', () => {
+    const s = setup()
+    const make = (name: string, args: Record<string, unknown>): string | undefined => {
+      const out = makeMiniApp({ db: s.db, dataDir: s.dataDir, emit: () => {}, agent: { id: 'fin' }, conversationId: 'dm', messageId: 'm1', exposed: (n) => s.exposed.get(n) }, name, args)
+      return 'app' in out ? out.app.title : undefined
+    }
+    const app = made(s)
+    expect(longAt(60).map((title) => make(CREATE_APP.name, { title, html: PAGE }))).toStrictEqual(keptAt(60))
+    expect(longAt(60).map((title) => make(UPDATE_APP.name, { app_id: app.id, title }))).toStrictEqual(keptAt(60))
+    s.events.length = 0
+    const line = (text: string): string | undefined => {
+      dataMiniApp(s.ctx, s.ana, app.id, { op: 'summary', text })
+      // The same line again changes nothing.
+      dataMiniApp(s.ctx, s.ana, app.id, { op: 'summary', text })
+      return s.db.miniApp(app.id)?.summary
+    }
+    expect(longAt(SUMMARY_MAX).map(line)).toStrictEqual(keptAt(SUMMARY_MAX))
+    expect(s.events).toHaveLength(3)
+  })
+
+  it('takes a long line from the page, and shows long records, with no half of an emoji where they are cut', () => {
+    expect(longAt(400).map((text) => readMiniAppDataOp({ op: 'summary', text }))).toStrictEqual(keptAt(400).map((text) => ({ op: 'summary', text })))
+    expect(longAt(2000).map((text) => readMiniAppMessage({ tucano: 1, kind: 'ask', id: 5, text }))).toStrictEqual(keptAt(2000).map((text) => ({ kind: 'ask', id: 5, text })))
+    const s = setup()
+    const app = made(s)
+    const start = '[{"id":"t1","value":"'
+    const kept = keptAt(4000 - start.length)
+    for (const [i, value] of longAt(4000 - start.length).entries()) {
+      dataMiniApp(s.ctx, s.ana, app.id, { op: 'put', id: 't1', value })
+      const read = readMiniApp({ db: s.db, dataDir: s.dataDir, agent: { id: 'fin' }, conversationId: 'dm' }, { app_id: app.id })
+      expect('text' in read && read.text).toContain(`${start}${kept[i]}…`)
+    }
   })
 
   it('the agent sets records from the chat in its own apps here, and read_app shows them as data', () => {

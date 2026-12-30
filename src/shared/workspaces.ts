@@ -1,4 +1,5 @@
 // The desktop registry exposes metadata and counts, never another workspace's content.
+import { cut } from './cut'
 import type { Settings } from './types'
 
 // What a workspace is called on screen: its own name, or else the person's (one workspace, as before).
@@ -71,7 +72,7 @@ export function suggestWorkspaceCopyName(name: string, existing: string[]): stri
   const taken = new Set(existing)
   for (let count = 2; ; count++) {
     const suffix = ` (${count})`
-    const candidate = `${name.trim().slice(0, 120 - suffix.length).trimEnd()}${suffix}`
+    const candidate = `${cut(name.trim(), 120 - suffix.length).text.trimEnd()}${suffix}`
     if (!taken.has(candidate)) return candidate
   }
 }

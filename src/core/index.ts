@@ -12,6 +12,7 @@ import { isLimited, localUrl, resolveLocal, type LocalReach } from './local-path
 import { basename, join, resolve, sep } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { MessagePortMain } from 'electron'
+import { cut } from '../shared/cut'
 import { L, inLang, isLang, lang, langOf, locale, setLang, type Lang } from '../shared/lang'
 import { isPersonPicture } from '../shared/person-picture'
 import { validateWorkspacePicture } from '../shared/workspace-picture'
@@ -1854,7 +1855,7 @@ const wakeAgent = (agentId: string, inbound: Inbound): void => {
   if (!agent || agent.archived || !inbound.messages.length) return
   const conv = db.conversation(dmWith(agentId, db.ownerId()))
   if (!conv) return
-  const clip = (t: string, n: number): string => (t.length > n ? `${t.slice(0, n - 1)}…` : t)
+  const clip = (t: string, n: number): string => (t.length > n ? `${cut(t, n - 1).text}…` : t)
   const hm = (at: number): string => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
   const { chat, messages } = inbound
   const last = messages[messages.length - 1]!
@@ -3053,7 +3054,7 @@ function dmFor(ctx: Ctx, agentId: string): string {
   return dmWith(agentId, ctx.person.id)
 }
 // A to-do's text as kept: no control characters but newlines, no longer than `max`.
-const cleanTaskText = (s: unknown, max: number): string => (typeof s === 'string' ? s.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim().slice(0, max) : '')
+const cleanTaskText = (s: unknown, max: number): string => (typeof s === 'string' ? cut(s.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim(), max).text : '')
 
 function reachMessage(ctx: Ctx, messageId: string): void {
   reach(ctx, db.messageConversation(messageId))
@@ -3531,11 +3532,11 @@ const api: Handlers = {
     else delete clean.entry
     // A sector's name and what it solves (on its head): trimmed and capped; empty clears it. Absent keeps the stored one (other callers don't send them).
     const sectorName = (clean.sectorName === undefined ? db.agent(clean.id)?.sectorName : clean.sectorName)
-    const nameNext = typeof sectorName === 'string' ? sectorName.trim().slice(0, 40) : ''
+    const nameNext = typeof sectorName === 'string' ? cut(sectorName.trim(), 40).text : ''
     if (nameNext) clean.sectorName = nameNext
     else delete clean.sectorName
     const sectorDoes = (clean.sectorDoes === undefined ? db.agent(clean.id)?.sectorDoes : clean.sectorDoes)
-    const doesNext = typeof sectorDoes === 'string' ? sectorDoes.replace(/\s+/g, ' ').trim().slice(0, 200) : ''
+    const doesNext = typeof sectorDoes === 'string' ? cut(sectorDoes.replace(/\s+/g, ' ').trim(), 200).text : ''
     if (doesNext) clean.sectorDoes = doesNext
     else delete clean.sectorDoes
     const linux = (a?: Agent): boolean => !!a?.computer && a.computerKind !== 'mac'
@@ -4969,7 +4970,7 @@ const api: Handlers = {
   docAsk: ({ q, folderId, docId }, ctx) => viaDocsAsync(() => docsBrain.ask(ctx.person, q, { ...(folderId ? { folderId } : {}), ...(docId ? { docId } : {}) })),
   wikiAddNote: ({ text, title }, ctx) => {
     if (title && /\u0000/.test(title)) throw new Error(L('core.index.thatTitleHasCharactersThat'))
-    const first = cleanTitle(text.trim().split('\n')[0]!.replace(/^#+\s*/, '')).slice(0, 60)
+    const first = cut(cleanTitle(text.trim().split('\n')[0]!.replace(/^#+\s*/, '')), 60).text
     const src = wiki.addSource({ title: cleanTitle(title ?? '') || first || L('core.index.note'), text, kind: 'note', by: ctx.person.id, status: 'reading' })
     bg(curator.ingest(src.id), 'wikiIngest')
     return src
@@ -5087,7 +5088,7 @@ const api: Handlers = {
     if (clean.length > MAX_NAME) throw new Error(nameLongError())
     if (people.nameTaken(clean, ctx.person.id)) throw new Error(nameTakenError())
     db.renamePerson(ctx.person.id, clean)
-    if (typeof about === 'string') db.setAbout(ctx.person.id, about.trim().slice(0, 500))
+    if (typeof about === 'string') db.setAbout(ctx.person.id, cut(about.trim(), 500).text)
     if (ctx.person.role === 'owner') {
       db.setSettings({ workspaceName: clean })
       emit({ type: 'settings', settings: settings() })

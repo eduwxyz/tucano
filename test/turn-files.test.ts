@@ -10,7 +10,9 @@ import { Db } from '../src/core/db'
 import { callTool, fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
 import { Gateway } from '../src/core/gateway'
-import { Runner } from '../src/core/runs'
+import { fileChunk, Runner } from '../src/core/runs'
+import { L } from '../src/shared/lang'
+import { keptAt, longAt } from './helpers/cuts'
 
 // A file I attach that isn't an image (a PDF, a Word doc, a spreadsheet, text) is kept with my
 // message, and what it says goes to the agent as text with that message, in any engine and with a
@@ -204,5 +206,17 @@ describe('read_attachment', () => {
     const textOf = (x: unknown): string => (x as { content: { text: string }[] }).content.map((c) => c.text).join('')
     expect(textOf(seen[0])).toContain('Contrato Silva e Souza')
     expect(textOf(seen[1])).toContain('a partir do caractere 9')
+  })
+})
+
+describe('a piece of a file', () => {
+  it('leaves an emoji the cut falls in for the next piece, and says where that one starts', () => {
+    for (const [i, long] of longAt(50).entries()) {
+      const kept = keptAt(50)[i]!
+      const [, piece, goesOn] = fileChunk('nota.txt', long, 0, 50).split('\n')
+      expect(piece).toBe(kept)
+      expect(goesOn).toBe(L('core.runs.textGoesOnTextcountMoreCharacters', { textCount: long.length - kept.length, end: kept.length }))
+      expect(fileChunk('nota.txt', long, kept.length, 50).split('\n')[1]).toBe(long.slice(kept.length))
+    }
   })
 })

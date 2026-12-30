@@ -5,6 +5,7 @@
 // the same reply or the same request coming around again, hours with nothing new, and a last backstop.
 // Each way out leaves a note in the conversation, with why, what got done and a way to go on. A job is
 // kept in the database, so it outlives the app closing.
+import { cut } from '../shared/cut'
 import { L } from '../shared/lang'
 import { isWorkless } from '../shared/run-progress'
 import type { Run } from '../shared/types'
@@ -84,7 +85,7 @@ const LOOKS = /^(Leu|Read|Viu|Looked|Buscou|Searched|Pesquisou|Consultou|Abriu n
 export function progressOf(run: Run | undefined): string[] {
   const steps = (run?.steps ?? []).filter((s) => s.status === 'done' && !isWorkless(s) && s.work !== 'look' && !LOOKS.test(s.label))
   const made = run?.artifactIds?.length ? [L('core.jobs.deliveredArtifactidscountFiles', { artifactIdsCount: run.artifactIds.length })] : []
-  return [...steps.map((s) => (s.detail ? `${s.label}: ${s.detail.replace(/\s+/g, ' ').slice(0, 120)}` : s.label)), ...made]
+  return [...steps.map((s) => (s.detail ? `${s.label}: ${cut(s.detail.replace(/\s+/g, ' '), 120).text}` : s.label)), ...made]
 }
 
 const key = (to: string, text: string): string => `${to}:${loose(text).slice(0, 300)}`
@@ -112,7 +113,7 @@ export function jobTurn(job: Job, turn: { agentId: string; agentName: string; te
   if (moved) {
     job.idle = 0
     job.lastProgressAt = now
-    const line = did.length ? did.slice(-2).join('; ') : handed && !delivered ? L('core.jobs.handedHandedonPartsOn', { handedOn: turn.handedOn }) : L('core.jobs.wroteText', { text: text.replace(/\s+/g, ' ').slice(0, 100) })
+    const line = did.length ? did.slice(-2).join('; ') : handed && !delivered ? L('core.jobs.handedHandedonPartsOn', { handedOn: turn.handedOn }) : L('core.jobs.wroteText', { text: cut(text.replace(/\s+/g, ' '), 100).text })
     job.done = [...job.done, `${turn.agentName}: ${line}`].slice(-DONE_KEPT)
   } else job.idle++
   const same = before !== undefined && !!text && (sameReply(before, text) || overlap(before, text) >= 0.9)
@@ -158,6 +159,6 @@ export function stopNote(job: Job, lastWord?: { name: string; text: string }): s
     cap: L('core.jobs.thisWorkReachedJobmaxreplies', { jobMaxReplies: JOB_MAX_REPLIES })
   }[job.why ?? 'idle']
   const done = job.done.length ? `\n\n${L('core.jobs.doneSoFar')}\n${job.done.map((d) => `- ${d}`).join('\n')}` : `\n\n${L('core.jobs.nothingIsDoneYet')}`
-  const left = lastWord?.text.trim() ? `\n\n${L('core.jobs.whereItStoppedNameSaidLast', { name: lastWord.name })}: “${lastWord.text.replace(/\s+/g, ' ').trim().slice(0, 280)}${lastWord.text.trim().length > 280 ? '…' : ''}”` : ''
+  const left = lastWord?.text.trim() ? `\n\n${L('core.jobs.whereItStoppedNameSaidLast', { name: lastWord.name })}: “${cut(lastWord.text.replace(/\s+/g, ' ').trim(), 280).text}${lastWord.text.trim().length > 280 ? '…' : ''}”` : ''
   return `${L('core.jobs.iStoppedThisWorkWhy', { why })}${done}${left}\n\n${L('core.jobs.toGoOnClickContinueOrWrite')}`
 }

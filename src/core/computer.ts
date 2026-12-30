@@ -9,6 +9,7 @@ import { leakedError, maskShown, type ShownKey } from './vault'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, join, posix, sep } from 'node:path'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import { cut, lastOf } from '../shared/cut'
 import { L } from '../shared/lang'
 import { DESCRIPTION_HINT } from './step-text'
 import type { CoreEvent } from '../shared/rpc'
@@ -261,7 +262,7 @@ export const diedAtStart = (): string => L('core.computer.processEndedRightAfter
 export const notOpenYet = (port: number): string => L('core.computer.itStartedButPortPortStill', { port })
 export const isBinary = (path: string): string => L('core.computer.pathIsBinaryUseShowFileTo', { path })
 export const fileText = (text: string, max: number): string =>
-  text.length > max ? `${text.slice(0, max)}\n${L('core.computer.fileCutAtMaxCharacters', { max })}` : text || L('core.computer.emptyFile')
+  text.length > max ? `${cut(text, max).text}\n${L('core.computer.fileCutAtMaxCharacters', { max })}` : text || L('core.computer.emptyFile')
 export const emptyOld = (): string => L('core.computer.oldTextCantBeEmptyToCreate')
 export const tooBigToEdit = (path: string): string => L('core.computer.pathIsTooBigToEdit', { path, mb: MAX_EDIT_BYTES / 1024 / 1024 })
 export const notInFile = (): string => L('core.computer.stretchIsntInTheFileRead')
@@ -292,8 +293,10 @@ export const shown = (title: string, image: boolean): string =>
 // Long output keeps its start and, mostly, its end: errors usually come last.
 export function clipOutput(text: string, max = MAX_OUTPUT): string {
   if (text.length <= max) return text
-  const head = Math.floor(max * 0.2)
-  return `${text.slice(0, head)}\n${L('core.computer.textcountCharactersCut', { textCount: text.length - max })}\n${text.slice(text.length - (max - head))}`
+  const room = Math.floor(max * 0.2)
+  const head = cut(text, room).text
+  const tail = lastOf(text, max - room)
+  return `${head}\n${L('core.computer.textcountCharactersCut', { textCount: text.length - head.length - tail.length })}\n${tail}`
 }
 
 const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g
@@ -408,8 +411,8 @@ function docker(args: string[], opts: { stdin?: string | Buffer; timeoutMs?: num
     const child = spawn('docker', args, { stdio: ['pipe', 'pipe', 'pipe'], ...(opts.env ? { env: { ...process.env, ...opts.env } } : {}) })
     let stdout = ''
     let stderr = ''
-    child.stdout.setEncoding('utf8').on('data', (d: string) => (stdout = (stdout + d).slice(-(opts.maxOutput ?? 2_000_000))))
-    child.stderr.setEncoding('utf8').on('data', (d: string) => (stderr = (stderr + d).slice(-200_000)))
+    child.stdout.setEncoding('utf8').on('data', (d: string) => (stdout = lastOf(stdout + d, opts.maxOutput ?? 2_000_000)))
+    child.stderr.setEncoding('utf8').on('data', (d: string) => (stderr = lastOf(stderr + d, 200_000)))
     const kill = (): void => void child.kill('SIGKILL')
     let late = false // killed by the timeout, not by the caller
     const timer = opts.timeoutMs
@@ -1022,7 +1025,7 @@ export class Computers {
 export function stepFor(name: string, args: Record<string, unknown>, onMac = false): { label: string; detail: string } {
   const s = (k: string): string => String(args[k] ?? '')
   const containerPath = (p: string): string => (onMac ? p : linuxPath(p))
-  const short = (t: string): string => (t.length > 140 ? `${t.slice(0, 140)}…` : t)
+  const short = (t: string): string => (t.length > 140 ? `${cut(t, 140).text}…` : t)
   switch (name) {
     case 'bash':
       return { label: L('core.computer.ran'), detail: short(s('command').split('\n')[0] ?? '') }

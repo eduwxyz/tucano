@@ -6,6 +6,7 @@ import { Skills } from '../src/core/skills'
 import { Specializer, WEEK_MS, defaultTopics, subjectOf, topicsFrom, type SpecialtyDeps } from '../src/core/specialty'
 import { setLang } from '../src/shared/lang'
 import type { Agent, Conversation, Message } from '../src/shared/types'
+import { keptAt, longAt } from './helpers/cuts'
 
 const agent = (id: string, handle = 'bia'): Agent => ({ id, name: 'Bia', handle, role: 'Distribuição', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 0, used: 0, grants: {}, memory: 'auto', computer: false, archived: false })
 const LEARNED = (topic: string): string => `- No começo, comunidade pequena vale mais que anúncio (https://a.example/${encodeURIComponent(topic)}).\n- Lançamento rende poucos dias (https://b.example/x).\n\nFontes: https://a.example https://b.example`
@@ -209,6 +210,15 @@ describe('a file to study', () => {
     expect(asked.find((a) => a.note === 'Estudando: Arquivo: Traction.pdf')!.task).toContain('os 19 canais de tração')
   })
 
+  it('is kept with no half of an emoji where its text is cut', async () => {
+    const kept: string[] = []
+    const sp = specializer({ extract: async (_, data) => data.toString(), files: { keep: (agentId, text) => `${agentId}/f${kept.push(text)}.txt`, read: () => 'texto' } })
+    sp.start('a1', { area: 'distribuição', topics: ['Lançamentos'], sources: [], by: db.ownerId() })
+    await Promise.all(longAt(80_000).map(async (text, i) => await sp.addFile('a1', `f${i}.txt`, Buffer.from(text), db.ownerId())))
+    expect(kept.map((text, i) => text === keptAt(80_000)[i])).toStrictEqual([true, true, true])
+    await until(() => db.agent('a1')?.specialty?.state === 'done')
+  })
+
   it('says so when the file has no text, and adds nothing', async () => {
     const sp = specializer({ extract: async () => '  ', files: { keep: () => 'x', read: () => undefined } })
     sp.start('a1', { area: 'distribuição', topics: ['Lançamentos'], sources: [], by: db.ownerId() })
@@ -231,6 +241,18 @@ describe('its own instructions, once it studied', () => {
     expect(proposed).toEqual([{ conv: 'dm-a1', text: INSTRUCTIONS }])
     // The agent's instructions stay as they were until the person applies the card.
     expect(db.agent('a1')!.instructions).toBe('Cuidar da distribuição do Tucano.')
+  })
+
+  it('proposes long ones with no half of an emoji where they are cut', async () => {
+    const proposed: string[] = []
+    answer = async (task) => (task.includes('suas próprias instruções') ? `${'x'.repeat(7999)}😀 and more` : LEARNED(task))
+    db.saveAgent({ ...agent('a1'), instructions: longAt(2000)[1]! })
+    const sp = specializer({ propose: (_a, _c, text) => { proposed.push(text) } })
+    sp.start('a1', { area: 'distribuição', topics: ['Lançamentos'], sources: [], by: db.ownerId() })
+    await until(() => db.agent('a1')!.specialty!.state === 'done')
+    expect(proposed).toStrictEqual(['x'.repeat(7999)])
+    // The ones it has now, which it reads to write these, are cut the same way.
+    expect(asked.at(-1)?.task).toContain(`${keptAt(2000)[1]}\n`)
   })
 
   it('proposes nothing when no topic taught anything', async () => {

@@ -1,10 +1,11 @@
 // What a message sets off, until it's done (src/core/jobs.ts): the brakes that stop work that no longer
 // moves, what counts as moving, the note left where it stopped, and going on after it.
 import { beforeEach, describe, expect, it } from 'vitest'
-import { setLang } from '../src/shared/lang'
+import { L, setLang } from '../src/shared/lang'
 import type { Run, Step } from '../src/shared/types'
 import { countAsk, IDLE_STOP, JOB_MAX_REPLIES, jobTurn, newJob, overlap, progressOf, QUIET_STOP_MS, resumeJob, SAME_STOP, sameReply, stopNote, withoutGoal, type Job } from '../src/core/jobs'
 import { workedOn } from '../src/shared/run-progress'
+import { keptAt, longAt } from './helpers/cuts'
 
 const step = (label: string, status: Step['status'] = 'done', detail?: string): Step => ({ id: label, label, status, ...(detail ? { detail } : {}) })
 const run = (steps: Step[], extra: Partial<Run> = {}): Run => ({ status: 'done', depth: 1, steps, ...extra })
@@ -41,6 +42,19 @@ describe('what counts as moving', () => {
     expect(progressOf(run([], { artifactIds: ['a1'] }))).toEqual(['Entregou um arquivo'])
     expect(progressOf(run([], { artifactIds: ['a1', 'a2'] }))).toEqual(['Entregou 2 arquivos'])
     expect(progressOf(undefined)).toEqual([])
+  })
+
+  it('keeps what was done, and the last word, with no half of an emoji where they are cut', () => {
+    expect(longAt(120).map((detail) => progressOf(run([step('Rodou um comando', 'done', detail)])))).toStrictEqual(keptAt(120).map((kept) => [`Rodou um comando: ${kept}`]))
+    const done = longAt(100).map((text) => {
+      const j = job()
+      jobTurnOf(j, turn('dev', text, undefined, { answers: true }))
+      return j.done
+    })
+    expect(done).toStrictEqual(keptAt(100).map((text) => [`Dev: ${L('core.jobs.wroteText', { text })}`]))
+    for (const [i, text] of longAt(280).entries()) {
+      expect(stopNote(job(), { name: 'Dev', text })).toContain(`“${keptAt(280)[i]}…”`)
+    }
   })
 
   it('decides by step work kind in any language (e.g. Turkish), not only PT/EN labels', () => {

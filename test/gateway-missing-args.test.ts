@@ -3,7 +3,9 @@
 // use_tool) lets the model call one by a name it read without its schema, and it guesses.
 import { describe, expect, it } from 'vitest'
 import { missingArgs, type ToolDef } from '../src/core/gateway'
+import { resultText } from '../src/core/runs'
 import { setLang } from '../src/shared/lang'
+import { keptAt, longAt } from './helpers/cuts'
 
 setLang('pt')
 const tool: ToolDef = { name: 'docs_search', description: 'Busca.', inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'O que buscar.' }, folder: { type: 'string' } }, required: ['query'] } }
@@ -17,6 +19,14 @@ describe('a call missing what its tool requires', () => {
     expect(text).toContain('Você mandou: busca.')
     expect(text).toContain('- query (string, obrigatório): O que buscar.')
     expect(text).toContain('- folder (string)')
+  })
+
+  it('cuts a long description with no half of an emoji', () => {
+    const shown = longAt(160).map((description) => {
+      const r = missingArgs({ ...tool, inputSchema: { type: 'object', properties: { query: { type: 'string', description } }, required: ['query'] } }, {})!
+      return resultText(r).split('- query (string, obrigatório): ')[1]?.split('\n')[0]
+    })
+    expect(shown).toStrictEqual(keptAt(160))
   })
 
   it('lets a complete call through, and a tool with nothing required', () => {

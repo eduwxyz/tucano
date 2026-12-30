@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { mentioned, stamp, systemPrompt, transcript } from '../src/core/context'
+import { mentioned, snip, stamp, systemPrompt, transcript } from '../src/core/context'
 import type { Agent, Conversation, Message, Person } from '../src/shared/types'
+import { keptAt, longAt } from './helpers/cuts'
 
 const agent = (id: string, handle: string, extra: Partial<Agent> = {}): Agent => ({
   id,
@@ -24,6 +25,12 @@ const lia = agent('a1', 'lia', { role: 'Engenharia', instructions: 'Mostra códi
 const theo = agent('a2', 'theo', { role: 'Dados' })
 const channel: Conversation = { id: 'c1', kind: 'channel', name: 'engenharia', members: ['a1', 'a2'] }
 const dm: Conversation = { id: 'd1', kind: 'dm', name: 'a1', members: ['a1'] }
+
+describe('a long text in one line', () => {
+  it('cuts with no half of an emoji', () => {
+    expect(longAt(79).map((text) => snip(text, 80))).toStrictEqual(keptAt(79).map((kept) => `${kept}…`))
+  })
+})
 
 describe('mentioned', () => {
   it('finds handles in order, once each, ignoring case and unknown handles', () => {

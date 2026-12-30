@@ -4,7 +4,9 @@ import { Titles } from '../src/core/titles'
 import { cleanTitle } from '../src/shared/titles'
 import type { Db } from '../src/core/db'
 import type { Engine, EngineEvent } from '../src/core/engines/types'
+import { clip } from '../src/shared/titles'
 import type { Message, Settings } from '../src/shared/types'
+import { keptAt, longAt } from './helpers/cuts'
 
 const request = (text: string, extra: Partial<Message> = {}): Message => ({ id: 'req', conversationId: 'dm', author: { kind: 'person', id: 'ana' }, text, at: 1, ...extra })
 const reply = (run: Partial<NonNullable<Message['run']>>): Message => ({ id: 'r1', conversationId: 'dm', author: { kind: 'agent', id: 'lia' }, text: '', at: 2, run: { status: 'working', steps: [], ...run } }) as Message
@@ -53,6 +55,10 @@ describe('request titles', () => {
   it('a title that lists the things asked is one, and a sentence is not', () => {
     expect(cleanTitle('Vídeos curtos sobre café, airfryer, dobrar camisa e rastro de avião')).toMatch(/^Vídeos curtos sobre café, airfryer, dobrar camisa e/)
     expect(cleanTitle('Pronto: as quatro capas estão geradas, e as pesquisas e os roteiros estão abaixo')).toBe('')
+  })
+
+  it('makes one out of a long word with no half of an emoji where it is cut', () => {
+    expect(longAt(59).map((text) => clip(text))).toStrictEqual(keptAt(59).map((kept) => `${kept}…`))
   })
 
   it('a short request is its own title: no model call', async () => {

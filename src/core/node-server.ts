@@ -17,6 +17,7 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js'
+import { cut } from '../shared/cut'
 import { L } from '../shared/lang'
 import { upgradeCall } from '../shared/tool-aliases'
 import type { Agent, AgentApp, ConnectorStatus, ConnectorTool, NodeLogEntry, ToolClass } from '../shared/types'
@@ -403,7 +404,7 @@ function lentList(folders: string[], cwd: string): string {
 const firstText = (r: CallToolResult): string => (r.content.find((b) => b.type === 'text') as { text?: string } | undefined)?.text ?? ''
 const clipText = (t: string): string => {
   const m = maskSecrets(t.replace(/\s+/g, ' ').trim())
-  return m.length > MAX_SUMMARY ? `${m.slice(0, MAX_SUMMARY)}…` : m
+  return m.length > MAX_SUMMARY ? `${cut(m, MAX_SUMMARY).text}…` : m
 }
 // Text typed into a page, an app or a local connector (a password, a message) never goes into the log as it
 // was: only how long it was. The field it went into stays, to tell what happened.

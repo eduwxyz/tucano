@@ -7,6 +7,7 @@
 // reply dearer. The last topic is always this business (its context, wiki and documents). Nothing waits on
 // the study: the agent answers meanwhile with what it knows so far. Kept weekly, it looks for what changed.
 import { randomUUID } from 'node:crypto'
+import { cut as cutAt } from '../shared/cut'
 import { L } from '../shared/lang'
 import type { CoreEvent } from '../shared/rpc'
 import { SPECIALTY_MAX_SOURCES, SPECIALTY_MAX_TOPICS, type Agent, type Conversation, type Message, type Specialty, type SpecialtyTopic } from '../shared/types'
@@ -59,7 +60,7 @@ const MAX_INSTRUCTIONS = 8_000
 // Names for an agent drafted with no model to ask.
 const NAMES = ['Bia', 'Leo', 'Duda', 'Caio', 'Iara', 'Tom', 'Malu', 'Davi', 'Lina', 'Raul']
 
-const clean = (s: unknown, max: number): string => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, max) : '')
+const clean = (s: unknown, max: number): string => (typeof s === 'string' ? cutAt(s.replace(/\s+/g, ' ').trim(), max).text : '')
 const linksIn = (text: string): number => new Set(text.match(/https?:\/\/[^\s)\]>"']+/g) ?? []).size
 
 // Words a short subject never starts or ends on (articles, prepositions, conjunctions), in Portuguese and English.
@@ -216,7 +217,7 @@ export class Specializer {
     const given = clean(text, MAX_SOURCE)
     if (!given) throw new Error(L('core.specialty.pickATopic'))
     const link = /^https?:\/\/\S+$/i.test(given) ? given : undefined
-    return this.enqueue(agentId, link ? { title: this.sourceTitle(link), state: 'pending', source: link } : { title: given.slice(0, MAX_TOPIC), state: 'pending' }, by)
+    return this.enqueue(agentId, link ? { title: this.sourceTitle(link), state: 'pending', source: link } : { title: cutAt(given, MAX_TOPIC).text, state: 'pending' }, by)
   }
 
   // A file to study, now or after: its text is taken out here (PDF, Word, a spreadsheet, plain text) and
@@ -228,7 +229,7 @@ export class Specializer {
     const short = clean(name, 80) || 'arquivo'
     const text = (await this.deps.extract(short, data)).trim()
     if (text.length < 20) throw new Error(L('core.specialty.fileHasNoText', { name: short }))
-    return this.enqueue(agentId, { title: L('core.specialty.fileTitle', { name: short }), state: 'pending', file: this.deps.files.keep(agentId, text.slice(0, MAX_FILE_TEXT)) }, by)
+    return this.enqueue(agentId, { title: L('core.specialty.fileTitle', { name: short }), state: 'pending', file: this.deps.files.keep(agentId, cutAt(text, MAX_FILE_TEXT).text) }, by)
   }
 
   private sourceTitle(link: string): string {
@@ -307,11 +308,11 @@ export class Specializer {
         if (i < 0 || !conv || !s.threadId) {
           // Everything studied: it writes how it's going to work from what it learned, for the person to approve.
           if (conv && s.threadId && fresh > 0 && this.deps.propose) {
-            const reply = await this.deps.reply(agent, conv, s.threadId, L('core.specialty.writingInstructions'), L('core.specialty.instructionsTask', { area: s.area, current: agent.instructions.slice(0, 2_000) }))
+            const reply = await this.deps.reply(agent, conv, s.threadId, L('core.specialty.writingInstructions'), L('core.specialty.instructionsTask', { area: s.area, current: cutAt(agent.instructions, 2_000).text }))
             if (run.stopped) return
             const text = reply?.text.trim() ?? ''
             const still = this.deps.db.agent(agentId)
-            if (still && reply && reply.run?.status !== 'failed' && text.length >= MIN_LEARNED) this.deps.propose(still, conv.id, text.slice(0, MAX_INSTRUCTIONS))
+            if (still && reply && reply.run?.status !== 'failed' && text.length >= MIN_LEARNED) this.deps.propose(still, conv.id, cutAt(text, MAX_INSTRUCTIONS).text)
           }
           const cur = this.deps.db.agent(agentId)?.specialty
           if (!cur || cur.state !== 'studying') return

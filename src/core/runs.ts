@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
+import { cut as cutAt } from '../shared/cut'
 import { L, locale } from '../shared/lang'
 import { monthlyCeiling } from '../shared/limits'
 import { friendly, toolLabel } from '../shared/errors'
@@ -236,7 +237,7 @@ const FILE_TEXT_NAME = '.texto.json' // beside the file in its artifact folder: 
 
 // A file's text from `de`, at most `max` characters, saying where it goes on when cut.
 export function fileChunk(name: string, text: string, from = 0, max = FILE_TEXT_INLINE): string {
-  const part = text.slice(from, from + max)
+  const part = cutAt(text.slice(from), max).text
   const end = from + part.length
   const head = from > 0 ? L('core.runs.attachedFileNameFromCharacter', { name, from, textCount: text.length }) : L('core.runs.attachedFileName', { name })
   const tail = end < text.length ? L('core.runs.textGoesOnTextcountMoreCharacters', { textCount: text.length - end, end }) : L('core.runs.endOfName', { name })
@@ -377,7 +378,7 @@ function cleanAnswer(question: Decision, raw: Answer): Answer | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined
   // A next-steps card has no Skip: that would wake the agent to say nothing. Cancel closes it quietly.
   if (raw.skipped === true) return isNextSteps(question) ? undefined : { skipped: true }
-  const str = (v: unknown): string => (typeof v === 'string' ? v.trim().slice(0, ANSWER_TEXT_MAX) : '')
+  const str = (v: unknown): string => (typeof v === 'string' ? cutAt(v.trim(), ANSWER_TEXT_MAX).text : '')
   if (question.kind === 'text') {
     const text = str(raw.text)
     return text ? { text } : undefined
@@ -650,7 +651,7 @@ export function passedHistory(windowed: Message[], job: string): Message[] {
 const stepList = (steps: Step[]): string =>
   steps
     .slice(-40)
-    .map((s) => ({ s, said: [...new Set([s.detail, s.input])].filter(Boolean).join(' · ').replace(/\s+/g, ' ').slice(0, 200) }))
+    .map((s) => ({ s, said: cutAt([...new Set([s.detail, s.input])].filter(Boolean).join(' · ').replace(/\s+/g, ' '), 200).text }))
     .map(({ s, said }) => `- ${s.label}${said ? `: ${said}` : ''}${s.status === 'error' ? L('core.runs.failed') : s.status === 'running' ? L('core.runs.itWasUnderWayWhenItStopped') : ''}`)
     .join('\n')
 
@@ -1782,7 +1783,7 @@ export class Runner {
       .flatMap((m) => db.messagesAside(m.id))
       .flatMap((m) => {
         const by = m.author.kind === 'agent' ? (db.agent(m.author.id)?.name ?? L('core.runs.agent')) : ''
-        return deeds(m.run).map((s) => `${by}: ${s.what ?? s.label}${s.detail ? ` · ${maskSecrets(s.detail.replace(/\s+/g, ' ')).slice(0, 200)}` : ''}`)
+        return deeds(m.run).map((s) => `${by}: ${s.what ?? s.label}${s.detail ? ` · ${cutAt(maskSecrets(s.detail.replace(/\s+/g, ' ')), 200).text}` : ''}`)
       })
     return [...new Set(lines)].slice(-40)
   }
@@ -3595,7 +3596,7 @@ ${note}`,
         }
 
         if (name === CANT_DO.name) {
-          const why = typeof args['reason'] === 'string' ? args['reason'].replace(/\s+/g, ' ').trim().slice(0, 160) : ''
+          const why = typeof args['reason'] === 'string' ? cutAt(args['reason'].replace(/\s+/g, ' ').trim(), 160).text : ''
           if (!why) return textResult(L('core.runs.sayWhyInAFewWords'), true)
           blocked = why
           addSteps({ id: randomUUID(), label: L('core.runs.couldntDoIt'), detail: why, status: 'error' })
@@ -4089,7 +4090,7 @@ ${note}`,
             db.createApproval(approval)
             emit({ type: 'approval', approval: db.approval(approval.id)! })
             msg.run = { ...msg.run!, approvalId: approval.id }
-            addSteps({ id: randomUUID(), label: L('core.runs.askedForApproval'), detail: `${detail} · ${command.length > 120 ? `${command.slice(0, 120)}…` : command}`, ...(note ? { note } : {}), ...(describedAs(args) ? { what: describedAs(args) } : {}), approvalId: approval.id, status: 'done', work: 'look' })
+            addSteps({ id: randomUUID(), label: L('core.runs.askedForApproval'), detail: `${detail} · ${command.length > 120 ? `${cutAt(command, 120).text}…` : command}`, ...(note ? { note } : {}), ...(describedAs(args) ? { what: describedAs(args) } : {}), approvalId: approval.id, status: 'done', work: 'look' })
             this.deps.notify?.(title, approval.why || command.slice(0, 120), conv.id, 'approval')
             return textResult(
               L('core.runs.approvalRequestCreatedWith', { pt: okFrom(approval).pt, en: okFrom(approval).en })
@@ -4178,7 +4179,7 @@ ${note}`,
           // The whole output stays out of the step (and so out of the message every reader gets).
           const { whole, ...end }: { whole?: string } & Pick<Step, 'output' | 'outputMore' | 'error'> = ended
           if (whole && keepOutput(step.id, whole)) end.outputMore = true
-          if (end.error && end.error.length > STEP_ERROR_MAX) end.error = `${end.error.slice(0, STEP_ERROR_MAX)}…`
+          if (end.error && end.error.length > STEP_ERROR_MAX) end.error = `${cutAt(end.error, STEP_ERROR_MAX).text}…`
           // No tool of the computer can work: the turn ends here, before the model tries the next one.
           if (out.down) {
             computerDown = out.down
@@ -4684,7 +4685,7 @@ ${note}`,
           // An error can quote what was sent (a URL with a key, a header): the Cofre's values go too.
           const error = why && maskSecrets(this.deps.vault ? this.deps.vault.mask(agent.id, why) : why)
           if (error) console.warn(`[connector] ${detail} failed: ${error}`)
-          const reason = error ? { error: error.length > STEP_ERROR_MAX ? `${error.slice(0, STEP_ERROR_MAX)}…` : error } : output ? { output, ...(whole && keepOutput(step.id, whole) ? { outputMore: true as const } : {}) } : {}
+          const reason = error ? { error: error.length > STEP_ERROR_MAX ? `${cutAt(error, STEP_ERROR_MAX).text}…` : error } : output ? { output, ...(whole && keepOutput(step.id, whole) ? { outputMore: true as const } : {}) } : {}
           msg.run = { ...msg.run!, steps: andThink(msg.run!.steps.map((s) => (s.id === step.id ? { ...s, status, ms: Date.now() - t0, ...reason } : s))) }
           stepStarted = Date.now()
           save()
@@ -5640,7 +5641,7 @@ ${note}`,
           }
           ok = !r.isError
           if (lentShell) this.noteCopy(ap.args['command'], resultText(r), { agentId: agent.id, conversationId: ap.conversationId, connectorId: ap.connectorId, ...(db.message(ap.messageId)?.threadId ? { threadId: db.message(ap.messageId)!.threadId! } : {}), ...(ap.requestedBy ? { person: ap.requestedBy } : {}) })
-          outcome = r.isError ? L('core.runs.ranWithAnErrorErrorreason', { errorReason: errorReason(r).slice(0, STEP_ERROR_MAX) }) : ran
+          outcome = r.isError ? L('core.runs.ranWithAnErrorErrorreason', { errorReason: cutAt(errorReason(r), STEP_ERROR_MAX).text }) : ran
           task = L('core.runs.meApprovedYourRequestCall2', { me, call, hasIsError: !!r.isError, resultText: resultText(r) })
         } catch (e) {
           const err = e instanceof Error ? e.message : String(e)
@@ -6084,7 +6085,7 @@ ${note}`,
   // A job set off by the message this reply answers, or by the reply itself when nothing else did.
   private startJob(id: string, conv: Conversation, threadId: string | undefined, replyTo: string | undefined, task: string | undefined): Job {
     const asked = replyTo ? this.deps.db.message(replyTo) : undefined
-    const job = newJob({ id, conversationId: conv.id, text: (asked?.text ?? task ?? '').slice(0, 6_000), ...(threadId ? { threadId } : {}), ...(asked?.author.kind === 'person' ? { requestedBy: asked.author.id } : {}) })
+    const job = newJob({ id, conversationId: conv.id, text: cutAt(asked?.text ?? task ?? '', 6_000).text, ...(threadId ? { threadId } : {}), ...(asked?.author.kind === 'person' ? { requestedBy: asked.author.id } : {}) })
     this.jobs.delete(id)
     this.saveJob(job)
     return job
@@ -6241,7 +6242,7 @@ ${note}`,
     const name = (id: string): string => db.agent(id)?.name ?? L('core.runs.agent')
     const clip = (t: string, n: number): string => {
       const flat = t.replace(/\s+/g, ' ').trim()
-      return flat.length > n ? `${flat.slice(0, n - 1)}…` : flat
+      return flat.length > n ? `${cutAt(flat, n - 1).text}…` : flat
     }
     const approvals: Waiting[] = db
       .pendingApprovalsIn(conv.id)

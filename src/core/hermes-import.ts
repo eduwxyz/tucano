@@ -28,6 +28,7 @@ import { lstatSync, readdirSync, readFileSync, realpathSync, statSync, type Stat
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parse as parseYaml } from 'yaml'
+import { cut } from '../shared/cut'
 import { L } from '../shared/lang'
 import { customModel, type Effort, type Schedule } from '../shared/types'
 import type { HermesPreview, HermesProfile } from '../shared/hermes-import'
@@ -56,7 +57,7 @@ export function hermesRoot(env: NodeJS.ProcessEnv = process.env, home = homedir(
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
-const str = (v: unknown, max = 10_000): string => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+const str = (v: unknown, max = 10_000): string => (typeof v === 'string' ? cut(v.trim(), max).text : '')
 const uniq = (xs: string[]): string[] => [...new Set(xs)]
 // Hermes's is_truthy_value / _bool_token (utils.py, gateway/config.py): a bool, a number, or 1/true/yes/on.
 const truthy = (v: unknown): boolean => (typeof v === 'string' ? ['1', 'true', 'yes', 'on'].includes(v.trim().toLowerCase()) : !!v)

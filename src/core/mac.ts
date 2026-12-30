@@ -11,6 +11,7 @@ import { connect } from 'node:net'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import { lastOf } from '../shared/cut'
 import { L } from '../shared/lang'
 import { workspacePorts } from './ports'
 import type { CoreEvent } from '../shared/rpc'
@@ -123,8 +124,8 @@ function run(command: string, opts: { cwd: string; env: NodeJS.ProcessEnv; timeo
     let stdout = ''
     let stderr = ''
     let timedOut = false
-    child.stdout.setEncoding('utf8').on('data', (d: string) => (stdout = (stdout + d).slice(-2_000_000)))
-    child.stderr.setEncoding('utf8').on('data', (d: string) => (stderr = (stderr + d).slice(-200_000)))
+    child.stdout.setEncoding('utf8').on('data', (d: string) => (stdout = lastOf(stdout + d, 2_000_000)))
+    child.stderr.setEncoding('utf8').on('data', (d: string) => (stderr = lastOf(stderr + d, 200_000)))
     const killGroup = (sig: NodeJS.Signals): void => {
       if (child.pid) killTree(child.pid, sig)
     }

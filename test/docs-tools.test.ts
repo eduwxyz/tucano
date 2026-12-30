@@ -8,6 +8,8 @@ import type { DocFolder, FolderAccess } from '../src/shared/docs'
 import type { Agent, Artifact, Person } from '../src/shared/types'
 import { Docs } from '../src/core/docs'
 import { docsCall, type DocsCtx } from '../src/core/docs-tools'
+import { L } from '../src/shared/lang'
+import { keptAt, longAt } from './helpers/cuts'
 
 const agent = (id: string, extra: Partial<Agent> = {}): Agent => ({ id, name: id[0]!.toUpperCase() + id.slice(1), handle: id, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'auto', computer: false, archived: false, ...extra })
 const ana: Person = { id: 'ana', name: 'Ana', role: 'owner', about: '' }
@@ -66,6 +68,16 @@ describe('docsCall', () => {
   const find = (name: string) => docs.index.docs().find((d) => d.name === name)
 
   describe('docs_list', () => {
+    it('cuts a long rule with no half of an emoji', async () => {
+      for (const [i, rule] of longAt(160).entries()) {
+        mk(`Pasta${i}`, { rule })
+      }
+      const { text } = await call('docs_list', {})
+      for (const [i, kept] of keptAt(160).entries()) {
+        expect(text.split('\n').find((l) => l.startsWith(`- Pasta${i} `))).toContain(` ${kept} (`)
+      }
+    })
+
     it('lists only the folders the agent reaches for that person, with the ones it may save in marked', async () => {
       mk('Financeiro', { rule: 'Relatórios mensais' })
       mk('RH-Interno', { access: ADMINS_ONLY })
@@ -219,6 +231,15 @@ describe('docsCall', () => {
       expect(byPath.text).toContain('versão 1')
       const byId = await call('docs_read', { document: d.id })
       expect(byId.text).toContain('Reunião de planejamento')
+    })
+
+    it('cuts a long one with no half of an emoji, and says how much it showed', async () => {
+      const fin = mk('Financeiro')
+      const kept = keptAt(40_000)
+      const long = longAt(40_000)
+      await Promise.all(long.map(async (text, i) => await put(fin, `longo${i}.md`, text)))
+      const read = await Promise.all(long.map(async (_, i) => await call('docs_read', { document: `Financeiro/longo${i}.md` })))
+      expect(read.map((r) => r.text.split('\n\n').at(-1))).toStrictEqual(long.map((text, i) => `${kept[i]}\n…\n${L('core.docsTools.textCutShowedMaxreadOfTextcount', { maxRead: kept[i]!.length, textCount: text.length })}`))
     })
 
     it('gives the official text, with a note, when a newer version waits for approval', async () => {

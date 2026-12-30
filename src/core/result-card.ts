@@ -2,6 +2,7 @@
 // work, and on an approval, what it checked and where it got that from (two more fields next to
 // _motivo). Both are the agent's words, kept short and plain, and only shown: nothing here runs. The one
 // thing on the card that isn't its word is the proof, which has to be something the app saw (Seen).
+import { cut } from '../shared/cut'
 import { L } from '../shared/lang'
 import type { Decision, DecisionOption } from '../shared/questions'
 import { isWorkless } from '../shared/run-progress'
@@ -73,7 +74,7 @@ export const DELIVER_RESULT: ToolDef = {
   }
 }
 
-const clip = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max).trim() : '')
+const clip = (v: unknown, max: number): string => (typeof v === 'string' ? cut(v.replace(/\s+/g, ' ').trim(), max).text.trim() : '')
 
 // What the app itself saw happen in the work a card ends: the pictures shown and the steps that ran. A
 // proof points at one of these, so it is never only the agent's word.
@@ -290,7 +291,7 @@ function cleanLink(v: unknown): string | undefined {
 
 // What an approval keeps of the two fields: the note cut short, sources with a name, at most five.
 export function approvalContext(args: Record<string, unknown>): { checked?: string; sources?: ApprovalSource[] } {
-  const checked = typeof args[CHECKED_PARAM] === 'string' ? (args[CHECKED_PARAM] as string).trim().slice(0, CHECKED_MAX).trim() : ''
+  const checked = typeof args[CHECKED_PARAM] === 'string' ? cut((args[CHECKED_PARAM] as string).trim(), CHECKED_MAX).text.trim() : ''
   const raw = Array.isArray(args[SOURCES_PARAM]) ? (args[SOURCES_PARAM] as unknown[]) : []
   const sources = raw
     .flatMap((s): ApprovalSource[] => {

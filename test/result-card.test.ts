@@ -12,6 +12,7 @@ import type { Engine } from '../src/core/engines/types'
 import { Gateway } from '../src/core/gateway'
 import { approvalContext, parseResult, resultHints, seenIn, withoutContext, type Seen } from '../src/core/result-card'
 import { Runner } from '../src/core/runs'
+import { keptAt, longAt } from './helpers/cuts'
 
 const ready = { installed: true, loggedIn: true }
 const base = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' } as unknown as Settings
@@ -126,6 +127,10 @@ describe('a reply on one line, for a notification', () => {
   })
 })
 
+// A card with each text at its limit: as sent (longAt), or as kept (keptAt).
+const cardWith = (texts: (max: number) => string[]) =>
+  texts(80).map((title, i) => ({ title, badge: texts(40)[i], rows: [{ label: texts(30)[i], value: texts(200)[i] }], actions: [texts(60)[i]] }))
+
 describe('what deliver_result takes', () => {
   it('keeps the title, the badge, the lines with a value, and three actions at most, none twice', () => {
     expect(parseResult(consulta, seen())).toEqual({
@@ -139,6 +144,10 @@ describe('what deliver_result takes', () => {
       ],
       actions: ['Avisar minha mãe no WhatsApp', 'Trocar o horário', 'Cancelar']
     })
+  })
+
+  it('keeps long texts with no half of an emoji where they are cut', () => {
+    expect(cardWith(longAt).map((card) => parseResult(card, seen()))).toStrictEqual(cardWith(keptAt).map((card) => parseResult(card, seen())))
   })
 
   it('refuses a card with no title or no line', () => {
@@ -155,6 +164,12 @@ describe('what an approval keeps beyond the call', () => {
       sources: [{ name: 'E-mail da Enel' }, { name: 'A conta', link: 'abc123def' }, { name: 'Site' }]
     })
     expect(approvalContext({})).toEqual({})
+  })
+
+  it('a long note and long names have no half of an emoji where they are cut', () => {
+    const [names, kept] = [longAt(60), keptAt(60)]
+    const contexts = longAt(500).map((checked, i) => approvalContext({ _checked: checked, _sources: [names[i], { name: names[i] }] }))
+    expect(contexts).toStrictEqual(keptAt(500).map((checked, i) => ({ checked, sources: [{ name: kept[i] }, { name: kept[i] }] })))
   })
 
   it('the call itself goes without them', () => {

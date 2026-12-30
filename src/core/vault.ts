@@ -12,6 +12,7 @@
 // 'vault-login:<id>'), given to agents one by one. The app types one into the agent's browser
 // (browser_login) on that exact site; the agent never gets the password.
 import { randomUUID } from 'node:crypto'
+import { cut as cutAt } from '../shared/cut'
 import { L } from '../shared/lang'
 import { keyHint, keyNameError, loginOrigin, masked, type KeyRequestAnswer, type VaultKey, type VaultKeyInput, type VaultLogin, type VaultLoginInput, type VaultUse } from '../shared/vault'
 import type { Db } from './db'
@@ -124,7 +125,7 @@ export class Vault {
       agents: [...new Set(input.agents)].filter((a) => live.has(a) || before?.agents.includes(a)),
       approve: input.approve,
       hint: value ? keyHint(value) : (before?.hint ?? ''),
-      ...(input.note?.trim() ? { note: input.note.trim().slice(0, 300) } : {}),
+      ...(input.note?.trim() ? { note: cutAt(input.note.trim(), 300).text } : {}),
       createdBy: before?.createdBy ?? who.id,
       createdAt: before?.createdAt ?? at,
       updatedAt: at,
@@ -290,7 +291,7 @@ export class Vault {
       username: stored ? shownUser(stored.username) : (before?.username ?? ''),
       ...(owner ? { owner } : {}),
       agents: [...new Set(input.agents)].filter((a) => live.has(a) || before?.agents.includes(a)),
-      ...(input.note?.trim() ? { note: input.note.trim().slice(0, 300) } : {}),
+      ...(input.note?.trim() ? { note: cutAt(input.note.trim(), 300).text } : {}),
       createdBy: before?.createdBy ?? who.id,
       createdAt: before?.createdAt ?? at,
       updatedAt: at,

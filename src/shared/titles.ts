@@ -2,6 +2,8 @@
 // about. The core asks a cheap model for one (src/core/titles.ts) and keeps it on the request; until
 // it comes, and when it can't, `shortTitle` makes one out of the words themselves.
 
+import { cut as cutAt } from './cut'
+
 export const TITLE_MAX = 60
 
 // The first line of a reply that has words, without Markdown marks: what a list shows of it.
@@ -39,7 +41,7 @@ const OPENERS = [
 // Cut at a word, under `max`, with "…" when something was left out.
 export function clip(text: string, max = TITLE_MAX): string {
   if (text.length <= max) return text
-  const cut = text.slice(0, max - 1)
+  const cut = cutAt(text, max - 1).text
   const at = cut.lastIndexOf(' ')
   return `${(at > max * 0.5 ? cut.slice(0, at) : cut).replace(/[\s,;:.-]+$/, '')}…`
 }

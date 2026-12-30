@@ -4,7 +4,7 @@ import { createHash, createHmac, generateKeyPairSync } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, EngineId, HookOutside, Routine, Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
@@ -15,6 +15,7 @@ import { FLOOD, OutsideHooks, PER_MINUTE } from '../src/core/hooks-outside'
 import { Routines } from '../src/core/routines'
 import { Runner } from '../src/core/runs'
 import { plainCipher, Secrets } from '../src/core/secrets'
+import { keptAt, longAt } from './helpers/cuts'
 // @ts-expect-error -- the site's worker is plain JavaScript, without types
 import { seal } from '../site/hook-relay.js'
 
@@ -285,6 +286,16 @@ describe('a routine’s address from outside', () => {
     expect(replies()[0]!.run?.outside).toBe(true)
     expect(hooks.calls(r.id).calls[0]).toMatchObject({ result: 'fired', from: 'GitHub · push', ip: '203.0.113.9' })
     expect(outside(r.id)?.service).toBe('github')
+  })
+
+  it('keeps what a call sent with no half of an emoji where it is cut', async () => {
+    const o = await open(create())
+    const fired = vi.spyOn(routines, 'fromOutside')
+    const title = 'x'.repeat(119)
+    const room = 6000 - `${title}😀\n`.length
+    await Promise.all(longAt(room).map(async (rest) => await hooks.receive(o.id, 'server', { headers: auth, body: body(`${title}😀\n${rest}`) })))
+    expect(fired.mock.calls.map(([, event]) => event)).toMatchObject(keptAt(room).map((rest) => ({ title, body: `${title}😀\n${rest}` })))
+    await settle()
   })
 
   it('the same delivery within 24 h fires once', async () => {

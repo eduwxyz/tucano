@@ -9,6 +9,7 @@ import { Docs } from '../src/core/docs'
 import { MAX_DOC_BYTES, type Doc, type DocFolder, type FolderAccess } from '../src/shared/docs'
 import { setLang } from '../src/shared/lang'
 import type { Agent, Artifact, Person } from '../src/shared/types'
+import { keptAt, longAt } from './helpers/cuts'
 
 const person = (id: string, role: Person['role'] = 'member'): Person => ({ id, name: id, role, about: '' })
 const agent = (id: string, extra: Partial<Agent> = {}): Agent => ({ id, name: id, handle: id, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'auto', computer: false, archived: false, ...extra })
@@ -167,6 +168,19 @@ describe('adding a file', () => {
       expect(Date.now() - started).toBeLessThan(1500)
     }
   }, 60_000)
+
+  it('keeps the text and the summary of a file with no half of an emoji where they are cut', async () => {
+    const [autos, givens] = [longAt(140), longAt(500)]
+    const { id: folderId } = folder('Financeiro')
+    const auto = await Promise.all(autos.map(async (text, i) => await put(ana, 'Financeiro', `auto-${i}.md`, text)))
+    expect(auto.map((d) => d.summary)).toStrictEqual(keptAt(140))
+    const given = await Promise.all(givens.map(async (summary, i) => await docs.add(ana, { folderId, name: `dado-${i}.md`, data: Buffer.from('texto'), summary })))
+    expect(given.map((d) => d.summary)).toStrictEqual(keptAt(500))
+    const pages = await Promise.all(longAt(400_000).map(async (text, i) => await put(ana, 'Financeiro', `pagina-${i}.html`, `<p>${text}</p>`)))
+    const texts = await Promise.all(pages.map(async (d) => await docs.text(ana, d.id)))
+    const whole = keptAt(400_000)
+    expect(texts.map((t, i) => t.text === whole[i])).toStrictEqual([true, true, true])
+  })
 
   it('uses the first words of the text as the summary, or the one it was given', async () => {
     const auto = await put(ana, 'Financeiro', 'a.md', '# Notas\n\nzebrinha azul')

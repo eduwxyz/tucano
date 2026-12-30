@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { fileOf, linksIn, parsePage, summaryOf, Wiki, WikiConflict, wikiCall } from '../src/core/wiki'
 import { wikiAccess } from '../src/shared/types'
 import { setLang } from '../src/shared/lang'
+import { keptAt, longAt } from './helpers/cuts'
 
 const fresh = (): Wiki => {
   const root = mkdtempSync(join(tmpdir(), 'tucano-wiki-'))
@@ -13,6 +14,13 @@ const fresh = (): Wiki => {
   return w
 }
 const by = { by: 'me', byName: 'Ana' }
+// A wiki whose index and only page are this text.
+const wikiOf = (text: string): Parameters<typeof wikiCall>[0] => ({
+  count: () => 1,
+  indexText: () => text,
+  page: () => ({ title: 'Longa', kind: 'Assunto', summary: '', updatedAt: 0, updatedBy: 'me', body: text, meta: {}, hash: '', links: [], missing: [], backlinks: [], file: 'Longa.md' }),
+  search: () => []
+})
 
 describe('the wiki folder', () => {
   it('starts with the schema, the log and the index, as Obsidian opens them', () => {
@@ -133,6 +141,23 @@ describe('the agents and the wiki', () => {
     expect(wikiCall(w, 'wiki_read', { page: '[[Marcos Lima]]' }).text).toContain('Quer começar a reforma em janeiro.')
     expect(wikiCall(w, 'wiki_read', { page: 'Ninguém' }).error).toBe(true)
     expect(wikiCall(w, 'wiki_search', { query: 'pizza' }).text).toContain('não invente')
+  })
+
+  it('opens a long index and a long page with no half of an emoji where they are cut', () => {
+    expect(longAt(24_000).map((text) => wikiCall(wikiOf(text), 'wiki_index', {}).text)).toStrictEqual(keptAt(24_000).map((kept) => `${kept}\n…`))
+    expect(longAt(24_000).map((text) => wikiCall(wikiOf(text), 'wiki_read', { page: 'Longa' }).text.split('\n').slice(3))).toStrictEqual(keptAt(24_000).map((kept) => [kept, '…']))
+  })
+
+  it('splits a long page for the search without parting, losing or repeating an emoji', () => {
+    // A part has 1500 characters, and the page is kept with a line break before its body: the emoji ends before the
+    // cut, right at it, falls in it and starts after it. Farther than this, the cut would part one of the words.
+    for (let at = 1496; at < 1500; at += 1) {
+      const w = fresh()
+      w.save({ title: 'Longa', body: `${'a '.repeat(700)}${'b'.repeat(at - 1404)} fim😀 reforma ${'c '.repeat(600)}`, ...by })
+      const found = ['fim', 'reforma'].map((q) => w.search(q)[0]!.snippet).join('')
+      expect(found, `the emoji at ${at}`).not.toMatch(/�|\p{Surrogate}/u)
+      expect(found.split('😀'), `the emoji at ${at}`).toHaveLength(2)
+    }
   })
 
   it('every agent reads the wiki unless told otherwise, the Tuca too', () => {

@@ -5,6 +5,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, resolve } from 'node:path'
+import { cut } from '../shared/cut'
 import { approvalNeeded, mayApprove, personMay } from '../shared/doc-access'
 import { acceptsDoc, docKind, folderPath, MAX_DOC_BYTES, OUTSIDE, parseActor, type Doc, type DocAction, type DocFolder, type DocKind, type DocLevel, type DocOrigin, type FolderAccess } from '../shared/docs'
 import { UserError } from '../shared/errors'
@@ -46,9 +47,9 @@ function withoutBlocks(h: string): string {
   }
   return out + h.slice(at)
 }
-const stripHtml = (h: string): string => withoutBlocks(h.slice(0, 2_000_000)).replace(/<[^<>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT)
+const stripHtml = (h: string): string => cut(withoutBlocks(cut(h, 2_000_000).text).replace(/<[^<>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim(), MAX_TEXT).text
 // The first words of a text, on one line, as a document's summary when no one wrote one.
-export const summaryOf = (text: string): string => text.replace(/^#+\s*/gm, '').replace(/[|*_`>]+/g, ' ').replace(/(^|\s)-{3,}(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)
+export const summaryOf = (text: string): string => cut(text.replace(/^#+\s*/gm, '').replace(/[|*_`>]+/g, ' ').replace(/(^|\s)-{3,}(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim(), 140).text
 const safeSegment = (id: string): string => id.replace(/[^\w-]/g, '_')
 
 export const gone = (): UserError => new UserError(L('core.docsCore.thatDocumentDoesntExistOr'))
@@ -325,7 +326,7 @@ export class DocsCore {
     const at = p.at ?? Date.now()
     const auto = !p.summary?.trim()
     const origin = p.origin ?? {}
-    const doc: Doc = { id: randomUUID(), folderId: p.folderId, name: p.name, kind: p.kind, summary: (p.summary?.trim() || summaryOf(p.text)).slice(0, 500), size: p.data.length, hash: sha(p.data), version: 1, origin, createdBy: p.by, createdAt: at, updatedBy: p.by, updatedAt: at, trashedAt: null, ...this.statusOnSave(this.index.folders(), p.folderId, p.by, 1, { ...(p.draft ? { draft: true } : {}) }), routineId: origin.routineId ?? null, catalogedAt: null, filing: p.filing ?? null }
+    const doc: Doc = { id: randomUUID(), folderId: p.folderId, name: p.name, kind: p.kind, summary: cut(p.summary?.trim() || summaryOf(p.text), 500).text, size: p.data.length, hash: sha(p.data), version: 1, origin, createdBy: p.by, createdAt: at, updatedBy: p.by, updatedAt: at, trashedAt: null, ...this.statusOnSave(this.index.folders(), p.folderId, p.by, 1, { ...(p.draft ? { draft: true } : {}) }), routineId: origin.routineId ?? null, catalogedAt: null, filing: p.filing ?? null }
     this.index.putDoc(doc)
     this.index.setSummaryAuto(doc.id, auto)
     this.index.addVersion({ docId: doc.id, n: 1, at, by: p.by, note: p.note ?? '', size: doc.size, hash: doc.hash })
@@ -358,7 +359,7 @@ export class DocsCore {
     if (renamed && path !== current) rmSync(current, { force: true })
     const at = Date.now()
     const keepSummary = !p.summary?.trim() && !!d.summary
-    const next: Doc = { ...d, name, kind: file.kind, size: p.data.length, hash: sha(p.data), version: d.version + 1, summary: (p.summary?.trim() || (d.summary ? d.summary : summaryOf(text))).slice(0, 500), updatedBy: p.by, updatedAt: at, ...this.statusOnSave(folders, d.folderId, p.by, d.version + 1, { prev: d, ...(p.draft ? { draft: true } : {}) }), routineId: p.routineId ?? null, catalogedAt: bytesChanged ? null : d.catalogedAt }
+    const next: Doc = { ...d, name, kind: file.kind, size: p.data.length, hash: sha(p.data), version: d.version + 1, summary: cut(p.summary?.trim() || (d.summary ? d.summary : summaryOf(text)), 500).text, updatedBy: p.by, updatedAt: at, ...this.statusOnSave(folders, d.folderId, p.by, d.version + 1, { prev: d, ...(p.draft ? { draft: true } : {}) }), routineId: p.routineId ?? null, catalogedAt: bytesChanged ? null : d.catalogedAt }
     this.index.putDoc(next)
     if (!keepSummary) this.index.setSummaryAuto(d.id, !p.summary?.trim())
     this.index.addVersion({ docId: d.id, n: next.version, at, by: p.by, note: p.note ?? '', size: next.size, hash: next.hash })

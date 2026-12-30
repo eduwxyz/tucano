@@ -10,6 +10,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { JEV_CLASSIFIER, type ClassifierConfig } from '../shared/classifiers'
 import { CAPTCHA_NAMES, readMoves, type CaptchaMove, type CaptchaSeen, type CaptchaVendor } from '../shared/captcha'
 import { captchaRule } from '../shared/always'
+import { cut } from '../shared/cut'
 import { L } from '../shared/lang'
 import type { CoreEvent } from '../shared/rpc'
 import { MAX_FILE_BYTES, CONTINUE_IN_DM, type Agent, type Artifact, type BrowserElement, type BrowserOp, type BrowserReply, type BrowserView } from '../shared/types'
@@ -315,7 +316,7 @@ export function browserStep(name: string, args: Record<string, unknown>): { labe
               : name === BROWSER_DOWNLOADS || name === LOGIN || name === CAPTCHA
                 ? ''
                 : s('target')
-  return { label: labels()[name] ?? name, detail: detail.length > 140 ? `${detail.slice(0, 140)}…` : detail }
+  return { label: labels()[name] ?? name, detail: detail.length > 140 ? `${cut(detail, 140).text}…` : detail }
 }
 
 // ---------- the browser of each agent ----------
@@ -1096,7 +1097,7 @@ export class Browser {
           const [t, snap] = [await this.deps.host(id, 'text'), await this.deps.host(id, 'snapshot')]
           if (!t.url || t.url === 'about:blank') return { result: textResult(L('core.browser.browserHasntOpenedAnyPage'), true) }
           this.seen(id, t, step)
-          const text = (t.text ?? '').length > 30_000 ? `${t.text!.slice(0, 30_000)}\n${L('core.browser.textCut')}` : t.text || L('core.browser.pageHasNoText')
+          const text = (t.text ?? '').length > 30_000 ? `${cut(t.text!, 30_000).text}\n${L('core.browser.textCut')}` : t.text || L('core.browser.pageHasNoText')
           return {
             result: textResult(
               L('core.browser.describepagePageTextText', { describePage: describePage(snap, { all: true, me: this.deps.me() }), text })
@@ -1147,7 +1148,7 @@ export class Browser {
                 true
               )
             }
-          const title = (typeof args['title'] === 'string' && args['title'].trim().slice(0, 120)) || name
+          const title = (typeof args['title'] === 'string' && cut(args['title'].trim(), 120).text) || name
           const artifact = this.keepFile(id, agent.id, ctx, file.path, name, title)
           if ('error' in artifact) return { result: textResult(artifact.error, true) }
           this.update(id, {}, { label: labels()[BROWSER_ATTACH]!, detail: name })

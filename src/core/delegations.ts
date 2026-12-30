@@ -5,6 +5,7 @@
 // A question left there goes up to the asker instead of to a person: it answers what it knows from
 // its own conversation, and takes the rest to the person itself. Nothing else changes: approvals,
 // limits and what each agent may do stay each agent's own.
+import { cut as cutAt } from '../shared/cut'
 import { L, locale } from '../shared/lang'
 import { bossOf, channelsOf, directReports, entriesOf, headsOf, looseColleaguesOf, peersOf, reportsOf, sectorName, sectorOf, type AskKind } from '../shared/org'
 import type { Agent, Connector, Conversation, Delegation, Message } from '../shared/types'
@@ -122,9 +123,9 @@ export interface Ask {
   dueAt?: number
 }
 export function parseAsk(args: Record<string, unknown>): Ask | { error: string } {
-  const text = typeof args['request'] === 'string' ? args['request'].trim().slice(0, TEXT_MAX) : ''
+  const text = typeof args['request'] === 'string' ? cutAt(args['request'].trim(), TEXT_MAX).text : ''
   if (!text) return { error: L('core.delegations.sayWhatToDoInPedido') }
-  const done = typeof args['done_when'] === 'string' ? args['done_when'].trim().slice(0, DONE_MAX) : ''
+  const done = typeof args['done_when'] === 'string' ? cutAt(args['done_when'].trim(), DONE_MAX).text : ''
   const hours = typeof args['due_hours'] === 'number' && Number.isFinite(args['due_hours']) && args['due_hours'] > 0 ? Math.min(args['due_hours'], DUE_MAX_HOURS) : 0
   const line = (k: string, max: number): string => (typeof args[k] === 'string' ? args[k].replace(/\s+/g, ' ').trim().replace(/[.:;,]+$/, '').slice(0, max).trim() : '')
   const subject = line('subject', SUBJECT_MAX)
@@ -250,27 +251,29 @@ export function askContext(c: AskContext): string {
   // handed theirs, so the split below may not list them yet.
   if (c.asked?.text.trim())
     parts.push(
-      `${L('core.delegations.whatByAskedToBeginWith', { by: c.asked.by })}:\n${quoted(c.asked.text.slice(0, TEXT_MAX))}\n${L('core.delegations.thisIsTheWholeRequestFor')}`
+      `${L('core.delegations.whatByAskedToBeginWith', { by: c.asked.by })}:\n${quoted(cutAt(c.asked.text, TEXT_MAX).text)}\n${L('core.delegations.thisIsTheWholeRequestFor')}`
     )
   const others = (c.split ?? []).filter((x) => !x.mine)
   if (others.length) {
     const state = (x: { state: Delegation['state'] }): string => (x.state === 'open' ? L('core.delegations.underWay') : x.state === 'done' ? L('core.delegations.done') : x.state === 'failed' ? L('core.delegations.didNotFinish') : L('core.delegations.stopped'))
-    parts.push(`${L('core.delegations.howTheWorkWasSplitTheRest')}:\n${others.map((x) => `- ${x.own ? L('core.delegations.anotherReplyOfYours') : x.to} [${x.code}], ${state(x)}: ${x.text.replace(/\s+/g, ' ').slice(0, 200)}`).join('\n')}\n${L('core.delegations.doNotDoAnothersPartIfYours')}`)
+    parts.push(`${L('core.delegations.howTheWorkWasSplitTheRest')}:\n${others.map((x) => `- ${x.own ? L('core.delegations.anotherReplyOfYours') : x.to} [${x.code}], ${state(x)}: ${cutAt(x.text.replace(/\s+/g, ' '), 200).text}`).join('\n')}\n${L('core.delegations.doNotDoAnothersPartIfYours')}`)
   }
   if (c.folder) parts.push(L('core.delegations.filesInTheirOwnFolder', { folder: c.folder }))
-  if (c.delivered?.length) parts.push(`${L('core.delegations.alreadyDelivered')}:\n${c.delivered.map((x) => `- ${x.to}:\n${quoted(x.text.slice(0, DELIVERED_MAX))}`).join('\n')}`)
+  if (c.delivered?.length) parts.push(`${L('core.delegations.alreadyDelivered')}:\n${c.delivered.map((x) => `- ${x.to}:\n${quoted(cutAt(x.text, DELIVERED_MAX).text)}`).join('\n')}`)
   return parts.length ? `\n\n${parts.join('\n\n')}` : ''
 }
 
 // The note a reply under way gets at its next step, when a part of the same work is delivered or added.
 export function teammateNote(what: 'done' | 'asked', to: string, text: string): string {
   return what === 'done'
-    ? L('core.delegations.whileYouWereWorkingToFinished', { to, text: text.replace(/\s+/g, ' ').trim().slice(0, 600) })
-    : L('core.delegations.splitOfTheWorkGotOneMore', { to, text: text.replace(/\s+/g, ' ').trim().slice(0, 300) })
+    ? L('core.delegations.whileYouWereWorkingToFinished', { to, text: cutAt(text.replace(/\s+/g, ' ').trim(), 600).text })
+    : L('core.delegations.splitOfTheWorkGotOneMore', { to, text: cutAt(text.replace(/\s+/g, ' ').trim(), 300).text })
 }
 
-const cut = (text: string): string =>
-  text.length <= RESULT_MAX ? text : `${text.slice(0, RESULT_MAX)}\n\n${L('core.delegations.cutTheRestIsInTheRequests', { textCount: text.length - RESULT_MAX })}`
+const cut = (text: string): string => {
+  const kept = cutAt(text, RESULT_MAX)
+  return kept.cut ? `${kept.text}\n\n${L('core.delegations.cutTheRestIsInTheRequests', { textCount: text.length - kept.text.length })}` : text
+}
 
 // Where a request was delivered, as it's named in a list ("#dados", "DM") and in a sentence ("em #dados", "na DM").
 // A channel when its agent is in one; otherwise the DM its agent has with whoever the work is for.
@@ -353,19 +356,19 @@ export function teamSection(opts: { agent: Agent; agents: Agent[]; conversations
   const channel = (id: string): string => placeOf(conversations.find((c) => c.id === id))
   const row = (a: Agent, mine: boolean): string => {
     const channels = channelsOf(conversations, a.id)
-    const where = channels.length ? channels.map((c) => `#${c.name}${c.topic ? ` (${c.topic.replace(/\s+/g, ' ').slice(0, 100)})` : ''}`).join(', ') : L('core.delegations.none')
+    const where = channels.length ? channels.map((c) => `#${c.name}${c.topic ? ` (${cutAt(c.topic.replace(/\s+/g, ' '), 100).text})` : ''}`).join(', ') : L('core.delegations.none')
     const under = !mine || direct.has(a.id) ? '' : ` · ${L('core.delegations.under')} ${name(a.reportsTo!)}`
     return `- @${a.handle} · ${describeAgent(a, connectors)}${under} · ${L('core.delegations.channels')}: ${where}`
   }
   const asked = open.filter((d) => d.from === agent.id)
   const going = asked.length
     ? `\n\n${L('core.delegations.yourOpenRequestsWhatAdds')}:\n${asked
-        .map((d) => `- [${codeOf(d)}] ${name(d.to)}, ${channel(d.conversationId)}, ${L('core.delegations.since')} ${clock(d.createdAt)}${d.dueAt ? `, ${L('core.delegations.by2')} ${clock(d.dueAt)}` : ''}${d.asking ? `, ${L('core.delegations.waitingForAnAnswerFromYou')}` : ''}: ${d.text.replace(/\s+/g, ' ').slice(0, 140)}`)
+        .map((d) => `- [${codeOf(d)}] ${name(d.to)}, ${channel(d.conversationId)}, ${L('core.delegations.since')} ${clock(d.createdAt)}${d.dueAt ? `, ${L('core.delegations.by2')} ${clock(d.dueAt)}` : ''}${d.asking ? `, ${L('core.delegations.waitingForAnAnswerFromYou')}` : ''}: ${cutAt(d.text.replace(/\s+/g, ' '), 140).text}`)
         .join('\n')}`
     : ''
   const apartOpen = (opts.elsewhere ?? []).filter((d: Delegation) => d.from === agent.id && d.state === 'open')
   const apartList = apartOpen.length
-    ? `\n\n${L('core.delegations.otherOpenRequestsHereFromAnother', { me })}:\n${apartOpen.map((d: Delegation) => `- [${codeOf(d)}] ${name(d.to)}, ${channel(d.conversationId)}: ${d.text.replace(/\s+/g, ' ').slice(0, 140)}`).join('\n')}`
+    ? `\n\n${L('core.delegations.otherOpenRequestsHereFromAnother', { me })}:\n${apartOpen.map((d: Delegation) => `- [${codeOf(d)}] ${name(d.to)}, ${channel(d.conversationId)}: ${cutAt(d.text.replace(/\s+/g, ' '), 140).text}`).join('\n')}`
     : ''
   const place = L('core.delegations.whoeverIsInThisConversation', { me })
   const mine = team.length
@@ -380,7 +383,7 @@ export function teamSection(opts: { agent: Agent; agents: Agent[]; conversations
   // Its sector's head, when that isn't its boss: what isn't the sector's goes straight there, past whoever is between.
   const top = boss && !isHead ? sectorOf(agents, agent.id) : undefined
   const far = top && top.id !== boss?.id ? top : undefined
-  const who = (a: Agent): string => `@${a.handle} · ${a.name}${a.role ? `, ${a.role.replace(/\s+/g, ' ').slice(0, 100)}` : ''}`
+  const who = (a: Agent): string => `@${a.handle} · ${a.name}${a.role ? `, ${cutAt(a.role.replace(/\s+/g, ' '), 100).text}` : ''}`
   const up = boss
     ? `${
         far
@@ -403,7 +406,7 @@ export function teamSection(opts: { agent: Agent; agents: Agent[]; conversations
   // What came back to this very place: a follow-up on one of these goes on in its thread, with what was done there in view.
   const back = ended.filter((d) => d.from === agent.id && d.state !== 'open').slice(-5)
   const again = back.length
-    ? `\n\n${L('core.delegations.requestsThatCameBackHere', { me })}\n${back.map((d) => `- [${codeOf(d)}] ${name(d.to)}, ${channel(d.conversationId)}, ${d.state === 'done' ? L('core.delegations.finished') : d.state === 'failed' ? L('core.delegations.didNotFinish') : L('core.delegations.wasStopped')}: ${d.text.replace(/\s+/g, ' ').slice(0, 140)}`).join('\n')}`
+    ? `\n\n${L('core.delegations.requestsThatCameBackHere', { me })}\n${back.map((d) => `- [${codeOf(d)}] ${name(d.to)}, ${channel(d.conversationId)}, ${d.state === 'done' ? L('core.delegations.finished') : d.state === 'failed' ? L('core.delegations.didNotFinish') : L('core.delegations.wasStopped')}: ${cutAt(d.text.replace(/\s+/g, ' '), 140).text}`).join('\n')}`
     : ''
   const rest = others.length
     ? `${L('core.delegations.otherAgentsOutOfYourWayIn')}\n${others.map((a) => row(a, false)).join('\n')}`
@@ -444,16 +447,16 @@ function frontSection(opts: { agent: Agent; agents: Agent[]; conversations: Conv
   const asked = open.filter((d) => d.from === agent.id)
   const going = asked.length
     ? `\n\n${L('core.delegations.yourOpenRequestsWhatAdds')}:\n${asked
-        .map((d) => `- [${codeOf(d)}] ${name(d.to)}, ${channel(d.conversationId)}, ${L('core.delegations.since')} ${clock(d.createdAt)}${d.dueAt ? `, ${L('core.delegations.by2')} ${clock(d.dueAt)}` : ''}${d.asking ? `, ${L('core.delegations.waitingForAnAnswerFromYou')}` : ''}: ${d.text.replace(/\s+/g, ' ').slice(0, 140)}`)
+        .map((d) => `- [${codeOf(d)}] ${name(d.to)}, ${channel(d.conversationId)}, ${L('core.delegations.since')} ${clock(d.createdAt)}${d.dueAt ? `, ${L('core.delegations.by2')} ${clock(d.dueAt)}` : ''}${d.asking ? `, ${L('core.delegations.waitingForAnAnswerFromYou')}` : ''}: ${cutAt(d.text.replace(/\s+/g, ' '), 140).text}`)
         .join('\n')}`
     : ''
   const apartOpen = (opts.elsewhere ?? []).filter((d: Delegation) => d.from === agent.id && d.state === 'open')
   const apartList = apartOpen.length
-    ? `\n\n${L('core.delegations.otherOpenRequestsHereFromAnother', { me })}:\n${apartOpen.map((d: Delegation) => `- [${codeOf(d)}] ${name(d.to)}, ${channel(d.conversationId)}: ${d.text.replace(/\s+/g, ' ').slice(0, 140)}`).join('\n')}`
+    ? `\n\n${L('core.delegations.otherOpenRequestsHereFromAnother', { me })}:\n${apartOpen.map((d: Delegation) => `- [${codeOf(d)}] ${name(d.to)}, ${channel(d.conversationId)}: ${cutAt(d.text.replace(/\s+/g, ' '), 140).text}`).join('\n')}`
     : ''
   const back = ended.filter((d) => d.from === agent.id && d.state !== 'open').slice(-5)
   const again = back.length
-    ? `\n\n${L('core.delegations.requestsThatCameBackHere', { me })}\n${back.map((d) => `- [${codeOf(d)}] ${name(d.to)}, ${channel(d.conversationId)}, ${d.state === 'done' ? L('core.delegations.finished') : d.state === 'failed' ? L('core.delegations.didNotFinish') : L('core.delegations.wasStopped')}: ${d.text.replace(/\s+/g, ' ').slice(0, 140)}`).join('\n')}`
+    ? `\n\n${L('core.delegations.requestsThatCameBackHere', { me })}\n${back.map((d) => `- [${codeOf(d)}] ${name(d.to)}, ${channel(d.conversationId)}, ${d.state === 'done' ? L('core.delegations.finished') : d.state === 'failed' ? L('core.delegations.didNotFinish') : L('core.delegations.wasStopped')}: ${cutAt(d.text.replace(/\s+/g, ' '), 140).text}`).join('\n')}`
     : ''
   return `${L('core.delegations.team')}\n${how}\n${rows.join('\n')}${going}${apartList}${again}`
 }

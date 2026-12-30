@@ -9,6 +9,7 @@ import { Db } from '../src/core/db'
 import { applyForeignTeam, IMPORT_CAPS } from '../src/core/agent-import'
 import { gatewaysNote, hermesPreview, hermesRoot, hermesSchedule, hermesTeam, readHermes } from '../src/core/hermes-import'
 import { personScope } from '../src/shared/types'
+import { keptAt, longAt } from './helpers/cuts'
 
 const fresh = (): Db => new Db(join(mkdtempSync(join(tmpdir(), 'hermes-import-db-')), 'test.db'))
 const SECRET = 'sk-ant-THIS-MUST-NEVER-BE-READ'
@@ -541,6 +542,13 @@ describe('Hermes import: schedules', () => {
 
 describe('Hermes import: adding it', () => {
   const opts = (personId: string) => ({ defaultLimit: 1000, defaultModel: 'sonnet', works: () => false, personId })
+
+  it('keeps a long routine name with no half of an emoji where it is cut', () => {
+    const db = fresh()
+    const jobs = longAt(120).map((name, i) => ({ id: `j${i}`, name, prompt: `Ping ${i}`, schedule: { kind: 'cron', expr: '0 9 * * 1-5' } }))
+    applyForeignTeam(db, hermesTeam(readHermes(folder({ 'SOUL.md': 'You are Hermes.', 'cron/jobs.json': JSON.stringify({ jobs }) })), []), opts('me'))
+    expect(jobs.map((j) => db.routines().find((r) => r.prompt.includes(j.prompt))?.name)).toStrictEqual(keptAt(120))
+  })
 
   it('adds an agent with no connector, web and computer off, routines off, memories pending, MCP only named', () => {
     const db = fresh()

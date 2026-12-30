@@ -6,6 +6,7 @@ import { setLang } from '../src/shared/lang'
 import { launcherDirs } from '../src/core/apps-os'
 import { appStep, appTools, DesktopApps, desktopBin, grantOf, isAgentBrowser, isTucano, itemize, keyFor, parseLsappinfo, parseMdls, pick, riskyClick, riskyKey, run, typeKeys, type Cli, type Envelope } from '../src/core/apps'
 import type { Agent } from '../src/shared/types'
+import { keptAt, longAt } from './helpers/cuts'
 
 // A Notes window as agent-desktop describes it.
 const tree = (snap: string, note = '') => ({
@@ -63,6 +64,11 @@ describe('reading an app', () => {
     expect(lines.join('\n')).toContain('#1 botão "Nova Nota"')
     expect(lines.join('\n')).toContain('texto "Hoje"')
     expect(lines.join('\n')).toContain('#3 campo de texto "Corpo" = "Revisar PRs"')
+  })
+
+  it('cuts long values and texts with no half of an emoji', () => {
+    const shown = longAt(200).map((long) => itemize({ role: 'window', children: [{ role: 'statictext', name: long }, { role: 'textarea', name: 'Corpo', value: long, ref_id: '@s1:e1' }] }).lines.map((l) => l.split('"').at(-2)))
+    expect(shown).toStrictEqual(keptAt(200).map((kept) => [kept, kept]))
   })
 
   it('finds a target by number or by text, and says when it is ambiguous', () => {
