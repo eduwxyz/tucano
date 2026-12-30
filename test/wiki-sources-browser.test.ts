@@ -24,8 +24,15 @@ const wikiSources = [
 const answers = { wiki: { dir: '/wiki', findings: 0, graph: { edges: [], nodes: [] }, kinds: ['topic'], log: [], pages: [], pending: 0, recent: [], server: true, sources: wikiSources.length }, wikiChanges: [], wikiSources }
 
 describe.skipIf(!browser)('the sources of the wiki', () => {
-  it.each(['en', 'pt', 'tr'])('keep the title and what is under it clear of the status, in %s', async (language) => {
+  // The letters are not as wide in every system: a status can be wider than its row.
+  it.each([
+    { language: 'en', wider: 0 },
+    { language: 'pt', wider: 0 },
+    { language: 'tr', wider: 0 },
+    { language: 'en', wider: 4 }
+  ])('keep the title and what is under it clear of the status, in $language with letters $wider px wider', async ({ language, wider }) => {
     await visit(browser!, files, { answers, at: '#/wiki/tab/sources', ready: '.wk-source', snapshot: { settings: { language } as never } }, async (page) => {
+      await page.addStyleTag({ content: `.wk-status { letter-spacing: ${wider}px; }` })
       for (const width of [320, 360, 390, 480, 760, 1280]) {
         await page.setViewportSize({ height: 1600, width })
         const rows = await page.locator('.wk-source').evaluateAll((all) =>
