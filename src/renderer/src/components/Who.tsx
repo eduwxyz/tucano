@@ -73,8 +73,14 @@ export function WhoColumn({ conv, agents, onClose }: { conv: Conversation; agent
       {agents.map((a) => (
         <AgentCardButton key={a.id} agentId={a.id} className="in-room__row">
           <AgentAvatar agent={a} size={34} />
-          <span className="in-room__name">{a.name}</span>
-          {a.role && <span className="in-room__role">{a.role}</span>}
+          <span className="in-room__name" title={a.name}>
+            {a.name}
+          </span>
+          {a.role && (
+            <span className="in-room__role">
+              <span>{a.role}</span>
+            </span>
+          )}
         </AgentCardButton>
       ))}
       {edits && (
@@ -99,8 +105,12 @@ export function WhoColumn({ conv, agents, onClose }: { conv: Conversation; agent
             p.id === you ? (
               <div key={p.id} className="in-room__row">
                 <MeAvatar initials={initials(p.name)} picture={p.picture} size={34} />
-                <span className="in-room__name">{p.name}</span>
-                <span className="in-room__role">{L('ui.who.you')}</span>
+                <span className="in-room__name" title={p.name}>
+                  {p.name}
+                </span>
+                <span className="in-room__role">
+                  <span>{L('ui.who.you')}</span>
+                </span>
               </div>
             ) : (
               <button key={p.id} className="in-room__row" title={L('ui.who.messageName', { name: p.name })} onClick={() => void openPair(p.id)}>
