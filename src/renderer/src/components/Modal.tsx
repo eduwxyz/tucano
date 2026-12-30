@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
 import type { UsageWindow } from '../../../shared/usage-actions'
+import { followEnter, followSpace } from '../held-enter'
 import { openedWindow } from '../usage'
 import { Icon } from './ui'
 
@@ -54,6 +55,8 @@ export function Modal({ usage, title, onClose, children, className, variant = 'd
     openModals.push(me)
     const before = document.activeElement as HTMLElement | null
     if (!card.current?.contains(document.activeElement)) card.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
+    const stopEnter = followEnter()
+    const stopSpace = followSpace()
     // Captured before the page's own keys, so an Esc here doesn't also close what's behind.
     const keys = (e: KeyboardEvent): void => {
       if (openModals[openModals.length - 1] !== me) return
@@ -62,6 +65,8 @@ export function Modal({ usage, title, onClose, children, className, variant = 'd
       if (e.key === 'Escape' && e.target instanceof Element && e.target.closest('.select__menu, .pill-pick.is-open')) return
       if (e.key === 'Escape') {
         e.stopImmediatePropagation()
+        // The Esc that gives up on an accent is the field's: the window stays.
+        if (e.isComposing || e.repeat) return
         e.preventDefault()
         close.current()
       } else if (e.key === 'Tab' && card.current) {
@@ -76,6 +81,8 @@ export function Modal({ usage, title, onClose, children, className, variant = 'd
     window.addEventListener('keydown', keys, true)
     return () => {
       window.removeEventListener('keydown', keys, true)
+      stopEnter()
+      stopSpace()
       open.current = false
       openModals.splice(openModals.indexOf(me), 1)
       if (before?.isConnected) before.focus()

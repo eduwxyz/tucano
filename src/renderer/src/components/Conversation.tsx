@@ -2293,7 +2293,7 @@ function ThreadPanel({ rootId, conv, title, members, focusId, focusKey, onJump }
   // Esc closes it, unless something on top (a menu, a window) takes the key first.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape' || e.defaultPrevented || escTakenAbove()) return
+      if (e.key !== 'Escape' || e.repeat || e.isComposing || e.defaultPrevented || escTakenAbove()) return
       // Over the whole page, the first Esc brings the conversation back; the next one closes it.
       if (getState().panelWide) widenPanel(false)
       else openPanel(null)
@@ -3297,7 +3297,7 @@ export function RunSteps({ message, initiallyOpen = false }: { message: Message;
               onChange={(e) => setSteerNote(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && steerTyped) steer(steerTyped)
-                if (e.key === 'Escape') {
+                if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
                   setSteerOpen(false)
                   setSteerNote('')
                 }
@@ -4838,8 +4838,8 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
               if (mention && options.length > 0) {
                 if (e.key === 'ArrowDown') return (e.preventDefault(), setActive((active + 1) % options.length))
                 if (e.key === 'ArrowUp') return (e.preventDefault(), setActive((active - 1 + options.length) % options.length))
-                if (e.key === 'Enter' || e.key === 'Tab') return (e.preventDefault(), pick(options[active]!))
-                if (e.key === 'Escape') return setMention(null)
+                if ((e.key === 'Enter' || e.key === 'Tab') && !e.nativeEvent.isComposing) return (e.preventDefault(), pick(options[active]!))
+                if (e.key === 'Escape' && !e.nativeEvent.isComposing) return setMention(null)
               }
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()

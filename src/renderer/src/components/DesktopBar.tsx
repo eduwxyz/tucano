@@ -5,6 +5,13 @@ import { getState, shortcut, useStore } from '../store'
 import { used } from '../usage'
 import { Icon } from './ui'
 
+// The B and the F of ⌘⇧B and ⌘⇧F (with Ctrl off a Mac), by what the key writes: on a Dvorak, a Colemak or a Turkish F
+// keyboard, their places on an American one are other letters'. Those places still count where the key writes no Latin
+// letter, as on a keyboard without a B or an F: a Russian one has И and А there, and an Arabic one can have a bracket.
+const LATIN = /^\p{Script=Latin}$/u
+const asksFor = (e: KeyboardEvent, letter: 'B' | 'F'): boolean =>
+  LATIN.test(e.key) ? e.key.toUpperCase() === letter : e.code === `Key${letter}`
+
 export type Density = 'compact' | 'normal' | 'roomy'
 
 export interface DesktopLayout {
@@ -66,7 +73,7 @@ export function useLayout(ready: boolean, mac: boolean): DesktopLayout {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const s = stateRef.current
-      if (s.peek && e.key === 'Escape') {
+      if (s.peek && e.key === 'Escape' && !e.isComposing) {
         if (document.querySelector('.modal, .menu, .mention-menu, .lightbox')) return
         show(false)
         e.preventDefault()
@@ -74,9 +81,12 @@ export function useLayout(ready: boolean, mac: boolean): DesktopLayout {
         return
       }
       if (!s.ready || getState().dialog || !e.shiftKey || e.altKey || !(s.mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) return
-      if (e.code === 'KeyB') toggle()
-      else if (e.code === 'KeyF') (used('focus_mode'), concentrate((f) => !f))
-      else return
+      // Held down, each acts once. The repeats are the app's too: the browser has shortcuts of its own there.
+      if (asksFor(e, 'B')) {
+        if (!e.repeat) toggle()
+      } else if (asksFor(e, 'F')) {
+        if (!e.repeat) (used('focus_mode'), concentrate((f) => !f))
+      } else return
       e.preventDefault()
       e.stopPropagation()
     }

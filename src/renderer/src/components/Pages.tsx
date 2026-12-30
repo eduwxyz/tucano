@@ -4345,7 +4345,7 @@ function SettingsSearchField({ value, onChange }: { value: string; onChange: (va
   return (
     <label className="settings-search">
       <Icon name="search" size={14} />
-      <input type="search" value={value} placeholder={L('ui.pages.search')} aria-label={L('ui.pages.searchSettings')} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && onChange('')} />
+      <input type="search" value={value} placeholder={L('ui.pages.search')} aria-label={L('ui.pages.searchSettings')} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && !e.nativeEvent.isComposing && onChange('')} />
       {value && (
         <button type="button" className="settings-search__clear" aria-label={L('ui.pages.clearTheSearch')} onClick={() => onChange('')}>
           <Icon name="x" size={10} />
