@@ -11,7 +11,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Novo:** deixe o seu Tucano no servidor usar a internet do seu computador, em Configurações › Servidores. Muitos sites recusam o endereço de um servidor: Reddit, Instagram, OLX, Mercado Livre e YouTube, por exemplo. Com o app aberto, o agente abre os sites pelo seu computador, só nos seus pedidos, sem alcançar a rede da sua casa. O navegador e os logins continuam no servidor.
 > - **Novo:** se você contrata um proxy, cole o endereço em Configurações › Agentes › Navegador. O app testa antes de salvar e usa só quando um site recusar, ou sempre.
 > - **Novo:** painéis dentro do app. De vez em quando, no máximo uma vez por dia, quem faz o Tucano pode avisar de uma novidade ou fazer uma pergunta, sem precisar de atualização. O app decide sozinho se o painel serve pra você, sem mandar nada, e dá pra desligar em Configurações › Pesquisas e avisos.
-> - **Mudou:** quem ajuda a melhorar o Tucano pode mandar também o caminho que faz no app: os botões que usa, em ordem, o nome dos modelos de IA e o tipo do computador. Quem já mandava números continua mandando só isso, até o app perguntar e a pessoa dizer sim. O que você escreve, os nomes que você dá e os arquivos continuam sem ir.
+> - **Mudou:** se você deixou ligado "Ajudar a melhorar o Tucano", agora vai também o caminho que você faz no app: os botões que usa, em ordem, o nome dos modelos de IA e o tipo do computador. O que você escreve, os nomes que você dá e os arquivos continuam sem ir. Para desligar: Configurações › Geral.
 
 ### Added
 
@@ -25,7 +25,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ### Changed
 
-- **The usage data can tell the path.** With a yes to the new terms, it also tells each control used, in order and by its name in the code, the visit it was in, whether a new agent got to its first reply, the kind of computer, and the model's name, less whatever isn't from a published one. Whoever was sending numbers goes on sending only those: a card asks once, and the introduction and Settings say what goes ([docs](docs/telemetry.md)).
+- **The usage data tells the path.** With "Help improve Tucano" on, it also tells each control used, in order and by its name in the code, the visit it was in, whether a new agent got to its first reply, the kind of computer, and the model's name, less whatever isn't from a published one. That includes whoever already had it on: nobody is asked again, and it can be turned off in Settings › General ([docs](docs/telemetry.md)).
 
 ### Fixed
 

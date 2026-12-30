@@ -113,7 +113,7 @@ describe('what came of it', () => {
     await p.answer({ id: 'app-celular', step: 'nada', value: ['sim'], lang: 'pt' })
     expect(posted()).toEqual([])
   })
-  it('the usage data hears which and what happened, never the answer, and only under the second terms', async () => {
+  it('the usage data hears which and what happened, never the answer', async () => {
     const p = make()
     await p.due('pt')
     p.went('app-celular', 'shown')
@@ -122,8 +122,7 @@ describe('what came of it', () => {
     p.went('app-celular', 'finished')
     expect(tracked).toEqual([['shown', 'app-celular'], ['answered', 'app-celular', 'android'], ['button', 'app-celular', 'iphone'], ['finished', 'app-celular']])
     const props = { panel: 'app-celular', step: 'android', what: 'answered', value: 'ana@exemplo.com' }
-    expect(cleanUsageEvent('panel', props, false, 2)).toEqual({ name: 'panel', properties: { panel: 'app-celular', step: 'android', what: 'answered' } })
-    expect(cleanUsageEvent('panel', props, false, 1)).toBeUndefined()
+    expect(cleanUsageEvent('panel', props)).toEqual({ name: 'panel', properties: { panel: 'app-celular', step: 'android', what: 'answered' } })
   })
 })
 

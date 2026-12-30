@@ -901,9 +901,6 @@ export interface Settings {
   // The owner answered, whatever they said: on the card in the corner (UsageInvite), in the introduction or with the
   // switch. Only that they won't be asked again: consent is `telemetry` alone.
   telemetryInvited?: boolean
-  telemetryTerms?: number // what they were told goes when they said yes (USAGE_TERMS); unset: the first terms
-  telemetryTermsAsked?: number // the last terms they were asked about while it was on, whatever they answered
-  telemetryFull?: boolean // computed: it's on, under the terms of today
   tucaApplyNow?: boolean // what the Tuca changes inside the app (agents, teams, channels, routines) applies at once, with Desfazer; access waits for a click. Unset: on
 }
 

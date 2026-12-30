@@ -9,7 +9,7 @@
 // Nothing here ever throws into a caller or makes anyone wait: a request that fails is tried once more
 // and then dropped, and the queue keeps the newest MAX_QUEUE events.
 import { randomUUID } from 'node:crypto'
-import { cleanUsageEvent, USAGE_TERMS, type Surface, type UsageEventName, type UsageProps } from '../shared/usage-telemetry'
+import { cleanUsageEvent, USAGE_SCHEMA, type Surface, type UsageEventName, type UsageProps } from '../shared/usage-telemetry'
 import type { Os } from '../shared/types'
 
 export const USAGE_BASE = 'https://dados.pro.tucano.sh/api'
@@ -87,7 +87,6 @@ export interface UsageStore {
 
 export interface UsageDeps {
   consent: () => Consent
-  terms?: () => number // what the yes was to (settings.telemetryTerms); unset: the first terms
   session?: (person: string) => Record<string, unknown> // what a visit starts with: the way they came in and how the app looks to them
   store: UsageStore // the core's own notes (db meta): the install's id and what was sent today
   personId: (person: string) => string // that person's id for this, made the first time (db.telemetryId)
@@ -144,15 +143,6 @@ export class UsageTelemetry {
     return this.safeConsent()
   }
 
-  // Whether the yes covers the path, the computer and the models' names (USAGE_TERMS).
-  get terms(): number {
-    try {
-      return this.deps.terms?.() ?? 1
-    } catch {
-      return 1
-    }
-  }
-
   // Whether anything would be sent now: on, and somewhere to send it.
   get on(): boolean {
     return !!this.deps.transport && this.safeConsent() === 'on'
@@ -176,8 +166,7 @@ export class UsageTelemetry {
     try {
       const c = this.settle()
       if (c === 'off') return
-      // Not asked yet: kept as today's terms would have it, and checked against the answer when it comes.
-      const checked = cleanUsageEvent(name, props, false, c === 'undecided' ? USAGE_TERMS : this.terms)
+      const checked = cleanUsageEvent(name, props)
       if (!checked) return
       const at = this.now() - (Number.isFinite(ago) ? Math.min(Math.max(ago, 0), MAX_AGO) : 0)
       if (c === 'undecided') {
@@ -258,16 +247,15 @@ export class UsageTelemetry {
     }
     const made = { id: randomUUID(), last: at }
     this.sessions.set(person, made)
-    this.enqueue('session_started', cleanUsageEvent('session_started', this.deps.session?.(person) ?? {}, false, this.terms)?.properties ?? {}, person, at - 1)
+    this.enqueue('session_started', cleanUsageEvent('session_started', this.deps.session?.(person) ?? {})?.properties ?? {}, person, at - 1)
     return made.id
   }
 
   private enqueue(name: UsageEventName, properties: UsageProps, person: string | undefined, at: number): void {
     if (!this.deps.transport) return
     const { surface, version, os } = this.deps.about
-    const terms = this.terms
-    const session = person && terms >= USAGE_TERMS ? this.sessionOf(person, name, at) : undefined
-    const full = cleanUsageEvent(name, { ...properties, install_id: this.installId(), surface, app_version: version, os, schema: Math.min(terms, USAGE_TERMS), ...(session ? { session } : {}) }, true, terms)
+    const session = person ? this.sessionOf(person, name, at) : undefined
+    const full = cleanUsageEvent(name, { ...properties, install_id: this.installId(), surface, app_version: version, os, schema: USAGE_SCHEMA, ...(session ? { session } : {}) }, true)
     if (!full) return
     const profileId = person ? this.deps.personId(person) : undefined
     this.queue.push({ name: full.name, properties: full.properties, ...(profileId ? { profileId } : {}), at })

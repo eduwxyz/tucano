@@ -95,7 +95,7 @@ describe('the usage data, from the real core', () => {
     await owner.call('addConnector', { input: { name: `Conector ${MARK}`, kind: 'remote', url: `http://127.0.0.1:9/${MARK}` } }).catch(() => {})
     await owner.call('createChannel', { name: '' }).catch(() => {}) // an error a person is shown
 
-    for (const name of ['app_opened', 'skin_chosen', 'agent_created', 'person_action', 'turn_completed', 'routine_run', 'connector_added', 'error_shown']) await arrive(name)
+    for (const name of ['app_opened', 'skin_chosen', 'agent_created', 'person_action', 'turn_completed', 'routine_run', 'connector_added', 'error_shown', 'session_started', 'computer_daily']) await arrive(name)
 
     for (const c of captured) {
       expect(c.body.toLowerCase()).not.toContain(MARK)
@@ -105,13 +105,11 @@ describe('the usage data, from the real core', () => {
       expect(c.body).not.toContain(db.ownerId())
       expect(c.headers['openpanel-client-id']).toBe('392e8c7c-191e-4c13-bb3a-7f079f794a9c')
       expect(c.event.type).toBe('track')
-      expect(c.event.payload.properties).toMatchObject({ surface: 'desktop', schema: 1, install_id: expect.stringMatching(/^[0-9a-f-]{36}$/) })
+      expect(c.event.payload.properties).toMatchObject({ surface: 'desktop', schema: 2, install_id: expect.stringMatching(/^[0-9a-f-]{36}$/) })
     }
-    // A yes to the first terms: nothing of what came with the second goes, whatever a window hands over.
-    await owner.call('trackUsage', { events: [{ name: 'control_used', props: { control: 'Sidebar.newAgent', how: 'press' } }, { name: 'screen_opened', props: { screen: 'board' } }, { name: 'display_daily', props: { width: 100 } }] })
-    await flush()
-    for (const name of ['session_started', 'control_used', 'screen_opened', 'agent_first_reply', 'computer_daily', 'display_daily']) expect(names()).not.toContain(name)
-    for (const c of captured) for (const key of ['session', 'model_name']) expect(c.event.payload.properties).not.toHaveProperty(key)
+    const first = (name: string): Record<string, unknown> => captured.find((c) => c.event.payload.name === name)!.event.payload.properties
+    expect(first('session_started')).toMatchObject({ client: 'desktop', skin: 'mata' })
+    expect(first('computer_daily')).toMatchObject({ cores: expect.any(Number), memory_gb: expect.any(Number), chip: expect.any(String) })
     const made = captured.find((c) => c.event.payload.name === 'agent_created')!.event.payload.properties
     expect(made).toMatchObject({ engine: 'codex', model: 'custom', computer: 'none', source: 'manual' })
     const wrote = captured.filter((c) => c.event.payload.name === 'person_action').map((c) => c.event.payload.properties)
@@ -177,10 +175,8 @@ describe('the usage data, from the real core', () => {
     for (const method of ['snapshot', 'people', 'inbox', 'activity']) expect(JSON.stringify(await owner.call(method, {}).catch(() => null))).not.toContain(theirs)
   })
 
-  it('with a yes to today’s terms, tells the whole path of making an agent, in order, and still nothing anyone wrote', async () => {
+  it('tells the whole path of making an agent, in order, and still nothing anyone wrote', async () => {
     const bia = core.connect()
-    await owner.call('updateSettings', { patch: { telemetryTerms: 2 } })
-    expect((await owner.call<{ settings: Settings }>('snapshot')).settings.telemetryFull).toBe(true)
     captured.length = 0
     // As a window hands it over: a few seconds later, saying how long before.
     await bia.call('trackUsage', {
@@ -196,7 +192,6 @@ describe('the usage data, from the real core', () => {
     await owner.call('saveAgent', { agent: { ...lia, id: `novo-${MARK}`, name: `Novo ${MARK}`, handle: 'novo', modelId: `codex:acme-${MARK}/gpt-5.5-${MARK}` }, channelIds: [] })
     await owner.call('sendMessage', { conversationId: await owner.call<string>('openDm', { agentId: `novo-${MARK}` }), text: `oi ${MARK}` })
     await arrive('agent_first_reply')
-    await arrive('computer_daily')
 
     const at = (c: Captured): number => Date.parse(String(c.event.payload.properties['__timestamp']))
     const path = [...captured].sort((a, b) => at(a) - at(b)).map((c) => c.event.payload)
@@ -210,8 +205,6 @@ describe('the usage data, from the real core', () => {
     // One visit, from the window's clicks to the reply the core saw.
     expect(new Set(steps.map((e) => e.properties['session'])).size).toBe(1)
     expect(steps[0]!.properties['session']).toMatch(/^[0-9a-f-]{36}$/)
-    expect(path.find((e) => e.name === 'session_started')!.properties).toMatchObject({ client: 'desktop', skin: 'olinda' })
-    expect(path.find((e) => e.name === 'computer_daily')!.properties).toMatchObject({ cores: expect.any(Number), memory_gb: expect.any(Number), chip: expect.any(String) })
     expect(path.find((e) => e.name === 'display_daily')!.properties).toMatchObject({ width: 1440, height: 900, card: 'Apple M2 Pro', client: 'desktop' })
     for (const e of path) expect(e.properties['schema']).toBe(2)
     for (const c of captured) {

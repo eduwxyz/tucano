@@ -34,7 +34,7 @@ sends nothing. A panel closed without an answer never comes back, unless it says
 - **An answer**, with the panel, the step, the version, the system, the language and the install's random id, the same the
   surveys use. It has nothing to do with the [usage data](telemetry.md)'s ids.
 - **An email** goes alone: no install id, no version, and only the day it came. It can't be tied to the answers.
-- With the usage data on (second terms), the `panel` event says a panel was shown, answered or closed, never what was said.
+- With the usage data on, the `panel` event says a panel was shown, answered or closed, never what was said.
 
 ## The code
 

@@ -67,7 +67,7 @@ import { ENGINE_LOGOS } from '../engine-logos'
 import { AgentAvatar, Icon, ownColor, TucaMark } from './ui'
 import { finishOnboarding, onboardingStep } from '../usage-onboarding'
 import { UsageLockNote } from './UsageSetting'
-import { USAGE_PRIVACY_URL, USAGE_TERMS } from '../../../shared/usage-telemetry'
+import { USAGE_PRIVACY_URL } from '../../../shared/usage-telemetry'
 
 // The opening plays once per run of the app, not again when the language changes.
 let opened = false
@@ -191,7 +191,6 @@ export function Intro(): ReactNode {
         // Saved either way, ticked or not: the answer is the person's, not a default.
         telemetry: share,
         telemetryInvited: true,
-        ...(share ? { telemetryTerms: USAGE_TERMS } : {}),
         onboarding: { ...o, done: true, channel: channelId }
       })
       finishOnboarding(share && !getState().settings.telemetryLock, mode, modelInfo(agent.modelId)?.engine)
