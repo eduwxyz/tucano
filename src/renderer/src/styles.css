@@ -11465,8 +11465,10 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 
 /* panes: waiting, sources, care */
 .wk-pane { padding: 30px 32px 40px; display: grid; gap: 14px; align-content: start; }
-.wk-pane-head { padding-right: 36px; }
-.wk-pane-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 6px; }
+/* The panel's two buttons are over its top and take 76 of the right edge. The pane already leaves 32: with these, 8 more
+   than they take. Its own button goes below the words where there is no room beside them. */
+.wk-pane-head { padding-right: 52px; }
+.wk-pane-head { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; margin-bottom: 6px; }
 .wk-pane-head__icon { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
 .wk-pane-head > div:not(.wk-pane-head__actions) { flex: 1; }
 .wk-pane-head h2 { margin: 0 0 3px; font-size: 20px; letter-spacing: -0.015em; }
