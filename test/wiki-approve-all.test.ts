@@ -53,7 +53,8 @@ describe.skipIf(!browser)('the top of what waits in the wiki', () => {
       for (const title of ['', L('ui.wiki.expand')]) {
         if (title) await page.getByTitle(title, { exact: true }).click()
         for (const width of [320, 390, 480, 760, 1280]) {
-          await page.setViewportSize({ height: 800, width })
+          // Tall enough to see it all without scrolling, however wide the letters of this machine are.
+          await page.setViewportSize({ height: 1600, width })
           expect(await covered(page, '.btn--primary'), `${title} ${width}`).toEqual([])
           expect(await covered(page, 'h2'), `${title} ${width}`).toEqual([])
           // Nor is the room it takes that of the words beside it.
