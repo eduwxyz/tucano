@@ -267,6 +267,19 @@ export function useJustEnded(on: boolean, ms: number): boolean {
   return ended
 }
 
+// Working: three dots that breathe one after another; just finished, green for a moment, then gone.
+export function WorkingDots({ working }: { working: boolean }): ReactNode {
+  const done = useJustEnded(working, 1500)
+  if (!working && !done) return null
+  return (
+    <span className={`working-dots ${done ? 'is-done' : ''}`} title={working ? L('ui.sidebar.working') : undefined}>
+      <i />
+      <i />
+      <i />
+    </span>
+  )
+}
+
 // The toucan asleep: an empty page with nothing waiting. The z's drift up.
 export function SleepingToucan({ size = 120 }: { size?: number }): ReactNode {
   return (

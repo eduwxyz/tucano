@@ -57,6 +57,7 @@ describe("the window's messages", () => {
     expect(store.isWorking(before, 'c1')).toBe(true)
     expect(store.workingIds(before, 'c1', 'root')).toEqual(['reply'])
     expect(store.workingIds(before, 'c1')).toEqual([])
+    expect(store.workingAgentsIn(before, 'c1')).toEqual(['a1'])
     emit({ type: 'delta', id: 'reply', text: 'Olá, ' })
     emit({ type: 'delta', id: 'reply', text: 'Edu' })
     expect(store.getState()).toBe(before)
