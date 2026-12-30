@@ -11,7 +11,7 @@ import { confirmDialog } from '../Dialogs'
 import { ago, Icon } from '../ui'
 import { DocAccessDialog } from './DocAccess'
 import { WhoAvatar } from './doc-ui'
-import { useActors, useRoutineOf, type AccessWords } from './useDocs'
+import { newTurn, useActors, useRoutineOf, type AccessWords } from './useDocs'
 
 export interface History {
   versions: DocVersion[]
@@ -77,6 +77,7 @@ export function DocAbout({ doc, folder, tree, words, may, history, historyError,
   const official = doc.officialVersion !== null && doc.officialVersion < doc.version
 
   const revert = async (v: DocVersion): Promise<void> => {
+    newTurn()
     const ok = await confirmDialog({
       title: L('ui.docs.docAbout.goBackToVersionN', { n: v.n }),
       body: L('ui.docs.docAbout.itBecomesVersionVersionThe', { version: doc.version + 1 }),
@@ -192,7 +193,7 @@ export function DocAbout({ doc, folder, tree, words, may, history, historyError,
         <Fold title={L('ui.docs.docAbout.whoSeesIt')} meta={words.short(folder.id)}>
           <p className="dc-who-words">{words.long(folder.id)}</p>
           {admin && !folder.privateTo && (
-            <button className="btn btn--sm" onClick={() => setAccess(true)}>
+            <button className="btn btn--sm" onClick={() => (newTurn(), setAccess(true))}>
               {L('ui.docs.docAbout.changeAccess')}
             </button>
           )}

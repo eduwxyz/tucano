@@ -1,14 +1,14 @@
 // What a person does with one file: open, download, rename, move, send to the trash. The same menu in
 // a folder's row and at the top of an open document; the windows it opens live here too.
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
-import { docUrl, type Doc } from '../../../../shared/docs'
+import { docUrl, type Doc, type DocsTree } from '../../../../shared/docs'
 import { call } from '../../rpc'
 import { navigate, toast } from '../../store'
 import { message } from '../Invite'
 import type { MenuItem } from '../Dialogs'
 import { FolderPicker, NameDialog } from './doc-ui'
-import { pathText, useDocs } from './useDocs'
+import { liveDocs, mayEdit, newTurn, pathText, treeNow, useDocs } from './useDocs'
 
 // Down to the computer. (The file itself is served at docUrl; the browser or the app saves it.)
 export function downloadDoc(doc: Pick<Doc, 'id' | 'name'>): void {
@@ -33,12 +33,21 @@ export function sendToWiki(doc: Pick<Doc, 'id' | 'name' | 'status'>, forAll: boo
 
 const extOf = (name: string): string => (name.lastIndexOf('.') > 0 ? name.slice(name.lastIndexOf('.')) : '')
 
-export function useDocActions(onGone?: (doc: Doc) => void): { items: (doc: Doc, may: boolean, open?: () => void) => MenuItem[]; dialogs: ReactNode } {
+const fileToWiki = (doc: Doc, tree: DocsTree): void => {
+  sendToWiki(doc, tree.forAll.includes(doc.folderId))
+}
+
+// `search`: the words in the search of its page, which is the same page while they change.
+export function useDocActions(onGone?: (doc: Doc) => void, search?: string): { items: (doc: Doc, may: boolean, open?: () => void) => MenuItem[]; dialogs: ReactNode } {
   const { tree } = useDocs()
   const [renaming, setRenaming] = useState<Doc | null>(null)
   const [moving, setMoving] = useState<Doc | null>(null)
 
+  // Another search, or another page: no window of the one before.
+  useLayoutEffect(() => () => void newTurn(), [search])
+
   const trash = (doc: Doc): void => {
+    newTurn()
     call('docTrash', { id: doc.id }).then(
       () => {
         toast(L('ui.docs.docActions.nameWentToTheTrash', { name: doc.name }), {
@@ -55,14 +64,39 @@ export function useDocActions(onGone?: (doc: Doc) => void): { items: (doc: Doc, 
     )
   }
 
+  // The open menu keeps the file from when it opened, and someone else may have renamed it, moved it, deleted it or
+  // sent another version since: what opens a window or goes to the wiki goes by the last answer, or by the one on its
+  // way. Downloading it and sending it to the trash only need which file it is.
+  const withFileNow = async (doc: Doc, act: (now: Doc, latest: DocsTree) => void, needs: 'view' | 'edit' = 'edit'): Promise<void> => {
+    // What opens no window is done all the same, whatever the person does next.
+    const isTurn = needs === 'edit' ? newTurn() : (): boolean => true
+    let latest: DocsTree
+    try {
+      latest = await treeNow()
+    } catch (e) {
+      return toast(`${L('ui.docs.docUi.iCouldntOpenYourDocuments')} ${message(e)}`.trim())
+    }
+    if (!isTurn()) {
+      return
+    }
+    const now = liveDocs(latest).find((d) => d.id === doc.id)
+    if (!now) {
+      toast(L('ui.docs.documents.thatFileOrFolderIsntHere'))
+    } else if (needs === 'view' || mayEdit(latest, now.folderId)) {
+      act(now, latest)
+    } else {
+      toast(L('ui.docs.docFolder.youCanOnlyReadThisFolder'))
+    }
+  }
+
   const items = (doc: Doc, may: boolean, open?: () => void): MenuItem[] => [
     ...(open ? ([{ label: L('ui.docs.docActions.open'), icon: 'eye', onClick: open }] as MenuItem[]) : []),
     { label: L('ui.docs.docActions.download'), icon: 'down', onClick: () => downloadDoc(doc) },
-    ...(doc.trashedAt ? [] : ([{ label: L('ui.docs.docActions.sendToTheWiki'), icon: 'book', onClick: () => sendToWiki(doc, !!tree?.forAll.includes(doc.folderId)) }] as MenuItem[])),
+    ...(doc.trashedAt ? [] : ([{ label: L('ui.docs.docActions.sendToTheWiki'), icon: 'book', onClick: () => void withFileNow(doc, fileToWiki, 'view') }] as MenuItem[])),
     ...(may
       ? ([
-          { label: L('ui.docs.docActions.rename'), icon: 'edit', onClick: () => setRenaming(doc) },
-          { label: L('ui.docs.docActions.moveToAnotherFolder'), icon: 'folder', onClick: () => setMoving(doc) },
+          { label: L('ui.docs.docActions.rename'), icon: 'edit', onClick: () => void withFileNow(doc, setRenaming) },
+          { label: L('ui.docs.docActions.moveToAnotherFolder'), icon: 'folder', onClick: () => void withFileNow(doc, setMoving) },
           'separator',
           { label: L('ui.docs.docActions.sendToTheTrash'), icon: 'trash', danger: true, onClick: () => trash(doc) }
         ] as MenuItem[])
