@@ -13,7 +13,7 @@ import { RoutinePrompt } from '../RoutinePrompt'
 import { AgentAvatar, agentHex, Icon } from '../ui'
 import { useDone, useNeeds, useNow } from './hooks'
 import { DoneRow, Face, startWithTuca } from './Home'
-import { clock, DAY, dayStart, dayTitle, mostActive, routineRuns, type Done as DoneItem } from './leve-data'
+import { clock, DAY, daysSince, dayStart, dayTitle, mostActive, routineRuns, type Done as DoneItem } from './leve-data'
 import { PageHead, Tabs } from './Leve'
 import { ActivityLog } from './team/ActivityLog'
 import { ActivityRoutines } from './team/ActivityRoutines'
@@ -394,6 +394,10 @@ function Owner({ agentId, size }: { agentId: string; size: number }): ReactNode 
   return agent ? <AgentAvatar agent={agent} size={size} still /> : null
 }
 
+// The day a routine runs next, in a word: "today", "tomorrow", "Fri".
+export const dayWord = (t: number, now: number): string =>
+  dayStart(t) === dayStart(now) ? L('ui.leve.done.today2') : daysSince(t, now) === -1 ? L('ui.leve.done.tomorrow') : new Date(t).toLocaleDateString(locale(), { weekday: 'short' }).replace('.', '')
+
 function Pop({ block, agents, now, close }: { block: Block; agents: Agent[]; now: number; close: () => void }): ReactNode {
   const r = block.routine
   const agent = agents.find((a) => a.id === r.agentId)
@@ -413,7 +417,7 @@ function Pop({ block, agents, now, close }: { block: Block; agents: Agent[]; now
       <strong className="lv-pop__title">{r.name}</strong>
       <span className="lv-muted">
         {scheduleWords(r.schedule).replace(/^./, (c) => c.toUpperCase())}
-        {!off && r.nextAt && r.nextAt > now ? ` · ${L('ui.leve.done.next')} ${dayStart(r.nextAt) === dayStart(now) ? L('ui.leve.done.today2') : dayStart(r.nextAt) === dayStart(now) + DAY ? L('ui.leve.done.tomorrow') : new Date(r.nextAt).toLocaleDateString(locale(), { weekday: 'short' }).replace('.', '')}, ${clock(r.nextAt)}` : ''}
+        {!off && r.nextAt && r.nextAt > now ? ` · ${L('ui.leve.done.next')} ${dayWord(r.nextAt, now)}, ${clock(r.nextAt)}` : ''}
       </span>
       <RoutinePrompt text={r.prompt} className="lv-quote" buttonClass="lv-link" quote lines={5} perLine={40} />
       <div className="lv-pop__actions">

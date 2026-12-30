@@ -117,7 +117,12 @@ export function describeRoutine(r: Pick<Routine, 'schedule' | 'trigger'>, connec
 export function when(at: number): string {
   const d = new Date(at)
   const hm = d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
-  const day = (n: number): string => new Date(Date.now() + n * 86_400_000).toDateString()
+  // By the calendar: a day has 23 or 25 hours when the clocks change.
+  const day = (n: number): string => {
+    const other = new Date()
+    other.setDate(other.getDate() + n)
+    return other.toDateString()
+  }
   if (d.toDateString() === day(0)) return L('ui.routines.todayHm', { hm })
   if (d.toDateString() === day(1)) return L('ui.routines.tomorrowHm', { hm })
   if (d.toDateString() === day(-1)) return L('ui.routines.yesterdayHm', { hm })

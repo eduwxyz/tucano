@@ -17,6 +17,9 @@ export const dayStart = (t: number): number => {
   return d.getTime()
 }
 
+// How many days of the calendar ago: 1 is yesterday, and -1 tomorrow. Rounded: a day has 23 or 25 hours when the clocks change.
+export const daysSince = (t: number, now: number): number => Math.round((dayStart(now) - dayStart(t)) / DAY)
+
 // ---------- one look per change ----------
 
 // What a screen takes from the messages the app holds, conversation by conversation. A conversation is gone over again only
@@ -400,7 +403,7 @@ export function ago(t: number, now: number): string {
   if (min < 1) return L('ui.leve.leveData.now')
   if (min < 60) return L('ui.leve.leveData.minMinAgo', { min })
   if (dayStart(t) === dayStart(now)) return clock(t)
-  if (dayStart(t) === dayStart(now) - DAY) return L('ui.leve.leveData.yesterdayClock', { clock: clock(t) })
+  if (daysSince(t, now) === 1) return L('ui.leve.leveData.yesterdayClock', { clock: clock(t) })
   return new Date(t).toLocaleDateString(locale(), { day: 'numeric', month: 'numeric' })
 }
 
@@ -411,7 +414,7 @@ export function shortAgo(t: number, now: number): string {
   if (min < 1) return L('ui.leve.leveData.now')
   if (min < 60) return `${min} min`
   if (dayStart(t) === dayStart(now)) return `${Math.floor(min / 60)} h`
-  const days = Math.round((dayStart(now) - dayStart(t)) / DAY)
+  const days = daysSince(t, now)
   if (days === 1) return L('ui.leve.leveData.yesterday')
   if (days < 7) return new Date(t).toLocaleDateString(locale(), { weekday: 'short' }).replace('.', '')
   return new Date(t).toLocaleDateString(locale(), { day: 'numeric', month: 'numeric' })
@@ -420,7 +423,7 @@ export function shortAgo(t: number, now: number): string {
 // How long ago by the day, for what lasts days or weeks (where a browser is signed in): "hoje", "ontem",
 // "há 6 dias", "há 3 semanas", and past two months the date ("em 03/09").
 export function daysAgo(t: number, now: number): string {
-  const days = Math.max(0, Math.round((dayStart(now) - dayStart(t)) / DAY))
+  const days = Math.max(0, daysSince(t, now))
   if (days === 0) return L('ui.leve.leveData.today')
   if (days === 1) return L('ui.leve.leveData.yesterday')
   if (days < 14) return L('ui.leve.leveData.daysDaysAgo', { days })
@@ -431,7 +434,7 @@ export function daysAgo(t: number, now: number): string {
 
 export function dayTitle(day: number, now: number): string {
   if (day === dayStart(now)) return L('ui.leve.leveData.today2')
-  if (day === dayStart(now) - DAY) return L('ui.leve.leveData.yesterday2')
+  if (daysSince(day, now) === 1) return L('ui.leve.leveData.yesterday2')
   const s = new Date(day).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }).replace('-feira', '') // "Segunda, 23 de novembro"
   return s.charAt(0).toLocaleUpperCase(locale()) + s.slice(1)
 }
