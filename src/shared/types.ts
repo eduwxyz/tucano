@@ -825,6 +825,13 @@ export interface Settings {
   orgLayout?: Record<string, { x: number; y: number }> // the organogram's cards placed by hand (an agent's id, or 'me'); unset: laid out on its own
   browserProxy?: { when: ProxyWhen; label?: string } // the agents' browsers' own proxy: when it is used, and (computed) its address, with no user or password
   browserJev?: boolean // Jev finds what agents click in their browsers (each click sends the page to TypeSafe)
+  // The extensions the agents' browser carries (core/chrome-addons.ts), one switch each: what is on is
+  // downloaded and loaded into the next session's browser, what is off leaves the disk.
+  browserAddOns?: BrowserAddOns
+  addOns?: AddOnsInfo // computed: where each of them is, for the rows' own lines
+  // For a page that moves on its own and a video that starts talking: the agent's browser asks for less
+  // motion and for nothing to play by itself, so a click lands where the element was.
+  browserAccessibility?: boolean
   memoryModel: string // summarizes conversations and extracts memories
   memoryLearning: 'approve' | 'auto' | 'off' // what extracted memories about me become
   repliesAtOnce?: number // replies running at once in one conversation (1 to 6); a new prompt past it waits its turn. Unset: 6, the most the app runs at once
@@ -948,10 +955,31 @@ export type BrowserOp =
   | 'close'
   | 'clear'
   | 'input'
+  | 'prepare_login' // fill a Vault login in the page (the lane drops its extensions for it)
   | 'headful' // the page is a bot check: the same lane, in a real window (chrome.ts)
   | 'exit' // from now on it goes out to the internet this way ({ way }), and opens { url } again
   | 'captcha' // looks at the page's captcha, ticks its box ({ tick }) or answers its puzzle ({ moves }): chrome-captcha.ts
   | 'forget' // signs the profile out of one site ({ site }): its cookies and what it stored go, the rest stays
+
+
+// The extensions an agent's browser can carry (shared/addons.ts lists them), each with its own switch.
+export type AddOn = 'ads' | 'cookies' | 'consent' | 'popups' | 'clutter' | 'defuddle'
+export type BrowserAddOns = Partial<Record<AddOn, boolean>>
+
+// Where one of them is. On means downloaded and loaded into the browser of the next session; off removes
+// the folder, so the switch is the install. 'waiting' is the moment between the switch and the download.
+export interface AddOnStep {
+  state: 'waiting' | 'preparing' | 'ready' | 'failed'
+  error?: string // why it didn't land: the lane keeps working without it
+  note?: string // landed, but not set up the way the app sets it up: the store's build moved a line
+}
+
+// What the settings page shows of them: Chrome for Testing, which the three share (the branded build has
+// refused a folder of extensions since version 158), and each switched-on extension.
+export interface AddOnsInfo {
+  browser: AddOnStep & { progress?: { received: number; total: number } } // bytes of the browser
+  extensions: Partial<Record<AddOn, AddOnStep>>
+}
 
 // What I do on the agent's browser from the panel, when it has no window of its own
 // (Tucano as a server): x and y are fractions of the screen. A mouse sends its press, its moves and its release
@@ -991,6 +1019,7 @@ export interface BrowserReply {
   captchaWrong?: boolean // whether it said the answer just handed in was wrong, where it says so
   picture?: { data: string; w: number; h: number } // the one still there alone, base64 JPEG, for that op
   exit?: BrowserExit // the way it goes out to the internet now, when it isn't the usual one (core/exits.ts)
+  reopened?: boolean // prepare_login: the lane came back without its extensions, so the page is a new one
 }
 
 // An agent's browser as the side panel shows it (spec §24): the last frame and what it did.
