@@ -294,7 +294,7 @@ function HarnessRow({ engine, st, picked, toggle }: { engine: EngineId; st: Engi
         ) : found && st.route ? (
           <span className={`tag ${ROUTE()[st.route].tone}`}>{ROUTE()[st.route].label}</span>
         ) : st.installed ? (
-          <span className="tag tag--warn">{L('ui.harness.notSignedIn2')}</span>
+          <span className="tag tag--warn">{st.noModels ? L('ui.harness.noModels') : L('ui.harness.notSignedIn2')}</span>
         ) : null}
         {/* A harness that signs in to providers lists models already (OpenCode 2 its free ones, with no
             sign-in), so Entrar never shows: this adds one more, OpenCode Go or a key of the person's. */}

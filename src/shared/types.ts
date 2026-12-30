@@ -63,6 +63,8 @@ export interface EngineStatus {
   off?: boolean // the person didn't pick this harness: no agent runs on it
   soon?: boolean // the app can't run agents on it yet
   checking?: boolean // not checked yet: the app has just opened for the first time
+  noModels?: boolean // signed in, but it listed no model to run (`account` says why): not a missing sign-in
+  grokBuild?: boolean // Cursor's CLI after it became Grok Build: one name per model, and the effort apart
 }
 
 // A reserve model and the login it runs on (one of settings.accounts, of the model's harness; unset: its usual login).
