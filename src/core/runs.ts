@@ -667,6 +667,9 @@ export class Runner {
   private routing = 0
   private spent = new Spent() // logins that ran out lately, by harness: see shared/primary-login
   private controllers = new Map<string, Control>()
+  // For each look at what changed under way (readChanges), the replies at work at some moment of it: one may start,
+  // write and end while the computer is asked, and was still a colleague at work when its files were written.
+  private looking = new Set<Set<string>>()
   // "agentId:connectorId" → until when its next change goes without a card: the use an access "asking
   // before each use" was approved for (decide), so that yes isn't followed by a second card for the same thing.
   private passOnce = new Map<string, number>()
@@ -2888,6 +2891,7 @@ export class Runner {
     const control: Control = { ctl: new AbortController(), msg }
     control.flush = () => flush() // a steer's row goes in after the words streamed so far
     this.controllers.set(msg.id, control)
+    for (const atWork of this.looking) atWork.add(msg.id)
     this.arrived(agent.id, replyTo)
     if (replyTo) {
       for (const note of this.forStart.get(replyTo) ?? []) this.steerIn(conv.id, msg.threadId, note, msg.id)
@@ -6407,6 +6411,8 @@ ${note}`,
   // file tools outside them. A place where it changed nothing was only read here.
   private async readChanges(reply: Message, edits?: Edits): Promise<void> {
     const { db } = this.deps
+    const atWork = new Set(this.controllers.keys())
+    this.looking.add(atWork)
     try {
       if (reply.author.kind !== 'agent') return
       const agentId = reply.author.id
@@ -6420,7 +6426,7 @@ ${note}`,
       const now = (m: Message): Message => this.controllers.get(m.id)?.msg ?? db.message(m.id) ?? m
       const since = this.jobOf(reply.run?.job)?.createdAt ?? reply.run?.startedAt ?? reply.at
       const team = (): Message[] => (reply.run?.job ? db.repliesOfJob(reply.run.job, since) : []).filter((m) => m.id !== reply.id).map(now)
-      const others = (): Message[] => [...new Map([...team(), ...[...this.controllers.values()].map((c) => c.msg)].filter((m) => m.id !== reply.id).map((m) => [m.id, m])).values()]
+      const others = (): Message[] => [...new Map([...team(), ...[...atWork].flatMap((id) => { const m = this.controllers.get(id)?.msg ?? db.message(id); return m ? [m] : [] })].filter((m) => m.id !== reply.id).map((m) => [m.id, m])).values()]
       // What an earlier reply already showed as its own, and reads the same now, wasn't changed by this one: it was only
       // written over (a branch looked at and back) or saved. Shown there as somebody else's, it is this one's, done while
       // that one was reading.
@@ -6485,6 +6491,8 @@ ${note}`,
       if (told(changes) !== told(had) || !this.controllers.has(msg.id)) this.update(msg, { run: { ...msg.run, changes: changes.length ? changes : undefined } })
     } catch (e) {
       if (!this.paused) console.error('[changes]', e) // closing, there is nowhere left to keep it
+    } finally {
+      this.looking.delete(atWork)
     }
   }
 

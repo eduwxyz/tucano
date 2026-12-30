@@ -27,6 +27,8 @@ const NAMES = ['claude', 'codex', 'opencode', 'pi', 'antigravity', 'cursor', 'gr
 
 const system: Record<string, string> = {}
 let dir: string, db: Db, gateway: Gateway, runner: Runner, plays: Record<string, Play[]>
+// The next look at what a copy changed waits for it to open, as Git slow to answer does (Windows): `done` when it came.
+let slowLook: { wait: Promise<void>; done: () => void } | undefined
 const env: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'a', GIT_AUTHOR_EMAIL: 'a@b.c', GIT_COMMITTER_NAME: 'a', GIT_COMMITTER_EMAIL: 'a@b.c' }
 const git = (cwd: string, ...args: string[]): string => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim()
 const bash = (command: string): Promise<ReturnType<typeof textResult>> =>
@@ -60,6 +62,7 @@ const gate = (): { open: () => void; wait: Promise<void> } => {
 beforeEach(async () => {
   dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'follow-')))
   plays = { lia: [], rui: [] }
+  slowLook = undefined
   db = new Db(join(dir, 'server.db'))
   gateway = new Gateway()
   await gateway.start()
@@ -71,7 +74,16 @@ beforeEach(async () => {
     emit: () => {},
     workDir: join(dir, 'work'),
     dataDir: dir,
-    computers: { call: async (_a: Agent, name: string, args: Record<string, unknown>) => ({ result: name === 'bash' ? await bash(String(args['command'])) : textResult('ok') }) } as unknown as Computers
+    computers: {
+      call: async (_a: Agent, name: string, args: Record<string, unknown>) => {
+        const slow = name === 'bash' && String(args['command']).includes('# Tucano: what this work changed') ? slowLook : undefined
+        if (slow) slowLook = undefined
+        await slow?.wait
+        const result = name === 'bash' ? await bash(String(args['command'])) : textResult('ok')
+        slow?.done()
+        return { result }
+      }
+    } as unknown as Computers
   })
   db.saveAgent(agent('lia'))
   db.saveAgent(agent('rui', { reportsTo: 'lia' }))
@@ -183,6 +195,44 @@ describe('the files', () => {
     await until(() => last().run!.changes)
     expect(last().run!.changes![0]!.files).toMatchObject([{ path: 'a.txt' }, { path: 'b.txt', adds: 2 }])
     expect(last().run!.changes![0]!.mine).toEqual(['b.txt'])
+  })
+
+  it('a reply that only read, looked at slowly, doesn’t take what the next one wrote and ended meanwhile', async () => {
+    const seed = join(dir, 'seed')
+    mkdirSync(seed)
+    git(seed, 'init', '-qb', 'main')
+    writeFileSync(join(seed, 'a.txt'), 'one\n')
+    git(seed, 'add', '.')
+    git(seed, 'commit', '-qm', 'start')
+    git(dir, 'clone', '-q', '--bare', seed, 'loja.git')
+    git(dir, 'clone', '-q', 'loja.git', 'loja')
+    let copy = ''
+    plays.lia!.push(
+      async (call) => {
+        await call('work_copy', { _stage: 'Abrir', project: join(dir, 'loja'), topic: 'lento' })
+        copy = db.workCopies()[0]!.path
+        await call('bash', { _stage: 'Mudar', command: `cd '${copy}' && echo novo > b.txt` })
+        return 'Mudei.'
+      },
+      async (call) => (await call('bash', { _stage: 'Ler', command: `cd '${copy}' && cat a.txt` }), 'Só olhei.'),
+      async (call) => (await call('bash', { _stage: 'Mudar', command: `cd '${copy}' && echo mais >> b.txt` }), 'Mudei de novo.')
+    )
+    await runner.send('dm', 'muda')
+    await runner.idle()
+    await until(() => last().run!.changes)
+    let looked = (): void => {}
+    const slow = { ...gate(), seen: new Promise<void>((r) => (looked = r)) }
+    slowLook = { wait: slow.wait, done: looked }
+    await runner.send('dm', 'olha')
+    await runner.idle()
+    await runner.send('dm', 'mais')
+    await runner.idle()
+    slow.open()
+    await slow.seen
+    await new Promise((r) => setTimeout(r, 200))
+    expect(replies()[1]!.run!.changes).toBeUndefined()
+    await until(() => replies()[2]?.run?.changes)
+    expect(replies()[2]!.run!.changes![0]).toMatchObject({ files: [{ path: 'b.txt', adds: 2 }] })
   })
 
   it('two agents in one copy at once: each reply has its own, also when the other one’s was read first', async () => {
