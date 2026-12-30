@@ -950,6 +950,7 @@
   "core.engines.antigravity.antigravityEndedWithoutA": "Antigravity ended without a reply ({hasStatus, select, true {{status}} other {?}}).",
   "core.engines.antigravity.antigravityExitedWithout": "Antigravity exited without a reply (code {hasCode, select, true {{code}} other {?}}).",
   "core.engines.antigravity.antigravityIsntSignedInOpen": "Antigravity isn't signed in. Open a terminal, run agy and sign in with your Google account.",
+  "core.engines.antigravity.antigravityStoppedOnDenied": "Antigravity stopped because a tool permission was denied ({actions}).",
   "core.engines.antigravity.noteFromTucanoAttachedImages": "\n\n(Note from Tucano: attached images reach you by name only, as [attached image: name], because Antigravity CLI doesn't take images with the message. To see one, call the view_image tool with that name before answering about it.)",
   "core.engines.antigravity.noteFromTucanoTheImagesAttached": "\n\n(Note from Tucano: the images attached in this conversation couldn't be shown to you, because Antigravity CLI doesn't take images. If you're asked about an image, say you couldn't see it.)",
   "core.engines.claude.claudeCodeEndedWithAnError": "Claude Code ended with an error ({subtype}).",

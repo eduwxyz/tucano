@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join, sep } from 'node:path'
 import { GATEWAY_NAME } from './claude'
 import { lastLines, num, parseJson, retryOnRefusal, runCli, type Parser } from './cli'
 import type { Engine, EngineEvent, Turn, Usage } from './types'
@@ -129,6 +129,18 @@ export function antigravityParser(): Parser {
           out.push({ type: 'error', message: why || L('core.engines.antigravity.antigravityEndedWithoutA', { status, hasStatus: !!status }) })
           return out
         }
+        // In headless mode (agy 1.5.30 through 1.6.6), an unmatched tool permission auto-denies and aborts the turn
+        // with status: SUCCESS, response: "", and denied_actions set — never treat that as a finished reply.
+        const denied = Array.isArray(r['denied_actions'])
+          ? r['denied_actions']
+              .map((d) => obj(d))
+              .map((d) => (typeof d['action'] === 'string' && d['action']) || (typeof d['display_name'] === 'string' && d['display_name']) || '')
+              .filter(Boolean)
+          : []
+        if (denied.length > 0) {
+          out.push({ type: 'error', message: L('core.engines.antigravity.antigravityStoppedOnDenied', { actions: denied.join(', ') }) })
+          return out
+        }
         if (!text && typeof r['response'] === 'string') text = r['response']
         // Nothing said and nothing done: an empty run, worth one more try (the engine retries on this message).
         // After a tool ran, running the turn again could do it twice; it ends as it is.
@@ -200,7 +212,51 @@ const imagesLeftOut = (): string =>
 // the login in it is, with the turn home's CLI config and Keychains symlink. Checked with agy 1.5.29.
 const permPath = (p: string): string => p.replace(/\\/g, '/')
 
-export function antigravitySettings(turn: Pick<Turn, 'mcpUrl' | 'web'>, home?: string): Record<string, unknown> {
+// Existing siblings along the ancestor chain from the turn's home up to the filesystem root,
+// excluding the turn's workspace and symlinks that resolve to an ancestor of the turn's home
+// (such as /var -> /private/var on macOS). Because agy matches read_file(<path>) by literal
+// prefix and deny beats allow, explicit deny rules on outside paths turn accidental built-in
+// read_file calls into normal tool errors so the model can recover instead of hitting headless
+// Ask and aborting the turn. Checked with agy 1.5.30 and 1.6.6.
+export function outsideTurnPaths(home: string): string[] {
+  let realHome: string
+  try {
+    realHome = realpathSync(home)
+  } catch {
+    return []
+  }
+  const turnRoot = dirname(realHome)
+  const paths: string[] = []
+  let cur = realHome
+  for (;;) {
+    const parent = dirname(cur)
+    if (parent === cur) break
+    const keep = basename(cur)
+    let entries: string[]
+    try {
+      entries = readdirSync(parent).sort()
+    } catch {
+      entries = []
+    }
+    for (const name of entries) {
+      if (name === keep) continue
+      if (parent === turnRoot && name === 'workspace') continue
+      const full = join(parent, name)
+      try {
+        const target = realpathSync(full)
+        const prefix = target.endsWith(sep) ? target : target + sep
+        if (realHome === target || realHome.startsWith(prefix)) continue
+      } catch {
+        // Broken symlink or unreadable entry: still safe to deny by its path.
+      }
+      paths.push(full)
+    }
+    cur = parent
+  }
+  return paths
+}
+
+export function antigravitySettings(turn: Pick<Turn, 'mcpUrl' | 'web'>, home?: string, extraReadDeny: readonly string[] = []): Record<string, unknown> {
   const tokenDenies = home ? ANTIGRAVITY_TOKENS.map((rel) => `read_file(${permPath(join(home, rel))})`) : []
   const readable = home ? [join(home, '.gemini', 'antigravity', 'brain'), join(home, '.gemini', 'antigravity-cli', 'brain'), join(home, '.gemini', 'antigravity-cli', 'mcp')].map(permPath) : []
   const config = home ? permPath(join(home, '.gemini', 'config')) : undefined
@@ -218,7 +274,9 @@ export function antigravitySettings(turn: Pick<Turn, 'mcpUrl' | 'web'>, home?: s
       deny: [
         'command(*)',
         'unsandboxed(*)',
-        ...(home ? [...tokenDenies, `read_file(${config})`, `read_file(${library})`] : ['read_file(*)']),
+        ...(home
+          ? [...tokenDenies, `read_file(${config})`, `read_file(${library})`, ...extraReadDeny.map((p) => `read_file(${permPath(p)})`)]
+          : ['read_file(*)']),
         'write_file(*)',
         'execute_url(*)',
         ...(turn.web ? [] : ['read_url(*)'])
@@ -287,7 +345,7 @@ export function antigravityTurnDirs(appDir: string, turn: Pick<Turn, 'system' | 
     // of their home, which a turn's own home doesn't have. Checked with agy 1.5.22/1.5.30 on servers.
     linkAntigravityTokens(realHome, home)
   }
-  writeFileSync(join(cli, 'settings.json'), JSON.stringify(antigravitySettings(turn, home), null, 2))
+  writeFileSync(join(cli, 'settings.json'), JSON.stringify(antigravitySettings(turn, home, outsideTurnPaths(home)), null, 2))
   writeFileSync(join(config, 'mcp_config.json'), JSON.stringify({ mcpServers: turn.mcpUrl ? { [GATEWAY_NAME]: { url: turn.mcpUrl } } : {} }, null, 2))
   if (turn.system && Buffer.byteLength(turn.system, 'utf8') <= RULES_MAX) writeFileSync(join(workspace, 'GEMINI.md'), turn.system)
   return { root, home, workspace }

@@ -950,6 +950,7 @@
   "core.engines.antigravity.antigravityEndedWithoutA": "O Antigravity terminou sem resposta ({hasStatus, select, true {{status}} other {?}}).",
   "core.engines.antigravity.antigravityExitedWithout": "O Antigravity saiu sem resposta (código {hasCode, select, true {{code}} other {?}}).",
   "core.engines.antigravity.antigravityIsntSignedInOpen": "O Antigravity não está logado. Abra o terminal, rode agy e entre com sua conta Google.",
+  "core.engines.antigravity.antigravityStoppedOnDenied": "O Antigravity parou porque uma permissão de ferramenta foi negada ({actions}).",
   "core.engines.antigravity.noteFromTucanoAttachedImages": "\n\n(Aviso do Tucano: as imagens anexadas chegam a você só pelo nome, como [imagem anexada: nome], porque o Antigravity CLI não recebe imagens junto da mensagem. Pra ver uma, chame a ferramenta view_image com esse nome antes de responder sobre ela.)",
   "core.engines.antigravity.noteFromTucanoTheImagesAttached": "\n\n(Aviso do Tucano: as imagens anexadas nesta conversa não puderam ser mostradas a você, porque o Antigravity CLI não aceita imagens. Se a pessoa perguntar sobre uma imagem, diga que não conseguiu vê-la.)",
   "core.engines.claude.claudeCodeEndedWithAnError": "O Claude Code terminou com erro ({subtype}).",
