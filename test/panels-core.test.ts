@@ -149,5 +149,6 @@ describe('what is matched here', () => {
     expect(db.panelFacts(false, at).phone).toBe(false) // on a server, a key may be a browser
     db.setKeyPush(you, 'h', { handle: 'x' })
     expect(db.panelFacts(false, at).phone).toBe(true)
+    db.close() // Windows can't delete the folder of an open database
   })
 })
