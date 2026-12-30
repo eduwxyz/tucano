@@ -2314,6 +2314,11 @@ export class Db {
     return (this.db.prepare("SELECT * FROM messages WHERE author_kind = 'agent' AND at >= ? AND run IS NOT NULL AND json_extract(run, '$.job') = ? ORDER BY at").all(since - 60_000, job) as Row[]).map((r) => this.toMessage(r))
   }
 
+  // Every agent's replies written down since then that say this anywhere in what they ran, in any work.
+  repliesSaying(text: string, since: number): Message[] {
+    return (this.db.prepare("SELECT * FROM messages WHERE author_kind = 'agent' AND at >= ? AND run IS NOT NULL AND instr(lower(run), lower(?)) > 0 ORDER BY at").all(since, JSON.stringify(text).slice(1, -1)) as Row[]).map((r) => this.toMessage(r))
+  }
+
   // A thread's summary, on its first message; leave `until` out to keep it (a hand edit).
   setThreadSummary(rootId: string, text: string, until?: number): void {
     const kept = until ?? this.message(rootId)?.threadSummary?.until ?? 0

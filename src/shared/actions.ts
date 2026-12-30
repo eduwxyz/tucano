@@ -517,20 +517,107 @@ export function takenAway(command: string): string[] {
   return [...new Set(out)]
 }
 
-// A command that only looks: every one in it reads or prints, and nothing is sent to a file.
-const LOOKS_ONLY = new Set(['cat', 'sed', 'grep', 'egrep', 'rg', 'head', 'tail', 'ls', 'wc', 'find', 'cd', 'echo', 'printf', 'nl', 'awk', 'sort', 'uniq', 'cut', 'tr', 'jq', 'pwd', 'test', '[', 'which', 'file', 'stat', 'tree', 'diff', 'true', 'less', 'column', 'xargs', 'set', 'date', 'basename', 'dirname'])
+// What only reads or prints.
+const LOOKS_ONLY = new Set(['cat', 'sed', 'grep', 'egrep', 'rg', 'head', 'tail', 'ls', 'wc', 'find', 'cd', 'echo', 'printf', 'nl', 'awk', 'sort', 'uniq', 'cut', 'tr', 'jq', 'pwd', 'test', '[', 'which', 'file', 'stat', 'tree', 'diff', 'true', 'less', 'column', 'xargs', 'set', 'date', 'basename', 'dirname', 'read', 'sleep', '[[', ':', 'exit', 'break', 'continue'])
 const GIT_LOOKS = new Set(['show', 'log', 'diff', 'status', 'grep', 'blame', 'branch', 'ls-files', 'rev-parse', 'merge-base', 'worktree', 'remote', 'fetch'])
-export function onlyLooks(command: string): boolean {
+// What a loop or a condition runs comes right after one of these: `do sed -i …` changes files.
+const BEFORE_COMMAND = new Set(['while', 'until', 'do', 'if', 'then', 'else', 'elif', 'time', '!'])
+const looks = (words: string[]): boolean => {
+  const w = words.slice(Math.max(0, words.findIndex((x) => !/^[A-Za-z_]\w*=/.test(x))))
+  const head = w[0] ?? ''
+  if (/^[A-Za-z_]\w*=/.test(head) || /^(for|done|fi|in)$/.test(head)) return true
+  if (BEFORE_COMMAND.has(head)) {
+    return w.length === 1 || looks(w.slice(1))
+  }
+  if (head === 'command') {
+    return w[1] === '-v' || looks(w.slice(1))
+  }
+  if (head === 'git') return GIT_LOOKS.has(gitSub(w.slice(1)).sub) && !w.some((x) => x.startsWith('--output'))
+  if (head === 'sed') return !w.some((x) => /^-[a-zA-Z]*i/.test(x) || x.startsWith('--in-place'))
+  if (head === 'find') return !w.some((x) => /^-(?:delete|exec|ok|fprint|fls)/u.test(x))
+  if (head === 'sort') {
+    return !w.some((x) => /^-[a-zA-Z]*o/u.test(x) || x.startsWith('--output'))
+  }
+  if (head === 'awk') {
+    return !w.some((x) => x.startsWith('-i'))
+  }
+  if (head === 'xargs') {
+    // It runs what follows its own options.
+    const command = w.slice(1).findIndex((x) => !x.startsWith('-') && !/^\d+$/.test(x))
+    return command === -1 || looks(w.slice(command + 1))
+  }
+  return LOOKS_ONLY.has(head)
+}
+const each = (command: string, is: (words: string[]) => boolean): boolean => {
   if (/(^|[^=\-<&0-9])[12]?>>?\s*(?!&|\/dev\/null)[^\s=]/.test(command)) return false
   const all = simpleCommands(command.replace(/\d?>&\d/g, ' '))
-  return all.length > 0 && all.every((words) => {
-    const w = words.slice(Math.max(0, words.findIndex((x) => !/^[A-Za-z_]\w*=/.test(x))))
-    const head = w[0] ?? ''
-    if (/^[A-Za-z_]\w*=/.test(head) || /^(for|while|do|done|if|then|else|elif|fi|in|!)$/.test(head)) return true
-    if (head === 'git') return GIT_LOOKS.has(gitSub(w.slice(1)).sub)
-    if (head === 'sed') return !w.some((x) => /^-[a-zA-Z]*i/.test(x) || x === '--in-place')
-    if (head === 'find') return !w.some((x) => x === '-delete' || x.startsWith('-exec'))
-    if (head === 'xargs') return LOOKS_ONLY.has(w.slice(1).find((x) => !x.startsWith('-') && !/^\d+$/.test(x)) ?? 'echo')
-    return LOOKS_ONLY.has(head)
+  return all.length > 0 && all.every(is)
+}
+// A command that only looks: every one in it reads or prints, and nothing is sent to a file.
+export const onlyLooks = (command: string): boolean => each(command, looks)
+
+// The words of a command without what comes before it: a loop's `do`, a variable set for it, `timeout 60`, `env`.
+const bare = (words: string[]): string[] => {
+  const at = words.findIndex((x) => !BEFORE_COMMAND.has(x) && !/^[A-Za-z_]\w*=/u.test(x))
+  const w = at === -1 ? [] : words.slice(at)
+  const valued = ['env', 'nice', 'nohup', 'timeout'].includes(w[0] ?? '') ? WRAPPERS[w[0]!]! : undefined
+  if (valued === undefined) return w
+  let next = 1
+  while (w[next]?.startsWith('-')) next += valued.includes(w[next]!) ? 2 : 1
+  return bare(w.slice(w[0] === 'timeout' ? next + 1 : next))
+}
+
+// The files a command sends what it prints to, and the command without them.
+const sends = (command: string): { left: string; to: string[] } => {
+  const to: string[] = []
+  const left = command.replaceAll(/'[^']*'|"(?:[^"\\]|\\.)*"|\d?>&\d|[\d&]?>[>|]?\s*(?:'([^']*)'|"([^"]*)"|([^\s'"`;|&()<>]+))/gu, (all, a?: string, b?: string, c?: string) => {
+    const file = a ?? b ?? c
+    if (file === undefined) return /^\d?>&/u.test(all) ? ' ' : all
+    to.push(file)
+    return ' '
   })
+  return { left, to }
+}
+
+const CHECKERS = new Set(['ava', 'eslint', 'flake8', 'jest', 'mocha', 'mypy', 'oxlint', 'phpunit', 'pyright', 'pytest', 'rspec', 'shellcheck', 'stylelint', 'tsc', 'vitest'])
+// These check only when told to.
+const CHECKS_WITH = new Map([['biome', 'check'], ['node', '--test'], ['playwright', 'test'], ['prettier', '--check'], ['ruff', 'check']])
+const RUNNERS = new Set(['bun', 'bunx', 'npm', 'npx', 'pnpm', 'uv', 'uvx', 'yarn'])
+// What changes no file by itself, beside a check: `source .venv/bin/activate && pytest | tee out.log`.
+const BESIDE = new Set(['.', 'export', 'source', 'tee'])
+const checks = (words: string[]): boolean => {
+  const [head = '', ...rest] = bare(words)
+  if (words.some((x) => /^(?:-u|--(?:fix|init|update|write).*)$|:(?:fix|update|write)$/u.test(x))) return false
+  if (BESIDE.has(head)) return true
+  if (head === 'git') return ['add', 'commit', 'push'].includes(gitSub(rest).sub)
+  if (head === 'go' || head === 'cargo') return /^(?:check|clippy|test|vet)$/u.test(rest[0] ?? '')
+  const run = rest.find((x) => !x.startsWith('-') && x !== 'run' && x !== 'exec') ?? ''
+  if (/^python3?$/u.test(head)) return rest[0] === '-m' && CHECKERS.has(run)
+  const what = RUNNERS.has(head) ? run : base(head)
+  return CHECKERS.has(what) || rest.includes(CHECKS_WITH.get(what) ?? '-') || (RUNNERS.has(head) && /^(?:check|lint|test|type-?check)(?::|$)/u.test(what))
+}
+// A command that at most tests, lints or saves in Git what is there. It may write (a report, a snapshot, what a hook
+// does), and seldom the file it names. Where it sends what it prints is told by `writesTo`.
+export const onlyChecks = (command: string): boolean => each(sends(command).left, (words) => looks(words) || checks(words))
+
+// The files a command says it writes or takes away: where it sends what it prints, and what the commands that do so are
+// given. What a script does by itself isn't told.
+export function writesTo(command: string): string[] {
+  const { left, to: out } = sends(command)
+  for (const words of simpleCommands(left)) {
+    const [head = '', ...rest] = bare(words)
+    const given = rest.filter((x) => !x.startsWith('-'))
+    if (['rm', 'tee', 'touch'].includes(head)) out.push(...given)
+    else if (['cp', 'install', 'mv'].includes(head)) {
+      // Into a folder, each with the name it had.
+      const last = given.pop() ?? ''
+      const folder = last === '.' ? './' : last
+      out.push(...(folder.endsWith('/') ? given.map((x) => folder + base(x)) : [last]), ...(head === 'mv' ? given : []))
+    }
+    else if (head === 'git') {
+      const { sub, rest: of } = gitSub(rest)
+      if (['checkout', 'mv', 'restore', 'rm'].includes(sub)) out.push(...of)
+    } else if (rest.some((x) => ((head === 'sed' || head === 'perl') && /^-[a-zA-Z]*i/u.test(x)) || /^--(?:fix|in-place|write)/u.test(x))) out.push(...given)
+  }
+  return out
 }
