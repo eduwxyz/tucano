@@ -4,6 +4,17 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Corrigido:** no Mac, o agente entra em sites que pedem "Confirme que é humano" no meio do login, como o ERP da Olist. Quando o site recusa o navegador sem janela, o Tucano abre a página numa janela de verdade, por trás das suas e sem tirar o foco do que você está fazendo. Vale também no Windows e no Linux.
+> - **Corrigido:** o Tucano dizia ao agente que a caixinha do Cloudflare tinha passado quando ela só tinha sumido por dois segundos, e ele travava no login sem saber por quê.
+> - **Corrigido:** o login que você faz ao assumir o navegador continua valendo quando você devolve ao agente, também nos sites que só guardam a sessão até o navegador fechar.
+
+### Fixed
+
+- **A captcha inside a login form, on a Mac.** A Cloudflare box that refuses a browser with no window now has the page opened again in a real one, as a page that is only the check already did; many sites then show no box. On a Mac no window ever opened by itself, because it took the focus: it now starts behind the others and never comes to the front. The agent is told the page is a new one, to fill it in again.
+- **A Cloudflare box that goes away while it thinks is not taken for passed.** Refused, it comes back unticked some two seconds later.
+- **A login survives the browser being handed back.** Sessions a site ends when the browser closes were lost each time the app started Chrome again: taking over, handing back, a window for a site, closing for idling. They now go along, in memory only. Closing the agent's browser still ends them. A window a site needed stays open, out of sight, when it is handed back.
+
 ## [0.9.3] - 2026-12-30
 
 > **Em português:**

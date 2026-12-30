@@ -895,7 +895,7 @@ export class Browser {
         if (!closed && (r.captchaWrong ?? r.captcha.vendor !== 'hcaptcha')) s.tries++
       }
     }
-    const left = r.captcha
+    let left = r.captcha
     const said = (result: BotCheck['result'], vendor: CaptchaVendor): void => this.deps.onCheck?.({ kind: 'captcha', vendor, result, window: !!r.headful, exit: this.way(id) })
     const vendor = r.captchaWas ?? (moves ? this.vendorOf.get(id) : undefined)
     let page: BrowserReply | undefined
@@ -927,6 +927,21 @@ export class Browser {
       return { result: textResult(`${vendor ? L('core.browser.captchaPassed') : L('core.browser.noCaptchaHere', { driver: this.driver(id) })}\n${describePage(page!, { me: this.deps.me() })}`), detail: site }
     }
     this.vendorOf.set(id, left.vendor)
+    if (left.part === 'checkbox' && !r.headful && !r.shown) {
+      const w = await this.boxInWindow(id)
+      if (w) {
+        this.seen(id, w.r)
+        if (!w.r.captcha) {
+          this.solving.delete(id)
+          this.vendorOf.delete(id)
+          this.deps.onCheck?.({ kind: 'captcha', vendor: left.vendor, result: w.ticked ? 'ticked' : 'passed', window: true, exit: this.way(id) })
+          // A new page: what was filled in is gone, and so is what the person had approved to press on it.
+          return { result: textResult(`${L('core.browser.captchaPassedInWindow')}\n${describePage(await this.deps.host(id, 'snapshot'), { me: this.deps.me() })}`), detail: site }
+        }
+        r = w.r
+        left = w.r.captcha
+      }
+    }
     if (left.part === 'checkbox') return this.boxStays(id, s, left.vendor, site, !!r.headful)
     if (!may(site)) return this.askCaptcha(agent, ctx, r, left, site)
     if (this.spent(s)) return this.giveUp(id, s)
@@ -941,6 +956,20 @@ export class Browser {
       },
       detail: site
     }
+  }
+
+  // A box that wouldn't take a browser with no window: the page opens again in a real one, where many sites show no
+  // box at all, and one that shows is ticked there. Once per site, as for any wall. Nothing: there is no window to be had.
+  private async boxInWindow(id: string): Promise<{ r: BrowserReply; ticked: boolean } | undefined> {
+    const w = await this.deps.host(id, 'headful').catch(() => undefined)
+    if (!w?.headful) return undefined
+    let page = await this.deps.host(id, 'snapshot')
+    // A site shows its box only once it has looked at the browser.
+    for (const end = Date.now() + (this.deps.wallWaitMs ?? WALL_WAIT_MS); !page.captcha && Date.now() < end; ) {
+      await sleep(400)
+      page = await this.deps.host(id, 'snapshot').catch(() => page)
+    }
+    return { r: page.captcha ? await this.deps.host(id, 'captcha', { tick: true }) : await this.deps.host(id, 'frame'), ticked: !!page.captcha }
   }
 
   private boxStays(id: string, s: Solving, vendor: CaptchaVendor, site: string, window: boolean): BrowserOutcome {
