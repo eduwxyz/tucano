@@ -4,6 +4,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Fixed
+
+- **The numbers of a panel's 1 to 5 rating** are in the middle of their buttons, not at the left edge.
+
 ## [0.9.3] - 2026-12-30
 
 > **Em português:**
