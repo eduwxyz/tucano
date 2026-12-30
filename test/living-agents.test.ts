@@ -16,6 +16,7 @@ import { chimeSystem } from '../src/core/router'
 import { Runner } from '../src/core/runs'
 import { anyoneOf, askKind, MAX_CHAIN } from '../src/shared/org'
 import { parseQuestions, recommendedAnswers } from '../src/shared/questions'
+import { keptAt, longAt } from './helpers/cuts'
 
 const ready = { installed: true, loggedIn: true }
 const agent = (id: string, extra: Partial<Agent> = {}): Agent => ({ id, name: id[0]!.toUpperCase() + id.slice(1), handle: id, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 10_000_000, used: 0, grants: {}, memory: 'read', computer: false, archived: false, ...extra })
@@ -110,6 +111,14 @@ describe('the brakes on a piece of work', () => {
     expect(whoSaid()).toEqual(['dev', 'rev', 'dev', 'dev', 'rev', 'dev'])
     expect(system().filter((m) => m.stop)).toHaveLength(1)
     expect(db.job(jobId)?.state).toBe('stopped')
+  })
+
+  it('keeps what a long message asked with no half of an emoji where it is cut', async () => {
+    const r = team({ dev: () => 'Pronto.' })
+    const asked = '@dev '
+    await r.send('c', `${asked}${longAt(6000 - asked.length)[1]}`)
+    await r.idle()
+    expect(db.job(said()[0]?.run?.job ?? '')?.text).toBe(`${asked}${keptAt(6000 - asked.length)[1]}`)
   })
 
   it('does nothing on Continuar for work that did not stop', async () => {

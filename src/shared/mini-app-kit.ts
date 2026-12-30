@@ -5,6 +5,7 @@
 // Added when the page is served, never kept in the agent's file, so an app made today gets the kit of
 // the Tucano that opens it.
 
+import { cut } from './cut'
 import type { MiniAppDataOp } from './rpc'
 
 // The page's own policy, as a header (the desktop's tucano:// scheme and a server's /app path). A
@@ -169,7 +170,7 @@ export function readMiniAppMessage(data: unknown): MiniAppMessage | undefined {
     const op = readMiniAppDataOp(d['op'])
     return op ? { kind: 'data', id: d['id'], op } : undefined
   }
-  if (d['kind'] === 'ask' && typeof d['id'] === 'number' && typeof d['text'] === 'string' && d['text'].trim()) return { kind: 'ask', id: d['id'], text: d['text'].slice(0, 2000) }
+  if (d['kind'] === 'ask' && typeof d['id'] === 'number' && typeof d['text'] === 'string' && d['text'].trim()) return { kind: 'ask', id: d['id'], text: cut(d['text'], 2000).text }
   // A web address, as the desktop will open it (written the standard way: "HTTPS://" becomes "https://").
   if (d['kind'] === 'open' && typeof d['id'] === 'number' && typeof d['url'] === 'string' && d['url'].length <= 4096) {
     try {
@@ -187,7 +188,7 @@ export function readMiniAppDataOp(raw: unknown): MiniAppDataOp | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const d = raw as Record<string, unknown>
   if (d['op'] === 'list') return { op: 'list' }
-  if (d['op'] === 'summary' && typeof d['text'] === 'string') return { op: 'summary', text: d['text'].slice(0, 400) }
+  if (d['op'] === 'summary' && typeof d['text'] === 'string') return { op: 'summary', text: cut(d['text'], 400).text }
   if ((d['op'] === 'put' || d['op'] === 'remove') && typeof d['id'] === 'string' && d['id'].length <= 400) return d['op'] === 'put' ? { op: 'put', id: d['id'], value: d['value'] } : { op: 'remove', id: d['id'] }
   return undefined
 }

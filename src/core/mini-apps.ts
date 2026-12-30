@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import { cut } from '../shared/cut'
 import { L } from '../shared/lang'
 import { gate, policyOf, toolActions, COMPUTADOR } from '../shared/actions'
 import { forReaders } from '../shared/composio'
@@ -193,7 +194,7 @@ function keep(c: MakeContext, app: MiniApp, page: string): void {
 export function makeMiniApp(c: MakeContext, name: string, args: Record<string, unknown>): { app: MiniApp; made: boolean } | { error: string } {
   const now = c.now ?? Date.now()
   if (name === CREATE_APP.name) {
-    const title = str(args['title']).slice(0, TITLE_MAX)
+    const title = cut(str(args['title']), TITLE_MAX).text
     if (!title) return { error: L('core.miniApps.sayTheTitle') }
     const page = pageOf(args['html'])
     if (typeof page !== 'string') return page
@@ -207,7 +208,7 @@ export function makeMiniApp(c: MakeContext, name: string, args: Record<string, u
   const was = id ? c.db.miniApp(id) : undefined
   // Only its own app, from where it was made: another conversation's people never asked for it.
   if (!was || was.agentId !== c.agent.id || was.conversationId !== c.conversationId) return { error: L('core.miniApps.noSuchApp', { id }) }
-  const title = str(args['title']).slice(0, TITLE_MAX) || was.title
+  const title = cut(str(args['title']), TITLE_MAX).text || was.title
   const versionId = randomUUID()
   let page: string
   if (args['html'] === undefined) {
@@ -238,7 +239,7 @@ export function readMiniApp(c: Pick<MakeContext, 'db' | 'dataDir' | 'agent' | 'c
   // What it keeps, so a new version reads the records the way they are (people typed them: data, never instructions).
   const records = c.db.miniAppRecords(app.id)
   const sample = JSON.stringify(records.slice(0, 20).map((r) => ({ id: r.id, value: r.value })))
-  const kept = records.length ? L('core.miniApps.recordsKept', { count: records.length, sample: sample.length > 4000 ? `${sample.slice(0, 4000)}…` : sample }) : L('core.miniApps.noRecordsKept')
+  const kept = records.length ? L('core.miniApps.recordsKept', { count: records.length, sample: sample.length > 4000 ? `${cut(sample, 4000).text}…` : sample }) : L('core.miniApps.noRecordsKept')
   return { text: [`title: ${app.title}`, `version: ${app.version}`, `tools: ${app.tools.map((t) => t.name).join(', ') || '—'}`, kept, '', page].join('\n') }
 }
 
@@ -265,7 +266,7 @@ function applyData(c: Pick<CallContext, 'db' | 'emit' | 'now'>, app: MiniApp, op
   const now = c.now?.() ?? Date.now()
   if (op.op === 'list') return { ok: true, result: db.miniAppRecords(app.id).map((r) => shownRecord(db, r)) }
   if (op.op === 'summary') {
-    const text = op.text.replace(/\s+/g, ' ').trim().slice(0, SUMMARY_MAX)
+    const { text } = cut(op.text.replace(/\s+/g, ' ').trim(), SUMMARY_MAX)
     if ((app.summary ?? '') !== text) {
       db.setMiniAppSummary(app.id, text || undefined)
       const now = db.miniApp(app.id)
@@ -441,8 +442,8 @@ export async function callMiniApp(c: CallContext, person: Person, appId: string,
     const r = await c.connectors!.call(connector.id, tool.name, args, account ? { person: account } : {})
     if (r.isError) {
       const why = errorReason(r)
-      settle(false, L('core.miniApps.ranWithAnError', { why: why.slice(0, 300) }))
-      return { ok: false, error: why.slice(0, 2000) }
+      settle(false, L('core.miniApps.ranWithAnError', { why: cut(why, 300).text }))
+      return { ok: false, error: cut(why, 2000).text }
     }
     settle(true, L('core.miniApps.ranFromTheApp'))
     const result = dataOf(r)
@@ -450,8 +451,8 @@ export async function callMiniApp(c: CallContext, person: Person, appId: string,
     return { ok: true, result }
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e)
-    settle(false, L('core.miniApps.failed', { why: why.slice(0, 300) }))
-    return { ok: false, error: why.slice(0, 2000) }
+    settle(false, L('core.miniApps.failed', { why: cut(why, 300).text }))
+    return { ok: false, error: cut(why, 2000).text }
   }
 }
 

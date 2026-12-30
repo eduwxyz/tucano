@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { Db } from '../src/core/db'
 import { applyForeignTeam, hueColor, IMPORT_CAPS, openBotSchedule, readForeignZip, tucanoSchedule } from '../src/core/agent-import'
 import { extractZip, zipFromBuffer, zipFromFile } from '../src/core/zip'
+import { keptAt, longAt } from './helpers/cuts'
 
 const fresh = (): Db => new Db(join(mkdtempSync(join(tmpdir(), 'ad-import-')), 'test.db'))
 
@@ -134,6 +135,19 @@ describe('importing agents from OpenBot', () => {
     const again = applyForeignTeam(db, readForeignZip(zipFromBuffer(zip(files()))), opts)
     expect(again.summary).toContain('Nada novo do OpenBot. Já existiam aqui: Lia, Gil.')
     expect(db.agents()).toHaveLength(3)
+  })
+
+  it('cuts long texts with no half of an emoji, and knows the same agents when they come again', () => {
+    const [names, memories] = [longAt(120), longAt(300)]
+    const agents = longAt(80).map((title, i) => ({ ...gil, key: `gil-${i}`, name: `Gil ${i}`, title, skills: [], routines: [{ ...lia.routines[0], name: names[i] }], memories: [{ text: memories[i] }] }))
+    const team = (): ReturnType<typeof readForeignZip> => readForeignZip(zipFromBuffer(zip({ 'openbot-transfer.json': transfer(agents) })))
+    const db = fresh()
+    const first = applyForeignTeam(db, team(), opts)
+    expect(first.agents.map((id) => db.agent(id)?.role)).toStrictEqual(keptAt(80))
+    expect(first.agents.map((id) => db.routines().find((r) => r.agentId === id)?.name)).toStrictEqual(keptAt(120))
+    expect(first.memories.map((m) => m.text)).toStrictEqual(keptAt(300))
+    // Their role is compared with the saved one, where half of a character would have become another.
+    expect(applyForeignTeam(db, team(), opts).agents).toStrictEqual([])
   })
 
   it('reads the file from disk the same way', () => {

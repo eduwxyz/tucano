@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { setLang } from '../src/shared/lang'
-import { commandStep, execSummary, keyArg, maskSecrets, resultOutput, resultSummary, sqlIn } from '../src/core/step-text'
+import { commandStep, describedAs, execSummary, keyArg, maskSecrets, resultOutput, resultSummary, sqlIn } from '../src/core/step-text'
+import { keptAt, longAt } from './helpers/cuts'
 
 beforeAll(() => setLang('en'))
 afterAll(() => setLang('pt'))
@@ -17,6 +18,17 @@ describe('keyArg: the argument that says what a call did', () => {
   })
   it('keeps a long statement whole up to a cap', () => {
     expect(keyArg({ sql: 'x'.repeat(5000) })!.length).toBe(4001)
+  })
+})
+
+const ends = (most: number): string[] => keptAt(most).map((kept) => `${kept}…`)
+
+describe('a long text in a step', () => {
+  it('is cut with no half of an emoji', () => {
+    expect(longAt(4000).map((sql) => keyArg({ sql }))).toStrictEqual(ends(4000))
+    expect(longAt(120).map((text) => resultSummary(text))).toStrictEqual(ends(120))
+    expect(longAt(16_000).map((text) => resultOutput(text, ''))).toStrictEqual(ends(16_000))
+    expect(longAt(80).map((description) => describedAs({ description }))).toStrictEqual(ends(80))
   })
 })
 

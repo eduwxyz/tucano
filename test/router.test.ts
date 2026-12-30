@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { handoffPrompt, handoffSystem, parseRoute, replyExcerpt, routerPrompt, routerSystem } from '../src/core/router'
+import { describeAgent, handoffPrompt, handoffSystem, parseChime, parseRoute, replyExcerpt, routerPrompt, routerSystem } from '../src/core/router'
 import type { Agent, Connector, Message } from '../src/shared/types'
+import { keptAt, longAt } from './helpers/cuts'
 
 const agent = (id: string, handle: string, role: string, instructions = ''): Agent => ({
   id,
@@ -47,6 +48,15 @@ describe('parseRoute', () => {
     expect(parseRoute('acho que a Lia', team)).toBeNull()
     expect(parseRoute('{"who":"lia"}', team)).toBeNull()
     expect(parseRoute('{handles: [lia]}', team)).toBeNull()
+  })
+})
+
+const lineOf = (instructions: string): string => describeAgent(agent('a3', 'theo', 'Dados', instructions))
+
+describe('long texts the router reads', () => {
+  it('cuts the first line of the instructions, and a reason, with no half of an emoji', () => {
+    expect(longAt(140).map(lineOf)).toStrictEqual(keptAt(140).map(lineOf))
+    expect(longAt(120).map((reason) => parseChime(JSON.stringify({ reason }), team)?.reason)).toStrictEqual(keptAt(120))
   })
 })
 
@@ -143,6 +153,14 @@ describe('replyExcerpt', () => {
     expect(out).toContain('\n[…]\n')
     expect(out).not.toContain('Passo 30:')
     expect(out.length).toBeLessThan(4000)
+  })
+
+  it('cuts a long line on both sides of a mention with no half of an emoji', () => {
+    for (const [before, after] of [['', 'x'], ['x', '']]) {
+      const out = replyExcerpt(`${before}${'😀'.repeat(2500)} @nina ${after}${'😀'.repeat(2500)}`, ['nina'])
+      expect(out.split('\n[…]')).toHaveLength(3)
+      expect(out).not.toMatch(/\p{Surrogate}/u)
+    }
   })
 
   it('marks a cut at the end, and ignores handles inside code or not asked about', () => {

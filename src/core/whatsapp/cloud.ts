@@ -5,6 +5,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { rm } from 'node:fs/promises'
+import { cut } from '../../shared/cut'
 import { L } from '../../shared/lang'
 import { UserError } from '../../shared/errors'
 import { MEDIA_IN_MAX, MEDIA_OUT_MAX, type WhatsAppMediaKind, type WhatsAppTemplate } from '../../shared/whatsapp'
@@ -56,7 +57,7 @@ export function metaText(code: number | undefined, status: number, detail?: stri
   if (code === 131042) return L('core.whatsapp.cloud.metaRefusedBecauseOfAPayment')
   if (code === 100 || status === 404) return L('core.whatsapp.cloud.metaCouldntFindThatNumber')
   if (code === 10 || code === 200 || status === 403) return L('core.whatsapp.cloud.accessTokenIsntAllowedTo')
-  const said = (detail ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
+  const said = cut((detail ?? '').replace(/\s+/g, ' ').trim(), 200).text
   return said ? L('core.whatsapp.cloud.metaRefusedSaid', { said }) : L('core.whatsapp.cloud.metaRefusedTheRequest')
 }
 

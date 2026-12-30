@@ -3,6 +3,7 @@
 // did. The app asks Telegram for updates (long polling), so nothing needs to
 // reach this Mac. It answers only the chat paired with a code shown in the app.
 import { randomInt } from 'node:crypto'
+import { cut } from '../shared/cut'
 import { L } from '../shared/lang'
 import { offline, UserError } from '../shared/errors'
 import { CONNECT_ACCOUNT, type Approval, type Message, type TelegramInfo } from '../shared/types'
@@ -230,7 +231,7 @@ export class Telegram {
 
   private async send(text: string, extra: Record<string, unknown> = {}): Promise<number | undefined> {
     if (!this.chat) return undefined
-    const r = (await this.api('sendMessage', { chat_id: this.chat.id, text: clip(text), ...extra }).catch((e: unknown) => console.error('[telegram]', e))) as { message_id?: number } | undefined
+    const r = (await this.api('sendMessage', { chat_id: this.chat.id, text: clip(text, MAX_TEXT), ...extra }).catch((e: unknown) => console.error('[telegram]', e))) as { message_id?: number } | undefined
     return r?.message_id
   }
 
@@ -273,14 +274,18 @@ export class Telegram {
   }
 }
 
-function approvalText(ap: Approval): string {
-  const args = JSON.stringify(ap.args, null, 1)
-  return `${ap.connectorName} · ${ap.tool}${ap.why ? `\n${L('core.telegram.reason')}: ${ap.why}` : ''}\n\n${args.length > 1500 ? `${args.slice(0, 1500)}…` : args}`
+const clip = (s: string, most: number): string => {
+  const c = cut(s, most)
+  return c.cut ? `${c.text}…` : s
 }
 
-const clip = (s: string): string => (s.length > MAX_TEXT ? `${s.slice(0, MAX_TEXT)}…` : s)
+function approvalText(ap: Approval): string {
+  const args = JSON.stringify(ap.args, null, 1)
+  return `${ap.connectorName} · ${ap.tool}${ap.why ? `\n${L('core.telegram.reason')}: ${ap.why}` : ''}\n\n${clip(args, 1500)}`
+}
 
-// Cuts at the last line break that fits, and drops it; a line longer than maxLength is cut at maxLength.
+// Cuts at the last line break that fits, and drops it; a line longer than maxLength is cut at maxLength,
+// or just before the emoji that would be left in two halves. The next chunk starts where this one ended.
 export function splitIntoChunks(text: string, maxLength: number): string[] {
   const chunks: string[] = []
   let remaining = text
@@ -288,7 +293,8 @@ export function splitIntoChunks(text: string, maxLength: number): string[] {
   while (remaining.length > maxLength) {
     const lineBreak = remaining.lastIndexOf('\n', maxLength)
     const endsAtLineBreak = lineBreak > 0
-    const end = endsAtLineBreak ? lineBreak : maxLength
+    // With no room for one emoji, it goes whole: a chunk of nothing would never get to the end.
+    const end = endsAtLineBreak ? lineBreak : cut(remaining, maxLength).text.length || 2
 
     chunks.push(remaining.slice(0, end))
     remaining = remaining.slice(endsAtLineBreak ? end + 1 : end)

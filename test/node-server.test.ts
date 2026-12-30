@@ -11,6 +11,7 @@ import { MacComputer } from '../src/core/mac'
 import { NODE_APPROVED, NODE_BASH, NODE_TOOLS, NodeLog, NodeServer, onlyHere, summary, type NodeReach } from '../src/core/node-server'
 import { META_FLOOR, META_HIGH_RISK } from '../src/shared/classify'
 import { shellActions } from '../src/shared/actions'
+import { keptAt, longAt } from './helpers/cuts'
 
 let dir: string // Tucano's data
 let lent: string // a folder the person lent
@@ -109,6 +110,10 @@ describe('this computer as a node', () => {
     expect(last).toMatchObject({ tool: 'node_read_file', ok: false, summary: join(outside, 'nada.txt') })
     expect(last!.error).toContain('emprestadas')
     expect(typeof first!.at).toBe('number')
+  })
+
+  it('keeps a long command with no half of an emoji where it is cut', () => {
+    expect(longAt(300).map((command) => summary(NODE_BASH, { command }))).toStrictEqual(keptAt(300).map((kept) => `${kept}…`))
   })
 
   it('keeps no text typed in a page or an app, only how long it was', () => {

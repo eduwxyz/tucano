@@ -12,6 +12,7 @@
 // What the call carries reaches the agent as an event from outside (runs.ts marks the reply as having
 // read something from outside, so sending, paying or publishing after it asks first).
 import { randomBytes } from 'node:crypto'
+import { cut } from '../shared/cut'
 import { L } from '../shared/lang'
 import type { HookCheck, HookOutside, HookService, Routine, RoutineCall, RoutineCalls } from '../shared/types'
 import type { Db } from './db'
@@ -270,8 +271,8 @@ export class OutsideHooks {
       }
       const result = this.deps.routines.fromOutside(r.id, {
         source: from ?? L('core.hooksOutside.callFromOutside'),
-        title: text.split('\n')[0]!.slice(0, 120) || L('core.hooksOutside.callWithNoContent'),
-        body: text.slice(0, MAX_EVENT_CHARS) || L('core.hooksOutside.empty')
+        title: cut(text.split('\n')[0]!, 120).text || L('core.hooksOutside.callWithNoContent'),
+        body: cut(text, MAX_EVENT_CHARS).text || L('core.hooksOutside.empty')
       })
       if (result !== 'ok') {
         for (const d of deliveries) db.forgetDelivery(r.id, d)

@@ -9,6 +9,7 @@ import type { Requester } from '../src/shared/doc-access'
 import type { Doc, DocFolder, FolderAccess } from '../src/shared/docs'
 import { setLang } from '../src/shared/lang'
 import type { Agent, Person } from '../src/shared/types'
+import { keptAt, longAt } from './helpers/cuts'
 
 const person = (id: string, role: Person['role'] = 'member'): Person => ({ id, name: id, role, about: '' })
 const agent = (id: string, extra: Partial<Agent> = {}): Agent => ({ id, name: id, handle: id, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'auto', computer: false, archived: false, ...extra })
@@ -288,6 +289,13 @@ describe('what waits for approval', () => {
     expect(back).toMatchObject({ status: 'draft', statusNote: 'falta o total', officialVersion: null })
     expect(tell).toBeUndefined() // it did not come from a conversation
     expect(docs.history(ana, doc.id).events.map((e) => e.action)).toContain('changes-asked')
+  })
+
+  it('keeps a long reason with no half of an emoji where it is cut', async () => {
+    setApproval('Financeiro', true)
+    const saved = await Promise.all(longAt(2000).map(async (_, i) => await save(fina, null, 'Financeiro', `nota-${i}.md`, 'texto')))
+    const notes = longAt(2000)
+    expect(saved.map((d, i) => docs.decide(ana, d.id, false, notes[i]).doc.statusNote)).toStrictEqual(keptAt(2000))
   })
 
   it('tells the agent that made it, in its conversation, only when there is one and the agent is still there', async () => {

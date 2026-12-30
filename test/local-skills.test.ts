@@ -7,6 +7,7 @@ import { Db } from '../src/core/db'
 import { findLocalSkills, frontmatter, readLinked, unpackSkill } from '../src/core/local-skills'
 import { ZipWriter } from '../src/core/zip-write'
 import { Skills, skillName } from '../src/core/skills'
+import { keptAt, longAt } from './helpers/cuts'
 
 const agent = (id: string, handle: string): Agent => ({
   id, name: handle, handle, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'read', computer: false, archived: false
@@ -69,6 +70,15 @@ describe('local skills', () => {
     expect(() => readLinked(source, '../../settings.json')).toThrow('não é da skill')
     expect(() => readLinked(source, 'fuga.md')).toThrow('não é da skill')
     expect(() => readLinked(source, 'motor/build.py')).toThrow('texto')
+  })
+
+  it('cuts a long linked file with no half of an emoji', () => {
+    const source = join(home, '.claude/skills/video/SKILL.md')
+    const read = longAt(60_000).map((text) => {
+      put(join(home, '.claude/skills/video/longo.md'), text)
+      return readLinked(source, 'longo.md').split('\n\n')[0]
+    })
+    expect(read).toStrictEqual(keptAt(60_000))
   })
 
   it('an agent reads a linked skill from the file as it is now, and its support files; it cannot propose changes to it', () => {

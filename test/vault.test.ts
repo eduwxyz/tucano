@@ -4,6 +4,7 @@ import { Secrets, plainCipher } from '../src/core/secrets'
 import { maskKeys, Vault } from '../src/core/vault'
 import { keyHint, keyNameError, parseEnv } from '../src/shared/vault'
 import type { Agent } from '../src/shared/types'
+import { keptAt, longAt } from './helpers/cuts'
 
 const agent = (id: string): Agent => ({ id, name: id, handle: id, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1000, used: 0, grants: {}, memory: 'auto', computer: true, archived: false })
 const admin = { id: 'owner', admin: true, team: true }
@@ -43,6 +44,16 @@ describe('an .env read', () => {
       ['EMPTY', '', true],
       ['PLAIN', 'def', false]
     ])
+  })
+})
+
+describe('a long note', () => {
+  it('is kept with no half of an emoji where it is cut, on a key and on a password', async () => {
+    const { vault } = setup()
+    const keys = await Promise.all(longAt(300).map(async (note, i) => await vault.save(admin, { name: `KEY_${i}`, value: 'sk_live_1234567890', note, agents: [], approve: false })))
+    expect(keys.map((k) => k.note)).toStrictEqual(keptAt(300))
+    const logins = await Promise.all(longAt(300).map(async (note, i) => await vault.saveLogin(admin, { site: `s${i}.example.com`, username: 'ana', password: 'senha-1', note, agents: [] })))
+    expect(logins.map((l) => l.note)).toStrictEqual(keptAt(300))
   })
 })
 

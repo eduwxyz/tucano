@@ -4,6 +4,7 @@
 // the conversation transcript. Everything the agent knows comes from here; a
 // kept session (sessions.ts) gets it once, then only the blocks of what's new,
 // and the live context again only when it changed.
+import { cut } from '../shared/cut'
 import { L, locale } from '../shared/lang'
 import { MENTION } from '../shared/mention-text'
 import { cardText } from '../shared/result'
@@ -171,7 +172,7 @@ export function systemPrompt(opts: PromptOpts): string {
 
 // The Documentos section: the folders the agent reaches and how to use them.
 function docsSection(folders: { path: string; rule: string }[], routine = false): string {
-  const list = folders.slice(0, 12).map((f) => `- ${f.path}${f.rule.trim() ? `: ${f.rule.replace(/\s+/g, ' ').trim().slice(0, 160)}` : ''}`)
+  const list = folders.slice(0, 12).map((f) => `- ${f.path}${f.rule.trim() ? `: ${cut(f.rule.replace(/\s+/g, ' ').trim(), 160).text}` : ''}`)
   const more = folders.length > 12 ? L('core.context.folderscountMoreFoldersSee', { foldersCount: folders.length - 12 }) : ''
   return L('core.context.documentsFoldersYouReach', { list: list.join('\n'), more, hasRoutine: !!routine })
 }
@@ -194,7 +195,7 @@ export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'of
       `${L('core.context.yourSkillsRecipesMeApproved', { me })}\n${skills.map((k) => `- ${k.name}: ${k.description}`).join('\n')}`,
     routines &&
       routines.length > 0 &&
-      `${L('core.context.yourRoutinesScheduledRequests')}\n${routines.map((r) => `- [${r.id}] ${r.name}: ${describeSchedule(r.schedule).toLowerCase()} · ${r.prompt.replace(/\s+/g, ' ').slice(0, 160)}`).join('\n')}`,
+      `${L('core.context.yourRoutinesScheduledRequests')}\n${routines.map((r) => `- [${r.id}] ${r.name}: ${describeSchedule(r.schedule).toLowerCase()} · ${cut(r.prompt.replace(/\s+/g, ' '), 160).text}`).join('\n')}`,
     waiting?.length && waitingSection(me, waiting),
     doneAside?.length && `${L('core.context.doneInAnotherVersion', { me })}\n${doneAside.map((line) => `- ${line}`).join('\n')}`,
     offline?.length &&
@@ -439,7 +440,7 @@ const routineStarter = (by: string | undefined): string => (by === undefined ? L
 // One line of text, cut at `max` characters.
 export const snip = (text: string, max: number): string => {
   const t = text.replace(/\s+/g, ' ').trim()
-  return t.length > max ? `${t.slice(0, max - 1)}…` : t
+  return t.length > max ? `${cut(t, max - 1).text}…` : t
 }
 
 // The blocks, and which block each message became (where its images go).

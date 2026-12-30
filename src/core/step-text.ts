@@ -1,6 +1,7 @@
 // What a reply's step says about a tool call, so its steps read as they go: the argument that tells
 // what was asked (the SQL, the path, the search) and the result in a few words ("120 rows").
 // Everything here is for the screen, so it passes through maskSecrets: the agent still gets the real text.
+import { cut as cutAt } from '../shared/cut'
 import { L, locale } from '../shared/lang'
 
 const INPUT_MAX = 4_000 // the step keeps this much of the argument; the row shows a few lines of it
@@ -23,8 +24,8 @@ export function keyArg(args: Record<string, unknown>): string | undefined {
   return clipInput(maskSecrets(value))
 }
 
-const clipInput = (v: string): string => (v.length > INPUT_MAX ? `${v.slice(0, INPUT_MAX)}…` : v)
-const clipOutput = (v: string): string => (v.length > OUTPUT_MAX ? `${v.slice(0, OUTPUT_MAX)}…` : v)
+const clipInput = (v: string): string => (v.length > INPUT_MAX ? `${cutAt(v, INPUT_MAX).text}…` : v)
+const clipOutput = (v: string): string => (v.length > OUTPUT_MAX ? `${cutAt(v, OUTPUT_MAX).text}…` : v)
 const n = (x: number): string => x.toLocaleString(locale())
 const rows = (x: number): string => (x === 1 ? L('core.stepText.n1Row') : L('core.stepText.nRows', { n: n(x) }))
 
@@ -84,7 +85,7 @@ export function resultSummary(text: string): string {
   if (table !== undefined) return rows(table) + cut
   if (lines.length > 3) return L('core.stepText.nLinesOfText', { n: n(lines.length) }) + cut
   const one = maskSecrets(lines.join(' · '))
-  return (one.length > LINE_MAX ? `${one.slice(0, LINE_MAX)}…` : one) + cut
+  return (one.length > LINE_MAX ? `${cutAt(one, LINE_MAX).text}…` : one) + cut
 }
 
 // The full text behind a step's short summary, masked and bounded. Omitted when it is empty or
@@ -202,7 +203,7 @@ export function commandStep(command: string): { sql: boolean; input: string; det
   if (!sql) return { sql: false, input: clipInput(masked), detail: '' }
   // The command's first line with the SQL left out ("--statement "…""): the SQL shows below it.
   const first = (masked.replace(sql, '…').split('\n')[0] ?? '').trim()
-  return { sql: true, input: clipInput(maskSecrets(sql)), detail: first.length > LINE_MAX ? `${first.slice(0, LINE_MAX)}…` : first }
+  return { sql: true, input: clipInput(maskSecrets(sql)), detail: first.length > LINE_MAX ? `${cutAt(first, LINE_MAX).text}…` : first }
 }
 
 // The end of a command, from the computer's "exit code N / --- stdout --- / --- stderr ---" text:
@@ -233,5 +234,5 @@ export function describedAs(args: Record<string, unknown>): string | undefined {
   if (typeof d !== 'string') return undefined
   const one = maskSecrets(d.replace(/\s+/g, ' ').trim())
   if (!one) return undefined
-  return one.length > 80 ? `${one.slice(0, 80)}…` : one
+  return one.length > 80 ? `${cutAt(one, 80).text}…` : one
 }

@@ -5,6 +5,7 @@
 import { basename, extname, join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { acceptsDoc, MAX_DOC_BYTES, parseActor, type Doc, type DocOrigin } from '../shared/docs'
+import { cut as cutAt } from '../shared/cut'
 import { L } from '../shared/lang'
 import type { Agent, Artifact } from '../shared/types'
 import { approvalNeeded, type Requester } from '../shared/doc-access'
@@ -130,7 +131,7 @@ function who(docs: Docs, actor: string): string {
 }
 const mark = (d: Pick<Doc, 'status' | 'filing'>): string =>
   (d.status === 'review' ? ` ${L('core.docsTools.waitingForApproval')}` : d.status === 'draft' ? ` ${L('core.docsTools.draft')}` : '') + (d.filing?.state === 'filed' ? ` ${L('core.docsTools.filedAutomatically')}` : '')
-const docLine = (docs: Docs, d: AgentDoc): string => `- ${d.path} (${kindWord(d.kind)}, v${d.version}) · ${d.summary ? `${one(d.summary).slice(0, 140)} · ` : ''}${L('core.docsTools.updatedByWhoOnDay', { who: who(docs, d.updatedBy), day: day(d.updatedAt) })}${mark(d)}`
+const docLine = (docs: Docs, d: AgentDoc): string => `- ${d.path} (${kindWord(d.kind)}, v${d.version}) · ${d.summary ? `${cutAt(one(d.summary), 140).text} · ` : ''}${L('core.docsTools.updatedByWhoOnDay', { who: who(docs, d.updatedBy), day: day(d.updatedAt) })}${mark(d)}`
 
 async function save(c: DocsCtx, a: Record<string, unknown>): Promise<DocsResult> {
   const label = L('core.docsTools.savedInDocuments')
@@ -225,7 +226,7 @@ export async function docsCall(c: DocsCtx, name: string, args: Record<string, un
         for (const d of docs.listFor(agent, requester).docs) count.set(d.folderId, (count.get(d.folderId) ?? 0) + 1)
         const line = (f: AgentFolder): string => {
           const n = count.get(f.id) ?? 0
-          return `- ${f.path}${f.rule ? ` — ${one(f.rule).slice(0, 160)}` : ''} (${n === 1 ? L('core.docsTools.n1File') : L('core.docsTools.nFiles', { n })}${writable.has(f.id) ? L('core.docsTools.youMaySaveHere') : ''})`
+          return `- ${f.path}${f.rule ? ` — ${cutAt(one(f.rule), 160).text}` : ''} (${n === 1 ? L('core.docsTools.n1File') : L('core.docsTools.nFiles', { n })}${writable.has(f.id) ? L('core.docsTools.youMaySaveHere') : ''})`
         }
         const sorted = [...folders].sort((x, y) => x.path.localeCompare(y.path))
         const rest = sorted.length - MAX_FOLDERS
@@ -239,7 +240,7 @@ export async function docsCall(c: DocsCtx, name: string, args: Record<string, un
       const at2 = reach.find((f) => f.id === at.id)
       const asks = approvalNeeded(reach, at.id) ? [L('core.docsTools.inThisFolderWhatYouSaveWaits')] : []
       const head = [`# ${at2?.path ?? at.name}`, at.rule ? `${L('core.docsTools.thisFoldersRuleWrittenBy')}: ${at.rule.trim()}\n${L('core.docsTools.ruleOnlyAppliesToHowFiles')}` : L('core.docsTools.thisFolderHasNoWrittenRule'), canSave ? L('core.docsTools.youMaySaveHere2') : L('core.docsTools.youCanOnlyReadHereNotSave'), ...asks]
-      const subs = inside.folders.length ? [`\n${L('core.docsTools.subfolders')}:`, ...inside.folders.map((f) => `- ${f.path}${f.rule ? ` — ${one(f.rule).slice(0, 160)}` : ''}`)] : []
+      const subs = inside.folders.length ? [`\n${L('core.docsTools.subfolders')}:`, ...inside.folders.map((f) => `- ${f.path}${f.rule ? ` — ${cutAt(one(f.rule), 160).text}` : ''}`)] : []
       const shown = inside.docs.slice(0, MAX_LIST)
       const files = inside.docs.length ? [`\n${L('core.docsTools.files')}:`, ...shown.map((d) => docLine(docs, d)), ...(inside.docs.length > shown.length ? [L('core.docsTools.andDocscountMoreFilesThe', { docsCount: inside.docs.length - shown.length })] : [])] : [`\n${L('core.docsTools.noFilesYet')}`]
       return { text: [...head, ...subs, ...files].join('\n'), step: { label, detail: at2?.path ?? at.name } }
@@ -252,7 +253,7 @@ export async function docsCall(c: DocsCtx, name: string, args: Record<string, un
       const hits = docs.searchFor(agent, requester, query, arg(args, 'folder') || undefined)
       const step = { label, detail: `${query} · ${hits.length === 1 ? L('core.docsTools.n1Document') : L('core.docsTools.hitscountDocuments', { hitsCount: hits.length })}` }
       if (!hits.length) return { text: L('core.docsTools.noDocumentWithBuscaInYour', { query }), step }
-      return { text: hits.map((h) => `- ${h.doc.path}${h.doc.summary ? ` · ${one(h.doc.summary).slice(0, 140)}` : ''}${mark(h.doc)}\n  ${one(h.snippet)}`).join('\n'), step }
+      return { text: hits.map((h) => `- ${h.doc.path}${h.doc.summary ? ` · ${cutAt(one(h.doc.summary), 140).text}` : ''}${mark(h.doc)}\n  ${one(h.snippet)}`).join('\n'), step }
     }
 
     if (name === DOCS_READ) {
@@ -260,12 +261,12 @@ export async function docsCall(c: DocsCtx, name: string, args: Record<string, un
       const label = L('core.docsTools.readInDocuments')
       if (!ref) return { text: L('core.docsTools.missingTheDocument'), error: true, step: { label, detail: '' } }
       const { doc, text, note } = await docs.readFor(agent, requester, ref)
-      const cut = text.length > MAX_READ
-      const body = text.trim() ? (cut ? text.slice(0, MAX_READ) : text) : doc.kind === 'image' ? L('core.docsTools.thisIsAPictureThereIsNoText') : L('core.docsTools.thisFileHasNoTextToRead')
+      const { cut, text: shown } = cutAt(text, MAX_READ)
+      const body = text.trim() ? shown : doc.kind === 'image' ? L('core.docsTools.thisIsAPictureThereIsNoText') : L('core.docsTools.thisFileHasNoTextToRead')
       const state = doc.status === 'official' ? L('core.docsTools.official') : doc.status === 'review' ? L('core.docsTools.waitingForApproval2') : doc.status === 'draft' ? L('core.docsTools.draft2') : ''
       const ask = doc.status === 'draft' && doc.statusNote.trim() ? `\n${L('core.docsTools.changeAskedOne', { one: one(doc.statusNote) })}` : ''
       const head = `# ${doc.path}\n${kindWord(doc.kind)} · ${L('core.docsTools.versionVersionUpdatedByWho', { version: doc.version, who: who(docs, doc.updatedBy), day: day(doc.updatedAt) })}${state ? ` · ${state}` : ''}${ask}${note ? `\n${note}` : ''}`
-      return { text: `${head}\n\n${body}${cut ? `\n…\n${L('core.docsTools.textCutShowedMaxreadOfTextcount', { maxRead: MAX_READ, textCount: text.length })}` : ''}`, step: { label, detail: doc.path } }
+      return { text: `${head}\n\n${body}${cut ? `\n…\n${L('core.docsTools.textCutShowedMaxreadOfTextcount', { maxRead: shown.length, textCount: text.length })}` : ''}`, step: { label, detail: doc.path } }
     }
 
     if (name === DOCS_MOVE) {

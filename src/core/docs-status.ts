@@ -1,6 +1,7 @@
 // Approval in Documentos: what an agent saved waits as "em revisão" until someone who looks after the folder
 // approves it or asks for changes. Who may decide is shared/doc-access.ts mayApprove; the rules of what a save or
 // a move leaves behind are in docs-core.ts (statusOnSave, statusOnMove).
+import { cut } from '../shared/cut'
 import { approvalNeeded, mayApprove, personMay, visibleFolderIds } from '../shared/doc-access'
 import { actorOfPerson, folderPathWithin, type Doc, type InboxDoc } from '../shared/docs'
 import { UserError } from '../shared/errors'
@@ -36,7 +37,7 @@ export class DocsStatus extends DocsCore {
       this.deps.emit()
       return { doc: next }
     }
-    const why = (note ?? '').trim().slice(0, 2000)
+    const why = cut((note ?? '').trim(), 2000).text
     if (!why) throw new UserError(L('core.docsStatus.sayWhatNeedsToChange'))
     const next: Doc = { ...d, status: 'draft', statusBy: by, statusAt: at, statusNote: why }
     this.index.putDoc(next)

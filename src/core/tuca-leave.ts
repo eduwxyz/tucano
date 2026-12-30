@@ -11,6 +11,7 @@
 // the card then has two answers, this once or wait for them. Never "from now on": that would have him do
 // that colleague's kind of work for good, with the colleague back.
 import { randomUUID } from 'node:crypto'
+import { cut } from '../shared/cut'
 import { L } from '../shared/lang'
 import type { Answer, Decision } from '../shared/questions'
 import type { Agent, Connector, GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
@@ -60,7 +61,7 @@ export const kindKey = (kind: string): string =>
 // `unfinished`: the colleagues whose part did not get done in this conversation, by name. Only in the place
 // of one of them may he ask leave for work the team does.
 export function leaveFrom(args: Record<string, unknown>, ctx: { connectors: Connector[]; admin: boolean; unfinished?: string[] }): { ask?: LeaveAsk; error?: string } {
-  const text = (k: string, max: number): string => (typeof args[k] === 'string' ? (args[k] as string).replace(/\s+/g, ' ').trim().slice(0, max) : '')
+  const text = (k: string, max: number): string => (typeof args[k] === 'string' ? cut((args[k] as string).replace(/\s+/g, ' ').trim(), max).text : '')
   const what = text('what', WHAT_MAX)
   const kind = text('kind', KIND_MAX)
   if (!what || !kindKey(kind)) return { error: L('core.tucaLeave.missingOQueWhatYouWillDo') }
@@ -116,19 +117,19 @@ export function leaveDecision(ask: LeaveAsk, connectors: Pick<Connector, 'id' | 
   const [once, always, colleague] = labels()
   if (ask.instead)
     return {
-      question: `${L('core.tucaLeave.insteadDidNotFinishMayIDo', { instead: ask.instead })} ${ask.what}`.slice(0, 200),
+      question: cut(`${L('core.tucaLeave.insteadDidNotFinishMayIDo', { instead: ask.instead })} ${ask.what}`, 200).text,
       kind: 'single',
       options: [
-        { label: once!, description: L('core.tucaLeave.thisOnceIllUseLeavetools', { leaveTools: leaveTools(ask, connectors) }).slice(0, 200), recommended: true },
-        { label: waitLabel(), description: L('core.tucaLeave.itStaysWithInsteadJustAsk', { instead: ask.instead }).slice(0, 200) }
+        { label: once!, description: cut(L('core.tucaLeave.thisOnceIllUseLeavetools', { leaveTools: leaveTools(ask, connectors) }), 200).text, recommended: true },
+        { label: waitLabel(), description: cut(L('core.tucaLeave.itStaysWithInsteadJustAsk', { instead: ask.instead }), 200).text }
       ]
     }
   return {
-    question: `${L('core.tucaLeave.noOneOnTheTeamDoesThisYet')} ${ask.what}`.slice(0, 200),
+    question: cut(`${L('core.tucaLeave.noOneOnTheTeamDoesThisYet')} ${ask.what}`, 200).text,
     kind: 'single',
     options: [
-      { label: once!, description: L('core.tucaLeave.thisOnceIllUseLeavetools', { leaveTools: leaveTools(ask, connectors) }).slice(0, 200), recommended: true },
-      { label: always!, description: L('core.tucaLeave.itHoldsForKind', { kind: ask.kind }).slice(0, 200) },
+      { label: once!, description: cut(L('core.tucaLeave.thisOnceIllUseLeavetools', { leaveTools: leaveTools(ask, connectors) }), 200).text, recommended: true },
+      { label: always!, description: cut(L('core.tucaLeave.itHoldsForKind', { kind: ask.kind }), 200).text },
       { label: colleague!, description: L('core.tucaLeave.iBuildAColleagueWithThis') }
     ]
   }

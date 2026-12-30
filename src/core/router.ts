@@ -3,6 +3,7 @@
 // connectors each agent may use, so a question about Linear goes to whoever
 // can read Linear. It also screens an agent's reply that mentions others, so a
 // "thanks, @bia" doesn't wake her up.
+import { cut as cutAt, lastOf } from '../shared/cut'
 import { L } from '../shared/lang'
 import { MENTION } from '../shared/mention-text'
 import { CODE_SPANS, type Agent, type Connector, type Message, type Person } from '../shared/types'
@@ -19,7 +20,7 @@ const grantLabel = (g: 'read' | 'read_write'): string => (g === 'read' ? L('core
 
 // "Lia, Engenharia: Ajuda com código. · acessa: Linear (só leitura)"
 export function describeAgent(a: Agent, connectors: Connector[] = []): string {
-  const about = a.instructions.split('\n')[0]?.slice(0, 140)
+  const about = cutAt(a.instructions.split('\n')[0] ?? '', 140).text
   const access = connectors.flatMap((c) => {
     const g = a.grants[c.id]
     return g === 'read' || g === 'read_write' ? [`${c.name} (${grantLabel(g)})`] : []
@@ -141,7 +142,10 @@ export function replyExcerpt(reply: string, handles: string[]): string {
     if (last && from <= last[1] + 1) last[1] = Math.max(last[1], to)
     else merged.push([from, to])
   }
-  const parts = merged.map(([from, to]) => text.slice(from, to).trim())
+  const parts = merged.map(([from, to]) => {
+    const until = cutAt(text, to).text
+    return lastOf(until, until.length - from).trim()
+  })
   const end = merged[merged.length - 1]![1]
   return parts.join('\n[…]\n') + (end < text.length ? '\n[…]' : '')
 }
@@ -312,7 +316,7 @@ export function parseChime(text: string, candidates: Agent[]): { agent?: Agent; 
   }
   if (!data || typeof data !== 'object') return null
   const { handle, reason } = data as { handle?: unknown; reason?: unknown }
-  const why = typeof reason === 'string' ? reason.trim().slice(0, 120) : ''
+  const why = typeof reason === 'string' ? cutAt(reason.trim(), 120).text : ''
   const h = typeof handle === 'string' ? handle.replace(/^@/, '').toLowerCase() : ''
   const agent = h ? candidates.find((a) => a.handle.toLowerCase() === h) : undefined
   return { ...(agent ? { agent } : {}), reason: why }

@@ -1,6 +1,7 @@
 // What agents do with WhatsApp: listing, reading and sending (the other tools are in extras.ts), the
 // judging of every send against the number's limits, and the sending itself, one message at a time
 // per number. The service in index.ts owns the numbers and hands this class what it needs (the host).
+import { cut } from '../../shared/cut'
 import { L } from '../../shared/lang'
 import { UserError } from '../../shared/errors'
 import { ALL_CHATS, accessFor, dayStart, isGroupChat, judgeSend, MAX_TEXT, phoneChat, phoneDigits, windowOpen, type SendVerdict, type WhatsAppChat, type WhatsAppNumber, type WhatsAppTemplate } from '../../shared/whatsapp'
@@ -493,7 +494,7 @@ export class AgentTools {
     if (template) return L('core.whatsapp.agent.sendTheTemplateTemplateSnippet', { template, snippet: snippet(text, 80), chat, number })
     if (file) return L('core.whatsapp.agent.sendTheFileToChatFrom', { file, chat, number })
     if (poll) return L('core.whatsapp.agent.sendThePollSnippetToChat', { snippet: snippet(poll, 80), chat, number })
-    const shown = text.length > 80 ? `${text.slice(0, 80)}…` : text
+    const shown = text.length > 80 ? `${cut(text, 80).text}…` : text
     return L('core.whatsapp.agent.sendShownToChatFromTheNumber', { shown, chat, number })
   }
 }

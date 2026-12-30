@@ -1,5 +1,6 @@
 // What an agent's browser runs inside a page (spec §24), the same in Chrome and in
 // Electron's Chromium: the numbered elements, where to click one, the text.
+import { CUT_SOURCE } from './cut'
 import { L } from './lang'
 
 // A saved password typed by browser_login is kept in our isolated world (the page can't read it
@@ -24,6 +25,7 @@ export const SNAPSHOT = `(() => { ${SECRETS}
   walk(document)
   const W = innerWidth, H = innerHeight, refs = [], out = []
   const clean = (s) => (s || '').replace(/\\s+/g, ' ').trim()
+  const cut = ${CUT_SOURCE}
   // "Tudo Tudo": a visible label and a hidden copy for screen readers.
   const once = (s) => { const w = s.split(' '); const h = w.length / 2; return w.length % 2 === 0 && w.slice(0, h).join(' ') === w.slice(h).join(' ') ? w.slice(0, h).join(' ') : s }
   const ROLES = { button: 'botão', tab: 'aba', menuitem: 'item de menu', menuitemcheckbox: 'item de menu', option: 'opção', combobox: 'campo', textbox: 'campo', searchbox: 'campo', switch: 'chave', slider: 'controle' }
@@ -54,12 +56,12 @@ export const SNAPSHOT = `(() => { ${SECRETS}
     if (secretIn(label)) label = '••••'
     let value
     if (tag === 'select') value = clean(el.selectedOptions[0] && el.selectedOptions[0].text)
-    else if (field && !el.isContentEditable) value = type === 'password' || secretIn(el.value) ? (el.value ? '••••' : '') : clean(el.value).slice(0, 80)
-    else if (el.isContentEditable) value = clean(el.innerText).slice(0, 80)
+    else if (field && !el.isContentEditable) value = type === 'password' || secretIn(el.value) ? (el.value ? '••••' : '') : cut(clean(el.value), 80)
+    else if (el.isContentEditable) value = cut(clean(el.innerText), 80)
     const c = el.checked !== undefined && (type === 'checkbox' || type === 'radio') ? el.checked : el.getAttribute('aria-checked') === 'true' || el.getAttribute('aria-selected') === 'true' ? true : undefined
     refs.push(new WeakRef(el))
     const submits = field && tag === 'input' ? sender(el) : undefined
-    out.push({ ref: refs.length, role, label: once(label).slice(0, 100), value: value || undefined, checked: c, disabled: el.disabled === true || el.getAttribute('aria-disabled') === 'true' || undefined, inView: r.bottom > 0 && r.right > 0 && r.top < H && r.left < W, focused: el === active || undefined, multiline: (field && (tag === 'textarea' || el.isContentEditable)) || undefined, submits: submits === undefined ? undefined : submits.slice(0, 100) })
+    out.push({ ref: refs.length, role, label: cut(once(label), 100), value: value || undefined, checked: c, disabled: el.disabled === true || el.getAttribute('aria-disabled') === 'true' || undefined, inView: r.bottom > 0 && r.right > 0 && r.top < H && r.left < W, focused: el === active || undefined, multiline: (field && (tag === 'textarea' || el.isContentEditable)) || undefined, submits: submits === undefined ? undefined : cut(submits, 100) })
   }
   window.__adRefs = refs
   // What the page is when it isn't the page (shared/wall.ts): the start of its visible words, how
@@ -76,7 +78,7 @@ export const SNAPSHOT = `(() => { ${SECRETS}
     }
   }
   if (document.body) walkText(document.body)
-  let words = sample.replace(/\\s+/g, ' ').trim().slice(0, CAP).toLowerCase()
+  let words = cut(sample.replace(/\\s+/g, ' ').trim(), CAP).toLowerCase()
   for (const s of secrets) if (s.length >= 4) words = words.split(s.toLowerCase()).join('••••')
   const count = (role) => out.filter((e) => e.role === role).length
   const marks = []

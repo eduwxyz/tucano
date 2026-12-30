@@ -12,6 +12,7 @@
 // (assets/tucano-export-skill.md), and it writes a .zip in Tucano's own format (`tucano-import.json`,
 // format "tucano-agent-import", version 1), read by `readTucanoImport`.
 import { randomUUID } from 'node:crypto'
+import { cut } from '../shared/cut'
 import { L } from '../shared/lang'
 import { channelName, cleanTimes, codexValue, customModel, dateAt, MAX_AGENT_ROUTINES, MAX_TIMES, personScope, validDate, type Agent, type Effort, type EngineId, type Memory, type Routine, type Schedule } from '../shared/types'
 import { cleanLook } from './agent-look'
@@ -62,7 +63,7 @@ const MAX_MEMORY = 300
 export const IMPORT_CAPS = { agents: 40, channels: 30, skills: 20, routines: 20, memories: 40 }
 const SUMMARY_LINES = 40
 
-const str = (v: unknown, max = 10_000): string => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+const str = (v: unknown, max = 10_000): string => (typeof v === 'string' ? cut(v.trim(), max).text : '')
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
 const time = (v: unknown): string | undefined => (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : undefined)

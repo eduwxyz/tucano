@@ -9,6 +9,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameS
 import { readdir, stat } from 'node:fs/promises'
 import { basename, join, relative, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { cut } from '../shared/cut'
 import { L, lang, locale } from '../shared/lang'
 import { UserError } from '../shared/errors'
 import type { WikiChange, WikiFinding, WikiHit, WikiImport, WikiOp, WikiPage, WikiPageInfo, WikiSource, WikiVersion } from '../shared/types'
@@ -203,7 +204,11 @@ function chunks(body: string): string[] {
   for (const para of body.split(/\n{2,}/)) {
     if (cur && cur.length + para.length > CHUNK) (out.push(cur), (cur = ''))
     cur = cur ? `${cur}\n\n${para}` : para
-    while (cur.length > CHUNK * 1.5) (out.push(cur.slice(0, CHUNK)), (cur = cur.slice(CHUNK)))
+    while (cur.length > CHUNK * 1.5) {
+      const part = cut(cur, CHUNK).text
+      out.push(part)
+      cur = cur.slice(part.length)
+    }
   }
   if (cur.trim()) out.push(cur)
   return out.length ? out : ['']
@@ -1564,7 +1569,7 @@ const MAX_READ = 24_000
 export function wikiCall(wiki: Pick<Wiki, 'indexText' | 'search' | 'page' | 'count'>, name: string, args: Record<string, unknown>): { text: string; error?: boolean; step: { label: string; detail: string } } {
   if (name === WIKI_INDEX.name) {
     const text = wiki.indexText()
-    return { text: text.length > MAX_READ ? `${text.slice(0, MAX_READ)}\n…` : text, step: { label: L('core.wiki.readTheWikisIndex'), detail: L('core.wiki.countPages', { count: wiki.count() }) } }
+    return { text: text.length > MAX_READ ? `${cut(text, MAX_READ).text}\n…` : text, step: { label: L('core.wiki.readTheWikisIndex'), detail: L('core.wiki.countPages', { count: wiki.count() }) } }
   }
   if (name === WIKI_SEARCH.name) {
     const query = typeof args['query'] === 'string' ? args['query'].trim() : ''
@@ -1577,7 +1582,7 @@ export function wikiCall(wiki: Pick<Wiki, 'indexText' | 'search' | 'page' | 'cou
   const page = typeof args['page'] === 'string' ? args['page'].replace(/^\[\[|\]\]$/g, '').trim() : ''
   const p = page ? wiki.page(page) : undefined
   if (!p) return { text: L('core.wiki.theresNoPagePaginaSeeThe', { page }), error: true, step: { label: L('core.wiki.openedInTheWiki'), detail: page } }
-  const body = p.body.length > MAX_READ ? `${p.body.slice(0, MAX_READ)}\n…` : p.body
+  const body = p.body.length > MAX_READ ? `${cut(p.body, MAX_READ).text}\n…` : p.body
   const extra = [p.backlinks.length && L('core.wiki.citedByBacklinks', { backlinks: p.backlinks.map((t) => `[[${t}]]`).join(', ') })].filter(Boolean)
   return { text: `# ${p.title}\n(${p.kind}, ${new Date(p.updatedAt).toLocaleDateString(locale())})\n\n${body}${extra.length ? `\n\n${extra.join('\n')}` : ''}`, step: { label: L('core.wiki.readInTheWiki'), detail: p.title } }
 }

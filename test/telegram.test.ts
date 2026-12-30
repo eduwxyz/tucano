@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Approval, Message } from '../src/shared/types'
 import { splitIntoChunks, Telegram } from '../src/core/telegram'
+import { keptAt, longAt } from './helpers/cuts'
 
 // A stand-in for Telegram's Bot API: updates are queued by the test; what the bot sends is recorded.
 function botApi() {
@@ -33,6 +34,14 @@ function botApi() {
   }
 }
 
+// Half of an emoji: a whole one is read as one character.
+const HALF = /[\uD800-\uDFFF]/u
+// The same place in longAt and keptAt.
+const PLACES = [
+  { at: 0, where: 'just before' },
+  { at: 1, where: 'across' },
+  { at: 2, where: 'just after' }
+]
 const settle = () => new Promise((r) => setTimeout(r, 30))
 const me = { id: 42, first_name: 'Eduardo' }
 const stranger = { id: 7, first_name: 'Alguém' }
@@ -175,6 +184,55 @@ describe('Telegram', () => {
   it('a line longer than a message is cut at the limit', () => {
     expect(splitIntoChunks('abcdefghij', 4)).toEqual(['abcd', 'efgh', 'ij'])
     expect(splitIntoChunks('ab\ncdefgh', 4)).toEqual(['ab', 'cdef', 'gh'])
+  })
+
+  it.each(PLACES)('an emoji $where the limit goes whole to one of the two messages', ({ at }) => {
+    const text = longAt(10)[at]!
+    const chunks = splitIntoChunks(text, 10)
+    expect(chunks[0]).toBe(keptAt(10)[at])
+    // The next one starts where the first ended: nothing is lost or said twice.
+    expect(chunks.join('')).toBe(text)
+  })
+
+  // A flag and a family are several characters in a row, and may go to two messages, each character whole.
+  it.each(
+    ['😀', '🇧🇷', '👨‍👩‍👧‍👦'].flatMap((emoji) => [1, 2, 3, 7, 10].map((limit) => ({ emoji, limit })))
+  )('a line of $emoji in chunks of $limit loses nothing', ({ emoji, limit }) => {
+    const text = emoji.repeat(12)
+    const chunks = splitIntoChunks(text, limit)
+    expect(chunks.join('')).toBe(text)
+    expect(chunks.filter((chunk) => HALF.test(chunk))).toStrictEqual([])
+    // Only a limit with no room for one emoji is passed, by that emoji alone.
+    expect(Math.max(...chunks.map((chunk) => chunk.length))).toBeLessThanOrEqual(Math.max(limit, 2))
+  })
+
+  // What the bot said last, in as many messages as asked for.
+  const said = (last: number): string[] => api.sent.slice(-last).map(({ body: { text } }) => String(text))
+
+  it.each(PLACES)('a long line of a notice arrives whole, with an emoji $where the limit', async ({ at }) => {
+    await pair()
+    const line = longAt(3500)[at]!
+    await tg.notice('Lia', line)
+    // The title goes by itself, and the line in two.
+    const [title, ...rest] = said(3)
+    expect(title).toBe('Lia\n')
+    expect(rest[0]).toBe(keptAt(3500)[at])
+    expect(rest.join('')).toBe(line)
+  })
+
+  it.each(PLACES)('a long question is cut with no half of an emoji, $where the limit', async ({ at }) => {
+    await pair()
+    const start = 'PM pergunta (#simula-oab):\n\n'
+    const question = longAt(3500 - start.length)[at]!
+    await tg.questionAsked({ id: 'm1', conversationId: 'c1', author: { kind: 'agent', id: 'a1' }, text: '', at: 0, run: { status: 'waiting_input', steps: [], question } }, 'PM', '#simula-oab')
+    expect(said(1)).toStrictEqual([`${start}${keptAt(3500 - start.length)[at]}…`])
+  })
+
+  it.each(PLACES)('the arguments of a request are cut with no half of an emoji, $where the limit', async ({ at }) => {
+    await pair()
+    const start = '{\n "text": "'
+    await tg.approvalAsked(ap({ args: { text: longAt(1500 - start.length)[at] } }), 'PM')
+    expect(said(1)[0]?.split('\n\n').at(-1)).toBe(`${start}${keptAt(1500 - start.length)[at]}…`)
   })
 
   it('a short notice is one message', async () => {

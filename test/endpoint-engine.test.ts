@@ -12,7 +12,9 @@ import type { Engine, Turn } from '../src/core/engines/types'
 import { ALWAYS_LOAD, Gateway, textResult, type ToolDef } from '../src/core/gateway'
 import { cleanEndpoint } from '../src/core/harness'
 import { Runner } from '../src/core/runs'
-import { formatResults, parseExa } from '../src/core/web-tools'
+import { formatResults, parseExa, readPage } from '../src/core/web-tools'
+import { L } from '../src/shared/lang'
+import { keptAt, longAt } from './helpers/cuts'
 
 const ready = { installed: true, loggedIn: true }
 const agent = (id: string, extra: Partial<Agent> = {}): Agent => ({ id, name: id[0]!.toUpperCase() + id.slice(1), handle: id, role: '', color: 'sky', instructions: '', modelId: 'endpoint:acme/model-1', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'auto', computer: false, archived: false, ...extra })
@@ -146,6 +148,19 @@ describe('an agent on an endpoint, with no harness', () => {
     expect(reply().text).toBe('O dólar fechou a R$ 5,40.')
     expect(reply().run?.steps.map((s) => s.label)).toEqual(expect.arrayContaining(['Buscou na web', 'Leu a página']))
     expect(reply().run?.steps.flatMap((s) => (s.tool ? [[s.tool, typeof s.ms]] : []))).toEqual([['search_web', 'number'], ['read_web_page', 'number']]) // for Execuções
+  })
+
+  it('hands the model a long result with no half of an emoji where it is cut', async () => {
+    db.saveAgent(agent('lia', { web: true }))
+    db.createConversation({ id: 'd1', kind: 'dm', name: 'lia', members: ['lia'] })
+    // One position apart: whatever comes before the page, the cut falls inside an emoji in one of them.
+    const pages = ['', 'x'].map((start) => `${start}${'😀'.repeat(31_000)}`)
+    const p = provider([...pages.map((_, i) => () => call('read_web_page', { url: `https://example.com/${i}` }, `c${i}`)), () => words('Li.')])
+    const r = runner(endpointEngine(async () => ({ baseUrl: 'http://localhost:11434/v1' }), p.f), { search: async () => [], read: async (url) => pages[Number(url.at(-1))]! })
+    await r.send('d1', 'lê as duas')
+    await r.idle()
+    const read = p.sent.slice(1).map((s) => String(s.body.messages.at(-1)!.content))
+    expect(read.map((text) => [text.endsWith('😀\n[…]'), /\p{Surrogate}/u.test(text)])).toStrictEqual([[true, false], [true, false]])
   })
 
   it('gives the web tools to no agent with Web off', async () => {
@@ -289,6 +304,14 @@ describe('the pieces', () => {
     const content = userContent({ prompt: 'veja', images: [{ block: 0, path: '/a.png', mime: 'image/png' }] }, () => Buffer.from('png'))
     expect(content).toEqual([{ type: 'text', text: 'veja' }, { type: 'image_url', image_url: { url: `data:image/png;base64,${Buffer.from('png').toString('base64')}` } }])
     expect(userContent({ prompt: 'só texto' })).toBe('só texto')
+  })
+
+  it('cuts a long result and a long page with no half of an emoji, and says how much was left out', async () => {
+    expect(longAt(700).map((text) => formatResults('x', [{ url: 'https://example.com/', text }]))).toStrictEqual(keptAt(700).map((kept) => `1. https://example.com/\nhttps://example.com/\n${kept}…`))
+    const kept = keptAt(40_000)
+    const long = longAt(40_000)
+    const pages = await Promise.all(long.map(async (text) => await readPage('https://example.com/', async () => new Response(text, { headers: { 'content-type': 'text/plain' } }))))
+    expect(pages.map((page) => page.split('\n\n').slice(1))).toStrictEqual(long.map((text, i) => [kept[i], `[… ${L('core.webTools.cutTextcountMoreCharacters', { textCount: text.length - kept[i]!.length })}]`]))
   })
 
   it('reads Exa\'s results and writes them for the model', () => {

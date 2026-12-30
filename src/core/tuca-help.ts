@@ -4,6 +4,7 @@
 // that's turned off (src/core/tuca-apply.ts); then nothing changes until the person applies it.
 // With workspace_state he sees settings, statuses and error messages, never what was said in a conversation
 // (of the conversations he reads only what comes back from the requests he made: src/core/delegations.ts).
+import { cut } from '../shared/cut'
 import { L } from '../shared/lang'
 import { nodeOf } from '../shared/node-link'
 import { workplaceOf } from '../shared/workplace'
@@ -62,7 +63,7 @@ export function feedbackFrom(args: Record<string, unknown>): { draft?: { kind: '
   const kind = args['kind'] === 'idea' || args['kind'] === 'other' ? args['kind'] : 'bug'
   const message = typeof args['text'] === 'string' ? args['text'].trim() : ''
   if (!message) return { error: L('core.tucaHelp.writeTheFeedbackInTexto') }
-  return { draft: { kind, message: message.slice(0, FEEDBACK_MAX) } }
+  return { draft: { kind, message: cut(message, FEEDBACK_MAX).text } }
 }
 
 export interface StateInput {
@@ -421,7 +422,7 @@ export const cleanHandle = (raw: string): string =>
     .replace(/\s+/g, '-')
     .replace(/[^a-z0-9_-]/g, '')
 
-const text = (args: Record<string, unknown>, k: string, max: number): string => (typeof args[k] === 'string' ? (args[k] as string).trim().slice(0, max) : '')
+const text = (args: Record<string, unknown>, k: string, max: number): string => (typeof args[k] === 'string' ? cut((args[k] as string).trim(), max).text : '')
 const instructionsText = (args: Record<string, unknown>): string => (typeof args['instructions'] === 'string' ? (args['instructions'] as string) : '')
 const findAgent = (ctx: ProposalCtx, raw: unknown): Agent | undefined => {
   const h = String(raw ?? '').trim().replace(/^@/, '').toLowerCase()

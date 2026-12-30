@@ -10,6 +10,7 @@ import type { AddressInfo } from 'node:net'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import { cut } from '../shared/cut'
 import { L } from '../shared/lang'
 import { ownValue } from '../shared/own-value'
 import { upgradeCall } from '../shared/tool-aliases'
@@ -45,7 +46,7 @@ export function missingArgs(tool: ToolDef, args: Record<string, unknown>): CallT
   const params = Object.entries(props).map(([k, v]) => {
     const p = (v && typeof v === 'object' ? v : {}) as { type?: unknown; description?: unknown }
     const type = typeof p.type === 'string' ? p.type : 'any'
-    const desc = typeof p.description === 'string' ? `: ${p.description.slice(0, 160)}` : ''
+    const desc = typeof p.description === 'string' ? `: ${cut(p.description, 160).text}` : ''
     return `- ${k} (${type}${required.includes(k) ? L('core.gateway.required') : ''})${desc}`
   })
   const sent = Object.keys(args).filter((k) => !k.startsWith('_'))

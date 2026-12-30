@@ -4,6 +4,7 @@
 // default: no key, with a usage limit of Exa's. A page is read the way the wiki reads a link
 // (wiki-extract.ts): through the guard against the inside of the network, its main content only, a PDF's
 // text too.
+import { cut } from '../shared/cut'
 import { L } from '../shared/lang'
 import type { ToolDef } from './gateway'
 import { extractLink, type Fetcher } from './wiki-extract'
@@ -103,7 +104,7 @@ export async function searchWeb(query: string, count = 6, f: typeof fetch = fetc
   })
   if (res.status === 429) throw new Error(L('core.webTools.searchIsAtItsUsageLimitFor'))
   if (!res.ok) throw new Error(L('core.webTools.searchAnsweredStatus', { status: res.status }))
-  const body = (await res.text()).slice(0, MAX_BODY)
+  const body = cut(await res.text(), MAX_BODY).text
   const result = resultOf(body)
   const text = result?.content?.find((c) => c.text)?.text ?? ''
   if (result?.isError) throw new Error(text || L('core.webTools.searchFailed'))
@@ -116,7 +117,7 @@ export function formatResults(query: string, results: WebResult[]): string {
   return results
     .map((r, i) => {
       const text = r.text ? r.text.replace(/\s+/g, ' ').trim() : ''
-      const snippet = text.length > MAX_SNIPPET ? `${text.slice(0, MAX_SNIPPET)}…` : text
+      const snippet = text.length > MAX_SNIPPET ? `${cut(text, MAX_SNIPPET).text}…` : text
       return [`${i + 1}. ${r.title ?? r.url}`, r.url, r.published ? `${L('core.webTools.published')}: ${r.published}` : '', snippet].filter(Boolean).join('\n')
     })
     .join('\n\n')
@@ -124,7 +125,8 @@ export function formatResults(query: string, results: WebResult[]): string {
 
 export async function readPage(url: string, fetcher: Fetcher = safeFetch()): Promise<string> {
   const { title, text } = await extractLink(url.trim(), fetcher)
-  const body = text.length > MAX_PAGE ? `${text.slice(0, MAX_PAGE)}\n\n[… ${L('core.webTools.cutTextcountMoreCharacters', { textCount: text.length - MAX_PAGE })}]` : text
+  const kept = cut(text, MAX_PAGE)
+  const body = kept.cut ? `${kept.text}\n\n[… ${L('core.webTools.cutTextcountMoreCharacters', { textCount: text.length - kept.text.length })}]` : text
   return `# ${title}\n${url.trim()}\n\n${body}`
 }
 

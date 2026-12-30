@@ -10,6 +10,7 @@ import { readdirSync, readFileSync, readlinkSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import { cut } from '../shared/cut'
 import { L } from '../shared/lang'
 import type { Agent, AgentApp } from '../shared/types'
 import { textResult, type ToolDef } from './gateway'
@@ -174,7 +175,7 @@ export function agentDesktop(bin: () => string | undefined = desktopBin): Cli {
               ok: false,
               error: {
                 code: 'BAD_OUTPUT',
-                message: (String(stderr) || String(stdout)).trim().slice(0, 300) || L('core.apps.noAnswer')
+                message: cut((String(stderr) || String(stdout)).trim(), 300).text || L('core.apps.noAnswer')
               }
             })
           }
@@ -286,8 +287,8 @@ export function itemize(tree: Node | undefined, max = MAX_LINES, from = 0, start
         ...(n.available_actions?.length ? { actions: n.available_actions } : {})
       }
       items.push(item)
-      show(`${'  '.repeat(Math.min(depth, 4))}#${item.n} ${ROLE()[role] ?? role}${name ? ` "${name}"` : ''}${item.value ? ` = "${item.value.slice(0, 200)}"` : ''}`, true)
-    } else if (role === 'statictext' && (name || value)) show(`${'  '.repeat(Math.min(depth, 4))}${L('core.apps.text')} "${(name || value).slice(0, 200)}"`, false)
+      show(`${'  '.repeat(Math.min(depth, 4))}#${item.n} ${ROLE()[role] ?? role}${name ? ` "${name}"` : ''}${item.value ? ` = "${cut(item.value, 200).text}"` : ''}`, true)
+    } else if (role === 'statictext' && (name || value)) show(`${'  '.repeat(Math.min(depth, 4))}${L('core.apps.text')} "${cut(name || value, 200).text}"`, false)
     for (const c of n.children ?? []) visit(c, depth + 1)
   }
   if (tree) visit(tree, 0)
@@ -798,7 +799,7 @@ export class DesktopApps {
         const label = it.name || `#${it.n}`
         // The first click after writing a new event (whatever the button is called) is what makes it.
         const last = this.written.get(id)
-        const text = last?.creates && norm(last.app) === norm(app) ? last.text.slice(0, 200) : ''
+        const text = last?.creates && norm(last.app) === norm(app) ? cut(last.text, 200).text : ''
         if ((riskyClick(it.name) || text) && !this.permitted(id, app, { target: it.name })) {
           const why = typeof args['reason'] === 'string' ? args['reason'].trim() : ''
           const what = text ? L('core.apps.confirmTextoInApp', { text, app }) : L('core.apps.clickLabelInApp', { label, app })
@@ -872,7 +873,7 @@ export class DesktopApps {
         if (riskyKey(combo) && !this.permitted(id, app, { key: combo })) {
           // Return right after writing confirms what was written: the request says what.
           const last = this.written.get(id)
-          const text = last && norm(last.app) === norm(app) && /^(return|enter)$/.test(combo) ? last.text.slice(0, 200) : ''
+          const text = last && norm(last.app) === norm(app) && /^(return|enter)$/.test(combo) ? cut(last.text, 200).text : ''
           const what = text ? L('core.apps.confirmTextoInApp', { text, app }) : L('core.apps.pressComboInApp', { combo, app })
           const why = typeof args['reason'] === 'string' && args['reason'].trim() ? args['reason'].trim() : what
           return {

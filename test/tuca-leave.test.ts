@@ -21,11 +21,18 @@ import { Runner } from '../src/core/runs'
 import { tucaAgent } from '../src/core/tuca'
 import { covering, forRole, kindKey, leaveChoice, leaveDecision, leaveFrom, leaveSection, leavesFor, leaveTask, leaveTools, newLeave, shouldSuggest, SUGGEST_AT, timesDone, tucaReach, withLeaves } from '../src/core/tuca-leave'
 import { nodeUrl } from '../src/shared/node-link'
+import { keptAt, longAt } from './helpers/cuts'
 
 const linear: Connector = { id: 'c-lin', name: 'Linear', kind: 'remote', url: 'https://mcp.linear.app/mcp', auth: 'oauth', status: 'connected', tools: [] }
 const composio: Connector = { id: 'c-cmp', name: 'Composio', kind: 'remote', url: 'https://connect.composio.dev/mcp', auth: 'oauth', status: 'connected', tools: [] }
 const ask: LeaveAsk = { kind: 'pesquisa de preços', what: 'Pesquisar o preço dos concorrentes.', web: true }
 const leave = (extra: Partial<TucaLeave> = {}): TucaLeave => ({ id: 'l1', person: 'p1', kind: 'pesquisa de preços', what: 'Pesquisar.', web: true, uses: 1, at: 1, ...extra })
+
+// What the card asks, and what it says the answer for good holds for.
+const cardSays = (what: string, kind: string): [string, string | undefined] => {
+  const d = leaveDecision({ ...ask, what, kind }, [])
+  return [d.question, d.options?.[1]?.description]
+}
 
 describe('what he asks leave for', () => {
   beforeEach(() => setLang('pt'))
@@ -63,6 +70,17 @@ describe('what he asks leave for', () => {
     expect(en.question).toContain('No one on the team does this yet. May I do it myself?')
     expect(en.options!.map((o) => o.label)).toEqual(['Go ahead', 'Go ahead, and no need to ask again for this kind of thing', "I'd rather have a colleague for this"])
     expect(en.options!.every((o) => o.label.length <= 80)).toBe(true)
+  })
+
+  it('asks with no half of an emoji where a long text is cut', () => {
+    const [kinds, kept] = [longAt(60), keptAt(60)]
+    const asks = longAt(140).map((what, i) => leaveFrom({ what, kind: kinds[i] }, { connectors: [], admin: true }).ask)
+    expect(asks).toStrictEqual(keptAt(140).map((what, i) => ({ kind: kept[i], what })))
+    // The card's question, its opening included, and what the answer for good holds for.
+    const [opening] = cardSays('', '')
+    const room = 200 - opening.length
+    expect(longAt(room).map((what) => cardSays(what, '')[0])).toStrictEqual(keptAt(room).map((what) => `${opening}${what}`))
+    expect(longAt(200 - 'Vale pra: '.length).map((kind) => cardSays('', kind)[1])).toStrictEqual(keptAt(200 - 'Vale pra: '.length).map((kind) => `Vale pra: ${kind}`))
   })
 
   it('reads the answer back: from the card, or from its words, and nothing else allows anything', () => {
