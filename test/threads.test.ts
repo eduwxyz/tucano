@@ -35,7 +35,7 @@ function runner(opts: { reply?: (t: Turn) => string; memory?: boolean; onTurn?: 
       yield* base.run(t)
     }
   }
-  const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
+  const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
   const workDir = mkdtempSync(join(tmpdir(), 'ad-work-'))
   memory = new Memories({ db, engines, settings: async () => settings, emit: () => {}, workDir })
   return new Runner({
@@ -65,12 +65,13 @@ beforeEach(async () => {
   db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-db-')), 'test.db'))
   turns = []
   notes = []
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   db.saveAgent(agent('a1', 'lia', { role: 'Engenharia' }))
   db.saveAgent(agent('a2', 'theo', { role: 'Dados' }))
-  // Both answer in threads; a conversation that answers in it is made where it's tested.
+  // The channels answer in threads; the DM was set to before, and stays a chat (its threads still open by hand).
   db.createConversation({ id: 'd1', kind: 'dm', name: 'a1', members: ['a1'], threads: true })
   db.createConversation({ id: 'c1', kind: 'channel', name: 'lancamento', members: ['a1', 'a2'], threads: true })
+  db.createConversation({ id: 's1', kind: 'channel', name: 'solo', members: ['a1'], threads: true })
   gateway = new Gateway()
   await gateway.start()
 })
@@ -96,9 +97,17 @@ describe('sending into a thread', () => {
     expect(replies().every((m) => m.threadId === root.id)).toBe(true)
   })
 
-  it('a message outside threads opens one, and the answer goes in it', async () => {
+  it('a DM answers right below, even one set to threads before', async () => {
     const r = runner()
     await r.send('d1', 'quais as notícias de IA?')
+    await r.idle()
+    expect(mine().at(-1)?.threadId).toBeUndefined()
+    expect(replies().map((m) => m.threadId)).toEqual([undefined])
+  })
+
+  it('a message outside threads opens one, and the answer goes in it', async () => {
+    const r = runner()
+    await r.send('s1', 'quais as notícias de IA?')
     await r.idle()
     expect(mine().at(-1)?.threadId).toBeUndefined()
     expect(replies().map((m) => m.threadId)).toEqual([mine().at(-1)!.id])
@@ -107,7 +116,7 @@ describe('sending into a thread', () => {
   it('a root from another conversation does not make a thread: the message opens its own', async () => {
     const elsewhere = put('c1', { kind: 'person', id: db.ownerId() }, 'outro canal')
     const r = runner()
-    await r.send('d1', 'oi', [], elsewhere.id)
+    await r.send('s1', 'oi', [], elsewhere.id)
     await r.idle()
     expect(mine().at(-1)?.threadId).toBeUndefined()
     expect(replies()[0]?.threadId).toBe(mine().at(-1)!.id)

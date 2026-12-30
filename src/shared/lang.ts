@@ -6,10 +6,11 @@
 // introduction). See locales/README.md to translate or add a language.
 import en from '../../locales/en.json' with { type: 'json' }
 import pt from '../../locales/pt.json' with { type: 'json' }
+import tr from '../../locales/tr.json' with { type: 'json' }
 import { formatParts, parseMessage, type Part, type Values } from './icu'
 
 // A new language is its catalog and one line here; nothing that calls L() changes.
-const CATALOGS: Record<string, Readonly<Record<string, string>>> = { pt, en }
+const CATALOGS: Record<string, Readonly<Record<string, string>>> = { pt, en, tr }
 export const SOURCE_LANG = 'en'
 // Pseudolocalization, for development: the English text with accents, brackets and a third
 // more length, to find text that isn't in a catalog and layouts that break when text grows.
@@ -41,7 +42,7 @@ export function inLang<T>(code: Lang, fn: () => T): T {
   }
 }
 
-const BCP47: Record<string, string> = { pt: 'pt-BR', en: 'en-US', [PSEUDO]: 'en-US' }
+const BCP47: Record<string, string> = { pt: 'pt-BR', en: 'en-US', tr: 'tr-TR', [PSEUDO]: 'en-US' }
 // A language's BCP 47 tag, for Intl and the page's lang attribute.
 export const tagOf = (code: Lang): string => BCP47[code] ?? code
 // For dates and numbers.

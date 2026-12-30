@@ -5,7 +5,7 @@
 // the messages, the requests handed on (delegations) and what waits on me (the inbox), as they are now.
 import { L } from '../../shared/lang'
 import { isTeam, type Agent, type Delegation, type Inbox, type Message, type Run } from '../../shared/types'
-import { canContinue } from '../../shared/run-progress'
+import { canContinue, stillWaits } from '../../shared/run-progress'
 import { doingNowText } from '../../shared/step-view'
 import { isNextSteps, questionsOf } from '../../shared/questions'
 import { shortTitle } from '../../shared/titles'
@@ -207,9 +207,8 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
     let column: Column = 'doing'
     let state: CardState = 'working'
     let waitingOn: string | undefined
-    if (!run) {
-      if (d && d.state !== 'open') [column, state] = d.state === 'done' ? ['done', 'done'] : d.state === 'failed' ? ['stuck', 'failed'] : ['done', 'stopped']
-    } else if (run.status === 'working') state = 'working'
+    if (d && d.state !== 'open') [column, state] = d.state === 'done' ? ['done', 'done'] : d.state === 'failed' ? ['stuck', 'failed'] : ['done', 'stopped']
+    else if (!run || run.status === 'working') state = 'working'
     else if (run.status === 'waiting_approval') {
       if (mine(last!)) [column, state] = ['you', 'approval']
       else [state, waitingOn] = ['other', L('ui.board.waitingForApproval')]
@@ -218,15 +217,16 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
       else if (d?.asking === last!.id) [state, waitingOn] = ['asked-up', team.get(d.from)?.name ?? '']
       else [state, waitingOn] = ['other', run.askedTo ? name(run.askedTo) : L('ui.board.answer')]
     } else if (openKids.length) state = 'parts'
+    else if (stillWaits(run)) [column, state] = ['doing', 'working']
     else if (run.status === 'done') [column, state] = ['done', 'done']
     else if (run.status === 'stopped') [column, state] = ['done', 'stopped']
     else if (run.status === 'paused' || canContinue(run)) [column, state] = ['stuck', 'paused']
     else [column, state] = ['stuck', 'failed']
     const resting = column === 'done' || column === 'stuck'
-    const endedAt = resting ? (run?.endedAt ?? last?.at ?? d?.endedAt ?? draft.at) : undefined
+    const endedAt = resting ? (d?.endedAt ?? run?.endedAt ?? last?.at ?? draft.at) : undefined
     if (resting && endedAt! < start) continue
     // A reply that said nothing and did nothing (an answer to its team's question, a hand-off alone) isn't work to show.
-    if (column === 'done' && draft.replies.every((r) => !r.text.trim() && !r.run?.steps.length) && !kids.length) continue
+    if (column === 'done' && !d && draft.replies.every((r) => !r.text.trim() && !r.run?.steps.length) && !kids.length) continue
     out.push({ ...draft, column, state, ...(last ? { last } : {}), parts: kids, ...(endedAt ? { endedAt } : {}), ...(waitingOn ? { waitingOn } : {}), ...(parentOf.has(draft.id) ? { parent: parentOf.get(draft.id) } : {}) })
   }
   // A part whose parent didn't make it in (older than the board's day): it stands alone.
@@ -243,6 +243,23 @@ function order(a: BoardCard, b: BoardCard): number {
   if (a.column === 'you' && b.column === 'you') return a.at - b.at
   if (a.column === 'done' || a.column === 'stuck') return (b.endedAt ?? 0) - (a.endedAt ?? 0)
   return b.at - a.at
+}
+
+// Of the steps a reply at work takes, a card reads only whether there are any (one that said and did nothing isn't
+// shown, above). Everything else in the message is compared as it is: whatever changes there may change a card.
+const besidesSteps = (m: Message): string => JSON.stringify({ ...m, run: { ...m.run, steps: !!m.run?.steps.length } })
+const sameOnCard = (a: Message, b: Message): boolean => a === b || (a.run?.status === 'working' && b.run?.status === 'working' && besidesSteps(a) === besidesSteps(b))
+
+// Whether two moments of the messages make the same cards: between them, replies at work only took more steps.
+export function sameForCards(a: BoardInput['messages'], b: BoardInput['messages']): boolean {
+  if (a === b) return true
+  const before = Object.keys(a)
+  const ids = Object.keys(b)
+  return ids.length === before.length && ids.every((id, i) => {
+    const was = a[id]
+    const now = b[id]!
+    return before[i] === id && (was === now || (was!.length === now.length && now.every((m, k) => sameOnCard(was![k]!, m))))
+  })
 }
 
 // The steps of a card, across its replies: what it did, in order.
@@ -329,7 +346,9 @@ export function tasksOf(cards: BoardCard[]): BoardTask[] {
     const crew = [...best].map(([agentId, state]) => ({ agentId, state })).sort((a, b) => URGENT[a.state] - URGENT[b.state])
     // Even a task delivered goes back to "Precisa de você" while a part of it still asks me something.
     const column = asking ? 'you' : top.column
-    out.push({ ...top, column, crew, family, ...(asking ? { asking } : {}) })
+    const stopped = column === 'done' && !top.delegation && !top.last?.text.trim() && !top.last?.run?.artifactIds?.length
+      && family.some((part) => part.delegation?.state === 'cancelled')
+    out.push({ ...top, column, state: stopped ? 'stopped' : top.state, crew, family, ...(asking ? { asking } : {}) })
   }
   return out
 }
@@ -361,6 +380,6 @@ export function storyOf(task: BoardTask): Beat[] {
     }
   }
   walk(task, 1)
-  if (task.parts.length && task.column === 'done') beats.push({ cardId: task.id, agentId: task.agentId, depth: 0, kind: 'delivered', title: task.title, state: 'done', at: task.endedAt ?? task.at })
+  if (task.parts.length && task.column === 'done' && task.state === 'done') beats.push({ cardId: task.id, agentId: task.agentId, depth: 0, kind: 'delivered', title: task.title, state: 'done', at: task.endedAt ?? task.at })
   return beats
 }

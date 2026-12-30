@@ -5,8 +5,10 @@ import { L, locale } from '../../../shared/lang'
 import { saidAt, type Agent, type Delegation, type Message } from '../../../shared/types'
 import { agentById, isMine, openThread, useStore, type State } from '../store'
 import { safeUrl } from '../links'
+import { plainText } from '../plain'
 import { AgentAvatar, Icon, MeAvatar, ago, time } from './ui'
 import { localLinkFor } from './LocalLink'
+import { DelegationActions } from './DelegationActions'
 
 // How a request stands, in the words people read ("under way", "done"): the line under a request and the chip on its row.
 export function requestState(d: Delegation | undefined): { tone: string; text: string } | null {
@@ -14,16 +16,20 @@ export function requestState(d: Delegation | undefined): { tone: string; text: s
   if (d.state === 'open') return d.asking ? { tone: 'is-warn', text: L('ui.requestRows.waitingForAnAnswer') } : { tone: 'is-live', text: L('ui.requestRows.underWay') }
   if (d.state === 'done') return { tone: 'is-done', text: L('ui.requestRows.done') }
   if (d.state === 'cancelled') return { tone: '', text: L('ui.requestRows.cancelled') }
+  // It said why it couldn't (cant_do): that, not a bare "didn't finish".
+  if (d.blocked) return { tone: 'is-bad', text: `${L('ui.requestRows.couldntDoIt')} · ${d.blocked}` }
   return { tone: 'is-warn', text: L('ui.requestRows.didNotFinish') }
 }
 
-// In a DM, a request another agent made to this one reads as a folded line where it came in the conversation,
-// not as that agent talking here. Anything else (an ordinary message, or any message outside a DM): false.
+// A request one agent wrote another reads as a folded line where it sits, not as that agent talking: in a DM
+// (where it came in), and in a channel or a thread too, where its whole brief in the asker's words was most
+// of what a person had to read. Anything else (an ordinary message): false.
 export function isRequestRow(s: State, message: Message): boolean {
   const at = message.run?.delegation
-  if (!at || at.rootId !== message.id || message.author.kind !== 'agent') return false
+  if (!at || at.rootId !== message.id || message.author.kind !== 'agent' || at.back) return false
   const conv = s.conversations.find((c) => c.id === message.conversationId)
-  return conv?.kind === 'dm' && conv.members[0] !== message.author.id
+  if (conv?.kind === 'dm') return conv.members[0] !== message.author.id
+  return !!conv && message.author.id !== at.to
 }
 
 const clock = (at: number): string => new Date(at).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -35,7 +41,8 @@ const Face = ({ agent, size }: { agent: Agent | undefined; size: number }): Reac
 
 // A request as one folded line: who asked whom, how it stands, the start of what was asked. Open, the whole of it
 // and a way to the thread where it is answered. `replies`: that thread's messages.
-export const RequestRow = memo(function RequestRow({ message, replies }: { message: Message; replies: Message[] }): ReactNode {
+// `inThread`: it sits inside a thread, where the work it asked for goes on right below it.
+export const RequestRow = memo(function RequestRow({ message, replies, inThread = false }: { message: Message; replies: Message[]; inThread?: boolean }): ReactNode {
   const at = message.run?.delegation
   const d = useStore((s) => (at ? s.delegations.find((x) => x.id === at.id) : undefined))
   const asker = useStore((s) => (message.author.kind === 'agent' ? agentById(s, message.author.id) : undefined))
@@ -60,7 +67,7 @@ export const RequestRow = memo(function RequestRow({ message, replies }: { messa
     const text = (due ? clean.replace(DUE, '') : clean).trim()
     return text || message.text
   }, [message.text, due])
-  const summary = body.replace(/^\s*[-*•]\s+/gm, '').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim()
+  const summary = plainText(body)
 
   // A request still going shows its deadline; one that ended, how long ago.
   const when = d && d.state !== 'open' ? ago(d.endedAt ?? message.at) : due ? L('ui.requestRows.dueClock', { clock: clock(due) }) : ago(message.at)
@@ -98,6 +105,7 @@ export const RequestRow = memo(function RequestRow({ message, replies }: { messa
           </span>
         </span>
       </button>
+      <DelegationActions delegation={d} />
       {open && (
         <div className="request-row__body">
           <div className="request-row__text md">
@@ -106,9 +114,11 @@ export const RequestRow = memo(function RequestRow({ message, replies }: { messa
             </Markdown>
           </div>
           <div className="request-row__acts">
-            <button className="btn btn--primary btn--sm" onClick={() => openThread(at?.rootId ?? message.id)}>
-              {label}
-            </button>
+            {!inThread && (
+              <button className="btn btn--primary btn--sm" onClick={() => openThread(at?.rootId ?? message.id)}>
+                {label}
+              </button>
+            )}
             <span className="request-row__hint">{due ? `${back} · ${L('ui.requestRows.dueClock', { clock: clock(due) })}` : back}</span>
           </div>
         </div>
@@ -116,3 +126,4 @@ export const RequestRow = memo(function RequestRow({ message, replies }: { messa
     </div>
   )
 })
+

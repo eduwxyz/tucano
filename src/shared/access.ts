@@ -26,7 +26,7 @@ export function visibleAgentIds(p: Who | undefined, agents: AgentNode[]): Set<st
   const ids = new Set<string>(a.agents)
   // A sector reaches below its head only while that agent heads one (headsOf, as the tree is now):
   // one made an entry point since, or moved under another, is that agent alone, never the whole tree under it.
-  const heads = new Set(headsOf(agents).map((h) => h.id))
+  const heads = new Set(a.sectors.length ? headsOf(agents).map((h) => h.id) : [])
   for (const head of a.sectors) {
     if (!agents.some((x) => x.id === head && !x.archived)) continue
     ids.add(head)
@@ -35,8 +35,6 @@ export function visibleAgentIds(p: Who | undefined, agents: AgentNode[]): Set<st
   for (const x of agents) if (x.kind === 'tuca') ids.add(x.id)
   return ids
 }
-
-export const seesAgent = (p: Who | undefined, agents: AgentNode[], id: string): boolean => visibleAgentIds(p, agents)?.has(id) ?? true
 
 // What several people see together, for one reply that all of them read: only what every one of
 // them sees. Undefined when none of them is restricted. A sector counts as its agents, as the tree is now.

@@ -62,23 +62,51 @@
 
   --radius: 9px;
   --radius-lg: 14px;
-  /* Motion: one set of beats for the whole app. Instant answers a press, fast is a
-     hover, base a small change (a chevron, a toggle, a menu), enter something
-     arriving, slow a step or a bar, data a chart drawing itself, loop a pulse. */
-  --dur-instant: 80ms;
+  /* Motion: the transitions.dev scale (transitions.dev/skill). A value is picked by what the
+     motion does, never by the nearest number: a window closing is quick whatever it took to open.
+     Opening invites, closing gets out of the way: opens take fast, closes quick. */
+  --duration-stagger: 40ms; /* per item in a list that arrives one by one */
+  --duration-micro: 80ms; /* a press, an intent delay, one leg of a shake */
+  --duration-quick: 150ms; /* a window or menu closing, a text swap */
+  --duration-fast: 250ms; /* a window or menu opening, an icon swap, a page, a chevron */
+  --duration-medium: 350ms; /* a panel or toast closing, a toast opening */
+  --duration-slow: 400ms; /* a panel opening, content replacing its skeleton */
+  --duration-very-slow: 500ms; /* a moment: a badge, a check, a headline */
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1); /* every surface: open, close, slide, resize */
+  --ease-bounce: cubic-bezier(0.34, 1.36, 0.64, 1); /* entrances only (a badge, a dot): never a close */
+  --ease-bounce-strong: cubic-bezier(0.34, 3.85, 0.64, 1); /* a hover that springs back */
+  --ease-linear: linear; /* shimmer, spinner */
+  --distance-micro: 4px; /* text swap */
+  --distance-small: 6px; /* error shake, small leg */
+  --distance-base: 8px; /* page slide, a toast's lift */
+  --distance-medium: 12px; /* text reveal */
+  --distance-large: 30px; /* a check badge arriving */
+  --scale-large: 0.96; /* a window */
+  --scale-medium: 0.97; /* a menu opening, a toast */
+  --scale-small: 0.98; /* a tooltip */
+  --scale-tiny: 0.99; /* a menu closing */
+  --blur-small: 2px; /* a panel, an icon or a text swapping */
+  --blur-medium: 3px; /* a page, a text revealing */
+  --blur-large: 8px; /* a success check */
+  /* The app's own names, on that scale. Instant answers a press, fast is a hover going in
+     (it leaves slower, --dur-hover-out), base a small change (a chevron, a toggle, a menu),
+     enter something arriving, slow a step or a bar, data a chart drawing itself, loop a pulse. */
+  --dur-instant: var(--duration-micro);
   --dur-fast: 120ms;
-  --dur-base: 180ms;
-  --dur-enter: 240ms;
-  --dur-slow: 400ms;
+  --dur-hover-out: 200ms;
+  --dur-base: 180ms; /* color swaps, chevrons: kept quick, the app is used all day */
+  --dur-enter: var(--duration-fast);
+  --dur-slow: var(--duration-slow);
   --dur-data: 700ms;
   --dur-loop: 1.4s;
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out: var(--ease-smooth-out);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
-  --ease-in-out: cubic-bezier(0.45, 0, 0.55, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-in-out: ease-in-out;
+  --ease-spring: var(--ease-bounce);
   --ease: var(--ease-out); /* alias */
-  /* What a control eases on hover, focus and press. */
-  --transition-ui: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+  /* What a control eases on hover, focus and press: the way out, softer. The way in (--dur-fast)
+     is set on :hover, below with the press. */
+  --transition-ui: background-color var(--dur-hover-out) var(--ease-out), color var(--dur-hover-out) var(--ease-out), border-color var(--dur-hover-out) var(--ease-out), box-shadow var(--dur-hover-out) var(--ease-out), opacity var(--dur-hover-out) var(--ease-out), transform var(--dur-hover-out) var(--ease-out);
   --font: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
   color-scheme: light;
@@ -154,11 +182,9 @@
 
 /* ---------- Christmas (shared/holiday.ts) ----------
    Dec 1 to Jan 6, unless the person turned it off: App.tsx sets data-holiday on the root.
-   Red takes the orange's place; the snow and the lights get their own colors. */
+   Red takes the orange's place where no look (skins.css) says otherwise; the snow gets its own color. */
 :root {
   --snow: rgba(140, 160, 185, 0.6);
-  --lights-wire: #8a8073;
-  --lights-glow: none;
 }
 :root[data-holiday='natal'] {
   --accent: #c22f2a;
@@ -169,16 +195,12 @@
     --accent: #ff6f61;
     --accent-soft: rgba(255, 111, 97, 0.14);
     --snow: rgba(255, 255, 255, 0.75);
-    --lights-wire: #5b544b;
-    --lights-glow: drop-shadow(0 0 2.5px rgba(255, 214, 140, 0.75));
   }
 }
 :root[data-holiday='natal'][data-theme='dark'] {
   --accent: #ff6f61;
   --accent-soft: rgba(255, 111, 97, 0.14);
   --snow: rgba(255, 255, 255, 0.75);
-  --lights-wire: #5b544b;
-  --lights-glow: drop-shadow(0 0 2.5px rgba(255, 214, 140, 0.75));
 }
 
 /* ---------- base ---------- */
@@ -338,7 +360,7 @@ h3 {
   position: relative;
   display: grid;
   /* --sidebar-w: the width the person dragged the sidebar to (SidebarResize). */
-  grid-template-columns: var(--sidebar-w, 248px) 1fr;
+  grid-template-columns: var(--sidebar-w, 260px) 1fr;
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
@@ -347,7 +369,7 @@ h3 {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: calc(var(--sidebar-w, 248px) - 5px);
+  left: calc(var(--sidebar-w, 260px) - 5px);
   width: 9px;
   z-index: 5;
   cursor: col-resize;
@@ -381,15 +403,19 @@ h3 {
   display: flex;
   flex-direction: column;
   background: var(--panel);
-  /* The content floats on the canvas: rounded, lifted, the sidebar around it. */
-  margin: 8px 8px 8px 0;
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-panel);
 }
-/* backwards, not both: a transform left on the page after it rises would make it the box that
-   fixed things inside it (the routine card, menus) are placed in, off from where they're measured. */
+/* A page arriving: a short rise, no blur (pages change all day long), in --duration-fast.
+   backwards, not both: a transform or filter left on the page after it rises
+   would make it the box that fixed things inside it (the routine card, menus) are placed in, off
+   from where they're measured. */
 .main > * {
-  animation: rise var(--dur-enter) var(--ease-out) backwards;
+  animation: page-in var(--duration-fast) var(--ease-smooth-out) backwards;
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--distance-micro));
+  }
 }
 
 /* ---------- motion: the few moves everything uses ---------- */
@@ -453,6 +479,21 @@ h3 {
     transform: translateY(var(--pop-y, 4px)) scale(var(--pop-scale, 0.98));
   }
 }
+/* A menu growing out of what opened it (transitions.dev dropdown): from --scale-medium at its
+   transform-origin, the corner by the trigger. Nothing slides: it grows where it is. */
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--scale-medium));
+  }
+}
+/* A hint over what it explains (transitions.dev tooltip): barely scaled, quick. */
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--scale-small));
+  }
+}
 @keyframes fade {
   from {
     opacity: 0;
@@ -483,16 +524,28 @@ h3 {
     box-shadow: 0 0 0 var(--flash-spread, 0) var(--flash, var(--accent-soft));
   }
 }
-/* A field that won't take what was typed: no, no. */
+/* A field that won't take what was typed: no, no (transitions.dev error shake). Four legs of
+   80, 60, 80 and 60ms (280ms, run linear), each eased on its own: out --distance-small, back
+   across, a smaller --distance-micro, home. */
 @keyframes shake {
-  25% {
-    transform: translateX(-4px);
+  0% {
+    transform: translateX(0);
+    animation-timing-function: var(--ease-smooth-out);
   }
-  50% {
-    transform: translateX(4px);
+  28.57% {
+    transform: translateX(var(--distance-small));
+    animation-timing-function: var(--ease-smooth-out);
   }
-  75% {
-    transform: translateX(-2px);
+  57.14% {
+    transform: translateX(calc(var(--distance-small) * -1));
+    animation-timing-function: var(--ease-smooth-out);
+  }
+  78.57% {
+    transform: translateX(var(--distance-micro));
+    animation-timing-function: var(--ease-smooth-out);
+  }
+  100% {
+    transform: translateX(0);
   }
 }
 /* A check drawn by its own pen (stroke-dasharray on the path). */
@@ -504,11 +557,125 @@ h3 {
 
 /* ---------- sidebar ---------- */
 .sidebar {
-  background: var(--sidebar);
+  /* The bar has its own colors (skins.css): everything in it that asks for the app's gets them. */
+  --text: var(--bar-strong);
+  --text-2: var(--bar-text);
+  --text-3: var(--bar-dim);
+  --hover: var(--bar-hover);
+  --active: var(--bar-on);
+  --panel: var(--bar-on);
+  --bg: var(--bar);
+  --border: var(--bar-line);
+  --border-strong: var(--bar-line);
+  --accent: var(--notice);
+  --warn: var(--notice);
+  --accent-soft: var(--bar-hover);
+  position: relative;
+  z-index: 3;
+  background: var(--bar);
+  color: var(--bar-text);
   display: flex;
   flex-direction: column;
   min-height: 0;
   user-select: none;
+}
+/* With no look, or the one of paper, the bar and the page are nearly the same color: a line parts them. */
+:root:is([data-skin='papel'], [data-skin='desktop']) .sidebar {
+  box-shadow: inset -1px 0 0 var(--bar-line);
+}
+/* The top of the bar: the look's place (Landscape.tsx), Tucano's name and two buttons. It moves the window. On a
+   Mac the window's buttons are over it, and its sky goes up behind them. */
+.bar-head {
+  --sky: 0px;
+  position: relative;
+  flex: none;
+  height: calc(66px + var(--sky));
+  color: var(--art-logo);
+  -webkit-app-region: drag;
+}
+.bar-head.has-landscape {
+  height: calc(128px + var(--sky));
+  margin-bottom: -1px;
+  background: var(--art-sky);
+}
+:root[data-os='mac'] .bar-head {
+  --sky: 20px;
+}
+.landscape {
+  display: block;
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 128px;
+}
+:root[data-theme='dark'] .landscape__day,
+:root[data-theme='light'] .landscape__night {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .landscape__day {
+    display: none;
+  }
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) .landscape__night {
+    display: none;
+  }
+}
+.bar-head__brand {
+  position: absolute;
+  left: 18px;
+  top: calc(20px + var(--sky));
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 26px;
+  font-weight: 850;
+  letter-spacing: -0.055em;
+  line-height: 1;
+}
+.bar-head__actions {
+  position: absolute;
+  right: 11px;
+  top: calc(20px + var(--sky));
+  display: flex;
+  -webkit-app-region: no-drag;
+}
+.sidebar .bar-head__actions .icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: inherit;
+}
+.sidebar .bar-head__actions .icon-btn:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+/* A short window gives the list the room. */
+@media (max-height: 700px) {
+  .bar-head.has-landscape {
+    height: calc(100px + var(--sky));
+  }
+  .landscape {
+    height: 100px;
+  }
+  .bar-head__brand,
+  .bar-head__actions {
+    top: calc(12px + var(--sky));
+  }
+}
+/* What opens from the bar is the page's, not the bar's. */
+.sidebar :is(.menu, .workspace-picker__menu, .survey__card) {
+  --text: var(--page-ink);
+  --text-2: var(--page-ink-2);
+  --text-3: var(--page-ink-3);
+  --hover: var(--page-hover);
+  --active: var(--page-hover);
+  --panel: var(--field);
+  --border: var(--page-line);
+  --border-strong: var(--page-line-strong);
+  --accent: var(--page-accent);
+  --accent-soft: var(--page-accent-soft);
+  color: var(--text);
 }
 .sidebar__drag {
   height: 40px;
@@ -583,7 +750,7 @@ h3 {
 .workspace-manager__pic { position: relative; flex: 0 0 40px; box-sizing: border-box; width: 40px; height: 40px; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--hover); color: var(--text-3); display: grid; place-items: center; overflow: hidden; cursor: pointer; }
 .workspace-manager__pic img { width: 100%; height: 100%; object-fit: cover; }
 .workspace-manager__pic-empty { display: grid; place-items: center; }
-.workspace-manager__pic-edit { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: #0009; color: #fff; opacity: 0; transition: opacity 120ms ease; pointer-events: none; }
+.workspace-manager__pic-edit { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: #0009; color: #fff; opacity: 0; transition: opacity var(--duration-quick) var(--ease-out); pointer-events: none; }
 .workspace-manager__pic:hover .workspace-manager__pic-edit,
 .workspace-manager__pic:focus-visible .workspace-manager__pic-edit { opacity: 1; box-shadow: inset 0 0 0 2px var(--accent); }
 /* The list scrolls: an outer ring would be cut on the left. The accent lives inside the face. */
@@ -609,10 +776,11 @@ h3 {
 .sidebar__scroll {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 8px 12px;
+  padding: 6px 12px 10px;
+  scrollbar-width: none;
 }
 .sidebar__foot {
-  padding: 8px;
+  padding: 7px 12px 8px;
   border-top: 1px solid var(--border);
 }
 /* A survey (components/Feedback.tsx): a quiet line above the foot, and the card it opens upward. */
@@ -806,6 +974,76 @@ h3 {
   min-height: 31px;
   transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
+/* A row with a face (Sidebar.tsx FACE_SIZE) is taller than the menu's. The org chart closes their list, in their column. */
+.sidebar .nav-item:has(> .avatar):not(.tucked__item) {
+  gap: 11px;
+  min-height: 44px;
+  padding-left: 8px;
+}
+/* The menu's icons take the room of the ones in its foot, so its names line up. */
+.sidebar .nav-item,
+.sidebar .sidebar__tool {
+  gap: 12px;
+  padding-inline: 11px;
+  font-size: 14px;
+}
+.sidebar :is(.nav-item, .sidebar__tool) > .icon:first-child {
+  width: 18px;
+  height: 18px;
+  color: var(--bar-icon);
+}
+.sidebar .nav-item.is-active > .icon:first-child {
+  color: inherit;
+}
+.sidebar .nav-item.is-active {
+  background: var(--bar-on);
+  font-weight: 600;
+  box-shadow: none;
+}
+:root[data-skin='papel'] .sidebar .nav-item.is-active {
+  box-shadow: 0 0 0 1px var(--bar-line);
+}
+/* What waits on the person is the look's own bright color; a message not read yet is only light. */
+.sidebar .badge {
+  border-radius: 7px;
+  background: var(--notice);
+  color: var(--on-notice);
+  font-weight: 700;
+  line-height: 19px;
+  min-width: 19px;
+}
+.sidebar .badge--soft {
+  background: var(--bar-unread);
+  color: var(--on-bar-unread);
+}
+.sidebar .waiting-pill {
+  background: var(--notice);
+  color: var(--on-notice);
+}
+.sidebar :is(.pulse, .working-dots i):not(.is-done) {
+  background: var(--bar-icon);
+}
+.sidebar .working-dots.is-done i {
+  background: var(--ok);
+}
+.sidebar .section__head .fold-toggle {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+}
+.sidebar .section__head .fold-toggle svg {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-base) var(--ease-out);
+}
+.sidebar .section__head .fold-toggle:is(:hover, :focus-visible, [aria-expanded='false']) svg {
+  opacity: 1;
+}
+.sidebar .section__head {
+  min-height: 28px;
+  padding: 0 5px 2px 11px;
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: 0;
+}
 .nav-item:hover {
   background: var(--hover);
   color: var(--text);
@@ -887,9 +1125,11 @@ h3 {
 /* An agent waits on me in that conversation: it arrives with a short pop, then stays still. */
 .waiting-mark {
   flex: none;
-  display: grid;
-  place-items: center;
-  color: var(--accent);
+  width: 8px;
+  height: 8px;
+  margin-inline: 5px;
+  border-radius: 50%;
+  background: var(--accent);
   animation: rise var(--dur-enter) var(--ease-spring) backwards;
 }
 .section__head .waiting-mark,
@@ -1019,7 +1259,7 @@ h3 {
 }
 /* Just finished: one happy squint (eyes squashed into arcs), then back to blinking. */
 .avatar.is-happy .avatar__eyes i {
-  animation: happy 500ms var(--ease-out);
+  animation: happy var(--duration-very-slow) var(--ease-out);
 }
 @keyframes happy {
   30%,
@@ -1045,7 +1285,7 @@ h3 {
 }
 .avatar--tuca.is-happy .tuca__eye {
   --happy-y: 0;
-  animation: happy 500ms var(--ease-out);
+  animation: happy var(--duration-very-slow) var(--ease-out);
 }
 .c-sky { --agent: var(--c-sky); }
 .c-indigo { --agent: var(--c-indigo); }
@@ -1184,6 +1424,67 @@ h3 {
 }
 .btn:hover {
   background: var(--hover);
+}
+/* Hover in vs hover out: a control answers the pointer at once (--dur-fast) and lets go softer
+   (--dur-hover-out, in --transition-ui). Every control that eases with --transition-ui is here. */
+@media (hover: hover) and (pointer: fine) {
+  button:hover,
+  .link:hover,
+  .survey__line:hover,
+  .icon-btn:hover,
+  .btn:hover,
+  .messages__jump-btn:hover,
+  .mention:hover,
+  .steps__toggle:hover,
+  .steps__steer-pill:hover,
+  .mention-menu__item:hover,
+  .segmented button:hover,
+  .ask-option:hover,
+  .ask-option__key:hover,
+  .ask-review__row:hover,
+  .steps__ask-pill:hover,
+  .msg__reply:hover,
+  .thread-link:hover,
+  .thread-note:hover,
+  .thread-reply:hover,
+  .thread-reply__del:hover,
+  .time-pill:hover,
+  .menu__item:hover,
+  .activity__toggle:hover,
+  .select__trigger:hover,
+  .select__option:hover,
+  .intro-btn:hover,
+  .intro-card--pick:hover,
+  .intro-job:hover,
+  .intro-tile:hover,
+  .autonomy-pick__row:hover,
+  .missions-card:hover,
+  .org-chip:hover,
+  .org-pop__ask:hover,
+  .request-row:hover,
+  .routine-tag:hover,
+  .no-news__head:hover,
+  .no-news__run:hover,
+  .approval-line__head:hover,
+  .hub__tab:hover,
+  .rt-failed:hover,
+  .rt-empty button:hover,
+  .onb-tc__idea:hover,
+  .onb-tc__chip:hover,
+  .help-tip > summary:hover,
+  .wa-choice:hover,
+  .wa-opt:hover,
+  .wa-template__row:hover,
+  .md-fold:hover,
+  .items__count:hover,
+  .guest-start__idea:hover,
+  .lj-card:hover,
+  .lj-picks label:hover,
+  .topbar__focus:hover,
+  .topbar__peek:hover,
+  .desk-corner .icon-btn:hover {
+    transition-duration: var(--dur-fast);
+  }
 }
 /* A press answers at once: buttons give a little under the pointer; rows that span
    the width darken instead (a whole row shrinking reads as a glitch). */
@@ -1542,6 +1843,47 @@ p.group-start__title {
   color: var(--text-3);
   font-style: italic;
 }
+/* Under a message an agent wrote first (Reach.tsx): why now, and asking not to hear of it again. */
+.reach {
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.reach__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+.reach__link {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.reach__link:hover {
+  color: var(--text);
+}
+.reach__why {
+  max-width: 620px;
+  margin-top: 4px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bubble);
+}
+.reach__why p {
+  margin: 0 0 4px;
+}
+@media (pointer: coarse) {
+  .reach__link {
+    min-height: 44px;
+  }
+}
 .md > :first-child {
   margin-top: 0;
 }
@@ -1691,7 +2033,8 @@ p.group-start__title {
 /* Done: the label crossfades from the shimmer to the count, the chevron comes back. */
 .steps__chev,
 .steps__summary,
-.steps__failed {
+.steps__failed,
+.steps__note {
   animation: fade var(--dur-base) var(--ease-out) backwards;
 }
 .steps.is-open .steps__chev {
@@ -1729,6 +2072,10 @@ p.group-start__title {
 }
 .steps__failed {
   color: var(--danger);
+}
+/* Steps that errored on the way to a reply that ended well: worth knowing, nothing to act on. */
+.steps__note {
+  color: var(--text-3);
 }
 .steps__stop {
   margin-left: 2px;
@@ -1925,6 +2272,39 @@ p.group-start__title {
   color: var(--text-3);
   font-size: 12px;
 }
+.step__expand {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-style: italic;
+  cursor: pointer;
+  text-decoration: underline dotted var(--border-strong);
+  text-underline-offset: 2px;
+}
+.step__expand:hover,
+.step__expand[aria-expanded='true'] {
+  color: var(--text-2);
+  text-decoration-color: var(--text-3);
+}
+.step__output-full {
+  flex-basis: 100%;
+  margin: 2px 0 0 26px;
+  padding: 6px 8px;
+  max-height: 320px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--code-bg);
+  color: var(--text-2);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 .step__error.is-whole {
   display: block;
   cursor: text;
@@ -2040,7 +2420,7 @@ p.group-start__title {
 .question:not(.is-answered),
 .ask--answer {
   --rise: 6px;
-  animation: rise 280ms var(--ease-out) backwards;
+  animation: rise var(--duration-fast) var(--ease-out) backwards;
 }
 .approval--pending::after,
 .question:not(.is-answered)::after,
@@ -2176,7 +2556,7 @@ p.group-start__title {
   flex: 1 1 auto;
   min-width: 120px;
 }
-/* The hold carries a longer sentence ("Hold to approve · high-risk action") and is alone with
+/* The hold carries a longer sentence ("Hold to approve") and is alone with
    Refuse, so it keeps its own width; the plain Approve stops growing at the 244 the card was drawn
    for — while the row is a row. Stacked, the three are the card's width, as before. */
 @media (min-width: 561px) {
@@ -2261,8 +2641,35 @@ p.group-start__title {
   font-size: 12.5px;
   white-space: pre-wrap;
   word-break: break-word;
-  max-height: 180px;
+  line-height: 1.5;
+  max-height: calc(6em + 16px); /* four lines */
+  overflow: hidden;
+}
+.approval__command.is-all {
+  max-height: 50vh;
   overflow: auto;
+}
+.approval__run {
+  margin: 8px 0;
+}
+.approval__run > .approval__command {
+  margin: 0;
+}
+.approval__run > .link {
+  margin-top: 6px;
+}
+.approval__gone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 8px 0;
+}
+.approval__gone > code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  overflow-wrap: anywhere;
 }
 /* The hint wraps before the buttons do: they stay on the right, one under the other. */
 .rules .grant {
@@ -2320,7 +2727,7 @@ p.group-start__title {
   background: var(--panel);
   font-size: 13px;
   color: var(--text-2);
-  animation: rise 240ms var(--ease-out) backwards;
+  animation: rise var(--duration-fast) var(--ease-out) backwards;
 }
 .approval-reminder .icon {
   color: var(--warn);
@@ -2564,7 +2971,7 @@ p.group-start__title {
   padding: 4px;
   z-index: 10;
   transform-origin: bottom left;
-  animation: pop var(--dur-fast) var(--ease-out) backwards;
+  animation: menu-in var(--duration-quick) var(--ease-smooth-out) backwards;
 }
 .mention-menu__item {
   width: 100%;
@@ -2695,7 +3102,7 @@ p.group-start__title {
 }
 .field.has-error input {
   border-color: var(--danger);
-  animation: shake 280ms var(--ease-out);
+  animation: shake 280ms linear;
 }
 /* A field right after a loose hint line needs air, or its label reads as part of the hint. */
 .hint + .field {
@@ -3816,6 +4223,83 @@ p.group-start__title {
   color: var(--text-3);
   text-decoration: line-through;
 }
+/* What an agent kept or scheduled in a reply: a small quiet pill; what's in it opens under it. */
+.note-pill-row {
+  animation: rise var(--dur-base) var(--ease-out) backwards;
+  margin-top: var(--hang-gap, 8px);
+  /* The balloon hangs from the row, not the pill, so it can't run past the reply's column (a thread is narrow). */
+  position: relative;
+  display: flex;
+}
+.note-pill-row > .popover {
+  position: static;
+}
+.note-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--active);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.note-pill .icon {
+  color: var(--text-3);
+}
+.note-pill:hover,
+.note-pill[aria-expanded='true'] {
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text);
+}
+/* Open, its reply draws over the ones below (and an older row, painted on its own, doesn't clip it). */
+.messages .msg:has(.note-pill[aria-expanded='true']) {
+  content-visibility: visible;
+  position: relative;
+  z-index: 2;
+}
+.popover__panel.note-pop {
+  width: max-content;
+  max-width: min(420px, 100%);
+  padding: 4px 12px;
+}
+.note-pop__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 8px 0;
+}
+.note-pop__item + .note-pop__item {
+  border-top: 1px solid var(--border);
+}
+.note-pop__text {
+  flex-basis: 100%;
+  margin: 0;
+  line-height: 1.45;
+  color: var(--text);
+}
+.note-pop__item--archived .note-pop__text,
+.note-pop__item--forgotten .note-pop__text {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.note-pop .link {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.note-pop .link:hover {
+  color: var(--text);
+}
+.note-pop__actions {
+  display: inline-flex;
+  gap: 10px;
+}
 .memory-section {
   max-width: 760px;
 }
@@ -4066,7 +4550,7 @@ p.group-start__title {
   max-height: none;
   object-fit: cover;
   object-position: top;
-  transition: transform 160ms ease;
+  transition: transform var(--duration-quick) var(--ease-out);
 }
 .artifacts-gallery .gallery__cell:hover img {
   transform: scale(1.03);
@@ -4251,6 +4735,9 @@ body.is-resizing webview {
   padding-inline: 16px;
 }
 .side-panel--thread .system-line {
+  padding: 4px 16px 4px 62px;
+}
+.side-panel--thread .messages > .backstage {
   padding: 4px 16px 4px 62px;
 }
 .side-panel--thread .composer-wrap {
@@ -4503,6 +4990,172 @@ body.is-resizing webview {
     opacity: 1;
   }
 }
+/* What can be done with the message (edit, archive its thread, delete), beside the way into the thread. */
+.msg__more {
+  position: absolute;
+  top: 4px;
+  right: 30px;
+  z-index: 1;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: var(--transition-ui);
+}
+.msg--me .msg__more {
+  top: 6px;
+  right: calc(100% + 32px);
+}
+.msg__anchor-pin .msg__more {
+  right: 2px;
+}
+.msg__more--alone {
+  right: 4px;
+}
+.msg--me .msg__more--alone,
+.lvm__bubble .msg__more--alone {
+  right: calc(100% + 6px);
+}
+/* In Leve: on my bubble, or at the end of a colleague's row. */
+.lvm,
+.lvm__bubble {
+  position: relative;
+}
+/* In a thread's heading my message has no bubble: the button goes to the corner, as on anyone's. */
+.thread__lead > .msg--me .msg__more {
+  top: 4px;
+  right: 4px;
+}
+.msg:hover .msg__more,
+.lvm:hover .msg__more,
+.msg__more:focus-within,
+.msg__more.is-open {
+  opacity: 1;
+}
+@media (hover: none) {
+  .msg__more {
+    opacity: 1;
+  }
+}
+.msg__edited {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+/* My edited message: which of its versions is shown, and the way to the others. */
+.msg__versions {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  margin: 2px 0 0 -6px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.msg__versions .icon-btn:disabled {
+  opacity: 0.35;
+}
+.lvm--me > .msg__versions {
+  margin: 2px 0 0;
+  align-self: flex-end;
+}
+/* While it is being edited, what answered the old words steps back: it leaves when the new ones go. */
+.msg:has(.msg-edit) ~ .msg,
+.lvm:has(.msg-edit) ~ .lvm {
+  opacity: 0.45;
+}
+/* My message open to be sent again: the bubble becomes the field, with room to write. */
+.msg--me .msg__body:has(.msg-edit) {
+  width: min(100%, 620px);
+  max-width: none;
+}
+.lvm--me > .msg-edit {
+  max-width: 560px;
+}
+.msg-edit {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.msg-edit textarea {
+  display: block;
+  width: 100%;
+  max-height: 50vh;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.5;
+  resize: none;
+  field-sizing: content;
+}
+.msg-edit textarea:focus,
+.msg-edit textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.msg-edit:focus-within {
+  border-color: var(--accent);
+}
+.msg-edit__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.msg-edit__foot > .muted {
+  flex: 1 1 180px;
+}
+/* A thread set aside: one line where its message was. */
+.thread-shelved {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: var(--chat-w);
+  margin: 0 auto;
+  padding: 6px 28px 6px 74px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+.thread-shelved__open {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.thread-shelved__open > span {
+  flex: none;
+}
+.thread-shelved__open > .thread-shelved__about {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thread-shelved__open:hover .thread-shelved__about {
+  color: var(--text);
+}
+/* Quiet until pointed at: a list of threads set aside shouldn't call for attention. */
+.thread-shelved > .link {
+  color: var(--text-3);
+}
+.thread-shelved:hover > .link {
+  color: var(--text);
+}
 .thread-link {
   --rise: 3px;
   animation: rise var(--dur-enter) var(--ease-out) backwards;
@@ -4663,8 +5316,8 @@ body.is-resizing webview {
   border-color: var(--border-strong);
 }
 .thread-reply.is-open {
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
-  background: color-mix(in srgb, var(--accent-soft) 50%, var(--panel));
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--bubble) 50%, var(--panel));
 }
 .thread-reply.is-asking {
   border-color: color-mix(in srgb, var(--warn) 45%, var(--border));
@@ -4718,8 +5371,8 @@ body.is-resizing webview {
   align-items: center;
   gap: 3px;
   font-size: 12px;
-  font-weight: 600;
-  color: var(--accent);
+  font-weight: 500;
+  color: var(--text-3);
   white-space: nowrap;
 }
 .thread-reply__cta .icon {
@@ -4732,11 +5385,11 @@ body.is-resizing webview {
 }
 .thread-reply__preview {
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 5;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: 12.5px;
-  line-height: 1.45;
+  font-size: 13px;
+  line-height: 1.5;
   color: var(--text-2);
 }
 .thread-reply__status {
@@ -4761,27 +5414,245 @@ body.is-resizing webview {
   flex-shrink: 0;
   animation: fade-pulse var(--dur-loop) var(--ease-in-out) infinite;
 }
-.thread-reply__dels {
+/* What the agents did between themselves (Backstage.tsx): one line in the thread and on the card, the steps under it. */
+.backstage {
+  max-width: var(--chat-w);
+  margin: 0 auto;
+  padding: 3px 28px 3px 74px;
+}
+.backstage__line,
+.backstage__head {
   display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 0 12px 10px 50px;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  color: var(--text-2);
+  transition: var(--transition-ui);
+}
+.backstage > .backstage__line {
+  margin-left: -8px;
+  width: calc(100% + 16px);
+}
+button.backstage__line:hover,
+.backstage__head:hover {
+  background: var(--hover);
+}
+.backstage__faces {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+}
+.backstage__text,
+.backstage__said {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.backstage__text.is-live {
+  color: var(--text);
+}
+.backstage__text.is-warn,
+.backstage__side.is-warn {
+  color: var(--warn);
+  font-weight: 600;
+}
+.backstage__side,
+.backstage__files {
+  flex: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+.backstage__files {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.backstage__chev {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-3);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+[aria-expanded='true'] > .backstage__chev {
+  transform: rotate(90deg);
+}
+.backstage__steps {
+  margin: 2px -8px 6px;
+  padding: 0;
+  list-style: none;
+}
+.backstage__name {
+  flex: none;
+  font-weight: 600;
+  color: var(--text);
+}
+.backstage__body {
+  margin: 2px 0 10px 17px;
+  padding-left: 11px;
+  border-left: 1px solid var(--border);
+}
+.backstage__body .msg {
+  padding-inline: 0;
+}
+.backstage__body .md {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.thread-reply__work {
+  padding: 4px;
+  border-top: 1px solid var(--border);
+}
+/* The work card's steps: who did what, oldest first, on a rail, each a row that opens where it was done. */
+.thread-reply__dels {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 4px 12px 8px 12px;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+/* The steps run the card's width, left to right: not the chips stacked to the right that `.asked-here` makes. */
+.thread-reply__dels.asked-here {
+  align-items: stretch;
+  gap: 0;
+}
+.thread-reply__dels .delegation-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+}
+/* The rail joining one step's mark to the next. */
+.thread-reply__dels .delegation-row + .delegation-row::before {
+  content: '';
+  position: absolute;
+  left: 14px;
+  top: -9px;
+  height: 14px;
+  border-left: 1.5px solid var(--border-strong);
 }
 .thread-reply__del {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 6px 5px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text-2);
+  text-align: left;
+  transition: var(--transition-ui);
+}
+.work-step__mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  background: var(--panel);
+}
+.work-step__mark.is-done {
+  border-color: var(--ok);
+  background: var(--ok);
+  box-shadow: inset 0 0 0 2px var(--panel);
+}
+.work-step__mark.is-live {
+  border-color: var(--accent);
+  border-right-color: transparent;
+  animation: spin 1s linear infinite;
+}
+.work-step__mark.is-warn,
+.work-step__mark.is-bad {
+  border-color: var(--warn);
+  background: var(--warn);
+  box-shadow: inset 0 0 0 2px var(--panel);
+}
+.work-step__mark.is-muted {
+  border-style: dashed;
+}
+@media (prefers-reduced-motion: reduce) {
+  .work-step__mark.is-live {
+    animation: none;
+  }
+}
+.work-step__what {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.work-step__ask {
+  color: var(--text-2);
+}
+.work-step__what .thread-reply__del-ch {
+  margin-left: 6px;
+}
+/* The work card's title and how the whole work stands. */
+.thread-reply__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.thread-reply__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.work-state {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  max-width: 100%;
-  padding: 3px 8px 3px 5px;
-  border: 1px solid var(--border);
+  margin-left: auto;
+  padding: 1px 8px;
   border-radius: 999px;
-  background: var(--hover);
   font-size: 11.5px;
-  line-height: 16px;
+  font-weight: 600;
+  line-height: 18px;
   color: var(--text-2);
-  transition: var(--transition-ui);
+  background: var(--active);
+}
+.work-state i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+/* Under way and done are only read; what asks something of the person is what gets the colour. */
+.work-state.is-live i {
+  animation: fade-pulse var(--dur-loop) var(--ease-in-out) infinite;
+}
+.work-state.is-done i {
+  background: var(--ok);
+}
+.work-state.is-warn {
+  color: var(--warn);
+  background: var(--warn-soft);
 }
 .thread-reply__del.is-clickable {
   cursor: pointer;
@@ -4920,6 +5791,7 @@ body.is-resizing webview {
   cursor: zoom-in;
 }
 .screen--driven {
+  touch-action: none; /* a finger drags on the page in the picture, not this one */
   cursor: pointer;
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -5424,7 +6296,7 @@ table.csv th {
   height: 30px;
   padding: 0 12px;
   border-radius: 999px;
-  border: 1px dashed var(--border-strong, var(--border));
+  border: 1px dashed var(--border-strong);
   color: var(--text-2);
   font-size: 12.5px;
 }
@@ -6275,7 +7147,9 @@ table.csv th {
   opacity: 0;
 }
 .model-name {
-  margin-top: 8px;
+  margin-top: 0;
+  height: 36px;
+  box-sizing: border-box;
   font-family: var(--mono);
 }
 .skill__desc {
@@ -6466,7 +7340,7 @@ table.csv th {
   width: 20px;
   height: 20px;
   border-radius: 6px;
-  border: 1.5px solid var(--border-strong, var(--border));
+  border: 1.5px solid var(--border-strong);
   background: var(--bg);
   color: var(--on-solid);
 }
@@ -6644,7 +7518,7 @@ table.csv th {
   border: 1px solid var(--border);
   box-shadow: var(--shadow-lg);
   transform-origin: top left;
-  animation: pop var(--dur-fast) var(--ease-out) backwards;
+  animation: menu-in var(--duration-quick) var(--ease-smooth-out) backwards;
 }
 .menu__item {
   display: flex;
@@ -6700,14 +7574,16 @@ table.csv th {
   background: var(--overlay);
   animation: fade var(--dur-base) var(--ease-out) backwards;
 }
-/* Every window opens the same way: the shade fades, the card pops. */
+/* Every window opens the same way: the shade fades, the card grows from --scale-large
+   (transitions.dev modal: open fast, close quick). Closing is Modal.tsx's: it plays the
+   same move back in --duration-quick before the window goes. */
 .modal__card,
 .form-modal,
 .search {
-  animation: pop var(--dur-base) var(--ease-out) backwards;
-}
-.modal__card, .form-modal {
-  animation: cal-pop 0.18s var(--ease);
+  --pop-y: 0px;
+  --pop-scale: var(--scale-large);
+  transform-origin: center;
+  animation: pop var(--duration-fast) var(--ease-smooth-out) backwards;
 }
 .modal__card {
   width: min(460px, calc(100vw - 32px));
@@ -6866,7 +7742,7 @@ table.csv th {
 }
 /* Saved empty: the field says no (a short shake) and stays red until you type. */
 .modal__input.is-shaking {
-  animation: shake 280ms var(--ease-out);
+  animation: shake 280ms linear;
 }
 .modal__input.is-invalid input {
   border-color: var(--danger);
@@ -6910,9 +7786,6 @@ table.csv th {
 .member.is-on .member__check {
   background: var(--accent);
   border-color: var(--accent);
-}
-.stack__add {
-  margin-left: 2px;
 }
 
 /* ---------- tabs (Settings, the agent page) ---------- */
@@ -7400,7 +8273,7 @@ kbd {
   animation: fade var(--dur-fast) var(--ease-out) backwards;
 }
 .drop-overlay__card {
-  animation: pop var(--dur-fast) var(--ease-out) backwards;
+  animation: menu-in var(--duration-quick) var(--ease-smooth-out) backwards;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -7647,6 +8520,10 @@ kbd {
 .usage-month__total span {
   color: var(--text-2);
   font-size: 15px;
+}
+.usage-month__cache {
+  display: block;
+  margin-bottom: 2px;
 }
 .usage-delta {
   display: inline-flex;
@@ -8109,6 +8986,16 @@ kbd {
 }
 .exec-status {
   font-size: 12px;
+}
+.exec-asked {
+  margin: 0 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 550;
+  white-space: nowrap;
 }
 .exec-status.is-ok {
   color: var(--ok);
@@ -9188,6 +10075,62 @@ kbd {
 }
 
 /* ---------- skills ---------- */
+.skill-selection,
+.skill-selection label,
+.skill-row,
+.skill-row__pick {
+  display: flex;
+  align-items: center;
+}
+/* With something ticked it stays in sight: unticking the few to keep happens far down the list. */
+.skill-selection {
+  gap: 14px;
+  min-height: 46px;
+  font-size: 13px;
+}
+.skill-selection.is-on {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.skill-selection label {
+  align-self: stretch;
+  gap: 14px;
+  cursor: pointer;
+}
+.skill-selection__count {
+  white-space: nowrap;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.skill-selection .btn {
+  margin-left: auto;
+}
+/* Wide enough for a thumb: a near miss would open the skill. */
+.skill-row__pick {
+  align-self: stretch;
+  margin-left: -14px;
+  padding: 0 14px;
+  cursor: pointer;
+}
+.skill-selection input,
+.skill-row__pick input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}
+.skill-row > .skill-line {
+  flex: 1;
+  min-width: 0;
+}
+.skill-row input,
+.skill-row > .skill-line {
+  scroll-margin-top: 56px; /* tabbing back up, not under the bar */
+}
 .skill-line {
   width: 100%;
   display: flex;
@@ -9200,7 +10143,8 @@ kbd {
   color: inherit;
   cursor: pointer;
 }
-.skill-line + .skill-line {
+.skill-line + .skill-line,
+.skill-row + .skill-row {
   border-top: 1px solid var(--border);
 }
 .skill-line > .icon {
@@ -9260,31 +10204,6 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-}
-.skill-facts {
-  display: grid;
-  gap: 10px;
-  margin: 28px 0 0;
-  padding: 16px 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-}
-.skill-facts > div {
-  display: grid;
-  grid-template-columns: 130px 1fr;
-  gap: 12px;
-  align-items: baseline;
-  font-size: 13.5px;
-}
-.skill-facts dt {
-  color: var(--text-3);
-}
-.skill-facts dd {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
 }
 .skill-pick {
   margin-top: 14px;
@@ -9401,8 +10320,7 @@ kbd {
 .skill-add__item {
   width: 100%;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  gap: 10px;
   padding: 10px 12px;
   border: 0;
   border-radius: 10px;
@@ -9416,6 +10334,87 @@ kbd {
 .skill-add__item:disabled {
   opacity: 0.55;
   cursor: default;
+}
+.skill-add__what {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.skill-add__tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 5px;
+}
+.skill-add__tick.is-on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.skill-add__item:disabled .skill-add__tick {
+  visibility: hidden;
+}
+.skill-add__bar {
+  padding: 8px 18px 0;
+}
+.skill-add__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+}
+.skill-add__names {
+  max-height: 84px;
+  overflow-y: auto;
+}
+.skill-add__failed {
+  align-self: stretch;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.skill-add__failed p {
+  margin: 0;
+}
+.skill-filter__own {
+  margin-top: 14px;
+}
+.from-harness__all {
+  align-self: flex-start;
+  margin-top: 8px;
+}
+/* A connector added by hand, open to be changed (ConnectorEdit.tsx). */
+.conn-edit {
+  display: grid;
+  gap: 12px;
+}
+.conn-edit__vars {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.conn-edit__var {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+}
+.conn-edit__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.conn-edit__foot > .muted {
+  flex: 1 1 200px;
 }
 .skill-add__head {
   display: flex;
@@ -9840,9 +10839,6 @@ kbd {
   .conversation .topbar__actions {
     flex: none;
   }
-  .stack__count {
-    display: none;
-  }
   .conversation .topbar__actions > .btn--ghost {
     font-size: 0;
     gap: 0;
@@ -10028,6 +11024,7 @@ kbd {
 }
 .local-link {
   display: inline;
+  max-width: 100%;
   padding: 0;
   border: 0;
   background: none;
@@ -10041,6 +11038,7 @@ kbd {
 }
 .local-link code {
   color: inherit;
+  overflow-wrap: anywhere;
 }
 
 /* An agent's own color and picture */
@@ -10052,6 +11050,165 @@ kbd {
   position: absolute;
   inset: 0;
   display: block;
+}
+/* A character in plush (Felt.tsx): 1em is its size. The picture leaves air for the fur, so it is drawn a
+   little over its box and the body fills it as the Tuca's square does. */
+.felt {
+  position: absolute;
+  inset: -9%;
+  display: block;
+}
+.felt__body,
+.felt__body > img,
+.felt__body > svg,
+.felt__eyes {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.felt__body {
+  transform-origin: 50% 90%;
+}
+/* The pointer moves the eyes by translate and the animations by transform, so both add up. */
+.felt__eyes {
+  translate: var(--gaze-x, 0) var(--gaze-y, 0);
+  transition: translate var(--dur-fast) var(--ease-out);
+}
+.felt__eyes i {
+  position: absolute;
+  translate: -50% -50%;
+  border-radius: 99em;
+  background: radial-gradient(circle at 42% 36%, #fbf5e8, #efe6d5 62%, #ddd2bd);
+  box-shadow: 0.006em 0.014em 0.022em rgb(0 0 0 / 0.42);
+  transition: left var(--dur-enter) var(--ease-out), top var(--dur-enter) var(--ease-out), width var(--dur-enter) var(--ease-out), height var(--dur-enter) var(--ease-out), rotate var(--dur-enter) var(--ease-out);
+}
+/* On a big face the eyes are plush too, a little over their edge; on a small one that would only blur them. */
+.felt:not(.is-small) .felt__eyes i {
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.felt:not(.is-small) .felt__eyes i::before {
+  content: '';
+  position: absolute;
+  inset: -9% -15%;
+  background: url('./assets/plush-eye.webp') no-repeat center / 100% 100%;
+  filter: drop-shadow(0 0.012em 0.012em rgb(0 0 0 / 0.38));
+}
+/* At rest, a big one breathes and blinks; a small one is still until its moment comes (MOMENTS). */
+.felt.is-idle:not(.is-small, .is-still) .felt__body {
+  animation: felt-breathe 3.6s ease-in-out infinite;
+}
+.felt.is-idle:not(.is-small, .is-still) .felt__eyes i {
+  animation: felt-blink 4.6s infinite;
+}
+.felt.is-glance-left .felt__eyes {
+  animation: felt-glance 1.5s ease-in-out;
+  --glance: -4.5%;
+}
+.felt.is-glance-right .felt__eyes {
+  animation: felt-glance 1.5s ease-in-out;
+  --glance: 4.5%;
+}
+.felt.is-idle.is-blink .felt__eyes i {
+  animation: felt-blink-twice 0.7s ease-in-out;
+}
+.felt.is-idle.is-tilt .felt__body {
+  animation: felt-tilt 1.2s ease-in-out;
+}
+.felt.is-idle.is-doze .felt__body {
+  animation: felt-doze 2.2s ease-in-out;
+}
+.felt.is-idle.is-hop .felt__body {
+  animation: felt-hop 1.1s ease-in-out;
+}
+/* The person's pointer is on it: it stands up a little. A click: it jumps, higher when small, to be seen. */
+.felt__body {
+  transition: translate var(--dur-enter) var(--ease-out);
+}
+.felt.is-idle.is-noticing .felt__body {
+  translate: 0 -3%;
+}
+.felt.is-idle.is-jump .felt__body {
+  animation: felt-jump 0.95s ease-out;
+  --jump: -15%;
+}
+.felt.is-idle.is-small.is-jump .felt__body {
+  --jump: -20%;
+}
+/* At work it reads, line after line. */
+.felt.is-working .felt__body {
+  animation: felt-bob 0.64s ease-in-out infinite;
+}
+.felt.is-working .felt__eyes {
+  animation: felt-read 1.3s ease-in-out infinite;
+}
+/* Waiting on the person: it leans over and calls, then waits a while. */
+.felt.is-asking .felt__body {
+  rotate: -5deg;
+  animation: felt-call 3s ease-in-out infinite;
+}
+.felt.is-cheering .felt__body {
+  animation: felt-hop 0.75s ease-in-out 2;
+}
+@keyframes felt-breathe {
+  50% { transform: scale(0.992, 1.014); }
+}
+@keyframes felt-blink {
+  0%, 95%, 100% { scale: 1 1; }
+  97.5% { scale: 1 0.12; }
+}
+@keyframes felt-blink-twice {
+  0%, 50%, 100% { scale: 1 1; }
+  25%, 75% { scale: 1 0.12; }
+}
+@keyframes felt-glance {
+  0%, 100% { transform: none; }
+  25%, 75% { transform: translate(var(--glance), -1%); }
+}
+@keyframes felt-tilt {
+  0%, 100% { transform: none; }
+  30%, 70% { transform: rotate(7deg); }
+}
+@keyframes felt-doze {
+  0%, 100% { transform: none; }
+  55% { transform: translateY(2%) scale(1.03, 0.95); }
+  70% { transform: translateY(-2%); }
+}
+@keyframes felt-hop {
+  0%, 100% { transform: none; }
+  15% { transform: scale(1.05, 0.93); }
+  45% { transform: translateY(-11%) rotate(5deg); }
+  75% { transform: scale(1.05, 0.94); }
+}
+@keyframes felt-jump {
+  0%, 100% { transform: none; }
+  12% { transform: scale(1.08, 0.88); }
+  34% { transform: translateY(var(--jump)) scale(0.96, 1.05) rotate(-6deg); }
+  56% { transform: scale(1.07, 0.9); }
+  74% { transform: translateY(calc(var(--jump) * 0.3)) rotate(3deg); }
+  88% { transform: scale(1.02, 0.97); }
+}
+@keyframes felt-bob {
+  50% { transform: translateY(-2%) scale(1.01, 0.985); }
+}
+@keyframes felt-read {
+  0%, 100% { transform: translate(-4%, 3%); }
+  75% { transform: translate(4%, 3%); }
+}
+@keyframes felt-call {
+  0%, 30%, 100% { transform: none; }
+  8% { transform: translateY(-9%); }
+  15% { transform: scale(1.04, 0.94); }
+  22% { transform: translateY(-5%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .felt * {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 .avatar__photo {
   width: 100%;
@@ -10223,7 +11380,7 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 .wiki-link.is-missing { color: var(--text-2); text-decoration-style: dashed; text-decoration-color: var(--text-3); }
 .wiki-link--source { display: inline-flex; align-items: center; gap: 3px; padding: 0 5px; text-decoration: none; color: var(--text-3); font-weight: 500; font-size: 0.78em; vertical-align: 1px; border-radius: 6px; background: var(--hover); }
 .wiki-link--source:hover { color: var(--text); background: var(--active); }
-.wk-peek { position: fixed; z-index: 60; width: 320px; padding: 14px 16px; border-radius: 12px; background: var(--panel); box-shadow: var(--shadow-lg), 0 0 0 1px var(--border); display: grid; gap: 6px; justify-items: start; animation: pop var(--dur-fast) var(--ease-out) both; pointer-events: none; }
+.wk-peek { position: fixed; z-index: 60; width: 320px; padding: 14px 16px; border-radius: 12px; background: var(--panel); box-shadow: var(--shadow-lg), 0 0 0 1px var(--border); display: grid; gap: 6px; justify-items: start; animation: tip-in var(--duration-quick) var(--ease-smooth-out) both; pointer-events: none; }
 .wk-peek b { font-size: 15px; }
 .wk-peek p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .wk-peek small { color: var(--text-3); font-size: 11.5px; }
@@ -10251,13 +11408,14 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   }
 }
 .wk-canvas.is-many > svg { animation: fade var(--dur-data) var(--ease-out) both; }
-.wk-node__hit { fill: transparent; }
+.wk-node__hit { fill: transparent; cursor: pointer; }
 .wk-node__dot { fill: var(--k); stroke: var(--bg); stroke-width: 2.5; }
-.wk-node__halo { fill: var(--k); opacity: 0; transition: opacity var(--dur-base) var(--ease-out); }
+/* see-through until it's lit, and still in the pointer's way: the dots next to it couldn't be clicked */
+.wk-node__halo { fill: var(--k); opacity: 0; pointer-events: none; transition: opacity var(--dur-base) var(--ease-out); }
 .wk-node:hover .wk-node__halo, .wk-node.is-lit .wk-node__halo { opacity: 0.16; }
 .wk-node.is-sel .wk-node__halo { opacity: 0.22; animation: wk-breathe 2.6s var(--ease-in-out) infinite; }
 @keyframes wk-breathe { 50% { opacity: 0.08; } }
-.wk-node__ping { fill: none; stroke: var(--accent); stroke-width: 1.5; animation: wk-ping 2s var(--ease-out) infinite; transform-box: fill-box; transform-origin: center; }
+.wk-node__ping { pointer-events: none; fill: none; stroke: var(--accent); stroke-width: 1.5; animation: wk-ping 2s var(--ease-out) infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes wk-ping { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
 .wk-node text { font: 500 12px var(--font); fill: var(--text-2); paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; pointer-events: none; transition: fill var(--dur-base) var(--ease-out); }
 .wk-node.is-lit text, .wk-node.is-sel text { fill: var(--text); font-weight: 650; }
@@ -10490,6 +11648,19 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   margin: 2px 0 6px;
 }
 
+/* In the place of a screen that did not open (ScreenGuard.tsx). */
+.screen-failed {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 28px 20px;
+  color: var(--text-2);
+  text-align: center;
+}
+
 /* Toasts and the core-down banner */
 .toasts {
   position: fixed;
@@ -10521,10 +11692,11 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   font-size: 13px;
   line-height: 1.4;
   pointer-events: auto;
-  animation: toast-in var(--dur-enter, 240ms) var(--ease-out, var(--ease)) both;
+  animation: toast-in var(--duration-medium) var(--ease-smooth-out) both;
 }
+/* In slower than out (transitions.dev toast): it rises in 350ms, leaves in 250ms (TOAST_EXIT_MS). */
 .toast.is-leaving {
-  animation: toast-out 160ms ease-in both;
+  animation: toast-out var(--duration-fast) var(--ease-smooth-out) both;
 }
 .toast__text {
   flex: 1;
@@ -10554,22 +11726,24 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   color: inherit;
   opacity: 1;
 }
+/* A toast rises a little small and sinks back the way it came. */
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(calc(var(--distance-base) * 2)) scale(var(--scale-medium));
   }
 }
 @keyframes toast-out {
   to {
     opacity: 0;
+    transform: translateY(var(--distance-base)) scale(var(--scale-medium));
   }
 }
 .core-down {
   position: fixed;
   top: 14px;
   left: 50%;
-  transform: translateX(-50%);
+  translate: -50% 0; /* not transform: the way in animates transform */
   z-index: 1001;
   display: flex;
   align-items: center;
@@ -10584,14 +11758,15 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   box-shadow: var(--shadow-lg);
   font-size: 13px;
   line-height: 1.4;
-  animation: toast-in var(--dur-enter, 240ms) var(--ease-out, var(--ease)) both;
+  transform-origin: top center;
+  animation: menu-in var(--duration-quick) var(--ease-smooth-out) both;
 }
 .core-down .btn {
   flex: none;
 }
 /* The app fades in once the core answers. */
 .app {
-  animation: app-in 200ms var(--ease-out, var(--ease)) both;
+  animation: app-in var(--duration-fast) var(--ease-out) both;
 }
 @keyframes app-in {
   from {
@@ -10651,7 +11826,7 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 .voice-choice:hover, .choice:hover { border-color: var(--border-strong); }
 .voice-choice.is-on, .choice.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft); }
 .voice-setup__bar { width: 100%; height: 6px; border-radius: 3px; background: var(--hover); overflow: hidden; }
-.voice-setup__bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width 0.25s; }
+.voice-setup__bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width var(--duration-fast) var(--ease-out); }
 .voice-setup__row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; }
 .voice-on { display: grid; gap: 8px; }
 .voice-on p { margin: 0; display: flex; align-items: center; gap: 6px; }
@@ -10860,6 +12035,716 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 .catalog__dot.tag--danger {
   background: var(--danger);
 }
+/* ---------- a level as a colored pill, its choices in a short menu (AccessPill) ---------- */
+/* ---------- a reply's activity, and an agent asking for a connector ---------- */
+/* What a reply did to get there, one click under the answer (Conversation.tsx Activity). */
+.activity {
+  margin-top: 6px;
+}
+.activity__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 7px;
+  margin-left: -7px;
+  border-radius: 8px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  transition: var(--transition-ui);
+}
+.activity__toggle:hover {
+  background: var(--hover);
+  color: var(--text-2);
+}
+.activity__toggle > svg {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.activity.is-open .activity__toggle > svg {
+  transform: rotate(90deg);
+}
+.activity__toggle > span:first-of-type {
+  font-weight: 550;
+  color: var(--text-2);
+}
+.activity__body {
+  list-style: none;
+  margin: 6px 0 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  display: grid;
+  gap: 12px;
+}
+.activity__turn {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+.activity__time {
+  color: var(--text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  padding-top: 4px;
+}
+.activity__what {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.activity__what .steps {
+  margin: 0;
+}
+.activity__said {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.activity__said p {
+  margin: 0 0 6px;
+}
+.activity__took {
+  color: var(--text-3);
+}
+
+/* In an agent's DM, while it works on another agent's request: one line over the message box (TeamWorkStrip). */
+.team-work {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.team-work__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--accent);
+  animation: fade-pulse 1.6s ease-in-out infinite;
+}
+.team-work.is-waiting .team-work__dot {
+  background: var(--warn);
+  animation: none;
+}
+.team-work__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-work__since {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.team-work .link {
+  font-weight: 600;
+}
+
+/* An agent asking for a connector (AccessRequestCard): who, for what, what giving it lets it do. */
+.access-ask {
+  margin: 10px 0 4px;
+  max-width: 540px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 16px 18px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.access-ask__title {
+  margin: 0 0 4px;
+  font-size: 14.5px;
+  font-weight: 650;
+}
+.access-ask__why,
+.access-ask__level {
+  margin: 0 0 8px;
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+.access-ask__warn {
+  margin: 8px 0 12px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: var(--warn-soft);
+  color: var(--text);
+  font-size: 13px;
+}
+.access-ask__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+}
+.access-ask__run {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--hover);
+  font: 12px/1.45 var(--mono, ui-monospace, Menlo, monospace);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow: auto;
+}
+.access-ask--compact {
+  padding: 12px 14px;
+}
+
+.pill-pick {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  --tone: var(--text-2);
+}
+.tone-off { --tone: var(--text-2); }
+.tone-read { --tone: #3a78d8; }
+.tone-write { --tone: var(--ok); }
+.tone-ask { --tone: var(--warn); }
+.tone-never { --tone: var(--danger); }
+.pill-pick__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px 4px 11px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.pill-pick__btn.tone-off {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.pill-pick__btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--tone) 35%, transparent);
+}
+.pill-pick__btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.pill-pick__btn svg {
+  opacity: 0.65;
+}
+.pill-pick__menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 300;
+  display: grid;
+  gap: 1px;
+  width: max-content;
+  min-width: 210px;
+  max-width: 280px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 12px 32px rgba(var(--black-tint), 0.16);
+}
+.pill-pick__menu[hidden] {
+  display: none;
+}
+.pill-pick__menu > button {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+}
+.pill-pick__menu > button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.pill-pick__menu > button:disabled {
+  opacity: 0.5;
+}
+.pill-pick__menu > button > span {
+  display: grid;
+  gap: 1px;
+}
+.pill-pick__menu strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.pill-pick__menu small {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-3);
+  white-space: normal;
+}
+.pill-pick__menu > button.is-active strong::after {
+  content: ' ✓';
+  color: var(--accent);
+}
+.pill-pick__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+/* ---------- the connector's window: its head, three tabs, a fixed foot ---------- */
+.conn-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 2px 0 4px;
+}
+.conn-head__text {
+  display: grid;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+.conn-modal__tabs {
+  position: static;
+  margin: 8px 0 6px;
+  padding-top: 0;
+  background: none;
+}
+.conn-modal__tabs button {
+  padding: 8px 4px 9px;
+  margin-right: 14px;
+  font-size: 13px;
+}
+.tabs__n {
+  margin-left: 5px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+.conn-modal__pane {
+  min-height: 200px;
+}
+.conn-modal__pane[hidden] {
+  display: none;
+}
+.conn-modal__settings {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding-top: 6px;
+}
+.conn-modal__how {
+  display: grid;
+  gap: 5px;
+}
+/* In the window's settings the picture's buttons are enough: the formats it takes stay in their title. */
+.conn-modal__how .connector-modal__icon {
+  margin: 0;
+}
+.conn-modal__how .connector-modal__icon > .muted {
+  display: none;
+}
+.conn-modal__address {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text-2);
+  word-break: break-all;
+}
+.conn-modal__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px -20px -18px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--text) 2%, var(--panel));
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+.conn-modal__remove {
+  color: var(--danger);
+}
+.connector-modal .tools__head,
+.connector-modal .tools__row {
+  grid-template-columns: 1fr auto 70px 50px;
+}
+
+/* ---------- a guide one step at a time: a bar, the step, the list of all of them ---------- */
+.steps-bar {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0 14px;
+}
+.steps-bar i {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+.steps-bar i.is-done {
+  background: var(--ok);
+}
+.steps-bar i.is-now {
+  background: var(--accent);
+}
+.steps-card {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.steps-card__n {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.steps-card h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.steps-card p {
+  margin: 0 0 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.steps-card__do {
+  gap: 8px;
+  margin-top: 4px;
+}
+.steps-card .field {
+  margin-top: 6px;
+}
+.steps-list {
+  display: grid;
+  gap: 2px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.steps-list button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 4px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--text-3);
+  text-align: left;
+}
+.steps-list button:hover {
+  background: var(--hover);
+}
+.steps-list li.is-done button {
+  color: var(--text-2);
+}
+.steps-list li.is-now button {
+  color: var(--text);
+  font-weight: 600;
+}
+.steps-list__check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+}
+.steps-list li.is-done .steps-list__check {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+.steps-list li.is-done .steps-list__check::after {
+  content: '';
+  width: 6px;
+  height: 3px;
+  border: 2px solid #fff;
+  border-top: 0;
+  border-right: 0;
+  transform: rotate(-45deg) translate(1px, -1px);
+}
+.steps-list li.is-now .steps-list__check {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.steps-alt {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: var(--text-2);
+}
+
+/* ---------- the Connectors page: by service, by agent, Marketplace ---------- */
+.conn-tabs {
+  align-items: center;
+}
+.conn-tabs .conn-search {
+  margin-left: auto;
+  width: min(220px, 45%);
+}
+.conn-actions {
+  gap: 8px;
+}
+.conn-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 12px;
+}
+.catalog__card.conn-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 18px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+.catalog__card.conn-tile:hover {
+  background: color-mix(in srgb, var(--text) 3%, var(--panel));
+}
+.conn-tile__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: var(--text-3);
+}
+.conn-tile__head strong {
+  font-size: 14.5px;
+  color: var(--text);
+}
+.conn-tile__head .catalog__state {
+  color: var(--text-2);
+}
+.conn-tile__warn {
+  color: var(--warn);
+}
+.conn-tile__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 26px;
+}
+.conn-tile__who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.conn-tile__names {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conn-faces {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.conn-faces > span {
+  display: inline-flex;
+}
+.conn-faces__more {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-left: 2px;
+}
+.conn-empty {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 8px 0;
+}
+/* Who uses a connector, or what an agent uses: one row each, with the access to change in place. */
+.conn-access {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 6px;
+}
+.conn-access > p {
+  margin: 2px 0 6px;
+}
+.conn-access__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+.conn-access__row:last-child {
+  border-bottom: 0;
+}
+.conn-access__who {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text);
+  text-align: left;
+}
+button.conn-access__who:hover span {
+  text-decoration: underline;
+}
+/* The Marketplace: a big search, the categories, then tiles of services to add. */
+.market {
+  display: grid;
+  gap: 18px;
+}
+.market__search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--panel);
+  color: var(--text-3);
+}
+.market__search:focus-within {
+  border-color: var(--accent);
+}
+.market__search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 12px 0;
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  outline: none;
+}
+.market__cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -6px;
+}
+.market__cats .chip {
+  cursor: pointer;
+  padding: 5px 12px;
+}
+.market__cats .chip:not(.is-on):hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.market__google {
+  justify-self: start;
+}
+.market__group h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+.market__group h3 .muted {
+  font-weight: 400;
+  font-size: 12.5px;
+  margin-left: 4px;
+}
+.market__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.catalog__card.market-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 15px;
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+}
+.catalog__card.market-tile:hover {
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--text) 3%, var(--panel));
+}
+.catalog__card.market-tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.market-tile__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  align-self: stretch;
+  margin-bottom: 8px;
+}
+.market-tile strong {
+  font-size: 14px;
+}
+.market-tile .catalog__about {
+  line-height: 1.45;
+}
+.market__more {
+  justify-self: center;
+  display: flex;
+  margin: 16px auto 0;
+}
+@media (max-width: 760px) {
+  .market__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .conn-tabs .conn-search {
+    width: 100%;
+    margin: 6px 0 8px;
+    order: 9;
+  }
+  .conn-tabs {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 520px) {
+  .market__grid {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+  .catalog__card.market-tile {
+    display: grid;
+    grid-template-columns: 40px 1fr auto;
+    column-gap: 12px;
+    row-gap: 2px;
+    padding: 12px;
+  }
+  .market-tile__head {
+    display: contents;
+  }
+  .market-tile__head .catalog__logo {
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+  .market-tile__head .btn {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+  .market-tile strong,
+  .market-tile .catalog__about {
+    grid-column: 2;
+  }
+  .conn-access__row {
+    flex-wrap: wrap;
+  }
+}
+
 /* What a catalog service asks before connecting. */
 .modal__card.connector-setup {
   width: min(520px, calc(100vw - 32px));
@@ -11064,7 +12949,7 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   box-shadow: var(--shadow-lg), 0 0 0 1px var(--border);
   color: var(--text);
   --pop-y: 2px;
-  animation: pop var(--dur-fast) var(--ease-out) both;
+  animation: menu-in var(--duration-quick) var(--ease-smooth-out) both;
 }
 .agent-card:focus {
   outline: none;
@@ -11232,35 +13117,6 @@ button.agent-card__now:hover {
 .workspace-picker__head--servers { margin-top: 6px; border-top: 1px solid var(--border); padding-top: 8px; }
 
 /* ---------- Tucano with a team: who I am, people, activity ---------- */
-.me-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 10px 8px;
-  padding: 5px 8px;
-  border-radius: 8px;
-  text-align: left;
-  color: var(--text);
-}
-.me-row:hover {
-  background: var(--hover);
-}
-.me-row__who {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.2;
-}
-.me-row__who strong {
-  font-size: 12.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.me-row__who span {
-  font-size: 11px;
-  color: var(--text-3);
-}
 .row--end {
   justify-content: flex-end;
 }
@@ -11384,6 +13240,27 @@ button.agent-card__now:hover {
 .select__trigger.is-disabled { opacity: 0.5; cursor: not-allowed; background: var(--bg); }
 .select__trigger.is-open { border-color: var(--accent); z-index: 40; }
 .select__trigger__value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+/* The full name of an ellipsized model, on hover and on keyboard focus. Select.tsx sets fixed
+   coordinates clamped to the viewport, so a long name stays readable at 420 px. */
+.select__tooltip {
+  position: fixed;
+  z-index: 120;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--panel, var(--bg));
+  color: var(--text);
+  box-shadow: var(--shadow-lg, 0 8px 24px rgba(0,0,0,.2));
+  font-size: 12.5px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(2px);
+  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out), visibility var(--dur-base);
+}
+.select__tooltip[data-visible="true"] { opacity: 1; visibility: visible; transform: none; }
 .select__placeholder { color: var(--text-3); }
 .select__value { color: var(--text); font-weight: 500; }
 .select__chip {
@@ -11407,10 +13284,11 @@ button.agent-card__now:hover {
   background: var(--panel);
   box-shadow: var(--shadow-lg);
   z-index: 1100;
-  animation: pop var(--dur-fast) var(--ease-out) backwards;
+  animation: menu-in var(--duration-quick) var(--ease-smooth-out) backwards;
   outline: none;
 }
-.select__menu[data-placement='top'] { --pop-y: -4px; }
+.select__menu { transform-origin: top center; }
+.select__menu[data-placement='top'] { transform-origin: bottom center; }
 .select__search {
   display: flex; align-items: center; gap: 8px;
   flex: none;
@@ -11894,6 +13772,18 @@ button.agent-card__now:hover {
   align-items: center;
   justify-content: center;
   gap: 18px;
+}
+/* Where the agent is born, the lilac is the agent's own color instead: laid thin over the card for the
+   surfaces, and toward the text's ink where it is read. Mixed from both, so it holds in light and dark. */
+.intro-tint {
+  --i-lilac: color-mix(in oklab, var(--agent) 16%, var(--i-card));
+  --i-lilac-blob: color-mix(in oklab, var(--agent) 34%, var(--i-card));
+  --i-lilac-line: var(--agent);
+  --i-lilac-ink: color-mix(in oklab, var(--agent) 55%, var(--i-ink));
+  --i-lilac-tick: color-mix(in oklab, var(--agent) 75%, var(--i-ink));
+}
+.intro-tint :is(.intro-art, .intro-blob, .intro-tick, .autonomy-pick__row) {
+  transition: background-color var(--dur-slow) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
 .intro-blob {
   position: absolute;
@@ -12728,8 +14618,9 @@ button.agent-card__now:hover {
   transition: var(--transition-ui);
   -webkit-app-region: no-drag;
 }
+/* Quieter than the one picked, which alone has the color. */
 .autonomy-pick__row:hover {
-  box-shadow: inset 0 0 0 2px var(--i-lilac-line);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--i-ink) 16%, transparent);
 }
 .autonomy-pick__row.is-on {
   background: var(--i-lilac);
@@ -13083,19 +14974,15 @@ button.agent-card__now:hover {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* New here: said, in the quiet color. The bright one is for what waits on the person. */
 .nav-item__new {
   margin-left: auto;
-  font-size: 10.5px;
-  font-weight: 800;
-  padding: 2px 7px;
-  border-radius: 99px;
-  background: var(--i-accent);
-  color: var(--on-solid);
-}
-.nav-item.is-fresh {
-  background: var(--i-peach);
-  color: var(--i-link);
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--text-3) 45%, transparent);
+  border-radius: 6px;
+  color: var(--text-3);
 }
 .missions {
   flex: 1;
@@ -14087,7 +15974,7 @@ button.agent-card__now:hover {
   color: var(--ok);
 }
 .org-sector__saved.is-on {
-  animation: org-side var(--dur-base) var(--ease-out);
+  animation: org-side var(--dur-base) var(--ease-smooth-out);
 }
 .org-side .field {
   margin-bottom: 14px;
@@ -14119,12 +16006,14 @@ button.agent-card__now:hover {
   box-shadow: 0 0 0 1px var(--border-strong), var(--shadow-lg);
   cursor: default;
   user-select: text;
-  animation: org-side var(--dur-base) var(--ease-out);
+  animation: org-side var(--dur-base) var(--ease-smooth-out);
 }
+/* A side panel sliding in (transitions.dev panel reveal): slow, smooth, out of a --blur-small. */
 @keyframes org-side {
   from {
     opacity: 0;
     translate: 16px 0;
+    filter: blur(var(--blur-small));
   }
 }
 .org-side__top {
@@ -14414,7 +16303,7 @@ button.agent-card__now:hover {
   align-items: flex-end;
   gap: 6px;
 }
-.msg--me .asked-here .delegation-chip {
+.msg--me .asked-here > :is(.delegation-chip, .delegation-row--chip) {
   margin-top: 6px;
 }
 /* What a reply that only handed work on wrote anyway: behind a link, under its steps. */
@@ -14424,6 +16313,47 @@ button.agent-card__now:hover {
   font-size: 12.5px;
 }
 /* Under a request, where it was delivered: how it stands and where its answer goes. */
+.delegation-row,
+.delegation-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+}
+.delegation-row--chip {
+  margin-top: 8px;
+}
+.delegation-row--chip > .delegation-chip {
+  margin-top: 0;
+}
+
+.request-row > .delegation-actions {
+  padding: 0 12px 8px;
+}
+.delegation-actions > .link {
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.delegation-actions > .link:hover {
+  color: var(--text);
+}
+
+.bd-card > .bd-close-actions {
+  display: flex;
+  margin-top: 6px;
+}
+.bd-close-actions__label {
+  flex-basis: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bd .bd-close-actions > .bd-btn.sm {
+  padding-inline: 8px;
+}
+
 .request-note {
   display: flex;
   align-items: center;
@@ -14463,6 +16393,13 @@ button.agent-card__now:hover {
 }
 .request-note__state.is-done i {
   background: var(--ok);
+}
+.request-note__state.is-bad {
+  background: rgba(210, 59, 59, 0.09);
+  color: var(--danger, #b42318);
+}
+.request-note__state.is-bad i {
+  background: var(--danger, #b42318);
 }
 .request-note__state.is-warn {
   background: var(--warn-soft);
@@ -14710,7 +16647,7 @@ button.agent-card__now:hover {
 .access-sector__name { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.35; }
 .access-sector__name > span { font-size: 12.5px; color: var(--text-3); }
 .access-count { font-size: 12.5px; color: var(--text-3); white-space: nowrap; }
-.access-chev { color: var(--text-3); display: grid; transform: rotate(-90deg); transition: transform 0.15s; }
+.access-chev { color: var(--text-3); display: grid; transform: rotate(-90deg); transition: transform var(--duration-fast) var(--ease-out); }
 .access-chev.is-open { transform: none; }
 .access-agents { border-top: 1px solid var(--border); padding: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .access-agent { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; line-height: 1.3; min-width: 0; }
@@ -14917,12 +16854,12 @@ button.agent-card__now:hover {
 .bd-grow { flex: 1; }
 .bd-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .bd-seg { display: inline-flex; padding: 3px; border-radius: 11px; background: var(--bd-bg2); box-shadow: inset 0 0 0 1px var(--bd-line); }
-.bd .bd-seg button { padding: 6px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 500; color: var(--text-2); white-space: nowrap; transition: color 0.15s, background 0.2s; }
+.bd .bd-seg button { padding: 6px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 500; color: var(--text-2); white-space: nowrap; transition: color var(--duration-quick) var(--ease-out), background var(--dur-hover-out) var(--ease-out); }
 .bd .bd-seg button[aria-pressed='true'] { background: var(--panel); color: var(--text); box-shadow: var(--bd-shadow1); }
-.bd-field { display: flex; align-items: center; gap: 7px; width: 200px; padding: 0 11px; height: 34px; border-radius: 11px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--bd-line); color: var(--text-3); transition: box-shadow 0.2s; }
+.bd-field { display: flex; align-items: center; gap: 7px; width: 200px; padding: 0 11px; height: 34px; border-radius: 11px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--bd-line); color: var(--text-3); transition: box-shadow var(--dur-hover-out) var(--ease-out); }
 .bd-field:focus-within { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft); }
 .bd-field input { flex: 1; min-width: 0; border: 0; background: none; font: inherit; color: var(--text); outline: none; padding: 0; }
-.bd .bd-btn { height: 34px; padding: 0 14px; border-radius: 11px; font-weight: 600; font-size: 13px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: transform 0.12s var(--ease-out), background 0.2s, box-shadow 0.2s, opacity 0.2s; }
+.bd .bd-btn { height: 34px; padding: 0 14px; border-radius: 11px; font-weight: 600; font-size: 13px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: transform var(--duration-quick) var(--ease-out), background var(--dur-hover-out) var(--ease-out), box-shadow var(--dur-hover-out) var(--ease-out), opacity var(--dur-hover-out) var(--ease-out); }
 .bd .bd-btn:active { transform: scale(0.97); }
 .bd .bd-btn:disabled { opacity: 0.5; cursor: default; }
 .bd .bd-btn.ink { background: var(--bd-ink); color: var(--bd-on-ink); box-shadow: var(--bd-shadow1); }
@@ -14939,7 +16876,7 @@ button.agent-card__now:hover {
 
 /* the team, right now */
 .bd-team { display: flex; gap: 10px; padding: 20px 8px 6px; overflow-x: auto; scrollbar-width: none; }
-.bd .bd-mate { flex: 0 0 auto; display: flex; align-items: center; gap: 11px; padding: 9px 14px 9px 9px; border-radius: 16px; background: var(--panel); box-shadow: var(--bd-shadow1), inset 0 0 0 1px var(--bd-line); max-width: 300px; text-align: left; transition: opacity 0.25s, transform 0.25s var(--bd-spring), box-shadow 0.2s; }
+.bd .bd-mate { flex: 0 0 auto; display: flex; align-items: center; gap: 11px; padding: 9px 14px 9px 9px; border-radius: 16px; background: var(--panel); box-shadow: var(--bd-shadow1), inset 0 0 0 1px var(--bd-line); max-width: 300px; text-align: left; transition: opacity var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--bd-spring), box-shadow var(--dur-hover-out) var(--ease-out); }
 .bd .bd-mate:hover { box-shadow: var(--bd-shadow2), inset 0 0 0 1px var(--bd-line2); }
 .bd .bd-mate.dim { opacity: 0.38; }
 .bd .bd-mate.on { box-shadow: var(--bd-shadow2), inset 0 0 0 1.5px var(--text); }
@@ -14962,13 +16899,13 @@ button.agent-card__now:hover {
 
 /* what got stuck */
 .bd-stuck { display: flex; flex-direction: column; gap: 8px; padding: 12px 8px 0; }
-.bd-stuck-row { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; border-radius: 14px; background: var(--danger-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 22%, transparent); font-size: 13px; animation: bd-drop 0.45s var(--bd-spring); }
+.bd-stuck-row { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; border-radius: 14px; background: var(--danger-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 22%, transparent); font-size: 13px; animation: bd-drop var(--duration-slow) var(--ease-smooth-out); }
 .bd-stuck-row.paused { background: var(--warn-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 24%, transparent); }
 .bd-bang { width: 20px; height: 20px; border-radius: 50%; background: var(--danger); color: var(--on-solid); display: grid; place-items: center; font-weight: 700; font-size: 12px; line-height: 1; flex: none; }
 .paused .bd-bang { background: var(--warn); }
 .bd-stuck-msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bd-stuck-row em { font-style: normal; color: var(--text-2); }
-@keyframes bd-drop { from { opacity: 0; transform: translateY(-8px) scale(0.98); } }
+@keyframes bd-drop { from { opacity: 0; transform: translateY(calc(var(--distance-micro) * -1)) scale(var(--scale-medium)); } } /* a menu: grows from above, no bounce */
 
 /* ---------- the columns ---------- */
 .bd-wrap { flex: 1; min-height: 0; overflow: auto; padding: 16px max(16px, 2.2vw) 60px; }
@@ -14985,26 +16922,26 @@ button.agent-card__now:hover {
 .bd-lane { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 22px 6px 12px; font-weight: 600; font-size: 14px; }
 .bd-lane small { color: var(--text-3); font-weight: 500; font-size: 12.5px; }
 .bd-lane::after { content: ''; flex: 1; height: 1px; background: var(--bd-line); margin-left: 6px; }
-.bd-col { position: relative; align-self: start; display: flex; flex-direction: column; gap: 10px; min-height: 90px; padding: 4px; border-radius: 18px; transition: background 0.25s, box-shadow 0.25s; }
+.bd-col { position: relative; align-self: start; display: flex; flex-direction: column; gap: 10px; min-height: 90px; padding: 4px; border-radius: 18px; transition: background var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out); }
 .bd-col.over { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .bd-col.wait-col { background: color-mix(in srgb, var(--warn-soft) 60%, transparent); padding: 8px; }
 .bd-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 22px 10px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--bd-line); color: var(--text-3); font-size: 12.5px; text-align: center; }
 .bd-col.over .bd-empty { box-shadow: none; }
 
 /* quick add */
-.bd-add { position: relative; display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 12px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--bd-line); color: var(--text-3); transition: box-shadow 0.2s, background 0.2s; cursor: text; }
+.bd-add { position: relative; display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 12px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--bd-line); color: var(--text-3); transition: box-shadow var(--dur-hover-out) var(--ease-out), background var(--dur-hover-out) var(--ease-out); cursor: text; }
 .bd-add:hover { box-shadow: inset 0 0 0 1px var(--bd-line2); }
 .bd-add:focus-within { background: var(--panel); box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft), var(--bd-shadow2); }
 .bd-add .plus { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: var(--bd-bg2); color: var(--text-2); flex: none; font-size: 15px; }
 .bd-add input { flex: 1; min-width: 0; height: 44px; border: 0; background: none; font: inherit; color: var(--text); outline: none; padding: 0; }
 .bd-who-tag { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 3px; border-radius: 20px; background: var(--bd-bg2); color: var(--text); font-size: 12.5px; font-weight: 500; flex: none; animation: bd-drop 0.3s var(--bd-spring); }
-.bd-mention { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 20; padding: 5px; border-radius: 14px; background: var(--panel); box-shadow: var(--bd-lift), inset 0 0 0 1px var(--bd-line); animation: bd-drop 0.22s var(--bd-spring); }
+.bd-mention { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 20; padding: 5px; border-radius: 14px; background: var(--panel); box-shadow: var(--bd-lift), inset 0 0 0 1px var(--bd-line); animation: bd-drop var(--duration-fast) var(--ease-smooth-out); }
 .bd .bd-mention button { display: flex; width: 100%; align-items: center; gap: 10px; padding: 8px 9px; border-radius: 9px; text-align: left; font-size: 13.5px; color: var(--text); }
 .bd-mention button[aria-selected='true'] { background: var(--hover); }
 .bd-mention small { color: var(--text-3); margin-left: auto; font-size: 12px; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- a card ---------- */
-.bd-card { position: relative; padding: 13px 14px 12px; border-radius: 15px; background: var(--panel); box-shadow: var(--bd-shadow1), inset 0 0 0 1px var(--bd-line); cursor: pointer; user-select: none; -webkit-user-select: none; transition: box-shadow 0.2s, transform 0.2s var(--ease-out), opacity 0.25s; outline: none; }
+.bd-card { position: relative; padding: 13px 14px 12px; border-radius: 15px; background: var(--panel); box-shadow: var(--bd-shadow1), inset 0 0 0 1px var(--bd-line); cursor: pointer; user-select: none; -webkit-user-select: none; transition: box-shadow var(--dur-hover-out) var(--ease-out), transform var(--dur-hover-out) var(--ease-out), opacity var(--duration-fast) var(--ease-out); outline: none; }
 .bd-card.task { touch-action: none; }
 .bd-card:hover { box-shadow: var(--bd-shadow2), inset 0 0 0 1px var(--bd-line2); transform: translateY(-1px); }
 .bd-card.focus, .bd-card:focus-visible { box-shadow: var(--bd-shadow2), inset 0 0 0 1.5px var(--accent); }
@@ -15032,12 +16969,12 @@ button.agent-card__now:hover {
 .bd-c-foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--text-3); font-size: 12px; min-width: 0; }
 .bd-c-foot .where { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .bd-dots { display: inline-flex; align-items: center; gap: 4px; }
-.bd-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--bd-line2); transition: background 0.3s, transform 0.3s var(--bd-spring); }
+.bd-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--bd-line2); transition: background var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--bd-spring); }
 .bd-dots i.d { background: var(--accent); opacity: 0.55; }
 .bd-dots i.n { background: var(--accent); transform: scale(1.35); box-shadow: 0 0 0 3px var(--accent-soft); }
 .bd-dots i.x { background: var(--danger); }
 .bd-subs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-.bd-sub { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; border-radius: 20px; background: var(--bd-bg2); font-size: 12px; color: var(--text-2); transition: background 0.3s, color 0.3s; }
+.bd-sub { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; border-radius: 20px; background: var(--bd-bg2); font-size: 12px; color: var(--text-2); transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
 .bd-sub.ok { background: var(--ok-soft); color: var(--ok); }
 .bd-sub.wait { background: var(--warn-soft); color: var(--bd-warn-ink); }
 .bd-sub.bad { background: var(--danger-soft); color: var(--danger); }
@@ -15048,7 +16985,7 @@ button.agent-card__now:hover {
 .bd-c-wait { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12.5px; color: var(--text-2); min-width: 0; }
 .bd-c-wait span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bd-c-wait svg { flex: none; }
-.bd .bd-go { position: absolute; right: 10px; top: 10px; height: 26px; padding: 0 10px; border-radius: 8px; background: var(--bd-ink); color: var(--bd-on-ink); font-size: 12px; font-weight: 600; opacity: 0; transform: translateY(2px); transition: opacity 0.15s, transform 0.2s var(--ease-out); display: inline-flex; align-items: center; gap: 6px; }
+.bd .bd-go { position: absolute; right: 10px; top: 10px; height: 26px; padding: 0 10px; border-radius: 8px; background: var(--bd-ink); color: var(--bd-on-ink); font-size: 12px; font-weight: 600; opacity: 0; transform: translateY(2px); transition: opacity var(--duration-quick) var(--ease-out), transform var(--dur-hover-out) var(--ease-out); display: inline-flex; align-items: center; gap: 6px; }
 .bd-go kbd { background: rgba(var(--white-tint), 0.14); box-shadow: none; color: inherit; padding: 2px 4px; }
 .bd-card:hover .bd-go, .bd-card.focus .bd-go, .bd-card:focus-visible .bd-go { opacity: 1; transform: none; }
 @media (hover: none) { .bd .bd-go { opacity: 1; transform: none; } }
@@ -15061,7 +16998,7 @@ button.agent-card__now:hover {
 .bd-term { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--bd-code); color: var(--bd-on-code); font: 12px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; max-height: 120px; overflow: hidden; }
 .bd-term .p { color: var(--bd-accent2); }
 .bd-acts { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
-.bd .bd-opt { min-height: 32px; padding: 4px 12px; border-radius: 10px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--bd-line2); font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 7px; text-align: left; transition: box-shadow 0.15s, transform 0.12s var(--ease-out), color 0.15s; }
+.bd .bd-opt { min-height: 32px; padding: 4px 12px; border-radius: 10px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--bd-line2); font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 7px; text-align: left; transition: box-shadow var(--duration-quick) var(--ease-out), transform var(--duration-quick) var(--ease-out), color var(--duration-quick) var(--ease-out); }
 .bd .bd-opt:hover { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); }
 .bd .bd-opt:active { transform: scale(0.97); }
 .bd-opt kbd { padding: 2px 4px; }
@@ -15090,9 +17027,9 @@ button.agent-card__now:hover {
 .bd-cols.hovering .bd-card.fam { box-shadow: var(--bd-shadow2), inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
 
 /* ---------- the open card ---------- */
-.bd-scrim { position: fixed; inset: 0; z-index: 40; background: rgba(24, 16, 8, 0.16); backdrop-filter: blur(1.5px); animation: bd-fade 0.25s; }
-.bd-side { position: fixed; z-index: 41; top: max(10px, env(safe-area-inset-top, 0px)); right: max(10px, env(safe-area-inset-right, 0px)); bottom: max(10px, env(safe-area-inset-bottom, 0px)); width: min(480px, calc(100% - 20px)); border-radius: 22px; background: var(--panel); box-shadow: var(--bd-lift), inset 0 0 0 1px var(--bd-line); display: flex; flex-direction: column; animation: bd-slide 0.42s var(--bd-spring); overflow: hidden; }
-@keyframes bd-slide { from { transform: translateX(60px); opacity: 0; } }
+.bd-scrim { position: fixed; inset: 0; z-index: 40; background: rgba(24, 16, 8, 0.16); backdrop-filter: blur(1.5px); animation: bd-fade var(--duration-fast) var(--ease-smooth-out); }
+.bd-side { position: fixed; z-index: 41; top: max(10px, env(safe-area-inset-top, 0px)); right: max(10px, env(safe-area-inset-right, 0px)); bottom: max(10px, env(safe-area-inset-bottom, 0px)); width: min(480px, calc(100% - 20px)); border-radius: 22px; background: var(--panel); box-shadow: var(--bd-lift), inset 0 0 0 1px var(--bd-line); display: flex; flex-direction: column; animation: bd-slide var(--duration-slow) var(--ease-smooth-out); overflow: hidden; }
+@keyframes bd-slide { from { transform: translateX(60px); opacity: 0; filter: blur(var(--blur-small)); } } /* a panel: slow and smooth, no bounce */
 @keyframes bd-fade { from { opacity: 0; } }
 .bd-side-body { flex: 1; overflow: auto; padding: 22px 24px 18px; }
 .bd-side-top { display: flex; align-items: center; gap: 12px; }
@@ -15134,7 +17071,7 @@ button.agent-card__now:hover {
 .bd-tl pre { margin: 8px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--bd-code); color: var(--bd-on-code); font: 11.5px/1.55 var(--mono); white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; font-weight: 400; }
 .bd-tl .note { display: block; margin-top: 2px; font-size: 12.5px; color: var(--text-3); font-weight: 400; }
 .bd-tree { display: flex; flex-direction: column; gap: 6px; }
-.bd .bd-tree button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 12px; background: var(--bd-bg2); text-align: left; transition: background 0.2s, box-shadow 0.2s; }
+.bd .bd-tree button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 12px; background: var(--bd-bg2); text-align: left; transition: background var(--dur-hover-out) var(--ease-out), box-shadow var(--dur-hover-out) var(--ease-out); }
 .bd .bd-tree button:hover { background: var(--hover); box-shadow: inset 0 0 0 1px var(--bd-line2); }
 .bd-tree .tx { flex: 1; min-width: 0; }
 .bd-tree .tx b { display: block; font-size: 13px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -15144,7 +17081,7 @@ button.agent-card__now:hover {
 .bd-bub.me { align-self: flex-end; background: var(--accent); color: var(--accent-text); border-bottom-right-radius: 5px; }
 .bd-bub.it { align-self: flex-start; background: var(--bd-bg2); border-bottom-left-radius: 5px; display: flex; gap: 9px; white-space: normal; }
 .bd-bub.it > span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
-.bd-composer { display: flex; align-items: flex-end; gap: 8px; margin-top: 12px; padding: 6px 6px 6px 12px; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--bd-line2); transition: box-shadow 0.2s; }
+.bd-composer { display: flex; align-items: flex-end; gap: 8px; margin-top: 12px; padding: 6px 6px 6px 12px; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--bd-line2); transition: box-shadow var(--dur-hover-out) var(--ease-out); }
 .bd-composer:focus-within { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft); }
 .bd-composer textarea { flex: 1; min-width: 0; min-height: 22px; max-height: 120px; padding: 6px 0; border: 0; background: none; resize: none; font: inherit; font-size: 13.5px; color: var(--text); outline: none; }
 .bd .bd-composer button { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--accent); color: var(--accent-text); flex: none; }
@@ -15156,18 +17093,18 @@ button.agent-card__now:hover {
 /* a to-do, being written */
 .bd-form { display: flex; flex-direction: column; gap: 14px; margin-top: 18px; }
 .bd-form label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-3); }
-.bd-form input, .bd-form textarea, .bd-form select { width: 100%; padding: 9px 11px; border-radius: 11px; border: 0; background: var(--bd-bg2); box-shadow: inset 0 0 0 1px var(--bd-line); font: inherit; font-size: 13.5px; font-weight: 400; color: var(--text); outline: none; transition: box-shadow 0.2s, background 0.2s; }
+.bd-form input, .bd-form textarea, .bd-form select { width: 100%; padding: 9px 11px; border-radius: 11px; border: 0; background: var(--bd-bg2); box-shadow: inset 0 0 0 1px var(--bd-line); font: inherit; font-size: 13.5px; font-weight: 400; color: var(--text); outline: none; transition: box-shadow var(--dur-hover-out) var(--ease-out), background var(--dur-hover-out) var(--ease-out); }
 .bd-form input:focus, .bd-form textarea:focus, .bd-form select:focus { background: var(--panel); box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft); }
 .bd-form .title-in { font-weight: 700; font-size: 20px; line-height: 1.25; letter-spacing: -0.015em; padding: 8px 10px; background: transparent; box-shadow: none; }
 .bd-form textarea { min-height: 96px; resize: vertical; line-height: 1.5; }
 .bd-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .bd-pick { display: flex; gap: 6px; flex-wrap: wrap; }
-.bd .bd-pick button { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px 4px 4px; border-radius: 20px; background: var(--bd-bg2); font-size: 13px; font-weight: 400; color: var(--text-2); box-shadow: inset 0 0 0 1px transparent; transition: box-shadow 0.15s, background 0.15s; }
+.bd .bd-pick button { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px 4px 4px; border-radius: 20px; background: var(--bd-bg2); font-size: 13px; font-weight: 400; color: var(--text-2); box-shadow: inset 0 0 0 1px transparent; transition: box-shadow var(--duration-quick) var(--ease-out), background var(--duration-quick) var(--ease-out); }
 .bd .bd-pick button[aria-pressed='true'] { background: var(--panel); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--accent); font-weight: 550; }
 .bd-error { color: var(--danger); font-size: 12.5px; }
 
 /* picker, help */
-.bd-pop { position: fixed; z-index: 55; min-width: 220px; max-width: 320px; padding: 6px; border-radius: 15px; background: var(--panel); box-shadow: var(--bd-lift), inset 0 0 0 1px var(--bd-line); animation: bd-drop 0.24s var(--bd-spring); }
+.bd-pop { position: fixed; z-index: 55; min-width: 220px; max-width: 320px; padding: 6px; border-radius: 15px; background: var(--panel); box-shadow: var(--bd-lift), inset 0 0 0 1px var(--bd-line); animation: bd-drop var(--duration-fast) var(--ease-smooth-out); }
 .bd-pop p { margin: 6px 9px; font-size: 12px; color: var(--text-3); }
 .bd .bd-pop button { display: flex; width: 100%; gap: 10px; align-items: center; padding: 8px 9px; border-radius: 9px; font-size: 13.5px; text-align: left; }
 .bd .bd-pop button:hover { background: var(--hover); }
@@ -15197,7 +17134,7 @@ button.agent-card__now:hover {
 .bd-now .w { color: var(--bd-warn-ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
 .bd-now .free { color: var(--text-3); }
 .bd-now-faces { display: inline-flex; margin-right: 4px; }
-.bd .bd-now-faces button { margin-right: -6px; border-radius: 30%; box-shadow: 0 0 0 2px var(--bg); transition: transform 0.2s var(--bd-spring); }
+.bd .bd-now-faces button { margin-right: -6px; border-radius: 30%; box-shadow: 0 0 0 2px var(--bg); transition: transform var(--dur-hover-out) var(--bd-spring); }
 .bd .bd-now-faces button:hover, .bd .bd-now-faces button.on { transform: translateY(-2px); }
 .bd .bd-now-faces button.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text); }
 .bd .bd-now-faces button.drop { transform: scale(1.15); box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--accent); }
@@ -15224,7 +17161,7 @@ button.agent-card__now:hover {
 
 /* A task's parts as a bar. */
 .bd-bar { flex: 1; max-width: 120px; height: 4px; border-radius: 2px; background: var(--bd-line); overflow: hidden; }
-.bd-bar i { display: block; height: 100%; border-radius: 2px; background: var(--ok); transition: width 0.4s var(--ease-out); }
+.bd-bar i { display: block; height: 100%; border-radius: 2px; background: var(--ok); transition: width var(--duration-slow) var(--ease-out); }
 
 /* "Precisa de você": compact, the question in a line, the answer in the panel. */
 .bd-card.wait .bd-ask { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -15270,7 +17207,31 @@ button.agent-card__now:hover {
   align-items: center;
   gap: 5px;
   padding: 2px 8px;
+  /* When the header is tight (a thread open beside it), this tag gives way down to its icon before the name does. */
+  flex: 0 1 auto;
+  min-width: 26px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.topbar__mac > .icon {
   flex: none;
+}
+/* The conversation's name is the last thing in the header to give way: never down to nothing. */
+.topbar__title > .topbar__name {
+  flex-shrink: 0;
+  max-width: 60%;
+}
+/* With nothing beside it to leave room for, it has the whole line. */
+.topbar__title > .topbar__name:last-child {
+  flex-shrink: 1;
+  max-width: none;
+}
+.topbar__title > .topbar__name h1 {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 /* A routine's reply: the routine rides by the name as a chip, and opens what it asked. */
 .msg__head:has(.routine-tag) {
@@ -15550,7 +17511,7 @@ button.agent-card__now:hover {
   padding: 6px;
   box-shadow: var(--shadow-lg);
   transform-origin: top left;
-  animation: pop var(--dur-fast) var(--ease-out) backwards;
+  animation: menu-in var(--duration-quick) var(--ease-smooth-out) backwards;
 }
 .ws-menu__label {
   font-size: 11px;
@@ -15730,7 +17691,7 @@ button.agent-card__now:hover {
   line-height: 1.4;
   color: var(--text-3);
 }
-/* The foot: the update note when there is one, then Conectores by name and the Settings gear. */
+/* The foot: the update note when there is one, then Conectores and Cofre by name. */
 .sidebar__foot:empty {
   display: none;
 }
@@ -15739,29 +17700,57 @@ button.agent-card__now:hover {
   flex-direction: column;
   gap: 1px;
 }
-.sidebar__tools {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
 .sidebar__tool {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 30px;
-  padding: 0 8px;
-  border-radius: 7px;
+  min-height: 31px;
+  border-radius: 8px;
   color: var(--text-2);
-  font-size: 13px;
   text-align: left;
 }
-.sidebar__tool:hover, .sidebar__tool.is-active { background: var(--hover); color: var(--text); }
-.sidebar__gear { color: var(--text-2); }
-.sidebar__gear.is-active { background: var(--hover); color: var(--text); }
+.sidebar__tool:hover { background: var(--hover); color: var(--text); }
+.sidebar__tool.is-active { background: var(--bar-on); color: var(--text); font-weight: 600; }
+/* The last line: whose this is, what happened, light or dark, the settings. */
+.bar-account {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: 58px;
+  padding: 0 10px 0 14px;
+  background: var(--bar-foot);
+}
+.bar-account > .workspace-picker {
+  margin-right: 6px;
+}
+.bar-account > .icon-btn {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--bar-icon);
+}
+.bar-account > .icon-btn.is-active {
+  background: var(--bar-on);
+  color: var(--text);
+}
+.bar-account .workspace__name {
+  color: var(--bar-text);
+}
+.bar-account .workspace__logo {
+  background: var(--bar-unread);
+  color: var(--on-bar-unread);
+}
+.bar-account .workspace-picker__menu {
+  top: auto;
+  bottom: calc(100% + 12px);
+  transform-origin: bottom left;
+}
 
-/* The AGENTES header: the org chart and the "+". */
+/* The agents' heading: the org chart and the "+". */
 .section__actions {
   display: flex;
   align-items: center;
@@ -15800,7 +17789,8 @@ button.agent-card__now:hover {
   display: none;
 }
 
-/* An agent's row: the name, and on the right only what changed. The role and the gear come on hover or focus. */
+/* An agent's row: the name, the role at the end and after it only what changed. The gear comes on hover or
+   focus, and the row keeps it the room. */
 .agent-row {
   position: relative;
 }
@@ -15812,12 +17802,8 @@ button.agent-card__now:hover {
 .agent-row .nav-item__role {
   flex: 1 1 0;
   max-width: none;
-  opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease-out);
-}
-.agent-row:hover .nav-item__role,
-.agent-row:focus-within .nav-item__role {
-  opacity: 1;
+  text-align: right;
+  font-size: 12px;
 }
 .agent-row:hover > .nav-item:not(.is-active) {
   background: var(--hover);
@@ -16565,25 +18551,44 @@ button.agent-card__now:hover {
 }
 .onb-tc__conv {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: center;
+  gap: 4px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 2px 6px 2px 10px;
   border: 0;
   border-radius: 9px;
   background: transparent;
   color: var(--text);
-  font: inherit;
   font-size: 13px;
-  text-align: left;
-  cursor: pointer;
 }
 .onb-tc__conv:hover,
-.onb-tc__conv:focus-visible {
+.onb-tc__conv:focus-within {
   background: var(--hover);
 }
 .onb-tc__conv.is-on {
   font-weight: 600;
+}
+.onb-tc__conv-open {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.onb-tc__conv-remove {
+  flex: none;
+  color: var(--text-2);
+}
+.onb-tc__conv-remove:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
 }
 .onb-tc__conv-title {
   flex: 1;
@@ -17034,7 +19039,7 @@ button.agent-card__now:hover {
   color: var(--text);
   text-align: left;
   transform-origin: top left;
-  animation: pop var(--dur-fast) var(--ease-out) backwards;
+  animation: menu-in var(--duration-quick) var(--ease-smooth-out) backwards;
 }
 .popover__panel--end {
   left: auto;
@@ -17345,7 +19350,7 @@ button.agent-card__now:hover {
   line-height: 1.5;
   color: var(--text-2);
   white-space: normal;
-  animation: pop var(--dur-fast) var(--ease-out) backwards;
+  animation: tip-in var(--duration-quick) var(--ease-smooth-out) backwards;
 }
 .help-tip__pop p {
   margin: 0;
@@ -17617,8 +19622,13 @@ button.agent-card__now:hover {
   padding: 14px;
 }
 .look-pop .looks {
-  max-height: 220px;
+  max-height: 230px;
   overflow-y: auto;
+}
+/* The finishes are one row: nothing to scroll. */
+.look-pop .looks[role='group'] {
+  flex: none;
+  overflow: visible;
 }
 /* A picker that brings its own label (the account): laid out as a row. */
 .lrow--picker:empty {
@@ -17773,6 +19783,9 @@ button.agent-card__now:hover {
   }
   .lrow__ctl {
     max-width: 100%;
+  }
+  .lrow--pick .lrow__label {
+    flex-basis: 100%;
   }
   .lrow--field .lrow__key {
     width: 84px;
@@ -17988,6 +20001,9 @@ button.agent-card__now:hover {
 .vault-import__text {
   width: 100%;
   font: 12.5px/1.5 var(--mono);
+}
+.vault-agent > p.muted {
+  margin: 0;
 }
 .vault-agent .hint {
   margin-top: 8px;
@@ -18498,7 +20514,7 @@ button.agent-card__now:hover {
 /* "Entrar": the introduction fades to its paper while the picture grows into the app (IntroHandoff.ts). */
 .intro.is-leaving .intro__stage,
 .intro.is-leaving .intro__close {
-  animation: intro-leave 180ms ease-out forwards;
+  animation: intro-leave var(--duration-quick) var(--ease-smooth-out) forwards;
   pointer-events: none;
 }
 @keyframes intro-leave {
@@ -18599,41 +20615,123 @@ button.agent-card__now:hover {
 
 /* What a reply settled, as a card under it (components/ResultCard.tsx) */
 .rcard {
+  --rcard-x: 20px;
+  --rcard-y: 18px;
+  container-type: inline-size;
   width: 100%;
   max-width: 560px;
   margin: 10px 0 4px;
-  padding: 18px 20px;
+  padding: var(--rcard-y) var(--rcard-x);
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--panel);
   box-shadow: var(--shadow);
+  overflow: hidden;
+}
+/* The picture that shows it, edge to edge over the title; the one from before and the one from now, side by side. */
+.rcard__proof {
+  margin: calc(-1 * var(--rcard-y)) calc(-1 * var(--rcard-x)) 16px;
+  border-bottom: 1px solid var(--border);
+}
+.rcard__proof--pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.rcard__proof figure {
+  margin: 0;
+  min-width: 0;
+}
+.rcard__proof figure + figure {
+  border-left: 1px solid var(--border);
+}
+.rcard__proof figcaption {
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.rcard__proof figure:first-child figcaption {
+  padding-left: var(--rcard-x);
+}
+.rcard__picture {
+  display: block;
+  width: 100%;
+  background: var(--hover);
+  cursor: zoom-in;
+}
+/* Whole, up to a height: what proves the work may be at the bottom. Past it, the top; a click shows it all. */
+.rcard__picture img {
+  display: block;
+  min-width: min(100%, 180px);
+  max-width: 100%;
+  max-height: 380px;
+  margin: 0 auto;
+  object-fit: cover;
+  object-position: top;
+}
+.rcard__picture img.is-wide {
+  width: 100%;
+  max-height: 440px;
+}
+.rcard__proof--pair .rcard__picture img {
+  max-height: 320px;
+}
+.rcard__proof--pair .rcard__picture img.is-wide {
+  max-height: 260px;
+}
+.rcard__picture:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@container (max-width: 400px) {
+  .rcard__proof--pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rcard__proof figure + figure {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+  .rcard__proof figure figcaption {
+    padding-left: var(--rcard-x);
+  }
 }
 .rcard__head {
   display: flex;
+  flex-wrap: wrap; /* on a phone where it stands goes under the title, instead of squeezing it */
   align-items: baseline;
-  gap: 12px;
+  gap: 4px 12px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--border);
 }
 .rcard__title {
-  flex: 1;
+  flex: 1 1 220px;
+  min-width: 0;
   margin: 0;
   font-size: 18px;
   font-weight: 650;
+  overflow-wrap: anywhere;
 }
 .rcard__badge {
-  flex: none;
+  flex: 0 1 auto;
+  max-width: min(100%, max(50%, 240px));
   font-size: 13px;
   color: var(--ok);
+}
+/* Halfway, and not checked: never the green of what is done and seen to work. */
+.rcard__badge.is-stopped {
+  color: color-mix(in srgb, var(--warn) 72%, var(--text));
+}
+.rcard__badge.is-unsure {
+  color: var(--text-2);
 }
 .rcard__rows {
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
 .rcard__rows > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
+  display: grid;
+  grid-template-columns: minmax(84px, 24%) minmax(0, 1fr);
+  gap: 12px;
   padding: 10px 0;
   border-bottom: 1px solid var(--border);
 }
@@ -18641,15 +20739,57 @@ button.agent-card__now:hover {
   border-bottom: 0;
 }
 .rcard__rows dt {
-  flex: none;
-  max-width: 38%;
+  min-width: 0;
   color: var(--text-2);
+  overflow-wrap: anywhere;
 }
-/* A short value sits at the right edge; one that takes more than a line reads from the left, not ragged. */
 .rcard__rows dd {
   margin: 0;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* What the app saw run, quiet: the lines above say what came of it. */
+.rcard__ran {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.rcard__ran > button:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 0;
+  color: inherit;
   text-align: left;
+}
+.rcard__ran > button:first-child:hover {
+  color: var(--text-2);
+}
+.rcard__ran > button:first-child span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rcard__ran .icon {
+  flex: none;
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.rcard__ran.is-open > button:first-child .icon {
+  transform: rotate(90deg);
+}
+.rcard__ran code,
+.rcard__ran pre {
+  display: block;
+  max-height: 220px;
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--hover);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  overflow: auto;
   overflow-wrap: anywhere;
 }
 .rcard__actions {
@@ -18657,6 +20797,31 @@ button.agent-card__now:hover {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
+}
+
+/* How long it worked and the pictures of its tests, on one line; what either opens goes under both. */
+.msg__record:has(> .test-pictures) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: 14px;
+}
+.msg__record > .activity {
+  min-width: 0;
+}
+.msg__record > .is-open,
+.msg__record > .thought,
+.msg__record > .activity:has(> .thought) {
+  flex: 1 0 100%;
+}
+.test-pictures {
+  margin-top: 6px;
+}
+.activity__toggle > svg {
+  flex: none;
+}
+.test-pictures.is-open .activity__toggle > svg {
+  transform: rotate(90deg);
 }
 
 /* A mini-app (components/MiniApp.tsx): under the reply that made it, on its own screen, in the sidebar. */
@@ -18908,6 +21073,7 @@ button.agent-card__now:hover {
 .wa-modal__body .wa-risk { margin-bottom: 0; }
 .wa-select { flex: none; width: 180px; }
 .wa-select--add { width: 200px; }
+.wa-select--wake { width: 210px; }
 .wa-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .wa-choice { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); padding: 12px 14px; background: var(--panel); transition: var(--transition-ui); }
 .wa-choice:hover { background: var(--hover); }
@@ -18957,7 +21123,7 @@ button.agent-card__now:hover {
 .wa-template + .wa-template { border-top: 1px solid var(--border); }
 .wa-template__row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 12px; text-align: left; transition: var(--transition-ui); }
 .wa-template__row:hover, .wa-template.is-open .wa-template__row { background: var(--hover); }
-.wa-template__row > svg { flex: none; color: var(--text-2); transition: transform 0.15s ease; }
+.wa-template__row > svg { flex: none; color: var(--text-2); transition: transform var(--duration-fast) var(--ease-out); }
 .wa-template.is-open .wa-template__row > svg { transform: rotate(90deg); }
 .wa-template__name { flex: none; max-width: 45%; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wa-template__preview { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -19001,7 +21167,7 @@ button.agent-card__now:hover {
   .wa-choices { grid-template-columns: 1fr; }
   .wa-quota { grid-template-columns: minmax(0, 1fr) 88px; }
   .wa-quota__use { grid-column: 1 / -1; }
-  .wa-select, .wa-select--add { flex: 1 1 160px; width: auto; }
+  .wa-select, .wa-select--add, .wa-select--wake { flex: 1 1 160px; width: auto; }
   .wa-chat__ctl { width: 100%; }
   .wa-bubble { max-width: 100%; }
   .wa-modal__foot .btn { flex: 1 1 auto; }
@@ -19375,7 +21541,10 @@ button.agent-card__now:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* This color covers the shimmer's light: all that is left of it is letters a little thicker at the edges.
+     So the light stays, still: moving, it painted this line at every frame, unseen, while an agent worked. */
   color: var(--text);
+  animation: none;
 }
 .steps__now-tag {
   margin-left: 6px;
@@ -19393,6 +21562,18 @@ button.agent-card__now:hover {
 }
 .steps__live .steps__stop {
   margin-left: 0;
+}
+/* What an agent left running and waits for, under the reply that left it. */
+.left-running {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.left-running__what {
+  min-width: 0;
+  color: var(--text);
+}
+.left-running > :not(.left-running__what) {
+  flex: none;
 }
 /* What it last said about its work, under the line: its words, dim. */
 .steps__said {
@@ -19868,7 +22049,7 @@ button.agent-card__now:hover {
 }
 .items__group-head .icon {
   color: var(--text-3);
-  transition: transform 0.15s;
+  transition: transform var(--duration-fast) var(--ease-out);
 }
 .items__group.is-open .items__group-head .icon {
   transform: rotate(90deg);
@@ -19970,68 +22151,43 @@ button.agent-card__now:hover {
   color: var(--text);
 }
 
-/* ---------- Christmas: the hat, the lights, the snow (Holiday.tsx) ---------- */
+/* ---------- Christmas: the hat and the snow (Holiday.tsx) ---------- */
 .tuca__hat {
   display: none;
 }
 :root[data-holiday] .tuca__hat {
   display: inline;
 }
-/* The agents' hat sits on their square: as wide as it and a little more, a quarter of it above. */
-:root[data-holiday] .avatar--agent::after {
+/* The agents' hat (AgentHat.tsx): a picture as wide as the character and taller, with room for the hat over it. */
+.agent-hat,
+.avatar--agent::after {
+  position: absolute;
+  display: none;
+  left: -10%;
+  top: -34%;
+  width: 120%;
+  height: 138%;
+  background: no-repeat center / 100% 100%;
+  scale: var(--hat-grow, 1);
+  transform-origin: 50% 61%;
+  pointer-events: none;
+}
+/* On the plain square and on a picture, as on the default face in plush. */
+.avatar--agent::after {
   content: '';
-  position: absolute;
-  left: 0;
-  top: -25%;
-  width: 110%;
-  height: 50%;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 -1 22 10'%3E%3Cpath d='M4 7 C 6 1, 13 -1, 18 2 L 21 6 C 18 4.5, 16 5, 16 7 Z' fill='%23C8302B'/%3E%3Crect x='3' y='5.5' width='14' height='3.4' rx='1.7' fill='%23fff'/%3E%3Ccircle cx='21' cy='6' r='2' fill='%23fff'/%3E%3C/svg%3E") no-repeat center / 100% 100%;
-  pointer-events: none;
+  --hat-grow: 1.056;
+  background-image: url('./assets/hats/tucano-face.webp');
 }
-/* A line with no height at the top of the page: the lights hang over the header, take no room
-   and no clicks. */
-.holiday-lights {
-  position: relative;
-  flex: none;
-  height: 0;
-  z-index: 3;
-  pointer-events: none;
-}
-.holiday-lights svg {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 18px;
+:root[data-holiday] .agent-hat,
+:root[data-holiday] .avatar--agent::after {
   display: block;
 }
-.holiday-lights__wire {
-  fill: none;
-  stroke: var(--lights-wire);
-  stroke-width: 1.2;
+/* Room over the first row, or the scrolling list would cut its hats. */
+:root[data-holiday] .look-pop .looks {
+  padding-top: 7px;
+  margin-top: -7px;
 }
-.holiday-lights__cap {
-  fill: var(--lights-wire);
-}
-.holiday-lights__bulb {
-  filter: var(--lights-glow);
-  animation: twinkle 2.4s var(--ease-in-out) infinite;
-}
-.holiday-lights__bulb.is-beat-1 {
-  animation-delay: -0.8s;
-}
-.holiday-lights__bulb.is-beat-2 {
-  animation-delay: -1.6s;
-}
-@keyframes twinkle {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
-}
+
 .snow {
   position: fixed;
   inset: 0;
@@ -20069,11 +22225,6 @@ button.agent-card__now:hover {
   }
   to {
     transform: translate(0, calc(100vh + 24px)) rotate(180deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .holiday-lights__bulb {
-    animation: none;
   }
 }
 
@@ -20424,9 +22575,105 @@ button.agent-card__now:hover {
 .section.is-folded .tuca-row {
   display: none;
 }
-/* The org chart closes the agents list, quieter than an agent. */
-.agents-org .nav-item__label {
-  font-size: 13px;
+.agents-org.is-active {
+  background: var(--bar-on);
+  color: var(--text);
+}
+/* Configurações › Aparência: the looks (SkinPicker.tsx), each a small window in its own colors. */
+.skins {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.skins > p {
+  margin: 2px 0 14px;
+}
+.skins__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 16px 12px;
+}
+.skins__one {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  border-radius: 12px;
+  text-align: left;
+}
+.skins__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 2px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.skin-tile {
+  display: flex;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 0 0 1px rgba(var(--black-tint), 0.12);
+}
+.skins__one[aria-checked='true'] .skin-tile {
+  outline: 3px solid var(--page-ink);
+  outline-offset: 2px;
+}
+.skins__one:focus-visible {
+  outline: none;
+}
+.skins__one:focus-visible .skin-tile {
+  outline: 3px solid var(--page-accent);
+  outline-offset: 2px;
+}
+.skin-tile__bar {
+  position: relative;
+  width: 58%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 5px;
+  padding-bottom: 11%;
+  background: var(--bar);
+}
+.skin-tile .landscape {
+  inset: 0 0 auto;
+  height: 53%;
+}
+.skin-tile__bar i {
+  height: 4px;
+  margin: 0 26% 0 10%;
+  border-radius: 9px;
+  background: var(--bar-dim);
+  opacity: 0.6;
+}
+.skin-tile__bar i.is-on {
+  margin-right: 42%;
+  background: var(--notice);
+  opacity: 1;
+}
+.skin-tile__page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 5px;
+  padding: 9px 8px;
+}
+.skin-tile__page i {
+  height: 4px;
+  border-radius: 9px;
+  background: var(--border-strong);
+}
+.skin-tile__page i + i {
+  margin-right: 35%;
+}
+.skin-tile__page b {
+  width: 62%;
+  height: 12px;
+  margin-top: 2px;
+  border-radius: 5px;
+  background: var(--primary);
 }
 /* Configurações › Aparência: what the sidebar shows, ticked while it's in it. */
 .sidebar-parts-row {
@@ -20516,17 +22763,10 @@ button.agent-card__now:hover {
   .invite-roles, .invite-dialog .grid2 { grid-template-columns: 1fr; }
 }
 
-/* PESSOAS in the sidebar: everyone else, the invites waiting, a row to invite. */
-.person-item .avatar { flex: none; }
-.person-item__new { margin-left: auto; flex: none; font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 99px; background: var(--ok-soft); color: var(--ok); }
-.person-item__new + .badge { margin-left: 4px; }
-.person-item__role { margin-left: auto; }
-.person-item__role + .badge { margin-left: 4px; }
+/* A colleague among the channels: a small face where a channel has its #. */
+.sidebar .person-item { gap: 9px; }
+.person-item .avatar { flex: none; margin-left: -3px; }
 .invite-face { flex: none; border: 1px dashed var(--text-3); background: transparent; color: var(--text-3); font-weight: 600; }
-.invite-item .nav-item__label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.invite-item__sent { margin-left: auto; white-space: nowrap; }
-.menu__head { display: flex; flex-direction: column; gap: 2px; padding: 7px 10px 9px; margin-bottom: 4px; border-bottom: 1px solid var(--border); font-size: 13px; }
-.menu__head:last-child { margin-bottom: 0; border-bottom: 0; }
 
 /* "<Nome> entrou no time", over the page's top right corner. */
 .joined-card { position: fixed; top: 64px; right: 24px; z-index: 60; width: min(360px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 14px; background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow-lg); animation: rise var(--dur-enter) var(--ease-out) both; }
@@ -20607,122 +22847,6 @@ button.agent-card__now:hover {
   font-size: 13px;
 }
 
-/* "Ajuda a gente a melhorar o Tucano?": the one-time ask over the app (UsageSetting.tsx UsageAsk). */
-.modal:has(> .usage-ask) {
-  padding: 24px;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-}
-.form-modal.usage-ask {
-  width: min(640px, calc(100vw - 32px));
-  padding: 36px 40px 28px;
-  border-radius: 20px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-}
-.usage-ask__head {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  margin-bottom: 14px;
-}
-.usage-ask__head .avatar--tuca {
-  flex: none;
-  border-radius: 16px;
-}
-.usage-ask__head h2 {
-  margin: 0;
-  font-size: 24px;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-}
-.usage-ask__lead {
-  margin: 6px 0 22px;
-  font-size: 15.5px;
-  line-height: 1.55;
-  color: var(--text-2);
-}
-.usage-ask__cols {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-bottom: 22px;
-}
-.usage-ask__col {
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--panel);
-}
-.usage-ask__col h3 {
-  margin: 0 0 10px;
-  font-size: 13px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-3);
-}
-.usage-ask__col ul {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.usage-ask__col li {
-  display: flex;
-  gap: 9px;
-  font-size: 14px;
-  line-height: 1.4;
-}
-.usage-ask__col li b {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
-  border-radius: 50%;
-  font-size: 11px;
-}
-.usage-ask__col--yes li b {
-  background: var(--ok-soft);
-  color: var(--ok);
-}
-.usage-ask__col--no li b {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.usage-ask__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-}
-.usage-ask__actions .btn {
-  height: auto;
-  padding: 11px 20px;
-  border-radius: 10px;
-  font-size: 15px;
-}
-.usage-ask__later {
-  border-color: var(--border);
-  background: transparent;
-  color: var(--text-2);
-}
-.usage-ask__actions .usage-ask__on {
-  padding: 11px 26px;
-  font-weight: 600;
-}
-@media (max-width: 620px) {
-  .usage-ask__cols {
-    grid-template-columns: 1fr;
-  }
-  .form-modal.usage-ask {
-    padding: 26px 22px 22px;
-  }
-}
-
 /* Specializing an agent (SpecialtyParts.tsx): its fields, the study as it goes, what it knows. */
 .spec-fields { display: flex; flex-direction: column; gap: 4px; }
 .spec-block { display: flex; flex-direction: column; gap: 8px; padding: 12px 0 4px; border-top: 1px solid var(--border); }
@@ -20739,6 +22863,22 @@ button.agent-card__now:hover {
 .spec-modal .spec-lead { margin: 0 0 6px; }
 .spec-badge { margin-left: 4px; padding: 2px 8px; border-radius: 7px; background: var(--accent-soft); color: var(--toast-ink); font-size: 12px; font-weight: 650; white-space: nowrap; }
 .spec-badge.is-studying { background: var(--warn-soft); color: var(--warn); }
+/* Ended while the person was elsewhere: it stays until they open the conversation. */
+.agent-row .nav-item__ended {
+  flex: 1 0 auto;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 600;
+  color: inherit;
+}
+.nav-item__news {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 4px 0 2px;
+  border-radius: 50%;
+  background: var(--notice);
+}
 .nav-item__studying { flex: none; font-size: 11px; font-weight: 600; color: var(--toast-ink); }
 .spec-status { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
 .spec-status__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -21085,3 +23225,683 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
 .account-profile__link.is-invalid { border-color: var(--danger); }
 .account-profile__link input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 9px 0; outline: none; color: var(--text); font: inherit; }
 @media (max-width: 640px) { .account-profile__links { grid-template-columns: 1fr; } }
+
+/* ---------- the conversation, refined (Dec 2026) ----------
+   One calm system over everything a reply carries, last so it wins: the answer is the strongest thing on
+   screen; what's around it (cards, chips, strips, its activity) recedes. One accent per screen, on the one
+   action that moves things forward. One width for what hangs under a reply (600px), three radii (--radius
+   for rows and buttons, --radius-lg for cards and strips, 20px for bubbles and the field), and one rhythm:
+   12px from a reply to what hangs under it, 16px into a reply, 24px into my next message. */
+.conversation {
+  --hang: 600px;
+  --hang-gap: 12px;
+}
+
+/* Rhythm */
+.conversation .msg--me {
+  margin-top: 14px;
+}
+.conversation .msg--me + .msg--agent {
+  margin-top: 16px;
+}
+.conversation .msg--me .md {
+  border-radius: 20px 20px 6px 20px;
+}
+.conversation .msg__head {
+  margin-bottom: 3px;
+}
+
+/* What hangs under a reply: one width, one gap. */
+.conversation :is(.ask, .access-ask, .approval, .memory-chip, .activity, .steps, .delegation-chip, .result-card) {
+  max-width: var(--hang);
+}
+.conversation .msg__body > :is(.ask, .access-ask, .approval, .activity, .memory-chip, .delegation-chip, .asked-here) {
+  margin-top: var(--hang-gap);
+}
+
+/* Chips (memory, wiki, the request to a colleague): a footnote, not a bar. */
+.conversation .memory-chip {
+  border: 0;
+  background: none;
+  padding: 0;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.conversation .memory-chip__label {
+  font-weight: 500;
+  color: var(--text-3);
+}
+.conversation .memory-chip :is(a, .link, .wiki-link) {
+  color: var(--text-2);
+  text-decoration: none;
+}
+.conversation .memory-chip :is(a, .link, .wiki-link):hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Its undo shows only on the reply under the pointer. */
+.conversation .msg .memory-chip .link:last-child {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.conversation .msg:hover .memory-chip .link:last-child,
+.conversation .memory-chip .link:last-child:focus-visible {
+  opacity: 1;
+}
+/* A request's state: a dot and words, no pill. */
+.conversation .request-note__state {
+  height: auto;
+  padding: 0;
+  background: none;
+  font-weight: 500;
+}
+.conversation .request-note__state.is-live,
+.conversation .request-note__state.is-done {
+  color: var(--text-2);
+}
+.conversation .request-note__state.is-bad {
+  background: none;
+}
+.conversation .request-note__state.is-warn {
+  background: none;
+}
+
+/* The footer of a finished reply (copy, keep, tokens) only where the pointer is. */
+.conversation .msg--agent .msg__meta {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.conversation .msg--agent:hover .msg__meta,
+.conversation .msg--agent .msg__meta:focus-within {
+  opacity: 1;
+}
+/* It takes little room while hidden: no gap under every reply. */
+.conversation .msg--agent .msg__meta {
+  margin-top: 0;
+  min-height: 0;
+}
+.conversation .msg__copy {
+  min-width: 26px;
+  min-height: 26px;
+}
+
+/* A reply's activity: an indented trail under a hairline, no box around boxes. */
+.conversation .activity__toggle {
+  margin-left: -7px;
+}
+.conversation .activity__body {
+  margin: 6px 0 2px 5px;
+  padding: 2px 0 2px 14px;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  gap: 10px;
+}
+.conversation .activity__turn {
+  grid-template-columns: 40px minmax(0, 1fr);
+}
+.conversation .activity__said {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.conversation .activity .delegation-chip {
+  margin: 0;
+}
+.conversation .activity .steps__toggle {
+  margin-left: -7px;
+}
+
+/* The live line: what it's doing, how long, Stop. Steering shows under the pointer. */
+/* Steer and Stop wait under the pointer: at rest the line is what it's doing and for how long. */
+.conversation :is(.steps__steer-pill, .steps__stop) {
+  border-color: transparent;
+  background: none;
+  display: none;
+}
+.conversation .msg:hover :is(.steps__steer-pill, .steps__stop),
+.conversation .steps__steer-pill[aria-expanded='true'] {
+  display: inline-flex;
+}
+.conversation .steps__trail code {
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.conversation .steps__said {
+  font-style: normal;
+  color: var(--text-3);
+}
+
+/* The question card: a raised frame that says it waits for you, rows without boxes, the accent on
+   what answers (the recommended option, the key in focus, the one-click recommendation). */
+.conversation .ask {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: none;
+  padding: 16px;
+}
+/* Christmas leaves the card orange: in red, a question reads as an error. (A look has its own color for it.) */
+:root[data-holiday='natal']:not([data-skin]) .conversation .ask {
+  --accent: #d9581a;
+  --accent-soft: rgba(228, 99, 28, 0.12);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='natal']:not([data-theme='light'], [data-skin]) .conversation .ask {
+    --accent: #ff8a3d;
+    --accent-soft: rgba(255, 138, 61, 0.14);
+  }
+}
+:root[data-holiday='natal'][data-theme='dark']:not([data-skin]) .conversation .ask {
+  --accent: #ff8a3d;
+  --accent-soft: rgba(255, 138, 61, 0.14);
+}
+.conversation .ask--done,
+.conversation .ask--view {
+  border-left-color: var(--border-strong);
+}
+.conversation .ask__badge {
+  color: var(--accent);
+}
+.conversation .ask__title {
+  font-size: 15px;
+  margin-bottom: 12px;
+}
+/* Waiting on you: the live dot in place of an icon; closing without answering, in the corner. */
+.ask__pulse {
+  flex: none;
+  margin: 0 3px;
+}
+.ask__close {
+  margin: -4px -6px -4px auto;
+  color: var(--text-3);
+}
+.ask__nav + .ask__close {
+  margin-left: 0;
+}
+.conversation .ask-options {
+  gap: 2px;
+}
+.conversation .ask-option {
+  border-color: transparent;
+  background: none;
+  border-radius: var(--radius);
+}
+/* In focus, under the mouse, or (while nothing is) the recommended one. */
+.conversation .ask-option:hover,
+.conversation .ask-option.is-focus,
+.conversation .ask-options:not(:has(.ask-option:hover, .ask-option.is-focus)) .ask-option:not(.is-on):has(.ask-option__tag) {
+  background: var(--hover);
+}
+.conversation .ask-option.is-on {
+  background: var(--accent-soft);
+}
+.conversation .ask-option__key {
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: none;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.conversation .ask-option:hover .ask-option__key,
+.conversation .ask-option.is-focus .ask-option__key,
+.conversation .ask-options:not(:has(.ask-option:hover, .ask-option.is-focus)) .ask-option:not(.is-on):has(.ask-option__tag) .ask-option__key {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.conversation .ask-option.is-on .ask-option__key {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.conversation .ask-option__tag {
+  background: var(--accent-soft);
+  color: var(--accent);
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+.conversation .ask__recommend .btn {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.conversation .ask__recommend .btn .icon,
+.conversation .ask__recommend .btn svg {
+  color: var(--accent);
+}
+
+/* Asking for a connector, or for one use of it: no shadow, the warning as a line, buttons a size down. */
+.conversation .access-ask {
+  border: 1px solid var(--border);
+  box-shadow: none;
+  padding: 16px;
+}
+.conversation .access-ask__warn {
+  margin: 4px 0 0;
+  padding: 0 0 0 18px;
+  background: none;
+  color: var(--text-2);
+  font-size: 13px;
+  position: relative;
+}
+.conversation .access-ask__warn::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.55em;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.conversation .access-ask__actions .btn {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.conversation .access-ask__actions .link {
+  color: var(--text-3);
+  font-weight: 500;
+}
+.conversation .access-ask__actions .link:hover {
+  color: var(--text);
+}
+.conversation .access-ask--compact {
+  border-color: transparent;
+  background: var(--bubble);
+}
+
+/* Over the field: one strip at a time (Composer), attached to it, borderless. */
+.composer-wrap :is(.ask-strip, .approval-reminder, .team-work) {
+  min-height: 0;
+  margin: 0 14px -1px;
+  padding: 7px 14px 8px;
+  border: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--bubble);
+  font-size: 12.5px;
+  box-shadow: none;
+}
+.composer-wrap .approval-reminder .icon {
+  color: var(--warn);
+}
+.composer-wrap .ask-strip .icon {
+  color: var(--text-3);
+}
+.composer-wrap .work-drawer {
+  margin: 0 14px -1px;
+  border: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--bubble);
+  box-shadow: none;
+}
+/* The field at rest is quiet; in focus, its border firms up, with no glow. */
+.composer-wrap .composer {
+  box-shadow: 0 1px 2px rgba(60, 40, 20, 0.05);
+}
+.composer-wrap .composer:focus-within {
+  box-shadow: 0 1px 2px rgba(60, 40, 20, 0.05);
+  border-color: var(--border-strong);
+}
+
+/* Back to the end: small, at the column's right, never over the words. */
+.conversation .messages__jump {
+  justify-content: flex-end;
+  padding-right: max(28px, calc((100% - var(--chat-w)) / 2 + 28px));
+}
+.conversation .messages__jump-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+
+/* Steps read as plain lines: a quiet check, the words, what it touched in the text's own type. */
+.conversation .step--done .step__icon {
+  background: none;
+  color: var(--text-3);
+}
+.conversation .step__detail {
+  font-family: inherit;
+  font-size: 12px;
+}
+.conversation .step__decision {
+  padding: 0;
+  background: none;
+  font-size: 12px;
+}
+.conversation .step__decision.is-pending {
+  color: var(--warn);
+  background: none;
+}
+.conversation .steps__rail:hover + .steps__list,
+.conversation .steps__rail:focus-visible + .steps__list {
+  border-left-color: var(--border-strong);
+}
+/* Inside a reply's activity each turn's steps show as they are: no second toggle, no second line. */
+.conversation .activity .steps__toggle,
+.conversation .activity .steps__rail {
+  display: none;
+}
+.conversation .activity .steps__list {
+  margin: 0;
+  padding: 0;
+  border-left: 0;
+}
+.conversation .activity .step {
+  padding: 2px 0;
+}
+/* The question card's progress: ink, not the accent. */
+.conversation .ask__segment.is-done {
+  background: var(--border-strong);
+}
+.conversation .ask__segment.is-current {
+  background: var(--text-2);
+}
+/* An answered question: a quiet record, no frame. */
+.conversation .ask--done {
+  border: 0;
+  padding: 0;
+  background: none;
+}
+.conversation .ask--done .ask__head {
+  min-height: 0;
+  margin-bottom: 4px;
+}
+.conversation .ask--done .ask-summary__row {
+  padding-left: 0;
+  border-left: 0;
+}
+/* A DM with nothing yet: whose it is. */
+.empty--agent {
+  gap: 10px;
+}
+.empty__who {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.empty__who b {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.empty__who span {
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+/* ---------- round 5: truth on the live line, one card skin, one right edge, motion ---------- */
+.conversation {
+  --hang: 640px;
+}
+.conversation .messages {
+  scrollbar-gutter: stable;
+}
+.conversation .msg--me .msg__body {
+  max-width: min(70%, 520px);
+}
+/* The live line: the dot is ink while it works, a still amber while it waits on me. */
+.conversation .steps__pulse {
+  width: 6px;
+  height: 6px;
+  color: var(--text-3);
+  background: var(--text-3);
+}
+.conversation .steps__live.is-blocked .steps__pulse {
+  background: var(--warn);
+  animation: none;
+}
+.conversation .steps__live.is-blocked .steps__now {
+  color: var(--text-2);
+}
+/* Steer and Stop: their room kept, faded in under the pointer or the keyboard, so nothing moves. */
+.conversation :is(.steps__steer-pill, .steps__stop) {
+  display: inline-flex;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--duration-quick) var(--ease-out), visibility var(--duration-quick) var(--ease-out);
+}
+.conversation .msg:hover :is(.steps__steer-pill, .steps__stop),
+.conversation .steps__live:focus-within :is(.steps__steer-pill, .steps__stop),
+.conversation .steps__steer-pill[aria-expanded='true'] {
+  opacity: 1;
+  visibility: visible;
+}
+/* "Trabalhou por 34s": a quiet line, its chevron only when pointed at. */
+.conversation .activity__toggle {
+  font-size: 12.5px;
+}
+.conversation .activity__toggle > span:first-of-type {
+  font-weight: 400;
+  color: var(--text-3);
+}
+.conversation .activity__toggle > svg {
+  opacity: 0;
+  transition: opacity var(--duration-quick) var(--ease-out), transform var(--dur-base) var(--ease-out);
+}
+.conversation .activity__toggle:hover > svg,
+.conversation .activity__toggle:focus-visible > svg,
+.conversation .activity.is-open .activity__toggle > svg {
+  opacity: 1;
+}
+/* One card skin, the colleague's too: only its padding is smaller. */
+.conversation .access-ask--compact {
+  border-color: var(--border);
+  background: var(--panel);
+  padding: 12px 14px;
+}
+/* Cards arrive; buttons give under the finger. */
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.conversation :is(.access-ask, .ask, .approval) {
+  animation: card-in var(--duration-fast) var(--ease-out) both;
+}
+.conversation :is(.access-ask, .ask) .btn:active,
+.composer-wrap .btn:active {
+  transform: scale(0.98);
+}
+@media (prefers-reduced-motion: reduce) {
+  .conversation :is(.access-ask, .ask, .approval) {
+    animation: none;
+  }
+}
+/* The strip over the field is the field's own top: full width, one border with it, no tab. */
+.composer-wrap :is(.ask-strip, .approval-reminder, .team-work) {
+  margin: 0;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--panel);
+}
+.composer-wrap:has(> :is(.ask-strip, .approval-reminder, .team-work)) .composer {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-top-color: color-mix(in srgb, var(--border) 60%, transparent);
+}
+/* Cancelar pedido beside a colleague's line: there when pointed at, quiet otherwise. */
+.conversation .msg .delegation-row--chip .delegation-actions {
+  opacity: 0;
+  transition: opacity var(--duration-quick) var(--ease-out);
+}
+.conversation .msg:hover .delegation-row--chip .delegation-actions,
+.conversation .delegation-row--chip .delegation-actions:focus-within {
+  opacity: 1;
+}
+.conversation .delegation-actions > .link {
+  color: var(--text-3);
+}
+
+/* "Confirme seu e-mail" (EmailBanner.tsx): on the home, for someone on a server with no email yet. */
+.email-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 24px 0;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  font-size: 14px;
+}
+.email-banner.lv-card {
+  margin: 0;
+}
+/* Pessoas: someone's email, and "Pedir e-mail" for whoever looks after them (PersonEmail.tsx). */
+.person-email {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.person-email--edit input {
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 320px;
+}
+.person-email__label {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.person-email__error {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--danger, #b3261e);
+}
+.person-email__sent {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  font-size: 13px;
+}
+.person-email__sent q {
+  color: var(--text);
+}
+.person-email__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* A phone: below the menu button, which sits over the top left corner. */
+@media (max-width: 760px) {
+  .email-banner:not(.lv-card) {
+    margin: calc(env(safe-area-inset-top) + 52px) 12px 0;
+  }
+}
+.email-banner > div {
+  flex: 1 1 260px;
+}
+
+/* An agent's DM with nothing said yet: what it did for the team lately (AgentWorkList). */
+.agent-work {
+  width: min(100%, 620px);
+  margin: 22px auto 0;
+  display: grid;
+  gap: 8px;
+  text-align: left;
+}
+.agent-work__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+}
+.agent-work__head span {
+  font-weight: 500;
+  color: var(--text-3);
+}
+.agent-work__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  overflow: hidden;
+}
+.agent-work__list li + li {
+  border-top: 1px solid var(--border);
+}
+.agent-work__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: var(--transition-ui);
+}
+.agent-work__row:hover {
+  background: var(--hover);
+}
+.agent-work__what {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.agent-work__what b {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-work__what small {
+  color: var(--text-3);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-work__from {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-2);
+  background: var(--bg);
+  border-radius: 6px;
+  padding: 1px 7px;
+}
+.agent-work__row .work-state {
+  margin-left: 0;
+}
+.agent-work__when {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A decision's context: why it's asked and what changes with each answer, between the question and the options. */
+.ask__context {
+  margin: 2px 0 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ask__context p {
+  margin: 0;
+}

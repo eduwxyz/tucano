@@ -10,18 +10,12 @@ import { initials, isTeam, toast, useStore, type Agent } from '../../store'
 import { message } from '../Invite'
 import { Modal } from '../Modal'
 import { AgentAvatar, Icon, MeAvatar } from '../ui'
+import { AccessPill, type PillTone } from '../AccessPill'
 
-// A choice of three, the first one being "no".
+// A choice of three, the first one being "no": the level as a pill, the choices in its menu.
+const TONES: PillTone[] = ['off', 'read', 'write']
 function Seg({ labels, value, onChange, floor = 0, label }: { labels: [string, string, string]; value: number; onChange: (n: number) => void; floor?: number; label: string }): ReactNode {
-  return (
-    <span className="dc-seg" role="radiogroup" aria-label={label}>
-      {labels.map((l, i) => (
-        <button key={i} type="button" role="radio" aria-checked={i === value} disabled={i < floor} className={`${i === value ? 'is-on' : ''} ${i === 0 ? 'is-no' : ''}`} onClick={() => onChange(i)}>
-          {l}
-        </button>
-      ))}
-    </span>
-  )
+  return <AccessPill value={String(value)} label={label} options={labels.map((l, i) => ({ value: String(i), label: l, tone: TONES[i]!, disabled: i < floor }))} onChange={(v) => onChange(Number(v))} />
 }
 
 const PEOPLE = (): [string, string, string] => [L('ui.docs.docAccess.cantSee'), L('ui.docs.docAccess.sees'), L('ui.docs.docAccess.edits')]
@@ -52,7 +46,7 @@ export function DocAccessDialog({ folder, tree, onClose }: { folder: DocFolder; 
   // A personal folder is never shared.
   if (here.privateTo)
     return (
-      <Modal title={L('ui.docs.docAccess.whoGetsIntoName', { name: folder.name })} onClose={onClose}>
+      <Modal usage="document" title={L('ui.docs.docAccess.whoGetsIntoName', { name: folder.name })} onClose={onClose}>
         <p className="modal__lead">{L('ui.docs.docAccess.onlyYouCanSeeThisFolder')}</p>
         <footer className="modal__foot">
           <span className="grow" />
@@ -120,7 +114,7 @@ export function DocAccessDialog({ folder, tree, onClose }: { folder: DocFolder; 
   )
 
   return (
-    <Modal title={L('ui.docs.docAccess.whoGetsIntoName', { name: folder.name })} onClose={onClose} className="dc-access">
+    <Modal usage="document" title={L('ui.docs.docAccess.whoGetsIntoName', { name: folder.name })} onClose={onClose} className="dc-access">
       <p className="modal__lead">{L('ui.docs.docAccess.appliesToTheFolderAndEverything')}</p>
 
       {folder.parentId && (

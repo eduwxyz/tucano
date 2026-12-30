@@ -1,0 +1,33 @@
+# The iPhone's Core (the part of mobile/ios with no screen): `swift test` on a Mac, only when it
+# changes. The rest of the iPhone app isn't built here, so a change to it, or to the Android app
+# (android.yml), has nothing for a Mac to test: 3 of 4 runs started one for that, and some waited
+# 15 minutes for a Mac GitHub didn't have, and failed.
+# It doesn't talk to a real server: those tests only run with TUCANO_TEST_LINK set, on a
+# developer's machine.
+name: Mobile
+
+on:
+  pull_request:
+    paths: ['mobile/ios/Core/**', '.github/workflows/mobile.yml']
+  push:
+    branches: [main]
+    paths: ['mobile/ios/Core/**', '.github/workflows/mobile.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios-core:
+    name: iPhone (Core)
+    runs-on: macos-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mobile/ios/Core
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test

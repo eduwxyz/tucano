@@ -14,7 +14,7 @@ import { Gateway } from '../src/core/gateway'
 import { Runner } from '../src/core/runs'
 
 const ready = { installed: true, loggedIn: true }
-const base: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' } as unknown as Settings
+const base: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' } as unknown as Settings
 
 const lia = (extra: Partial<Agent> = {}): Agent => ({ id: 'lia-0001', name: 'Lia', handle: 'lia', role: 'Vídeos', color: 'rose', instructions: '', modelId: 'opus', effort: 'high', limit: 1_000_000, used: 0, grants: {}, memory: 'read', computer: false, archived: false, ...extra })
 
@@ -67,7 +67,7 @@ const scripted = (calls: [string, Record<string, unknown>][]): Engine => ({
     yield { type: 'done', text: 'ok', usage: { inputTokens: 10, cacheReadTokens: 0, outputTokens: 2 } }
   }
 })
-const others = { codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
+const others = { codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
 
 beforeEach(async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ad-auto-'))
@@ -103,8 +103,8 @@ describe('a risky click in the browser', () => {
     expect(clicks).toBe(0)
   })
 
-  it('with no guardrails and the guard off, clicks right away and says so in the step', async () => {
-    const { clicks } = await run(lia({ browser: true, autonomy: 'free', outsideGuard: false }))
+  it('with no guardrails, clicks right away and says so in the step', async () => {
+    const { clicks } = await run(lia({ browser: true, autonomy: 'free' }))
     expect(db.approvals()).toEqual([])
     expect(clicks).toBe(1)
     expect(stepLabels()).toContain('Clicou')
@@ -112,9 +112,9 @@ describe('a risky click in the browser', () => {
     expect(textOf(results[1])).not.toMatch(/aprovação/)
   })
 
-  it('with no guardrails and the guard on, still asks: a page is someone else\'s text', async () => {
-    const { clicks } = await run(lia({ browser: true, autonomy: 'free' }))
-    expect(db.approvals()[0]).toMatchObject({ tool: 'browser_click', state: 'pending' })
+  it('with no guardrails and the guard switched on, still asks: a page is someone else\'s text', async () => {
+    const { clicks } = await run(lia({ browser: true, autonomy: 'free', outsideGuard: true }))
+    expect(db.approvals()[0]).toMatchObject({ tool: 'browser_click', state: 'pending', canAlways: false })
     expect(clicks).toBe(0)
   })
 
@@ -155,16 +155,16 @@ describe('a risky action in an app', () => {
     expect(clicks).toBe(0)
   })
 
-  it('with no guardrails and the guard off, does it right away, once', async () => {
-    const { clicks } = await run(lia({ apps: notesRw, autonomy: 'free', outsideGuard: false }))
+  it('with no guardrails, does it right away, once', async () => {
+    const { clicks } = await run(lia({ apps: notesRw, autonomy: 'free' }))
     expect(db.approvals()).toEqual([])
     expect(clicks).toBe(1)
     expect(stepLabels()).toContain('Fez')
     expect(allSteps().find((s) => s.label === 'Fez')).toMatchObject({ unasked: 'autonomy' })
   })
 
-  it('with no guardrails and the guard on, still asks: what an app shows is someone else\'s text', async () => {
-    const { clicks } = await run(lia({ apps: notesRw, autonomy: 'free' }))
+  it('with no guardrails and the guard switched on, still asks: what an app shows is someone else\'s text', async () => {
+    const { clicks } = await run(lia({ apps: notesRw, autonomy: 'free', outsideGuard: true }))
     expect(db.approvals()[0]).toMatchObject({ tool: 'app_click', state: 'pending' })
     expect(clicks).toBe(0)
   })

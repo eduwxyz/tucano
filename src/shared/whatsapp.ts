@@ -12,15 +12,20 @@ export type WhatsAppStatus = 'disconnected' | 'connecting' | 'pairing' | 'connec
 export type WhatsAppLevel = 'read' | 'reply'
 export type WhatsAppSendMode = 'ask' | 'auto'
 
-// Every conversation of a number, for an agent that answers whoever writes. Conversations are
-// one-to-one with contacts: groups are never stored, listed or answered.
+// Every conversation of a number, for an agent that answers whoever writes. It never covers a group:
+// each group is given to an agent by itself, so linking a number opens nobody's family group.
 export const ALL_CHATS = '*'
+
+// In a group, what wakes the agent that answers there: only being called (mentioned with @, a reply to
+// something it sent, its name), or every message.
+export type WhatsAppWake = 'called' | 'every'
 
 export interface WhatsAppAccess {
   agentId: string
   chat: string // a conversation's id, or ALL_CHATS
   level: WhatsAppLevel
   send: WhatsAppSendMode // only read when level is 'reply'
+  wake?: WhatsAppWake // groups only, and only read when level is 'reply'; left out: 'called'
 }
 
 export interface WhatsAppSettings {
@@ -40,10 +45,18 @@ export interface WhatsAppChat {
   pausedUntil?: number // agents are quiet here until then (someone answered from the phone)
 }
 
+// Who wrote a message in a group. The id is as WhatsApp gave it: answering that message needs it back.
+export interface WhatsAppAuthor {
+  id: string
+  name: string
+  phone?: string // digits only, when known
+}
+
 export interface WhatsAppMessage {
   id: string
   chat: string
   fromMe: boolean
+  author?: WhatsAppAuthor // in a group, who wrote it (never when fromMe)
   text: string
   at: number
   agentId?: string // sent by this agent
@@ -179,18 +192,19 @@ export function clampSettings(s: Partial<WhatsAppSettings> | undefined, kind: Wh
   }
 }
 
-// A group conversation's id. Groups are out: nothing from one is kept, listed or answered.
+// A group conversation's id. Only numbers linked by QR have groups.
 export const isGroupChat = (id: string): boolean => id.endsWith('@g.us')
 
 // ---------- access ----------
 
 // The one agent that answers a conversation of a number, if any. Others may read it, but only one answers:
 // the agent given that very conversation to answer comes first; else the one that answers every
-// conversation, unless its own row for this conversation says read only. With ALL_CHATS: the agent that
-// answers every conversation. Rows saved before this rule may name two: the first one in the list answers.
+// conversation, unless its own row for this conversation says read only (a group is only ever answered by
+// its own row). With ALL_CHATS: the agent that answers every conversation. Rows saved before this rule may name two: the first one in the list answers.
 export function answererOf(access: readonly WhatsAppAccess[], chat: string): string | undefined {
   const own = access.find((a) => a.chat === chat && a.level === 'reply')
   if (own) return own.agentId
+  if (isGroupChat(chat)) return undefined
   return access.find((a) => a.chat === ALL_CHATS && a.level === 'reply' && !access.some((b) => b.agentId === a.agentId && b.chat === chat))?.agentId
 }
 
@@ -201,14 +215,19 @@ export function replyHolder(access: readonly WhatsAppAccess[], agentId: string, 
   return access.find((a) => a.chat === chat && a.level === 'reply' && a.agentId !== agentId)?.agentId
 }
 
-// What an agent may do in a conversation: its own row there, else the number's "every conversation" row.
+// What an agent may do in a conversation: its own row there, else the number's "every conversation" row (not in a group).
 // A 'reply' there counts only when this agent is the one that answers (answererOf): otherwise it reads.
 export function accessFor(access: readonly WhatsAppAccess[], agentId: string, chat: string): WhatsAppAccess | undefined {
   const mine = access.filter((a) => a.agentId === agentId)
-  const row = mine.find((a) => a.chat === chat) ?? mine.find((a) => a.chat === ALL_CHATS)
+  const row = mine.find((a) => a.chat === chat) ?? (isGroupChat(chat) ? undefined : mine.find((a) => a.chat === ALL_CHATS))
   if (!row || row.level !== 'reply' || answererOf(access, chat) === agentId) return row
   return { ...row, level: 'read', send: 'ask' }
 }
+
+// Whether someone answering from the phone quiets the agents in this conversation. Not in a group where the
+// agent only speaks when called: the owner chats there too, and that is not taking anything over.
+export const pausesOnHuman = (access: readonly WhatsAppAccess[], chat: string): boolean =>
+  !isGroupChat(chat) || access.some((a) => a.chat === chat && a.level === 'reply' && a.wake === 'every')
 
 // A 'reply' asked for where another agent already answers: `agentId` wanted to answer `chat`, `holder` does.
 export interface AnswerClash {
@@ -242,12 +261,12 @@ export function cleanAccess(rows: readonly WhatsAppAccess[], agentIds: ReadonlyS
   const out: WhatsAppAccess[] = []
   for (const r of rows) {
     if (out.length >= ACCESS_MAX) break
-    if (!r || typeof r.agentId !== 'string' || typeof r.chat !== 'string' || !r.chat || r.chat.length > CHAT_ID_MAX || isGroupChat(r.chat) || !agentIds.has(r.agentId)) continue
+    if (!r || typeof r.agentId !== 'string' || typeof r.chat !== 'string' || !r.chat || r.chat.length > CHAT_ID_MAX || !agentIds.has(r.agentId)) continue
     const key = `${r.agentId}\n${r.chat}`
     if (seen.has(key)) continue
     seen.add(key)
     const level: WhatsAppLevel = r.level === 'reply' ? 'reply' : 'read'
-    out.push({ agentId: r.agentId, chat: r.chat, level, send: level === 'reply' && r.send === 'auto' ? 'auto' : 'ask' })
+    out.push({ agentId: r.agentId, chat: r.chat, level, send: level === 'reply' && r.send === 'auto' ? 'auto' : 'ask', ...(isGroupChat(r.chat) ? { wake: r.wake === 'every' ? 'every' : 'called' } : {}) })
   }
   return out
 }
@@ -262,7 +281,7 @@ export interface SendQuestion {
   sentToday: number
   newToday: number
   text: string
-  chat: { inboundAt?: number; pausedUntil?: number; contactedToday: boolean } // contactedToday: an agent already wrote there today
+  chat: { inboundAt?: number; pausedUntil?: number; contactedToday: boolean; group?: boolean } // contactedToday: an agent already wrote there today
   now: number
   cloud?: { template: boolean } // a number on Meta's official API; `template`: this send is one of its approved templates
 }
@@ -279,7 +298,8 @@ export function judgeSend(q: SendQuestion): SendVerdict {
   if (q.access.level !== 'reply') return { ok: false, why: 'read_only' }
   if (!q.text.trim()) return { ok: false, why: 'empty' }
   if (q.text.length > MAX_TEXT) return { ok: false, why: 'too_long' }
-  const firstContact = q.chat.inboundAt === undefined
+  // Nobody is a stranger in a group this number is already in.
+  const firstContact = q.chat.inboundAt === undefined && !q.chat.group
   // Meta's rule: outside the day after their last message (or before they ever wrote), only a template goes.
   if (q.cloud && !q.cloud.template && !windowOpen(q.chat.inboundAt, q.now)) return { ok: false, why: 'needs_template' }
   if (q.sentToday >= q.settings.dailyLimit) return { ok: false, why: 'daily_limit' }

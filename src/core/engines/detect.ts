@@ -3,6 +3,7 @@ import { access, constants } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
 import { L } from '../../shared/lang'
 import { providerName } from '../../shared/engine-errors'
 import { ENGINES, type AccountEngine, type EngineId, type EngineStatus } from '../../shared/types'
@@ -13,9 +14,11 @@ import { opencodeMajor } from './opencode-v2'
 import { parseAntigravityModels } from './antigravity'
 import { cursorSignedIn, parseCursorModels } from './cursor'
 import { grokLogin, parseGrokModels } from './grok'
+import { isGrokBuild, versionSaysGrokBuild } from './grok-build'
 import { readClineLogins } from './cline'
 import { userHermesProviders } from './hermes'
 import { parseCopilotModels } from './copilot'
+import { DSH_GO, DSH_MODELS, dshGoCatalog, dshKeys, userDshHome } from './dsh'
 
 // The app waits for these answers before anything can run, so the limit has to hold whatever the
 // command does. execFile's own timeout only sends SIGTERM, which an interactive zsh ignores, and it
@@ -342,19 +345,56 @@ export async function detectCline(loginDir: string): Promise<{ status: EngineSta
 
 // Cursor's agent CLI, by its unique name (it also installs a plain `agent`).
 // `status` says whether it's signed in; `models` lists what the account can run.
-export async function detectCursor(): Promise<{ status: EngineStatus; models: string[] }> {
+// Checked with the login shell's variables, as a turn runs: a key, a proxy or where the login is kept
+// may be set only there, and an app opened from Finder doesn't get them.
+export async function detectCursor(shellEnv: () => Promise<NodeJS.ProcessEnv> = async () => ({})): Promise<{ status: EngineStatus; models: string[] }> {
   const path = await which('cursor-agent')
   if (!path) return { status: { installed: false, loggedIn: false }, models: [] }
-  const [v, st] = await Promise.all([run(path, ['--version']), run(path, ['status'], 20_000, { ...process.env, NO_OPEN_BROWSER: '1' })])
-  const signedIn = cursorSignedIn(st.stdout + st.stderr)
-  const models = signedIn ? parseCursorModels((await run(path, ['models'], 30_000, { ...process.env, NO_OPEN_BROWSER: '1' })).stdout) : []
+  const env: NodeJS.ProcessEnv = { ...process.env, ...(await shellEnv()), PATH: process.env['PATH'], NO_OPEN_BROWSER: '1', NO_COLOR: '1' }
+  delete env['FORCE_COLOR'] // it wins over NO_COLOR
+  const v = await run(path, ['--version'], 15_000, env)
+  if (versionSaysGrokBuild(path, v.stdout) || isGrokBuild(path)) return detectGrokBuild(path, v.stdout, env)
+  const st = await run(path, ['status'], 20_000, env)
+  const signedIn = cursorSignedIn(st.stdout + st.stderr, env)
+  const list = signedIn ? await run(path, ['models'], 30_000, env) : undefined
+  const models = list ? parseCursorModels(list.stdout) : []
   return {
     status: {
       installed: true,
       path,
       version: v.stdout.trim().match(/^[\w.-]+/)?.[0] ?? version(v.stdout),
       loggedIn: signedIn && models.length > 0,
-      ...(signedIn && models.length ? { route: 'providers' as const, account: `Cursor · ${models.length} ${L('core.engines.detect.models')}` } : { account: signedIn ? L('core.engines.detect.noModelsCheckYourCursorPlan') : L('core.engines.detect.notSignedInSignInWithCursor') })
+      ...(signedIn && models.length
+        ? { route: 'providers' as const, account: `Cursor · ${models.length} ${L('core.engines.detect.models')}` }
+        : signedIn
+          ? { noModels: true, account: noModelsBecause(list!) }
+          : { account: L('core.engines.detect.notSignedInSignInWithCursor') })
+    },
+    models
+  }
+}
+
+// Signed in, with no model listed: what the CLI said went wrong, or the plan when it said nothing.
+function noModelsBecause(list: { code: number; stdout: string; stderr: string }): string {
+  const said = list.code === 0 ? '' : stripVTControlCharacters(list.stderr || list.stdout).trim().split('\n')[0]!.slice(0, 200)
+  return said ? L('core.engines.detect.signedInButTheModelsDidntCome', { said }) : L('core.engines.detect.noModelsCheckYourCursorPlan')
+}
+
+// `cursor-agent` after Cursor became Grok Build: `models` says who is signed in, too.
+async function detectGrokBuild(path: string, v: string, env: NodeJS.ProcessEnv): Promise<{ status: EngineStatus; models: string[] }> {
+  const list = await run(path, ['models'], 30_000, env)
+  const { loggedIn } = grokLogin(`${list.stdout}\n${list.stderr}`)
+  const models = loggedIn ? parseGrokModels(list.stdout) : []
+  return {
+    status: {
+      installed: true,
+      path,
+      version: version(v),
+      grokBuild: true,
+      loggedIn: models.length > 0,
+      ...(models.length
+        ? { route: 'providers' as const, account: `Grok Build · ${models.length} ${L('core.engines.detect.models')}` }
+        : { account: L('core.engines.detect.cursorIsNowGrokBuildSignIn') })
     },
     models
   }
@@ -450,17 +490,44 @@ export async function detectCopilot(): Promise<{ status: EngineStatus; models: s
   }
 }
 
-export async function detectEngines(codexHome: string, clineLogin: string): Promise<{ engines: Record<EngineId, EngineStatus>; listed: Partial<Record<EngineId, string[]>>; codexCatalog: CodexModel[] }> {
+// DeepSeek Harness, on DeepSeek's API, on OpenCode Go, or both. Its models: DeepSeek's are the CLI's
+// own catalog, OpenCode Go's the pi-ai catalog the installed CLI carries ("opencode-go/<id>"). It
+// has no sign-in command and no command that says whether a key is set, so each route's key is
+// looked for where dsh reads it: the credential store `dsh web` writes, its home's .env, and the
+// environment (the person's shell's too, which an app opened from Finder doesn't get). Whether the
+// provider takes the key shows on the first reply.
+export async function detectDsh(shell: NodeJS.ProcessEnv = {}): Promise<{ status: EngineStatus; models: string[] }> {
+  const path = await which('dsh')
+  if (!path) return { status: { installed: false, loggedIn: false }, models: [] }
+  const env = { ...process.env, ...shell }
+  const v = await run(path, ['--version'], 15_000, env)
+  const keys = dshKeys(env, userDshHome(env))
+  const go = keys.go ? Object.keys(dshGoCatalog(path) ?? {}).map((id) => `${DSH_GO}/${id}`) : []
+  const models = [...(keys.deepseek ? DSH_MODELS : []), ...go]
+  const routes = [...(keys.deepseek ? [`DeepSeek API · ${DSH_MODELS.length} ${L('core.engines.detect.models')}`] : []), ...(keys.go ? [`OpenCode Go · ${go.length} ${L('core.engines.detect.models')}`] : [])]
+  return {
+    status: {
+      installed: true,
+      path,
+      version: version(v.stdout),
+      loggedIn: models.length > 0,
+      ...(models.length ? { route: keys.deepseek ? ('apikey' as const) : ('plan' as const), account: routes.join(' + ') } : { account: L('core.engines.detect.noDeepseekKeyOpenDshWeb') })
+    },
+    models
+  }
+}
+
+export async function detectEngines(codexHome: string, clineLogin: string, shellEnv: () => Promise<NodeJS.ProcessEnv> = async () => ({})): Promise<{ engines: Record<EngineId, EngineStatus>; listed: Partial<Record<EngineId, string[]>>; codexCatalog: CodexModel[] }> {
   // A CLI installed while the app is open may have created its folder just now.
   process.env['PATH'] = withInstallDirs(process.env['PATH'] ?? '')
   // Codex's catalog is read alongside (it can take a couple of seconds), used once the login is known.
   const catalog = which('codex').then((p) => (p ? codexModels(p, codexHome) : []))
-  const [claude, codex, opencode, pi, antigravity, cursor, grok, cline, hermes, copilot] = await Promise.all([detectClaude(), detectCodex(codexHome), detectOpenCode(), detectPi(), detectAntigravity(), detectCursor(), detectGrok(), detectCline(clineLogin), detectHermes(), detectCopilot()])
+  const [claude, codex, opencode, pi, antigravity, cursor, grok, cline, hermes, copilot, dsh] = await Promise.all([detectClaude(), detectCodex(codexHome), detectOpenCode(), detectPi(), detectAntigravity(), detectCursor(shellEnv), detectGrok(), detectCline(clineLogin), detectHermes(), detectCopilot(), shellEnv().then(detectDsh)])
   // A gateway serves its own list (asked when picking); a plan or an API key gets Codex's catalog.
   const codexCatalog = codex.loggedIn && codex.route !== 'gateway' ? await catalog : []
   return {
-    engines: { claude, codex, opencode: opencode.status, pi: pi.status, antigravity: antigravity.status, cursor: cursor.status, grok: grok.status, cline: cline.status, hermes: hermes.status, endpoint: { installed: false, loggedIn: false }, copilot: copilot.status },
-    listed: { opencode: opencode.models, pi: pi.models, antigravity: antigravity.models, cursor: cursor.models, grok: grok.models, cline: cline.models, hermes: hermes.models, copilot: copilot.models, ...(codexCatalog.length ? { codex: codexCatalog.map((m) => m.slug) } : {}) },
+    engines: { claude, codex, opencode: opencode.status, pi: pi.status, antigravity: antigravity.status, cursor: cursor.status, grok: grok.status, cline: cline.status, hermes: hermes.status, endpoint: { installed: false, loggedIn: false }, copilot: copilot.status, dsh: dsh.status },
+    listed: { opencode: opencode.models, pi: pi.models, antigravity: antigravity.models, cursor: cursor.models, grok: grok.models, cline: cline.models, hermes: hermes.models, copilot: copilot.models, dsh: dsh.models, ...(codexCatalog.length ? { codex: codexCatalog.map((m) => m.slug) } : {}) },
     codexCatalog
   }
 }

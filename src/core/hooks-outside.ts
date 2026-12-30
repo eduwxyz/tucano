@@ -6,16 +6,16 @@
 //   - the address: its own long random id, never the local token, and off at once when turned off;
 //   - about 30 calls a minute; a flood pauses the address by itself, and its person is told;
 //   - a secret, always: until its person says where the calls come from and saves one (GitHub's,
-//     Stripe's or a Standard Webhooks signature, or a password in the header for Zapier, n8n or a
+//     Stripe's, Linear's or a Standard Webhooks signature, or a password in the header for Zapier, n8n or a
 //     script), the address takes no call at all, and a call without the right one is refused;
-//   - the same delivery id within 24 h fires once.
+//   - the same delivery id (or, from GitHub or Linear, the same signed body) within 24 h fires once.
 // What the call carries reaches the agent as an event from outside (runs.ts marks the reply as having
 // read something from outside, so sending, paying or publishing after it asks first).
 import { randomBytes } from 'node:crypto'
 import { L } from '../shared/lang'
 import type { HookCheck, HookOutside, HookService, Routine, RoutineCall, RoutineCalls } from '../shared/types'
 import type { Db } from './db'
-import { deliveryOf, serviceOf, signatureOk, sourceOf, type Headers } from './hook-checks'
+import { deliveriesOf, serviceOf, signatureOk, sourceOf, type Headers } from './hook-checks'
 import { newCreds, RelayLink, unregisterRelay, type RelayCall, type RelayCreds, type RelayLinkOptions } from './hook-relay'
 import { MAX_EVENT_CHARS } from './routines'
 import type { RoutineEvent } from './runs'
@@ -113,7 +113,7 @@ export class OutsideHooks {
 
   // On: the routine gets its address (or the one that paused itself takes calls again). Off: the address
   // dies right away, with its secret; turned on again later, it's a new one. `service`: where its person
-  // said the calls come from, for a secret that service gives (Stripe's, a Standard Webhooks one) and
+  // said the calls come from, for a secret that service gives (Stripe's, Linear's, a Standard Webhooks one) and
   // that is pasted after the address is made.
   async turn(routineId: string, on: boolean, service?: HookService): Promise<Routine> {
     const r = this.webhook(routineId)
@@ -164,6 +164,7 @@ export class OutsideHooks {
     const value = made ? randomBytes(24).toString('base64url') : secret?.trim() ?? ''
     if (!value) throw new Error(L('core.hooksOutside.pasteTheSecret'))
     if (check === 'standard' && !/^(whsec_)?[A-Za-z0-9+/=]{8,}$/.test(value)) throw new Error(L('core.hooksOutside.thatSecretDoesntLookRight'))
+    if (check === 'linear' && !/^\S{8,}$/.test(value)) throw new Error(L('core.hooksOutside.thatSecretDoesntLookRight'))
     await this.deps.secrets.set(secretKey(r.id), value)
     const routine = this.setOutside(r, { ...o, check })
     await this.sync()
@@ -251,7 +252,7 @@ export class OutsideHooks {
       this.log(r.id, { ...entry, result: 'refused' })
       return { status: 401, text: L('core.hooksOutside.wrongOrMissingSignature') }
     }
-    const delivery = deliveryOf(call.headers, call.body)
+    const deliveries = deliveriesOf(call.headers, call.body, o.check)
     const relay = call.relayId && `relay:${call.relayId}`
     const text = call.body.toString('utf8').trim()
     const db = this.deps.db
@@ -261,14 +262,19 @@ export class OutsideHooks {
       const current = this.byAddress(id)?.trigger.outside
       if (!current || current.pausedAt || current.check !== o.check) return 'off'
       if (relay && !db.firstDelivery(r.id, relay, now, DEDUPE_MS)) return 'replayed'
-      if (delivery && !db.firstDelivery(r.id, delivery, now, DEDUPE_MS)) return 'duplicate'
+      // A duplicate keeps none of the ids it just reserved: only the ones seen before stay.
+      const fresh = deliveries.filter((d) => db.firstDelivery(r.id, d, now, DEDUPE_MS))
+      if (fresh.length < deliveries.length) {
+        for (const d of fresh) db.forgetDelivery(r.id, d)
+        return 'duplicate'
+      }
       const result = this.deps.routines.fromOutside(r.id, {
         source: from ?? L('core.hooksOutside.callFromOutside'),
         title: text.split('\n')[0]!.slice(0, 120) || L('core.hooksOutside.callWithNoContent'),
         body: text.slice(0, MAX_EVENT_CHARS) || L('core.hooksOutside.empty')
       })
       if (result !== 'ok') {
-        if (delivery) db.forgetDelivery(r.id, delivery)
+        for (const d of deliveries) db.forgetDelivery(r.id, d)
         if (relay) db.forgetDelivery(r.id, relay)
       }
       return result

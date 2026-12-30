@@ -9,6 +9,7 @@ import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
 import { Gateway } from '../src/core/gateway'
 import type { Answer } from '../src/shared/questions'
+import { nodeUrl } from '../src/shared/node-link'
 import { Runner } from '../src/core/runs'
 
 const ready = { installed: true, loggedIn: true }
@@ -30,7 +31,7 @@ let settings: Settings
 
 function runner(engine: Engine = fakeEngine('claude', { delayMs: 1 })): Runner {
   claude = counted(engine)
-  const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
+  const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
   return new Runner({ db, engines, settings: async () => settings, emit: (e) => events.push(e), workDir: mkdtempSync(join(tmpdir(), 'ad-work-')) })
 }
 
@@ -39,7 +40,7 @@ const agentMessages = (): Message[] => db.messages().filter((m) => m.author.kind
 beforeEach(() => {
   db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-db-')), 'test.db'))
   events = []
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   db.saveAgent(agent('a1', 'lia'))
   db.saveAgent(agent('a2', 'theo', { modelId: 'gpt-5.6-luna' }))
   db.createConversation({ id: 'd1', kind: 'dm', name: 'a1', members: ['a1'] })
@@ -67,7 +68,7 @@ describe('Runner', () => {
   it('keeps the images I attach and shows them to the agent with my message', async () => {
     const data = mkdtempSync(join(tmpdir(), 'ad-data-'))
     claude = counted(fakeEngine('claude', { delayMs: 1 }))
-    const r = new Runner({ db, engines: { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }, settings: async () => settings, emit: (e) => events.push(e), workDir: mkdtempSync(join(tmpdir(), 'ad-work-')), dataDir: data })
+    const r = new Runner({ db, engines: { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }, settings: async () => settings, emit: (e) => events.push(e), workDir: mkdtempSync(join(tmpdir(), 'ad-work-')), dataDir: data })
     const png = Buffer.from('fake-png').toString('base64')
     await r.send('d1', '', [{ name: 'Tela do checkout.png', mime: 'image/png', data: png }, { name: 'virus.exe', mime: 'application/x-msdownload', data: png }])
     await r.idle()
@@ -358,8 +359,8 @@ ${turn.prompt}`
 
 describe('hand-offs wait their turn; a person\'s messages, routines, retries and continuations do not', () => {
   const sleep = (ms: number, signal: AbortSignal): Promise<void> => new Promise((res) => { const t = setTimeout(res, ms); signal.addEventListener('abort', () => (clearTimeout(t), res()), { once: true }) })
-  // Lia and Bia ask Theo for something; Theo takes `ms` and records how many of his turns overlap.
-  const slowTheo = (ms: number): { engine: Engine; active: () => number; max: () => number } => {
+  // Lia and Bia ask Theo for something. Theo waits and records how many of his turns overlap.
+  const slowTheo = (wait: number | Promise<void>): { engine: Engine; active: () => number; max: () => number } => {
     let active = 0
     let max = 0
     const base = fakeEngine('claude', { delayMs: 1, reply: (t) => (t.system.startsWith('Você é lia') ? '@theo, revisa o PR?' : t.system.startsWith('Você é bia') ? '@theo, e o deploy?' : 'feito') })
@@ -370,7 +371,7 @@ describe('hand-offs wait their turn; a person\'s messages, routines, retries and
           ? (async function* () {
               max = Math.max(max, ++active)
               try {
-                await sleep(ms, t.signal)
+                await (typeof wait === 'number' ? sleep(wait, t.signal) : wait)
                 yield* base.run(t)
               } finally {
                 active--
@@ -399,6 +400,147 @@ describe('hand-offs wait their turn; a person\'s messages, routines, retries and
     // Whoever reached Theo while he was replying says so on their reply.
     const notes = [...by('a1'), ...by('a3')].flatMap((m) => m.run!.steps.map((x) => x.detail ?? ''))
     expect(notes.some((x) => x.includes('já está respondendo'))).toBe(true)
+  })
+
+  it.each([
+    { askers: ['ana'], visible: ['@lia', '@bia'], hidden: ['@caio'] },
+    { askers: ['rui'], visible: ['@lia', '@caio'], hidden: ['@bia'] },
+    { askers: ['ana', 'rui'], visible: ['@lia'], hidden: ['@bia', '@caio'] },
+    { askers: ['owner', 'ana'], visible: ['@lia', '@bia'], hidden: ['@caio'] }
+  ])('keeps the queued follow-up within what $askers can see even when the owner writes last', async ({ askers, visible, hidden }) => {
+    db.saveAgent(agent('a4', 'caio', { reportsTo: 'a1' }))
+    db.setMembers('c3', ['a1', 'a2', 'a3', 'a4'])
+    db.addPerson({ id: 'ana', name: 'Ana', role: 'member', about: '', access: { mode: 'picked', agents: ['a1', 'a2', 'a3'], sectors: [], channels: ['c3'] } })
+    db.addPerson({ id: 'rui', name: 'Rui', role: 'member', about: '', access: { mode: 'picked', agents: ['a2'], sectors: ['a1'], channels: ['c3'] } })
+    let release!: () => void
+    const t = slowTheo(new Promise<void>((resolve) => (release = resolve)))
+    const r = runner(t.engine)
+    await r.send('c3', '@theo começa', [], undefined, undefined, { id: 'root' })
+    await vi.waitFor(() => expect(t.active()).toBe(1))
+    for (const [i, asker] of askers.entries()) {
+      if (asker === 'ana') {
+        // Work Lia asked for on Ana's behalf comes back after the owner wrote in the thread.
+        db.saveDelegation({ id: 'review', from: 'a1', to: 'a2', conversationId: 'c3', rootId: 'request', originConversationId: 'c3', originThreadId: 'root', originMessageId: 'lia-asked', requestedBy: asker, text: 'revise o PR', state: 'done', createdAt: Date.now() })
+        r.sweepDelegations()
+      } else await r.send('c3', '@lia, peça uma revisão', [], 'root', asker === 'owner' ? db.ownerId() : asker)
+      await vi.waitFor(() => expect(by('a1')[i]?.run?.steps.some((s) => s.detail?.includes('já está respondendo'))).toBe(true))
+    }
+    await r.send('c3', 'bom dia', [], 'root')
+    release()
+    await r.idle()
+
+    expect(by('a2').map((m) => m.run?.depth)).toEqual([1, 2])
+    expect(by('a2')[1]!.run?.job).toBe(by('a1').at(-1)!.run?.job)
+    expect(by('a2')[1]!.run?.by).toBe(askers.length === 1 ? (askers[0] === 'owner' ? db.ownerId() : askers[0]) : undefined)
+    const followup = claude.turns.filter((turn) => turn.system.startsWith('Você é theo'))[1]!
+    expect(followup.prompt).toContain('bom dia')
+    for (const peer of visible) expect(followup.system).toContain(peer)
+    for (const peer of hidden) expect(`${followup.system}\n${followup.prompt}`).not.toContain(peer)
+  })
+
+  it('runs a joined follow-up without personal identity so no lent computer is exposed', async () => {
+    db.saveAgent(agent('a2', 'theo', { grants: { mac: 'read_write' } }))
+    db.saveConnector({ id: 'mac', name: 'Mac de Ana', kind: 'remote', url: nodeUrl('mac-ana', 'ana'), auth: 'none' })
+    db.syncTools('mac', [{ name: 'read_file', description: 'Read a file on the Mac', inputSchema: { type: 'object' }, cls: 'read' }])
+    db.addPerson({ id: 'ana', name: 'Ana', role: 'member', about: '', access: { mode: 'picked', agents: ['a1', 'a2', 'a3'], sectors: [], channels: ['c3'] } })
+    db.addPerson({ id: 'rui', name: 'Rui', role: 'member', about: '', access: { mode: 'picked', agents: ['a1', 'a2'], sectors: [], channels: ['c3'] } })
+    let release!: () => void
+    const t = slowTheo(new Promise<void>((resolve) => (release = resolve)))
+    claude = counted(t.engine)
+    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
+    const exposedTools: string[][] = []
+    const r = new Runner({
+      db,
+      engines,
+      settings: async () => settings,
+      emit: (e) => events.push(e),
+      workDir: mkdtempSync(join(tmpdir(), 'ad-work-')),
+      connectors: { list: () => db.connectors().map((c) => ({ ...c, status: 'connected' as const })), call: async () => ({ content: [] }) },
+      gateway: {
+        open: (session: { tools: { name: string }[] }) => {
+          exposedTools.push(session.tools.map((x) => x.name))
+          return { url: 'http://127.0.0.1:0/mcp', close: () => {} }
+        },
+        agentToken: () => 't'
+      } as unknown as Gateway
+    })
+    await r.send('c3', '@theo começa', [], undefined, undefined, { id: 'root' })
+    await vi.waitFor(() => expect(t.active()).toBe(1))
+    await r.send('c3', '@lia, peça uma revisão', [], 'root', 'ana')
+    await vi.waitFor(() => expect(by('a1')[0]?.run?.steps.some((s) => s.detail?.includes('já está respondendo'))).toBe(true))
+    await r.send('c3', '@lia, peça outra revisão', [], 'root', 'rui')
+    await vi.waitFor(() => expect(by('a1')[1]?.run?.steps.some((s) => s.detail?.includes('já está respondendo'))).toBe(true))
+    release()
+    await r.idle()
+
+    expect(by('a2')[1]!.run?.by).toBeUndefined()
+    // The last registered turn is Theo's joined follow-up: Ana's lent Mac must not be exposed to it.
+    expect(exposedTools.at(-1)?.some((name) => name.includes('read_file'))).toBe(false)
+  })
+
+  it('a joined follow-up for several people tells each of them when it is done', async () => {
+    db.addPerson({ id: 'ana', name: 'Ana', role: 'member', about: '', access: { mode: 'picked', agents: ['a1', 'a2', 'a3'], sectors: [], channels: ['c3'] } })
+    db.addPerson({ id: 'rui', name: 'Rui', role: 'member', about: '', access: { mode: 'picked', agents: ['a1', 'a2'], sectors: [], channels: ['c3'] } })
+    let release!: () => void
+    const t = slowTheo(new Promise<void>((resolve) => (release = resolve)))
+    claude = counted(t.engine)
+    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
+    const notes: { kind?: string; to?: string[]; conversationId?: string }[] = []
+    const r = new Runner({ db, engines, settings: async () => settings, emit: (e) => events.push(e), workDir: mkdtempSync(join(tmpdir(), 'ad-work-')), notify: (_t, _b, conversationId, kind, _th, to) => void notes.push({ kind, to, conversationId }) })
+    await r.send('c3', '@theo começa', [], undefined, undefined, { id: 'root' })
+    await vi.waitFor(() => expect(t.active()).toBe(1))
+    await r.send('c3', '@lia, peça uma revisão', [], 'root', 'ana')
+    await vi.waitFor(() => expect(by('a1')[0]?.run?.steps.some((s) => s.detail?.includes('já está respondendo'))).toBe(true))
+    await r.send('c3', '@lia, peça outra revisão', [], 'root', 'rui')
+    await vi.waitFor(() => expect(by('a1')[1]?.run?.steps.some((s) => s.detail?.includes('já está respondendo'))).toBe(true))
+    const before = notes.length
+    release()
+    await r.idle()
+
+    expect(by('a2')[1]!.run?.by).toBeUndefined()
+    const told = notes.slice(before).filter((n) => n.kind === 'done' && n.to && !n.to.includes(db.ownerId()))
+    expect(told.some((n) => n.to!.includes('ana') && n.to!.includes('rui'))).toBe(true)
+    expect(notes.every((n) => !n.to?.includes(''))).toBe(true)
+  })
+
+  it('re-reads the asker when a queued follow-up starts (restricted or removed while waiting)', async () => {
+    db.saveAgent(agent('a4', 'caio', { reportsTo: 'a1' }))
+    db.setMembers('c3', ['a1', 'a2', 'a3', 'a4'])
+    db.addPerson({ id: 'ana', name: 'Ana', role: 'member', about: '', access: { mode: 'picked', agents: ['a1', 'a2', 'a3'], sectors: [], channels: ['c3'] } })
+    let release!: () => void
+    const t = slowTheo(new Promise<void>((resolve) => (release = resolve)))
+    const r = runner(t.engine)
+    await r.send('c3', '@theo começa', [], undefined, undefined, { id: 'root' })
+    await vi.waitFor(() => expect(t.active()).toBe(1))
+    await r.send('c3', '@lia, peça uma revisão', [], 'root', 'ana')
+    await vi.waitFor(() => expect(by('a1')[0]?.run?.steps.some((s) => s.detail?.includes('já está respondendo'))).toBe(true))
+    // Restrict Ana further while the follow-up is waiting: she no longer sees @bia.
+    db.setPersonAccess('ana', { mode: 'picked', agents: ['a1', 'a2'], sectors: [], channels: ['c3'] })
+    release()
+    await r.idle()
+
+    const followup = claude.turns.filter((turn) => turn.system.startsWith('Você é theo'))[1]!
+    expect(followup.system).toContain('@lia')
+    expect(`${followup.system}\n${followup.prompt}`).not.toContain('@bia')
+
+    // Now queue another follow-up for Ana and remove her before it starts: must not fall back to the owner.
+    let release2!: () => void
+    const t2 = slowTheo(new Promise<void>((resolve) => (release2 = resolve)))
+    const r2 = runner(t2.engine)
+    await r2.send('c3', '@theo de novo', [], undefined, undefined, { id: 'root2' })
+    await vi.waitFor(() => expect(t2.active()).toBe(1))
+    await r2.send('c3', '@lia, peça outra revisão', [], 'root2', 'ana')
+    await vi.waitFor(() => expect(by('a1').at(-1)?.run?.steps.some((s) => s.detail?.includes('já está respondendo'))).toBe(true))
+    db.removePerson('ana')
+    release2()
+    await r2.idle()
+
+    const lastTheo = by('a2').at(-1)!
+    expect(lastTheo.run?.by).toBeUndefined()
+    const followup2 = claude.turns.filter((turn) => turn.system.startsWith('Você é theo')).at(-1)!
+    expect(followup2.system).not.toContain('@lia')
+    expect(followup2.system).not.toContain('@bia')
+    expect(followup2.system).not.toContain('@caio')
   })
 
   it('keeps conversations parallel: the same agent replies in two at once', async () => {
@@ -528,7 +670,7 @@ describe('ask_user through the gateway', () => {
     claude = counted(fakeEngine('claude', { delayMs: 1 }))
     const r = new Runner({
       db,
-      engines: { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') },
+      engines: { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') },
       settings: async () => settings,
       emit: (e) => events.push(e),
       workDir: mkdtempSync(join(tmpdir(), 'ad-work-')),
@@ -554,7 +696,7 @@ describe('ask_user through the gateway', () => {
   const askingRunner = (): Runner =>
     new Runner({
       db,
-      engines: { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') },
+      engines: { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') },
       settings: async () => settings,
       emit: (e) => events.push(e),
       workDir: mkdtempSync(join(tmpdir(), 'ad-work-')),
@@ -718,7 +860,7 @@ describe('browser handback', () => {
     claude = counted(fakeEngine('claude', { delayMs: 1 }))
     return new Runner({
       db,
-      engines: { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') },
+      engines: { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') },
       settings: async () => settings,
       emit: (e) => events.push(e),
       workDir: mkdtempSync(join(tmpdir(), 'ad-work-')),
@@ -773,7 +915,7 @@ describe('an agent on Antigravity', () => {
     db.saveAgent(agent('a9', 'gi', { modelId: customModel('antigravity', 'antigravity/gemini-2.5-flash') }))
     db.createConversation({ id: 'd9', kind: 'dm', name: 'a9', members: ['a9'] })
     const antigravity = counted(fakeEngine('antigravity'))
-    const r = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity, cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-gemini-')) })
+    const r = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity, cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-gemini-')) })
     await r.send('d9', 'oi')
     await r.idle()
     expect(antigravity.turns.map((t) => t.model)).toEqual(['antigravity/gemini-2.5-flash'])
@@ -787,7 +929,7 @@ describe('an agent on Cursor', () => {
     db.createConversation({ id: 'd10', kind: 'dm', name: 'a10', members: ['a10'] })
     claude = counted(fakeEngine('claude'))
     const cursor = counted(fakeEngine('cursor'))
-    const r = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor, grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-cursor-')) })
+    const r = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor, grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-cursor-')) })
     await r.send('d10', 'oi')
     await r.idle()
     expect(cursor.turns.map((t) => t.model)).toEqual(['auto'])
@@ -801,7 +943,7 @@ describe('an agent on GitHub Copilot', () => {
     db.createConversation({ id: 'd12', kind: 'dm', name: 'a12', members: ['a12'] })
     claude = counted(fakeEngine('claude'))
     const copilot = counted(fakeEngine('copilot'))
-    const r = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-copilot-')) })
+    const r = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot, dsh: fakeEngine('dsh') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-copilot-')) })
     await r.send('d12', 'oi')
     await r.idle()
     expect(copilot.turns.map((t) => [t.model, t.effort])).toEqual([['claude-sonnet-5.5', 'high']])
@@ -815,7 +957,7 @@ describe('an agent on Grok', () => {
     db.saveAgent(agent('a11', 'gk', { modelId: customModel('grok', 'grok-4.7') }))
     db.createConversation({ id: 'd11', kind: 'dm', name: 'a11', members: ['a11'] })
     const grok = counted(fakeEngine('grok'))
-    const r = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok, cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-grok-')) })
+    const r = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok, cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-grok-')) })
     await r.send('d11', 'oi')
     await r.idle()
     expect(grok.turns.map((t) => t.model)).toEqual(['grok-4.7'])
@@ -828,7 +970,7 @@ describe('an agent on Cline', () => {
     db.saveAgent(agent('a12', 'cl', { modelId: customModel('cline', 'cline/anthropic/claude-sonnet-4.5') }))
     db.createConversation({ id: 'd12', kind: 'dm', name: 'a12', members: ['a12'] })
     const cline = counted(fakeEngine('cline'))
-    const r = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline, hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-cline-')) })
+    const r = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline, hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-cline-')) })
     await r.send('d12', 'oi')
     await r.idle()
     expect(cline.turns.map((t) => t.model)).toEqual(['cline/anthropic/claude-sonnet-4.5'])

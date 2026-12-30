@@ -128,3 +128,20 @@ describe('a new routine started by a call', () => {
     expect(document.querySelector('.routine-form')).toBeNull()
   })
 })
+
+describe('a new routine that runs when its conversation goes quiet', () => {
+  it('asks for how long, says its brakes, and is created with no schedule to fill', async () => {
+    await act(async () => root.render(<RoutinesPage />))
+    await click(button(/Nova rotina/))
+    await type(document.querySelector('.routine-form input')!, 'Seguir a missão')
+    await type(document.querySelector('.routine-form textarea')!, 'Continue a missão.')
+    await click(button(/^Quando a conversa parar$/))
+    expect(text()).toContain('Parada por')
+    expect(text()).toContain('Ela para depois de 3 rodadas seguidas sem nada andar, e roda no máximo 48 vezes por dia.')
+    expect(text()).toContain('Ela olha a conversa onde posta.')
+    expect(text()).not.toContain('Dias')
+    await click(button(/^Criar rotina$/))
+    expect(store.saveRoutine).toHaveBeenCalledWith(expect.objectContaining({ name: 'Seguir a missão', trigger: { kind: 'quiet', minutes: 30 } }))
+    expect(document.querySelector('.routine-form')).toBeNull()
+  })
+})

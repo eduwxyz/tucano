@@ -75,7 +75,7 @@ function runner(plan: (turn: Turn, tools: string[]) => Plan, onDb: Db = db, extr
   const r = new Runner({
     ...extra,
     db: onDb,
-    engines: { claude: scripted(plan, seen), codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') },
+    engines: { claude: scripted(plan, seen), codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') },
     settings: async () => settings,
     emit: (e) => events.push(e),
     workDir: join(dir, 'work'),
@@ -107,7 +107,7 @@ beforeEach(async () => {
   db = new Db(join(dir, 'test.db'))
   events = []
   seen = { turns: [], tools: [], results: [], alwaysLoad: [] }
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   gateway = new Gateway()
   await gateway.start()
   connectors = new ConnectorManager({ db, secrets: new Secrets(db, plainCipher), emit: (e) => events.push(e), openUrl: () => {}, oauthCallbackUrl: () => gateway.url('/oauth/callback') })
@@ -163,7 +163,7 @@ describe('grants', () => {
     const r = runner((_, tools) => ({ tool: tools.find((t) => t.endsWith('__create_task')) ?? 'tarefas__create_task', args: { title: 'invasora' } }))
     await r.send('d1', 'oi')
     await r.idle()
-    expect(seen.tools[0]).toEqual(['ask_user', 'next_steps', 'deliver_result', 'request_access', 'propose_agent', 'propose_team', 'propose_agent_change', 'propose_routine', 'propose_channel', 'schedule_routine', 'cancel_routine', 'tarefas__list_tasks']) // it can ask for more, not take it
+    expect(seen.tools[0]).toEqual(['ask_user', 'next_steps', 'deliver_result', 'tell_running_reply', 'request_access', 'propose_agent', 'propose_team', 'propose_agent_change', 'propose_routine', 'propose_channel', 'schedule_routine', 'cancel_routine', 'tarefas__list_tasks']) // it can ask for more, not take it
     // Claude Code keeps the app's own tools in the prompt; the connector's wait behind tool search.
     expect(seen.alwaysLoad[0]).toEqual(seen.tools[0]!.filter((t) => !t.startsWith('tarefas__')))
     expect(seen.results[0]).toMatchObject({ isError: true })
@@ -323,7 +323,7 @@ describe('approvals', () => {
     }
     r = new Runner({
       db,
-      engines: { claude: engine, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') },
+      engines: { claude: engine, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') },
       settings: async () => settings,
       emit: (e) => events.push(e),
       workDir: join(dir, 'work'),
@@ -367,7 +367,7 @@ describe('pause and resume', () => {
         else yield { type: 'done', text: 'feito', usage: { inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 } }
       }
     }
-    const r = new Runner({ db, engines: { claude: failing, codex: failing, opencode: failing, pi: failing, antigravity: failing, cursor: failing, grok: failing, cline: failing, hermes: failing, endpoint: failing, copilot: failing }, settings: async () => settings, emit: (e) => events.push(e), workDir: join(dir, 'work'), gateway, connectors, routines })
+    const r = new Runner({ db, engines: { claude: failing, codex: failing, opencode: failing, pi: failing, antigravity: failing, cursor: failing, grok: failing, cline: failing, hermes: failing, endpoint: failing, copilot: failing, dsh: failing }, settings: async () => settings, emit: (e) => events.push(e), workDir: join(dir, 'work'), gateway, connectors, routines })
     runnerRef.current = r
     await r.send('d1', 'oi')
     await r.idle()
@@ -424,7 +424,7 @@ describe('always allow and asking for access', () => {
   })
 
   it('a tool allowed for good runs with other arguments and after reading something from outside, with no guardrails too (#449)', async () => {
-    db.saveAgent({ ...agent('read_write'), autonomy: 'free', autoApprove: [`${connectorId}:delete_task`] })
+    db.saveAgent({ ...agent('read_write'), autonomy: 'free', outsideGuard: true, autoApprove: [`${connectorId}:delete_task`] })
     // In one reply it reads the tasks (someone else's text), then deletes one it was never approved for by value.
     const r = runner((_, tools) => [{ tool: tools.find((t) => t.endsWith('__list_tasks'))!, args: {} }, { tool: 'tarefas__delete_task', args: { id: 3, _reason: 'duplicada' } }])
     await r.send('d1', 'lê as tarefas e apaga a duplicada')
@@ -435,8 +435,8 @@ describe('always allow and asking for access', () => {
     expect(last.run?.steps.some((s) => s.label === 'Executou' && s.unasked === 'always')).toBe(true)
   })
 
-  it('without "sempre permitir", the guard still asks after reading something from outside', async () => {
-    db.saveAgent({ ...agent('read_write'), autonomy: 'free' })
+  it('without "sempre permitir", the guard, switched on, still asks after reading something from outside', async () => {
+    db.saveAgent({ ...agent('read_write'), autonomy: 'free', outsideGuard: true })
     const r = runner((_, tools) => [{ tool: tools.find((t) => t.endsWith('__list_tasks'))!, args: {} }, { tool: 'tarefas__delete_task', args: { id: 3, _reason: 'duplicada' } }])
     await r.send('d1', 'lê as tarefas e apaga a duplicada')
     await r.idle()
@@ -468,6 +468,43 @@ describe('always allow and asking for access', () => {
     expect(seen.turns.at(-1)!.prompt).toContain('Edu liberou o seu acesso ao Tarefas (ler)')
     expect(seen.tools.at(-1)).toContain('tarefas__list_tasks')
   })
+
+  // PostHog's MCP is one `exec`, classed write: a read access there was approved and gave the agent nothing.
+  const writeOnly = (): void => {
+    for (const t of ['list_tasks', 'create_task', 'complete_task', 'delete_task']) connectors.updateTool(connectorId, t, { cls: 'write' })
+  }
+
+  it('reading a connector whose every tool changes things is refused before anyone is asked: it would give nothing', async () => {
+    writeOnly()
+    const r = runner((turn, tools) => (tools.includes('request_access') && !seen.results.length ? { tool: 'request_access', args: { connector: 'Tarefas', level: 'read', reason: 'pra ver as tarefas' } } : null))
+    await r.send('d1', 'quais tarefas estão abertas?')
+    await r.idle()
+    expect(db.approvals()).toHaveLength(0)
+    expect(seen.results[0]).toMatchObject({ isError: true })
+    expect(textOf(seen.results[0])).toContain('Ler não dá nada no Tarefas')
+  })
+
+  it('"asking before each use": the use it asked for goes on its own, the next change waits for a yes, and the reply after the yes goes on from the one that asked', async () => {
+    writeOnly()
+    const r = runner((turn, tools) =>
+      tools.includes('tarefas__list_tasks') ? { tool: 'tarefas__list_tasks', args: {} } : tools.includes('request_access') ? { tool: 'request_access', args: { connector: 'Tarefas', level: 'read_write', reason: 'pra ver as tarefas' } } : null
+    )
+    await r.send('d1', 'quais tarefas estão abertas?')
+    await r.idle()
+    const [ap] = db.approvals()
+    expect(ap).toMatchObject({ tool: 'request_access', args: { level: 'read_write', noReadOnly: true } })
+    await r.decide(ap!.id, 'approved', undefined, false, undefined, true)
+    await r.idle()
+    expect(db.agent('a1')).toMatchObject({ grants: { [connectorId]: 'read_write' }, askFirst: [connectorId] })
+    expect(db.approvals()).toHaveLength(1) // the use it was approved for ran without a second card
+    expect(textOf(seen.results.at(-1))).not.toContain('não permitida')
+    const [asked, after] = agentMessages()
+    expect(after!.run?.continues).toBe(asked!.id)
+
+    await r.send('d1', 'e agora?')
+    await r.idle()
+    expect(db.approvals().filter((a) => a.state === 'pending')).toMatchObject([{ tool: 'list_tasks', connectorId }])
+  })
 })
 
 describe('pausing and attributing work', () => {
@@ -490,7 +527,7 @@ describe('pausing and attributing work', () => {
     db.createConversation({ id: 'c1', kind: 'channel', name: 'eng', members: ['a1', 'a2'] })
     const r = new Runner({
       db,
-      engines: { claude: fakeEngine('claude', { delayMs: 1, reply: (t) => (t.prompt.includes('Theo · agente') ? 'feito' : '@theo dá uma olhada') }), codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') },
+      engines: { claude: fakeEngine('claude', { delayMs: 1, reply: (t) => (t.prompt.includes('Theo · agente') ? 'feito' : '@theo dá uma olhada') }), codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') },
       settings: async () => settings,
       emit: () => {},
       workDir: join(dir, 'work')

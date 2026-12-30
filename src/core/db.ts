@@ -1,11 +1,13 @@
-import { DatabaseSync, type StatementSync } from 'node:sqlite'
+import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite'
+import { Worker } from 'node:worker_threads'
 import { cleanAskRequester, cleanRules, isAutonomy } from '../shared/actions'
 import { cleanAccess } from '../shared/access'
 import type { VaultKey, VaultLogin, VaultUse } from '../shared/vault'
+import { finishOf } from './agent-look'
 import type { StoredSession } from './sessions'
 import { MAX_MONTHLY_LIMIT, safeLimit } from '../shared/limits'
-import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { constants, copyFileSync, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { ALL_PARTS, GENERAL_SETTINGS, WORKSPACE_PARTS, type WorkspaceParts } from '../shared/workspaces'
 import { dirname, join } from 'node:path'
 import { foldText } from '../shared/fold-text'
@@ -16,7 +18,6 @@ import {
   routineCap,
   type Agent,
   type AwaitedAccess,
-  type AvatarFinish,
   type TucaLeave,
   type AgentApp,
   type AgentColor,
@@ -66,8 +67,14 @@ import {
   MAX_RESERVES
 } from '../shared/types'
 import { stricter } from '../shared/classify'
+import { canAlways } from '../shared/always'
 import { toolKey, upgradeCall } from '../shared/tool-aliases'
+import type { Background } from './background'
+import type { WorkCopy } from './work-copies'
 import type { Job } from './jobs'
+import type { ReachRow } from './reach'
+import type { Change, Match, Stretch, Waiting } from './stale'
+import { isWorkplace } from '../shared/workplace'
 import { isHarnessLevel, type HarnessKey, type HarnessLevel } from '../shared/harness-keys'
 
 const JEV_KEY = 'typesafe:key' // jev.ts's JEV_SECRET: the router's key goes with the general settings
@@ -814,6 +821,116 @@ export const MIGRATIONS = [
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (app_id, id)
   );
+  `,
+  // The whole of what a step got back (a command's output, a tool's result), masked and clipped. Apart
+  // from the message on purpose: a message goes to everyone who reads the conversation, and this goes
+  // only to whoever asked for the work and to admins (stepOutput in core/index.ts).
+  `
+  CREATE TABLE IF NOT EXISTS step_outputs (
+    message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    step_id TEXT NOT NULL,
+    text TEXT NOT NULL,
+    PRIMARY KEY (message_id, step_id)
+  );
+  `,
+  // A person's decisions in a conversation since a time (personActedSince), without reading every approval there.
+  `
+  CREATE INDEX IF NOT EXISTS approvals_decided_by_person ON approvals (conversation_id, decided_at) WHERE decided_by IS NOT NULL;
+  `,
+  // What an agent could write to a person about first, and what became of it (src/core/reach.ts).
+  `
+  CREATE TABLE IF NOT EXISTS reaches (
+    person_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    state TEXT NOT NULL,
+    conversation_id TEXT,
+    message_id TEXT,
+    held_at INTEGER,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (person_id, key)
+  );
+  CREATE INDEX IF NOT EXISTS reaches_by_message ON reaches (message_id) WHERE message_id IS NOT NULL;
+  `,
+  // What a message said before it was edited, or says in another version, with all that followed it there: the
+  // versions not shown now (swapVersion). Kept out of `messages` on purpose, so nothing that reads a conversation
+  // (a prompt, a summary, a search, a screen) can come upon them.
+  `
+  CREATE TABLE IF NOT EXISTS message_versions (
+    message_id TEXT NOT NULL,
+    n INTEGER NOT NULL,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    body TEXT NOT NULL,
+    PRIMARY KEY (message_id, n)
+  );
+  `,
+  // Commands the agents left running (src/core/background.ts): kept, so one the app closed on is looked at again.
+  // `told`: its agent was called back about it, or needs no calling.
+  `
+  CREATE TABLE IF NOT EXISTS background (
+    id TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    state TEXT NOT NULL,
+    told INTEGER NOT NULL DEFAULT 0,
+    data TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS background_open ON background (told, state) WHERE told = 0;
+  -- Separate copies of a project the agents opened for a piece of work (src/core/work-copies.ts). A row outlives its
+  -- conversation: it is what the copy is put away by.
+  CREATE TABLE IF NOT EXISTS work_copies (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    conversation_id TEXT NOT NULL,
+    data TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  `,
+  // Who left without what they wanted, what changed since, and which of them it answers (src/core/stale.ts). Each
+  // goes with the message it came from: deleted, or put away with a version, takes it along. `stale_read`: how far
+  // each stretch of conversation was read (`stretch`: its thread, or '' for what is outside them).
+  `
+  CREATE TABLE IF NOT EXISTS waiting (
+    id TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    agent_id TEXT,
+    who TEXT NOT NULL,
+    wants TEXT NOT NULL,
+    told TEXT NOT NULL,
+    said TEXT NOT NULL,
+    state TEXT NOT NULL,
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS waiting_open ON waiting (person_id, at) WHERE state = 'open';
+  CREATE INDEX IF NOT EXISTS waiting_by_message ON waiting (message_id);
+  CREATE TABLE IF NOT EXISTS changes (
+    id TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    what TEXT NOT NULL,
+    said TEXT NOT NULL,
+    matched INTEGER NOT NULL DEFAULT 0,
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS changes_by_message ON changes (message_id);
+  CREATE TABLE IF NOT EXISTS change_matches (
+    change_id TEXT NOT NULL REFERENCES changes(id) ON DELETE CASCADE,
+    waiting_id TEXT NOT NULL REFERENCES waiting(id) ON DELETE CASCADE,
+    verdict TEXT NOT NULL,
+    missing TEXT NOT NULL,
+    state TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (change_id, waiting_id)
+  );
+  CREATE INDEX IF NOT EXISTS change_matches_by_waiting ON change_matches (waiting_id);
+  CREATE TABLE IF NOT EXISTS stale_read (
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    stretch TEXT NOT NULL,
+    until INTEGER NOT NULL,
+    PRIMARY KEY (conversation_id, stretch)
+  );
   `
 ]
 
@@ -848,6 +965,9 @@ const specialtyOf = (v: unknown): Specialty | undefined => {
 // The same reserves on the harnesses' usual logins: for a workspace copied to where its accounts aren't.
 const RESERVES_NO_ACCOUNT = "CASE WHEN json_valid(more_reserves) THEN (SELECT json_group_array(json_object('modelId', json_extract(value, '$.modelId'))) FROM json_each(more_reserves)) END"
 
+// A computer's id on the servers it is lent to, as versions before node-device.ts kept it: never in a copy.
+const NO_NODE_DEVICE = "UPDATE settings SET value = json_remove(value, '$.device') WHERE key = 'node' AND json_valid(value);"
+
 const COLUMNS: [string, string, string][] = [
   // The line a mini-app shows of itself on cards and the Home ("4 pra fazer"), set by its page.
   ['mini_apps', 'summary', 'TEXT'],
@@ -872,6 +992,10 @@ const COLUMNS: [string, string, string][] = [
   // The person's entry point: an agent over the sectors, chosen by hand (src/shared/org.ts).
   ['agents', 'entry', 'INTEGER'],
   // What a person sees of the team (PersonAccess, as JSON; empty: everything), and what an invite grants.
+  ['people', 'email', 'TEXT'],
+  ['people', 'email_by', 'TEXT'],
+  ['people', 'email_at', 'INTEGER'],
+  ['invites', 'email', 'TEXT'],
   ['people', 'access', 'TEXT'],
   ['invites', 'access', 'TEXT'],
   // Whom an invite is for, as whoever made it wrote it (its page fills the name in).
@@ -880,6 +1004,9 @@ const COLUMNS: [string, string, string][] = [
   // the one asked was knocked on after leaving no reply at all (src/core/delegations.ts).
   ['delegations', 'parked_told', 'INTEGER NOT NULL DEFAULT 0'],
   ['delegations', 'nudges', 'INTEGER NOT NULL DEFAULT 0'],
+  // Of several things asked at once, the one a request is part of, and what it delivers.
+  ['delegations', 'subject', 'TEXT'],
+  ['delegations', 'piece', 'TEXT'],
   // The approval a request's work stopped on, shown with the request where it was asked from.
   ['delegations', 'approval', 'TEXT'],
   // The thread a request is worked in, when it was asked inside another's in the same channel.
@@ -905,6 +1032,8 @@ const COLUMNS: [string, string, string][] = [
   ['agents', 'more_reserves', 'TEXT'],
   // An agent whose replies go one at a time (Agent.oneAtATime): 1; unset, as many as the app runs.
   ['agents', 'one_at_a_time', 'INTEGER'],
+  // Where an agent on a server works (Agent.workplace); unset, it picks.
+  ['agents', 'workplace', 'TEXT'],
   // What a conversation with the Tuca is about, in a few words: the person has several, one per request.
   ['conversations', 'title', 'TEXT'],
   // What became of an approved call: 'done', 'error' or 'not_run' (src/shared/types.ts).
@@ -915,7 +1044,11 @@ const COLUMNS: [string, string, string][] = [
   // The picture a connector wears: a small image as a data URL (src/renderer/src/connector-icon.ts).
   // Empty: the store's mark, or the icon of its kind.
   ['connectors', 'icon', 'TEXT'],
-  // A drawn avatar's finish, open-bot-avatar's material: 'fluffy' or 'glass'; empty: flat (AvatarFinish).
+  // A computer lent to this server (src/core/node-link.ts): the hash of the device key it last signed in with
+  // (person_keys), and when it was last on a line.
+  ['connectors', 'node_key', 'TEXT'],
+  ['connectors', 'node_seen', 'INTEGER'],
+  // A drawn avatar's finish: 'felt' (plush) or 'glass'; empty: flat (finishOf reads it).
   ['agents', 'avatar_finish', 'TEXT'],
   // A channel's name as it was typed; closed (1): only its people read it; pair (1): a conversation between two
   // people; archived (1): set aside by its last person (src/shared/types.ts Conversation).
@@ -927,15 +1060,54 @@ const COLUMNS: [string, string, string][] = [
   ['conversations', 'kept_at', 'INTEGER'],
   // The kinds of action an agent leaves to whoever asked to approve (JSON; src/shared/actions.ts REQUESTER_KINDS).
   ['agents', 'ask_requester', 'TEXT'],
+  // The connectors whose every change waits for an approval for this agent (JSON ids; Agent.askFirst).
+  ['agents', 'ask_first', 'TEXT'],
+  // Why the one asked couldn't do a request (Delegation.blocked).
+  ['delegations', 'blocked', 'TEXT'],
   // Whose a connector's account is: 'team' (one, as always) or 'person' (each person connects their own).
   ['connectors', 'scope', "TEXT NOT NULL DEFAULT 'team'"],
   // The person whose own account an approval's call runs on: theirs alone to see and decide.
   ['approvals', 'account', 'TEXT'],
   // A request an agent hands to itself, in its DM with whoever asked (continue_in_dm): nothing of it goes back (1).
   ['delegations', 'private', 'INTEGER NOT NULL DEFAULT 0'],
+  // A request handed on from a reply for several people (requested_by ''): their ids, as JSON.
+  ['delegations', 'askers', 'TEXT'],
+  // What the person wrote to whoever asked, when the work ended before reading it (Delegation.missed).
+  ['delegations', 'missed', 'TEXT'],
   // Custom per-call timeout in seconds (custom connectors only); unset falls back to CALL_TIMEOUT_MS (120 s).
-  ['connectors', 'timeout_seconds', 'INTEGER']
+  ['connectors', 'timeout_seconds', 'INTEGER'],
+  // When a person changed a message of theirs, and when a thread was set aside (on the message that started it).
+  ['messages', 'edited_at', 'INTEGER'],
+  ['messages', 'thread_archived_at', 'INTEGER'],
+  // Which version of a message is shown, and how many it has (message_versions holds the others); unset: only one.
+  ['messages', 'version', 'INTEGER'],
+  ['messages', 'versions', 'INTEGER'],
+  // An agent whose skill proposals apply on their own (Agent.skillsAuto): 1; unset, each waits for a yes.
+  ['agents', 'skills_auto', 'INTEGER']
 ]
+
+// A version of a message put away (message_versions): what the message itself said, and the rows of what followed it.
+type VersionBody = { own: Row; messages: Row[]; outputs: Row[]; questions: Row[]; delegations: Row[]; memories: Row[]; summary: Row; threadSummary?: Row[string] }
+// What a message holds that is one version's: its words, and what was made from them and from its thread.
+const OWN_TO_VERSION = ['text', 'title', 'thread_summary', 'thread_archived_at'] as const
+// A reply put away while it still worked, waited for a yes or was to try again stops there: nothing goes on in a
+// version no one sees, and if it comes back it says it stopped.
+const atRest = (r: Row, at: number): Row => {
+  const run = r['run'] ? (JSON.parse(str(r['run'])) as Run) : undefined
+  if (!run || (!['working', 'waiting_approval'].includes(run.status) && !run.retryAt)) return { ...r, send_mode: null }
+  const { retryAt: _r, ...rest } = run
+  const steps = run.steps.filter((s) => !(s.status === 'running' && s.work === 'think')).map((s) => (s.status === 'running' ? { ...s, status: 'error' as const } : s))
+  return { ...r, send_mode: null, run: JSON.stringify({ ...rest, steps, status: run.status === 'failed' ? 'failed' : 'stopped', endedAt: run.endedAt ?? at } satisfies Run) }
+}
+
+// When a message was last said, in SQL: a reply when it ended (saidAt), and again when a message was edited.
+const SAID = "MAX(COALESCE(json_extract(run, '$.endedAt'), at), COALESCE(edited_at, 0))"
+// Said long after it was written: a reply that worked, or waited for a yes, for more than ten minutes, or a message
+// edited later. Every other one is found by when it was written, so the index of these holds only the exceptions,
+// and a reply being written, saved at every step, isn't in it.
+const LATE_MS = 10 * 60_000
+const SAID_LATE = `${SAID} > at + ${LATE_MS}`
+const WAITS_ANSWER = "json_extract(run, '$.status') = 'waiting_input'"
 
 // What a file that ran every migration has, read once per process from the list run on an empty
 // database in memory (a few ms): each table and index with the statement SQLite keeps for it. SQLite
@@ -957,6 +1129,13 @@ export function freshSchema(): Shape {
     `)
     for (const [table, column, type] of COLUMNS)
       if (!(mem.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column)) mem.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+    mem.exec('CREATE UNIQUE INDEX IF NOT EXISTS people_email ON people(email COLLATE NOCASE) WHERE removed_at IS NULL')
+    // SQLite uses these two only for a query that repeats their condition as it is written here. A file keeps an index
+    // by its name: one whose expression changes needs a new name, or files that have it stay on the old one.
+    mem.exec(`
+      CREATE INDEX IF NOT EXISTS messages_said_late ON messages (conversation_id, ${SAID}) WHERE ${SAID_LATE};
+      CREATE INDEX IF NOT EXISTS messages_waiting ON messages (conversation_id) WHERE ${WAITS_ANSWER};
+    `)
     const rows = mem.prepare("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid").all() as { type: string; name: string; sql: string }[]
     const tables = new Map(rows.filter((r) => r.type === 'table').map((r) => [r.name, r.sql]))
     freshShape = {
@@ -984,6 +1163,18 @@ function parseAccess(v: unknown): PersonAccess | undefined {
 // countedTokens, in SQL: cache reads count CACHE_READ_WEIGHT, and more of them than input came apart from it.
 const COUNTED = `(CASE WHEN cache_read_tokens > input_tokens THEN input_tokens + cache_read_tokens * ${CACHE_READ_WEIGHT} ELSE input_tokens - cache_read_tokens * ${1 - CACHE_READ_WEIGHT} END) + output_tokens`
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+// A connector's tool without what it takes (input_schema, often kilobytes): a reply lists every connector many times,
+// and no list shows the schemas.
+const TOOL_COLUMNS = 'name, description, cls, cls_floor, enabled, high_risk, remote_high_risk, is_new'
+// A JSON list of ids kept in a column; anything else reads as none.
+const idList = (v: unknown): string[] => {
+  try {
+    const out: unknown = JSON.parse(str(v))
+    return Array.isArray(out) ? out.filter((x): x is string => typeof x === 'string' && !!x) : []
+  } catch {
+    return []
+  }
+}
 
 // The message search (⌘K) reads only the SEARCH_SCAN_ROWS newest messages of the person's conversations
 // (besides core/message-search.ts's window of days). Older ones don't show, and the screen doesn't say so:
@@ -999,6 +1190,48 @@ export const unsynced = (db: DatabaseSync): void => {
   if (process.env['TUCANO_DB_SYNC'] === 'off') db.exec('PRAGMA synchronous = OFF')
 }
 
+// backupAside's thread. As text: a file of its own would have to be found inside the packaged app too.
+const COPY_THREAD = `
+const { DatabaseSync } = require('node:sqlite')
+const { from, to } = require('node:worker_threads').workerData
+const db = new DatabaseSync(from, { readOnly: true })
+try { db.prepare('VACUUM INTO ?').run(to) } finally { db.close() }
+`
+
+// The tests also make a new database hundreds of times a run, and each one ran the whole list of
+// migrations: some 60 ms of CPU, most of it in COLUMNS' ALTERs (SQLite checks the whole schema again on
+// each), and 1.7 MB written. TUCANO_DB_TEMPLATES (test/helpers/worker-temp.ts) is a folder where the
+// first new database of a run leaves a copy, and the ones after it start from that copy. Only a new
+// database does: a file that is there migrates as always. The name carries the schema's code, so a
+// watched run that changes it makes another. Nobody else sets it.
+let schemaHash: string | undefined
+const templateFor = (file: string): string | undefined => {
+  const dir = process.env['TUCANO_DB_TEMPLATES']
+  // A journal left without its database would be read into the copy; SQLite drops it for a new file.
+  if (!dir || (file !== ':memory:' && (existsSync(file) || existsSync(`${file}-wal`)))) return undefined
+  schemaHash ??= createHash('sha1').update([...MIGRATIONS, JSON.stringify(COLUMNS), String(freshSchema), String(Db.prototype['migrate'])].join('\n')).digest('hex').slice(0, 12)
+  return join(dir, `schema-${schemaHash}.db`)
+}
+
+// Where the copy for a new database is, or undefined: there is no template yet, or it couldn't be copied
+// (Windows locks one that is being replaced), and the migrations run. A database asked for in memory gets a file too.
+const copyOf = (template: string, file: string): string | undefined => {
+  if (!existsSync(template)) return undefined
+  const path = file === ':memory:' ? join(dirname(template), `memory-${randomUUID()}.db`) : file
+  try {
+    copyFileSync(template, path, constants.COPYFILE_FICLONE)
+    return path
+  } catch {
+    rmSync(path, { force: true })
+    return undefined
+  }
+}
+
+// How an agent's reply ended and how long it took.
+export type ReplyOutcome = Pick<Message, 'id' | 'conversationId' | 'at'> & Pick<Run, 'status' | 'endedAt' | 'startedAt'> & { agentId: string; ms?: number }
+const num = (v: unknown): number | undefined => (v === null || v === undefined ? undefined : Number(v))
+const toOutcome = (r: Row): ReplyOutcome => ({ id: str(r['id']), conversationId: str(r['conversation_id']), agentId: str(r['author_id']), at: Number(r['at']), status: str(r['status']) as Run['status'], ms: num(r['ms']), endedAt: num(r['ended_at']), startedAt: num(r['started_at']) })
+
 export class Db {
   private db: DatabaseSync
   // The file was new: the first run, when the starter team goes in. Not merely
@@ -1006,14 +1239,36 @@ export class Db {
   created = false
 
   constructor(private file: string) {
-    this.db = new DatabaseSync(file)
+    const template = templateFor(file)
+    const copy = template && copyOf(template, file)
+    this.db = new DatabaseSync(copy || file)
     this.keepStatements()
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;')
     // The message search compares without accents or case (SQLite's LIKE ignores case in ASCII only).
     this.db.function('tucano_fold', { deterministic: true }, (t: unknown) => (typeof t === 'string' ? foldText(t) : t) as string | null)
     unsynced(this.db)
+    if (copy) {
+      // The one thing the migrations make at random: the owner's id. Two databases never share it.
+      this.db.exec('UPDATE people SET id = lower(hex(randomblob(16)))')
+      this.created = true
+      return
+    }
     try { this.migrate(file) }
     catch (error) { this.db.close(); throw error }
+    if (template && this.created) this.leaveTemplate(template)
+  }
+
+  // Whole or not at all: other test files are looking for it. One that can't be left (Windows refuses to
+  // replace a file someone is copying) is only time, not a failure.
+  private leaveTemplate(template: string): void {
+    if (existsSync(template)) return
+    const mine = `${template}.${randomUUID()}`
+    try {
+      this.backupTo(mine)
+      renameSync(mine, template)
+    } catch {
+      rmSync(mine, { force: true })
+    }
   }
 
   close(): void {
@@ -1038,6 +1293,30 @@ export class Db {
     this.db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`)
   }
 
+  // The same copy, written by a thread with a connection of its own, so the core goes on answering while it
+  // runs. It holds what was saved when it began: what is written meanwhile waits in the WAL for the next one.
+  // The file is the thread's until this settles.
+  backupAside(file: string): Promise<void> {
+    if (this.file === ':memory:') return Promise.resolve().then(() => this.backupTo(file)) // no other connection sees it
+    const copy = new Promise<void>((done, fail) => {
+      let error: unknown
+      const thread = new Worker(COPY_THREAD, { eval: true, workerData: { from: this.file, to: file } })
+      thread.once('error', (e) => (error = e))
+      thread.once('exit', (code) => (error || code ? fail(error ?? new Error(`the copy's thread ended (${code})`)) : done()))
+    })
+    this.copying++
+    const ended = (): void => {
+      this.copying--
+      if (!this.scrubLeft || this.copying || !this.db.isOpen) return
+      this.scrubLeft = false
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    }
+    void copy.then(ended, ended)
+    return copy
+  }
+  private copying = 0
+  private scrubLeft = false
+
   // Snapshot the live DB, then sanitize only the copy. Publish it only after
   // VACUUM removes deleted history from its pages; no engine/browser files copy.
   // The extra Claude Code and Codex logins stay too (their folders, and the Mac's keychain,
@@ -1059,6 +1338,7 @@ export class Db {
       target.tx(() => {
         target.db.exec(`
           DELETE FROM messages;
+          DELETE FROM message_versions;
           DELETE FROM memories;
           DELETE FROM approvals;
           DELETE FROM receipts;
@@ -1071,8 +1351,10 @@ export class Db {
           UPDATE conversations SET summary = NULL, summary_until = NULL, summary_at = NULL, title = NULL;
           DELETE FROM settings WHERE key IN ('quota', 'codexQuota', 'opencodeQuota', 'accountQuotas', 'telegram', 'accounts');
           UPDATE agents SET account = NULL, fallback_account = NULL, more_reserves = ${RESERVES_NO_ACCOUNT};
-          DELETE FROM secrets WHERE key LIKE 'telegram:%' OR key = 'github:proxy-key' OR key LIKE '%:oauth_verifier';
+          DELETE FROM secrets WHERE key LIKE 'telegram:%' OR key LIKE 'whatsapp:%' OR key = 'github:proxy-key' OR key LIKE '%:oauth_verifier';
           DELETE FROM connector_accounts WHERE person_id <> (SELECT id FROM people WHERE role = 'owner');
+          UPDATE connectors SET node_key = NULL;
+          ${NO_NODE_DEVICE}
           DELETE FROM browser_sites;
           DELETE FROM secrets WHERE key LIKE 'connector:%:person:%' AND key NOT LIKE 'connector:%:person:' || (SELECT id FROM people WHERE role = 'owner') || ':%';
           DELETE FROM person_keys;
@@ -1089,6 +1371,11 @@ export class Db {
           DELETE FROM routine_watchers;
           DELETE FROM routine_inbox;
           DELETE FROM questions;
+          DELETE FROM reaches;
+          DELETE FROM waiting;
+          DELETE FROM changes;
+          DELETE FROM change_matches;
+          DELETE FROM stale_read;
           DELETE FROM tuca_leaves;
           DELETE FROM delegations;
           DELETE FROM jobs;
@@ -1109,7 +1396,8 @@ export class Db {
         target.setSettings({ workspaceLabel: name, onboarding: done ? { ...onboarding, done: true, workspaceManagerSeen: undefined } : { done: false, ...(parts.general ? { carried: true } : {}) } })
         for (const r of target.routines()) {
           const trigger: Trigger | undefined = r.trigger?.kind === 'webhook' ? { kind: 'webhook', token: randomUUID().replaceAll('-', '') }
-            : r.trigger?.kind === 'poll' ? { kind: 'poll', connectorId: r.trigger.connectorId, tool: r.trigger.tool, args: r.trigger.args, everyMinutes: r.trigger.everyMinutes } : undefined
+            : r.trigger?.kind === 'poll' ? { kind: 'poll', connectorId: r.trigger.connectorId, tool: r.trigger.tool, args: r.trigger.args, everyMinutes: r.trigger.everyMinutes }
+            : r.trigger?.kind === 'quiet' ? { kind: 'quiet', minutes: r.trigger.minutes } : undefined
           target.saveRoutine({ ...r, lastAt: undefined, lastMessageId: undefined, trigger, nextAt: r.enabled && !trigger ? nextRun(r.schedule, Date.now()) : undefined })
         }
       })
@@ -1128,7 +1416,7 @@ export class Db {
   // comes archived (with no agents it would apply to everyone), a routine needs its agent and place.
   private keepOnly(parts: WorkspaceParts): void {
     if (WORKSPACE_PARTS.every((p) => parts[p])) return
-    const kept = new Set(['seenVersion', 'theme', 'onboarding', ...(parts.general ? GENERAL_SETTINGS : []), ...(parts.context ? ['context'] : []), ...(parts.channels ? ['channelLayout', 'folded', 'navOrder', 'agentOrder', 'sectorOrder'] : [])])
+    const kept = new Set(['seenVersion', 'theme', 'skin', 'onboarding', ...(parts.general ? GENERAL_SETTINGS : []), ...(parts.context ? ['context'] : []), ...(parts.channels ? ['channelLayout', 'folded', 'navOrder', 'agentOrder', 'sectorOrder'] : [])])
     for (const { key } of this.db.prepare('SELECT key FROM settings').all() as { key: string }[]) if (!kept.has(key)) this.db.prepare('DELETE FROM settings WHERE key = ?').run(key)
     if (!parts.general) this.db.prepare('DELETE FROM secrets WHERE key = ? OR key LIKE ?').run(JEV_KEY, CLASSIFIER_KEYS)
     if (!parts.connectors) {
@@ -1211,6 +1499,28 @@ export class Db {
     }
   }
 
+  // One long answer (a person's opening) asks the same few things for each of its rows: whose a conversation is,
+  // who decides for an agent, which agents this person sees. Inside `reading`, what is asked through `once` is
+  // worked out the first time and kept until `fn` ends. `fn` runs in one go and only reads, so nothing changes
+  // under it, and nothing is kept from one answer to the next. Nested calls join the outer one.
+  private kept: Map<string, unknown> | undefined
+  reading<T>(fn: () => T): T {
+    if (this.kept) return fn()
+    this.kept = new Map()
+    try {
+      return fn()
+    } finally {
+      this.kept = undefined
+    }
+  }
+
+  // Kept inside `reading`; anywhere else, worked out each time.
+  once<T>(key: string, answer: () => T): T {
+    if (!this.kept) return answer()
+    if (!this.kept.has(key)) this.kept.set(key, answer())
+    return this.kept.get(key) as T
+  }
+
   // A backup from another computer just became this database (restore.ts). What only worked there
   // goes: its secrets (sealed with that computer's key), its devices and invites, its extra logins,
   // the agents' use of that computer (its desktop, apps and folders), and routines run there until
@@ -1235,6 +1545,7 @@ export class Db {
           DELETE FROM removed_keys;
           DELETE FROM invites;
           DELETE FROM settings WHERE key IN ('quota', 'codexQuota', 'opencodeQuota', 'accountQuotas', 'telegram', 'accounts', 'wikiDir', 'harnesses');
+          ${NO_NODE_DEVICE}
           UPDATE agents SET account = NULL, fallback_account = NULL, more_reserves = ${RESERVES_NO_ACCOUNT}, apps = '[]', folders = '[]', computer = CASE WHEN computer_kind = 'mac' THEN 0 ELSE computer END;
           UPDATE routines SET enabled = 0;
           DELETE FROM telemetry_people;
@@ -1345,8 +1656,11 @@ export class Db {
   }
 
   private toAgent(r: Row, awaited = this.awaited()): Agent {
+    const id = str(r['id'])
+    const sum = (): number => this.usedThisMonth(id)
+    let used: number | undefined
     return {
-      id: str(r['id']),
+      id,
       name: str(r['name']),
       handle: str(r['handle']),
       role: str(r['role']),
@@ -1360,7 +1674,12 @@ export class Db {
       effort: str(r['effort']) as Effort,
       limit: Number(r['limit_tokens']),
       maxRoutines: routineCap(Number(r['max_routines'])),
-      used: this.usedThisMonth(str(r['id'])),
+      // Added up the first time someone looks at it (the window, the phones), not at every read: it goes through the
+      // agent's receipts of the month, and a reply reads the whole team many times only for names and grants.
+      // What stops an agent at its limit asks usedThisMonth itself.
+      get used() {
+        return (used ??= sum())
+      },
       grants: JSON.parse(str(r['grants']) || '{}') as Agent['grants'],
       memory: (str(r['memory_mode']) || 'auto') as MemoryMode,
       computer: r['computer'] === 1,
@@ -1371,9 +1690,10 @@ export class Db {
       ...(r['custom_color'] ? { customColor: str(r['custom_color']) } : {}),
       ...(r['picture'] ? { picture: str(r['picture']) } : {}),
       ...(r['avatar'] ? { avatar: JSON.parse(str(r['avatar'])) as Agent['avatar'] } : {}),
-      ...(r['avatar'] && AVATAR_FINISHES.includes(str(r['avatar_finish']) as AvatarFinish) ? { avatarFinish: str(r['avatar_finish']) as AvatarFinish } : {}),
+      ...(r['avatar'] && finishOf(r['avatar_finish']) ? { avatarFinish: finishOf(r['avatar_finish']) } : {}),
       ...(r['wiki'] === 'none' || r['wiki'] === 'read' ? { wiki: r['wiki'] } : {}),
       autoApprove: (JSON.parse(str(r['auto_approve']) || '[]') as string[]).map(toolKey),
+      ...(r['ask_first'] && (JSON.parse(str(r['ask_first'])) as string[]).length ? { askFirst: JSON.parse(str(r['ask_first'])) as string[] } : {}),
       ...(r['ask_requester'] && cleanAskRequester(JSON.parse(str(r['ask_requester']))).length ? { askRequester: cleanAskRequester(JSON.parse(str(r['ask_requester']))) } : {}),
       ...(str(r['action_rules']) && str(r['action_rules']) !== '{}' ? { actionRules: cleanRules(JSON.parse(str(r['action_rules']))) } : {}),
       ...(isAutonomy(r['autonomy']) ? { autonomy: r['autonomy'] } : {}),
@@ -1390,6 +1710,8 @@ export class Db {
       ...(r['entry'] ? { entry: true as const } : {}),
       ...(r['proactive'] === 0 ? { proactive: false } : {}),
       ...(r['one_at_a_time'] === 1 ? { oneAtATime: true as const } : {}),
+      ...(isWorkplace(r['workplace']) ? { workplace: r['workplace'] } : {}),
+      ...(r['skills_auto'] === 1 ? { skillsAuto: true as const } : {}),
       ...(awaited[str(r['id'])] ? { awaits: awaited[str(r['id'])] } : {}),
       ...(() => {
         const sp = specialtyOf(r['specialty'])
@@ -1403,9 +1725,27 @@ export class Db {
     return (this.db.prepare('SELECT * FROM agents ORDER BY created_at').all() as Row[]).map((r) => this.toAgent(r, awaited))
   }
 
+  // Only what says who sees which agent (src/shared/access.ts), without their settings or this month's receipts:
+  // it is asked at every event, for everyone connected.
+  agentTree(): Pick<Agent, 'id' | 'reportsTo' | 'archived' | 'kind' | 'entry'>[] {
+    return (this.db.prepare('SELECT id, reports_to, archived, kind, entry FROM agents ORDER BY created_at').all() as Row[]).map((r) => ({
+      id: str(r['id']),
+      archived: r['archived'] === 1,
+      ...(str(r['kind']) === 'tuca' ? { kind: 'tuca' as const } : {}),
+      ...(r['reports_to'] ? { reportsTo: str(r['reports_to']) } : {}),
+      ...(r['entry'] ? { entry: true as const } : {})
+    }))
+  }
+
   agent(id: string): Agent | undefined {
     const r = this.db.prepare('SELECT * FROM agents WHERE id = ?').get(id) as Row | undefined
     return r && this.toAgent(r)
+  }
+
+  // Only whose an agent is, as toAgent reads it.
+  agentOwnerId(id: string): string | undefined {
+    const r = this.db.prepare('SELECT owner FROM agents WHERE id = ?').get(id) as Row | undefined
+    return r && (r['owner'] ? str(r['owner']) : this.ownerId())
   }
 
   // Who an agent belongs to (its approvals are theirs).
@@ -1426,6 +1766,9 @@ export class Db {
       .run(a.id, a.name, a.handle, a.role, a.color, a.instructions, a.modelId, a.fallbackModelId || null, a.fallbackAccountId || null, a.accountId || null, a.effort, safeLimit(a.limit), routineCap(a.maxRoutines), JSON.stringify(a.grants), a.memory ?? 'auto', a.computer ? 1 : 0, a.computerKind === 'mac' ? 'mac' : 'linux', a.web === false ? 0 : 1, a.browser ? 1 : 0, JSON.stringify(a.apps ?? []), JSON.stringify(a.autoApprove ?? []), JSON.stringify(cleanRules(a.actionRules)), isAutonomy(a.autonomy) ? a.autonomy : null, a.outsideGuard === undefined ? null : a.outsideGuard ? 1 : 0, a.archived ? 1 : 0, a.kind ?? null, a.customColor ?? null, a.picture ?? null, a.avatar ? JSON.stringify(a.avatar) : null, a.wiki ?? null, Date.now())
     // An agent made without one belongs to the Tucano's owner; a save that doesn't say keeps it.
     this.db.prepare('UPDATE agents SET owner = COALESCE(?, owner, (SELECT id FROM people WHERE role = ?)) WHERE id = ?').run(a.owner ?? null, 'owner', a.id)
+    this.db.prepare('UPDATE agents SET skills_auto = ? WHERE id = ?').run(a.skillsAuto ? 1 : null, a.id)
+    this.db.prepare('UPDATE agents SET workplace = ? WHERE id = ?').run(isWorkplace(a.workplace) ? a.workplace : null, a.id)
+    this.db.prepare('UPDATE agents SET ask_first = ? WHERE id = ?').run(a.askFirst?.length ? JSON.stringify([...new Set(a.askFirst)]) : null, a.id)
     this.db.prepare('UPDATE agents SET ask_requester = ? WHERE id = ?').run(cleanAskRequester(a.askRequester).length ? JSON.stringify(cleanAskRequester(a.askRequester)) : null, a.id)
     this.db.prepare('UPDATE agents SET reports_to = ?, sector_name = ?, sector_does = ?, entry = ?, proactive = ?, one_at_a_time = ?, avatar_finish = ?, more_reserves = ? WHERE id = ?').run(a.reportsTo || null, a.sectorName || null, a.sectorDoes || null, a.entry ? 1 : null, a.proactive === false ? 0 : null, a.oneAtATime ? 1 : null, a.avatar && a.avatarFinish && AVATAR_FINISHES.includes(a.avatarFinish) ? a.avatarFinish : null, a.fallbackModelId && a.moreReserves?.length ? JSON.stringify(cleanReserves(a.moreReserves)) : null, a.id)
   }
@@ -1461,13 +1804,11 @@ export class Db {
       .all(personId) as Row[]
     const members = this.db.prepare('SELECT conversation_id, agent_id FROM members').all() as { conversation_id: string; agent_id: string }[]
     const people = this.db.prepare('SELECT conversation_id, person_id, joined_at FROM conversation_people ORDER BY joined_at, rowid').all() as { conversation_id: string; person_id: string; joined_at: number }[]
-    return rows.map((r) =>
-      this.toConversation(
-        r,
-        members.filter((m) => m.conversation_id === r['id']).map((m) => m.agent_id),
-        people.filter((p) => p.conversation_id === r['id']).map((p) => ({ id: p.person_id, since: Number(p.joined_at) }))
-      )
-    )
+    // Handed out in one pass: with hundreds of conversations, going through everyone's for each one adds up.
+    const own = new Map(rows.map((r) => [str(r['id']), { row: r, agents: [] as string[], people: [] as ChannelPerson[] }]))
+    for (const m of members) own.get(m.conversation_id)?.agents.push(m.agent_id)
+    for (const p of people) own.get(p.conversation_id)?.people.push({ id: p.person_id, since: Number(p.joined_at) })
+    return [...own.values()].map((c) => this.toConversation(c.row, c.agents, c.people))
   }
 
   // A closed channel's people, oldest first.
@@ -1486,7 +1827,8 @@ export class Db {
       summaryUntil: r['summary_until'] ? Number(r['summary_until']) : undefined,
       summaryAt: r['summary_at'] ? Number(r['summary_at']) : undefined,
       ...(r['wiki_capture'] === 0 ? { wikiCapture: false } : {}),
-      ...(r['threads'] === 1 ? { threads: true } : {}),
+      // A DM is a chat: its answers come right below, whatever it was set to before (its old threads stay).
+      ...(r['threads'] === 1 && str(r['kind']) === 'channel' ? { threads: true } : {}),
       ...(r['owner'] ? { owner: str(r['owner']) } : {}),
       ...(r['created_by'] ? { createdBy: str(r['created_by']) } : {}),
       ...(r['proactive'] === 0 ? { proactive: false } : {}),
@@ -1540,10 +1882,23 @@ export class Db {
     )
   }
 
+  // Where and when a message was said, without reading the message.
+  messageMoment(id: string): Pick<Message, 'conversationId' | 'at'> | undefined {
+    const r = this.db.prepare('SELECT conversation_id, at FROM messages WHERE id = ?').get(id) as Row | undefined
+    return r && { conversationId: str(r['conversation_id']), at: Number(r['at']) }
+  }
+
   // The conversation a message is in, without reading the message.
   messageConversation(id: string): string | undefined {
     const r = this.db.prepare('SELECT conversation_id FROM messages WHERE id = ?').get(id) as Row | undefined
     return r && str(r['conversation_id'])
+  }
+
+  // The same, with when it was said: all that decides who reads it. Asked at every piece of a reply as it streams,
+  // when reading the message itself would parse each of its steps so far.
+  messagePlace(id: string): Pick<Message, 'conversationId' | 'at'> | undefined {
+    const r = this.db.prepare('SELECT conversation_id, at FROM messages WHERE id = ?').get(id) as Row | undefined
+    return r && { conversationId: str(r['conversation_id']), at: Number(r['at']) }
   }
 
   // A DM without an owner is the Tucano owner's (made before people, or by code that doesn't say).
@@ -1773,6 +2128,14 @@ export class Db {
     return Number(row.n)
   }
 
+  // Whether this person has anything unread where a message is: unread() > 0, without counting. The message itself is
+  // asked about first: it was new to them when its reply started, so unless they read it since, that settles it.
+  private hasUnread(message: Pick<Message, 'id' | 'conversationId'>, personId: string): boolean {
+    const sql = 'SELECT 1 FROM unread x JOIN messages m ON m.id = x.message_id WHERE x.person_id = ? AND m.conversation_id = ?'
+    if (this.db.prepare(`${sql} AND x.message_id = ? LIMIT 1`).get(personId, message.conversationId, message.id)) return true
+    return !!this.db.prepare(`${sql} LIMIT 1`).get(personId, message.conversationId)
+  }
+
   // Who reads a conversation: a DM's person; a channel's, everyone with access.
   private readers(conversationId: string): string[] {
     const c = this.conversationOwner(conversationId)
@@ -1807,8 +2170,9 @@ export class Db {
     if (phase !== 'message' && !['working', 'done', 'failed', 'limit_reached', 'waiting_input', 'waiting_approval'].includes(phase)) return false
     // Work one agent asked of another, where it is done: the request and what is said in its thread are
     // between the two, so nobody's count goes up: a question there is for whoever asked, who brings it to
-    // the person where they talk. An approval is a person's to give, so that one still counts.
-    if (phase !== 'waiting_approval' && this.inRequest(message)) return false
+    // the person where they talk. An approval it waits on is shown where it was asked, and in Aprovações:
+    // a mark on the doer too would be one more red dot for the same yes.
+    if (this.inRequest(message)) return false
     return this.tx(() => {
       const r = this.db.prepare('INSERT OR IGNORE INTO message_notifications (message_id, phase) VALUES (?, ?)').run(message.id, phase)
       if (Number(r.changes) === 0) return false
@@ -1818,7 +2182,7 @@ export class Db {
         if (p === writer) continue
         const open = viewing instanceof Map ? viewing.get(p) : p === owner ? viewing : null
         if (open === message.conversationId) continue
-        if (phase !== 'working' && phase !== 'message' && this.unread(message.conversationId, p) > 0) continue
+        if (phase !== 'working' && phase !== 'message' && this.hasUnread(message, p)) continue
         this.db.prepare('INSERT OR IGNORE INTO unread (person_id, message_id, phase) VALUES (?, ?, ?)').run(p, message.id, phase)
         more = true
       }
@@ -1844,7 +2208,10 @@ export class Db {
       ...(r['send_mode'] === 'queue' ? { sendMode: 'queue' as const } : {}),
       ...(r['title'] ? { title: str(r['title']) } : {}),
       ...(r['via'] ? { via: str(r['via']) } : {}),
-      ...(r['stop_job'] ? { stop: { job: str(r['stop_job']) } } : {})
+      ...(r['stop_job'] ? { stop: { job: str(r['stop_job']) } } : {}),
+      ...(r['edited_at'] ? { editedAt: Number(r['edited_at']) } : {}),
+      ...(r['thread_archived_at'] ? { threadArchivedAt: Number(r['thread_archived_at']) } : {}),
+      ...(Number(r['versions'] ?? 1) > 1 ? { version: { n: Number(r['version']), of: Number(r['versions']) } } : {})
     }
   }
 
@@ -1860,7 +2227,7 @@ export class Db {
   reportReplies(since: number, until: number): Message[] {
     const rows = this.db.prepare(`
       SELECT id, conversation_id, author_kind, author_id, at, run FROM messages
-      WHERE author_kind = 'agent' AND at >= ? AND at < ? AND run IS NOT NULL ORDER BY at
+      WHERE author_kind = 'agent' AND at >= ? AND at < ? AND run IS NOT NULL AND json_extract(run, '$.reach') IS NULL ORDER BY at
     `).all(since, until)
     return rows.map((r) => this.toMessage(r)).filter((m) => m.run?.status !== 'working')
   }
@@ -1883,17 +2250,46 @@ export class Db {
 
   // Agents' replies since a moment, newest first: how each ended and how long it took, without
   // the lines that only say work was handed on (Runner.say), and without parsing their steps (a month of them is read at each look at Execuções).
-  agentReplyOutcomes(since: number): (Pick<Message, 'id' | 'conversationId' | 'at'> & Pick<Run, 'status' | 'endedAt' | 'startedAt'> & { agentId: string; ms?: number })[] {
-    const rows = this.db.prepare("SELECT id, conversation_id, author_id, at, json_extract(run, '$.status') AS status, json_extract(run, '$.receipt.ms') AS ms, json_extract(run, '$.endedAt') AS ended_at, json_extract(run, '$.startedAt') AS started_at FROM messages WHERE author_kind = 'agent' AND run IS NOT NULL AND json_extract(run, '$.delegation') IS NULL AND at >= ? ORDER BY at DESC, id DESC").all(since) as Row[]
-    const num = (v: unknown): number | undefined => (v === null || v === undefined ? undefined : Number(v))
-    return rows.map((r) => ({ id: str(r['id']), conversationId: str(r['conversation_id']), agentId: str(r['author_id']), at: Number(r['at']), status: str(r['status']) as Run['status'], ms: num(r['ms']), endedAt: num(r['ended_at']), startedAt: num(r['started_at']) }))
+  agentReplyOutcomes(since: number): ReplyOutcome[] {
+    return (this.replyOutcomes().all(since) as Row[]).map(toOutcome)
+  }
+
+  // The same, one at a time: whoever has enough stops, and the older ones aren't read.
+  *latestReplyOutcomes(since: number): Generator<ReplyOutcome> {
+    for (const r of this.replyOutcomes().iterate(since) as Iterable<Row>) yield toOutcome(r)
+  }
+
+  private replyOutcomes(): StatementSync {
+    return this.db.prepare("SELECT id, conversation_id, author_id, at, json_extract(run, '$.status') AS status, json_extract(run, '$.receipt.ms') AS ms, json_extract(run, '$.endedAt') AS ended_at, json_extract(run, '$.startedAt') AS started_at FROM messages WHERE author_kind = 'agent' AND run IS NOT NULL AND json_extract(run, '$.delegation') IS NULL AND json_extract(run, '$.reach') IS NULL AND at >= ? ORDER BY at DESC, id DESC")
+  }
+
+  // When something was last said in a conversation, threads included; 0 when nothing was.
+  lastMessageAt(conversationId: string): number {
+    const r = this.db.prepare('SELECT MAX(at) AS at FROM messages WHERE conversation_id = ?').get(conversationId) as { at: number | null } | undefined
+    return Number(r?.at ?? 0)
+  }
+
+  // Whether a person did something in a conversation after `at`: wrote there, or decided an approval
+  // asked there (an expired one decides itself, and isn't a person).
+  personActedSince(conversationId: string, at: number): boolean {
+    return !!this.db
+      .prepare("SELECT 1 FROM messages WHERE conversation_id = ? AND at > ? AND author_kind = 'person' UNION ALL SELECT 1 FROM approvals WHERE conversation_id = ? AND decided_at > ? AND decided_by IS NOT NULL LIMIT 1")
+      .get(conversationId, at, conversationId, at)
+  }
+
+  // Whether a reply in a conversation waits to try again by itself (Runner.waitToRetry).
+  // The + keeps SQLite off the indexes by conversation, which read every message there: messages_retry
+  // holds only the replies waiting, in the whole Tucano. Every 30 seconds, for each routine that waits for quiet.
+  retryingIn(conversationId: string): boolean {
+    return !!this.db.prepare("SELECT 1 FROM messages WHERE json_extract(run, '$.retryAt') IS NOT NULL AND +conversation_id = ? LIMIT 1").get(conversationId)
   }
 
   // The latest question waiting for me, however much was said after it. `threadId`: in that thread; null: outside threads.
   waitingQuestion(conversationId: string, threadId: string | null): Message | undefined {
-    const where = threadId === null ? 'thread_id IS NULL' : 'thread_id = ?'
+    // The + keeps SQLite on messages_waiting (the few that wait) instead of opening every message there.
+    const where = threadId === null ? '+thread_id IS NULL' : '+thread_id = ?'
     const args = threadId === null ? [conversationId] : [conversationId, threadId]
-    const row = this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND ${where} AND json_extract(run, '$.status') = 'waiting_input' ORDER BY at DESC LIMIT 1`).get(...args) as Row | undefined
+    const row = this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND ${where} AND ${WAITS_ANSWER} ORDER BY +at DESC, rowid DESC LIMIT 1`).get(...args) as Row | undefined
     return row ? this.toMessage(row) : undefined
   }
 
@@ -1904,6 +2300,18 @@ export class Db {
     const args = [conversationId, ...(typeof threadId === 'string' ? [threadId] : []), ...(before === undefined ? [] : [before]), limit]
     const rows = this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ?${where} ORDER BY at DESC LIMIT ?`).all(...args) as Row[]
     return rows.reverse().map((r) => this.toMessage(r))
+  }
+
+  // When a person last wrote in a conversation, or in one of its threads (the message it hangs from counts).
+  lastWordOfPerson(conversationId: string, threadId?: string): number {
+    const r = this.db.prepare(`SELECT MAX(at) AS at FROM messages WHERE conversation_id = ? AND author_kind = 'person'${threadId ? ' AND (thread_id = ? OR id = ?)' : ''}`).get(...[conversationId, ...(threadId ? [threadId, threadId] : [])]) as { at: number | null }
+    return r.at ?? 0
+  }
+
+  // Every agent's replies of a piece of work (Run.job), since it began. Its first reply may be written down a moment
+  // before the work itself is.
+  repliesOfJob(job: string, since: number): Message[] {
+    return (this.db.prepare("SELECT * FROM messages WHERE author_kind = 'agent' AND at >= ? AND run IS NOT NULL AND json_extract(run, '$.job') = ? ORDER BY at").all(since - 60_000, job) as Row[]).map((r) => this.toMessage(r))
   }
 
   // A thread's summary, on its first message; leave `until` out to keep it (a hand edit).
@@ -1925,16 +2333,22 @@ export class Db {
 
   // Threads quiet since `before`, active after `since`, with something said after their summary.
   // From the replies (the thread index), then each one's first message: not every message, every minute.
+  // Only the replies after `since` are opened: a thread's last one is among them, or the thread is out anyway.
   quietThreads(before: number, since: number): { id: string; conversationId: string; last: number }[] {
     const rows = this.db
       .prepare(
         `SELECT r.id, r.conversation_id, t.last, COALESCE(json_extract(r.thread_summary, '$.until'), 0) AS until
-         FROM (SELECT thread_id, MAX(at) AS last FROM messages WHERE thread_id IS NOT NULL AND author_kind != 'system' GROUP BY thread_id) t
+         FROM (SELECT thread_id, MAX(at) AS last FROM messages WHERE thread_id IS NOT NULL AND at > ? AND author_kind != 'system' GROUP BY thread_id) t
          CROSS JOIN messages r ON r.id = t.thread_id
-         WHERE r.thread_id IS NULL AND t.last < ? AND t.last > ? AND t.last > until ORDER BY t.last`
+         WHERE r.thread_id IS NULL AND t.last < ? AND t.last > until ORDER BY t.last`
       )
-      .all(before, since) as Row[]
+      .all(since, before) as Row[]
     return rows.map((r) => ({ id: str(r['id']), conversationId: str(r['conversation_id']), last: Number(r['last']) }))
+  }
+
+  // How many replies a thread got after `at`, the system's notes left out. What they say and their steps aren't read.
+  repliesAfter(conversationId: string, threadId: string, at: number): number {
+    return Number(this.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE conversation_id = ? AND thread_id = ? AND at > ? AND author_kind != 'system'").get(conversationId, threadId, at)?.['n'] ?? 0)
   }
 
   // The agents' replies, newest first (what ran: src/core/mcp.ts's list_runs). `agentId`: only its; `since`: after then.
@@ -1949,22 +2363,47 @@ export class Db {
     return (this.db.prepare('SELECT * FROM messages WHERE conversation_id = ? AND at > ? ORDER BY at').all(conversationId, at) as Row[]).map((r) => this.toMessage(r))
   }
 
-  // What was said after `at`: a reply counts from when it ended (saidAt), so one that started before `at` is still here.
+  // When the `n`th newest message there was written; undefined with fewer.
+  nthNewestAt(conversationId: string, n: number): number | undefined {
+    const r = this.db.prepare('SELECT at FROM messages WHERE conversation_id = ? ORDER BY at DESC LIMIT 1 OFFSET ?').get(conversationId, n - 1) as { at: number } | undefined
+    return r && Number(r.at)
+  }
+
+  // The first `n` of those that count, oldest first. What comes after them isn't read.
+  firstMessagesAfter(conversationId: string, at: number, n: number, counts: (m: Message) => boolean): Message[] {
+    const found: Message[] = []
+    for (const r of this.db.prepare('SELECT * FROM messages WHERE conversation_id = ? AND at > ? ORDER BY at').iterate(conversationId, at)) {
+      const m = this.toMessage(r as Row)
+      if (counts(m) && found.push(m) >= n) break
+    }
+    return found
+  }
+
+  // What was said after `at`: a reply counts from when it ended (saidAt), so one that started before `at` is still
+  // here; a message edited since says something new too.
   messagesSaidAfter(conversationId: string, at: number): Message[] {
-    return (this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND COALESCE(json_extract(run, '$.endedAt'), at) > ? ORDER BY at`).all(conversationId, at) as Row[]).map((r) => this.toMessage(r))
+    // Asked after every reply, so only the conversation's end is opened, however long it is: what was written since a
+    // little before `at`, and from earlier only what was said late (messages_said_late, which the + keeps SQLite on).
+    const from = at - LATE_MS
+    const late = this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND ${SAID_LATE} AND ${SAID} > ? AND +at <= ? ORDER BY +at, rowid`).all(conversationId, at, from) as Row[]
+    const rest = this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND at > ? AND ${SAID} > ? ORDER BY at, rowid`).all(conversationId, from, at) as Row[]
+    return [...late, ...rest].map((r) => this.toMessage(r))
   }
 
   // What the window opens with: each conversation's latest `n` messages outside threads, the threads
   // still going wherever they started, and every routine's request with its reply (Routines draws what
   // ran), each with all its replies. `since`: per conversation with older ones left, from when it's whole.
-  openingMessages(n: number): { messages: Message[]; since: Record<string, number> } {
+  // `of`: only from these conversations (the ones whoever is opening it reads); left out, from all.
+  openingMessages(n: number, of?: string[]): { messages: Message[]; since: Record<string, number> } {
     // Two bounded index walks per conversation. The extra timeline row tells us whether
     // to offer another page. Count recent replies before deduplicating their thread ids.
     const latest = this.db.prepare('SELECT id, at FROM messages WHERE conversation_id = ? AND thread_id IS NULL ORDER BY at DESC LIMIT ?')
     const threads = this.db.prepare('SELECT thread_id FROM messages WHERE conversation_id = ? AND thread_id IS NOT NULL ORDER BY at DESC LIMIT ?')
     const roots = new Set<string>()
     const cut: [string, number][] = []
-    for (const { id } of this.db.prepare('SELECT id FROM conversations').all() as { id: string }[]) {
+    const wanted = of && new Set(of)
+    const ids = (this.db.prepare('SELECT id FROM conversations').all() as { id: string }[]).map((c) => c.id).filter((id) => !wanted || wanted.has(id))
+    for (const id of ids) {
       const page = latest.all(id, n + 1) as { id: string; at: number }[]
       const extra = page.length > n ? page.pop() : undefined
       for (const m of page) roots.add(m.id)
@@ -1979,9 +2418,10 @@ export class Db {
       }
       for (const r of threads.all(id, n)) roots.add(str(r['thread_id']))
     }
+    // The + keeps SQLite on the index of the routines' requests: by conversation it would walk every message there.
     const rows = this.db
       .prepare(
-        `WITH asks AS MATERIALIZED (SELECT a.id, a.conversation_id, a.at, x.agent_id FROM messages a LEFT JOIN routines x ON x.id = a.author_id WHERE a.author_kind = 'routine'),
+        `WITH asks AS MATERIALIZED (SELECT a.id, a.conversation_id, a.at, x.agent_id FROM messages a LEFT JOIN routines x ON x.id = a.author_id WHERE a.author_kind = 'routine' AND +a.conversation_id IN (SELECT value FROM json_each(?))),
          roots(id) AS (
            SELECT value FROM json_each(?)
            UNION ALL SELECT id FROM asks
@@ -1989,7 +2429,7 @@ export class Db {
          )
          SELECT * FROM messages WHERE id IN (SELECT id FROM roots) OR thread_id IN (SELECT id FROM roots) ORDER BY at, rowid`
       )
-      .all(JSON.stringify([...roots])) as Row[]
+      .all(JSON.stringify(ids), JSON.stringify([...roots])) as Row[]
     return { messages: rows.map((r) => this.toMessage(r)), since: Object.fromEntries(cut) }
   }
 
@@ -2058,7 +2498,142 @@ export class Db {
     this.db.prepare('UPDATE messages SET thread_id = ? WHERE id = ? AND thread_id IS NULL').run(threadId, id)
   }
 
+  // Messages deleted since the app opened, or put away with a version not shown. A reply that was still running
+  // when its message went saves itself once more on its way out, and a note may still be posted in a deleted
+  // thread: neither comes back.
+  private readonly deletedMessages = new Set<string>()
+
+  messageDeleted(m: { id: string; threadId?: string }): boolean {
+    return this.deletedMessages.has(m.id) || (!!m.threadId && this.deletedMessages.has(m.threadId))
+  }
+
+  // These messages and what only made sense on them, for good: their unread marks and step outputs (foreign
+  // keys), questions, the requests worked in their threads and their files. Returns the files, to delete from
+  // disk. What stays is what others count on: receipts, decided approvals, and memories already kept. Their
+  // other versions go too, with what followed them there.
+  deleteMessages(shown: string[]): { artifacts: { id: string; name: string }[] } {
+    const ids = [...shown, ...shown.flatMap((id) => this.messagesAside(id).map((m) => m.id))]
+    const these = JSON.stringify(ids)
+    const among = 'IN (SELECT value FROM json_each(?))'
+    return this.tx(() => {
+      this.db.prepare(`DELETE FROM message_versions WHERE message_id ${among}`).run(these)
+      for (const id of ids) this.deletedMessages.add(id)
+      this.db.prepare(`DELETE FROM messages WHERE id ${among}`).run(these)
+      this.db.prepare(`DELETE FROM questions WHERE id ${among}`).run(these)
+      this.db.prepare(`DELETE FROM delegations WHERE root_id ${among}`).run(these)
+      // A file another message still shows (the Tuca hands on what a colleague made) stays with that one.
+      const files = (this.db.prepare(`SELECT id, name FROM artifacts WHERE message_id ${among}`).all(these) as Row[]).map((r) => ({ id: str(r['id']), name: str(r['name']) }))
+      const used = this.db.prepare('SELECT 1 FROM messages WHERE run IS NOT NULL AND instr(run, ?) > 0 UNION ALL SELECT 1 FROM message_versions WHERE instr(body, ?) > 0 LIMIT 1')
+      const artifacts = files.filter((f) => !used.get(f.id, f.id))
+      this.db.prepare(`DELETE FROM artifacts WHERE id ${among}`).run(JSON.stringify(artifacts.map((f) => f.id)))
+      return { artifacts }
+    })
+  }
+
+  // What a person's message says now, and when they changed it. Its short title was made from the old words.
+  editMessage(id: string, text: string, at: number): void {
+    this.db.prepare('UPDATE messages SET text = ?, edited_at = ?, title = NULL WHERE id = ?').run(text, at, id)
+  }
+
+  // Everything the versions of a message that aren't shown hold after it, those of its own answers' too.
+  messagesAside(id: string): Message[] {
+    const rows = this.db.prepare('SELECT body FROM message_versions WHERE message_id = ? ORDER BY n').all(id) as Row[]
+    const held = rows.flatMap((r) => (JSON.parse(str(r['body'])) as VersionBody).messages.map((m) => this.toMessage(m)))
+    return [...held, ...held.flatMap((m) => this.messagesAside(m.id))]
+  }
+
+  // Shows another version of a message: a new one, with these words, or one it had (`n`). The one shown now is put
+  // away whole, with what followed it (`tail`) and what came of that: its questions and requests, its steps'
+  // outputs, the memories learned from it (`memories`) and the summaries that covered it. The other's come back.
+  // `at`: when this version became the one shown, for what tells a reply its message changed (Message.editedAt).
+  swapVersion(id: string, tail: string[], memories: string[], to: { text: string } | { n: number }, at: number): { back: Message[]; memories: Memory[]; startOver: boolean } {
+    const among = 'IN (SELECT value FROM json_each(?))'
+    const these = JSON.stringify(tail)
+    const all = (sql: string, ...args: string[]): Row[] => this.db.prepare(sql).all(...args) as Row[]
+    return this.tx(() => {
+      const row = this.db.prepare('SELECT * FROM messages WHERE id = ?').get(id) as Row | undefined
+      if (!row) throw new Error(`no message ${id}`)
+      const kept = 'n' in to ? (this.db.prepare('SELECT body FROM message_versions WHERE message_id = ? AND n = ?').get(id, to.n) as Row | undefined) : undefined
+      if ('n' in to && !kept) throw new Error(`no version ${to.n} of ${id}`)
+      const now = Number(row['version'] ?? 1)
+      const of = Number(row['versions'] ?? 1)
+      const conversationId = str(row['conversation_id'])
+      const root = row['thread_id'] ? (this.db.prepare('SELECT id, thread_summary FROM messages WHERE id = ?').get(str(row['thread_id'])) as Row | undefined) : undefined
+      const conv = this.db.prepare('SELECT summary, summary_until, summary_at FROM conversations WHERE id = ?').get(conversationId) as Row
+      const body: VersionBody = {
+        own: Object.fromEntries(OWN_TO_VERSION.map((c) => [c, row[c] ?? null])),
+        messages: all(`SELECT * FROM messages WHERE id ${among} ORDER BY at, rowid`, these).map((m) => atRest(m, at)),
+        outputs: all(`SELECT * FROM step_outputs WHERE message_id ${among}`, these),
+        questions: all(`SELECT * FROM questions WHERE id ${among}`, these),
+        delegations: all(`SELECT * FROM delegations WHERE root_id ${among}`, these),
+        memories: all(`SELECT * FROM memories WHERE id ${among}`, JSON.stringify(memories)),
+        summary: { ...conv },
+        ...(root ? { threadSummary: root['thread_summary'] ?? null } : {})
+      }
+      for (const m of tail) this.deletedMessages.add(m)
+      this.db.prepare(`DELETE FROM messages WHERE id ${among}`).run(these)
+      this.db.prepare(`DELETE FROM questions WHERE id ${among}`).run(these)
+      this.db.prepare(`DELETE FROM delegations WHERE root_id ${among}`).run(these)
+      this.db.prepare(`DELETE FROM memories WHERE id ${among}`).run(JSON.stringify(memories))
+      this.db.prepare('INSERT INTO message_versions (message_id, n, conversation_id, body) VALUES (?, ?, ?, ?)').run(id, now, conversationId, JSON.stringify(body))
+
+      const other = kept ? (JSON.parse(str(kept['body'])) as VersionBody) : undefined
+      const own: Row = other?.own ?? { ...Object.fromEntries(OWN_TO_VERSION.map((c) => [c, null])), text: 'text' in to ? to.text : '' }
+      this.db
+        .prepare(`UPDATE messages SET ${OWN_TO_VERSION.map((c) => `${c} = ?`).join(', ')}, edited_at = ?, version = ?, versions = ? WHERE id = ?`)
+        .run(...OWN_TO_VERSION.map((c) => (own[c] ?? null) as SQLInputValue), at, 'n' in to ? to.n : of + 1, 'n' in to ? of : of + 1, id)
+      if (other && 'n' in to) {
+        for (const m of other.messages) this.deletedMessages.delete(str(m['id']))
+        this.putRows('messages', other.messages)
+        this.putRows('step_outputs', other.outputs)
+        this.putRows('questions', other.questions)
+        this.putRows('delegations', other.delegations)
+        this.putRows('memories', other.memories)
+        // Already seen, or it couldn't be here: coming back isn't news.
+        for (const m of other.messages) this.db.prepare('INSERT OR IGNORE INTO message_notifications (message_id, phase) VALUES (?, ?)').run(str(m['id']), this.toMessage(m).run?.status ?? 'message')
+        this.db.prepare('DELETE FROM message_versions WHERE message_id = ? AND n = ?').run(id, to.n)
+      }
+      // A summary that got past this message told of the version that left. The other version's comes back when it
+      // goes further than what still holds here; with none, one is made from what is here now (Memories.startOver).
+      const until = Number(conv['summary_until'] ?? 0)
+      const covered = until >= Number(row['at'])
+      const was = other && Number(other.summary['summary_until'] ?? 0) > (covered ? 0 : until) ? other.summary : undefined
+      if (covered || was) {
+        this.db.prepare('UPDATE conversations SET summary = ?, summary_until = ?, summary_at = ? WHERE id = ?').run(...['summary', 'summary_until', 'summary_at'].map((k) => (was?.[k] ?? null) as SQLInputValue), conversationId)
+      }
+      if (root) {
+        const ends = (v: unknown): number => (v ? (JSON.parse(str(v)) as ThreadSummary).until : 0)
+        const now = ends(root['thread_summary'])
+        const told = now >= Number(row['at'])
+        const back = other && ends(other.threadSummary) > (told ? 0 : now) ? other.threadSummary : undefined
+        if (told || back) this.db.prepare('UPDATE messages SET thread_summary = ? WHERE id = ?').run((back ?? null) as SQLInputValue, str(root['id']))
+      }
+      return { back: other?.messages.map((m) => this.toMessage(m)) ?? [], memories: other?.memories.map((m) => this.toMemory(m)) ?? [], startOver: covered && !was }
+    })
+  }
+
+  // Rows as they were read, back where they were. A column a later build dropped is left out.
+  private putRows(table: 'messages' | 'step_outputs' | 'questions' | 'delegations' | 'memories', rows: Row[]): void {
+    if (!rows.length) return
+    const has = new Set((this.db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).map((c) => str(c['name'])))
+    for (const r of rows) {
+      const cols = Object.keys(r).filter((c) => has.has(c))
+      this.db.prepare(`INSERT OR REPLACE INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(...cols.map((c) => (r[c] ?? null) as SQLInputValue))
+    }
+  }
+
+  // A thread set aside, or back (null), on the message that started it.
+  setThreadArchived(rootId: string, at: number | null): void {
+    this.db.prepare('UPDATE messages SET thread_archived_at = ? WHERE id = ? AND thread_id IS NULL').run(at, rootId)
+  }
+
+  // The replies in a message's thread.
+  threadReplyIds(rootId: string): string[] {
+    return (this.db.prepare('SELECT id FROM messages WHERE thread_id = ? ORDER BY at').all(rootId) as Row[]).map((r) => str(r['id']))
+  }
+
   saveMessage(m: Message): void {
+    if (this.messageDeleted(m)) return
     this.db
       .prepare(
         `INSERT INTO messages (id, conversation_id, author_kind, author_id, text, at, run, routine, thread_id, via, stop_job, send_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2130,7 +2705,15 @@ export class Db {
         run: { ...m.run, status: 'interrupted', steps: m.run.steps.map((s) => (s.status === 'running' ? { ...s, status: 'error' } : s)) }
       })
     }
+    for (const r of this.db.prepare("SELECT id, message_id FROM approvals WHERE state = 'approved' AND outcome IS NULL").all() as Row[]) this.dropApprovedCall(str(r['id']), str(r['message_id']))
     return ids
+  }
+
+  // An approved call the app was making and never finished (it closed, or the call broke): no longer running.
+  dropApprovedCall(id: string, messageId: string): void {
+    const m = this.message(messageId)
+    const on = (s: { approvalId?: string; status: string }): boolean => s.approvalId === id && s.status === 'running'
+    if (m?.run?.steps.some(on)) this.saveMessage({ ...m, run: { ...m.run, steps: m.run.steps.map((s) => (on(s) ? { ...s, status: 'error' } : s)) } })
   }
 
   // ---------- kept sessions ----------
@@ -2205,6 +2788,12 @@ export class Db {
     return r && { ...this.toConnector(r), synced: r['synced'] === 1 }
   }
 
+  // Only a connector's address, without its tools.
+  connectorUrl(id: string): string | undefined {
+    const r = this.db.prepare('SELECT url FROM connectors WHERE id = ?').get(id) as Row | undefined
+    return str(r?.['url']) || undefined
+  }
+
   private toConnector(r: Row): Omit<Connector, 'status' | 'error'> {
     const id = str(r['id'])
     return {
@@ -2219,13 +2808,27 @@ export class Db {
       icon: r['icon'] ? str(r['icon']) : undefined,
       scope: r['scope'] === 'person' ? 'person' : 'team',
       timeoutSeconds: typeof r['timeout_seconds'] === 'number' ? r['timeout_seconds'] : undefined,
-      tools: this.tools(id).map(({ inputSchema: _, ...t }) => t)
+      ...(r['node_seen'] ? { seenAt: Number(r['node_seen']) } : {}),
+      tools: (this.db.prepare(`SELECT ${TOOL_COLUMNS} FROM connector_tools WHERE connector_id = ? ORDER BY rowid`).all(id) as Row[]).map((t) => this.toTool(t))
     }
   }
 
   // The picture a connector wears; null goes back to the store's mark (or the icon of its kind).
   setConnectorIcon(id: string, icon: string | null): void {
     this.db.prepare('UPDATE connectors SET icon = ? WHERE id = ?').run(icon, id)
+  }
+
+  // The key each lent computer last signed in with, by connector. Apart from connectors(), which the pages get.
+  nodeKeys(): Map<string, string> {
+    return new Map((this.db.prepare('SELECT id, node_key FROM connectors WHERE node_key IS NOT NULL').all() as Row[]).map((r) => [str(r['id']), str(r['node_key'])]))
+  }
+
+  setNodeKey(id: string, key: string | undefined): void {
+    this.db.prepare('UPDATE connectors SET node_key = ? WHERE id = ?').run(key ?? null, id)
+  }
+
+  sawNode(id: string, at = Date.now()): void {
+    this.db.prepare('UPDATE connectors SET node_seen = ? WHERE id = ?').run(at, id)
   }
 
   // Custom per-call timeout in seconds; null goes back to the 120 s default.
@@ -2321,33 +2924,40 @@ export class Db {
 
   tools(connectorId: string): (ConnectorTool & { inputSchema: Record<string, unknown> })[] {
     const rows = this.db.prepare('SELECT * FROM connector_tools WHERE connector_id = ? ORDER BY rowid').all(connectorId) as Row[]
-    return rows.map((r) => {
-      // What the server said can't be loosened: a class under its floor reads as the floor, its high-risk mark holds.
-      const floor = r['cls_floor'] ? (str(r['cls_floor']) as ToolClass) : undefined
-      const locked = r['remote_high_risk'] === 1
-      return {
-        name: str(r['name']),
-        description: str(r['description']),
-        inputSchema: JSON.parse(str(r['input_schema']) || '{}') as Record<string, unknown>,
-        cls: stricter(str(r['cls']) as ToolClass, floor),
-        enabled: r['enabled'] === 1,
-        highRisk: r['high_risk'] === 1 || locked,
-        isNew: r['is_new'] === 1,
-        ...(floor ? { floor } : {}),
-        ...(locked ? { lockedHighRisk: true } : {})
-      }
-    })
+    return rows.map((r) => ({ ...this.toTool(r), inputSchema: JSON.parse(str(r['input_schema']) || '{}') as Record<string, unknown> }))
+  }
+
+  // One of them as it is now, without its schema: asked at every call.
+  tool(connectorId: string, name: string): ConnectorTool | undefined {
+    const r = this.db.prepare(`SELECT ${TOOL_COLUMNS} FROM connector_tools WHERE connector_id = ? AND name = ?`).get(connectorId, name) as Row | undefined
+    return r && this.toTool(r)
+  }
+
+  private toTool(r: Row): ConnectorTool {
+    // What the server said can't be loosened: a class under its floor reads as the floor, its high-risk mark holds.
+    const floor = r['cls_floor'] ? (str(r['cls_floor']) as ToolClass) : undefined
+    const locked = r['remote_high_risk'] === 1
+    return {
+      name: str(r['name']),
+      description: str(r['description']),
+      cls: stricter(str(r['cls']) as ToolClass, floor),
+      enabled: r['enabled'] === 1,
+      highRisk: r['high_risk'] === 1 || locked,
+      isNew: r['is_new'] === 1,
+      ...(floor ? { floor } : {}),
+      ...(locked ? { lockedHighRisk: true } : {})
+    }
   }
 
   // Applies the server's current tool list. On the first sync every tool comes
-  // in enabled; afterwards, tools the server adds come in disabled and flagged.
+  // in enabled, except the ones the catalog turns off; afterwards, tools the server adds come in disabled and flagged.
   // `cls`: the class the rules give the tool now; `legacyCls`, the one the rules before outbound verbs
   // gave it, which tells an automatic class from a hand-picked one on a tool synced before cls_auto.
   // A class still automatic follows the rules; one chosen by hand stays.
   // `floor` and `highRisk`: what the server says can't be loosened here (a node's command, its owner's mark).
   // `prune` false: a list from one person's account, which adds what it has and takes nothing away
   // (another person's account may list more).
-  syncTools(connectorId: string, listed: { name: string; description: string; inputSchema: Record<string, unknown>; cls: ToolClass; legacyCls?: ToolClass; floor?: ToolClass; highRisk?: boolean }[], prune = true): void {
+  syncTools(connectorId: string, listed: { name: string; description: string; inputSchema: Record<string, unknown>; cls: ToolClass; legacyCls?: ToolClass; floor?: ToolClass; highRisk?: boolean; on?: boolean; off?: boolean }[], prune = true): void {
     this.tx(() => {
       const first = !(this.db.prepare('SELECT synced FROM connectors WHERE id = ?').get(connectorId) as { synced: number } | undefined)?.synced
       const stored = new Map((this.db.prepare('SELECT name, cls, cls_auto FROM connector_tools WHERE connector_id = ?').all(connectorId) as Row[]).map((r) => [str(r['name']), { cls: str(r['cls']), auto: r['cls_auto'] == null ? undefined : str(r['cls_auto']) }]))
@@ -2361,7 +2971,7 @@ export class Db {
         } else {
           this.db
             .prepare('INSERT INTO connector_tools (connector_id, name, description, input_schema, cls, cls_auto, cls_floor, remote_high_risk, enabled, high_risk, is_new) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)')
-            .run(connectorId, t.name, t.description, JSON.stringify(t.inputSchema), stricter(t.cls, t.floor), t.cls, t.floor ?? null, t.highRisk ? 1 : 0, first ? 1 : 0, first ? 0 : 1)
+            .run(connectorId, t.name, t.description, JSON.stringify(t.inputSchema), stricter(t.cls, t.floor), t.cls, t.floor ?? null, t.highRisk ? 1 : 0, t.off ? 0 : first || t.on ? 1 : 0, first || t.on ? 0 : 1)
         }
       }
       const known = stored.keys()
@@ -2404,7 +3014,7 @@ export class Db {
   private toApproval(r: Row): Approval {
     // One saved under a tool's old Portuguese name reads as today's call (src/shared/tool-aliases.ts).
     const call = upgradeCall(str(r['tool']), JSON.parse(str(r['args'])) as Record<string, unknown>)
-    return {
+    const a: Approval = {
       id: str(r['id']),
       hash: str(r['hash']),
       agentId: str(r['agent_id']),
@@ -2430,6 +3040,7 @@ export class Db {
       ...(r['checked'] ? { checked: str(r['checked']) } : {}),
       ...(r['sources'] ? { sources: JSON.parse(str(r['sources'])) as ApprovalSource[] } : {})
     }
+    return { ...a, canAlways: canAlways(a) }
   }
 
   // The latest replies that ended badly, newest first: what went wrong, never what was said.
@@ -2451,6 +3062,16 @@ export class Db {
   // What the workspace switcher counts, often: only the pending ones, from their index.
   pendingApprovals(): number {
     return Number((this.db.prepare("SELECT COUNT(*) AS n FROM approvals WHERE state = 'pending'").get() as { n: number }).n)
+  }
+
+  // The approvals still waiting, wherever they are, oldest first: not every one ever decided.
+  approvalsWaiting(): Approval[] {
+    return (this.db.prepare("SELECT * FROM approvals WHERE state = 'pending' ORDER BY created_at").all() as Row[]).map((r) => this.toApproval(r))
+  }
+
+  // The approvals still waiting in one conversation, oldest first.
+  pendingApprovalsIn(conversationId: string): Approval[] {
+    return (this.db.prepare("SELECT * FROM approvals WHERE state = 'pending' AND conversation_id = ? ORDER BY created_at").all(conversationId) as Row[]).map((r) => this.toApproval(r))
   }
 
   approval(id: string): Approval | undefined {
@@ -2669,6 +3290,16 @@ export class Db {
 
   artifacts(): Artifact[] {
     return (this.db.prepare('SELECT * FROM artifacts ORDER BY created_at').all() as Row[]).map((r) => this.toArtifact(r))
+  }
+
+  // What people attached in one conversation (a file of an agent's has the agent's id).
+  attachedIn(conversationId: string): Artifact[] {
+    return (this.db.prepare("SELECT * FROM artifacts WHERE conversation_id = ? AND agent_id = '' ORDER BY created_at").all(conversationId) as Row[]).map((r) => this.toArtifact(r))
+  }
+
+  // What one reply showed, oldest first.
+  artifactsOf(messageId: string): Artifact[] {
+    return (this.db.prepare('SELECT * FROM artifacts WHERE message_id = ? ORDER BY created_at, rowid').all(messageId) as Row[]).map((r) => this.toArtifact(r))
   }
 
   artifact(id: string): Artifact | undefined {
@@ -3016,16 +3647,53 @@ export class Db {
     }))
   }
 
-  addSkillVersion(v: Omit<SkillVersion, 'id'>): void {
-    this.db.prepare('INSERT INTO skill_versions (skill_id, name, description, body, by, at) VALUES (?, ?, ?, ?, ?, ?)').run(v.skillId, v.name, v.description, v.body, v.by, v.at)
+  addSkillVersion(v: Omit<SkillVersion, 'id'>): number {
+    const r = this.db.prepare('INSERT INTO skill_versions (skill_id, name, description, body, by, at) VALUES (?, ?, ?, ?, ?, ?)').run(v.skillId, v.name, v.description, v.body, v.by, v.at)
+    return Number(r.lastInsertRowid)
   }
 
   // ---------- people ----------
 
+  personByEmail(email: string): Person | undefined {
+    const row = this.db.prepare('SELECT * FROM people WHERE email = ? COLLATE NOCASE AND removed_at IS NULL').get(email) as Row | undefined
+    return row && this.toPerson(row)
+  }
+
+  // `by`: someone else wrote it (Pessoas › Pedir e-mail), and when. Unset: the person showed it is theirs.
+  setEmail(id: string, email: string | null, by?: string, at = Date.now()): void {
+    this.db.prepare('UPDATE people SET email = ?, email_by = ?, email_at = ? WHERE id = ? AND removed_at IS NULL').run(email, email && by ? by : null, email && by ? at : null, id)
+  }
+
+  saveStepOutput(messageId: string, stepId: string, text: string): void {
+    if (this.deletedMessages.has(messageId)) return
+    this.db.prepare('INSERT INTO step_outputs (message_id, step_id, text) VALUES (?, ?, ?) ON CONFLICT (message_id, step_id) DO UPDATE SET text = excluded.text').run(messageId, stepId, text)
+  }
+
+  stepOutput(messageId: string, stepId: string): string | undefined {
+    const row = this.db.prepare('SELECT text FROM step_outputs WHERE message_id = ? AND step_id = ?').get(messageId, stepId) as Row | undefined
+    return row ? str(row['text']) : undefined
+  }
+
+  // When a person's device key was made, or undefined if it isn't theirs.
+  keyCreatedAt(personId: string, hash: string): number | undefined {
+    const row = this.db.prepare('SELECT created_at FROM person_keys WHERE hash = ? AND person_id = ?').get(hash, personId) as Row | undefined
+    return row ? Number(row['created_at']) : undefined
+  }
+
+  // A person's devices that came in from a moment on are signed out; their hashes, to close their lines.
+  removePersonKeysSince(personId: string, since: number): string[] {
+    return this.tx(() => {
+      const hashes = (this.db.prepare('SELECT hash FROM person_keys WHERE person_id = ? AND created_at >= ?').all(personId, since) as Row[]).map((r) => str(r['hash']))
+      this.db.prepare('INSERT OR IGNORE INTO removed_keys (hash, person_id, removed_at) SELECT hash, person_id, ? FROM person_keys WHERE person_id = ? AND created_at >= ?').run(Date.now(), personId, since)
+      this.db.prepare('DELETE FROM person_keys WHERE person_id = ? AND created_at >= ?').run(personId, since)
+      return hashes
+    })
+  }
+
   private toPerson(r: Row): Person {
     const until = r['delegate_until'] == null ? undefined : Number(r['delegate_until'])
     const access = parseAccess(r['access'])
-    return { id: str(r['id']), name: str(r['name']), role: str(r['role']) as Role, about: str(r['about']), ...(r['picture'] ? { picture: str(r['picture']) } : {}), ...(r['delegate_to'] && until ? { delegateTo: str(r['delegate_to']), delegateUntil: until } : {}), ...(access ? { access } : {}) }
+    return { id: str(r['id']), ...(r['email'] ? { email: str(r['email']) } : {}), ...(r['email'] && r['email_by'] ? { emailBy: str(r['email_by']), emailAt: Number(r['email_at']) } : {}), name: str(r['name']), role: str(r['role']) as Role, about: str(r['about']), ...(r['picture'] ? { picture: str(r['picture']) } : {}), ...(r['delegate_to'] && until ? { delegateTo: str(r['delegate_to']), delegateUntil: until } : {}), ...(access ? { access } : {}) }
   }
 
   // The one owner, from the migration on; read once (every legacy message row asks).
@@ -3041,6 +3709,23 @@ export class Db {
   // Whether the owner has said their name (a server asks once).
   ownerNamed(): boolean {
     return (this.db.prepare("SELECT named FROM people WHERE role = 'owner'").get() as Row | undefined)?.['named'] === 1
+  }
+
+  // What decides whether a panel is for this Tucano (core/panels.ts). It stays here. `here`: on the person's computer,
+  // where each key of theirs is a phone; on a server a key may be a browser, so only the ones that take notifications.
+  panelFacts(here: boolean, now = Date.now()): { days: number; sent: number; phone: boolean; routines: boolean; failing: boolean; happy: boolean } {
+    const you = this.ownerId()
+    const n = (sql: string, ...args: string[]): number => Number((this.db.prepare(sql).get(...args) as Row)['n'] ?? 0)
+    const last = (this.db.prepare("SELECT json_extract(run, '$.status') AS status, json_extract(run, '$.endedAt') AS ended FROM messages WHERE author_kind = 'agent' AND run IS NOT NULL ORDER BY at DESC, id DESC LIMIT 4").all() as Row[]).filter((r) => r['ended'])
+    const wrong = last.filter((r) => r['status'] === 'failed').length
+    return {
+      days: Math.floor((now - (n('SELECT MIN(at) AS n FROM messages WHERE author_id = ?', you) || now)) / 86_400_000), // since the first thing they wrote
+      sent: n('SELECT COUNT(*) AS n FROM (SELECT 1 FROM messages WHERE author_id = ? LIMIT 10000)', you),
+      phone: here ? n('SELECT COUNT(*) AS n FROM person_keys WHERE person_id = ?', you) > 0 : this.pushTargets([you]).length > 0,
+      routines: n('SELECT COUNT(*) AS n FROM routines WHERE enabled = 1') > 0,
+      failing: last[0]?.['status'] === 'failed' && wrong >= 2 && now - Number(last[0]['ended']) < 86_400_000,
+      happy: last[0]?.['status'] === 'done' && now - Number(last[0]['ended']) < 5 * 60_000
+    }
   }
 
   // Who has access now; `removed`: also those whose access ended (kept for 30 days). With when each
@@ -3117,7 +3802,7 @@ export class Db {
   // was purged can't come back as themselves (the caller refuses it); the sweep counts from a new removal.
   // Their DM routines come back on or off as they were (the caller schedules the ones on); returns those.
   restorePerson(id: string, patch: { name: string; role: Exclude<Role, 'owner'>; about: string }): string[] {
-    this.db.prepare('UPDATE people SET removed_at = NULL, purged_at = NULL, name = ?, role = ?, about = ? WHERE id = ? AND purged_at IS NULL').run(patch.name, patch.role, patch.about, id)
+    this.db.prepare('UPDATE people SET removed_at = NULL, email = NULL, email_by = NULL, email_at = NULL, purged_at = NULL, name = ?, role = ?, about = ? WHERE id = ? AND purged_at IS NULL').run(patch.name, patch.role, patch.about, id)
     // A set-aside channel's stay held: they come back with the channel (restoreChannel), not with the person.
     const live = 'conversation_id NOT IN (SELECT id FROM conversations WHERE archived = 1)'
     const on = (this.db.prepare(`SELECT id FROM routines WHERE owner = ? AND held = 1 AND ${live}`).all(id) as Row[]).map((r) => str(r['id']))
@@ -3264,6 +3949,7 @@ export class Db {
     return {
       id: str(r['hash']),
       role: str(r['role']) as Invite['role'],
+      ...(r['email'] ? { email: str(r['email']) } : {}),
       about: str(r['about']),
       ...(r['name'] ? { name: str(r['name']) } : {}),
       ...(r['restore'] ? { restore: str(r['restore']) } : {}),
@@ -3277,8 +3963,8 @@ export class Db {
 
   saveInvite(i: Omit<Invite, 'usedAt' | 'usedBy'>): void {
     this.db
-      .prepare('INSERT INTO invites (hash, role, about, name, restore, created_by, created_at, expires_at, access) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(i.id, i.role, i.about, i.name || null, i.restore ?? null, i.createdBy, i.createdAt, i.expiresAt, i.access ? JSON.stringify(i.access) : null)
+      .prepare('INSERT INTO invites (hash, role, about, name, restore, created_by, created_at, expires_at, access, email) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(i.id, i.role, i.about, i.name || null, i.restore ?? null, i.createdBy, i.createdAt, i.expiresAt, i.access ? JSON.stringify(i.access) : null, i.email ?? null)
   }
 
   invites(): Invite[] {
@@ -3348,6 +4034,9 @@ export class Db {
       const routines = (this.db.prepare(`SELECT id FROM routines WHERE owner = ? AND NOT ${inDms}`).all(personId, personId) as Row[]).map((r) => str(r['id']))
       this.db.prepare(`UPDATE routines SET owner = ? WHERE owner = ? AND NOT ${inDms}`).run(owner, personId, personId)
       this.db.prepare('DELETE FROM routine_watchers WHERE person_id = ?').run(personId)
+      this.db.prepare('DELETE FROM reaches WHERE person_id = ?').run(personId)
+      this.db.prepare('DELETE FROM waiting WHERE person_id = ?').run(personId)
+      this.db.prepare('DELETE FROM changes WHERE person_id = ?').run(personId)
       this.db.prepare('UPDATE people SET delegate_to = NULL, delegate_until = NULL WHERE delegate_to = ?').run(personId)
       return { agents, routines: [...routines, ...channels.flatMap((c) => (this.db.prepare('SELECT id FROM routines WHERE conversation_id = ? AND owner = ?').all(c.id, c.to) as Row[]).map((r) => str(r['id'])))], channels }
     })
@@ -3409,7 +4098,7 @@ export class Db {
       this.db.prepare('DELETE FROM telemetry_people WHERE person_id = ?').run(personId)
       this.db.prepare('DELETE FROM routine_watchers WHERE person_id = ?').run(personId)
       this.db.prepare('DELETE FROM invites WHERE restore = ? AND used_at IS NULL').run(personId)
-      this.db.prepare("UPDATE people SET purged_at = ?, prefs = '{}', about = '', delegate_to = NULL, delegate_until = NULL WHERE id = ? AND removed_at IS NOT NULL").run(now, personId)
+      this.db.prepare("UPDATE people SET purged_at = ?, email = NULL, email_by = NULL, email_at = NULL, prefs = '{}', about = '', delegate_to = NULL, delegate_until = NULL WHERE id = ? AND removed_at IS NOT NULL").run(now, personId)
       return { dms, routines, artifacts, appPages }
     })
   }
@@ -3418,6 +4107,8 @@ export class Db {
   // log emptied (a purge's deletes would otherwise linger on disk until overwritten). Rare: a purge.
   scrub(): void {
     this.db.exec('PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA wal_checkpoint(TRUNCATE);')
+    // A copy being written still reads the old pages, which keeps them on disk: they go when it ends (backupAside).
+    this.scrubLeft = this.copying > 0
   }
 
   // ---------- questions ----------
@@ -3465,10 +4156,139 @@ export class Db {
     return (this.db.prepare("SELECT * FROM questions WHERE state = 'open' ORDER BY created_at").all() as Row[]).map((r) => this.toQuestion(r))
   }
 
+  // ---------- agents writing first (src/core/reach.ts) ----------
+
+  reaches(personId: string): ReachRow[] {
+    return (this.db.prepare('SELECT * FROM reaches WHERE person_id = ? ORDER BY at').all(personId) as Row[]).map((r) => ({
+      key: str(r['key']),
+      state: str(r['state']) as ReachRow['state'],
+      at: Number(r['at']),
+      ...(r['conversation_id'] ? { conversationId: str(r['conversation_id']) } : {}),
+      ...(r['message_id'] ? { messageId: str(r['message_id']) } : {}),
+      ...(r['held_at'] ? { heldAt: Number(r['held_at']) } : {})
+    }))
+  }
+
+  saveReach(personId: string, r: ReachRow): void {
+    this.db
+      .prepare('INSERT INTO reaches (person_id, key, state, conversation_id, message_id, held_at, at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (person_id, key) DO UPDATE SET state = excluded.state, conversation_id = excluded.conversation_id, message_id = excluded.message_id, held_at = excluded.held_at, at = excluded.at')
+      .run(personId, r.key, r.state, r.conversationId ?? null, r.messageId ?? null, r.heldAt ?? null, r.at)
+  }
+
+  dropReachesBefore(at: number): void {
+    this.db.prepare("DELETE FROM reaches WHERE at < ? AND state <> 'muted'").run(at)
+  }
+
+  // What a person wrote since a time, everywhere, newest first: their own words, not what a harness sent as them.
+  wroteSince(personId: string, since: number, limit: number): Message[] {
+    return (this.db.prepare("SELECT * FROM messages WHERE author_id = ? AND author_kind = 'person' AND at >= ? AND via IS NULL ORDER BY at DESC LIMIT ?").all(personId, since, limit) as Row[]).map((r) => this.toMessage(r))
+  }
+
+  // The first agent that answered a message, wherever the answer went (its thread, or the conversation).
+  answeredBy(m: Message): string | undefined {
+    const r = this.db.prepare("SELECT author_id FROM messages WHERE conversation_id = ? AND at >= ? AND author_kind = 'agent' AND json_extract(run, '$.replyTo') = ? ORDER BY at LIMIT 1").get(m.conversationId, m.at, m.id) as Row | undefined
+    return r && str(r['author_id'])
+  }
+
+  // How a routine's last runs ended, newest first.
+  routineReplies(routineId: string, limit: number): Message[] {
+    const asks = this.db.prepare("SELECT id, conversation_id, at FROM messages WHERE author_kind = 'routine' AND author_id = ? ORDER BY at DESC LIMIT ?").all(routineId, limit) as Row[]
+    const reply = this.db.prepare("SELECT * FROM messages WHERE conversation_id = ? AND at >= ? AND author_kind = 'agent' AND json_extract(run, '$.routineAsk') = ? ORDER BY at LIMIT 1")
+    return asks.flatMap((a) => {
+      const r = reply.get(str(a['conversation_id']), Number(a['at']), str(a['id'])) as Row | undefined
+      return r ? [this.toMessage(r)] : []
+    })
+  }
+
+  // ---------- answers that got old (src/core/stale.ts) ----------
+
+  // Stretches of conversation with something said after what was read of them, quiet since `before`. A thread is
+  // one; so is a conversation's talk outside threads, or each message that opens one where it answers in threads.
+  quietStretches(before: number, since: number): Stretch[] {
+    const rows = this.db
+      .prepare(
+        `SELECT t.conversation_id, t.stretch, t.last, COALESCE(r.until, 0) AS until FROM (
+           SELECT m.conversation_id, CASE WHEN m.thread_id IS NOT NULL THEN m.thread_id WHEN c.threads THEN m.id ELSE '' END AS stretch, MAX(m.at) AS last
+           FROM conversations c CROSS JOIN messages m ON m.conversation_id = c.id
+           WHERE COALESCE(c.archived, 0) = 0 AND m.at > ? AND m.author_kind <> 'system' GROUP BY 1, 2
+         ) t LEFT JOIN stale_read r ON r.conversation_id = t.conversation_id AND r.stretch = t.stretch
+         WHERE t.last < ? AND t.last > COALESCE(r.until, 0) ORDER BY t.last`
+      )
+      .all(since, before) as Row[]
+    return rows.map((r) => ({ conversationId: str(r['conversation_id']), stretch: str(r['stretch']), last: Number(r['last']), until: Number(r['until']) }))
+  }
+
+  saveStaleRead(s: Pick<Stretch, 'conversationId' | 'stretch'>, until: number): void {
+    this.db.prepare('INSERT INTO stale_read (conversation_id, stretch, until) VALUES (?, ?, ?) ON CONFLICT (conversation_id, stretch) DO UPDATE SET until = excluded.until').run(s.conversationId, s.stretch, until)
+  }
+
+  private toWaiting(r: Row): Waiting {
+    return { id: str(r['id']), personId: str(r['person_id']), conversationId: str(r['conversation_id']), messageId: str(r['message_id']), ...(r['agent_id'] ? { agentId: str(r['agent_id']) } : {}), who: str(r['who']), wants: str(r['wants']), told: str(r['told']), said: str(r['said']), state: str(r['state']) as Waiting['state'], at: Number(r['at']) }
+  }
+
+  // Newest first.
+  openWaiting(personId: string, since: number): Waiting[] {
+    return (this.db.prepare("SELECT * FROM waiting WHERE state = 'open' AND person_id = ? AND at > ? ORDER BY at DESC").all(personId, since) as Row[]).map((r) => this.toWaiting(r))
+  }
+
+  waiting(id: string): Waiting | undefined {
+    const r = this.db.prepare('SELECT * FROM waiting WHERE id = ?').get(id) as Row | undefined
+    return r && this.toWaiting(r)
+  }
+
+  saveWaiting(w: Waiting): void {
+    this.db
+      .prepare(
+        'INSERT INTO waiting (id, person_id, conversation_id, message_id, agent_id, who, wants, told, said, state, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET conversation_id = excluded.conversation_id, message_id = excluded.message_id, agent_id = excluded.agent_id, who = excluded.who, wants = excluded.wants, told = excluded.told, said = excluded.said, state = excluded.state, at = excluded.at'
+      )
+      .run(w.id, w.personId, w.conversationId, w.messageId, w.agentId ?? null, w.who, w.wants, w.told, w.said, w.state, w.at)
+  }
+
+  private toChange(r: Row): Change {
+    return { id: str(r['id']), personId: str(r['person_id']), conversationId: str(r['conversation_id']), messageId: str(r['message_id']), what: str(r['what']), said: str(r['said']), at: Number(r['at']) }
+  }
+
+  // The changes not looked at yet against who is waiting, oldest first.
+  newChanges(personId: string, since: number): Change[] {
+    return (this.db.prepare('SELECT * FROM changes WHERE matched = 0 AND person_id = ? AND at > ? ORDER BY at').all(personId, since) as Row[]).map((r) => this.toChange(r))
+  }
+
+  change(id: string): Change | undefined {
+    const r = this.db.prepare('SELECT * FROM changes WHERE id = ?').get(id) as Row | undefined
+    return r && this.toChange(r)
+  }
+
+  saveChange(c: Change): void {
+    this.db.prepare('INSERT OR IGNORE INTO changes (id, person_id, conversation_id, message_id, what, said, at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(c.id, c.personId, c.conversationId, c.messageId, c.what, c.said, c.at)
+  }
+
+  changeMatched(id: string): void {
+    this.db.prepare('UPDATE changes SET matched = 1 WHERE id = ?').run(id)
+  }
+
+  private toMatch(r: Row): Match {
+    return { changeId: str(r['change_id']), waitingId: str(r['waiting_id']), verdict: str(r['verdict']) as Match['verdict'], missing: str(r['missing']), state: str(r['state']) as Match['state'], at: Number(r['at']) }
+  }
+
+  // Each change and who it answers, once ever.
+  saveMatch(m: Match): void {
+    this.db.prepare('INSERT INTO change_matches (change_id, waiting_id, verdict, missing, state, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (change_id, waiting_id) DO UPDATE SET state = excluded.state, at = excluded.at').run(m.changeId, m.waitingId, m.verdict, m.missing, m.state, m.at)
+  }
+
+  matches(personId: string, state: Match['state']): Match[] {
+    return (this.db.prepare('SELECT m.* FROM change_matches m JOIN changes c ON c.id = m.change_id WHERE c.person_id = ? AND m.state = ? ORDER BY c.at, m.at').all(personId, state) as Row[]).map((r) => this.toMatch(r))
+  }
+
+  dropStaleBefore(waiting: number, changes: number): void {
+    this.db.prepare('DELETE FROM waiting WHERE at < ?').run(waiting)
+    this.db.prepare('DELETE FROM changes WHERE at < ?').run(changes)
+    this.db.prepare('DELETE FROM stale_read WHERE until < ?').run(changes)
+  }
+
   // ---------- jobs (src/core/jobs.ts) ----------
 
   saveJob(j: Job): void {
-    if (!this.conversation(j.conversationId)) return
+    if (!this.conversationOwner(j.conversationId)) return
     this.db.prepare('INSERT INTO jobs (id, conversation_id, state, data, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state, data = excluded.data').run(j.id, j.conversationId, j.state, JSON.stringify(j), j.createdAt)
   }
 
@@ -3482,6 +4302,46 @@ export class Db {
     }
   }
 
+  // ---------- commands left running (src/core/background.ts) ----------
+
+  saveBackground(b: Background): void {
+    if (!this.conversationOwner(b.conversationId)) return
+    this.db.prepare('INSERT INTO background (id, conversation_id, state, told, data, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state, told = excluded.told, data = excluded.data').run(b.id, b.conversationId, b.state, b.told ? 1 : 0, JSON.stringify(b), b.startedAt)
+  }
+
+  background(id: string): Background | undefined {
+    const r = this.db.prepare('SELECT data FROM background WHERE id = ?').get(id) as { data: string } | undefined
+    return r && (JSON.parse(r.data) as Background)
+  }
+
+  // Those still running, or ended with their agent not called back yet.
+  openBackground(): Background[] {
+    return (this.db.prepare('SELECT data FROM background WHERE told = 0 ORDER BY created_at').all() as { data: string }[]).map((r) => JSON.parse(r.data) as Background)
+  }
+
+  // ---------- separate copies of a project (src/core/work-copies.ts) ----------
+
+  // One opened already stays whose it was.
+  addWorkCopy(c: WorkCopy): void {
+    this.db.prepare('INSERT OR IGNORE INTO work_copies (id, agent_id, conversation_id, data, created_at) VALUES (?, ?, ?, ?, ?)').run(c.id, c.agentId, c.conversationId, JSON.stringify(c), c.createdAt)
+  }
+
+  workCopies(): WorkCopy[] {
+    return (this.db.prepare('SELECT data FROM work_copies ORDER BY created_at').all() as { data: string }[]).map((r) => JSON.parse(r.data) as WorkCopy)
+  }
+
+  workCopiesOf(agentId: string, conversationId: string): WorkCopy[] {
+    return (this.db.prepare('SELECT data FROM work_copies WHERE agent_id = ? AND conversation_id = ? ORDER BY created_at').all(agentId, conversationId) as { data: string }[]).map((r) => JSON.parse(r.data) as WorkCopy)
+  }
+
+  saveWorkCopy(c: WorkCopy): void {
+    this.db.prepare('UPDATE work_copies SET data = ? WHERE id = ?').run(JSON.stringify(c), c.id)
+  }
+
+  dropWorkCopy(id: string): void {
+    this.db.prepare('DELETE FROM work_copies WHERE id = ?').run(id)
+  }
+
   // ---------- delegations ----------
 
   private toDelegation(r: Row): Delegation {
@@ -3493,10 +4353,13 @@ export class Db {
       rootId: str(r['root_id']),
       ...(r['thread_id'] ? { threadId: str(r['thread_id']) } : {}),
       originConversationId: str(r['origin_conversation_id']),
+      ...(r['blocked'] ? { blocked: str(r['blocked']) } : {}),
       ...(r['origin_thread_id'] ? { originThreadId: str(r['origin_thread_id']) } : {}),
       originMessageId: str(r['origin_message_id']),
       requestedBy: str(r['requested_by']),
       text: str(r['text']),
+      ...(r['subject'] ? { subject: str(r['subject']) } : {}),
+      ...(r['piece'] ? { piece: str(r['piece']) } : {}),
       ...(r['done'] ? { done: str(r['done']) } : {}),
       ...(r['due_at'] ? { dueAt: Number(r['due_at']) } : {}),
       state: str(r['state']) as Delegation['state'],
@@ -3509,6 +4372,8 @@ export class Db {
       ...(r['late_told'] === 1 ? { lateTold: true } : {}),
       ...(r['approval'] ? { approval: str(r['approval']) } : {}),
       ...(r['private'] === 1 ? { private: true as const } : {}),
+      ...(r['askers'] ? { askers: idList(r['askers']) } : {}),
+      ...(r['missed'] ? { missed: str(r['missed']) } : {}),
       createdAt: Number(r['created_at']),
       ...(r['ended_at'] ? { endedAt: Number(r['ended_at']) } : {})
     }
@@ -3522,6 +4387,7 @@ export class Db {
          ON CONFLICT (id) DO UPDATE SET origin_conversation_id = excluded.origin_conversation_id, origin_thread_id = excluded.origin_thread_id, origin_message_id = excluded.origin_message_id, requested_by = excluded.requested_by, text = excluded.text, done = excluded.done, due_at = excluded.due_at, state = excluded.state, asking = excluded.asking, asking_told = excluded.asking_told, parked_told = excluded.parked_told, nudges = excluded.nudges, result = excluded.result, told = excluded.told, late_told = excluded.late_told, approval = excluded.approval, created_at = excluded.created_at, ended_at = excluded.ended_at`
       )
       .run(d.id, d.from, d.to, d.conversationId, d.rootId, d.threadId ?? null, d.originConversationId, d.originThreadId ?? null, d.originMessageId, d.requestedBy, d.text, d.done ?? null, d.dueAt ?? null, d.state, d.asking ?? null, d.asking && d.askingTold ? 1 : 0, d.parkedTold ? 1 : 0, d.nudges ?? 0, d.result ?? null, d.told ? 1 : 0, d.lateTold ? 1 : 0, d.approval ?? null, d.private ? 1 : 0, d.createdAt, d.endedAt ?? null)
+    this.db.prepare('UPDATE delegations SET blocked = ?, askers = ?, missed = ?, subject = ?, piece = ? WHERE id = ?').run(d.blocked?.trim() || null, d.askers?.length ? JSON.stringify(d.askers) : null, d.missed ?? null, d.subject ?? null, d.piece ?? null, d.id)
   }
 
   delegation(id: string): Delegation | undefined {
@@ -3584,9 +4450,19 @@ export class Db {
     return rows.map((r) => this.toDelegation(r))
   }
 
+  openDelegationsFrom(from: string, originConversationId: string, originThreadId?: string): Delegation[] {
+    return this.delegationsAtOrigin(from, originConversationId, originThreadId, true)
+  }
+
   // What `from` asked for from one place (a conversation, or a thread of it), oldest first.
   delegationsFrom(from: string, originConversationId: string, originThreadId?: string): Delegation[] {
-    const rows = this.db.prepare(`SELECT * FROM delegations WHERE from_agent = ? AND origin_conversation_id = ? AND ${originThreadId ? 'origin_thread_id = ?' : 'origin_thread_id IS NULL'} ORDER BY created_at`).all(...[from, originConversationId, ...(originThreadId ? [originThreadId] : [])]) as Row[]
+    return this.delegationsAtOrigin(from, originConversationId, originThreadId, false)
+  }
+
+  private delegationsAtOrigin(from: string, originConversationId: string, originThreadId: string | undefined, open: boolean): Delegation[] {
+    const thread = originThreadId ? 'origin_thread_id = ?' : 'origin_thread_id IS NULL'
+    const state = open ? " AND state = 'open'" : ''
+    const rows = this.db.prepare(`SELECT * FROM delegations WHERE from_agent = ? AND origin_conversation_id = ? AND ${thread}${state} ORDER BY created_at`).all(from, originConversationId, ...(originThreadId ? [originThreadId] : [])) as Row[]
     return rows.map((r) => this.toDelegation(r))
   }
 

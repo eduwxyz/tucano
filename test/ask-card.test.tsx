@@ -34,25 +34,37 @@ describe('the decisions card', () => {
   it("shows the agent's options (3 at most) and always Something else after them, one decision at a time", () => {
     const html = renderToStaticMarkup(<AskCard id="m1" questions={decisions} mode="answer" badge="Esperando você" />)
     expect(html.match(/class="ask-option[ "]/g)).toHaveLength(4)
-    expect(html).toContain('Outra coisa…')
+    expect(html).toContain('Outra resposta…')
     expect(html).toContain('1 de 2')
     expect(html).not.toContain('Pra quando?') // the next decision comes after this one
   })
 
+  it('shows why a decision is asked, above its options, and offers to have it explained again', () => {
+    const why: Decision[] = [{ question: 'Qual número mostrar?', context: 'Hoje o cache conta 1/10: 100 mil tokens aparecem como 28 mil.', kind: 'single', options: [{ label: 'Total real', recommended: true }, { label: 'Ponderado' }] }]
+    const html = renderToStaticMarkup(<AskCard id="m1" questions={why} mode="answer" badge="Esperando você" />)
+    expect(html).toContain('class="ask__context')
+    expect(html.indexOf('ask__context')).toBeLessThan(html.indexOf('ask-option'))
+    expect(html).toContain('100 mil tokens aparecem como 28 mil')
+    expect(html).toContain('Não entendi')
+    // Without a context, nothing extra shows.
+    expect(renderToStaticMarkup(<AskCard id="m1" questions={decisions} mode="answer" badge="Esperando você" />)).not.toContain('ask__context')
+  })
   it('marks the recommended option, and goes with the recommendations only when every decision has one', () => {
     const picks: Decision[] = [
       { question: 'Paginação no menu?', kind: 'single', options: [{ label: 'Busca remota', recommended: true }, { label: 'Paginar' }] },
       { question: 'Onde?', kind: 'single', options: [{ label: 'Menu' }, { label: 'Topo', recommended: true }] }
     ]
     const html = renderToStaticMarkup(<AskCard id="m1" questions={picks} mode="answer" badge="Esperando você" />)
-    expect(html.match(/recomendada/g)).toHaveLength(1) // one decision at a time
-    expect(html).toContain('Pode seguir com a recomendação')
+    expect(html.match(/>recomendada</g)).toHaveLength(1) // one decision at a time (the tag, not the button that uses it)
+    expect(html).toContain('Usar a recomendada')
+    // One decision: clicking its recommended option is the same thing, so no button.
+    expect(renderToStaticMarkup(<AskCard id="m1" questions={[picks[0]!]} mode="answer" badge="Esperando você" />)).not.toContain('Usar a recomendada')
     // A free-text decision has no recommendation: the card asks as usual.
-    expect(renderToStaticMarkup(<AskCard id="m1" questions={[picks[0]!, decisions[1]!]} mode="answer" badge="Esperando você" />)).not.toContain('Pode seguir com a recomendação')
+    expect(renderToStaticMarkup(<AskCard id="m1" questions={[picks[0]!, decisions[1]!]} mode="answer" badge="Esperando você" />)).not.toContain('Usar a recomendada')
     // Someone else's to answer: they see what's recommended, not the button.
     const view = renderToStaticMarkup(<AskCard id="m1" questions={picks} mode="view" badge="Esperando Bia" />)
     expect(view.match(/recomendada/g)).toHaveLength(2)
-    expect(view).not.toContain('Pode seguir com a recomendação')
+    expect(view).not.toContain('Usar a recomendada')
   })
 
   it('answered, keeps each decision with what was chosen', () => {
@@ -90,15 +102,25 @@ describe('the decisions card', () => {
 })
 
 describe('cancelling a decisions card', () => {
-  it('offers a Cancelar button, always the last one on the right, only where the person answers, never a corner ✕', () => {
+  it('closes from a ✕ in the corner, only where the person answers; the footer is left to answering', () => {
     const answering = renderToStaticMarkup(<AskCard id="m1" questions={decisions} mode="answer" badge="Esperando você" />)
-    expect(answering).toContain('Cancelar')
-    expect(answering.indexOf('Pular')).toBeLessThan(answering.indexOf('Cancelar'))
-    expect(answering).not.toContain('Cancelar pergunta')
-    expect(answering).not.toContain('ask__cancel')
-    expect(renderToStaticMarkup(<AskCard id="m1" questions={[decisions[0]!]} mode="answer" badge="Esperando você" />)).toContain('Cancelar')
-    expect(renderToStaticMarkup(<AskCard id="m1" questions={decisions} mode="view" badge="Esperando Bia" />)).not.toContain('Cancelar')
-    expect(renderToStaticMarkup(<AskCard id="m1" questions={decisions} mode="done" badge="Respondida" />)).not.toContain('Cancelar')
+    expect(answering).toContain('ask__close')
+    expect(answering).toContain('Fechar sem responder')
+    expect(answering).not.toContain('>Cancelar<')
+    expect(answering.indexOf('ask__close')).toBeLessThan(answering.indexOf('ask__body')) // in the head, not the footer
+    expect(renderToStaticMarkup(<AskCard id="m1" questions={[decisions[0]!]} mode="answer" badge="Esperando você" />)).toContain('ask__close')
+    expect(renderToStaticMarkup(<AskCard id="m1" questions={decisions} mode="view" badge="Esperando Bia" />)).not.toContain('ask__close')
+    expect(renderToStaticMarkup(<AskCard id="m1" questions={decisions} mode="done" badge="Respondida" />)).not.toContain('ask__close')
+  })
+
+  it('waiting on me is a ticket, with no keyboard hint until I write', () => {
+    const single = renderToStaticMarkup(<AskCard id="m1" questions={[decisions[0]!]} mode="answer" badge="Esperando você" />)
+    expect(single).toContain('ask--answer ticket')
+    expect(single).not.toContain('escolhe')
+    expect(single).not.toContain('Enter confirma')
+    // A written answer: Enter and Shift+Enter are worth saying.
+    expect(renderToStaticMarkup(<AskCard id="m1" questions={[decisions[1]!]} mode="answer" badge="Esperando você" />)).toContain('Enter confirma')
+    expect(renderToStaticMarkup(<AskCard id="m1" questions={decisions} mode="done" badge="Respondida" />)).not.toContain('ticket')
   })
 
   it('cancelled, says so on every decision and does not claim it was answered', () => {

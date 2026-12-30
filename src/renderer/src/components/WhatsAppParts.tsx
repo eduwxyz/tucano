@@ -2,11 +2,12 @@
 // what happens when a message arrives, the limits) and the helpers they share.
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
-import { ALL_CHATS, limitsOf, MEDIA_OUT_MAX, replyHolder, type WhatsAppAccess, type WhatsAppChat, type WhatsAppNumber, type WhatsAppSettings } from '../../../shared/whatsapp'
+import { ALL_CHATS, isGroupChat, limitsOf, MEDIA_OUT_MAX, replyHolder, type WhatsAppAccess, type WhatsAppChat, type WhatsAppNumber, type WhatsAppSettings, type WhatsAppWake } from '../../../shared/whatsapp'
 import { call } from '../rpc'
 import { isTeam, type Agent } from '../store'
 import { confirmDialog } from './Dialogs'
 import { Card, Toggle } from './Pages'
+import { AccessPill } from './AccessPill'
 import { Select } from './Select'
 import { AgentAvatar, Icon, UsageBar } from './ui'
 
@@ -45,7 +46,7 @@ export function StatusTag({ n }: { n: WhatsAppNumber }): ReactNode {
 }
 
 function Who({ chat, all }: { chat?: WhatsAppChat; all?: boolean }): ReactNode {
-  if (all) return <span className="wa-who"><Icon name="users" size={15} /></span>
+  if (all || (chat && isGroupChat(chat.id))) return <span className="wa-who"><Icon name="users" size={15} /></span>
   return <span className="wa-who">{initialsOf(chat?.name ?? '?')}</span>
 }
 
@@ -158,21 +159,51 @@ export const holderName = (access: readonly WhatsAppAccess[], agents: readonly A
 // answers there, so this one can only read (the other two say why when hovered).
 export function ModeChoice({ value, onChange, holder }: { value: AccessMode; onChange: (mode: AccessMode) => void; holder?: string }): ReactNode {
   const taken = holder ? L('ui.whatsAppParts.holderAlreadyAnswersHere', { holder }) : undefined
-  const option = (mode: AccessMode, label: string): ReactNode => {
-    const off = mode !== 'read' && !!holder
-    return (
-      <button type="button" role="radio" data-mode={mode} aria-checked={value === mode} className={value === mode ? 'is-active' : ''} disabled={off} title={off ? taken : undefined} onClick={() => value !== mode && onChange(mode)}>
-        {label}
-      </button>
-    )
-  }
+  const off = (mode: AccessMode): boolean => mode !== 'read' && !!holder
   return (
-    <div className="segmented" role="radiogroup" aria-label={L('ui.whatsAppParts.whatTheAgentMayDo')}>
-      {option('auto', L('ui.whatsAppParts.sendsByItself'))}
-      {option('ask', L('ui.whatsAppParts.asksMeFirst'))}
-      {option('read', L('ui.whatsAppParts.readOnly'))}
+    <AccessPill
+      value={value}
+      label={L('ui.whatsAppParts.whatTheAgentMayDo')}
+      options={(
+        [
+          ['auto', L('ui.whatsAppParts.sendsByItself'), 'write'],
+          ['ask', L('ui.whatsAppParts.asksMeFirst'), 'ask'],
+          ['read', L('ui.whatsAppParts.readOnly'), 'read']
+        ] as const
+      ).map(([mode, label, tone]) => ({ value: mode, label, tone, disabled: off(mode), title: off(mode) ? taken : undefined }))}
+      onChange={onChange}
+    />
+  )
+}
+
+// In a group: only when someone calls the agent, or at every message. Shown where the agent answers.
+export function WakeChoice({ a, onChange }: { a: WhatsAppAccess; onChange: (wake: WhatsAppWake) => void }): ReactNode {
+  if (!isGroupChat(a.chat) || a.level !== 'reply') return null
+  return (
+    <div className="wa-select wa-select--wake">
+      <Select
+        aria-label={L('ui.whatsAppParts.whenItAnswersInTheGroup')}
+        value={a.wake ?? 'called'}
+        onChange={(v) => onChange(v === 'every' ? 'every' : 'called')}
+        options={[
+          { value: 'called', label: L('ui.whatsAppParts.onlyWhenCalled') },
+          { value: 'every', label: L('ui.whatsAppParts.atEveryMessage') }
+        ]}
+      />
     </div>
   )
+}
+
+// What a row lets out with nobody looking, said under it: anyone who writes, or a whole group at every message.
+export function AloneWarning({ n, a }: { n: WhatsAppNumber; a: WhatsAppAccess }): ReactNode {
+  if (a.level !== 'reply' || a.send !== 'auto' || n.kind === 'cloud') return null
+  const text = a.chat === ALL_CHATS ? L('ui.whatsAppParts.itAppliesToAnyoneTheFirst') : isGroupChat(a.chat) && a.wake === 'every' ? L('ui.whatsAppParts.everyGroupMessageAnsweredAlone') : ''
+  return text ? (
+    <p className="hint hint--warn wa-chat__warn">
+      <Icon name="shield" size={13} />
+      {text}
+    </p>
+  ) : null
 }
 
 // ---------- who may use the number ----------
@@ -230,21 +261,23 @@ function AccessRow({ n, a, holder, onChange, onRemove }: { n: WhatsAppNumber; a:
         <Who chat={chat} all={all} />
         <div className="grow">
           <strong className="wa-chat__name">{name}</strong>
-          {all ? <div className="muted small">{L('ui.whatsAppParts.whoeverWritesToThisNumber')}</div> : chat?.phone && <div className="muted small">{phoneText(chat.phone)}</div>}
+          {all ? <div className="muted small">{L('ui.whatsAppParts.whoeverWritesToThisNumber')}</div> : isGroupChat(a.chat) ? <div className="muted small">{L('ui.whatsAppParts.group')}</div> : chat?.phone && <div className="muted small">{phoneText(chat.phone)}</div>}
           {holder && <div className="muted small">{L('ui.whatsAppParts.answeredByHolder', { holder })}</div>}
         </div>
       </div>
       <div className="wa-chat__ctl">
         {!all && n.kind !== 'cloud' && n.status === 'connected' && <HistoryButton n={n} chat={a.chat} onNote={onNote} />}
-        <div className="segmented" role="radiogroup" aria-label={L('ui.whatsAppParts.whatTheAgentMayDo')}>
-          <button type="button" role="radio" aria-checked={a.level === 'read'} className={a.level === 'read' ? 'is-active' : ''} onClick={() => a.level !== 'read' && onChange({ level: 'read', send: 'ask' })}>
-            {L('ui.whatsAppParts.readOnly')}
-          </button>
-          {/* One agent answers a conversation: while another does, this one can only read. */}
-          <button type="button" role="radio" aria-checked={a.level === 'reply'} className={a.level === 'reply' ? 'is-active' : ''} disabled={!!holder} title={holder ? L('ui.whatsAppParts.holderAlreadyAnswersHere', { holder }) : undefined} onClick={() => a.level !== 'reply' && onChange({ level: 'reply' })}>
-            {L('ui.whatsAppParts.readAndReply')}
-          </button>
-        </div>
+        <AccessPill
+          value={a.level}
+          label={L('ui.whatsAppParts.whatTheAgentMayDo')}
+          options={[
+            { value: 'read', label: L('ui.whatsAppParts.readOnly'), tone: 'read' },
+            // One agent answers a conversation: while another does, this one can only read.
+            { value: 'reply', label: L('ui.whatsAppParts.readAndReply'), tone: 'write', disabled: !!holder, title: holder ? L('ui.whatsAppParts.holderAlreadyAnswersHere', { holder }) : undefined }
+          ]}
+          onChange={(level) => onChange(level === 'read' ? { level: 'read', send: 'ask' } : { level: 'reply' })}
+        />
+        <WakeChoice a={a} onChange={(wake) => onChange({ wake })} />
         {a.level === 'reply' && (
           <div className="wa-select">
             <Select
@@ -267,12 +300,7 @@ function AccessRow({ n, a, holder, onChange, onRemove }: { n: WhatsAppNumber; a:
           {note.text}
         </p>
       )}
-      {all && a.level === 'reply' && a.send === 'auto' && n.kind !== 'cloud' && (
-        <p className="hint hint--warn wa-chat__warn">
-          <Icon name="shield" size={13} />
-          {L('ui.whatsAppParts.itAppliesToAnyoneTheFirst')}
-        </p>
-      )}
+      <AloneWarning n={n} a={a} />
     </div>
   )
 }

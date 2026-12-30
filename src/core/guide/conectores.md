@@ -17,19 +17,21 @@ Com mais pessoas (veja **time**), um admin escolhe no conector **De quem é a co
 - **Do time**: uma conta só, conectada por um admin, usada pra qualquer pessoa e nos canais.
 - **De cada pessoa**: cada um conecta a sua (**Conectar a minha**, ou no card em que o agente pede). O agente usa a de quem pediu, só na DM dessa pessoa. Admins veem quem conectou, nunca a conta.
 
-No primeiro convite, e-mail, agenda e documentos viram de cada pessoa, e o dono fica com a conta que tinha. Ação sensível na conta de alguém só ela aprova, sem **sempre permitir**. Num canal valem só os do time: o que depende da conta de quem pediu segue na DM com essa pessoa, e o canal vê só que ficou pronto. Ao remover alguém, as contas dela são apagadas na hora.
+No primeiro convite, e-mail, agenda e documentos viram de cada pessoa, e o dono fica com a conta que tinha. Ação sensível na conta de alguém só ela aprova, sem **sempre permitir**. Num canal valem só os do time: o que depende da conta de quem pediu segue na DM com essa pessoa. Ao remover alguém, as contas dela são apagadas na hora.
 
 ## Personalizado
-**Adicionar personalizado** (Add custom) pra qualquer servidor MCP, inclusive os internos da empresa:
+**Adicionar personalizado** (Add custom) pra qualquer servidor MCP:
 - **Remoto (URL)**: o **URL do servidor MCP** e a **Autenticação**: **OAuth** (abre o navegador), **Token** (no cabeçalho Authorization: Bearer) ou **Nenhuma**.
-- **Local (comando)**: **Comando**, **Argumentos** e **Variáveis de ambiente** (uma por linha, NOME=valor). Roda no seu computador com o seu usuário: só adicione comandos em que você confia.
+- **Local (comando)**: **Comando**, **Argumentos** e **Variáveis de ambiente** (uma por linha, NOME=valor). Roda no seu computador, como você: só comandos em que você confia.
 
-Servidores MCP dos seus harnesses aparecem numa lista própria, com **Adicionar**.
+Pra mudar depois, **Configurações** › **Editar** no conector: os agentes mantêm o acesso, e um valor guardado só muda se você digitar por cima.
+
+**Importar MCP** traz os servidores dos seus harnesses, um ou todos.
 
 Credenciais ficam cifradas no cofre do sistema. Um token ou uma variável pode ser uma referência do 1Password (`op://Cofre/Item/campo`), lida a cada conexão. Pra trocar um token, **Token (substitui o atual)**.
 
 ## As ferramentas de um conector
-Na página do conector, cada ferramenta tem uma **Classe**: **leitura**, **escrita** ou **sensível** (enviar a outras pessoas e apagar, por padrão), e pode ser marcada **Alto risco** ou desligada. Ferramentas novas entram desligadas até você revisar. Sensíveis sempre pedem aprovação (veja **aprovacoes**).
+Na página do conector, cada ferramenta tem uma **Classe**: **leitura**, **escrita** ou **sensível** (enviar a outras pessoas e apagar, por padrão), e pode ser marcada **Alto risco** ou desligada. Novas entram desligadas. Sensíveis pedem aprovação conforme a **autonomia**.
 
 Nos agentes, o nível por conector é **Sem acesso**, **Ler** (só as de leitura) ou **Ler e escrever**.
 
@@ -38,6 +40,6 @@ Nos agentes, o nível por conector é **Sem acesso**, **Ler** (só as de leitura
 
 ## Quando dá errado
 - **precisa autorizar**: **Autorizar no navegador** e entre de novo (um OAuth renova sozinho, até o servidor recusar).
-- **não conectou**: **Conectar de novo**. Se continuar, confira endereço e login. Rede de empresa, proxy ou antivírus: veja **rede**.
+- **não conectou**: **Conectar de novo**, ou confira endereço e login. Rede de empresa, proxy ou antivírus: veja **rede**.
 - Ferramenta sumida: confira se está ligada no conector e o nível do agente; **Atualizar ferramentas**.
 - **Remover** tira o acesso de todos os agentes.

@@ -1,7 +1,7 @@
 // Missões: what's worth trying after the first message, each one checking itself off when it
 // happens (as "Primeiros passos" did). On a new install each also brings a part of the sidebar,
 // which starts short; a part with something in it shows anyway, and "Mostrar tudo de uma vez" ends it.
-import { L } from '../../../shared/lang'
+import { L, locale } from '../../../shared/lang'
 import { freshParts, MISSIONS, missionsDone, partShows, shortSidebar, type MissionFacts, type MissionId, type SidebarPart } from '../../../shared/onboarding'
 import type { ReactNode } from 'react'
 import { getState, isTeam, makeWithTuca, navigate, openTuca, updateSettings, useStore, type State, type View } from '../store'
@@ -81,7 +81,7 @@ const doIt = (id: MissionId): void => {
 }
 
 // "Fale com a Lia" as the rest of a sentence: only its first letter goes down (names keep theirs).
-const lower = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1)
+const lower = (t: string): string => t.charAt(0).toLocaleLowerCase(locale()) + t.slice(1)
 
 // At the bottom of the sidebar: how many are done, and the next one.
 export function MissionsCard(): ReactNode {

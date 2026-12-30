@@ -9,13 +9,15 @@ export type MiniAppDataOp = { op: 'list' } | { op: 'put'; id: string; value: unk
 export type MiniAppDataChange = { op: 'put'; id: string; value: unknown; by?: string; at: number } | { op: 'remove'; id: string; at: number }
 import type { HermesPreview } from './hermes-import'
 import type { Lang } from './lang'
+import type { PanelView } from './panels'
 import type { HookCheck, HookService, RoutineCalls, ExecutionFilter, ExecutionPage, ExecutionStep, TracesTest, TracesView, MessageHit, Specialty } from './types'
+import type { ProxyWhen } from './exit'
 import type { BackupSummary, RestorePreview, WikiChange, WikiGitSetup, WikiGitStatus, WikiGitTest, WikiHit, WikiPage, WikiImport, WikiPageInfo, WikiReview, WikiSource, WikiVersion, NodeInfo, NodeLogEntry } from './types'
 import type { Doc, DocAnswer, DocEvent, DocFolder, DocHit, DocsTree, DocVersion, FolderAccess } from './docs'
 import type { AppProvider, CatalogCategory, CatalogView, OwnAppGuide } from './connector-catalog'
 import type { WhatsAppAccess, WhatsAppChat, WhatsAppNumber, WhatsAppNumberInput, WhatsAppSettings, WhatsAppState, WhatsAppTemplate } from './whatsapp'
 import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } from './harness-keys'
-import type { TucaLeave, Task, TaskInput, Os, Account, AccountEngine, ActivityEntry, Delegation, Device, Inbox, Agent, BrowserInput, BrowserSessions, Approval, Artifact, ImageUpload, FileUpload, BrowserView, ComputerInfo, Connector, ConnectorInput, ConnectorScope, ConnectorTool, HarnessMcp, Conversation, EngineId, Invite, Memory, Person, PersonAccess, Role, MemoryScope, Message, Step, Routine, RoutineInput, Report, Settings, SetupState, LoginKey, LoginScreen, LocalSkill, Skill, SkillInput, SkillVersion, Trigger, UsageReport, LocalInfo, VoiceModelId, VoiceStatus, ProposalsResult, AgentApp } from './types'
+import type { TucaLeave, Task, TaskInput, Os, Account, AccountEngine, ActivityEntry, Delegation, Device, Inbox, Agent, BrowserInput, BrowserSessions, Approval, Artifact, ImageUpload, FileUpload, BrowserView, ComputerInfo, Connector, ConnectorInput, ConnectorPatch, ConnectorScope, ConnectorTool, HarnessMcp, Conversation, EngineId, Invite, Memory, Person, PersonAccess, Role, MemoryScope, Message, Step, Routine, RoutineInput, Report, Settings, SetupState, LoginKey, LoginScreen, LocalSkill, Skill, SkillInput, SkillVersion, Trigger, UsageReport, LocalInfo, VoiceModelId, VoiceStatus, ProposalsResult, AgentApp } from './types'
 import type { AccountState } from './account'
 import type { SocialLinks } from './social'
 import type { StoreAccount, StoreEntry, StoreLang, StorePublication, StoreSubmission } from './store-data'
@@ -47,6 +49,7 @@ export interface Snapshot {
   people: Person[] // everyone with access now (no keys)
   former?: Pick<Person, 'id' | 'name'>[] // those who left: their names, for what they wrote before
   you: string // the person this connection is
+  zone?: string // on a server: the time zone it has for me ('' none yet), for my window to correct (settings.timeZone)
   needsName?: boolean // a server's first access: the owner hasn't said their name yet (setMyName)
   inbox: Inbox // what waits on this person: approvals they can decide, questions to them
   delegations?: Delegation[] // work handed down the tree (src/shared/org.ts) that is open, or ended in the last day, in channels this person sees
@@ -63,6 +66,7 @@ export interface Api {
   snapshot(): Snapshot
   olderMessages(p: { conversationId: string; before: number; through?: string }): { messages: Message[]; since: number } // a page from before `before` (or back to `through`, a message to show), with their threads; since: from when it's whole now, 0 once all of it is
   threadMessages(p: { rootId: string }): Message[] // a thread whole: the message that started it and its replies
+  stepOutput(p: { messageId: string; stepId: string }): { text: string } // the whole of what a step got back (Step.outputMore), for whoever the reply was for and for admins
   runSteps(p: { ids: string[] }): Record<string, Step[]> // finished replies' steps whole, by message id, for those that came in brief (src/shared/run-brief.ts)
   artifactText(p: { id: string }): string | null // a text file an agent showed (Markdown, CSV, code), for the side panel
   revealArtifact(p: { id: string }): void // shows an artifact's file in the file manager; never opens it
@@ -70,6 +74,12 @@ export interface Api {
   sendMessage(p: { conversationId: string; text: string; images?: ImageUpload[]; files?: FileUpload[]; threadId?: string; mode?: 'steer'; steerTo?: string }): void // threadId: a reply in the thread that message started; mode 'steer': from a running reply's own pill, for that reply (steerTo), not a prompt
   typing(p: { conversationId: string; threadId?: string; opened?: boolean }): void // the person is writing there (or just opened it): what will answer gets ready
   stopRun(p: { messageId: string }): void
+  stopBackground(p: { messageId: string; id: string }): Promise<void> // a command a reply left running, from its line
+  editMessage(p: { messageId: string; text: string }): void // my own message, sent again with other words: whoever it calls answers them, and what followed the old ones stays in the version they were
+  showVersion(p: { messageId: string; n: number }): void // which version of my edited message the conversation goes on from, with what followed it there
+  deleteMessage(p: { messageId: string }): void // a message for good, with its whole thread and its files (src/shared/message-rights.ts says who may)
+  archiveThread(p: { rootId: string; archived: boolean }): void // a thread set aside, for everyone who reads the conversation; something new said in it brings it back
+  cancelRequest(p: { id: string }): void // whoever asked for a request (or an admin) stops it, and what it set off
   retryRun(p: { messageId: string; note?: string }): void // note: a direction for the new try
   continueRun(p: { messageId: string }): void // a reply paused at its budget goes on
   continueJob(p: { messageId: string }): void // the note where a job stopped on its brakes: its work goes on (src/core/jobs.ts)
@@ -147,6 +157,9 @@ export interface Api {
   installDesktop(): { opened: boolean; command: string; needsNode?: boolean }
   desktopPermissions(): void
   addConnector(p: { input: ConnectorInput }): Promise<string>
+  // A connector added by hand, changed in place: its agents keep their access and its tools their classes. Only what
+  // is given changes; `env`: a value, or null to keep the one saved (the page never has it); one left out goes.
+  updateConnector(p: { id: string; patch: ConnectorPatch }): Promise<void>
   removeConnector(p: { id: string }): void
   reconnectConnector(p: { id: string }): void
   setConnectorToken(p: { id: string; token: string }): Promise<void>
@@ -175,7 +188,7 @@ export interface Api {
   importHarnessMcp(p: { key: string }): Promise<string> // adds one as a connector; its secrets never pass through the screen
   updateTool(p: { connectorId: string; name: string; patch: Partial<Pick<ConnectorTool, 'cls' | 'enabled' | 'highRisk'>> }): void
   shareComputer(p: { connectorId: string; agentIds: string[] }): void // a computer lent to this server: exactly these agents may use it (its person or an admin)
-  decideApproval(p: { id: string; decision: 'approved' | 'refused'; reason?: string; always?: boolean }): void // always: the agent may use that tool without asking again
+  decideApproval(p: { id: string; decision: 'approved' | 'refused'; reason?: string; always?: boolean; askEach?: boolean }): void // always: the agent may use that tool without asking again; askEach: an access given asking before each use
   miniAppCall(p: { appId: string; name: string; args: Record<string, unknown>; confirmed?: boolean }): Promise<MiniAppCallResult> // a mini-app's call; one that writes only once confirmed in the window
   miniAppData(p: { appId: string; op: MiniAppDataOp }): Promise<MiniAppCallResult> // what a mini-app keeps of its own: its records and its summary line
   pinMiniApp(p: { id: string; pinned: boolean }): void // in my sidebar, or out of it
@@ -210,6 +223,9 @@ export interface Api {
   folderAction(p: { agentId: string; name: string; action: 'read_only' | 'read_write' | 'return' }): void
   openExternal(p: { url: string }): void
   saveRoutine(p: { routine: RoutineInput }): Routine // throws a message for the form
+  // The agents' browsers' own proxy: tried before it is saved (throws why it can't be used), and null removes it.
+  // With only `when`, the one saved stays and is used at another time. The answer: the address a site sees.
+  setBrowserProxy(p: { address?: string | null; when?: ProxyWhen }): Promise<{ ip?: string; country?: string }>
   setJevKey(p: { key: string | null }): Promise<void> // checks the key with TypeSafe; throws why it's refused
   probeEndpoint(p: { baseUrl: string; key?: string }): Promise<{ models: string[]; error?: string }> // an OpenAI-format address tried: what it lists, or why not
   setEndpoint(p: { baseUrl: string; models: string[]; key?: string | null }): Promise<void> // saved; key undefined keeps the saved one, null removes it
@@ -224,6 +240,7 @@ export interface Api {
   saveSkill(p: { skill: SkillInput }): Skill // throws a message for the form
   localSkills(): LocalSkill[] // the skills of the user's Claude Code, its plugins and Codex
   linkSkill(p: { source: string; agents: string[] }): Skill
+  linkSkills(p: { sources: string[]; agents: string[] }): { linked: number; failed: { source: string; error: string }[] } // several at once, for the same agents: what can't come says why
   importSkill(p: { name: string; data: string }): Skill // a .skill (zip with a SKILL.md) or a SKILL.md, data: base64
   decideSkill(p: { id: string; approve: boolean }): void
   restoreSkill(p: { skillId: string; versionId: number }): void
@@ -268,7 +285,7 @@ export interface Api {
   // adding nothing. Throws, in the person's words, when the folder isn't Hermes's or has nothing to bring.
   hermesPreview(p: { path?: string }): HermesPreview
   importHermes(p: { path: string; profiles: string[] }): string // the chosen profiles (by key) as agents; what was added
-  backupNow(): string // where the copy went
+  backupNow(): Promise<string> // where the copy went
   // Everything in one .zip, to take this Tucano to a server (desktop): where it went, and what's in it.
   exportBackup(): { path: string } & BackupSummary
   // On a server, the owner: a backup sent up (/upload) checked and set apart; nothing changes yet.
@@ -279,7 +296,7 @@ export interface Api {
   openBackups(): void
   report(p: { week?: number }): Report // the calendar week starting at `week` (a Monday); this one by default
   usage(): UsageReport
-  executions(p: { days: number; agentId?: string; status?: ExecutionFilter; beforeAt?: number; beforeId?: string }): ExecutionPage // finished replies the viewer may read, a page at a time
+  executions(p: { days: number; rows?: number; agentId?: string; status?: ExecutionFilter; beforeAt?: number; beforeId?: string }): ExecutionPage // finished replies the viewer may read, a page at a time
   executionSteps(p: { messageId: string }): ExecutionStep[]
   traces(): TracesView // Settings › Connections › Traces
   setTraces(p: { on: boolean; endpoint: string; text?: boolean; headers?: string | null }): Promise<TracesView> // headers: one per line, "Name: value"; left out, the saved ones stay; null removes them
@@ -366,7 +383,7 @@ export interface Api {
   setMyName(p: { name: string; about?: string }): void // about: what I do, for the agents
   setMyPicture(p: { picture?: string }): void // my own picture, a small square image; none takes it off
   setDelegation(p: { to: string | null; until?: number }): void // someone answers and approves for me until then; null ends it
-  createInvite(p: { role: Exclude<Role, 'owner'>; about?: string; name?: string; restore?: string; access?: PersonAccess }): { code: string; expiresAt: number } // name: whom it is for (the page fills it in)
+  createInvite(p: { role: Exclude<Role, 'owner'>; about?: string; name?: string; email?: string; restore?: string; access?: PersonAccess }): { code: string; expiresAt: number } // name: whom it is for (the page fills it in)
   revokeInvite(p: { id: string }): void
   renewInvite(p: { id: string }): { id: string; code: string; expiresAt: number } // a new link for an invite not used yet: the old one stops, the new one says the same
   listInvites(): Invite[]
@@ -384,6 +401,8 @@ export interface Api {
   joinedNoticeSeen(p: { personId: string }): void // the inbox's "<Nome> entrou no time" dismissed
   removePerson(p: { id: string }): void // their access ends at once: keys gone, open connections closed; what they owned goes to the owner
   setRole(p: { id: string; role: Exclude<Role, 'owner'> }): void
+  setPersonEmail(p: { id: string; email: string }): void // the email someone signs in with on a server (Pessoas › Pedir e-mail), while they haven't confirmed one
+  answerMyEmail(p: { mine: boolean }): void // an email someone wrote for me: it is mine, or it isn't (it goes, with the devices that came in since)
   setPersonAccess(p: { id: string; access: PersonAccess }): void // what a member sees; admins and the owner always see everything
   purgePerson(p: { id: string }): void // the owner, before the 30 days: a removed person's DMs and memories go now
   leave(): void // someone (not the owner) leaves on their own: access ends, and their DMs, memories and own routines go now
@@ -395,6 +414,7 @@ export interface Api {
   answerDecision(p: { messageId: string; index: number; answer: Answer | null }): void // one of a question's decisions answered on the card (null clears it), kept until sent
   submitDecisions(p: { messageId: string }): void // sends the decisions answered on the card, as my message
   cancelQuestion(p: { messageId: string }): void // dismisses the question on its card: it closes, and the agent isn't woken
+  muteReach(p: { messageId: string; on: boolean }): void // "não me avise disso", under a message an agent wrote me first; off takes it back
   watchRoutine(p: { id: string; on: boolean }): void // "me avise": told of a channel routine's runs
   // To the people who make Tucano, through tucano.sh (core/feedback.ts). image: the window's picture, base64 PNG or JPEG.
   // Throws, in the person's words, when it didn't go.
@@ -403,6 +423,11 @@ export interface Api {
   survey(p: { lang?: Lang }): Promise<SurveyView | null>
   // A choice (kept the moment it's clicked), the same choice with its comment, or dismiss: "Não quero responder".
   answerSurvey(p: { survey: string; choice?: string; comment?: string; dismiss?: boolean; lang?: Lang }): Promise<void>
+  // The owner's: the panel to show now (core/panels.ts), or none. Shown, gone through or closed, it is told so; an answer
+  // goes to tucano.sh with the install's id, and an email goes alone.
+  panel(p: { lang?: Lang }): Promise<PanelView | null>
+  panelWent(p: { id: string; what: 'shown' | 'finished' | 'closed' }): void
+  answerPanel(p: { id: string; step: string; value: string[]; lang?: Lang }): Promise<void>
   // What the window saw that only it sees (the introduction's screens), for the usage data: checked against
   // the events a window may send (shared/usage-telemetry.ts) and dropped unless it's on.
   trackUsage(p: { events: UsageEventInput[] }): void
@@ -412,6 +437,7 @@ export interface Api {
 export interface UsageEventInput {
   name: string
   props?: Record<string, unknown>
+  ago?: number // how long before this call it happened, in milliseconds: a window hands over what it saw every few seconds
 }
 
 // A survey as the app shows it, already in the person's language (core/feedback.ts).
@@ -453,6 +479,7 @@ export type CoreEvent =
   | { type: 'routine'; routine: Routine }
   | { type: 'routine_removed'; id: string; for?: string } // for: a DM's person, the only one who saw it
   | { type: 'conversation_removed'; id: string; for?: string }
+  | { type: 'messages_removed'; conversationId: string; ids: string[]; artifacts: string[] } // deleted for good, with the files only they showed, or gone with a version of a message that isn't shown (they may come back, as 'message')
   | { type: 'skill'; skill: Skill }
   | { type: 'skill_removed'; id: string }
   | { type: 'wiki' } // a page changed: here, by an agent or in another app
@@ -465,7 +492,7 @@ export type CoreEvent =
   | { type: 'invites' } // an invite was made, taken back, renewed or used: admins read listInvites() again
 
 // Every kind of event, so a test can go through them all (people.ts's eventFor decides each one's audience).
-export const CORE_EVENT_TYPES = ['voice', 'node', 'tasks', 'message', 'delta', 'thinking', 'agent', 'agent_removed', 'conversation', 'store_catalog', 'settings', 'connector', 'connector_removed', 'approval', 'memory', 'memory_removed', 'computer', 'browser', 'browser_frame', 'browser_sessions', 'artifact', 'mini_app', 'mini_app_data', 'routine', 'routine_removed', 'conversation_removed', 'skill', 'skill_removed', 'wiki', 'docs', 'people', 'inbox', 'delegations', 'leaves', 'invites', 'whatsapp'] as const satisfies readonly CoreEvent['type'][]
+export const CORE_EVENT_TYPES = ['voice', 'node', 'tasks', 'message', 'delta', 'thinking', 'agent', 'agent_removed', 'conversation', 'store_catalog', 'settings', 'connector', 'connector_removed', 'approval', 'memory', 'memory_removed', 'computer', 'browser', 'browser_frame', 'browser_sessions', 'artifact', 'mini_app', 'mini_app_data', 'routine', 'routine_removed', 'conversation_removed', 'messages_removed', 'skill', 'skill_removed', 'wiki', 'docs', 'people', 'inbox', 'delegations', 'leaves', 'invites', 'whatsapp'] as const satisfies readonly CoreEvent['type'][]
 // …and none left out: a new kind of event fails to compile here until it's listed.
 type _AllListed = Exclude<CoreEvent['type'], (typeof CORE_EVENT_TYPES)[number]> extends never ? true : never
 export const _allEventsListed: _AllListed = true

@@ -22,6 +22,8 @@ import { dayStart, firstLine, rulesOf } from './leve-data'
 import { Back } from './Leve'
 import { startWithTuca } from './Home'
 import { KeeperCard, OkRulesCard } from './team/KeeperCards'
+import { guardOf } from '../../../../shared/actions'
+import { computerOfRule, kindOfRule } from '../../../../shared/always'
 import { whereLine } from './team/org-data'
 import { isStudying, SpecialtyCard, SpecializeSheet } from './Specialist'
 
@@ -34,7 +36,7 @@ export function Colleague({ id, from }: { id: string; from?: string }): ReactNod
   const skills = useStore((s) => s.skills.filter((k) => k.state === 'active' && (k.agents.includes(id) || (k.agents.length === 0 && !k.source))))
   const notes = useStore((s) => s.memories.filter((m) => m.scope === id && m.state === 'active'))
   const settingsLevel = useStore((s) => s.settings.autonomy)
-  const guard = useStore((s) => s.settings.outsideGuard ?? true)
+  const settings = useStore((s) => s.settings)
   const globalRules = useStore((s) => s.settings.actionRules)
   const admin = useStore(amAdmin)
   // With a team: the way back is the whole team, and the card says who looks after this one.
@@ -65,12 +67,12 @@ export function Colleague({ id, from }: { id: string; from?: string }): ReactNod
   const level = autonomyChosen(agent.autonomy, settingsLevel)
   // The rules for a kind of action over the level: the colleague's own, else the Tucano's (when it follows its level).
   const kindRules = { ...(agent.autonomy ? {} : globalRules), ...agent.actionRules }
-  const { asks, alone, never } = rulesOf(level, agent.outsideGuard ?? guard, kindRules)
+  const { asks, alone, never } = rulesOf(level, guardOf(agent, settings), kindRules)
   const always = agent.autoApprove ?? []
   const allowed = (rule: string): string => {
     const [cid, ...rest] = rule.split(':')
-    const name = connectors.find((c) => c.id === cid)?.name
-    const what = toolWords(rest.join(':'))
+    const name = connectors.find((c) => c.id === cid)?.name ?? computerOfRule(cid ?? '')
+    const what = kindOfRule(rest.join(':')) ?? toolWords(rest.join(':'))
     return name ? `${what} · ${name}` : what
   }
   const paragraphs = agent.instructions.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean)
@@ -251,7 +253,7 @@ export function Colleague({ id, from }: { id: string; from?: string }): ReactNod
             )}
             {rules && admin && (
               <div className="lv-rule__pick">
-                <AutonomyPick name={she} value={level} guard={guard} compact onPick={(l) => patchAgent(agent.id, { autonomy: storedAutonomy(l, settingsLevel) })} />
+                <AutonomyPick name={she} value={level} guard={guardOf(agent, settings)} compact onPick={(l) => patchAgent(agent.id, { autonomy: storedAutonomy(l, settingsLevel) })} />
               </div>
             )}
             <p className="lv-rule__foot">{L('ui.leve.colleague.tucanoGuaranteesTheseTwo', { she })}</p>

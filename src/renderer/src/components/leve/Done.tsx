@@ -13,7 +13,7 @@ import { RoutinePrompt } from '../RoutinePrompt'
 import { AgentAvatar, agentHex, Icon } from '../ui'
 import { useDone, useNeeds, useNow } from './hooks'
 import { DoneRow, Face, startWithTuca } from './Home'
-import { clock, DAY, dayStart, dayTitle, mostActive, type Done as DoneItem } from './leve-data'
+import { clock, DAY, dayStart, dayTitle, mostActive, routineRuns, type Done as DoneItem } from './leve-data'
 import { PageHead, Tabs } from './Leve'
 import { ActivityLog } from './team/ActivityLog'
 import { ActivityRoutines } from './team/ActivityRoutines'
@@ -73,6 +73,7 @@ export function Done({ tab: route, agent }: { tab: 'feito' | 'rotinas'; agent?: 
 
 // How many rows of a day the history shows before "Ver as outras".
 const DAY_ROWS = 15
+const NO_ASKERS: [string, Asker][] = []
 
 function History({ agent }: { agent?: string }): ReactNode {
   const colleagues = useStore((s) => s.agents.filter(isTeam))
@@ -89,11 +90,11 @@ function History({ agent }: { agent?: string }): ReactNode {
   const me = useStore((s) => s.me)
   const people = useStore((s) => s.people)
   const former = useStore((s) => s.former)
-  const messages = useStore((s) => s.messages)
+  const asking = useStore((s) => (teamMode(s) ? askersOf(s.messages) : NO_ASKERS))
   const routines = useStore((s) => s.routines)
   const conversations = useStore((s) => s.conversations)
   const [filter, setFilter] = useState<DoneFilter>(agent ? `colega:${agent}` : 'todos')
-  const askers = useMemo(() => (team ? askersOf(messages) : new Map<string, Asker>()), [team, messages])
+  const askers = useMemo(() => new Map(asking), [asking])
   const areas = useMemo(() => (team ? areasOf(agents) : []), [team, agents])
   const asked = (id: string): AskedLine | undefined =>
     askedLine(askers.get(id), {
@@ -292,7 +293,7 @@ export function laneOut<T extends { day: number; at: number }>(blocks: T[], span
 function Week(): ReactNode {
   const routines = useStore((s) => s.routines)
   const agents = useStore((s) => s.agents)
-  const messages = useStore((s) => s.messages)
+  const runs = useStore((s) => routineRuns(s.messages))
   const now = useNow()
   const [shift, setShift] = useState(0)
   const [open, setOpen] = useState<string | null>(null)
@@ -300,10 +301,8 @@ function Week(): ReactNode {
   const end = monday + 7 * DAY
   const blocks = useMemo(() => {
     const out: Omit<Block, 'lane' | 'lanes'>[] = []
-    const ran = Object.values(messages)
-      .flat()
-      .filter((m) => m.author.kind === 'routine' && m.at >= monday && m.at < end)
-    for (const m of ran) {
+    for (const m of runs) {
+      if (m.at < monday || m.at >= end) continue
       const r = m.author.kind === 'routine' ? routines.find((x) => m.author.kind === 'routine' && x.id === m.author.id) : undefined
       if (r) out.push({ key: `p${m.id}`, routine: r, day: Math.floor((dayStart(m.at) - monday) / DAY), at: m.at, past: true })
     }
@@ -318,7 +317,7 @@ function Week(): ReactNode {
       }
     }
     return laneOut(out.filter((b) => new Date(b.at).getHours() >= H0 && new Date(b.at).getHours() < H1))
-  }, [routines, messages, monday, end, now])
+  }, [routines, runs, monday, end, now])
   const triggered = routines.filter((r) => r.trigger && r.enabled)
   const chosen = blocks.find((b) => b.key === open)
   const days = Array.from({ length: 7 }, (_, i) => monday + i * DAY)

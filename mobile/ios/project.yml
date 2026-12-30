@@ -1,0 +1,84 @@
+# XcodeGen spec. Regenerate the .xcodeproj with `xcodegen generate` after adding files or
+# changing anything here.
+name: Tucano
+options:
+  bundleIdPrefix: sh.tucano
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  # English is the fallback for a phone in any other language; the text in the code is
+  # Portuguese, the key of Localizable.xcstrings (source language pt-BR), English its translation.
+  developmentLanguage: en
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    ENABLE_USER_SCRIPT_SANDBOXING: true
+    LOCALIZATION_PREFERS_STRING_CATALOGS: true
+    SWIFT_EMIT_LOC_STRINGS: true
+
+packages:
+  TucanoCore:
+    path: Core
+
+targets:
+  Tucano:
+    type: application
+    platform: iOS
+    sources:
+      - path: Tucano
+    dependencies:
+      - package: TucanoCore
+    scheme:
+      testTargets: [TucanoUITests]
+    info:
+      path: Tucano/Info.plist
+      properties:
+        CFBundleDisplayName: Tucano
+        CFBundleShortVersionString: "1.4.0"
+        CFBundleVersion: "12"
+        CFBundleDevelopmentRegion: en
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        ITSAppUsesNonExemptEncryption: false
+        # tucano://connect… links, from a message, a web page or the Camera app reading a QR code.
+        CFBundleURLTypes:
+          - CFBundleURLName: sh.tucano.connect
+            CFBundleURLSchemes: [tucano]
+        NSCameraUsageDescription: Para ler o QR code de conexão que o seu Tucano mostra.
+        NSMicrophoneUsageDescription: Para você ditar mensagens aos seus agentes.
+        NSSpeechRecognitionUsageDescription: Pra transformar o que você fala em texto, aqui no iPhone, antes de enviar.
+        NSPhotoLibraryUsageDescription: Pra mandar fotos aos seus agentes.
+        NSLocalNetworkUsageDescription: Pra conectar ao Tucano do seu computador pelo Wi-Fi de casa.
+        # A server under test on this machine (http://127.0.0.1); everything else is https.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: sh.tucano.ios
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 9N9CL6P6RG
+        CODE_SIGN_ENTITLEMENTS: Tucano/Tucano.entitlements
+        DEVELOPMENT_LANGUAGE: en
+
+  # Taps through the app in the simulator (open, go back, threads, tabs, drafts, dictation), on a
+  # paired test server: `scripts/uitest.sh`. Only in development.
+  TucanoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Tucano
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: sh.tucano.ios.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Tucano
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 9N9CL6P6RG

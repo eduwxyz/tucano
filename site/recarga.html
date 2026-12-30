@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- build.mjs publishes this page twice: as is at /recarga/, and with the data-en texts at /en/top-up/.
+     Its look is the home page's: build.mjs puts index.html's <style> where STYLE:home is. -->
+<title data-en="Top up · Tucano">Recarga · Tucano</title>
+<meta name="description" content="Recarregue a IA incluída do seu Tucano: mais uso na hora, sem mudar de plano. O saldo não vence." data-en="Top up the AI included in your Tucano: more use right away, without changing plans. Top-ups don’t expire.">
+<meta property="og:title" content="Recarga · Tucano" data-en="Top up · Tucano">
+<meta property="og:description" content="Mais uso de IA no seu Tucano. Não vence." data-en="More AI use in your Tucano. It never expires.">
+<meta property="og:image" content="https://tucano.sh/assets/brand/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tucano.sh/assets/brand/og.png">
+<meta name="twitter:site" content="@tucanosh">
+<meta name="theme-color" content="#F3EFE6">
+<link rel="icon" type="image/png" href="/assets/brand/favicon-32.png">
+<link rel="apple-touch-icon" href="/assets/brand/favicon-180.png">
+<link rel="preload" href="/assets/fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
+<!-- STYLE:home -->
+<style>
+header .lang a { display: grid; place-items: center; height: 30px; min-width: 38px; padding: 0 10px; border-radius: 99px; font: 600 13px/1 var(--sans); letter-spacing: .03em; color: var(--ink-3); text-decoration: none; }
+html[lang="pt-BR"] .lang a[hreflang="pt-BR"], html[lang="en"] .lang a[hreflang="en"] { background: var(--ink); color: var(--cream); }
+.prohero { position: relative; padding: 150px 0 90px; overflow: hidden; }
+.prohero h1 { font-size: clamp(min(54px, 14vw), 7vw, 108px); margin-top: 26px; max-width: 980px; }
+.prohero .lead { margin-top: 30px; max-width: 600px; }
+.prohero .join { margin-top: 38px; }
+.prohero .halo { position: absolute; right: -200px; top: -160px; width: 640px; height: 640px; border-radius: 50%; background: radial-gradient(circle, #FFE3C4 0%, rgba(255, 227, 196, 0) 68%); pointer-events: none; }
+.plans { padding: 150px 0 120px; }
+/* Monthly or yearly: the section's class picks which price shows. */
+.plans .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px; }
+.plans .head p { margin-top: 16px; color: var(--ink-2); font-size: 17px; max-width: 560px; }
+/* The team's price: pick how many people, read the bill line by line. */
+.calc { margin-top: 14px; padding: 40px; border-radius: 28px; background: var(--ink); color: #EDE7DA; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 48px; align-items: center; }
+.calc h3 { font: 720 32px/1.1 var(--display); letter-spacing: -.04em; color: #fff; text-wrap: balance; }
+.calc .intro { margin-top: 10px; color: #A39A8E; font-size: 15.5px; line-height: 1.5; max-width: 480px; }
+.calc .people { margin-top: 30px; display: flex; align-items: center; gap: 18px; }
+.calc .people button { flex: none; width: 44px; height: 44px; border: 0; border-radius: 14px; background: rgba(255, 255, 255, .08); color: #fff; font: 600 22px/1 var(--sans); cursor: pointer; transition: background .15s; }
+.calc .people button:hover:not(:disabled) { background: rgba(255, 255, 255, .16); }
+.calc .people button:disabled { opacity: .3; cursor: default; }
+.calc .people output { font: 750 56px/1 var(--display); letter-spacing: -.05em; color: #fff; min-width: 1.3em; text-align: center; }
+.calc .people .unit { font-size: 16px; color: #A39A8E; }
+.calc .track { margin-top: 26px; position: relative; }
+.calc input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 8px; border-radius: 99px; margin: 0; cursor: pointer; background: linear-gradient(90deg, var(--beak) var(--p, 13%), rgba(255, 255, 255, .14) var(--p, 13%)); }
+.calc input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 5px rgba(255, 140, 36, .35), 0 4px 10px rgba(0, 0, 0, .4); }
+.calc input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 5px rgba(255, 140, 36, .35); }
+.calc .where { margin-top: 24px; display: inline-flex; padding: 4px; border-radius: 99px; background: rgba(255, 255, 255, .08); }
+.calc .where button { border: 0; background: none; height: 36px; padding: 0 16px; border-radius: 99px; font: 600 14px/1 var(--sans); color: #A39A8E; cursor: pointer; }
+.calc .where button[aria-pressed="true"] { background: #fff; color: var(--ink); }
+.calc .zones { margin-top: 14px; display: grid; grid-template-columns: 24fr 76fr; font-size: 12.5px; letter-spacing: .04em; text-transform: uppercase; color: #8C8478; }
+.calc .zones > span { padding-top: 8px; border-top: 2px solid rgba(255, 255, 255, .12); }
+.calc .zones > span + span { padding-left: 10px; border-left: 1px solid rgba(255, 255, 255, .12); }
+.calc .zones > span.on { color: var(--beak); border-top-color: var(--beak); }
+.calc .more25 { margin-top: 18px; font-size: 14px; color: #A39A8E; }
+.calc .more25 button { border: 0; background: none; padding: 0; font: 600 14px/1 var(--sans); color: var(--beak); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.bill-card { padding: 28px; border-radius: 22px; background: var(--paper); color: var(--ink); }
+.bill-card .plan-name { font: 700 13px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.bill-card dl { margin: 18px 0 0; display: grid; gap: 12px; }
+.bill-card dl div { display: flex; justify-content: space-between; gap: 16px; font-size: 15px; }
+.bill-card dt { color: var(--ink-2); }
+.bill-card dd { margin: 0; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bill-card dl div.muted dd, .bill-card dl div.muted dt { color: var(--ink-3); font-weight: 400; }
+.bill-card .total { margin-top: 18px; padding-top: 18px; border-top: 1px dashed var(--line); display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.bill-card .total span { font-weight: 600; }
+.bill-card .total b { font: 750 40px/1 var(--display); letter-spacing: -.045em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bill-card .total small { font: 500 14px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); margin-left: 3px; }
+.bill-card .each { margin-top: 8px; text-align: right; font-size: 13.5px; color: var(--ink-3); }
+.bill-card .each b { color: var(--ok); font-weight: 600; }
+.bill-card .what { margin-top: 18px; font-size: 13.5px; color: var(--ink-2); line-height: 1.45; min-height: 2.9em; }
+.bill-card .btn { margin-top: 18px; width: 100%; justify-content: center; height: 46px; }
+/* Every plan side by side. */
+.compare { margin-top: 90px; }
+.compare h3.sub { font: 720 28px/1.1 var(--display); letter-spacing: -.035em; text-wrap: balance; }
+.compare .scroll { margin-top: 24px; overflow-x: auto; border-radius: 22px; background: var(--paper); box-shadow: 0 0 0 1px var(--line); }
+.compare table { width: 100%; min-width: 760px; border-collapse: collapse; table-layout: fixed; font-size: 14.5px; }
+.compare col.k { width: 31%; }
+.compare th, .compare td { padding: 13px 14px; text-align: center; border-bottom: 1px solid var(--line); vertical-align: middle; line-height: 1.35; }
+.compare thead th { padding: 22px 14px 18px; vertical-align: bottom; }
+.compare thead th b { display: block; font: 720 17px/1.1 var(--display); letter-spacing: -.02em; color: var(--ink); }
+.compare thead th span.p { display: block; margin-top: 6px; font-weight: 500; font-size: 13px; color: var(--ink-3); }
+.compare tbody th { text-align: left; font-weight: 500; color: var(--ink-2); padding-left: 24px; }
+.compare td { color: var(--ink); font-weight: 600; }
+.compare tr.grp th { padding: 22px 24px 10px; font: 700 12px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); border-bottom: 1px solid var(--line); }
+.compare tr:last-child > * { border-bottom: 0; }
+.compare .on { background: rgba(255, 140, 36, .07); }
+.compare thead th.on b { color: var(--beak-2); }
+.compare .y, .compare .n { display: inline-block; width: 18px; height: 18px; vertical-align: middle; }
+.compare .y { border-radius: 50%; background: rgba(31, 157, 85, .14) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.3 2.3 4.7-5' fill='none' stroke='%231F9D55' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/18px no-repeat; }
+.compare .n::before { content: '—'; color: #C9C1B3; font-weight: 400; }
+.compare td small { display: block; font-weight: 400; font-size: 12.5px; color: var(--ink-3); }
+.compare tbody th, .compare thead th:first-child { position: sticky; left: 0; background: var(--paper); z-index: 1; }
+.plans .fineprint { margin-top: 18px; font-size: 14px; color: var(--ink-3); }
+@media (max-width: 900px) { .calc { grid-template-columns: minmax(0, 1fr); gap: 30px; padding: 28px; } }
+@media (max-width: 640px) { .compare col.k { width: 168px; } .compare tbody th { padding-left: 16px; } .calc { padding: 24px 20px; border-radius: 24px; } .calc h3 { font-size: 26px; } .bill-card { padding: 22px; } .bill-card .total b { font-size: 32px; } .bill-card .total span { white-space: nowrap; } }
+.terms { padding: 20px 0 120px; }
+.terms .grid { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 70px; }
+.terms ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.terms li { padding: 20px 0; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 16px; }
+.terms li b { display: block; color: var(--ink); font: 650 19px/1.3 var(--display); letter-spacing: -.02em; margin-bottom: 4px; }
+/* Consulting: the same two columns as the terms, with the steps numbered. */
+.service { padding: 0 0 120px; }
+.service .about { margin-top: 16px; color: var(--ink-2); font-size: 17px; max-width: 460px; }
+.service .about + .about { margin-top: 12px; font-size: 15px; color: var(--ink-3); }
+.service .about b { color: var(--ink-2); font-weight: 600; }
+.service .btn { margin-top: 26px; }
+.service li b i { font-style: normal; color: var(--beak-2); margin-right: 8px; font-variant-numeric: tabular-nums; }
+/* The Business plan for bigger companies: two places to run it, then the company controls. */
+.ent { padding: 0 0 120px; }
+.ent .about { margin-top: 16px; color: var(--ink-2); font-size: 17px; max-width: 560px; }
+.ent .where-cards { margin-top: 40px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.ent .where-cards article { padding: 32px; border-radius: 26px; background: var(--paper); box-shadow: 0 0 0 1px var(--line); }
+.ent .where-cards article.dark { background: var(--ink); color: #EDE7DA; box-shadow: none; }
+.ent .tag { display: inline-block; padding: 7px 12px; border-radius: 99px; background: rgba(255, 140, 36, .14); color: var(--beak-2); font: 700 12px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; }
+.ent .dark .tag { background: rgba(255, 140, 36, .18); color: var(--beak); }
+.ent .where-cards h3 { margin-top: 18px; font: 720 28px/1.1 var(--display); letter-spacing: -.035em; text-wrap: balance; }
+.ent .dark h3 { color: #fff; }
+.ent .where-cards ul { margin: 20px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.ent .where-cards li { position: relative; padding-left: 26px; font-size: 15.5px; line-height: 1.45; color: var(--ink-2); }
+.ent .dark li { color: #C9C1B3; }
+.ent .where-cards li::before { content: ''; position: absolute; left: 0; top: 4px; width: 16px; height: 16px; border-radius: 50%; background: rgba(31, 157, 85, .16) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.3 2.3 4.7-5' fill='none' stroke='%231F9D55' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% no-repeat; }
+.ent h3.sub { margin-top: 70px; font: 720 28px/1.1 var(--display); letter-spacing: -.035em; }
+.ent .controls { margin: 24px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 36px; border-top: 1px solid var(--line); }
+.ent .controls li { padding: 20px 0; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 15px; line-height: 1.45; }
+.ent .controls li b { display: block; color: var(--ink); font: 650 18px/1.3 var(--display); letter-spacing: -.02em; margin-bottom: 4px; }
+.ent .ent-foot { margin-top: 36px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px; }
+.ent .ent-foot p { max-width: 720px; color: var(--ink-3); font-size: 15px; line-height: 1.5; }
+@media (max-width: 900px) { .ent .where-cards { grid-template-columns: minmax(0, 1fr); } .ent .controls { grid-template-columns: minmax(0, 1fr); } .ent .where-cards article { padding: 26px 22px; } }
+.end .join { margin-top: 0; }
+.end .join-fine { color: #8C8478; }
+.end .join-msg.ok { color: #EDE7DA; }
+@media (max-width: 1080px) { .terms .grid { grid-template-columns: minmax(0, 1fr); } .terms .grid { gap: 30px; } }
+@media (max-width: 640px) { .prohero { padding: 110px 0 60px; } }
+
+.topup { padding: 150px 0 110px; }
+.topup h1 { max-width: 760px; }
+.topup .lead2 { margin-top: 18px; max-width: 620px; font-size: 17px; line-height: 1.55; color: var(--ink-2); }
+.topup .who { margin-top: 18px; font-size: 14.5px; color: var(--ink-2); }
+.topup .err { margin-top: 18px; padding: 12px 16px; border-radius: 14px; background: #FDE7DD; color: #8A2E0B; font-weight: 600; max-width: 620px; }
+.topup .packs { margin-top: 34px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; max-width: 900px; }
+.topup .pack { position: relative; display: grid; gap: 6px; padding: 26px 24px 22px; border-radius: 22px; background: var(--paper); box-shadow: 0 0 0 1px var(--line); color: var(--ink); text-decoration: none; transition: transform .15s, box-shadow .15s; }
+.topup .pack:hover { transform: translateY(-2px); box-shadow: 0 0 0 1.5px var(--ink); }
+.topup .pack.star { box-shadow: 0 0 0 2px var(--beak); background: #FFF1DC; }
+.topup .pack b { font: 750 38px/1 var(--display); letter-spacing: -.04em; }
+.topup .pack .wk { font-size: 15px; color: var(--ink-2); }
+.topup .pack .go { margin-top: 12px; font: 650 14.5px/1 var(--sans); color: var(--beak-2); }
+.topup .pack .flag { position: absolute; top: -12px; left: 22px; height: 24px; padding: 0 10px; border-radius: 99px; display: inline-flex; align-items: center; background: var(--beak); color: var(--ink); font: 700 12px/1 var(--sans); }
+.topup .pack.off { opacity: .45; pointer-events: none; }
+.topup .fine2 { margin-top: 18px; font-size: 13.5px; color: var(--ink-3); max-width: 620px; }
+.topup .fine2 a { color: var(--ink-2); }
+@media (max-width: 720px) { .topup { padding-top: 120px; } .topup .packs { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<script>
+// A visitor who picked the other language on tucano.sh goes to this page in that language.
+;(() => {
+  let l
+  try { l = localStorage.getItem('tucano-lang') } catch {}
+  const other = (l === 'en' || l === 'pt-BR') && l !== document.documentElement.lang && document.querySelector(`link[rel="alternate"][hreflang="${l}"]`)
+  if (other) location.replace(other.href)
+})()
+</script>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <clipPath id="mark-clip"><rect width="100" height="100" rx="28"/></clipPath>
+    <symbol id="mark" viewBox="0 0 100 100">
+      <g clip-path="url(#mark-clip)">
+        <rect width="100" height="100" fill="#F1ECE2"/>
+        <circle cx="27" cy="73" r="48" fill="#121212"/>
+        <circle cx="38" cy="47" r="14" fill="#fff"/>
+        <circle cx="43" cy="47" r="5.5" fill="#121212"/>
+        <path d="M53 24 Q84 25 93 44 L96 57 L53 57 Z" fill="#FF8C24"/>
+        <path d="M53 57 L95 57 Q86 70 53 71 Z" fill="#E5531F"/>
+        <path d="M83 57 A9 12 0 0 1 97 47 L97 57 Z" fill="#121212"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="top" id="top">
+  <div class="wrap bar">
+    <a class="brand" href="/" data-en-href="/en/"><svg><use href="#mark"/></svg><span>tucano</span></a>
+    <nav class="links">
+      <a href="/#precos" data-en-href="/en/#precos"><span lang="pt-BR">Planos</span><span lang="en">Plans</span></a>
+      <a href="/privacidade/" data-en-href="/en/privacy/"><span lang="pt-BR">Privacidade</span><span lang="en">Privacy</span></a>
+    </nav>
+    <div class="right">
+      <div class="lang" role="group" aria-label="Idioma / Language"><a class="langlink" href="/recarga/" hreflang="pt-BR">PT</a><a class="langlink" href="/en/top-up/" hreflang="en">EN</a></div>
+      <a class="btn btn--beak" href="/#precos" data-en-href="/en/#precos"><span lang="pt-BR">Ver planos</span><span lang="en">See plans</span></a>
+    </div>
+  </div>
+</header>
+
+<main>
+<section class="topup">
+  <div class="wrap">
+    <div class="eyebrow"><span lang="pt-BR">Recarga de IA</span><span lang="en">AI top-up</span></div>
+    <h1 class="h2" style="margin-top:18px"><span lang="pt-BR">Mais IA pro seu Tucano, <em>na hora.</em></span><span lang="en">More AI for your Tucano, <em>right away.</em></span></h1>
+    <p class="lead2"><span lang="pt-BR">Sem mudar de plano. O saldo entra assim que o pagamento passa, é usado só quando o limite da semana acaba, e não vence.</span><span lang="en">No plan change. The balance lands as soon as the payment goes through, is used only once the week’s limit runs out, and never expires.</span></p>
+    <p class="who" id="who" hidden><span lang="pt-BR">Pro Tucano</span><span lang="en">For the Tucano</span> <b id="whoName"></b></p>
+    <p class="err" id="err" hidden></p>
+    <div class="packs">
+      <a class="pack" data-pack="1" href="#">
+        
+        <b><span lang="pt-BR">R$ 10</span><span lang="en">US$ 2</span></b>
+        <span class="wk"><span lang="pt-BR">1 semana a mais de uso</span><span lang="en">1 more week of use</span></span>
+        <span class="go"><span lang="pt-BR">Recarregar ›</span><span lang="en">Top up ›</span></span>
+      </a>
+      <a class="pack star" data-pack="2" href="#">
+        
+        <b><span lang="pt-BR">R$ 20</span><span lang="en">US$ 5</span></b>
+        <span class="wk"><span lang="pt-BR">2 semanas a mais de uso</span><span lang="en">2½ more weeks of use</span></span>
+        <span class="go"><span lang="pt-BR">Recarregar ›</span><span lang="en">Top up ›</span></span>
+      </a>
+      <a class="pack" data-pack="3" href="#">
+        
+        <b><span lang="pt-BR">R$ 50</span><span lang="en">US$ 10</span></b>
+        <span class="wk"><span lang="pt-BR">5 semanas a mais de uso</span><span lang="en">5 more weeks of use</span></span>
+        <span class="go"><span lang="pt-BR">Recarregar ›</span><span lang="en">Top up ›</span></span>
+      </a>
+    </div>
+    <p class="fine2" id="nobody" hidden><span lang="pt-BR">Abra esta página pelo seu Tucano: <b>Uso › Recarregar</b>. Assim a recarga vai pro Tucano certo.</span><span lang="en">Open this page from your Tucano: <b>Usage › Top up</b>. That way the top-up goes to the right Tucano.</span></p>
+    <p class="fine2"><span lang="pt-BR">Pagamento único no cartão, pelo Stripe. Dúvidas: <a href="mailto:contato@tucano.sh">contato@tucano.sh</a>. Veja os <a href="/termos/">termos</a>.</span><span lang="en">One-time card payment, through Stripe. Questions: <a href="mailto:contato@tucano.sh">contato@tucano.sh</a>. See the <a href="/en/terms/">terms</a>.</span></p>
+  </div>
+</section>
+</main>
+<script>
+// The Tucano comes in the address (?t=<slug or its address>, from the app's Usage page); each amount
+// goes to /api/recarga (worker: checkout.js), which opens Stripe for that Tucano.
+;(() => {
+  const q = new URLSearchParams(location.search)
+  const t = (q.get('t') || '').toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '')
+  const m = /^([a-z0-9][a-z0-9-]{0,40})(\.pro\.tucano\.sh)?$/.exec(t)
+  const slug = m ? m[1] : ''
+  const en = document.documentElement.lang === 'en'
+  window.posthog?.capture?.('recharge_page_opened', { has_tucano: !!slug, error: q.get('erro') || '' })
+  if (slug) { document.getElementById('who').hidden = false; document.getElementById('whoName').textContent = slug + '.pro.tucano.sh' }
+  else document.getElementById('nobody').hidden = false
+  const why = q.get('erro')
+  if (why) {
+    const err = document.getElementById('err')
+    err.hidden = false
+    err.textContent = why === 'pedido' && !slug ? (en ? 'We couldn’t tell which Tucano this is. Open this page from your Tucano.' : 'Não deu pra saber qual é o seu Tucano. Abra esta página pelo seu Tucano.')
+      : (en ? 'Checkout didn’t open just now. Try again in a minute, or write to contato@tucano.sh.' : 'O pagamento não abriu agora. Tente de novo em um minuto, ou escreva pra contato@tucano.sh.')
+  }
+  document.querySelectorAll('.pack').forEach((a) => {
+    if (!slug) { a.classList.add('off'); a.setAttribute('aria-disabled', 'true'); a.addEventListener('click', (e) => e.preventDefault()); return }
+    a.href = '/api/recarga?' + new URLSearchParams({ t: slug, pack: a.dataset.pack, lang: en ? 'en' : 'pt' })
+    a.addEventListener('click', () => window.posthog?.capture?.('recharge_clicked', { pack: Number(a.dataset.pack), lang: en ? 'en' : 'pt' }))
+  })
+})()
+</script>
+
+<section class="end">
+  <div class="wrap">
+    <div class="word" aria-hidden="true"><span class="big">tucano</span></div>
+    <footer>
+      <span><span lang="pt-BR">Feito no Brasil.</span><span lang="en">Made in Brazil.</span></span>
+      <nav><a href="/" data-en-href="/en/">tucano.sh</a><a href="https://github.com/eduwxyz/tucano">GitHub</a><a href="https://x.com/tucanosh">X (@tucanosh)</a><a href="https://discord.gg/uQp4x7wUgT">Discord</a><a href="/suporte/" data-en-href="/en/support/"><span lang="pt-BR">Suporte</span><span lang="en">Support</span></a><a href="/privacidade/" data-en-href="/en/privacy/"><span lang="pt-BR">Privacidade</span><span lang="en">Privacy</span></a></nav>
+    </footer>
+  </div>
+</section>
+
+<script>
+// The header shades once the page scrolls; sections rise into view; PT | EN remembers the choice.
+;(() => {
+  if (/[?&]shot/.test(location.search)) document.documentElement.classList.add('still')
+  const hdr = document.getElementById('top')
+  const onScroll = () => hdr.classList.toggle('scrolled', scrollY > 10)
+  addEventListener('scroll', onScroll, { passive: true })
+  onScroll()
+  const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && (e.target.classList.add('in'), io.unobserve(e.target))), { threshold: .12 })
+  document.querySelectorAll('.rv').forEach((e) => io.observe(e))
+  document.querySelectorAll('.lang a').forEach((a) => a.addEventListener('click', () => { try { localStorage.setItem('tucano-lang', a.hreflang) } catch {} }))
+})()
+</script>
+</body>
+</html>

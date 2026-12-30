@@ -37,6 +37,7 @@ export interface CatalogEntry {
   note?: () => string // said before connecting: how the first use goes, when it isn't the usual
   by?: string // who makes the server that runs here, when it isn't the service itself
   readTools?: string[] // tools that only read whatever their name says (a sign-in that waits for the person)
+  offTools?: string[] // tools that start off: writes and local mounts that need a separate decision
   // Opens and lists its tools for anyone, and asks for the sign-in only on a call (LogBrew's): it signs in
   // before connecting, as Google's do, or it would look connected while every call is turned away.
   signsInFirst?: true
@@ -183,6 +184,14 @@ export const CATALOG: CatalogEntry[] = [
   // GitLab's own server (free on every tier since 19.2): the sign-in registers Tucano by itself and asks only for
   // the `mcp` scope. On gitlab.com a group owner has to allow MCP access in the top-level group's settings.
   e('gitlab', 'GitLab', 'https://gitlab.com/api/v4/mcp', 'dev', 'shared.connectorCatalog.about.gitlab'),
+  // 1Password Environments: the 1Password desktop app's MCP server, on the machine running the connector.
+  // It only sees names, never secret values; writes and local .env mounts start off until someone turns them on.
+  e('1password', '1Password Environments', '', 'dev', 'shared.connectorCatalog.about.1password', 'none', {
+    local: { command: '1password-mcp', args: [] },
+    note: () => L('shared.connectorCatalog.1passwordNeedsTheDesktopApp'),
+    readTools: ['authenticate'],
+    offTools: ['append_secrets', 'create_environment', 'rename_environment', 'create_local_env_file']
+  }),
   e('azure-devops', 'Azure DevOps', '', 'dev', 'shared.connectorCatalog.about.azure-devops', 'none', {
     local: { command: 'npx', args: ['-y', '@azure-devops/mcp', '{organization}'] },
     fields: [
@@ -272,6 +281,11 @@ export const CATALOG: CatalogEntry[] = [
   e('context7', 'Context7', 'https://mcp.context7.com/mcp', 'research', 'shared.connectorCatalog.about.context7', 'none'),
   e('huggingface', 'Hugging Face', 'https://huggingface.co/mcp', 'research', 'shared.connectorCatalog.about.huggingface', 'none'),
   e('exa', 'Exa', 'https://mcp.exa.ai/mcp', 'research', 'shared.connectorCatalog.about.exa', 'none'),
+  // A paid gateway to data endpoints (TikTok, YouTube, Reddit…): OAuth signs in to the person's Monid
+  // workspace, whose prepaid wallet pays for the queries. The warning says so before connecting.
+  e('monid', 'Monid', 'https://mcp.monid.ai/v1', 'research', 'shared.connectorCatalog.about.monid', 'oauth', {
+    warning: () => L('shared.connectorCatalog.monidIsAPaidGatewayQueries')
+  }),
   // The keyless address: /mcp serves the same tools but offers a sign-in first.
   e('keenable', 'Keenable', 'https://api.keenable.ai/mcp-public?keenable_title=tucano', 'research', 'shared.connectorCatalog.about.keenable', 'none'),
 
@@ -366,6 +380,7 @@ export interface CatalogView {
   fields?: { id: string; label: string; placeholder: string; hint?: string; secret?: boolean }[]
   app?: AppProvider // signs in with the person's own app (ownAppGuide)
   warning?: string
+  note?: string
   runs?: string // a server of the service's that runs on the Tucano's machine: its command
 }
 
@@ -379,6 +394,7 @@ export function catalogView(entries: CatalogEntry[] = CATALOG): CatalogView[] {
     ...(c.fields?.length ? { fields: c.fields.map((f) => ({ id: f.id, label: f.label(), placeholder: f.placeholder, ...(f.hint ? { hint: f.hint() } : {}), ...(f.secret ? { secret: true } : {}) })) } : {}),
     ...(c.app ? { app: c.app.provider } : {}),
     ...(c.warning ? { warning: c.warning() } : {}),
+    ...(c.note ? { note: c.note() } : {}),
     ...(c.local ? { runs: [c.local.command, ...c.local.args.filter((a) => !a.includes('{'))].join(' ') } : {})
   }))
 }

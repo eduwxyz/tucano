@@ -31,9 +31,9 @@ RUN node scripts/whisper.mjs linux "$(node -p 'process.arch')" && mv "build/whis
 FROM node:24-bookworm-slim
 # chromium: the agents' browsers. git, openssh-client, ripgrep: what the harnesses expect around them.
 # bsdutils: `script`, which signing a harness in from Settings › Models runs. tini: a real init, so a
-# harness or a Chrome left behind is reaped.
+# harness or a Chrome left behind is reaped. xvfb: a screen in memory, for the sites that only let a real window in.
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends chromium fonts-liberation fonts-noto-color-emoji bsdutils ca-certificates curl git libgomp1 openssh-client ripgrep procps tini \
+  && apt-get install -y --no-install-recommends chromium fonts-liberation fonts-noto-color-emoji bsdutils ca-certificates curl git libgomp1 openssh-client ripgrep procps tini xvfb \
   && rm -rf /var/lib/apt/lists/*
 # The harnesses, on the image so an image update updates them. Their own updaters stay off: they
 # couldn't write here anyway, and a container should change only with its image.

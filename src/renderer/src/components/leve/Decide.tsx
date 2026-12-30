@@ -12,6 +12,7 @@ import { L, lang, locale } from '../../../../shared/lang'
 import { amAdmin, browserAction, browserOf, browserProfiles, browserWhose, decideApproval, navigate, openExternal, openPair, personById, sendMessage, teamMode, toast, useStore } from '../../store'
 import type { Approval, ApprovalSource, Message, Person } from '../../../../shared/types'
 import { requesterDecides } from '../../../../shared/actions'
+import { ownValue } from '../../../../shared/own-value'
 import { toolWords } from '../Conversation'
 import { BrowserCard } from '../Panel'
 import { message as errorText } from '../Invite'
@@ -53,7 +54,7 @@ export function argLines(args: Record<string, unknown>, max = 5): { key: string;
     if (typeof v !== 'string' && typeof v !== 'number') continue
     const value = String(v).trim()
     if (!value || /^[0-9a-f-]{20,}$/i.test(value)) continue
-    out.push({ key: KEYS()[k.toLowerCase()] ?? toolWords(k), value: value.length > 160 ? `${value.slice(0, 159)}…` : value })
+    out.push({ key: ownValue(KEYS(), k.toLowerCase()) ?? toolWords(k), value: value.length > 160 ? `${value.slice(0, 159)}…` : value })
   }
   return out
 }
@@ -293,7 +294,7 @@ export function Decide({ id }: { id: string }): ReactNode {
         <header className="lv-decide__who">
           <Face agentId={approval.agentId} size={52} />
           <div className="grow">
-            <h1 className="lv-decide__h1">{L('ui.leve.decide.nameWantsToCharatWhat', { name, charAt: what.charAt(0).toLowerCase(), what: what.slice(1) })}</h1>
+            <h1 className="lv-decide__h1">{L('ui.leve.decide.nameWantsToCharatWhat', { name, charAt: what.charAt(0).toLocaleLowerCase(locale()), what: what.slice(1) })}</h1>
             <p className="lv-decide__lead">{approval.checked && approval.why ? approval.why : ownBrowser ? L('ui.leve.decide.inNameSBrowserWithYouItNeeds', { name }) : own ? L('ui.leve.decide.onYourAccountItNeedsYour') : L('ui.leve.decide.itNeedsYourOkToGoOn')}</p>
           </div>
         </header>
@@ -337,7 +338,7 @@ export function Decide({ id }: { id: string }): ReactNode {
     </div>
   )
 }
-const capital = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
+const capital = (t: string): string => t.charAt(0).toLocaleUpperCase(locale()) + t.slice(1)
 
 // "De onde tirei": each source a chip; one with a page opens it in the browser, one with a document opens it
 // in Meus arquivos, and one without a link is its name only.

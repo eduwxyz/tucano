@@ -1,7 +1,7 @@
 // What agents make on their computers, in the chat: artifact cards and
 // service cards inside messages, and the side panel that opens them.
 import { L, locale } from '../../../shared/lang'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { agentById, amAdmin, amOwner, canSaveArtifact, getState, isLeve, navigate, openLightbox, artifactUrl, saveArtifact, saveLabel, browserAction, browserInput, browserOf, browserProfile, browserWhose, conversationOnScreen, reachable, windowless, computerOf, openExternal, openPanel, closePanel, widenPanel, revealArtifact, stopService, toast, useFrame, useStore, workingAgents, type Artifact } from '../store'
 import { galleryLayout } from '../gallery'
 import { openImageMenu } from '../image-menu'
@@ -10,6 +10,7 @@ import { Icon, ownColor, type IconName } from './ui'
 import { PanelResize } from './SidebarResize'
 import { bytes, FileViewer, parseCsv } from './FileViewer'
 import { SaveToDocs } from './docs/SaveToDocs'
+import { PicturePanel, WorkPanel } from './WorkPanel'
 import { VideoAttachmentCard } from './VideoPreview'
 import { pathText, useDocs, useSavedArtifacts } from './docs/useDocs'
 
@@ -27,7 +28,7 @@ const KIND_LABEL = (): Record<Artifact['kind'], string> => ({
 export { bytes, parseCsv }
 
 // The window's size, with the conversation's other images a key away.
-function showImages(a: Artifact): void {
+export function showImages(a: Artifact): void {
   const images = getState().artifacts.filter((x) => x.kind === 'image' && x.conversationId === a.conversationId)
   openLightbox(images.map((x) => ({ url: artifactUrl(x), title: x.title, artifact: { id: x.id, name: x.name } })), Math.max(0, images.findIndex((x) => x.id === a.id)))
 }
@@ -362,6 +363,12 @@ function BrowserScreen({ agentId, conversationId, onOpen }: Where & { onOpen?: (
           </span>
         </span>
       )}
+      {view.exit && !view.doing && !view.shown && (
+        <span className="screen__status">
+          <Icon name="globe" size={13} />
+          {L(view.exit.way === 'home' ? 'ui.panel.throughName' : 'ui.panel.throughProxy', { name: view.exit.name })}
+        </span>
+      )}
       {view.shown && (
         <span className="screen__status screen__status--you">
           <Icon name="hand" size={13} />
@@ -374,16 +381,50 @@ function BrowserScreen({ agentId, conversationId, onOpen }: Where & { onOpen?: (
 
 const PAGE_KEYS = new Set(['Enter', 'Escape', 'Tab', 'Backspace', 'Delete', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'PageDown', 'PageUp', 'Home', 'End'])
 
+const DRAG_SEND_MS = 30 // the moves of a drag go at most this often, the latest one each time
+
 function DrivenScreen({ agentId, whose, frame, title }: { agentId: string; whose: 'mine' | 'team'; frame: string; title: string }): ReactNode {
+  // The button as it is held: it goes down, moves and comes up on the page as it does here, so a slider or a map can be dragged.
+  const held = useRef<{ pointer: number; sent: number; next?: { x: number; y: number; at: number }; timer?: ReturnType<typeof setTimeout> } | null>(null)
+  const spot = (e: ReactPointerEvent<HTMLDivElement>): { x: number; y: number; at: number } => {
+    const r = (e.currentTarget.querySelector('img') ?? e.currentTarget).getBoundingClientRect()
+    const part = (v: number): number => Math.min(1, Math.max(0, v))
+    return { x: part((e.clientX - r.left) / r.width), y: part((e.clientY - r.top) / r.height), at: Math.round(e.timeStamp) }
+  }
+  const flush = (): void => {
+    const h = held.current
+    if (!h) return
+    clearTimeout(h.timer)
+    h.timer = undefined
+    if (h.next) browserInput(agentId, { kind: 'move', ...h.next }, whose)
+    h.next = undefined
+    h.sent = Date.now()
+  }
+  const letGo = (e: ReactPointerEvent<HTMLDivElement>): void => {
+    if (held.current?.pointer !== e.pointerId) return
+    flush()
+    held.current = null
+    browserInput(agentId, { kind: 'up', ...spot(e) }, whose)
+  }
   return (
     <div
       className="screen screen--driven"
       tabIndex={0}
-      onClick={(e) => {
-        const r = (e.currentTarget.querySelector('img') ?? e.currentTarget).getBoundingClientRect()
+      onPointerDown={(e) => {
+        if (e.button !== 0 || held.current) return
         e.currentTarget.focus()
-        browserInput(agentId, { kind: 'click', x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }, whose)
+        e.currentTarget.setPointerCapture(e.pointerId) // a drag that leaves the picture stays at its edge, and still lets go
+        held.current = { pointer: e.pointerId, sent: Date.now() }
+        browserInput(agentId, { kind: 'down', ...spot(e) }, whose)
       }}
+      onPointerMove={(e) => {
+        const h = held.current
+        if (h?.pointer !== e.pointerId) return
+        h.next = spot(e)
+        h.timer ??= setTimeout(flush, Math.max(0, DRAG_SEND_MS - (Date.now() - h.sent)))
+      }}
+      onPointerUp={letGo}
+      onPointerCancel={letGo}
       onKeyDown={(e) => {
         if (e.metaKey || e.ctrlKey) return // paste and the app's own shortcuts
         if (e.key.length === 1) browserInput(agentId, { kind: 'text', text: e.key }, whose)
@@ -396,7 +437,7 @@ function DrivenScreen({ agentId, whose, frame, title }: { agentId: string; whose
         if (text) browserInput(agentId, { kind: 'text', text }, whose)
         e.preventDefault()
       }}
-      onWheel={(e) => browserInput(agentId, { kind: 'scroll', dy: e.deltaY }, whose)}
+      onWheel={(e) => browserInput(agentId, { kind: 'scroll', dx: e.deltaX, dy: e.deltaY }, whose)}
     >
       <img className="screen__frame" src={frame} alt={title} draggable={false} />
       <span className="screen__status screen__status--you">
@@ -477,7 +518,7 @@ export function BrowserCard({ agentId, big, conversationId }: { agentId: string;
   const me = useMayTake(where) // who is in control while it is taken over: me, or (the team's, and I am no admin) an admin
   const show = (): void => openPanel({ kind: 'browser', agentId })
   const inControl = me ? L('ui.panel.youreInControl') : adminInControl(leve)
-  const status = view?.shown ? inControl.toLowerCase() : view?.doing ? `${view.doing.label.toLowerCase()}${view.doing.detail ? ` ${view.doing.detail}` : ''}` : view?.log.at(-1)?.label.toLowerCase() ?? L('ui.panel.idle')
+  const status = view?.shown ? inControl.toLocaleLowerCase(locale()) : view?.doing ? `${view.doing.label.toLocaleLowerCase(locale())}${view.doing.detail ? ` ${view.doing.detail}` : ''}` : view?.log.at(-1)?.label.toLocaleLowerCase(locale()) ?? L('ui.panel.idle')
 
   if (big)
     return (
@@ -624,6 +665,8 @@ export function SidePanel(): ReactNode {
   const under = useStore((s) => !!s.panelUnder)
   useEffect(() => setRawMd(false), [artifact?.id])
   if (!panel || panel.kind === 'thread') return null // a thread is drawn by its conversation
+  if (panel.kind === 'work') return <WorkPanel key={`${panel.job} ${panel.token ?? ''}`} job={panel.job} {...(panel.at ? { at: panel.at } : {})} />
+  if (panel.kind === 'picture') return <PicturePanel id={panel.id} />
 
   const title = artifact?.title ?? service?.name ?? (panel.kind === 'browser' ? L('ui.panel.agentsBrowser', { browserName, hasBrowserName: browserName != null }) : '')
   return (

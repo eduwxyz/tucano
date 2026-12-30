@@ -40,7 +40,7 @@ export const ACCESS_SHIM = `const access = (() => {
   const show = () => {
     if (gone) return
     gone = true
-    const pt = document.documentElement.lang !== 'en'
+    const pt = document.documentElement.lang.startsWith('pt')
     const main = document.createElement('main')
     main.style.cssText = 'font:15px system-ui;max-width:460px;margin:20vh auto 0;padding:24px;line-height:1.5'
     const title = document.createElement('h1')

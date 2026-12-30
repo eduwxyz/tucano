@@ -2,11 +2,12 @@
 // they see) and then the invite ready to send (its message, on WhatsApp, by e-mail or copied); and the sheet
 // before the very first invite, which says what changes when a Tucano that was one person's gets a second one.
 // useInviteFlow strings them together for Início and Pessoas.
+import { accountEmail } from '../../../../../shared/account-email'
 import { useState, type ReactNode } from 'react'
 import { L } from '../../../../../shared/lang'
 import { EVERYTHING } from '../../../../../shared/access'
 import type { Invite, PersonAccess } from '../../../../../shared/types'
-import { amOwner, createInvite, inviteLink, openExternal, toast, useStore, windowless } from '../../../store'
+import { accountEnabled, amOwner, createInvite, inviteLink, openExternal, toast, useStore, windowless } from '../../../store'
 import { Icon, type IconName } from '../../ui'
 import { message as errorText } from '../../Invite'
 import { startWithTuca } from '../Home'
@@ -45,6 +46,9 @@ export function useInviteFlow(invites: Invite[] | null): { call: () => void; sho
 export function InviteSheet({ onClose, onMade }: { onClose: () => void; onMade: (r: Ready) => void }): ReactNode {
   const owner = useStore(amOwner)
   const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const required = accountEnabled()
+  const missing = required && !accountEmail(email)
   const [about, setAbout] = useState('')
   const [role, setRole] = useState<'member' | 'admin'>('member')
   const [access, setAccess] = useState<PersonAccess>(EVERYTHING)
@@ -52,23 +56,30 @@ export function InviteSheet({ onClose, onMade }: { onClose: () => void; onMade: 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const make = (): void => {
-    if (busy) return
+    if (busy || missing) return
     setBusy(true)
     setError('')
     const sees = tidyAccess(access)
     const cut = role === 'member' && sees.mode === 'picked'
     const who = name.trim()
-    createInvite({ role, about: about.trim(), name: who, ...(cut ? { access: sees } : {}) })
+    createInvite({ role, ...(required ? { email: email.trim() } : {}), about: about.trim(), name: who, ...(cut ? { access: sees } : {}) })
       .then((r) => onMade({ link: inviteLink(r.code), ...(who ? { name: who } : {}), summary: inviteLine(role, about, cut) }))
       .catch((e: unknown) => (setError(errorText(e)), setBusy(false)))
   }
   return (
     <Sheet title={L('ui.leve.team.inviteSheets.inviteSomeone')} onClose={onClose} wide form={make}>
       <div className="lvt-pfields">
+        {required && (
+          <label className="lv-field">
+            <span className="field__label">{L('ui.invite.email')}</span>
+            <input autoFocus type="email" required value={email} maxLength={254} onChange={(e) => (setEmail(e.target.value), setError(''))} />
+            <small className="hint">{L('ui.account.invite')}</small>
+          </label>
+        )}
         <div className="lvt-pfields__row">
           <label className="lv-field">
             <span>{L('ui.leve.team.inviteSheets.name')}</span>
-            <input autoFocus value={name} maxLength={60} placeholder={L('ui.leve.team.inviteSheets.eGJulia')} onChange={(e) => (setName(e.target.value), setError(''))} />
+            <input autoFocus={!required} value={name} maxLength={60} placeholder={L('ui.leve.team.inviteSheets.eGJulia')} onChange={(e) => (setName(e.target.value), setError(''))} />
           </label>
           <label className="lv-field">
             <span>{L('ui.leve.team.inviteSheets.whatTheyDo')}</span>
@@ -123,7 +134,7 @@ export function InviteSheet({ onClose, onMade }: { onClose: () => void; onMade: 
         <button type="button" className="lv-btn lv-btn--tall" onClick={onClose}>
           {L('ui.leve.team.inviteSheets.notNow')}
         </button>
-        <button type="submit" className="lv-btn lv-btn--go lv-btn--tall" disabled={busy}>
+        <button type="submit" className="lv-btn lv-btn--go lv-btn--tall" disabled={busy || missing}>
           {L('ui.leve.team.inviteSheets.makeTheInvite')}
         </button>
       </div>

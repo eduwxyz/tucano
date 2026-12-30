@@ -1,0 +1,56 @@
+# The tests that read the app's guide, when the guide changes. The main CI skips
+# changes that are only Markdown (ci.yml's paths-ignore), but the guide's pages are
+# Markdown that tests check: the length of each page, the language, the names of the
+# tools. So a pull request that only edits the guide runs these files, on Linux only,
+# with no typecheck and no build. A change to code and guide together runs both, which
+# is cheap. A new test that reads the guide (src/core/guide/, guide-i18n.ts or
+# mini-app-guide.md) goes in the list below and in `paths`.
+name: Guide
+
+on:
+  pull_request:
+    paths: &paths
+      - 'src/core/guide/**'
+      - 'src/core/guide.ts'
+      - 'src/core/guide-i18n.ts'
+      - 'src/core/mini-app-guide.md'
+      - 'test/guide.test.ts'
+      - 'test/guide-language.test.ts'
+      - 'test/model-facing-language.test.ts'
+      - 'test/tool-aliases.test.ts'
+      - 'test/tuca-help.test.ts'
+      - 'test/mini-apps.test.ts'
+      - '.github/workflows/guide.yml'
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guide-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      # The tests don't run Electron itself.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      TUCANO_QUICK_TESTS: ${{ github.event_name == 'pull_request' && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: >-
+          npx vitest run
+          test/guide.test.ts
+          test/guide-language.test.ts
+          test/model-facing-language.test.ts
+          test/tool-aliases.test.ts
+          test/tuca-help.test.ts
+          test/mini-apps.test.ts

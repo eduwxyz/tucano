@@ -131,3 +131,31 @@ describe('turning things off', () => {
     expect((await settingsOf(owner)).classifiers).toEqual([luna])
   })
 })
+
+describe("a gateway of the person's own", () => {
+  const gw: ClassifierConfig = { id: 'gw-1', name: 'Interno', provider: 'custom', model: 'router-v2', baseUrl: 'https://ai.acme.internal/v1', format: 'openai' }
+
+  it('is saved with its address and API, and a member never sees where it is', async () => {
+    await owner.call('updateSettings', { patch: { classifiers: [luna, { ...gw, baseUrl: 'https://ai.acme.internal/v1/decisions' }], classifierJobs: { routing: 'gw-1' } } })
+    const s = await settingsOf(owner)
+    expect(s.classifiers).toEqual([luna, gw])
+    expect(s.classifierJobs).toEqual({ routing: 'gw-1' })
+    expect(JSON.stringify(await member.call('snapshot'))).not.toContain('ai.acme.internal')
+  })
+
+  it('refuses an address that is not one, and a saved row moved to another', async () => {
+    await expect(owner.call('updateSettings', { patch: { classifiers: [luna, gw, { ...gw, id: 'gw-2', baseUrl: 'file:///etc/passwd' }] } })).rejects.toThrow(/address/i)
+    await expect(owner.call('updateSettings', { patch: { classifiers: [luna, { ...gw, baseUrl: 'https://elsewhere.example/v1' }] } })).rejects.toThrow(/address/i)
+    expect((await settingsOf(owner)).classifiers).toEqual([luna, gw])
+  })
+
+  it('checks a key at its own address, and removing it keeps the job: a gateway may take none', async () => {
+    const urls: string[] = []
+    vi.stubGlobal('fetch', async (url: string) => (urls.push(String(url)), new Response('', { status: 404 })))
+    await owner.call('setClassifierKey', { id: 'gw-1', key: 'gw-secret' })
+    expect(urls).toEqual(['https://ai.acme.internal/v1/models'])
+    expect(db.getSecret('classifier:gw-1:key')).toBe('plain:gw-secret')
+    await owner.call('setClassifierKey', { id: 'gw-1', key: null })
+    expect((await settingsOf(owner)).classifierJobs).toEqual({ routing: 'gw-1' })
+  })
+})

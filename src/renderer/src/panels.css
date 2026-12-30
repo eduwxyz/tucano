@@ -1,0 +1,321 @@
+/* The panels (components/PanelCard.tsx): what the people who make Tucano say or ask, and the app's own requests. The
+   place on top is the look's landscape; the page comes over it, and the character looks out from behind the page. */
+.panel-card {
+  position: fixed;
+  z-index: 60;
+  width: min(408px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: hidden auto;
+  border-radius: 24px;
+  background: var(--field, var(--panel));
+  color: var(--text);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent), 0 2px 6px rgb(20 16 8 / 0.06), 0 24px 60px -12px rgb(20 16 8 / 0.34);
+}
+.panel-card.is-corner {
+  right: 20px;
+  bottom: 20px;
+  animation: panel-in 420ms var(--ease-out) backwards;
+}
+/* Never over the button that sends a message. */
+:has(.composer-wrap) > .panel-card.is-corner {
+  bottom: 136px;
+  max-height: calc(100vh - 152px);
+}
+.panel-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgb(16 14 10 / 0.42);
+  animation: fade var(--dur-enter) var(--ease-out) backwards;
+}
+.panel-card.is-center {
+  position: relative;
+  width: min(460px, calc(100vw - 32px));
+  animation: panel-in 420ms var(--ease-out) backwards;
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+  }
+}
+.panel-card__scene.skin-tile {
+  position: relative;
+  display: block;
+  width: auto;
+  height: 164px;
+  aspect-ratio: auto;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 24px 24px 0 0;
+  background: var(--art-sky);
+  box-shadow: none;
+}
+/* Drawn for a bar 252 wide: here it keeps its proportion, and the ground goes under the page. */
+.panel-card__scene.skin-tile .landscape {
+  inset: auto 0 -26px;
+  height: auto;
+  aspect-ratio: 252 / 136;
+}
+.panel-card__face {
+  position: absolute;
+  left: 22px;
+  bottom: -8px;
+  filter: drop-shadow(0 6px 10px rgb(10 20 14 / 0.35));
+  animation: panel-face 620ms 120ms var(--ease-bounce) backwards;
+}
+.panel-card__face.is-tuca {
+  bottom: 6px;
+}
+@keyframes panel-face {
+  from {
+    transform: translateY(70%);
+  }
+}
+.panel-card__x {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.72);
+  color: #23241e;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.panel-card__x:hover {
+  background: #fff;
+}
+.panel-card__page {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  margin-top: -22px;
+  padding: 24px 24px 22px;
+  border-radius: 22px 22px 0 0;
+  background: var(--field, var(--panel));
+  outline: none;
+}
+.panel-card__page > * {
+  animation: panel-words 320ms var(--ease-out) backwards;
+}
+.panel-card__page > :nth-child(2) {
+  animation-delay: 40ms;
+}
+.panel-card__page > :nth-child(n + 3) {
+  animation-delay: 80ms;
+}
+@keyframes panel-words {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.panel-card h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 720;
+  line-height: 1.18;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.panel-card p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 14.5px;
+  line-height: 1.5;
+  text-wrap: pretty;
+  white-space: pre-line;
+}
+.panel-card__options {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.panel-card__option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: var(--bubble);
+  color: var(--text);
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.panel-card__option > span {
+  flex: 1;
+  min-width: 0;
+}
+.panel-card__option > svg {
+  flex: none;
+  color: var(--text-3);
+  transition: transform var(--dur-hover-out) var(--ease-out);
+}
+.panel-card__option:hover,
+.panel-card__option[aria-checked='true'] {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+.panel-card__option:hover > svg {
+  color: inherit;
+  transform: translateX(3px);
+}
+.panel-card__option.is-check:not([aria-checked='true']):hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.panel-card__option > i {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1.5px var(--text-3);
+}
+.panel-card__option[aria-checked='true'] > i {
+  background: var(--primary-text);
+  color: var(--primary);
+  box-shadow: none;
+}
+.panel-card__rating {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.panel-card__rating > div {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+.panel-card__rating button {
+  height: 52px;
+  border-radius: 14px;
+  background: var(--bubble);
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.panel-card__rating button:hover {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+.panel-card__rating small {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+.panel-card :is(textarea, input) {
+  width: 100%;
+  margin-top: 10px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--bubble);
+  color: var(--text);
+  font: inherit;
+  font-size: 14.5px;
+  resize: none;
+  outline: none;
+}
+.panel-card input {
+  height: 48px;
+}
+.panel-card :is(textarea, input):focus {
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+.panel-card__email {
+  display: grid;
+  gap: 6px;
+}
+.panel-card__email small {
+  color: var(--danger);
+  font-size: 12.5px;
+}
+.panel-card__qr {
+  justify-self: center;
+  width: 176px;
+  height: 176px;
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(20 16 8 / 0.08);
+}
+.panel-card__qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.panel-card ul {
+  display: grid;
+  gap: 9px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14.5px;
+}
+.panel-card li {
+  display: flex;
+  gap: 10px;
+  line-height: 1.4;
+}
+.panel-card li > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--ok);
+}
+.panel-card__page > img {
+  width: 100%;
+  max-height: 240px;
+  margin-top: 10px;
+  border-radius: 14px;
+  object-fit: cover;
+}
+.panel-card__more {
+  margin-top: 6px;
+  font-size: 13.5px;
+}
+.panel-card__buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+.panel-card__buttons .btn {
+  height: 42px;
+  padding: 0 18px;
+  border-radius: 13px;
+  font-size: 14px;
+  font-weight: 640;
+}
+.panel-card__buttons .btn:only-child {
+  flex: 1;
+}
+/* A short window gives the words the room. */
+@media (max-height: 640px) {
+  .panel-card__scene.skin-tile {
+    height: 118px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel-card,
+  .panel-card *,
+  .panel-shade {
+    animation: none !important;
+  }
+}

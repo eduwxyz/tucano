@@ -1,10 +1,11 @@
 // Leve with a team, what belongs to everyone: who asked for each piece of work, the history's filters,
 // whose each routine is, a folder's access as the rows of "Quem entra" (and back), who sees a folder in a
 // few words, and the team's log in Leve's words. Worked out without React so it can be tested.
-import { L } from '../../../../../shared/lang'
+import { L, locale } from '../../../../../shared/lang'
 import { approvalNeeded, effectiveAccess } from '../../../../../shared/doc-access'
 import type { AgentLevel, DocFolder, DocLevel, FolderAccess } from '../../../../../shared/docs'
 import { headsOf, reportsOf, sectorName } from '../../../../../shared/org'
+import { eachList } from '../leve-data'
 import { isTeam, type ActivityEntry, type Agent, type Message, type Person, type Routine } from '../../../../../shared/types'
 
 const first = (name: string): string => name.trim().split(/\s+/)[0] || name
@@ -38,11 +39,11 @@ export function askersIn(messages: Message[]): Map<string, Asker> {
   return out
 }
 
-export function askersOf(messages: Record<string, Message[]>): Map<string, Asker> {
-  const out = new Map<string, Asker>()
-  for (const one of Object.values(messages)) for (const [id, who] of askersIn(one)) out.set(id, who)
-  return out
-}
+// The same for every conversation, each reply with who asked for it.
+export const askersOf = eachList(
+  (list) => [...askersIn(list)],
+  (a, b) => a[0] === b[0] && a[1].kind === b[1].kind && a[1].id === b[1].id
+)
 
 // The line under a piece of work: "seu pedido", "pedido de Júlia", "rotina do grupo Financeiro", "rotina de Bruno".
 // `person`: a person asked (the screen writes those in blue).
@@ -207,7 +208,7 @@ export function folderWho(folders: Folders, folderId: string, ctx: { me: string;
   if (!named.length) return { text: L('ui.leve.team.sharedData.onlyWhoLooksAfterTucano'), open: false, own: false, approval }
   const you = L('ui.leve.team.sharedData.you')
   const text = named.length > 2 ? L('ui.leve.team.sharedData.namedNamed2AndNamedcount', { named: named[0], named2: named[1], namedCount: named.length - 2 }) : list([...named, you])
-  return { text: text.charAt(0).toUpperCase() + text.slice(1), open: false, own: false, approval }
+  return { text: text.charAt(0).toLocaleUpperCase(locale()) + text.slice(1), open: false, own: false, approval }
 }
 
 // ---------- the team's log, in Leve's words ----------
@@ -235,6 +236,10 @@ export function activityWords(e: ActivityEntry, ctx: { person: (id: string) => s
       return L('ui.leve.team.sharedData.changedWhoSRoleNow', { who: who(e.target), now: now(d['to']) })
     case 'person.access':
       return L('ui.leve.team.sharedData.changedWhatWhoSees', { who: who(e.target) })
+    case 'person.email':
+      return L('ui.leve.team.sharedData.setWhoSEmail', { who: who(e.target) })
+    case 'person.email.refused':
+      return L('ui.people.saidTheEmailWasntTheirs', { who: who(d['by']) })
     case 'person.delegation':
       return d['to']
         ? L('ui.leve.team.sharedData.pickedWhoToAnswerInTheir', { who: who(d['to']), until: typeof d['until'], date: (typeof d['until'] === 'number') ? ctx.date(d['until']) : undefined })
@@ -269,6 +274,8 @@ export function activityWords(e: ActivityEntry, ctx: { person: (id: string) => s
       return named ? L('ui.leve.team.sharedData.changedWhoSeesTheFolderNamed', { named }) : L('ui.leve.team.sharedData.changedWhoSeesAFolder')
     case 'document.deleted':
       return named ? L('ui.leve.team.sharedData.deletedTheFileNamedForGood', { named }) : L('ui.leve.team.sharedData.deletedAFileForGood')
+    case 'message.deleted':
+      return named ? L('ui.leve.team.sharedData.deletedAMessageInNamed', { named }) : L('ui.leve.team.sharedData.deletedAMessage')
     case 'dm.deleted':
       return L('ui.leve.team.sharedData.deletedAConversation')
   }

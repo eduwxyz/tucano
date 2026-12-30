@@ -137,6 +137,25 @@ describe('the primary login runs the reply', () => {
   })
 })
 
+describe('every login out of its plan', () => {
+  it('sits each one out until its plan resets, and the reply waits for the first one back', async () => {
+    const soon = Date.now() + 2 * 3_600_000
+    const later = Date.now() + 4 * 3_600_000
+    const full = (resetsAt: number) => ({ windows: [{ minutes: 300, utilization: 1, resetsAt }], at: Date.now() })
+    settings = { ...settings, quota: { fiveHour: { utilization: 1, resetsAt: later }, at: Date.now() }, accountQuotas: { w1: full(soon), p1: full(later) } }
+    const claude = claudeOutOn([undefined, accountDir(data, 'w1'), accountDir(data, 'p1')])
+    const r = runner(claude)
+    await r.send('d1', 'oi')
+    await r.idle()
+    expect(reply().run).toMatchObject({ status: 'failed', retries: 1, retryAt: soon + 60_000 })
+    // The next reply doesn't try the logins again before then: it starts out of logins, and waits too.
+    await r.send('d1', 'e agora?')
+    await r.idle()
+    expect(claude.turns).toHaveLength(3)
+    expect(reply().run).toMatchObject({ status: 'failed', retryAt: soon + 60_000 })
+  })
+})
+
 describe("each login's subscription windows", () => {
   it('are reported with the login the reply ran on, the usual one with none', async () => {
     const claude = claudeOutOn([undefined])

@@ -6,6 +6,7 @@ dist
 build/whisper
 build/whatsapp
 site
+mobile
 test
 *.log
 .DS_Store

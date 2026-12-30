@@ -1,0 +1,8 @@
+.DS_Store
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+ios/Core/.build/
+build-*/
+Tucano.xcodeproj/

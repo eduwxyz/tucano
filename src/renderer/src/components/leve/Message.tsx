@@ -8,10 +8,11 @@
 // a colleague carried on in someone's private conversation is one line in the group, with a way in only for them.
 // The same for the colleague's browser, which each person has their own of: a step and an ok there say so.
 import { useState, type ReactNode } from 'react'
-import { L } from '../../../../shared/lang'
+import { L, locale } from '../../../../shared/lang'
 import { answerLabel, isAnswered, questionsOf } from '../../../../shared/questions'
 import { proposalsOf, type Agent, type Approval, type DelegationRef, type Message, type Step } from '../../../../shared/types'
 import { AnswersSummary } from '../Decisions'
+import { DelegationActions } from '../DelegationActions'
 import { describeRoutine } from '../Routines'
 import { asksAccount, asksKey, leveService, leveWhat, noWayBack, ownService, verbOf } from './what'
 import { agentById, browserProfiles, canDecide, decideApproval, forgetMemory, isPersonal, navigate, personName, removeRoutine, repliesOf, sharesConnectors, stopRun, teamMode, undoProposal, useStore, type State } from '../../store'
@@ -58,7 +59,7 @@ function StepLine({ step, color }: { step: Step; color?: string }): ReactNode {
     </li>
   )
 }
-const lower = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1)
+const lower = (t: string): string => t.charAt(0).toLocaleLowerCase(locale()) + t.slice(1)
 
 // The newest reply of `who` working on a request handed to them: where its steps are.
 const workOf = (s: State, at: DelegationRef): Message | undefined => repliesOf(s, at.conversationId, at.threadId ?? at.rootId).findLast((m) => m.author.kind === 'agent' && m.author.id === at.to && !!m.run)
@@ -158,6 +159,7 @@ function LevePrivate({ at }: { at: DelegationRef }): ReactNode {
           </button>
         )}
       </div>
+      <DelegationActions delegation={d} />
     </div>
   )
 }
@@ -182,7 +184,10 @@ function HandedRows({ refs }: { refs: DelegationRef[] }): ReactNode {
   return (
     <>
       {working.map((r) => (
-        <LeveWork key={r.at.id} message={r.work!} agent={r.agent} />
+        <div key={r.at.id}>
+          <LeveWork message={r.work!} agent={r.agent} />
+          <DelegationActions delegation={r.d} />
+        </div>
       ))}
       {rows.length > working.length && (
         <div className="lvh">
@@ -211,6 +216,7 @@ function HandedRows({ refs }: { refs: DelegationRef[] }): ReactNode {
                 ) : (
                   <span className="lvh__state is-bad">{d.state === 'cancelled' ? L('ui.leve.message.cancelled') : L('ui.leve.message.didntFinish')}</span>
                 )}
+                <DelegationActions delegation={d} />
               </div>
             ))}
           {steps > 0 && (
@@ -302,7 +308,7 @@ export function LeveArranged({ message }: { message: Message }): ReactNode {
     </div>
   )
 }
-const capital = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
+const capital = (t: string): string => t.charAt(0).toLocaleUpperCase(locale()) + t.slice(1)
 
 // An approval this reply waits on, where it happened: what, and the two buttons Início has.
 export function LeveApproval({ approval, agent }: { approval: Approval; agent?: Agent }): ReactNode {
