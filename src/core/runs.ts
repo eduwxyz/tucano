@@ -547,6 +547,7 @@ const tracedTools = (session: Session, reply: ReplyTrace, where: { sessionId: st
 // What a reply that ended is, in numbers, for the usage data: never what it said or whose it was beyond
 // the person who asked (an internal id that stays in the core).
 export interface TurnReport {
+  agentId: string // which agent answered: to know its first reply, never sent
   engine: EngineId
   model: string // the model id it ran on (the agent's, or the reserve's)
   effort?: string
@@ -2458,6 +2459,7 @@ export class Runner {
       const queueMs = asked && !opts.existing && asked.conversationId === msg.conversationId ? Math.max(0, queuedAt - asked.at) : undefined
       const r = run.receipt
       this.deps.turnEnded({
+        agentId: agent.id,
         engine: t.engine,
         model: t.model,
         ...(agent.effort ? { effort: agent.effort } : {}),

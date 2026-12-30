@@ -62,21 +62,21 @@ describe('who is invited', () => {
     await wait(INVITE_AFTER_MS)
     const t = card()?.textContent ?? ''
     expect(t).toContain('Ajuda a gente a melhorar o Tucano?')
-    expect(t).toContain('quais telas e botões são usados')
-    expect(t).toContain('Nunca o que você escreve, nomes, arquivos ou quem você é.')
+    expect(t).toContain('as telas e os botões que você usa, em ordem')
+    expect(t).toContain('Nunca o que você escreve, os nomes que você dá, arquivos ou quem você é.')
     expect([...document.querySelectorAll('.usage-invite > div button')].map((b) => b.textContent)).toEqual(['Agora não', 'Ligar'])
     expect(document.querySelector('.modal')).toBeNull()
   })
 
   it('also whoever said no in an earlier version', async () => {
     expect(await shown(state({ telemetry: false }))).toBe(true)
-    expect(await shown(state({ telemetryAsked: true } as Partial<Settings>))).toBe(true)
+    expect(await shown(state({ telemetryAsked: true } as unknown as Partial<Settings>))).toBe(true)
   })
 
   const never: [string, State][] = [
     ['someone who is not the owner', state({}, 'bia')],
-    ['whoever has it on', state({ telemetry: true, telemetryOn: true })],
-    ['on Tucano Pro, where it is on by default', state({ telemetryOn: true })],
+    ['whoever has it on, since whichever version', state({ telemetry: true, telemetryOn: true })],
+    ['nor on Tucano Pro, where it is on by the plan', state({ telemetryOn: true })],
     ['where DO_NOT_TRACK keeps it off', state({ telemetryLock: 'do_not_track' })],
     ['where TUCANO_TELEMETRY=off keeps it off', state({ telemetryLock: 'env' })],
     ['whoever already answered it, the introduction or the switch', state({ telemetry: false, telemetryInvited: true })],

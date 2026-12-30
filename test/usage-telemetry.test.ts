@@ -1,7 +1,7 @@
 // The usage data on its own: what an event may carry, when it's on, and what leaves (src/core/usage-telemetry.ts,
 // src/shared/usage-telemetry.ts). The real core, with a capture server, is in usage-telemetry-core.test.ts.
 import { describe, expect, it } from 'vitest'
-import { consentOf, loopbackBase, MAX_QUEUE, usageLock, usageTransport, UsageTelemetry, type Consent, type UsageDeps } from '../src/core/usage-telemetry'
+import { consentOf, loopbackBase, MAX_QUEUE, SESSION_IDLE_MS, usageLock, usageTransport, UsageTelemetry, type Consent, type UsageDeps } from '../src/core/usage-telemetry'
 import { attachmentKind, cleanUsageEvent, modelForUsage } from '../src/shared/usage-telemetry'
 import { errorKind, UserError } from '../src/shared/errors'
 
@@ -125,8 +125,9 @@ describe('where it goes', () => {
 })
 
 // A UsageTelemetry on a memory store and a fetch that records what it was asked to send.
-function harness(start: Consent, o: { fail?: number; status?: number } = {}) {
+function harness(start: Consent, o: { fail?: number; status?: number; visit?: boolean } = {}) {
   let consent: Consent = start
+  const clock = { at: Date.UTC(2026, 11, 29, 12) }
   const meta = new Map<string, string>()
   const ids = new Map<string, string>()
   let made = 0
@@ -134,6 +135,7 @@ function harness(start: Consent, o: { fail?: number; status?: number } = {}) {
   let failures = o.fail ?? 0
   const deps: UsageDeps = {
     consent: () => consent,
+    ...(o.visit ? { now: () => clock.at, session: () => ({ client: 'desktop', theme: 'dark' }) } : {}),
     store: { get: (k) => meta.get(k), set: (k, v) => void meta.set(k, v) },
     personId: (p) => ids.get(p) ?? (ids.set(p, `00000000-0000-4000-8000-${String(++made).padStart(12, '0')}`), ids.get(p)!),
     forgetPeople: () => ids.clear(),
@@ -149,8 +151,56 @@ function harness(start: Consent, o: { fail?: number; status?: number } = {}) {
     }) as unknown as typeof fetch
   }
   const usage = new UsageTelemetry(deps)
-  return { usage, sent, meta, set: (c: Consent) => void (consent = c), names: () => sent.map((s) => s.body.payload.name) }
+  return { usage, sent, meta, clock, set: (c: Consent) => void (consent = c), names: () => sent.map((s) => s.body.payload.name) }
 }
+
+describe('the path', () => {
+  const seen = (h: ReturnType<typeof harness>): { name: string; at: string; session: unknown }[] => h.sent.map(({ body: { payload: p } }) => ({ name: p.name, at: String(p.properties['__timestamp']).slice(11, 23), session: p.properties['session'] }))
+
+  it('says when each thing happened, not when it was handed over', async () => {
+    const h = harness('on', { visit: true })
+    h.usage.track('screen_opened', { screen: 'board' }, 'p1', 3_000)
+    h.usage.track('window_opened', { window: 'routine' }, 'p1', 2_999)
+    h.usage.track('action_done', { action: 'saveRoutine' }, 'p1')
+    h.usage.track('screen_opened', { screen: 'org' }, 'p1', -5_000) // never ahead of now
+    await h.usage.flush()
+    expect(seen(h).filter((e) => e.name !== 'session_started').map((e) => [e.name, e.at])).toEqual([['screen_opened', '11:59:57.000'], ['window_opened', '11:59:57.001'], ['action_done', '12:00:00.000'], ['screen_opened', '12:00:00.000']])
+  })
+
+  it('is one visit until the person is away for half an hour; a reply ending by itself keeps none going', async () => {
+    const h = harness('on', { visit: true })
+    const act = (): void => h.usage.track('action_done', { action: 'saveRoutine' }, 'p1')
+    act()
+    h.clock.at += SESSION_IDLE_MS - 1
+    act()
+    h.clock.at += SESSION_IDLE_MS - 1
+    h.usage.track('turn_completed', { status: 'done' }, 'p1')
+    h.clock.at += 2
+    act()
+    h.usage.track('action_done', { action: 'saveRoutine' }, 'p2')
+    h.usage.track('routine_run', { trigger: 'schedule', status: 'done' })
+    await h.usage.flush()
+    const done = seen(h).filter((e) => e.name === 'action_done').map((e) => e.session)
+    expect(done[0]).toBe(done[1])
+    expect(new Set(done).size).toBe(3)
+    expect(seen(h).find((e) => e.name === 'turn_completed')!.session).toBe(done[0])
+    expect(seen(h).filter((e) => e.name === 'session_started').map((e) => e.session)).toEqual([done[0], done[2], done[3]])
+    expect(seen(h).find((e) => e.name === 'routine_run')!.session).toBeUndefined()
+  })
+
+  it('of before the introduction\'s answer goes with a yes, and not with a no', async () => {
+    for (const answer of ['on', 'off'] as const) {
+      const h = harness('undecided', { visit: true })
+      h.usage.track('screen_opened', { screen: 'board' }, 'p1')
+      h.usage.track('agent_created', { engine: 'codex', model: 'custom', model_name: 'gpt-5.5' }, 'p1')
+      h.set(answer)
+      h.usage.settle()
+      await h.usage.flush()
+      expect(h.names()).toEqual(answer === 'on' ? ['session_started', 'screen_opened', 'agent_created'] : [])
+      if (answer === 'on') expect(h.sent.at(-1)!.body.payload.properties['model_name']).toBe('gpt-5.5')
+    }
+  })
+})
 
 describe('what leaves', () => {
   it('sends nothing while off', async () => {
@@ -171,7 +221,7 @@ describe('what leaves', () => {
     expect(req!.body.payload.name).toBe('app_opened')
     expect(req!.body.payload.profileId).toMatch(/^00000000-/)
     expect(JSON.stringify(req!.body)).not.toContain('person-internal-id')
-    expect(req!.body.payload.properties).toMatchObject({ client: 'web', mode: 'completo', lang: 'en', surface: 'desktop', app_version: '0.3.9', os: 'mac', schema: 1, install_id: h.meta.get('telemetry.install') })
+    expect(req!.body.payload.properties).toMatchObject({ client: 'web', mode: 'completo', lang: 'en', surface: 'desktop', app_version: '0.3.9', os: 'mac', schema: 2, install_id: h.meta.get('telemetry.install') })
     expect(typeof req!.body.payload.properties['__timestamp']).toBe('string')
   })
 
@@ -191,7 +241,7 @@ describe('what leaves', () => {
     h.usage.track('person_action', { kind: 'message', where: 'dm' }, 'p1')
     h.usage.settle()
     await h.usage.flush()
-    expect(h.names()).toEqual(['person_action', 'telemetry_disabled'])
+    expect(h.names()).toEqual(['session_started', 'person_action', 'telemetry_disabled'])
   })
 
   it('turned on again: a new install id and new ids for the people', async () => {

@@ -7,7 +7,7 @@ import { ModelDownload, Transcriber, VOICE_MODELS, voiceStatus, warmUp } from '.
 import { createHash } from 'node:crypto'
 import { execFile, spawn } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, userInfo } from 'node:os'
+import { arch, cpus, homedir, release, totalmem, userInfo } from 'node:os'
 import { isLimited, localUrl, resolveLocal, type LocalReach } from './local-paths'
 import { basename, join, resolve, sep } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -143,7 +143,9 @@ import { callMiniApp, dataMiniApp, miniAppDir, removeMiniAppPagesIn } from './mi
 import { readMiniAppDataOp } from '../shared/mini-app-kit'
 import { BUILD_SECRET, consentOf, usageLock, usageTransport, UsageTelemetry } from './usage-telemetry'
 import { DEFAULT_SKIN } from '../shared/skins'
-import { attachmentKind, CLIENT_EVENTS, CLIENTS, modelForUsage, type Client, type Surface } from '../shared/usage-telemetry'
+import { attachmentKind, CLIENT_EVENTS, CLIENTS, knowControls, modelForUsage, modelNameOf, type Client, type Surface } from '../shared/usage-telemetry'
+import { memoryForUsage, systemForUsage } from '../shared/usage-hardware'
+import usageControls from 'virtual:usage-controls'
 import { COUNTED, USAGE_SETTINGS } from '../shared/usage-actions'
 
 // Before any child process: the OTEL_* settings can hold a backend's key, and agents inherit this environment.
@@ -814,11 +816,13 @@ if (!serverMode && defaultWorkspace) toMain({ type: 'holiday', on: db.getSetting
 // says so with TUCANO_TELEMETRY_DEFAULT=on (on unless turned off, as its terms say).
 const usageSurface: Surface = !serverMode ? 'desktop' : process.env['TUCANO_TELEMETRY_DEFAULT']?.trim().toLowerCase() === 'on' ? 'pro' : 'server'
 const usageTransportNow = usageTransport(process.env, { packaged: !fake && (serverMode || process.env['TUCANO_PACKAGED'] === '1'), secret: BUILD_SECRET })
+knowControls(usageControls)
 const usageData = new UsageTelemetry({
   consent: () => {
     const s = db.getSettings(DEFAULTS)
     return consentOf(s.telemetry, process.env, s.onboarding?.done)
   },
+  session: usageLook,
   store: { get: (k) => db.meta(k), set: (k, v) => db.setMeta(k, v) },
   personId: (person) => db.telemetryId(person),
   forgetPeople: () => db.resetTelemetryIds(),
@@ -864,15 +868,21 @@ function usageDid(person: Person, method: Method, params: unknown): void {
     for (const setting of USAGE_SETTINGS) if (Object.hasOwn(patch, setting) && once(`setting:${setting}`)) usageData.track('setting_changed', { setting }, person.id)
   } catch {} // the call went through: counting it never gets in its way
 }
-// The first time today a person opens a window (or the phone) on this Tucano.
-function usageOpened(person: Person, data: unknown): void {
-  if (!usageData.firstToday(`open:${person.id}`)) return
-  const said = (data as { client?: unknown } | null | undefined)?.client
-  const client = CLIENTS.includes(said as Client) ? (said as Client) : serverMode ? 'unknown' : 'desktop'
+// How the app looks to a person, and the way they last came in (the desktop, a browser, a phone).
+const cameBy = new Map<string, Client>()
+function usageLook(id: string): Record<string, unknown> {
+  const person = db.person(id)
+  if (!person) return {}
   const s = people.settingsFor(person, db.getSettings(DEFAULTS) as Settings)
   const mode = s.viewMode ?? 'completo'
   // Leve wears no look.
-  usageData.track('app_opened', { client, mode, lang: s.language, theme: s.theme, ...(mode === 'completo' ? { skin: s.skin ?? DEFAULT_SKIN } : {}) }, person.id)
+  return { client: cameBy.get(id), mode, lang: s.language, theme: s.theme, ...(mode === 'completo' ? { skin: s.skin ?? DEFAULT_SKIN } : {}) }
+}
+// The first time today a person opens a window (or the phone) on this Tucano.
+function usageOpened(person: Person, data: unknown): void {
+  const said = (data as { client?: unknown } | null | undefined)?.client
+  cameBy.set(person.id, CLIENTS.includes(said as Client) ? (said as Client) : serverMode ? 'unknown' : 'desktop')
+  if (usageData.firstToday(`open:${person.id}`)) usageData.track('app_opened', usageLook(person.id), person.id)
 }
 // A person picked another look: apart from the one an install starts in, which app_opened counts too.
 function usageSkin(person: Person, skin: unknown): void {
@@ -883,9 +893,38 @@ function usageSkin(person: Person, skin: unknown): void {
 function usageAction(person: string | undefined, kind: 'message' | 'approval' | 'answer', where: 'dm' | 'channel' | 'thread' | 'telegram' | 'other', attachments: { name: string; mime?: string }[] = []): void {
   usageData.track('person_action', { kind, where, attachment_kinds: attachments.map((a) => attachmentKind(a.name, a.mime)) }, person)
 }
+// The agents that haven't answered yet, kept here until they do: whether a new one got to its first reply is the end
+// of making one. Only that it did, and how long it took, is told; which agent stays here.
+const NEW_AGENTS = 'telemetry.newAgents'
+type NewAgent = { at: number; source: string; failed?: boolean }
+const newAgents = {
+  read(): Record<string, NewAgent> {
+    try {
+      const kept = JSON.parse(db.meta(NEW_AGENTS) ?? '{}') as unknown
+      return kept && typeof kept === 'object' && !Array.isArray(kept) ? (kept as Record<string, NewAgent>) : {}
+    } catch {
+      return {}
+    }
+  },
+  write: (all: Record<string, NewAgent>): void => db.setMeta(NEW_AGENTS, JSON.stringify(Object.fromEntries(Object.entries(all).slice(-200)))),
+  add(id: string, source: string): void {
+    if (usageData.consent !== 'off') this.write({ ...this.read(), [id]: { at: Date.now(), source } })
+  },
+  // Its first reply, or the first that failed before any went well: each told once.
+  replied(id: string, status: 'done' | 'error' | 'stopped', about: Record<string, unknown>, person?: string): void {
+    const all = this.read()
+    const made = all[id]
+    if (!made || status === 'stopped' || (status === 'error' && made.failed)) return
+    if (status === 'done') delete all[id]
+    else made.failed = true
+    this.write(all)
+    usageData.track('agent_first_reply', { ...about, status, source: made.source, since_ms: Date.now() - made.at }, person)
+  }
+}
 // An agent made here: on which harness and model, with which computer, and how it came to be.
 function usageAgent(agent: Agent, source: 'tuca' | 'manual' | 'import' | 'template', person?: string): void {
-  usageData.track('agent_created', { engine: modelInfo(agent.modelId)?.engine, model: modelForUsage(agent.modelId), computer: !agent.computer ? 'none' : agent.computerKind === 'mac' ? 'mac' : 'linux', source }, person)
+  newAgents.add(agent.id, source)
+  usageData.track('agent_created', { engine: modelInfo(agent.modelId)?.engine, model: modelForUsage(agent.modelId), model_name: modelNameOf(agent.modelId), computer: !agent.computer ? 'none' : agent.computerKind === 'mac' ? 'mac' : 'linux', source }, person)
 }
 // Agents an import brought: whatever wasn't here before it.
 function usageImported(before: Set<string>, person: string): void {
@@ -941,6 +980,12 @@ function usageWork(job: { id: string; createdAt: number }): void {
     console.error('[usage] work', e instanceof Error ? e.message : e)
   }
 }
+// Once a day: the computer it runs on, by what it is sold as (usage-hardware.ts), never by its own name.
+function usageComputer(): void {
+  if (!usageData.firstToday('computer')) return
+  const all = cpus()
+  usageData.track('computer_daily', { os_version: systemForUsage(osOf(), release()), arch: arch(), chip: all[0]?.model ?? '', cores: all.length, memory_gb: memoryForUsage(totalmem()) })
+}
 // Once a day: how big this Tucano is, in counts.
 function usageInventory(): void {
   try {
@@ -960,7 +1005,7 @@ function usageInventory(): void {
     console.error('[usage] inventory', e instanceof Error ? e.message : e)
   }
 }
-setInterval(usageInventory, 60 * 60_000).unref()
+setInterval(() => (usageInventory(), usageComputer()), 60 * 60_000).unref()
 const placeOf = (conversationId: string, threadId?: string): 'dm' | 'channel' | 'thread' => (threadId ? 'thread' : db.conversationOwner(conversationId)?.kind === 'channel' ? 'channel' : 'dm')
 const usagePlaceOfMessage = (messageId: string): 'dm' | 'channel' | 'thread' | 'other' => {
   const m = db.message(messageId)
@@ -1940,6 +1985,7 @@ const runner = new Runner({
       {
         engine: t.engine,
         model: modelForUsage(t.model),
+        model_name: modelNameOf(t.model),
         effort: t.effort ?? 'none',
         origin: t.origin,
         status,
@@ -1956,6 +2002,7 @@ const runner = new Runner({
       },
       t.person
     )
+    newAgents.replied(t.agentId, status, { engine: t.engine, model: modelForUsage(t.model), model_name: modelNameOf(t.model) }, t.person)
     if (status !== 'error') return
     // What the person saw it fail on, by kind: the app's own stops have their own code.
     const reason = t.reason === 'limit' || t.status === 'limit_reached' ? 'limit' : t.reason === 'loop' || t.reason === 'sleeping' || t.reason === 'errors' ? 'loop' : t.reason === 'stall' ? 'stalled' : t.reason === 'computer' ? 'computer' : undefined
@@ -2057,6 +2104,7 @@ if (interrupted.length) void enginesReady.then(() => runner.resumeInterrupted(in
 void enginesReady.then(() => {
   if (settings().onboarding?.done) ensureTuca()
   usageInventory()
+  usageComputer()
 })
 
 if (defaultWorkspace) telegram = new Telegram({
@@ -4432,6 +4480,7 @@ const api: Handlers = {
     if (patch.language) toMain({ type: 'lang', lang: patch.language })
     // Turned off (one last event says so), on (what the introduction kept goes), or the introduction ended without a yes.
     if (patch.telemetry !== undefined || patch.onboarding !== undefined) usageData.settle()
+    if (patch.telemetry) usageComputer()
     emit({ type: 'settings', settings: settings() })
   },
 
@@ -4770,9 +4819,10 @@ const api: Handlers = {
   sendFeedback: ({ kind, message, image, lang: l }) => feedback.send({ kind, message, ...(image ? { image } : {}), lang: l ?? lang() }),
   trackUsage: ({ events }, ctx) => {
     for (const e of events.slice(0, 100)) {
-      const name = (e as { name?: unknown } | null)?.name
+      const { name, props, ago } = (e ?? {}) as { name?: unknown; props?: Record<string, unknown>; ago?: unknown }
       if (!CLIENT_EVENTS.includes(name as never)) continue
-      usageData.track(name as (typeof CLIENT_EVENTS)[number], (e as { props?: Record<string, unknown> }).props ?? {}, ctx.person.id)
+      if (name === 'display_daily' && !usageData.firstToday(`display:${ctx.person.id}`)) continue
+      usageData.track(name as (typeof CLIENT_EVENTS)[number], name === 'display_daily' ? { ...props, client: cameBy.get(ctx.person.id) } : (props ?? {}), ctx.person.id, typeof ago === 'number' ? ago : 0)
     }
   },
   // Off in the settings: no survey, and nothing asked of tucano.sh.

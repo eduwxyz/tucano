@@ -62,6 +62,8 @@ type SelectProps = {
   className?: string
   // Empty-state text when nothing matches the filter.
   emptyText?: string
+  // The name of where it is, written by the build for the usage data (scripts/lib/usage-controls.mjs).
+  'data-ui'?: string
 }
 
 type Item = {
@@ -153,7 +155,7 @@ export function Select(props: SelectProps): ReactNode {
     placeholder = '', value, values, onChange, onValuesChange,
     multiple = false, searchable = false, showHint = false, disabled = false, required = false,
     'aria-label': ariaLabelProp, tooltip, open: openProp, onOpenChange,
-    className = '', emptyText = L('ui.select.noMatches')
+    className = '', emptyText = L('ui.select.noMatches'), 'data-ui': of
   } = props
   const [openState, setOpenState] = useState(false)
   const open = openProp ?? openState
@@ -422,7 +424,7 @@ export function Select(props: SelectProps): ReactNode {
     : { visibility: 'hidden', top: 0, left: 0 }
 
   return (
-    <div className={`select ${className}`}>
+    <div className={`select ${className}`} data-ui-of={of}>
       {label && (
         <label className="field__label" htmlFor={id || undefined}>
           {label}{required && <span className="field__required" aria-hidden> *</span>}
@@ -472,6 +474,7 @@ export function Select(props: SelectProps): ReactNode {
           ref={menuRef}
           id={menuId}
           className="select__menu"
+          data-ui-of={of}
           data-placement={position?.placement ?? 'bottom'}
           style={menuStyle}
           onMouseDown={(e) => { if (e.target !== inputRef.current) e.preventDefault() }}

@@ -10,19 +10,22 @@ export function UsageLockNote({ lock }: { lock: 'do_not_track' | 'env' }): React
   return <>{lock === 'do_not_track' ? L('ui.usageSetting.offThisComputerAsksNotTo') : L('ui.usageSetting.turnedOffByTucanoTelemetry')}</>
 }
 
+// A yes to what the text beside it says goes.
+const accept = (): void => updateSettings({ telemetry: true, telemetryInvited: true, telemetryOn: true })
+
 // The switch, as the Settings' rows draw one (Pages.tsx Toggle).
 export function UsageToggle(): ReactNode {
   const on = useStore((s) => s.settings.telemetryOn === true)
   const lock = useStore((s) => s.settings.telemetryLock)
   const label = L('ui.usageSetting.helpImproveTucano')
-  return <button className={`toggle ${on && !lock ? 'is-on' : ''}`} role="switch" aria-checked={on && !lock} aria-label={label} disabled={!!lock} onClick={() => updateSettings({ telemetry: !on, telemetryInvited: true, telemetryOn: !on })} />
+  return <button className={`toggle ${on && !lock ? 'is-on' : ''}`} role="switch" aria-checked={on && !lock} aria-label={label} disabled={!!lock} onClick={() => (on ? updateSettings({ telemetry: false, telemetryInvited: true, telemetryOn: false }) : accept())} />
 }
 
 export function UsageAbout(): ReactNode {
   const lock = useStore((s) => s.settings.telemetryLock)
   return (
     <>
-      {L('ui.usageSetting.sendsUsageNumbersHowMany')}{' '}
+      {L('ui.usageSetting.sendsHowTheAppIsUsed')}{' '}
       <button type="button" className="link" onClick={() => openExternal(USAGE_PRIVACY_URL)}>
         {L('ui.usageSetting.seeEverythingThatIsSent')}
       </button>
@@ -94,7 +97,7 @@ export function UsageInvite(): ReactNode {
         <button type="button" className="btn btn--ghost btn--sm" onClick={() => updateSettings({ telemetryInvited: true })}>
           {L('ui.usageSetting.notNow')}
         </button>
-        <button type="button" className="btn btn--primary btn--sm" onClick={() => updateSettings({ telemetry: true, telemetryInvited: true, telemetryOn: true })}>
+        <button type="button" className="btn btn--primary btn--sm" onClick={accept}>
           {L('ui.usageSetting.turnOn')}
         </button>
       </div>
