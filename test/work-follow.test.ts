@@ -27,8 +27,14 @@ const NAMES = ['claude', 'codex', 'opencode', 'pi', 'antigravity', 'cursor', 'gr
 
 const system: Record<string, string> = {}
 let dir: string, db: Db, gateway: Gateway, runner: Runner, plays: Record<string, Play[]>
-// The next look at what a copy changed waits for it to open, as Git slow to answer does (Windows): `done` when it came.
-let slowLook: { wait: Promise<void>; done: () => void } | undefined
+// A look at what changed in the copy at `at`, held until the test opens it, as Git slow to answer holds it (Windows).
+const hold = (at: string) => {
+  const [entered, opened, came] = [gate(), gate(), gate()]
+  return { at, entered: entered.wait, enter: entered.open, open: opened.open, wait: opened.wait, came: came.wait, done: came.open }
+}
+let holds: ReturnType<typeof hold>[] = []
+// What a look does once its computer's answer came is done by then: from there it goes on in promises alone.
+const settled = (): Promise<void> => new Promise((r) => setImmediate(r))
 const env: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'a', GIT_AUTHOR_EMAIL: 'a@b.c', GIT_COMMITTER_NAME: 'a', GIT_COMMITTER_EMAIL: 'a@b.c' }
 const git = (cwd: string, ...args: string[]): string => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim()
 const bash = (command: string): Promise<ReturnType<typeof textResult>> =>
@@ -62,7 +68,7 @@ const gate = (): { open: () => void; wait: Promise<void> } => {
 beforeEach(async () => {
   dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'follow-')))
   plays = { lia: [], rui: [] }
-  slowLook = undefined
+  holds = []
   db = new Db(join(dir, 'server.db'))
   gateway = new Gateway()
   await gateway.start()
@@ -76,11 +82,13 @@ beforeEach(async () => {
     dataDir: dir,
     computers: {
       call: async (_a: Agent, name: string, args: Record<string, unknown>) => {
-        const slow = name === 'bash' && String(args['command']).includes('# Tucano: what this work changed') ? slowLook : undefined
-        if (slow) slowLook = undefined
-        await slow?.wait
-        const result = name === 'bash' ? await bash(String(args['command'])) : textResult('ok')
-        slow?.done()
+        const command = String(args['command'])
+        const i = name === 'bash' && command.includes('# Tucano: what this work changed') ? holds.findIndex((h) => command.includes(h.at)) : -1
+        const held = i < 0 ? undefined : holds.splice(i, 1)[0]
+        held?.enter()
+        await held?.wait
+        const result = name === 'bash' ? await bash(command) : textResult('ok')
+        held?.done()
         return { result }
       }
     } as unknown as Computers
@@ -220,19 +228,54 @@ describe('the files', () => {
     await runner.send('dm', 'muda')
     await runner.idle()
     await until(() => last().run!.changes)
-    let looked = (): void => {}
-    const slow = { ...gate(), seen: new Promise<void>((r) => (looked = r)) }
-    slowLook = { wait: slow.wait, done: looked }
+    const [reader, writer] = [hold(copy), hold(copy)]
+    holds.push(reader, writer)
     await runner.send('dm', 'olha')
     await runner.idle()
+    await reader.entered // the one that only read is asking Git
     await runner.send('dm', 'mais')
     await runner.idle()
-    slow.open()
-    await slow.seen
-    await new Promise((r) => setTimeout(r, 200))
+    await writer.entered // the next one wrote, ended, and is asking too
+    reader.open()
+    await reader.came
+    await settled()
     expect(replies()[1]!.run!.changes).toBeUndefined()
+    writer.open()
     await until(() => replies()[2]?.run?.changes)
     expect(replies()[2]!.run!.changes![0]).toMatchObject({ files: [{ path: 'b.txt', adds: 2 }] })
+  })
+
+  it('a reply in another copy, ended while this one’s was read, doesn’t hide a file of the same name', async () => {
+    const seed = join(dir, 'seed')
+    mkdirSync(seed)
+    git(seed, 'init', '-qb', 'main')
+    writeFileSync(join(seed, 'a.txt'), 'one\n')
+    git(seed, 'add', '.')
+    git(seed, 'commit', '-qm', 'start')
+    git(dir, 'clone', '-q', '--bare', seed, 'loja.git')
+    git(dir, 'clone', '-q', 'loja.git', 'loja')
+    const copies: string[] = []
+    let slow: ReturnType<typeof hold> | undefined
+    plays.lia!.push(
+      async (call) => {
+        for (const topic of ['um', 'dois']) await call('work_copy', { _stage: 'Abrir', project: join(dir, 'loja'), topic })
+        copies.push(...['um', 'dois'].map((b) => db.workCopies().find((c) => c.branch === b)!.path))
+        holds.push((slow = hold(copies[0]!)))
+        // Written without naming it, as a generator does.
+        await call('bash', { _stage: 'Gerar', command: `cd '${copies[0]}' && for f in index; do echo um > $f.ts; done` })
+        return 'Gerei.'
+      },
+      async (call) => (await call('bash', { _stage: 'Ler', command: `cd '${copies[1]}' && cat index.ts; true` }), 'Só olhei.')
+    )
+    await runner.send('dm', 'gera')
+    await runner.idle()
+    await slow!.entered
+    await runner.send('dm', 'olha a outra')
+    await runner.idle()
+    slow!.open()
+    await until(() => replies()[0]!.run!.changes) // it goes on to ask about the project the copy came from
+    expect(replies()[0]!.run!.changes).toMatchObject([{ branch: 'um', files: [{ path: 'index.ts', state: 'new' }] }])
+    expect(replies()[1]!.run!.changes).toBeUndefined()
   })
 
   it('two agents in one copy at once: each reply has its own, also when the other one’s was read first', async () => {

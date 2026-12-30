@@ -343,8 +343,8 @@ export const inside = (path: string, copy: string): boolean => {
 }
 const real = (p: string): string => slashed(p).replace(/^\/private(?=\/(var|tmp)\/)/, '')
 
-// The copies a reply worked in: the ones its steps name, by path or by folder.
-export const workedInCopies = (run: Pick<Run, 'steps'> | undefined, copies: readonly WorkCopy[]): WorkCopy[] => {
+// The copies a reply worked in: the ones its steps name, by path or by folder. Any other folder is told the same way.
+export const workedInCopies = <C extends Pick<WorkCopy, 'path'>>(run: Pick<Run, 'steps'> | undefined, copies: readonly C[]): C[] => {
   const said = (run?.steps ?? []).filter((s: Step) => s.kind !== 'steer').map((s) => slashed(`${s.input ?? ''} ${s.detail ?? ''} ${s.output ?? ''}`)).join('\n')
   return copies.filter((c) => said.includes(slashed(c.path)) || said.includes(`copies/${slashed(c.path).split('/').pop()!}`))
 }

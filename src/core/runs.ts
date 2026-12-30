@@ -6427,6 +6427,11 @@ ${note}`,
       const since = this.jobOf(reply.run?.job)?.createdAt ?? reply.run?.startedAt ?? reply.at
       const team = (): Message[] => (reply.run?.job ? db.repliesOfJob(reply.run.job, since) : []).filter((m) => m.id !== reply.id).map(now)
       const others = (): Message[] => [...new Map([...team(), ...[...atWork].flatMap((id) => { const m = this.controllers.get(id)?.msg ?? db.message(id); return m ? [m] : [] })].filter((m) => m.id !== reply.id).map((m) => [m.id, m])).values()]
+      // Only those that worked in the place read, on its computer: a file of the same name elsewhere is another file.
+      // A lent computer's isn't told by the steps, so there it goes by the folder alone.
+      const computerOf = (a: Agent | undefined): string | undefined => a && (a.computerKind === 'mac' ? 'mac' : a.id)
+      const othersIn = (place: { path: string; connectorId?: string }, computer: string | undefined): Message[] =>
+        others().filter((m) => workedInCopies(m.run, [place]).length > 0 && (!!place.connectorId || (m.author.kind === 'agent' && computerOf(db.agent(m.author.id)) === computer)))
       // What an earlier reply already showed as its own, and reads the same now, wasn't changed by this one: it was only
       // written over (a branch looked at and back) or saved. Shown there as somebody else's, it is this one's, done while
       // that one was reading.
@@ -6444,7 +6449,7 @@ ${note}`,
           if (!read) return []
           const before = db.workCopies().find((x) => x.id === c.id)?.shownBy
           const told = toldBefore(before && before !== reply.id ? db.message(before) : undefined, c.id, read.patches)
-          const mine = touchedBy(now(reply), read, whole!.at, whole!.asked, others()).filter((p) => !told(p))
+          const mine = touchedBy(now(reply), read, whole!.at, whole!.asked, othersIn(c, computerOf(db.agent(c.agentId)))).filter((p) => !told(p))
           if (!mine.length) return []
           return [{ copy: c, set: setOf(c, read, mine, whole!.at), patches: read.patches }]
         })
@@ -6458,7 +6463,7 @@ ${note}`,
           const rest = team()
           const told = rest.map((m) => toldBefore(m, r.id, read.patches))
           // What an earlier look said is its own stays so: the file may have been written again by a colleague since.
-          const own = new Set([...claimed(now(reply)), ...touchedBy(now(reply), read, whole!.at, whole!.asked, others()).filter((p) => !told.some((was) => was(p)))])
+          const own = new Set([...claimed(now(reply)), ...touchedBy(now(reply), read, whole!.at, whole!.asked, othersIn(r, computerOf(agent))).filter((p) => !told.some((was) => was(p)))])
           const mine = read.files.map((f) => f.path).filter((p) => own.has(p))
           return mine.length ? [repoSet(r, read, mine, new Set(rest.flatMap(claimed)), whole!.at)] : []
         })
