@@ -2488,8 +2488,6 @@
   "ui.conversation.fromTheRequestToSectorname2": "İstekten şuraya kadar: {sectorName2}",
   "ui.conversation.fromTheRequestToTheHead": "İstekten birim sorumlusuna kadar",
   "ui.conversation.goAheadAndAskName": "Devam et ve {name} adlı ajana sor",
-  "ui.conversation.goToTheEnd": "Sona git",
-  "ui.conversation.goToTheEndOfTheConversation": "Konuşmanın sonuna git",
   "ui.conversation.goesToNameTheAgentsOwner": "Gider: {name}, {hasName, select, true {{name2} adlı ajanın} other {ajanın}} sahibi",
   "ui.conversation.goesToTheAdmins": "Yöneticilere gider",
   "ui.conversation.goesToYouTheAgentsOwner": "Sana gider; {hasName, select, true {{name} adlı ajanın} other {ajanın}} sahibisin",
