@@ -61,6 +61,12 @@ describe.skipIf(!hasChrome() || !screen())('a real window, for a site that only 
   const where = (title: string): number => Number(/^x:(-?\d+)\|/.exec(title)?.[1] ?? '0')
   const outside = (title: string): boolean => where(title) < 0
   const offScreen = process.platform === 'win32'
+  // Where the browser has the window. On Windows a page opened once the window is there is told a screenX of its own,
+  // not the window's: the cookies of the Chrome before go in first, so that is how a page opens now.
+  const left = async (id: string): Promise<number> => {
+    const tab = chrome['tabs'].get(id)!
+    return ((await tab.send('Browser.getWindowForTarget', { targetId: tab.target })) as { bounds: { left: number } }).bounds.left
+  }
 
   it('opens the page it is on in a window, keeps the profile, and says so', async () => {
     const a = lane('a')
@@ -74,7 +80,7 @@ describe.skipIf(!hasChrome() || !screen())('a real window, for a site that only 
     // The same address and the same cookie, now in a real window — off the screen on Windows, so it
     // never takes the focus from what I'm doing.
     const inWindow = await chrome.run(a, 'frame')
-    if (offScreen) expect(outside(inWindow.title)).toBe(true)
+    if (offScreen) expect(await left(a)).toBeLessThan(-1000)
     expect(inWindow.title).toContain('c:true')
     // Every answer from that lane says it is in a window, not only the one that opened it.
     const driving = await chrome.run(a, 'snapshot')
@@ -86,6 +92,7 @@ describe.skipIf(!hasChrome() || !screen())('a real window, for a site that only 
     // follow a window moved from outside on Windows, so that it is in view is read from the browser's
     // own window bounds, which the run of 2026-11-22 read back as 60,60 after the same call.)
     expect((await chrome.run(a, 'show')).shown).toBe(true)
+    expect(await left(a)).toBe(60)
     expect(shown).toContain(`${a}:true`)
     const took = await chrome.run(a, 'snapshot')
     expect(took.shown).toBe(true)
@@ -100,6 +107,7 @@ describe.skipIf(!hasChrome() || !screen())('a real window, for a site that only 
 
     await chrome.run(b, 'show')
     await chrome.run(b, 'hide')
+    if (offScreen) expect(await left(b)).toBeLessThan(-1000)
     const back = await chrome.run(b, 'snapshot')
     expect(back).toMatchObject({ headful: true, shown: false, url })
     expect(back.title).toContain('c:true')
