@@ -243,6 +243,19 @@ const type = async (into: HTMLInputElement | null | undefined, text: string): Pr
     into!.dispatchEvent(new window.Event('input', { bubbles: true }))
   })
 }
+const press = async (selector: string): Promise<void> => {
+  await act(async () => {
+    document.querySelector<HTMLButtonElement>(selector)!.click()
+  })
+}
+const CHOOSER = '.dc-dropzone > [type="file"]'
+const choose = async (): Promise<void> => {
+  await act(async () => {
+    const picker = document.querySelector<HTMLInputElement>(CHOOSER)!
+    Object.assign(picker, { files: [new File(['a'], 'new.txt')] })
+    picker.dispatchEvent(new window.Event('change', { bubbles: true }))
+  })
+}
 const dialog = (): Element | null => document.querySelector('.modal')
 const field = (): HTMLInputElement | null | undefined => dialog()?.querySelector('input')
 // linkedom's button doesn't send its form.
@@ -483,6 +496,42 @@ describe('when another item is picked while the page still reads', () => {
     await finish(slow)
     expect(document.querySelectorAll('.modal')).toHaveLength(1)
     expect(dialog()?.textContent).toContain(opens)
+  })
+
+  it('opens nothing over the question before a file is deleted for good', async () => {
+    const old = { ...NOTES, id: 'd9', name: 'old.txt', trashedAt: 2 }
+    await openAt(FOLDER.view, treeOf([NOTES, old]))
+    const slow = await startChange(treeOf([RENAMED, old]))
+    await click(RENAME)
+    await press('.dc-trash .text-btn')
+    await press('.dc-trash__purge')
+    await finish(slow)
+    expect(document.querySelectorAll('.modal')).toHaveLength(1)
+    expect(dialog()?.textContent).toContain('old.txt')
+  })
+
+  it.each([
+    { at: SEARCH, of: 'the home' },
+    { at: FOLDER, of: 'a folder' }
+  ])('opens nothing behind the file chooser of $of', async ({ at }) => {
+    await openAt(at.view, treeOf([NOTES]))
+    const slow = await startChange(treeOf([RENAMED]))
+    await click(RENAME)
+    await press(CHOOSER)
+    await finish(slow)
+    expect(dialog()).toBeNull()
+  })
+
+  it('opens nothing over where to keep a file, though the chooser let another item be picked', async () => {
+    await openAt(SEARCH.view, treeOf([NOTES]))
+    const slow = await startChange(treeOf([RENAMED]))
+    await press(CHOOSER)
+    await openMenu()
+    await click(RENAME)
+    await choose()
+    await finish(slow)
+    expect(document.querySelectorAll('.modal')).toHaveLength(1)
+    expect(dialog()?.textContent).toContain('Where should it go?')
   })
 
   it('opens nothing over a file on the full screen', async () => {

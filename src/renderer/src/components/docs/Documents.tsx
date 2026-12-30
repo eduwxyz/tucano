@@ -142,7 +142,7 @@ function Home({ tree, words, upload, q, lost }: { tree: DocsTree; words: AccessW
         </div>
       )}
       <ContextMenu menu={menu} onClose={() => setMenu(null)} />
-      <input ref={input} type="file" multiple hidden accept={ACCEPT} onChange={(e) => (setPicked([...(e.target.files ?? [])]), (e.target.value = ''))} />
+      <input ref={input} type="file" multiple hidden accept={ACCEPT} onClick={() => void newTurn()} onChange={(e) => (newTurn(), setPicked([...(e.target.files ?? [])]), (e.target.value = ''))} />
       {naming && <NameDialog title={L('ui.docs.documents.newFolder')} label={L('ui.docs.documents.folderName')} confirm={L('ui.docs.documents.createFolder')} onSubmit={newFolder} onClose={() => setNaming(false)} />}
       {picked && picked.length > 0 && (
         <FolderPicker

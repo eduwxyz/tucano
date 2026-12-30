@@ -7,6 +7,7 @@ import { toast } from '../../store'
 import { confirmDialog } from '../Dialogs'
 import { message } from '../Invite'
 import { DocRow } from './doc-ui'
+import { newTurn } from './useDocs'
 
 // `forGood`: this person may delete what is here for good (the owner or an admin; in a personal folder, its person).
 export function DocTrash({ docs, may, forGood }: { docs: Doc[]; may: boolean; forGood: boolean }): ReactNode {
@@ -14,6 +15,7 @@ export function DocTrash({ docs, may, forGood }: { docs: Doc[]; may: boolean; fo
   const [busy, setBusy] = useState<string | null>(null)
   if (!docs.length) return null
   const purge = async (d: Doc): Promise<void> => {
+    newTurn()
     const ok = await confirmDialog({
       title: L('ui.docs.docTrash.deleteNameForGood', { name: d.name }),
       body: L('ui.docs.docTrash.fileAndItsOlderVersionsLeave'),

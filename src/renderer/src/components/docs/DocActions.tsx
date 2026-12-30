@@ -37,6 +37,10 @@ const fileToWiki = (doc: Doc, tree: DocsTree): void => {
   sendToWiki(doc, tree.forAll.includes(doc.folderId))
 }
 
+// How many times what waits for a file was given up: the person left where the file was, searched for something else
+// or sent one to the trash. What waits for a folder goes on.
+let givenUp = 0
+
 // `search`: the words in the search of its page, which is the same page while they change.
 export function useDocActions(onGone?: (doc: Doc) => void, search?: string): { items: (doc: Doc, may: boolean, open?: () => void) => MenuItem[]; dialogs: ReactNode } {
   const { tree } = useDocs()
@@ -44,10 +48,10 @@ export function useDocActions(onGone?: (doc: Doc) => void, search?: string): { i
   const [moving, setMoving] = useState<Doc | null>(null)
 
   // Another search, or another page: no window of the one before.
-  useLayoutEffect(() => () => void newTurn(), [search])
+  useLayoutEffect(() => () => void givenUp++, [search])
 
   const trash = (doc: Doc): void => {
-    newTurn()
+    givenUp++
     call('docTrash', { id: doc.id }).then(
       () => {
         toast(L('ui.docs.docActions.nameWentToTheTrash', { name: doc.name }), {
@@ -69,14 +73,15 @@ export function useDocActions(onGone?: (doc: Doc) => void, search?: string): { i
   // way. Downloading it and sending it to the trash only need which file it is.
   const withFileNow = async (doc: Doc, act: (now: Doc, latest: DocsTree) => void, needs: 'view' | 'edit' = 'edit'): Promise<void> => {
     // What opens no window is done all the same, whatever the person does next.
-    const isTurn = needs === 'edit' ? newTurn() : (): boolean => true
+    const isLast = needs === 'edit' ? newTurn() : undefined
+    const before = givenUp
     let latest: DocsTree
     try {
       latest = await treeNow()
     } catch (e) {
       return toast(`${L('ui.docs.docUi.iCouldntOpenYourDocuments')} ${message(e)}`.trim())
     }
-    if (!isTurn()) {
+    if (isLast && (!isLast() || givenUp !== before)) {
       return
     }
     const now = liveDocs(latest).find((d) => d.id === doc.id)

@@ -30,6 +30,7 @@ const deferred = <T,>(): Deferred<T> => {
 
 const dom = parseHTML('<!doctype html><html><body><div id="root"></div></body></html>')
 const { document, window } = dom
+Object.assign(document, { oninput: null })
 Object.assign(globalThis, {
   Element: window.Element,
   HTMLElement: window.HTMLElement,
@@ -379,6 +380,71 @@ describe('when two items are picked while the page still reads', () => {
     })
     expect(document.querySelectorAll('.modal')).toHaveLength(1)
     expect(question()?.querySelector('input')?.value).toBe('Invoices')
+  })
+})
+
+// The menu of the folder is open and something in it changed: what is picked waits for the answer.
+const pickWaiting = async (label: string, docs: Doc[] = []): Promise<(now?: DocsTree) => Promise<void>> => {
+  const tree = treeOf([FINANCE, INVOICES], docs)
+  const answer = deferred<DocsTree>()
+  await openMenu(tree)
+  await change(async () => await answer.promise)
+  await click(label)
+  return async (now = tree) => {
+    await act(async () => {
+      answer.resolve(now)
+    })
+  }
+}
+const READ_ONLY: DocsTree = { ...treeOf([FINANCE, INVOICES]), can: { f1: 'view', f2: 'view' } }
+const leave = async (): Promise<void> => {
+  await act(async () => {
+    store.navigate({ kind: 'documents' })
+  })
+}
+
+describe('when something else is done while the page still reads', () => {
+  it('still opens to rename the folder once a file went to the trash', async () => {
+    const finish = await pickWaiting('Rename folder', [FILE])
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[aria-label="More options"]')!.click()
+    })
+    await click('Send to the trash')
+    await finish()
+    expect(question()?.querySelector('input')?.value).toBe('Invoices')
+  })
+
+  it('still opens to rename the folder once a search in it changed', async () => {
+    const finish = await pickWaiting('Rename folder')
+    for (const words of ['how much?', 'how many?']) {
+      await act(async () => {
+        const box = document.querySelector<HTMLInputElement>('.dc-search input')!
+        // linkedom gives a field without a type none, and React hears only a text one.
+        box.setAttribute('type', 'text')
+        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(box, words)
+        box.dispatchEvent(new window.Event('input', { bubbles: true }))
+      })
+    }
+    await finish()
+    expect(question()?.querySelector('input')?.value).toBe('Invoices')
+  })
+
+  it('says on another page that the folder it was to ask for is gone', async () => {
+    const finish = await pickWaiting('Ask for approval in this folder')
+    await leave()
+    await finish(treeOf([FINANCE]))
+    expect(asked).not.toHaveBeenCalled()
+    expect(told()).toStrictEqual(["That file or folder isn't here anymore, or you don't have access to it."])
+  })
+
+  it.each([
+    { now: READ_ONLY, what: 'the person can only read the folder' },
+    { now: treeOf([FINANCE]), what: 'the folder is gone' }
+  ])('says nothing on another page of a window that was not to open, once $what', async ({ now }) => {
+    const finish = await pickWaiting('Rename folder')
+    await leave()
+    await finish(now)
+    expect(told()).toStrictEqual([])
   })
 })
 

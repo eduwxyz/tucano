@@ -1,11 +1,11 @@
 // One folder: where it is, who sees it, what it is for (its rule), the folders in it and the files.
 // Drop files anywhere on it to keep them here.
-import { useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { approvalNeeded, effectiveAccess } from '../../../../shared/doc-access'
 import type { DocFolder, DocsTree } from '../../../../shared/docs'
 import { call } from '../../rpc'
-import { amAdmin, navigate, toast, useStore } from '../../store'
+import { amAdmin, getState, navigate, toast, useStore } from '../../store'
 import { message } from '../Invite'
 import { confirmDialog, ContextMenu, type MenuItem, type MenuState } from '../Dialogs'
 import { Modal } from '../Modal'
@@ -18,6 +18,11 @@ import { DocTrash } from './DocTrash'
 import { DocRow, NameDialog, Sending, menuAt } from './doc-ui'
 import { ACCEPT, type useDocUpload } from './upload'
 import { childFolders, countIn, docsIn, folderColor, folderOf, mayEdit, newTurn, trail, treeNow, type AccessWords } from './useDocs'
+
+const isHere = (folderId: string): boolean => {
+  const { view } = getState()
+  return view?.kind === 'documents' && view.folder === folderId
+}
 
 export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree; folder: DocFolder; words: AccessWords; upload: ReturnType<typeof useDocUpload> }): ReactNode {
   const admin = useStore(amAdmin)
@@ -38,6 +43,8 @@ export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree;
   const search = query.trim()
   const actions = useDocActions(undefined, search)
   const path = trail(tree, folder.id)
+  // What waits for this folder doesn't come up on another page.
+  useLayoutEffect(() => () => void newTurn(), [])
 
   const keep = (list: File[]): void => {
     if (!may) return toast(L('ui.docs.docFolder.youCanOnlyReadThisFolder'))
@@ -59,20 +66,22 @@ export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree;
   const canMenu = may && !(folder.privateTo && !folder.parentId)
   // The open menu keeps its items from when it opened, and someone else may have renamed, filled, emptied, moved or
   // deleted the folder since: what is picked there goes by the last answer, or by the one on its way.
-  // Undefined: there is nothing to do anymore. The folder is gone, and the page says so, or the person can only read it.
-  const folderNow = async (): Promise<{ now: DocFolder; latest: DocsTree } | undefined> => {
+  // Undefined: there is nothing to do anymore. The folder is gone, which its own page says by itself, or the person can
+  // only read it.
+  const folderNow = async (isTurn = (): boolean => true): Promise<{ now: DocFolder; latest: DocsTree } | undefined> => {
     const latest = await treeNow()
     const now = folderOf(latest, folder.id)
     if (now && !mayEdit(latest, now.id)) {
-      toast(L('ui.docs.docFolder.youCanOnlyReadThisFolder'))
+      if (isTurn()) toast(L('ui.docs.docFolder.youCanOnlyReadThisFolder'))
       return undefined
     }
+    if (!now && isTurn() && !isHere(folder.id)) toast(L('ui.docs.documents.thatFileOrFolderIsntHere'))
     return now && { now, latest }
   }
   // The same for what opens a window, in its turn.
-  const folderToOpen: typeof folderNow = async () => {
+  const folderToOpen = async (): ReturnType<typeof folderNow> => {
     const isTurn = newTurn()
-    const there = await folderNow()
+    const there = await folderNow(isTurn)
     return isTurn() ? there : undefined
   }
   const renameFolder = async (): Promise<void> => {
@@ -263,7 +272,7 @@ export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree;
         </div>
       )}
       <ContextMenu menu={menu} onClose={() => setMenu(null)} />
-      <input ref={input} type="file" multiple hidden accept={ACCEPT} onChange={(e) => (keep([...(e.target.files ?? [])]), (e.target.value = ''))} />
+      <input ref={input} type="file" multiple hidden accept={ACCEPT} onClick={() => void newTurn()} onChange={(e) => (keep([...(e.target.files ?? [])]), (e.target.value = ''))} />
       {actions.dialogs}
       {naming && <NameDialog title={L('ui.docs.docFolder.newFolderInName', { name: folder.name })} label={L('ui.docs.docFolder.folderName')} confirm={L('ui.docs.docFolder.createFolder')} onSubmit={newFolder} onClose={() => setNaming(false)} />}
       {renaming !== null && (
