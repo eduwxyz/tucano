@@ -527,7 +527,7 @@ const looks = (words: string[]): boolean => {
   const head = w[0] ?? ''
   if (/^[A-Za-z_]\w*=/.test(head) || /^(for|done|fi|in)$/.test(head)) return true
   if (BEFORE_COMMAND.has(head)) {
-    return w.length === 1 || looks(w.slice(1))
+    return w.length === 1 || looks(w.slice(head === 'time' && w[1] === '-p' ? 2 : 1))
   }
   if (head === 'command') {
     return w[1] === '-v' || looks(w.slice(1))
@@ -557,23 +557,32 @@ const each = (command: string, is: (words: string[]) => boolean): boolean => {
 export const onlyLooks = (command: string): boolean => each(command, looks)
 
 // The words of a command without what comes before it: a loop's `do`, a variable set for it, `timeout 60`, `env`.
-const bare = (words: string[]): string[] => {
-  const at = words.findIndex((x) => !BEFORE_COMMAND.has(x) && !/^[A-Za-z_]\w*=/u.test(x))
-  const w = at === -1 ? [] : words.slice(at)
-  const valued = ['env', 'nice', 'nohup', 'timeout'].includes(w[0] ?? '') ? WRAPPERS[w[0]!]! : undefined
-  if (valued === undefined) return w
+const bare = (command: string[]): string[] => {
+  const at = command.findIndex((x, i) => !BEFORE_COMMAND.has(x) && x !== 'command' && !(x === '-p' && command[i - 1] === 'time') && !/^[A-Za-z_]\w*=/u.test(x))
+  const w = at === -1 ? [] : command.slice(at)
+  const [head = ''] = w
+  const valued = ['env', 'nice', 'nohup', 'timeout'].includes(head) ? WRAPPERS[head] : undefined
+  if (valued === undefined) {
+    return w
+  }
   let next = 1
-  while (w[next]?.startsWith('-')) next += valued.includes(w[next]!) ? 2 : 1
-  return bare(w.slice(w[0] === 'timeout' ? next + 1 : next))
+  for (let option = w[next] ?? ''; option.startsWith('-'); option = w[next] ?? '') {
+    next += valued.includes(option) ? 2 : 1
+  }
+  return bare(w.slice(head === 'timeout' ? next + 1 : next))
 }
 
 // The files a command sends what it prints to, and the command without them.
 const sends = (command: string): { left: string; to: string[] } => {
   const to: string[] = []
-  const left = command.replaceAll(/'[^']*'|"(?:[^"\\]|\\.)*"|\d?>&\d|[\d&]?>[>|]?\s*(?:'([^']*)'|"([^"]*)"|([^\s'"`;|&()<>]+))/gu, (all, a?: string, b?: string, c?: string) => {
-    const file = a ?? b ?? c
-    if (file === undefined) return /^\d?>&/u.test(all) ? ' ' : all
-    to.push(file)
+  // What is quoted stays, `2>&1` goes, and what is left is a file with the sign that sends there.
+  const left = command.replaceAll(/'[^']*'|"(?:[^"\\]|\\.)*"|\d?>&\d|(?<![=-])[\d&]?>[>|]?\s*(?:'[^']*'|"[^"]*"|[^\s'"`;|&()<>])+/gu, (all) => {
+    if (/^['"]/u.test(all)) {
+      return all
+    }
+    if (!/^\d?>&\d$/u.test(all)) {
+      to.push(all.replace(/^[\d&]?>[>|]?\s*/u, '').replaceAll(/['"]/gu, ''))
+    }
     return ' '
   })
   return { left, to }
@@ -585,39 +594,78 @@ const CHECKS_WITH = new Map([['biome', 'check'], ['node', '--test'], ['playwrigh
 const RUNNERS = new Set(['bun', 'bunx', 'npm', 'npx', 'pnpm', 'uv', 'uvx', 'yarn'])
 // What changes no file by itself, beside a check: `source .venv/bin/activate && pytest | tee out.log`.
 const BESIDE = new Set(['.', 'export', 'source', 'tee'])
-const checks = (words: string[]): boolean => {
-  const [head = '', ...rest] = bare(words)
-  if (words.some((x) => /^(?:-u|--(?:fix|init|update|write).*)$|:(?:fix|update|write)$/u.test(x))) return false
-  if (BESIDE.has(head)) return true
-  if (head === 'git') return ['add', 'commit', 'push'].includes(gitSub(rest).sub)
-  if (head === 'go' || head === 'cargo') return /^(?:check|clippy|test|vet)$/u.test(rest[0] ?? '')
+const checks = (command: string[]): boolean => {
+  const [head = '', ...rest] = bare(command)
+  if (command.some((x) => /^(?:-[uw]|--(?:apply|fix|init|snapshot-update|update|write).*)$|:(?:fix|update|write)$/u.test(x))) {
+    return false
+  }
+  if (BESIDE.has(head)) {
+    return true
+  }
+  if (head === 'git') {
+    return ['add', 'commit', 'push'].includes(gitSub(rest).sub)
+  }
+  if (head === 'go' || head === 'cargo') {
+    return /^(?:check|clippy|test|vet)$/u.test(rest[0] ?? '')
+  }
   const run = rest.find((x) => !x.startsWith('-') && x !== 'run' && x !== 'exec') ?? ''
-  if (/^python3?$/u.test(head)) return rest[0] === '-m' && CHECKERS.has(run)
+  if (/^python3?$/u.test(head)) {
+    return rest[0] === '-m' && CHECKERS.has(run)
+  }
   const what = RUNNERS.has(head) ? run : base(head)
   return CHECKERS.has(what) || rest.includes(CHECKS_WITH.get(what) ?? '-') || (RUNNERS.has(head) && /^(?:check|lint|test|type-?check)(?::|$)/u.test(what))
 }
 // A command that at most tests, lints or saves in Git what is there. It may write (a report, a snapshot, what a hook
 // does), and seldom the file it names. Where it sends what it prints is told by `writesTo`.
-export const onlyChecks = (command: string): boolean => each(sends(command).left, (words) => looks(words) || checks(words))
+export const onlyChecks = (command: string): boolean => each(sends(command).left, (one) => looks(one) || checks(one))
+
+// For these `-w` is to write, not a word or a workspace.
+const FORMATS = new Set(['gofmt', 'goimports', 'prettier'])
+const writesWithW = (head: string, rest: string[]): boolean => {
+  const at = RUNNERS.has(head) ? rest.findIndex((x) => !x.startsWith('-') && x !== 'run' && x !== 'exec') : -1
+  return FORMATS.has(base(rest[at] ?? head)) && rest.includes('-w', at + 1)
+}
+// Whether a command waits: what was left at work may write meanwhile.
+export const waits = (command: string): boolean => simpleCommands(command).some((one) => bare(one)[0] === 'sleep')
 
 // The files a command says it writes or takes away: where it sends what it prints, and what the commands that do so are
 // given. What a script does by itself isn't told.
 export function writesTo(command: string): string[] {
   const { left, to: out } = sends(command)
-  for (const words of simpleCommands(left)) {
-    const [head = '', ...rest] = bare(words)
+  for (const one of simpleCommands(left)) {
+    const [head = '', ...rest] = bare(one)
     const given = rest.filter((x) => !x.startsWith('-'))
-    if (['rm', 'tee', 'touch'].includes(head)) out.push(...given)
-    else if (['cp', 'install', 'mv'].includes(head)) {
+    if (['rm', 'tee', 'touch'].includes(head)) {
+      out.push(...given)
+    } else if (['cp', 'install', 'mv'].includes(head)) {
       // Into a folder, each with the name it had.
+      const into = rest.findIndex((x) => /^(?:-t|--target-directory(?:=.*)?)$/u.test(x))
+      const told = rest[into]?.includes('=') === true ? rest[into].slice(rest[into].indexOf('=') + 1) : (rest[into + 1] ?? '')
+      if (into !== -1) {
+        given.splice(0, given.length, ...given.filter((x) => x !== told), `${told}/`)
+      }
       const last = given.pop() ?? ''
-      const folder = last === '.' ? './' : last
+      const folder = last === '.' ? './' : last.replace(/\/+$/u, '/')
       out.push(...(folder.endsWith('/') ? given.map((x) => folder + base(x)) : [last]), ...(head === 'mv' ? given : []))
-    }
-    else if (head === 'git') {
+    } else if (head === 'git') {
       const { sub, rest: of } = gitSub(rest)
-      if (['checkout', 'mv', 'restore', 'rm'].includes(sub)) out.push(...of)
-    } else if (rest.some((x) => ((head === 'sed' || head === 'perl') && /^-[a-zA-Z]*i/u.test(x)) || /^--(?:fix|in-place|write)/u.test(x))) out.push(...given)
+      out.push(...(['checkout', 'mv', 'restore', 'rm'].includes(sub) ? of : []))
+    } else if (rest.some((x) => ((head === 'sed' || head === 'perl') && /^-[a-zA-Z]*i/u.test(x)) || /^--(?:apply|fix|in-place|write)/u.test(x)) || writesWithW(head, rest)) {
+      out.push(...given)
+    }
   }
   return out
+}
+
+// What in a command may name a file it writes and `writesTo` doesn't tell: the words of what neither looks, nor checks,
+// nor is told there. `python3 fix.py a.ts` may write a.ts, and `cp a.ts b.ts` leaves it as it was. All of it when a file
+// comes from elsewhere in it (`$f`, `xargs`).
+const TOLD = new Set(['cp', 'git', 'install', 'mv', 'rm', 'tee', 'touch'])
+export const mayName = (command: string): string => {
+  const { left, to } = sends(command)
+  const may = simpleCommands(left).filter((one) => !looks(one) && !checks(one))
+  if ([...to, ...may.flat()].some((x) => x.includes('$')) || may.some((one) => one.includes('xargs'))) {
+    return command
+  }
+  return may.filter((one) => !TOLD.has(bare(one)[0] ?? '')).flat().join(' ')
 }
