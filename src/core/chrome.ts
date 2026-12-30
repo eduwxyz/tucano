@@ -567,11 +567,11 @@ export class ChromeBrowsers {
       // One at a time: a cookie Chrome won't take back is no reason to lose the others.
       await Promise.all(cookies.map((c) => tab.send('Storage.setCookies', { cookies: [cookieAgain(c)] }).catch(() => {})))
       this.kept.delete(agentId)
+      if (offscreen && !screen) await this.placeWindow(tab, OFF_SCREEN) // the flag alone doesn't hold on macOS
       if (later) {
         await tab.cmd('Page.navigate', { url: first })
         if (!/^https?:/.test(tab.url)) tab.url = first // told a moment later, and a lane handed back right away goes on from here
       }
-      if (offscreen && !screen) await this.placeWindow(tab, OFF_SCREEN) // the flag alone doesn't hold on macOS
     } catch (e) {
       if (proc.pid) proc.kill()
       else this.release(proc) // a failed spawn never emits exit
