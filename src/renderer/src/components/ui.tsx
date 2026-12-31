@@ -455,9 +455,10 @@ export function ago(at: number, now = Date.now()): string {
   if (min < 1) return L('ui.ui.justNow')
   if (min < 60) return L('ui.ui.minMinAgo', { min })
   const h = Math.round(min / 60)
-  if (h < 24) return L('ui.ui.hHAgo', { h })
   // Rounded: a day has 23 or 25 hours when the clocks change.
   const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000)
+  // From 00:01 to 23:59 rounds up to 24 hours, and it is still today.
+  if (h < 24 || days < 1) return L('ui.ui.hHAgo', { h })
   if (days <= 1) return L('ui.ui.yesterday')
   if (days < 7) return L('ui.ui.daysDaysAgo', { days })
   const weeks = Math.round(days / 7)

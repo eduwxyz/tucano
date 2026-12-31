@@ -74,3 +74,33 @@ describe.each([
     }
   })
 })
+
+// Hours go on until the day is over: what happened today is never yesterday, however early it was.
+describe.each([
+  { day: [2026, 10, 16], hours: 24, tz: 'America/Sao_Paulo' },
+  { day: [2026, 9, 25], hours: 25, tz: 'Europe/Lisbon' },
+  { day: [2026, 10, 1], hours: 25, tz: 'America/New_York' }
+] as const)('on a day of $hours hours in $tz', ({ day: [year, month, date], hours, tz }) => {
+  const at = (day: number, hour: number, minute: number): number => new Date(year, month, date + day, hour, minute).getTime()
+
+  it('never says yesterday of what happened today', () => {
+    process.env['TZ'] = tz
+    expect((at(1, 0, 0) - at(0, 0, 0)) / HOUR).toBe(hours)
+
+    for (const minute of [0, 1, 10, 20, 29, 30, 59]) {
+      for (const now of [at(0, 23, 29), at(0, 23, 30), at(0, 23, 40), at(0, 23, 59)]) {
+        const then = at(0, 0, minute)
+        expect(ago(then, now)).toBe(`${Math.round(Math.round((now - then) / 60_000) / 60)} h ago`)
+      }
+    }
+  })
+
+  it('goes on as it was the day after', () => {
+    process.env['TZ'] = tz
+    expect(ago(at(0, 23, 50), at(1, 0, 20))).toBe('30 min ago')
+    expect(ago(at(0, 12, 0), at(1, 9, 0))).toBe('21 h ago')
+    expect(ago(at(0, 0, 1), at(1, 0, 1))).toBe('yesterday')
+    expect(ago(at(0, 0, 1), at(1, 23, 59))).toBe('yesterday')
+    expect(ago(at(0, 23, 59), at(2, 0, 0))).toBe('2 days ago')
+  })
+})
