@@ -1,4 +1,4 @@
-import type { JSON } from './Models'
+import type { Agent, JSON } from './Models'
 
 /** A drawn avatar's finish (`src/shared/types.ts` AvatarFinish). Flat is null/unset. */
 export type AvatarFinish = 'felt' | 'glass'
@@ -47,6 +47,18 @@ export function avatarIdOf(def: JSON | null | undefined): string | null {
     return typeof id === 'string' ? id : null
   }
   return null
+}
+
+type Look = Pick<Agent, 'avatar' | 'avatarFinish' | 'picture' | 'kind'>
+
+/** Its character shows in plush: no picture over it, and one of the characters the plush was made for. */
+export function inPlush(a: Look): boolean {
+  return a.picture == null && a.kind !== 'tuca' && a.avatarFinish === 'felt' && hasPlush(avatarIdOf(a.avatar))
+}
+
+/** It shows a drawn character. The plain face with no finish is the app's own, drawn by the app. */
+export function isDrawn(a: Look): boolean {
+  return a.avatar != null && a.picture == null && a.kind !== 'tuca' && (a.avatarFinish != null || avatarIdOf(a.avatar) !== 'tucano-face')
 }
 
 /** The default face as a drawn character (`src/shared/felt.ts` FACE), so it can wear plush. */

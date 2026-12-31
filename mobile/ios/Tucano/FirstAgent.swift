@@ -139,14 +139,14 @@ struct FirstAgentFlow: View {
                 if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || dictation.listening {
                     Button { dictation.toggle { text = $0 } } label: {
                         Image(systemName: dictation.listening ? "stop.fill" : "mic").font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(dictation.listening ? Theme.onAction : Theme.text)
+                            .foregroundStyle(dictation.listening ? .white : Theme.text)
                             .frame(width: 44, height: 44)
                             .background(dictation.listening ? Theme.action : Theme.bg, in: Circle())
                     }
                     .accessibilityLabel(dictation.listening ? "Parar de ditar" : "Ditar")
                 } else {
                     Button(action: sendText) {
-                        Image(systemName: "arrow.up").font(.system(size: 18, weight: .bold)).foregroundStyle(Theme.onAction)
+                        Image(systemName: "arrow.up").font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
                             .frame(width: 44, height: 44).background(Theme.action, in: Circle())
                     }
                     .disabled(busy)
@@ -454,7 +454,7 @@ struct AgentTemplate: Identifiable, Equatable {
 
     static func == (a: Self, b: Self) -> Bool { a.kind == b.kind }
 
-    @MainActor static var all: [AgentTemplate] {
+    static var all: [AgentTemplate] {
         [
             AgentTemplate(
                 kind: .research, choice: String(localized: "Pesquisar e resumir"), icon: "magnifyingglass", iconTint: Theme.agentText("violet"),

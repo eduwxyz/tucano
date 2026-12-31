@@ -20,7 +20,7 @@ import { Author, arr, at, obj, plain, type Agent, type Connector, type Routine }
 import { AgentFace } from '../ui/Components';
 import { GroupLabel, Icon, IconTile, Icons, WorkingRing, type IconName } from '../ui/Design';
 import { L10n, t } from '../ui/L10n';
-import { avatarIdOf, hasPlush } from '../core/Plush';
+import { inPlush, isDrawn } from '../core/Plush';
 import { DrawnAgent } from '../ui/Avatars';
 import { Presence, feminine, presence as presenceOf } from '../ui/Presence';
 import { Empty, Screen, TopBar } from '../ui/Scaffolds';
@@ -342,18 +342,15 @@ function AgentHero({ store, a }: { store: Store; a: Agent }) {
     >
       <View style={{ alignItems: 'center', justifyContent: 'center' }}>
         {(() => {
-          const id = avatarIdOf(a.avatar);
-          const inPlush = a.picture == null && a.kind !== 'tuca' && a.avatarFinish === 'felt' && hasPlush(id);
-          const isDrawn = a.avatar != null && a.picture == null && a.kind !== 'tuca' && (a.avatarFinish != null || id !== 'tucano-face');
           const asks = store.pendingApprovals.some((p) => p.agentId === a.id) || store.asked.some((q) => q.agentId === a.id);
-          if (inPlush) {
+          if (inPlush(a)) {
             return (
               <View style={{ width: 100, height: 100 }}>
                 <DrawnAgent agent={a} live mood={working ? 'thinking' : 'idle'} asks={asks} follow style={{ position: 'absolute', left: -9, top: -9, right: -9, bottom: -9 }} />
               </View>
             );
           }
-          if (isDrawn) {
+          if (isDrawn(a)) {
             return (
               <View style={[{ width: 100, height: 100, borderRadius: 34, backgroundColor: T.panel }, shadow]}>
                 <View style={{ flex: 1, borderRadius: 34, overflow: 'hidden', backgroundColor: T.panel }}>

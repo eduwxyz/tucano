@@ -19,8 +19,13 @@ export const commandsAllowed = (connectorId: string, rules: readonly string[] | 
 
 // How the agent's page names a rule of a command: the kind of action, and this computer (one lent is a connector
 // with a name of its own). Undefined: a connector tool's, named by its words.
-export const kindOfRule = (tool: string): string | undefined => ((ACTION_KINDS as readonly string[]).includes(tool) ? kindLabel(tool as ActionKind) : undefined)
-export const computerOfRule = (connectorId: string): string | undefined => (connectorId === COMPUTADOR ? L('shared.always.computer') : undefined)
+export const kindOfRule = (tool: string): string | undefined => tool.startsWith(CAPTCHA_RULE) ? L('shared.always.captchaOf', { site: tool.slice(CAPTCHA_RULE.length) }) : ((ACTION_KINDS as readonly string[]).includes(tool) ? kindLabel(tool as ActionKind) : undefined)
+// The captchas of a site in the agent's browser, allowed for good: "navegador:captcha/example.com".
+const CAPTCHA_RULE = 'captcha/'
+export const captchaRule = (site: string): string => `navegador:${CAPTCHA_RULE}${site}`
+export const captchaAsked = (a: Pick<Approval, 'connectorId' | 'args'>): string | undefined => (a.connectorId === 'navegador' && typeof a.args['captcha'] === 'string' && a.args['captcha'] ? a.args['captcha'] : undefined)
+
+export const computerOfRule = (connectorId: string): string | undefined => (connectorId === COMPUTADOR ? L('shared.always.computer') : connectorId === 'navegador' ? L('shared.always.browser') : undefined)
 
 // What asks each time by design: the browser and the apps (each click is its own), a key, an access, an account.
 const EACH_TIME_IN = new Set(['navegador', 'apps', COFRE, 'github', 'whatsapp']) // WhatsApp's is the number's: whatsappAlways
@@ -28,6 +33,8 @@ const EACH_TIME = new Set([ACCESS_REQUEST, CONNECT_ACCOUNT, 'open_pr'])
 
 // The rules "always allow" saves on the agent; none when this can't be allowed for good.
 export function alwaysRules(a: Asked, runner = isRunner(a.tool)): string[] {
+  const captcha = captchaAsked(a)
+  if (captcha && !a.account && !a.highRisk) return [captchaRule(captcha)]
   if (a.highRisk || a.account || EACH_TIME_IN.has(a.connectorId) || EACH_TIME.has(a.tool)) return []
   if (isCommand(a)) {
     const kinds = shellActions(String(a.args['command'] ?? ''))

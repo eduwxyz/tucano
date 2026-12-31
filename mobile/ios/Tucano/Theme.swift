@@ -1,134 +1,46 @@
 import SwiftUI
-import TucanoCore
 import UIKit
 
-/// Tucano's own colors, as the desktop draws them (skins.css): eight looks, light and dark, plus OLED black.
+/// Tucano's own colors, as the desktop draws them (styles.css): a warm paper and ink, the toucan's orange.
 enum Theme {
-    // Dark and OLED share a color scheme. Invalidate color readers without resetting navigation.
+    // Dark and OLED share a color scheme. Invalidate background readers without resetting navigation.
     @MainActor @Observable final class Appearance {
         var oled = UserDefaults.standard.string(forKey: "appearance") == "oled"
-        var skin: Skin = UserDefaults.standard.string(forKey: "skin").flatMap(Skin.init(rawValue:)) ?? .defaultSkin
     }
     @MainActor static let appearance = Appearance()
-
-    private static let lastSkinKey = "skin"
-    private static func serverSkinKey(_ serverId: UUID) -> String { "skin-\(serverId.uuidString)" }
-
-    @MainActor static func cachedSkin(for serverId: UUID) -> Skin? {
-        UserDefaults.standard.string(forKey: serverSkinKey(serverId)).flatMap(Skin.init(rawValue:))
-    }
-
-    @MainActor static func cacheSkin(_ skin: Skin, for serverId: UUID) {
-        appearance.skin = skin
-        UserDefaults.standard.set(skin.rawValue, forKey: lastSkinKey)
-        UserDefaults.standard.set(skin.rawValue, forKey: serverSkinKey(serverId))
-    }
-
-    private struct DynamicSkin: Sendable {
-        let bg: Color
-        let panel: Color
-        let raised: Color
-        let border: Color
-        let text: Color
-        let text2: Color
-        let text3: Color
-        let accent: Color
-        let accentSoft: Color
-        let good: Color
-        let warn: Color
-        let danger: Color
-        let action: Color
-        let onAction: Color
-        let actionText: Color
-        let ink: Color
-        let onInk: Color
-        let chip: Color
-        let sunk: Color
-        let track: Color
-        let artLogo: Color
-        let artSky: Color
-        let hasArt: Bool
-
-        init(_ skin: Skin) {
-            let p = skin.palette
-            bg = Theme.dynamic(light: p.light.bg, dark: p.dark.bg)
-            panel = Theme.dynamic(light: p.light.panel, dark: p.dark.panel)
-            raised = Theme.dynamic(light: p.light.raised, dark: p.dark.raised)
-            border = Theme.dynamic(light: p.light.border, dark: p.dark.border)
-            text = Theme.dynamic(light: p.light.text, dark: p.dark.text)
-            text2 = Theme.dynamic(light: p.light.text2, dark: p.dark.text2)
-            text3 = Theme.dynamic(light: p.light.text3, dark: p.dark.text3)
-            accent = Theme.dynamic(light: p.light.accent, dark: p.dark.accent)
-            accentSoft = Theme.dynamic(light: p.light.accentSoft, dark: p.dark.accentSoft)
-            good = Theme.dynamic(light: p.light.good, dark: p.dark.good)
-            warn = Theme.dynamic(light: p.light.warn, dark: p.dark.warn)
-            danger = Theme.dynamic(light: p.light.danger, dark: p.dark.danger)
-            action = Theme.dynamic(light: p.light.action, dark: p.dark.action)
-            onAction = Theme.dynamic(light: p.light.onAction, dark: p.dark.onAction)
-            actionText = Theme.dynamic(light: p.light.actionText, dark: p.dark.actionText)
-            ink = Theme.dynamic(light: p.light.ink, dark: p.dark.ink)
-            onInk = Theme.dynamic(light: p.light.onInk, dark: p.dark.onInk)
-            chip = Theme.dynamic(light: p.light.chip, dark: p.dark.chip)
-            sunk = Theme.dynamic(light: p.light.sunk, dark: p.dark.sunk)
-            track = Theme.dynamic(light: p.light.track, dark: p.dark.track)
-            if let lightArt = p.light.art, let darkArt = p.dark.art {
-                artLogo = Theme.dynamic(light: lightArt.logo, dark: darkArt.logo)
-                artSky = Theme.dynamic(light: lightArt.sky, dark: darkArt.sky)
-                hasArt = true
-            } else {
-                artLogo = text
-                artSky = bg
-                hasArt = false
-            }
-        }
-    }
-
-    @MainActor private static let skins: [Skin: DynamicSkin] = Dictionary(uniqueKeysWithValues: Skin.allCases.map { ($0, DynamicSkin($0)) })
-    @MainActor private static let fallbackSkin = DynamicSkin(.defaultSkin)
-    @MainActor private static var current: DynamicSkin { skins[appearance.skin] ?? fallbackSkin }
-
-    @MainActor static var bg: Color { appearance.oled ? .black : current.bg }
-    @MainActor static var panel: Color { current.panel }
-    @MainActor static var raised: Color { current.raised }
-    @MainActor static var border: Color { current.border }
-    @MainActor static var text: Color { current.text }
-    @MainActor static var text2: Color { current.text2 }
-    @MainActor static var text3: Color { current.text3 }
-    @MainActor static var accent: Color { current.accent }
-    @MainActor static var accentSoft: Color { current.accentSoft }
-    @MainActor static var good: Color { current.good }
-    @MainActor static var warn: Color { current.warn }
-    @MainActor static var danger: Color { current.danger }
+    private static let paper = dynamic(light: 0xF4EFE6, dark: 0x121110)
+    @MainActor static var bg: Color { appearance.oled ? .black : paper }
+    static let panel = dynamic(light: 0xFFFDF9, dark: 0x1C1A18)
+    static let raised = dynamic(light: 0xFFFFFF, dark: 0x22201D)
+    static let border = dynamic(light: 0xE8E3DA, dark: 0x2A2825)
+    static let text = dynamic(light: 0x1D1A16, dark: 0xEFEAE2)
+    static let text2 = dynamic(light: 0x5F584E, dark: 0xAAA39A)
+    static let text3 = dynamic(light: 0x69635A, dark: 0x99938A)
+    static let accent = dynamic(light: 0xD9581A, dark: 0xFF8A3D)
+    static let accentSoft = dynamic(light: 0xFBE9DE, dark: 0x3A2316)
+    static let good = dynamic(light: 0x1F9D55, dark: 0x3CCB7F)
+    static let warn = dynamic(light: 0xC27803, dark: 0xF2B84B)
+    static let danger = dynamic(light: 0xD23B3B, dark: 0xFF6B6B)
 
     // The 2026 redesign (the "nova proposta" canvas): fewer boxes, soft fills instead of hairlines.
-    /// A primary button's fill.
-    @MainActor static var action: Color { current.action }
-    /// Text and icons on top of `action` (dark on yellow/orange looks, white on dark fills).
-    @MainActor static var onAction: Color { current.onAction }
-    /// The accent color for text and links on the page.
-    @MainActor static var actionText: Color { current.actionText }
+    /// A primary button's fill: a deeper orange, so white text on it reads (4.5:1).
+    static let action = dynamic(light: 0xC84E12, dark: 0xE8692A)
+    /// The orange for text and links on the paper.
+    static let actionText = dynamic(light: 0xB8460F, dark: 0xFF9A55)
     /// The dark pill: the tab bar, a chosen chip, a strong button. Inverts in dark mode.
-    @MainActor static var ink: Color { current.ink }
-    @MainActor static var onInk: Color { current.onInk }
+    static let ink = dynamic(light: 0x1D1A16, dark: 0xEFEAE2)
+    static let onInk = dynamic(light: 0xF4EFE6, dark: 0x1D1A16)
     /// A chip or a quiet button's fill, a sunk area.
-    @MainActor static var chip: Color { current.chip }
-    @MainActor static var sunk: Color { current.sunk }
+    static let chip = dynamic(light: 0xEAE3D7, dark: 0x2A2724)
+    static let sunk = dynamic(light: 0xE9E1D4, dark: 0x22201D)
     /// A dot not reached yet, a track.
-    @MainActor static var track: Color { current.track }
-    /// Landscape sky and high-contrast greeting ink for scenic skins.
-    @MainActor static var hasArt: Bool { current.hasArt }
-    @MainActor static var artLogo: Color { current.artLogo }
-    @MainActor static var artSky: Color { current.artSky }
-    @MainActor static func art(dark: Bool) -> SkinArt? { appearance.skin.art(dark: dark) }
+    static let track = dynamic(light: 0xD9D2C6, dark: 0x3A3632)
 
     /// An agent's color as a soft background: its card, its chat's header.
-    @MainActor static func agentSoft(_ name: String, custom: String? = nil) -> Color {
+    static func agentSoft(_ name: String, custom: String? = nil) -> Color {
         let base = UIColor(agent(name, custom: custom))
-        let palette = appearance.skin.palette
-        let lightUnder = palette.light.raised
-        let darkUnder = palette.dark.panel
         return Color(UIColor { t in
-            let under = t.userInterfaceStyle == .dark ? UIColor(hex: darkUnder) : UIColor(hex: lightUnder)
+            let under = t.userInterfaceStyle == .dark ? UIColor(hex: 0x1C1A18) : UIColor(hex: 0xFFFFFF)
             return blend(base, over: under, t.userInterfaceStyle == .dark ? 0.24 : 0.17)
         })
     }
@@ -208,6 +120,16 @@ enum When {
         if Calendar.current.isDateInToday(d) { return d.formatted(date: .omitted, time: .shortened) }
         if Calendar.current.isDateInYesterday(d) { return String(localized: "ontem") }
         return d.formatted(.dateTime.day().month(.abbreviated))
+    }
+
+    /// A day's name: "Hoje", "Ontem", "17 de dezembro" (with its year only when it isn't this one).
+    static func day(_ day: Date, now: Date = .now) -> String {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        if day >= today { return String(localized: "Hoje") } // (a server's clock a little ahead is still today)
+        if day == calendar.date(byAdding: .day, value: -1, to: today) { return String(localized: "Ontem") }
+        let date = Date.FormatStyle.dateTime.day().month(.wide)
+        return day.formatted(calendar.isDate(day, equalTo: now, toGranularity: .year) ? date : date.year())
     }
 
     static func ahead(_ ms: Double) -> String {

@@ -1,16 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
 import { useSyncExternalStore } from 'react';
-import { DEFAULT_SKIN, parseSkin, type Skin } from '../core/Skins';
 
 export type Appearance = 'system' | 'light' | 'dark' | 'oled';
 
 const listeners = new Set<() => void>();
 let arrived: string | null = null;
 let appearance: Appearance = 'system';
-let skin: Skin = DEFAULT_SKIN;
-const SKIN_KEY = 'skin';
-const serverSkinKey = (serverId: string): string => `app:skin:${serverId}`;
 
 function changed(): void {
   for (const l of [...listeners]) l();
@@ -34,7 +30,7 @@ export const Links = {
   debugProblem: null as string | null,
   debugNotify: null as string | null,
 
-  /** This phone's look: "system", "light", "dark" or "oled" (Você › Aparência). */
+  /** This phone's look: "system", "light" or "dark" (Você › Aparência). */
   get appearance(): Appearance {
     return appearance;
   },
@@ -43,28 +39,6 @@ export const Links = {
     appearance = value;
     changed();
     void AsyncStorage.setItem(APPEARANCE, value).catch(() => {});
-  },
-
-  /** The active color look (synced with settings.skin on the server, cached locally). */
-  get skin(): Skin {
-    return skin;
-  },
-  setSkin(value: Skin): void {
-    if (value === skin) return;
-    skin = value;
-    changed();
-    void AsyncStorage.setItem(SKIN_KEY, value).catch(() => {});
-  },
-  setServerSkin(serverId: string, value: Skin): void {
-    this.setSkin(value);
-    void AsyncStorage.setItem(serverSkinKey(serverId), value).catch(() => {});
-  },
-  async cachedSkin(serverId: string): Promise<Skin | null> {
-    try {
-      return parseSkin(await AsyncStorage.getItem(serverSkinKey(serverId)));
-    } catch {
-      return null;
-    }
   },
 
   subscribe(listener: () => void): () => void {
@@ -83,11 +57,6 @@ export const Links = {
       const saved = await AsyncStorage.getItem(APPEARANCE);
       if (saved === 'light' || saved === 'dark' || saved === 'oled' || saved === 'system') {
         appearance = saved;
-        changed();
-      }
-      const savedSkin = parseSkin(await AsyncStorage.getItem(SKIN_KEY));
-      if (savedSkin != null) {
-        skin = savedSkin;
         changed();
       }
     } catch {}
@@ -120,23 +89,19 @@ function debugFromLink(url: string): boolean {
   Links.debugPair = one(queryParams?.pair) ?? Links.debugPair;
   Links.debugProblem = one(queryParams?.problem) ?? Links.debugProblem;
   Links.debugNotify = one(queryParams?.notify) ?? Links.debugNotify;
-  const debugSkin = parseSkin(one(queryParams?.skin));
-  if (debugSkin != null) skin = debugSkin;
   changed();
   return true;
 }
 
-/** The same, from the environment the dev server was started with (EXPO_PUBLIC_TUCANO_PAIR, _PROBLEM, _NOTIFY, _SKIN). */
+/** The same, from the environment the dev server was started with (EXPO_PUBLIC_TUCANO_PAIR, _PROBLEM, _NOTIFY). */
 function debugFromEnv(): void {
   const pair = process.env.EXPO_PUBLIC_TUCANO_PAIR;
   const problem = process.env.EXPO_PUBLIC_TUCANO_PROBLEM;
   const notify = process.env.EXPO_PUBLIC_TUCANO_NOTIFY;
-  const debugSkin = parseSkin(process.env.EXPO_PUBLIC_TUCANO_SKIN);
   if (pair) Links.debugPair = pair;
   if (problem) Links.debugProblem = problem;
   if (notify) Links.debugNotify = notify;
-  if (debugSkin != null) skin = debugSkin;
-  if (pair || problem || notify || debugSkin != null) changed();
+  if (pair || problem || notify) changed();
 }
 
 /** The link that arrived, re-rendering when another does (Compose's read of Links.arrived). */
@@ -147,9 +112,4 @@ export function useArrived(): string | null {
 /** This phone's look, re-rendering when it changes (Compose's read of Links.appearance). */
 export function useAppearance(): Appearance {
   return useSyncExternalStore(Links.subscribe, () => appearance);
-}
-
-/** The active color theme, re-rendering when it changes. */
-export function useSkin(): Skin {
-  return useSyncExternalStore(Links.subscribe, () => skin);
 }

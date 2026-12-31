@@ -54,7 +54,7 @@ export function TabBar({ store, tab, select, reselect }: { store: Store; tab: nu
                 justifyContent: 'center',
               }}
             >
-              <Text style={[body(11, 'bold'), { color: T.onAction }]}>{`${waiting}`}</Text>
+              <Text style={[body(11, 'bold'), { color: '#FFFFFF' }]}>{`${waiting}`}</Text>
             </View>
           ) : null
         }

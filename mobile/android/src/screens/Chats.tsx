@@ -254,6 +254,9 @@ function ChatRow({ store, c, open }: { store: Store; c: Conversation; open: () =
           {last != null ? <Text style={[body(13), { color: c.unread > 0 ? T.actionText : T.text3 }]}>{When.ago(last.at)}</Text> : null}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {!busy && store.draft(c.id, null).trim() !== '' && (
+            <Text numberOfLines={1} style={[body(14, 'semibold'), { color: T.actionText, maxWidth: '44%' }]}>{t('Rascunho')}</Text>
+          )}
           {line}
           {store.muted.includes(c.id) && (
             <Icon name={Icons.NotificationsOff} size={16} color={T.text2} accessibilityLabel={t('Conversa silenciada')} />
@@ -264,7 +267,7 @@ function ChatRow({ store, c, open }: { store: Store; c: Conversation; open: () =
               accessibilityLabel={unreadLabel}
               style={{ minHeight: 22, minWidth: 22, backgroundColor: T.action, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' }}
             >
-              <Text style={[body(12, 'bold'), { color: T.onAction }]}>{`${c.unread}`}</Text>
+              <Text style={[body(12, 'bold'), { color: '#ffffff' }]}>{`${c.unread}`}</Text>
             </View>
           ) : null}
         </View>

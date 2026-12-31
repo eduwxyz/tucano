@@ -36,7 +36,6 @@ import { t } from '../ui/L10n'
 import { SheetOverlay } from '../ui/Scaffolds'
 import { alpha, body, useTheme } from '../ui/Theme'
 import { Links } from './Links'
-import { DEFAULT_SKIN } from '../core/Skins'
 import { type Entry, LocalNav, LocalTabShown, Nav, Route, useNavState } from './Nav'
 import { Notifications, useOpening } from './Notifications'
 import type { Server } from './Servers'
@@ -107,23 +106,6 @@ function Tabs({ switchServer }: { switchServer: () => void }) {
   const [askName, setAskName] = useState(false)
   const askedName = useRef(false)
   const opening = useOpening()
-
-  // Restore this server's cached look right away, before the live snapshot arrives.
-  useEffect(() => {
-    let alive = true
-    void Links.cachedSkin(store.server.id).then((cached) => {
-      if (alive && cached != null && !store.savingSkin && store.phase !== 'live') Links.setSkin(cached)
-    })
-    return () => {
-      alive = false
-    }
-  }, [store.server.id]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Keep the phone's look in sync with this person's settings on the server (snapshot + SSE).
-  useEffect(() => {
-    if (store.phase !== 'live' || store.savingSkin) return
-    Links.setServerSkin(store.server.id, store.settings.skin ?? DEFAULT_SKIN)
-  }, [store.server.id, store.phase, store.settings.skin, store.savingSkin])
 
   // A route asked for from anywhere (a card that made an agent, a reply's header): the open tab takes it.
   useEffect(() => {

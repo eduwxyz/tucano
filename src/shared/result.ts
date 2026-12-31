@@ -35,6 +35,45 @@ export function resultRows(r: ResultCard): { label: string; value: string }[] {
   ]
 }
 
+// The number the result comes down to, when its own words have one, to be drawn and not only read: so many out of so
+// many ("lembrou em 3 de 3", "19 of 20 right"), or an amount before and now ("R$ 1,42" and "R$ 1,18").
+export type ResultFigure =
+  | { kind: 'share'; ok: number; of: number; figure: string; words: string; before?: string; row?: number }
+  | { kind: 'change'; before: number; now: number; figure: string; was: string; words: string; row?: undefined }
+const SHARE = /(^|[^\d.,/])(\d{1,5})\s?(de|of|out of|\/)\s?(\d{1,5})(?![\d.,/]*\d)/i
+const share = (t: string | undefined): { ok: number; of: number; figure: string; words: string } | undefined => {
+  const m = t ? SHARE.exec(t) : null
+  const [ok, of] = [Number(m?.[2]), Number(m?.[4])]
+  // ("3/12" is a day: with a slash, only what can't be one.)
+  if (!m || !(of > 1) || ok > of || (m[3] === '/' && of <= 12)) return undefined
+  const from = m.index + m[1]!.length
+  const words = `${t!.slice(0, from)} ${t!.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').replace(/^[\s,.:;–-]+|[\s,.:;–-]+$/g, '').replace(/\s+([,.])/g, '$1')
+  return { ok, of, figure: t!.slice(from, m.index + m[0].length).trim(), words }
+}
+// "R$ 1.042,50/mês" → 1042.5, with its unit on each side. Only a value that is an amount and nothing else.
+const AMOUNT = /^(R\$|US\$|\$|€|£)?\s?(\d[\d.,]*)\s?(%|ms|s|min|h|KB|MB|GB)?(\/[\p{L}]+)?$/iu
+const amount = (t: string | undefined): { n: number; unit: string } | undefined => {
+  const m = AMOUNT.exec(t?.trim() ?? '')
+  if (!m) return undefined
+  const digits = m[2]!.replace(/[.,]$/, '')
+  const last = Math.max(digits.lastIndexOf(','), digits.lastIndexOf('.'))
+  const decimals = last >= 0 && digits.length - last - 1 !== 3 ? digits.length - last - 1 : 0
+  const n = Number(digits.replace(/[.,]/g, '')) / 10 ** decimals
+  return Number.isFinite(n) ? { n, unit: `${m[1] ?? ''}${(m[3] ?? '').toLowerCase()}${(m[4] ?? '').toLowerCase()}` } : undefined
+}
+export function resultFigure(r: ResultCard): ResultFigure | undefined {
+  if (r.state === 'stopped') return undefined
+  const [was, is] = [r.proof?.before, r.proof?.now]
+  const now = share(is)
+  const before = share(was)
+  if (now) return { kind: 'share', ...now, ...(before && before.of === now.of ? { before: String(before.ok) } : was ? { before: was } : {}) }
+  const [a, b] = [amount(was), amount(is)]
+  if (a && b && a.unit === b.unit && (a.n > 0 || b.n > 0)) return { kind: 'change', before: a.n, now: b.n, figure: is!.trim(), was: was!.trim(), words: '' }
+  if (is) return undefined
+  const row = r.rows.findIndex((x) => share(x.value))
+  return row >= 0 ? { kind: 'share', ...share(r.rows[row]!.value)!, words: [r.rows[row]!.label, share(r.rows[row]!.value)!.words].filter(Boolean).join(': '), row } : undefined
+}
+
 // The line under "Lia terminou: …" on a notification: what's left for the person, or else what came of it.
 export function resultNote(r: ResultCard): string {
   const line = (x: { label: string; value: string }): string => `${x.label}: ${x.value}`

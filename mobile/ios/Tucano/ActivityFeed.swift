@@ -13,7 +13,7 @@ private enum WorkState: String, Identifiable, CaseIterable {
         case .failed: String(localized: "Interrompido")
         }
     }
-    @MainActor var tint: Color {
+    var tint: Color {
         switch self {
         case .all: Theme.text
         case .active: Theme.accent

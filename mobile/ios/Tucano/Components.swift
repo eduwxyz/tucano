@@ -11,11 +11,8 @@ struct AgentFace: View {
     var asks = false
 
     var body: some View {
-        let id = Plush.avatarId(agent?.avatar)
-        let inPlush = agent != nil && picture == nil && agent?.kind != "tuca" && agent?.avatarFinish == .felt && Plush.has(id)
-        let isDrawn = agent != nil && picture == nil && agent?.kind != "tuca" && agent?.avatar != nil && (agent?.avatarFinish != nil || id != "tucano-face")
         Group {
-            if inPlush, let a = agent {
+            if let a = agent, a.inPlush {
                 DrawnAgent(agent: a, live: (working || asks) && size >= 28, mood: working ? "thinking" : "idle", asks: asks)
                     .padding(-size * 0.09)
                     .frame(width: size, height: size)
@@ -26,7 +23,7 @@ struct AgentFace: View {
                         Image("Toucan").resizable().scaledToFill().scaleEffect(1.24)
                     } else if let image = picture {
                         Image(uiImage: image).resizable().scaledToFill()
-                    } else if isDrawn, let a = agent {
+                    } else if let a = agent, a.isDrawn {
                         LinearGradient(colors: [tint.opacity(0.30), tint.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing)
                         DrawnAgent(agent: a, live: working && size >= 28, mood: working ? "thinking" : "idle").padding(size * 0.09)
                     } else {
@@ -56,15 +53,14 @@ struct AgentFace: View {
 
 /// A ring that turns around whoever's working: the toucan's orange chasing the agent's color.
 struct WorkingRing: View {
-    var color: Color? = nil
+    var color: Color = Theme.accent
     var corner: CGFloat = 14
     var width: CGFloat = 2.5
     @State private var turn = false
 
     var body: some View {
-        let tint = color ?? Theme.accent
         RoundedRectangle(cornerRadius: corner, style: .continuous)
-            .strokeBorder(AngularGradient(colors: [Theme.accent, tint, Theme.accent.opacity(0.1), Theme.accent], center: .center, angle: .degrees(turn ? 360 : 0)), lineWidth: width)
+            .strokeBorder(AngularGradient(colors: [Theme.accent, color, Theme.accent.opacity(0.1), Theme.accent], center: .center, angle: .degrees(turn ? 360 : 0)), lineWidth: width)
             .onAppear { withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) { turn = true } }
     }
 }
@@ -74,19 +70,18 @@ struct FaceStack: View {
     let agents: [Agent]
     var size: CGFloat = 26
     var max = 3
-    var ring: Color? = nil
+    var ring: Color = Theme.panel
 
     var body: some View {
-        let edge = ring ?? Theme.panel
         HStack(spacing: -size * 0.38) {
             ForEach(agents.prefix(max)) { a in
                 AgentFace(agent: a, size: size)
-                    .overlay(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).strokeBorder(edge, lineWidth: 2).padding(-1))
+                    .overlay { if !a.inPlush { RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).strokeBorder(ring, lineWidth: 2).padding(-1) } } // plush has no straight edge to cut
             }
             if agents.count > max {
                 Text("+\(agents.count - max)").font(.system(size: size * 0.36, weight: .bold)).foregroundStyle(Theme.text2)
                     .frame(width: size, height: size).background(Theme.border, in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).strokeBorder(edge, lineWidth: 2).padding(-1))
+                    .overlay(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).strokeBorder(ring, lineWidth: 2).padding(-1))
             }
         }
     }
@@ -96,7 +91,7 @@ struct FaceStack: View {
 struct MarkdownView: View {
     let text: String
     var size: CGFloat = 16
-    var links: Color? = nil
+    var links: Color = Theme.accent
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -106,7 +101,7 @@ struct MarkdownView: View {
             }
         }
         .textSelection(.enabled)
-        .tint(links ?? Theme.accent)
+        .tint(links)
     }
 
     @ViewBuilder private func view(for block: Block) -> some View {
@@ -154,12 +149,11 @@ struct MarkdownView: View {
 /// A small colored label: what state something is in.
 struct Pill: View {
     let text: String
-    var color: Color? = nil
+    var color: Color = Theme.text2
     var body: some View {
-        let tint = color ?? Theme.text2
-        Text(text).font(.caption.weight(.semibold)).foregroundStyle(tint)
+        Text(text).font(.caption.weight(.semibold)).foregroundStyle(color)
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(tint.opacity(0.12), in: Capsule())
+            .background(color.opacity(0.12), in: Capsule())
     }
 }
 
@@ -249,7 +243,7 @@ struct HoldToApprove: View {
 
 /// An agent asking to do something, small: who wants what, and a tap opens the decision
 /// (ApprovalSheet). In a conversation's reply, and in the list of what needs you.
-struct ApprovalCard: View {
+struct CallApprovalCard: View {
     let approval: Approval
     @Environment(Store.self) private var store
     @State private var deciding = false

@@ -7,72 +7,44 @@ import TucanoCore
 
 /// The one big action of a screen: an orange pill, full width.
 struct BigButtonStyle: ButtonStyle {
-    var color: Color? = nil
-    var text: Color? = nil
+    var color: Color = Theme.action
+    var text: Color = .white
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration, color: color, text: text)
-    }
-
-    private struct Body: View {
-        let configuration: Configuration
-        let color: Color?
-        let text: Color?
-        var body: some View {
-            let fill = color ?? Theme.action
-            let fg = text ?? (color == nil ? Theme.onAction : .white)
-            configuration.label
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(fg)
-                .frame(maxWidth: .infinity, minHeight: 58)
-                .background(fill, in: Capsule())
-                .opacity(configuration.isPressed ? 0.85 : 1)
-                .scaleEffect(configuration.isPressed ? 0.98 : 1)
-                .animation(.spring(duration: 0.2), value: configuration.isPressed)
-        }
+        configuration.label
+            .font(.system(size: 18, weight: .bold))
+            .foregroundStyle(text)
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .background(color, in: Capsule())
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.spring(duration: 0.2), value: configuration.isPressed)
     }
 }
 
 /// A second way out under the big one: no fill, quieter text.
 struct QuietButtonStyle: ButtonStyle {
-    var color: Color? = nil
+    var color: Color = Theme.text2
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration, color: color)
-    }
-
-    private struct Body: View {
-        let configuration: Configuration
-        let color: Color?
-        var body: some View {
-            configuration.label
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(color ?? Theme.text2)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .contentShape(Rectangle())
-                .opacity(configuration.isPressed ? 0.6 : 1)
-        }
+        configuration.label
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(color)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 
 /// A soft pill: a secondary action with a fill (Pedir ajuste, Copiar o link).
 struct SoftButtonStyle: ButtonStyle {
-    var color: Color? = nil
-    var text: Color? = nil
+    var color: Color = Theme.chip
+    var text: Color = Theme.text
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration, color: color, text: text)
-    }
-
-    private struct Body: View {
-        let configuration: Configuration
-        let color: Color?
-        let text: Color?
-        var body: some View {
-            configuration.label
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(text ?? Theme.text)
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .background(color ?? Theme.chip, in: Capsule())
-                .opacity(configuration.isPressed ? 0.8 : 1)
-        }
+        configuration.label
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(text)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(color, in: Capsule())
+            .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
 
@@ -153,12 +125,12 @@ struct BigField: View {
 /// A round icon tile: the colored square an option or a row starts with.
 struct IconTile: View {
     let systemImage: String
-    var tint: Color? = nil
-    var fill: Color? = nil
+    var tint: Color = Theme.actionText
+    var fill: Color = Theme.accentSoft
     var size: CGFloat = 44
     var body: some View {
-        Image(systemName: systemImage).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(tint ?? Theme.actionText)
+        Image(systemName: systemImage).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(tint)
             .frame(width: size, height: size)
-            .background(fill ?? Theme.accentSoft, in: RoundedRectangle(cornerRadius: size * 0.34, style: .continuous))
+            .background(fill, in: RoundedRectangle(cornerRadius: size * 0.34, style: .continuous))
     }
 }

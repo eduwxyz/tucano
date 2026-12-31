@@ -7,14 +7,12 @@ import { Image } from 'expo-image'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Notifications } from '../app/Notifications'
 import { Help } from '../app/Help'
-import { Links, useAppearance, useSkin, type Appearance } from '../app/Links'
-import { SKINS, skinColors, type Skin } from '../core/Skins'
+import { Links, useAppearance, type Appearance } from '../app/Links'
 import { Route, useNav } from '../app/Nav'
 import { Secrets } from '../app/Secrets'
 import type { Server } from '../app/Servers'
 import { type Store, useStore } from '../app/Store'
 import { PersonFace } from '../ui/Components'
-import { Landscape } from '../ui/Landscape'
 import { GroupLabel, Icon, IconTile, Icons, type IconName } from '../ui/Design'
 import { L10n, t } from '../ui/L10n'
 import { BarAction, Sheet } from '../ui/Scaffolds'
@@ -35,7 +33,6 @@ export function MoreScreen({ switchServer }: { switchServer: () => void }) {
   const insets = useSafeAreaInsets()
   const T = useTheme()
   const [diagnostics, setDiagnostics] = useState(false)
-  const [themes, setThemes] = useState(false)
   const [full, setFull] = useState(false)
   // The app's language may have changed in the system's settings while away: read the phone's again.
   const [, setLanguageSeen] = useState(0)
@@ -109,7 +106,6 @@ export function MoreScreen({ switchServer }: { switchServer: () => void }) {
           <GroupLabel text={t('Este celular')} style={{ paddingHorizontal: 6 }} />
           <Group>
             <AppearanceRow />
-            <ThemeRow onOpen={() => setThemes(true)} />
             <Line title={t('Notificações')} icon={Icons.Notifications} detail={store.pushReady ? t('Registrado') : t('Sem registro')} trailing={Icons.ChevronRight} onClick={() => setDiagnostics(true)} />
             {/* English or Portuguese: Android 13+ keeps each app's language in the system's settings. */}
             <Line
@@ -145,7 +141,6 @@ export function MoreScreen({ switchServer }: { switchServer: () => void }) {
       </ScrollView>
 
       {diagnostics && <PushDetails close={() => setDiagnostics(false)} />}
-      {themes && <ThemeSheet close={() => setThemes(false)} />}
       {full ? <FullTucano server={store.server} onClose={() => setFull(false)} /> : null}
     </>
   )
@@ -243,133 +238,6 @@ function AppearanceRow() {
     >
       <Line title={t('Aparência')} icon={Icons.Contrast} detail={(options.find(([v]) => v === chosen) ?? options[0])[1]} trailing={Icons.UnfoldMore} onClick={() => setOpen(true)} />
     </YouMenuAnchor>
-  )
-}
-
-function skinName(skin: Skin): string {
-  switch (skin) {
-    case 'mata': return t('Mata')
-    case 'praia': return t('Praia')
-    case 'ipe': return t('Ipê')
-    case 'sertao': return t('Sertão')
-    case 'serra': return t('Serra')
-    case 'cidade': return t('Cidade')
-    case 'olinda': return t('Olinda')
-    case 'papel': return t('Papel')
-  }
-}
-
-/** The person's color look, synced with desktop/server and cached on this phone. */
-function ThemeRow({ onOpen }: { onOpen: () => void }) {
-  const skin = useSkin()
-  return <Line title={t('Tema')} icon={Icons.Palette} detail={skinName(skin)} trailing={Icons.ChevronRight} onClick={onOpen} />
-}
-
-/** Two-column grid of the eight looks, previewed in the phone's current light/dark/OLED mode. */
-function ThemeSheet({ close }: { close: () => void }) {
-  const store = useStore()
-  const T = useTheme()
-  const chosen = useSkin()
-  const oled = useAppearance() === 'oled'
-  const [saving, setSaving] = useState<Skin | null>(null)
-
-  const pick = (id: Skin) => {
-    if (id === chosen || saving != null) return
-    const previous = chosen
-    Links.setSkin(id)
-    setSaving(id)
-    void store.setSkin(id).then((ok) => {
-      if (ok) Links.setServerSkin(store.server.id, id)
-      else Links.setSkin(previous)
-      setSaving(null)
-    })
-  }
-
-  return (
-    <Sheet onDismiss={close} cancel={t('Fechar')}>
-      <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}>
-        <View style={{ gap: 6 }}>
-          <Text style={[display(24, 'bold'), { color: T.text }]}>{t('Tema')}</Text>
-          <Text style={[body(14), { color: T.text2 }]}>
-            {t('Vale pra você no celular e no computador. Claro, escuro e Preto OLED continuam só neste aparelho.')}
-          </Text>
-        </View>
-        <View style={{ gap: 12 }}>
-          {[0, 2, 4, 6].map((start) => (
-            <View key={start} style={{ flexDirection: 'row', gap: 12 }}>
-              {SKINS.slice(start, start + 2).map((id) => {
-                const c = skinColors(id, T.dark, oled)
-                const selected = id === chosen
-                return (
-                  <Pressable
-                    key={id}
-                    onPress={() => pick(id)}
-                    disabled={saving != null}
-                    accessibilityRole="radio"
-                    accessibilityLabel={skinName(id)}
-                    accessibilityState={{ selected, disabled: saving != null }}
-                    style={{
-                      flex: 1,
-                      borderRadius: 20,
-                      overflow: 'hidden',
-                      backgroundColor: T.panel,
-                      borderWidth: 2,
-                      borderColor: selected ? T.action : T.border,
-                      opacity: saving != null && saving !== id ? 0.65 : 1,
-                    }}
-                  >
-                    {id !== 'papel' ? (
-                      <View style={{ height: 80, backgroundColor: c.bg, justifyContent: 'flex-end' }}>
-                        <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 56 }}>
-                          <Landscape skin={id} dark={T.dark} ground={c.bg} height={56} />
-                        </View>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10, paddingBottom: 8 }}>
-                          <View style={{ height: 18, width: '66%', borderRadius: 9, backgroundColor: c.ink, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, gap: 4 }}>
-                            <View style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: c.onInk }} />
-                            <View style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: alpha(c.onInk, 0.55) }} />
-                            <View style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: alpha(c.onInk, 0.55) }} />
-                          </View>
-                          <View style={{ height: 18, width: 28, borderRadius: 9, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' }}>
-                            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.onAction }} />
-                          </View>
-                        </View>
-                      </View>
-                    ) : (
-                      <View style={{ height: 80, backgroundColor: c.bg, padding: 10, justifyContent: 'space-between' }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                          <View style={{ height: 14, width: '58%', borderRadius: 7, backgroundColor: c.panel, paddingHorizontal: 5, justifyContent: 'center' }}>
-                            <View style={{ height: 4, width: '68%', borderRadius: 2, backgroundColor: c.text2 }} />
-                          </View>
-                          <View style={{ height: 14, width: 28, borderRadius: 7, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
-                            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.actionText }} />
-                          </View>
-                        </View>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                          <View style={{ height: 18, width: '66%', borderRadius: 9, backgroundColor: c.ink, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, gap: 4 }}>
-                            <View style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: c.onInk }} />
-                            <View style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: alpha(c.onInk, 0.55) }} />
-                            <View style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: alpha(c.onInk, 0.55) }} />
-                          </View>
-                          <View style={{ height: 18, width: 28, borderRadius: 9, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' }}>
-                            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.onAction }} />
-                          </View>
-                        </View>
-                      </View>
-                    )}
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 10 }}>
-                      <Text numberOfLines={1} style={[body(15, selected ? 'bold' : 'semibold'), { color: T.text }]}>
-                        {skinName(id)}
-                      </Text>
-                      {selected ? <Icon name={Icons.Check} size={18} color={T.actionText} /> : null}
-                    </View>
-                  </Pressable>
-                )
-              })}
-            </View>
-          ))}
-        </View>
-      </ScrollView>
-    </Sheet>
   )
 }
 

@@ -34,14 +34,15 @@ import { emphasized, markdownSafe } from '../app/TabBar'
 import { Agent, Approval, Author, Message, Question, Routine, WaitingDocument } from '../core/Models'
 import { DocumentReview } from './Documents'
 import { AgentFace } from '../ui/Components'
-import { Landscape } from '../ui/Landscape'
 import { card, Field, Icon, IconTile, Icons, Pill } from '../ui/Design'
 import { L10n, t } from '../ui/L10n'
 import { Activity, activeRun } from '../ui/Presence'
 import { Screen } from '../ui/Scaffolds'
 import { alpha, body, display, softShadow, useTheme, type Color } from '../ui/Theme'
 import { When } from '../ui/When'
-import { ApprovalCard, ApprovalSheet } from './Approvals'
+import { ApprovalCard, ApprovalSheet, specialApproval } from './Approvals'
+import { ForwardedProposal } from './Proposals'
+import type { InboxProposal } from '../core/Models'
 import { AnswerSheet, AskedRow } from './Asked'
 import { StoreAskCard } from './Decisions'
 import { FirstSteps } from './StartFirstSteps'
@@ -55,6 +56,7 @@ import { rememberDictation, type Dictation } from './TalkDictation'
 type Need =
   | { readonly kind: 'ask'; readonly q: Question }
   | { readonly kind: 'approve'; readonly a: Approval }
+  | { readonly kind: 'proposal'; readonly p: InboxProposal }
   | { readonly kind: 'legacy'; readonly m: Message }
   | { readonly kind: 'document'; readonly d: WaitingDocument }
 
@@ -62,6 +64,8 @@ function needId(n: Need): string {
   switch (n.kind) {
     case 'approve':
       return 'a' + n.a.id
+    case 'proposal':
+      return 'p' + n.p.id + ':' + n.p.index
     case 'legacy':
       return 'q' + n.m.id
     case 'ask':
@@ -98,24 +102,23 @@ export function TodayScreen({ openConversation }: { openConversation: (id: strin
   const needs: Need[] = [
     ...store.asked.map((q): Need => ({ kind: 'ask', q })),
     ...store.pendingApprovals.map((a): Need => ({ kind: 'approve', a })),
+    ...store.pendingProposals.map((p): Need => ({ kind: 'proposal', p })),
     ...store.questions.map((m): Need => ({ kind: 'legacy', m })),
     ...store.waitingDocuments.map((d): Need => ({ kind: 'document', d })),
   ]
   const anyoneWorking = store.team.some((a) => store.isWorking(a.id))
 
-  const scenic = T.art != null
-
   return (
     <View style={{ flex: 1, backgroundColor: T.bg, paddingBottom: keyboard }}>
       <ScrollView
         style={{ flex: 1, alignSelf: 'stretch' }}
-        contentContainerStyle={{ paddingTop: scenic ? 0 : insets.top + 8, paddingBottom: 24, gap: 22 }}
+        contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: 24, gap: 22 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             progressViewOffset={insets.top}
-            tintColor={T.art != null ? T.art.logo : T.text2}
+            tintColor={T.text2}
             colors={[T.accent]}
             progressBackgroundColor={T.panel}
             onRefresh={() => {
@@ -131,13 +134,9 @@ export function TodayScreen({ openConversation }: { openConversation: (id: strin
           />
         }
       >
-        <View style={{ gap: 22 }}>
-          <Hello topInset={insets.top} />
-          {store.phase === 'live' && store.team.length > 0 ? (
-            <View style={{ paddingHorizontal: 20 }}>
-              <TeamLine openConversation={openConversation} />
-            </View>
-          ) : null}
+        <View style={{ paddingHorizontal: 20, gap: 22 }}>
+          <Hello />
+          {store.phase === 'live' && store.team.length > 0 ? <TeamLine openConversation={openConversation} /> : null}
         </View>
         {store.phase === 'live' ? <WorkSummary /> : store.phase !== 'signedOut' && store.conversations.length > 0 ?
           <View style={[card(T), {marginHorizontal:20, gap:12}]}>
@@ -196,7 +195,7 @@ function today(): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
-function Hello({ topInset }: { topInset: number }) {
+function Hello() {
   const store = useStore()
   const T = useTheme()
   const date = today()
@@ -214,24 +213,8 @@ function Hello({ topInset }: { topInset: number }) {
         : h < 18
           ? t('Boa tarde, %@', name)
           : t('Boa noite, %@', name)
-  const art = T.art
-  if (art != null) {
-    return (
-      <View style={{ backgroundColor: art.sky, paddingTop: topInset + 12, minHeight: topInset + 168, justifyContent: 'flex-start' }}>
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: -1 }}>
-          <Landscape skin={T.skin} dark={T.dark} ground={T.bg} height={144} />
-        </View>
-        <View style={{ paddingHorizontal: 20, paddingBottom: 72, gap: 2 }}>
-          <Text style={[body(14, 'semibold'), { color: alpha(art.logo, 0.78) }]}>{date}</Text>
-          <Text accessibilityRole="header" style={[display(34, 'black'), { color: art.logo }]}>
-            {greeting}
-          </Text>
-        </View>
-      </View>
-    )
-  }
   return (
-    <View style={{ paddingHorizontal: 20, gap: 2 }}>
+    <View style={{ gap: 2 }}>
       <Text style={[body(14, 'semibold'), { color: T.text3 }]}>{date}</Text>
       <Text accessibilityRole="header" style={[display(34, 'black'), { color: T.text }]}>
         {greeting}
@@ -273,8 +256,7 @@ function TeamLine({ openConversation }: { openConversation: (id: string) => void
       <View style={{ paddingLeft: 4, flexDirection: 'row', gap: 8 }}>
         {team.slice(0, 4).map((a) => {
           const working = store.isWorking(a.id)
-          const asks = store.pendingApprovals.some((p) => p.agentId === a.id) || store.asked.some((q) => q.agentId === a.id)
-          return <AgentFace key={a.id} agent={a} size={44} working={working} asks={asks} style={{ opacity: working || asks ? 1 : 0.55 }} />
+          return <AgentFace key={a.id} agent={a} size={44} working={working} style={{ opacity: working ? 1 : 0.55 }} />
         })}
         {team.length > 4 ? (
           <View style={{ width: 44, height: 44, backgroundColor: T.chip, borderRadius: 15, alignItems: 'center', justifyContent: 'center' }}>
@@ -548,6 +530,10 @@ function NeedsYou({
                 <LegacyQuestionCard m={n.m} openConversation={openConversation} />
               ) : n.kind === 'document' ? (
                 <DocumentReview document={n.d} big />
+              ) : n.kind === 'proposal' ? (
+                <ForwardedProposal item={n.p} />
+              ) : specialApproval(n.a) ? (
+                <ApprovalCard approval={n.a} />
               ) : (
                 <ApprovalNeedCard a={n.a} decide={decide} />
               )}
@@ -903,7 +889,7 @@ function AskBar({ dictation, openConversation }: { dictation: Dictation; openCon
               style={{ width: 40, height: 40, borderRadius: 20, overflow: 'hidden', backgroundColor: dictation.listening ? T.danger : T.action, alignItems: 'center', justifyContent: 'center' }}
             >
               <Animated.View style={{ opacity: pulse }}>
-                <Icon name={dictation.listening ? Icons.Stop : Icons.Mic} size={20} color={dictation.listening ? WHITE : T.onAction} />
+                <Icon name={dictation.listening ? Icons.Stop : Icons.Mic} size={20} color={WHITE} />
               </Animated.View>
             </Pressable>
           ) : (
@@ -914,7 +900,7 @@ function AskBar({ dictation, openConversation }: { dictation: Dictation; openCon
               accessibilityLabel={t('Enviar')}
               style={{ width: 40, height: 40, borderRadius: 20, overflow: 'hidden', backgroundColor: T.action, alignItems: 'center', justifyContent: 'center' }}
             >
-              {sending ? <ActivityIndicator size={18} color={T.onAction} /> : <Icon name={Icons.ArrowUpward} size={20} color={T.onAction} />}
+              {sending ? <ActivityIndicator size={18} color={WHITE} /> : <Icon name={Icons.ArrowUpward} size={20} color={WHITE} />}
             </Pressable>
           )}
         </ScaleOnChange>
@@ -986,6 +972,9 @@ export function InboxScreen() {
         ))}
         {store.pendingApprovals.map((a) => (
           <ApprovalCard key={'a' + a.id} approval={a} />
+        ))}
+        {store.pendingProposals.map((p) => (
+          <ForwardedProposal key={'p' + p.id + ':' + p.index} item={p} />
         ))}
         {store.waitingDocuments.map((d) => (
           <View key={'d' + d.id} style={[{ alignSelf: 'stretch' }, card(T)]}>

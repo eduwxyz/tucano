@@ -9,6 +9,7 @@ import { MENTION } from '../shared/mention-text'
 import { cardText } from '../shared/result'
 import { ACCESS_REQUEST, CODE_SPANS, describeSchedule, REQUEST_ACCOUNT, PROJECTS_DIR, proposalsOf, CONTINUE_IN_DM, type Agent, type AgentApp, type Conversation, type Memory, type Message, type Person, type Routine, type Settings, type Skill } from '../shared/types'
 import type { ToolDef } from './gateway'
+import { WORK_COPY } from './work-copies'
 import { describeQuestions, hasOpenSteps, isNextSteps, questionsOf } from '../shared/questions'
 import { osOf, shellCommand, systemName } from './platform'
 import { kindLabel, levelOf, policyOf, type ActionKind, type Autonomy } from '../shared/actions'
@@ -27,6 +28,10 @@ export type PromptOpts = {
   computerOff?: string // it has a computer, but Docker is off right now: what the person has to do
   lentShell?: boolean // it runs commands on the computer its person lent the server, whether or not that one is on now
   workplace?: string // where it works, on a server (core/workplace.ts)
+  stages?: boolean // its tools ask which stage of the work each step is in (step-stage.ts)
+  noteMark?: string // what the app's own notes in a tool's answer start with (runs.ts, noteMark)
+  underWay?: string // its own work still under way here (core/under-way.ts)
+  copies?: string // the separate copies of a project it has open here (core/work-copies.ts)
   offline?: string[] // connectors it has access to that aren't connected right now
   // Connectors each person connects for themselves that give this reply no tools: `mine`, the person it is for
   // hasn't connected their account (their DM); `others`, the conversation isn't one person's alone.
@@ -150,6 +155,9 @@ export function systemPrompt(opts: PromptOpts): string {
       toolsLine(me, levelOf(policy), policy.guard),
       connectors && readingData(me),
       lentShow && L('core.context.toShowFromALentComputer', { lentShow }),
+      opts.noteMark && L('core.context.noteMark', { me, mark: opts.noteMark }),
+      opts.stages && L('core.stepStage.rule', { me }),
+      (opts.lentShell || (hasComputer && agent.computerKind === 'mac')) && L('core.workCopy.rule', { me, tool: WORK_COPY.name }),
       hasComputer || opts.lentShell
         ? L('core.context.dontSayYouDidSomethingNone')
         : L('core.context.youHaveNoShellAndNoAccess')
@@ -171,7 +179,7 @@ function docsSection(folders: { path: string; rule: string }[], routine = false)
 // What changes on its own between replies: it goes at the top of the transcript, and a kept session
 // gets it again (whole, after what it already has) only when it changed, so a new memory or a page
 // in the wiki doesn't end every agent's session. '' when there's nothing.
-export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'ownAccounts' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people' | 'waiting' | 'doneAside' | 'workplace'>): string {
+export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'ownAccounts' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people' | 'waiting' | 'doneAside' | 'workplace' | 'underWay' | 'copies'>): string {
   const { settings, memories, offline, ownAccounts, routines, skills, builder, team, wiki, docs, docsRoutine, people, waiting, doneAside } = opts
   const me = settings.workspaceName || L('core.context.user')
   const parts = [
@@ -192,6 +200,8 @@ export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'of
     offline?.length &&
       L('core.context.disconnectedConnectorsYou', { offline: offline.join(', '), offlineCount: offline.length, me }),
     opts.workplace,
+    opts.underWay,
+    opts.copies,
     ownAccounts?.mine.length &&
       L('core.context.eachPersonsAccountsMineHere', { mine: ownAccounts.mine.join(', '), me, hasAsk: !!ownAccounts.ask, requestAccount: REQUEST_ACCOUNT }),
     ownAccounts?.others.length &&
@@ -259,7 +269,7 @@ export function readingData(me: string): string {
   ].join('\n')
 }
 
-// The language of the app is the one agents answer in, unless the person writes in another.
+// Agents answer in the language the person writes in. The app's is only for when there is no telling.
 export function replyLanguage(me: string): string {
   return L('core.context.replyLanguage', { me })
 }

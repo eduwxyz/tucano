@@ -794,7 +794,7 @@ export function WikiReviewScreen() {
                       }}
                     />
                     {f.change != null ? (
-                      <PillButton title={t('Ver o conserto')} icon={null} fill={T.action} text={T.onAction} onClick={() => nav.open(Route.WikiChange(f.change!.id))} />
+                      <PillButton title={t('Ver o conserto')} icon={null} fill={T.action} text="#ffffff" onClick={() => nav.open(Route.WikiChange(f.change!.id))} />
                     ) : null}
                   </View>
                 </View>

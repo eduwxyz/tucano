@@ -1015,7 +1015,7 @@ function MeNode({ over, goes }: { over: boolean; goes: boolean }) {
       <View style={{ width: FaceSize, height: FaceSize }}>
         {goes ? <Outlined color={T.action} corner={FaceSize} out={6} dashed size={FACE} /> : null}
         <View style={{ width: FaceSize, height: FaceSize, borderRadius: FaceSize / 2, backgroundColor: over ? T.action : T.ink, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={[display(19, 'extrabold'), { color: over ? T.onAction : T.onInk }]}>{initials}</Text>
+          <Text style={[display(19, 'extrabold'), { color: T.onInk }]}>{initials}</Text>
         </View>
       </View>
       <Text numberOfLines={1} ellipsizeMode="tail" style={[display(14, 'black'), { color: T.text }]}>{name}</Text>
@@ -1258,7 +1258,7 @@ function AskBar({
           android_ripple={{ color: alpha(WHITE, 0.2) }}
           style={{ width: 34, height: 34, borderRadius: 17, overflow: 'hidden', backgroundColor: canSend ? T.action : T.track, alignItems: 'center', justifyContent: 'center' }}
         >
-          <Icon name={Icons.ArrowUpward} size={18} color={canSend ? T.onAction : WHITE} />
+          <Icon name={Icons.ArrowUpward} size={18} color={WHITE} />
         </Pressable>
       </View>
     </View>

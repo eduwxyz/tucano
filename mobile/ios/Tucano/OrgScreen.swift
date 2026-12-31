@@ -304,7 +304,7 @@ struct OrgScreen: View {
     private var me: some View {
         let goes = carried.map { lands($0, on: Org.me) } ?? false
         return VStack(spacing: 5) {
-            Text(initials).font(.system(size: 19, weight: .heavy, design: .rounded)).foregroundStyle(over == Org.me ? Theme.onAction : Theme.onInk)
+            Text(initials).font(.system(size: 19, weight: .heavy, design: .rounded)).foregroundStyle(Theme.onInk)
                 .frame(width: Self.face, height: Self.face).background(over == Org.me ? Theme.action : Theme.ink, in: Circle())
                 .overlay { if goes { Circle().strokeBorder(Theme.action, style: StrokeStyle(lineWidth: 2, dash: [5, 4])).padding(-6) } }
             Text(myName).font(.display(14, .black)).foregroundStyle(Theme.text).lineLimit(1)
@@ -465,7 +465,7 @@ struct OrgScreen: View {
             TextField(String(localized: "Pedir algo a \(a.name)…"), text: $text, axis: .vertical).lineLimit(1...4).focused($typing)
                 .font(.system(size: 16)).foregroundStyle(Theme.text)
             Button { Task { await send(a) } } label: {
-                Image(systemName: "arrow.up").font(.system(size: 15, weight: .heavy)).foregroundStyle(canSend ? Theme.onAction : .white)
+                Image(systemName: "arrow.up").font(.system(size: 15, weight: .heavy)).foregroundStyle(.white)
                     .frame(width: 34, height: 34).background(canSend ? Theme.action : Theme.track, in: Circle())
             }
             .buttonStyle(.plain).disabled(!canSend)
@@ -874,7 +874,7 @@ struct AskNotes: View {
                 chip(asked: true, ref)
                 // The approval its work waits on, decided right here (Tucano 0.2.34 keeps it on the request).
                 if let id = store.asks.first(where: { $0.id == ref.id && $0.isOpen })?.approval,
-                   let a = store.approvals.first(where: { $0.id == id && $0.isPending }) {
+                   let a = store.approvals.first(where: { $0.id == id && $0.isOpen() && !$0.belongs(to: message) }) {
                     ApprovalCard(approval: a)
                 }
             }
@@ -943,7 +943,7 @@ struct AskNotes: View {
     /// Its work stopped on an approval that is still mine to give.
     private func waitsOnMe(_ ask: Ask) -> Bool {
         guard ask.isOpen, let id = ask.approval else { return false }
-        return store.approvals.contains { $0.id == id && $0.isPending }
+        return store.approvals.contains { $0.id == id && store.canDecide($0) }
     }
 
     static func state(_ ask: Ask, waiting: Bool = false) -> (String, Color) {

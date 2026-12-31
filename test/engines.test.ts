@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parse as parseToml } from 'smol-toml'
 import type { Parser } from '../src/core/engines/cli'
-import { claudeArgs, claudeInput, claudeParser, userProvider } from '../src/core/engines/claude'
+import { claudeArgs, claudeEnv, claudeInput, claudeParser, userProvider } from '../src/core/engines/claude'
 import { CODEX_DISABLED_FEATURES, codexArgs, codexEnv, codexParser, userCodexProvider } from '../src/core/engines/codex'
 import { ANTIGRAVITY_TOKENS, antigravityArgs, antigravityEngine, antigravityHomeEnv, antigravityInput, antigravityModel, antigravityParser, antigravityPrompt, antigravitySettings, antigravityTurnDirs, parseAntigravityModels, RULES_MAX } from '../src/core/engines/antigravity'
 import { CURSOR_FAST_FLAGS, cursorArgs, cursorCleanup, cursorConfig, cursorEngine, cursorHollowPluginCache, cursorHomeEnv, cursorParser, cursorPluginMcps, cursorReadStartupState, cursorSaveStartupCache, cursorSessionDir, cursorSignedIn, cursorSlug, cursorWorkerSocket, cursorTurnDirs, fastFlagsRefused, imageRefused, parseCursorModels, sessionFlagsRefused } from '../src/core/engines/cursor'
@@ -74,7 +74,7 @@ describe('Claude Code stream', () => {
     // The address (and its token) comes from the environment: never in the arguments, which other programs can list.
     expect(JSON.parse(args[args.indexOf('--mcp-config') + 1]!)).toEqual({ mcpServers: { tucano: { type: 'http', url: '${TUCANO_MCP_URL}' } } })
     expect(args.join(' ')).not.toContain('/mcp/abc')
-    expect(args.slice(args.indexOf('--allowedTools') + 1)).toEqual(['mcp__tucano', 'ToolSearch'])
+    expect(args.slice(args.indexOf('--allowedTools') + 1)).toEqual(['mcp__tucano', 'ToolSearch', 'Agent'])
     expect(args).toContain('--strict-mcp-config')
     expect(claudeArgs({ model: 'sonnet', effort: 'low', system: 'x' })).not.toContain('--mcp-config')
   })
@@ -82,7 +82,7 @@ describe('Claude Code stream', () => {
   it('keeps tool search on with the gateway, so connector tools stay out of every call', () => {
     // Without ToolSearch among the tools, the CLI puts every MCP tool in every model call.
     const args = claudeArgs({ model: 'sonnet', effort: 'low', system: 'x', mcpUrl: 'http://127.0.0.1:1/mcp/abc' })
-    expect(args[args.indexOf('--tools') + 1]).toBe('ToolSearch')
+    expect(args[args.indexOf('--tools') + 1]).toBe('ToolSearch,Agent')
     const noGateway = claudeArgs({ model: 'sonnet', effort: 'low', system: 'x', web: true })
     expect(noGateway[noGateway.indexOf('--tools') + 1]).toBe('WebSearch,WebFetch')
   })
@@ -174,10 +174,31 @@ describe('Claude Code stream', () => {
     expect(progress.at(-1)).toEqual({ type: 'progress', tokens: 2005, cacheRead: 1900 })
   })
 
+  it('counts what its helpers used, while they work and in the total, and their words stay out of the reply', () => {
+    const start = (u: object, parent: string | null = null): string => JSON.stringify({ type: 'stream_event', parent_tool_use_id: parent, event: { type: 'message_start', message: { usage: u } } })
+    const words = (text: string, parent: string | null = null): string => JSON.stringify({ type: 'stream_event', parent_tool_use_id: parent, event: { type: 'content_block_delta', delta: { type: 'text_delta', text } } })
+    const helper = JSON.stringify({ type: 'assistant', parent_tool_use_id: 'agent-1', message: { id: 'm1', usage: { input_tokens: 10, cache_read_input_tokens: 80, cache_creation_input_tokens: 10, output_tokens: 5 }, content: [{ type: 'tool_use', id: 'call-1', name: 'mcp__tucano__bash', input: {} }] } })
+    const result = (total: object): string => JSON.stringify({ type: 'result', subtype: 'success', result: 'pronto', usage: { input_tokens: 100, output_tokens: 20 }, modelUsage: { opus: total } })
+    const session = { spent: 0, used: { input: 1000, cacheRead: 500, output: 100 } } // what the session had used before
+    const lines = [start({ input_tokens: 100 }), words('pronto'), helper, helper, words('do ajudante', 'agent-1')]
+    const events = feed(claudeParser(session), [...lines, result({ inputTokens: 600, cacheReadInputTokens: 700, cacheCreationInputTokens: 50, outputTokens: 160 })])
+    expect(events.filter((e) => e.type === 'progress').at(-1)).toEqual({ type: 'progress', tokens: 205, cacheRead: 80 })
+    expect(events.filter((e) => e.type === 'helper')).toEqual([{ type: 'helper', call: 'call-1' }, { type: 'helper', call: 'call-1' }])
+    expect(events.flatMap((e) => (e.type === 'text' ? [e.delta] : []))).toEqual(['pronto'])
+    expect(events.find((e) => e.type === 'done')).toMatchObject({ context: 100, usage: { inputTokens: 350, cacheReadTokens: 200, outputTokens: 60 } })
+    expect(session.used).toEqual({ input: 1350, cacheRead: 700, output: 160 })
+    // The session's earlier total isn't known: what the helpers' messages said.
+    expect(feed(claudeParser({ spent: 0 }), [...lines, result({ inputTokens: 9000, outputTokens: 900 })]).find((e) => e.type === 'done')).toMatchObject({ usage: { inputTokens: 200, cacheReadTokens: 80, outputTokens: 25 } })
+  })
+
+  it('waits for its helpers: they never run in the background', () => {
+    expect(claudeEnv({ env: {} }, undefined, 'http://127.0.0.1:1/mcp/abc')).toMatchObject({ CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' })
+  })
+
   it('with web, gets only the web tools, pre-allowed, and reports each search and page read', () => {
     const args = claudeArgs({ model: 'sonnet', effort: 'low', system: 'x', mcpUrl: 'http://127.0.0.1:1/mcp/abc', web: true })
-    expect(args[args.indexOf('--tools') + 1]).toBe('ToolSearch,WebSearch,WebFetch')
-    expect(args.slice(args.indexOf('--allowedTools') + 1)).toEqual(['mcp__tucano', 'ToolSearch', 'WebSearch', 'WebFetch'])
+    expect(args[args.indexOf('--tools') + 1]).toBe('ToolSearch,WebSearch,WebFetch,Agent')
+    expect(args.slice(args.indexOf('--allowedTools') + 1)).toEqual(['mcp__tucano', 'ToolSearch', 'WebSearch', 'WebFetch', 'Agent'])
     const assistant = JSON.stringify({
       type: 'assistant',
       message: {

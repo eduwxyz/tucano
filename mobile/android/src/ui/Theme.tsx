@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { PixelRatio, Platform, useColorScheme, type TextStyle, type ViewStyle } from 'react-native';
 import { useFonts } from 'expo-font';
 import {
@@ -9,7 +9,6 @@ import {
   Nunito_800ExtraBold,
   Nunito_900Black,
 } from '@expo-google-fonts/nunito';
-import { DEFAULT_SKIN, skinColors, type Skin, type SkinArt } from '../core/Skins';
 import { MaterialIconsRound } from './IconFont';
 
 /** A color as the app draws it: "#rrggbb", or "rgba(…)" once it has an alpha. */
@@ -112,7 +111,6 @@ function ink(onHex: string): Color {
  */
 export interface Palette {
   readonly dark: boolean;
-  readonly skin: Skin;
   readonly bg: Color;
   readonly panel: Color;
   readonly raised: Color;
@@ -126,11 +124,9 @@ export interface Palette {
   readonly warn: Color;
   readonly danger: Color;
   // The 2026 redesign: fewer boxes, soft fills instead of hairlines.
-  /** A primary button's fill. */
+  /** A primary button's fill: a deeper orange, so white text on it reads (4.5:1). */
   readonly action: Color;
-  /** Text and icons on top of `action` (dark on yellow/orange looks, white on dark fills). */
-  readonly onAction: Color;
-  /** The accent color for text and links on the page. */
+  /** The orange for text and links on the paper. */
   readonly actionText: Color;
   /** The dark pill: the tab bar, a chosen chip, a strong button. Inverts in dark mode. */
   readonly ink: Color;
@@ -140,8 +136,6 @@ export interface Palette {
   readonly sunk: Color;
   /** A dot not reached yet, a track. */
   readonly track: Color;
-  /** Landscape illustration colors for scenic skins, or null for `papel`. */
-  readonly art: SkinArt | null;
   /** The eight colors an agent can have, or its own #rrggbb (doesn't depend on dark mode). */
   agent(name: string | null | undefined, custom?: string | null): Color;
   /** One of the eight colors as #rrggbb. */
@@ -154,56 +148,52 @@ export interface Palette {
   agentText(name: string | null | undefined, custom?: string | null): Color;
 }
 
-function makePalette(dark: boolean, skin: Skin = DEFAULT_SKIN, oled = false): Palette {
-  const c = skinColors(skin, dark, oled);
-  const effectiveDark = dark || oled;
+function palette(dark: boolean): Palette {
+  const pick = (light: number, darkV: number): Color => hex6(dark ? darkV : light);
   return {
-    dark: effectiveDark,
-    skin,
-    bg: c.bg,
-    panel: c.panel,
-    raised: c.raised,
-    border: c.border,
-    text: c.text,
-    text2: c.text2,
-    text3: c.text3,
-    accent: c.accent,
-    accentSoft: c.accentSoft,
-    good: c.good,
-    warn: c.warn,
-    danger: c.danger,
-    action: c.action,
-    onAction: c.onAction,
-    actionText: c.actionText,
-    ink: c.ink,
-    onInk: c.onInk,
-    chip: c.chip,
-    sunk: c.sunk,
-    track: c.track,
-    art: c.art,
+    dark,
+    bg: pick(0xf4efe6, 0x121110),
+    panel: pick(0xfffdf9, 0x1c1a18),
+    raised: pick(0xffffff, 0x22201d),
+    border: pick(0xe8e3da, 0x2a2825),
+    text: pick(0x1d1a16, 0xefeae2),
+    text2: pick(0x5f584e, 0xaaa39a),
+    text3: pick(0x69635a, 0x99938a),
+    accent: pick(0xd9581a, 0xff8a3d),
+    accentSoft: pick(0xfbe9de, 0x3a2316),
+    good: pick(0x1f9d55, 0x3ccb7f),
+    warn: pick(0xc27803, 0xf2b84b),
+    danger: pick(0xd23b3b, 0xff6b6b),
+    action: pick(0xc84e12, 0xe8692a),
+    actionText: pick(0xb8460f, 0xff9a55),
+    ink: pick(0x1d1a16, 0xefeae2),
+    onInk: pick(0xf4efe6, 0x1d1a16),
+    chip: pick(0xeae3d7, 0x2a2724),
+    sunk: pick(0xe9e1d4, 0x22201d),
+    track: pick(0xd9d2c6, 0x3a3632),
     agent,
     hex,
     inkOn: ink,
     agentSoft(name, custom = null) {
-      const under = effectiveDark ? c.panel : c.raised;
-      return lerp(under, agent(name, custom), effectiveDark ? 0.24 : 0.17);
+      const under = dark ? '#1c1a18' : '#ffffff';
+      return lerp(under, agent(name, custom), dark ? 0.24 : 0.17);
     },
     agentText(name, custom = null) {
       const base = agent(name, custom);
-      if (effectiveDark) return base;
+      if (dark) return base;
       const [h, s, v] = toHSV(base);
       return fromHSV(h, Math.min(1, s * 1.15), Math.min(v, 0.62));
     },
   };
 }
 
-const light = makePalette(false, DEFAULT_SKIN);
-const darkPalette = makePalette(true, DEFAULT_SKIN);
+const light = palette(false);
+const darkPalette = palette(true);
 
 /**
  * `Theme.agent(...)`, `Theme.hex(...)`, `Theme.ink(hex)`: what doesn't depend on dark mode, as
  * plain functions. The colors themselves come from `useTheme()` (they do depend on it); `Theme.light`
- * and `Theme.dark` are the two default palettes, for what draws outside the tree.
+ * and `Theme.dark` are the two palettes, for what draws outside the tree.
  */
 export const Theme = {
   agent,
@@ -213,10 +203,10 @@ export const Theme = {
   lerp,
   light,
   dark: darkPalette,
-  palette: (isDark: boolean, skin: Skin = DEFAULT_SKIN, oled = false): Palette =>
-    skin === DEFAULT_SKIN && !oled ? (isDark ? darkPalette : light) : makePalette(isDark, skin, oled),
+  palette: (isDark: boolean): Palette => (isDark ? darkPalette : light),
 } as const;
 
+const oled: Palette = { ...darkPalette, bg: '#000000' };
 const PaletteContext = createContext(light);
 
 /** Dark or light, as the phone (or the app's own setting, Você › Aparência) says. */
@@ -229,20 +219,11 @@ export function useTheme(): Palette {
   return useContext(PaletteContext);
 }
 
-/** Light, dark, OLED black, or as the phone, combined with the person's look. */
-export function ThemeProvider({
-  appearance = 'system',
-  skin = DEFAULT_SKIN,
-  children,
-}: {
-  appearance?: 'system' | 'light' | 'dark' | 'oled' | string;
-  skin?: Skin;
-  children?: ReactNode;
-}) {
+/** Light, dark, or as the phone: the app's setting (Você › Aparência). */
+export function ThemeProvider({ appearance = 'system', children }: { appearance?: 'system' | 'light' | 'dark' | string; children?: ReactNode }) {
   const scheme = useColorScheme();
-  const isOled = appearance === 'oled';
-  const dark = isOled || appearance === 'dark' ? true : appearance === 'light' ? false : scheme === 'dark';
-  const colors = useMemo(() => Theme.palette(dark, skin, isOled), [dark, skin, isOled]);
+  const dark = appearance === 'dark' ? true : appearance === 'light' ? false : scheme === 'dark';
+  const colors = appearance === 'oled' ? oled : Theme.palette(dark);
   return <PaletteContext.Provider value={colors}>{children}</PaletteContext.Provider>;
 }
 

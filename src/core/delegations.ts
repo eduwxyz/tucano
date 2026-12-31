@@ -7,15 +7,19 @@
 // limits and what each agent may do stay each agent's own.
 import { L, locale } from '../shared/lang'
 import { bossOf, channelsOf, directReports, entriesOf, headsOf, looseColleaguesOf, peersOf, reportsOf, sectorName, sectorOf, type AskKind } from '../shared/org'
-import type { Agent, Connector, Conversation, Delegation } from '../shared/types'
+import type { Agent, Connector, Conversation, Delegation, Message } from '../shared/types'
 import type { ToolDef } from './gateway'
 import { describeAgent } from './router'
 
-export const MAX_DELEGATIONS_PER_REPLY = 5
-export const MAX_OPEN_DELEGATIONS = 12 // per asker, everywhere
+export const MAX_DELEGATIONS_PER_REPLY = 10 // ten things asked at once, one request for each
+// How many times one request goes to the same colleague and back before going on is for the person to say.
+export const MAX_ROUNDS = 4
+export const MAX_OPEN_DELEGATIONS = 24 // per asker, everywhere
 const RESULT_MAX = 8_000 // what goes back to the asker's conversation; the thread keeps it whole
 const TEXT_MAX = 6_000
 const DONE_MAX = 600
+const SUBJECT_MAX = 60
+const PIECE_MAX = 30
 const DUE_MAX_HOURS = 24 * 14
 
 export const DELEGATE: ToolDef = {
@@ -29,6 +33,8 @@ export const DELEGATE: ToolDef = {
       properties: {
         to: { type: 'string', description: L('core.delegations.agentWhoDoesItTheHandleOr') },
         request: { type: 'string', maxLength: TEXT_MAX, description: L('core.delegations.whatToDoWithEverythingThey') },
+        subject: { type: 'string', maxLength: SUBJECT_MAX, description: L('core.delegations.subjectParam') },
+        piece: { type: 'string', maxLength: PIECE_MAX, description: L('core.delegations.pieceParam') },
         done_when: { type: 'string', maxLength: DONE_MAX, description: L('core.delegations.optionalOnlyWhenTheRequest') },
         continues: {
           type: 'string',
@@ -108,12 +114,85 @@ export function channelNamed<C extends Pick<Conversation, 'name'>>(channels: C[]
 }
 
 // What was asked, read as the tool's arguments: the hours of a deadline within reason, text cut to size.
-export function parseAsk(args: Record<string, unknown>): { text: string; done?: string; dueAt?: number } | { error: string } {
+export interface Ask {
+  text: string
+  subject?: string
+  piece?: string
+  done?: string
+  dueAt?: number
+}
+export function parseAsk(args: Record<string, unknown>): Ask | { error: string } {
   const text = typeof args['request'] === 'string' ? args['request'].trim().slice(0, TEXT_MAX) : ''
   if (!text) return { error: L('core.delegations.sayWhatToDoInPedido') }
   const done = typeof args['done_when'] === 'string' ? args['done_when'].trim().slice(0, DONE_MAX) : ''
   const hours = typeof args['due_hours'] === 'number' && Number.isFinite(args['due_hours']) && args['due_hours'] > 0 ? Math.min(args['due_hours'], DUE_MAX_HOURS) : 0
-  return { text, ...(done ? { done } : {}), ...(hours ? { dueAt: Date.now() + Math.round(hours * 3_600_000) } : {}) }
+  const line = (k: string, max: number): string => (typeof args[k] === 'string' ? args[k].replace(/\s+/g, ' ').trim().replace(/[.:;,]+$/, '').slice(0, max).trim() : '')
+  const subject = line('subject', SUBJECT_MAX)
+  const piece = line('piece', PIECE_MAX)
+  return { text, ...(subject ? { subject } : {}), ...(piece ? { piece } : {}), ...(done ? { done } : {}), ...(hours ? { dueAt: Date.now() + Math.round(hours * 3_600_000) } : {}) }
+}
+
+// Whether two parts are of the same thing asked (both of none counts: work that is one thing only).
+const plainName = (s: string | undefined): string => (s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+export const sameSubject = (a: Pick<Delegation, 'subject'>, b: Pick<Delegation, 'subject'>): boolean => plainName(a.subject) === plainName(b.subject)
+
+// The subject a new part names, written as it was the first time. An agent asked to repeat a name word for word doesn't
+// always ("Gelo na airfryer", then "Gelo airfryer"), and the person would follow two things where there is one.
+// `later`: asked once something came back, when parts go on with what there is: a shorter name ("avião") of just one of
+// them is that one. In the first split it may be a thing of its own ("Ana", "Ana Paula").
+const SMALL = new Set('a o as os e de do da dos das no na nos nas em um uma the an of in on and to for'.split(' '))
+const nameWords = (s: string): Set<string> => new Set(plainName(s).split(' ').filter((w) => w && !SMALL.has(w)))
+const within = (a: Set<string>, b: Set<string>): boolean => a.size > 0 && [...a].every((w) => b.has(w))
+export function knownSubject(asked: string, known: readonly string[], later: boolean): string {
+  const words = nameWords(asked)
+  const all = [...new Set(known)]
+  const same = all.find((k) => plainName(k) === plainName(asked)) ?? all.find((k) => within(words, nameWords(k)) && within(nameWords(k), words))
+  if (same) return same
+  const near = later ? all.filter((k) => within(words, nameWords(k)) || within(nameWords(k), words)) : []
+  return near.length === 1 ? near[0]! : asked
+}
+
+// Whether what is asked now is the same part of the same thing as one asked before, elsewhere: the names are an agent's,
+// so one may be shorter ("Capa", "Capa e edição"). One asked alone has no name of its own: `about` is what the person wrote.
+export function samePart(ask: Pick<Delegation, 'subject' | 'piece'>, d: Pick<Delegation, 'subject' | 'piece'>, about: string): boolean {
+  const near = (a: string | undefined, b: string | undefined): boolean => within(nameWords(a ?? ''), nameWords(b ?? '')) || within(nameWords(b ?? ''), nameWords(a ?? ''))
+  if (!ask.subject || !(plainName(ask.piece) === plainName(d.piece) || near(ask.piece, d.piece))) return false
+  return d.subject ? near(ask.subject, d.subject) : within(nameWords(ask.subject), nameWords(about))
+}
+
+// A request asked inside a thread others are worked in too.
+export const sharesThread = (d: Pick<Delegation, 'threadId' | 'private'> | undefined): boolean => !!d?.threadId && !d.private
+
+// Of several things asked at once, each has a lane of its own there (Run.lane): the same agent does them side by side,
+// each with a session that never saw the others. Two requests on the same thing go one after the other, as they may
+// touch the same files, or the second may build on the first; so do the ones that name none.
+export const laneOfAsk = (d: Pick<Delegation, 'threadId' | 'private' | 'subject'> | undefined): string | undefined => (d && sharesThread(d) && plainName(d.subject)) || undefined
+
+// Where the files of one thing go, when the same agent does several at once: all its replies work on one computer, in
+// one folder, and four of them saving "video.mp4" there were one video, the last one's. '' when nothing runs beside.
+export const folderOfAsk = (d: Parameters<typeof laneOfAsk>[0]): string => (laneOfAsk(d) ?? '').replace(/ /g, '-')
+
+// What whoever does a request asked inside a thread reads of that thread. "The message above" is its request, and with
+// several asked at once the last one there was someone else's: each did the last one's work, or all of it. So the other
+// requests stay out (how the work was split is told apart, askContext), and what was already delivered on the same
+// subject comes before its own request, which is then the last thing above.
+export function threadForAsk(messages: readonly Message[], d: Delegation, find: (id: string) => Delegation | undefined): Message[] {
+  const before: Message[] = []
+  const own: Message[] = []
+  for (const m of messages) {
+    const ref = m.run?.delegation
+    const work = m.run?.handed
+    const other = ref ? ref.id !== d.id : !!work && work !== d.id
+    if (!other) own.push(m)
+    // A part it handed on itself while on this request, and what came of it, is its own work.
+    else {
+      const x = find(ref?.id ?? work!)
+      if (x && x.from === d.to && messages.some((o) => o.id === x.originMessageId && o.run?.handed === d.id)) own.push(m)
+      else if (!ref && x?.state === 'done' && x.result === m.id && sameSubject(x, d)) before.push(m)
+    }
+  }
+  const at = own.findIndex((m) => m.run?.delegation?.id === d.id)
+  return at < 0 ? [...before, ...own] : [...own.slice(0, at), ...before, ...own.slice(at)]
 }
 
 // The message that opens the thread, in the asker's name: what the one doing it reads, and what a person sees there.
@@ -158,8 +237,9 @@ export function askTask(from: Agent, me: string, done?: string, kind: AskKind = 
 // What goes with a request so whoever does a part doesn't lose the whole: what the person asked to begin
 // with, how the work was split (who does what, how each stands) and what the others already delivered.
 export interface AskContext {
+  folder?: string // for whoever works with files: where this thing's go, as others of its replies write beside it
   asked?: { by: string; text: string }
-  split?: { to: string; text: string; state: Delegation['state']; code: string; mine?: boolean }[]
+  split?: { to: string; text: string; state: Delegation['state']; code: string; mine?: boolean; own?: boolean }[] // own: another request to the same agent, which another reply of its does
   delivered?: { to: string; text: string }[]
 }
 const DELIVERED_MAX = 2_000
@@ -175,8 +255,9 @@ export function askContext(c: AskContext): string {
   const others = (c.split ?? []).filter((x) => !x.mine)
   if (others.length) {
     const state = (x: { state: Delegation['state'] }): string => (x.state === 'open' ? L('core.delegations.underWay') : x.state === 'done' ? L('core.delegations.done') : x.state === 'failed' ? L('core.delegations.didNotFinish') : L('core.delegations.stopped'))
-    parts.push(`${L('core.delegations.howTheWorkWasSplitTheRest')}:\n${others.map((x) => `- ${x.to} [${x.code}], ${state(x)}: ${x.text.replace(/\s+/g, ' ').slice(0, 200)}`).join('\n')}\n${L('core.delegations.doNotDoAnothersPartIfYours')}`)
+    parts.push(`${L('core.delegations.howTheWorkWasSplitTheRest')}:\n${others.map((x) => `- ${x.own ? L('core.delegations.anotherReplyOfYours') : x.to} [${x.code}], ${state(x)}: ${x.text.replace(/\s+/g, ' ').slice(0, 200)}`).join('\n')}\n${L('core.delegations.doNotDoAnothersPartIfYours')}`)
   }
+  if (c.folder) parts.push(L('core.delegations.filesInTheirOwnFolder', { folder: c.folder }))
   if (c.delivered?.length) parts.push(`${L('core.delegations.alreadyDelivered')}:\n${c.delivered.map((x) => `- ${x.to}:\n${quoted(x.text.slice(0, DELIVERED_MAX))}`).join('\n')}`)
   return parts.length ? `\n\n${parts.join('\n\n')}` : ''
 }
@@ -207,6 +288,9 @@ export interface Returned {
   question?: string // what it asks (asking)
 }
 
+// " (Bitter coffee, Script)": which of the things asked it is part of, and what it delivers.
+const aboutOf = (d: Pick<Delegation, 'subject' | 'piece'>): string => (d.subject || d.piece ? ` (${[d.subject, d.piece].filter(Boolean).join(', ')})` : '')
+
 // What came back, quoted in the asker's task: nothing of it is a message where the asker works.
 const quoted = (text: string): string =>
   cut(text.trim())
@@ -219,9 +303,9 @@ const quoted = (text: string): string =>
 // his own and the person reads what was made in his reply, not in the colleague's conversation.
 export function returnTask(returned: Returned[], open: { d: Delegation; to: string; channel: string; parked?: boolean }[], me: string, front = false): string {
   const line = (r: Returned): string => {
-    const head = `- [${codeOf(r.d)}] ${r.to}, ${r.channel}`
+    const head = `- [${codeOf(r.d)}] ${r.to}, ${r.channel}${aboutOf(r.d)}`
     if (r.what === 'done')
-      return `${head}: ${L('core.delegations.finishedWhatTheyAnswered')}${r.text?.trim() ? `:\n${quoted(r.text)}` : ` ${L('core.delegations.isInTheRequestsThread')}.`}`
+      return `${head}: ${L('core.delegations.finishedWhatTheyAnswered')}${r.text?.trim() ? `:\n${quoted(r.text)}` : ` ${L('core.delegations.isInTheRequestsThread')}.`}${r.d.missed ? `\n  ${L('core.delegations.endedBeforeReading', { to: r.to, text: r.d.missed.replace(/\s+/g, ' ') })}` : ''}`
     if (r.what === 'failed')
       return `${head}: ${front ? L('core.delegations.didNotFinishTellMeInOneLine', { hasWhy: !!r.why, why: r.why ? r.why.replace(/[.\s]+$/, '') : undefined, hasText: !!r.text?.trim(), quoted: r.text?.trim() ? quoted(r.text) : undefined, me, to: r.to }) : L('core.delegations.didNotFinishDecideTheWay', { hasWhy: !!r.why, why: r.why ? r.why.replace(/[.\s]+$/, '') : undefined, hasText: !!r.text?.trim(), quoted: r.text?.trim() ? quoted(r.text) : undefined, me })}.`
     if (r.what === 'cancelled') return `${head}: ${L('core.delegations.wasStoppedBeforeItFinished')}.`
@@ -230,12 +314,14 @@ export function returnTask(returned: Returned[], open: { d: Delegation; to: stri
     const q = r.question?.trim() ? `\n${L('core.delegations.question')}:\n${quoted(r.question)}` : ''
     return `${head}: ${L('core.delegations.leftAQuestionAndWaitsSoQ', { so, q, me, to: r.to })}.`
   }
-  const still = open.length ? `\n\n${L('core.delegations.stillGoing')}: ${open.map((o) => `[${codeOf(o.d)}] ${o.to}, ${o.channel}${o.parked ? ` (${L('core.delegations.heldOnAnApprovalThatWaits', { me })})` : ''}`).join('; ')}.` : ''
+  const still = open.length ? `\n\n${L('core.delegations.stillGoing')}: ${open.map((o) => `[${codeOf(o.d)}] ${o.to}, ${o.channel}${aboutOf(o.d)}${o.parked ? ` (${L('core.delegations.heldOnAnApprovalThatWaits', { me })})` : ''}`).join('; ')}.` : ''
+  // Of several things asked at once, each goes on by itself: what one waited for came back, and the others don't hold it.
+  const next = open.some((o) => !returned.some((r) => sameSubject(r.d, o.d))) ? ` ${L('core.delegations.goOnWithThese')}` : ''
   const close = returned.some((r) => r.what === 'asking')
     ? ''
     : front
       ? `\n\n${(open.length ? L('core.delegations.tellMeOnlyWhatCameBackNow', { me }) : L('core.delegations.deliverToMeWhatMeAskedTo', { me }))}`
-      : `\n\n${L('core.delegations.closeTheSubjectWithMeSay', { hasOpenCount: !!open.length, me })}`
+      : `\n\n${L('core.delegations.closeTheSubjectWithMeSay', { hasOpenCount: !!open.length, me })}${next}`
   return `${L('core.delegations.backFromWhatYouAskedOfYour')}:\n${returned.map(line).join('\n')}${still}${close}`
 }
 

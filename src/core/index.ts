@@ -7,7 +7,7 @@ import { ModelDownload, Transcriber, VOICE_MODELS, voiceStatus, warmUp } from '.
 import { createHash } from 'node:crypto'
 import { execFile, spawn } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, userInfo } from 'node:os'
+import { arch, cpus, homedir, release, totalmem, userInfo } from 'node:os'
 import { isLimited, localUrl, resolveLocal, type LocalReach } from './local-paths'
 import { basename, join, resolve, sep } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -51,8 +51,12 @@ import { CATALOG, CATEGORIES, catalogInput, catalogView, defaultScope, entryOf, 
 import { LoginTerminal, type LoginKey } from './login-terminal'
 import { Push, pushUrl } from './push'
 import { Feedback, feedbackUrl } from './feedback'
+import { Panels } from './panels'
 import { fakeEngine } from './engines/fake'
 import { relocating } from './engines/relocate'
+import { WORK_COPY } from './work-copies'
+import { madeIn, timeOf, workView, worthFollowing } from '../shared/work-view'
+import { subjectsOf } from '../shared/work-subjects'
 import { appTools, DesktopApps, macApps, SELF } from './apps'
 import { linuxApps, windowsApps, type SystemApp } from './apps-os'
 import type { Engine } from './engines/types'
@@ -64,7 +68,8 @@ import { classifierFor, classifierJobsOf, classifierList, cleanClassifierJobs, c
 import { checkClassifierKey, classifierSecret } from './classifiers'
 import { checkJevKey, JEV_MODEL, JEV_SECRET } from './jev'
 import { isZone, serverZone } from './due'
-import { Reach } from './reach'
+import { askOnce, Reach } from './reach'
+import { Stale } from './stale'
 import { report } from './report'
 import { usage } from './usage'
 import { executions, executionSteps, type CanRead } from './executions'
@@ -106,6 +111,9 @@ import { loginEnv, MacComputer } from './mac'
 import { NodeLog, NodeServer } from './node-server'
 import type { Shrinker } from './lent-files'
 import { NodeLinks, NodeUplink, type LinkPort } from './node-link'
+import { HomeLines, NetUplink } from './net-link'
+import { ExitGate, ProxyRefused, tryProxy } from './exits'
+import { parseProxy, proxyLabel, type ProxyAddress } from '../shared/exit'
 import { nodeDevice } from './node-device'
 import { nodeOf } from '../shared/node-link'
 import { isWorkplace } from '../shared/workplace'
@@ -136,7 +144,9 @@ import { callMiniApp, dataMiniApp, miniAppDir, removeMiniAppPagesIn } from './mi
 import { readMiniAppDataOp } from '../shared/mini-app-kit'
 import { BUILD_SECRET, consentOf, usageLock, usageTransport, UsageTelemetry } from './usage-telemetry'
 import { DEFAULT_SKIN } from '../shared/skins'
-import { attachmentKind, CLIENT_EVENTS, CLIENTS, modelForUsage, type Client, type Surface } from '../shared/usage-telemetry'
+import { attachmentKind, CLIENT_EVENTS, CLIENTS, knowControls, modelForUsage, modelNameOf, type Client, type Surface } from '../shared/usage-telemetry'
+import { memoryForUsage, systemForUsage } from '../shared/usage-hardware'
+import usageControls from 'virtual:usage-controls'
 import { COUNTED, USAGE_SETTINGS } from '../shared/usage-actions'
 
 // Before any child process: the OTEL_* settings can hold a backend's key, and agents inherit this environment.
@@ -584,7 +594,7 @@ const engineImpls: Record<EngineId, Engine> = tracedEngines<EngineId>(fake
       opencode: relocating(opencodeEngine(() => engines.opencode.path, join(dataDir, 'opencode-home'), loginEnv, () => engines.opencode.version), moved('opencode')),
       pi: relocating(piEngine(() => engines.pi.path, join(dataDir, 'pi'), loginEnv, () => engines.pi.version), moved('pi')),
       antigravity: relocating(antigravityEngine(() => engines.antigravity.path, antigravityAppDir(dataDir), loginEnv), moved('antigravity')),
-      cursor: relocating(cursorEngine(() => engines.cursor.path, cursorAppDir(dataDir), loginEnv), moved('cursor')),
+      cursor: relocating(cursorEngine(() => engines.cursor.path, cursorAppDir(dataDir), loginEnv, () => listed.cursor ?? []), moved('cursor')),
       grok: relocating(grokEngine(() => engines.grok.path, loginEnv), moved('grok')),
       cline: relocating(clineEngine(() => engines.cline.path, clineDir, loginEnv), moved('cline')),
       hermes: relocating(hermesEngine(() => engines.hermes.path, hermesAppDir(), loginEnv), moved('hermes')),
@@ -807,11 +817,13 @@ if (!serverMode && defaultWorkspace) toMain({ type: 'holiday', on: db.getSetting
 // says so with TUCANO_TELEMETRY_DEFAULT=on (on unless turned off, as its terms say).
 const usageSurface: Surface = !serverMode ? 'desktop' : process.env['TUCANO_TELEMETRY_DEFAULT']?.trim().toLowerCase() === 'on' ? 'pro' : 'server'
 const usageTransportNow = usageTransport(process.env, { packaged: !fake && (serverMode || process.env['TUCANO_PACKAGED'] === '1'), secret: BUILD_SECRET })
+knowControls(usageControls)
 const usageData = new UsageTelemetry({
   consent: () => {
     const s = db.getSettings(DEFAULTS)
     return consentOf(s.telemetry, process.env, s.onboarding?.done)
   },
+  session: usageLook,
   store: { get: (k) => db.meta(k), set: (k, v) => db.setMeta(k, v) },
   personId: (person) => db.telemetryId(person),
   forgetPeople: () => db.resetTelemetryIds(),
@@ -821,6 +833,17 @@ const usageData = new UsageTelemetry({
   pending: (any) => void (!serverMode && toMain({ type: 'usage-pending', any }))
 })
 usageData.start()
+// The panels tucano.sh has for the app, each matched here (core/panels.ts).
+const panels = new Panels({
+  url: feedbackUrl(),
+  dir: installDir,
+  version: appVersion,
+  fresh: db.created && installDir === dataDir,
+  os: osOf(),
+  surface: usageSurface,
+  facts: () => db.panelFacts(!serverMode),
+  track: (what, panel, step) => usageData.track('panel', { what, panel, ...(step ? { step } : {}) }, db.ownerId())
+})
 // A start after one that didn't end well (the app crashed, the computer lost power): said once, here.
 const RUNNING_MARK = join(dataDir, 'usage-running')
 if (existsSync(RUNNING_MARK)) usageData.track('unclean_exit')
@@ -857,15 +880,21 @@ function usageDid(person: Person, method: Method, params: unknown): void {
     for (const setting of USAGE_SETTINGS) if (Object.hasOwn(patch, setting) && once(`setting:${setting}`)) usageData.track('setting_changed', { setting }, person.id)
   } catch {} // the call went through: counting it never gets in its way
 }
-// The first time today a person opens a window (or the phone) on this Tucano.
-function usageOpened(person: Person, data: unknown): void {
-  if (!usageData.firstToday(`open:${person.id}`)) return
-  const said = (data as { client?: unknown } | null | undefined)?.client
-  const client = CLIENTS.includes(said as Client) ? (said as Client) : serverMode ? 'unknown' : 'desktop'
+// How the app looks to a person, and the way they last came in (the desktop, a browser, a phone).
+const cameBy = new Map<string, Client>()
+function usageLook(id: string): Record<string, unknown> {
+  const person = db.person(id)
+  if (!person) return {}
   const s = people.settingsFor(person, db.getSettings(DEFAULTS) as Settings)
   const mode = s.viewMode ?? 'completo'
   // Leve wears no look.
-  usageData.track('app_opened', { client, mode, lang: s.language, theme: s.theme, ...(mode === 'completo' ? { skin: s.skin ?? DEFAULT_SKIN } : {}) }, person.id)
+  return { client: cameBy.get(id), mode, lang: s.language, theme: s.theme, ...(mode === 'completo' ? { skin: s.skin ?? DEFAULT_SKIN } : {}) }
+}
+// The first time today a person opens a window (or the phone) on this Tucano.
+function usageOpened(person: Person, data: unknown): void {
+  const said = (data as { client?: unknown } | null | undefined)?.client
+  cameBy.set(person.id, CLIENTS.includes(said as Client) ? (said as Client) : serverMode ? 'unknown' : 'desktop')
+  if (usageData.firstToday(`open:${person.id}`)) usageData.track('app_opened', usageLook(person.id), person.id)
 }
 // A person picked another look: apart from the one an install starts in, which app_opened counts too.
 function usageSkin(person: Person, skin: unknown): void {
@@ -876,9 +905,38 @@ function usageSkin(person: Person, skin: unknown): void {
 function usageAction(person: string | undefined, kind: 'message' | 'approval' | 'answer', where: 'dm' | 'channel' | 'thread' | 'telegram' | 'other', attachments: { name: string; mime?: string }[] = []): void {
   usageData.track('person_action', { kind, where, attachment_kinds: attachments.map((a) => attachmentKind(a.name, a.mime)) }, person)
 }
+// The agents that haven't answered yet, kept here until they do: whether a new one got to its first reply is the end
+// of making one. Only that it did, and how long it took, is told; which agent stays here.
+const NEW_AGENTS = 'telemetry.newAgents'
+type NewAgent = { at: number; source: string; failed?: boolean }
+const newAgents = {
+  read(): Record<string, NewAgent> {
+    try {
+      const kept = JSON.parse(db.meta(NEW_AGENTS) ?? '{}') as unknown
+      return kept && typeof kept === 'object' && !Array.isArray(kept) ? (kept as Record<string, NewAgent>) : {}
+    } catch {
+      return {}
+    }
+  },
+  write: (all: Record<string, NewAgent>): void => db.setMeta(NEW_AGENTS, JSON.stringify(Object.fromEntries(Object.entries(all).slice(-200)))),
+  add(id: string, source: string): void {
+    if (usageData.consent !== 'off') this.write({ ...this.read(), [id]: { at: Date.now(), source } })
+  },
+  // Its first reply, or the first that failed before any went well: each told once.
+  replied(id: string, status: 'done' | 'error' | 'stopped', about: Record<string, unknown>, person?: string): void {
+    const all = this.read()
+    const made = all[id]
+    if (!made || status === 'stopped' || (status === 'error' && made.failed)) return
+    if (status === 'done') delete all[id]
+    else made.failed = true
+    this.write(all)
+    usageData.track('agent_first_reply', { ...about, status, source: made.source, since_ms: Date.now() - made.at }, person)
+  }
+}
 // An agent made here: on which harness and model, with which computer, and how it came to be.
 function usageAgent(agent: Agent, source: 'tuca' | 'manual' | 'import' | 'template', person?: string): void {
-  usageData.track('agent_created', { engine: modelInfo(agent.modelId)?.engine, model: modelForUsage(agent.modelId), computer: !agent.computer ? 'none' : agent.computerKind === 'mac' ? 'mac' : 'linux', source }, person)
+  newAgents.add(agent.id, source)
+  usageData.track('agent_created', { engine: modelInfo(agent.modelId)?.engine, model: modelForUsage(agent.modelId), model_name: modelNameOf(agent.modelId), computer: !agent.computer ? 'none' : agent.computerKind === 'mac' ? 'mac' : 'linux', source }, person)
 }
 // Agents an import brought: whatever wasn't here before it.
 function usageImported(before: Set<string>, person: string): void {
@@ -893,6 +951,52 @@ function usageConnector<T>(type: string | undefined, ctx: { person: Person }, ad
       throw e
     }
   )
+}
+// A longer piece of work at rest: only the kind that gets a card of its own (worthFollowing), so what is opened of it
+// can be read against how many there were. In counts: never what it was about, or which files.
+function usageWork(job: { id: string; createdAt: number }): void {
+  try {
+    if (!usageData.on) return
+    const replies = db.repliesOfJob(job.id, job.createdAt)
+    const delegations = replies.flatMap((m) => m.run?.delegations ?? []).flatMap((d) => db.delegation(d.id) ?? [])
+    const view = workView({
+      job: job.id,
+      replies,
+      delegations,
+      artifacts: replies.flatMap((m) => db.artifactsOf(m.id)),
+      titleOf: () => '',
+      waitsOnPerson: () => false
+    })
+    if (!view || view.state === 'working' || !worthFollowing(view, Date.now())) return
+    const made = madeIn(view)
+    const time = timeOf(view, view.endedAt ?? Date.now())
+    const asked = db.message(job.id)
+    usageData.track(
+      'work_done',
+      {
+        status: view.state === 'failed' ? 'error' : view.state === 'stopped' ? 'stopped' : 'done',
+        duration_ms: time.worked,
+        waited_ms: time.waited,
+        agents: view.crew.length,
+        subjects: subjectsOf({ replies, delegations, live: false, waitsOnPerson: () => false }).length,
+        stages: view.stages.length,
+        files: made.files,
+        lines: made.adds + made.dels,
+        pictures: view.stages.reduce((n, s) => n + s.images.length, 0),
+        left_running: replies.reduce((n, m) => n + (m.run?.background?.length ?? 0), 0),
+        copies: replies.reduce((n, m) => n + (m.run?.steps ?? []).filter((s) => s.tool === WORK_COPY.name && s.status === 'done').length, 0)
+      },
+      asked?.author.kind === 'person' ? asked.author.id : undefined
+    )
+  } catch (e) {
+    console.error('[usage] work', e instanceof Error ? e.message : e)
+  }
+}
+// Once a day: the computer it runs on, by what it is sold as (usage-hardware.ts), never by its own name.
+function usageComputer(): void {
+  if (!usageData.firstToday('computer')) return
+  const all = cpus()
+  usageData.track('computer_daily', { os_version: systemForUsage(osOf(), release()), arch: arch(), chip: all[0]?.model ?? '', cores: all.length, memory_gb: memoryForUsage(totalmem()) })
 }
 // Once a day: how big this Tucano is, in counts.
 function usageInventory(): void {
@@ -913,7 +1017,7 @@ function usageInventory(): void {
     console.error('[usage] inventory', e instanceof Error ? e.message : e)
   }
 }
-setInterval(usageInventory, 60 * 60_000).unref()
+setInterval(() => (usageInventory(), usageComputer()), 60 * 60_000).unref()
 const placeOf = (conversationId: string, threadId?: string): 'dm' | 'channel' | 'thread' => (threadId ? 'thread' : db.conversationOwner(conversationId)?.kind === 'channel' ? 'channel' : 'dm')
 const usagePlaceOfMessage = (messageId: string): 'dm' | 'channel' | 'thread' | 'other' => {
   const m = db.message(messageId)
@@ -1112,7 +1216,7 @@ process.parentPort.on('message', (e) => {
   }
   if (r?.type === 'power') {
     // Awake again: a line to a server that dropped while it slept calls back now, not at the end of its wait.
-    if (r.awake === true) for (const u of uplinks.values()) u.link.nudge()
+    if (r.awake === true) for (const u of [...uplinks.values(), ...nets.values()]) u.link.nudge()
     return routines.setAwake(r.awake === true)
   }
   // A server's /oauth/callback: the code the provider sent back, checked against the state only this core made.
@@ -1129,8 +1233,10 @@ process.parentPort.on('message', (e) => {
   // The main process: the servers this computer is lent to now, with their keys (Settings › Servers).
   if (r?.type === 'node-uplinks') {
     const m = e.data as { name?: unknown; links?: unknown }
-    const links = Array.isArray(m.links) ? (m.links as { serverId?: unknown; origin?: unknown; token?: unknown }[]).filter((l): l is { serverId: string; origin: string; token: string } => typeof l?.serverId === 'string' && typeof l.origin === 'string' && typeof l.token === 'string') : []
-    return setUplinks(typeof m.name === 'string' ? m.name : '', links)
+    const links = Array.isArray(m.links) ? (m.links as { serverId?: unknown; origin?: unknown; token?: unknown; node?: unknown; net?: unknown }[]).filter((l): l is { serverId: string; origin: string; token: string; node?: boolean; net?: boolean } => typeof l?.serverId === 'string' && typeof l.origin === 'string' && typeof l.token === 'string') : []
+    const name = typeof m.name === 'string' ? m.name : ''
+    setUplinks(name, links.filter((l) => l.node === true))
+    return setNets(name, links.filter((l) => l.net === true))
   }
   if (r?.type === 'browser-shown') return browser.setShown(r.agentId ?? '', r.shown === true)
   if (r?.type === 'browser-result') {
@@ -1234,6 +1340,17 @@ const electronHost: BrowserHost = (lane, op, args) =>
     process.parentPort.postMessage({ type: 'browser', id, agentId: lane, op, args })
     setTimeout(() => pages.get(id) && (pages.delete(id), reject(new Error(L('core.index.browserDidntAnswerIn60S')))), 60_000).unref()
   })
+// The other ways out to the internet of the agents' browsers (core/exits.ts): the computers whose person lets this
+// server use their internet, and the proxy saved in Settings › Agents, opened from the keychain once here.
+const homeLines = new HomeLines({
+  owner: () => db.ownerId(),
+  known: (person) => !!db.person(person),
+  changed: () => {}
+})
+// Whose computer a lane may go out through: only the person's it works for, never the team's lane.
+const homeFor = (lane: string): ReturnType<HomeLines['of']> => (serverMode ? homeLines.of(browser.whose(lane) ?? (db.teamMode() ? undefined : db.ownerId())) : undefined)
+const PROXY_SECRET = 'browser-proxy'
+let browserProxy: ProxyAddress | undefined
 // Google Chrome when the Mac has it (Google refuses logins in embedded browsers); Electron's Chromium otherwise.
 const chrome =
   !fake && hasChrome()
@@ -1244,7 +1361,10 @@ const chrome =
         (lane, jpeg) => browser.frame(lane, jpeg),
         serverMode,
         serverMode ? 10 * 60_000 : undefined, // on a server, an idle agent's Chrome gives its memory back
-        (lane) => downloadsFolder(dataDir, lane)
+        (lane) => downloadsFolder(dataDir, lane),
+        undefined,
+        undefined,
+        new ExitGate({ home: (lane) => homeFor(lane)?.tunnel, proxy: () => browserProxy })
       )
     : undefined
 const host: BrowserHost = chrome ? (lane, op, args) => chrome.run(lane, op, args) : electronHost
@@ -1277,6 +1397,7 @@ function localReach(messageId: string): LocalReach | undefined {
 
 const cipher = fake ? plainCipher : mainCipher(process.parentPort)
 const secrets = new Secrets(db, cipher)
+if (db.getSecret(PROXY_SECRET) !== undefined) bg(secrets.get(PROXY_SECRET).then((s) => (browserProxy = s ? parseProxy(s) : undefined)), 'browserProxy')
 const online = !fake || !!process.env['TUCANO_STORE_URL']
 // The Tucano account, optional (account.ts): publishing in the Loja, and the owner's sign-in links this Tucano.
 const tucanoAccount = new TucanoAccount({
@@ -1318,7 +1439,19 @@ const browser = new Browser({
     on: () => !!classifierFor(settings(), 'browser'),
     target: () => classifierFor(settings(), 'browser')
   },
-  onHandback: (agentId, person) => void runner.handedBack(agentId, person)
+  onHandback: (agentId, person) => void runner.handedBack(agentId, person),
+  exits: {
+    server: serverMode,
+    home: (lane) => homeFor(lane)?.name,
+    opened: (lane, site) => homeFor(lane)?.page(site),
+    // Saved but not opened yet (or no longer openable): still the way, and it fails there, never by the usual one.
+    proxy: () => {
+      const p = settings().browserProxy
+      return p ? { when: p.when, label: p.label ?? '' } : undefined
+    }
+  },
+  onCheck: (e) => usageData.track('bot_check', { ...e }),
+  stay: (lane, ms) => chrome?.stay(lane, ms)
 })
 // Once, for a Tucano that became a team's before browser profiles had owners (an invite sent, never taken) and
 // has only ever had one person: no one else used its agents' browsers, so each profile stays that person's, as
@@ -1410,13 +1543,56 @@ function thisNode(): string {
 if (!serverMode && defaultWorkspace && settings().node?.device) thisNode()
 function nodeInfo(): NodeInfo {
   const n = settings().node ?? {}
-  return { apps: n.apps ?? [], folders: n.folders ?? [], links: [...uplinks.values()].map((u) => u.link.state) }
+  return { apps: n.apps ?? [], folders: n.folders ?? [], links: [...uplinks.values()].map((u) => u.link.state), nets: [...nets.values()].map((n) => ({ status: n.link.state, bytes: n.link.bytes, pages: n.pages, sites: n.sites })) }
 }
 // After a change to what it lends: every screen showing it hears (Settings › Servers and the card under it).
 function lentNow(): NodeInfo {
   const info = nodeInfo()
   emit({ type: 'node', info })
   return info
+}
+// The servers that use this computer's internet (core/net-link.ts), apart from the rest it lends: the same way in,
+// and nothing but connections to public websites. The sites asked for are kept in memory only, for the person to see.
+const MAX_NET_SITES = 30
+const nets = new Map<string, { origin: string; token: string; link: NetUplink; pages: string[]; sites: { host: string; at: number; ok: boolean }[] }>()
+let netTold: NodeJS.Timeout | undefined
+function setNets(name: string, links: { serverId: string; origin: string; token: string }[]): void {
+  if (serverMode || !defaultWorkspace) return
+  const wanted = new Map(links.map((l) => [l.serverId, l]))
+  for (const [id, n] of nets) {
+    const w = wanted.get(id)
+    if (!w || w.origin !== n.origin || w.token !== n.token) (n.link.stop(), nets.delete(id))
+  }
+  for (const l of links) {
+    if (nets.has(l.serverId)) continue
+    const mine: { host: string; at: number; ok: boolean }[] = []
+    const pages: string[] = []
+    const link = new NetUplink({
+      serverId: l.serverId,
+      origin: l.origin,
+      token: l.token,
+      device: thisNode(),
+      name,
+      onStatus: () => lentNow(),
+      onPage: (site) => {
+        if (!site) return
+        if (pages.includes(site)) pages.splice(pages.indexOf(site), 1)
+        pages.unshift(site)
+        pages.length = Math.min(pages.length, 5)
+        lentNow()
+      },
+      onSite: (host, ok) => {
+        const at = mine.findIndex((s) => s.host === host)
+        if (at >= 0) mine.splice(at, 1)
+        mine.unshift({ host, at: Date.now(), ok })
+        mine.length = Math.min(mine.length, MAX_NET_SITES)
+        netTold ??= setTimeout(() => ((netTold = undefined), lentNow()), 1000) // a page opens dozens at once
+      }
+    })
+    nets.set(l.serverId, { origin: l.origin, token: l.token, link, pages, sites: mine })
+    link.start()
+  }
+  lentNow()
 }
 // The servers to lend this computer to now: a new one calls, one no longer there (or with another key) hangs up.
 function setUplinks(name: string, links: { serverId: string; origin: string; token: string }[]): void {
@@ -1438,24 +1614,42 @@ function setUplinks(name: string, links: { serverId: string; origin: string; tok
 const nodeLinks = new NodeLinks({ db, attach: (id, transport) => connectors.attachNode(id, transport), connected: (id) => connectors.get(id)?.status === 'connected', answers: (id) => connectors.nodeAnswers(id), remove: (id) => connectors.remove(id) })
 const backups = join(dataDir, 'backups')
 
+// Who left without what they wanted, and what changed since (src/core/stale.ts).
+const reachEngines = operationEngines(engineImpls, { operation: 'reach' })
+const reachOn = (person: Person): boolean => settings().onboarding?.done !== false && people.settingsFor(person, settings()).reachOut !== false
+// A server's clock is its own (often UTC): each person's window says where they are.
+const zoneOf = (person: Person): string | null | undefined => (serverMode ? serverZone(people.settingsFor(person, settings()).timeZone, process.env['TZ']) : undefined)
+const stale = new Stale({
+  db,
+  settings: () => enginesReady.then(settings),
+  ask: (o) => askOnce({ db, engines: reachEngines, workDir: join(dataDir, 'agents') }, { ...o, timeoutMs: 180_000 }),
+  blocked: () => !!settings().paused,
+  busy: (id) => runner.quietSince(id) === undefined,
+  on: reachOn,
+  zone: zoneOf,
+  chat: (key, from, to) => whatsapp.between(key, from, to)
+})
+
 // Agents writing to a person first, about what is stopped on them (src/core/reach.ts).
 const reachOut: Reach = new Reach({
   db,
-  engines: operationEngines(engineImpls, { operation: 'reach' }),
+  engines: reachEngines,
   settings: () => enginesReady.then(settings),
   workDir: join(dataDir, 'agents'),
   emit,
   notify: (title, text, conversationId, threadId, to) => notifyAll(title, text, conversationId, undefined, { ...(threadId ? { threadId } : {}), to }),
   blocked: () => !!settings().paused || inQuietHours(settings().quietHours),
   busy: (id) => runner.quietSince(id) === undefined,
-  on: (person) => settings().onboarding?.done !== false && people.settingsFor(person, settings()).reachOut !== false,
+  on: reachOn,
   turnOff: (person) => {
     const off = people.takePrefs(person, { reachOut: false })
     if (Object.keys(off).length) db.setSettings(off)
     emit({ type: 'settings', settings: settings() })
   },
-  // A server's clock is its own (often UTC): each person's window says where they are.
-  zone: (person) => (serverMode ? serverZone(people.settingsFor(person, settings()).timeZone, process.env['TZ']) : undefined),
+  zone: zoneOf,
+  changes: { found: (person, now) => stale.found(person, now), settle: (found, state) => stale.settle(found, state), mute: (ids, on) => stale.mute(ids, on) },
+  bring: (o) => runner.bring(o),
+  dm: (agentId, personId) => dmWith(agentId, personId),
   // His conversation with them, once the introduction made him.
   tuca: (person) => {
     const agent = db.agents().find((a) => a.kind === 'tuca' && !a.archived)
@@ -1771,6 +1965,9 @@ const whatsapp = new WhatsApp({
 })
 
 const runner = new Runner({
+  mayAsk: (person) => reachOut.mayWrite(person, Date.now()),
+  // With one person to write to, a yes that went through settles it; with several, the next reading says who was told.
+  ownDone: (waiting) => waiting.length === 1 && stale.told(waiting[0]!.id),
   db,
   feedbackOn: () => feedback.on,
   engines: engineImpls,
@@ -1791,6 +1988,8 @@ const runner = new Runner({
     const by = s.text && s.textBy ? db.person(s.textBy) : undefined // gone, or no longer an admin: it goes nowhere until another admin turns it on
     return !!by && isAdmin(by) && readsFor(by)(reply)
   },
+  // Once the reply it ended with is written down.
+  workEnded: (job) => void setImmediate(usageWork, job),
   turnEnded: (t) => {
     const status = t.status === 'stopped' ? 'stopped' : t.status === 'failed' || t.status === 'limit_reached' || t.status === 'interrupted' ? 'error' : 'done'
     usageData.track(
@@ -1798,6 +1997,7 @@ const runner = new Runner({
       {
         engine: t.engine,
         model: modelForUsage(t.model),
+        model_name: modelNameOf(t.model),
         effort: t.effort ?? 'none',
         origin: t.origin,
         status,
@@ -1809,10 +2009,12 @@ const runner = new Runner({
         output_tokens: t.outputTokens,
         cache_read_tokens: t.cacheReadTokens,
         tool_calls: t.toolCalls,
-        compacted: t.compacted
+        compacted: t.compacted,
+        helpers: t.helpers
       },
       t.person
     )
+    newAgents.replied(t.agentId, status, { engine: t.engine, model: modelForUsage(t.model), model_name: modelNameOf(t.model) }, t.person)
     if (status !== 'error') return
     // What the person saw it fail on, by kind: the app's own stops have their own code.
     const reason = t.reason === 'limit' || t.status === 'limit_reached' ? 'limit' : t.reason === 'loop' || t.reason === 'sleeping' || t.reason === 'errors' ? 'loop' : t.reason === 'stall' ? 'stalled' : t.reason === 'computer' ? 'computer' : undefined
@@ -1914,6 +2116,7 @@ if (interrupted.length) void enginesReady.then(() => runner.resumeInterrupted(in
 void enginesReady.then(() => {
   if (settings().onboarding?.done) ensureTuca()
   usageInventory()
+  usageComputer()
 })
 
 if (defaultWorkspace) telegram = new Telegram({
@@ -1945,7 +2148,7 @@ const hooks = createServer((req, res) => {
   })
   req.on('end', () => {
     if (tooBig) return void res.writeHead(413).end(L('core.index.tooBigMax64Kb'))
-    const r = routines.webhook(m[1]!, body)
+    const r = routines.webhook(m[1]!, body, cleanHeaders(req.headers))
     res
       .writeHead(r === 'ok' ? 202 : r === 'busy' || r === 'paused' ? 409 : 404)
       .end(
@@ -1975,6 +2178,8 @@ void ready.then(async () => {
   setInterval(() => runner.sweepQuestions(), 60_000).unref()
   setInterval(() => runner.sweepDelegations(), 60_000).unref()
   setInterval(() => runner.sweepRetries(), 60_000).unref()
+  setInterval(() => runner.sweepBackground(), 60_000).unref()
+  setInterval(() => void runner.putCopiesAway(), 3_600_000).unref()
   if (!fake) {
     // A port taken (another Tucano open, say) is logged and the rest goes on: a call there reaches
     // a server that doesn't know its token, never this workspace's data.
@@ -2007,13 +2212,17 @@ void ready.then(async () => {
   routines.start()
   // A prompt of mine that was still queued when the app closed goes now (runs.ts, resumeQueued).
   void runner.resumeQueued()
+  runner.resumeBackground()
   // What the wiki's curator was about to read when the app closed.
   curator.resume()
   // A study the app closed on goes on from the topic it was on; the ones kept weekly look for what changed.
   specializer.resume()
   setInterval(() => specializer.sweepWeekly(), 3_600_000).unref()
   // Not with the test engines: what they answer isn't an answer to this.
-  if (!fake) setInterval(() => void reachOut.sweep(), 60_000).unref()
+  if (!fake) {
+    setInterval(() => void reachOut.sweep(), 60_000).unref()
+    setInterval(() => void stale.sweep(), 60_000).unref()
+  }
   // A Tucano that had more people (or an invite out) before the heritage existed gets it now.
   if (db.people({ removed: true }).length > 1 || db.invites().length) inherit()
 }).catch((e: unknown) => {
@@ -3249,6 +3458,10 @@ const api: Handlers = {
   },
 
   stopRun: ({ messageId }, ctx) => (reachMessage(ctx, messageId), runner.stop(messageId)),
+  stopBackground: async ({ messageId, id }, ctx) => {
+    reachMessage(ctx, messageId)
+    if (db.background(id)?.messageId === messageId) await runner.stopBackground(id)
+  },
 
   // Edited, it is as if sent again: whoever its new words call answers them, and what followed the old ones goes
   // with them to the version they are now (src/shared/message-versions.ts). Unanswered, it is only corrected.
@@ -4106,6 +4319,28 @@ const api: Handlers = {
     return lentNow()
   },
   nodeLog: async ({ limit }) => nodeLog.read(limit ?? 100),
+  setBrowserProxy: async ({ address, when }) => {
+    const prev = settings().browserProxy
+    let seen: { ip?: string; country?: string } = {}
+    if (address === null) {
+      await secrets.set(PROXY_SECRET, undefined)
+      browserProxy = undefined
+      db.setSettings({ browserProxy: undefined })
+    } else {
+      const next = address === undefined ? browserProxy : parseProxy(address)
+      if (!next) throw new UserError(L('core.index.proxyNotAnAddress'))
+      if (address !== undefined) {
+        seen = await tryProxy(next).catch((e: unknown) => {
+          throw new UserError(L(e instanceof ProxyRefused && e.why === 'auth' ? 'core.index.proxyRefusedTheSignIn' : 'core.index.proxyDidntAnswer', { name: proxyLabel(next) }))
+        })
+        await secrets.set(PROXY_SECRET, address.trim())
+        browserProxy = next
+      }
+      db.setSettings({ browserProxy: { when: when === 'always' || when === 'blocked' ? when : (prev?.when ?? 'blocked'), label: proxyLabel(next) } })
+    }
+    emit({ type: 'settings', settings: settings() })
+    return seen
+  },
   // Checked with TypeSafe before it's saved; null removes it. Jev's own row, for the pages that
   // still ask for it; Settings › Classifiers uses setClassifierKey, which takes the id.
   setJevKey: async ({ key }) => {
@@ -4257,6 +4492,7 @@ const api: Handlers = {
     if (patch.language) toMain({ type: 'lang', lang: patch.language })
     // Turned off (one last event says so), on (what the introduction kept goes), or the introduction ended without a yes.
     if (patch.telemetry !== undefined || patch.onboarding !== undefined) usageData.settle()
+    if (patch.telemetry) usageComputer()
     emit({ type: 'settings', settings: settings() })
   },
 
@@ -4595,11 +4831,15 @@ const api: Handlers = {
   sendFeedback: ({ kind, message, image, lang: l }) => feedback.send({ kind, message, ...(image ? { image } : {}), lang: l ?? lang() }),
   trackUsage: ({ events }, ctx) => {
     for (const e of events.slice(0, 100)) {
-      const name = (e as { name?: unknown } | null)?.name
+      const { name, props, ago } = (e ?? {}) as { name?: unknown; props?: Record<string, unknown>; ago?: unknown }
       if (!CLIENT_EVENTS.includes(name as never)) continue
-      usageData.track(name as (typeof CLIENT_EVENTS)[number], (e as { props?: Record<string, unknown> }).props ?? {}, ctx.person.id)
+      if (name === 'display_daily' && !usageData.firstToday(`display:${ctx.person.id}`)) continue
+      usageData.track(name as (typeof CLIENT_EVENTS)[number], name === 'display_daily' ? { ...props, client: cameBy.get(ctx.person.id) } : (props ?? {}), ctx.person.id, typeof ago === 'number' ? ago : 0)
     }
   },
+  panel: ({ lang: l }) => (settings().surveys === false ? Promise.resolve(null) : panels.due(l ?? lang())),
+  panelWent: ({ id, what }) => panels.went(id, what),
+  answerPanel: ({ id, step, value, lang: l }) => panels.answer({ id, step, value, lang: l ?? lang() }),
   // Off in the settings: no survey, and nothing asked of tucano.sh.
   survey: ({ lang: l }) => (settings().surveys === false ? Promise.resolve(null) : feedback.survey({ lang: l ?? lang() })),
   answerSurvey: ({ survey, choice, comment, dismiss, lang: l }) => feedback.answer({ survey, ...(choice ? { choice } : {}), ...(comment ? { comment } : {}), ...(dismiss ? { dismiss } : {}), lang: l ?? lang() }),
@@ -5374,6 +5614,13 @@ process.parentPort.on('message', (e) => {
   if (link?.type === 'node-link') {
     if (!serverMode) return port.close()
     nodeLinks.attach(port as unknown as LinkPort, { person: typeof link.person === 'string' ? link.person : undefined, key: link.key, device: link.device, name: link.name }).catch((e: unknown) => (console.error('[node-link]', e), port.close()))
+    return
+  }
+  // A person's internet, lent to this server's browsers (src/server/net-link-http.ts).
+  if (link?.type === 'node-net') {
+    if (!serverMode) return port.close()
+    const m = link as { person?: unknown; device?: unknown; name?: unknown; ip?: unknown }
+    homeLines.attach(port as unknown as LinkPort, { ...(typeof m.person === 'string' ? { person: m.person } : {}), device: String(m.device ?? ''), name: String(m.name ?? ''), ip: String(m.ip ?? '') })
     return
   }
   const person = hub.add(port, e.data)

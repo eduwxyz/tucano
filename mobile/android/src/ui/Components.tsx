@@ -2,7 +2,7 @@ import { createContext, Fragment, useContext, useMemo, type ReactNode } from 're
 import { Platform, ScrollView, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import type { Agent, Person } from '../core/Models';
-import { avatarIdOf, hasPlush } from '../core/Plush';
+import { inPlush, isDrawn } from '../core/Plush';
 import { Markdown, type Block } from '../core/Markdown';
 import { alpha, body, display, Theme, useTheme, type Color } from './Theme';
 import { WorkingRing } from './Design';
@@ -45,10 +45,7 @@ export function AgentFace({ agent, size = 36, working = false, asks = false, sty
   const corner = size * 0.3;
   const label = agent?.name ?? t('Agente');
   const picture = useMemo(() => pictureOf(agent?.picture), [agent?.picture]);
-  const avatarId = avatarIdOf(agent?.avatar);
-  const inPlush = agent != null && picture == null && agent.kind !== 'tuca' && agent.avatarFinish === 'felt' && hasPlush(avatarId);
-  const isDrawn = agent != null && picture == null && agent.kind !== 'tuca' && agent.avatar != null && (agent.avatarFinish != null || avatarId !== 'tucano-face');
-  if (inPlush && agent != null) {
+  if (agent != null && inPlush(agent)) {
     const pad = size * 0.09;
     return (
       <View accessible accessibilityLabel={label} style={[{ width: size, height: size }, style]}>
@@ -68,7 +65,7 @@ export function AgentFace({ agent, size = 36, working = false, asks = false, sty
     inner = <Image source={toucan} contentFit="cover" style={{ width: size, height: size, transform: [{ scale: 1.24 }] }} />;
   } else if (picture != null) {
     inner = <Image source={{ uri: picture }} contentFit="cover" style={{ width: size, height: size }} />;
-  } else if (isDrawn && agent != null) {
+  } else if (agent != null && isDrawn(agent)) {
     inner = (
       <>
         <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundImage: gradient(alpha(tint, 0.3), alpha(tint, 0.1)) }} />
@@ -112,7 +109,8 @@ export function FaceStack({ agents, size = 26, max = 3, ring }: { agents: readon
           <View style={{ position: 'absolute', left: 1, top: 1 }}>
             <AgentFace agent={a} size={size} />
           </View>
-          <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderWidth: 2, borderColor: r, borderRadius: size * 0.3 + 1 }} />
+          {/* Plush has no straight edge to cut. */}
+          {inPlush(a) ? null : <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderWidth: 2, borderColor: r, borderRadius: size * 0.3 + 1 }} />}
         </View>
       ))}
       {agents.length > max ? (
@@ -137,7 +135,7 @@ export function GroupFace({ agents, size = 52, working = false, ring }: { agents
         <View style={{ position: 'absolute', left: 0, top: 0 }}>
           <AgentFace agent={agents[0]} size={small} />
         </View>
-        <View style={{ position: 'absolute', right: 0, bottom: 0, borderWidth: 3, borderColor: r, borderRadius: small * 0.3 + 3 }}>
+        <View style={{ position: 'absolute', right: 0, bottom: 0, borderWidth: 3, borderColor: inPlush(agents[1]) ? 'transparent' : r, borderRadius: small * 0.3 + 3 }}>
           <AgentFace agent={agents[1]} size={small} />
         </View>
       </>

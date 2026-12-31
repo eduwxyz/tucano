@@ -1754,6 +1754,31 @@ p.group-start__title {
 .msg--grouped {
   padding-top: 1px;
 }
+/* Where the conversation turns a day: a word between two hairlines, as quiet as a thread's count of replies. */
+.day-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: var(--chat-w);
+  margin: 0 auto;
+  padding: 14px 28px 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.day-divider::before,
+.day-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+/* The first thing in the list has the list's own room over it. */
+.messages > .day-divider:first-child {
+  padding-top: 0;
+}
 .msg__body {
   min-width: 0;
 }
@@ -2550,7 +2575,7 @@ p.group-start__title {
   flex: 1 1 auto;
   min-width: 120px;
 }
-/* The hold carries a longer sentence ("Hold to approve · high-risk action") and is alone with
+/* The hold carries a longer sentence ("Hold to approve") and is alone with
    Refuse, so it keeps its own width; the plain Approve stops growing at the 244 the card was drawn
    for — while the row is a row. Stacked, the three are the card's width, as before. */
 @media (min-width: 561px) {
@@ -2635,8 +2660,35 @@ p.group-start__title {
   font-size: 12.5px;
   white-space: pre-wrap;
   word-break: break-word;
-  max-height: 180px;
+  line-height: 1.5;
+  max-height: calc(6em + 16px); /* four lines */
+  overflow: hidden;
+}
+.approval__command.is-all {
+  max-height: 50vh;
   overflow: auto;
+}
+.approval__run {
+  margin: 8px 0;
+}
+.approval__run > .approval__command {
+  margin: 0;
+}
+.approval__run > .link {
+  margin-top: 6px;
+}
+.approval__gone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 8px 0;
+}
+.approval__gone > code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  overflow-wrap: anywhere;
 }
 /* The hint wraps before the buttons do: they stay on the right, one under the other. */
 .rules .grant {
@@ -4701,6 +4753,9 @@ body.is-resizing webview {
 .side-panel--thread .msg {
   padding-inline: 16px;
 }
+.side-panel--thread .day-divider {
+  padding-inline: 16px;
+}
 .side-panel--thread .system-line {
   padding: 4px 16px 4px 62px;
 }
@@ -5758,6 +5813,7 @@ button.backstage__line:hover,
   cursor: zoom-in;
 }
 .screen--driven {
+  touch-action: none; /* a finger drags on the page in the picture, not this one */
   cursor: pointer;
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -10041,6 +10097,62 @@ kbd {
 }
 
 /* ---------- skills ---------- */
+.skill-selection,
+.skill-selection label,
+.skill-row,
+.skill-row__pick {
+  display: flex;
+  align-items: center;
+}
+/* With something ticked it stays in sight: unticking the few to keep happens far down the list. */
+.skill-selection {
+  gap: 14px;
+  min-height: 46px;
+  font-size: 13px;
+}
+.skill-selection.is-on {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.skill-selection label {
+  align-self: stretch;
+  gap: 14px;
+  cursor: pointer;
+}
+.skill-selection__count {
+  white-space: nowrap;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.skill-selection .btn {
+  margin-left: auto;
+}
+/* Wide enough for a thumb: a near miss would open the skill. */
+.skill-row__pick {
+  align-self: stretch;
+  margin-left: -14px;
+  padding: 0 14px;
+  cursor: pointer;
+}
+.skill-selection input,
+.skill-row__pick input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}
+.skill-row > .skill-line {
+  flex: 1;
+  min-width: 0;
+}
+.skill-row input,
+.skill-row > .skill-line {
+  scroll-margin-top: 56px; /* tabbing back up, not under the bar */
+}
 .skill-line {
   width: 100%;
   display: flex;
@@ -10053,7 +10165,8 @@ kbd {
   color: inherit;
   cursor: pointer;
 }
-.skill-line + .skill-line {
+.skill-line + .skill-line,
+.skill-row + .skill-row {
   border-top: 1px solid var(--border);
 }
 .skill-line > .icon {
@@ -10933,6 +11046,7 @@ kbd {
 }
 .local-link {
   display: inline;
+  max-width: 100%;
   padding: 0;
   border: 0;
   background: none;
@@ -10946,6 +11060,7 @@ kbd {
 }
 .local-link code {
   color: inherit;
+  overflow-wrap: anywhere;
 }
 
 /* An agent's own color and picture */
@@ -11553,6 +11668,19 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 .approval .fold-toggle,
 .msg__body .note > .fold-toggle {
   margin: 2px 0 6px;
+}
+
+/* In the place of a screen that did not open (ScreenGuard.tsx). */
+.screen-failed {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 28px 20px;
+  color: var(--text-2);
+  text-align: center;
 }
 
 /* Toasts and the core-down banner */
@@ -12312,6 +12440,7 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   font-size: 13px;
   line-height: 1.5;
   color: var(--text-2);
+  overflow-wrap: anywhere;
 }
 .steps-card__do {
   gap: 8px;
@@ -20553,7 +20682,7 @@ button.agent-card__now:hover {
   background: var(--hover);
   cursor: zoom-in;
 }
-/* Tall ones (a phone) whole, up to a height; wide ones fill the card and show their top: a click shows it all. */
+/* Whole, up to a height: what proves the work may be at the bottom. Past it, the top; a click shows it all. */
 .rcard__picture img {
   display: block;
   min-width: min(100%, 180px);
@@ -20565,13 +20694,13 @@ button.agent-card__now:hover {
 }
 .rcard__picture img.is-wide {
   width: 100%;
-  max-height: 280px;
+  max-height: 440px;
 }
 .rcard__proof--pair .rcard__picture img {
   max-height: 320px;
 }
 .rcard__proof--pair .rcard__picture img.is-wide {
-  max-height: 180px;
+  max-height: 260px;
 }
 .rcard__picture:focus-visible {
   outline: 2px solid var(--accent);
@@ -20591,13 +20720,14 @@ button.agent-card__now:hover {
 }
 .rcard__head {
   display: flex;
+  flex-wrap: wrap; /* on a phone where it stands goes under the title, instead of squeezing it */
   align-items: baseline;
-  gap: 12px;
+  gap: 4px 12px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--border);
 }
 .rcard__title {
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 0;
   margin: 0;
   font-size: 18px;
@@ -20606,7 +20736,7 @@ button.agent-card__now:hover {
 }
 .rcard__badge {
   flex: 0 1 auto;
-  max-width: 50%;
+  max-width: min(100%, max(50%, 240px));
   font-size: 13px;
   color: var(--ok);
 }
@@ -21455,6 +21585,18 @@ button.agent-card__now:hover {
 }
 .steps__live .steps__stop {
   margin-left: 0;
+}
+/* What an agent left running and waits for, under the reply that left it. */
+.left-running {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.left-running__what {
+  min-width: 0;
+  color: var(--text);
+}
+.left-running > :not(.left-running__what) {
+  flex: none;
 }
 /* What it last said about its work, under the line: its words, dim. */
 .steps__said {
@@ -22726,46 +22868,6 @@ button.agent-card__now:hover {
 }
 .intro-share__more .intro-link {
   font-size: 13px;
-}
-
-/* "Ajuda a gente a melhorar o Tucano?": a card in the corner, over nothing (UsageSetting.tsx UsageInvite). */
-.usage-invite {
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
-  z-index: 60;
-  display: grid;
-  gap: 7px;
-  width: min(372px, calc(100vw - 40px));
-  padding: 18px 20px 16px;
-  border: 1px solid var(--border-strong);
-  border-radius: 20px;
-  background: var(--field, var(--panel));
-  color: var(--text);
-  box-shadow: var(--shadow-lg);
-  animation: rise var(--dur-enter) var(--ease-out) backwards;
-}
-/* Never over the button that sends a message. */
-:has(.composer-wrap) > .usage-invite {
-  bottom: 136px;
-}
-.usage-invite > strong {
-  font-size: 15.5px;
-  font-weight: 660;
-  line-height: 1.3;
-  letter-spacing: -0.015em;
-}
-.usage-invite > p {
-  margin: 0;
-  color: var(--text-2);
-  font-size: 13.5px;
-  line-height: 1.5;
-}
-.usage-invite > div {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 6px;
 }
 
 /* Specializing an agent (SpecialtyParts.tsx): its fields, the study as it goes, what it knows. */

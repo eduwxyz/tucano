@@ -15,6 +15,14 @@ public enum AvatarFinish: String, Codable, Hashable, Sendable {
     }
 }
 
+extension Agent {
+    /// Its character shows in plush: no picture over it, and one of the characters the plush was made for.
+    public var inPlush: Bool { picture == nil && kind != "tuca" && avatarFinish == .felt && Plush.has(Plush.avatarId(avatar)) }
+
+    /// It shows a drawn character. The plain face with no finish is the app's own, drawn by the app.
+    public var isDrawn: Bool { avatar != nil && picture == nil && kind != "tuca" && (avatarFinish != nil || Plush.avatarId(avatar) != "tucano-face") }
+}
+
 /// Metadata for the 23 plush fur bodies bundled in `Resources/plush.json`.
 public enum Plush {
     public static let ids: Set<String> = [
