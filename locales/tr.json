@@ -8850,6 +8850,7 @@
   "ui.wiki.saving": "Kaydediliyor…",
   "ui.wiki.searchAPersonAProjectADecision": "Bir kişi, proje, karar ara…",
   "ui.wiki.searchSearchkey": "Ara ({searchKey})",
+  "ui.wiki.serverDidntAnswer": "Sunucu yanıt vermediği için bu okunamadı.",
   "ui.wiki.setUp": "Kur…",
   "ui.wiki.sharedKnowledgeLinkedTogether": "Birbirine bağlı ortak bilgi",
   "ui.wiki.showAll": "Tümünü göster",

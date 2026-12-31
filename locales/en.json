@@ -10730,6 +10730,7 @@
   "ui.wiki.saving": "Saving…",
   "ui.wiki.searchAPersonAProjectADecision": "Search a person, a project, a decision…",
   "ui.wiki.searchSearchkey": "Search ({searchKey})",
+  "ui.wiki.serverDidntAnswer": "The server didn't answer, so this couldn't be read.",
   "ui.wiki.setUp": "Set up…",
   "ui.wiki.sharedKnowledgeLinkedTogether": "Shared knowledge, linked together",
   "ui.wiki.showAll": "Show all",
