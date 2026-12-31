@@ -49,7 +49,8 @@ export const dmOwner = (c: Pick<Conversation, 'kind' | 'owner'>, ownerId: string
 // The person an agent belongs to (its approvals are theirs), while they have access.
 export const agentOwner = (db: Db, agentId: string): Person | undefined => {
   const id = db.agentOwnerId(agentId)
-  return id ? db.person(id) : undefined
+  const person = id ? db.person(id) : undefined
+  return person && (!restricted(person) || db.once(`seesAgent:${person.id}:${agentId}`, () => seesAgent(db, person, agentId))) ? person : undefined
 }
 
 // Who may decide an agent's approvals: admins, the owner, the person the agent belongs to, and
@@ -378,7 +379,7 @@ export class People {
   }
 
   private conversationOf(id: string): Pick<Conversation, 'id' | 'kind' | 'name' | 'owner' | 'people' | 'pair'> | undefined {
-    return this.db.once(`conversation:${id}`, () => this.db.conversationOwner(id))
+    return this.db.once('conversationsMap', () => new Map(this.db.conversations().map((c) => [c.id, c]))).get(id)
   }
 
   // An approval reaches who may decide it and who asked; one in a channel, everyone who reads the
@@ -387,7 +388,14 @@ export class People {
   canSeeApproval(person: Person, a: Approval): boolean {
     // A call on someone's own account is theirs alone: no admin, not the agent's person, no one covering.
     if (a.account) return a.account === person.id
-    if (a.requestedBy === person.id || this.db.once(`deciders:${a.agentId}`, () => deciders(this.db, a.agentId)).includes(person.id)) return true
+    if (a.requestedBy === person.id) return true
+    const computer = a.connectorId ? this.db.once('nodeOwners', () => new Map(this.db.connectors().map((c) => [c.id, c.url ? nodeOf(c.url)?.owner : undefined]))).get(a.connectorId) : undefined
+    if (computer) {
+      if (computer === person.id) return true
+      const c = this.conversationOf(a.conversationId)
+      return !!c && c.kind !== 'dm' && !c.pair && this.canSeeConversation(person, c)
+    }
+    if (this.db.once(`deciders:${a.agentId}`, () => deciders(this.db, a.agentId)).includes(person.id)) return true
     const c = this.conversationOf(a.conversationId)
     return !!c && c.kind !== 'dm' && !c.pair && this.canSeeConversation(person, c)
   }
@@ -630,7 +638,7 @@ export class People {
     // A call on someone's own account (a connector each person connects) is theirs alone to allow.
     if (a.account) return a.account === person.id
     // A command or a click on someone's lent computer is theirs alone to allow.
-    const computer = computerOwner(this.db, a.connectorId)
+    const computer = a.connectorId ? this.db.once('nodeOwners', () => new Map(this.db.connectors().map((c) => [c.id, c.url ? nodeOf(c.url)?.owner : undefined]))).get(a.connectorId) : undefined
     if (computer) return computer === person.id
     // A WhatsApp message goes out as the number's owner: admins alone, whoever asked or looks after the agent.
     if (a.connectorId === 'whatsapp') return isAdmin(person)
@@ -786,6 +794,7 @@ export class People {
     }
     // The demo connector is a path on the owner's machine: the owner's to add.
     const { demoServer, ...shared } = base
+    if (base.approvals.length) this.db.once('nodeOwners', () => new Map(this.db.connectors().map((c) => [c.id, c.url ? nodeOf(c.url)?.owner : undefined])))
     return {
       ...shared,
       ...(person.role === 'owner' && demoServer ? { demoServer } : {}),
