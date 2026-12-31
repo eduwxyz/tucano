@@ -12,21 +12,66 @@ import { Icon } from '../ui'
 import { useNow } from './hooks'
 import { ago, sectionsOf } from './leve-data'
 
-export function LeveWikiPage({ title }: { title: string }): ReactNode {
+// Something of the wiki, read when the screen opens and again each time the wiki changes. A reading that fails is never an
+// answer: `lost` says why ('' when nobody said), and what was read before stays.
+interface WikiReading<T> {
+  value: T | undefined
+  lost: string | undefined
+  asking: boolean
+  retry: () => void
+}
+export function useWikiRead<T>(read: () => Promise<T>): WikiReading<T> {
   const rev = useStore((s) => s.wikiRev)
-  const agents = useStore((s) => s.agents)
-  const now = useNow()
-  const [page, setPage] = useState<Page | null | undefined>(undefined)
-  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState<T | undefined>(undefined)
+  const [lost, setLost] = useState<string | undefined>(undefined)
+  const [asking, setAsking] = useState(false)
+  const [tries, setTries] = useState(0)
   useEffect(() => {
     let on = true
-    void call('wikiPage', { title })
-      .then((p: unknown) => on && setPage(p as Page))
-      .catch(() => on && setPage(null))
+    const ended = (why: string | undefined): void => {
+      setLost(why)
+      setAsking(false)
+    }
+    read().then(
+      (v) => {
+        if (!on) return
+        setValue(v)
+        ended(undefined)
+      },
+      // With no answer, the transport speaks of an operation to look for in the conversation: a reading has none.
+      (e: Error) => on && ended(e.message === L('ui.rpc.noConfirmation') ? '' : e.message)
+    )
     return () => {
       on = false
     }
-  }, [title, rev])
+  }, [rev, tries])
+  const retry = (): void => {
+    setAsking(true)
+    setTries((n) => n + 1)
+  }
+  return { value, lost, asking, retry }
+}
+
+// The button stays while it asks, and asks again if pressed: a reading that hangs isn't waited for.
+export function WikiNotRead({ couldnt, reading: { lost, asking, retry } }: { couldnt: string; reading: WikiReading<unknown> }): ReactNode {
+  if (lost === undefined) return null
+  return (
+    <p className="lv-calm" role="alert">
+      {couldnt} {lost}{' '}
+      <button className="lv-link" aria-busy={asking} onClick={retry}>
+        {asking ? L('ui.leve.folder.opening') : L('ui.leve.folder.tryAgain')}
+      </button>
+    </p>
+  )
+}
+
+// One per page: Files.tsx gives each title its own.
+export function LeveWikiPage({ title }: { title: string }): ReactNode {
+  const agents = useStore((s) => s.agents)
+  const now = useNow()
+  const reading = useWikiRead<Page | null>(() => call('wikiPage', { title }))
+  const page = reading.value
+  const [editing, setEditing] = useState(false)
   const back = (
     <button className="lv-back" onClick={() => (editing ? setEditing(false) : navigate({ kind: 'arquivos', tab: 'sabe' }))}>
       <Icon name="chevronBack" size={15} /> {editing ? title : L('ui.leve.wikiPage.whatTheTeamKnows')}
@@ -41,12 +86,14 @@ export function LeveWikiPage({ title }: { title: string }): ReactNode {
         </div>
       </div>
     )
-  if (page === undefined) return <div className="lv-page lv-wiki" />
+  if (page === undefined && reading.lost === undefined) return <div className="lv-page lv-wiki" />
+  const notRead = <WikiNotRead couldnt={L('ui.leve.wikiPage.iCouldntOpenThisPage')} reading={reading} />
   if (!page)
     return (
       <div className="lv-page lv-wiki">
         {back}
-        <p className="lv-calm">{L('ui.leve.wikiPage.thisPageNoLongerExists')}</p>
+        {notRead}
+        {reading.lost === undefined && <p className="lv-calm">{L('ui.leve.wikiPage.thisPageNoLongerExists')}</p>}
       </div>
     )
   const who = page.updatedBy === 'me' ? L('ui.leve.wikiPage.you') : page.updatedBy === 'outside' ? L('ui.leve.wikiPage.anotherApp') : (agents.find((a) => a.id === page.updatedBy)?.name ?? L('ui.leve.wikiPage.team'))
@@ -58,6 +105,7 @@ export function LeveWikiPage({ title }: { title: string }): ReactNode {
           {L('ui.leve.wikiPage.edit')}
         </button>
       </div>
+      {notRead}
       <header className="lv-wiki__head">
         <span className="lv-wiki__tile" aria-hidden>
           <Icon name="book" size={24} />

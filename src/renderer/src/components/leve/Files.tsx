@@ -18,7 +18,7 @@ import { Icon } from '../ui'
 import { Face } from './Home'
 import { ago } from './leve-data'
 import { useNow } from './hooks'
-import { LeveWikiPage } from './WikiPage'
+import { LeveWikiPage, useWikiRead, WikiNotRead } from './WikiPage'
 import { LeveDocs, LeveSearch } from './Folder'
 import { PageHead, Tabs } from './Leve'
 import { firstName } from './team/bits'
@@ -228,19 +228,10 @@ function Knows({ page }: { page?: string }): ReactNode {
   const you = useStore((s) => s.you)
   const memories = useStore((s) => s.memories)
   const agents = useStore((s) => s.agents)
-  const wikiRev = useStore((s) => s.wikiRev)
   const now = useNow()
   const [text, setText] = useState('')
-  const [pages, setPages] = useState<WikiPageInfo[] | null>(null)
-  useEffect(() => {
-    let on = true
-    void call('wiki')
-      .then((w) => on && setPages([...w.pages].sort((a, b) => b.updatedAt - a.updatedAt)))
-      .catch(() => on && setPages([]))
-    return () => {
-      on = false
-    }
-  }, [wikiRev])
+  const reading = useWikiRead<WikiPageInfo[]>(async () => [...(await call('wiki')).pages].sort((a, b) => b.updatedAt - a.updatedAt))
+  const pages = reading.value
   useEffect(() => {
     if (page) navigate({ kind: 'wiki', title: page })
   }, [page])
@@ -308,10 +299,9 @@ function Knows({ page }: { page?: string }): ReactNode {
           </button>
         </div>
         <p className="lv-pages__lead">{L('ui.leve.files.teamWritesHereWhatItFinds')}</p>
-        {pages === null ? (
-          <p className="lv-calm">{L('ui.leve.files.opening')}</p>
-        ) : pages.length === 0 ? (
-          <p className="lv-calm">{L('ui.leve.files.noPagesYet')}</p>
+        <WikiNotRead couldnt={L('ui.leve.files.iCouldntOpenThePages')} reading={reading} />
+        {!pages?.length ? (
+          reading.lost === undefined && <p className="lv-calm">{pages ? L('ui.leve.files.noPagesYet') : L('ui.leve.files.opening')}</p>
         ) : (
           <div className="lv-list">
             {pages.map((p) => (
