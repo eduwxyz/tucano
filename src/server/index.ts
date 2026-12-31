@@ -389,6 +389,8 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
   if (url.pathname === '/pair' && req.method === 'POST') return void pairPost(pairDoor, req, res, ip)
   const offeredCode = url.searchParams.get('code')
   if (offeredCode !== null && req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return pairLinkPage(pairDoor, req, res, ip, offeredCode)
+  // tucano.sh asking whether an email is in this Tucano: no sign-in, its signed ticket is what counts.
+  if (accountsEnabled && url.pathname === '/conta/participo') return void accounts.member(req, res).catch(() => res.destroy())
   const callback = accountsEnabled && req.method === 'GET' && url.pathname === '/conta/volta'
   const linking = accountsEnabled && req.method === 'GET' && url.pathname === '/conta/vincular'
   // Account linking requires the existing cookie, never a token in the URL.
