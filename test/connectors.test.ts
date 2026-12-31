@@ -116,10 +116,12 @@ describe("Google's connectors", () => {
   const tokenBodies: string[] = []
   let gConnectors: ConnectorManager
   let secrets: Secrets
+  let takes: (redirect: string) => boolean // which return addresses the person's client has
 
   beforeEach(async () => {
     calls.length = 0
     tokenBodies.length = 0
+    takes = () => true
     google = createServer((req, res) => {
       calls.push(req.url ?? '')
       const json = (body: unknown, status = 200): void => void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
@@ -127,6 +129,11 @@ describe("Google's connectors", () => {
         return json({ resource: `${gBase}/mcp/v1`, authorization_servers: [gBase], scopes_supported: ['https://mail.google.com/', 'https://www.googleapis.com/auth/gmail.modify'] })
       if (req.url?.startsWith('/.well-known/oauth-authorization-server'))
         return json({ issuer: gBase, authorization_endpoint: `${gBase}/o/oauth2/v2/auth`, token_endpoint: `${gBase}/token`, response_types_supported: ['code'], code_challenge_methods_supported: ['S256'], token_endpoint_auth_methods_supported: ['client_secret_post', 'client_secret_basic'] })
+      // Google's own answer to an address the client doesn't have: on to an error page, the reason in base64.
+      if (req.url?.startsWith('/o/oauth2/v2/auth')) {
+        const ok = takes(new URL(req.url, gBase).searchParams.get('redirect_uri') ?? '')
+        return void res.writeHead(302, { location: ok ? `${gBase}/v3/signin/identifier` : `${gBase}/signin/oauth/error?authError=ChVyZWRpcmVjdF91cmlfbWlzbWF0Y2ggkAMyAggB&flowName=GeneralOAuthFlow` }).end()
+      }
       if (req.url === '/token') {
         let body = ''
         req.on('data', (c: Buffer) => (body += c))
@@ -198,6 +205,54 @@ describe("Google's connectors", () => {
     for (const b of bodies) expect(b.get('auth')).toBe(`Basic ${Buffer.from('1-a.apps.googleusercontent.com:GOCSPX-s').toString('base64')}`)
     expect(await secrets.getJson(`connector:${id}:oauth_tokens`)).toMatchObject({ refresh_token: '1//r' })
     expect(await secrets.getJson(`connector:${id}:oauth_client`)).toBeUndefined() // the app is kept once, for all of them
+  })
+
+  describe('on a server with its https address', () => {
+    const SERVER = 'https://ana.pro.example.com/oauth/callback'
+    const LOCAL = 'http://127.0.0.1:51009/oauth/callback'
+    let server: ConnectorManager
+    let id: string
+    const back = async (): Promise<string | null> => new URL((await server.authorize(id))!).searchParams.get('redirect_uri')
+
+    beforeEach(async () => {
+      server = new ConnectorManager({
+        db,
+        secrets,
+        emit: () => {},
+        openUrl: () => {},
+        oauthCallbackUrl: () => SERVER,
+        localCallbackUrl: () => LOCAL,
+        ownAppOf: (url) => (url?.startsWith(gBase) ? { provider: 'google', scopes: ['https://www.googleapis.com/auth/gmail.modify'] } : undefined)
+      })
+      await server.setOwnApp('google', { clientId: '1-a.apps.googleusercontent.com', clientSecret: 'GOCSPX-s' })
+      id = await server.add({ name: 'Gmail', kind: 'remote', url: `${gBase}/mcp/v1`, auth: 'oauth' })
+      await server.connect(id)
+    })
+    afterEach(async () => {
+      await server.settled()
+      await server.closeAll()
+    })
+
+    it("comes back to the server with a Web application client that has its address", async () => {
+      takes = (r) => r === SERVER
+      expect(await back()).toBe(SERVER)
+    })
+
+    it('goes to the loopback address, to paste, with a Desktop app client', async () => {
+      takes = (r) => r.startsWith('http://127.0.0.1:')
+      const page = new URL((await server.authorize(id))!)
+      expect(page.searchParams.get('redirect_uri')).toBe(LOCAL)
+      await server.finishOAuthFromUrl(`${LOCAL}?code=c1&state=${page.searchParams.get('state')}`).catch(() => {})
+      expect(new URLSearchParams(tokenBodies[0]).get('redirect_uri')).toBe(LOCAL) // Google wants the same one with the code
+    })
+
+    it('says which address to add when the client takes neither, and asks again after it is added', async () => {
+      takes = () => false
+      await expect(server.authorize(id)).rejects.toThrow(SERVER)
+      expect(server.get(id)).toMatchObject({ status: 'needs_auth', error: expect.stringContaining(SERVER) })
+      takes = (r) => r === SERVER
+      expect(await back()).toBe(SERVER)
+    })
   })
 
   it('signs the Google connectors out when the app changes, and keeps them with the same one', async () => {
