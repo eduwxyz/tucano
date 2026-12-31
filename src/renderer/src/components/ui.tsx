@@ -430,8 +430,9 @@ export const share = (x: number): string => `${(x * 100).toLocaleString(locale()
 // Monday 00:00 of the week `t` is in, and the Monday `n` weeks away.
 export const startOfWeek = (t: number): number => {
   const d = new Date(t)
-  d.setHours(0, 0, 0, 0)
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+  // Last: where the clocks change at midnight, today begins at 1:00.
+  d.setHours(0, 0, 0, 0)
   return d.getTime()
 }
 export const shiftWeek = (week: number, n: number): number => {
