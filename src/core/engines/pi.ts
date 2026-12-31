@@ -55,19 +55,6 @@ export default async function (pi) {
         }
       })
   }
-  if (process.env.TUCANO_WEB === '1')
-    pi.registerTool({
-      name: 'web_fetch',
-      label: 'web_fetch',
-      description: ${JSON.stringify(L('core.engines.pi.readsAWebPageAndReturnsIts'))},
-      parameters: { type: 'object', properties: { url: { type: 'string', description: ${JSON.stringify(L('core.engines.pi.fullAddressWithHttps'))} } }, required: ['url'] },
-      async execute(_callId, params, signal) {
-        const res = await fetch(params.url, { signal, headers: { 'user-agent': 'Mozilla/5.0 (Tucano)' } })
-        const html = await res.text()
-        const text = html.replace(/<script[\\s\\S]*?<\\/script>|<style[\\s\\S]*?<\\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\\s+/g, ' ').trim()
-        return { content: [{ type: 'text', text: \`\${res.status} \${params.url}\\n\\n\${text.slice(0, 40000)}\` }], details: {} }
-      }
-    })
 }
 `
 

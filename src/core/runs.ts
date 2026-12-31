@@ -3189,7 +3189,7 @@ ${note}`,
     // search and the page read. On Antigravity the page read alone: the CLI searches by itself, and hands the model
     // nothing that reads a page (engines/antigravity.ts).
     const ownSearch = !!this.deps.gateway && !!agent.web && engineId === 'endpoint'
-    const ownRead = ownSearch || (!!this.deps.gateway && agent.web !== false && engineId === 'antigravity')
+    const ownRead = ownSearch || (!!this.deps.gateway && agent.web !== false && (engineId === 'antigravity' || engineId === 'pi'))
     const pagesRead = new Map<string, string>() // by address: the next part of a long page comes from what this reply read
     // The app's own tools stay in the prompt; the connectors' wait behind tool search (ALWAYS_LOAD).
     const others = db.people()
@@ -4104,7 +4104,7 @@ ${note}`,
             // he read someone's service in this reply, waits for an ok whatever it does, unless he acts with no guardrails.
             const p = await policyNow()
             const kinds = await this.judgedKinds(command, p, msg)
-            const tucaHeld = agent.kind === 'tuca' && readPrivate && name === 'bash' && !(nothingAsks(p) && p.guard === false)
+            const tucaHeld = agent.kind === 'tuca' && readPrivate && (name === 'bash' || name === 'start_service') && !(nothingAsks(p) && p.guard === false)
             const rules: Verdict = kinds.length ? shellVerdict({ kinds, p, outside, allowed: commandsAllowed(COMPUTADOR, db.agent(agent.id)?.autoApprove) }) : tucaHeld ? { run: false, why: 'guard', kinds: [] } : { run: true, why: 'class', kinds: [] }
             const words = (rules.kinds.length ? rules.kinds : kinds).map((k) => kindLabel(k).toLowerCase()).join(', ') || L('core.runs.runACommandAfterReadingA')
             if (rules.off) {
