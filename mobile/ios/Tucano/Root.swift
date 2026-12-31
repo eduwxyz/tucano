@@ -15,7 +15,7 @@ struct RootView: View {
     @State private var askName = false
     @State private var askedName = false // once per opening: "Agora não" means later
     @Environment(\.scenePhase) private var scene
-    @AppStorage("appearance") private var appearance = "system" // this phone's, not the Tucano's: system, light, dark
+    @AppStorage("appearance") private var appearance = "system" // this phone's, not the Tucano's: system, light, dark, oled
     @AppStorage private var aiConsent: Bool // this person said yes to what goes to the AI providers, for this Tucano
     var switchServer: () -> Void
 
@@ -190,7 +190,8 @@ struct RootView: View {
         .sheet(item: Binding(get: { store.page }, set: { store.page = $0 })) { url in ServerPage(url: url).environment(store) }
         // Above everything, sheets included: a banner in a window of its own (Overlay.swift).
         .background { ProblemWindow(store: store) }
-        .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
+        .onChange(of: appearance, initial: true) { _, value in Theme.appearance.oled = value == "oled" }
+        .preferredColorScheme(appearance == "dark" || appearance == "oled" ? .dark : appearance == "light" ? .light : nil)
     }
 
     private func place<Content: View>(_ i: Int, @ViewBuilder content: () -> Content) -> some View {
@@ -342,6 +343,7 @@ struct MoreScreen: View {
                                 Text("Igual ao iPhone").tag("system")
                                 Text("Claro").tag("light")
                                 Text("Escuro").tag("dark")
+                                Text("Preto OLED").tag("oled")
                             } label: { EmptyView() }
                         } label: {
                             row(String(localized: "Aparência"), "circle.lefthalf.filled", appearanceName, trailing: "chevron.up.chevron.down")
@@ -426,7 +428,7 @@ struct MoreScreen: View {
     }
 
     private var appearanceName: String {
-        appearance == "light" ? String(localized: "Claro") : appearance == "dark" ? String(localized: "Escuro") : String(localized: "Igual ao iPhone")
+        appearance == "oled" ? String(localized: "Preto OLED") : appearance == "light" ? String(localized: "Claro") : appearance == "dark" ? String(localized: "Escuro") : String(localized: "Igual ao iPhone")
     }
 
     /// The language the app is in, in its own words: "Português", "English".

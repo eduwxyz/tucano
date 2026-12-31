@@ -70,10 +70,10 @@ describe('the usage data, from the real core', () => {
     await owner.call('sendMessage', { conversationId: (await owner.call<{ conversations: { id: string; kind: string }[] }>('snapshot')).conversations.find((c) => c.kind === 'channel')!.id, text: `antes ${MARK}` })
     await flush()
     expect(captured).toEqual([])
-    // "Agora não" on the one-time ask: asked, and still off.
-    await owner.call('updateSettings', { patch: { telemetryAsked: true } })
+    // "Agora não" on the invitation: answered, and still off.
+    await owner.call('updateSettings', { patch: { telemetryInvited: true } })
     const after = (await owner.call<{ settings: Settings }>('snapshot')).settings
-    expect(after).toMatchObject({ telemetryAsked: true, telemetryOn: false })
+    expect(after).toMatchObject({ telemetryInvited: true, telemetryOn: false })
     expect(after.telemetry).toBeUndefined()
   })
 
@@ -81,6 +81,8 @@ describe('the usage data, from the real core', () => {
     await owner.call('updateSettings', { patch: { telemetry: true } })
     expect((await owner.call<{ settings: Settings }>('snapshot')).settings.telemetryOn).toBe(true)
     core.connect() // the window opening again today: the first time since it was turned on
+    await owner.call('updateSettings', { patch: { skin: 'olinda' } })
+    await owner.call('updateSettings', { patch: { skin: 'olinda' } }) // the one already on: no choice
     const lia = (await owner.call<{ agents: Agent[] }>('snapshot')).agents.find((a) => a.handle === 'lia')!
     await owner.call('saveAgent', { agent: { ...lia, id: `agent-${MARK}`, name: `Agente ${MARK}`, handle: 'marcador', role: `papel ${MARK}`, instructions: `instruções ${MARK}`, modelId: 'codex:modelo-da-empresa' }, channelIds: [] })
     const channel = await owner.call<string>('createChannel', { name: `canal-${MARK}` })
@@ -93,7 +95,7 @@ describe('the usage data, from the real core', () => {
     await owner.call('addConnector', { input: { name: `Conector ${MARK}`, kind: 'remote', url: `http://127.0.0.1:9/${MARK}` } }).catch(() => {})
     await owner.call('createChannel', { name: '' }).catch(() => {}) // an error a person is shown
 
-    for (const name of ['app_opened', 'agent_created', 'person_action', 'turn_completed', 'routine_run', 'connector_added', 'error_shown']) await arrive(name)
+    for (const name of ['app_opened', 'skin_chosen', 'agent_created', 'person_action', 'turn_completed', 'routine_run', 'connector_added', 'error_shown', 'session_started', 'computer_daily']) await arrive(name)
 
     for (const c of captured) {
       expect(c.body.toLowerCase()).not.toContain(MARK)
@@ -103,8 +105,11 @@ describe('the usage data, from the real core', () => {
       expect(c.body).not.toContain(db.ownerId())
       expect(c.headers['openpanel-client-id']).toBe('392e8c7c-191e-4c13-bb3a-7f079f794a9c')
       expect(c.event.type).toBe('track')
-      expect(c.event.payload.properties).toMatchObject({ surface: 'desktop', schema: 1, install_id: expect.stringMatching(/^[0-9a-f-]{36}$/) })
+      expect(c.event.payload.properties).toMatchObject({ surface: 'desktop', schema: 2, install_id: expect.stringMatching(/^[0-9a-f-]{36}$/) })
     }
+    const first = (name: string): Record<string, unknown> => captured.find((c) => c.event.payload.name === name)!.event.payload.properties
+    expect(first('session_started')).toMatchObject({ client: 'desktop', skin: 'mata' })
+    expect(first('computer_daily')).toMatchObject({ cores: expect.any(Number), memory_gb: expect.any(Number), chip: expect.any(String) })
     const made = captured.find((c) => c.event.payload.name === 'agent_created')!.event.payload.properties
     expect(made).toMatchObject({ engine: 'codex', model: 'custom', computer: 'none', source: 'manual' })
     const wrote = captured.filter((c) => c.event.payload.name === 'person_action').map((c) => c.event.payload.properties)
@@ -124,7 +129,39 @@ describe('the usage data, from the real core', () => {
     expect(Object.keys(turn).sort()).toEqual(expect.arrayContaining(['engine', 'model', 'origin', 'status', 'duration_ms', 'tool_calls', 'compacted']))
     expect(captured.find((c) => c.event.payload.name === 'routine_run')!.event.payload.properties).toMatchObject({ trigger: 'manual' })
     expect(captured.find((c) => c.event.payload.name === 'connector_added')!.event.payload.properties).toMatchObject({ type: 'custom' })
-    expect(captured.find((c) => c.event.payload.name === 'app_opened')!.event.payload.properties).toMatchObject({ client: 'desktop', lang: expect.any(String) })
+    expect(captured.find((c) => c.event.payload.name === 'app_opened')!.event.payload.properties).toMatchObject({ client: 'desktop', lang: expect.any(String), theme: 'system', skin: 'mata' })
+    expect(captured.filter((c) => c.event.payload.name === 'skin_chosen').map((c) => c.event.payload.properties['skin'])).toEqual(['olinda'])
+  })
+
+  it('counts screens, actions and settings by name, never what they carried', async () => {
+    const seen = { name: 'screen_viewed', props: { screen: 'board', door: 'sidebar', seconds: 3, used: false, name: MARK } }
+    await owner.call('trackUsage', { events: [seen, { name: 'action_done', props: { action: 'deleteAgent' } }, { name: 'agent_created', props: {} }] })
+    await owner.call('createChannel', { name: `dois-${MARK}` })
+    await owner.call('updateSettings', { patch: { context: `contexto ${MARK}`, folded: ['x'] } })
+    await owner.call('createChannel', { name: '' }).catch(() => {})
+    for (const name of ['screen_viewed', 'action_done', 'setting_changed']) await arrive(name)
+    const props = (name: string): Record<string, unknown>[] => captured.filter((c) => c.event.payload.name === name).map((c) => c.event.payload.properties)
+    expect(props('screen_viewed')).toEqual([expect.objectContaining({ screen: 'board', door: 'sidebar', seconds: 3, used: false })])
+    expect(props('screen_viewed')[0]).not.toHaveProperty('name')
+    // Each once a minute, however many times; and a window can't say something was done: the core sees that for itself.
+    const done = props('action_done').map((p) => p['action'])
+    expect(done.filter((a) => a === 'createChannel')).toHaveLength(1)
+    expect(done).toEqual(expect.arrayContaining(['saveAgent', 'saveRoutine', 'runRoutine']))
+    expect(done).not.toContain('deleteAgent')
+    expect(props('setting_changed').map((p) => p['setting'])).toEqual(['context'])
+    await flush()
+    expect(props('error_shown').at(-1)).toMatchObject({ area: 'action', action: 'createChannel' })
+    for (const c of captured) expect(c.body.toLowerCase()).not.toContain(MARK)
+  })
+
+  it('counts a longer piece of work once it is over, in numbers, and says nothing of a quick reply', async () => {
+    const channel = (await owner.call<{ conversations: { id: string; kind: string }[] }>('snapshot')).conversations.find((c) => c.kind === 'channel')!.id
+    const works = (): Record<string, unknown>[] => captured.filter((c) => c.event.payload.name === 'work_done').map((c) => c.event.payload.properties)
+    expect(works()).toEqual([]) // every reply so far was a short one, of one agent
+    await owner.call('sendMessage', { conversationId: channel, text: `@lia delegue a nina: escreva o texto ${MARK}` })
+    await arrive('work_done')
+    expect(works()[0]).toMatchObject({ status: 'done', agents: 2, subjects: 0, files: 0, lines: 0, pictures: 0, left_running: 0, copies: 0, duration_ms: expect.any(Number), waited_ms: 0, stages: expect.any(Number) })
+    for (const c of captured) expect(c.body.toLowerCase()).not.toContain(MARK)
   })
 
   it("names a person by their own id for this, never their internal one, and no call hands it out", async () => {
@@ -136,6 +173,44 @@ describe('the usage data, from the real core', () => {
     // A routine's run is the system's: no one's.
     expect(captured.find((c) => c.event.payload.name === 'routine_run')!.event.payload.profileId).toBeUndefined()
     for (const method of ['snapshot', 'people', 'inbox', 'activity']) expect(JSON.stringify(await owner.call(method, {}).catch(() => null))).not.toContain(theirs)
+  })
+
+  it('tells the whole path of making an agent, in order, and still nothing anyone wrote', async () => {
+    const bia = core.connect()
+    captured.length = 0
+    // As a window hands it over: a few seconds later, saying how long before.
+    await bia.call('trackUsage', {
+      events: [
+        { name: 'screen_opened', props: { screen: 'agent_new', from: 'chat_agent', door: 'sidebar', mode: 'completo', title: MARK }, ago: 9_000 },
+        { name: 'control_used', props: { control: 'Onboarding.MakeAgentByJob.whatWillItDo', how: 'type', screen: 'agent_new', value: MARK }, ago: 8_000 },
+        { name: 'control_used', props: { control: 'Select.trigger', of: 'Onboarding.EditableAgentCard.patch_modelId', how: 'choose', screen: 'agent_new' }, ago: 7_000 },
+        { name: 'control_used', props: { control: MARK, how: 'press', screen: 'agent_new' }, ago: 6_000 },
+        { name: 'display_daily', props: { width: 1440, height: 900, scale: 200, card: `ANGLE (Apple M2 Pro) de ${MARK}`, touch: false }, ago: 5_000 }
+      ]
+    })
+    const lia = (await owner.call<{ agents: Agent[] }>('snapshot')).agents.find((a) => a.handle === 'lia')!
+    await owner.call('saveAgent', { agent: { ...lia, id: `novo-${MARK}`, name: `Novo ${MARK}`, handle: 'novo', modelId: `codex:acme-${MARK}/gpt-5.5-${MARK}` }, channelIds: [] })
+    await owner.call('sendMessage', { conversationId: await owner.call<string>('openDm', { agentId: `novo-${MARK}` }), text: `oi ${MARK}` })
+    await arrive('agent_first_reply')
+
+    const at = (c: Captured): number => Date.parse(String(c.event.payload.properties['__timestamp']))
+    const path = [...captured].sort((a, b) => at(a) - at(b)).map((c) => c.event.payload)
+    const steps = path.filter((e) => ['screen_opened', 'control_used', 'agent_created', 'person_action', 'agent_first_reply'].includes(e.name))
+    expect(steps.map((e) => e.name)).toEqual(['screen_opened', 'control_used', 'control_used', 'control_used', 'agent_created', 'person_action', 'agent_first_reply'])
+    expect(steps[1]!.properties).toMatchObject({ control: 'Onboarding.MakeAgentByJob.whatWillItDo', how: 'type', screen: 'agent_new' })
+    expect(steps[2]!.properties).toMatchObject({ of: 'Onboarding.EditableAgentCard.patch_modelId', how: 'choose' })
+    expect(steps[3]!.properties).not.toHaveProperty('control') // no control has that name
+    expect(steps[4]!.properties).toMatchObject({ engine: 'codex', model: 'custom', model_name: 'gpt-5.5-*' })
+    expect(steps[6]!.properties).toMatchObject({ status: 'done', source: 'manual', model_name: 'gpt-5.5-*', since_ms: expect.any(Number) })
+    // One visit, from the window's clicks to the reply the core saw.
+    expect(new Set(steps.map((e) => e.properties['session'])).size).toBe(1)
+    expect(steps[0]!.properties['session']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(path.find((e) => e.name === 'display_daily')!.properties).toMatchObject({ width: 1440, height: 900, card: 'Apple M2 Pro', client: 'desktop' })
+    for (const e of path) expect(e.properties['schema']).toBe(2)
+    for (const c of captured) {
+      expect(c.body.toLowerCase()).not.toContain(MARK)
+      expect(c.body).not.toContain(lia.id)
+    }
   })
 
   it('turned off: telemetry_disabled is the last thing to arrive, and nothing after it', async () => {

@@ -4,7 +4,7 @@
 // Portuguese titles and summaries in an English workspace. This table is that index in English.
 //
 // One entry per page in src/core/guide/. A page with no entry here is a page the English prompt would
-// still show in Portuguese, so test/guide-i18n.test.ts fails on a slug that exists in one and not the
+// still show in Portuguese, so test/model-facing-language.test.ts fails on a slug that exists in one and not the
 // other, in either direction.
 export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   agentes: {
@@ -14,6 +14,10 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   aprovacoes: {
     title: 'Approvals',
     summary: 'What waits for your ok, how to decide, always allow, high-risk actions and expiry.'
+  },
+  autonomia: {
+    title: 'Autonomy',
+    summary: 'How far each agent goes on its own: the levels, what still asks with No guardrails, the guard against outside text.'
   },
   backup: {
     title: 'Team, import and backups',
@@ -31,6 +35,10 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
     title: 'Composio: hundreds of apps through a third party',
     summary: 'The Composio connector: what it gives, the price in privacy (your data passes through its servers), how to connect and why every action asks for approval.'
   },
+  'computador-emprestado': {
+    title: 'Your computer on a server',
+    summary: 'Lending your computer to a Tucano on a server, and where the agent works: on it or on the server.'
+  },
   computadores: {
     title: 'Computer, folders, GitHub and browser',
     summary: "Where an agent runs commands (an isolated Linux or this computer), lent folders, services left running and the agent's browser."
@@ -45,7 +53,7 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   },
   conversas: {
     title: 'Conversations, channels and threads',
-    summary: 'Channels, direct messages, threads, mentions, who answers, work that goes on until it is done, who joins on their own, stop and try again, images and dictation.'
+    summary: 'Channels, direct messages, threads, mentions, who answers, editing and deleting messages, who joins on their own, stop and try again, images and dictation.'
   },
   harnesses: {
     title: 'Harnesses (MCP)',
@@ -89,15 +97,19 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   },
   'receber-de-fora': {
     title: 'Receive from outside',
-    summary: 'A routine a service on the internet (GitHub, Stripe, Zapier) starts: address, computer off, secrets and limits.'
+    summary: 'A routine a service on the internet (GitHub, Stripe, Linear, Zapier) starts: address, computer off, secrets and limits.'
   },
   rede: {
     title: 'Company network, proxy and antivirus',
     summary: "A connector that only fails on one network: a certificate that isn't accepted (a proxy or antivirus inspecting HTTPS), proxy, DNS, firewall, and what to do in each case."
   },
+  'puxar-conversa': {
+    title: 'Agents that write first',
+    summary: 'An agent writes to you first: a deadline, an open question, a failing routine, something that changed. How to turn it off.'
+  },
   rotinas: {
     title: 'Routines',
-    summary: 'An agent working on its own: at a time, when something new appears in a connector, or when called (from here or outside).'
+    summary: 'An agent working on its own: at a time, when something new appears in a connector, when called (from here or outside), or when the conversation goes quiet.'
   },
   setores: {
     title: "Sectors (when the subject is another area's)",
@@ -121,7 +133,7 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   },
   whatsapp: {
     title: 'WhatsApp',
-    summary: "The team's WhatsApp numbers: linking by QR code or Meta's official API, choosing what each agent reads and answers in conversations with contacts, approving sends, the limits and what happens when a message arrives."
+    summary: "The team's WhatsApp numbers: linking by QR code or Meta's official API, choosing which contacts and groups each agent reads and answers, approving sends, the limits and what happens when a message arrives."
   },
   'leve-time': {
     title: 'Simple mode with a team',

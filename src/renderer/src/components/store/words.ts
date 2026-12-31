@@ -1,5 +1,5 @@
 // The store's small words: counts as the cards and pages say them, from the catalog's data.
-import { L } from '../../../../shared/lang'
+import { L, locale } from '../../../../shared/lang'
 import { STORE, STORE_SERVICES, type StoreAgent, type StoreItem } from '../../../../shared/store'
 import { storeNeeds } from '../../../../shared/store-plan'
 
@@ -11,7 +11,7 @@ export const routinesOf = (agents: readonly StoreAgent[]): number => agents.redu
 const WORDS = (): string[] => [L('ui.store.words.two'), L('ui.store.words.three'), L('ui.store.words.four'), L('ui.store.words.five'), L('ui.store.words.six'), L('ui.store.words.seven'), L('ui.store.words.eight'), L('ui.store.words.nine'), L('ui.store.words.ten')]
 export const countWord = (n: number): string => WORDS()[n - 2] ?? String(n)
 
-export const lowerFirst = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1)
+export const lowerFirst = (s: string): string => s.charAt(0).toLocaleLowerCase(locale()) + s.slice(1)
 
 // What an agent works with, for its card: the services it needs, or the web when it needs none.
 export const worksWith = (a: StoreAgent): string => {

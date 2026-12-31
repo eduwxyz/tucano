@@ -13,7 +13,7 @@ const DAY = 86_400_000
 const APP = 'app' // the chart's one color for the app's own turns: router, memory, the Tuca
 const MODEL_COLORS = ['var(--accent)', 'var(--c-violet)', 'var(--c-teal)', 'var(--c-sky)', 'var(--text-3)']
 
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
+const cap = (s: string): string => s.charAt(0).toLocaleUpperCase(locale()) + s.slice(1)
 // When a window that's over started over: the time today, the date before that.
 const resetAt = (at: number): string => {
   const today = new Date(at).toDateString() === new Date().toDateString()
@@ -127,7 +127,8 @@ function Month({ u, claude }: { u: UsageReport; claude?: EngineStatus }): ReactN
   const legend = order.map((k) => (k === APP ? { key: k, name: L('ui.usage.behindTheScenes'), color: 'var(--text-3)' } : whoOf(k, agents)))
   const color = (k: string): string => legend.find((l) => l.key === k)?.color ?? 'var(--text-3)'
 
-  const delta = u.lastMonth ? Math.round(((u.total - u.lastMonth) / u.lastMonth) * 100) : undefined
+  // The big number counts every token, as the CLI does; limits weigh cache reads a tenth (countedTokens).
+  const delta = u.lastMonthRaw ? Math.round(((u.raw - u.lastMonthRaw) / u.lastMonthRaw) * 100) : undefined
   const shown = hover !== null ? days[hover] : undefined
 
   return (
@@ -136,9 +137,10 @@ function Month({ u, claude }: { u: UsageReport; claude?: EngineStatus }): ReactN
         <div>
           <span className="usage-eyebrow">{name}</span>
           <div className="usage-month__total">
-            <strong>{tokens(u.total)}</strong>
+            <strong>{tokens(u.raw)}</strong>
             <span>tokens</span>
           </div>
+          {u.raw > 0 && <span className="usage-month__cache muted small">{L('ui.usage.percentReReadFromTheCache', { percent: percent(u.cacheRead / u.raw) })}</span>}
           <span className="muted small">
             {delta === undefined ? (
               L('ui.usage.firstMonthWithRecordedUsage')
@@ -500,6 +502,7 @@ function Backstage({ u }: { u: UsageReport }): ReactNode {
   const rows = [
     { key: 'router', name: L('ui.usage.router'), what: L('ui.usage.picksWhoRepliesInChannels'), tokens: of('router') },
     { key: 'memory', name: L('ui.usage.memory'), what: L('ui.usage.summarizesConversationsAnd'), tokens: of('memory') },
+    { key: 'reach', name: L('ui.usage.agentsWritingFirst'), what: L('ui.usage.findsWhatIsStoppedOnYou'), tokens: of('reach') },
     ...(tuca ? [{ key: 'tuca', name: 'Tuca', what: L('ui.usage.helpsYouWithTucanoAndBuilds'), tokens: of(tuca.id) }] : [])
   ]
   const total = rows.reduce((a, r) => a + r.tokens, 0)

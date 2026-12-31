@@ -51,7 +51,7 @@ const bia: Person = { id: 'bia', name: 'Bia Lima', role: 'member', about: 'cuida
 const state = (p: Omit<Partial<State>, 'settings'> & { settings?: Partial<Settings> } = {}): State =>
   ({ ...base, ready: true, people: [ana], you: 'ana', agents: [], conversations: [], ...p, settings: { ...base.settings, language: 'pt', workspaceLabel: 'Costa & Lima', ...p.settings } }) as State
 const NOW = Date.now()
-const waiting = (extra: Partial<Invite> = {}): Invite => ({ id: 'old', role: 'member', about: 'cuida do comercial', name: 'Júlia', createdBy: 'ana', createdAt: NOW - 1000, expiresAt: NOW + 6 * 86_400_000, ...extra })
+const waiting = (extra: Partial<Invite> = {}): Invite => ({ id: 'old', role: 'member', email: 'julia@example.org', about: 'cuida do comercial', name: 'Júlia', createdBy: 'ana', createdAt: NOW - 1000, expiresAt: NOW + 6 * 86_400_000, ...extra })
 
 let root: Root
 beforeEach(() => {
@@ -113,8 +113,10 @@ describe('Chamar alguém from Início, alone on a server', () => {
     expect(sheet()).toBe('Chamar alguém')
     await type(field('Nome'), 'Júlia')
     await type(field('O que faz'), 'cuida do comercial')
+    expect(field('E-mail').hasAttribute('required')).toBe(true)
+    await type(field('E-mail'), 'julia@example.org')
     await submit(document.querySelector('form[role="dialog"]')!)
-    expect(store.createInvite).toHaveBeenCalledWith({ role: 'member', about: 'cuida do comercial', name: 'Júlia' })
+    expect(store.createInvite).toHaveBeenCalledWith({ role: 'member', email: 'julia@example.org', about: 'cuida do comercial', name: 'Júlia' })
     expect(sheet()).toBe('Agora é só mandar pra Júlia')
     expect(text()).toContain('Trabalha aqui · cuida do comercial · vê tudo')
     const message = await msg()
@@ -144,6 +146,8 @@ describe('Chamar alguém from Início, alone on a server', () => {
     await render(<LoneTeam now={NOW} />)
     await submit(document.querySelector('.lvt-h-lone__box')!)
     await type(field('Nome'), 'Ana Costa')
+    expect(field('E-mail').hasAttribute('required')).toBe(true)
+    await type(field('E-mail'), 'julia@example.org')
     await submit(document.querySelector('form[role="dialog"]')!)
     expect(text()).toContain('Já tem alguém com esse nome.')
     expect(sheet()).toBe('Chamar alguém')

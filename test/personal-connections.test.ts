@@ -324,7 +324,7 @@ describe('accounts in a reply', () => {
   const runner = (plan: (turn: Turn, tools: string[]) => Call | null): Runner =>
     new Runner({
       db,
-      engines: { claude: scripted(plan, seen), codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') },
+      engines: { claude: scripted(plan, seen), codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') },
       settings: async () => settings,
       emit: (e) => events.push(e),
       workDir: join(dir, 'work'),
@@ -336,7 +336,7 @@ describe('accounts in a reply', () => {
   const promptOf = (turn: Turn): string => `${turn.system}\n${turn.prompt}`
 
   beforeEach(async () => {
-    settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+    settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
     gateway = new Gateway()
     await gateway.start()
     personalId = await connectors.add({ name: 'Contas', kind: 'remote', url: server.url, auth: 'token' }, false, 'person')
@@ -478,7 +478,7 @@ describe('accounts in a reply', () => {
     })
 
     it('a sensitive call asks at every level of autonomy, while the same call on the team’s account runs', async () => {
-      db.saveAgent(agent({ autonomy: 'free', outsideGuard: false }))
+      db.saveAgent(agent({ autonomy: 'free', owner: 'ana' })) // hers: no guardrails holds for what she asks
       const r = runner(() => ({ tool: seen.turns.length > 1 ? 'contas__delete_note' : 'time__delete_note', args: { id: 1 } })) // the first reply, then the second
       await r.send('dm-ana', 'apaga do time', [], undefined, 'ana')
       await r.idle()

@@ -28,6 +28,14 @@ export class Link {
   static readonly OPENING = 15_000
 
   /**
+   * The most a line's text grows to, in characters, where the platform keeps all of it (React
+   * Native), before the line is ended and opened again. It counts from the snapshot every line
+   * starts with, which can be bigger than this by itself, and the line ends only where nothing
+   * is cut: between events, with no answer still to come.
+   */
+  static readonly HELD = 8 * 1024 * 1024
+
+  /**
    * Coming back to the app: whether the line it had is taken for dead without asking. Away for
    * more than a moment, the system froze it; quiet for longer than the server's beat (25 s), it
    * is dead already. In seconds.
@@ -243,8 +251,15 @@ export class Link {
 
   private async read(g: number, response: HttpStream, onBytes: () => void): Promise<void> {
     const parser = new SSEParser()
-    let buffer = ''
+    // A line still coming, in the pieces that brought it: joined once, when its end comes. Kept as
+    // one string, every piece would cost the whole line again (to add it, and to look for the end).
+    const coming: string[] = []
+    // What the platform held when the line's first snapshot had come: HELD counts from there.
+    let base: number | null = null
+    // Whether the last line read ended an event: none is half read.
+    let whole = true
     const line = (raw: string) => {
+      whole = raw.length === 0
       const item = parser.feed(raw)
       if (item === null) return
       const incoming = Incoming.parse(item.event, item.data)
@@ -263,7 +278,10 @@ export class Link {
             if (incoming.error !== null) d.reject(new Link.Failure.Refused(incoming.error))
             else d.resolve(incoming.result)
           }
-          if (this.snapshots.delete(incoming.id)) this.channel?.trySend({ kind: 'synced' })
+          if (this.snapshots.delete(incoming.id)) {
+            this.channel?.trySend({ kind: 'synced' })
+            base ??= response.held?.() ?? 0
+          }
           break
         }
         default:
@@ -274,18 +292,24 @@ export class Link {
       const piece = await response.read()
       if (piece === null) {
         // The last line, without its newline (okio's readUtf8Line gives it too).
-        if (buffer.length > 0) line(buffer.endsWith('\r') ? buffer.slice(0, -1) : buffer)
+        const last = coming.join('')
+        if (last.length > 0) line(last.endsWith('\r') ? last.slice(0, -1) : last)
         return
       }
       onBytes()
-      buffer += piece
+      let from = 0
       let nl: number
-      while ((nl = buffer.indexOf('\n')) >= 0) {
-        let raw = buffer.slice(0, nl)
-        buffer = buffer.slice(nl + 1)
+      while ((nl = piece.indexOf('\n', from)) >= 0) {
+        coming.push(piece.slice(from, nl))
+        let raw = coming.join('')
+        coming.length = 0
+        from = nl + 1
         if (raw.endsWith('\r')) raw = raw.slice(0, -1)
         line(raw)
       }
+      if (from < piece.length) coming.push(piece.slice(from))
+      // The platform holds too much of this line: it ends here, where nothing is cut, and run() opens another.
+      if (whole && coming.length === 0 && this.waiting.size === 0 && (response.held?.() ?? 0) - (base ?? 0) > Link.HELD) return
     }
   }
 

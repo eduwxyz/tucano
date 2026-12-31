@@ -1,6 +1,6 @@
 // "Receber de fora": a webhook routine's address on the internet (src/core/hooks-outside.ts), its
 // checks (signatures, the limit per minute, the same delivery once), and the relay's line (hook-relay.ts).
-import { createHmac, generateKeyPairSync } from 'node:crypto'
+import { createHash, createHmac, generateKeyPairSync } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,7 +9,8 @@ import type { Agent, EngineId, HookOutside, Routine, Settings } from '../src/sha
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
-import { bearerOk, deliveryOf, githubOk, serviceOf, signatureOk, sourceOf, standardOk, stripeOk } from '../src/core/hook-checks'
+import { bearerOk, deliveriesOf, githubOk, linearOk, serviceOf, signatureOk, sourceOf, standardOk, stripeOk } from '../src/core/hook-checks'
+import { MAX_EVENT_CHARS } from '../src/core/event-body'
 import { newCreds, openSealed, RelayLink, type RelayLinkOptions } from '../src/core/hook-relay'
 import { FLOOD, OutsideHooks, PER_MINUTE } from '../src/core/hooks-outside'
 import { Routines } from '../src/core/routines'
@@ -48,6 +49,28 @@ describe('signatures, with the services’ own examples', () => {
     expect(stripeOk(secret, body, `v1=${v1}`, NOW)).toBe(false)
   })
 
+  it('Linear: the hex HMAC of the raw body in Linear-Signature, and the body’s webhookTimestamp within 5 minutes', () => {
+    const secret = 'lin_wh_test_secret_0123456789'
+    const raw = Buffer.from(JSON.stringify({ action: 'create', type: 'Issue', data: { id: 'i1', title: 'Bug no login' }, webhookTimestamp: NOW - 30_000 }))
+    const sig = createHmac('sha256', secret).update(raw).digest('hex')
+    expect(linearOk(secret, raw, sig, NOW)).toBe(true)
+    expect(linearOk(secret, raw, sig.toUpperCase(), NOW)).toBe(true)
+    expect(signatureOk('linear', secret, raw, { 'linear-signature': sig }, NOW)).toBe(true)
+    expect(linearOk('lin_wh_other', raw, sig, NOW)).toBe(false)
+    expect(linearOk(secret, Buffer.from(raw.toString().replace('Bug', 'Bag')), sig, NOW)).toBe(false)
+    expect(linearOk(secret, raw, `sha256=${sig}`, NOW)).toBe(false) // GitHub's way isn't Linear's
+    expect(linearOk(secret, raw, undefined, NOW)).toBe(false)
+    // Recorded and sent again later: the signed time is too old (or from the future).
+    expect(linearOk(secret, raw, sig, NOW + 6 * 60_000)).toBe(false)
+    expect(linearOk(secret, raw, sig, NOW - 6 * 60_000)).toBe(false)
+    // No signed time: the unsigned Linear-Timestamp header doesn't stand in for it.
+    const bare = Buffer.from(JSON.stringify({ action: 'create', type: 'Issue' }))
+    const bareSig = createHmac('sha256', secret).update(bare).digest('hex')
+    expect(signatureOk('linear', secret, bare, { 'linear-signature': bareSig, 'linear-timestamp': String(NOW) }, NOW)).toBe(false)
+    // Linear's call against the other kinds: none of them takes it (the bug this fixes).
+    for (const other of ['github', 'stripe', 'standard', 'bearer'] as const) expect(signatureOk(other, secret, raw, { 'linear-signature': sig }, NOW)).toBe(false)
+  })
+
   it('Standard Webhooks: the spec’s example, svix- names too, within 5 minutes', () => {
     // From the Standard Webhooks specification's test vectors: a published example, not a live secret.
     // Put together here so secret scanners don't take its whsec_ prefix for a Stripe key.
@@ -71,23 +94,34 @@ describe('signatures, with the services’ own examples', () => {
     expect(serviceOf({ 'x-hub-signature-256': 'sha256=…' })).toBe('github')
     expect(serviceOf({ 'stripe-signature': 't=1' })).toBe('stripe')
     expect(serviceOf({ 'svix-signature': 'v1,x' })).toBe('standard')
+    expect(serviceOf({ 'linear-signature': 'ab', 'linear-event': 'Issue', 'user-agent': 'Linear-Webhook' })).toBe('linear')
     expect(serviceOf({ 'content-type': 'application/json' })).toBeUndefined()
     expect(sourceOf({ 'x-github-event': 'push' }, Buffer.from('{}'))).toBe('GitHub · push')
     expect(sourceOf({ 'stripe-signature': 't=1' }, Buffer.from('{"id":"evt_9","type":"invoice.paid"}'))).toBe('Stripe · invoice.paid')
+    expect(sourceOf({ 'linear-signature': 'ab', 'linear-event': 'Issue' }, Buffer.from('{"type":"Issue","action":"create"}'))).toBe('Linear · Issue create')
+    expect(sourceOf({ 'linear-signature': 'ab', 'linear-event': 'Comment' }, Buffer.from('not json'))).toBe('Linear · Comment')
   })
 
-  it('finds each service’s delivery id', () => {
-    expect(deliveryOf({ 'x-github-delivery': 'abc' }, Buffer.from(''))).toBe('github:abc')
-    expect(deliveryOf({ 'stripe-signature': 't=1' }, Buffer.from('{"id":"evt_9"}'))).toBe('stripe:evt_9')
-    expect(deliveryOf({}, Buffer.from('{"id":"evt_9"}'))).toBeUndefined() // an id in the body counts only from Stripe
-    expect(deliveryOf({ 'webhook-id': 'msg_1' }, Buffer.from(''))).toBe('standard:msg_1')
-    expect(deliveryOf({ 'svix-id': 'msg_2' }, Buffer.from(''))).toBe('standard:msg_2')
-    expect(deliveryOf({ 'idempotency-key': 'k-1' }, Buffer.from(''))).toBe('key:k-1')
+  it('finds each service’s delivery ids', () => {
+    expect(deliveriesOf({ 'x-github-delivery': 'abc' }, Buffer.from(''), 'bearer')).toEqual(['github:abc'])
+    expect(deliveriesOf({ 'stripe-signature': 't=1' }, Buffer.from('{"id":"evt_9"}'), 'stripe')).toEqual(['stripe:evt_9'])
+    expect(deliveriesOf({}, Buffer.from('{"id":"evt_9"}'), 'bearer')).toEqual([]) // an id in the body counts only from Stripe
+    expect(deliveriesOf({ 'webhook-id': 'msg_1' }, Buffer.from(''), 'standard')).toEqual(['standard:msg_1'])
+    expect(deliveriesOf({ 'svix-id': 'msg_2' }, Buffer.from(''), 'standard')).toEqual(['standard:msg_2'])
+    expect(deliveriesOf({ 'idempotency-key': 'k-1' }, Buffer.from(''), 'bearer')).toEqual(['key:k-1'])
+    expect(deliveriesOf({ 'linear-delivery': '234d1a4e-b617-4388-90fe-adc3633d6b72' }, Buffer.from(''), 'bearer')).toEqual(['linear:234d1a4e-b617-4388-90fe-adc3633d6b72'])
+    // GitHub and Linear: their id and the signed body, which counts with or without the id
+    const body = createHash('sha256').update('{"a":1}').digest('hex')
+    expect(deliveriesOf({ 'x-hub-signature-256': 'ab', 'x-github-delivery': 'g-1' }, Buffer.from('{"a":1}'), 'github')).toEqual(['github:g-1', `github-body:${body}`])
+    expect(deliveriesOf({ 'x-hub-signature-256': 'ab' }, Buffer.from('{"a":1}'), 'github')).toEqual([`github-body:${body}`])
+    expect(deliveriesOf({ 'linear-signature': 'ab', 'linear-delivery': 'd-1' }, Buffer.from('{"a":1}'), 'linear')).toEqual(['linear:d-1', `linear-body:${body}`])
+    expect(deliveriesOf({ 'linear-signature': 'ab' }, Buffer.from('{"a":1}'), 'linear')).toEqual([`linear-body:${body}`])
+    expect(deliveriesOf({ 'linear-signature': 'ab', 'webhook-id': 'msg_3' }, Buffer.from('{"a":1}'), 'standard')).toEqual(['standard:msg_3']) // only when Linear's signature is the check
   })
 })
 
 const ready = { installed: true, loggedIn: true }
-const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
 const pm: Agent = { id: 'a1', name: 'PM', handle: 'pm', role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'read', computer: false, archived: false }
 
 type FakeLink = { opts: RelayLinkOptions; started: boolean; stopped: boolean; online: boolean; start(): void; stop(): void }
@@ -133,7 +167,7 @@ describe('a routine’s address from outside', () => {
     clock = NOW
     secrets = new Secrets(db, plainCipher)
     const base = fakeEngine('claude', { delayMs: 1 })
-    const engines: Record<EngineId, Engine> = { claude: { id: 'claude', run: (t) => (turns.push(t), base.run(t)) }, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
+    const engines: Record<EngineId, Engine> = { claude: { id: 'claude', run: (t) => (turns.push(t), base.run(t)) }, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
     routines = new Routines({ db, runner: { runRoutine: (r, w) => runner.runRoutine(r, w) }, emit: () => {}, now: () => clock })
     runner = new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-w-')) })
     hooks = make('https://srv.example')
@@ -202,6 +236,28 @@ describe('a routine’s address from outside', () => {
     expect(asked()).toHaveLength(1)
   })
 
+  it('Linear: its signing secret pasted, its calls run the routine once each, and a wrong one is refused', async () => {
+    const r = create()
+    const o = outside((await hooks.turn(r.id, true, 'linear')).id)!
+    expect(o.service).toBe('linear')
+    await expect(hooks.setSecret(r.id, 'linear', 'short')).rejects.toThrow()
+    await expect(hooks.setSecret(r.id, 'linear', '')).rejects.toThrow()
+    const secret = 'lin_wh_k9Qy3m0Zx7dW2pR5tV8bN1cL4fH6jS0a'
+    await hooks.setSecret(r.id, 'linear', `  ${secret} `)
+    const raw = body(JSON.stringify({ action: 'create', type: 'Issue', data: { title: 'Bug no login' }, url: 'https://linear.app/x/issue/X-1', webhookTimestamp: NOW - 2_000 }))
+    const headers = { 'content-type': 'application/json; charset=utf-8', 'linear-delivery': '234d1a4e-b617-4388-90fe-adc3633d6b72', 'linear-event': 'Issue', 'linear-signature': createHmac('sha256', secret).update(raw).digest('hex'), 'user-agent': 'Linear-Webhook' }
+    expect((await hooks.receive(o.id, 'server', { headers, body: raw })).status).toBe(202)
+    expect((await hooks.receive(o.id, 'server', { headers, body: raw })).status).toBe(200) // Linear sending it again: once
+    expect((await hooks.receive(o.id, 'server', { headers: { ...headers, 'linear-delivery': 'other', 'linear-signature': '0'.repeat(64) }, body: raw })).status).toBe(401)
+    await settle()
+    expect(asked()).toHaveLength(1)
+    expect(hooks.calls(r.id).calls.map((c) => [c.result, c.from])).toEqual([
+      ['refused', 'Linear · Issue create'],
+      ['duplicate', 'Linear · Issue create'],
+      ['fired', 'Linear · Issue create']
+    ])
+  })
+
   it('keeps where its person said the calls come from, before the secret that service gives', async () => {
     const r = create()
     const o = outside((await hooks.turn(r.id, true, 'stripe')).id)!
@@ -230,6 +286,40 @@ describe('a routine’s address from outside', () => {
     expect(replies()[0]!.run?.outside).toBe(true)
     expect(hooks.calls(r.id).calls[0]).toMatchObject({ result: 'fired', from: 'GitHub · push', ip: '203.0.113.9' })
     expect(outside(r.id)?.service).toBe('github')
+  })
+
+  it('GitHub: a comment on an issue arrives whole, past the API links GitHub fills its calls with', async () => {
+    const r = create()
+    const o = await open(r)
+    const api = 'https://api.github.com/repos/acme/shop'
+    const links = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`k${i}_url`, `${api}/some/long/enough/path/${i}{/sha}`]))
+    const payload = {
+      action: 'created',
+      issue: { url: `${api}/issues/7`, html_url: 'https://github.com/acme/shop/issues/7', node_id: 'NODE', number: 7, title: 'Slow report', ...links },
+      repository: { full_name: 'acme/shop', url: api, ...links },
+      comment: { url: `${api}/issues/comments/1`, html_url: 'https://github.com/acme/shop/issues/7#issuecomment-1', body: 'Could you redo THE-REPORT?' }
+    }
+    const raw = JSON.stringify(payload)
+    expect(raw.length).toBeGreaterThan(20_000)
+    expect((await hooks.receive(o.id, 'server', { headers: { ...auth, 'x-github-event': 'issue_comment' }, body: body(raw) })).status).toBe(202)
+    await settle()
+    const { prompt } = turns[0]!
+    const event = prompt.slice(prompt.indexOf('<evento>'), prompt.indexOf('</evento>'))
+    expect(event).toContain('Could you redo THE-REPORT?')
+    expect(event).toContain('https://github.com/acme/shop/issues/7#issuecomment-1')
+    expect(event).not.toContain('api.github.com')
+    expect(prompt).not.toContain('foi cortado')
+  })
+
+  it('a call too long for the agent says how much of it is missing', async () => {
+    const r = create()
+    const o = await open(r)
+    expect((await hooks.receive(o.id, 'server', { headers: auth, body: body('a'.repeat(MAX_EVENT_CHARS) + 'z'.repeat(1_234)) })).status).toBe(202)
+    await settle()
+    const { prompt } = turns[0]!
+    expect(prompt).not.toContain('zzz')
+    // Outside the event's own text, which whoever sent it wrote.
+    expect(prompt.slice(prompt.indexOf('</evento>'))).toMatch(/foi cortado.*1234 caracteres/s)
   })
 
   it('the same delivery within 24 h fires once', async () => {

@@ -6,6 +6,10 @@ import { useEffect, useRef, useState, type CSSProperties, type InputHTMLAttribut
 import type { Agent, AgentColor } from '../store'
 import type { AvatarFinish } from '../../../shared/types'
 import gallery from '../assets/bot-avatars.json'
+import { FACE } from '../../../shared/felt'
+import { CHEER_MS, hasFelt } from '../felt'
+import { AgentHat } from './AgentHat'
+import { FeltAvatar } from './Felt'
 
 const PATHS: Record<string, ReactNode> = {
   hash: <path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" />,
@@ -139,12 +143,19 @@ const PATHS: Record<string, ReactNode> = {
   back: <path d="M19 12H5M11 6l-6 6 6 6" />,
   forward: <path d="M5 12h14M13 6l6 6-6 6" />,
   hand: <path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-.5a6 6 0 0 1-5-2.7L3 15.5a1.6 1.6 0 0 1 2.6-1.8L8 16" />,
+  out: <path d="M7 17 17 7M8.5 7H17v8.5" />,
   expand: <path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />,
   shrink: <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />,
   panel: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="3" />
       <path d="M15 4v16" />
+    </>
+  ),
+  userPlus: (
+    <>
+      <circle cx="10" cy="8" r="3.7" />
+      <path d="M3 20c.4-4 3.2-6 7-6 1.7 0 3.2.4 4.3 1.2M18.5 14v6M15.5 17h6" />
     </>
   ),
   users: (
@@ -292,25 +303,27 @@ export const HEX: Record<AgentColor, string> = { sky: '#3b9eea', indigo: '#5b6cf
 // An agent's color as a value, for what is drawn with it (Leve's numbers).
 export const agentHex = (agent: Pick<Agent, 'color'> & Partial<Pick<Agent, 'customColor'>>): string => agent.customColor ?? HEX[agent.color]
 
-// A drawn avatar's finish, loaded the first time one is drawn with it: a bundler keeps fur and glass out
-// of the app until someone picks them. Each draws on one WebGL canvas shared by every avatar that wears it,
+// A drawn avatar's finish, loaded the first time one is drawn with it: a bundler keeps glass out
+// of the app until someone picks it. It draws on one WebGL canvas shared by every avatar that wears it,
 // and falls back to flat without WebGL2.
 type Material = NonNullable<AvatarOptions['material']>
-const FINISHES: Record<AvatarFinish, () => Promise<Material>> = {
-  fluffy: () => import('open-bot-avatar/materials/fluffy').then((m) => m.fluffy),
+type DrawnFinish = Exclude<AvatarFinish, 'felt'> // the plush is Tucano's own (Felt.tsx)
+const FINISHES: Record<DrawnFinish, () => Promise<Material>> = {
   glass: () => import('open-bot-avatar/materials/glass').then((m) => m.glass)
 }
-const loaded: Partial<Record<AvatarFinish, Material>> = {}
-function useMaterial(finish?: AvatarFinish): Material {
+const loaded: Partial<Record<DrawnFinish, Material>> = {}
+function useMaterial(finish?: DrawnFinish): Material {
   const [material, setMaterial] = useState<Material>(() => (finish && loaded[finish]) || 'flat')
   useEffect(() => {
-    const ready = finish ? loaded[finish] : 'flat'
+    // A server on another version can name a finish this one doesn't have: flat.
+    const load = finish && (FINISHES[finish] as (typeof FINISHES)[DrawnFinish] | undefined)
+    const ready = load ? loaded[finish] : 'flat'
     if (ready) {
       setMaterial(ready)
       return
     }
     let live = true
-    FINISHES[finish!]().then((m) => ((loaded[finish!] = m), live && setMaterial(m)), () => live && setMaterial('flat'))
+    load!().then((m) => ((loaded[finish!] = m), live && setMaterial(m)), () => live && setMaterial('flat'))
     return () => void (live = false)
   }, [finish])
   return material
@@ -318,7 +331,7 @@ function useMaterial(finish?: AvatarFinish): Material {
 
 // A drawn avatar. Big ones and busy ones move (busy: working, then a happy look); the rest are one still
 // picture, so a long chat stays light (a caller can ask for a still one). The biggest follow the pointer with their eyes.
-function DrawnAvatar({ definition, color, finish, size, busy, happy, still }: { definition: AvatarDefinition; color: string; finish?: AvatarFinish; size: number; busy?: boolean; happy?: boolean; still?: boolean }): ReactNode {
+function DrawnAvatar({ definition, color, finish, size, busy, happy, still }: { definition: AvatarDefinition; color: string; finish?: DrawnFinish; size: number; busy?: boolean; happy?: boolean; still?: boolean }): ReactNode {
   const host = useRef<HTMLSpanElement>(null)
   const avatar = useRef<MountedAvatar | null>(null)
   const material = useMaterial(finish)
@@ -333,14 +346,23 @@ function DrawnAvatar({ definition, color, finish, size, busy, happy, still }: { 
 
 // busy: the face's eyes read, left to right, while the agent works, and a drawn avatar takes its working state.
 // Otherwise they blink now and then. Right after the work ends, a happy look. A picture wins over a drawn
-// avatar, and both over the face.
-export function AgentAvatar({ agent, size = 32, busy, still }: { agent: Pick<Agent, 'name' | 'color'> & Partial<Pick<Agent, 'kind' | 'customColor' | 'picture' | 'avatar' | 'avatarFinish'>>; size?: number; busy?: boolean; still?: boolean }): ReactNode {
-  const happy = useJustEnded(!!busy, 600)
+// avatar, and both over the face. asks: it is waiting on the person (only the plush shows it).
+export function AgentAvatar({ agent, size = 32, busy, still, asks }: { agent: Pick<Agent, 'name' | 'color'> & Partial<Pick<Agent, 'kind' | 'customColor' | 'picture' | 'avatar' | 'avatarFinish'>>; size?: number; busy?: boolean; still?: boolean; asks?: boolean }): ReactNode {
+  const inFelt = !agent.picture && agent.avatarFinish === 'felt' && !!agent.avatar && hasFelt(agent.avatar.id)
+  const happy = useJustEnded(!!busy, inFelt ? CHEER_MS : 600)
   if (agent.kind === 'tuca') return <TucaMark size={size} busy={busy} happy={happy} />
-  if (!agent.picture && agent.avatar)
+  // The default face without a finish is the plain square below, as it always was.
+  if (!agent.picture && agent.avatar && (agent.avatarFinish || agent.avatar.id !== FACE.id))
     return (
       <span className="avatar avatar--drawn" style={{ width: size, height: size }}>
-        <DrawnAvatar definition={agent.avatar} color={agent.customColor ?? HEX[agent.color]} finish={agent.avatarFinish} size={size} busy={busy} happy={happy} still={still} />
+        {inFelt ? (
+          <FeltAvatar name={agent.name} definition={agent.avatar} color={agentHex(agent)} size={size} busy={busy} happy={happy} asks={asks} still={still} />
+        ) : (
+          <>
+            <DrawnAvatar definition={agent.avatar} color={agentHex(agent)} finish={agent.avatarFinish === 'felt' ? undefined : agent.avatarFinish} size={size} busy={busy} happy={happy} still={still} />
+            <AgentHat id={agent.avatar.id} />
+          </>
+        )}
         <span className="sr-only">{agent.name}</span>
       </span>
     )
@@ -389,6 +411,12 @@ export const tokens = (n: number): string =>
 
 /** A month's limit as it reads to a person: a figure, or "no limit" when there isn't one (0). */
 export const monthlyLimitText = (limit: number): string => (hasMonthlyLimit(limit) ? tokens(limit) : L('ui.ui.noLimit'))
+
+// The same without the seconds, for a line that only gives the size of it.
+export const roughly = (ms: number): string => {
+  const min = Math.round(ms / 60_000)
+  return ms < 60_000 ? duration(ms) : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`
+}
 
 export function duration(ms: number): string {
   if (ms < 1000) return `${ms} ms`

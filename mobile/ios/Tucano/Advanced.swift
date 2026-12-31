@@ -28,7 +28,7 @@ struct AdvancedScreen: View {
     @State private var removingAccount: Account? // asked first
     @State private var disconnecting: (kind: String, name: String)? // asked first
 
-    private let names = ["claude": "Claude Code", "codex": "Codex", "opencode": "OpenCode", "pi": "Pi", "gemini": "Gemini", "cursor": "Cursor", "grok": "Grok", "antigravity": "Antigravity CLI", "cline": "Cline CLI", "hermes": "Hermes", "endpoint": String(localized: "Endpoint próprio")]
+    private let names = ["claude": "Claude Code", "codex": "Codex", "opencode": "OpenCode", "pi": "Pi", "gemini": "Gemini", "cursor": "Cursor", "grok": "Grok", "antigravity": "Antigravity CLI", "cline": "Cline CLI", "hermes": "Hermes", "dsh": "DeepSeek Harness", "endpoint": String(localized: "Endpoint próprio")]
     private let testModel = ["claude": "sonnet", "codex": "gpt-5.6-luna"]
 
     var body: some View {

@@ -118,11 +118,11 @@ func TestLIDChatBecomesPhone(t *testing.T) {
 	}
 }
 
-func TestGroupsAndBroadcastsAreIgnored(t *testing.T) {
+func TestBroadcastsStatusAndChannelsAreIgnored(t *testing.T) {
 	n := &normalizer{me: me}
-	for _, chat := range []types.JID{types.NewJID("120363000000000000", types.GroupServer), types.StatusBroadcastJID, types.NewJID("1234", types.NewsletterServer)} {
+	for _, chat := range []types.JID{types.StatusBroadcastJID, types.NewJID("1234", types.BroadcastServer), types.NewJID("1234", types.NewsletterServer)} {
 		e := msgEvent(chat, false, &waE2E.Message{Conversation: proto.String("x")})
-		e.Info.IsGroup = chat.Server == types.GroupServer
+		e.Info.IsGroup = chat.Server == types.BroadcastServer // whatsmeow says so of a broadcast list
 		if ev := n.normalize(e, true, types.EmptyJID); ev != nil {
 			t.Errorf("%s: expected nothing, got %T", chat, ev)
 		}
@@ -130,6 +130,103 @@ func TestGroupsAndBroadcastsAreIgnored(t *testing.T) {
 		if ev := n.normalize(react, true, types.EmptyJID); ev != nil {
 			t.Errorf("%s reaction: expected nothing", chat)
 		}
+	}
+}
+
+var family = types.NewJID("120363000000000000", types.GroupServer)
+
+func groupEvent(sender types.JID, m *waE2E.Message) *events.Message {
+	e := msgEvent(family, false, m)
+	e.Info.IsGroup, e.Info.Sender = true, sender
+	return e
+}
+
+func TestGroupMessageSaysWhoWroteIt(t *testing.T) {
+	n := &normalizer{me: me, r: mapResolver{aliceLID.User: alice}}
+	e := groupEvent(aliceLID, &waE2E.Message{Conversation: proto.String("oi")})
+	e.Info.PushName = "Ali\nce"
+	ev := n.normalize(e, true, types.EmptyJID).(*MessageEvent)
+	if ev.Chat != family.String() || ev.Phone != "" || ev.MentionsMe {
+		t.Fatalf("event %+v", ev)
+	}
+	// The id stays as it came, to answer with; the phone is found; a name can't break a line.
+	if a := ev.Author; a == nil || a.ID != aliceLID.String() || a.Phone != alice.User || a.Name != "Ali ce" {
+		t.Fatalf("author %+v", ev.Author)
+	}
+	// The name saved on the phone wins.
+	n.name = func(j types.JID) string {
+		if j == alice {
+			return "Alice Souza"
+		}
+		return ""
+	}
+	if ev := n.normalize(e, true, types.EmptyJID).(*MessageEvent); ev.Author.Name != "Alice Souza" {
+		t.Fatalf("author %+v", ev.Author)
+	}
+	// This number's own has no author, and one that names nobody is not reported.
+	e.Info.IsFromMe = true
+	if ev := n.normalize(e, true, types.EmptyJID).(*MessageEvent); ev.Author != nil || !ev.FromMe {
+		t.Fatalf("event %+v", ev)
+	}
+	e.Info.IsFromMe, e.Info.Sender = false, types.EmptyJID
+	if ev := n.normalize(e, true, types.EmptyJID); ev != nil {
+		t.Fatalf("expected nothing, got %+v", ev)
+	}
+}
+
+func TestGroupMentions(t *testing.T) {
+	n := &normalizer{me: me, name: func(j types.JID) string {
+		if me.is(j) {
+			return "Loja"
+		}
+		return ""
+	}}
+	stranger := types.NewJID("777666555444333", types.HiddenUserServer)
+	text := "@" + me.LID.User + " fala com @" + alice.User + ", não com @" + stranger.User + " nem @" + alice.User + "9"
+	m := &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String(text), ContextInfo: &waE2E.ContextInfo{MentionedJID: []string{me.LID.String(), alice.String(), stranger.String(), "nonsense"}}}}
+	ev := n.normalize(groupEvent(alice, m), true, types.EmptyJID).(*MessageEvent)
+	if !ev.MentionsMe || ev.Content.Text != "@Loja fala com @"+alice.User+", não com @"+stranger.User+" nem @"+alice.User+"9" {
+		t.Fatalf("mentionsMe=%v text=%q", ev.MentionsMe, ev.Content.Text)
+	}
+	m.ExtendedTextMessage.ContextInfo.MentionedJID = []string{alice.String()}
+	if ev := n.normalize(groupEvent(alice, m), true, types.EmptyJID).(*MessageEvent); ev.MentionsMe {
+		t.Fatal("someone else was mentioned")
+	}
+}
+
+func TestGroupChangesSayWhoDidThem(t *testing.T) {
+	n := &normalizer{me: me}
+	react := groupEvent(alice, &waE2E.Message{ReactionMessage: &waE2E.ReactionMessage{Key: &waCommon.MessageKey{ID: proto.String("T")}, Text: proto.String("👍")}})
+	ev := n.normalize(react, true, types.EmptyJID).(*ChangeEvent)
+	if ev.Chat != family.String() || ev.Author == nil || ev.Author.ID != alice.String() || ev.Author.Name != "Alice" {
+		t.Fatalf("change %+v author %+v", ev, ev.Author)
+	}
+}
+
+func TestGroupCommandsNeedTheAuthor(t *testing.T) {
+	if j, pe := parseChat(family.String()); pe != nil || j != family {
+		t.Fatalf("a group is a chat: %v %v", j, pe)
+	}
+	if j, pe := writerOf(nil, family, false, aliceLID.String()); pe != nil || j != aliceLID {
+		t.Fatalf("author %v %v", j, pe)
+	}
+	for _, bad := range []string{"", family.String(), "x"} {
+		if _, pe := writerOf(nil, family, false, bad); pe == nil || pe.Code != codeBadRequest {
+			t.Errorf("author %q: expected a bad request", bad)
+		}
+	}
+	if j, pe := writerOf(nil, alice, false, ""); pe != nil || j != alice {
+		t.Fatalf("one-to-one: %v %v", j, pe)
+	}
+}
+
+func TestGroupsLeavesOutCommunities(t *testing.T) {
+	community := &types.GroupInfo{JID: types.NewJID("120363000000000009", types.GroupServer)}
+	community.IsParent = true
+	group := &types.GroupInfo{JID: family}
+	group.Name = "Família\u2028"
+	if got := groupsOf([]*types.GroupInfo{community, nil, group}); len(got) != 1 || got[0] != (Group{Chat: family.String(), Name: "Família"}) {
+		t.Fatalf("groups %+v", got)
 	}
 }
 
@@ -281,6 +378,7 @@ func TestParseChat(t *testing.T) {
 		"5511911112222@s.whatsapp.net":    "5511911112222@s.whatsapp.net",
 		"5511911112222:12@s.whatsapp.net": "5511911112222@s.whatsapp.net",
 		"123456789012345@lid":             "123456789012345@lid",
+		"120363000000000000@g.us":         "120363000000000000@g.us",
 	}
 	for in, want := range ok {
 		j, pe := parseChat(in)
@@ -289,10 +387,9 @@ func TestParseChat(t *testing.T) {
 		}
 	}
 	bad := map[string]string{
-		"":                        codeBadRequest,
-		"120363000000000000@g.us": codeUnsupportedChat,
-		"status@broadcast":        codeUnsupportedChat,
-		"1234@newsletter":         codeUnsupportedChat,
+		"":                 codeBadRequest,
+		"status@broadcast": codeUnsupportedChat,
+		"1234@newsletter":  codeUnsupportedChat,
 	}
 	for in, code := range bad {
 		if _, pe := parseChat(in); pe == nil || pe.Code != code {

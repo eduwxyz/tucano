@@ -76,6 +76,21 @@ describe('questionsOf', () => {
 })
 
 describe('parseQuestions', () => {
+  it('keeps a decision\'s context, trimmed, and cuts one past its limit instead of refusing the question', () => {
+    const long = 'x'.repeat(700)
+    const parsed = parseQuestions({
+      questions: [
+        { question: 'Qual número mostrar?', context: '  Hoje o cache conta 1/10: 100 mil viram 28 mil.  ', kind: 'single', options: [{ label: 'Total real' }, { label: 'Ponderado' }] },
+        { question: 'Pra quando?', context: long, kind: 'text' },
+        { question: 'Sem contexto?', kind: 'text' }
+      ]
+    })
+    if (!('questions' in parsed)) throw new Error(parsed.error)
+    expect(parsed.questions[0]!.context).toBe('Hoje o cache conta 1/10: 100 mil viram 28 mil.')
+    expect(parsed.questions[1]!.context!.length).toBe(600)
+    expect(parsed.questions[1]!.context!.endsWith('…')).toBe(true)
+    expect('context' in parsed.questions[2]!).toBe(false)
+  })
   it('accepts the old { question } form', () => {
     expect(parseQuestions({ question: ' Pra quando? ' })).toEqual({ questions: [deadline] })
   })

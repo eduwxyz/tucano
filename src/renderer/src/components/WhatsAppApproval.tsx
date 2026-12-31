@@ -13,13 +13,6 @@ const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v
 const rec = (v: unknown): Args | undefined => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Args) : undefined)
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v : []).map(str).filter(Boolean)
 
-// "Always send in this conversation" is for a plain send. A correction, anything marked high risk and a template
-// opening a conversation on the official API (which always asks) are decided one by one.
-export function whatsappCanAlways(a: Approval): boolean {
-  const args = rec(a.args)
-  return a.tool === 'whatsapp_send' && !a.highRisk && !(args?.['first_contact'] === true && args?.['template'] !== undefined)
-}
-
 // ---------- the title ----------
 
 export function WhatsAppTitle({ approval, agent }: { approval: Approval; agent: string }): ReactNode {

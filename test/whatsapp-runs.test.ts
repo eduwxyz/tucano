@@ -22,9 +22,9 @@ import { FakeLink, incoming } from './helpers/whatsapp-fake'
 const ANA = '5511900000001@s.whatsapp.net'
 const BIA = '5511900000002@s.whatsapp.net'
 const ready = { installed: true, loggedIn: true }
-const base: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'off', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' } as unknown as Settings
+const base: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'off', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' } as unknown as Settings
 const vendas = (extra: Partial<Agent> = {}): Agent => ({ id: 'ag', name: 'Vendas', handle: 'vendas', role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'read', computer: false, archived: false, ...extra })
-const others = { codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
+const others = { codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
 
 type Call = [string, Record<string, unknown>]
 let dir: string
@@ -173,6 +173,22 @@ describe('a message that would go alone, after something from outside', () => {
     db.saveAgent(vendas({ outsideGuard: false }))
     await woken(runner([send(BIA)]), ANA)
     expect(sent()).toEqual([BIA])
+  })
+})
+
+describe('work nobody asked for (src/core/stale.ts)', () => {
+  it('waits for a person even where the agent answers every conversation alone', async () => {
+    db.saveAgent(vendas({ autonomy: 'free', outsideGuard: false }))
+    const out = await runner([['whatsapp_read', { number: numberId, chat: ANA }], send(ANA, 'chegou no 38')]).bring({ agent: db.agent('ag')!, conversationId: 'dm', person: db.owner(), task: 'chegou', reach: { sources: [] }, may: () => true })
+    expect(out.state).toBe('said')
+    expect(sent()).toEqual([])
+    expect(db.approvals()[0]).toMatchObject({ connectorId: 'whatsapp', tool: 'whatsapp_send', state: 'pending', args: { chat_id: ANA } })
+  })
+  it('reads what the contact wrote between two moments, and who wrote it', () => {
+    const [m] = wa.between(chatKey(numberId, ANA), 0, Date.now() + 1_000)
+    expect(m).toMatchObject({ who: 'Ana', mine: false })
+    expect(wa.between(chatKey(numberId, ANA), m!.at, Date.now() + 1_000)).toEqual([])
+    expect(wa.between('nada', 0, Date.now())).toEqual([])
   })
 })
 

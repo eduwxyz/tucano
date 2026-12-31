@@ -36,7 +36,7 @@ let chimes: Turn[] // the router's turns that may call someone in
 let notes: string[] // notification titles
 
 // Each agent's replies, in order: a string is said as is; a function may call tools first; { error } fails the reply.
-type Line = string | { error: string } | ((t: Turn) => Promise<string>)
+type Line = string | { error: string } | ((t: Turn) => Promise<string | { error: string }>)
 function team(script: Record<string, (n: number) => Line>): Runner {
   const counts: Record<string, number> = {}
   const base = fakeEngine('claude', { delayMs: 1 })
@@ -49,8 +49,8 @@ function team(script: Record<string, (n: number) => Line>): Runner {
       turns.push(t)
       const n = (counts[who] = (counts[who] ?? 0) + 1)
       const line = script[who]!(n)
-      if (typeof line === 'object') return yield { type: 'error', message: line.error }
-      const text = typeof line === 'string' ? line : await line(t)
+      const text = typeof line === 'function' ? await line(t) : line
+      if (typeof text === 'object') return yield { type: 'error', message: text.error }
       yield { type: 'text', delta: text }
       yield { type: 'done', text, usage: { inputTokens: 10, cacheReadTokens: 0, outputTokens: 1 } }
     }
@@ -160,7 +160,7 @@ describe('calling someone in', () => {
     await r.send('t', '@dev faz a landing')
     await r.idle()
     expect(whoSaid()).toEqual(['dev', 'rev'])
-    expect(system().map((m) => m.text)).toContain('**Rev** entrou: é da área dele')
+    expect(system().map((m) => m.text)).toContain('O Tucano chamou **Rev**: é da área dele')
     expect(turns[1]!.prompt).toContain('Ninguém chamou você: você entrou porque há algo da sua área pra fazer agora (é da área dele), depois da resposta de Dev acima.')
     // The router was asked about the others in the channel, not about who replied nor whom I named.
     expect(chimes[0]!.prompt).toMatch(/Candidatos:\n- rev: [^\n]*\n- qa: [^\n]*\n- ops: [^\n]*\n- doc: /)
@@ -172,7 +172,7 @@ describe('calling someone in', () => {
     await r.send('t', '@dev faz a landing')
     await r.idle()
     expect(whoSaid()).toEqual(['dev', 'rev', 'qa', 'ops'])
-    expect(system().filter((m) => m.text.includes('entrou'))).toHaveLength(MAX_CHIMES)
+    expect(system().filter((m) => m.text.includes('O Tucano chamou'))).toHaveLength(MAX_CHIMES)
 
     const r2 = team({ dev: () => long('sozinho') })
     await r2.send('t', '@dev mais uma coisa')
@@ -231,7 +231,8 @@ describe('a failure that passes', () => {
     expect(reply.run).toMatchObject({ status: 'failed', retries: 1 })
     expect(reply.run!.retryAt).toBeGreaterThan(Date.now() + 4 * 60_000)
     expect(reply.run!.steps.at(-1)).toMatchObject({ label: 'Esperando pra tentar de novo', status: 'done' })
-    expect(reply.run!.steps.at(-1)!.detail).toMatch(/tenta de novo às \d\d:\d\d$/)
+    // The day too, when it is already the next one: the last minutes before midnight.
+    expect(reply.run!.steps.at(-1)!.detail).toMatch(/tenta de novo às (\S+ \d\d\/\d\d, )?\d\d:\d\d$/)
     // Nothing went back to Orion, and no one was told it stopped.
     expect(db.liveDelegations(0)[0]).toMatchObject({ state: 'open' })
     expect(notes.some((n) => n.includes('parou'))).toBe(false)
@@ -251,6 +252,30 @@ describe('a failure that passes', () => {
     expect(said().at(-1)?.text).toBe('Pronto: a Clara respondeu o Fulano.')
   })
 
+  it('tells the new try what already ran, however many tries it takes, so nothing is done twice', async () => {
+    const prompts: string[] = []
+    const r = team({
+      dev: () => async (t) => {
+        prompts.push(t.prompt)
+        if (prompts.length === 1) await callTool(t.mcpUrl!, 'bash', { command: 'send-report' })
+        return prompts.length < 3 ? { error: 'fetch failed: ECONNRESET' } : 'Enviado.'
+      }
+    })
+    await r.send('c', '@dev manda o relatório')
+    await r.idle()
+    for (let i = 0; i < 2; i++) {
+      r.sweepRetries(Date.now() + 31 * 60_000)
+      await r.idle()
+    }
+    expect(prompts).toHaveLength(3)
+    expect(prompts[0]).not.toContain('send-report')
+    for (const p of prompts.slice(1)) expect(p).toContain('send-report')
+    const reply = said()[0]!
+    expect(reply.run).toMatchObject({ status: 'done' })
+    expect(reply.run!.steps.filter((s) => s.tool === 'bash' || s.input?.includes('send-report'))).toHaveLength(1)
+    expect(reply.run!.task).toBeUndefined()
+  })
+
   it('gives up after its waits run out: then it is a failure like any other, and whoever asked hears it', async () => {
     const r = team({ orion: (n) => (n === 1 ? asking(1) : 'Não deu: a Clara não conseguiu.'), clara: () => ({ error: "You've hit your limit · resets 5pm" }) })
     await r.send('dm', 'peça pra Clara responder o Fulano')
@@ -265,6 +290,57 @@ describe('a failure that passes', () => {
     expect(db.message(reply.id)?.run?.retryAt).toBeUndefined()
     expect(db.liveDelegations(0)[0]).toMatchObject({ state: 'failed', told: true })
     expect(said().at(-1)?.text).toBe('Não deu: a Clara não conseguiu.')
+  })
+
+  it('waits for the plan to reset when its windows say when, however far past the two hours', async () => {
+    const resetsAt = Date.now() + 3 * 3_600_000
+    settings = { ...settings, quota: { fiveHour: { utilization: 1, resetsAt }, sevenDay: { utilization: 0.4, resetsAt: Date.now() + 3 * 86_400_000 }, at: Date.now() } }
+    let down = true
+    const r = team({ orion: asking, clara: () => (down ? { error: "You've hit your limit · resets 5pm" } : 'Respondi o Fulano.') })
+    await r.send('dm', 'peça pra Clara responder o Fulano')
+    await r.idle()
+    const reply = said().find((m) => m.author.kind === 'agent' && m.author.id === 'clara')!
+    // Not in five minutes: a minute after the five-hour window resets.
+    expect(reply.run).toMatchObject({ status: 'failed', retries: 1, retryAt: resetsAt + 60_000 })
+    r.sweepRetries(Date.now() + 2 * 3_600_000)
+    await r.idle()
+    expect(db.message(reply.id)?.run?.status).toBe('failed')
+    expect(db.liveDelegations(0)[0]).toMatchObject({ state: 'open' })
+
+    down = false
+    r.sweepRetries(resetsAt + 61_000)
+    await r.idle()
+    expect(db.message(reply.id)?.run?.status).toBe('done')
+    expect(db.liveDelegations(0)[0]).toMatchObject({ state: 'done', told: true })
+  })
+
+  it('keeps waiting on the plan past the usual tries, then gives up', async () => {
+    let resetsAt = Date.now() + 3_600_000
+    settings = { ...settings, quota: { fiveHour: { utilization: 1, resetsAt }, at: Date.now() } }
+    const r = team({ orion: (n) => (n === 1 ? asking(1) : 'Não deu: a Clara não conseguiu.'), clara: () => ({ error: "You've hit your limit" }) })
+    await r.send('dm', 'peça pra Clara responder o Fulano')
+    await r.idle()
+    const reply = said().find((m) => m.author.kind === 'agent' && m.author.id === 'clara')!
+    for (let i = 1; i <= 10; i++) {
+      expect(db.message(reply.id)?.run).toMatchObject({ retries: i, retryAt: resetsAt + 60_000 })
+      resetsAt += 5 * 3_600_000 // the CLI reports the next window
+      settings = { ...settings, quota: { fiveHour: { utilization: 1, resetsAt }, at: Date.now() } }
+      r.sweepRetries(Date.now() + 100 * 3_600_000)
+      await r.idle()
+    }
+    expect(db.message(reply.id)?.run).toMatchObject({ status: 'failed', retries: 10 })
+    expect(db.message(reply.id)?.run?.retryAt).toBeUndefined()
+    expect(db.liveDelegations(0)[0]).toMatchObject({ state: 'failed', told: true })
+  })
+
+  it('keeps the usual waits when the windows do not say the plan is out', async () => {
+    settings = { ...settings, quota: { fiveHour: { utilization: 0.6, resetsAt: Date.now() + 3 * 3_600_000 }, at: Date.now() } }
+    const r = team({ dev: () => ({ error: "You've hit your limit" }) })
+    await r.send('c', '@dev faz')
+    await r.idle()
+    const at = said()[0]!.run!.retryAt!
+    expect(at).toBeGreaterThan(Date.now() + 4 * 60_000)
+    expect(at).toBeLessThan(Date.now() + 6 * 60_000)
   })
 
   it('finds the replies due every minute through an index, not by reading every message', () => {
@@ -284,6 +360,44 @@ describe('a failure that passes', () => {
     expect(said()[0]!.run).toMatchObject({ status: 'failed' })
     expect(said()[0]!.run!.retryAt).toBeUndefined()
     expect(notes).toContain('Dev parou')
+  })
+})
+
+describe('what waits on people', () => {
+  it('is in the next reply here, after it left the transcript, until it is answered', async () => {
+    const now = Date.now()
+    db.saveMessage({ id: 'asked', conversationId: 'c', author: { kind: 'agent', id: 'dev' }, text: 'Posso publicar?', at: now - 1000, run: { status: 'waiting_approval', depth: 1, steps: [] } })
+    db.createApproval({ id: 'ap', hash: 'h', agentId: 'dev', conversationId: 'c', messageId: 'asked', connectorId: 'computer', connectorName: 'Computador', tool: 'run_command', args: { command: 'vercel deploy --prod' }, why: 'publicar o site', highRisk: false, state: 'pending', createdAt: now - 1000, expiresAt: now + 3_600_000 })
+    db.createApproval({ id: 'old', hash: 'h2', agentId: 'dev', conversationId: 'c', messageId: 'asked', connectorId: 'computer', connectorName: 'Computador', tool: 'run_command', args: { command: 'rm -rf build' }, why: '', highRisk: false, state: 'pending', createdAt: now - 9000, expiresAt: now - 1 })
+    db.saveQuestion({ id: 'asked', conversationId: 'c', agentId: 'rev', text: 'Qual domínio usamos?', askedTo: db.ownerId(), requestedBy: db.ownerId(), state: 'open', deadlineAt: now + 3_600_000, createdAt: now - 500 })
+    const r = team({ dev: () => 'Sigo com o resto.' })
+    await r.send('c', '@dev e agora?')
+    await r.idle()
+    const prompt = turns.at(-1)!.prompt
+    expect(prompt).toContain('## Esperando pessoas aqui')
+    expect(prompt).toMatch(/Aprovação pedida por Dev \(.+\): Computador · run_command \(publicar o site\) \{"command":"vercel deploy --prod"\}/)
+    expect(prompt).toMatch(/Pergunta de Rev pra .+: Qual domínio usamos\?/)
+    expect(prompt).not.toContain('rm -rf build') // expired: no longer waiting
+
+    db.decideApproval('ap', 'approved')
+    db.saveQuestion({ id: 'asked', conversationId: 'c', agentId: 'rev', text: 'Qual domínio usamos?', askedTo: db.ownerId(), requestedBy: db.ownerId(), state: 'answered', deadlineAt: now + 3_600_000, createdAt: now - 500 })
+    await r.send('c', '@dev e agora?')
+    await r.idle()
+    expect(turns.at(-1)!.prompt).not.toContain('## Esperando pessoas aqui')
+  })
+
+  it('masks secrets in pending approval arguments before showing them in live context', async () => {
+    const now = Date.now()
+    const secret = 'sk_' + 'live_51ABCdefGHIjklMNOpqrSTUvwx'
+    db.saveMessage({ id: 'asked-sec', conversationId: 'c', author: { kind: 'agent', id: 'dev' }, text: 'Posso rodar?', at: now - 1000, run: { status: 'waiting_approval', depth: 1, steps: [] } })
+    db.createApproval({ id: 'ap-sec', hash: 'hs', agentId: 'dev', conversationId: 'c', messageId: 'asked-sec', connectorId: 'computer', connectorName: 'Computador', tool: 'bash', args: { command: `API_KEY=${secret} curl https://api.example.com` }, why: 'chamar API', highRisk: false, state: 'pending', createdAt: now - 1000, expiresAt: now + 3_600_000 })
+    const r = team({ dev: () => 'Ok.' })
+    await r.send('c', '@dev status?')
+    await r.idle()
+    const prompt = turns.at(-1)!.prompt
+    expect(prompt).toContain('## Esperando pessoas aqui')
+    expect(prompt).not.toContain(secret)
+    expect(prompt).toContain('••••')
   })
 })
 

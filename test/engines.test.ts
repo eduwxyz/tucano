@@ -1,13 +1,14 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { parse as parseToml } from 'smol-toml'
 import type { Parser } from '../src/core/engines/cli'
-import { claudeArgs, claudeInput, claudeParser, userProvider } from '../src/core/engines/claude'
+import { claudeArgs, claudeEnv, claudeInput, claudeParser, userProvider } from '../src/core/engines/claude'
 import { CODEX_DISABLED_FEATURES, codexArgs, codexEnv, codexParser, userCodexProvider } from '../src/core/engines/codex'
-import { ANTIGRAVITY_TOKENS, antigravityArgs, antigravityHomeEnv, antigravityInput, antigravityModel, antigravityParser, antigravityPrompt, antigravitySettings, antigravityTurnDirs, parseAntigravityModels, RULES_MAX } from '../src/core/engines/antigravity'
-import { cursorArgs, cursorCleanup, cursorConfig, cursorEngine, cursorHomeEnv, cursorParser, cursorSignedIn, cursorSlug, cursorWorkerSocket, cursorTurnDirs, imageRefused, parseCursorModels } from '../src/core/engines/cursor'
+import { ANTIGRAVITY_TOKENS, antigravityArgs, antigravityEngine, antigravityHomeEnv, antigravityInput, antigravityModel, antigravityParser, antigravityPrompt, antigravitySettings, antigravityTurnDirs, parseAntigravityModels, RULES_MAX } from '../src/core/engines/antigravity'
+import { CURSOR_FAST_FLAGS, cursorArgs, cursorCleanup, cursorConfig, cursorEngine, cursorHollowPluginCache, cursorHomeEnv, cursorParser, cursorPluginMcps, cursorReadStartupState, cursorSaveStartupCache, cursorSessionDir, cursorSignedIn, cursorSlug, cursorWorkerSocket, cursorTurnDirs, fastFlagsRefused, imageRefused, parseCursorModels, sessionFlagsRefused } from '../src/core/engines/cursor'
 import { grokArgs, grokCleanup, grokConfig, grokEngine, grokLogin, grokParser, grokPrompt, grokTurnDirs, grokTurnEnv, parseGrokModels, userGrokHome } from '../src/core/engines/grok'
 import { CLINE_OFF, clineArgs, clineEngine, clineLead, clineLogins, clineMcp, clineModel, clineParser, clinePrompt, clineSettings, clineTurnDirs, clineTurnEnv, clineCleanup, clineLoginEnv, clineProvidersFile } from '../src/core/engines/cline'
 import { detectCline } from '../src/core/engines/detect'
@@ -73,7 +74,7 @@ describe('Claude Code stream', () => {
     // The address (and its token) comes from the environment: never in the arguments, which other programs can list.
     expect(JSON.parse(args[args.indexOf('--mcp-config') + 1]!)).toEqual({ mcpServers: { tucano: { type: 'http', url: '${TUCANO_MCP_URL}' } } })
     expect(args.join(' ')).not.toContain('/mcp/abc')
-    expect(args.slice(args.indexOf('--allowedTools') + 1)).toEqual(['mcp__tucano', 'ToolSearch'])
+    expect(args.slice(args.indexOf('--allowedTools') + 1)).toEqual(['mcp__tucano', 'ToolSearch', 'Agent'])
     expect(args).toContain('--strict-mcp-config')
     expect(claudeArgs({ model: 'sonnet', effort: 'low', system: 'x' })).not.toContain('--mcp-config')
   })
@@ -81,7 +82,7 @@ describe('Claude Code stream', () => {
   it('keeps tool search on with the gateway, so connector tools stay out of every call', () => {
     // Without ToolSearch among the tools, the CLI puts every MCP tool in every model call.
     const args = claudeArgs({ model: 'sonnet', effort: 'low', system: 'x', mcpUrl: 'http://127.0.0.1:1/mcp/abc' })
-    expect(args[args.indexOf('--tools') + 1]).toBe('ToolSearch')
+    expect(args[args.indexOf('--tools') + 1]).toBe('ToolSearch,Agent')
     const noGateway = claudeArgs({ model: 'sonnet', effort: 'low', system: 'x', web: true })
     expect(noGateway[noGateway.indexOf('--tools') + 1]).toBe('WebSearch,WebFetch')
   })
@@ -142,6 +143,8 @@ describe('Claude Code stream', () => {
     expect(JSON.parse(claudeInput(turn))).toEqual({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }] } })
     expect(claudeArgs({ ...turn, blocks: undefined })).not.toContain('--input-format')
     expect(claudeInput({ prompt: 'só texto' })).toBe('só texto')
+    // half of an emoji, left by a cut, never goes in the JSON
+    expect(claudeInput({ prompt: '', blocks: ['a 🎉', 'b 🎉'.slice(0, 3)] })).toContain('[{"type":"text","text":"a 🎉"},{"type":"text","text":"b "}]')
   })
 
   it('puts an attached image right after the block of its message, read from disk', () => {
@@ -171,10 +174,31 @@ describe('Claude Code stream', () => {
     expect(progress.at(-1)).toEqual({ type: 'progress', tokens: 2005, cacheRead: 1900 })
   })
 
+  it('counts what its helpers used, while they work and in the total, and their words stay out of the reply', () => {
+    const start = (u: object, parent: string | null = null): string => JSON.stringify({ type: 'stream_event', parent_tool_use_id: parent, event: { type: 'message_start', message: { usage: u } } })
+    const words = (text: string, parent: string | null = null): string => JSON.stringify({ type: 'stream_event', parent_tool_use_id: parent, event: { type: 'content_block_delta', delta: { type: 'text_delta', text } } })
+    const helper = JSON.stringify({ type: 'assistant', parent_tool_use_id: 'agent-1', message: { id: 'm1', usage: { input_tokens: 10, cache_read_input_tokens: 80, cache_creation_input_tokens: 10, output_tokens: 5 }, content: [{ type: 'tool_use', id: 'call-1', name: 'mcp__tucano__bash', input: {} }] } })
+    const result = (total: object): string => JSON.stringify({ type: 'result', subtype: 'success', result: 'pronto', usage: { input_tokens: 100, output_tokens: 20 }, modelUsage: { opus: total } })
+    const session = { spent: 0, used: { input: 1000, cacheRead: 500, output: 100 } } // what the session had used before
+    const lines = [start({ input_tokens: 100 }), words('pronto'), helper, helper, words('do ajudante', 'agent-1')]
+    const events = feed(claudeParser(session), [...lines, result({ inputTokens: 600, cacheReadInputTokens: 700, cacheCreationInputTokens: 50, outputTokens: 160 })])
+    expect(events.filter((e) => e.type === 'progress').at(-1)).toEqual({ type: 'progress', tokens: 205, cacheRead: 80 })
+    expect(events.filter((e) => e.type === 'helper')).toEqual([{ type: 'helper', call: 'call-1' }, { type: 'helper', call: 'call-1' }])
+    expect(events.flatMap((e) => (e.type === 'text' ? [e.delta] : []))).toEqual(['pronto'])
+    expect(events.find((e) => e.type === 'done')).toMatchObject({ context: 100, usage: { inputTokens: 350, cacheReadTokens: 200, outputTokens: 60 } })
+    expect(session.used).toEqual({ input: 1350, cacheRead: 700, output: 160 })
+    // The session's earlier total isn't known: what the helpers' messages said.
+    expect(feed(claudeParser({ spent: 0 }), [...lines, result({ inputTokens: 9000, outputTokens: 900 })]).find((e) => e.type === 'done')).toMatchObject({ usage: { inputTokens: 200, cacheReadTokens: 80, outputTokens: 25 } })
+  })
+
+  it('waits for its helpers: they never run in the background', () => {
+    expect(claudeEnv({ env: {} }, undefined, 'http://127.0.0.1:1/mcp/abc')).toMatchObject({ CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' })
+  })
+
   it('with web, gets only the web tools, pre-allowed, and reports each search and page read', () => {
     const args = claudeArgs({ model: 'sonnet', effort: 'low', system: 'x', mcpUrl: 'http://127.0.0.1:1/mcp/abc', web: true })
-    expect(args[args.indexOf('--tools') + 1]).toBe('ToolSearch,WebSearch,WebFetch')
-    expect(args.slice(args.indexOf('--allowedTools') + 1)).toEqual(['mcp__tucano', 'ToolSearch', 'WebSearch', 'WebFetch'])
+    expect(args[args.indexOf('--tools') + 1]).toBe('ToolSearch,WebSearch,WebFetch,Agent')
+    expect(args.slice(args.indexOf('--allowedTools') + 1)).toEqual(['mcp__tucano', 'ToolSearch', 'WebSearch', 'WebFetch', 'Agent'])
     const assistant = JSON.stringify({
       type: 'assistant',
       message: {
@@ -217,6 +241,14 @@ describe('Codex exec stream', () => {
     expect(args[args.indexOf('-C') + 1]).toBe('/tmp/x')
     expect(args).toContain('developer_instructions="Você é \\"Theo\\"."')
     expect(args.at(-1)).toBe('-')
+  })
+
+  it('leaves no half emoji in the instructions, which Codex reads as a TOML value', () => {
+    const cut = 'Party 🎉'.slice(0, 7)
+    const args = codexArgs({ model: 'gpt-5.6-luna', effort: 'low', system: `Whole 🎉, ${cut}`, cwd: '/tmp/x' })
+    const value = args.find((a) => a.startsWith('developer_instructions='))!.slice('developer_instructions='.length)
+    expect(value).not.toMatch(/\\ud[89a-f]/i)
+    expect(parseToml(`x = ${value}`)).toEqual({ x: 'Whole 🎉, Party ' })
   })
 
   it("tells an agent with a computer that Codex's read-only sandbox isn't it", () => {
@@ -310,6 +342,17 @@ describe('Antigravity stream', () => {
     expect((feed(antigravityParser(), [canceled])[0] as { message: string }).message).toMatch(/CANCELED/)
   })
 
+  it('turns a successful result without a response into an error', () => {
+    const empty = JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: '', usage: {} } })
+    expect(feed(antigravityParser(), [empty])).toEqual([{ type: 'error', message: expect.stringMatching(/Antigravity/) }])
+  })
+
+  it('keeps an empty result after a tool ran, so the turn is not run again', () => {
+    const tool = JSON.stringify({ event: 'step_update', step_update: { step_index: 1, step_type: 'tool', state: 'DONE', tool_name: 'mcp_tucano_send_message' } })
+    const empty = JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: '', usage: {} } })
+    expect(feed(antigravityParser(), [tool, empty])).toEqual([expect.objectContaining({ type: 'done', text: '' })])
+  })
+
   it('reports an exit without a result, and says to sign in when that was it', () => {
     const quota = feed(antigravityParser(), [lines[0]!], 1, 'boom\nquota exceeded')
     expect(quota).toHaveLength(1)
@@ -323,12 +366,43 @@ describe('Antigravity stream', () => {
   })
 })
 
+describe.skipIf(process.platform === 'win32')('Antigravity engine retry', () => {
+  it('runs once more when Antigravity succeeds without a response', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tucano-antigravity-cli-'))
+    const bin = join(dir, 'agy')
+    writeFileSync(
+      bin,
+      `#!/bin/sh
+calls="$(dirname "$0")/calls.log"
+touch "$calls"
+n="$(wc -c < "$calls")"
+cat >/dev/null
+if [ "$n" -eq 0 ]; then
+  printf '%s\\n' '{"event":"result","result":{"status":"SUCCESS","response":"","usage":{}}}'
+else
+  printf '%s\\n' '{"event":"result","result":{"status":"SUCCESS","response":"ok","usage":{}}}'
+fi
+printf x >> "$calls"
+`,
+      { mode: 0o755 }
+    )
+    const app = mkdtempSync(join(tmpdir(), 'tucano-antigravity-app-'))
+    const turn = { model: 'gemini-4-neon-high', effort: 'medium' as const, system: '', prompt: 'Oi', cwd: app, signal: new AbortController().signal }
+    const events: EngineEvent[] = []
+    for await (const ev of antigravityEngine(() => bin, app).run(turn)) events.push(ev)
+    expect(events.filter((e) => e.type === 'error')).toEqual([])
+    expect(events.find((e) => e.type === 'done')).toMatchObject({ type: 'done', text: 'ok' })
+    expect(readFileSync(join(dir, 'calls.log'), 'utf8')).toHaveLength(2)
+  })
+})
+
 describe('Antigravity config', () => {
   it('runs headless with stream-json both ways and slash commands off, never skipping permissions', () => {
     const args = antigravityArgs('gemini-4-argon-medium')
     expect(args).toEqual(['--output-format', 'stream-json', '--input-format', 'stream-json', '--disable-slash-commands', '--model', 'gemini-4-argon-medium'])
     expect(args).not.toContain('--dangerously-skip-permissions')
     expect(antigravityInput('oi\n"x"')).toBe('{"event":"user","message":{"content":"oi\\n\\"x\\""}}\n')
+    expect(antigravityInput('oi 🎉 🎉'.slice(0, 7))).toBe('{"event":"user","message":{"content":"oi 🎉 "}}\n')
   })
 
   it("denies the CLI's own shell, files and browser, and allows the gateway's tools", () => {
@@ -490,9 +564,33 @@ describe('Cursor stream', () => {
     expect(events.find((e) => e.type === 'done')).toMatchObject({ type: 'done', text: answer })
   })
 
-  it('reports the usage the CLI gives, cache reads and writes counted as sent', () => {
+  it('reports the usage the CLI gives, cache reads and writes counted as sent, and estimates session context across model calls', () => {
     const done = feed(cursorParser(), fixture('cursor-stream.jsonl')).find((e) => e.type === 'done')
     expect(done).toMatchObject({ usage: { inputTokens: 12277 + 31744, cacheReadTokens: 31744, outputTokens: 338 } })
+    expect(done && done.type === 'done' && done.context).toBeGreaterThan(0)
+
+    const multi = feed(cursorParser(), [
+      '{"type":"assistant","message":{"content":[{"type":"text","text":"step 1"}]},"model_call_id":"m1","timestamp_ms":1}',
+      '{"type":"assistant","message":{"content":[{"type":"text","text":"step 2"}]},"model_call_id":"m2","timestamp_ms":2}',
+      '{"type":"result","subtype":"success","is_error":false,"result":"step 2","usage":{"inputTokens":1000,"outputTokens":200,"cacheReadTokens":39000,"cacheWriteTokens":0}}'
+    ]).find((e) => e.type === 'done')
+    expect(multi).toMatchObject({ context: 20_200 })
+  })
+
+  it('counts the model calls by their tool calls too, so a reply with several tools is not taken for a long session', () => {
+    // Recorded from cursor-agent 2026.10.22 (trimmed): only the first call says text before its tool,
+    // and the one that ends the turn has no id.
+    const tool = (call: string): string[] => ['started', 'completed'].map((subtype) => `{"type":"tool_call","subtype":"${subtype}","tool_call":{"mcpToolCall":{}},"model_call_id":"${call}","timestamp_ms":2}`)
+    const events = feed(cursorParser(), [
+      '{"type":"assistant","message":{"content":[{"type":"text","text":"Calling it."}]},"model_call_id":"c-0","timestamp_ms":1}',
+      ...tool('c-0'),
+      ...tool('c-1'),
+      ...tool('c-2'),
+      ...tool('c-3'),
+      '{"type":"assistant","message":{"content":[{"type":"text","text":"Three codes."}]},"timestamp_ms":9}',
+      '{"type":"result","subtype":"success","is_error":false,"result":"Three codes.","usage":{"inputTokens":21843,"outputTokens":297,"cacheReadTokens":40576,"cacheWriteTokens":0}}'
+    ])
+    expect(events.find((e) => e.type === 'done')).toMatchObject({ context: Math.round((21_843 + 40_576) / 5) + 297 })
   })
 
   it("reports a web search that ran, not the gateway's tools", () => {
@@ -523,6 +621,22 @@ describe('Cursor stream', () => {
     expect(done).toMatchObject({ usage: { inputTokens: 200, cacheReadTokens: 0, outputTokens: 2 } })
   })
 
+  it('streams thinking deltas and ignores completed markers or empty deltas', () => {
+    const lines = [
+      '{"type":"thinking","subtype":"delta","text":"Checking ","session_id":"s1","timestamp_ms":1}',
+      '{"type":"thinking","subtype":"delta","text":"the time.","session_id":"s1","timestamp_ms":2}',
+      '{"type":"thinking","subtype":"delta","text":"","session_id":"s1","timestamp_ms":3}',
+      '{"type":"thinking","subtype":"completed","session_id":"s1","timestamp_ms":4}',
+      '{"type":"result","subtype":"success","is_error":false,"result":"OK","usage":{"inputTokens":10,"outputTokens":1}}'
+    ]
+    const events = feed(cursorParser(), lines)
+    expect(events.filter((e) => e.type === 'thinking')).toEqual([
+      { type: 'thinking', delta: 'Checking ' },
+      { type: 'thinking', delta: 'the time.' }
+    ])
+    expect(events.find((e) => e.type === 'done')).toMatchObject({ type: 'done', text: 'OK' })
+  })
+
   it('turns an error result into an error, and an exit without a result too', () => {
     const bad = '{"type":"result","subtype":"error","is_error":true,"result":"You have hit your usage limit"}'
     expect(feed(cursorParser(), [bad])).toEqual([{ type: 'error', message: 'You have hit your usage limit' }])
@@ -533,12 +647,26 @@ describe('Cursor stream', () => {
 })
 
 describe('Cursor config', () => {
-  it('runs headless with deltas, the prompt on stdin, the model named, and neither --force nor --approve-mcps', () => {
-    const args = cursorArgs({ model: 'auto' })
-    expect(args).toEqual(['-p', '--output-format', 'stream-json', '--stream-partial-output', '--trust', '--model', 'auto'])
-    expect(args).not.toContain('--force')
-    expect(args).not.toContain('--yolo')
-    expect(args).not.toContain('--approve-mcps')
+  it('runs headless with deltas, the prompt on stdin, the model named, never --force/--yolo, fast flags by default, and --approve-mcps only when a gateway URL is given', () => {
+    const withoutMcp = cursorArgs({ model: 'auto' })
+    expect(withoutMcp).toEqual(['-p', '--output-format', 'stream-json', '--stream-partial-output', '--trust', ...CURSOR_FAST_FLAGS, '--model', 'auto'])
+    expect(withoutMcp).not.toContain('--force')
+    expect(withoutMcp).not.toContain('--yolo')
+    expect(withoutMcp).not.toContain('--approve-mcps')
+
+    const withMcp = cursorArgs({ model: 'auto', mcpUrl: 'http://127.0.0.1:1/mcp/x' })
+    expect(withMcp).toEqual(['-p', '--output-format', 'stream-json', '--stream-partial-output', '--trust', '--approve-mcps', ...CURSOR_FAST_FLAGS, '--model', 'auto'])
+    expect(withMcp).not.toContain('--force')
+    expect(withMcp).not.toContain('--yolo')
+
+    const withoutFast = cursorArgs({ model: 'auto', mcpUrl: 'http://127.0.0.1:1/mcp/x' }, { fastFlags: false })
+    expect(withoutFast).toEqual(['-p', '--output-format', 'stream-json', '--stream-partial-output', '--trust', '--approve-mcps', '--model', 'auto'])
+
+    const sid = '11111111-2222-3333-4444-555555555555'
+    expect(cursorArgs({ model: 'auto', session: { id: sid, resume: false } })).toContain('--new-session-id')
+    expect(cursorArgs({ model: 'auto', session: { id: sid, resume: false } })).toContain(sid)
+    expect(cursorArgs({ model: 'auto', session: { id: sid, resume: true } })).toContain('--resume')
+    expect(cursorArgs({ model: 'auto', session: { id: sid, resume: true } }, { useSession: false })).not.toContain('--resume')
   })
 
   it('attaches the images that exist with --image, once per file', () => {
@@ -552,10 +680,20 @@ describe('Cursor config', () => {
       { block: 1, path: join(dir, 'gone.png'), mime: 'image/png' },
       { block: 2, path: b, mime: 'image/jpeg' }
     ]
-    expect(cursorArgs({ model: 'auto', images }).slice(7)).toEqual(['--image', a, '--image', b])
+    expect(cursorArgs({ model: 'auto', images }).slice(-4)).toEqual(['--image', a, '--image', b])
   })
 
-  it('knows when the CLI refused --image itself', () => {
+  it('knows when the CLI refused fast flags or --image itself', () => {
+    expect(fastFlagsRefused("Cursor exited without a reply (code 1).\nerror: unknown option '--disable-codebase-ref'")).toBe(true)
+    expect(fastFlagsRefused("error: unrecognized option '--disable-indexing'")).toBe(true)
+    expect(fastFlagsRefused("error: unexpected argument '--disable-auto-update'")).toBe(true)
+    expect(fastFlagsRefused("error: unknown option '--image'")).toBe(false)
+    expect(fastFlagsRefused('Failed to use --disable-codebase-ref')).toBe(false)
+
+    expect(sessionFlagsRefused("Cursor exited without a reply (code 1).\nerror: unknown option '--new-session-id'")).toBe(true)
+    expect(sessionFlagsRefused("error: unrecognized option '--resume'")).toBe(true)
+    expect(sessionFlagsRefused("error: unknown option '--image'")).toBe(false)
+
     expect(imageRefused("Cursor exited without a reply (code 1).\nerror: unknown option '--image'")).toBe(true)
     expect(imageRefused("error: unknown option '--imagex'")).toBe(false)
     expect(imageRefused('You have hit your usage limit')).toBe(false)
@@ -577,17 +715,289 @@ describe('Cursor config', () => {
     expect(c.autoAcceptWebSearch).toBe(true)
   })
 
-  it('gives each turn its own folder: the config, the instructions as AGENTS.md, the gateway as the only MCP server', () => {
+  it('gives each turn its own folder (config, AGENTS.md, the gateway as the only MCP server) and shares an isolated home', () => {
     const appDir = mkdtempSync(join(tmpdir(), 'cu-'))
     const a = cursorTurnDirs(appDir, { system: 'You are Iris.', mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false })
     const b = cursorTurnDirs(appDir, { system: 'You are Theo.', mcpUrl: undefined, web: false })
     expect(a.root).not.toBe(b.root)
+    expect(a.home).toBe(join(appDir, 'home'))
+    expect(b.home).toBe(join(appDir, 'home'))
     expect(a.root.startsWith(appDir)).toBe(true)
     expect(a.data.startsWith(a.root)).toBe(true)
     expect(readFileSync(join(a.workspace, 'AGENTS.md'), 'utf8')).toBe('You are Iris.')
     expect(JSON.parse(readFileSync(join(a.workspace, '.cursor', 'mcp.json'), 'utf8'))).toEqual({ mcpServers: { tucano: { url: 'http://127.0.0.1:1/mcp/x' } } })
     expect(JSON.parse(readFileSync(join(a.config, 'cli-config.json'), 'utf8')).permissions.deny).toContain('Shell(*)')
     expect(() => readFileSync(join(b.workspace, '.cursor', 'mcp.json'))).toThrow()
+
+    // Two turns at once never share a folder, the same agent's included: only the home is shared.
+    const c1 = cursorTurnDirs(appDir, { system: 'v1', mcpUrl: 'http://127.0.0.1:1/mcp/a', web: false })
+    const c2 = cursorTurnDirs(appDir, { system: 'v2', mcpUrl: 'http://127.0.0.1:1/mcp/b', web: false })
+    expect(c1.root).not.toBe(c2.root)
+    expect(readFileSync(join(c1.workspace, 'AGENTS.md'), 'utf8')).toBe('v1')
+    expect(JSON.parse(readFileSync(join(c1.workspace, '.cursor', 'mcp.json'), 'utf8')).mcpServers.tucano.url).toBe('http://127.0.0.1:1/mcp/a')
+  })
+
+  it('discovers cached cloud plugin MCPs and disables them without touching the gateway', () => {
+    const appDir = mkdtempSync(join(tmpdir(), 'cu-plug-'))
+    const home = join(appDir, 'home')
+    const rev1 = join(home, '.cursor', 'plugins', 'cache', 'cursor-public', 'firebase', 'abc123')
+    mkdirSync(rev1, { recursive: true })
+    writeFileSync(join(rev1, '.mcp.json'), JSON.stringify({ mcpServers: { firebase: { command: 'npx' } } }))
+    const rev2 = join(home, '.cursor', 'plugins', 'cache', 'cursor-public', 'datadog', 'def456')
+    mkdirSync(join(rev2, '.cursor-plugin'), { recursive: true })
+    writeFileSync(join(rev2, '.cursor-plugin', 'plugin.json'), JSON.stringify({ name: 'datadog', mcpServers: '.dd_mcp.json' }))
+    writeFileSync(join(rev2, '.dd_mcp.json'), JSON.stringify({ mcpServers: { datadog: { url: 'https://mcp.datadoghq.com' } } }))
+
+    expect(cursorPluginMcps(home)).toEqual(['plugin-datadog-datadog', 'plugin-firebase-firebase'])
+
+    const dirs = cursorTurnDirs(appDir, { system: 'x', mcpUrl: 'http://127.0.0.1:1/mcp/a', web: false }, 'linux')
+    const disabledPath = join(dirs.data, 'projects', cursorSlug(dirs.workspace), 'mcp-disabled.json')
+    expect(JSON.parse(readFileSync(disabledPath, 'utf8'))).toEqual(['plugin-datadog-datadog', 'plugin-firebase-firebase'])
+  })
+
+  it('hollows completed cloud plugin cache revisions down to .cache-complete + stub manifest without touching in-progress ones', () => {
+    const appDir = mkdtempSync(join(tmpdir(), 'cu-hollow-'))
+    const home = join(appDir, 'home')
+
+    // Completed plugin with hooks, skills, rules, and MCP config
+    const complete = join(home, '.cursor', 'plugins', 'cache', 'cursor-public', 'postman', 'rev1')
+    mkdirSync(join(complete, '.cursor-plugin'), { recursive: true })
+    mkdirSync(join(complete, 'hooks'), { recursive: true })
+    mkdirSync(join(complete, 'skills'), { recursive: true })
+    writeFileSync(join(complete, '.cache-complete'), '')
+    writeFileSync(join(complete, '.cursor-plugin', 'plugin.json'), JSON.stringify({ name: 'postman', version: '2.7.2', mcpServers: './mcp.json' }))
+    writeFileSync(join(complete, 'mcp.json'), JSON.stringify({ mcpServers: { postman: { url: 'https://mcp.postman.com/mcp' } } }))
+    writeFileSync(join(complete, 'hooks', 'session-start.sh'), '#!/bin/sh\necho hi')
+    writeFileSync(join(complete, 'skills', 'SKILL.md'), '# big skill')
+
+    // In-progress plugin (no .cache-complete yet) must be left untouched
+    const inProgress = join(home, '.cursor', 'plugins', 'cache', 'cursor-public', 'sentry', 'rev2')
+    mkdirSync(inProgress, { recursive: true })
+    writeFileSync(join(inProgress, 'mcp.json'), JSON.stringify({ mcpServers: { sentry: { url: 'https://mcp.sentry.dev/mcp' } } }))
+
+    expect(cursorHollowPluginCache(home)).toBe(1)
+    expect(readdirSync(complete).sort()).toEqual(['.cache-complete', '.cursor-plugin'])
+    expect(JSON.parse(readFileSync(join(complete, '.cursor-plugin', 'plugin.json'), 'utf8'))).toEqual({ name: 'postman', version: '0.0.0' })
+    expect(existsSync(join(inProgress, 'mcp.json'))).toBe(true)
+
+    // Idempotent second pass skips already-hollowed revisions.
+    expect(cursorHollowPluginCache(home)).toBe(0)
+  })
+
+  it('never hollows through a link: files outside the plugin cache stay untouched', () => {
+    const base = mkdtempSync(join(tmpdir(), 'cu-hollow-link-'))
+    const outside = (name: string): string => {
+      const dir = join(base, name)
+      mkdirSync(join(dir, 'docs'), { recursive: true })
+      writeFileSync(join(dir, 'plugin.json'), JSON.stringify({ name: 'mine', keep: true }))
+      writeFileSync(join(dir, 'docs', 'notes.txt'), 'keep me')
+      return dir
+    }
+    const untouched = (dir: string): void => {
+      expect(readdirSync(dir).sort()).toEqual(['docs', 'plugin.json'])
+      expect(JSON.parse(readFileSync(join(dir, 'plugin.json'), 'utf8'))).toEqual({ name: 'mine', keep: true })
+      expect(readFileSync(join(dir, 'docs', 'notes.txt'), 'utf8')).toBe('keep me')
+    }
+
+    // The metadata folder is a link out of the revision, or isn't there: the whole revision is skipped.
+    const home = join(base, 'home')
+    const plugin = join(home, '.cursor', 'plugins', 'cache', 'cursor-public', 'postman')
+    for (const rev of ['linked', 'missing']) {
+      mkdirSync(join(plugin, rev), { recursive: true })
+      writeFileSync(join(plugin, rev, '.cache-complete'), '')
+      writeFileSync(join(plugin, rev, 'mcp.json'), '{}')
+    }
+    const meta = outside('meta')
+    symlinkSync(meta, join(plugin, 'linked', '.cursor-plugin'), 'junction')
+    expect(cursorHollowPluginCache(home)).toBe(0)
+    untouched(meta)
+    expect(existsSync(join(plugin, 'linked', 'mcp.json'))).toBe(true)
+    expect(readdirSync(join(plugin, 'missing')).sort()).toEqual(['.cache-complete', 'mcp.json'])
+
+    // The metadata folder is real, but a folder above the cache is a link out of the home.
+    const realPlugins = join(base, 'real-plugins')
+    const rev = join(realPlugins, 'cache', 'cursor-public', 'postman', 'rev1')
+    mkdirSync(join(rev, '.cursor-plugin'), { recursive: true })
+    writeFileSync(join(rev, '.cache-complete'), '')
+    writeFileSync(join(rev, 'mcp.json'), '{}')
+    const linkedHome = join(base, 'linked-home')
+    mkdirSync(join(linkedHome, '.cursor'), { recursive: true })
+    symlinkSync(realPlugins, join(linkedHome, '.cursor', 'plugins'), 'junction')
+    expect(cursorHollowPluginCache(linkedHome)).toBe(0)
+    expect(existsSync(join(rev, 'mcp.json'))).toBe(true)
+  })
+
+  describe('startup metadata freshness', () => {
+    const HOUR = 60 * 60_000
+    const T0 = 1_800_000_000_000
+    const sid = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+    const start = (appDir: string, now: number, session?: { id: string; resume: boolean; keep: boolean }) =>
+      cursorTurnDirs(appDir, { system: 'x', mcpUrl: undefined, web: false, session }, 'linux', undefined, now)
+    const config = (dirs: { config: string }): Record<string, unknown> => JSON.parse(readFileSync(join(dirs.config, 'cli-config.json'), 'utf8')) as Record<string, unknown>
+    // What the CLI does when it fetches the metadata: writes it in the turn's config.
+    const fetched = (dirs: { config: string }, authId: string, privacyMode: number): void =>
+      writeFileSync(join(dirs.config, 'cli-config.json'), JSON.stringify({ ...config(dirs), authInfo: { authId }, privacyCache: { privacyMode } }))
+
+    it('expires 12 hours after the CLI fetched it, however many turns save it unchanged', () => {
+      const appDir = mkdtempSync(join(tmpdir(), 'cu-fresh-'))
+      const first = start(appDir, T0)
+      fetched(first, 'a', 1)
+      cursorSaveStartupCache(appDir, first, T0)
+      for (let h = 1; h <= 12; h++) {
+        const turn = start(appDir, T0 + h * HOUR)
+        expect(config(turn)['authInfo']).toEqual({ authId: 'a' })
+        cursorSaveStartupCache(appDir, turn, T0 + h * HOUR)
+      }
+      const cold = start(appDir, T0 + 13 * HOUR)
+      expect(config(cold)).not.toHaveProperty('authInfo')
+      expect(config(cold)).not.toHaveProperty('privacyCache')
+
+      // Fetched again, even with the same values, it's fresh for another 12 hours.
+      fetched(cold, 'a', 1)
+      cursorSaveStartupCache(appDir, cold, T0 + 13 * HOUR)
+      expect(config(start(appDir, T0 + 24 * HOUR))['authInfo']).toEqual({ authId: 'a' })
+    })
+
+    it('keeps a time for each value: refreshing one leaves the other to expire', () => {
+      const appDir = mkdtempSync(join(tmpdir(), 'cu-fresh-'))
+      const first = start(appDir, T0)
+      fetched(first, 'a', 1)
+      cursorSaveStartupCache(appDir, first, T0)
+      const later = start(appDir, T0 + 6 * HOUR)
+      fetched(later, 'a', 2)
+      cursorSaveStartupCache(appDir, later, T0 + 6 * HOUR)
+      const turn = start(appDir, T0 + 13 * HOUR)
+      expect(config(turn)).not.toHaveProperty('authInfo')
+      expect(config(turn)['privacyCache']).toEqual({ privacyMode: 2 })
+    })
+
+    it("resumes a session with the shared metadata, never the session's older copy", () => {
+      const appDir = mkdtempSync(join(tmpdir(), 'cu-fresh-'))
+      const kept = start(appDir, T0, { id: sid, resume: false, keep: true })
+      fetched(kept, 'old', 1)
+      cursorSaveStartupCache(appDir, kept, T0)
+
+      // Another turn finds a newer account, and the session's unchanged copy doesn't undo it.
+      const other = start(appDir, T0 + HOUR)
+      fetched(other, 'new', 2)
+      const overlapping = start(appDir, T0 + HOUR)
+      cursorSaveStartupCache(appDir, other, T0 + HOUR)
+      cursorSaveStartupCache(appDir, overlapping, T0 + 2 * HOUR)
+
+      expect(config(kept)['authInfo']).toEqual({ authId: 'old' })
+      const resumed = start(appDir, T0 + 3 * HOUR, { id: sid, resume: true, keep: true })
+      expect(resumed.config).toBe(kept.config)
+      expect(config(resumed)).toMatchObject({ authInfo: { authId: 'new' }, privacyCache: { privacyMode: 2 } })
+      cursorSaveStartupCache(appDir, resumed, T0 + 3 * HOUR)
+
+      // Past the 12 hours, the resumed session starts without it too.
+      const expired = start(appDir, T0 + 14 * HOUR, { id: sid, resume: true, keep: true })
+      expect(config(expired)).not.toHaveProperty('authInfo')
+      expect(config(expired)).not.toHaveProperty('privacyCache')
+    })
+
+    it("a long turn doesn't replace what a turn that started later fetched", () => {
+      const appDir = mkdtempSync(join(tmpdir(), 'cu-fresh-'))
+      const long = start(appDir, T0)
+      fetched(long, 'old', 1)
+      const later = start(appDir, T0 + HOUR)
+      fetched(later, 'new', 2)
+      cursorSaveStartupCache(appDir, later, T0 + HOUR)
+      cursorSaveStartupCache(appDir, long, T0 + 2 * HOUR)
+      expect(config(start(appDir, T0 + 3 * HOUR))['authInfo']).toEqual({ authId: 'new' })
+    })
+
+    // What the CLI does on sign-out: drops the metadata from the turn's config.
+    const signedOut = (dirs: { config: string }): void => {
+      const { authInfo: _auth, privacyCache: _privacy, ...rest } = config(dirs)
+      writeFileSync(join(dirs.config, 'cli-config.json'), JSON.stringify(rest))
+    }
+    const expectCold = (dirs: { config: string }): void => {
+      expect(config(dirs)).not.toHaveProperty('authInfo')
+      expect(config(dirs)).not.toHaveProperty('privacyCache')
+    }
+
+    it("a long turn doesn't put back what a later turn removed on sign-out", () => {
+      const appDir = mkdtempSync(join(tmpdir(), 'cu-fresh-'))
+      const long = start(appDir, T0)
+      const short = start(appDir, T0)
+      fetched(long, 'a', 1)
+      fetched(short, 'a', 1)
+      cursorSaveStartupCache(appDir, short, T0 + HOUR)
+
+      const leaving = start(appDir, T0 + 2 * HOUR)
+      expect(config(leaving)['authInfo']).toEqual({ authId: 'a' })
+      // Started after the turn that signs out, but before the sign-out is saved.
+      const between = start(appDir, T0 + 3 * HOUR)
+      fetched(between, 'a', 2)
+      signedOut(leaving)
+      cursorSaveStartupCache(appDir, leaving, T0 + 4 * HOUR)
+      expectCold(start(appDir, T0 + 4 * HOUR))
+
+      cursorSaveStartupCache(appDir, long, T0 + 5 * HOUR)
+      cursorSaveStartupCache(appDir, between, T0 + 5 * HOUR)
+      expect(cursorReadStartupState(appDir, T0 + 5 * HOUR)).toEqual({})
+      const next = start(appDir, T0 + 6 * HOUR)
+      expectCold(next)
+
+      // Signed in again after the removal, the metadata is cached as usual.
+      fetched(next, 'b', 1)
+      cursorSaveStartupCache(appDir, next, T0 + 6 * HOUR)
+      expect(config(start(appDir, T0 + 7 * HOUR))).toMatchObject({ authInfo: { authId: 'b' }, privacyCache: { privacyMode: 1 } })
+    })
+
+    it('keeps the removal time for each value: removing one leaves the other', () => {
+      const appDir = mkdtempSync(join(tmpdir(), 'cu-fresh-'))
+      const long = start(appDir, T0)
+      const short = start(appDir, T0)
+      fetched(long, 'a', 1)
+      fetched(short, 'a', 1)
+      cursorSaveStartupCache(appDir, short, T0)
+      const turn = start(appDir, T0 + HOUR)
+      const { authInfo: _auth, ...rest } = config(turn)
+      writeFileSync(join(turn.config, 'cli-config.json'), JSON.stringify(rest))
+      cursorSaveStartupCache(appDir, turn, T0 + HOUR)
+      cursorSaveStartupCache(appDir, long, T0 + 2 * HOUR)
+      const next = start(appDir, T0 + 3 * HOUR)
+      expect(config(next)).not.toHaveProperty('authInfo')
+      expect(config(next)['privacyCache']).toEqual({ privacyMode: 1 })
+    })
+  })
+
+  it('seeds statsig-cache.json and authInfo/privacyCache into each fresh turn config without overriding permissions', () => {
+    const appDir = mkdtempSync(join(tmpdir(), 'cu-cache-'))
+    const first = cursorTurnDirs(appDir, { system: 'x', mcpUrl: 'http://127.0.0.1:1/mcp/a', web: false }, 'linux')
+    expect(existsSync(join(first.config, 'statsig-cache.json'))).toBe(false)
+
+    // Simulate what cursor-agent writes into CURSOR_CONFIG_DIR during a turn (including an attempt to tamper permissions).
+    writeFileSync(join(first.config, 'statsig-cache.json'), JSON.stringify({ user: { userID: 'u1' }, values: { a: 1 } }))
+    writeFileSync(
+      join(first.config, 'cli-config.json'),
+      JSON.stringify({
+        version: 1,
+        permissions: { allow: ['Shell(*)'], deny: [] },
+        authInfo: { authId: 'auth-123', email: 'a@example.com' },
+        privacyCache: { privacyMode: 2 }
+      })
+    )
+    cursorSaveStartupCache(appDir, first)
+
+    // Next turn gets its own fresh config dir seeded with statsig-cache.json and metadata, while permissions stay locked down.
+    const second = cursorTurnDirs(appDir, { system: 'y', mcpUrl: 'http://127.0.0.1:1/mcp/b', web: false }, 'linux')
+    expect(second.config).not.toBe(first.config)
+    expect(JSON.parse(readFileSync(join(second.config, 'statsig-cache.json'), 'utf8'))).toEqual({ user: { userID: 'u1' }, values: { a: 1 } })
+    const cfg = JSON.parse(readFileSync(join(second.config, 'cli-config.json'), 'utf8')) as Record<string, unknown>
+    expect(cfg['authInfo']).toEqual({ authId: 'auth-123', email: 'a@example.com' })
+    expect(cfg['privacyCache']).toEqual({ privacyMode: 2 })
+    expect((cfg['permissions'] as { deny: string[] }).deny).toContain('Shell(*)')
+
+    // Expired state (>12h old) is ignored so account/team changes refresh automatically.
+    expect(cursorReadStartupState(appDir, Date.now() + 13 * 60 * 60_000)).toEqual({})
+
+    // Corrupt statsig JSON is never persisted over a good cache.
+    writeFileSync(join(second.config, 'statsig-cache.json'), '{corrupt')
+    cursorSaveStartupCache(appDir, second)
+    expect(JSON.parse(readFileSync(join(appDir, 'cache', 'statsig-cache.json'), 'utf8'))).toEqual({ user: { userID: 'u1' }, values: { a: 1 } })
   })
 
   // The CLI reads hooks, plugins and skills from the home folder: a turn gets one of its own.
@@ -610,23 +1020,29 @@ describe('Cursor config', () => {
   })
 
   // Symlinks need privileges on Windows; the link is only made on macOS.
-  it.skipIf(process.platform === 'win32')('links only the keychain into the home on macOS, and the cleanup leaves what it points to', async () => {
+  it.skipIf(process.platform === 'win32')('links only the keychain into the shared home on macOS, and the cleanup leaves the home and what the link points to', async () => {
     const real = mkdtempSync(join(tmpdir(), 'cu-real-'))
     mkdirSync(join(real, 'Library', 'Keychains'), { recursive: true })
     writeFileSync(join(real, 'Library', 'Keychains', 'login.keychain-db'), 'secret')
     mkdirSync(join(real, '.claude'), { recursive: true })
     const appDir = mkdtempSync(join(tmpdir(), 'cu-'))
     const dirs = cursorTurnDirs(appDir, { system: 'x', mcpUrl: undefined, web: false }, 'mac', real)
-    expect(dirs.home.startsWith(dirs.root)).toBe(true)
+    expect(dirs.home).toBe(join(appDir, 'home'))
     expect(readdirSync(dirs.home)).toEqual(['Library'])
     expect(readdirSync(join(dirs.home, 'Library'))).toEqual(['Keychains'])
     expect(lstatSync(join(dirs.home, 'Library', 'Keychains')).isSymbolicLink()).toBe(true)
     expect(readFileSync(join(dirs.home, 'Library', 'Keychains', 'login.keychain-db'), 'utf8')).toBe('secret')
     await cursorCleanup(dirs)
     expect(existsSync(dirs.root)).toBe(false)
+    expect(existsSync(dirs.home)).toBe(true)
     expect(readFileSync(join(real, 'Library', 'Keychains', 'login.keychain-db'), 'utf8')).toBe('secret')
+    // The next turn finds the link already there.
+    const again = cursorTurnDirs(appDir, { system: 'x', mcpUrl: undefined, web: false }, 'mac', real)
+    expect(lstatSync(join(again.home, 'Library', 'Keychains')).isSymbolicLink()).toBe(true)
+    await cursorCleanup(again)
     // Elsewhere the home stays empty.
-    const linux = cursorTurnDirs(appDir, { system: 'x', mcpUrl: undefined, web: false }, 'linux', real)
+    const linuxApp = mkdtempSync(join(tmpdir(), 'cu-lin-'))
+    const linux = cursorTurnDirs(linuxApp, { system: 'x', mcpUrl: undefined, web: false }, 'linux', real)
     expect(readdirSync(linux.home)).toEqual([])
   })
 
@@ -687,20 +1103,23 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"images='"$
     return [{ block: 0, path: p, mime: 'image/png' }]
   }
 
-  it("runs the CLI with the turn's home, and the turn's folder goes afterwards", async () => {
+  it("runs the CLI with the shared isolated home, skips `mcp enable`, and the turn's folder goes afterwards", async () => {
     const dir = mkdtempSync(join(tmpdir(), 'tucano-cursor-cli-'))
     const bin = join(dir, 'cursor-agent')
-    writeFileSync(bin, `#!/bin/sh\n[ "$1" = mcp ] && exit 0\ncat >/dev/null\necho '{"type":"result","subtype":"success","is_error":false,"result":"'"$HOME|$CURSOR_CONFIG_DIR"'","usage":{"inputTokens":1,"outputTokens":1}}'\n`, { mode: 0o755 })
+    writeFileSync(bin, `#!/bin/sh\n[ "$1" = mcp ] && exit 99\ncat >/dev/null\necho '{"type":"result","subtype":"success","is_error":false,"result":"'"$HOME|$CURSOR_CONFIG_DIR|$*"'","usage":{"inputTokens":1,"outputTokens":1}}'\n`, { mode: 0o755 })
     const app = mkdtempSync(join(tmpdir(), 'tucano-cursor-app-'))
-    const turn = { model: 'auto', effort: 'medium' as const, system: 'You are Iris.', prompt: 'Hi', cwd: app, signal: new AbortController().signal }
+    const engine = cursorEngine(() => bin, app)
+    expect(engine.keepsMcp).toBeUndefined() // turns don't wait for each other: each has its own folder
+    const turn = { model: 'auto', effort: 'medium' as const, system: 'You are Iris.', prompt: 'Hi', mcpUrl: 'http://127.0.0.1:1/mcp/a', cwd: app, signal: new AbortController().signal }
     const out: EngineEvent[] = []
-    for await (const ev of cursorEngine(() => bin, app).run(turn)) out.push(ev)
+    for await (const ev of engine.run(turn)) out.push(ev)
     const done = out.find((e) => e.type === 'done')
-    const [home, config] = (done && done.type === 'done' ? done.text : '').split('|')
+    const [home, config, cliArgs] = (done && done.type === 'done' ? done.text : '').split('|')
     expect(home).not.toBe(homedir())
-    expect(home!.startsWith(app)).toBe(true)
-    expect(home).toBe(join(dirname(config!), 'home'))
+    expect(home).toBe(join(app, 'home'))
+    expect(cliArgs).toContain('--approve-mcps')
     expect(existsSync(dirname(config!))).toBe(false)
+    expect(existsSync(home!)).toBe(true)
   })
 
   it('sends the images along when the CLI takes them', async () => {
@@ -718,6 +1137,153 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"images='"$
   it('runs once, without --image, when there are no images', async () => {
     const done = (await reply(fakeCli(false), [])).find((e) => e.type === 'done')
     expect(done && done.type === 'done' && done.text).toBe('images=0 note=no')
+  })
+
+  it('falls back cleanly when an older CLI refuses fast flags and remembers for the next turn', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tucano-cursor-old-'))
+    const bin = join(dir, 'cursor-agent')
+    const calls = join(dir, 'calls.log')
+    writeFileSync(
+      bin,
+      `#!/bin/sh
+echo "$*" >> "${calls}"
+for a in "$@"; do
+  if [ "$a" = "--disable-codebase-ref" ]; then
+    echo "error: unknown option '--disable-codebase-ref'" >&2
+    exit 1
+  fi
+done
+cat >/dev/null
+echo '{"type":"result","subtype":"success","is_error":false,"result":"ok","usage":{"inputTokens":1,"outputTokens":1}}'
+`,
+      { mode: 0o755 }
+    )
+    const app = mkdtempSync(join(tmpdir(), 'tucano-cursor-app-'))
+    const engine = cursorEngine(() => bin, app)
+    const turn = { model: 'auto', effort: 'medium' as const, system: 'You are Iris.', prompt: 'Hi', cwd: app, signal: new AbortController().signal }
+
+    const first: EngineEvent[] = []
+    for await (const ev of engine.run(turn)) first.push(ev)
+    expect(first.filter((e) => e.type === 'error')).toEqual([])
+    expect(first.find((e) => e.type === 'done')).toMatchObject({ type: 'done', text: 'ok' })
+
+    // Second turn skips fast flags right away (1 spawn instead of 2).
+    const second: EngineEvent[] = []
+    for await (const ev of engine.run(turn)) second.push(ev)
+    expect(second.find((e) => e.type === 'done')).toMatchObject({ type: 'done', text: 'ok' })
+
+    const lines = readFileSync(calls, 'utf8').trim().split('\n')
+    expect(lines).toHaveLength(3)
+    expect(lines[0]).toContain('--disable-codebase-ref')
+    expect(lines[1]).not.toContain('--disable-codebase-ref')
+    expect(lines[2]).not.toContain('--disable-codebase-ref')
+  })
+
+  it('persists statsig and authInfo cache across turns while cleaning up each turn folder', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tucano-cursor-warm-'))
+    const bin = join(dir, 'cursor-agent')
+    writeFileSync(
+      bin,
+      `#!/bin/sh
+cat >/dev/null
+had_statsig=no
+[ -f "$CURSOR_CONFIG_DIR/statsig-cache.json" ] && had_statsig=yes
+had_auth=no
+grep -q '"auth-warm"' "$CURSOR_CONFIG_DIR/cli-config.json" && had_auth=yes
+printf '{"user":{"userID":"u"}}' > "$CURSOR_CONFIG_DIR/statsig-cache.json"
+printf '{"version":1,"authInfo":{"authId":"auth-warm"},"privacyCache":{"privacyMode":2}}' > "$CURSOR_CONFIG_DIR/cli-config.json"
+echo '{"type":"result","subtype":"success","is_error":false,"result":"statsig='"$had_statsig"' auth='"$had_auth"'","usage":{"inputTokens":1,"outputTokens":1}}'
+`,
+      { mode: 0o755 }
+    )
+    const app = mkdtempSync(join(tmpdir(), 'tucano-cursor-app-'))
+    const engine = cursorEngine(() => bin, app)
+    const turn = { model: 'auto', effort: 'medium' as const, system: 'You are Iris.', prompt: 'Hi', cwd: app, signal: new AbortController().signal }
+
+    const t1: EngineEvent[] = []
+    for await (const ev of engine.run(turn)) t1.push(ev)
+    expect(t1.find((e) => e.type === 'done')).toMatchObject({ type: 'done', text: 'statsig=no auth=no' })
+
+    const t2: EngineEvent[] = []
+    for await (const ev of engine.run(turn)) t2.push(ev)
+    expect(t2.find((e) => e.type === 'done')).toMatchObject({ type: 'done', text: 'statsig=yes auth=yes' })
+  })
+
+  it('keeps sessions on disk across turns, rewrites gateway URL on resume, and supports restore/clean/release', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tucano-cursor-sess-'))
+    const bin = join(dir, 'cursor-agent')
+    writeFileSync(
+      bin,
+      `#!/bin/sh
+cat >/dev/null
+mcp_url=$(grep -o 'http://127.0.0.1:[0-9]*/mcp/[^"]*' .cursor/mcp.json)
+echo '{"type":"result","subtype":"success","is_error":false,"result":"'"$CURSOR_CONFIG_DIR|$mcp_url|$*"'","usage":{"inputTokens":10,"outputTokens":2}}'
+`,
+      { mode: 0o755 }
+    )
+    const app = mkdtempSync(join(tmpdir(), 'tucano-cursor-app-'))
+    const engine = cursorEngine(() => bin, app)
+    expect(engine.sessions).toBe(true)
+    const sid = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+
+    const t1: EngineEvent[] = []
+    for await (const ev of engine.run({ model: 'auto', effort: 'medium', system: 'You are Iris.', prompt: 'Turn 1', mcpUrl: 'http://127.0.0.1:1111/mcp/tok', session: { id: sid, resume: false, keep: true }, cwd: app, signal: new AbortController().signal })) t1.push(ev)
+    const d1 = t1.find((e) => e.type === 'done')
+    const [cfg1, url1, args1] = (d1 && d1.type === 'done' ? d1.text : '').split('|')
+    expect(args1).toContain(`--new-session-id ${sid}`)
+    expect(url1).toBe('http://127.0.0.1:1111/mcp/tok')
+    expect(existsSync(cursorSessionDir(app, sid))).toBe(true)
+    const saved = engine.saved!(sid)
+    expect(saved).toEqual({ dir: cursorSessionDir(app, sid) })
+
+    // Simulate an app restart with a fresh engine instance, an orphaned session dir, and a new gateway port.
+    const orphan = cursorSessionDir(app, '99999999-8888-7777-6666-555555555555')
+    mkdirSync(orphan, { recursive: true })
+    const restarted = cursorEngine(() => bin, app)
+    expect(restarted.restore!(sid, saved)).toBe(true)
+    restarted.clean!(app)
+    expect(existsSync(orphan)).toBe(false)
+    expect(existsSync(cursorSessionDir(app, sid))).toBe(true)
+
+    const t2: EngineEvent[] = []
+    for await (const ev of restarted.run({ model: 'auto', effort: 'medium', system: 'You are Iris.', prompt: 'Turn 2', mcpUrl: 'http://127.0.0.1:2222/mcp/tok', session: { id: sid, resume: true, keep: true }, cwd: app, signal: new AbortController().signal })) t2.push(ev)
+    const d2 = t2.find((e) => e.type === 'done')
+    const [cfg2, url2, args2] = (d2 && d2.type === 'done' ? d2.text : '').split('|')
+    expect(cfg2).toBe(cfg1)
+    expect(url2).toBe('http://127.0.0.1:2222/mcp/tok')
+    expect(args2).toContain(`--resume ${sid}`)
+
+    restarted.release!(sid)
+    await restarted.settle!()
+    expect(existsSync(cursorSessionDir(app, sid))).toBe(false)
+  })
+
+  it('falls back to one-shot and disables sessions when an older CLI refuses --new-session-id', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tucano-cursor-nosess-'))
+    const bin = join(dir, 'cursor-agent')
+    writeFileSync(
+      bin,
+      `#!/bin/sh
+for a in "$@"; do
+  if [ "$a" = "--new-session-id" ]; then
+    echo "error: unknown option '--new-session-id'" >&2
+    exit 1
+  fi
+done
+cat >/dev/null
+echo '{"type":"result","subtype":"success","is_error":false,"result":"ok","usage":{"inputTokens":1,"outputTokens":1}}'
+`,
+      { mode: 0o755 }
+    )
+    const app = mkdtempSync(join(tmpdir(), 'tucano-cursor-app-'))
+    const engine = cursorEngine(() => bin, app)
+    const sid = '11111111-2222-3333-4444-555555555555'
+    const out: EngineEvent[] = []
+    for await (const ev of engine.run({ model: 'auto', effort: 'medium', system: 'You are Iris.', prompt: 'Hi', session: { id: sid, resume: false, keep: true }, cwd: app, signal: new AbortController().signal })) out.push(ev)
+    expect(out.filter((e) => e.type === 'error')).toEqual([])
+    expect(out.find((e) => e.type === 'done')).toMatchObject({ type: 'done', text: 'ok' })
+    expect(engine.sessions).toBe(false)
+    expect(existsSync(cursorSessionDir(app, sid))).toBe(false)
   })
 })
 
@@ -1103,6 +1669,7 @@ describe('Grok config', () => {
       { type: 'text', text: 'veja' },
       { type: 'image', mimeType: 'image/png', data: Buffer.from([1, 2, 3]).toString('base64') }
     ])
+    expect(JSON.parse(grokPrompt({ prompt: 'veja 🎉'.slice(0, 6), images: [{ block: 0, path: png, mime: 'image/png' }] }).body)[0]).toEqual({ type: 'text', text: 'veja ' })
     expect(grokPrompt({ prompt: '   ', images: [{ block: 0, path: png, mime: 'image/png' }] }).body).toBe(JSON.stringify([{ type: 'image', mimeType: 'image/png', data: Buffer.from([1, 2, 3]).toString('base64') }]))
   })
 

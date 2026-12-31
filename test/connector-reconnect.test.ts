@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Server as McpServer } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
@@ -120,6 +120,44 @@ describe('which failed calls go again on a new connection', () => {
   it('not a call cut by a dropped connection: the server may have run it, and a write would go twice', () => {
     expect(staleSession(McpError.fromError(ErrorCode.ConnectionClosed, 'Connection closed'))).toBe(false)
     expect(staleSession(new StreamableHTTPError(500, 'Internal error'))).toBe(false)
+  })
+})
+
+describe('GitLab MCP group access', () => {
+  const url = 'https://gitlab.com/api/v4/mcp'
+  const denied = '403 Forbidden - MCP server not enabled for any of your groups'
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('stops retrying a group denial, keeps the detail and lets the owner reconnect after setup', async () => {
+    vi.useFakeTimers()
+    const request = vi.fn()
+      .mockResolvedValueOnce(new Response('Unavailable', { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ message: denied }, { status: 403 }))
+      .mockResolvedValueOnce(new Response('Forbidden', { status: 403 }))
+    vi.stubGlobal('fetch', request)
+    const id = await connectors.add({ name: 'Source control', kind: 'remote', url, auth: 'oauth' })
+    await connectors.settled()
+    expect(request).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(10_000)
+    await connectors.settled()
+    expect(connectors.get(id)).toMatchObject({
+      status: 'error', setupRequired: true, error: expect.stringContaining('grupo'), errorDetail: expect.stringContaining(denied)
+    })
+    expect(request).toHaveBeenCalledTimes(2)
+    await connectors.connect(id)
+    expect(request).toHaveBeenCalledTimes(3)
+    expect(connectors.get(id)?.setupRequired).toBeFalsy()
+  })
+
+  it('does not apply GitLab.com advice to another server with the same message', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ message: denied }, { status: 403 })))
+    const id = await connectors.add({ name: 'GitLab', kind: 'remote', url: 'https://example.org/api/v4/mcp' })
+    await connectors.settled()
+    expect(connectors.get(id)?.error).toContain(denied)
+    expect(connectors.get(id)?.setupRequired).toBeFalsy()
   })
 })
 

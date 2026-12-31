@@ -8,8 +8,10 @@ import { basename, join } from 'node:path'
 import { L, locale } from '../shared/lang'
 import { overlongSkillNote } from '../shared/skills'
 import { bossOf, possibleBosses } from '../shared/org'
-import { describeSchedule, MAX_AGENT_ROUTINES, modelInfo, type Agent, type AgentColor, type Effort, type GrantLevel, type Routine, type Schedule, type Trigger } from '../shared/types'
+import { isWorkplace, type Workplace } from '../shared/workplace'
+import { describeSchedule, MAX_AGENT_ROUTINES, modelInfo, QUIET_MAX, QUIET_MIN, type Agent, type AgentColor, type Effort, type GrantLevel, type Routine, type Schedule, type Trigger } from '../shared/types'
 import { cleanLook } from './agent-look'
+import { skillName } from './skills'
 import type { Db } from './db'
 
 const FENCE = 'tucano-team'
@@ -26,13 +28,14 @@ interface TeamFile {
     color: AgentColor
     customColor?: string
     avatar?: Agent['avatar'] // the drawn one; a picture stays on its computer
-    avatarFinish?: Agent['avatarFinish'] // the drawn one's finish (fur or glass)
+    avatarFinish?: Agent['avatarFinish'] // the drawn one's finish (plush or glass)
     instructions: string
     model: string
     effort: Effort
     limit: number
     web: boolean
     computer: boolean
+    workplace?: Workplace // on a server, their computer or the server's (src/shared/workplace.ts)
     grants: Record<string, GrantLevel> // by connector name
     reportsTo?: string // the handle of the agent it answers to (src/shared/org.ts)
     sectorName?: string // a sector head's name for its sector
@@ -41,7 +44,7 @@ interface TeamFile {
   }[]
   skills: { name: string; description: string; body: string; agents: string[] }[] // agents by handle
   channels: { name: string; topic?: string; members: string[] }[]
-  routines: { name: string; agent: string; where: string; prompt: string; schedule: Schedule; trigger?: { kind: 'poll'; connector: string; tool: string; args: Record<string, unknown>; everyMinutes: number } | { kind: 'webhook' } }[]
+  routines: { name: string; agent: string; where: string; prompt: string; schedule: Schedule; trigger?: { kind: 'poll'; connector: string; tool: string; args: Record<string, unknown>; everyMinutes: number } | { kind: 'webhook' } | { kind: 'quiet'; minutes: number } }[]
 }
 
 // `by`: who exports (the owner when left out). A routine in a DM goes only when the DM is theirs:
@@ -73,6 +76,7 @@ export function exportTeam(db: Db, by = db.ownerId()): string {
       limit: a.limit,
       web: a.web !== false,
       computer: a.computer,
+      ...(a.workplace ? { workplace: a.workplace } : {}),
       grants: Object.fromEntries(Object.entries(a.grants).flatMap(([id, g]) => (g !== 'none' && connectorName(id) ? [[connectorName(id)!, g]] : []))),
       ...(bossOf(agents, a) ? { reportsTo: bossOf(agents, a)!.handle } : {}),
       ...(a.sectorName ? { sectorName: a.sectorName } : {}),
@@ -87,7 +91,7 @@ export function exportTeam(db: Db, by = db.ownerId()): string {
       // A closed channel's (or a conversation between two people's) never leaves, as the channel itself doesn't.
       if (!agent || !c || c.people || (c.kind === 'dm' && (c.owner ?? db.ownerId()) !== by)) return []
       const t = r.trigger
-      const trigger = t?.kind === 'poll' ? (connectorName(t.connectorId) ? { kind: 'poll' as const, connector: connectorName(t.connectorId)!, tool: t.tool, args: t.args, everyMinutes: t.everyMinutes } : undefined) : t ? { kind: 'webhook' as const } : undefined
+      const trigger = t?.kind === 'poll' ? (connectorName(t.connectorId) ? { kind: 'poll' as const, connector: connectorName(t.connectorId)!, tool: t.tool, args: t.args, everyMinutes: t.everyMinutes } : undefined) : t?.kind === 'quiet' ? { kind: 'quiet' as const, minutes: t.minutes } : t ? { kind: 'webhook' as const } : undefined
       return [{ name: r.name, agent, where: where(r.conversationId), prompt: r.prompt, schedule: r.schedule, ...(trigger ? { trigger } : {}) }]
     })
   }
@@ -110,7 +114,7 @@ export function exportTeam(db: Db, by = db.ownerId()): string {
           L('core.team.routines'),
           ...data.routines.map(
             (r) =>
-              `- **${r.name}** (@${r.agent}, ${r.where === 'dm' ? L('core.team.inTheDm') : r.where}): ${r.trigger ? (r.trigger.kind === 'poll' ? L('core.team.whenSomethingNewShowsUpIn', { connector: r.trigger.connector, tool: r.trigger.tool }) : L('core.team.whenCalledOnThisComputer')) : describeSchedule(r.schedule)}`
+              `- **${r.name}** (@${r.agent}, ${r.where === 'dm' ? L('core.team.inTheDm') : r.where}): ${r.trigger ? (r.trigger.kind === 'poll' ? L('core.team.whenSomethingNewShowsUpIn', { connector: r.trigger.connector, tool: r.trigger.tool }) : r.trigger.kind === 'quiet' ? L('core.tucaHelp.whenQuietForMinutes', { minutes: r.trigger.minutes }) : L('core.team.whenCalledOnThisComputer')) : describeSchedule(r.schedule)}`
           ),
           ''
         ]
@@ -174,6 +178,7 @@ export function importTeam(db: Db, text: string, defaultLimit: number, by = db.o
       grants: Object.fromEntries(Object.entries(a.grants ?? {}).flatMap(([name, g]) => (connectorId(name) ? [[connectorId(name)!, g]] : (added.skipped.push(L('core.team.handleSAccessToName', { handle: a.handle, name })), [])))),
       memory: 'auto',
       computer: false, // turned on by hand: it downloads a system
+      ...(isWorkplace(a.workplace) ? { workplace: a.workplace } : {}),
       web: a.web,
       archived: false,
       ...(typeof a.sectorName === 'string' && a.sectorName.trim() ? { sectorName: a.sectorName.trim().slice(0, 40) } : {}),
@@ -193,11 +198,14 @@ export function importTeam(db: Db, text: string, defaultLimit: number, by = db.o
   }
 
   for (const k of data.skills ?? []) {
-    if (db.skills().some((x) => x.state === 'active' && x.name === k.name)) continue
-    const note = overlongSkillNote(k.name, k.body.length)
+    // A file written by hand may name a skill as a title ("Release checklist"): it's kept under the name
+    // agents read it by (read_skill looks a skill up by skillName), as a skill made here would be.
+    const name = skillName(k.name ?? '')
+    if (!name || db.skills().some((x) => x.state === 'active' && x.name === name)) continue
+    const note = overlongSkillNote(name, k.body.length)
     if (note) longSkills.push(note)
     const at = Date.now()
-    db.saveSkill({ id: randomUUID(), name: k.name, description: k.description, body: k.body, agents: k.agents.flatMap((h) => byHandle(h) ?? []), state: 'active', createdAt: at, updatedAt: at })
+    db.saveSkill({ id: randomUUID(), name, description: k.description, body: k.body, agents: k.agents.flatMap((h) => byHandle(h) ?? []), state: 'active', createdAt: at, updatedAt: at })
     added.skills++
   }
 
@@ -231,6 +239,7 @@ export function importTeam(db: Db, text: string, defaultLimit: number, by = db.o
       }
       trigger = { kind: 'poll', connectorId: id, tool: r.trigger.tool, args: r.trigger.args, everyMinutes: r.trigger.everyMinutes }
     } else if (r.trigger?.kind === 'webhook') trigger = { kind: 'webhook', token: randomUUID().replace(/-/g, '') }
+    else if (r.trigger?.kind === 'quiet') trigger = { kind: 'quiet', minutes: Math.min(QUIET_MAX, Math.max(QUIET_MIN, Math.round(Number(r.trigger.minutes)) || 30)) }
     if (!conversationId) continue
     const routine: Routine = { id: randomUUID(), name: r.name, agentId, conversationId, prompt: r.prompt, schedule: r.schedule, trigger, enabled: false, createdAt: Date.now(), owner: by }
     db.saveRoutine(routine)
@@ -250,10 +259,22 @@ export function importTeam(db: Db, text: string, defaultLimit: number, by = db.o
 
 // ---------- backups ----------
 
+// One copy at a time: the button pressed while the day's is being written waits for it.
+let copying: Promise<unknown> = Promise.resolve()
+function inTurn<T>(copy: () => Promise<T>): Promise<T> {
+  const mine = copying.then(copy)
+  copying = mine.catch(() => {})
+  return mine
+}
+
 // A copy of the database (secrets stay encrypted for this Mac's keychain), named by
 // when and then which workspace: names sort by date, so the oldest go first.
-export function backup(db: Db, dir: string, workspaceName?: string): string {
+export const backup = (db: Db, dir: string, workspaceName?: string): Promise<string> => inTurn(() => copyTo(db, dir, workspaceName))
+
+async function copyTo(db: Db, dir: string, workspaceName?: string): Promise<string> {
   mkdirSync(dir, { recursive: true })
+  // What a copy cut short left here (the app closed in the middle of it): none is being written now.
+  for (const f of readdirSync(dir)) if (/^tucano-.*\.db\.tmp(-journal)?$/.test(f)) rmSync(join(dir, f), { force: true })
   const safe = (workspaceName ?? '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -264,7 +285,12 @@ export function backup(db: Db, dir: string, workspaceName?: string): string {
   const file = join(dir, `tucano-${stamp}-${randomUUID()}${safe ? `-${safe}` : ''}.db`)
   const temp = `${file}.tmp`
   try {
-    db.backupTo(temp)
+    await db.backupAside(temp).catch((e: unknown) => {
+      // No day without its copy: on the core's own thread, which waits for it, as a last resort.
+      console.error('[backup] the thread could not write the copy:', e)
+      rmSync(temp, { force: true })
+      db.backupTo(temp)
+    })
     renameSync(temp, file)
   } finally {
     rmSync(temp, { force: true })
@@ -278,14 +304,14 @@ export function backup(db: Db, dir: string, workspaceName?: string): string {
 }
 
 // Once a day, at startup or while the app stays open.
-export function backupIfDue(db: Db, dir: string, workspaceName?: string): void {
-  const last = existsSync(dir)
-    ? readdirSync(dir)
-        .filter((f) => f.endsWith('.db'))
-        .map((f) => statSync(join(dir, f)).mtimeMs)
-        .sort()
-        .at(-1)
-    : undefined
-  if (!last || Date.now() - last > DAY) backup(db, dir, workspaceName)
-}
-
+export const backupIfDue = (db: Db, dir: string, workspaceName?: string): Promise<void> =>
+  inTurn(async () => {
+    const last = existsSync(dir)
+      ? readdirSync(dir)
+          .filter((f) => f.endsWith('.db'))
+          .map((f) => statSync(join(dir, f)).mtimeMs)
+          .sort()
+          .at(-1)
+      : undefined
+    if (!last || Date.now() - last > DAY) await copyTo(db, dir, workspaceName)
+  })

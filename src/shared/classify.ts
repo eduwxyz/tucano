@@ -1,6 +1,7 @@
 // How a connector's tool, or one call of it, is classified: read, write or sensitive. Pure, so the
 // core decides with it and the approval card shows what "always allow" would cover.
 import { innerActions, perCallTool, PROXY_EXECUTE, type InnerAction } from './composio'
+import { ownValue } from './own-value'
 import type { GrantLevel, ToolClass } from './types'
 
 const READ_WORDS = new Set(['get', 'list', 'search', 'read', 'find', 'fetch', 'query', 'describe', 'show', 'view', 'count', 'lookup', 'retrieve'])
@@ -48,6 +49,9 @@ function outbound(w: string[], from: number): boolean {
   return !!made && OUTBOUND.has(thing(made))
 }
 
+// The same, from a tool's name (a Composio slug's verb comes after its app).
+export const sendsOut = (name: string, slug = false): boolean => outbound(words(name), slug ? 1 : 0)
+
 // A tool that runs any action is sensitive; then annotations; then the name. A sensitive word anywhere,
 // or an outbound verb, wins over a read verb at the start, since a wrong "read" would skip approval.
 export function classify(tool: { name: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }): ToolClass {
@@ -86,11 +90,11 @@ export const META_FLOOR = 'tucano/floor'
 export const META_HIGH_RISK = 'tucano/highRisk'
 // A node's own tools, whatever the node says: a command is at least a write (and is judged as a command),
 // writing a file is a write, and a risky click goes through the approvals as a browser or app action.
-const NODE_FLOORS: Record<string, ToolClass> = { node_bash: 'write', node_write_file: 'write', node_edit_file: 'write', node_approved: 'sensitive' }
+const NODE_FLOORS: Record<string, ToolClass> = { node_bash: 'write', node_write_file: 'write', node_edit_file: 'write', node_screenshot: 'write', node_approved: 'sensitive' }
 export function floorOf(tool: { name: string; _meta?: Record<string, unknown> }): ToolClass | undefined {
   const said = tool._meta?.[META_FLOOR]
   const meta = said === 'read' || said === 'write' || said === 'sensitive' ? said : undefined
-  const own = NODE_FLOORS[tool.name]
+  const own = ownValue(NODE_FLOORS, tool.name)
   return own ? stricter(own, meta) : meta
 }
 export const saysHighRisk = (tool: { _meta?: Record<string, unknown> }): boolean => tool._meta?.[META_HIGH_RISK] === true

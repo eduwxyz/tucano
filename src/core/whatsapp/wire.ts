@@ -3,12 +3,12 @@
 // reading are kept apart from the connection.
 import { L } from '../../shared/lang'
 import { UserError } from '../../shared/errors'
-import { MEDIA_IN_MAX, MEDIA_OUT_MAX } from '../../shared/whatsapp'
-import { LinkError, type LinkContact, type LinkContent, type LinkDisconnectReason } from './link'
+import { isGroupChat, MEDIA_IN_MAX, MEDIA_OUT_MAX, type WhatsAppAuthor } from '../../shared/whatsapp'
+import { LinkError, type LinkAuthor, type LinkContact, type LinkContent, type LinkDisconnectReason } from './link'
 import type { ChatPatch } from './store'
 
-// A conversation with a contact. Groups (@g.us), status updates, channels and broadcasts are not kept.
-export const keep = (jid: string): boolean => /^[^@\s]+@(s\.whatsapp\.net|lid)$/.test(jid)
+// A conversation with a contact, or a group (@g.us). Status updates, channels and broadcasts are not kept.
+export const keep = (jid: string): boolean => /^[^@\s]+@(s\.whatsapp\.net|lid|g\.us)$/.test(jid)
 export const isLid = (jid: string): boolean => jid.endsWith('@lid')
 export const isPn = (jid: string): boolean => jid.endsWith('@s.whatsapp.net')
 
@@ -82,11 +82,20 @@ export function quotedOf(q: { id: string; content?: LinkContent } | undefined): 
   return { id: q.id, text: (describe(q.content) ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) }
 }
 
+// Who wrote in a group, with something to call them by: their name, else their phone, else the digits of their id.
+export function authorOf(a: LinkAuthor | undefined): WhatsAppAuthor | undefined {
+  if (!a?.id) return undefined
+  const phone = a.phone && /^\d+$/.test(a.phone) ? a.phone : jidPhone(a.id)
+  const name = a.name?.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ').trim().slice(0, 60)
+  return { id: a.id, name: name || (phone ? `+${phone}` : (a.id.split('@')[0] ?? a.id)), ...(phone ? { phone } : {}) }
+}
+
 // A contact as the store keeps it: the name saved on the phone (or a business's) wins; the one the
-// person chose for themselves only fills a gap.
+// person chose for themselves only fills a gap. A group has its own name and nothing else.
 export function contactPatchOf(c: LinkContact & { lastAt?: number }): ChatPatch | undefined {
   if (!c.chat || !keep(c.chat)) return undefined
   const name = c.name?.trim() || c.businessName?.trim()
+  if (isGroupChat(c.chat)) return { id: c.chat, ...(name ? { name } : {}), ...(c.lastAt ? { lastAt: c.lastAt } : {}) }
   const phone = jidPhone(c.chat) ?? (c.phone && /^\d+$/.test(c.phone) ? c.phone : undefined)
   return { id: c.chat, ...(name ? { name } : {}), ...(c.pushName?.trim() ? { softName: c.pushName.trim() } : {}), ...(phone ? { phone } : {}), ...(c.lastAt ? { lastAt: c.lastAt } : {}) }
 }

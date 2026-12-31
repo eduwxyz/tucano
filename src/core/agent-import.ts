@@ -19,6 +19,7 @@ import type { Db } from './db'
 import { frontmatter } from './local-skills'
 import { overlongSkillNote } from '../shared/skills'
 import { instructionLengthNote } from '../shared/instructions'
+import { FELT_LOOK } from '../shared/felt'
 import { skillName } from './skills'
 import type { Zip } from './zip'
 
@@ -446,6 +447,7 @@ export function applyForeignTeam(db: Db, team: ForeignTeam, opts: { defaultLimit
       color: 'sky',
       customColor: f.customColor,
       picture: f.picture,
+      ...(f.picture ? {} : FELT_LOOK),
       instructions: f.instructions,
       modelId: ready ? f.modelId! : opts.defaultModel,
       effort: f.effort,

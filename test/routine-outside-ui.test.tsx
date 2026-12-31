@@ -172,6 +172,19 @@ describe('a routine called from outside', () => {
     expect(store.routineHookSecret).toHaveBeenCalledWith('r1', 'stripe', 'whsec_abc')
   })
 
+  it('Linear before its secret: one step left in Linear, its own steps, and the signing secret pasted', async () => {
+    await card({ service: 'linear' })
+    await click('Terminar')
+    expect(text()).toContain('Falta um passo no Linear')
+    expect(text()).toContain('Settings › API')
+    expect(text()).toContain('Signing secret da página do webhook')
+    expect(text()).not.toContain('Endpoint URL')
+    await type('lin_wh_abc12345')
+    await click('Salvar')
+    expect(store.routineHookSecret).toHaveBeenCalledWith('r1', 'linear', 'lin_wh_abc12345')
+    expect(text()).toContain('Crie ou mude uma issue no Linear pra testar')
+  })
+
   it('stops receiving from the internet, after asking', async () => {
     await card({ check: 'bearer' })
     expect(text()).toContain('Só aceita chamadas com a senha no cabeçalho.')
@@ -259,6 +272,12 @@ describe('applying where the calls come from', () => {
     expect(await applySource(routine({ check: 'github' }), 'stripe')).toEqual({})
     expect(store.routineHookSecret).toHaveBeenCalledWith('r1', null) // the old secret goes
     expect(store.routineOutside).toHaveBeenLastCalledWith('r1', true, 'stripe')
+    vi.clearAllMocks()
+    setOutside(undefined)
+    expect(await applySource(routine(), 'linear')).toEqual({})
+    expect(store.routineOutside).toHaveBeenLastCalledWith('r1', true, 'linear')
+    expect(store.routineHookSecret).not.toHaveBeenCalled() // pasted later, like Stripe's
+    expect(await applySource(routine({ service: 'linear' }), 'linear')).toBeNull()
     expect(await applySource(routine({ check: 'github' }), 'local')).toBeNull()
     expect(store.routineOutside).toHaveBeenLastCalledWith('r1', false)
   })

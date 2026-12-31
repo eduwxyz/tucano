@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, Conversation } from '../src/shared/types'
 import { liveContext, systemPrompt } from '../src/core/context'
-import { artifactKind, Computers, computerTools, linuxTools, stepFor } from '../src/core/computer'
+import { artifactKind, Computers, computerTools, linuxTools, MAX_EDIT_BYTES, stepFor } from '../src/core/computer'
 import { Db } from '../src/core/db'
 import { loginEnv, MacComputer, macPath } from '../src/core/mac'
 import { maskResult } from '../src/core/runs'
@@ -79,7 +79,7 @@ describe('an agent whose computer is this Mac', () => {
     db.saveAgent(agent())
     db.createConversation({ id: 'c1', kind: 'channel', name: 'conteudo', members: ['prod-0001'] })
     // Windows needs its own PATH (Git Bash, node) and SystemRoot for anything to start.
-    const base = win ? { PATH: process.env['PATH'], SystemRoot: process.env['SystemRoot'] } : { PATH: '/usr/bin:/bin' }
+    const base = win ? { PATH: process.env['PATH'], SystemRoot: process.env['SystemRoot'] } : { PATH: process.env['PATH'] ?? '/usr/bin:/bin' }
     mac = new MacComputer({ db, dataDir, emit: () => {}, env: async () => ({ ...base, HOME: homedir(), FROM_SHELL: 'sim' }) })
     mkdirSync(mac.folder('prod-0001'), { recursive: true })
     work = realpathSync(mac.folder('prod-0001'))
@@ -113,6 +113,41 @@ describe('an agent whose computer is this Mac', () => {
     expect(text((await mac.call(me, 'read_file', { path: 'falas.py' }, ctx)).result)).toBe('FALAS = {"e1": 2}\n')
     writeFileSync(join(work, 'bin.dat'), Buffer.from([0, 1, 2]))
     expect((await mac.call(me, 'read_file', { path: 'bin.dat' }, ctx)).result.isError).toBe(true)
+  })
+
+  // edit_file used to write back what read_file returns, which is cut at 200,000 characters for the
+  // model: everything past it was lost, and the agent was told the edit went fine.
+  it('edits a file longer than what read_file returns, and keeps the rest of it', async () => {
+    const me = db.agent('prod-0001')!
+    const lines = Array.from({ length: 12_000 }, (_, i) => `const linha_${i} = 'ação número ${i}'`)
+    const file = join(work, 'grande.ts')
+    writeFileSync(file, lines.join('\n'))
+    const seen = text((await mac.call(me, 'read_file', { path: 'grande.ts' }, ctx)).result)
+    expect(seen).toContain('arquivo cortado') // what the model reads is still cut
+    for (const [at, to] of [[3, 'começo'], [11_990, 'fim']] as const) {
+      const r = await mac.call(me, 'edit_file', { path: 'grande.ts', old_text: lines[at], new_text: `// ${to} $& $1` }, ctx)
+      expect(r.result.isError).toBeFalsy()
+      lines[at] = `// ${to} $& $1`
+    }
+    expect(readFileSync(file, 'utf8')).toBe(lines.join('\n'))
+  })
+
+  it('refuses to edit what it would spoil, and leaves the file as it was', async () => {
+    const me = db.agent('prod-0001')!
+    const cases: [string, Buffer, RegExp][] = [
+      ['latin1.txt', Buffer.from('preço da ação\ntotal: 1\n', 'latin1'), /UTF-8/],
+      ['enorme.log', Buffer.alloc(MAX_EDIT_BYTES + 1, 'total: 1\n'), /10 MB/],
+      ['bin.dat', Buffer.from('total: 1\0'), /binário/]
+    ]
+    for (const [name, data, why] of cases) {
+      writeFileSync(join(work, name), data)
+      const r = await mac.call(me, 'edit_file', { path: name, old_text: 'total: 1', new_text: 'total: 2', replace_all: true }, ctx)
+      expect(r.result.isError).toBe(true)
+      expect(text(r.result)).toMatch(why)
+      expect(readFileSync(join(work, name)).equals(data)).toBe(true)
+    }
+    expect((await mac.call(me, 'edit_file', { path: 'nao-existe.txt', old_text: 'a', new_text: 'b' }, ctx)).result.isError).toBe(true)
+    expect((await mac.call(me, 'edit_file', { path: '.', old_text: 'a', new_text: 'b' }, ctx)).result.isError).toBe(true)
   })
 
   it('shows a file in the chat as an artifact', async () => {
@@ -210,7 +245,9 @@ describe("the user's shell environment", () => {
     const path = Object.entries(env).find(([k]) => k.toUpperCase() === 'PATH')?.[1]
     // Windows doesn't care how a directory is spelled, and this machine's PATH says C:\WINDOWS
     // while another says C:\Windows: compared without case, the check holds on both.
-    expect(win ? (path ?? '').toLowerCase() : path).toContain(win ? 'c:\\windows' : '/usr/bin')
+    // The directories differ between systems (NixOS has no /usr/bin on the login PATH);
+    // what matters is that the login shell, not the app's own environment, set the PATH.
+    expect(win ? (path ?? '').toLowerCase() : path).toContain(win ? 'c:\\windows' : '/bin')
     expect(env['HOME']).toBe(homedir())
     expect(env['TUCANO_SEGREDO']).toBeUndefined()
   }, 20_000)

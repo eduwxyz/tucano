@@ -4,6 +4,7 @@ import { useKeyboardHeight } from '../ui/Scaffolds';
 import {
   ActivityIndicator,
   Animated,
+  AppState,
   Easing,
   FlatList,
   Keyboard,
@@ -25,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { Author, deepEqual, plain, type Agent, type Conversation, type Message, type Routine, type Run } from '../core/Models';
+import { dayOf, dayStarts } from '../core/DayStarts';
 import { Help } from '../app/Help';
 import { Route, useNav, useTabShown } from '../app/Nav';
 import { Refusal, useLive, useStore, type Store } from '../app/Store';
@@ -32,18 +34,20 @@ import { AgentFace, GroupFace, PersonFace, inline, useOpenUrl } from '../ui/Comp
 import { BubbleShape, Flow, Icon, Icons, PillButton, TypingBubble, WorkingDots, type IconName } from '../ui/Design';
 import { t, tp } from '../ui/L10n';
 import { Activity, Greeting, Sources, Suggestions, activeRun } from '../ui/Presence';
-import { TopBar } from '../ui/Scaffolds';
+import { Sheet, TopBar } from '../ui/Scaffolds';
 import { alpha, body, useTheme, type Color } from '../ui/Theme';
 import { When } from '../ui/When';
 import { ChannelSettings } from './Channels';
 import { Composer } from './TalkComposer';
 import { TalkText } from './TalkText';
 import { ReplyQuestionCard } from './Decisions';
-import { ApprovalCard } from './Approvals';
+import { MessageApprovals } from './Approvals';
+import { ProposalGroup } from './Proposals';
 import { ArtifactStrip, CitedFiles } from './Artifacts';
 import { AskNotes, ReturnedLine, cameBack, shownText } from './OrgScreen';
 import { SummarySheet } from './AgentPanels';
 import { DraftCard } from './AgentEditor';
+import { ThingsCard, backstageOf, thingsAsked } from './Things';
 
 // A conversation (Chat.swift): its messages, live as the agents write, and the field to talk to
 // them. The field is in TalkComposer.tsx, the dictation in TalkDictation.ts.
@@ -251,11 +255,20 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
   const reading = useReading();
   const [channelSettings, setChannelSettings] = useState(false);
   const quote = useRef<((text: string) => void) | null>(null);
+  const [gallery, showGallery] = useState(false);
+  const [favorites, showFavorites] = useState(false);
   const [summary, setSummary] = useState(false);
 
   // The thread's first message as it is now (its run goes on while the thread is open).
   const threadRoot = threadRootId != null ? store.messageById(threadRootId) : null;
-  const all = shown(threadRoot != null ? [threadRoot, ...store.thread(threadRoot.id)] : store.timeline(conversationId));
+  const everything = threadRoot != null ? [threadRoot, ...store.thread(threadRoot.id)] : store.timeline(conversationId);
+  // The work a card of things follows (Things.tsx) doesn't show again message by message, unless asked.
+  const [showBackstage, setShowBackstage] = useState(false);
+  const behind = backstageOf(store, everything);
+  const jumped = shownNow && store.focusMessage != null && behind.has(store.focusMessage);
+  useEffect(() => { if (jumped) setShowBackstage(true); }, [jumped]);
+  const open = showBackstage || jumped;
+  const all = shown(open || behind.size === 0 ? everything : everything.filter((m) => !behind.has(m.id)));
   const conversation = store.conversation(conversationId);
 
   // On screen: its notifications quiet, read on the server. (Every screen stays alive here: only
@@ -305,7 +318,7 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
         actions={
           <>
             {threadRootId == null && conversation != null ? (
-              <MoreMenu c={conversation} agent={dmAgent} openChannel={() => setChannelSettings(true)} openSummary={() => setSummary(true)} />
+              <MoreMenu openGallery={() => showGallery(true)} openFavorites={() => showFavorites(true)} c={conversation} agent={dmAgent} openChannel={() => setChannelSettings(true)} openSummary={() => setSummary(true)} />
             ) : null}
             {threadRootId != null ? (
               <Pressable
@@ -322,13 +335,15 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
         }
       />
       <View style={{ flex: 1, alignSelf: 'stretch' }}>
-        <MessageList onQuote={(text) => quote.current?.(text)} key={`${conversationId}|${threadRootId ?? ''}`} conversationId={conversationId} threadRootId={threadRootId} all={all} />
+        <MessageList onQuote={(text) => quote.current?.(text)} key={`${conversationId}|${threadRootId ?? ''}`} conversationId={conversationId} threadRootId={threadRootId} all={all} backstage={behind.size > 0 ? { open, toggle: () => setShowBackstage(!open) } : null} />
       </View>
       {reading && <Pressable accessibilityRole="button" onPress={stopReading} style={{alignSelf:'center', padding:12}}>
         <Text style={[body(15,'semibold'),{color:T.actionText}]}>{t('Parar leitura')}</Text>
       </Pressable>}
       <Composer quoteRef={quote} key={conversationId + '|' + threadRootId} conversationId={conversationId} thread={threadRootId} />
       {channelSettings ? <ChannelSettings id={conversationId} onDismiss={() => setChannelSettings(false)} /> : null}
+      {gallery && <GalleryPanel chat={conversationId} close={() => showGallery(false)} />}
+      {favorites && <FavoritesPanel chat={conversationId} close={() => showFavorites(false)} />}
       {summary ? <SummarySheet conversationId={conversationId} threadRoot={threadRoot} onDismiss={() => setSummary(false)} /> : null}
     </View>
   );
@@ -353,7 +368,7 @@ function shown(messages: Message[]): Message[] {
  * the person is there. A FlatList (the window it draws stays light), its rows all drawn at first, so
  * it opens exactly at the end; earlier ones come in above without moving what's on screen.
  */
-function MessageList({ conversationId, threadRootId, all, onQuote }: { onQuote: (text: string) => void; conversationId: string; threadRootId: string | null; all: Message[] }) {
+function MessageList({ conversationId, threadRootId, all, backstage, onQuote }: { onQuote: (text: string) => void; conversationId: string; threadRootId: string | null; all: Message[]; backstage: { open: boolean; toggle: () => void } | null }) {
   const store = useStore();
   const T = useTheme();
   const list = useRef<FlatList<Message>>(null);
@@ -372,6 +387,8 @@ function MessageList({ conversationId, threadRootId, all, onQuote }: { onQuote: 
 
   // What's shown is a window (the latest 50), so this stays light.
   const messages = shownCount >= all.length ? all : all.slice(all.length - shownCount);
+  const today = useToday();
+  const days = useMemo(() => dayStarts(messages, threadRootId != null ? all[0] : null), [all, shownCount, threadRootId, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const more = all.length > messages.length || (threadRootId == null && !store.wholeHistory.has(conversationId) && all.length >= 50);
 
   const toEnd = (animated: boolean) => list.current?.scrollToEnd({ animated });
@@ -479,10 +496,13 @@ function MessageList({ conversationId, threadRootId, all, onQuote }: { onQuote: 
       }}
       keyExtractor={(m) => m.id}
       renderItem={({ item: m, index: i }) => {
-        const grouped = i > 0 && together(messages[i - 1], m);
-        const tailOf = i + 1 >= messages.length || !together(m, messages[i + 1]);
+        const day = days.get(m.id);
+        // Under a day's line, who it is again.
+        const grouped = i > 0 && day == null && together(messages[i - 1], m);
+        const tailOf = i + 1 >= messages.length || days.has(messages[i + 1].id) || !together(m, messages[i + 1]);
         return (
           <View style={{backgroundColor:highlight===m.id?T.accentSoft:undefined}}>
+            {day != null ? <DayDivider day={day} /> : null}
             <MessageRow
               onQuote={onQuote}
               message={m}
@@ -495,6 +515,11 @@ function MessageList({ conversationId, threadRootId, all, onQuote }: { onQuote: 
               <View style={{ alignSelf: 'stretch', paddingHorizontal: 20, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <View style={{ flex: 1, height: 1, backgroundColor: T.border }} />
                 <Text style={[body(12), { color: T.text3 }]}>{all.length === 2 ? t('1 resposta') : tp('%lld respostas', all.length - 1)}</Text>
+                {backstage != null ? (
+                  <Pressable onPress={backstage.toggle} accessibilityRole="button" hitSlop={10}>
+                    <Text style={[body(12, 'semibold'), { color: T.actionText }]}>{backstage.open ? t('Esconder os bastidores') : t('Ver os bastidores')}</Text>
+                  </Pressable>
+                ) : null}
                 <View style={{ flex: 1, height: 1, backgroundColor: T.border }} />
               </View>
             ) : null}
@@ -542,6 +567,32 @@ function MessageList({ conversationId, threadRootId, all, onQuote }: { onQuote: 
         />
       }
     />
+  );
+}
+
+/** Today, as midnight on the phone's clock; past it, or back in the app on another day, it changes by itself. */
+function useToday(): number {
+  const [today, setToday] = useState(() => dayOf(Date.now()));
+  useEffect(() => {
+    const look = () => setToday(dayOf(Date.now()));
+    const midnight = new Date(today);
+    midnight.setDate(midnight.getDate() + 1);
+    const timer = setTimeout(look, Math.max(1000, midnight.getTime() - Date.now()));
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') look(); });
+    return () => { clearTimeout(timer); sub.remove(); };
+  }, [today]);
+  return today;
+}
+
+/** Over the first message of a day: "Hoje", "Ontem", "17 de dezembro". The list draws it again when the day turns (useToday). */
+function DayDivider({ day }: { day: number }) {
+  const T = useTheme();
+  return (
+    <View accessibilityRole="header" style={{ alignSelf: 'stretch', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 4, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <View style={{ flex: 1, height: 1, backgroundColor: T.border }} />
+      <Text style={[body(12), { color: T.text3 }]}>{When.day(day)}</Text>
+      <View style={{ flex: 1, height: 1, backgroundColor: T.border }} />
+    </View>
   );
 }
 
@@ -603,7 +654,7 @@ function ChatHeader({ c, openChannel }: { c: Conversation; openChannel: () => vo
 }
 
 /** The "⋯" menu: the channel, the agent's page, the summary. */
-function MoreMenu({ c, agent, openChannel, openSummary }: { c: Conversation; agent: Agent | null; openChannel: () => void; openSummary: () => void }) {
+function MoreMenu({ openGallery, openFavorites, c, agent, openChannel, openSummary }: { openGallery: () => void; openFavorites: () => void; c: Conversation; agent: Agent | null; openChannel: () => void; openSummary: () => void }) {
   const nav = useNav();
   const T = useTheme();
   const [open, setOpen] = useState(false);
@@ -626,6 +677,9 @@ function MoreMenu({ c, agent, openChannel, openSummary }: { c: Conversation; age
         {!c.isChannel && agent != null ? (
           <MenuItem title={t('Ver %@', agent.name)} icon={Icons.AccountCircle} onClick={() => { setOpen(false); nav.open(Route.Agent(agent.id)); }} />
         ) : null}
+        <MenuItem title={current.chatPins.has(c.id) ? t('Desafixar conversa') : t('Fixar conversa')} icon={Icons.PushPin} onClick={() => { setOpen(false); current.toggleChatPin(c.id); }} />
+        <MenuItem title={t('Mídias e arquivos')} icon={Icons.PhotoLibrary} onClick={() => { setOpen(false); openGallery(); }} />
+        <MenuItem title={t('Mensagens favoritas')} icon={Icons.CollectionsBookmark} onClick={() => { setOpen(false); openFavorites(); }} />
         <MenuItem title={current.muted.includes(c.id) ? t('Ativar avisos da conversa') : t('Silenciar conversa')} icon={Icons.NotificationsNone} onClick={() => { setOpen(false); current.toggleMute(c.id); }} />
         <MenuItem title={t('Resumo da conversa')} icon={Icons.AutoMirrored.Rounded.Notes} onClick={() => { setOpen(false); openSummary(); }} />
       </DropdownMenu>
@@ -690,7 +744,7 @@ function MessageRow({ message, grouped, tail, inThread, openThread, onQuote }: {
   const agentId = Author.agentId(message.author);
   const personId = Author.personId(message.author);
   const reportable: string | null = mine ? null : agentId != null ? (store.agent(agentId)?.name ?? t('Agente')) : personId != null ? store.name(personId) : null;
-  const hasMenu = text.length > 0 || reportable != null;
+  const hasMenu = message.id.length > 0;
   const [menu, setMenu] = useState(false);
   const [at, setAt] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const copy = t('Copiar');
@@ -730,6 +784,8 @@ function MessageRow({ message, grouped, tail, inThread, openThread, onQuote }: {
     >
       {content}
       <DropdownMenu expanded={menu} onDismissRequest={() => setMenu(false)} at={at} corner={16}>
+        <MenuItem title={store.isFavorite(message.conversationId, message.id) ? t('Remover dos favoritos') : t('Salvar nos favoritos')}
+          icon={Icons.CollectionsBookmark} onClick={() => { setMenu(false); store.toggleFavorite(message.conversationId, message.id); }} />
         {text.length > 0 ? (
           <>
             <MenuItem title={t('Responder com citação')} icon={Icons.FormatQuote} onClick={() => {
@@ -790,7 +846,9 @@ function Mine({ message, text, grouped, tail, inThread, openThread }: RowProps) 
   const store = useStore();
   const T = useTheme();
   const made = store.artifactsOf(message.id);
-  return (
+  const things = thingsAsked(store, message.id);
+  const inChannel = store.conversation(message.conversationId)?.isChannel === true;
+  const said = (
     <View style={{ alignSelf: 'stretch', paddingLeft: 16 + 56, paddingRight: 16, paddingTop: grouped ? 3 : 12, flexDirection: 'row', justifyContent: 'flex-end' }}>
       <View style={{ alignItems: 'flex-end', gap: 4, flexShrink: 1 }}>
         {made.length > 0 ? <ArtifactStrip artifacts={made} /> : null}
@@ -804,8 +862,15 @@ function Mine({ message, text, grouped, tail, inThread, openThread }: RowProps) 
             style={[{ backgroundColor: T.action, paddingHorizontal: 16, paddingVertical: 12 }, BubbleShape(true, tail)]}
           />
         ) : null}
-        <ThreadChip message={message} inThread={inThread} openThread={openThread} />
+        {things.length === 0 ? <ThreadChip message={message} inThread={inThread} openThread={openThread} /> : null}
       </View>
+    </View>
+  );
+  if (things.length === 0) return said;
+  return (
+    <View style={{ alignSelf: 'stretch', gap: 10 }}>
+      {said}
+      <ThingsCard message={message} things={things} openThread={inThread || !inChannel ? undefined : openThread} />
     </View>
   );
 }
@@ -908,7 +973,9 @@ function Theirs({ message, text, grouped, tail, inThread, openThread }: RowProps
       {text.includes('`/') ? <CitedFiles message={message} /> : null}
       {run != null ? <RunFooter message={message} run={run} /> : null}
       {run != null && (run.ask != null || run.asks.length > 0) ? <AskNotes message={message} run={run} /> : null}
+      <MessageApprovals message={message} />
       {run?.agentDraft != null ? <DraftCard message={message} /> : null}
+      {run?.proposals.length ? <ProposalGroup message={message} /> : null}
       <ThreadChip message={message} inThread={inThread} openThread={openThread} />
     </View>
   );
@@ -1088,13 +1155,11 @@ function RunHeader({ run }: { run: Run }) {
 function RunFooter({ message, run }: { message: Message; run: Run }) {
   const store = useStore();
   const T = useTheme();
-  const approval = run.approvalId != null ? (store.approvals.find((a) => a.id === run.approvalId) ?? null) : null;
   return (
     <View style={{ gap: 8, alignItems: 'flex-start' }}>
       {run.isWorking ? <PillButton title={t('Parar')} icon={Icons.Stop} fill={T.chip} text={T.text} onClick={() => store.launch(() => store.stopRun(message))} /> : null}
       {/* The question it asked (ask_user), as a card: answered there, or what was answered. */}
       <ReplyQuestionCard message={message} run={run} />
-      {run.status === 'waiting_approval' && approval != null && approval.isPending ? <ApprovalCard approval={approval} /> : null}
       {['failed', 'interrupted', 'stopped', 'limit_reached'].includes(run.status) ? (
         <View style={{ gap: 6, alignItems: 'flex-start' }}>
           {run.error != null ? <Text style={[body(16), { color: T.danger }]}>{run.error}</Text> : null}
@@ -1111,5 +1176,50 @@ function RunFooter({ message, run }: { message: Message; run: Run }) {
         <PillButton title={t('Continuar')} icon={Icons.PlayArrow} fill={T.action} text="#ffffff" onClick={() => store.launch(() => store.continueRun(message))} />
       ) : null}
     </View>
+  );
+}
+
+function GalleryPanel({ chat, close }: { chat: string; close: () => void }) {
+  const store = useStore();
+  const T = useTheme();
+  const files = store.artifacts.filter(a => a.conversationId === chat ||
+    (a.conversationId == null && a.messageId != null && store.messageById(a.messageId)?.conversationId === chat))
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+  useEffect(() => { if (store.page) close(); }, [store.page, close]);
+  return (
+    <Sheet title={t('Mídias e arquivos')} cancel={t('Fechar')} onDismiss={close}>
+      <FlatList data={files} keyExtractor={a => a.id} contentContainerStyle={{ padding: 16, gap: 16 }}
+        ListEmptyComponent={<Text style={[body(16), { color: T.text2 }]}>{t('Nenhum arquivo nesta conversa.')}</Text>}
+        renderItem={({ item }) => <ArtifactStrip artifacts={[item]} />} />
+    </Sheet>
+  );
+}
+
+function FavoritesPanel({ chat, close }: { chat: string; close: () => void }) {
+  const store = useStore();
+  const T = useTheme();
+  return (
+    <Sheet title={t('Mensagens favoritas')} cancel={t('Fechar')} onDismiss={close}>
+      <FlatList data={store.favorites.filter(([id]) => id === chat)} keyExtractor={row => row[1]}
+        contentContainerStyle={{ padding: 16, gap: 16 }}
+        ListEmptyComponent={<Text style={[body(16), { color: T.text2 }]}>{t('Nenhuma mensagem favorita.')}</Text>}
+        renderItem={({ item: [, id] }) => {
+          const message = store.messageById(id);
+          return (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Pressable accessibilityRole="button" style={{ flex: 1, paddingVertical: 12 }}
+                onPress={() => { close(); store.launch(() => store.openHit(chat, id)); }}>
+                <Text numberOfLines={3} style={[body(16), { color: T.text }]}>
+                  {message?.conversationId === chat && message.text.trim() ? message.text : t('Abrir mensagem')}
+                </Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('Remover dos favoritos')}
+                style={{ padding: 14 }} onPress={() => store.toggleFavorite(chat, id)}>
+                <Icon name={Icons.Close} size={20} color={T.text2} />
+              </Pressable>
+            </View>
+          );
+        }} />
+    </Sheet>
   );
 }

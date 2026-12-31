@@ -5,7 +5,9 @@
 // how to see the app: the preview of that face grows into the real app, and in Completo the first
 // message types itself into #geral and goes (IntroHandoff.ts). The tour waits to be asked for
 // (Coach.tsx). Someone invited to a team skips it: the Tuca's welcome waits in their DM with him.
-import { L, LANGS, langName } from '../../../shared/lang'
+import { guardOf } from '../../../shared/actions'
+import { FELT_LOOK } from '../../../shared/felt'
+import { L, LANGS, langName, locale } from '../../../shared/lang'
 import { CATALOG, entryOf } from '../../../shared/connector-catalog'
 import { agentModel, aiState, autonomyChosen, isFastModel, backgroundModel, FIRST_AUTONOMY, GOALS, goalForText, needsSignIn, storedAutonomy, type Goal } from '../../../shared/onboarding'
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -62,7 +64,7 @@ import { AutonomyPick } from './AutonomyPick'
 import { EngineProblem } from './EngineProblem'
 import { explainEngineError } from '../../../shared/engine-errors'
 import { ENGINE_LOGOS } from '../engine-logos'
-import { AgentAvatar, Icon, TucaMark } from './ui'
+import { AgentAvatar, Icon, ownColor, TucaMark } from './ui'
 import { finishOnboarding, onboardingStep } from '../usage-onboarding'
 import { UsageLockNote } from './UsageSetting'
 import { USAGE_PRIVACY_URL } from '../../../shared/usage-telemetry'
@@ -188,6 +190,7 @@ export function Intro(): ReactNode {
         viewMode: mode,
         // Saved either way, ticked or not: the answer is the person's, not a default.
         telemetry: share,
+        telemetryInvited: true,
         onboarding: { ...o, done: true, channel: channelId }
       })
       finishOnboarding(share && !getState().settings.telemetryLock, mode, modelInfo(agent.modelId)?.engine)
@@ -294,7 +297,7 @@ function Bubble({ children, strong }: { children: ReactNode; strong?: boolean })
 function Face({ color, size, tilt = 0, style }: { color: AgentColor; size: number; tilt?: number; style?: CSSProperties }): ReactNode {
   return (
     <span className="intro-face" style={{ ...style, transform: `rotate(${tilt}deg)` }} aria-hidden>
-      <AgentAvatar agent={{ name: '', color }} size={size} />
+      <AgentAvatar agent={{ name: '', color, ...FELT_LOOK }} size={size} />
     </span>
   )
 }
@@ -668,7 +671,7 @@ function ShareUsage({ on, lock, onChange }: { on: boolean; lock?: 'do_not_track'
         <input type="checkbox" checked={on} disabled={!!lock} onChange={(e) => onChange(e.target.checked)} />
         <span className="intro-share__text">
           <b>{L('ui.intro.helpImproveTucano')}</b>
-          <span>{L('ui.intro.sendsUsageNumbersHowMany')}</span>
+          <span>{L('ui.intro.sendsHowTheAppIsUsed')}</span>
         </span>
       </label>
       <p className="intro-share__more">
@@ -1434,9 +1437,10 @@ function Born(p: { agent: Agent; goal: Goal; patch: (a: Partial<Agent>) => void;
   const name = agent.name.trim() || L('ui.intro.yourAgent')
   const offered = goal.connector && CATALOG.find((e) => e.id === goal.connector!.id)
   const settingsLevel = useStore((s) => s.settings.autonomy)
-  const guard = useStore((s) => s.settings.outsideGuard ?? true)
+  const settings = useStore((s) => s.settings)
   return (
-    <div className="intro__split">
+    // The whole screen takes the agent's color (styles.css, .intro-tint), and changes with it.
+    <div className={`intro__split intro-tint c-${agent.color}`} style={ownColor(agent)}>
       <div className="intro-art intro-art--lilac">
         <div className="intro-art__say">
           <TucaMark size={44} />
@@ -1488,7 +1492,7 @@ function Born(p: { agent: Agent; goal: Goal; patch: (a: Partial<Agent>) => void;
               </li>
             ))}
           </ul>
-          <AutonomyPick name={name} value={autonomyChosen(agent.autonomy, settingsLevel)} guard={guard} onPick={(level) => p.patch({ autonomy: storedAutonomy(level, settingsLevel) })} />
+          <AutonomyPick name={name} value={autonomyChosen(agent.autonomy, settingsLevel)} guard={guardOf(agent, settings)} onPick={(level) => p.patch({ autonomy: storedAutonomy(level, settingsLevel) })} />
           {goal.connector && (
             <div className="intro-offer">
               {offered ? <CatalogLogo entry={offered} size={22} /> : <Icon name="plug" size={17} />}
@@ -1518,7 +1522,7 @@ function Born(p: { agent: Agent; goal: Goal; patch: (a: Partial<Agent>) => void;
         </div>
       </section>
       {connecting && goal.connector && (
-        <Modal title={L('ui.intro.connectAnAccount')} className="intro-connect" onClose={() => setConnecting(false)}>
+        <Modal usage="connector_setup" title={L('ui.intro.connectAnAccount')} className="intro-connect" onClose={() => setConnecting(false)}>
           <ConnectorGrid status={STATUS()} query={goal.connector.id.startsWith('google-') ? `Google ${goal.connector.id.slice(7)}` : goal.connector.id} onManage={() => setConnecting(false)} />
         </Modal>
       )}
@@ -1537,7 +1541,7 @@ function Adjust({ agent, goal, onUse, onBack }: { agent: Agent; goal: Goal; onUs
     void ensureTuca(agent.modelId).then(
       (r) => {
         // What he's adjusting, written for the person to finish and send (unless they're typing something).
-        if (!composerDraft(r.conversationId).trim()) setComposerDraft(r.conversationId, L('ui.intro.iWantToAdjustNameBeforeBringing', { name: agent.name, tagline: goal.tagline.toLowerCase(), charAt: goal.tagline.charAt(0).toLowerCase(), tagline2: goal.tagline.slice(1) }))
+        if (!composerDraft(r.conversationId).trim()) setComposerDraft(r.conversationId, L('ui.intro.iWantToAdjustNameBeforeBringing', { name: agent.name, tagline: goal.tagline.toLocaleLowerCase(locale()), charAt: goal.tagline.charAt(0).toLocaleLowerCase(locale()), tagline2: goal.tagline.slice(1) }))
         setConv(r.conversationId)
       },
       (e: unknown) => setError(e instanceof Error ? e.message : String(e))
@@ -1553,7 +1557,7 @@ function Adjust({ agent, goal, onUse, onBack }: { agent: Agent; goal: Goal; onUs
         <div className="intro-chat">
           {conv && tuca ? (
             <UseDraft.Provider value={(d) => onUse(d)}>
-              <MessageList messages={messages} conversationId={conv} />
+              <MessageList messages={messages} conversationId={conv} days={false} />
               <Composer conversationId={conv} members={[tuca]} placeholder={L('ui.intro.writeToTuca')} />
             </UseDraft.Provider>
           ) : (

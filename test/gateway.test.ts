@@ -42,6 +42,21 @@ describe('Gateway', () => {
     await client.close()
   })
 
+  // A long page or a connector's answer cut in the middle of an emoji: the half that is left ("\\ud83d" in JSON)
+  // is refused by a strict reader, and the whole answer with it.
+  it('leaves out the half of an emoji a cut left, and keeps whole ones', async () => {
+    const image = { type: 'image' as const, data: 'aGk=', mimeType: 'image/png' }
+    const s = gateway.open({ tools: [tool('read_page')], call: async () => ({ content: [{ type: 'text', text: `${'Party 🎉 time 🎉'.slice(0, 15)}…` }, image] }) })
+    const res = await fetch(s.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'read_page', arguments: {} } })
+    })
+    const sent = await res.text()
+    expect(sent).not.toMatch(/\\ud[89a-f]/i)
+    expect(JSON.parse(sent)).toMatchObject({ result: { content: [{ type: 'text', text: 'Party 🎉 time …' }, image] } })
+  })
+
   it('rejects unknown and revoked URLs', async () => {
     const s = gateway.open({ tools: [tool('ask_user')], call: async () => textResult('ok') })
     const base = s.url.replace(/[a-f0-9]{48}$/, '')

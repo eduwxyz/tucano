@@ -5,15 +5,19 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { L, locale } from '../shared/lang'
 import { firstSentence } from '../shared/errors'
+import { noteText, resultNote, cardText } from '../shared/result'
 import type { CoreEvent } from '../shared/rpc'
-import { cleanTimes, dateAt, describeSchedule, isoDay, MAX_AGENT_ROUTINES, MAX_TIMES, nextRun, routineCap, validDate, validTime, type Schedule, type Agent, type Connector, type Conversation, type Message, type Routine, type RoutineInput, type RunStatus, type Trigger } from '../shared/types'
+import { cleanTimes, dateAt, describeSchedule, isoDay, MAX_AGENT_ROUTINES, MAX_TIMES, nextRun, QUIET_DAY_MAX, QUIET_IDLE_STOP, QUIET_MAX, QUIET_MIN, routineCap, validDate, validTime, type Schedule, type Agent, type Connector, type Conversation, type Message, type Routine, type RoutineInput, type RunStatus, type Trigger } from '../shared/types'
 import type { Db } from './db'
 import { routineCut } from './access-policy'
 import { nodeOf } from '../shared/node-link'
 import { errorReason } from './connectors'
+import { eventBody } from './event-body'
 import type { ToolDef } from './gateway'
+import { serviceOf, type Headers } from './hook-checks'
 import type { RoutineEvent } from './runs'
 import { questionHeadline, questionsOf } from '../shared/questions'
+import { progressOf } from './jobs'
 
 export { MAX_AGENT_ROUTINES } // the default; each agent's own is agent.maxRoutines
 
@@ -102,12 +106,12 @@ const MAX_SEEN = 500 // item ids remembered per connector trigger
 // A lent computer (shared/node-link.ts) is reached only by an agent working for its person; a check that
 // runs on its own, for whoever made the routine, would read it for someone else.
 const NOT_A_TRIGGER = (): string => L('core.routines.lentComputerCantBeATrigger')
-export const MAX_EVENT_CHARS = 6_000
 const MAX_QUEUED = 20 // calls from outside waiting for a routine's run to end
 
 // Learning a service name or recording a poll is bookkeeping, not a new trigger.
 function triggerConfig(t?: Trigger): unknown {
   if (t?.kind === 'webhook') return [t.kind, t.token, t.outside?.id, t.outside?.check, t.outside?.pausedAt]
+  if (t?.kind === 'quiet') return [t.kind, t.minutes]
   return t && [t.kind, t.connectorId, t.tool, t.args, t.everyMinutes]
 }
 
@@ -118,6 +122,8 @@ export interface RoutineDeps {
   runner: {
     runRoutine(r: Routine, when: Firing): Promise<Message | undefined>
     retryRoutine?(r: Routine, when: Firing, messageId: string): Promise<Message | undefined>
+    quietSince?(conversationId: string): number | undefined // since when nothing happens there; undefined: something does
+    planBack?(agentId: string): Promise<number | undefined> // when the agent's plan is back, if every login it could use is out
   }
   connectors?: { call(id: string, tool: string, args: Record<string, unknown>): Promise<CallToolResult>; list(): Connector[] }
   connectorsReady?: () => Promise<void> | undefined // settles when the connectors connecting have finished (or failed); undefined when none is
@@ -131,8 +137,8 @@ export interface RoutineDeps {
   ran?: (run: RoutineRunReport) => void // each run that ended, for the usage data: how it started, how it ended, how long
 }
 
-// What set a run off: the clock, a call from outside, "Rodar agora", or a connector's new item.
-export type RoutineStart = 'schedule' | 'webhook' | 'manual' | 'event'
+// What set a run off: the clock, a call from outside, "Rodar agora", a connector's new item, or its conversation going quiet.
+export type RoutineStart = 'schedule' | 'webhook' | 'manual' | 'event' | 'quiet'
 export interface RoutineRunReport {
   trigger: RoutineStart
   status: RunStatus | 'none' // 'none': it didn't start (no reply)
@@ -143,6 +149,7 @@ export class Routines {
   private running = new Set<string>()
   private revisions = new Map<string, symbol>()
   private checking = new Map<string, symbol>()
+  private waking = new Set<string>() // quiet triggers being looked at (quiet)
 
   private invalidate(id: string): void {
     this.revisions.set(id, Symbol())
@@ -183,6 +190,7 @@ export class Routines {
     for (const r of this.deps.db.routines()) {
       if (r.enabled && r.trigger?.kind === 'webhook') this.drain(r.id)
       if (r.enabled && r.trigger?.kind === 'poll' && now - (r.trigger.checkedAt ?? 0) >= r.trigger.everyMinutes * 60_000) void this.check(r)
+      if (r.enabled && r.trigger?.kind === 'quiet') void this.quiet(r, now)
       if (!r.enabled || r.trigger || r.nextAt === undefined || r.nextAt > now) continue
       // Of the times it missed (asleep, closed), the latest within LATE_GRACE_MS runs, once.
       const scheduledAt = lastMissed(r.schedule, r.nextAt, now)
@@ -264,6 +272,12 @@ export class Routines {
   private cleanTrigger(t: Trigger, prev?: Trigger): Trigger {
     // Its address from outside (hooks-outside.ts) is turned on, off and changed there, never by the form.
     if (t.kind === 'webhook') return prev?.kind === 'webhook' ? { kind: 'webhook', token: prev.token, ...(prev.outside ? { outside: prev.outside } : {}) } : { kind: 'webhook', token: randomBytes(18).toString('base64url') }
+    // Saved again, it starts over on what moved nothing; what it ran today still counts.
+    if (t.kind === 'quiet') {
+      const minutes = Math.round(Number(t.minutes))
+      if (!Number.isFinite(minutes)) throw new Error(L('core.routines.quietPickHowLong'))
+      return { kind: 'quiet', minutes: Math.min(QUIET_MAX, Math.max(QUIET_MIN, minutes)), ...(prev?.kind === 'quiet' && prev.fired?.length ? { fired: prev.fired } : {}) }
+    }
     const tool = this.deps.db.tools(t.connectorId).find((x) => x.name === t.tool)
     const c = this.deps.connectors?.list().find((x) => x.id === t.connectorId)
     if (!c) throw new Error(L('core.routines.pickAConnector'))
@@ -325,7 +339,7 @@ export class Routines {
       const gone = [...known].filter((k) => !listed.has(k))
       const keep = [...here, ...gone.slice(Math.max(0, gone.length - Math.max(0, MAX_SEEN - here.length)))]
       this.store({ ...latest, trigger: { ...latest.trigger, seen: keep, checkedAt: this.now(), error: undefined } })
-      if (next && latest.enabled) this.fire(r.id, { scheduledAt: this.now(), late: false, event: { source, title: next.title, body: next.body } }, fresh.length > 1)
+      if (next && latest.enabled) this.fire(r.id, { scheduledAt: this.now(), late: false, event: { source, title: next.title, ...eventBody(next.body) } }, fresh.length > 1)
     } catch (e) {
       const latest = current()
       if (latest?.trigger?.kind === 'poll') this.store({ ...latest, trigger: { ...latest.trigger, checkedAt: this.now(), error: e instanceof Error ? e.message : String(e) } })
@@ -335,13 +349,13 @@ export class Routines {
   }
 
   // A call to http://127.0.0.1:WEBHOOK_PORT/gatilho/<token>, from something on this Mac.
-  webhook(token: string, body: string): 'ok' | 'unknown' | 'busy' | 'paused' {
+  webhook(token: string, body: string, headers: Headers = {}): 'ok' | 'unknown' | 'busy' | 'paused' {
     if (this.deps.paused?.()) return 'paused'
     const r = this.deps.db.routines().find((x) => x.trigger?.kind === 'webhook' && x.trigger.token === token)
     if (!r || !r.enabled) return 'unknown'
     if (this.running.has(r.id)) return 'busy'
     const text = body.trim()
-    this.fire(r.id, { scheduledAt: this.now(), late: false, event: { source: L('core.routines.localCall'), title: text.split('\n')[0]!.slice(0, 120) || L('core.routines.callWithNoContent'), body: text.slice(0, MAX_EVENT_CHARS) || L('core.routines.empty') } })
+    this.fire(r.id, { scheduledAt: this.now(), late: false, event: { source: L('core.routines.localCall'), title: text.split('\n')[0]!.slice(0, 120) || L('core.routines.callWithNoContent'), ...eventBody(text || L('core.routines.empty'), serviceOf(headers) === 'github') } })
     return 'ok'
   }
 
@@ -489,7 +503,92 @@ export class Routines {
   setEnabled(id: string, on: boolean): Routine | undefined {
     const r = this.deps.db.routine(id)
     if (!r) return undefined
-    return this.restore({ ...r, enabled: on })
+    // A quiet one turned back on starts over on what moved nothing.
+    const trigger = on && r.trigger?.kind === 'quiet' ? { ...r.trigger, idle: 0 } : r.trigger
+    return this.restore({ ...r, enabled: on, ...(trigger ? { trigger } : {}) })
+  }
+
+  // A quiet trigger: once nothing has happened in its conversation for its minutes, its agent is woken
+  // to keep the work going there. Not while something runs or waits to try again in it (quietSince),
+  // not while every login the agent could use is out of its plan, at most QUIET_DAY_MAX times a day.
+  // Each run is judged when the next one is due: QUIET_IDLE_STOP in a row whose work moved nothing
+  // (src/core/jobs.ts, progressOf), and it turns itself off and says so where it runs.
+  private async quiet(r: Routine, now: number): Promise<void> {
+    const t = r.trigger
+    if (t?.kind !== 'quiet' || this.running.has(r.id) || this.waking.has(r.id)) return
+    const since = this.deps.runner.quietSince?.(r.conversationId)
+    if (since === undefined) return
+    const fired = (t.fired ?? []).filter((at) => now - at < 86_400_000)
+    const lastActivity = Math.max(since, r.lastAt ?? 0, fired.at(-1) ?? 0)
+    if (now - lastActivity < t.minutes * 60_000) return
+    if (fired.length >= QUIET_DAY_MAX) return
+    this.waking.add(r.id)
+    let back: number | undefined
+    try {
+      back = await this.deps.runner.planBack?.(r.agentId)
+    } finally {
+      this.waking.delete(r.id)
+    }
+    if (back !== undefined && back > now) return
+    // Re-check after awaiting planBack: a message or reply may have started in the meantime.
+    const sinceAfter = this.deps.runner.quietSince?.(r.conversationId)
+    if (sinceAfter === undefined) return
+    const latest = this.deps.db.routine(r.id)
+    if (!latest?.enabled || latest.trigger?.kind !== 'quiet' || this.running.has(r.id)) return
+    const lt = latest.trigger
+    const firedLatest = (lt.fired ?? []).filter((at) => now - at < 86_400_000)
+    const afterActivity = Math.max(sinceAfter, latest.lastAt ?? 0, firedLatest.at(-1) ?? 0)
+    if (now - afterActivity < lt.minutes * 60_000 || firedLatest.length >= QUIET_DAY_MAX) return
+    const last = latest.lastMessageId
+    const judged = !last || last === lt.judged
+    // A person who wrote here or decided an approval since the last run starts the count over, that
+    // run included: the agent gets QUIET_IDLE_STOP runs from there. Only a person: the teammates the run
+    // called in, and the note of a job that stopped, are that run's own work, and counting them would
+    // keep a run that moves nothing from ever stopping.
+    const lastAt = last ? (this.deps.db.message(last)?.at ?? 0) : 0
+    const personActed = !!last && this.deps.db.personActedSince(r.conversationId, lastAt)
+    const idle = personActed ? 0 : judged ? (lt.idle ?? 0) : this.movedNothing(last) ? (lt.idle ?? 0) + 1 : 0
+    const trigger = { ...lt, fired: [...firedLatest, now], idle, ...(last ? { judged: last } : {}) }
+    if (idle >= QUIET_IDLE_STOP) {
+      // While approvals or questions still wait on a person here, hold off without turning the routine off:
+      // it stays quiet until a person answers or writes here, then resumes on its own.
+      // Kept only when it changes: held, it's looked at every tick, and each save goes to every screen.
+      if (this.hasWaiting(r.conversationId, now)) {
+        const held = { ...trigger, fired: firedLatest }
+        if (JSON.stringify(held) !== JSON.stringify(lt)) this.store({ ...latest, trigger: held })
+        return
+      }
+      return this.tired({ ...latest, trigger: { ...trigger, fired: firedLatest } })
+    }
+    this.store({ ...latest, trigger })
+    this.fire(r.id, { scheduledAt: now, late: false }, false, 'quiet')
+  }
+
+  private hasWaiting(conversationId: string, now: number): boolean {
+    const { db } = this.deps
+    if (db.pendingApprovalsIn(conversationId).some((a) => a.expiresAt > now)) return true
+    return db.openQuestions().some((q) => q.conversationId === conversationId)
+  }
+
+  // Whether the work a run set off moved nothing: its job got nothing done, nor did the reply itself.
+  private movedNothing(replyId: string): boolean {
+    const reply = this.deps.db.message(replyId)
+    if (!reply?.run) return false
+    const job = reply.run.job ? this.deps.db.job(reply.run.job) : undefined
+    return !job?.done.length && progressOf(reply.run).length === 0
+  }
+
+  // Woken for nothing too many times in a row: off, with a note where it runs and a notice.
+  private tired(r: Routine): void {
+    const { db, emit } = this.deps
+    this.store({ ...r, enabled: false, nextAt: undefined })
+    const text = L('core.routines.quietTurnedItselfOff', { name: r.name, n: QUIET_IDLE_STOP })
+    const note: Message = { id: randomUUID(), conversationId: r.conversationId, author: { kind: 'system' }, text, at: this.now() }
+    db.saveMessage(note)
+    emit({ type: 'message', message: note })
+    // Unlike a run, going off is something to act on: a team's routine nobody watches tells the owner.
+    const to = r.scope === 'channel' ? (r.watchers?.length ? r.watchers : [db.ownerId()]) : r.owner ? [r.owner] : undefined
+    this.deps.notify?.(`${agentName(db, r.agentId)} · ${r.name}`, text, r.conversationId, undefined, to)
   }
 
   // Routines on again (their person came back): each from its next time.
@@ -580,10 +679,11 @@ export class Routines {
         const latest = this.deps.db.routine(id)
         if (latest) this.store({ ...latest, lastAt: this.now(), lastMessageId: reply.id })
         const title = `${agentName(this.deps.db, r.agentId)} · ${r.name}`
-        const fullText = reply.run?.status === 'done' ? reply.text.trim() : ''
+        const card = reply.run?.status === 'done' ? reply.run.result : undefined
+        const fullText = reply.run?.status === 'done' ? [reply.text.trim(), card && cardText(card)].filter(Boolean).join('\n\n') : ''
         // A person's routine tells them; the team's, only who asked to be told.
         const to = (latest ?? r).scope === 'channel' ? ((latest ?? r).watchers ?? []) : (latest ?? r).owner ? [(latest ?? r).owner!] : undefined
-        if (!to || to.length) this.deps.notify?.(title, outcome(reply), r.conversationId, fullText || undefined, to)
+        if (!to || to.length) this.deps.notify?.(title, card ? `${card.title}. ${outcome(reply)}` : outcome(reply), r.conversationId, fullText || undefined, to)
       })
       .catch((e: unknown) => console.error('[routines]', e))
       .finally(() => {
@@ -628,7 +728,8 @@ export async function retrying(
     return saved
   }
   const plain = (e: string | undefined): string => (e ?? L('core.routines.failed')).replace(/[.\s]+$/, '')
-  for (let i = 0; i < RETRY_WAITS_MS.length && reply?.run?.status === 'failed'; i++) {
+  // One the runner already waits to try again by itself (a plan's window, the network) is left to it.
+  for (let i = 0; i < RETRY_WAITS_MS.length && reply?.run?.status === 'failed' && !reply.run.retryAt; i++) {
     const wait = RETRY_WAITS_MS[i]!
     const base = reply.run.error ?? ''
     const min = Math.round(wait / 60_000)
@@ -671,11 +772,8 @@ export function outcome(reply: Message): string {
     case 'stopped':
       return L('core.routines.wasInterrupted')
   }
-  const plain = reply.text
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/[#*_`>[\]]|\(https?:[^)]*\)/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
+  // Handed over as a card: what's left for the person, or what came of it.
+  const plain = reply.run?.result ? resultNote(reply.run.result) : noteText(reply.text)
   return plain.length > 140 ? `${plain.slice(0, 139)}…` : plain || L('core.routines.done')
 }
 
@@ -695,10 +793,10 @@ export function eventItems(text: string): EventItem[] {
   try {
     data = JSON.parse(text)
   } catch {
-    return [{ key: hash(text), title: L('core.routines.answerChanged'), body: text.slice(0, MAX_EVENT_CHARS), whole: true }]
+    return [{ key: hash(text), title: L('core.routines.answerChanged'), body: text, whole: true }]
   }
   const list = findList(data, 0)
-  if (!list) return [{ key: hash(text), title: L('core.routines.answerChanged'), body: text.slice(0, MAX_EVENT_CHARS), whole: true }]
+  if (!list) return [{ key: hash(text), title: L('core.routines.answerChanged'), body: text, whole: true }]
   return list.map((o) => {
     const pick = (...keys: string[]): string | undefined => keys.map((k) => o[k]).find((v): v is string | number => typeof v === 'string' || typeof v === 'number')?.toString()
     const json = JSON.stringify(o, null, 1)
@@ -706,7 +804,7 @@ export function eventItems(text: string): EventItem[] {
     const title = pick('title', 'name', 'subject', 'summary') ?? id ?? json.slice(0, 80)
     // Linear's id is already the readable one (OAB-65); a uuid isn't.
     const ref = pick('identifier', 'number', 'key') ?? (id && id.length <= 20 && !/^[0-9a-f-]+$/i.test(id) ? id : undefined)
-    return { key: id ?? hash(json), title: ref && ref !== title ? `${ref} · ${title}` : title, body: json.slice(0, MAX_EVENT_CHARS) }
+    return { key: id ?? hash(json), title: ref && ref !== title ? `${ref} · ${title}` : title, body: json }
   })
 }
 

@@ -4,7 +4,7 @@
 Qualquer agente pede trabalho a outro, e a resposta volta pra quem pediu. Quando um **responde a** outro, o de cima divide o trabalho com os de baixo: você fala com um só.
 
 ## Montar
-Em **Time**, na barra lateral, cada agente é um cartão num quadro: arraste o fundo pra andar, ⌘ e rolar (ou pinça) pro zoom. Sem ninguém ligado, escolha **Quem fica no topo**.
+No ícone de organograma, em **Agentes**, cada agente é um cartão num quadro: arraste o fundo pra andar, ⌘ e rolar (ou pinça) pro zoom. Sem ninguém ligado, escolha **Quem fica no topo**.
 - **Ligar**: puxe a bolinha de baixo de um cartão até quem vai responder a ele, ou a de cima até quem ele vai responder.
 - **Desligar**: clique na linha e no **×** (ou Delete). **Desfazer**: ⌘Z.
 - **Arrumar**: arrastar um cartão leva o time junto (⌥: só ele). **Organizar** volta ao desenho automático.
@@ -38,7 +38,7 @@ Diga a quem pediu pra cancelar: quem fazia para, e o que ele pediu adiante. **Pa
 Falha que passa (internet, janela do plano, computador desligado) espera e tenta de novo sozinha. As outras voltam na hora pra quem pediu, que passa a outro, faz de outro jeito ou te pergunta. Passou do prazo: avisa uma vez. O app fechou: continua quando abrir.
 
 ## Limites
-Até 5 pedidos por resposta, 12 em aberto por agente e 5 seguidos num mesmo trabalho.
+Até 10 pedidos por resposta, 24 em aberto por agente e 5 seguidos num mesmo trabalho.
 
 ## Time de pessoas e arquivo de time
 Com mais pessoas, um pedido só chega a canais que quem pediu vê. **Exportar time** leva quem responde a quem.

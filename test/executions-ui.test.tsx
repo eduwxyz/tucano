@@ -186,7 +186,7 @@ describe('Executions', () => {
 })
 
 describe('getting to Executions', () => {
-  const usage = { monthStart: Date.now() - 86_400_000, daysInMonth: 30, total: 100, replies: 1, apiUsd: 0, avgMs: 1000, days: [{ a1: 100 }], who: [{ id: 'a1', tokens: 100, replies: 1, avgMs: 1000 }], models: [] }
+  const usage = { monthStart: Date.now() - 86_400_000, daysInMonth: 30, total: 100, raw: 100, cacheRead: 0, replies: 1, apiUsd: 0, avgMs: 1000, days: [{ a1: 100 }], who: [{ id: 'a1', tokens: 100, replies: 1, avgMs: 1000 }], models: [] }
   const report: Report = {
     since: Date.now() - 86_400_000,
     until: Date.now() + 86_400_000,
@@ -216,6 +216,14 @@ describe('getting to Executions', () => {
     expect(text()).toContain('Executions')
     expect(text()).not.toContain('Recent receipts')
     for (const kept of ['By agent', 'By model', 'Behind the scenes']) expect(text()).toContain(kept)
+  })
+
+  it("in Usage and limits, shows the month's every token and how much of it came from the cache", async () => {
+    loadUsage.mockResolvedValue({ ...usage, total: 2_400, raw: 10_500, cacheRead: 9_000, lastMonthRaw: 5_250, days: [{ a1: 10_500 }] })
+    await render(<UsagePage />)
+
+    expect(text()).toContain('10.5ktokens86% re-read from the cache') // not the weighted 2.4k
+    expect(text()).toContain(' 100% vs. the same point in') // the delta, raw against raw: 10 500 vs 5 250
   })
 
   it('is in Portuguese on the Report and in Usage too', async () => {

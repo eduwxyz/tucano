@@ -1,12 +1,14 @@
 // Builds the published site into dist/. Each page is one file we edit, with Portuguese and
 // English side by side, and comes out twice: in Portuguese and in English, each at its own
-// address with its own title, description, canonical address, hreflang links and structured
-// data (what search engines and AI answers read), plus the sitemap.
+// address with only its own language's text and its own title, description, canonical address,
+// hreflang links and structured data (what search engines and AI answers read), plus the sitemap.
 // The guides (guias/, docs/) are written in Markdown instead, one file per language, and come out
 // through guia.html, with an index per section and llms.txt (see guias/README.md). Every page gets
 // the home page's PostHog snippet.
 // `npx wrangler deploy` runs it first (wrangler.jsonc); `node build.mjs` to see dist/ by hand.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { readGuide } from './guides.mjs'
 
 const SITE = 'https://tucano.sh'
@@ -20,11 +22,57 @@ function swap(html, from, to, file) {
   return html.replace(from, () => to)
 }
 
+// The day a page's file last changed, for the sitemap's lastmod: its last commit, or today when it has
+// changes not committed yet (or there's no git, as in the tests' copy). Not the day of the build: a
+// lastmod that moves on every deploy is one search engines learn to ignore.
+const TODAY = new Date().toISOString().slice(0, 10)
+function lastChange(file) {
+  try {
+    const opts = { cwd: fileURLToPath(here('.')), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
+    if (execFileSync('git', ['status', '--porcelain', '--', file], opts).trim()) return TODAY
+    return execFileSync('git', ['log', '-1', '--format=%cs', '--', file], opts).trim() || TODAY
+  } catch {
+    return TODAY
+  }
+}
+
 const text = (html) => html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim()
 const inLang = (html, lang) => {
   const m = html.match(new RegExp(`<span lang="${lang}">([\\s\\S]*?)</span>(?=<span lang=|$)`))
   if (!m) throw new Error(`build.mjs: no ${lang} text in ${html.slice(0, 80)}`)
   return text(m[1])
+}
+
+// A page in one language: every element marked with the other language goes, with what's inside it.
+// The CSS already hid them, but search engines and AI crawlers read the HTML, not what's on screen,
+// and got both languages, interleaved, at both addresses. <script> and <style> stay as written: the
+// scripts draw some texts in both languages and the CSS hides the other one, as before.
+const VOID = new Set(['br', 'img', 'input', 'source', 'track', 'meta', 'link', 'hr', 'wbr'])
+function onlyLang(html, lang, file) {
+  const other = lang === 'en' ? 'pt-BR' : 'en'
+  const parts = html.split(/(<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>)/)
+  return parts.map((part, i) => {
+    if (i % 2) return part
+    const open = new RegExp(`<([a-zA-Z][a-zA-Z0-9]*)\\b[^>]*\\slang="${other}"[^>]*>`, 'g')
+    let res = ''
+    let at = 0
+    for (let m; (m = open.exec(part));) {
+      const tag = m[1].toLowerCase()
+      if (tag === 'html') continue
+      let end = m.index + m[0].length
+      if (!VOID.has(tag)) {
+        const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'gi')
+        re.lastIndex = end
+        let depth = 1
+        for (let t; depth && (t = re.exec(part));) { depth += t[1] ? -1 : 1; end = re.lastIndex }
+        if (depth) throw new Error(`build.mjs: <${tag} lang="${other}"> never closes in ${file}`)
+      }
+      res += part.slice(at, m.index)
+      at = end
+      open.lastIndex = end
+    }
+    return res + part.slice(at)
+  }).join('')
 }
 
 // The questions of a page (the block marked data-faq, or the home page's "Perguntas"), in each language.
@@ -113,7 +161,7 @@ if (TURNSTILE_SITE_KEY.startsWith('1x0000')) console.warn('build.mjs: the waitli
     faqPage(faq, lang, urls[lang]),
   ])
 
-  out['index.html'] = swap(src.replace(/ data-en-href="[^"]*"/g, ''), '</head>', `${data('pt-BR')}</head>`, file)
+  out['index.html'] = onlyLang(swap(src.replace(/ data-en-href="[^"]*"/g, ''), '</head>', `${data('pt-BR')}</head>`, file), 'pt-BR', file)
 
   let e = src
   e = swap(e, '<html lang="pt-BR">', '<html lang="en">', file)
@@ -121,14 +169,15 @@ if (TURNSTILE_SITE_KEY.startsWith('1x0000')) console.warn('build.mjs: the waitli
   e = swap(e, `id="metaDesc" content="${META['pt-BR'].desc}"`, `id="metaDesc" content="${META.en.desc}"`, file)
   e = swap(e, `id="ogTitle" content="${META['pt-BR'].title}"`, `id="ogTitle" content="${META.en.title}"`, file)
   e = e.replace(/id="ogDesc" content="[^"]+"/, `id="ogDesc" content="${META.en.og}"`)
-  e = e.replace(/property="og:image:alt" content="[^"]+"/, 'property="og:image:alt" content="Tucano: Your AI agent team. Your rules."')
+  e = e.replace(/property="og:image:alt" content="[^"]+"/, 'property="og:image:alt" content="Tucano: Your AI team. They work. You approve."')
+  e = e.replaceAll('/assets/brand/og.png?v=2', '/assets/brand/og-en.png?v=2')
   e = swap(e, `<meta property="og:url" content="${SITE}/">`, `<meta property="og:url" content="${SITE}/en/">`, file)
   e = swap(e, '<meta property="og:locale" content="pt_BR">\n<meta property="og:locale:alternate" content="en_US">', '<meta property="og:locale" content="en_US">\n<meta property="og:locale:alternate" content="pt_BR">', file)
   e = swap(e, `<link rel="canonical" href="${SITE}/">`, `<link rel="canonical" href="${SITE}/en/">`, file)
   e = e.replace(/(href|src)="assets\//g, '$1="../assets/')
   e = e.replace(/href="(\/[^"]*)" data-en-href="([^"]*)"/g, 'href="$2"')
-  out['en/index.html'] = swap(e, '</head>', `${data('en')}</head>`, file)
-  sitemap.push(urls)
+  out['en/index.html'] = onlyLang(swap(e, '</head>', `${data('en')}</head>`, file), 'en', file)
+  sitemap.push({ ...urls, lastmod: lastChange(file) })
 }
 
 // ---------- the other pages: Portuguese as written, English in data-en and data-en-href ----------
@@ -138,8 +187,13 @@ const PAGES = [
   { file: 'alternativa-hermes.html', 'pt-BR': 'alternativa-hermes/', en: 'en/hermes-alternative/' },
   { file: 'suporte.html', 'pt-BR': 'suporte/', en: 'en/support/' },
   { file: 'privacidade.html', 'pt-BR': 'privacidade/', en: 'en/privacy/', faq: false }, // no questions: no FAQPage
-  { file: 'pro.html', 'pt-BR': 'pro/', en: 'en/pro/' },
-  { file: 'obrigado.html', 'pt-BR': 'pro/obrigado/', en: 'en/pro/thanks/', faq: false },
+  { file: 'termos.html', 'pt-BR': 'termos/', en: 'en/terms/', faq: false },
+  { file: 'recarga.html', 'pt-BR': 'recarga/', en: 'en/top-up/', faq: false },
+  // After paying: noindex, so not in the sitemap either.
+  { file: 'obrigado.html', 'pt-BR': 'pro/obrigado/', en: 'en/pro/thanks/', faq: false, sitemap: false },
+  // Where a Tucano server sends people to sign in: its address carries their email, so no analytics,
+  // and it's no page to find by search.
+  { file: 'entrar.html', 'pt-BR': 'entrar/', en: 'en/sign-in/', faq: false, analytics: false, sitemap: false },
 ]
 
 // The home page's look and its Tucano Pro script, for the pages that ask for them (pro.html):
@@ -165,7 +219,7 @@ for (const page of PAGES) {
     ...(faq ? [faqPage(faq, lang, urls[lang])] : []),
   ])
   if (src.includes('posthog.init')) throw new Error(`build.mjs: ${page.file} has its own PostHog; build.mjs adds the home page's`)
-  const head = (lang) => `${links(lang, urls)}${data(lang)}${ANALYTICS}</head>`
+  const head = (lang) => `${links(lang, urls)}${data(lang)}${page.analytics === false ? '' : ANALYTICS}</head>`
 
   // Portuguese: the data-en attributes go; English: they replace what they sit next to.
   const pt = src.replace(/ data-en(-href)?="[^"]*"/g, '')
@@ -174,9 +228,9 @@ for (const page of PAGES) {
   e = e.replace(/content="[^"]*" data-en="([^"]*)"/g, 'content="$1"')
   e = e.replace(/href="[^"]*" data-en-href="([^"]*)"/g, 'href="$1"')
   if (/ data-en(-href)?="/.test(e)) throw new Error(`build.mjs: a data-en in ${page.file} that isn't next to a content or href`)
-  out[`${page['pt-BR']}index.html`] = swap(pt, '</head>', head('pt-BR'), page.file)
-  out[`${page.en}index.html`] = swap(e, '</head>', head('en'), page.file)
-  sitemap.push(urls)
+  out[`${page['pt-BR']}index.html`] = onlyLang(swap(pt, '</head>', head('pt-BR'), page.file), 'pt-BR', page.file)
+  out[`${page.en}index.html`] = onlyLang(swap(e, '</head>', head('en'), page.file), 'en', page.file)
+  if (page.sitemap !== false) sitemap.push({ ...urls, lastmod: lastChange(page.file) })
 }
 
 // ---------- the guides: guias/<guide>/pt.md and en.md (and docs/, the same way) → pages and an index ----------
@@ -389,14 +443,16 @@ ${more}`,
   }
   out['llms.txt'] = `# Tucano
 
-> Tucano is a free, open-source (Apache-2.0) app for macOS, Windows and Linux where a team of AI agents works together in channels, like a work chat. Agents run on the Claude Code, Codex, Cursor, Grok, Cline, Hermes, OpenCode or Pi already set up on your computer, with no API key, and you decide what each agent can read, write, and what waits for your approval. Tucano Pro is the paid, hosted version.
+> Tucano is an AI team for a company's routine: agents that answer customers on WhatsApp, chase late payments and handle the recurring work, while a person approves what goes out. It's a free, open-source (Apache-2.0) app for macOS, Windows and Linux where the agents work together in channels, like a work chat, and run on the Claude Code, Codex, Cursor, Grok, Cline, Hermes, OpenCode or Pi already set up on the computer, with no API key. You decide what each agent can read and write, and what waits for your approval.
+
+Tucano Pro is the paid version we host, so the team works around the clock without a computer on: Pro (with your own AI), Pro + AI (AI included) and Business (for a team of people). Prices are on the home page, under "How much does it cost?".
 
 Every page exists in English and in Portuguese (pt-BR).
 
 ## Pages
 
 ${line('Tucano (home)', `${SITE}/en/`, 'what Tucano is, what it does, how to install it, questions')}
-${line('Tucano Pro', `${SITE}/en/pro/`, 'Tucano hosted for you, always on')}
+${line('Terms', `${SITE}/en/terms/`, 'the deal for the paid plans: Pro, Pro + AI and Business')}
 ${line('OpenClaw alternative', `${SITE}/en/openclaw-alternative/`, 'Tucano compared with OpenClaw, Hermes Agent and NanoClaw')}
 ${line('Hermes Agent alternative', `${SITE}/en/hermes-alternative/`, 'Tucano compared with Hermes Agent, which Tucano can run as an engine')}
 ${line('Grok Bot alternative', `${SITE}/en/grok-bot-alternative/`, 'Tucano compared with Grok Bot, MausBot, OpenBot and Rerun')}
@@ -408,10 +464,9 @@ ${blocks.join('\n\n')}
 }
 
 // ---------- the sitemap, with each page's two languages ----------
-const today = new Date().toISOString().slice(0, 10)
 const entries = sitemap.flatMap(({ lastmod, ...urls }) => {
   const alts = `<xhtml:link rel="alternate" hreflang="pt-BR" href="${urls['pt-BR']}"/><xhtml:link rel="alternate" hreflang="en" href="${urls.en}"/><xhtml:link rel="alternate" hreflang="x-default" href="${urls.en}"/>`
-  return [urls['pt-BR'], urls.en].map((u) => `  <url><loc>${u}</loc><lastmod>${lastmod || today}</lastmod>${alts}</url>`)
+  return [urls['pt-BR'], urls.en].map((u) => `  <url><loc>${u}</loc><lastmod>${lastmod || TODAY}</lastmod>${alts}</url>`)
 })
 out['sitemap.xml'] = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
@@ -425,5 +480,13 @@ for (const f of ['_headers', 'robots.txt']) cpSync(here(f), here(`dist/${f}`))
 for (const [path, html] of Object.entries(out)) {
   mkdirSync(new URL('.', here(`dist/${path}`)), { recursive: true })
   writeFileSync(here(`dist/${path}`), html)
+}
+// The page where the app's panels are written (src/panels-page): the app's own component, so it's built with the app's
+// tools. Without them there is no page, and that must never be how the site goes out.
+const APP = fileURLToPath(here('../'))
+if (existsSync(`${APP}vite.panels.config.ts`)) {
+  const vite = `${APP}node_modules/vite/bin/vite.js`
+  if (!existsSync(vite)) throw new Error('build.mjs: run `npm ci` in the repository first (dist/paineis is built with vite)')
+  execFileSync(process.execPath, [vite, 'build', '-c', 'vite.panels.config.ts', '--logLevel', 'warn'], { cwd: APP, stdio: 'inherit' })
 }
 console.log(`dist/: ${Object.keys(out).join(', ')}`)

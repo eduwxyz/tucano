@@ -71,6 +71,16 @@ struct AgentEditor: View {
                avatar: avatar, web: web, browser: browser, channels: channels, grants: grants.filter { $0.value != "none" })
     }
 
+    // Keep the original swatch selectable, even when it overrides the same named preset.
+    private var custom: String? {
+        guard let hex = existing?.customColor, hex.hasPrefix("#"), hex.count == 7,
+              UInt32(hex.dropFirst(), radix: 16) != nil else { return nil }
+        return hex
+    }
+
+    private var colors: [String] { (custom.map { [$0] } ?? []) + Models.colors }
+    private var tint: String { color == custom ? color : Theme.hex(color) }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -80,8 +90,8 @@ struct AgentEditor: View {
                         Text("Toque pra escolher o personagem").font(.caption).foregroundStyle(Theme.text3)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
-                                ForEach(Models.colors, id: \.self) { c in
-                                    Circle().fill(Theme.agent(c)).frame(width: 30, height: 30)
+                                ForEach(colors, id: \.self) { c in
+                                    Circle().fill(Theme.agent(c, custom: c == custom ? c : nil)).frame(width: 30, height: 30)
                                         .overlay { if c == color { Circle().strokeBorder(Theme.text, lineWidth: 2.5).padding(-4) } }
                                         .padding(4)
                                         .onTapGesture { withAnimation(.spring(duration: 0.25)) { color = c }; UISelectionFeedbackGenerator().selectionChanged() }
@@ -121,7 +131,7 @@ struct AgentEditor: View {
                         TextField("20", text: $limit).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 80)
                         Text("mi de tokens").foregroundStyle(Theme.text3)
                     }
-                    if limitMi == nil { Text("Use um número maior que zero.").font(.caption).foregroundStyle(Theme.danger) }
+                    if limitMi == nil { Text("Use um número, ou 0 pra não ter limite.").font(.caption).foregroundStyle(Theme.danger) }
                 }
                 Section {
                     Picker("Computador", selection: $computer) {
@@ -141,7 +151,7 @@ struct AgentEditor: View {
                                 Text("Não usa").tag("none"); Text("Só lê").tag("read"); Text("Lê e escreve").tag("read_write")
                             }
                         }
-                    } header: { Text("Conectores") } footer: { Text("Escrever e ações sensíveis ainda pedem sua aprovação.") }
+                    } header: { Text("Conectores") } footer: { Text("O que pede sua aprovação depende da autonomia do agente.") }
                 }
                 let all = store.conversations.filter(\.isChannel).sorted { $0.name < $1.name }
                 if !all.isEmpty {
@@ -181,7 +191,7 @@ struct AgentEditor: View {
             .alert("Não deu certo", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(error ?? "") }
-            .sheet(isPresented: $picking) { CharacterPicker(color: Theme.hex(color), selected: $avatar) }
+            .sheet(isPresented: $picking) { CharacterPicker(color: tint, selected: $avatar) }
             .confirmationDialog("", isPresented: $archiving) {
                 if let a = existing {
                     Button(a.archived ? "Trazer de volta" : "Arquivar", role: a.archived ? nil : .destructive) {
@@ -201,11 +211,11 @@ struct AgentEditor: View {
 
     private var preview: some View {
         ZStack {
-            Circle().fill(LinearGradient(colors: [Theme.agent(color).opacity(0.35), Theme.agent(color).opacity(0.1)], startPoint: .top, endPoint: .bottom))
+            Circle().fill(LinearGradient(colors: [Theme.agent(color, custom: tint).opacity(0.35), Theme.agent(color, custom: tint).opacity(0.1)], startPoint: .top, endPoint: .bottom))
             if let avatar {
-                LiveAvatar(definition: avatar, color: Theme.hex(color)).padding(14).allowsHitTesting(false).id(Characters.id(avatar)! + color)
+                LiveAvatar(definition: avatar, color: tint).padding(14).allowsHitTesting(false).id(Characters.id(avatar)! + color)
             } else {
-                RoundedRectangle(cornerRadius: 21, style: .continuous).fill(Theme.agent(color)).frame(width: 70, height: 70).overlay { HStack(spacing: 11) { eye; eye }.offset(y: -3) }
+                RoundedRectangle(cornerRadius: 21, style: .continuous).fill(Theme.agent(color, custom: tint)).frame(width: 70, height: 70).overlay { HStack(spacing: 11) { eye; eye }.offset(y: -3) }
             }
         }
         .frame(width: 130, height: 130)
@@ -231,10 +241,10 @@ struct AgentEditor: View {
 
     private var canSave: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && !handle.isEmpty && handleError == nil && limitMi != nil }
 
-    /// The monthly limit typed, in millions of tokens; nil when it isn't a number above zero (0 would stop the agent).
+    /// The monthly limit typed, in millions of tokens; nil when it isn't a number. 0 is no limit, as everywhere else.
     private var limitMi: Double? {
         let typed = limit.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
-        guard let n = Double(typed), n.isFinite, n > 0 else { return nil }
+        guard let n = Double(typed), n.isFinite, n >= 0 else { return nil }
         return n
     }
 
@@ -251,7 +261,7 @@ struct AgentEditor: View {
             }
             return
         }
-        name = a.name; handle = a.handle; handleTyped = true; role = a.role; color = a.color; avatar = a.avatar
+        name = a.name; handle = a.handle; handleTyped = true; role = a.role; color = custom ?? a.color; avatar = a.avatar
         instructions = a.raw["instructions"]?.plain ?? ""
         modelId = a.modelId.isEmpty ? "sonnet" : a.modelId
         effort = a.raw["effort"]?.plain ?? "medium"
@@ -274,8 +284,10 @@ struct AgentEditor: View {
         r["name"] = .string(name.trimmingCharacters(in: .whitespaces))
         r["handle"] = .string(handle)
         r["role"] = .string(role)
-        r["color"] = .string(color)
-        if existing?.color != color { r["customColor"] = nil } // a picked color wins over a color of one's own
+        if color != custom {
+            r["color"] = .string(color)
+            r["customColor"] = nil
+        }
         r["avatar"] = avatar
         r["instructions"] = .string(instructions)
         r["modelId"] = .string(modelId)
@@ -355,6 +367,7 @@ struct CharacterPicker: View {
 struct DraftCard: View {
     let message: Message
     let draft: AgentDraft
+    let replaced: Bool
     @Environment(Store.self) private var store
     @State private var open = false
     @State private var busy = false
@@ -362,7 +375,6 @@ struct DraftCard: View {
 
     var body: some View {
         let created = draft.agentId.flatMap(store.agent)
-        let replaced = store.timeline(message.conversationId).contains { $0.at > message.at && $0.run?.agentDraft != nil }
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Theme.agent(draft.color)).frame(width: 44, height: 44)
@@ -378,30 +390,48 @@ struct DraftCard: View {
             VStack(alignment: .leading, spacing: 5) {
                 Label("\(Models.label(draft.modelId)) · \(Models.efforts.first { $0.id == draft.effort }?.label ?? draft.effort)", systemImage: "sparkles")
                 Label(draft.web ? "Web ligada" : "Sem web", systemImage: "globe")
-                Label(access.isEmpty ? String(localized: "Sem conectores") : access, systemImage: "puzzlepiece.extension")
+                Label(store.proposedAccess(draft.grants), systemImage: "puzzlepiece.extension")
             }
             .font(.caption).foregroundStyle(Theme.text2)
             if let r = draft.reason, !r.isEmpty { Text(r).font(.caption).foregroundStyle(Theme.text3) }
+            if let max = draft.maxRoutines { Text("Máximo de rotinas: \(max)").font(.caption) }
+            if let rehearsal = draft.rehearsal {
+                DisclosureGroup("Ensaio (nada foi enviado)") { Text(rehearsal).font(.callout) }
+            }
             if let t = draft.task, !t.isEmpty { Text("Primeira tarefa: “\(t)”").font(.caption).foregroundStyle(Theme.text3) }
             if let error { Text(error).font(.caption).foregroundStyle(Theme.danger) }
-            if draft.state == "created" {
+            if !draft.supported {
+                FullAppDecision()
+            } else if draft.state == "created" {
                 HStack {
                     Pill(text: created.map { String(localized: "\($0.name) entrou no time") } ?? String(localized: "criado"), color: Theme.good)
                     Spacer()
                     if let created { Button("Abrir conversa") { Task { if let c = await store.dm(with: created) { store.go(.chat(c)) } } }.font(.subheadline.weight(.semibold)) }
                 }
+                if draft.auto { Text("Aplicado automaticamente").font(.caption).foregroundStyle(Theme.text2) }
+                if store.isAdmin && draft.undo?.available() == true {
+                    Button("Desfazer", systemImage: "arrow.uturn.backward") { Task { await settle(undo: true) } }.buttonStyle(.bordered)
+                }
+            } else if draft.state == "undone" {
+                Pill(text: String(localized: "Desfeito"))
             } else if draft.state == "dismissed" {
                 Pill(text: String(localized: "descartado"))
+            } else if draft.state != nil {
+                FullAppDecision()
             } else if replaced {
                 Text("Trocada por uma proposta mais nova.").font(.caption).foregroundStyle(Theme.text3)
-            } else {
+            } else if message.run?.isWorking != true {
+                if !store.isAdmin { Text("Só um admin pode criar este agente.").font(.caption).foregroundStyle(Theme.text2) }
                 HStack(spacing: 10) {
-                    Button { Task { await store.dismissDraft(message.id) } } label: { Text("Descartar").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
-                    Button { Task { await create() } } label: { Text("Criar \(draft.name)").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+                    Button { Task { await settle(undo: false) } } label: { Text("Descartar").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
+                    if store.isAdmin {
+                        Button { Task { await create() } } label: { Text("Criar \(draft.name)").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+                    }
                 }
-                .controlSize(.large).disabled(busy)
+                .controlSize(.large)
             }
         }
+        .disabled(busy || store.decidingProposals.contains(message.id))
         .padding(16)
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.accent.opacity(0.5), lineWidth: 1.5))
@@ -410,17 +440,24 @@ struct DraftCard: View {
 
     private var eye: some View { RoundedRectangle(cornerRadius: 3, style: .continuous).fill(.white).frame(width: 6, height: 10) }
 
-    private var access: String {
-        draft.grants.compactMap { id, level in
-            level == "none" ? nil : "\(store.connectors.first { $0.id == id }?.name ?? String(localized: "conector")) (\(level == "read_write" ? String(localized: "leitura e escrita") : String(localized: "leitura")))"
-        }.joined(separator: ", ")
+    private func settle(undo: Bool) async {
+        guard !busy, let run = message.run else { return }
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            if undo { try await store.changeProposal(message.id, .undoDraft, reviewed: .reply(run)) }
+            else { try await store.dismissDraft(message.id, reviewed: run) }
+        } catch { self.error = error.localizedDescription }
     }
 
     private func create() async {
+        guard !busy, store.isAdmin, let run = message.run else { return }
         busy = true
+        error = nil
         defer { busy = false }
         do {
-            guard let c = try await store.createFromDraft(message.id) else { return }
+            guard let c = try await store.createFromDraft(message.id, reviewed: run) else { return }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             if let t = draft.task, !t.isEmpty { await store.send(t, to: c) }
             store.go(.chat(c))

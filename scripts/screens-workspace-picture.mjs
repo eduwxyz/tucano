@@ -94,13 +94,13 @@ try {
     }
   })
   const managerThumb = () => win.evaluate(() => {
-    const tile = document.querySelector('.workspace-manager__pic')
+    const tile = document.querySelector('.ws-page__pic')
     const img = tile?.querySelector('img')
     const box = tile?.getBoundingClientRect()
     return { exists: !!tile, box: box ? { width: Math.round(box.width), height: Math.round(box.height) } : null, img: !!img, naturalWidth: img?.naturalWidth ?? 0, srcChars: img?.getAttribute('src')?.length ?? 0 }
   })
   const modalPicture = () => win.evaluate(() => {
-    const img = document.querySelector('.workspace-picture__placeholder img')
+    const img = document.querySelector('.ws-page__pic img')
     return { img: !!img, naturalWidth: img?.naturalWidth ?? 0, srcChars: img?.getAttribute('src')?.length ?? 0, toasts: document.querySelectorAll('.toast').length }
   })
   const ensureNav = async () => {
@@ -113,21 +113,20 @@ try {
   const openManager = async () => {
     await ensureNav()
     await win.click('.workspace-picker__button')
-    await win.locator('[role="menuitem"]', { hasText: 'Manage workspaces' }).click()
-    await win.waitForSelector('.workspace-manager__list', { timeout: 10_000 })
-    await win.waitForSelector('.workspace-manager__pic', { timeout: 10_000 })
+    await win.locator('.acct__place.is-here .acct__pencil').click()
+    await win.waitForSelector('.ws-page__pic', { timeout: 10_000 })
   }
+  const closeManager = () => win.locator('.modal__card.ws-page .modal__head button').click()
   const openPicture = async () => {
-    await win.locator('.workspace-manager__pic').first().click()
-    await win.waitForSelector('.modal__card.workspace-picture', { timeout: 10_000 })
+    await win.locator('.ws-page__pic').click()
+    await win.waitForSelector('.ws-page__draw', { timeout: 10_000 })
   }
   const clearPicture = async () => {
     await openManager()
     await openPicture()
-    const reset = win.locator('.workspace-picture__actions button', { hasText: 'Use the default' })
+    const reset = win.locator('.ws-page__draw button', { hasText: 'Remove' })
     if (await reset.count()) await reset.click()
-    await win.locator('.modal__card.workspace-picture .modal__head button').click()
-    await win.locator('.modal__card.workspace-manager .modal__head button.icon-btn').click()
+    await closeManager()
     await win.waitForFunction(() => document.querySelectorAll('.toast').length === 0, undefined, { timeout: 20_000 })
   }
 
@@ -152,18 +151,16 @@ try {
     await shot(`02-manager-empty-${key}`)
 
     await openPicture()
-    await win.setInputFiles('.workspace-picture__file', bitmap)
-    await win.waitForSelector('.workspace-picture__placeholder img', { timeout: 15_000 })
+    await win.setInputFiles('.ws-page__draw input[type=file]', bitmap)
+    await win.waitForSelector('.ws-page__pic img', { timeout: 15_000 })
     await win.waitForTimeout(500)
     shots.resized = await modalPicture()
     await shot(`03-resized-${key}`)
 
-    await win.locator('.modal__card.workspace-picture .modal__head button').click()
-    await win.waitForSelector('.workspace-manager__pic img', { timeout: 10_000 })
     shots.managerPicture = await managerThumb()
     await shot(`04-manager-thumb-${key}`)
 
-    await win.locator('.modal__card.workspace-manager .modal__head button.icon-btn').click()
+    await closeManager()
     await ensureNav()
     await win.waitForTimeout(300)
     shots.headerPicture = await header()
@@ -171,13 +168,13 @@ try {
 
     await openManager()
     await openPicture()
-    await win.fill('.workspace-picture__url', 'http://127.0.0.1/mark.png')
-    await win.locator('.workspace-picture__url-row button').click()
+    await win.locator('.ws-page__draw button', { hasText: 'Use a link' }).click()
+    await win.fill('.ws-page__link input', 'http://127.0.0.1/mark.png')
+    await win.locator('.ws-page__link button').click()
     await win.waitForSelector('.toast', { timeout: 10_000 })
-    shots.rejected = await win.evaluate(() => ({ toasts: [...document.querySelectorAll('.toast__text')].map((t) => t.textContent), pictureStill: !!document.querySelector('.workspace-picture__placeholder img') }))
+    shots.rejected = await win.evaluate(() => ({ toasts: [...document.querySelectorAll('.toast__text')].map((t) => t.textContent), pictureStill: !!document.querySelector('.ws-page__pic img') }))
     await shot(`06-rejected-toast-${key}`)
-    await win.locator('.modal__card.workspace-picture .modal__head button').click()
-    await win.locator('.modal__card.workspace-manager .modal__head button.icon-btn').click()
+    await closeManager()
     await win.waitForFunction(() => document.querySelectorAll('.toast').length === 0, undefined, { timeout: 20_000 })
 
     report.sizes[key] = shots

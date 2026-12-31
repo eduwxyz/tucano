@@ -1,0 +1,429 @@
+/* The looks of Completo (src/shared/skins.ts), put on the page's root as data-skin by App.tsx. Each color is
+   light-dark(light, dark): the side comes from color-scheme, which styles.css sets by the theme.
+   A tile that shows a look (.skin-tile) wears its colors too. test/skins.test.ts keeps every pair readable. */
+
+/* What every look shares, said in its own colors. Without one (an Omarchy desktop's colors), the bar is
+   drawn in the page's. */
+:root {
+  --field: var(--panel);
+  --notice: var(--accent);
+  --on-notice: var(--accent-text);
+  --ticket: var(--panel);
+  --ticket-pale: var(--panel);
+  --ticket-line: var(--border-strong);
+  --ticket-dash: var(--border-strong);
+  --bar: var(--sidebar);
+  --bar-foot: var(--hover);
+  --bar-on: var(--panel);
+  --bar-text: var(--text-2);
+  --bar-strong: var(--text);
+  --bar-dim: var(--text-3);
+  --bar-icon: var(--text-2);
+  --bar-hover: var(--hover);
+  --bar-line: var(--border);
+  --bar-unread: var(--text);
+  --on-bar-unread: var(--panel);
+  --art-logo: var(--text);
+  /* The page's colors under other names, for what opens from the bar over the page (styles.css, .sidebar). */
+  --page-ink: var(--text);
+  --page-ink-2: var(--text-2);
+  --page-ink-3: var(--text-3);
+  --page-hover: var(--hover);
+  --page-line: var(--border);
+  --page-line-strong: var(--border-strong);
+  --page-accent: var(--accent);
+  --page-accent-soft: var(--accent-soft);
+}
+:root[data-skin] {
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --i-display: var(--font);
+  --radius: 10px;
+  --radius-lg: 16px;
+}
+:root[data-skin]:not([data-skin='desktop'])[data-skin] {
+  --sidebar: var(--bar);
+  --hover: color-mix(in srgb, var(--text) 5%, transparent);
+  --active: color-mix(in srgb, var(--text) 9%, transparent);
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --accent-text: var(--panel);
+  /* What waits on the person is said in the look's own color. */
+  --warn: var(--accent);
+  --warn-soft: var(--ticket);
+  --code-bg: var(--bubble);
+  --toast-bg: var(--field);
+  --toast-ink: var(--accent);
+  --bar-strong: #fffdf6;
+  --bar-hover: rgb(255 255 255 / 0.08);
+  --bar-line: rgb(255 255 255 / 0.09);
+  --bar-unread: var(--bar-text);
+  --on-bar-unread: var(--bar);
+  /* Dark plates (the Loja's banner, the person's card on the org chart): the bar's color. */
+  --ink: var(--bar);
+  --on-ink: var(--bar-text);
+  --on-ink-soft: var(--bar-text);
+  --on-ink-dim: var(--bar-dim);
+  --on-ink-muted: var(--bar-dim);
+  --ember: var(--notice);
+}
+:root[data-skin='papel'][data-skin][data-skin][data-skin] {
+  --bar-strong: light-dark(#16130f, #fffdf6);
+  --bar-hover: light-dark(rgb(29 26 22 / 0.05), rgb(255 255 255 / 0.08));
+  --bar-line: light-dark(rgb(29 26 22 / 0.09), rgb(255 255 255 / 0.09));
+  --bar-unread: light-dark(#3c3831, #dcd7cd);
+  --on-bar-unread: light-dark(#fffefb, #171614);
+  --ink: light-dark(#26221d, #2a2723);
+  --on-ink: light-dark(#f4efe6, #dcd7cd);
+  --on-ink-soft: light-dark(#f4efe6, #dcd7cd);
+  --on-ink-dim: light-dark(#b8afa2, #9d978b);
+  --on-ink-muted: light-dark(#b8afa2, #9d978b);
+}
+
+/* The forest, at sunset. A new install starts here. */
+:root[data-skin='mata'][data-skin][data-skin],
+.skin-tile[data-skin='mata'] {
+  /* page */
+  --panel: light-dark(#fffdf8, #191a18);
+  --bg: light-dark(#f8f5ec, #141513);
+  --field: light-dark(#fffefa, #222421);
+  --bubble: light-dark(#f4f1e9, #2c2e2a);
+  --border: light-dark(#e7e3d9, #32342f);
+  --border-strong: light-dark(#d8d5c9, #45463f);
+  /* text */
+  --text: light-dark(#23241e, #f5f2e9);
+  --text-2: light-dark(#615f55, #c8c6ba);
+  --text-3: light-dark(#716e64, #afa99d);
+  /* what to press, and what calls */
+  --primary: light-dark(#ff962e, #ffa342);
+  --primary-text: light-dark(#2f1d0a, #2f1d0a);
+  --accent: light-dark(#944106, #ffb460);
+  --notice: light-dark(#ffae60, #ffaf5c);
+  --on-notice: light-dark(#312314, #312314);
+  /* the ticket: what waits on the person */
+  --ticket: light-dark(#fff2da, #352a1d);
+  --ticket-pale: light-dark(#fff8e9, #30271d);
+  --ticket-line: light-dark(#ead1a5, #65482b);
+  --ticket-dash: light-dark(#cfac70, #916438);
+  /* the bar */
+  --bar: light-dark(#123e34, #0b2a25);
+  --bar-foot: light-dark(#0d342c, #09231f);
+  --bar-on: light-dark(#31594c, #254a40);
+  --bar-text: light-dark(#e4eee6, #e1eae2);
+  --bar-dim: light-dark(#aac5b8, #a2bdb0);
+  --bar-icon: light-dark(#c1d6cc, #b9cfc4);
+  /* the landscape */
+  --art-logo: light-dark(#15221e, #fff8e6);
+  --art-sky: light-dark(#fff5d6, #102b34);
+  --art-glow: light-dark(#ffce88, #436468);
+  --art-sun: light-dark(#ff922e, #ffcf83);
+  --art-1: light-dark(#d99a55, #3f6666);
+  --art-2: light-dark(#87965a, #2a5356);
+  --art-3: light-dark(#487456, #1a4844);
+  --art-4: light-dark(#265c46, #133a32);
+  --art-5: light-dark(#1a4939, #10332c);
+  --art-spark: light-dark(#ffffff, #ffedc6);
+}
+
+/* The sea, a hill and a boat. */
+:root[data-skin='praia'][data-skin][data-skin],
+.skin-tile[data-skin='praia'] {
+  /* page */
+  --panel: light-dark(#fdfefe, #14191c);
+  --bg: light-dark(#f3f8f9, #101518);
+  --field: light-dark(#ffffff, #1b2328);
+  --bubble: light-dark(#eef4f5, #222b30);
+  --border: light-dark(#e0e8ea, #29333a);
+  --border-strong: light-dark(#cfdbde, #3a474e);
+  /* text */
+  --text: light-dark(#1c2528, #eef4f5);
+  --text-2: light-dark(#55646a, #bfcbcf);
+  --text-3: light-dark(#607076, #9aabb0);
+  /* what to press, and what calls */
+  --primary: light-dark(#ff8a66, #ff9b78);
+  --primary-text: light-dark(#34140a, #34140a);
+  --accent: light-dark(#a33c14, #ffb092);
+  --notice: light-dark(#ffc65c, #ffc766);
+  --on-notice: light-dark(#332408, #332408);
+  /* the ticket: what waits on the person */
+  --ticket: light-dark(#ffece3, #35231d);
+  --ticket-pale: light-dark(#fff6f1, #2c201c);
+  --ticket-line: light-dark(#f0cbb9, #67402f);
+  --ticket-dash: light-dark(#dca58c, #95604a);
+  /* the bar */
+  --bar: light-dark(#0b4a6b, #08314a);
+  --bar-foot: light-dark(#093e5b, #06283d);
+  --bar-on: light-dark(#2a6583, #1d4a66);
+  --bar-text: light-dark(#e2f0f6, #dcebf2);
+  --bar-dim: light-dark(#a5cbdc, #93b9ca);
+  --bar-icon: light-dark(#bfdbe7, #aaccdb);
+  /* the landscape */
+  --art-logo: light-dark(#0d2c3b, #f3fbff);
+  --art-sky: light-dark(#d9f2f6, #071c31);
+  --art-glow: light-dark(#ffdcab, #2f6786);
+  --art-sun: light-dark(#ff9254, #f8e9c3);
+  --art-1: light-dark(#5b9fa9, #1d4f66);
+  --art-2: light-dark(#58aebb, #1f5a75);
+  --art-3: light-dark(#2f8ba5, #174c67);
+  --art-4: light-dark(#176b8f, #0f3f59);
+  --art-5: light-dark(#083a56, #05263b);
+  --art-spark: light-dark(#ffffff, #dff1ff);
+}
+
+/* Ipês in bloom. */
+:root[data-skin='ipe'][data-skin][data-skin],
+.skin-tile[data-skin='ipe'] {
+  /* page */
+  --panel: light-dark(#fffcfd, #1a1518);
+  --bg: light-dark(#fbf4f7, #151013);
+  --field: light-dark(#ffffff, #231c20);
+  --bubble: light-dark(#f8eff3, #2c2328);
+  --border: light-dark(#efe3e9, #352b31);
+  --border-strong: light-dark(#e2d0d9, #4a3c44);
+  /* text */
+  --text: light-dark(#2a1f27, #f7eff3);
+  --text-2: light-dark(#65545f, #d2c2cb);
+  --text-3: light-dark(#796772, #ad9aa5);
+  /* what to press, and what calls */
+  --primary: light-dark(#ffc23d, #ffcb52);
+  --primary-text: light-dark(#33240a, #33240a);
+  --accent: light-dark(#8a5a00, #ffd06b);
+  --notice: light-dark(#ffc94d, #ffce5c);
+  --on-notice: light-dark(#36250a, #36250a);
+  /* the ticket: what waits on the person */
+  --ticket: light-dark(#fff3d2, #342a17);
+  --ticket-pale: light-dark(#fffaeb, #2b2416);
+  --ticket-line: light-dark(#eed696, #655126);
+  --ticket-dash: light-dark(#cfae5c, #937738);
+  /* the bar */
+  --bar: light-dark(#5a2347, #3d1731);
+  --bar-foot: light-dark(#4b1b3b, #321127);
+  --bar-on: light-dark(#7a3f63, #5a2b49);
+  --bar-text: light-dark(#f8e6ef, #f5e3ec);
+  --bar-dim: light-dark(#ddb0c8, #cf9fb8);
+  --bar-icon: light-dark(#eac8d9, #dcb8ca);
+  /* the landscape */
+  --art-logo: light-dark(#3b1530, #fff2f8);
+  --art-sky: light-dark(#fff0f3, #26122e);
+  --art-glow: light-dark(#ffcdb8, #7a3a66);
+  --art-sun: light-dark(#ff9a76, #ffe0c2);
+  --art-1: light-dark(#eab0b6, #6b335c);
+  --art-2: light-dark(#d28ba4, #5c2a50);
+  --art-3: light-dark(#a85e84, #50244a);
+  --art-4: light-dark(#7c3a62, #47203f);
+  --art-5: light-dark(#6a2c54, #36132b);
+  --art-spark: light-dark(#ff8fbd, #e070a4);
+}
+
+/* The dry backlands and their cactuses. */
+:root[data-skin='sertao'][data-skin][data-skin],
+.skin-tile[data-skin='sertao'] {
+  /* page */
+  --panel: light-dark(#fffcf7, #1b1714);
+  --bg: light-dark(#fbf4e9, #161210);
+  --field: light-dark(#fffefb, #241e1a);
+  --bubble: light-dark(#f7eee2, #2d2520);
+  --border: light-dark(#eee2d4, #372e27);
+  --border-strong: light-dark(#dfcfbd, #4d4037);
+  /* text */
+  --text: light-dark(#2b211a, #f8efe6);
+  --text-2: light-dark(#6b5a4c, #d5c5b7);
+  --text-3: light-dark(#7c6a5c, #b19f90);
+  /* what to press, and what calls */
+  --primary: light-dark(#ffb63d, #ffbe52);
+  --primary-text: light-dark(#35200a, #35200a);
+  --accent: light-dark(#8f3d10, #ffc266);
+  --notice: light-dark(#ffc04d, #ffc65c);
+  --on-notice: light-dark(#3a2606, #3a2606);
+  /* the ticket: what waits on the person */
+  --ticket: light-dark(#fff0d3, #35291a);
+  --ticket-pale: light-dark(#fff8ea, #2d2419);
+  --ticket-line: light-dark(#efd3a0, #664a26);
+  --ticket-dash: light-dark(#cfa45f, #93703a);
+  /* the bar */
+  --bar: light-dark(#7c3418, #4e1f0f);
+  --bar-foot: light-dark(#692a12, #41180a);
+  --bar-on: light-dark(#9a5131, #6d3420);
+  --bar-text: light-dark(#fbe9dc, #f8e4d6);
+  --bar-dim: light-dark(#e8bda4, #d6a389);
+  --bar-icon: light-dark(#f0cdb7, #e2bba5);
+  /* the landscape */
+  --art-logo: light-dark(#4a1d0c, #fff1e0);
+  --art-sky: light-dark(#ffedc0, #2a1230);
+  --art-glow: light-dark(#ffa765, #a34a2e);
+  --art-sun: light-dark(#f4552d, #ffcf8a);
+  --art-1: light-dark(#e08a55, #7c351f);
+  --art-2: light-dark(#cf6b3b, #6f2e1a);
+  --art-3: light-dark(#b25029, #632816);
+  --art-4: light-dark(#96421f, #582413);
+  --art-5: light-dark(#5f2610, #3a1509);
+  --art-spark: light-dark(#ffffff, #ffe3c0);
+}
+
+/* The southern mountains and their araucarias. */
+:root[data-skin='serra'][data-skin][data-skin],
+.skin-tile[data-skin='serra'] {
+  /* page */
+  --panel: light-dark(#fcfdff, #15171f);
+  --bg: light-dark(#f5f7fc, #10121a);
+  --field: light-dark(#ffffff, #1b1e29);
+  --bubble: light-dark(#eff2f9, #232735);
+  --border: light-dark(#e2e6f0, #2a2e3d);
+  --border-strong: light-dark(#d0d6e5, #3c4256);
+  /* text */
+  --text: light-dark(#1d2130, #eef0f8);
+  --text-2: light-dark(#565c72, #c1c6d8);
+  --text-3: light-dark(#686f86, #99a0b8);
+  /* what to press, and what calls */
+  --primary: light-dark(#4c61e6, #8497ff);
+  --primary-text: light-dark(#ffffff, #0e1436);
+  --accent: light-dark(#3b4cc4, #a9b6ff);
+  --notice: light-dark(#ffb37a, #ffb987);
+  --on-notice: light-dark(#331a08, #331a08);
+  /* the ticket: what waits on the person */
+  --ticket: light-dark(#eaedff, #20253f);
+  --ticket-pale: light-dark(#f5f7ff, #1c2036);
+  --ticket-line: light-dark(#c9d1f7, #3c477c);
+  --ticket-dash: light-dark(#9eaae6, #5c69ad);
+  /* the bar */
+  --bar: light-dark(#2a3566, #1a2147);
+  --bar-foot: light-dark(#222c57, #141a3a);
+  --bar-on: light-dark(#47538a, #303a6b);
+  --bar-text: light-dark(#e6eafa, #dfe4f7);
+  --bar-dim: light-dark(#aeb9e0, #99a5d0);
+  --bar-icon: light-dark(#c6ceed, #b3bde0);
+  /* the landscape */
+  --art-logo: light-dark(#1b2347, #f4f6ff);
+  --art-sky: light-dark(#eaf0ff, #0b1030);
+  --art-glow: light-dark(#ffd9cf, #4a4f8f);
+  --art-sun: light-dark(#ff9f8f, #f3eccf);
+  --art-1: light-dark(#b5bfe4, #424c8c);
+  --art-2: light-dark(#8f9bd0, #353f79);
+  --art-3: light-dark(#6574b8, #2a3367);
+  --art-4: light-dark(#465394, #212a57);
+  --art-5: light-dark(#1f2850, #111737);
+  --art-spark: light-dark(#ffffff, #e6ebff);
+}
+
+/* São Paulo and its cable-stayed bridge. */
+:root[data-skin='cidade'][data-skin][data-skin],
+.skin-tile[data-skin='cidade'] {
+  /* page */
+  --panel: light-dark(#fdfdfd, #161518);
+  --bg: light-dark(#f7f6f9, #111013);
+  --field: light-dark(#ffffff, #1e1d22);
+  --bubble: light-dark(#f2f1f5, #27252c);
+  --border: light-dark(#e6e5ea, #2e2c33);
+  --border-strong: light-dark(#d6d4dc, #434049);
+  /* text */
+  --text: light-dark(#1f1f23, #f1f0f4);
+  --text-2: light-dark(#5c5b64, #c8c5cf);
+  --text-3: light-dark(#6f6d78, #a09caa);
+  /* what to press, and what calls */
+  --primary: light-dark(#d93369, #ff6f9c);
+  --primary-text: light-dark(#ffffff, #35091a);
+  --accent: light-dark(#b81f54, #ff9dbb);
+  --notice: light-dark(#ffb454, #ffbe69);
+  --on-notice: light-dark(#33200a, #33200a);
+  /* the ticket: what waits on the person */
+  --ticket: light-dark(#ffe9f0, #35202a);
+  --ticket-pale: light-dark(#fff5f8, #2b1c24);
+  --ticket-line: light-dark(#f4c4d4, #663446);
+  --ticket-dash: light-dark(#e294ae, #94506a);
+  /* the bar */
+  --bar: light-dark(#2b2833, #1c1a22);
+  --bar-foot: light-dark(#221f29, #15131a);
+  --bar-on: light-dark(#474253, #36323f);
+  --bar-text: light-dark(#ebe8f1, #e6e3ec);
+  --bar-dim: light-dark(#b5afc2, #a39db1);
+  --bar-icon: light-dark(#cbc6d6, #bab5c6);
+  /* the landscape */
+  --art-logo: light-dark(#241f30, #fbf8ff);
+  --art-sky: light-dark(#ffe6d6, #120f24);
+  --art-glow: light-dark(#f7a3b4, #5b3a6e);
+  --art-sun: light-dark(#ffd27a, #fbe7b5);
+  --art-1: light-dark(#d59ab5, #4a3564);
+  --art-2: light-dark(#97739f, #3a2d52);
+  --art-3: light-dark(#655480, #2d2541);
+  --art-4: light-dark(#443c58, #242032);
+  --art-5: light-dark(#1f1c26, #131118);
+  --art-spark: light-dark(#ffe08a, #ffd977);
+}
+
+/* Olinda: painted houses and the church up the hill. */
+:root[data-skin='olinda'][data-skin][data-skin],
+.skin-tile[data-skin='olinda'] {
+  /* page */
+  --panel: light-dark(#fffdfc, #1a1516);
+  --bg: light-dark(#fbf5f4, #151011);
+  --field: light-dark(#ffffff, #231c1d);
+  --bubble: light-dark(#f8eeee, #2d2325);
+  --border: light-dark(#eee2e2, #362b2d);
+  --border-strong: light-dark(#e1d0d1, #4b3d3f);
+  /* text */
+  --text: light-dark(#2a1d1f, #f8efef);
+  --text-2: light-dark(#66555a, #d3c2c4);
+  --text-3: light-dark(#77656a, #ae9b9e);
+  /* what to press, and what calls */
+  --primary: light-dark(#ffcf3a, #ffd34f);
+  --primary-text: light-dark(#33240a, #33240a);
+  --accent: light-dark(#7d5500, #ffd663);
+  --notice: light-dark(#ffd23f, #ffd658);
+  --on-notice: light-dark(#33240a, #33240a);
+  /* the ticket: what waits on the person */
+  --ticket: light-dark(#fff5d3, #342b18);
+  --ticket-pale: light-dark(#fffbec, #2b2417);
+  --ticket-line: light-dark(#eedb98, #645226);
+  --ticket-dash: light-dark(#cbb05a, #917938);
+  /* the bar */
+  --bar: light-dark(#9b2335, #5e1421);
+  --bar-foot: light-dark(#861b2b, #4e0f1a);
+  --bar-on: light-dark(#b64757, #7d2b3a);
+  --bar-text: light-dark(#fdebec, #f8e1e3);
+  --bar-dim: light-dark(#f3c4c9, #dda9b0);
+  --bar-icon: light-dark(#f6d2d6, #e6b9be);
+  /* the landscape */
+  --art-logo: light-dark(#4a0f1a, #fff3ea);
+  --art-sky: light-dark(#d8f0fa, #0f1838);
+  --art-glow: light-dark(#ffe2b5, #6a3a68);
+  --art-sun: light-dark(#ffb03b, #ffe6b0);
+  --art-1: light-dark(#86c5a0, #35705f);
+  --art-2: light-dark(#5aa886, #24544c);
+  --art-3: light-dark(#ffcb45, #c28a2c);
+  --art-4: light-dark(#3aa3c9, #2a6c93);
+  --art-5: light-dark(#f27c92, #a9465f);
+  --art-spark: light-dark(#ffffff, #ffe3a0);
+}
+
+/* Paper: no landscape, close to how the app looked before. */
+:root[data-skin='papel'][data-skin][data-skin],
+.skin-tile[data-skin='papel'] {
+  /* page */
+  --panel: light-dark(#fffefb, #1d1c1a);
+  --bg: light-dark(#f8f5ef, #191816);
+  --field: light-dark(#fffefb, #252421);
+  --bubble: light-dark(#f4f0e8, #2c2a27);
+  --border: light-dark(#e6e0d5, #34322e);
+  --border-strong: light-dark(#d6cfc2, #45423c);
+  /* text */
+  --text: light-dark(#1d1a16, #efeae2);
+  --text-2: light-dark(#5d574d, #c4beb3);
+  --text-3: light-dark(#716a5e, #a19a8e);
+  /* what to press, and what calls */
+  --primary: light-dark(#1d1a16, #efeae2);
+  --primary-text: light-dark(#fffefb, #1a1917);
+  --accent: light-dark(#a94410, #ffa566);
+  --notice: light-dark(#c04a10, #ff8a3d);
+  --on-notice: light-dark(#ffffff, #1a1917);
+  /* the ticket: what waits on the person */
+  --ticket: light-dark(#fffefb, #252421);
+  --ticket-pale: light-dark(#fffefb, #252421);
+  --ticket-line: light-dark(#ddd6c8, #45423c);
+  --ticket-dash: light-dark(#cfc6b5, #5c574e);
+  /* the bar */
+  --bar: light-dark(#f1ede5, #171614);
+  --bar-foot: light-dark(#e9e4da, #121110);
+  --bar-on: light-dark(#ffffff, #2f2d29);
+  --bar-text: light-dark(#3c3831, #dcd7cd);
+  --bar-dim: light-dark(#6b6559, #9d978b);
+  --bar-icon: light-dark(#5f594f, #b3ada1);
+  --art-logo: light-dark(#1d1a16, #efeae2);
+}

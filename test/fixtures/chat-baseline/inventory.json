@@ -1,0 +1,49 @@
+{
+  "backups": [
+    "tucano-<time>-<id>-Owen.db"
+  ],
+  "codex-home": [
+    ".codex"
+  ],
+  "docs.db": {
+    "folders": 1,
+    "fts_config": 1,
+    "fts_data": 2,
+    "meta": 4
+  },
+  "documents": [
+    "Company"
+  ],
+  "engines.json": "file",
+  "gateway.json": "file",
+  "tucano.db": {
+    "activity": 9,
+    "agents": 2,
+    "conversation_people": 6,
+    "conversations": 7,
+    "invites": 3,
+    "members": 5,
+    "message_notifications": 130,
+    "messages": 136,
+    "meta": 5,
+    "people": 4,
+    "person_keys": 3,
+    "read_state": 2,
+    "routines": 1,
+    "settings": 2,
+    "unread": 272
+  },
+  "usage-running": "file",
+  "wiki": [
+    "esquema.md",
+    "fontes",
+    "pages",
+    "registro.md",
+    "índice.md"
+  ],
+  "wiki.db": {
+    "fts_config": 1,
+    "fts_data": 2,
+    "meta": 2
+  }
+}

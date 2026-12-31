@@ -29,7 +29,7 @@ let tuca: Agent
 function runner(remembers = false): Runner {
   const fake = fakeEngine('claude', { delayMs: 1 })
   const claude: Engine = { id: 'claude', run: (t) => (turns.push(t), fake.run(t)) }
-  const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
+  const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
   const workDir = mkdtempSync(join(tmpdir(), 'ad-work-'))
   return new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir, gateway, ...(remembers ? { memory: new Memories({ db, engines, settings: async () => settings, emit: () => {}, workDir }) } : {}) })
 }
@@ -47,7 +47,7 @@ beforeEach(async () => {
   setLang('pt')
   db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-db-')), 'test.db'))
   turns = []
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memory: 'auto', chainDepth: 3 } as unknown as Settings
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memory: 'auto', chainDepth: 3 } as unknown as Settings
   tuca = tucaAgent('sonnet', [])
   db.saveAgent(tuca)
   db.createConversation({ id: 'tuca-dm', kind: 'dm', name: tuca.id, members: [tuca.id] })
@@ -78,7 +78,7 @@ describe('who the Tuca is now', () => {
     // As a database from before this: its two migrations not run yet (nor the four that came after them).
     const raw = new DatabaseSync(file)
     const { user_version } = raw.prepare('PRAGMA user_version').get() as { user_version: number }
-    raw.exec(`PRAGMA user_version = ${user_version - 11}`)
+    raw.exec(`PRAGMA user_version = ${user_version - 17}`)
     raw.close()
     const db1 = new Db(file)
     expect(db1.agent('t0')).toMatchObject({ limit: 0, memory: 'auto' })
@@ -94,7 +94,7 @@ describe('who the Tuca is now', () => {
     db0.close()
     const raw = new DatabaseSync(file)
     const { user_version } = raw.prepare('PRAGMA user_version').get() as { user_version: number }
-    raw.exec(`PRAGMA user_version = ${user_version - 10}`)
+    raw.exec(`PRAGMA user_version = ${user_version - 16}`)
     raw.close()
     const db1 = new Db(file)
     expect(db1.agent('t0')).toMatchObject({ web: true, computer: true, computerKind: 'linux' })

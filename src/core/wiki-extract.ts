@@ -2,10 +2,12 @@
 // Word (mammoth), spreadsheets (exceljs, each sheet a table), CSV, plain text and Markdown;
 // a web page through Readability, so only its main content comes along. All in the core,
 // nothing leaves the computer except the fetch of the link itself.
+import type { CellValue } from 'exceljs'
 import { extname } from 'node:path'
 import { L, locale } from '../shared/lang'
 import { MAX_WIKI_FILE } from '../shared/rpc-shapes'
 import { safeFetch } from './safe-fetch'
+import { zipFromBuffer } from './zip'
 
 export const MAX_FILE = MAX_WIKI_FILE
 export const MAX_TEXT = 400_000 // characters kept from one source
@@ -19,7 +21,8 @@ const clip = (s: string): string => {
 
 // A grid as a Markdown table; a long one keeps its first rows.
 function table(rows: string[][], max = 400): string {
-  const width = Math.max(0, ...rows.map((r) => r.length))
+  let width = 0
+  for (const r of rows) width = Math.max(width, r.length)
   if (!width) return ''
   const cell = (v: string): string => v.replace(/\|/g, '\\|').replace(/\n/g, ' ').trim()
   const pad = (r: string[]): string[] => Array.from({ length: width }, (_, k) => cell(r[k] ?? ''))
@@ -54,7 +57,7 @@ export function parseCsv(text: string): string[][] {
 
 // A .docx or .xlsx is a zip. Before handing one to a parser, its own table of contents says how big it
 // gets once opened: a few kilobytes can unpack into gigabytes and take the whole app down with them.
-const MAX_UNZIPPED = 200 * 1024 * 1024
+export const MAX_UNZIPPED = 200 * 1024 * 1024
 const MAX_ZIP_ENTRIES = 5000
 export function checkZip(data: Buffer): void {
   const tooBig = (): Error => new Error(L('core.wikiExtract.thisFileIsTooBigInsideTo'))
@@ -73,6 +76,41 @@ export function checkZip(data: Buffer): void {
     if (total > MAX_UNZIPPED) throw tooBig()
     at += 46 + data.readUInt16LE(at + 28) + data.readUInt16LE(at + 30) + data.readUInt16LE(at + 32)
   }
+}
+
+const DAY_MS = 86_400_000
+const two = (n: number): string => String(n).padStart(2, '0')
+// How the sheet's dates read: the day in the person's language, and the day the sheet counts from.
+interface Days {
+  day: Intl.DateTimeFormat
+  from: number
+}
+
+// A day of the sheet has no time zone, and ExcelJS gives it at midnight UTC. A time alone, and a sum of hours (a
+// format in [h]), come counted from the sheet's first day; the cell's format is what tells one from the other.
+function whenText(at: Date, format: string, days: Days): string {
+  if (Number.isNaN(at.getTime())) return ''
+  const seconds = Math.round((at.getTime() - days.from) / 1000)
+  const clock = (hours: number): string => `${two(hours)}:${two(Math.floor(seconds / 60) % 60)}${seconds % 60 ? `:${two(seconds % 60)}` : ''}`
+  const plain = format.replace(/"[^"]*"|\[[^\]]*\]/g, '')
+  const timeAlone = seconds >= 0 && !/[dy]/i.test(plain)
+  if (timeAlone && /\[[hms]+\]/i.test(format)) return clock(Math.floor(seconds / 3600))
+  const time = seconds >= 0 && /[hs]/i.test(plain) ? clock(Math.floor(seconds / 3600) % 24) : ''
+  // A sum of hours takes some days at most; a day of today whose format shows only the hour keeps its day here.
+  if (time && seconds < (timeAlone ? 366 : 1) * (DAY_MS / 1000)) return time
+  const day = days.day.format(at)
+  return time && seconds % (DAY_MS / 1000) ? `${day} ${time}` : day
+}
+
+// A spreadsheet's cell as text. ExcelJS gives an object for formatted text, a link, an error and a formula, one inside
+// the other at times.
+function cellText(v: CellValue, format: string, days: Days): string {
+  if (v === null || v === undefined) return ''
+  if (v instanceof Date) return whenText(v, format, days)
+  if (typeof v !== 'object') return String(v)
+  if ('richText' in v) return v.richText.map((r) => r.text).join('')
+  if ('error' in v) return v.error
+  return cellText('text' in v ? v.text : v.result, format, days)
 }
 
 export async function extractFile(name: string, data: Buffer): Promise<string> {
@@ -99,19 +137,94 @@ export async function extractFile(name: string, data: Buffer): Promise<string> {
     const book = new ExcelJS.Workbook()
     await book.xlsx.load(data as unknown as ArrayBuffer)
     const parts: string[] = []
+    const days: Days = { day: new Intl.DateTimeFormat(locale(), { timeZone: 'UTC' }), from: book.properties.date1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30) }
     book.eachSheet((sheet) => {
       const rows: string[][] = []
+      let blank = 0
       sheet.eachRow({ includeEmpty: false }, (row) => {
-        const values = (row.values as unknown[]).slice(1)
-        rows.push(values.map((v) => (v == null ? '' : typeof v === 'object' && v && 'text' in v ? String((v as { text: unknown }).text) : typeof v === 'object' && v && 'result' in v ? String((v as { result: unknown }).result) : v instanceof Date ? v.toLocaleDateString(locale()) : String(v))))
+        const cells: string[] = []
+        row.eachCell((c, column) => {
+          const cell = c.master
+          // A formula's own value leaves out a result of 0 or false; its cell keeps it.
+          const value = cell.type === ExcelJS.ValueType.Formula ? (cell.result as CellValue) : cell.value
+          cells[column - 1] = cellText(value, cell.numFmt ?? '', days)
+          // None when the program that wrote the file never calculated it, and no date when an error sits in a date's cell.
+          if (c === cell && cell.type === ExcelJS.ValueType.Formula && (value === undefined || (value instanceof Date && Number.isNaN(value.getTime())))) blank++
+        })
+        rows.push(cells)
       })
-      if (rows.length) parts.push(`## ${sheet.name}\n\n${table(rows)}`)
+      // Over the table, so it stays when a long text is cut.
+      const note = blank ? `${L('core.wikiExtract.formulasWithoutAResult', { n: blank })}\n\n` : ''
+      if (rows.length) parts.push(`## ${sheet.name}\n\n${note}${table(rows)}`)
     })
     return clip(parts.join('\n\n'))
   }
   if (ext === '.csv') return clip(table(parseCsv(data.toString('utf8'))))
   if (TEXT.has(ext) || !ext) return clip(data.toString('utf8'))
   throw new Error(L('core.wikiExtract.iCantReadExtFilesYetPdfWord', { ext }))
+}
+
+// What has no known kind but reads as plain text (code, a config, a log): no NUL byte and valid UTF-8 at the start.
+export const looksLikeText = (data: Buffer): boolean => {
+  const head = data.subarray(0, 8192)
+  return !head.includes(0) && !head.toString('utf8').includes('\uFFFD')
+}
+
+// A file attached to a message, as text for the agent. A .zip is opened in memory: first the list of what's in
+// it, then the text of each file extractFile reads (or that is plain text). Every cap is checked against the
+// zip's own table of contents before an entry is inflated, and a zip inside the zip is only listed, never opened.
+// The wiki and Documents don't take a .zip: they call extractFile.
+export const MAX_ZIP_READ = 200 // entries read from one .zip
+const IMAGES = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.heic', '.heif', '.bmp', '.tif', '.tiff', '.ico'])
+const size = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
+
+export async function extractAttachment(name: string, data: Buffer): Promise<string> {
+  if (extname(name).toLowerCase() !== '.zip') return extractFile(name, data)
+  if (data.length > MAX_FILE) throw new Error(L('core.wikiExtract.fileIsOverMaxfileMb', { maxFile: MAX_FILE / 1024 / 1024 }))
+  const zip = zipFromBuffer(data) // throws, saying the zip is broken
+  const list: string[] = []
+  const parts: string[] = []
+  let read = 0
+  let unzipped = 0
+  let chars = 0
+  for (const e of [...zip.entries.values(), ...zip.locked]) {
+    const path = e.name.replace(/\\/g, '/')
+    if (path.startsWith('__MACOSX/') || /(^|\/)\.DS_Store$/.test(path)) continue
+    const ext = extname(path).toLowerCase()
+    // Why this one isn't read, decided from the table of contents alone; undefined: read it.
+    const skip = (): string | undefined => {
+      if (path.startsWith('/') || /^[A-Za-z]:/.test(path) || path.split('/').includes('..')) return L('core.wikiExtract.zipSkipPath')
+      if (zip.locked.includes(e)) return L('core.wikiExtract.zipSkipLocked')
+      if (ext === '.zip') return L('core.wikiExtract.zipSkipZip')
+      if (IMAGES.has(ext)) return L('core.wikiExtract.zipSkipImage')
+      if (e.size > MAX_FILE) return L('core.wikiExtract.fileIsOverMaxfileMb', { maxFile: MAX_FILE / 1024 / 1024 })
+      if (read >= MAX_ZIP_READ) return L('core.wikiExtract.zipSkipCount', { max: MAX_ZIP_READ })
+      if (unzipped + e.size > MAX_UNZIPPED || chars >= MAX_TEXT) return L('core.wikiExtract.zipSkipTotal')
+      return undefined
+    }
+    let why = skip()
+    if (!why) {
+      read++
+      unzipped += e.size
+      try {
+        const bytes = zip.read(e.name, MAX_FILE)!
+        // A kind extractFile reads goes through it (a scanned PDF says why it can't); anything else only as plain text.
+        let text: string
+        if (ACCEPTS.includes(ext)) text = await extractFile(path, bytes)
+        else if (looksLikeText(bytes)) text = bytes.toString('utf8')
+        else throw new Error(L('core.wikiExtract.zipSkipBinary'))
+        if (text.trim()) {
+          parts.push(`## ${path}\n\n${text.trim()}`)
+          chars += text.length
+        } else why = L('core.wikiExtract.zipSkipEmpty')
+      } catch (err) {
+        why = (err instanceof Error ? err.message : String(err)).split('\n')[0]!.slice(0, 160)
+      }
+    }
+    list.push(`- ${path} (${size(e.size)})${why ? ` — ${why}` : ''}`)
+  }
+  if (!list.length) return L('core.wikiExtract.zipIsEmpty')
+  return clip([L('core.wikiExtract.zipFiles', { n: list.length }), list.join('\n'), ...parts].join('\n\n'))
 }
 
 export type Fetcher = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<Response>

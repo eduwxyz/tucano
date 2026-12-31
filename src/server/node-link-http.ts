@@ -17,7 +17,8 @@ export class LinkPortHttp extends EventEmitter {
   }
 }
 
-type Who = { owner?: boolean; person?: string }
+// `key`: the hash of the device key the person signed in with (never the key); unset with the owner's own token.
+type Who = { owner?: boolean; person?: string; key?: string }
 interface Live {
   who: Who
   port: LinkPortHttp
@@ -31,7 +32,7 @@ export class NodeLinkHttp {
   private links = new Map<string, Live>()
 
   // `toCore`: hands the core a link's port, with whose computer it is (person unset: the Tucano's owner).
-  constructor(private toCore: (data: { type: 'node-link'; person?: string; device: string; name: string }, port: LinkPortHttp) => void) {}
+  constructor(private toCore: (data: { type: 'node-link'; person?: string; key?: string; device: string; name: string }, port: LinkPortHttp) => void) {}
 
   // Whether this request is a link's: then it's answered here.
   handles(url: URL): boolean {
@@ -77,7 +78,7 @@ export class NodeLinkHttp {
       clearInterval(beat)
       if (this.links.get(id)?.port === port) port.close()
     })
-    this.toCore({ type: 'node-link', ...(who.owner ? {} : { person: who.person }), device, name }, port)
+    this.toCore({ type: 'node-link', ...(who.owner ? {} : { person: who.person, ...(who.key ? { key: who.key } : {}) }), device, name }, port)
   }
 
   private post(req: IncomingMessage, res: ServerResponse, url: URL, who: Who, headers: Record<string, string>): void {

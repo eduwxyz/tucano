@@ -3,13 +3,19 @@ import UIKit
 
 /// Tucano's own colors, as the desktop draws them (styles.css): a warm paper and ink, the toucan's orange.
 enum Theme {
-    static let bg = dynamic(light: 0xF4EFE6, dark: 0x121110)
+    // Dark and OLED share a color scheme. Invalidate background readers without resetting navigation.
+    @MainActor @Observable final class Appearance {
+        var oled = UserDefaults.standard.string(forKey: "appearance") == "oled"
+    }
+    @MainActor static let appearance = Appearance()
+    private static let paper = dynamic(light: 0xF4EFE6, dark: 0x121110)
+    @MainActor static var bg: Color { appearance.oled ? .black : paper }
     static let panel = dynamic(light: 0xFFFDF9, dark: 0x1C1A18)
     static let raised = dynamic(light: 0xFFFFFF, dark: 0x22201D)
     static let border = dynamic(light: 0xE8E3DA, dark: 0x2A2825)
     static let text = dynamic(light: 0x1D1A16, dark: 0xEFEAE2)
     static let text2 = dynamic(light: 0x5F584E, dark: 0xAAA39A)
-    static let text3 = dynamic(light: 0x8E877C, dark: 0x7A746B)
+    static let text3 = dynamic(light: 0x69635A, dark: 0x99938A)
     static let accent = dynamic(light: 0xD9581A, dark: 0xFF8A3D)
     static let accentSoft = dynamic(light: 0xFBE9DE, dark: 0x3A2316)
     static let good = dynamic(light: 0x1F9D55, dark: 0x3CCB7F)
@@ -114,6 +120,16 @@ enum When {
         if Calendar.current.isDateInToday(d) { return d.formatted(date: .omitted, time: .shortened) }
         if Calendar.current.isDateInYesterday(d) { return String(localized: "ontem") }
         return d.formatted(.dateTime.day().month(.abbreviated))
+    }
+
+    /// A day's name: "Hoje", "Ontem", "17 de dezembro" (with its year only when it isn't this one).
+    static func day(_ day: Date, now: Date = .now) -> String {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        if day >= today { return String(localized: "Hoje") } // (a server's clock a little ahead is still today)
+        if day == calendar.date(byAdding: .day, value: -1, to: today) { return String(localized: "Ontem") }
+        let date = Date.FormatStyle.dateTime.day().month(.wide)
+        return day.formatted(calendar.isDate(day, equalTo: now, toGranularity: .year) ? date : date.year())
     }
 
     static func ahead(_ ms: Double) -> String {

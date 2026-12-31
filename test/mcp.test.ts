@@ -58,6 +58,7 @@ function fakeTucano(level: HarnessLevel = 'configure') {
         return id as never
       }
       if (method === 'openDm') return 'd1' as never
+      if (method === 'saveRoutine') return { id: 'r1', createdAt: 0, ...(params as { routine: object }).routine } as never
       if (method === 'olderMessages') return { messages: messages.filter((m) => m.conversationId === (params as { conversationId: string }).conversationId), since: 0 } as never
       if (method === 'exportTeam') throw new Error('Só um admin faz isso.')
       return undefined as never
@@ -230,6 +231,15 @@ describe('the MCP door', () => {
     const retry = t.body((await t.tool('create_agent', { name: 'Zeca', instructions: 'x', idempotency_key: 'k1' })).text) as { agent: { name: string } }
     expect(retry.agent.name).toBe('Nina') // what k1 made the first time
     expect(t.calls.filter((c) => c.method === 'saveAgent')).toHaveLength(1)
+  })
+
+  it('creates a routine that runs when its channel goes quiet, with no schedule', async () => {
+    const t = fakeTucano()
+    const made = t.body((await t.tool('create_routine', { agent: 'Lia', name: 'Seguir', prompt: 'Continue a missão.', channel: '#vendas', when_quiet_minutes: 30 })).text) as { routine: Record<string, unknown> }
+    expect(t.calls.find((c) => c.method === 'saveRoutine')!.params).toMatchObject({ routine: { conversationId: 'c1', trigger: { kind: 'quiet', minutes: 30 }, scope: 'channel', enabled: true } })
+    expect(made.routine).toMatchObject({ name: 'Seguir', when_quiet_minutes: 30 })
+    const neither = await t.tool('create_routine', { agent: 'Lia', name: 'Outra', prompt: 'x' })
+    expect(neither).toMatchObject({ isError: true, text: 'Give a schedule, or when_quiet_minutes.' })
   })
 
   it('names what it cannot find, with what there is', async () => {

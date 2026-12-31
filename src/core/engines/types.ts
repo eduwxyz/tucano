@@ -45,13 +45,22 @@ export type EngineEvent =
   | { type: 'progress'; tokens: number; cacheRead?: number }
   // A web search or page read the CLI did on its own (not through the gateway).
   | { type: 'web'; action: 'search' | 'fetch'; detail: string }
+  // A call to the gateway made by a helper the harness opened by itself (Claude Code's subagents), by the id
+  // the call carries: what's meant for the agent waits for a call of its own.
+  | { type: 'helper'; call: string }
   | { type: 'quota'; quota: Quota } // the subscription's usage windows, when the CLI tells
   // The harness summed up the session's history to make room: its context in tokens before, when it
   // says, and after.
   | { type: 'compacted'; before?: number; after?: number }
   // `context`: the tokens the last model call of the turn saw, its reply included (how big a kept session is).
   | { type: 'done'; text: string; usage: Usage; context?: number }
-  | { type: 'error'; message: string }
+  // `stopped`: the harness ended the turn because it was asked to, and its session holds what the turn did.
+  | { type: 'error'; message: string; stopped?: { context?: number } }
+  // A kept session's turn was stopped (its signal), and the session can go on from there: it holds what
+  // the turn read and did up to the stop. Nothing else comes after it. Without it, a stopped turn's
+  // session can't be trusted to go on. `unread`: the stop came before the turn went to it, so the
+  // session is as it was, and what was new for it still is.
+  | { type: 'stopped'; context?: number; unread?: true }
 
 // A turn's settings without what it says: enough to start its process ahead of time.
 export type TurnShape = Omit<Turn, 'prompt' | 'blocks' | 'images' | 'signal' | 'session'>
