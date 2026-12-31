@@ -250,6 +250,21 @@ describe("an agent's browser", () => {
     expect(fake.calls.filter((c) => c.op === 'click').map((c) => c.args)).toEqual([{ ref: 5 }])
   })
 
+  it('a point on a captcha is not clicked: it has a tool and a permission of its own', async () => {
+    const calls: string[] = []
+    const host: BrowserHost = async (_lane, op) => {
+      calls.push(op)
+      return { url: 'https://x.com', title: 'X', frame: Buffer.from('jpeg').toString('base64'), w: 1280, h: 800, scrollY: 0, elements: [], under: { label: 'Seguir adiante', says: 'Seguir adiante', mark: 'div' }, captcha: { vendor: 'turnstile', part: 'checkbox', box: { x: 100, y: 100, w: 300, h: 65 } } }
+    }
+    const b = new Browser({ host, db, dataDir, emit: () => {}, me: () => 'Edu' })
+    await b.call(lia(), 'browser_screenshot', {}, ctx)
+    const r = await b.call(lia(), 'browser_click', { x: 120, y: 130 }, ctx)
+    expect(r.result.isError).toBe(true)
+    expect(text(r.result)).toContain('browser_captcha')
+    expect(r.approval).toBeUndefined()
+    expect(calls).not.toContain('click')
+  })
+
   it('reads the whole page as information, not instructions', async () => {
     await browser.call(lia(), 'browser_open', { url: 'https://studio.youtube.com' }, ctx)
     const r = await browser.call(lia(), 'browser_read', {}, ctx)
