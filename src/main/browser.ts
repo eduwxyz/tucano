@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { BrowserWindow, session, type DownloadItem, type WebContents } from 'electron'
 import { L } from '../shared/lang'
 import { cookieOfSite, onSite, siteOrigins } from '../shared/lane'
-import { fillRefused, FILL, HIDE_SECRETS, POINT, PICK, SNAPSHOT, TEXT } from '../shared/page'
+import { AT, fillRefused, FILL, HIDE_SECRETS, POINT, PICK, SNAPSHOT, TEXT } from '../shared/page'
 import { MAX_FILE_BYTES, type BrowserOp, type BrowserReply as Reply } from '../shared/types'
 import { land, partialFolder, refuse } from '../core/downloads'
 
@@ -206,6 +206,8 @@ export class Browsers {
         await this.settle(wc)
         return { ...here(), point: point(at), frame: await this.frame(win) }
       }
+      case 'at':
+        return { ...here(), under: (await iso<Reply['under'] | null>(AT(Number(args['x']) || 0, Number(args['y']) || 0))) ?? undefined }
       case 'type': {
         const ref = Number(args['ref'])
         const text = String(args['text'] ?? '')
@@ -264,8 +266,12 @@ export class Browsers {
         return { ...here(), frame: await this.frame(win) }
       case 'text':
         return { ...here(), text: wc.getURL() === '' ? '' : await iso<string>(TEXT) }
-      case 'frame':
-        return { ...here(), frame: await this.frame(win) }
+      case 'frame': {
+        if (args['toPoint'] !== true) return { ...here(), frame: await this.frame(win) }
+        // One pixel of the picture is one of the page, whatever the screen: what the agent points at is there.
+        const size = await iso<{ w: number; h: number; scrollY: number }>('({ w: innerWidth, h: innerHeight, scrollY: Math.round(scrollY) })')
+        return { ...here(), ...size, frame: await this.frame(win, size.w) }
+      }
       case 'input': // only Chrome on a server takes input from the panel; a window here is used directly
         throw new Error('input is for a windowless browser')
     }
@@ -324,12 +330,12 @@ export class Browsers {
   }
 
   // Never waits more than 5 s: a page that can't be painted gives no frame, not a stuck agent.
-  private async frame(win: BrowserWindow): Promise<string | undefined> {
+  private async frame(win: BrowserWindow, width?: number): Promise<string | undefined> {
     // A saved password shown as text ("show password") goes back to dots first.
     if (win.webContents.getURL()) await Promise.race([(win.webContents.executeJavaScriptInIsolatedWorld(WORLD, [{ code: HIDE_SECRETS }]) as Promise<unknown>).catch(() => {}), wait(1000)])
     let img = await Promise.race([win.webContents.capturePage(undefined, { stayHidden: true }).catch(() => null), wait(5000).then(() => null)])
     if (!img || img.isEmpty()) return undefined
-    if (img.getSize().width > W) img = img.resize({ width: W, quality: 'good' })
+    if (width ? img.getSize().width !== width : img.getSize().width > W) img = img.resize({ width: width ?? W, quality: 'good' })
     return img.toJPEG(70).toString('base64')
   }
 }
