@@ -34,5 +34,13 @@ struct MessageIndexTests {
         #expect(index.last(in: "next") == reply)
         #expect(index.timeline("c", flat: true).map(\.id) == ["old", "r", "b"])
         #expect(index.last(in: "missing") == nil)
+        index.remove(["b", "missing"])
+        #expect(index.messages["b"] == nil)
+        #expect(index.replies(to: "r") == 0)
+        #expect(index.timeline("c", flat: true).map(\.id) == ["old", "r"])
+        // Gone with a version of an edited message, it is back when that version is shown again.
+        index.put(try decoder.decode(Message.self, from: Data(#"{"id":"b","conversationId":"c","at":3,"threadId":"r"}"#.utf8)))
+        #expect(index.replies(to: "r") == 1)
+        #expect(index.timeline("c", flat: true).map(\.id) == ["old", "r", "b"])
     }
 }

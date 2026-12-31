@@ -30,6 +30,8 @@ final class Store {
             if phase == .signedOut {
                 Offline.erase(server.id)
                 offline.reset()
+                chatPins = []
+                favorites = []
                 muted = []
                 pushTask?.cancel()
                 pushReady = false
@@ -105,6 +107,8 @@ final class Store {
     init(server: Server, token: String) {
         let local = Offline(server.id)
         offline = local
+        chatPins = local.chatPins()
+        favorites = local.favorites()
         muted = local.muted()
         self.server = server
         link = Link(origin: server.origin, token: token, pin: server.pin)
@@ -318,6 +322,10 @@ final class Store {
         case .agent(let a): upsert(&agents, a)
         case .conversation(let c): upsert(&conversations, c)
         case .conversationRemoved(let id): conversations.removeAll { $0.id == id }
+        case .messagesRemoved(let ids):
+            for id in ids { pendingText[id] = nil }
+            index.remove(ids)
+            bump()
         case .approval(let a): upsert(&approvals, a)
         case .routine(let r): upsert(&routines, r)
         case .routineRemoved(let id): routines.removeAll { $0.id == id }
@@ -444,6 +452,12 @@ final class Store {
     func thread(_ rootId: String) -> [Message] {
         _ = revision
         return index.thread(rootId)
+    }
+
+    /// Every reply of one piece of work (the message that set it off), wherever it is.
+    func job(_ id: String) -> [Message] {
+        _ = revision
+        return index.job(id)
     }
 
     func replies(to rootId: String) -> Int {
@@ -769,6 +783,22 @@ final class Store {
     @ObservationIgnored private let registration = PushRegistration()
     @ObservationIgnored private var pushTask: Task<Void, Never>?
     private(set) var pushReady = false
+    private(set) var chatPins: Set<String>
+    func toggleChatPin(_ id: String) {
+        let next = chatPins.symmetricDifference([id])
+        do { try offline.saveChatPins(next) } catch { problem = error.localizedDescription; return }
+        chatPins = next
+    }
+
+    private(set) var favorites: [Offline.Favorite]
+    func toggleFavorite(_ chat: String, _ id: String) {
+        let item = Offline.Favorite(chat: chat, id: id)
+        var next = favorites.filter { $0 != item }
+        if next.count == favorites.count { next.insert(item, at: 0) }
+        do { try offline.saveFavorites(next) } catch { problem = error.localizedDescription; return }
+        favorites = next
+    }
+
     private(set) var muted: [String]
     func toggleMute(_ chat: String) {
         let ids = muted.contains(chat) ? muted.filter { $0 != chat } : muted + [chat]

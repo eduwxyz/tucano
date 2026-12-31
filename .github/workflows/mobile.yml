@@ -1,15 +1,17 @@
-# The phone apps in mobile/, on any change to them: the iPhone's Core (the part with no
-# screen, `swift test` on a Mac) and the Android app's tests, types and generated texts.
-# None of them talks to a real server here: those tests only run with TUCANO_TEST_LINK
-# set, on a developer's machine.
+# The iPhone's Core (the part of mobile/ios with no screen): `swift test` on a Mac, only when it
+# changes. The rest of the iPhone app isn't built here, so a change to it, or to the Android app
+# (android.yml), has nothing for a Mac to test: 3 of 4 runs started one for that, and some waited
+# 15 minutes for a Mac GitHub didn't have, and failed.
+# It doesn't talk to a real server: those tests only run with TUCANO_TEST_LINK set, on a
+# developer's machine.
 name: Mobile
 
 on:
   pull_request:
-    paths: ['mobile/**', '.github/workflows/mobile.yml']
+    paths: ['mobile/ios/Core/**', '.github/workflows/mobile.yml']
   push:
     branches: [main]
-    paths: ['mobile/**', '.github/workflows/mobile.yml']
+    paths: ['mobile/ios/Core/**', '.github/workflows/mobile.yml']
 
 permissions:
   contents: read
@@ -29,24 +31,3 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: swift test
-
-  android:
-    name: Android
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: mobile/android
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: mobile/android/package-lock.json
-      - run: npm ci
-      # The texts and avatars come from the iPhone's catalog and strings/: the generated
-      # files must match them.
-      - run: npm run strings && git diff --exit-code -- src/generated
-      - run: npm test
-      - run: npx tsc --noEmit

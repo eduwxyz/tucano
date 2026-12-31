@@ -20,7 +20,8 @@ Pra publicar no GitHub (criar uma branch, mandar arquivos, abrir uma PR), o agen
 
 ## O navegador do agente
 Na aba **Ferramentas**, **Navegador**: um Chrome só dele, com logins separados dos seus. Ele abre páginas, clica, preenche e lê como uma pessoa. Um clique que compra, publica, envia ou apaga pede sua aprovação.
-- Você acompanha no painel **Navegador de …**. Pra entrar numa conta, resolver um código ou captcha: **Assumir**, faça o que precisa e **Devolver**.
+- Você acompanha no painel **Navegador de …**. Pra entrar numa conta ou digitar um código: **Assumir** e **Devolver**.
+- **Captcha:** marca a caixinha; enigma, pede antes, por site.
 - **Abrir o navegador dele** abre a janela pra você entrar nas contas antes.
 - **Logins do Cofre**: os logins de sites liberados pra ele no Cofre. Ele entra sozinho só no endereço exato, sem ver a senha. Código por email: lê no conector de email, se houver; senão, pergunta.
 - O que ele baixa (até 20 MB por arquivo) fica numa pasta só dele, e ele manda no chat: uma fatura, um comprovante.

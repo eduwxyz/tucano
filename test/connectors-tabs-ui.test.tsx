@@ -88,6 +88,17 @@ describe('Por serviço', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull() // authorizing doesn't open the connector
   })
 
+  it('keeps Reconnect but skips sign-in advice when the service needs setup', async () => {
+    await show({ connectors: [{ ...linear, status: 'error', setupRequired: true, error: 'Check group access', errorDetail: 'HTTP 403' }] })
+    await click(tile('Linear'))
+    const page = document.querySelector('[role="dialog"]')!
+    expect(text(page)).toContain('Check group access')
+    expect(text(page)).not.toContain('Autorizar no navegador')
+    expect(text(page)).not.toContain('confira o endereço')
+    expect(page.querySelector('details pre')?.textContent).toBe('HTTP 403')
+    expect(button('Conectar de novo', page)).toBeTruthy()
+  })
+
   it('the search finds a connector by an agent that uses it', async () => {
     await show()
     await type(document.querySelector('input[aria-label="Buscar"]')!, 'lia')
@@ -157,5 +168,33 @@ describe('Marketplace', () => {
     await show({ tabs: { connectors: 'market' } })
     await click(button('Conectar', tile('Notion')))
     expect(call.mock.calls.filter((c) => c[0] === 'addConnector')).toHaveLength(1)
+  })
+})
+
+describe('Import MCP', () => {
+  const dialog = (): string => text(document.querySelector('[role="dialog"]')!)
+
+  it('says so while the harnesses are still being read', async () => {
+    answers['harnessMcps'] = () => new Promise(() => {})
+    await show({ tabs: { connectors: 'market' } })
+    await click(button('Importar MCP'))
+    expect(dialog()).toContain('Procurando servidores MCP')
+  })
+
+  it('says so when the harnesses cannot be read, instead of looking forever or finding none', async () => {
+    answers['harnessMcps'] = () => Promise.reject(new Error('disconnected'))
+    await show({ tabs: { connectors: 'market' } })
+    await click(button('Importar MCP'))
+    expect(dialog()).toContain('Não consegui procurar os servidores MCP')
+    expect(dialog()).not.toContain('Procurando servidores MCP')
+    expect(dialog()).not.toContain('Nenhum servidor MCP encontrado')
+  })
+
+  it('with none set up in any harness, says what it imports and how to add one', async () => {
+    await show({ tabs: { connectors: 'market' } })
+    await click(button('Importar MCP'))
+    expect(dialog()).toContain('Nenhum servidor MCP encontrado')
+    expect(dialog()).toContain('Claude Code, Codex')
+    expect(dialog()).toContain('Adicionar personalizado')
   })
 })

@@ -235,3 +235,23 @@ describe('in time', () => {
     expect(people.inbox(owner).joined).toEqual([{ personId: a.person.id, at: t0 }])
   })
 })
+
+it('carries verified emails through the core and keeps them out of other members’ snapshots and events', async () => {
+  const email = 'bia@example.org'
+  const { code } = await ana.call<{ code: string }>('createInvite', { role: 'member', email: 'Bia@Example.org' })
+  expect((await info(code)).email).toBe(email)
+  expect(await join(code, 'Bia')).toHaveProperty('error')
+  const { data } = await core.ask<{ data: { person: Person } }>({ type: 'join', code, name: 'Bia', email }, 'join-result')
+  const id = data.person.id
+  expect(data.person.email).toBe(email)
+  const person = async (client: Client) => (await snap(client)).people.find((p) => p.id === id)
+  expect((await person(carla))?.email).toBe(email)
+  expect((await person(core.connect(id)))?.email).toBe(email)
+  expect(await person(bruno)).not.toHaveProperty('email')
+  const event = bruno.events.findLast((e) => e.type === 'people')
+  expect(event?.type === 'people' && event.people.find((p) => p.id === id)).not.toHaveProperty('email')
+  const emailReminderAt = Date.now() + 7 * 86_400_000
+  await bruno.call('updateSettings', { patch: { emailReminderAt } })
+  expect((await snap(bruno)).settings.emailReminderAt).toBe(emailReminderAt)
+  expect((await snap(ana)).settings.emailReminderAt).toBeUndefined()
+})

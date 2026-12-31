@@ -142,17 +142,21 @@ struct UsageScreen: View {
         ScrollView {
             if let r = report {
                 VStack(alignment: .leading, spacing: 18) {
+                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                        PlanWindows(settings: store.settings.raw, now: context.date)
+                    }
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Este mês").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text3)
-                        Text("\(UsageBar.tokens(r.total ?? 0)) tokens").font(.system(size: 34, weight: .heavy, design: .rounded))
+                        Text("\(UsageBar.tokens(r.month)) tokens").font(.system(size: 34, weight: .heavy, design: .rounded))
+                        if let cache = r.cacheShare { Text("\(cache)% relido do cache").font(.caption).foregroundStyle(Theme.text3) }
                         HStack(spacing: 14) {
                             Label("\(Int(r.replies ?? 0)) respostas", systemImage: "bubble.left")
                             if let ms = r.avgMs, ms > 0 { Label("\(When.duration(ms)) em média", systemImage: "clock") }
                         }
                         .font(.caption).foregroundStyle(Theme.text2)
                         if let usd = r.apiUsd, usd > 0 { Text("Pela API custaria uns US$ \(usd.formatted(.number.precision(.fractionLength(2))))").font(.caption).foregroundStyle(Theme.text3) }
-                        if let last = r.lastMonth, last > 0, let total = r.total {
-                            let change = (total - last) / last * 100
+                        if let last = r.monthBefore, last > 0 {
+                            let change = (r.month - last) / last * 100
                             Text("\(change >= 0 ? "+" : "")\(Int(change))% em relação ao mesmo período do mês passado").font(.caption).foregroundStyle(change > 0 ? Theme.warn : Theme.good)
                         }
                     }
@@ -222,4 +226,52 @@ struct UsageScreen: View {
     }
 
     private func color(_ who: String) -> Color { store.agent(who).map { Theme.agent($0.color, custom: $0.customColor) } ?? Theme.text3 }
+}
+
+private struct PlanWindows: View {
+    let settings: [String: JSON]
+    let now: Date
+    private struct Row {
+        let name: String
+        let minutes: Double
+        let left: Int
+        let date: Date
+    }
+    private var rows: [Row] {
+        var result: [Row] = []
+        for (key, provider) in [("quota", "Claude"), ("codexQuota", "Codex"), ("opencodeQuota", "OpenCode")] {
+            guard case .object(let q)? = settings[key] else { continue }
+            var name = provider
+            if case .string(let plan)? = q["plan"], !plan.isEmpty { name += " · " + plan }
+            func add(_ minutes: Double, _ value: JSON?) {
+                guard minutes == 300 || minutes == 10080, case .object(let w)? = value,
+                      case .number(let used)? = w["utilization"], used.isFinite,
+                      case .number(let reset)? = w["resetsAt"], reset <= 8.64e15,
+                      reset > now.timeIntervalSince1970 * 1000 else { return }
+                let left = Int(((1 - max(0, min(1, used))) * 100).rounded())
+                result.append(Row(name: name, minutes: minutes, left: left, date: Date(timeIntervalSince1970: reset / 1000)))
+            }
+            if key == "quota" {
+                add(300, q["fiveHour"])
+                add(10080, q["sevenDay"])
+            } else if case .array(let windows)? = q["windows"] {
+                for item in windows {
+                    if case .object(let w) = item, case .number(let m)? = w["minutes"] { add(m, item) }
+                }
+            }
+        }
+        return result
+    }
+    var body: some View {
+        let values = rows
+        ForEach(values.indices, id: \.self) { index in
+            let row = values[index]
+            VStack(alignment: .leading, spacing: 8) {
+                Text(row.name + " · " + (row.minutes == 300 ? String(localized: "5 horas") : String(localized: "Semana"))).bold()
+                Text(String(row.left) + "% " + String(localized: "disponível"))
+                ProgressView(value: Double(row.left), total: 100)
+                Text(String(localized: "Renova em") + " " + row.date.formatted()).font(.footnote)
+            }
+        }
+    }
 }

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { CoreEvent } from '../src/shared/rpc'
 import type { Agent, EngineId, Message, Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
-import { fakeEngine } from '../src/core/engines/fake'
+import { callTool, fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
 import { Gateway } from '../src/core/gateway'
 import { Runner } from '../src/core/runs'
@@ -31,7 +31,7 @@ function runner(): Runner {
   const fake = fakeEngine('claude', { delayMs: 1 })
   claude = counted({ id: 'claude', run: (t) => (t.system.includes('Você é Clara') && /quebre de vez/.test(t.prompt) ? (async function* () { yield { type: 'error' as const, message: 'quebrou' } })() : fake.run(t)) })
   codex = counted(fakeEngine('codex', { delayMs: 1 }))
-  const engines: Record<EngineId, Engine> = { claude, codex, opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
+  const engines: Record<EngineId, Engine> = { claude, codex, opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
   return new Runner({ db, engines, settings: async () => settings, emit: (e) => events.push(e), workDir: testDir('ad-work-'), gateway })
 }
 
@@ -52,7 +52,7 @@ const until = async (ok: () => boolean, ms = 5000): Promise<void> => {
 beforeEach(async () => {
   db = new Db(join(testDir('ad-db-'), 'test.db'))
   events = []
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memory: 'auto', chainDepth: 3 } as unknown as Settings
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memory: 'auto', chainDepth: 3 } as unknown as Settings
   db.saveAgent(agent('orion', { modelId: 'gpt-5.6-luna' }))
   db.saveAgent(agent('clara', { reportsTo: 'orion' }))
   db.saveAgent(agent('bento', { reportsTo: 'orion' }))
@@ -95,6 +95,24 @@ describe('work handed down the tree', () => {
     expect(boss('orion')).toBeUndefined()
     expect(boss('solo')).toBeUndefined()
     other.close()
+  })
+
+  it('takes the result card back in words to whoever asked, who does not see it drawn', async () => {
+    const r = runner()
+    const plain = claude.run
+    claude.run = (t) =>
+      t.system.includes('Você é Clara')
+        ? (async function* () {
+            yield { type: 'web' as const, action: 'search' as const, detail: 'preço do bolo' }
+            await callTool(t.mcpUrl!, 'deliver_result', { title: 'Preço do bolo', state: 'done', proof: { ran: 'preço do bolo' }, rows: [{ label: 'Valor', value: 'R$ 145' }] })
+            yield { type: 'done' as const, text: 'Achei.', usage: { inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 } }
+          })()
+        : plain(t)
+    await r.send('dm', 'delegue a clara: ache o preço')
+    await r.idle()
+    expect(by('clara').at(-1)?.run?.result).toMatchObject({ title: 'Preço do bolo' })
+    const back = codex.turns.at(-1)!
+    expect(back.prompt).toContain('Valor: R$ 145')
   })
 
   it('opens a thread in the DM of whoever does it, when they are not in the conversation, and brings the answer back to where it was asked', async () => {

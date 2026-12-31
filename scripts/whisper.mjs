@@ -9,7 +9,7 @@
 // Same version everywhere. A download is checked against its SHA-256 before it's opened.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -21,22 +21,43 @@ const PREBUILT = {
   'linux-arm64': { file: 'whisper-bin-ubuntu-arm64.tar.gz', sha256: '6b95ebfc60447df48e70ef00a73bdc3f41679ed2d01ef465827206a2ff325149' }
 }
 
-const [os, arch] = process.argv.slice(2)
-const target = `${os}-${arch}`
-const root = join(import.meta.dirname, '..')
-const out = join(root, 'build', 'whisper', target)
-const stamp = join(out, 'VERSION')
-const want = os === 'mac' ? TAG : BUILD
-if (existsSync(stamp) && readFileSync(stamp, 'utf8').trim() === want) {
-  console.log(`whisper-cli ${want} for ${target}: already there`)
-  process.exit(0)
+// The Mac build is static. On Linux and Windows, even a CLI that prints its version
+// can be missing the CPU backend. Require the baseline one on x64, whatever the host CPU.
+const linux = ['whisper-cli', 'libwhisper.so.1', 'libggml.so.0', 'libggml-base.so.0']
+const required = {
+  'mac-arm64': ['whisper-cli'],
+  'mac-x64': ['whisper-cli'],
+  'win-x64': ['whisper-cli.exe', 'whisper.dll', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu-x64.dll'],
+  'linux-x64': [...linux, 'libggml-cpu-x64.so'],
+  'linux-arm64': [...linux, 'libggml-cpu.so']
 }
-const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: 'inherit', ...opts })
-rmSync(out, { recursive: true, force: true })
-mkdirSync(out, { recursive: true })
 
-if (os === 'mac') {
-  if (arch !== 'arm64' && arch !== 'x64') throw new Error(`no Mac build for ${arch}`)
+export function whisperFor(os, arch) {
+  const target = `${os}-${arch}`
+  if (!required[target]) throw new Error(`no whisper-cli for ${target}`)
+  return { target, files: required[target], version: os === 'mac' ? TAG : BUILD }
+}
+
+// VERSION belongs to the build cache only. The same files must reach Resources/whisper.
+export function whisperProblem(dir, { files, version }) {
+  if (version) {
+    const stamp = join(dir, 'VERSION')
+    const cached = lstatSync(stamp, { throwIfNoEntry: false })
+    if (!cached?.isFile() || readFileSync(stamp, 'utf8').trim() !== version) return `Expected ${version} in ${stamp}`
+    // The build flags or the files we copy can change without an upstream version bump.
+    if (cached.mtimeMs < lstatSync(import.meta.filename).mtimeMs) return `${stamp} is older than scripts/whisper.mjs`
+  }
+  for (const name of files) {
+    const path = join(dir, name)
+    const stat = lstatSync(path, { throwIfNoEntry: false })
+    if (!stat?.isFile() || !stat.size) return `Missing or empty file: ${path}`
+    if (name === 'whisper-cli' && process.platform !== 'win32' && !(stat.mode & 0o111)) return `Not executable: ${path}`
+  }
+}
+
+const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: 'inherit', ...opts })
+
+function buildMac(arch, out) {
   const cache = join(homedir(), 'Library', 'Caches', 'tucano')
   // cmake: the one on the PATH, or one kept in a venv of our own (nothing installed system-wide)
   let cmake = 'cmake'
@@ -69,9 +90,10 @@ if (os === 'mac') {
   run(cmake, ['-S', src, '-B', dir, ...flags], { stdio: 'ignore' })
   run(cmake, ['--build', dir, '--config', 'Release', '-j', '8', '--target', 'whisper-cli'], { stdio: 'ignore' })
   copyFileSync(join(dir, 'bin', 'whisper-cli'), join(out, 'whisper-cli'))
-} else {
+}
+
+function download(os, target, out) {
   const pre = PREBUILT[target]
-  if (!pre) throw new Error(`no whisper-cli for ${target}`)
   const tmp = mkdtempSync(join(tmpdir(), 'whisper-'))
   try {
     const file = join(tmp, pre.file)
@@ -85,14 +107,28 @@ if (os === 'mac') {
     const from = readdirSync(tmp, { withFileTypes: true }).find((e) => e.isDirectory())
     if (!from) throw new Error(`${pre.file} has no folder`)
     const dir = join(tmp, from.name)
-    // on Linux, the names whisper-cli asks for (each library is there three times, by its links)
-    // and the CPU variants ggml picks from at start
-    const keep = (n) => (os === 'win' ? n === 'whisper-cli.exe' || n.endsWith('.dll') : n === 'whisper-cli' || /^lib(whisper|ggml|ggml-base)\.so\.\d+$/.test(n) || /^libggml-cpu-[\w-]+\.so$/.test(n))
+    // Keep the optimized CPU variants too. On Linux the other names for each library are links.
+    const keep = (n) => required[target].includes(n) || (os === 'win' ? n.endsWith('.dll') : /^libggml-cpu-[\w-]+\.so$/.test(n))
     for (const n of readdirSync(dir).filter(keep)) copyFileSync(join(dir, n), join(out, n))
-    if (!existsSync(join(out, os === 'win' ? 'whisper-cli.exe' : 'whisper-cli'))) throw new Error(`${pre.file} has no whisper-cli`)
   } finally {
     rmSync(tmp, { recursive: true, force: true })
   }
 }
-writeFileSync(stamp, `${want}\n`)
-console.log(`whisper-cli ${want} for ${target}: ${out}`)
+
+if (import.meta.main) {
+  const [os, arch] = process.argv.slice(2)
+  const want = whisperFor(os, arch)
+  const out = join(import.meta.dirname, '..', 'build', 'whisper', want.target)
+  if (!whisperProblem(out, want)) {
+    console.log(`whisper-cli ${want.version} for ${want.target}: already there`)
+  } else {
+    rmSync(out, { recursive: true, force: true })
+    mkdirSync(out, { recursive: true })
+    if (os === 'mac') buildMac(arch, out)
+    else download(os, want.target, out)
+    const problem = whisperProblem(out, { files: want.files })
+    if (problem) throw new Error(problem)
+    writeFileSync(join(out, 'VERSION'), `${want.version}\n`)
+    console.log(`whisper-cli ${want.version} for ${want.target}: ${out}`)
+  }
+}

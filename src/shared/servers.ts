@@ -60,6 +60,21 @@ export function onServer(url: string, origin: string): boolean {
   }
 }
 
+// A file the server serves at an address of its own: an artifact, a document, a file an agent cited
+// (/artifact/, /doc/, /local/). Shown in the app's window it would replace the server's page with the
+// file (a PDF, say) and there's no way back, so the app opens it in a window of its own.
+// With ?download on the artifact and /local/ routes it's saved, not shown, and the page stays.
+export function isServerFile(url: string, origin: string): boolean {
+  try {
+    const u = new URL(url)
+    if (u.origin !== origin) return false
+    const m = /^\/(artifact|doc|local)\//.exec(u.pathname)
+    return !!m && (m[1] === 'doc' || !u.searchParams.has('download'))
+  } catch {
+    return false
+  }
+}
+
 // What a server's page already has, asked by the page (Notification.permission). Electron gives
 // the origin with a slash at the end (https://ana.example.com/): compared as an origin, or the page
 // is told no to all of these, notifications included.
@@ -106,6 +121,7 @@ export interface ServerNote {
   body: string
   conversationId?: string
   threadId?: string
+  messageId?: string
   page?: 'skills' | 'connectors'
   kind?: 'approval' | 'question' | 'done'
   sound?: boolean
@@ -118,12 +134,14 @@ export function serverNote(raw: unknown): ServerNote | null {
   const id = (v: unknown): string | undefined => (typeof v === 'string' && NOTE_ID.test(v) ? v : undefined)
   const conversationId = id(n.conversationId)
   const threadId = conversationId ? id(n.threadId) : undefined
+  const messageId = conversationId ? id(n.messageId) : undefined
   const kind = n.kind === 'approval' || n.kind === 'question' || n.kind === 'done' ? n.kind : undefined
   return {
     title: n.title.slice(0, 200),
     body: typeof n.body === 'string' ? n.body.slice(0, 500) : '',
     ...(conversationId ? { conversationId } : {}),
     ...(threadId ? { threadId } : {}),
+    ...(messageId ? { messageId } : {}),
     ...(n.page === 'skills' || n.page === 'connectors' ? { page: n.page } : {}),
     ...(kind ? { kind } : {}),
     ...(typeof n.sound === 'boolean' ? { sound: n.sound } : {})

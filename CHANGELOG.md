@@ -4,6 +4,519 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Corrigido:** no Mac, o agente entra em sites que pedem "Confirme que é humano" no meio do login, como o ERP da Olist. Quando o site recusa o navegador sem janela, o Tucano abre a página numa janela de verdade, por trás das suas e sem tirar o foco do que você está fazendo. Vale também no Windows e no Linux.
+> - **Corrigido:** o Tucano dizia ao agente que a caixinha do Cloudflare tinha passado quando ela só tinha sumido por dois segundos, e ele travava no login sem saber por quê.
+> - **Corrigido:** o agente clica em botões que o site desenha como uma caixa comum, como o seletor de loja do Gestão Click. Antes ele via na tela e não conseguia clicar. O que ainda assim não entra na lista, como um mapa, ele clica pelo ponto do print; quando a página não diz o que há ali, ou o clique compra, envia ou apaga, ele pede antes.
+> - **Corrigido:** o login que você faz ao assumir o navegador continua valendo quando você devolve ao agente, também nos sites que só guardam a sessão até o navegador fechar.
+> - **Corrigido:** os números de 1 a 5 de uma pesquisa ficam no meio dos botões, e não encostados à esquerda.
+> - **Corrigido:** num servidor (o Tucano Pro também), conectar Gmail, Agenda, Drive, Docs ou Sheets parava no Google com "Erro 400: redirect_uri_mismatch". O passo a passo pedia o tipo errado de cliente: agora pede o certo e mostra o endereço pra copiar. Se você já criou o cliente do jeito antigo, ele também funciona: depois de permitir, copie o endereço em que a página terminou e cole no Tucano.
+
+### Fixed
+
+- **A captcha inside a login form, on a Mac.** A Cloudflare box that refuses a browser with no window now has the page opened again in a real one, as a page that is only the check already did; many sites then show no box. On a Mac no window ever opened by itself, because it took the focus: it now starts behind the others and never comes to the front. The agent is told the page is a new one, to fill it in again.
+- **An agent clicks what a page draws as a button without saying so.** Many systems make theirs from a plain box a script listens to: the agent saw it in the screenshot and had no way to press it. Those are on its list now, by the hand the cursor turns into over them, after the page's own controls and never in their place. For what no list can have (a map, a drawing, a frame), `browser_click` takes a point of the last screenshot. The click is judged by the page's words under it, never the agent's: with none there, or one that buys, sends or deletes, it asks first, and once approved it only goes ahead if the same thing is still there. A captcha still has its own tool and permission.
+- **A Cloudflare box that goes away while it thinks is not taken for passed.** Refused, it comes back unticked some two seconds later.
+- **A login survives the browser being handed back.** Sessions a site ends when the browser closes were lost each time the app started Chrome again: taking over, handing back, a window for a site, closing for idling. They now go along, in memory only. Closing the agent's browser still ends them. A window a site needed stays open, out of sight, when it is handed back.
+- **The numbers of a panel's 1 to 5 rating** are in the middle of their buttons, not at the left edge.
+- **Google's connectors on a server with its https address.** Signing in ended on Google's "Error 400: redirect_uri_mismatch": the steps asked for a Desktop app client, which takes no address but the computer's own. On such a server they now ask for a Web application client and give the address to add, with a button to copy it. A Desktop app client already made works too: the person pastes the address the page ended on. A client that takes neither is told which address to add, instead of being sent to Google's error page.
+
+## [0.9.3] - 2026-12-30
+
+> **Em português:**
+> - **Corrigido:** o Cursor virou Grok Build, e quem migrou aparecia como "não conectado" no Tucano, por mais que entrasse de novo. Agora ele é reconhecido, e os seus agentes seguem com os mesmos modelos.
+> - **Novo:** quando algo muda (o produto chegou, o problema foi resolvido, o preço baixou), o agente lembra de quem tinha ficado sem resposta e traz a mensagem pronta. Você envia, muda o texto ou deixa pra depois: nada vai sem o seu sim.
+> - **Novo:** os agentes passam por captcha. O agente espera o teste passar, marca a caixinha uma vez e, se sobrar um enigma, pede pra resolver os captchas daquele site; no Sem travas, resolve sem pedir. Depois de 3 respostas erradas, ele chama você. Nada vai pra um serviço de resolver captcha, e alguns sites continuam recusando o navegador.
+> - **Novo:** num servidor, você arrasta na página do navegador do agente, também pelos apps de celular: antes só dava pra clicar, e um captcha de deslizar era impossível.
+> - **Melhorado:** num servidor, o navegador dos agentes é uma janela de verdade e abre os sites no idioma do seu workspace, então menos sites desconfiam dele. A verificação do Cloudflare é reconhecida em qualquer idioma: antes, só em inglês.
+> - **Novo:** deixe o seu Tucano no servidor usar a internet do seu computador, em Configurações › Servidores. Muitos sites recusam o endereço de um servidor: Reddit, Instagram, OLX, Mercado Livre e YouTube, por exemplo. Com o app aberto, o agente abre os sites pelo seu computador, só nos seus pedidos, sem alcançar a rede da sua casa. O navegador e os logins continuam no servidor.
+> - **Novo:** se você contrata um proxy, cole o endereço em Configurações › Agentes › Navegador. O app testa antes de salvar e usa só quando um site recusar, ou sempre.
+> - **Novo:** painéis dentro do app. De vez em quando, no máximo uma vez por dia, quem faz o Tucano pode avisar de uma novidade ou fazer uma pergunta, sem precisar de atualização. O app decide sozinho se o painel serve pra você, sem mandar nada, e dá pra desligar em Configurações › Pesquisas e avisos.
+> - **Mudou:** se você deixou ligado "Ajudar a melhorar o Tucano", agora vai também o caminho que você faz no app: os botões que usa, em ordem, o nome dos modelos de IA e o tipo do computador. O que você escreve, os nomes que você dá e os arquivos continuam sem ir. Para desligar: Configurações › Geral.
+> - **Corrigido:** no Mac, com a barra lateral escondida, o botão que traz ela de volta não funcionava em Conhecimento, Operação, Loja e Configurações.
+> - **Corrigido:** quando uma tela não carrega, o app continua aberto, com a barra lateral e um botão de recarregar. Antes, a janela ficava em branco.
+> - **Corrigido:** ao arquivar ou apagar um agente, a pergunta usa o nome que ele tem, e não o que está no campo sem salvar.
+
+### Added
+
+- **Going back to who left without.** Someone hears "we're out of it", and days later it arrives. An agent now notices who would get a better answer today and brings the message written, with what changed and who was waiting. Send it, change the text or say not now: nothing goes without a yes. It follows the switch and the limits of agents writing first, reads no conversation from before the update, and never takes a text from outside the team as news.
+- **Agents get past captchas.** `browser_captcha` waits for a check to pass, ticks its box once and, when a puzzle is left (reCAPTCHA, hCaptcha, a slider), gives the agent a picture of it to answer. A puzzle asks first, site by site, on an approval card that can allow it for good; an agent with No guardrails doesn't ask. One that goes on asking after right answers is answered on, up to 16 times, and a box that comes back unticked is ticked again. Three wrong answers hand it to the person. When a solved one expires before the person approves the click that follows, it is solved again and the app makes that click, with no second question; a form that changed meanwhile asks again. Presses land on the captcha or nowhere, and nothing goes to a solving service.
+- **Dragging in an agent's browser on a server.** Taken over, its picture takes a press, its moves and its release, on the web and in the phone apps: a slider can be solved by hand.
+- **A real window on a server.** Where Xvfb is installed (the Docker image has it), the agents' browsers are windows from the start, on a screen in memory with a password of its own, and ask for pages in the workspace's language. With no window, Chrome told sites of a screen smaller than itself and of no mouse, and captchas got harder for it. It costs about 70 MB more for each agent browsing.
+- **A server's agents can use your computer's internet.** Many sites refuse a data center's address. With **Use this computer's internet** on (Settings › Servers), every site opens through your computer while the app is open, and through the server while it isn't. The browser and its sign-ins stay on the server, the bytes stay encrypted end to end, and only public addresses on ports 80 and 443 are reached, never your own network. It works without lending the computer, and only for agents working for you ([docs](docs/local-node.md)).
+- **Your own proxy for the agents' browsers.** HTTP, HTTPS or SOCKS5, with or without a password, in Settings › Agents › Browser. Tried before it is saved; used only on the sites that refuse, or always. When it fails, the page doesn't open another way.
+- **Panels in the app.** A notice, an invitation or a short form from the people who make Tucano, with no update: one a day at most, only in a quiet moment, and only to the owner. The list is the same for everyone and is matched on your computer, so nothing about you is sent unless you answer; an email you leave is stored apart from the answers. Off in Settings › Surveys and notices ([docs](docs/panels.md)).
+
+### Changed
+
+- **The usage data tells the path.** With "Help improve Tucano" on, it also tells each control used, in order and by its name in the code, the visit it was in, whether a new agent got to its first reply, the kind of computer, and the model's name, less whatever isn't from a published one. That includes whoever already had it on: nobody is asked again, and it can be turned off in Settings › General ([docs](docs/telemetry.md)).
+
+### Fixed
+
+- **Cursor after it became Grok Build.** Whoever moved showed as not signed in, however many times they signed in, and replies failed. The new CLI is now recognized, also when it changes with the app open, and Cursor agents keep the models they had. On it they run with Grok's limits: Cursor's own no longer held there, and an agent could create a file outside what Tucano allows. When only the list of models fails, Settings says so instead of "not signed in".
+- **The button that brings the sidebar back on a Mac.** With the sidebar hidden, it did nothing in Knowledge, Operations, Store and Settings: the window took the click as a drag.
+- **A screen that doesn't load no longer takes the app down.** The sidebar stays, and in the screen's place there is a message with a button to reload.
+- **Archiving or deleting an agent asks by the name it has.** The question used what was in the name field, even when it wasn't saved; with the field empty, deleting for good asked for no name.
+- **The order of what people do in the usage data.** Everything a window saw in ten seconds took the same time as it was handed over; now each has the time it happened.
+- **Cloudflare's check in any language.** The page of the check was recognized by its English words, so a browser in Portuguese never got the window that passes it. It now goes by the script that runs it.
+
+## [0.9.2] - 2026-12-28
+
+> **Em português:**
+> - **Novo:** um trabalho mais longo agora aparece num cartão só na conversa: quem está nele, o que cada agente está fazendo e há quanto tempo. Clique pra abrir ao lado as etapas, os arquivos que mudaram, com o antes e o depois de cada linha, e as imagens. No fim, o cartão vira o resultado, com o que ficou pronto e como foi feito. Uma pergunta rápida continua uma linha, como sempre.
+> - **Novo:** peça mudanças apontando. Clique num ponto da imagem ou numa linha do código, escreva o que quer ali, junte quantos pedidos quiser e envie tudo numa mensagem. A versão anterior da imagem fica guardada, e dá pra comparar as duas.
+> - **Novo:** peça várias coisas de uma vez e acompanhe cada uma. Peça quatro vídeos a quem lidera o time e o cartão mostra os quatro, um por linha: quem está em cada um, o que já ficou pronto (pesquisa, roteiro, capa) e quantos faltam. Clique num deles pra ler só o que foi feito pra ele.
+> - **Melhorado:** coisas diferentes pedidas ao mesmo agente andam ao mesmo tempo, em vez de uma por vez, e cada uma segue pra próxima parte assim que a dela volta, sem esperar as outras.
+> - **Corrigido:** com vários pedidos na mesma thread, um agente podia fazer o trabalho de outro pedido no lugar do seu. Agora cada um lê só o que é dele.
+> - **Corrigido:** num canal, quem responde a um líder era chamado de novo por fora quando o líder já ia passar a parte dele, e o trabalho saía em dobro.
+> - **Corrigido:** temas mandados em mensagens seguidas, ou um em cada thread, não se misturam mais nem saem em dobro: cada resposta faz só o que a mensagem dela pede.
+> - **Melhorado:** falou de um dos trabalhos no meio do caminho ("no do avião, capa em preto e branco")? O recado vai pra aquele trabalho e vale pro que falta, sem parar os outros.
+> - **Novo:** com a próxima atualização dos apps de iPhone e Android, eles mostram o mesmo cartão, com uma linha por coisa pedida e o que foi feito em cada uma a um toque.
+> - **Novo:** quando um agente pergunta qual imagem você prefere, elas aparecem lado a lado no cartão pra escolher.
+> - **Melhorado:** o que você escreve no meio de um trabalho dividido chega também aos colegas que estão com uma parte dele.
+> - **Novo:** um agente não fica mais preso esperando um trabalho demorado, como os testes de um projeto ou o GitHub conferir uma mudança. Ele deixa rodando, encerra a resposta e continua sozinho quando termina. Enquanto isso, a conversa mostra o que ele está esperando e há quanto tempo, com um botão Parar, e o trabalho não aparece como terminado.
+> - **Novo:** antes de mudar o código de um projeto com Git no seu computador, o agente pode abrir uma cópia separada só pra aquele trabalho. A sua pasta fica como está, e dois trabalhos no mesmo projeto não se atropelam. O Tucano apaga a cópia sozinho quando o trabalho entra no repositório ou o PR é fechado. Uma cópia parada há 3 dias perde só o que estava instalado nela, e aos 5 dias o agente pergunta se pode jogar fora o que só existe ali.
+> - **Novo:** o 1Password Environments entra na loja de conectores, em Desenvolvimento: o agente vê os nomes dos segredos dos seus Environments, sem nunca ver os valores. Precisa do app do 1Password no computador que roda o conector; escritas e montagens locais de .env começam desligadas.
+> - **Novo:** arquive várias skills de uma vez, em Conhecimento › Skills: marque as que não quer mais e confirme uma vez só. Dá pra reativar cada uma depois.
+> - **Novo:** o Monid entra na loja de conectores, em Pesquisa: dados e endpoints de pesquisa do TikTok, YouTube e Reddit. Ele é um gateway pago: algumas consultas gastam saldo da sua carteira pré-paga no Monid, e o aviso aparece antes de conectar.
+> - **Melhorado:** quando você escreve no meio de um trabalho, na conversa direta com o agente, a resposta já sabe o que está em andamento. Se a mensagem é sobre aquele trabalho, ela chega até ele. Se é outro assunto, ele responde ao lado, sem parar o trabalho.
+> - **Melhorado:** um agente num endpoint próprio, com muitos conectores, não manda mais todas as ferramentas em cada chamada ao modelo. As que ele não usou nos últimos dias ficam atrás de uma busca: cada chamada fica bem menor, e a primeira vez que ele usa uma delas numa resposta custa uma chamada a mais.
+> - **Melhorado:** quem ligou "Ajudar a melhorar o Tucano" passa a mandar também o uso das telas novas: se o cartão do trabalho foi aberto, quais botões dele e quantos pedidos de mudança saíram, sempre em números. O que está escrito, os nomes dos arquivos e o código nunca vão.
+> - **Corrigido:** num endpoint próprio, uma ferramenta que demorava mais de um minuto era dada como falha, mesmo continuando a rodar, e o agente podia tentar de novo. Agora ele espera até 15 minutos.
+> - **Melhorado:** quando uma resposta cai por uma falha passageira e tenta de novo sozinha, o agente sabe o que já tinha feito, pra não fazer duas vezes. E num endpoint próprio, a recusa por limite de uso é tentada de novo com o app em qualquer idioma.
+> - **Corrigido:** planilhas do Excel com texto formatado, link, fórmula com erro, hora ou data são lidas certo pelos agentes. Uma data podia sair com um dia a menos. Planilhas com mais de 100 mil linhas não falham mais.
+> - **Corrigido:** um emoji cortado ao meio num texto longo podia travar todas as respostas de um agente no Codex.
+> - **Corrigido:** o Tucano no navegador não fica mais preso na tela de abertura quando a conexão cai na hora errada, nem usa um arquivo antigo depois que o servidor é atualizado.
+> - **Corrigido:** uma rotina de uma vez só, que já rodou, pode ser ligada de novo com outra data.
+> - **Corrigido:** no Safari, a foto de perfil ou do workspace não é mais recusada por ser grande demais; no celular, o nome da conversa aparece inteiro quando há espaço; e um conector não perde mais todas as ferramentas por causa do nome de uma delas.
+> - **Corrigido:** uma trava breve na pasta não impede mais a pasta antiga de dados de mudar de lugar. Quando o rename falha com EPERM, EACCES ou EBUSY, ele tenta de novo por um instante antes de desistir.
+
+### Added
+
+- **One card for a longer piece of work.** When a request takes several agents, leaves something running or takes a while, one card in the conversation follows it: who is on it, what each one is doing and for how long. It opens a panel beside the conversation with the stages and the real time of each (every step an agent takes carries the stage it is in, `_stage`, so none can be left behind), the files that changed, line by line, and the pictures. Once over, the card becomes the result, with a way back into how it was done. A quick reply stays the line it always was. Files come from Git in a work copy and from the file tools anywhere else, and only whoever asked and admins can open them.
+- **Follow several things asked at once.** Ask whoever leads a team for four videos and the card has a line for each: who is on it, which of its parts are ready (research, script, cover) and how many are done. A line opens what was made for that one alone, part by part, with the others a step away. The agent that splits the work names both on each request (`subject` and `piece`, on `delegate`), and how each stands is read off the replies.
+- **The same card on the phone.** With their next update, the iPhone and Android apps show the things asked on one card under your message: a line each, who is on it and which parts are ready. A tap opens what was made, part by part, pictures and videos first. The requests between agents no longer fill the conversation or the thread; "See backstage" shows them.
+- **Point at what to change.** Click a spot on a picture or a line of code, write what you want there, gather as many as you like and send them in one message; a click never sends anything. A picture done again keeps its earlier versions, side by side when you want to compare.
+- **Choose between pictures.** A question whose options are pictures shows them side by side.
+- **Long work without holding the conversation.** An agent can leave a command running (`background` on its terminal and on a lent computer's) and end its reply. A line under the reply says what it waits for and for how long, with Stop. When the command ends, the agent gets the turn again in the same place, with the end of the output, and goes on. It works across an app that closes and a computer that drops, for up to 12 hours. Until then the work isn't counted as finished: not in the sidebar, on the Board, in notifications, or for whoever handed it over.
+- **A separate copy for each piece of work.** Before changing a Git project on your computer, an agent can open a copy of its own (`work_copy`): a Git worktree on a new branch off the latest in the repository. Your folder keeps what you have open and uncommitted, and the agent is told what it left out. Tucano deletes the copy once everything in it is in the main branch, also when a pull request was merged as one commit, or once its pull request is closed. A copy nobody touched for 3 days loses what was installed in it (`node_modules` and the like), and after 5 it goes if the server has all of it. When part of it exists only there, the agent asks once whether it can be thrown away, and nothing goes without a yes.
+- **1Password Environments in the connector store.** Runs the 1Password desktop app's MCP server on the machine running the connector, in Development. The agent can list Environments and secret names (never values) after authorizing in 1Password; writes and local .env mounts start off until turned on.
+- **Archive several skills at once.** In Knowledge › Skills, an owner or admin ticks the ones to go, or all of them and unticks the ones to keep, and confirms once. Any that was refused stays ticked, and each can be brought back from Archived.
+- **Monid in the connector store.** TikTok, YouTube and Reddit data and research endpoints, in Research. It signs in through the browser with OAuth. Monid is a paid gateway: some queries cost money from your prepaid Monid wallet, and the store says so before connecting.
+
+### Changed
+
+- **Different things asked of the same agent run side by side.** Several requests made in one thread to the same agent used to wait for each other, even when it was asked for them "in parallel". Different things now run side by side, and each goes on to its next part as soon as the one before is back, without waiting for the others. Two requests on the same thing still go in order. A reply may hand on up to 10 requests (it was 5), with 24 open per agent (it was 12).
+- **One row per request over the message field.** The list of what is under way there had a row for each reply an agent gave on the way; it has one for each thing you asked.
+- **A word about one of several works goes to that one.** Write "on the plane's, make the cover black and white" while four videos are being made and it is kept in that work's thread, where whoever goes on with it reads it. The agent used to answer beside it and ask the team for the same things again. A part already being done in work under way isn't asked for twice.
+- **A new piece of work goes to whoever leads.** The channel's router now knows who leads whom, and picks the lead for new work instead of one of their team.
+- **A folder for each thing.** An agent with a computer that does several things at once keeps the files of each in a folder of its own: four videos saved as `video.mp4` no longer overwrite each other. In the panel, what was made shows before what was said of it.
+- **Fewer questions in the middle.** An agent that splits work goes on with a sensible choice and says which it made, and asks only what it can't go on without.
+- **What you write halfway reaches everyone on it.** When the work was handed on in parts, the colleagues still on theirs read your message at their next step. If one ends before reading it, the agent that asked is told.
+- **Claude Code may split a big job on its own.** Agents on Claude Code can use its subagents when it judges they're worth it. Nothing changes on the screen: it's the same reply, with the same access, approvals and Stop, and all of it counts in the receipt.
+- **Writing in the middle of a direct message's work.** The reply to your second message now knows what the first is doing and what was left running. If you wrote about that work, it passes your words on to it instead of starting over; if not, it answers beside it.
+- **Usage data covers the new screens.** For whoever turned on "Help improve Tucano": whether the card of a longer piece of work is opened, what is pressed in it, how long its panel stays open, how many notes go in one change request, and how big each piece of work was, in counts. Never what was written, a file's name or a line of code. The whole list is in [docs/telemetry.md](docs/telemetry.md).
+- **Smaller calls on your own endpoint.** An agent on an endpoint sent every connector tool, schema and all, with every model call. When that adds up to more than about 6k tokens, the connector tools it hasn't used lately now wait behind a search, as they already do on Claude Code: with 217 tools from public MCP servers the first call goes from about 82k tokens to 8k. Using one of them costs one more call for the search. Calls still go through the same approvals.
+- **An automatic retry knows what already ran.** When a reply fails on something that passes and tries again by itself, it keeps the steps it had done and the model is told not to do them again, and to check any that failed.
+
+### Fixed
+
+- **A request left without its title.** The model that names a request sometimes did the work instead of naming it, when the request was a list of things to do. A title that listed the things asked was also thrown away for its length. The card then showed the request's own words, cut.
+- **An agent did another request's work.** With several requests in one thread, each reply was told that "the message above" was its request, and the last one there was someone else's: a research on one subject came back about another, and had to be asked again. Each reply now reads its own request, and what was already delivered for the same thing.
+- **Messages in a row got each other's work.** A reply that started after you had already written the next message read that one too, and did it: of four subjects sent one after the other, one was researched three times and another by nobody. Each reply now answers its own message and knows the ones before it are taken. A colleague at work on the first is no longer told of the second as if it changed theirs.
+- **The same work twice from a thread.** What you wrote in a thread while its first message was still being picked up started a second reply beside the first. It now goes into that one.
+- **The turn passed on with the wrong subject.** An agent called in by another's reply went by the last message of the channel, which could be about something else.
+- **"Stopped" on work that was finished.** One request called off along the way marked the whole piece of work as stopped.
+- **An earlier batch told as still under way.** Asked for more once the first things were done, a lead could say those were still to come: it now sees what is over.
+- **The iPhone stays at the end of the conversation.** What grows by more than a line at the end, like a card, no longer ends up under the message field.
+- **A team was called twice for one message.** In a channel, picking whoever leads and also the agents that answer to them had the team do the work next to what the lead handed them. Now the lead is called alone, and an agent already handed its part isn't called again.
+- **Long tools on your own endpoint.** A tool that took more than a minute was reported to the model as failed while it was still running, so the agent could run it again. It is now waited for up to 15 minutes, as on Claude Code and Codex, and stopping the reply no longer waits for the tool to finish.
+- **A rate-limited endpoint is tried again in any language.** With the app in Portuguese or Turkish, a 429 or a 5xx from your own endpoint wasn't recognized as something that passes: the reply failed instead of waiting, or going to the reserve model.
+- **Spreadsheet cells read as what they show.** Formatted text, links, errors and some formulas in an `.xlsx` came out as `[object Object]`, a date could read as the day before, and a time alone as a date. Sheets with well over 100,000 rows no longer fail, and formulas saved without a result are pointed out instead of read as empty.
+- **Half of an emoji no longer blocks an agent.** A long text cut in the middle of an emoji made Codex, and some endpoints, refuse or never answer the whole message.
+- **A page that stayed on the opening screen.** When only the answer to its first request was lost, the page never opened. It now opens as soon as the state arrives.
+- **The browser runs the version the server does.** A proxy could keep the script that connects the page to the server, so a new page ran with the old one for a while after an update.
+- **A one-off routine can run again.** Given a new date after it ran, it can be turned on, and shows in the week.
+- **Photos picked in Safari.** A profile or workspace photo could be refused for being too long. It is now saved as a JPEG when needed.
+- **A conversation's name isn't cut with room beside it.** On a phone or in a narrow window, it takes the whole line when nothing is next to it.
+- **A connector with a tool named `constructor`.** It stayed in error, with none of its tools. They all show now.
+- **A brief folder lock no longer stops the old data folder from moving.** When the rename of the folder fails with EPERM, EACCES or EBUSY, it retries for a moment before giving up.
+
+## [0.9.1] - 2026-12-26
+
+> **Em português:**
+> - **Novo:** quando um agente termina um trabalho, ele entrega com a prova: uma imagem, o antes e depois, ou o que conferiu e o que deu. O app só aceita como prova algo que aconteceu de verdade naquele trabalho. Se ele não conferiu, o cartão diz, e por quê. O aviso agora conta o que ficou pronto e o que falta você fazer, e a barra lateral mostra "terminou" até você abrir a conversa.
+> - **Novo:** num Tucano em servidor, escolha onde cada agente trabalha: no seu computador primeiro, só nele ou no servidor. Se o seu computador não estiver conectado, o agente continua pelo servidor e avisa logo o que não vai dar pra fazer ou testar. Fica na página do agente, em Ferramentas › Onde trabalha. Quem já usava um computador emprestado continua como estava até você mudar.
+> - **Novo:** um agente que trabalha no seu computador, a partir de um servidor, agora mostra na conversa o que fez lá: a tela do simulador, um gráfico, um PDF, uma página que só abre no seu computador. Aparece embaixo da resposta, também no celular. O app e o servidor precisam estar atualizados.
+> - **Novo:** os agentes entram em grupos do WhatsApp, nos números ligados por QR code. Você escolhe grupo por grupo, na página do agente ou em Configurações › Celular. O agente responde quando alguém marca o número com @, responde a uma mensagem dele ou escreve o nome dele; se preferir, a cada mensagem. "Todas as conversas" continua sem incluir grupos.
+> - **Mais rápido:** com o Codex instalado, o Tucano inteiro parava por uns 2 segundos antes de cada resposta de um agente no Codex, e por uns 4 ao abrir, mesmo sem nenhum agente usando o Codex. Agora não para, e usa bem menos memória. Quem instalou o Codex pelo npm não tinha esse problema.
+> - **Mais rápido:** o Tucano gasta menos do seu computador: respostas longas aparecem com menos esforço, abrir uma conversa só pra ler não inicia mais o Claude Code, e o Quadro e o modo Leve ficaram mais leves. Workspaces grandes e servidores abrem antes.
+> - **Melhorado:** o agente não perde mais o fio quando você aperta **Parar**, quando manda o primeiro print ou arquivo da conversa, ou quando volta depois de uma hora. Antes, a resposta seguinte só via o que tinha sido escrito na conversa: o que ele tinha lido e feito se perdia, e ele lia tudo de novo. Parar guarda o fio no Claude Code e no Codex; depois de uma hora, uma conversa muito longa ainda recomeça do resumo.
+> - **Corrigido:** quando um conector para no meio de uma resposta, o agente fica sabendo na hora, em vez de esperar até 2 minutos. E um conector com defeito não fica mais reiniciando sem parar.
+> - **Corrigido:** na página do agente, a janela de adicionar contato do WhatsApp abria dentro do bloco, cortada, e o menu de como ele responde sumia perto do fim da tela.
+> - **Corrigido:** um agente que editava um arquivo com mais de 200 mil caracteres apagava o que vinha depois disso e dizia que tinha editado. Agora ele edita o arquivo inteiro. O que ele não consegue mudar sem estragar (mais de 10 MB, ou um texto que não é UTF-8) ele recusa, e diz por quê.
+> - **Corrigido:** o seu computador emprestado a um servidor continua sendo o mesmo depois que os dados do app são apagados ou trocados. Antes ele aparecia de novo com o mesmo nome, e os agentes diziam que estava desligado, com ele ligado. Se você já tem repetidos, Conectores mostra qual está conectado agora e quando cada um foi visto por último, e o agente diz qual falta liberar.
+
+### Added
+
+- **Agents in WhatsApp groups.** On a number linked by QR code, give an agent a group the way you give it a contact, on the agent's page or in Settings › Phone. By default it answers only when called: someone mentions the number with @, replies to a message the agent sent, or writes the agent's name (you can do that from your own phone too). It then gets the group's latest messages, each with who wrote it, and answers quoting the message it is answering. Each group can also be set to answer at every message. "Every conversation" still leaves groups out, and of a group no agent was given only the name and the time of its last message are kept.
+- **Pictures and files from a lent computer, in the conversation.** An agent on a server that works on your computer can now show what it made there: a file from a lent folder or its working folder (`node_show_file`), or a page as your computer sees it, `localhost` included (`node_screenshot`). It appears under the reply like any other file, and the agent gets the picture back to check it. The browser's screenshots there arrive too. Files go up to 6 MB, and a bigger PNG or JPEG is made smaller first. The server goes by a file's content, not its name. An answer too big to send now says so at once, instead of leaving the agent waiting. Both the app and the server need this version.
+- **Your computer first, the server as backup.** On a server, an agent that has both the server's computer and one you lent it now has a choice on its page (Tools › Where it works): your computer first, only your computer, the server, or it picks. At the start of each reply Tucano tells the agent whether your computer is connected and what the server can't do (your screen, sign-ins and files, an iPhone simulator), so it goes on from the server and says what is left out, or stops if you chose only yours. If the computer drops in the middle, the call that fails says how to go on. On a team it is always the computer of whoever asked. Agents that already had a lent computer keep picking for themselves; one given its first starts on your computer first.
+- **Results come with proof.** When an agent changes or makes something, it hands it over in a card with what shows it works: a picture, the before and after, or the check it ran and what came out. The proof has to be something the app saw happen in that work, a picture it showed or a step that ran, and a click shows the step's output. What wasn't checked says so, with why, and is never green. A card can also say the work stopped halfway and what is left for you, and open a page or a pull request. The reply's other pictures fold into one line. Notifications say what is ready and what is left, and a click goes to the reply. In the sidebar, an agent that finished while you were away says so until you open its conversation. Routines and work handed to another agent can end in a card too.
+
+### Changed
+
+- **Tucano no longer stops because of Codex.** It read the whole Codex program, almost 300 MB, as text before every reply from an agent on Codex and at each check of the harnesses: when the app opens, in the introduction and while a sign-in is waited for. All of Tucano stood still meanwhile, about two seconds a reply and four at the start on a recent Mac, more on an older computer. Now it reads the first 4 KB. Codex installed with npm was never slow. (#1094)
+- **Reading a conversation starts nothing.** Opening one started its Claude Code process again, for a message that most often doesn't come. The first thing you write starts it now. (#1102)
+- **Long replies draw with less work.** While the words arrive, only the end of the reply that is still open is read again, not all of it, and the server no longer reads the whole reply for each piece of it. The line of an agent at work no longer paints a light nobody saw. (#1074, #1092, #1093)
+- **The Board and Leve do less.** An open Board leaves its cards alone while agents only take steps, and Leve's Home asks for its numbers once instead of fifty times. (#1095, #1097, #1098)
+- **Big workspaces and servers open sooner and answer sooner.** The server's start, a person's opening, each message and the checks made by the clock read only what they use. (#1076, #1079, #1080, #1081, #1089, #1090)
+- **Agents keep what they read and did after a Stop, a first attachment or a break.** The next reply used to start over from the words of the conversation alone, without the files it had opened or the commands it had run. Stop now asks Claude Code and Codex to end the turn instead of ending their session, and if a call was under way the agent is told it may have happened, so it isn't done twice. The tools to look at an attachment again are there from the first reply, so the first screenshot no longer changes the agent's list of tools and ends its session. And a session no bigger than 60,000 tokens goes on for up to 7 days, instead of 55 minutes; a bigger one still starts over from the summary, since resuming it would cost more.
+
+### Fixed
+
+- **A connector that stops is told at once.** A reply waited up to two minutes for a connector that had died in the middle of a call. It hears about it right away now, and a connector that keeps ending is no longer started again and again. (#1105)
+- **The window to add a WhatsApp contact opens over the whole page again.** On an agent's page it opened inside the block it came from, cut by the end of the screen. The menu to choose how an agent answers also opened off the screen when it was near the bottom.
+- **Editing a long file no longer cuts it.** `edit_file` wrote back what `read_file` shows the model, which stops at 200,000 characters: the rest of the file was lost, and the agent was told the edit went fine. It now edits the file as it is on disk, on this computer, on a connected one and in the Linux computer. A file it would spoil (over 10 MB, or text that isn't UTF-8) is refused and left as it was.
+- **A lent computer stays the same computer when its app loses its data.** Its id lived in the app's database: once that was deleted or replaced, the server made a second connector with the same name, and the agents kept their access to the first, which never connected again. The id now has a file of its own, and the server also knows the computer by its device's key, so it gets its connector back with the agents' access and the rules. Repeated ones from before aren't merged, since nothing proves they are the same: Connectors says which is connected now and when each was last seen, and an agent says "not connected" instead of "off", and which computer to give it access to. People who don't own the server now see their own computer in Connectors too.
+
+## [0.9.0] - 2026-12-24
+
+> **Em português:**
+> - **Novo:** o Tucano tem 8 temas: Mata, Praia, Ipê, Sertão, Serra, Cidade, Olinda e Papel. Cada um tem um lado claro, um escuro e uma paisagem no alto da barra lateral. Na primeira vez que você abre esta versão, uma janela deixa experimentar todos. Depois, mude quando quiser em Configurações › Você › Aparência.
+> - **Novo:** o agente fala com você primeiro quando um prazo que você deu chega, uma pergunta dele fica parada por mais de um dia ou uma rotina sua vive falhando. São no máximo 3 mensagens por dia, das 9h às 19h. Para desligar: Configurações › Você › Notificações.
+> - **Novo:** edite a sua última mensagem pelo lápis, e o agente responde de novo. A versão anterior fica guardada nas setas "1/2". O que ele já tinha feito, como enviar um e-mail, continua feito, e ele fica sabendo para não repetir.
+> - **Novo:** no "…" de uma mensagem, dá para apagar, com a thread inteira e os arquivos dela, ou arquivar uma thread resolvida. A arquivada vira uma linha e volta sozinha quando alguém escreve nela.
+> - **Novo:** edite um conector adicionado à mão sem remover e adicionar de novo, e traga várias skills e servidores MCP do Claude Code e do Codex de uma vez.
+> - **Novo:** por agente, as skills que ele propõe podem entrar sozinhas, com aviso e Desfazer. Se ele leu algo de fora antes, ainda espera o seu ok.
+> - **Mudou:** um agente **Sem travas** não pergunta mais nada. A proteção "depois de ler algo de fora, pedir antes" fazia ele pedir em quase tudo; agora ela vem desligada nesse nível, inclusive nos agentes que já estavam nele. Continua pedindo só o que você marcou pra pedir (alto risco, uma regra sua). Pra ter a proteção de volta, ligue na página do agente, em Autonomia. Num time, isso vale quando quem pede é quem cuida do agente, quem cobre essa pessoa ou um admin: num pedido de outra pessoa, o que é sensível continua esperando o ok de quem cuida.
+> - **Melhorado:** os agentes em feltro agora são de pelúcia, de pelo comprido, no rosto padrão e nos 22 personagens. Eles notam o mouse, pulam quando você clica e vestem o gorro de Natal na cabeça. Quem usava feltro ou o acabamento Felpudo, que saiu, muda sozinho.
+> - **Melhorado:** a barra lateral foi refeita: o papel de cada agente fica sempre à vista, os rostos são maiores e a sua conta fica no pé. Num time, ela não lista mais todas as pessoas: a busca (Cmd+K ou Ctrl+K) acha qualquer uma, e os convites enviados ficam em Configurações › Workspace › Pessoas.
+> - **Melhorado:** o que espera por você virou um bilhete: aprovações, perguntas e pedidos de acesso têm o mesmo desenho, com o motivo em destaque e o resto em "Ver detalhes". Comandos e ações de alto risco continuam aparecendo inteiros.
+> - **Melhorado:** o sino virou Notificações: em cima, o que espera por você; embaixo, o que os agentes fizeram, por dia. Os arquivos entregues abrem e salvam dali.
+> - **Melhorado:** o menu da sua conta diz em palavras o que há de novo nos outros workspaces. O lápis abre a janela de um workspace para mudar o nome e a imagem, pausar, duplicar ou excluir, mesmo sem trocar para ele. "Enviar feedback" também foi para lá.
+> - **Melhorado:** a página de um agente começa por ele, com o rosto, o nome e o papel editados ali mesmo. As janelas e as Configurações estão mais leves, e num canal uma coluna mostra quem está nele.
+> - **Melhorado:** os dados de uso, para quem deixou ligado, agora também contam quais telas e botões são usados, para a gente ver onde as pessoas se perdem. Nunca o que você escreve, procura ou o nome de nada. Para desligar: Configurações › Você › Conversas. Quem ainda não ligou vê um convite no canto, uma vez só.
+> - **Corrigido:** "Sempre permitir" agora vale sempre: num comando, depois de o agente ler algo de fora, no nível Cuidadoso ou com uma regra de pedir antes. Só "Nunca" ainda impede. E "nunca enviar" passa a barrar também comentar, compartilhar e convidar.
+> - **Corrigido:** no gráfico da wiki, o clique não pega mais a página vizinha. O nome de um canal não aparece mais cortado, a página do agente conta só o que pede aprovação de verdade, e dá para tirar o Tuca de uma skill que ele propôs.
+
+### Added
+
+- **Agents write to you first.** When a deadline you set arrives with no sign it was met, a question of an agent's waits for more than a day, or a routine of yours keeps failing, the agent whose conversation it lives in writes to you there, with the next step it can take. At most three messages a day for the whole team, between 9am and 7pm, never twice about the same thing, never in the middle of a conversation of yours, and never where someone else reads. **Why now?** under the message shows your own words it goes on, and **Don't bring this up again** closes the subject. Private matters and what you told in confidence are left alone, an email or a page can't make a reminder, and the message is written with no tools: nothing is done until you answer. Finding what is stopped uses no model. If the messages go unanswered for more than a day, agents stop on their own and say so. On by default; each person turns it off in **Settings › Notifications**.
+- **Edit a message, and it is answered again.** The pencil on your last message sends it again with its new words; a reply still being written to the old ones stops. What it said before stays, with its answers, behind the arrows under it ("1/2"), and the version on screen is the one the conversation goes on from: what you write next follows it, and agents read that one alone, with what they learned from it. What an agent really did in the other version (an email sent, a routine made) is told to it as done, so it isn't done twice. Once someone writes after it, a message can no longer be edited; words meant for people alone are simply corrected.
+- **Delete a message.** From its "…", for good. Deleting takes its whole thread and the files in it, stops a reply still being written to it and cancels what was asked of colleagues from there. Each person deletes their own messages and the answers to them; in an open channel, admins delete any.
+- **Archive a thread.** From the "…" or the thread's header, a thread that is done becomes one line in the conversation, for everyone who reads it. It comes back by hand, when something new is said in it, or when an agent there needs an answer.
+- **Edit a connector added by hand.** Its address and sign-in, or its command, arguments and variables, change in Connectors › the connector › Settings. Agents keep their access and tools their classes. Saved values never show; on another server's address, what was saved to sign in is dropped, never sent there.
+- **Bring many skills at once.** "Find existing skills" ticks several, or all that match a search ("bmad-"), says what they add to every message, and brings them for the same agents. "Import MCP" has "Add all" too.
+- **An agent's skills can apply on their own.** Per agent (Channels and skills), off by default: a new skill or a change is in use right away, you are told, and the reply carries a tag with Undo. After the agent reads something from outside (a page, an email), it still waits for a yes.
+- **A window that shows the looks.** The first time an install from before them opens in Completo, its own Tucano, small, wears each look as it is clicked, and so does the app behind. Nothing is saved until "Keep", and then it shows the way back: Settings › You › Appearance.
+- **Eight looks.** Forest, Beach, Ipe, Backlands, Highlands, City, Olinda and Paper, in Settings › You › Appearance: each has its own colors and a landscape over the sidebar, with a light and a dark side, and is each person's own choice. A new install starts in Forest; one you already have starts in Paper, the closest to what it was.
+
+### Changed
+
+- **No guardrails means no questions.** The guard that asks before what can't be undone after reading something from outside is off for an agent with no guardrails, including the ones already at that level: any page, app or connector answer counted as outside, so it asked nearly every time. It still asks for what the person marked to ask: a high-risk tool, a rule by kind of action, a connector given asking before each use. A Composio call that can't be placed (code, a raw request) runs too, unless a rule asks about or turns off some kind of action. The prompt no longer tells such an agent that a send or a post is the person's to decide. The guard can be switched back on, on the agent's page or in Settings. With several people, it holds for whoever may approve the agent's actions (its person, whoever covers for them, admins): on anyone else's request the agent acts as at Normal, and what's sensitive waits for its person's ok.
+- **A new sidebar.** Each agent's role is always in sight, your account is at the foot with the light and dark switch, the org chart is an icon beside "Agents", and what waits on you is a dot in the look's color. Send feedback moved to the account's menu.
+- **Agents in plush.** The felt finish is now long fur, in the agent's color, on the default face and all 22 characters, and it is called Plush. Agents in felt change by themselves.
+- **Agents answer you.** In plush, an agent notices the pointer, jumps at a click and celebrates a new color or character, in the sidebar too.
+- **A larger team in the sidebar.** Agents, the Tuca and people are drawn at 34 px instead of 24, in taller rows.
+- **The Christmas hat is worn.** It is made for each character's head, with fur coming out from under the rim, instead of one picture laid on top.
+- **The search finds people.** In a team, Cmd+K (Ctrl+K) lists everyone by name and opens your conversation with them.
+- **The introduction's previews show the new faces.**
+- **An agent's page starts with the agent.** Its face is large, over a band of its color, and its name, role and @handle are typed right there; the face opens how it looks. What it does comes next, as tall as what is written, the channels are pressed on and off, and what few people change is folded in "More settings".
+- **Lighter windows.** A new routine is named in its own title, its agent is picked by the face, and who sees it and where it posts is one folded line. A connector that failed has the way to try again beside the reason, a skill's page says its name and who follows it before the recipe, and the lists of a channel's agents and people lose their boxes.
+- **A calmer Settings.** Soft blocks instead of boxes in boxes, one color for the subjects' marks, the look's, and the harnesses as rows. In Models, each agent is one line, Save shows once something changed, and changing several at once is folded under them.
+- **Who is in a channel, beside it.** A column lists its agents and the people who read it, with a way to add to it; the icon in the header opens and closes it. It takes the place of the faces in the header.
+- **No list of everyone in the sidebar.** In a team, a colleague is under the channels while they wrote something new or your conversation is open. Cmd+K finds everyone, including what was said with someone who left. "Invite people" is always at the sidebar's foot, and the invites waiting are in Settings › Workspace › People.
+- **An account menu that starts with you.** It says in words what is new in each workspace instead of two numbers, and a pencil opens a workspace's own window: the name typed where it stands (also of one that isn't on screen), the picture, pausing, duplicating and deleting it. It takes the place of Manage workspaces, which stays in Leve.
+- **The bell is Notifications.** One list instead of four tabs and a filter: what waits on you, then what the agents did, by day, each with its face, and the files they delivered to open or save. The bell shows a dot, since the number is beside "For you".
+- **What waits on you is a ticket.** Approvals, questions and requests for access share one design: the reason leads, the action and its target are right under it, and the rest is behind "See details". Commands and high-risk calls still show in full. The line over the message field only shows while the card is off the screen.
+- **Green only means it worked.** "Approve" on the Board and switches that are on take the look's color.
+- **Usage data shows where people get lost.** For whoever left it on: which screens, windows and buttons are used, by which way and for how long, which actions and settings, and signs of not finding something, such as a search with no result. Ids from closed lists, never what anyone wrote, searched or named. Turn it off in Settings › You › Conversations ([the full list](docs/telemetry.md)).
+- **Turning the usage data on is a card in the corner.** Whoever has it off is invited once, over nothing, instead of by a full-screen question; "Not now" is the last time.
+- **Usage data counts the looks.** For whoever left it on: which of the eight looks and whether light or dark, once a day, and when a person picks another. Still nothing anyone wrote or named ([the full list](docs/telemetry.md)).
+
+### Fixed
+
+- **"Always allow" on a command holds.** It saved the kind of action as automatic, which the outside-content guard still stopped, so `npm publish` asked again every time. It is now a rule for that kind of action on that computer, listed with the agent's other always-allowed tools.
+- **"Always allow" works at every level.** At Careful, or where a rule asks first, the button was offered, the choice saved, and then ignored. "Never" and high-risk tools still win.
+- **Phones offer "always allow" only where it counts.** iPhone and Android showed the switch on browser clicks and other requests that ask each time by design.
+- **An agent's page counts the tools that really ask.** A connector's line said "1 asks for approval" at any level, even with no guardrails, and left out the writes that ask at Careful. The hints about sensitive tools, and the phones' warning before no guardrails, say what happens now too.
+- **Commenting, sharing and inviting count as sending.** A connector tool like `create_issue_comment` was sensitive but matched no kind of action, so the rule for sending didn't reach it: "Never" let it through on an agent with no guardrails, and "Automatic" still asked.
+- **Take the Tuca off a skill he proposed.** "Who uses it" lists him, so he can be unticked; an archived agent no longer holds the last place with nothing to untick.
+- **A short channel or agent name is no longer cut in the conversation's header.**
+- **The wiki's map takes the page you point at.** Pages close together covered each other with the invisible ring around them, so a click or a drag could take the neighbor.
+- **A conversation between two people is no channel.** It showed as one on an agent's page and card.
+- **An agent's card keeps its buttons inside**, and the count on a picked filter of the skills can be read.
+
+### Removed
+
+- **The Fluffy finish.** The plush takes its place, and agents in Fluffy wear it from now on.
+- **The Christmas lights in the sidebar.** The hat and the snow stay.
+
+## [0.8.5] - 2026-12-23
+
+> **Em português:**
+> - **Novo:** agentes em feltro. O rosto padrão e os 22 personagens ganham um acabamento de pelo, na cor do agente, com olhos que mostram o que ele está fazendo: lendo, esperando você, terminou. Agente novo já vem assim; os que você já tem não mudam, e dá para trocar em Aparência.
+> - **Novo:** o gorro de Natal foi refeito em feltro e agora está em todos os personagens.
+> - **Melhorado:** rostos maiores na barra lateral, com todos os nomes alinhados.
+> - **Melhorado:** ao criar o primeiro agente, a tela acompanha a cor dele.
+> - **Melhorado:** a wiki lê uma conversa quando ela termina (uns 10 minutos sem mensagem nova), e não a cada pausa, o que gasta bem menos tokens. Se a conversa for longa ou você pedir "guarda isso", ela lê antes.
+> - **Melhorado:** no Pi (0.76 ou mais novo), o agente continua de onde parou em vez de receber a conversa inteira a cada resposta, o que gasta menos tokens.
+> - **Melhorado:** no Cursor, a resposta começa antes e o agente continua de onde parou, em vez de receber a conversa inteira a cada vez.
+> - **Melhorado:** quando há memórias demais para o prompt, as antigas que têm a ver com a sua mensagem (até 3) voltam sozinhas naquela resposta.
+> - **Melhorado:** dá para apagar conversas antigas com o Tuca no menu de conversas dele, com confirmação.
+> - **Corrigido:** uma aprovação "perguntando antes de cada uso" vale só na conversa e na thread em que foi dada.
+> - **Corrigido:** uma entrega de webhook do GitHub ou do Linear que chega de novo dispara a rotina uma vez só.
+> - **Corrigido:** no app conectado a um servidor, um PDF ou outro arquivo do servidor abre numa janela própria, em vez de tomar o lugar da conversa sem ter como voltar.
+> - **Corrigido:** no OpenCode 2, o esforço escolhido para o agente chega ao modelo.
+> - **Corrigido:** "Importar MCP" diz quando está procurando, quando não achou nada e quando não conseguiu procurar, em vez de abrir uma janela vazia.
+> - **Corrigido:** uma skill que chega num time importado com nome de título ("Checklist de Lançamento") agora abre para os agentes, inclusive as que já tinham sido importadas assim.
+> - **Corrigido:** ao escolher um modelo, o nome que aparece cortado é mostrado inteiro ao passar o mouse.
+> - **Corrigido:** no celular, dá para salvar um agente sem limite mensal (chega com a próxima versão do app do celular).
+
+### Added
+
+- **Agents in felt.** A new finish for the default face and all 22 drawn characters: a body of fur in the agent's color with two patches of cream felt for eyes. It reads while the agent works, calls when something waits on the person, hops when the work is done, and now and then blinks, winks or looks around. New agents come in it; the ones there are keep their look, and flat, fluffy, glass and a picture of your own are still a click away. (#1032)
+
+### Changed
+
+- **Larger faces in the sidebar.** Agents, the Tuca and people are drawn at 24 px instead of 18, and the names of every row line up. (#1032)
+- **The agents' Christmas hat.** Drawn again in felt, with a fur rim and a bobble, and now on every drawn character and finish, set on each one's head; before, only the default face and pictures had it. (#1032)
+- **The first agent's screen takes its color.** In the introduction, the background and what's picked follow the agent's color and change with it, instead of always being lilac. How much it does on its own marks only the answer picked: the one under the pointer gets a quiet gray edge. (#1032)
+- **The wiki reads a conversation once it's over.** The curator waits for 10 minutes of quiet instead of 20 seconds, so a conversation with pauses is read once, with far fewer tokens. Twelve waiting messages are read right away, and asking to keep something ("save this") is still read after 20 seconds. A reading the app closed on resumes at the next start. (#1010)
+- **Pi goes on from its last reply.** An agent on Pi 0.76 or later gets only what's new in the conversation instead of all of it at every reply, as on Claude Code and Codex. Its sessions are kept in the app's data and survive a restart. (#1006, #1007)
+- **Cursor starts sooner and goes on from its last reply.** An agent on Cursor gets only what's new in the conversation, and its sessions survive a restart. Each reply also skips start-up work that an agent here doesn't need, and Cursor's cloud plugins no longer load their rules and skills into it. (#984, #987)
+- **Older memories come back when a message is about them.** With more memories than fit in the prompt, an old one reached a reply only if the agent thought of searching. Now up to three that share words with the message come with it, under the same privacy rules. (#1011, #1013)
+- **Delete older conversations with the Tuca.** Each one in his conversation menu, but the open one, has a delete button that asks first. (#961, #963)
+
+### Fixed
+
+- **An access approved "asking before each use" counts where it was approved.** The one change it lets go without a card now has to come from the same conversation (and thread) where the access was approved; anywhere else, the change waits for its own card. (#1021)
+- **A GitHub or Linear webhook delivery sent again fires its routine once.** (#1022)
+- **Skills from an imported team can be read.** A team file that names a skill as a title ("Release checklist") now keeps it under the name agents read it by, as a skill made in the app is. Before, the agent saw the skill in its list but reading it said there was no such skill. Skills already imported that way open too. (#988)
+- **A server's file opens in a window of its own.** In the desktop app connected to a server, a link to one of the server's files (a PDF an agent made) replaced the page, with no way back to the conversation. It now opens in a window with that server's sign-in. (#1019, #1004)
+- **The agent's effort reaches OpenCode 2.** Low, High and Extra high all ran on the model's default. The agent now runs on the nearest level the model has; Medium stays on the default when the model has no medium. (#1005, #1008)
+- **Import MCP is never an empty window.** It says when it's looking, when no harness has a server to import, and when it couldn't look. (#964, #1020)
+- **Read a long model name.** In a model picker, a name that is cut shows whole on hover and on keyboard focus. (#960, #962)
+- **Save an agent with no monthly limit on the phone.** The agent editor on Android and iPhone refused 0, which is no limit and what agents come with, so nothing on the screen could be saved. It arrives with the next version of the phone apps. (#1015, #1016)
+
+## [0.8.4] - 2026-12-22
+
+> **Em português:**
+> - **Melhorado:** numa thread, o que os agentes pedem uns aos outros vira uma linha só ("5 etapas com 3 agentes"), que mostra quem está trabalhando e abre em cada etapa, com o pedido e a resposta inteiros. Fora dela fica só o que é pra você: respostas, perguntas, aprovações e o que não terminou.
+> - **Melhorado:** o cartão da thread no canal mostra mais da resposta que fecha o trabalho e a mesma linha, no lugar da lista de pedidos, que abre com um clique.
+> - **Corrigido:** resumos de mensagens mostram o texto de um link, não o endereço.
+
+### Changed
+
+- **Work between agents is one line in a thread.** The requests agents make of each other in a person's thread, the work on them and what the asking agent says on the way read as one line that says who is at work ("Dev and QA are working") and, once it's over, how many steps it took. It opens to the steps, and each step to the whole request, the replies with their files and activity, and those notes. What needs the person stays out of it: a question, an approval, a step that failed and nobody picked up. The replies count and the unread count leave that work out too. (#1017)
+- **The thread's card says the result.** The card under a message in a channel shows more of the answer that closed the work and the same one line instead of a row per request; the requests open from it. Only what asks something of the person is in colour. (#1017)
+
+### Fixed
+
+- **One-line summaries show a link's text.** A request's row, the Board and the thread's card no longer show a Markdown link's address. (#1017)
+
+## [0.8.3] - 2026-12-21
+
+> **Em português:**
+> - **Novo:** o agente lê um .zip anexado à mensagem: recebe a lista dos arquivos e o texto de cada um que consegue ler (PDF, Word, planilhas, CSV, texto e código). Um .zip dentro dele e arquivos com senha aparecem só na lista. Vale também para documentos que chegam pelo WhatsApp.
+> - **Corrigido:** no Mac, com um servidor aberto, a página deste computador não arrasta mais a janela quando você clica no topo da página do servidor, como no link "‹ Conversa com…" dos ajustes de um agente.
+
+### Added
+
+- **Read a .zip attached to a message.** The agent gets the list of the files inside it and the text of each one it can read (PDF, Word, spreadsheets, CSV, text and code), all in memory, with caps on the number of files and on what is unpacked. A .zip inside it and files behind a password are only listed. Works for files attached in a conversation and documents that arrive on WhatsApp. (#999)
+
+### Fixed
+
+- **This computer's page no longer drags the window from under a server's page.** On macOS, its drag strips, drawn under a server's page, could catch the mouse meant for the top of that page, such as the "‹ Chat with…" link of an agent's settings. While a server's page is shown, only its own strips and the app's bar over it move the window. (#970, #1001)
+
+## [0.8.2] - 2026-12-21
+
+> **Em português:**
+> - **Novo:** um agente pode postar no próprio nome em outro canal de que participa (por exemplo, um PR pronto em #pra-merge), em vez de pedir a um colega.
+> - **Novo:** os cartões de pergunta dizem por que cada decisão é pedida e têm um botão "Não entendi".
+> - **Novo:** a DM de um agente, ainda vazia, lista o que ele fez nas últimas 24 horas.
+> - **Melhorado:** o cartão de uma thread vira um cartão de trabalho: título do pedido, como está o trabalho todo e os passos em linha do tempo. Pedidos entre agentes viram uma linha só também nos canais e threads.
+> - **Melhorado:** as janelas (busca, novo canal, confirmações) abrem crescendo e fecham suavemente, os avisos saem pelo mesmo caminho por onde entraram e menus e dicas aparecem crescendo de leve.
+> - **Corrigido:** uma mensagem para um agente que está trabalhando entra nesse trabalho, em vez de abrir uma segunda resposta ao lado.
+> - **Corrigido:** uma resposta que trabalhou e terminou sem dizer nada não conta mais como pronta: ela continua uma vez para escrever a resposta.
+> - **Corrigido:** a resposta depois de uma aprovação continua no mesmo trabalho, que não fica mais "em andamento" para sempre.
+> - **Corrigido:** o aviso de núcleo fora do ar não pula mais para o lado ao aparecer.
+
+### Added
+
+- **Agents post in another channel.** A new `post_in_channel` tool lets an agent post a message of its own at the root of another channel it's in (a PR ready to merge in #pra-merge), instead of asking a colleague to post it. Offered from a channel, or in a workspace of one person. (#990)
+- **Answer cards say why.** `ask_user` takes an optional context per decision (why it's asked and what changes with each answer), shown above the options, and the card has a "Não entendi" button that asks the agent to explain again with an example. (#990)
+- **An agent's DM shows what it did.** An agent's DM with nothing said in it yet lists the requests it worked on in the last 24 hours, where each came from and how it ended, each opening the thread where it was done. (#990)
+
+### Changed
+
+- **The thread card is a work card.** Under a request, the card shows the request's title, how the whole work stands (under way, needs you, done, stopped) and its steps as a timeline of who did what, instead of a stack of chips. (#990)
+- **Requests between agents fold into one line** in channels and threads too, as they already did in DMs: who asked whom, how it stands, and the whole request one click away. (#990)
+- **Steps that errored on a reply that ended well show in grey** ("1 passo deu erro no caminho"), not as a red "com falha". (#990)
+- **The auto-join note says who called the agent in:** "O Tucano chamou **Rev**: …" instead of "**Rev** entrou: …". (#990)
+- **The channel name stays in the header** when a thread is open beside it; the "runs on your computer" tag gives way first. (#990)
+- **Dialogs open and close with motion.** Search, new channel, confirmations and forms grow in from 96% (they had pointed at an animation that didn't exist, so they appeared at once) and fade out in 150ms on Esc, a click outside or the X, instead of vanishing. Toasts leave the way they came, menus and popovers grow in from 97%, hints from 98%, and a hovered button lights up quickly and fades out slowly. Every timing now comes from one motion scale. (#995)
+
+### Fixed
+
+- **A message to an agent that's working goes into that work.** Written in a thread where its agent has a reply running, a message is read by that reply at its next tool call, instead of starting a second reply of the same agent beside it (a "stop" answered by a new reply while the running one kept pushing). If the reply ends before reading it, the message gets its own reply after it. (#990)
+- **A reply that worked and ended without a word isn't counted as done.** It goes on once by itself to write the answer, told not to redo what it did; a second time it fails and says so, so a request handed to it no longer closes empty. (#990)
+- **The reply after an approval goes on in the same job,** so the job that asked no longer stays "running" forever. (#990)
+- **The "core is down" banner no longer jumps sideways** as it appears. (#995)
+
+## [0.8.1] - 2026-12-21
+
+> **Em português:**
+> - **Novo:** a documentação do servidor mostra como rodar vários workspaces no mesmo servidor, um subdomínio para cada.
+> - **Melhorado:** em Uso e limites, o total do mês e o gráfico diário mostram os tokens reais, com a porcentagem relida do cache logo abaixo. Os limites de cada agente continuam contando o cache a 10%.
+> - **Melhorado:** quando um agente guarda uma memória ou agenda uma rotina, a conversa mostra só uma etiqueta discreta ("Guardou na memória", "Agendou uma rotina"). Um clique abre o texto, com Desfazer.
+> - **Corrigido:** o custo de API das respostas do Claude Code em conversas longas agora conta só o de cada resposta, sem somar de novo o que já tinha sido gasto na sessão. Os custos já gravados não mudam.
+> - **Corrigido:** a rotina "Quando a conversa parar" se desliga sozinha quando as rodadas não mexem em nada, mesmo num time: só uma pessoa escrevendo ou decidindo uma aprovação zera a contagem. Enquanto espera alguém, ela não é mais gravada a cada 30 segundos, e uma janela do plano quase cheia não segura mais o agente até a semana virar.
+> - **Corrigido:** a lista de Rotinas descreve certo a rotina "Quando a conversa parar".
+
+### Added
+
+- **Several workspaces on one server.** `docs/server.md` shows how to run one container per workspace behind a reverse proxy, with one subdomain each, and what to set for it to work (`TUCANO_URL`, `TUCANO_TRUST_PROXY`, the `Host` header). (#978)
+
+### Changed
+
+- **Usage shows the month's real tokens.** The big number and the daily chart in Uso e limites now show the raw token total, matching what Claude Code reports, with the share re-read from the cache underneath. Each agent's limit still counts cache reads at 10%, so per-agent rows no longer add up to the month's total. (#976)
+- **Quieter notice for saved memories and scheduled routines.** Under an agent's reply, the boxed "Guardou: …" and "Agendou: …" become one small grey pill ("Guardou na memória" / "Guardou N memórias", "Agendou uma rotina" / "Agendou N rotinas"). Click it to read the text and use Desfazer (and Ver for routines). "Quer guardar" is unchanged. (#975)
+
+### Fixed
+
+- **Claude Code's API cost in long conversations.** Each reply in a kept or resumed Claude Code session now records only its own API cost, instead of adding the whole session's running total on every turn. Costs already recorded are not changed. (#974)
+- **"When the conversation goes quiet" stops when nothing moves, even in a team.** Only a person writing or deciding an approval resets the count of runs that moved nothing, so a teammate's reply no longer keeps such a routine going. A routine waiting on someone is no longer saved every 30 seconds, and a plan window read at 98–99% no longer holds the agent until the week resets. (#959)
+- **Routines list describes "When the conversation goes quiet" correctly.** A routine with that trigger was listed as "when something new shows up in a connector"; it now reads "when the conversation is quiet for 30 min", the same as in the form. (#980)
+
+## [0.8.0] - 2026-12-20
+
+> **Em português:**
+> - **Novo:** no Tucano em servidor que a gente cuida (Pro, Pro + IA, Empresas), você entra com o seu e-mail: chega um código e pronto, sem link novo quando troca de navegador.
+> - **Novo:** o convite em servidor pede o e-mail da pessoa, e só esse e-mail entra por ele.
+> - **Novo:** quem ainda não tem e-mail vê um aviso pra confirmar o seu, sem perder o acesso.
+> - **Novo:** em Pessoas, "Pedir e-mail" grava o e-mail com que alguém do time que ainda não confirmou o seu vai entrar e mostra uma mensagem pronta pra mandar pra ela. A pessoa confirma num aparelho que já usava antes.
+> - **Novo:** um passo da conversa mostra a saída inteira de um comando ou ferramenta num clique em "Expandir", só pra quem pediu e pros admins, com as senhas e as chaves do Cofre mascaradas.
+> - **Novo:** o navegador do agente rola para os lados, e o gesto do trackpad para os lados funciona quando você assume o navegador.
+> - **Novo:** no celular, o filtro "Não lidas" ao lado de "Tudo" nas conversas.
+> - **Novo:** no celular, fixar uma conversa ou canal no topo, pelo menu da conversa.
+> - **Novo:** o Tucano fala turco. Dá pra escolher o idioma na primeira tela ou em Configurações.
+> - **Novo:** no celular, a tela de Uso mostra quanto sobra do limite de 5 horas e do semanal do Claude, do Codex e do OpenCode.
+> - **Novo:** no celular, "Mídias e arquivos" no menu da conversa lista o que os agentes mandaram ali.
+> - **Novo:** no celular, salvar uma mensagem nos favoritos e voltar a ela pela lista "Mensagens favoritas" no menu da conversa.
+> - **Novo:** o Linear pode disparar uma rotina em "Quando um serviço chamar", com a assinatura própria dele. Antes toda chamada do Linear era recusada.
+> - **Novo:** no celular, a aparência "Preto OLED", com fundo preto de verdade.
+> - **Novo:** no celular, as conversas silenciadas mostram um sino cortado na lista.
+> - **Novo:** quem usa NixOS pode rodar e desenvolver o Tucano com o flake do repositório.
+> - **Novo:** o DeepSeek Harness (`dsh`) como harness, na API da DeepSeek ou no OpenCode Go (DeepSeek, Kimi, GLM, Qwen, MiniMax e outros).
+> - **Novo:** a rotina "Quando a conversa parar" acorda o agente pra continuar o trabalho quando nada acontece na conversa por um tempo.
+> - **Novo:** os agentes sabem o que ainda espera por alguém na conversa (aprovações e perguntas sem resposta) e não pedem de novo.
+> - **Novo:** os classificadores (quem responde no canal, o que o agente clica) podem rodar no gateway da sua empresa.
+> - **Melhorado:** no celular, as dicas pequenas ficaram mais legíveis nos temas claro e escuro.
+> - **Melhorado:** uma resposta que esgotou o plano em todas as contas espera o plano voltar, na hora que ele volta, em vez de desistir depois de duas horas.
+> - **Melhorado:** o Cursor CLI começa a responder mais rápido e mostra o raciocínio enquanto pensa.
+> - **Melhorado:** o Tucano acha os CLIs instalados pelo npm numa pasta própria do usuário (o `prefix` do `~/.npmrc`).
+> - **Corrigido:** no celular, um agente com cor própria aparece com ela no editor, e escolher uma das cores prontas tira a cor própria.
+> - **Corrigido:** o app não sai mais sem o ditado quando o Whisper não foi preparado antes do build.
+> - **Corrigido:** no Windows, o navegador do agente abre sites com cache de service worker mesmo quando a pasta do usuário tem um nome comprido.
+> - **Corrigido:** o espaçamento do card de chaves do Cofre na aba Ferramentas do agente.
+> - **Segurança:** uma resposta juntada de pedidos de várias pessoas roda só com o que todas elas podem, e não com a identidade de uma delas; e o pedido na fila guarda o acesso de quem pediu.
+
+### Added
+
+- **Sign in to a Tucano server with your email.** Opening a Tucano server without being signed in now goes to the Tucano account's sign-in on tucano.sh: type your email, get a 6-digit code, and you're back in, as yourself. Lost your browser or changed devices? Sign in again with the same email, no new link needed. A browser already signed in on tucano.sh goes straight back. The owner's email comes from the purchase (`TUCANO_OWNER_EMAIL`) or from `node out/main/server.js email <address>`. It's on for the servers Tucano runs (`TUCANO_ACCOUNT=on`); a server you run yourself stays as before unless you set it; the owner's token link, pair codes and the phone's QR code still work.
+- **Invites by email.** On a server, an invite asks for the person's email and works only with it: whoever opens the link signs in with that email to come in. Invites made before keep working.
+- **"Confirme seu e-mail".** Someone on a server with no email yet sees a card on the home to confirm one; "Agora não" hides it for a week. People lists show each person's email to admins and to the person, and "Sem e-mail" for whoever has none.
+- **"Pedir e-mail".** In People, whoever looks after someone writes the email they'll sign in with (admins for members, the owner for admins too; never the owner's), for someone with no email or one written for them that they haven't confirmed. An email the person confirmed is never changed by anyone else. The person is told, and says yes from a device they had before; a no takes the email away along with the devices that came in through it. Their devices stay signed in, and the app hands over a message to send them. It's how someone who lost access before confirming their email gets back in, without leaving the team. (#955)
+- **Expand a step's output.** A command or tool step that summed up its output ("→ 10 lines of text") has an Expand button that shows the whole of it, masked like the rest of the step and clipped at 16,000 characters. The full output stays out of the message: it's served when asked, only to whoever made the request and to admins. (#940, #955)
+- **The agent's browser scrolls sideways.** `browser_scroll` takes `left` and `right`, and a sideways trackpad gesture reaches the page when you take over the browser. (#888)
+- **Unread filter on the phone.** Chats on Android and iPhone have "Não lidas" next to "Tudo", using the same count as the unread badge. (#897)
+- **Pinned chats on the phone.** Pin a chat or channel from its menu to keep it at the top of Chats, on Android and iPhone. Pins stay on the device. (#898)
+- **Turkish.** The app speaks Turkish too: pick it on the first screen or in Settings. Text that isn't translated yet shows in English. (#943)
+- **Plan limits on the phone.** Usage on Android and iPhone shows what is left of the five-hour and weekly windows of Claude, Codex and OpenCode, from what the server already reports. (#916)
+- **Media and files on the phone.** "Mídias e arquivos" in a conversation's menu lists what agents sent there, newest first, and opens it in the usual viewers. (#907)
+- **NixOS.** A Nix flake runs and builds Tucano on x86_64 Linux with nixpkgs' Electron (see `docs/nixos.md`). Commands find `bash` on the PATH where there is no `/bin/bash`. (#936)
+- **Favorite messages on the phone.** Long-press a message on Android or iPhone to save it, and find it again under "Mensagens favoritas" in the conversation's menu. Favorites stay on the device. (#906)
+- **OLED black on the phone.** Appearance on Android and iPhone has "Preto OLED" next to System, Light and Dark: the dark palette on a true black background. (#893)
+- **Muted chats show it on the phone.** A muted chat has a crossed-out bell next to its unread count in Chats, on Android and iPhone. (#900)
+- **Linear can start a routine.** "Quando um serviço chamar" has Linear next to GitHub and Stripe: create a webhook in Linear's Settings › API with the routine's address, paste its signing secret, and each issue, comment or project change Linear sends runs the routine, shown as "Linear · Issue create". Linear signs its calls its own way (`Linear-Signature`, the body's `webhookTimestamp`), which none of the existing choices took: every call was refused, and "Outro serviço" turned its secret down when saving. (#879)
+- **DeepSeek Harness.** `dsh` (`npm install -g @deepseek-ai/dsh`) joins the harnesses in Settings › Models. It runs on DeepSeek's API (`deepseek-flash`, `deepseek-v4-pro`) or on OpenCode Go (`opencode-go/<model>`: DeepSeek, Kimi, GLM, Qwen, MiniMax and more), with each key where dsh keeps it: `dsh web` › Models, or `DEEPSEEK_API_KEY` / `OPENCODE_API_KEY`. Each reply runs in a folder of its own with only Tucano's tools (and dsh's web search with the web on); dsh's own shell, files, subagents and skills stay off, and so do the session log it sends DeepSeek by default and its telemetry. An agent's effort goes to the nearest level the model takes. (#966)
+- **"Quando a conversa parar".** A routine trigger that wakes its agent once nothing has run and no message has come in its conversation for the chosen time, to keep the work going there. It waits while a reply runs and while every login is out of its plan, runs at most 48 times a day, and turns itself off (saying so in the conversation) after three runs in a row that moved nothing. (#956)
+- **Agents know what still waits on people.** Approvals not decided and questions not answered stay in the agent's context while they wait (the newest eight), so the next reply doesn't ask again and goes on with what doesn't depend on them. (#956)
+- **Classifiers on your own gateway.** Settings › Classifiers has a provider for a company gateway: its address, the API it speaks (TypeSafe's, OpenAI's or Google's), the model and an optional key, checked before saving. It decides who replies in a channel and what an agent clicks, like the others. (#967)
+
+### Changed
+
+- **Small hints on the phone are easier to read.** The faintest text color on Android and iPhone reaches at least 4.5:1 contrast on every surface, in light and dark. (#889)
+- **A reply waits for the plan to come back.** A reply that runs out of its plan on every login it could use waits until the earliest of those plans resets, as their windows tell, and tries again then, instead of giving up after about two hours. A login that ran out sits out until its own reset. (#956)
+- **Cursor CLI starts faster and thinks out loud.** Turns share the plugin cache and stream the model's thinking as it goes, and each turn keeps its own folder, so an agent can answer in parallel. (#881)
+- **npm CLIs under your own prefix are found.** A harness installed with `npm install -g` into a user-level prefix (`prefix=` in `~/.npmrc`, or `NPM_CONFIG_PREFIX`) shows as installed, even when the app opens from the Dock. (#924)
+
+### Fixed
+
+- **An agent's own color on the phone.** The editor on Android and iPhone shows the agent's custom color as its own swatch instead of the preset under it, and picking a preset clears the custom color even when it is the same base. (#890)
+- **The agent's browser on Windows with a long user folder.** Chrome needs 133 more characters for a service worker's cache: above a 126-character profile path, each Chrome gets a short junction to its folder, and falls back to the long path where there are no junctions. (#957)
+- **The Cofre keys card on an agent's Tools tab** has its padding back. (#965)
+- **Dictation can't go missing from a build.** Packaging stops when Whisper wasn't prepared for the target or is older than the script that prepares it, and checks the copy in the app. Local Mac and Windows builds prepare it like the releases do, the Linux ARM64 package keeps its CPU library, and the Debian package depends on `libgomp1`. (#938)
+
+### Security
+
+- **A reply made of several people's requests** runs with only what all of them can see, never as one of them or as the owner: it saves no one's personal memory and opens no one's DM, and work it hands on stays within the same bounds. A queued follow-up keeps the access of whoever asked, so a later message can't change it, and re-reads the person when it starts. (#937, #955)
+- **Secrets in step outputs and connector results.** More secret patterns are masked (`PASSWORD=`, `TOKEN=`, `API_KEY=`, Stripe keys, PEM blocks), and connector results and errors get the Cofre's masking. (#955)
+- **Server sign-in.** Sign-in tickets are bound to the sign-in that asked for them, linking an email asks for confirmation, and one address can hold at most 20 sign-ins waiting. (#955)
+
+## [0.7.1] - 2026-12-17
+
+> **Em português:**
+> - **Melhorado:** o card de pergunta na conversa voltou a chamar atenção. "Esperando você" em laranja com um ponto pulsando, os números das opções de novo numa caixinha e a opção recomendada já destacada. No Natal ele continua laranja, porque em vermelho uma pergunta parecia erro.
+> - **Melhorado:** menos coisa no card. Fechar sem responder virou um × no canto; "Usar a recomendada" só aparece quando há duas ou mais perguntas; a dica de teclado só aparece enquanto você escreve.
+> - **Corrigido:** numa pergunta de múltipla escolha, a opção marcada voltou a aparecer marcada.
+
+### Changed
+
+- **The question card asks for attention again.** In a conversation, "Esperando você" is in the accent with a live dot, the option keys are framed again, the recommended option is highlighted until you point at another, and its tag is a pill. During Christmas the card stays orange: in red, a question read as an error. (#921)
+- **Less on the question card.** Closing without answering is a ✕ in the corner (same action: nothing sent, the agent isn't woken). "Usar a recomendada" shows only with two or more decisions, where it answers them all at once. The key hint shows only while writing, and on next steps, where it says why "Fazer estes" starts disabled. (#921)
+
+### Fixed
+
+- **A ticked option shows as ticked** on a multiple-choice question in a conversation. (#921)
+
+## [0.7.0] - 2026-12-16
+
+> **Em português:**
+> - **Novo:** a conversa com um agente virou um chat corrido. Uma pergunta não some mais numa thread, cada pedido vira uma resposta só, e o que o agente fez no caminho fica embaixo, em "Trabalhou por 34s".
+> - **Novo:** pedido de acesso honesto. O agente não pede um nível que não lhe daria nenhuma ferramenta, e o cartão diz o que ele vai poder fazer, com três escolhas: "Perguntar a cada uso", "Liberar sempre" e "Agora não".
+> - **Novo:** delegação que dá pra acompanhar. Quem recebe um pedido pode dizer que não consegue e por quê, e isso aparece como "Não conseguiu". A DM de quem está trabalhando mostra uma faixa só, as Execuções dizem "a pedido de" e o cartão do agente tem "O que ele fez".
+> - **Novo:** Conectores em três abas: por serviço, por agente e Marketplace. O acesso de cada agente a um conector muda ali mesmo.
+> - **Novo:** o WhatsApp funciona em qualquer workspace, não só no padrão. Cada workspace tem os próprios números.
+> - **Melhorado:** os níveis de acesso viraram uma etiqueta colorida com um menu curto que explica cada escolha. A janela do conector ganhou abas (Agentes, Ferramentas, Configurações), e o passo a passo do app próprio do Google e do Slack vai um passo de cada vez.
+> - **Melhorado:** quem pediu algo a outro agente pode cancelar o pedido na conversa ou no Quadro.
+> - **Corrigido:** um pedido antigo a outro agente não volta mais a ser enviado numa conversa nova.
+> - **Corrigido:** o Antigravity tenta de novo uma vez quando termina sem resposta e sem ter usado ferramentas.
+> - **Corrigido:** quando o grupo do GitLab não libera o MCP, o conector explica o que fazer e para de tentar sozinho.
+> - **Corrigido:** o Tuca recusa tirar o time inteiro de uma skill para todos, como a página do agente já fazia.
+
+### Added
+
+- **A DM with an agent reads as a chat.** DMs no longer have a threads option: what used to go into a thread (a delegating reply, what came back, old threads) shows in the conversation, in order. A reply woken by an approval or by handed work coming back continues the same answer, and the earlier replies fold into it: their steps, what they wrote on the way and a colleague's line go under the answer as "Trabalhou por 34s". While a reply works, the live line says what it's doing, or "Esperando você" when it waits on an approval. An empty DM shows the agent's face. (#884)
+- **Access requests that give something.** An agent can't ask for a level that would give it no tool: it's told why before anyone is asked (reading gives nothing on a service whose tools all change things). The card says what the level lets the agent do and offers "Perguntar a cada uso" (every change on that connector waits for a yes, except the one just approved), "Liberar sempre" and "Agora não". Each later use gets the same plain card. (#884)
+- **Delegation you can follow.** An agent handed work can say it can't do it and why; the request ends as "Não conseguiu · reason" instead of a green done. The doer's DM shows one strip while it works, Execuções says who asked for each run, and an agent's card links to "O que {name} fez". (#884)
+- **Connectors in three tabs: by service, by agent and Marketplace.** By service shows each connector with the agents that use it, and its window lists every agent's access to change in place. By agent shows each agent with its services. Marketplace has the search, the categories, the popular services first and Import MCP and Add custom. A Tucano with nothing added starts on Marketplace. (#882)
+- **WhatsApp in any workspace.** It used to work only in the default workspace. Each workspace now keeps its own numbers, conversations, QR sessions and Meta keys; a copied workspace doesn't bring them along. (#904)
+- **Cancel request.** Whoever asked another agent for something, or an admin, can cancel the request from the conversation or the Board. It stops the work, keeps queued work from starting and cancels the requests that came from it. (#857)
+
+### Changed
+
+- **Access levels as a pill.** The current level is a colored pill with a short menu where each choice says what it means. It replaces the row of three buttons on connectors, the Mac's apps and lent folders, the action rules, WhatsApp and documents. The connector window has a head and three tabs (Agents, Tools, Settings), and the own-app setup for Google and Slack goes one step at a time. (#883)
+
+### Fixed
+
+- **An old request to a colleague no longer comes back.** In a DM or a channel without threads, an unrelated turn could see an older delegation among its open requests and send it again. Open requests now follow the agent, the conversation and where they started; the agent's other open requests there are listed apart. (#857)
+- **Antigravity tries once more after an empty answer.** A turn that ended successfully with no text and no tool call used to be saved as an empty reply; it now runs once more. A turn that used a tool is never run again. (#870)
+- **GitLab's group setting.** When gitlab.com refuses MCP because no group allows it, the connector says to ask a top-level group owner to allow MCP access, stops retrying on its own and keeps Reconnect. (#886)
+- **The Tuca refuses taking the whole team off a skill for all,** as the agent page already did, instead of answering "Nada mudaria" or dropping the change without a word. (#829)
+
 ## [0.6.1] - 2026-12-16
 
 > **Em português:**

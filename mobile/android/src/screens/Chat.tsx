@@ -32,7 +32,7 @@ import { AgentFace, GroupFace, PersonFace, inline, useOpenUrl } from '../ui/Comp
 import { BubbleShape, Flow, Icon, Icons, PillButton, TypingBubble, WorkingDots, type IconName } from '../ui/Design';
 import { t, tp } from '../ui/L10n';
 import { Activity, Greeting, Sources, Suggestions, activeRun } from '../ui/Presence';
-import { TopBar } from '../ui/Scaffolds';
+import { Sheet, TopBar } from '../ui/Scaffolds';
 import { alpha, body, useTheme, type Color } from '../ui/Theme';
 import { When } from '../ui/When';
 import { ChannelSettings } from './Channels';
@@ -44,6 +44,7 @@ import { ArtifactStrip, CitedFiles } from './Artifacts';
 import { AskNotes, ReturnedLine, cameBack, shownText } from './OrgScreen';
 import { SummarySheet } from './AgentPanels';
 import { DraftCard } from './AgentEditor';
+import { ThingsCard, backstageOf, thingsAsked } from './Things';
 
 // A conversation (Chat.swift): its messages, live as the agents write, and the field to talk to
 // them. The field is in TalkComposer.tsx, the dictation in TalkDictation.ts.
@@ -250,11 +251,20 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
   const keyboard = useKeyboardHeight();
   const reading = useReading();
   const [channelSettings, setChannelSettings] = useState(false);
+  const [gallery, showGallery] = useState(false);
+  const [favorites, showFavorites] = useState(false);
   const [summary, setSummary] = useState(false);
 
   // The thread's first message as it is now (its run goes on while the thread is open).
   const threadRoot = threadRootId != null ? store.messageById(threadRootId) : null;
-  const all = shown(threadRoot != null ? [threadRoot, ...store.thread(threadRoot.id)] : store.timeline(conversationId));
+  const everything = threadRoot != null ? [threadRoot, ...store.thread(threadRoot.id)] : store.timeline(conversationId);
+  // The work a card of things follows (Things.tsx) doesn't show again message by message, unless asked.
+  const [showBackstage, setShowBackstage] = useState(false);
+  const behind = backstageOf(store, everything);
+  const jumped = shownNow && store.focusMessage != null && behind.has(store.focusMessage);
+  useEffect(() => { if (jumped) setShowBackstage(true); }, [jumped]);
+  const open = showBackstage || jumped;
+  const all = shown(open || behind.size === 0 ? everything : everything.filter((m) => !behind.has(m.id)));
   const conversation = store.conversation(conversationId);
 
   // On screen: its notifications quiet, read on the server. (Every screen stays alive here: only
@@ -304,7 +314,7 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
         actions={
           <>
             {threadRootId == null && conversation != null ? (
-              <MoreMenu c={conversation} agent={dmAgent} openChannel={() => setChannelSettings(true)} openSummary={() => setSummary(true)} />
+              <MoreMenu openGallery={() => showGallery(true)} openFavorites={() => showFavorites(true)} c={conversation} agent={dmAgent} openChannel={() => setChannelSettings(true)} openSummary={() => setSummary(true)} />
             ) : null}
             {threadRootId != null ? (
               <Pressable
@@ -321,13 +331,15 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
         }
       />
       <View style={{ flex: 1, alignSelf: 'stretch' }}>
-        <MessageList key={`${conversationId}|${threadRootId ?? ''}`} conversationId={conversationId} threadRootId={threadRootId} all={all} />
+        <MessageList key={`${conversationId}|${threadRootId ?? ''}`} conversationId={conversationId} threadRootId={threadRootId} all={all} backstage={behind.size > 0 ? { open, toggle: () => setShowBackstage(!open) } : null} />
       </View>
       {reading && <Pressable accessibilityRole="button" onPress={stopReading} style={{alignSelf:'center', padding:12}}>
         <Text style={[body(15,'semibold'),{color:T.actionText}]}>{t('Parar leitura')}</Text>
       </Pressable>}
       <Composer key={conversationId + '|' + threadRootId} conversationId={conversationId} thread={threadRootId} />
       {channelSettings ? <ChannelSettings id={conversationId} onDismiss={() => setChannelSettings(false)} /> : null}
+      {gallery && <GalleryPanel chat={conversationId} close={() => showGallery(false)} />}
+      {favorites && <FavoritesPanel chat={conversationId} close={() => showFavorites(false)} />}
       {summary ? <SummarySheet conversationId={conversationId} threadRoot={threadRoot} onDismiss={() => setSummary(false)} /> : null}
     </View>
   );
@@ -352,7 +364,7 @@ function shown(messages: Message[]): Message[] {
  * the person is there. A FlatList (the window it draws stays light), its rows all drawn at first, so
  * it opens exactly at the end; earlier ones come in above without moving what's on screen.
  */
-function MessageList({ conversationId, threadRootId, all }: { conversationId: string; threadRootId: string | null; all: Message[] }) {
+function MessageList({ conversationId, threadRootId, all, backstage }: { conversationId: string; threadRootId: string | null; all: Message[]; backstage: { open: boolean; toggle: () => void } | null }) {
   const store = useStore();
   const T = useTheme();
   const list = useRef<FlatList<Message>>(null);
@@ -493,6 +505,11 @@ function MessageList({ conversationId, threadRootId, all }: { conversationId: st
               <View style={{ alignSelf: 'stretch', paddingHorizontal: 20, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <View style={{ flex: 1, height: 1, backgroundColor: T.border }} />
                 <Text style={[body(12), { color: T.text3 }]}>{all.length === 2 ? t('1 resposta') : tp('%lld respostas', all.length - 1)}</Text>
+                {backstage != null ? (
+                  <Pressable onPress={backstage.toggle} accessibilityRole="button" hitSlop={10}>
+                    <Text style={[body(12, 'semibold'), { color: T.actionText }]}>{backstage.open ? t('Esconder os bastidores') : t('Ver os bastidores')}</Text>
+                  </Pressable>
+                ) : null}
                 <View style={{ flex: 1, height: 1, backgroundColor: T.border }} />
               </View>
             ) : null}
@@ -601,7 +618,7 @@ function ChatHeader({ c, openChannel }: { c: Conversation; openChannel: () => vo
 }
 
 /** The "⋯" menu: the channel, the agent's page, the summary. */
-function MoreMenu({ c, agent, openChannel, openSummary }: { c: Conversation; agent: Agent | null; openChannel: () => void; openSummary: () => void }) {
+function MoreMenu({ openGallery, openFavorites, c, agent, openChannel, openSummary }: { openGallery: () => void; openFavorites: () => void; c: Conversation; agent: Agent | null; openChannel: () => void; openSummary: () => void }) {
   const nav = useNav();
   const T = useTheme();
   const [open, setOpen] = useState(false);
@@ -624,6 +641,9 @@ function MoreMenu({ c, agent, openChannel, openSummary }: { c: Conversation; age
         {!c.isChannel && agent != null ? (
           <MenuItem title={t('Ver %@', agent.name)} icon={Icons.AccountCircle} onClick={() => { setOpen(false); nav.open(Route.Agent(agent.id)); }} />
         ) : null}
+        <MenuItem title={current.chatPins.has(c.id) ? t('Desafixar conversa') : t('Fixar conversa')} icon={Icons.PushPin} onClick={() => { setOpen(false); current.toggleChatPin(c.id); }} />
+        <MenuItem title={t('Mídias e arquivos')} icon={Icons.PhotoLibrary} onClick={() => { setOpen(false); openGallery(); }} />
+        <MenuItem title={t('Mensagens favoritas')} icon={Icons.CollectionsBookmark} onClick={() => { setOpen(false); openFavorites(); }} />
         <MenuItem title={current.muted.includes(c.id) ? t('Ativar avisos da conversa') : t('Silenciar conversa')} icon={Icons.NotificationsNone} onClick={() => { setOpen(false); current.toggleMute(c.id); }} />
         <MenuItem title={t('Resumo da conversa')} icon={Icons.AutoMirrored.Rounded.Notes} onClick={() => { setOpen(false); openSummary(); }} />
       </DropdownMenu>
@@ -688,7 +708,7 @@ function MessageRow({ message, grouped, tail, inThread, openThread }: { message:
   const agentId = Author.agentId(message.author);
   const personId = Author.personId(message.author);
   const reportable: string | null = mine ? null : agentId != null ? (store.agent(agentId)?.name ?? t('Agente')) : personId != null ? store.name(personId) : null;
-  const hasMenu = text.length > 0 || reportable != null;
+  const hasMenu = message.id.length > 0;
   const [menu, setMenu] = useState(false);
   const [at, setAt] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const copy = t('Copiar');
@@ -728,6 +748,8 @@ function MessageRow({ message, grouped, tail, inThread, openThread }: { message:
     >
       {content}
       <DropdownMenu expanded={menu} onDismissRequest={() => setMenu(false)} at={at} corner={16}>
+        <MenuItem title={store.isFavorite(message.conversationId, message.id) ? t('Remover dos favoritos') : t('Salvar nos favoritos')}
+          icon={Icons.CollectionsBookmark} onClick={() => { setMenu(false); store.toggleFavorite(message.conversationId, message.id); }} />
         {text.length > 0 ? (
           <>
             <MenuItem
@@ -784,7 +806,9 @@ function Mine({ message, text, grouped, tail, inThread, openThread }: RowProps) 
   const store = useStore();
   const T = useTheme();
   const made = store.artifactsOf(message.id);
-  return (
+  const things = thingsAsked(store, message.id);
+  const inChannel = store.conversation(message.conversationId)?.isChannel === true;
+  const said = (
     <View style={{ alignSelf: 'stretch', paddingLeft: 16 + 56, paddingRight: 16, paddingTop: grouped ? 3 : 12, flexDirection: 'row', justifyContent: 'flex-end' }}>
       <View style={{ alignItems: 'flex-end', gap: 4, flexShrink: 1 }}>
         {made.length > 0 ? <ArtifactStrip artifacts={made} /> : null}
@@ -798,8 +822,15 @@ function Mine({ message, text, grouped, tail, inThread, openThread }: RowProps) 
             style={[{ backgroundColor: T.action, paddingHorizontal: 16, paddingVertical: 12 }, BubbleShape(true, tail)]}
           />
         ) : null}
-        <ThreadChip message={message} inThread={inThread} openThread={openThread} />
+        {things.length === 0 ? <ThreadChip message={message} inThread={inThread} openThread={openThread} /> : null}
       </View>
+    </View>
+  );
+  if (things.length === 0) return said;
+  return (
+    <View style={{ alignSelf: 'stretch', gap: 10 }}>
+      {said}
+      <ThingsCard message={message} things={things} openThread={inThread || !inChannel ? undefined : openThread} />
     </View>
   );
 }
@@ -1105,5 +1136,50 @@ function RunFooter({ message, run }: { message: Message; run: Run }) {
         <PillButton title={t('Continuar')} icon={Icons.PlayArrow} fill={T.action} text="#ffffff" onClick={() => store.launch(() => store.continueRun(message))} />
       ) : null}
     </View>
+  );
+}
+
+function GalleryPanel({ chat, close }: { chat: string; close: () => void }) {
+  const store = useStore();
+  const T = useTheme();
+  const files = store.artifacts.filter(a => a.conversationId === chat ||
+    (a.conversationId == null && a.messageId != null && store.messageById(a.messageId)?.conversationId === chat))
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+  useEffect(() => { if (store.page) close(); }, [store.page, close]);
+  return (
+    <Sheet title={t('Mídias e arquivos')} cancel={t('Fechar')} onDismiss={close}>
+      <FlatList data={files} keyExtractor={a => a.id} contentContainerStyle={{ padding: 16, gap: 16 }}
+        ListEmptyComponent={<Text style={[body(16), { color: T.text2 }]}>{t('Nenhum arquivo nesta conversa.')}</Text>}
+        renderItem={({ item }) => <ArtifactStrip artifacts={[item]} />} />
+    </Sheet>
+  );
+}
+
+function FavoritesPanel({ chat, close }: { chat: string; close: () => void }) {
+  const store = useStore();
+  const T = useTheme();
+  return (
+    <Sheet title={t('Mensagens favoritas')} cancel={t('Fechar')} onDismiss={close}>
+      <FlatList data={store.favorites.filter(([id]) => id === chat)} keyExtractor={row => row[1]}
+        contentContainerStyle={{ padding: 16, gap: 16 }}
+        ListEmptyComponent={<Text style={[body(16), { color: T.text2 }]}>{t('Nenhuma mensagem favorita.')}</Text>}
+        renderItem={({ item: [, id] }) => {
+          const message = store.messageById(id);
+          return (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Pressable accessibilityRole="button" style={{ flex: 1, paddingVertical: 12 }}
+                onPress={() => { close(); store.launch(() => store.openHit(chat, id)); }}>
+                <Text numberOfLines={3} style={[body(16), { color: T.text }]}>
+                  {message?.conversationId === chat && message.text.trim() ? message.text : t('Abrir mensagem')}
+                </Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('Remover dos favoritos')}
+                style={{ padding: 14 }} onPress={() => store.toggleFavorite(chat, id)}>
+                <Icon name={Icons.Close} size={20} color={T.text2} />
+              </Pressable>
+            </View>
+          );
+        }} />
+    </Sheet>
   );
 }

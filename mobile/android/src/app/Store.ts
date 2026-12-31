@@ -177,6 +177,8 @@ export class Store {
     if (v === 'signedOut') {
       eraseOffline(this.server.id)
       this.offline.reset()
+      this.chatPins = new Set()
+      this.favorites = []
       this.muted = []
       this.pushJob?.abort()
       this.registeredToken = null
@@ -273,6 +275,8 @@ export class Store {
 
   constructor(readonly server: Server, token: string) {
     this.offline = new Offline(server.id)
+    this.chatPins = this.offline.chatPins()
+    this.favorites = this.offline.favorites()
     this.muted = this.offline.muted()
     this.link = new Link(server.origin, token, server.pin)
     const cached = this.offline.recent()
@@ -571,6 +575,11 @@ export class Store {
       case 'agent': this.agents = upsert(this.agents, e.agent, (x) => x.id); break
       case 'conversation': this.conversations = upsert(this.conversations, e.conversation, (x) => x.id); break
       case 'conversationRemoved': this.conversations = this.conversations.filter((c) => c.id !== e.id); break
+      case 'messagesRemoved':
+        for (const id of e.ids) this.pendingText.delete(id)
+        this.index.remove(e.ids)
+        this.bump()
+        break
       case 'approval': this.approvals = upsert(this.approvals, e.approval, (x) => x.id); break
       case 'routine': this.routines = upsert(this.routines, e.routine, (x) => x.id); break
       case 'routineRemoved': this.routines = this.routines.filter((r) => r.id !== e.id); break
@@ -694,6 +703,8 @@ export class Store {
   /** The latest reply in a thread, for the chip that opens it. */
   lastReply(rootId: string): Message | null { return this.index.lastReply(rootId) }
   thread(rootId: string): Message[] { return this.index.thread(rootId) }
+  /** Every reply of one piece of work (the message that set it off), wherever it is. */
+  job(id: string): Message[] { return this.index.job(id) }
   replies(rootId: string): number { return this.index.replies(rootId) }
   last(conversationId: string): Message | null { return this.index.last(conversationId) }
 
@@ -1067,6 +1078,27 @@ export class Store {
     void block().catch((e) => {
       if (!this.closed) console.warn('store.launch', e)
     })
+  }
+
+  chatPins: ReadonlySet<string>
+  toggleChatPin(chat: string) {
+    const next = new Set(this.chatPins)
+    if (!next.delete(chat)) next.add(chat)
+    try { this.offline.saveChatPins(next) } catch { this.problem = t('Não consegui salvar a configuração.'); return }
+    this.chatPins = next
+    this.changed()
+  }
+
+  favorites: [string, string][]
+  isFavorite(chat: string, id: string) {
+    return this.favorites.some(([c, m]) => c === chat && m === id)
+  }
+  toggleFavorite(chat: string, id: string) {
+    const next = this.favorites.filter(([c, m]) => c !== chat || m !== id)
+    if (next.length === this.favorites.length) next.unshift([chat, id])
+    try { this.offline.saveFavorites(next) } catch { this.problem = t('Não consegui salvar a configuração.'); return }
+    this.favorites = next
+    this.changed()
   }
 
   muted: string[]

@@ -4,7 +4,7 @@
 // decision sends the channel's recent messages to that provider, so it's off unless chosen.
 import { randomUUID } from 'node:crypto'
 import type { ClassifierConfig } from '../shared/classifiers'
-import { JEV_CLASSIFIER, providerSpec } from '../shared/classifiers'
+import { JEV_CLASSIFIER, providerSpec, vendorName } from '../shared/classifiers'
 import { L } from '../shared/lang'
 import type { Agent, Connector, Message, Person } from '../shared/types'
 import { ask, badFormat, checkClassifierKey, failure, noAnswer, type ClassifierAnswers, type ClassifierQuestion } from './classifiers'
@@ -27,7 +27,7 @@ const targetOf = (t?: ClassifierConfig): ClassifierConfig => t ?? JEV_CLASSIFIER
 
 // "o TypeSafe", "OpenRouter": the provider as it reads mid-sentence.
 const inSentence = (t: ClassifierConfig): { pt: string; en: string } =>
-  t.provider === 'typesafe' ? { pt: 'o TypeSafe', en: 'TypeSafe' } : { pt: providerSpec(t.provider).label, en: providerSpec(t.provider).label }
+  t.provider === 'typesafe' ? { pt: 'o TypeSafe', en: 'TypeSafe' } : { pt: vendorName(t), en: vendorName(t) }
 
 const failed = (a: ClassifierAnswers | { error: string }): a is { error: string } => typeof (a as { error?: unknown }).error === 'string'
 
@@ -72,7 +72,7 @@ export async function routeJev(opts: {
   if (failed(answers)) return { error: answers.error, ms: ms() }
 
   const who = answers['who']
-  if (typeof who?.choice !== 'string') return { error: badFormat(target.provider), ms: ms() }
+  if (typeof who?.choice !== 'string') return { error: badFormat(target), ms: ms() }
   const probs = who.probabilities ?? {}
   const pct = (h: string): string => `${Math.round((probs[h] ?? 0) * 100)}%`
   if (who.choice === NOBODY) return { agents: [], reason: `${target.name}, ${pct(NOBODY)}`, ms: ms() }
@@ -130,7 +130,7 @@ export async function jevElement(opts: {
   if (failed(answers)) return { error: answers.error }
   const answer = answers['target']
   const choice = answer?.choice
-  if (typeof choice !== 'string') return { error: badFormat(classifier.provider) }
+  if (typeof choice !== 'string') return { error: badFormat(classifier) }
   if (choice === NONE) return { error: L('core.jev.noElementOnThePageMatches') }
   const ref = Number(choice.slice(1))
   if (!opts.elements.some((e) => e.ref === ref))

@@ -615,6 +615,12 @@ export class AskRef {
   readonly threadId: string | null
   /** "result": the message that brought the answer back to where it was asked. */
   readonly back: string | null
+  /** Of several things asked at once, which one this is part of. */
+  readonly subject: string | null
+  /** What it delivers ("Roteiro"). */
+  readonly piece: string | null
+  /** Its agent going on in the person's own conversation: no part of the team's work. */
+  readonly isPrivate: boolean
 
   constructor(f: AskRefInit = {}) {
     this.id = f.id ?? ''
@@ -623,6 +629,9 @@ export class AskRef {
     this.rootId = f.rootId ?? ''
     this.threadId = f.threadId ?? null
     this.back = f.back ?? null
+    this.subject = f.subject ?? null
+    this.piece = f.piece ?? null
+    this.isPrivate = f.isPrivate ?? false
   }
 
   /** The thread the work happens in: its own, or the one it was asked inside. */
@@ -647,6 +656,9 @@ export class AskRef {
       rootId: c.str('rootId', ''),
       threadId: c.str('threadId'),
       back: c.str('back'),
+      subject: c.str('subject'),
+      piece: c.str('piece'),
+      isPrivate: c.bool('private', false),
     })
   }
 
@@ -676,6 +688,7 @@ export class Ask {
   readonly threadId: string | null
   readonly createdAt: number
   readonly dueAt: number | null
+  readonly endedAt: number | null
 
   constructor(f: AskInit) {
     this.id = f.id
@@ -690,6 +703,7 @@ export class Ask {
     this.threadId = f.threadId ?? null
     this.createdAt = f.createdAt ?? 0
     this.dueAt = f.dueAt ?? null
+    this.endedAt = f.endedAt ?? null
   }
 
   get isOpen(): boolean {
@@ -724,6 +738,7 @@ export class Ask {
       threadId: c.str('threadId'),
       createdAt: c.dbl('createdAt', 0),
       dueAt: c.dbl('dueAt'),
+      endedAt: c.dbl('endedAt'),
     })
   }
 
@@ -764,6 +779,16 @@ export class Run {
   readonly ask: AskRef | null
   /** What this reply handed to the agents below. */
   readonly asks: AskRef[]
+  /** The message that set off the work this reply is part of. */
+  readonly job: string | null
+  /** The request it is doing. */
+  readonly handed: string | null
+  readonly startedAt: number | null
+  readonly endedAt: number | null
+  /** It tries again by itself then: not over yet. */
+  readonly retryAt: number | null
+  /** It ended saying it couldn't. */
+  readonly blocked: boolean
 
   constructor(f: RunInit = {}) {
     this.status = f.status ?? 'done'
@@ -783,6 +808,12 @@ export class Run {
     this.agentDraft = f.agentDraft ?? null
     this.ask = f.ask ?? null
     this.asks = f.asks ?? []
+    this.job = f.job ?? null
+    this.handed = f.handed ?? null
+    this.startedAt = f.startedAt ?? null
+    this.endedAt = f.endedAt ?? null
+    this.retryAt = f.retryAt ?? null
+    this.blocked = f.blocked ?? false
   }
 
   get isWorking(): boolean {
@@ -842,6 +873,12 @@ export class Run {
       agentDraft: c.maybe('agentDraft', AgentDraft),
       ask: c.maybe('delegation', AskRef),
       asks: c.value('delegations', [], AskRef.list),
+      job: c.str('job'),
+      handed: c.str('handed'),
+      startedAt: c.dbl('startedAt'),
+      endedAt: c.dbl('endedAt'),
+      retryAt: c.dbl('retryAt'),
+      blocked: obj(json)?.['blocked'] != null,
     })
   }
 
@@ -926,6 +963,8 @@ export class Approval {
   readonly behalf: string | null
   /** On a computer lent to the server: its person, the only one who decides (Tucano 0.2.37). */
   readonly computerOwner: string | null
+  /** Whether "always allow" means anything for it; a Tucano that doesn't say (before 0.8.6): yes, as it was. */
+  readonly canAlways: boolean
 
   constructor(f: ApprovalInit) {
     this.id = f.id
@@ -945,6 +984,7 @@ export class Approval {
     this.decidedBy = f.decidedBy ?? null
     this.behalf = f.behalf ?? null
     this.computerOwner = f.computerOwner ?? null
+    this.canAlways = f.canAlways ?? true
   }
 
   get isPending(): boolean {
@@ -1002,6 +1042,7 @@ export class Approval {
       decidedBy: c.str('decidedBy'),
       behalf: c.str('behalf'),
       computerOwner: c.str('computerOwner'),
+      canAlways: c.bool('canAlways', true),
     })
   }
 
@@ -2296,11 +2337,14 @@ export namespace BrowserView {
 export type UsageReportInit = Init<UsageReport>
 
 export class UsageReport {
-  readonly total: number | null
+  readonly total: number | null // counted for limits: cache reads weigh 0.1
+  readonly raw: number | null // every token; missing from servers before it
+  readonly cacheRead: number | null
   readonly replies: number | null
   readonly apiUsd: number | null
   readonly avgMs: number | null
   readonly lastMonth: number | null
+  readonly lastMonthRaw: number | null
   readonly daysInMonth: number | null
   readonly days: Record<string, number>[] | null
   readonly who: UsageReport.Who[] | null
@@ -2308,10 +2352,13 @@ export class UsageReport {
 
   constructor(f: UsageReportInit = {}) {
     this.total = f.total ?? null
+    this.raw = f.raw ?? null
+    this.cacheRead = f.cacheRead ?? null
     this.replies = f.replies ?? null
     this.apiUsd = f.apiUsd ?? null
     this.avgMs = f.avgMs ?? null
     this.lastMonth = f.lastMonth ?? null
+    this.lastMonthRaw = f.lastMonthRaw ?? null
     this.daysInMonth = f.daysInMonth ?? null
     this.days = f.days ?? null
     this.who = f.who ?? null
@@ -2330,15 +2377,33 @@ export class UsageReport {
     const c = keyed(json, true)
     return new UsageReport({
       total: c.dbl('total'),
+      raw: c.dbl('raw'),
+      cacheRead: c.dbl('cacheRead'),
       replies: c.dbl('replies'),
       apiUsd: c.dbl('apiUsd'),
       avgMs: c.dbl('avgMs'),
       lastMonth: c.dbl('lastMonth'),
+      lastMonthRaw: c.dbl('lastMonthRaw'),
       daysInMonth: c.int('daysInMonth'),
       days: c.maybe('days', listOf(dictOf(Decodable.double))),
       who: c.maybe('who', UsageReport.Who.list),
       models: c.maybe('models', UsageReport.ModelUse.list),
     })
+  }
+
+  /** The month in every token, as the CLI counts them; a server from before `raw` sends only the weighted total. */
+  get month(): number {
+    return this.raw ?? this.total ?? 0
+  }
+
+  /** The same stretch of last month, counted like `month`. */
+  get monthBefore(): number | null {
+    return this.raw != null ? this.lastMonthRaw : this.lastMonth
+  }
+
+  /** Of `month`, the percent re-read from the cache; null from a server from before `raw`. */
+  get cacheShare(): number | null {
+    return this.raw != null && this.cacheRead != null && this.month > 0 ? Math.round((this.cacheRead / this.month) * 100) : null
   }
 
   static list: Decodable<UsageReport[]> = (json) => listOf(UsageReport)(json)

@@ -177,7 +177,7 @@ function scripted(plan: (prompt: string, tools: string[]) => Plan): Engine {
 function runner(plan: (prompt: string, tools: string[]) => Plan): Runner {
   return new Runner({
     db,
-    engines: { claude: scripted(plan), codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') },
+    engines: { claude: scripted(plan), codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') },
     settings: async () => settings,
     emit: () => {},
     workDir: join(dir, 'work'),
@@ -198,7 +198,7 @@ beforeEach(async () => {
   db = new Db(join(dir, 'test.db'))
   calls = []
   seen = { prompts: [], tools: [], results: [] }
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   gateway = new Gateway()
   await gateway.start()
   db.saveConnector({ id: CID, name: 'Composio', kind: 'remote', url: URL_, auth: 'oauth' })
@@ -307,6 +307,22 @@ describe('a Composio call through the runner', () => {
     await r.idle()
     expect(calls).toHaveLength(0)
     expect(db.approvals()[0]).toMatchObject({ state: 'pending', tool: MULTI_EXECUTE })
+  })
+
+  it('with no guardrails a call nobody can place runs too, unless a rule asks about or turns off some action', async () => {
+    const code = batch('APIFY_RUN_ACTOR')
+    db.saveAgent({ ...agent('read_write'), autonomy: 'free' })
+    const r = runner(once(code))
+    await r.send('d1', 'roda')
+    await r.idle()
+    expect(calls).toHaveLength(1)
+    expect(db.approvals()).toHaveLength(0)
+    db.saveAgent({ ...agent('read_write'), autonomy: 'free', actionRules: { send: 'off' } })
+    const limited = runner(once(code))
+    await limited.send('d1', 'roda de novo')
+    await limited.idle()
+    expect(calls).toHaveLength(1)
+    expect(db.approvals()[0]).toMatchObject({ state: 'pending', canAlways: false })
   })
 
   it('"always allow" never sticks to the runner itself, even a rule for it already there', async () => {

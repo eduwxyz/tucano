@@ -35,7 +35,7 @@ export interface HistoryDay {
 }
 
 const decided = (a: Approval): number => a.decidedAt ?? a.createdAt
-const midnight = (t: number): number => new Date(t).setHours(0, 0, 0, 0)
+export const midnight = (t: number): number => new Date(t).setHours(0, 0, 0, 0)
 
 // Decided approvals only (pending ones are skipped). `what` names the action in words; two
 // approvals fold together when the agent, the words, the connector, the status and the day match.
@@ -70,7 +70,7 @@ export function dayLabel(day: number, now = Date.now()): string {
   const d = new Date(day)
   const sameYear = d.getFullYear() === new Date(now).getFullYear()
   const text = d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) }).replace('.', '')
-  return text.charAt(0).toUpperCase() + text.slice(1)
+  return text.charAt(0).toLocaleUpperCase(locale()) + text.slice(1)
 }
 
 // "6 aprovadas", "5 aprovadas, 1 recusada": what a day came to, the approved first.

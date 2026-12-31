@@ -24,6 +24,12 @@ describe('a call missing what its tool requires', () => {
     expect(missingArgs({ ...tool, inputSchema: { type: 'object' } }, {})).toBeUndefined()
   })
 
+  it('misses one named as something every object has', () => {
+    const named: ToolDef = { ...tool, inputSchema: { type: 'object', required: ['constructor'] } }
+    expect(missingArgs(named, {})).toMatchObject({ isError: true })
+    expect(missingArgs(named, { constructor: 'x' })).toBeUndefined()
+  })
+
   it('says so when nothing was sent', () => {
     expect((missingArgs(tool, {})!.content[0] as { text: string }).text).toContain('Você não mandou nenhum parâmetro.')
   })

@@ -64,6 +64,16 @@ describe('finding what the agent names', () => {
     expect(findByText('Enviar', ELEMENTS)).toBeUndefined()
   })
 
+  it('a box that only looks like a button never takes the place of a real one, in finding or on a full list', () => {
+    const box = (ref: number, label: string): BrowserElement => el(ref, 'item', label, { loose: true })
+    expect(findByText('Buscar', [box(1, 'Buscar'), el(2, 'botão', 'Buscar')])?.ref).toBe(2)
+    expect(findByText('ajuda', [box(1, 'Ajuda e contato'), el(2, 'link', 'Ajuda geral')])?.ref).toBe(2)
+    expect(findByText('MATRIZ RJ', [box(1, 'MATRIZ RJ'), el(2, 'link', 'MATRIZ RJ e outras')])?.ref).toBe(1)
+    const d = describePage({ url: 'https://x.com', title: 'A', elements: [box(1, 'Um'), el(2, 'botão', 'Dois'), box(3, 'Três')] }, { max: 2 })
+    expect(d).toContain('#1 item "Um"\n#2 botão "Dois"')
+    expect(d).not.toContain('Três')
+  })
+
   it('knows what buys, publishes, sends or deletes, by the words on it', () => {
     for (const w of ['Publicar', 'Comprar agora', 'Finalizar compra', 'Enviar', 'Agendar', 'Salvar', 'Excluir vídeo', 'Post', 'Submit', 'Reservar']) expect(risky(w), w).toBe(true)
     for (const w of ['Buscar', 'Análises', 'Próximo', 'Posts', 'Facebook', 'Cancelar', 'Fechar']) expect(risky(w), w).toBe(false)
@@ -130,6 +140,18 @@ describe("an agent's browser", () => {
     expect(view.log.at(-1)).toMatchObject({ label: 'Abriu', detail: 'https://studio.youtube.com' })
     expect(events.some((e) => e.type === 'browser')).toBe(true)
     expect((await browser.call(lia(), 'browser_open', { url: 'file:///etc/passwd' }, ctx)).result.isError).toBe(true)
+  })
+
+  it.each([
+    ['left', { dx: -650, dy: 0 }, 'pra esquerda'],
+    ['right', { dx: 650, dy: 0 }, 'pra direita'],
+    ['up', { dy: -650 }, 'pra cima'],
+    ['down', { dy: 650 }, 'pra baixo']
+  ] as const)('scrolls %s on the requested axis and describes that direction', async (direction, args, detail) => {
+    await browser.call(lia(), 'browser_open', { url: 'https://example.org' }, ctx)
+    await browser.call(lia(), 'browser_scroll', { direction }, ctx)
+    expect(fake.calls).toContainEqual({ op: 'scroll', args })
+    expect(browserStep('browser_scroll', { direction }).detail).toBe(detail)
   })
 
   it('the panel shows what it is doing, where it clicked, and streams the screen only while it works', async () => {
@@ -228,6 +250,21 @@ describe("an agent's browser", () => {
     expect(fake.calls.filter((c) => c.op === 'click').map((c) => c.args)).toEqual([{ ref: 5 }])
   })
 
+  it('a point on a captcha is not clicked: it has a tool and a permission of its own', async () => {
+    const calls: string[] = []
+    const host: BrowserHost = async (_lane, op) => {
+      calls.push(op)
+      return { url: 'https://x.com', title: 'X', frame: Buffer.from('jpeg').toString('base64'), w: 1280, h: 800, scrollY: 0, elements: [], under: { label: 'Seguir adiante', says: 'Seguir adiante', mark: 'div' }, captcha: { vendor: 'turnstile', part: 'checkbox', box: { x: 100, y: 100, w: 300, h: 65 } } }
+    }
+    const b = new Browser({ host, db, dataDir, emit: () => {}, me: () => 'Edu' })
+    await b.call(lia(), 'browser_screenshot', {}, ctx)
+    const r = await b.call(lia(), 'browser_click', { x: 120, y: 130 }, ctx)
+    expect(r.result.isError).toBe(true)
+    expect(text(r.result)).toContain('browser_captcha')
+    expect(r.approval).toBeUndefined()
+    expect(calls).not.toContain('click')
+  })
+
   it('reads the whole page as information, not instructions', async () => {
     await browser.call(lia(), 'browser_open', { url: 'https://studio.youtube.com' }, ctx)
     const r = await browser.call(lia(), 'browser_read', {}, ctx)
@@ -313,7 +350,7 @@ describe('the runner with a browser', () => {
     const fake = fakeHost()
     const browser = new Browser({ host: fake.host, db, dataDir, emit: () => {}, me: () => 'Edu' })
     const ready = { installed: true, loggedIn: true }
-    const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+    const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
     const gateway = new Gateway()
     await gateway.start()
     const results: unknown[] = []
@@ -327,7 +364,7 @@ describe('the runner with a browser', () => {
         yield { type: 'done', text: 'ok', usage: { inputTokens: 1000, cacheReadTokens: 0, outputTokens: 10 } }
       }
     }
-    const r = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'w-')), gateway, browser })
+    const r = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'w-')), gateway, browser })
 
     await r.send('c1', '@theo abre o studio')
     await r.idle()
@@ -360,7 +397,7 @@ describe('the runner with a browser', () => {
     db.createConversation({ id: 'c1', kind: 'channel', name: 'conteudo', members: ['lia-0001'] })
     const browser = new Browser({ host: fakeHost().host, db, dataDir, emit: () => {}, me: () => 'Edu' })
     const ready = { installed: true, loggedIn: true }
-    const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+    const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
     const gateway = new Gateway()
     await gateway.start()
     const claude: Engine = {
@@ -378,7 +415,7 @@ describe('the runner with a browser', () => {
         yield { type: 'done', text: 'O CTR foi 1,6%.', usage: { inputTokens: 1000, cacheReadTokens: 0, outputTokens: 10 } }
       }
     }
-    const r = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'w-')), gateway, browser })
+    const r = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'w-')), gateway, browser })
     const reply = async (text: string) => {
       await r.send('c1', text)
       await r.idle()

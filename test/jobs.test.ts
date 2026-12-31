@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { setLang } from '../src/shared/lang'
 import type { Run, Step } from '../src/shared/types'
 import { countAsk, IDLE_STOP, JOB_MAX_REPLIES, jobTurn, newJob, overlap, progressOf, QUIET_STOP_MS, resumeJob, SAME_STOP, sameReply, stopNote, withoutGoal, type Job } from '../src/core/jobs'
+import { workedOn } from '../src/shared/run-progress'
 
 const step = (label: string, status: Step['status'] = 'done', detail?: string): Step => ({ id: label, label, status, ...(detail ? { detail } : {}) })
 const run = (steps: Step[], extra: Partial<Run> = {}): Run => ({ status: 'done', depth: 1, steps, ...extra })
@@ -40,6 +41,27 @@ describe('what counts as moving', () => {
     expect(progressOf(run([], { artifactIds: ['a1'] }))).toEqual(['Entregou um arquivo'])
     expect(progressOf(run([], { artifactIds: ['a1', 'a2'] }))).toEqual(['Entregou 2 arquivos'])
     expect(progressOf(undefined)).toEqual([])
+  })
+
+  it('decides by step work kind in any language (e.g. Turkish), not only PT/EN labels', () => {
+    setLang('tr')
+    const thinkStep: Step = { id: '1', label: 'Düşündü', status: 'done', work: 'think' }
+    const pausedStep: Step = { id: '2', label: 'Duraklatıldı', status: 'done', work: 'think' }
+    const repliedStep: Step = { id: '3', label: 'Yanıtladı', status: 'done', work: 'think' }
+    const lookStep: Step = { id: '4', label: 'Okudu', detail: 'README.md', status: 'done', work: 'look' }
+    const calledStep: Step = { id: '5', label: 'Çağırdı', detail: 'Rev', status: 'done', work: 'look' }
+    const ranStep: Step = { id: '6', label: 'Çalıştırdı', detail: 'npm test', status: 'done' }
+
+    expect(workedOn(run([thinkStep, pausedStep]))).toBe(false)
+    expect(workedOn(run([thinkStep, lookStep]))).toBe(true)
+    expect(progressOf(run([thinkStep, repliedStep, lookStep, calledStep]))).toEqual([])
+    expect(progressOf(run([thinkStep, lookStep, ranStep, repliedStep]))).toEqual(['Çalıştırdı: npm test'])
+
+    const j = job()
+    const idleRun = run([thinkStep, lookStep, repliedStep, calledStep])
+    expect(jobTurnOf(j, turn('dev', '@rev, sıra sende', idleRun))).toBeUndefined()
+    expect(jobTurnOf(j, turn('rev', '@dev, tekrar bakar mısın', idleRun))).toBeUndefined()
+    expect(jobTurnOf(j, turn('dev', '@rev, hâlâ aynı', idleRun))).toBe('idle')
   })
 })
 

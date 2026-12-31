@@ -6,12 +6,13 @@ import type { Agent, Connector, EngineId, Routine, Settings, Trigger } from '../
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
+import { MAX_EVENT_CHARS } from '../src/core/event-body'
 import { textResult } from '../src/core/gateway'
 import { eventItems, Routines } from '../src/core/routines'
 import { Runner } from '../src/core/runs'
 
 const ready = { installed: true, loggedIn: true }
-const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
 const pm: Agent = { id: 'a1', name: 'PM', handle: 'pm', role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'read', computer: false, archived: false }
 const issue = (n: number, title: string) => ({ id: `uuid-${n}`, identifier: `SIM-${n}`, title, description: `detalhes ${n}` })
 
@@ -37,7 +38,7 @@ beforeEach(() => {
   issues = [issue(1, 'Lembrete duplicado')]
   failing = undefined
   const base = fakeEngine('claude', { delayMs: 1 })
-  const engines: Record<EngineId, Engine> = { claude: { id: 'claude', run: (t) => (turns.push(t), base.run(t)) }, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
+  const engines: Record<EngineId, Engine> = { claude: { id: 'claude', run: (t) => (turns.push(t), base.run(t)) }, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
   const connectors = {
     list: () => [{ id: 'lin', name: 'Linear' } as Connector],
     call: async () => (failing ? textResult(failing, true) : textResult(JSON.stringify({ issues }))) // the shape Linear's MCP answers with
@@ -191,6 +192,39 @@ describe('a local call', () => {
   })
 })
 
+describe('an event too long for the agent', () => {
+  const cutNote = (prompt: string): string => prompt.slice(prompt.indexOf('</evento>'))
+
+  it('from a local call: says how much is missing, and says nothing when it all fits', async () => {
+    const r = create({ kind: 'webhook', token: '' })
+    const token = (db.routine(r.id)!.trigger as { token: string }).token
+    routines.webhook(token, 'x'.repeat(MAX_EVENT_CHARS))
+    await settle()
+    expect(cutNote(turns[0]!.prompt)).not.toContain('foi cortado')
+    routines.webhook(token, 'x'.repeat(MAX_EVENT_CHARS + 500))
+    await settle()
+    expect(cutNote(turns[1]!.prompt)).toMatch(/foi cortado.*500 caracteres/s)
+  })
+
+  it('from GitHub, forwarded by a tool on this computer: without its API links', async () => {
+    const r = create({ kind: 'webhook', token: '' })
+    const token = (db.routine(r.id)!.trigger as { token: string }).token
+    routines.webhook(token, '{"url":"https://api.github.com/repos/a/b","body":"pode refazer?"}', { 'x-github-event': 'issue_comment' })
+    await settle()
+    expect(turns[0]!.prompt).toContain('{"body":"pode refazer?"}')
+  })
+
+  it('from a connector: says so too', async () => {
+    create()
+    await settle()
+    issues = [{ ...issue(2, 'Longa'), description: 'x'.repeat(MAX_EVENT_CHARS) }, ...issues]
+    clock += 5 * 60_000
+    routines.tick()
+    await settle()
+    expect(cutNote(turns[0]!.prompt)).toContain('foi cortado')
+  })
+})
+
 describe('eventItems', () => {
   it('finds the list in common shapes, and treats anything else as one thing that changes', () => {
     expect(eventItems(JSON.stringify([{ number: 7, title: 'CI quebrou' }])).map((i) => i.title)).toEqual(['7 · CI quebrou'])
@@ -214,7 +248,7 @@ describe('trying a failed routine run again by hand', () => {
         } else yield* base.run(t)
       }
     }
-    runner = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-w-')) })
+    runner = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-w-')) })
   }
   const failedReply = () => db.messages().find((m) => m.author.kind === 'agent')!
 

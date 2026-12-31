@@ -21,7 +21,8 @@ describe.skipIf(!hasChrome())('a windowless browser driven from the panel', () =
   let chrome: ChromeBrowsers
 
   beforeAll(async () => {
-    server = createServer((_req, res) => void res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE))
+    const wide = '<div style="width:5000px;height:3500px"></div><script>onscroll = () => document.title = scrollX + "," + scrollY</script>'
+    server = createServer((req, res) => void res.writeHead(200, { 'content-type': 'text/html' }).end(req.url === '/wide' ? wide : PAGE))
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
     url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`
     chrome = new ChromeBrowsers(mkdtempSync(join(tmpdir(), 'tucano-chrome-')), (_id, s) => shown.push(s), undefined, undefined, true)
@@ -55,6 +56,18 @@ describe.skipIf(!hasChrome())('a windowless browser driven from the panel', () =
     expect((await chrome.run('a', 'hide')).shown).toBe(false)
     expect(shown).toEqual([true, false])
     await expect(chrome.run('a', 'input', { kind: 'key', key: 'Enter' })).rejects.toThrow()
+  }, 60_000)
+
+  it('scrolls a wide page horizontally from the tool and the live panel', async () => {
+    await chrome.run('a', 'open', { url: url + 'wide' })
+    expect((await chrome.run('a', 'scroll', { dx: 650, dy: 0 })).title).toMatch(/^[1-9]\d*,0$/)
+    await chrome.run('a', 'show')
+    try {
+      await chrome.run('a', 'input', { kind: 'scroll', dx: -900, dy: 0 })
+      await expect.poll(async () => (await chrome.run('a', 'frame')).title, { timeout: 3000 }).toBe('0,0')
+    } finally {
+      await chrome.run('a', 'hide')
+    }
   }, 60_000)
 
   it('takes a picture of a page, sized as asked and whole when asked', async () => {

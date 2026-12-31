@@ -2,7 +2,9 @@
 // comes in (an invite, then a key). A desktop has one person, its owner; a server has
 // whoever was invited. A DM is its person's alone: not even the owner reads it.
 import { nodeOf } from '../shared/node-link'
+import { workplaceOnGrant } from '../shared/workplace'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { accountEmail } from '../shared/account-email'
 import { isLang, L, type Lang } from '../shared/lang'
 import { entryOf } from '../shared/connector-catalog'
 import { MENTION } from '../shared/mention-text'
@@ -13,8 +15,8 @@ import type { Db } from './db'
 import { can, isAdmin, isPersonalSetting, must } from './policy-people'
 import { maskSecrets } from './step-text'
 import { harnessSummary } from './mcp'
-import { agentsFor, assertAgentVisible, pairLabelFor, peopleFor, viewedConversations, withinAccess } from './access-policy'
-import { cleanAccess, covers, EVERYTHING, restricted, seesAgent, visibleAgentIds } from '../shared/access'
+import { agentsFor, assertAgentVisible, pairLabelFor, peopleFor, seesAgent, viewedConversations, withinAccess } from './access-policy'
+import { cleanAccess, covers, EVERYTHING, restricted, sharedAccess, visibleAgentIds } from '../shared/access'
 import { requesterDecides } from '../shared/actions'
 
 export { isAdmin }
@@ -30,6 +32,8 @@ const INLINE_PICTURE = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+
 
 // What a purge took: whose, their DMs, the routines that lived there, and the files to delete.
 export type Purged = { person: string } & ReturnType<Db['purgePerson']>
+// What a server keeps of the workspace for itself (serverView).
+export type ServerView = Pick<Snapshot, 'you' | 'people' | 'computers'> & { team: string }
 const purgedError = (): string => L('core.people.thatPersonsDataWasAlready')
 export const MAX_NAME = 60
 export const KEEP_REMOVED_DAYS = 30 // a removed person's DMs and memories, kept for a re-invite
@@ -44,7 +48,7 @@ export const dmOwner = (c: Pick<Conversation, 'kind' | 'owner'>, ownerId: string
 
 // The person an agent belongs to (its approvals are theirs), while they have access.
 export const agentOwner = (db: Db, agentId: string): Person | undefined => {
-  const id = db.agent(agentId)?.owner
+  const id = db.agentOwnerId(agentId)
   return id ? db.person(id) : undefined
 }
 
@@ -59,6 +63,14 @@ export function deciders(db: Db, agentId: string, now = Date.now()): string[] {
 export const routinePerson = (db: Db, r: Pick<Routine, 'scope' | 'owner'> | undefined): Person | undefined =>
   r && r.scope !== 'channel' && r.owner ? db.person(r.owner) : undefined
 
+// A reply for several people at once: nobody's own (no lent computer, personal keys or admin powers),
+// within what every one of them can see now. A removed one sees nothing.
+export function sharedPerson(db: Db, ids: string[]): Person {
+  const none: Person = { id: '', name: '', role: 'member', about: '', access: { mode: 'picked', sectors: [], agents: [], channels: [] } }
+  const people = [...new Set(ids)].map((id) => db.person(id) ?? none)
+  return { ...none, access: sharedAccess(people, db.agents()) ?? EVERYTHING }
+}
+
 // Whom a reply is for: a DM's person; in a channel, whoever wrote last in what it reads (a
 // routine's person for a routine run; a channel routine, the Tucano's owner); in the thread of work
 // an agent handed down (`delegate`) where no person wrote, the person that work was asked for, so a
@@ -71,6 +83,8 @@ export function requesterOf(db: Db, conv: Pick<Conversation, 'kind' | 'owner'>, 
   if (last?.author.kind === 'routine') return routinePerson(db, db.routine(last.author.id)) ?? owner
   if (last?.author.kind === 'person') return db.person(last.author.id) ?? owner
   const handed = threadId ? db.delegationAt(threadId) : undefined
+  // Work handed on from a reply for several people stays theirs: not the owner's, with everything.
+  if (handed && !handed.requestedBy && handed.askers?.length) return sharedPerson(db, handed.askers)
   return (handed && db.person(handed.requestedBy)) || owner
 }
 
@@ -87,12 +101,12 @@ export function namedRequester(db: Db, conv: Pick<Conversation, 'kind' | 'owner'
   }
   if (last?.author.kind === 'person') return last.author.id
   const handed = threadId ? db.delegationAt(threadId) : undefined
-  return handed?.requestedBy
+  return handed?.requestedBy || undefined
 }
 
 // A lent computer's person, when a connector is one (shared/node-link.ts): unset owner is the Tucano owner.
 export const computerOwner = (db: Db, connectorId: string | undefined): string | undefined => {
-  const n = nodeOf(connectorId ? db.connector(connectorId)?.url : undefined)
+  const n = nodeOf(connectorId ? db.connectorUrl(connectorId) : undefined)
   return n ? (n.owner ?? db.ownerId()) : undefined
 }
 
@@ -105,6 +119,7 @@ export function shareComputer(db: Db, person: Person, connectorId: string, agent
   if (!owner) throw new Error(L('core.people.thatIsntALentComputer'))
   if (owner !== person.id && !isAdmin(person)) throw new Error(L('core.people.onlyWhoeverLentTheComputer'))
   const want = new Set(agentIds)
+  const connectors = db.connectors()
   const changed: Agent[] = []
   // Only the agents this person sees: someone who reaches part of the team touches only that part.
   for (const a of agentsFor(db, person, db.agents())) {
@@ -114,7 +129,8 @@ export function shareComputer(db: Db, person: Person, connectorId: string, agent
     const grants = { ...a.grants }
     if (want.has(a.id)) grants[connectorId] = 'read_write'
     else delete grants[connectorId]
-    db.saveAgent({ ...a, grants })
+    const workplace = want.has(a.id) ? workplaceOnGrant(a, connectors) : a.workplace
+    db.saveAgent({ ...a, grants, ...(workplace ? { workplace } : {}) })
     changed.push(db.agent(a.id)!)
   }
   return changed
@@ -295,7 +311,7 @@ export class People {
     if (person.role === 'owner') return s
     // The introduction sets the Tucano up (models, agents): theirs only if they ask to see it again.
     // The wiki's folder is a path on the owner's machine.
-    const { sounds: _s, holidayDecor: _hd, stepsOpen: _so, showThinking: _t, channelLayout: _c, folded: _f, sidebarHidden: _h, navOrder: _no, agentOrder: _ao, sectorOrder: _so2, viewMode: _vm, onboarding: _o, wikiDir: _w, ...rest } = s
+    const { sounds: _s, looksSeen: _ls, holidayDecor: _hd, stepsOpen: _so, showThinking: _t, channelLayout: _c, folded: _f, sidebarHidden: _h, navOrder: _no, agentOrder: _ao, sectorOrder: _so2, viewMode: _vm, reachOut: _ro, timeZone: _tz, emailReminderAt: _reminder, onboarding: _o, wikiDir: _w, ...rest } = s
     // Which classifiers exist and which have a key is for those who manage them.
     const { classifiers: _cl, classifierJobs: _cj, classifierKeys: _ck, ...forMember } = rest
     return { ...(person.role === 'admin' ? rest : forMember), onboarding: { done: true }, ...this.db.prefs(person.id) }
@@ -327,12 +343,12 @@ export class People {
   }
   // A file an agent showed goes with the message it was shown in.
   artifactVisible(person: Pick<Person, 'id' | 'role'>, a: Pick<Artifact, 'conversationId' | 'messageId' | 'createdAt'>): boolean {
-    return this.visibleAt(person, this.db.message(a.messageId) ?? { conversationId: a.conversationId, at: a.createdAt })
+    return this.visibleAt(person, this.db.messageMoment(a.messageId) ?? { conversationId: a.conversationId, at: a.createdAt })
   }
   // A mini-app is seen by whoever sees the conversation it was made in, from when it was (src/core/mini-apps.ts).
   // An app of an agent their access leaves out isn't theirs either: it runs on that agent's access.
   miniAppVisible(person: Person, a: Pick<MiniApp, 'agentId' | 'conversationId' | 'messageId' | 'createdAt'>): boolean {
-    return !this.agentHidden(person, a.agentId) && this.canSeeConversation(person, this.conversationOf(a.conversationId)) && this.visibleAt(person, this.db.message(a.messageId) ?? { conversationId: a.conversationId, at: a.createdAt })
+    return !this.agentHidden(person, a.agentId) && this.canSeeConversation(person, this.conversationOf(a.conversationId)) && this.visibleAt(person, this.db.messageMoment(a.messageId) ?? { conversationId: a.conversationId, at: a.createdAt })
   }
   // The apps this person sees, each with their own pin.
   miniAppsFor(person: Person, apps: MiniApp[]): MiniApp[] {
@@ -340,7 +356,7 @@ export class People {
     return apps.filter((a) => this.miniAppVisible(person, a)).map((a) => ({ ...a, pinned: pins.has(a.id) }))
   }
   heritageAt(): number {
-    return Number(this.db.meta('heritageAt') ?? 0)
+    return this.db.once('heritageAt', () => Number(this.db.meta('heritageAt') ?? 0))
   }
   // Where a member's view of a channel starts: one line, in place of what came before.
   // A page of one conversation's messages (scrolling back, a thread) as this person reads it.
@@ -362,7 +378,7 @@ export class People {
   }
 
   private conversationOf(id: string): Pick<Conversation, 'id' | 'kind' | 'name' | 'owner' | 'people' | 'pair'> | undefined {
-    return this.db.conversationOwner(id)
+    return this.db.once(`conversation:${id}`, () => this.db.conversationOwner(id))
   }
 
   // An approval reaches who may decide it and who asked; one in a channel, everyone who reads the
@@ -371,7 +387,7 @@ export class People {
   canSeeApproval(person: Person, a: Approval): boolean {
     // A call on someone's own account is theirs alone: no admin, not the agent's person, no one covering.
     if (a.account) return a.account === person.id
-    if (a.requestedBy === person.id || deciders(this.db, a.agentId).includes(person.id)) return true
+    if (a.requestedBy === person.id || this.db.once(`deciders:${a.agentId}`, () => deciders(this.db, a.agentId)).includes(person.id)) return true
     const c = this.conversationOf(a.conversationId)
     return !!c && c.kind !== 'dm' && !c.pair && this.canSeeConversation(person, c)
   }
@@ -384,19 +400,23 @@ export class People {
     return of === undefined ? !this.agentHidden(person, m.scope) : of === person.id // an agent's notes: not of one they can't see
   }
 
+  // The conversation and time of the reply a streamed piece belongs to, read once for everyone it may go to (emit).
+  // Undefined for any other event, and for a message that's gone, whose last words reach no one.
+  placeOf(event: CoreEvent): Pick<Message, 'conversationId' | 'at'> | undefined {
+    return event.type === 'delta' || event.type === 'thinking' ? this.db.messagePlace(event.id) : undefined
+  }
+
   // The event as this person gets it: undefined when it isn't theirs to see. A conversation
   // carries its unread count, which is each person's own.
-  eventFor(event: CoreEvent, person: Person): CoreEvent | undefined {
+  eventFor(event: CoreEvent, person: Person, place = this.placeOf(event)): CoreEvent | undefined {
     const conversation = (id: string): boolean => this.canSeeConversation(person, this.conversationOf(id))
     switch (event.type) {
       case 'message':
         return conversation(event.message.conversationId) && this.visibleAt(person, event.message) ? event : undefined
       case 'delta':
-      case 'thinking': {
+      case 'thinking':
         // What the model is thinking reaches exactly who the reply's text reaches.
-        const c = this.db.messageConversation(event.id)
-        return c && conversation(c) && this.visibleAt(person, this.db.message(event.id) ?? { conversationId: c, at: Infinity }) ? event : undefined
-      }
+        return place && conversation(place.conversationId) && this.visibleAt(person, place) ? event : undefined
       case 'conversation': {
         if (!this.canSeeConversation(person, event.conversation)) return undefined
         const mine = this.db.conversation(event.conversation.id, person.id)
@@ -447,6 +467,8 @@ export class People {
         return event.for === person.id ? event : undefined
       case 'settings':
         return { type: 'settings', settings: this.settingsFor(person, event.settings) }
+      case 'messages_removed':
+        return conversation(event.conversationId) ? event : undefined
       // Gone from a DM (or someone's own memory): only its person hears of it (its id is no one else's to know).
       case 'conversation_removed':
       case 'routine_removed':
@@ -489,7 +511,7 @@ export class People {
 
   // An agent this person's access leaves out: nothing about it reaches them.
   agentHidden(person: Person, agentId: string): boolean {
-    return restricted(person) && !seesAgent(person, this.db.agents(), agentId)
+    return !seesAgent(this.db, person, agentId)
   }
 
   // One person's profile of an agent's browser (several people: what they signed in to) is theirs alone to
@@ -529,8 +551,12 @@ export class People {
     // the one kept here, which may carry a key): what they are asked to connect shows its name and mark, not a globe.
     const known = c.scope === 'person' ? entryOf(c) : undefined
     const store = known?.local ? { command: known.local.command, args: known.local.args.filter((a) => !a.includes('{')) } : known?.url && !known.url.includes('{') ? { url: known.url } : {}
-    if (!isAdmin(person)) return { id: c.id, name: c.name, kind: c.kind, auth: c.auth, status: c.status, tools: c.tools, ...(c.scope ? { scope: c.scope } : {}), ...store, ...own }
-    return { ...team, ...(c.args ? { args: redactArgs(c.args) } : {}), ...(c.url ? { url: redactUrl(c.url) } : {}), ...(c.error ? { error: maskSecrets(c.error) } : {}), ...(c.errorDetail ? { errorDetail: maskSecrets(c.errorDetail) } : {}), ...own, ...who }
+    // A computer lent to this server: its address is an id and whose it is, no key. Its person needs it to know it as
+    // theirs and pick its agents (shareComputer), whatever their role; anyone else's only an admin sees as a computer.
+    const node = nodeOf(c.url)
+    const lent = node && person.id && node.owner === person.id ? { url: c.url, ...(c.seenAt ? { seenAt: c.seenAt } : {}) } : {}
+    if (!isAdmin(person)) return { id: c.id, name: c.name, kind: c.kind, auth: c.auth, status: c.status, tools: c.tools, ...(c.scope ? { scope: c.scope } : {}), ...store, ...lent, ...own }
+    return { ...team, ...(c.args ? { args: redactArgs(c.args) } : {}), ...(c.url ? { url: node ? c.url : redactUrl(c.url) } : {}), ...(c.error ? { error: maskSecrets(c.error) } : {}), ...(c.errorDetail ? { errorDetail: maskSecrets(c.errorDetail) } : {}), ...own, ...who }
   }
 
   // Whether this person may see a file or page that came from a conversation (none: everyone).
@@ -634,7 +660,7 @@ export class People {
   }
 
   inbox(person: Person, now = Date.now()): Inbox {
-    const approvals = this.db.approvals().filter((a) => a.state === 'pending' && this.canDecide(person, a) && this.canSeeApproval(person, a))
+    const approvals = this.db.approvalsWaiting().filter((a) => this.canDecide(person, a) && this.canSeeApproval(person, a))
     // A question from a DM that isn't theirs comes without where it was asked.
     const shown = (q: Question): Inbox['questions'][number] => {
       if (this.canSeeConversation(person, this.conversationOf(q.conversationId))) return q
@@ -740,14 +766,24 @@ export class People {
     return isAdmin(person) && this.forwardedProposals().some((p) => p.id === messageId && (p.index ?? 0) === index)
   }
 
-  // The snapshot as this person gets it: no one else's DMs, their messages or their memories.
+  // The conversations this person reads.
+  conversationsFor(person: Person): Conversation[] {
+    return this.db.once(`conversationsFor:${person.id}`, () => this.db.conversations(person.id).filter((c) => this.canSeeConversation(person, c)))
+  }
+
+  // The snapshot as this person gets it: no one else's DMs, their messages or their memories. Inside Db.reading (see
+  // index.ts), so the rules below read what they ask about once, not once per message, approval and memory.
   snapshotFor(person: Person, base: Omit<Snapshot, 'people' | 'former' | 'you' | 'needsName' | 'conversations' | 'inbox' | 'delegations' | 'leaves'>, opts: { server?: boolean } = {}): Snapshot {
-    const conversations = viewedConversations(this.db, person, this.db.conversations(person.id).filter((c) => this.canSeeConversation(person, c)).map((c) => pairLabelFor(this.db, person.id, c)))
+    const conversations = viewedConversations(this.db, person, this.conversationsFor(person).map((c) => pairLabelFor(this.db, person.id, c)))
     const seen = new Set(conversations.map((c) => c.id))
-    const theirs = base.messages.filter((m) => seen.has(m.conversationId))
-    const messages = theirs.filter((m) => this.visibleAt(person, m))
+    const messages: Message[] = []
     // A channel with messages from before the heritage: a member reads one line where they were.
-    const cut = new Set(theirs.filter((m) => !messages.includes(m)).map((m) => m.conversationId))
+    const cut = new Set<string>()
+    for (const m of base.messages) {
+      if (!seen.has(m.conversationId)) continue
+      if (this.visibleAt(person, m)) messages.push(m)
+      else cut.add(m.conversationId)
+    }
     // The demo connector is a path on the owner's machine: the owner's to add.
     const { demoServer, ...shared } = base
     return {
@@ -776,6 +812,18 @@ export class People {
     }
   }
 
+  // The team's name for a server's sign-in pages, who is who, and the pages the agents serve: as the owner's
+  // snapshot has them, without building the rest of it.
+  serverView(settings: Pick<Settings, 'workspaceLabel'>, computers: ComputerInfo[]): ServerView {
+    const owner = this.db.owner()
+    return {
+      team: settings.workspaceLabel?.trim() ?? '',
+      you: owner.id,
+      people: peopleFor(owner, this.db.people()),
+      computers: computers.filter((c) => !this.agentHidden(owner, c.agentId)).map((c) => this.computerFor(owner, c))
+    }
+  }
+
   // ---------- coming in ----------
 
   // The person a key opens, while they have access.
@@ -789,7 +837,80 @@ export class People {
     return typeof key === 'string' && /^p_[\w-]{43}$/.test(key) && this.db.removedKey(hashSecret(key))
   }
 
-  createInvite(by: Person, p: { role: Exclude<Role, 'owner'>; about?: string; name?: string; restore?: string; access?: PersonAccess }, now = Date.now()): { code: string; expiresAt: number } {
+  // An email someone else wrote for a person (emailBy) is theirs only once they say so, and only a
+  // device they had before it was written can say it: whoever came in through that email can't vouch
+  // for it. No device named (the owner's own token, the server at its start): trusted.
+  private hadDevice(person: Person, device?: string): boolean {
+    if (!person.emailBy || device === undefined) return true
+    const made = this.db.keyCreatedAt(person.id, device)
+    return made !== undefined && made < (person.emailAt ?? 0)
+  }
+
+  // Someone came in with the email written for them. With no device of theirs from before it (they
+  // had lost access, which is what Pedir e-mail is for) there is nobody else to ask: it is theirs.
+  // With one, it waits for that device's yes.
+  cameInByEmail(id: string): void {
+    const p = this.db.person(id)
+    if (!p?.email || !p.emailBy) return
+    if (!this.db.personKeys(p.id).some((k) => k.createdAt < (p.emailAt ?? 0))) this.db.setEmail(p.id, p.email)
+  }
+
+  // The person showed the email is theirs (a ticket from the Tucano account). `device`: the key they
+  // are signed in with here. One they confirmed stays, unless `replace` (the owner's, from the CLI).
+  linkEmail(id: unknown, value: unknown, replace = false, device?: string): { ok: true } | { error: string } {
+    const email = accountEmail(value)
+    const person = typeof id === 'string' && this.db.person(id)
+    if (!email || !person) return { error: L('core.people.invalidEmail') }
+    if (!this.hadDevice(person, device)) return { error: L('core.people.confirmOnAnOlderDevice') }
+    if (person.email === email) {
+      if (person.emailBy) this.db.setEmail(person.id, email)
+      return { ok: true }
+    }
+    const other = this.db.personByEmail(email)
+    if ((!replace && person.email && !person.emailBy) || (other && other.id !== person.id)) return { error: L('core.people.emailTaken') }
+    this.db.setEmail(person.id, email)
+    return { ok: true }
+  }
+
+  // Pessoas › Pedir e-mail: whoever looks after someone writes the email they'll sign in with, for
+  // someone who has none, or to fix one written for them that they haven't confirmed. An email the
+  // person showed is theirs is never changed by anyone else: it would let whoever writes it come in
+  // as them. The person is told (index.ts), and what was written waits for their yes (answerMyEmail).
+  // Never the owner's (the purchase's, or `server.js email`) and never one's own (confirmed by signing in).
+  setPersonEmail(by: Person, id: string, value: unknown, now = Date.now()): Person {
+    const p = this.db.person(id)
+    if (!p) throw new Error(L('core.people.thatPersonIsNoLongerHere'))
+    must(by, { kind: 'person', target: p })
+    const email = accountEmail(value)
+    if (!email) throw new Error(L('core.people.invalidEmail'))
+    if (p.email && !p.emailBy) throw new Error(L('core.people.theyConfirmedTheirEmail', { name: p.name }))
+    const other = this.db.personByEmail(email)
+    if (other && other.id !== p.id) throw new Error(L('core.people.emailTaken'))
+    // Writing again over one still waiting (a typo fixed, or the same one saved twice) keeps when the
+    // first was written: a device that came in through it stays newer than it, so it can never pass for
+    // one she had before and say yes in her place.
+    this.db.setEmail(p.id, email, by.id, p.emailBy ? (p.emailAt ?? now) : now)
+    this.db.addActivity({ personId: by.id, kind: 'person.email', target: id, at: now })
+    return this.db.person(id)!
+  }
+
+  // The person's answer to an email someone wrote for them. Yes: it is theirs. No: it goes, and so do
+  // the devices that came in since it was written (their hashes, for their lines to be closed).
+  answerMyEmail(person: Person, mine: boolean, device?: string): { removed: string[] } {
+    const p = this.db.person(person.id)
+    if (!p?.email || !p.emailBy) return { removed: [] }
+    if (!this.hadDevice(p, device)) throw new Error(L('core.people.confirmOnAnOlderDevice'))
+    if (mine) {
+      this.db.setEmail(p.id, p.email)
+      return { removed: [] }
+    }
+    const removed = this.db.removePersonKeysSince(p.id, p.emailAt ?? 0)
+    this.db.setEmail(p.id, null)
+    this.db.addActivity({ personId: p.id, kind: 'person.email.refused', target: p.id, detail: { by: p.emailBy } })
+    return { removed }
+  }
+
+  createInvite(by: Person, p: { role: Exclude<Role, 'owner'>; about?: string; name?: string; email?: string; restore?: string; access?: PersonAccess }, now = Date.now()): { code: string; expiresAt: number } {
     must(by, { kind: 'admin' })
     if (p.role !== 'admin' && p.role !== 'member') throw new Error(L('core.people.pickAdminOrMember'))
     // Only the owner makes an admin.
@@ -798,6 +919,9 @@ export class People {
     if (p.restore && !back) throw new Error(L('core.people.thatPersonWasntRemoved'))
     if (back?.purgedAt) throw new Error(purgedError())
     if (back) must(by, { kind: 'person', target: back, role: p.role })
+    const email = accountEmail(p.email ?? (process.env['TUCANO_ACCOUNT'] === 'on' ? back?.email : undefined))
+    if (p.email !== undefined && !email) throw new Error(L('core.people.invalidEmail'))
+    if (email && this.db.personByEmail(email)) throw new Error(L('core.people.emailTaken'))
     // The name it's for is only what the page fills in (they may change it there), but a name already
     // someone else's here would only be refused when they come in: said now instead.
     const name = cleanName(typeof p.name === 'string' ? p.name : '')
@@ -806,7 +930,7 @@ export class People {
     const code = newInviteCode()
     const expiresAt = now + INVITE_DAYS * 86_400_000
     const access = p.role === 'member' && p.access?.mode === 'picked' ? this.cleanAccess(p.access) : undefined
-    this.db.saveInvite({ id: hashSecret(code), role: p.role, about: (p.about ?? '').trim().slice(0, 500), ...(name ? { name } : {}), ...(p.restore ? { restore: p.restore } : {}), ...(access ? { access } : {}), createdBy: by.id, createdAt: now, expiresAt })
+    this.db.saveInvite({ id: hashSecret(code), ...(email ? { email } : {}), role: p.role, about: (p.about ?? '').trim().slice(0, 500), ...(name ? { name } : {}), ...(p.restore ? { restore: p.restore } : {}), ...(access ? { access } : {}), createdBy: by.id, createdAt: now, expiresAt })
     this.db.addActivity({ personId: by.id, kind: 'invite.created', target: hashSecret(code), detail: { role: p.role, ...(p.restore ? { restore: p.restore } : {}) }, at: now })
     return { code, expiresAt }
   }
@@ -837,6 +961,7 @@ export class People {
       ...(picture ? { picture } : {}),
       ...(by ? { by } : {}),
       ...(name ? { name } : {}),
+      ...(invite.email ? { email: invite.email } : {}),
       ...(invite.about ? { about: invite.about } : {}),
       role: invite.role,
       access: invite.access?.mode === 'picked' ? 'picked' : 'all',
@@ -865,10 +990,12 @@ export class People {
   // `routines`: the ones of a person back that were on (the caller schedules them again). `about`: what they
   // do in their own words (the page shows the invite's, to change); unset, the invite's. `lang`: the
   // language the page was read in, theirs from now on.
-  join(code: unknown, name: unknown, now = Date.now(), more: { about?: unknown; lang?: unknown } = {}): { person: Person; key: string; routines?: string[]; invite: Invite } | { error: string } {
+  join(code: unknown, name: unknown, now = Date.now(), more: { email?: unknown; about?: unknown; lang?: unknown } = {}): { person: Person; key: string; routines?: string[]; invite: Invite } | { error: string } {
     const clean = typeof name === 'string' ? cleanName(name) : ''
     const invite = typeof code === 'string' && code ? this.db.invite(hashSecret(code)) : undefined
     if (!invite || invite.usedAt || invite.expiresAt <= now) return { error: L('core.people.thatInviteIsNoLongerValid') }
+    if (invite.email && accountEmail(more.email) !== invite.email) return { error: L('core.people.wrongEmail') }
+    if (invite.email && this.db.personByEmail(invite.email)) return { error: L('core.people.emailTaken') }
     if (!clean) return { error: L('core.people.tellUsYourName') }
     if (clean.length > MAX_NAME) return { error: nameLongError() }
     const about = typeof more.about === 'string' ? more.about.trim().slice(0, 500) : invite.about
@@ -884,6 +1011,7 @@ export class People {
       const routines = back ? this.db.restorePerson(id, { name: clean, role: invite.role, about }) : undefined
       if (!back) this.db.addPerson({ id, name: clean, role: invite.role, about, ...(invite.access ? { access: invite.access } : {}) })
       else this.db.setPersonAccess(id, invite.access ?? EVERYTHING) // back: what this invite says, not what they had
+      if (invite.email) this.db.setEmail(id, invite.email) // shown to be theirs: the invite's ticket
       // Someone new starts on the Tuca's welcome (who invited them and for what, where to begin), once; the tour
       // picks up after the first request. They see the Tucano as whoever invited them does (Leve or Completo),
       // in the language they read the invite in; both can change in their settings.
@@ -891,6 +1019,7 @@ export class People {
       const by = this.db.person(invite.createdBy)
       if (!back)
         this.db.setPrefs(id, {
+          looksSeen: true, // news only to who was here before the looks
           onboarding: { done: true, tour: { done: ['first'] }, guest: { ...(by ? { by: by.name, byId: by.id } : {}), ...(about ? { about } : {}), at: now } },
           ...(view === 'leve' ? { viewMode: view } : {}),
           ...(lang ? { language: lang } : {})
@@ -1123,12 +1252,19 @@ export class Hub<P extends PortLike> {
   }
 
   emit(event: CoreEvent): void {
-    const each = new Map<string, Person | undefined>() // read once per person, not per port
+    // Worked out once per person, not per port. Everyone who gets the event as it is gets the same object, which a
+    // server writes out once for all of them (server/event-stream.ts); one made for a person goes to no one else.
+    const place = this.people.placeOf(event)
+    const asIs: Wire = { event }
+    const each = new Map<string, Wire | undefined>()
     for (const [port, id] of this.ports) {
-      if (!each.has(id)) each.set(id, this.db.person(id))
-      const person = each.get(id)
-      const shown = person && this.people.eventFor(event, person)
-      if (shown) port.postMessage({ event: shown } satisfies Wire)
+      if (!each.has(id)) {
+        const person = this.db.person(id)
+        const shown = person && this.people.eventFor(event, person, place)
+        each.set(id, shown && (shown === event ? asIs : { event: shown }))
+      }
+      const wire = each.get(id)
+      if (wire) port.postMessage(wire)
     }
   }
 

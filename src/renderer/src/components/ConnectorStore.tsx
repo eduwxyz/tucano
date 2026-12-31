@@ -3,7 +3,7 @@
 // a token) asks them in a window; anything else goes in by hand, with "Adicionar personalizado".
 // Google's and Slack's sign in with an app the person makes once, which the first Connect walks them through.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { L } from '../../../shared/lang'
+import { L, locale } from '../../../shared/lang'
 import { CATALOG, catalogInput, CATEGORIES, entryOf, isBuiltin, MS365_VERSION, ownAppGuide, searchCatalog, type AppProvider, type CatalogCategory, type CatalogEntry } from '../../../shared/connector-catalog'
 import { LOGOS } from '../connector-logos'
 import { iconFromFile, imageFromClipboard } from '../connector-icon'
@@ -20,7 +20,7 @@ const light = (hex: string): boolean => {
 }
 
 // Brands without a mark in Simple Icons, or with only a wordmark: their initial, on their color.
-const OWN_COLOR: Record<string, string> = { jam: 'FF2D55', monday: '6161FF', granola: '3F6212', canva: '00C4CC', context7: '0F172A', exa: '1F40ED', keenable: '005CFF', logbrew: 'F9BC13', aave: 'B6509E', coinbase: '0052FF', zapier: 'FF4F00', composio: '1A1A1A', 'azure-devops': '0078D4', cloudwatch: 'E7157B', outlook: '0078D4', 'microsoft-365': 'D83B01' }
+const OWN_COLOR: Record<string, string> = { jam: 'FF2D55', monday: '6161FF', granola: '3F6212', canva: '00C4CC', context7: '0F172A', exa: '1F40ED', keenable: '005CFF', logbrew: 'F9BC13', monid: '0016D7', '1password': '0572EC', aave: 'B6509E', coinbase: '0052FF', zapier: 'FF4F00', composio: '1A1A1A', 'azure-devops': '0078D4', cloudwatch: 'E7157B', outlook: '0078D4', 'microsoft-365': 'D83B01' }
 
 export function CatalogLogo({ entry, size = 36 }: { entry: CatalogEntry; size?: number }): ReactNode {
   const logo = LOGOS[entry.id]
@@ -756,7 +756,7 @@ export function ConnectAccountCard({ approval, compact }: { approval: Approval; 
     </button>
   )
   return (
-    <div className={`approval approval--${approval.state} connect-account ${compact ? 'approval--compact' : ''}`} data-approval={approval.id}>
+    <div className={`approval approval--${approval.state} connect-account ${pending && mine ? 'ticket' : ''} ${compact ? 'approval--compact' : ''}`} data-approval={approval.id}>
       <div className="approval__head">
         <span className="approval__badge">
           <Icon name="plug" size={13} />
@@ -861,7 +861,7 @@ function ConnectorSetup({ entry, personal = false, onClose, onAdded }: { entry: 
       .finally(() => setBusy(false))
   }
   return (
-    <Modal title={entry.name} onClose={onClose} className="connector-setup">
+    <Modal usage="connector_setup" title={entry.name} onClose={onClose} className="connector-setup">
       <form
         className="connector-setup__body"
         onSubmit={(e) => {
@@ -938,6 +938,21 @@ function ConnectorSetup({ entry, personal = false, onClose, onAdded }: { entry: 
   )
 }
 
+// What a step says to paste on the provider's page: this Tucano's address, exactly as it is.
+function CopyAddress({ text }: { text: string }): ReactNode {
+  const [copied, setCopied] = useState(false)
+  const copy = (): void =>
+    void navigator.clipboard.writeText(text).then(
+      () => (setCopied(true), setTimeout(() => setCopied(false), 1600)),
+      () => toast(L('ui.connectorStore.iCouldntCopy'))
+    )
+  return (
+    <button type="button" className="btn btn--sm" onClick={copy}>
+      <Icon name={copied ? 'check' : 'copy'} size={12} /> {copied ? L('ui.connectorStore.copied') : L('ui.connectorStore.copyTheAddress')}
+    </button>
+  )
+}
+
 // The person's own app, step by step: Google and Slack sign in only apps registered with them, and
 // Tucano's own isn't (Google's verification, Slack's directory). Made once, it serves all of that
 // provider's connectors. Also opened from a connector's page, to change it.
@@ -970,12 +985,12 @@ export function OwnAppSetup({ provider, connecting = false, adding = false, onCl
   const st = guide.steps[step]!
   const tidy = (t: string): string => {
     const s = t.replace(/^[,:;]\s*/, '')
-    return s.charAt(0).toUpperCase() + s.slice(1)
+    return s.charAt(0).toLocaleUpperCase(locale()) + s.slice(1)
   }
   const title = (i: number): string => (i === last ? L('ui.connectorStore.pasteTheIdAndTheSecret') : (guide.steps[i]!.linkText ?? tidy(guide.steps[i]!.text)))
   const [composio, ...notes] = [...guide.notes].reverse()
   return (
-    <Modal title={guide.title} onClose={onClose} className="google-setup">
+    <Modal usage="connector_setup" title={guide.title} onClose={onClose} className="google-setup">
       <p className="muted small modal__lead">{guide.lead}</p>
       <div className="steps-bar" aria-hidden>
         {guide.steps.map((_, i) => (
@@ -993,6 +1008,7 @@ export function OwnAppSetup({ provider, connecting = false, adding = false, onCl
                 {L('ui.connectorStore.openThePage')} <Icon name="link" size={12} />
               </button>
             )}
+            {st.copy && <CopyAddress key={st.copy} text={st.copy} />}
             <button type="button" className="btn btn--sm btn--primary" onClick={() => setAt(step + 1)}>
               {L('ui.connectorStore.doneThat')}
             </button>

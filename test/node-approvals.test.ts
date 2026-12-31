@@ -72,7 +72,7 @@ const agent = (o: { actionRules?: ActionRules; autonomy?: Autonomy; grant?: 'rea
 const runner = (plan: (turn: Turn) => Plan): Runner =>
   new Runner({
     db,
-    engines: { claude: scripted(plan, results), codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') },
+    engines: { claude: scripted(plan, results), codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') },
     settings: async () => settings,
     emit: () => {},
     workDir: join(dir, 'work'),
@@ -121,7 +121,7 @@ beforeEach(async () => {
   node = new NodeServer(mac as never, reach)
 
   db = new Db(join(dir, 'server.db'))
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   gateway = new Gateway()
   await gateway.start()
   connectors = new ConnectorManager({ db, secrets: new Secrets(db, plainCipher), emit: () => {}, openUrl: () => {}, oauthCallbackUrl: () => gateway.url('/oauth/callback') })
@@ -275,7 +275,7 @@ describe("a node's command and file write keep their class on the server", () =>
     expect(db.approvals().filter((a) => a.state === 'pending')).toMatchObject([{ tool: NODE_BASH, args: { command: 'git push origin main' } }])
   })
 
-  it('"always allow" on a push still turns pushing to "does it alone", as on this computer', async () => {
+  it('"always allow" on a push allows pushing on that computer, and only there', async () => {
     db.saveAgent(agent({ autonomy: 'careful' }))
     const r = runner(calls({ tool: NODE_BASH, args: { command: 'git push origin main' } }))
     await r.send('d1', 'suba')
@@ -283,7 +283,8 @@ describe("a node's command and file write keep their class on the server", () =>
     await r.decide(db.approvals()[0]!.id, 'approved', undefined, true)
     await r.idle()
     expect(ran).toEqual(['git push origin main'])
-    expect(db.agent('a1')?.actionRules?.push).toBe('auto')
+    expect(db.agent('a1')?.autoApprove).toEqual([`${nodeId}:push`])
+    expect(db.agent('a1')?.actionRules?.push).toBeUndefined()
     expect(db.agent('a1')?.autoApprove ?? []).not.toContain(`${nodeId}:${NODE_BASH}`)
   })
 
@@ -398,5 +399,54 @@ describe("someone's computer on a team server is theirs", () => {
     await r.decide(ap.id, 'approved', undefined, false, 'maria')
     await r.idle()
     expect(ran).toEqual(['git push origin main'])
+  })
+})
+
+describe('an access to a computer that no longer connects', () => {
+  // The computer the agent was given, away for good, and the same person's connected under the same name.
+  const twins = async (): Promise<{ old: string; now: string }> => {
+    const old = nodeId
+    const same = await lend({ node, db, connectors, device: 'mac-again' })
+    await until(() => connectors.get(same.id() ?? '')?.status === 'connected')
+    await lent.stop()
+    lent = same
+    await until(() => connectors.get(old)?.status === 'disconnected')
+    return { old, now: same.id()! }
+  }
+
+  it('says one is connected and how to get to it, and what it then asks for is that one', async () => {
+    const { old, now } = await twins()
+    expect(now).not.toBe(old) // the server's own token proves nothing: two connectors
+    const r = runner(calls({ tool: NODE_BASH, args: { command: 'ls' } }, { tool: 'request_access', args: { connector: 'MacBook do Edu', level: 'read_write', reason: 'pra ver a pasta' } }))
+    await r.send('d1', 'liste')
+    await r.idle()
+    const text = textOf(results[0])
+    expect(text).toContain('ligação antiga do mesmo computador')
+    expect(text).toContain('peça com request_access')
+    expect(db.messages().some((m) => m.run?.steps.some((s) => s.detail?.includes('desligado') || s.error?.includes('desligado')))).toBe(false)
+
+    await r.send('d1', 'peça então')
+    await r.idle()
+    const ap = db.approvals().find((a) => a.state === 'pending')!
+    expect(ap).toMatchObject({ tool: 'request_access', connectorId: now })
+    await r.decide(ap.id, 'approved')
+    await r.idle()
+    expect(db.agent('a1')!.grants[now]).toBe('read_write')
+  })
+
+  it('approved while the computer is away: the agent hears the same, not a bare failure', async () => {
+    db.saveAgent(agent({ autonomy: 'careful' }))
+    const prompts: string[] = []
+    const plan = calls({ tool: NODE_BASH, args: { command: 'git push origin main' } }, null)
+    const r = runner((turn) => (prompts.push(turn.prompt), plan()))
+    await r.send('d1', 'publique')
+    await r.idle()
+    const ap = db.approvals()[0]!
+    await lent.stop()
+    await until(() => connectors.get(nodeId)?.status === 'disconnected')
+    await r.decide(ap.id, 'approved')
+    await r.idle()
+    expect(db.approval(ap.id)?.outcome).toBe('MacBook do Edu não está conectado')
+    expect(prompts.at(-1)).toContain('Não diga que ele está desligado')
   })
 })

@@ -1,0 +1,39 @@
+# The WhatsApp link program (native/whatsapp, Go): vet and its own tests, on the three systems it
+# ships on, when it changes. Nothing else in the repository can break them, and they were a
+# minute of Windows in every pull request.
+name: WhatsApp link
+
+on:
+  pull_request:
+    paths: ['native/whatsapp/**', '.github/workflows/whatsapp-link.yml']
+  push:
+    branches: [main]
+    paths: ['native/whatsapp/**', '.github/workflows/whatsapp-link.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: whatsapp-link-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS on main only, as in ci.yml: its runners are scarce.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: native/whatsapp
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: native/whatsapp/go.mod
+          cache-dependency-path: native/whatsapp/go.sum
+      - run: go vet ./...
+      - run: go test ./...

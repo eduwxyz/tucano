@@ -10,6 +10,8 @@ struct ChatScreen: View {
     var threadRootId: String? = nil // a thread: its first message on top, its replies below
     @Environment(Store.self) private var store
     @State private var channelSettings = false
+    @State private var gallery = false
+    @State private var favorites = false
     @State private var summary = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.tabShown) private var tabShown
@@ -18,6 +20,7 @@ struct ChatScreen: View {
     @State private var shown = 50 // the latest ones; earlier ones on demand
     @State private var atBottom = true // the end of the conversation is on screen
     @State private var loadingOlder = false
+    @State private var showBackstage = false // each request of a split work, message by message
 
     /// The thread's first message as it is now (its run goes on while the thread is open).
     private var threadRoot: Message? { threadRootId.flatMap { store.messageById($0) } }
@@ -48,6 +51,9 @@ struct ChatScreen: View {
                     Menu {
                         if c.isChannel { Button("Canal", systemImage: "info.circle") { channelSettings = true } }
                         if !c.isChannel, let a = store.agent(c.name) { Button("Ver \(a.name)", systemImage: "person.crop.circle") { store.go(.agent(a.id)) } }
+                        Button(store.chatPins.contains(c.id) ? "Desafixar conversa" : "Fixar conversa", systemImage: "pin") { store.toggleChatPin(c.id) }
+                        Button("Mídias e arquivos", systemImage: "photo.on.rectangle") { gallery = true }
+                        Button("Mensagens favoritas", systemImage: "bookmark") { favorites = true }
                         Button(store.muted.contains(c.id) ? "Ativar avisos da conversa" : "Silenciar conversa", systemImage: "bell.slash") { store.toggleMute(c.id) }
                         Button("Resumo da conversa", systemImage: "text.alignleft") { summary = true }
                     } label: { Image(systemName: "ellipsis") }
@@ -59,6 +65,8 @@ struct ChatScreen: View {
             }
         }
         .sheet(isPresented: $channelSettings) { ChannelSettings(id: conversationId) }
+        .sheet(isPresented: $gallery) { GalleryPanel(chat: conversationId) }
+        .sheet(isPresented: $favorites) { FavoritesPanel(chat: conversationId) }
         .sheet(isPresented: $summary) { SummarySheet(conversationId: conversationId, threadRoot: threadRoot) }
         .onChange(of: store.conversation(conversationId) == nil) { if store.conversation(conversationId) == nil { dismiss() } } // deleted
         // On screen only while its tab is the one shown (the others stay alive, hidden).
@@ -70,7 +78,10 @@ struct ChatScreen: View {
 
     private func list(_ everything: [Message]) -> some View {
         // An answer sent from a decisions card shows on the card, not again as a message (CardAnswers).
-        let (all, typed) = CardAnswers.shown(everything) { $0.author.isHuman }
+        // The work a card of things follows (ThingsCard) doesn't show again message by message, unless asked.
+        let behind = store.backstage(everything)
+        let open = showBackstage || store.focusMessage.map(behind.contains) == true
+        let (all, typed) = CardAnswers.shown(open ? everything : everything.filter { !behind.contains($0.id) }) { $0.author.isHuman }
         let messages = Array(all.suffix(shown))
         let more = all.count > messages.count || (threadRootId == nil && !store.wholeHistory.contains(conversationId) && all.count >= 50)
         return ScrollViewReader { proxy in
@@ -105,6 +116,10 @@ struct ChatScreen: View {
                             HStack {
                                 Rectangle().fill(Theme.border).frame(height: 1)
                                 Text(all.count == 2 ? String(localized: "1 resposta") : String(localized: "\(all.count - 1) respostas")).font(.caption).foregroundStyle(Theme.text3)
+                                if !behind.isEmpty {
+                                    Button(open ? "Esconder os bastidores" : "Ver os bastidores") { withAnimation(.spring(duration: 0.3)) { showBackstage = !open } }
+                                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.actionText).buttonStyle(.plain).fixedSize()
+                                }
                                 Rectangle().fill(Theme.border).frame(height: 1)
                             }
                             .padding(.horizontal, 20).padding(.vertical, 8)
@@ -116,6 +131,7 @@ struct ChatScreen: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .task(id: tabShown ? store.focusMessage : nil) {
+                if tabShown, let id = store.focusMessage, behind.contains(id) { showBackstage = true }
                 guard tabShown, let id = store.focusMessage, let i = all.firstIndex(where: { $0.id == id }) else { return }
                 shown = max(shown, all.count - i)
                 atBottom = false
@@ -303,6 +319,10 @@ struct MessageRow: View, Equatable {
             }
         }
         .contextMenu {
+            let saved = store.favorites.contains(.init(chat: message.conversationId, id: message.id))
+            Button(saved ? "Remover dos favoritos" : "Salvar nos favoritos", systemImage: saved ? "bookmark.fill" : "bookmark") {
+                store.toggleFavorite(message.conversationId, message.id)
+            }
             if !text.isEmpty {
                 Button("Ouvir mensagem", systemImage: "speaker.wave.2") { ReplyReader.shared.read(text) }
                 Button("Copiar", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
@@ -337,6 +357,14 @@ struct MessageRow: View, Equatable {
     }
 
     private var mine: some View {
+        let things = store.things(askedBy: message.id)
+        return VStack(alignment: .leading, spacing: 10) {
+            said(chip: things.isEmpty)
+            if !things.isEmpty { ThingsCard(message: message, things: things, openThread: inThread || !inChannel ? nil : openThread).padding(.horizontal, 16) }
+        }
+    }
+
+    private func said(chip: Bool) -> some View {
         HStack {
             Spacer(minLength: 56)
             VStack(alignment: .trailing, spacing: 4) {
@@ -348,7 +376,7 @@ struct MessageRow: View, Equatable {
                         .padding(.horizontal, 16).padding(.vertical, 12)
                         .background(Theme.action, in: Bubble(mine: true, tail: tail))
                 }
-                threadChip
+                if chip { threadChip }
             }
         }
         .padding(.horizontal, 16).padding(.top, grouped ? 3 : 12)
@@ -922,21 +950,90 @@ private struct FollowTail: View {
 /// view kept there while what's below grows (a reply, a picture that loads). iOS 17 can't read the
 /// scroll: there the view follows the end always.
 private struct FollowsEnd: ViewModifier {
+    private struct Place: Equatable { var height: CGFloat, seen: CGFloat, top: CGFloat, end: Bool }
     @Binding var atBottom: Bool
     let proxy: ScrollViewProxy
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             content
-                .onScrollGeometryChange(for: Bool.self) { g in
-                    g.contentOffset.y + g.containerSize.height - g.contentInsets.bottom >= g.contentSize.height - 60
-                } action: { _, end in
-                    if atBottom != end { atBottom = end }
-                }
-                .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { old, new in
-                    if atBottom && new > old { proxy.scrollTo("end", anchor: .bottom) }
+                .onScrollGeometryChange(for: Place.self) { g in
+                    let seen = g.containerSize.height - g.contentInsets.bottom
+                    return Place(height: g.contentSize.height, seen: seen, top: g.contentOffset.y, end: g.contentOffset.y + seen >= g.contentSize.height - 60)
+                } action: { old, new in
+                    // Only the person going up leaves the end: what grows below (a card, a line at a time), or a field that
+                    // takes more or less of the screen, keeps the view there.
+                    if new.end { if !atBottom { atBottom = true } }
+                    else if new.height != old.height || new.seen != old.seen { if atBottom { Task { @MainActor in proxy.scrollTo("end", anchor: .bottom) } } }
+                    else if new.top < old.top - 1, atBottom { atBottom = false }
                 }
         } else {
             content
+        }
+    }
+}
+
+private struct GalleryPanel: View {
+    let chat: String
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    private var files: [Artifact] {
+        store.artifacts.filter { file in
+            if let id = file.conversationId { return id == chat }
+            guard let id = file.messageId else { return false }
+            return store.messageById(id)?.conversationId == chat
+        }.sorted { ($0.createdAt ?? 0) > ($1.createdAt ?? 0) }
+    }
+
+    var body: some View {
+        let items = files
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    if items.isEmpty { Text("Nenhum arquivo nesta conversa.").foregroundStyle(Theme.text2) }
+                    ForEach(items) { file in ArtifactStrip(artifacts: [file]) }
+                }.padding()
+            }
+            .navigationTitle("Mídias e arquivos")
+            .toolbar { Button("Fechar") { dismiss() } }
+            .onChange(of: store.page) { if store.page != nil { dismiss() } }
+        }
+    }
+}
+
+private struct FavoritesPanel: View {
+    let chat: String
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let items = store.favorites.filter { $0.chat == chat }
+        NavigationStack {
+            List {
+                if items.isEmpty { Text("Nenhuma mensagem favorita.").foregroundStyle(Theme.text2) }
+                ForEach(items, id: \.self) { item in
+                    HStack {
+                        Button {
+                            dismiss()
+                            Task {
+                                if store.messageById(item.id) == nil { _ = await store.loadOlder(chat, through: item.id) }
+                                if let m = store.messageById(item.id), m.conversationId == chat { store.openResult(m) }
+                                else { store.problem = String(localized: "Mensagem indisponível. Atualize a conversa.") }
+                            }
+                        } label: {
+                            if let m = store.messageById(item.id), m.conversationId == chat, !m.text.isEmpty {
+                                Text(verbatim: m.text).lineLimit(3)
+                            } else { Text("Abrir mensagem") }
+                        }
+                        Spacer()
+                        Button { store.toggleFavorite(chat, item.id) } label: {
+                            Image(systemName: "xmark").frame(width: 44, height: 44)
+                        }.accessibilityLabel("Remover dos favoritos")
+                    }.buttonStyle(.borderless)
+                }
+            }
+            .navigationTitle("Mensagens favoritas")
+            .toolbar { Button("Fechar") { dismiss() } }
         }
     }
 }

@@ -31,8 +31,10 @@ export interface TestCore {
   onMain: (hear: (m: Record<string, unknown>) => void) => void // each thing the core sends its parent, as it is sent (to answer as the main process would)
 }
 
-export async function bootCore(opts: { server?: boolean; seed?: boolean } = {}): Promise<TestCore> {
+// `prepare`: writes to the new data folder before the core opens it (an install that already has data).
+export async function bootCore(opts: { server?: boolean; seed?: boolean; prepare?: (dataDir: string) => void } = {}): Promise<TestCore> {
   const dataDir = mkdtempSync(join(tmpdir(), 'tucano-core-'))
+  opts.prepare?.(dataDir)
   const toMain: Record<string, unknown>[] = []
   const waits = new Map<string, (m: Record<string, unknown>) => void>()
   const hearers: ((m: Record<string, unknown>) => void)[] = []

@@ -36,16 +36,16 @@ describe('the next-steps card', () => {
     expect(html).toContain('ask--steps')
     expect(html).toContain('nada começa marcado')
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Fazer estes/)
-    // A step can still be written by hand, and Cancel is the only way to wave it off.
+    // A step can still be written by hand, and the corner ✕ is the only way to wave it off.
     expect(html).toContain('Outro passo…')
-    expect(html).toMatch(/<button(?![^>]*disabled)[^>]*>Cancelar/)
+    expect(html).toMatch(/<button(?![^>]*disabled)[^>]*ask__close/)
     expect(html).not.toContain('Pular')
   })
 
   it('keeps Skip on a plain question', () => {
     const html = card(question())
     expect(html).toMatch(/<button(?![^>]*disabled)[^>]*>Pular/)
-    expect(html).toContain('Cancelar')
+    expect(html).toContain('Fechar sem responder')
   })
 
   it('reads as replaced once a newer card took its place, with nothing to click', () => {

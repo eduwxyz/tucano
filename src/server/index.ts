@@ -6,6 +6,7 @@
 // the server's token (the owner) or a person's key (someone invited, src/server/people.ts).
 //
 //   node out/main/server.js        (TUCANO_DATA, TUCANO_HOST, TUCANO_PORT, TUCANO_TOKEN, TUCANO_URL, TUCANO_TRUST_PROXY)
+//   node out/main/server.js email <address>   sets the owner’s email at the next start
 //   node out/main/server.js link   prints the link that signs a browser in
 //   node out/main/server.js pair [minutes]   a one-time link for the owner's phone (or a browser)
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
@@ -20,19 +21,22 @@ import { serveArtifact, serveMiniApp } from './artifact-http'
 import { Forwarder, isPrivate } from './forward'
 import { saveUpload, UploadTooLarge } from './upload'
 import { ARTIFACT_CSP, attachment, BASE_HEADERS, body, clientIp, decodedPath, Doors, doorOf, PAGE_HEADERS, PERSON_KEY, sameOrigin, signIn } from './guard'
+import { Accounts, accountNavigation, accountSite, ownerEmail } from './account'
 import { codeMinutes, PairCodes } from './pair-codes'
 import { htmlPage, pairLinkPage, pairPost, type PairDoor } from './pair-http'
 import { NodeLinkHttp } from './node-link-http'
+import { NetLinkHttp } from './net-link-http'
 import { HOOK_PATH, hookRequest } from './hook-http'
 import { WHATSAPP_PATH, whatsappRequest } from './whatsapp-http'
 import { Preview } from './preview'
 import { vault } from './vault'
+import type { ServerView } from '../core/people'
 import { applyRestore } from '../core/restore'
 import { openSigned, signedFor, verifyLocal } from '../core/local-paths'
 import { pairingLink } from '../shared/servers'
 import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM, RELOAD_SHIM } from './web-shim'
-import { appFile } from './app-files'
-import { openEventStream } from './event-stream'
+import { appFile, bridgeFile } from './app-files'
+import { messageJson, openEventStream } from './event-stream'
 import { BOOT_SLOW_MS, bootScreen } from '../shared/boot-screen'
 import { Grants, invitePage, joinFields, NO_ACCESS_PAGE, notifyNote, personNotice, Signins, Streams, UNAUTHORIZED_TEXT, Viewers, type Stream, type Who } from './people'
 import type { InviteInfo, Person } from '../shared/types'
@@ -63,6 +67,16 @@ function kept(name: string, make: () => string): string {
 const token = process.env['TUCANO_TOKEN'] || kept('server-token', () => randomBytes(24).toString('base64url'))
 // The address people open: TUCANO_URL behind a proxy (https://ana.example.com), else where it listens.
 const publicUrl = (process.env['TUCANO_URL'] || `http://${host === '0.0.0.0' || host === '::' ? 'localhost' : host}:${port}`).replace(/\/+$/, '')
+
+// Signing in with the Tucano account is for the servers Tucano runs (Pro, Empresas: tucano-ctl sets
+// TUCANO_ACCOUNT=on). A server someone runs on their own stays as it was.
+const accountsEnabled = process.env['TUCANO_ACCOUNT'] === 'on'
+// The invite's form goes on to the account's sign-in when the invite is for an email.
+const inviteFormTo = accountsEnabled ? new URL(accountSite()).origin : undefined
+if (process.argv[2] === 'email') {
+  ownerEmail(dataDir, process.argv[3] ?? '')
+  process.exit(0)
+}
 
 // `server.js link`: the one place the token is printed. The log never has it, since logs
 // get kept, shipped and pasted into issues.
@@ -124,6 +138,8 @@ function ask<T>(msg: Record<string, unknown>, timeoutMs = 10_000): Promise<T | u
 }
 // Computers lent to this server (shared/node-link.ts): each link's port goes to the core, as a page's does.
 const nodeLinks = new NodeLinkHttp((data, port) => toCore(data, [port as unknown as Port]))
+// And a person's internet, lent to this server's browsers (NODE_NET_PATH).
+const netLinks = new NetLinkHttp((data, port) => toCore(data, [port as unknown as Port]))
 const signins = new Signins((key) => ask<Person | { removed: true } | undefined>({ type: 'auth', key }))
 const grants = new Grants((person, what) => ask<boolean>({ type: 'access', person, ...what }))
 
@@ -142,14 +158,15 @@ function fromCore(msg: CoreRequest): void {
     setTimeout(() => process.exit(75), 300)
     return
   }
+  if (msg.type === 'server-view-result') return sawWorkspace((msg as unknown as { data: ServerView }).data)
   if (msg.type === 'auth-result') return waits.get(id ?? '')?.(msg.person ?? (msg.removed ? { removed: true } : undefined))
-  if (msg.type === 'join-result' || msg.type === 'invite-info-result' || msg.type === 'device-key-result' || msg.type === 'mcp-result' || msg.type === 'hook-result' || msg.type === 'whatsapp-webhook-result') return waits.get(id ?? '')?.((msg as unknown as { data: unknown }).data)
+  if (msg.type === 'account-result' || msg.type === 'join-result' || msg.type === 'invite-info-result' || msg.type === 'device-key-result' || msg.type === 'mcp-result' || msg.type === 'hook-result' || msg.type === 'whatsapp-webhook-result') return waits.get(id ?? '')?.((msg as unknown as { data: unknown }).data)
   if (msg.type === 'doc-file-result') return waits.get(id ?? '')?.((msg as unknown as { data: unknown }).data)
   if (msg.type === 'access-result') return waits.get(id ?? '')?.((msg as unknown as { ok: boolean }).ok)
   // Removed, or their role changed: what the server remembered of them goes (see personNotice).
   // A person removed, or one of their keys (or their role) changed: their computers' lines end at once. Each
   // computer calls again in a moment, with its key checked anew: a removed one is turned away.
-  if ((msg.type === 'person-removed' || msg.type === 'person-changed') && msg.id) nodeLinks.closeAll(msg.id)
+  if ((msg.type === 'person-removed' || msg.type === 'person-changed') && msg.id) (nodeLinks.closeAll(msg.id), netLinks.closeAll(msg.id))
   if (personNotice(msg, { signins, grants, viewers, streams })) return
   // Only to the pages of the people it's for.
   if (msg.type === 'notify') {
@@ -189,6 +206,9 @@ const tellViewing = (person: string, conversationId: string | null): boolean => 
 // The owner's id and name, from the server's own connection (an owner-token page is the owner's).
 let ownerId: string | undefined
 let ownerName = ''
+let teamName = ''
+// The team's name for the sign-in pages; none yet, and they show the address instead (never the owner's name).
+const accounts = new Accounts(new URL(publicUrl).origin, () => teamName, ask, (req) => clientIp(req, trustProxy))
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -223,6 +243,11 @@ function file(res: ServerResponse, path: string, headers: Record<string, string>
 
 const sameToken = (t: string | undefined): boolean => !!t && t.length === token.length && timingSafeEqual(Buffer.from(t), Buffer.from(token))
 const cookieToken = (req: IncomingMessage): string | undefined => /(?:^|;\s*)tucano=([^;]+)/.exec(req.headers.cookie ?? '')?.[1]
+// A person's key in the cookie, as its hash (how the core keeps it); undefined with the owner's token.
+const keyHash = (req: IncomingMessage): string | undefined => {
+  const cookie = cookieToken(req)
+  return cookie && PERSON_KEY.test(cookie) ? createHash('sha256').update(cookie).digest('base64url') : undefined
+}
 
 // The pages agents serve (a dashboard, an API) listen on the server's own
 // loopback. On a private address (Tailscale, a home network) each running one
@@ -253,16 +278,20 @@ const preview = publicHost
     )
   : undefined
 
-// The server's own connection to the core, to follow the services.
+// The server's own connection to the core, to follow the services: what they are at its start (server-view),
+// then each change.
 const watcher = new Port((msg) => {
-  const m = msg as { id?: number; result?: { computers?: Computer[]; you?: string; people?: Person[] }; event?: { type: string; computer?: Computer; people?: Person[] } }
-  if (m.id === 1 && m.result) {
-    if (m.result.computers) sawComputers(m.result.computers)
-    ownerId = m.result.you
-    sawPeople(m.result.people ?? [])
-  } else if (m.event?.type === 'computer' && m.event.computer) sawComputers([m.event.computer])
-  else if (m.event?.type === 'people') sawPeople(m.event.people ?? [])
+  const { event } = msg as { event?: { type: string; settings?: { workspaceLabel?: string }; computer?: Computer; people?: Person[] } }
+  if (event?.type === 'computer' && event.computer) sawComputers([event.computer])
+  else if (event?.type === 'settings') teamName = event.settings?.workspaceLabel?.trim() ?? ''
+  else if (event?.type === 'people') sawPeople(event.people ?? [])
 })
+function sawWorkspace(v: ServerView): void {
+  sawComputers(v.computers)
+  teamName = v.team
+  ownerId = v.you
+  sawPeople(v.people)
+}
 // Everyone's name by id: whom a pairing link's page says the browser signs in as.
 const names = new Map<string, string>()
 function sawPeople(list: Person[]): void {
@@ -277,7 +306,7 @@ function sawPeople(list: Person[]): void {
 function index(): string {
   return readFileSync(join(page, 'index.html'), 'utf8')
     .replace('frame-src tucano:', `frame-src 'self' tucano:${privateHost ? ` http://${host}:*` : ''}${publicHost ? ` https://*.${publicHost.split('.').slice(1).join('.')}` : ''}`)
-    .replace('<title>', '<meta name="viewport" content="width=device-width, initial-scale=1" />\n    <script src="./tucano-web.js"></script>\n    <title>')
+    .replace('<title>', `<meta name="viewport" content="width=device-width, initial-scale=1" />\n    <script src="${BRIDGE.src}"></script>\n    <title>`)
     // Shown while the app's script and the workspace come down (seconds, more on a slow connection):
     // the app draws the same screen over it as soon as it starts (src/shared/boot-screen.ts).
     .replace('<div id="root"></div>', `<div id="root">${bootScreen({ title: L('server.index.loadingYourTucano'), slow: L('server.index.takingLongerThanUsual') })}</div>`)
@@ -360,7 +389,10 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
   if (url.pathname === '/pair' && req.method === 'POST') return void pairPost(pairDoor, req, res, ip)
   const offeredCode = url.searchParams.get('code')
   if (offeredCode !== null && req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return pairLinkPage(pairDoor, req, res, ip, offeredCode)
-  const offered = url.searchParams.get('token') ?? undefined
+  const callback = accountsEnabled && req.method === 'GET' && url.pathname === '/conta/volta'
+  const linking = accountsEnabled && req.method === 'GET' && url.pathname === '/conta/vincular'
+  // Account linking requires the existing cookie, never a token in the URL.
+  const offered = callback || linking ? undefined : url.searchParams.get('token') ?? undefined
   // An invite's page and its form come before signing in: they're how someone new gets a key. A
   // guesser of codes waits at that door; the other door stays open (see Doors).
   if (doorOf(url.pathname, req.method, url.searchParams.has('invite')) === 'join' && !sameToken(offered)) {
@@ -372,8 +404,16 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
   // Strict: the link is often clicked from elsewhere (a chat), and a Strict cookie wouldn't ride
   // the redirect that follows. Lax still keeps it off other sites' POSTs to /rpc. A cookie is the
   // owner's token or a person's key (the core says whose; the answer is kept a few seconds).
-  void signIn({ cookie: cookieToken(req), offered, ip, doors, isOwnerToken: sameToken, strongOwnerToken: !process.env['TUCANO_TOKEN'], lookup: (key) => signins.lookup(key) })
+  // A revoked device must not finish linking with a cached answer.
+  void signIn({ cookie: cookieToken(req), offered, ip, doors, isOwnerToken: sameToken, strongOwnerToken: !process.env['TUCANO_TOKEN'], lookup: (key) => signins.lookup(key, callback || linking) })
     .then((r) => {
+      const person = r.status === 'owner' ? ownerId : r.status === 'person' ? r.person.id : undefined
+      if (callback) return accounts.finish(req, res, url, person, r.status === 'person' ? keyHash(req) : undefined)
+      if (linking && person) {
+        // From this Tucano's own page, or typed in the address bar; never started by another site.
+        if (!sameOrigin(req) || !['same-origin', 'none', undefined].includes(req.headers['sec-fetch-site'] as string | undefined)) return void res.writeHead(403, BASE_HEADERS).end()
+        return accounts.start(req, res, pageLang(req, null), { type: 'vincular', person })
+      }
       if (r.status === 'link') {
         const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''
         return void res.writeHead(302, { ...BASE_HEADERS, 'set-cookie': `tucano=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000${secure}`, location: '/' }).end()
@@ -383,6 +423,7 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
       if (r.status === 'blocked') return void res.writeHead(429, { ...BASE_HEADERS, 'retry-after': '600' }).end()
       // Someone removed: their page says so (the bridge reads the 401), and nothing more.
       if (r.status === 'removed') return htmlPage(res, NO_ACCESS_PAGE, 401)
+      if (accountNavigation(req, url)) return accounts.start(req, res, pageLang(req, url.searchParams.get('lang')), { type: 'entrar' })
       res.writeHead(401, { ...BASE_HEADERS, 'content-type': 'text/plain; charset=utf-8' }).end(UNAUTHORIZED_TEXT)
     })
     .catch((e: unknown) => {
@@ -400,7 +441,7 @@ async function invitePageFor(req: IncomingMessage, res: ServerResponse, url: URL
   if (!info.role) doors.fail('join', ip)
   if (wantsJson(req)) return json(res, 200, { owner: ownerName, ...info })
   const pick = pageLang(req, url.searchParams.get('lang'))
-  htmlPage(res, inLang(pick, () => invitePage({ code, lang: pick, info, owner: ownerName })), info.role ? 200 : 410)
+  htmlPage(res, inLang(pick, () => invitePage({ code, lang: pick, info, owner: ownerName })), info.role ? 200 : 410, inviteFormTo)
 }
 
 const inviteInfo = async (code: string): Promise<InviteInfo> => (code ? ((await ask<InviteInfo>({ type: 'invite-info', code }, 5_000)) ?? {}) : {})
@@ -431,11 +472,15 @@ async function joinPage(req: IncomingMessage, res: ServerResponse, ip: string): 
   const pick = pageLang(req, fields.lang)
   const again = async (error: string): Promise<void> => {
     const info = await inviteInfo(fields.code)
-    htmlPage(res, inLang(pick, () => invitePage({ code: fields.code, lang: pick, info, owner: ownerName, error, name: fields.name, ...(fields.about !== undefined ? { about: fields.about } : {}) })), 400)
+    htmlPage(res, inLang(pick, () => invitePage({ code: fields.code, lang: pick, info, owner: ownerName, error, name: fields.name, ...(fields.about !== undefined ? { about: fields.about } : {}) })), 400, inviteFormTo)
   }
   if (!fields.name.trim()) {
     const error = inLang(pick, () => L('core.people.tellUsYourName'))
     return app ? json(res, 400, { error }) : again(error)
+  }
+  if (!app && accountsEnabled) {
+    const info = await inviteInfo(fields.code)
+    if (info.email) return accounts.start(req, res, pick, { type: 'convite', code: fields.code, name: fields.name, about: fields.about, email: info.email })
   }
   const out = await ask<{ key?: string; error?: string }>({ type: 'join', code: fields.code, name: fields.name, ...(fields.about !== undefined ? { about: fields.about } : {}), lang: pick })
   if (!out?.key) {
@@ -497,15 +542,18 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
   }
 
   // A computer lent to this server, calling in with its own key (shared/node-link.ts).
-  if (nodeLinks.handles(url)) return nodeLinks.handle(req, res, url, who, BASE_HEADERS)
+  if (nodeLinks.handles(url)) return nodeLinks.handle(req, res, url, who.owner ? who : { person: who.person, key: keyHash(req) }, BASE_HEADERS)
+
+  // A person's internet comes as a WebSocket (below): asked for plainly, by a computer finding out why it was refused.
+  if (netLinks.handles(req)) return void res.writeHead(426, { ...BASE_HEADERS, upgrade: 'websocket' }).end()
 
   if (url.pathname === '/events') {
     // Gone while signing in was being checked: its close has passed, so nothing below would ever be undone.
     if (req.destroyed || res.destroyed || res.closed) return
     // Once the line is closed (the person removed, a device disconnected), a late answer goes nowhere.
-    // Compressed for a page that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
+    // Compressed for a page or a phone that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
     const line = openEventStream(res, { acceptEncoding: req.headers['accept-encoding'], userAgent: req.headers['user-agent'] }, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
-    const port = new Port((msg) => line.write(`data: ${JSON.stringify(msg)}\n\n`))
+    const port = new Port((msg) => line.write(`data: ${messageJson(msg)}\n\n`))
     const id = randomUUID()
     // Ended by the server (the person was removed) or by the core (it closed the port): the page loses the line.
     const end = (): void => {
@@ -519,10 +567,10 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     const beat = setInterval(() => line.write('event: ping\ndata: \n\n'), 25_000)
     // The core learns whose port this is: nothing named is the owner, as on a desktop. A person's
     // page also says which of their keys (by its hash): the one Settings › Pessoas marks as this device.
-    const cookie = cookieToken(req)
+    const device = keyHash(req)
     // What kind of app opened it (the desktop app's server window, the phone, a browser), for the usage data's count of who opened Tucano.
     const client = clientKind(req.headers['user-agent'])
-    toCore(who.owner ? { client } : { person: who.person, client, ...(cookie && PERSON_KEY.test(cookie) ? { device: createHash('sha256').update(cookie).digest('base64url') } : {}) }, [port])
+    toCore(who.owner ? { client } : { person: who.person, client, ...(device ? { device } : {}) }, [port])
     req.on('close', () => {
       clearInterval(beat)
       streams.delete(id)
@@ -652,7 +700,7 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     return
   }
 
-  if (url.pathname === '/tucano-web.js') return void res.writeHead(200, { ...BASE_HEADERS, 'content-type': TYPES['.js']! }).end(WEB)
+  if (url.pathname === '/tucano-web.js') return void res.writeHead(200, { ...BASE_HEADERS, ...BRIDGE.headers, 'content-type': TYPES['.js']! }).end(WEB)
   if (url.pathname === '/' || url.pathname === '/index.html') return void res.writeHead(200, { ...PAGE_HEADERS, 'content-type': TYPES['.html']!, 'cache-control': 'no-cache' }).end(index())
   const name = decodedPath(url.pathname)
   const path = name === undefined ? '' : normalize(join(page, name))
@@ -667,6 +715,7 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
 // the requests go up by POST; what only the desktop does is left out quietly.
 const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   window.__TUCANO_WEB__ = true
+  window.__TUCANO_ACCOUNT__ = ${accountsEnabled}
   // The opening screen, still the server's own before the app's script runs: past a while, it says so.
   setTimeout(() => {
     const wait = document.querySelector('.boot-wait')
@@ -764,21 +813,20 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
       // restarting: 5xx, 408, 429) starts the page over, rather than leaving it blank until someone
       // reloads it by hand. A refusal that reloading can't change (400, 403: a proxy that blocks the
       // request) doesn't: starting over would only loop.
+      // The server may have taken a request that failed for the page (only its answer was lost, or a proxy
+      // answered in its place), and the state still comes on the line. So the app isn't told: it would give up
+      // on the state, and one that comes during the wait to start over would open nothing.
       const first = !loaded && id === firstAsk
       const passing = (status) => status === 0 || status === 408 || status === 429 || status >= 500
-      const fail = (status) => ch.port2.postMessage({ id, transport: status })
+      const fail = (status) => (first && !loaded && passing(status) ? startOver() : ch.port2.postMessage({ id, transport: status }))
       const body = JSON.stringify(m.data)
       if (body.length > 64 * 1024 * 1024 || new Blob([body]).size > 64 * 1024 * 1024) return fail(413)
       fetch('./rpc?c=' + encodeURIComponent(client), { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(first ? 20000 : 120000) }).then((r) => {
         if (!r.ok) fail(r.status)
         if (access.answer(r.status)) return es.close()
         if (r.status === 410) restart()
-        else if (first && !loaded && !r.ok && passing(r.status)) startOver()
         else if (first && r.ok) (firstTaken = true), (beatsSince = 0)
-      }, () => {
-        fail(0)
-        if (first && !loaded) startOver()
-      })
+      }, () => fail(0))
     }
   }
   // A notification of the system, as the desktop app shows, unless the person is reading that
@@ -789,7 +837,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   let toConversation = () => {}
   let toPage = () => {}
   const desktop = window.tucanoDesktop
-  if (desktop) desktop.onOpen((n) => (n.conversationId ? toConversation(n.conversationId, n.threadId) : (n.page === 'skills' || n.page === 'connectors') && toPage(n.page)))
+  if (desktop) desktop.onOpen((n) => (n.conversationId ? toConversation(n.conversationId, n.threadId, n.messageId) : (n.page === 'skills' || n.page === 'connectors') && toPage(n.page)))
   const notifyState = () =>
     desktop ? 'on' : !('Notification' in window) ? 'unsupported' : !window.isSecureContext ? 'insecure' : Notification.permission === 'granted' ? 'on' : Notification.permission === 'denied' ? 'blocked' : 'ask'
   const notify = (n) => {
@@ -799,7 +847,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     const shown = new Notification(n.title, { body: n.body, tag: n.conversationId || undefined })
     shown.onclick = () => {
       window.focus()
-      if (n.conversationId) toConversation(n.conversationId, n.threadId)
+      if (n.conversationId) toConversation(n.conversationId, n.threadId, n.messageId)
       else if (n.page === 'skills') toPage('skills')
       shown.close()
     }
@@ -810,7 +858,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     const state = notifyState()
     if (state !== 'on') return state
     const title = 'Tucano'
-    const body = document.documentElement.lang !== 'en' ? 'As notificações estão chegando.' : 'Notifications are coming through.'
+    const body = document.documentElement.lang.startsWith('pt') ? 'As notificações estão chegando.' : 'Notifications are coming through.'
     if (desktop) desktop.notify({ title, body })
     else new Notification(title, { body })
     return 'shown'
@@ -818,7 +866,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   // The server's folders, in the app's own dialog look: a browser can't show the server's disk.
   const pickFolder = (o) =>
     new Promise((done) => {
-      const pt = document.documentElement.lang !== 'en'
+      const pt = document.documentElement.lang.startsWith('pt')
       const t = (a, b) => (pt ? a : b)
       const el = (tag, cls, text) => {
         const e = document.createElement(tag)
@@ -920,6 +968,7 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   }
 })()
 `
+const BRIDGE = bridgeFile(WEB)
 
 // A backup the owner confirmed: its files take the place of these before the core opens them.
 if (applyRestore(dataDir)) console.log('Restored a backup; what was here is in restore/before-…')
@@ -931,14 +980,24 @@ process.env['TUCANO_SERVER'] = '1'
 process.env['TUCANO_VERSION'] ??= version
 ;(process as unknown as { parentPort: Port }).parentPort = parent
 await import(pathToFileURL(join(import.meta.dirname, 'core.js')).href)
+const configuredOwner = accountsEnabled && ownerEmail(dataDir)
+if (configuredOwner) await ask({ type: 'owner-email', ...configuredOwner })
+// Every change comes here from now on, and what there is already right after, before anything else runs.
 toCore(null, [watcher])
-watcher.emit('message', { data: { id: 1, method: 'snapshot' } })
+toCore({ type: 'server-view' })
 
-// WebSockets: only an agent's page at its preview address has any (a dev server reloading itself).
+// WebSockets: an agent's page at its preview address (a dev server reloading itself), and a person's internet lent
+// to this server, signed in with the key its app keeps, as every other request of that app is.
 server.on('upgrade', (req: IncomingMessage, socket: Socket, head: Buffer) => {
   const p = preview?.portOf(req.headers.host)
   if (p) preview!.upgrade(req, socket, head, p)
-  else socket.destroy()
+  else if (netLinks.handles(req)) {
+    const ip = clientIp(req, trustProxy)
+    void netLinks.upgrade(req, socket, head, ip, async () => {
+      const r = await signIn({ cookie: cookieToken(req), offered: undefined, ip, doors, isOwnerToken: sameToken, strongOwnerToken: !process.env['TUCANO_TOKEN'], lookup: (key) => signins.lookup(key, false) })
+      return r.status === 'owner' ? { owner: true } : r.status === 'person' ? { person: r.person.id } : undefined
+    })
+  } else socket.destroy()
 })
 
 server.listen(port, host, () => {

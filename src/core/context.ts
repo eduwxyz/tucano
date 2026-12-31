@@ -6,8 +6,10 @@
 // and the live context again only when it changed.
 import { L, locale } from '../shared/lang'
 import { MENTION } from '../shared/mention-text'
+import { cardText } from '../shared/result'
 import { ACCESS_REQUEST, CODE_SPANS, describeSchedule, REQUEST_ACCOUNT, PROJECTS_DIR, proposalsOf, CONTINUE_IN_DM, type Agent, type AgentApp, type Conversation, type Memory, type Message, type Person, type Routine, type Settings, type Skill } from '../shared/types'
 import type { ToolDef } from './gateway'
+import { WORK_COPY } from './work-copies'
 import { describeQuestions, hasOpenSteps, isNextSteps, questionsOf } from '../shared/questions'
 import { osOf, shellCommand, systemName } from './platform'
 import { kindLabel, levelOf, policyOf, type ActionKind, type Autonomy } from '../shared/actions'
@@ -16,13 +18,20 @@ export const HISTORY_LIMIT = 30
 
 export type PromptOpts = {
   agent: Agent
-  settings: Pick<Settings, 'workspaceName' | 'context' | 'autonomy'>
+  settings: Pick<Settings, 'workspaceName' | 'context' | 'autonomy' | 'outsideGuard'>
+  forOther?: boolean // for someone who doesn't answer for the agent: "no guardrails" isn't theirs (policyOf)
   conversation: Conversation
   peers: Agent[]
   memories?: { aboutMe: Memory[]; own: Memory[]; searchable?: number }
   canRemember?: boolean
   hasComputer?: boolean
   computerOff?: string // it has a computer, but Docker is off right now: what the person has to do
+  lentShell?: boolean // it runs commands on the computer its person lent the server, whether or not that one is on now
+  workplace?: string // where it works, on a server (core/workplace.ts)
+  stages?: boolean // its tools ask which stage of the work each step is in (step-stage.ts)
+  noteMark?: string // what the app's own notes in a tool's answer start with (runs.ts, noteMark)
+  underWay?: string // its own work still under way here (core/under-way.ts)
+  copies?: string // the separate copies of a project it has open here (core/work-copies.ts)
   offline?: string[] // connectors it has access to that aren't connected right now
   // Connectors each person connects for themselves that give this reply no tools: `mine`, the person it is for
   // hasn't connected their account (their DM); `others`, the conversation isn't one person's alone.
@@ -49,7 +58,10 @@ export type PromptOpts = {
   docs?: { path: string; rule: string }[] // the Documentos folders it reaches (docs-tools.ts)
   docsRoutine?: boolean // this run is a routine's: the Documentos section adds the living-document advice
   connectors?: boolean // it has connector tools (Slack, Databricks…)
+  lentShow?: string // the tool that shows a file of a computer lent to this server, when it has one
   people?: Person[] // the Tucano's people; with more than one, the agent is told who they are
+  waiting?: Waiting[] // what waits on a person here: approvals asked and questions not answered yet
+  doneAside?: string[] // what replies in versions of a message that aren't shown really did, a line each (runs.ts, doneAside)
   github?: GitHubAccess // a GitHub connector it has access to: how it publishes, and what waits for the person
 }
 
@@ -74,8 +86,9 @@ export const writingGuide = (me: string): string =>
 // session (Claude Code keeps the first system prompt on resume), so whatever changes on its own
 // goes in liveContext instead.
 export function systemPrompt(opts: PromptOpts): string {
-  const { agent, settings, conversation, peers, canRemember, hasComputer, computerOff, macFolder, web, pageTool, browser, browserLogins, browserProfile, apps, routines, skills, connectors, builderGuide, people } = opts
+  const { agent, settings, conversation, peers, canRemember, hasComputer, computerOff, macFolder, web, pageTool, browser, browserLogins, browserProfile, apps, routines, skills, connectors, lentShow, builderGuide, people } = opts
   const me = settings.workspaceName || L('core.context.user')
+  const policy = policyOf(agent, settings, opts.forOther)
   // A closed channel and a conversation between two people say who reads them: an agent that takes everyone
   // in the Tucano as present tells someone who is there that they "aren't in this conversation", or the reverse.
   const here = conversation.kind !== 'dm' && conversation.people ? conversation.people.map((x) => people?.find((p) => p.id === x.id)?.name).filter(Boolean).join(', ') : ''
@@ -127,7 +140,8 @@ export function systemPrompt(opts: PromptOpts): string {
       peers.length > 0 &&
         L('core.context.ifAnotherAgentInTheChannel'),
       L('core.context.doInsteadOfAskingBeforeAsking', { me }),
-      L('core.context.whatIsMeSToDecideMoneySomething', { me }),
+      // With no guardrails nothing waits for a yes: told that a send is theirs to decide, it would ask in words.
+      levelOf(policy) === 'free' ? L('core.context.youActWithNoGuardrails', { me }) : L('core.context.whatIsMeSToDecideMoneySomething', { me }),
       L('core.context.doneMeansCheckedRunItTest'),
       L('core.context.beforeClosingAPieceOfWork', { me }),
       canRemember &&
@@ -138,9 +152,13 @@ export function systemPrompt(opts: PromptOpts): string {
         L('core.context.youCanSearchTheWebAndRead', { hasPageTool: !!pageTool, pageTool, me }),
       skills &&
         L('core.context.whenYouFindAWayOfDoingSomething', { me }),
-      toolsLine(me, levelOf(policyOf(agent, settings))),
+      toolsLine(me, levelOf(policy), policy.guard),
       connectors && readingData(me),
-      hasComputer
+      lentShow && L('core.context.toShowFromALentComputer', { lentShow }),
+      opts.noteMark && L('core.context.noteMark', { me, mark: opts.noteMark }),
+      opts.stages && L('core.stepStage.rule', { me }),
+      (opts.lentShell || (hasComputer && agent.computerKind === 'mac')) && L('core.workCopy.rule', { me, tool: WORK_COPY.name }),
+      hasComputer || opts.lentShell
         ? L('core.context.dontSayYouDidSomethingNone')
         : L('core.context.youHaveNoShellAndNoAccess')
     ]
@@ -161,8 +179,8 @@ function docsSection(folders: { path: string; rule: string }[], routine = false)
 // What changes on its own between replies: it goes at the top of the transcript, and a kept session
 // gets it again (whole, after what it already has) only when it changed, so a new memory or a page
 // in the wiki doesn't end every agent's session. '' when there's nothing.
-export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'ownAccounts' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people'>): string {
-  const { settings, memories, offline, ownAccounts, routines, skills, builder, team, wiki, docs, docsRoutine, people } = opts
+export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'ownAccounts' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people' | 'waiting' | 'doneAside' | 'workplace' | 'underWay' | 'copies'>): string {
+  const { settings, memories, offline, ownAccounts, routines, skills, builder, team, wiki, docs, docsRoutine, people, waiting, doneAside } = opts
   const me = settings.workspaceName || L('core.context.user')
   const parts = [
     builder,
@@ -177,8 +195,13 @@ export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'of
     routines &&
       routines.length > 0 &&
       `${L('core.context.yourRoutinesScheduledRequests')}\n${routines.map((r) => `- [${r.id}] ${r.name}: ${describeSchedule(r.schedule).toLowerCase()} · ${r.prompt.replace(/\s+/g, ' ').slice(0, 160)}`).join('\n')}`,
+    waiting?.length && waitingSection(me, waiting),
+    doneAside?.length && `${L('core.context.doneInAnotherVersion', { me })}\n${doneAside.map((line) => `- ${line}`).join('\n')}`,
     offline?.length &&
       L('core.context.disconnectedConnectorsYou', { offline: offline.join(', '), offlineCount: offline.length, me }),
+    opts.workplace,
+    opts.underWay,
+    opts.copies,
     ownAccounts?.mine.length &&
       L('core.context.eachPersonsAccountsMineHere', { mine: ownAccounts.mine.join(', '), me, hasAsk: !!ownAccounts.ask, requestAccount: REQUEST_ACCOUNT }),
     ownAccounts?.others.length &&
@@ -186,6 +209,26 @@ export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'of
   ].filter(Boolean)
   if (!parts.length) return ''
   return [LIVE_HEAD(), ...parts].join('\n\n')
+}
+
+// Something asked of a person that they haven't answered: an approval, or a question. It leaves the
+// transcript as the conversation goes on, while it still waits; without it an agent asks the same
+// thing again, or stops as if nothing were pending.
+export interface Waiting {
+  kind: 'approval' | 'question'
+  by: string // the agent that asked
+  to?: string // the person a question is for
+  at: number
+  what: string
+}
+
+export const MAX_WAITING = 8 // the newest; more than that is a pile, not news
+
+// `me`: whom a question is for, when it names no one.
+function waitingSection(me: string, items: Waiting[]): string {
+  const line = (w: Waiting): string =>
+    w.kind === 'approval' ? L('core.context.waitingApproval', { by: w.by, at: clock(w.at), what: w.what }) : L('core.context.waitingQuestion', { by: w.by, to: w.to ?? me, at: clock(w.at), what: w.what })
+  return `${L('core.context.waitingOnPeople')}\n${items.slice(-MAX_WAITING).map((w) => `- ${line(w)}`).join('\n')}`
 }
 
 const LIVE_HEAD = (): string =>
@@ -211,11 +254,11 @@ function peopleSection(people: Person[]): string {
 // What waits for an approval at the agent's autonomy level (src/shared/actions.ts), in one line: the
 // gateway holds the call either way and its result says so; this keeps the agent from promising,
 // or asking in words, what the level already decides.
-export function toolsLine(me: string, level: Autonomy): string {
+export function toolsLine(me: string, level: Autonomy, guard = true): string {
   const granted = L('core.context.yourOtherToolsAreTheOnes', { me })
   const after = L('core.context.andYouGetTheResultAfterThe')
   if (level === 'careful') return `${granted} ${L('core.context.meWantsToApproveAnything', { me })} ${after}`
-  if (level === 'free') return `${granted} ${L('core.context.meLetsYouActWithoutAsking', { me })} ${after}`
+  if (level === 'free') return `${granted} ${L('core.context.meLetsYouActWithoutAsking', { me, hasGuard: guard })} ${after}`
   return `${granted} ${L('core.context.sensitiveActionsSendingDeleting')} ${after}`
 }
 
@@ -226,7 +269,7 @@ export function readingData(me: string): string {
   ].join('\n')
 }
 
-// The language of the app is the one agents answer in, unless the person writes in another.
+// Agents answer in the language the person writes in. The app's is only for when there is no telling.
 export function replyLanguage(me: string): string {
   return L('core.context.replyLanguage', { me })
 }
@@ -273,7 +316,7 @@ function browserSection(me: string, logins: string[], profile?: 'person' | 'team
 // credentials on this computer, none on Linux), and what waits for the person or never runs. Ends
 // with what to say when something doesn't go: exactly what and why, never "the session is read-only".
 export function githubSection(me: string, gh: GitHubAccess, computer?: 'mac' | 'linux'): string {
-  const labels = (ks: ActionKind[]): string => ks.map((k) => kindLabel(k).toLowerCase()).join(', ')
+  const labels = (ks: ActionKind[]): string => ks.map((k) => kindLabel(k).toLocaleLowerCase(locale())).join(', ')
   const git =
     computer === 'mac'
       ? L('core.context.onMeSComputerGitPushRuns', { me })
@@ -459,12 +502,14 @@ export function transcriptBlocks(opts: TranscriptOpts): { blocks: string[]; bloc
   const body = (m: Message): string =>
     [
       m.text.trim(),
+      m.run?.result && L('core.context.resultCardUnderIt', { card: cardText(m.run.result) }),
       ...(images?.get(m.id) ?? []).map((n) => L('core.context.attachedImageN', { n })),
       ...(files?.get(m.id) ?? []).map((n) => L('core.context.attachedFileN', { n })),
       questionsOf(m.run).some(isNextSteps) && nextStepsLine(m),
       questionsOf(m.run).length > 0 && !questionsOf(m.run).some(isNextSteps) && L('core.context.questionSentToPersonname', { personName: m.run?.askedTo ? personName(m.run.askedTo) : me, describeQuestions: describeQuestions(questionsOf(m.run)) }),
       m.run?.cancelled && !questionsOf(m.run).some(isNextSteps) && L('core.context.questionWasCancelledNoOne'),
-      cardsLine(m)
+      cardsLine(m),
+      ...(m.run?.reach?.sources ?? []).map((s) => L('core.context.wroteFirst', { kind: s.kind, text: s.text, name: s.name ?? '' }))
     ]
       .filter(Boolean)
       .join('\n\n')

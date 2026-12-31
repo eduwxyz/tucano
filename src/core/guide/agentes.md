@@ -15,10 +15,10 @@ O que o Tuca cria ou muda no app (agentes, times, canais, rotinas, skills, o @, 
 Clique no agente na barra lateral (ou **Ver perfil** na conversa). Ela tem quatro abas:
 
 **Perfil** (Profile)
-- **Identidade**: **Nome**, @handle (2 a 32 letras minúsculas, números, - ou _), **Papel** (uma linha que ajuda a decidir quem responde nos canais), **Cor** e **Aparência** (rosto padrão, outra cor ou uma imagem).
-- **Instruções**: escreva como pra um colega novo: o que fazer, o que evitar, quando perguntar. O **Contexto** do workspace já entra em toda conversa; aqui vai só o que é deste agente.
-- **Onde roda e modelo**: motor, modelo, **Esforço de raciocínio** (mais esforço pensa mais e gasta mais), **Modelo reserva** e **Conta**.
-- **Limite mensal (milhões de tokens)**: conferido antes de cada turno. **Máx. rotinas ligadas**: quantas ele pode ter ligadas ao mesmo tempo (10 por padrão).
+- No topo: nome, **Papel** (ajuda a decidir quem responde nos canais) e @handle (2 a 32 letras minúsculas, números, - ou _). Clicar no rosto muda a cor, o rosto ou põe uma imagem.
+- **O que ele faz** (as instruções): escreva como pra um colega novo: o que fazer, o que evitar, quando perguntar. O **Contexto** do workspace já entra em toda conversa; aqui vai só o que é deste agente.
+- **Modelo e limite**: motor, modelo, conta, **Esforço de raciocínio** e **Limite mensal** (milhões de tokens), conferido antes de cada turno.
+- **Mais ajustes**: **Máx. rotinas ligadas** (10 por padrão), **Uma resposta por vez** e **Modelo reserva**.
 
 **Canais e skills** (Channels and skills): **Onde participa**, **Entra sozinho quando algo é da área dele**, **Time** e as skills. Fora desses canais, responde quando chamado com @handle.
 

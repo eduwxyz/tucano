@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { L } from '../shared/lang'
 import { isOutsideLink } from '../shared/links'
 import { frameMayLeave } from '../shared/mini-app-kit'
-import { CALM_MS, isPreviewOf, onServer, pairProblem, parsePairing, retryIn, serverMayHave, serverName, unreachablePage, type ServerNote } from '../shared/servers'
+import { CALM_MS, isPreviewOf, isServerFile, onServer, pairProblem, parsePairing, retryIn, serverMayHave, serverName, unreachablePage, type ServerNote } from '../shared/servers'
 import { redeemCode, thisDevice } from './redeem'
 
 interface Saved {
@@ -21,6 +21,7 @@ interface Saved {
   token: string // sealed with the system's keychain
   open?: boolean // it was on screen when the app last quit: it comes back there
   node?: boolean // this computer is lent to it: its agents use this computer's terminal, files, browser and apps (core/node-link.ts)
+  net?: boolean // its agents' browsers may go out through this computer's internet (core/net-link.ts), apart from the rest
 }
 
 // The app's bar above a server's page (the renderer's ServerBar): where to go back. A page that
@@ -37,6 +38,7 @@ export interface ServerInfo {
   origin: string
   open: boolean // on screen now, in the app's window
   node: boolean // this computer is lent to it
+  net: boolean // its browsers may use this computer's internet
   own: boolean // its page draws the way back itself (its workspace menu): no bar over it
 }
 
@@ -44,12 +46,21 @@ export interface ServerInfo {
 // used (a one-time code already spent or past its time); unreachable (the server didn't answer)
 export type PairResult = 'paired' | 'cancelled' | 'invalid' | 'unsafe' | 'used' | 'unreachable'
 
+// A server this computer lends something to, with its key: the computer itself, its internet, or both.
+export interface LentLink {
+  serverId: string
+  origin: string
+  token: string
+  node: boolean
+  net: boolean
+}
+
 export interface ServersDeps {
   dataDir: () => string
   seal: (text: string) => string | null // null: this computer can't keep it safely
   unseal: (sealed: string) => string | null
   changed: () => void // the menus and the app's page list the servers, and which is on screen
-  lent?: (links: { serverId: string; origin: string; token: string }[]) => void // the servers this computer is lent to, with their keys, for the core
+  lent?: (links: LentLink[]) => void // the servers this computer is lent to, with their keys, for the core
   window: () => BrowserWindow | null // the app's window, where a server is shown
   showLocal: () => void // the app's window, on screen
 }
@@ -103,23 +114,23 @@ export class Servers {
   }
 
   // The servers this computer is lent to, each with its key opened from the keychain (one it can't open is left out).
-  lentLinks(): { serverId: string; origin: string; token: string }[] {
+  lentLinks(): LentLink[] {
     return this.list().flatMap((s) => {
-      if (!s.node) return []
+      if (!s.node && !s.net) return []
       const token = this.deps.unseal(s.token)
-      return token ? [{ serverId: s.id, origin: s.origin, token }] : []
+      return token ? [{ serverId: s.id, origin: s.origin, token, node: !!s.node, net: !!s.net }] : []
     })
   }
 
   // Lends this computer to a server, or stops: the core calls it, or hangs up, right away.
-  setNode(id: string, on: boolean): void {
+  setNode(id: string, on: boolean, what: 'node' | 'net' = 'node'): void {
     const list = this.list()
     if (!list.some((s) => s.id === id)) return
-    this.save(list.map((s) => (s.id === id ? { ...s, node: on || undefined } : s)))
+    this.save(list.map((s) => (s.id === id ? { ...s, [what]: on || undefined } : s)))
   }
 
   summary(): ServerInfo[] {
-    return this.list().map((s) => ({ id: s.id, name: serverName(s.origin), origin: s.origin, open: this.active === s.id, node: !!s.node, own: this.owned.has(s.id) }))
+    return this.list().map((s) => ({ id: s.id, name: serverName(s.origin), origin: s.origin, open: this.active === s.id, node: !!s.node, net: !!s.net, own: this.owned.has(s.id) }))
   }
 
   // A server's page draws the way back in its own menu (on), or stopped (its menu is gone: the
@@ -193,7 +204,9 @@ export class Servers {
     let view = this.views.get(id)
     if (!view || view.webContents.isDestroyed()) {
       const made = await this.making(s)
-      if (!made) return
+      // Not made again (its access can't be opened any more) while it was the one on screen, its
+      // page crashed: back to this computer, not a window that still says a server is shown (#970).
+      if (!made) return void (this.active === id && this.showLocal())
       view = made
     }
     this.active = id
@@ -257,17 +270,10 @@ export class Servers {
     const view = new WebContentsView({ webPreferences: { ...webPreferences, preload: join(import.meta.dirname, '../preload/server.cjs') } })
     const wc = view.webContents
     this.views.set(s.id, view)
-    // Only the server's own pages in this view. Web and mail links open in the system; anything
-    // else (a local file, the app's own tucano: pages, another server) goes nowhere.
-    // An agent's page, opened from the panel: in a window of this server's own session, where its
-    // sign-in is (the system's browser hasn't signed in to the server).
-    wc.setWindowOpenHandler(({ url }) => {
-      if (onServer(url, s.origin) && new URL(url).pathname.startsWith('/preview/')) return { action: 'allow', overrideBrowserWindowOptions: { width: 1100, height: 760, title: `Tucano · ${name}`, webPreferences } }
-      if (isOutsideLink(url) && !onServer(url, s.origin)) void shell.openExternal(url)
-      return { action: 'deny' }
-    })
-    // That window goes only to the server and its preview addresses; the rest opens in the system.
-    wc.on('did-create-window', (child) => {
+    // A window of this server's own session, where its sign-in is (the system's browser hasn't signed
+    // in to the server). It goes only to the server and its preview addresses; the rest opens in the system.
+    const windowOptions = { width: 1100, height: 760, title: `Tucano · ${name}`, webPreferences }
+    const fence = (child: BrowserWindow): void => {
       const keep = (event: { preventDefault: () => void }, url: string): void => {
         if (onServer(url, s.origin) || isPreviewOf(url, s.origin)) return
         event.preventDefault()
@@ -279,11 +285,42 @@ export class Servers {
         if (isOutsideLink(url) && !onServer(url, s.origin) && !isPreviewOf(url, s.origin)) void shell.openExternal(url)
         return { action: 'deny' }
       })
+    }
+    // One of the server's files (a PDF, say): in this view it would replace the page, with no way back,
+    // so it gets a window of its own, on screen once there's something to show. One that isn't shown but
+    // saved (a .docx) is downloaded from this view, as before, and leaves no empty window behind.
+    const openFile = (url: string): void => {
+      const child = new BrowserWindow({ ...windowOptions, show: false })
+      fence(child)
+      const saved = (event: { preventDefault: () => void }, _item: unknown, from: WebContents): void => {
+        if (child.isDestroyed() || from !== child.webContents || child.isVisible()) return
+        event.preventDefault()
+        child.destroy()
+        if (!wc.isDestroyed()) wc.downloadURL(url)
+      }
+      ses.on('will-download', saved)
+      child.once('closed', () => ses.removeListener('will-download', saved))
+      child.webContents.once('did-navigate', () => child.show())
+      // The server didn't answer: Chromium's own error page, better than a click that does nothing.
+      child.webContents.once('did-fail-load', (_e, code) => void (code !== -3 && !child.isDestroyed() && child.show())) // -3: became a download
+      child.loadURL(url).catch(() => {})
+    }
+    // Only the server's own pages in this view. Web and mail links open in the system, and the server's
+    // files in a window of their own; anything else (a local file, the app's own tucano: pages, another
+    // server) goes nowhere. An agent's page, opened from the panel, gets a window too.
+    wc.setWindowOpenHandler(({ url }) => {
+      if (onServer(url, s.origin) && new URL(url).pathname.startsWith('/preview/')) return { action: 'allow', overrideBrowserWindowOptions: windowOptions }
+      if (isServerFile(url, s.origin)) openFile(url)
+      else if (isOutsideLink(url) && !onServer(url, s.origin)) void shell.openExternal(url)
+      return { action: 'deny' }
     })
+    wc.on('did-create-window', fence)
     const stay = (event: { preventDefault: () => void }, url: string): void => {
-      if (onServer(url, s.origin)) return
+      const file = isServerFile(url, s.origin)
+      if (onServer(url, s.origin) && !file) return
       event.preventDefault()
-      if (isOutsideLink(url)) void shell.openExternal(url)
+      if (file) openFile(url)
+      else if (isOutsideLink(url)) void shell.openExternal(url)
     }
     wc.on('will-navigate', stay)
     wc.on('will-redirect', stay)
@@ -372,7 +409,7 @@ export class Servers {
     await this.show(id)
     const v = this.views.get(id)
     if (!v || v.webContents.isDestroyed()) return
-    const go = (): void => v.webContents.send('server:open', { conversationId: note.conversationId, threadId: note.threadId, page: note.page })
+    const go = (): void => v.webContents.send('server:open', { conversationId: note.conversationId, threadId: note.threadId, messageId: note.messageId, page: note.page })
     if (v.webContents.isLoading()) v.webContents.once('did-finish-load', go)
     else go()
   }

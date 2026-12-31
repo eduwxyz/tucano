@@ -454,7 +454,29 @@ func (s *Session) normalizer(cli *whatsmeow.Client) *normalizer {
 	if cli.Store.ID != nil {
 		me.PN = cli.Store.ID.ToNonAD()
 	}
-	return &normalizer{r: lidResolver{ctx: s.root, dev: cli.Store}, me: me, ours: s.sent.has, offline: s.offline.Load()}
+	return &normalizer{r: lidResolver{ctx: s.root, dev: cli.Store}, name: s.namer(cli, me), me: me, ours: s.sent.has, offline: s.offline.Load()}
+}
+
+// namer: what a person is called here (the name saved on the phone, a business's, or the one they chose).
+func (s *Session) namer(cli *whatsmeow.Client, me self) func(types.JID) string {
+	return func(j types.JID) string {
+		if me.is(j) {
+			return cli.Store.PushName
+		}
+		if cli.Store.Contacts == nil {
+			return ""
+		}
+		c, err := cli.Store.Contacts.GetContact(s.root, j.ToNonAD())
+		if err != nil || !c.Found {
+			return ""
+		}
+		for _, name := range []string{c.FullName, c.FirstName, c.BusinessName, c.PushName} {
+			if name != "" {
+				return name
+			}
+		}
+		return ""
+	}
 }
 
 // onEvent: everything whatsmeow reports. A panic here is logged, never fatal.
@@ -518,7 +540,7 @@ func (s *Session) onEvent(cli *whatsmeow.Client, evt any) {
 	case *events.HistorySync:
 		s.history(cli, e)
 	case *events.Contact:
-		if e.Action == nil || !keepChat(e.JID) {
+		if e.Action == nil || !isPerson(e.JID) {
 			return
 		}
 		name := e.Action.GetFullName()
@@ -527,12 +549,20 @@ func (s *Session) onEvent(cli *whatsmeow.Client, evt any) {
 		}
 		s.contact(cli, e.JID, types.EmptyJID, ContactEvent{Name: name})
 	case *events.PushName:
-		if keepChat(e.JID) && e.NewPushName != "" {
+		if isPerson(e.JID) && e.NewPushName != "" {
 			s.contact(cli, e.JID, e.JIDAlt, ContactEvent{PushName: e.NewPushName})
 		}
 	case *events.BusinessName:
-		if keepChat(e.JID) && e.NewBusinessName != "" {
+		if isPerson(e.JID) && e.NewBusinessName != "" {
 			s.contact(cli, e.JID, types.EmptyJID, ContactEvent{BusinessName: e.NewBusinessName})
+		}
+	case *events.JoinedGroup:
+		for _, g := range groupsOf([]*types.GroupInfo{&e.GroupInfo}) {
+			s.emit(ContactEvent{Event: "contact", Chat: g.Chat, Name: g.Name})
+		}
+	case *events.GroupInfo:
+		if e.Name != nil && isGroup(e.JID) && e.Name.Name != "" {
+			s.emit(ContactEvent{Event: "contact", Chat: e.JID.ToNonAD().String(), Name: label(e.Name.Name)})
 		}
 	case *events.KeepAliveTimeout:
 		s.log.Debugf("keepalive timeout (%d errors)", e.ErrorCount)
@@ -566,7 +596,7 @@ func (s *Session) history(cli *whatsmeow.Client, e *events.HistorySync) {
 	r := lidResolver{ctx: s.root, dev: cli.Store}
 	for _, p := range d.GetPushnames() {
 		j, err := types.ParseJID(p.GetID())
-		if err != nil || !keepChat(j) || p.GetPushname() == "" {
+		if err != nil || !isPerson(j) || p.GetPushname() == "" {
 			continue
 		}
 		s.contact(cli, j, types.EmptyJID, ContactEvent{PushName: p.GetPushname()})
@@ -583,6 +613,9 @@ func (s *Session) history(cli *whatsmeow.Client, e *events.HistorySync) {
 		name := conv.GetName()
 		if name == "" {
 			name = conv.GetDisplayName()
+		}
+		if isGroup(j) {
+			name = label(name)
 		}
 		ce := ContactEvent{Event: "contact", Chat: chat.String(), Phone: phoneOf(chat), Name: name}
 		if ts := conv.GetConversationTimestamp(); ts > 0 {

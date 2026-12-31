@@ -139,6 +139,7 @@ export type Event =
   | { readonly kind: 'agent'; readonly agent: AgentModel }
   | { readonly kind: 'conversation'; readonly conversation: ConversationModel }
   | { readonly kind: 'conversationRemoved'; readonly id: string }
+  | { readonly kind: 'messagesRemoved'; readonly ids: readonly string[] }
   | { readonly kind: 'approval'; readonly approval: ApprovalModel }
   | { readonly kind: 'routine'; readonly routine: RoutineModel }
   | { readonly kind: 'routineRemoved'; readonly id: string }
@@ -198,6 +199,8 @@ export const Event = {
       }
       case 'conversation_removed':
         return { kind: 'conversationRemoved', id: id() }
+      case 'messages_removed':
+        return { kind: 'messagesRemoved', ids: ((v): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []))(at(o, 'ids')) }
       case 'approval': {
         const approval = field('approval', ApprovalModel)
         return approval === null ? null : { kind: 'approval', approval }

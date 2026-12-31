@@ -1,4 +1,5 @@
 node_modules
+node_modules.cloning
 out
 dist
 *.log
@@ -11,3 +12,6 @@ build/whisper
 build/whatsapp
 /native/whatsapp/whatsapp
 /native/whatsapp/tucano-whatsapp
+
+result
+result-*

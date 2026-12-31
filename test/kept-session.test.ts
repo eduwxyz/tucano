@@ -4,15 +4,15 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Agent, EngineId, Message, Settings } from '../src/shared/types'
+import type { Agent, EngineId, Message, Settings, Step } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { claudeArgs, claudeEngine, claudeInput, claudeParser, claudeProjectDir, MAX_IDLE } from '../src/core/engines/claude'
 import { LiveCli } from '../src/core/engines/cli'
-import { fakeEngine } from '../src/core/engines/fake'
+import { callTool, fakeEngine } from '../src/core/engines/fake'
 import type { Engine, EngineEvent, Turn } from '../src/core/engines/types'
 import { Gateway, textResult, type ToolDef } from '../src/core/gateway'
 import { Runner } from '../src/core/runs'
-import { SESSION_COMPACT_AT, SESSION_MAX_CONTEXT, SESSION_TTL_MS, sessionConfig, Sessions, type SessionStore, type Shown, type StoredSession } from '../src/core/sessions'
+import { SESSION_COMPACT_AT, SESSION_KEEP_MS, SESSION_MAX_CONTEXT, SESSION_TTL_MS, sessionConfig, Sessions, type SessionStore, type Shown, type StoredSession } from '../src/core/sessions'
 
 const ready = { installed: true, loggedIn: true }
 const isWin = process.platform === 'win32'
@@ -48,6 +48,15 @@ describe('Sessions', () => {
     expect(next).toEqual({ id: first.id, token: first.token, resume: true, send: ['m3', 'm4'], live: false })
   })
 
+  it('goes on when a reply of its own agent that started before the end of this one turns up in between, and sends it', () => {
+    const s = store()
+    const p = started(s)
+    const with_ = (late?: true): Shown[] => [...msgs('m1'), { id: 'r0', block: 'x', ...(late ? { late } : {}) }, ...msgs('m2'), { id: 'r1', block: 'x' }]
+    expect(s.begin('k', { config: cfg, shown: with_(true) })).toMatchObject({ id: p.id, resume: true, send: ['r0'] })
+    s.end('k', p, { ok: true, config: cfg, shown: msgs('m1', 'm2'), reply: 'r1', context: 1_000 })
+    expect(s.begin('k', { config: cfg, shown: with_() })).toMatchObject({ resume: false })
+  })
+
   it('goes on when only the live context changed, and sends it again only then', () => {
     const s = store()
     const p = s.begin('k', { config: cfg, shown: msgs('m1'), live: 'memórias: A' })!
@@ -70,7 +79,7 @@ describe('Sessions', () => {
       ['a message edited', (s) => s.begin('k', { config: cfg, shown: [{ id: 'm1', block: '[Edu]\nmudou' }, ...msgs('m2', 'm3')] })],
       ['a message turning up in between', (s) => s.begin('k', { config: cfg, shown: msgs('m1', 'mx', 'm2', 'm3') })],
       ['a message deleted', (s) => ((gone = new Set(['m1'])), s.begin('k', { config: cfg, shown: msgs('m2', 'm3') }))],
-      ['the cache gone', (s) => ((now += SESSION_TTL_MS + 1), s.begin('k', { config: cfg, shown: msgs('m1', 'm2', 'm3') }))],
+      ['too long ago', (s) => ((now += SESSION_KEEP_MS + 1), s.begin('k', { config: cfg, shown: msgs('m1', 'm2', 'm3') }))],
       ['"try again"', (s) => s.begin('k', { config: cfg, shown: msgs('m1', 'm2', 'm3'), restart: true })],
       ['nothing new to send', (s) => s.begin('k', { config: cfg, shown: msgs('m1', 'm2') })]
     ]
@@ -85,6 +94,23 @@ describe('Sessions', () => {
       expect(p?.id, why).not.toBe(first.id)
       expect(forgot, why).toEqual([first.id])
     }
+  })
+
+  it('goes on past the cache while it is small, and starts over when resuming it would cost more than that', () => {
+    const after = (context: number | undefined, idle: number): boolean | undefined => {
+      const s = store()
+      now = 1_000
+      const p = s.begin('k', { config: cfg, shown: msgs('m1'), compacts: true })!
+      s.end('k', p, { ok: true, config: cfg, shown: msgs('m1'), reply: 'r1', context })
+      now += idle
+      return s.begin('k', { config: cfg, shown: [...msgs('m1'), { id: 'r1', block: 'x' }, ...msgs('m2')], compacts: true })?.resume
+    }
+    expect(after(SESSION_MAX_CONTEXT, SESSION_TTL_MS + 1)).toBe(true)
+    expect(after(SESSION_MAX_CONTEXT, SESSION_KEEP_MS)).toBe(true)
+    expect(after(SESSION_MAX_CONTEXT, SESSION_KEEP_MS + 1)).toBe(false)
+    expect(after(SESSION_MAX_CONTEXT + 1, SESSION_TTL_MS)).toBe(true) // the cache still holds it
+    expect(after(SESSION_MAX_CONTEXT + 1, SESSION_TTL_MS + 1)).toBe(false)
+    expect(after(undefined, SESSION_TTL_MS + 1)).toBe(false) // its size isn't known
   })
 
   it('goes on with nothing new when the reply has a task (an approval, a routine)', () => {
@@ -154,7 +180,7 @@ describe('Sessions', () => {
       expect(forgot).toEqual([])
     })
 
-    it('lets go of the ones past the cache, and of the ones their engine can no longer take back', () => {
+    it('takes back a small one past the cache, and lets go of the old ones and those their engine lost', () => {
       const a = make()
       const p = a.begin('k', { config: cfg, shown: msgs('m1') })!
       a.end('k', p, { ok: true, config: cfg, shown: msgs('m1'), reply: 'r1', context: 1_000, engine: 'claude' })
@@ -169,7 +195,11 @@ describe('Sessions', () => {
       now += SESSION_TTL_MS + 1
       const asked: string[] = []
       make().restore((x) => (asked.push(x.key), true))
-      expect(asked).toEqual([])
+      expect(asked).toEqual(['j'])
+
+      now += SESSION_KEEP_MS
+      make().restore((x) => (asked.push(x.key), true))
+      expect(asked).toEqual(['j'])
       expect(saved.size).toBe(0)
     })
 
@@ -204,6 +234,33 @@ describe('Sessions', () => {
     expect(forgot).toEqual([first.id, q.id])
   })
 
+  it('stays as it was when the reply was stopped before the session got it, and lets go of one that never got anything', () => {
+    const s = store()
+    const first = started(s)
+    const seen = [...msgs('m1', 'm2'), { id: 'r1', block: 'x' }]
+    const p = s.begin('k', { config: cfg, shown: [...seen, ...msgs('m3')] })!
+    s.end('k', p, { ok: false, unread: true, config: cfg, shown: [...seen, ...msgs('m3')], reply: 'r2' })
+    expect(s.begin('k', { config: cfg, shown: [...seen, ...msgs('m3', 'm4')] })).toMatchObject({ id: first.id, resume: true, send: ['m3', 'm4'] })
+    const q = s.begin('new', { config: cfg, shown: msgs('m1') })!
+    s.end('new', q, { ok: false, unread: true, config: cfg, shown: msgs('m1') })
+    expect(forgot).toEqual([q.id])
+  })
+
+  it('remembers what was under way at a stop until the next reply has read it, also after a restart', () => {
+    let saved: StoredSession[] = []
+    const make = (): Sessions => new Sessions({ exists: () => true, forget: () => {}, now: () => now, store: { load: () => saved, put: (x) => void (saved = [structuredClone(x)]), remove: () => {} } })
+    const a = make()
+    const p = a.begin('k', { config: cfg, shown: msgs('m1') })!
+    a.end('k', p, { ok: true, cut: ['Enviar o e-mail'], config: cfg, shown: msgs('m1'), reply: 'r1', context: 1_000 })
+    const b = make()
+    b.restore(() => true)
+    const next = [...msgs('m1'), { id: 'r1', block: 'x' }, ...msgs('m2')]
+    const q = b.begin('k', { config: cfg, shown: next })!
+    expect(q.cut).toEqual(['Enviar o e-mail'])
+    b.end('k', q, { ok: true, config: cfg, shown: next, reply: 'r2', context: 1_000 })
+    expect(b.begin('k', { config: cfg, shown: [...next, { id: 'r2', block: 'x' }, ...msgs('m3')] })?.cut).toBeUndefined()
+  })
+
   it('gives no session to a second reply while the first one runs', () => {
     const s = store()
     expect(s.begin('k', { config: cfg, shown: msgs('m1') })).toBeDefined()
@@ -222,10 +279,13 @@ describe('Sessions', () => {
     expect(s.has('a1:c2:')).toBe(false)
   })
 
-  it('sweeps the ones past the cache', () => {
+  it('sweeps the ones that can no longer go on', () => {
     const s = store()
     const first = started(s)
     now += SESSION_TTL_MS + 1
+    s.sweep()
+    expect(forgot).toEqual([]) // small: it goes on
+    now += SESSION_KEEP_MS
     s.sweep()
     expect(forgot).toEqual([first.id])
   })
@@ -246,7 +306,7 @@ describe('a reply with a kept session', () => {
   const recorded = (e: Engine): Engine => ({ ...e, run: (t) => (turns.push(t), e.run(t)) })
   function runner(opts: { delayMs?: number; reply?: (t: Turn) => string; sessions?: boolean } = {}): Runner {
     const claude = recorded(fakeEngine('claude', { delayMs: opts.delayMs ?? 1, reply: opts.reply, sessions: opts.sessions ?? true, released }))
-    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
+    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
     return new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ks-work-')) })
   }
   const agentMessages = (): Message[] => db.messages().filter((m) => m.author.kind === 'agent')
@@ -255,7 +315,7 @@ describe('a reply with a kept session', () => {
     db = new Db(join(mkdtempSync(join(tmpdir(), 'ks-db-')), 'test.db'))
     turns = []
     released = []
-    settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+    settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
     db.saveAgent(agent('a1', 'lia'))
     db.saveAgent(agent('a2', 'theo'))
     db.createConversation({ id: 'd1', kind: 'dm', name: 'a1', members: ['a1'] })
@@ -286,7 +346,7 @@ describe('a reply with a kept session', () => {
     }
   }
   const runnerWith = (claude: Engine): Runner => {
-    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
+    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
     return new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ks-work-')) })
   }
 
@@ -407,7 +467,103 @@ describe('a reply with a kept session', () => {
     expect(released).toEqual([turns[0]!.session!.id])
   })
 
-  it('lets a stopped reply’s session go, and the next one starts over', async () => {
+  // An engine that stops the turn itself when asked, as Claude Code and Codex do.
+  // `late`: what it still does while it takes the stop.
+  const holding = (opts: { delayMs: number; reply: () => string; late?: (t: Turn) => Promise<unknown> }): Engine => {
+    const base = fakeEngine('claude', { ...opts, sessions: true, released })
+    return {
+      ...base,
+      async *run(t) {
+        turns.push(t)
+        yield* base.run(t)
+        if (!t.signal.aborted) return
+        await opts.late?.(t)
+        yield { type: 'stopped', context: 2_000 }
+      }
+    }
+  }
+  const slow = { delayMs: 30, reply: () => 'uma resposta bem longa que demora pra chegar inteira' }
+  // The reply at work, with these calls on it.
+  const withSteps = (r: Runner, steps: Step[]): Message => {
+    const live = [...(r as unknown as { controllers: Map<string, { msg: Message }> }).controllers.values()].at(-1)!.msg
+    live.run = { ...live.run!, steps }
+    return live
+  }
+
+  it('goes on from a stopped reply where its engine kept the session, with only the new message', async () => {
+    const r = runnerWith(holding(slow))
+    await r.send('d1', 'oi')
+    await new Promise((res) => setTimeout(res, 80))
+    r.stop(agentMessages()[0]!.id)
+    await r.idle()
+    expect(agentMessages()[0]!.run?.status).toBe('stopped')
+    expect(released).toEqual([])
+    await r.send('d1', 'na verdade, faz de outro jeito')
+    await r.idle()
+    expect(turns[1]!.session).toMatchObject({ id: turns[0]!.session!.id, resume: true })
+    expect(turns[1]!.prompt).toContain('faz de outro jeito')
+    expect(turns[1]!.prompt).not.toContain('oi\n')
+    expect(turns[1]!.prompt).not.toContain('Quando pararam você') // nothing was under way
+  })
+
+  it('tells the agent what was under way when it was stopped, since it may have happened', async () => {
+    const r = runnerWith(holding(slow))
+    await r.send('d1', 'manda o e-mail pro Marcos')
+    await new Promise((res) => setTimeout(res, 80))
+    // The last call as WhatsApp's: a step with no tool name.
+    r.stop(withSteps(r, [{ id: 's0', label: 'Gmail', tool: 'search', status: 'done', ms: 5, detail: 'Marcos' }, { id: 's1', label: 'Gmail', tool: 'send_email', what: 'Enviar o e-mail', detail: 'marcos@exemplo.com', status: 'running' }, { id: 's2', label: 'WhatsApp', detail: '', status: 'running' }, { id: 's3', label: 'Pensando', status: 'running', work: 'think' }]).id)
+    await r.idle()
+    await r.send('d1', 'e aí?')
+    await r.idle()
+    expect(turns[1]!.prompt).toContain('Quando pararam você, isto estava no meio')
+    expect(turns[1]!.prompt).toContain('- Enviar o e-mail: marcos@exemplo.com\n- WhatsApp\n')
+    expect(turns[1]!.prompt).not.toContain('- Marcos')
+    expect(turns[1]!.prompt).not.toContain('- Pensando')
+    await r.send('d1', 'ok')
+    await r.idle()
+    expect(turns[2]!.prompt).not.toContain('Quando pararam você') // said once
+  })
+
+  it('tells it so on Continue too, and past a reply that ran beside the stopped one', async () => {
+    const r = runnerWith(holding(slow))
+    await r.send('d1', 'manda o e-mail pro Marcos')
+    await new Promise((res) => setTimeout(res, 60))
+    const first = withSteps(r, [{ id: 's0', label: 'Leu', tool: 'read_file', status: 'done', ms: 5 }, { id: 's1', label: 'Gmail', what: 'Enviar o e-mail', tool: 'send_email', status: 'running' }])
+    await r.send('d1', 'e que horas são?') // beside it, with no session
+    await new Promise((res) => setTimeout(res, 30))
+    r.stop(first.id)
+    await r.idle()
+    await r.continue(first.id)
+    await r.idle()
+    const last = turns.at(-1)!
+    expect(last.session).toMatchObject({ id: turns[0]!.session!.id, resume: true })
+    expect(last.prompt).toContain('Quando pararam você, isto estava no meio')
+    expect(last.prompt).toContain('- Enviar o e-mail')
+  })
+
+  it('runs nothing the harness still asks for after the stop, and leaves what the person wrote for the next reply', async () => {
+    const gateway = new Gateway()
+    await gateway.start()
+    try {
+      const late: { isError?: boolean; content: { text?: string }[] }[] = []
+      const claude = holding({ ...slow, late: async (t) => late.push((await callTool(t.mcpUrl!, 'next_steps', { steps: [{ label: 'x' }] })) as (typeof late)[number]) })
+      const engines = Object.fromEntries(['codex', 'opencode', 'pi', 'antigravity', 'cursor', 'grok', 'cline', 'hermes', 'endpoint', 'copilot', 'dsh'].map((id) => [id, fakeEngine(id as EngineId)])) as Record<EngineId, Engine>
+      const r = new Runner({ db, engines: { ...engines, claude }, gateway, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ks-work-')) })
+      await r.send('d1', 'oi')
+      await new Promise((res) => setTimeout(res, 80))
+      const id = agentMessages()[0]!.id
+      await r.send('d1', 'usa o outro banco', [], undefined, undefined, { mode: 'steer', steerTo: id })
+      r.stop(id)
+      await r.idle()
+      expect(late[0]?.isError).toBe(true)
+      expect(late[0]?.content.map((c) => c.text).join('\n')).toBe('Esta resposta foi parada: nada mais roda nela.')
+      expect(db.message(id)!.run!.steps.find((s) => s.kind === 'steer')).toMatchObject({ status: 'error' }) // not read, and it says so
+    } finally {
+      await gateway.stop()
+    }
+  })
+
+  it('lets a stopped reply’s session go where the engine did not keep it, and the next one starts over', async () => {
     const r = runner({ delayMs: 30, reply: () => 'uma resposta bem longa que demora pra chegar inteira' })
     await r.send('d1', 'oi')
     await new Promise((res) => setTimeout(res, 80))
@@ -451,7 +607,7 @@ describe('a reply with a kept session', () => {
   it('finishes the reply when letting a session go fails', async () => {
     const claude = recorded(fakeEngine('claude', { delayMs: 1, sessions: true, released }))
     const failing: Engine = { ...claude, release: () => { throw new Error('EBUSY: resource busy or locked') } }
-    const engines: Record<EngineId, Engine> = { claude: failing, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
+    const engines: Record<EngineId, Engine> = { claude: failing, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
     const r = new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ks-work-')) })
     await r.send('d1', 'oi')
     await r.idle()
@@ -507,6 +663,26 @@ describe('a kept session’s gateway URL', () => {
     gateway.release(token)
     expect((await fetch(b.url, { method: 'POST' })).status).toBe(404)
   })
+
+  it('rejects non-POST requests on /mcp/:token with 405 Allow: POST while keeping plain GET routes working', async () => {
+    gateway.route('/oauth/callback', async () => 'ok')
+    const plain = await fetch(gateway.url('/oauth/callback'))
+    expect(plain.status).toBe(200)
+    expect(await plain.text()).toContain('ok')
+
+    const opened = gateway.open({ tools: [tool], call: async () => textResult('hi') })
+    const getRes = await fetch(opened.url, { method: 'GET', headers: { accept: 'text/event-stream' } })
+    expect(getRes.status).toBe(405)
+    expect(getRes.headers.get('allow')).toBe('POST')
+    const delRes = await fetch(opened.url, { method: 'DELETE' })
+    expect(delRes.status).toBe(405)
+    expect(delRes.headers.get('allow')).toBe('POST')
+
+    const client = await connect(opened.url)
+    expect(await client.callTool({ name: 'ask_user', arguments: {} })).toMatchObject({ content: [{ text: 'hi' }] })
+    await client.close()
+    opened.close()
+  })
 })
 
 // ---------- Claude Code's flags, input and output for a session ----------
@@ -534,6 +710,20 @@ describe('Claude Code with a session', () => {
     p.line(JSON.stringify({ type: 'stream_event', event: { type: 'message_delta', usage: { output_tokens: 40 } } }))
     const [done] = p.line(JSON.stringify({ type: 'result', subtype: 'success', result: 'ok', usage: {} }))
     expect(done).toMatchObject({ type: 'done', context: 20_543 })
+  })
+
+  it("takes a reply's cost past its process's earlier total, and a total it can't trust as it came", () => {
+    const process = { spent: 0 }
+    const cost = (total?: number): number | undefined => {
+      const [done] = claudeParser(process).line(JSON.stringify({ type: 'result', subtype: 'success', result: 'ok', usage: {}, ...(total === undefined ? {} : { total_cost_usd: total }) }))
+      return done?.type === 'done' ? done.usage?.apiCostUsd : undefined
+    }
+    expect(cost(0.25)).toBe(0.25)
+    expect(cost(0.75)).toBe(0.5)
+    expect(cost()).toBeUndefined() // no total: no cost, and the earlier total stays
+    expect(cost(1)).toBe(0.25)
+    expect(cost(0.125)).toBe(0.125) // lower than before: as Claude Code reported it
+    expect(cost(0.5)).toBe(0.375)
   })
 
   it('keeps its file under the config folder, by working folder', () => {
@@ -576,6 +766,9 @@ describe('a Claude Code process kept open', () => {
     return out
   }
   const textOf = (events: EngineEvent[]): string => events.flatMap((e) => (e.type === 'done' ? [e.text] : [])).join('')
+  // Claude Code's result reports total_cost_usd for the whole process so far, while its usage is the
+  // turn's own: a reply in a kept process costs that total less what the process had cost before.
+  const costs = (events: EngineEvent[]): (number | undefined)[] => events.flatMap((e) => (e.type === 'done' ? [e.usage?.apiCostUsd] : []))
 
   it('answers one turn after another in the same process, until a stop kills it', async () => {
     const cli = new LiveCli({ bin: isWin ? process.execPath : bin, args: isWin ? [join(dir, 'fake-claude.mjs')] : [], cwd: dir })
@@ -592,6 +785,40 @@ describe('a Claude Code process kept open', () => {
     // taskkill on Windows takes its time, more so with the whole suite running
     for (let i = 0; i < 100 && cli.alive; i++) await new Promise((r) => setTimeout(r, 100))
     expect(cli.alive).toBe(false)
+  }, 30_000)
+
+  it('stops a turn that takes an interrupt without ending the process, and kills one that does not answer it', async () => {
+    const cli = new LiveCli({ bin: isWin ? process.execPath : bin, args: isWin ? [join(dir, 'fake-claude.mjs')] : [], cwd: dir })
+    const line = (t: string) => claudeInput({ prompt: t, session: { id: 's', resume: false } })
+    const first = textOf(await collect(cli.turn(line('oi'), claudeParser(), new AbortController().signal)))
+    const cut = async (t: string): Promise<EngineEvent[]> => {
+      const stop = new AbortController()
+      setTimeout(() => stop.abort(), 200)
+      return collect(cli.turn(line(t), claudeParser(), stop.signal, { interrupt: true }))
+    }
+    const t0 = Date.now()
+    expect((await cut('demore')).at(-1)).toEqual({ type: 'stopped', context: 10 })
+    expect(Date.now() - t0).toBeLessThan(2_500)
+    const next = textOf(await collect(cli.turn(line('de novo'), claudeParser(), new AbortController().signal)))
+    expect(next.split(' ')[0]).toBe(first.split(' ')[0]) // the same process
+    expect(next).toMatch(/turn=3/)
+    expect((await cut('trave')).some((e) => e.type === 'stopped' || e.type === 'done' || e.type === 'error')).toBe(false)
+    for (let i = 0; i < 100 && cli.alive; i++) await new Promise((r) => setTimeout(r, 100))
+    expect(cli.alive).toBe(false)
+  }, 30_000)
+
+  it('goes on in the same process after a stop, and counts what the stopped turn cost apart', async () => {
+    const engine = claudeEngine(() => bin, async () => ({ env: {} }))
+    const turn = (prompt: string, resume: boolean, signal = new AbortController().signal): Turn => ({ model: 'haiku', effort: 'low', system: 'x', prompt, cwd: dir, account: cfg, signal, session: { id: 's1', resume, keep: true } })
+    const first = textOf(await collect(engine.run(turn('oi', false))))
+    const stop = new AbortController()
+    setTimeout(() => stop.abort(), 200)
+    expect((await collect(engine.run(turn('demore', true, stop.signal)))).at(-1)).toMatchObject({ type: 'stopped' })
+    const next = await collect(engine.run(turn('segue', true)))
+    expect(textOf(next).split(' ')[0]).toBe(first.split(' ')[0])
+    expect(textOf(next)).toMatch(/turn=3/)
+    expect(costs(next)[0]).toBeCloseTo(0.03, 10) // the process reported 0.06: the stopped turn's 0.02 isn't this one's
+    engine.dispose!()
   }, 30_000)
 
   it('writes the next turn of a session to the process still open, and keeps only a few waiting', async () => {
@@ -645,6 +872,79 @@ describe('a Claude Code process kept open', () => {
     engine.dispose!()
   }, 30_000)
 
+  it('keeps the session as it was when the stop comes while it compacts, or before the turn goes', async () => {
+    process.env['FAKE_COMPACT_MS'] = '5000'
+    try {
+      const engine = claudeEngine(() => bin, async () => ({ env: {} }))
+      const turn = (prompt: string, resume: boolean, signal = new AbortController().signal, compact = false): Turn => ({ model: 'haiku', effort: 'low', system: 'x', prompt, cwd: dir, account: cfg, signal, session: { id: 's1', resume, keep: true, ...(compact ? { compact: true } : {}) } })
+      const first = textOf(await collect(engine.run(turn('oi', false))))
+      const stop = new AbortController()
+      setTimeout(() => stop.abort(), 200)
+      expect(await collect(engine.run(turn('nunca vai', true, stop.signal, true)))).toEqual([{ type: 'stopped', unread: true }])
+      expect(await collect(engine.run(turn('nem esta', true, stop.signal)))).toEqual([{ type: 'stopped', unread: true }])
+      const next = textOf(await collect(engine.run(turn('segue', true))))
+      expect(next.split(' ')[0]).toBe(first.split(' ')[0]) // the same process
+      expect(next).toMatch(/turn=2/) // neither got to it
+      engine.dispose!()
+    } finally {
+      delete process.env['FAKE_COMPACT_MS']
+    }
+  }, 30_000)
+
+  it('counts the cost of each reply in a kept process, not what the process cost since it opened', async () => {
+    const engine = claudeEngine(() => bin, async () => ({ env: {} }))
+    const turn = (resume: boolean): Turn => ({ model: 'haiku', effort: 'low', system: 'x', prompt: 'oi', cwd: dir, account: cfg, signal: new AbortController().signal, session: { id: 's1', resume, keep: true } })
+    const first = await collect(engine.run(turn(false)))
+    const second = await collect(engine.run(turn(true)))
+    expect(textOf(second).split(' ')[0]).toBe(textOf(first).split(' ')[0]) // the same process
+    expect(costs(first)[0]).toBeCloseTo(0.01, 10)
+    expect(costs(second)[0]).toBeCloseTo(0.02, 10) // the process reported 0.03: both replies
+    engine.dispose!()
+  }, 30_000)
+
+  it('counts a kept session resumed in a new process from the total the last one left', async () => {
+    // Claude Code 2.1.321, measured: a process started with --resume reports in its first total
+    // what the session cost before too, also after the last one was killed.
+    const engine = claudeEngine(() => bin, async () => ({ env: {} }))
+    const turn = (resume: boolean, keep: boolean): Turn => ({ model: 'haiku', effort: 'low', system: 'x', prompt: 'oi', cwd: dir, account: cfg, signal: new AbortController().signal, session: { id: 's1', resume, keep } })
+    expect(costs(await collect(engine.run(turn(false, false))))[0]).toBeCloseTo(0.01, 10) // its process closes
+    const resumed = await collect(engine.run(turn(true, true)))
+    expect(textOf(resumed)).toMatch(/turn=1 resume=true/)
+    expect(costs(resumed)[0]).toBeCloseTo(0.01, 10) // the new process reported 0.02: both replies
+    expect(costs(await collect(engine.run(turn(false, true))))[0]).toBeCloseTo(0.01, 10) // the same id started anew: from zero
+    engine.dispose!()
+  }, 30_000)
+
+  it('counts a kept session resumed after a restart from the total saved with it', async () => {
+    const id = '9b2f6c1e-3d4a-4f5b-8c6d-7e8f9a0b1c2d'
+    const turn = (resume: boolean): Turn => ({ model: 'haiku', effort: 'low', system: 'x', prompt: 'oi', cwd: dir, account: cfg, signal: new AbortController().signal, session: { id, resume, keep: true } })
+    const before = claudeEngine(() => bin, async () => ({ env: {} }))
+    await collect(before.run(turn(false)))
+    await collect(before.run(turn(true)))
+    const state = JSON.parse(JSON.stringify(before.saved!(id))) // as the store keeps it
+    expect(state.spent).toBeCloseTo(0.03, 10)
+    before.dispose!()
+    mkdirSync(claudeProjectDir(cfg, dir), { recursive: true })
+    writeFileSync(state.file, '{}\n')
+    const after = claudeEngine(() => bin, async () => ({ env: {} }))
+    expect(after.restore!(id, state)).toBe(true)
+    const resumed = await collect(after.run(turn(true)))
+    expect(textOf(resumed)).toMatch(/turn=1 resume=true/)
+    expect(costs(resumed)[0]).toBeCloseTo(0.01, 10) // the new process reported 0.04
+    after.dispose!()
+  }, 30_000)
+
+  it('keeps the cost of a reply with no session, one process each, as Claude Code reports it', async () => {
+    const engine = claudeEngine(() => bin, async () => ({ env: {} }))
+    const turn = (): Turn => ({ model: 'haiku', effort: 'low', system: 'x', prompt: 'oi', cwd: dir, account: cfg, signal: new AbortController().signal })
+    const first = await collect(engine.run(turn()))
+    const second = await collect(engine.run(turn()))
+    expect(textOf(second).split(' ')[0]).not.toBe(textOf(first).split(' ')[0]) // a process each
+    expect(costs(first)[0]).toBeCloseTo(0.01, 10)
+    expect(costs(second)[0]).toBeCloseTo(0.01, 10)
+    engine.dispose!()
+  }, 30_000)
+
   it('takes a session back after a restart only while its file is there, and its clean leaves that file', async () => {
     const work = join(dir, 'agents')
     const cwd = join(work, 'a1')
@@ -654,7 +954,7 @@ describe('a Claude Code process kept open', () => {
     await collect(before.run({ model: 'haiku', effort: 'low', system: 'x', prompt: 'oi', cwd, account: cfg, signal: new AbortController().signal, session: { id, resume: false, keep: true } }))
     const state = before.saved!(id)
     const file = join(claudeProjectDir(cfg, cwd), `${id}.jsonl`)
-    expect(state).toEqual({ file })
+    expect(state).toEqual({ file, spent: 0.01 })
     before.dispose!()
 
     const after = claudeEngine(() => bin, async () => ({ env: {} }))

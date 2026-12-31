@@ -58,6 +58,7 @@ To build the image yourself, `docker build -t tucano .` in a clone.
 | At least one harness, installed and signed in | Signed in **on the server**, as the user that runs Tucano (see below) |
 | Optional: Docker Engine | For agents' isolated Linux computers |
 | Optional: Chromium or Google Chrome | For agents' browsers (`apt install chromium`) |
+| Optional: Xvfb | A screen in memory, for the sites that refuse a browser with no window (`apt install xvfb`). In the Docker image already |
 
 ## From the source
 
@@ -109,7 +110,7 @@ By default the server only listens on the server itself (`127.0.0.1`), because a
 
 - **SSH tunnel**, the simplest: run `ssh -L 7337:127.0.0.1:7337 you@your-server`, then open the printed link on your computer.
 - **Tailscale** (or another private network): set `TUCANO_HOST` to the server's Tailscale address, then open `http://<that address>:7337/?token=…` from any of your devices, including your phone.
-- **A reverse proxy with HTTPS** (Caddy, nginx) on a domain of yours: keep Tucano on `127.0.0.1` and point the proxy at it. Set `TUCANO_URL` to the address people open, so `link` prints it, and `TUCANO_TRUST_PROXY=1`, so wrong tokens are counted per visitor rather than all as the proxy. Turn off response buffering for `/events` and `/node/link`, which are live event streams, and keep the proxy's access log off or without query strings, since the first link carries the token. For example, with Caddy:
+- **A reverse proxy with HTTPS** (Caddy, nginx) on a domain of yours: keep Tucano on `127.0.0.1` and point the proxy at it. Set `TUCANO_URL` to the address people open, so `link` prints it, and `TUCANO_TRUST_PROXY=1`, so wrong tokens are counted per visitor rather than all as the proxy. Turn off response buffering for `/events` and `/node/link`, which are live event streams (one nginx does it by itself, told by a header of Tucano's; with an nginx in front of another, set `proxy_buffering off` for both paths on the outer one, which doesn't get that header), and keep the proxy's access log off or without query strings, since the first link carries the token. For example, with Caddy:
 
   ```
   tucano.example.com {
@@ -120,6 +121,45 @@ By default the server only listens on the server itself (`127.0.0.1`), because a
   ```
 
 Never expose port 7337 on a public address without HTTPS.
+
+## Several workspaces on one server
+
+Run one container per workspace, each on its own local port and named volume, behind a reverse proxy with **one subdomain per workspace**. Cookies, sign-in links and live updates (SSE) stay separate per subdomain, and the desktop app can connect to all of them at once (**Settings › Servers**).
+
+```bash
+docker run -d --name tucano-a --restart unless-stopped \
+  -p 127.0.0.1:7337:7337 -v tucano-a:/home/tucano \
+  -e TUCANO_URL=https://a.tucano.example.com -e TUCANO_TRUST_PROXY=1 \
+  ghcr.io/eduwxyz/tucano:latest
+docker run -d --name tucano-b --restart unless-stopped \
+  -p 127.0.0.1:7338:7337 -v tucano-b:/home/tucano \
+  -e TUCANO_URL=https://b.tucano.example.com -e TUCANO_TRUST_PROXY=1 \
+  ghcr.io/eduwxyz/tucano:latest
+docker exec tucano-a node out/main/server.js link
+docker exec tucano-b node out/main/server.js link
+```
+
+With Caddy:
+
+```
+a.tucano.example.com {
+  reverse_proxy 127.0.0.1:7337 {
+    flush_interval -1
+  }
+}
+b.tucano.example.com {
+  reverse_proxy 127.0.0.1:7338 {
+    flush_interval -1
+  }
+}
+```
+
+- **`TUCANO_URL` is required** on each container (`https://<its subdomain>`): without it, `link` and `pair` print `http://localhost:7337`.
+- **`TUCANO_TRUST_PROXY=1` is recommended**: without it, every visitor appears with the proxy's address, so the wrong-token lockout hits the whole workspace.
+- **Keep the `Host` header** in the proxy (Caddy does by default; in nginx, `proxy_set_header Host $host`). If `Host` changes, `/rpc` and `/events` return `403`. Use `flush_interval -1` in Caddy so live updates (SSE) aren't buffered.
+- **No path prefixes** (`example.com/a/`): the desktop and mobile apps only keep the origin of a server address, so use subdomains.
+- **Everything stays separate**: each workspace has its own token, sign-in link and harness logins. Give each workspace a name so they don't all show up as "Tucano" in the browser.
+- **Volume names in Compose**: avoid single-letter names (`a:/home/tucano` is read as a Windows drive); use names like `tucano-a`.
 
 ## Keeping it running
 
@@ -162,9 +202,10 @@ The server restarts on confirmation. If you started it without a service supervi
 | `TUCANO_PORT` | `7337` | |
 | `TUCANO_TOKEN` | a random token, kept in `server-token` | Set it to use a token of your own |
 | `TUCANO_URL` | where it listens | The address people open, behind a proxy (`https://tucano.example.com`): what `link` prints |
+| `TUCANO_PHONE_GZIP` | on | The phone apps get their live updates compressed, as a browser does; `0` sends them as they are, as up to 0.9.0. For when the phone app stops opening, or gets replies late, on a network or behind a proxy where it worked before |
 | `TUCANO_PUSH_URL` | `https://tucano.sh/api/push` | The relay that delivers notifications to the iPhone app while it's closed (`site/push.js`), or `off`. The relay gets each notification's title and line, and the phone's handle, and keeps nothing |
 | `TUCANO_TRUST_PROXY` | off | `1` behind a reverse proxy: each visitor's address comes from `X-Forwarded-For` |
-| `TUCANO_TELEMETRY` | the owner's setting | `off` keeps the anonymous usage data off whatever the setting says (so does `DO_NOT_TRACK=1`). See [telemetry.md](telemetry.md) |
+| `TUCANO_TELEMETRY` | the owner's setting | `off` keeps the usage data off whatever the setting says (so does `DO_NOT_TRACK=1`). See [telemetry.md](telemetry.md) |
 | `TUCANO_TELEMETRY_DEFAULT` | off | `on`: the usage data is on until the owner turns it off in Settings (Tucano Pro) |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | none | An outbound proxy for connectors and the server's other requests (`http://user:password@proxy:3128`); `localhost` never goes through it |
 | `TUCANO_SYSTEM_CA` | on | Tucano trusts the system's root certificates (`/etc/ssl`) as well as Node's, for a network that inspects HTTPS; `0` turns that off |

@@ -102,7 +102,7 @@ function triageAgent(): Engine {
       const call = async (name: string, args: Record<string, unknown>): Promise<CallToolResult> => {
         clock += STEP_S * 1000
         agentCalls.push(name)
-        return (await client.callTool({ name, arguments: args })) as CallToolResult
+        return (await client.callTool({ name, arguments: { _stage: 'Work', ...args } })) as CallToolResult
       }
       try {
         // "now", if the prompt gives it as Unix seconds: the last message's own time.
@@ -143,7 +143,7 @@ function triageAgent(): Engine {
 }
 
 function runner(connectors: ReturnType<typeof world>, engine: Engine = triageAgent()): Runner {
-  const engines: Record<EngineId, Engine> = { claude: engine, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
+  const engines: Record<EngineId, Engine> = { claude: engine, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
   const computers = {
     call: async (_a: Agent, _name: string, args: Record<string, unknown>) => {
       const command = String(args['command'] ?? '')
@@ -170,7 +170,7 @@ async function triage(connectors = world()) {
 
 beforeEach(async () => {
   db = new Db(join(mkdtempSync(join(tmpdir(), 'st-db-')), 'test.db'))
-  settings = { workspaceName: 'Gabriel', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  settings = { workspaceName: 'Gabriel', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   db.saveAgent({ id: 'ops', name: 'Ops', handle: 'ops', role: 'Plantão', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 50_000_000, used: 0, grants: { slack: 'read', dbx: 'read' }, memory: 'auto', computer: true, archived: false })
   db.createConversation({ id: 'dm', kind: 'dm', name: 'ops', members: ['ops'] })
   clock = Date.now()
@@ -227,7 +227,7 @@ function scripted(calls: [string, Record<string, unknown>][]): Engine {
         for (const [name, args] of calls) {
           clock += STEP_S * 1000
           agentCalls.push(name)
-          const r = (await client.callTool({ name, arguments: args })) as CallToolResult
+          const r = (await client.callTool({ name, arguments: { _stage: 'Work', ...args } })) as CallToolResult
           agentCalls.push(`=> ${allText(r).slice(0, 80)}`)
         }
         yield { type: 'done', text: 'pronto', usage: { inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 } }
@@ -302,6 +302,9 @@ describe('waiting on a pending result', () => {
     expect(pollTool(tools, pendingOf(pending)!, () => true)).toMatchObject({ tool: { name: 'poll_sql_result' }, args: { statement_id: 's-1' } })
     expect(pollTool(tools, pendingOf(pending)!, (t) => t.name !== 'poll_sql_result')).toBeUndefined() // not granted
     expect(pollTool([{ ...tools[1]!, cls: 'write' }], pendingOf(pending)!, () => true)).toBeUndefined() // never a write tool
+    // An argument named as something every object has isn't one of the ids.
+    expect(pollTool([{ ...tools[1]!, inputSchema: { required: ['statement_id', 'constructor'] } }], pendingOf(pending)!, () => true)).toBeUndefined()
+    expect(pollTool([{ ...tools[1]!, inputSchema: { properties: { statement_id: {}, constructor: {} } } }], pendingOf(pending)!, () => true)?.args).toStrictEqual({ statement_id: 's-1' })
   })
 
   it('polls with backoff until done, and gives up at the limit with the result still pending', async () => {

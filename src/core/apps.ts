@@ -14,7 +14,7 @@ import { L } from '../shared/lang'
 import type { Agent, AgentApp } from '../shared/types'
 import { textResult, type ToolDef } from './gateway'
 import { norm, risky } from './browser'
-import { findOnPath, spawnable } from './platform'
+import { findOnPath, spawnable, withInstallDirs } from './platform'
 import { appOfWindow, launcherDirs, startApp, windowsOpen, type SystemApp } from './apps-os'
 
 export const APPS = 'apps' // the "connector" of app click approvals
@@ -40,7 +40,13 @@ export type Envelope = {
 }
 export type Cli = (args: string[], timeoutMs?: number) => Promise<Envelope>
 
-export const desktopBin = (): string | undefined => findOnPath('agent-desktop')
+export const desktopBin = (home?: string, env?: NodeJS.ProcessEnv): string | undefined => {
+  const found = findOnPath('agent-desktop')
+  if (found) return found
+  // A CLI installed while the app is open may have created its folder just now.
+  process.env['PATH'] = withInstallDirs(process.env['PATH'] ?? '', undefined, home, env)
+  return findOnPath('agent-desktop')
+}
 
 export const SELF = /^(dev\.tucano|com\.github\.electron)/i // Tucano itself isn't one of the apps to give
 

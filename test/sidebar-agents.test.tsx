@@ -68,6 +68,27 @@ describe("an agent's row in the sidebar", () => {
     expect(role.getAttribute('title')).toBe('Pesquisadora')
   })
 
+  it('says it ended until the conversation is opened, and counts nothing while it is still writing', async () => {
+    // Drawn from nothing each time: a row is memoized, and the store here doesn't wake it.
+    const at = async (status: RunStatus, unread: number): Promise<void> => {
+      await act(async () => root.render(null))
+      await render({ agents: [agent({})], conversations: [dm({ unread })], messages: { d1: [msg('m1', 'd1', 'a1', status)] } })
+    }
+    await at('working', 1)
+    expect(row('Lia').querySelector('.nav-item__news, .badge')).toBeNull()
+    expect(row('Lia').querySelector('.nav-item__role')!.textContent).toBe('Pesquisadora')
+    await at('done', 1)
+    expect(row('Lia').querySelector('.nav-item__ended')!.textContent).toBe('terminou')
+    expect(row('Lia').querySelector('.nav-item__news')).not.toBeNull()
+    await at('done', 3)
+    expect(row('Lia').querySelector('.badge')!.textContent).toBe('3')
+    await at('failed', 1)
+    expect(row('Lia').querySelector('.nav-item__ended')).toBeNull()
+    expect(row('Lia').querySelector('.badge')!.textContent).toBe('1')
+    await at('done', 0)
+    expect(row('Lia').querySelector('.nav-item__ended')).toBeNull()
+  })
+
   it('opens its DM, or makes one the first time; the gear opens its page', async () => {
     await render({ agents: [agent({}), agent({ id: 'a2', name: 'Theo', handle: 'theo' })], conversations: [dm({})] })
     await click(row('Lia'))
@@ -129,12 +150,10 @@ describe("an agent's row in the sidebar", () => {
     expect(parts.findIndex((c) => c.includes('badge'))).toBeLessThan(parts.indexOf('nav-item__mac'))
   })
 
-  it('closes the list with the org chart as a row, from the first agent', async () => {
+  it('has the org chart as an icon on the heading, from the first agent', async () => {
     await render({ agents: [agent({})], conversations: [] })
     expect([...document.querySelectorAll('.nav-item__label')].map((x) => x.textContent)).not.toContain('Time')
-    expect(section('Agentes').querySelector('.section__head [aria-label="Organograma"]')).toBeNull()
-    const org = section('Agentes').querySelector('.agents-org')!
-    expect(org.textContent).toBe('Organograma')
+    const org = section('Agentes').querySelector('.section__head [aria-label="Organograma"]')!
     await click(org)
     expect(store.navigate).toHaveBeenCalledWith({ kind: 'org' })
     // No agent yet, no org chart.

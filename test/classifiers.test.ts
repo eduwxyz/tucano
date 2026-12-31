@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifierFor, classifierJobsOf, classifierList, JEV_CLASSIFIER, jobNotice, PROVIDERS, type ClassifierConfig } from '../src/shared/classifiers'
+import { classifierFor, classifierJobsOf, classifierList, cleanClassifiers, gatewayUrl, JEV_CLASSIFIER, jobNotice, PROVIDERS, type ClassifierConfig } from '../src/shared/classifiers'
 import { setLang } from '../src/shared/lang'
 import type { Settings } from '../src/shared/types'
 import { ask, checkClassifierKey } from '../src/core/classifiers'
@@ -188,5 +188,76 @@ describe('the router on another classifier', () => {
     const api = provider({ answers: {} })
     expect(await jevBox({ key: 'k', target: 'o botão Buscar', classifier: luna, jpeg: 'AAAA', fetch: api.f })).toMatchObject({ error: expect.stringContaining('OpenAI') })
     expect(api.requests).toHaveLength(0)
+  })
+})
+
+describe("a gateway of the person's own", () => {
+  const gateway = (format: 'typesafe' | 'openai' | 'gemini'): ClassifierConfig => ({ id: 'gw', name: 'Interno', provider: 'custom', model: 'router-v2', baseUrl: 'https://ai.acme.internal/v1', format })
+
+  it('is called at its own address, in the API it speaks', async () => {
+    const ts = provider({ answers: { who: { type: 'choice', choice: 'lia', probabilities: { lia: 0.9 } } } })
+    expect(await ask({ target: gateway('typesafe'), key: 'gw-key', state: 'o build quebrou', questions: [choiceQuestion], timeoutMs: 1000, fetch: ts.f })).toMatchObject({ who: { choice: 'lia' } })
+    expect(ts.requests[0]!.url).toBe('https://ai.acme.internal/v1/systemone')
+    expect(ts.headers()).toMatchObject({ Authorization: 'Bearer gw-key' })
+    expect(ts.body()).toMatchObject({ model: 'router-v2', state: 'o build quebrou' })
+
+    const oa = provider({ answers: [{ name: 'who', choice: 'nina' }] })
+    expect(await ask({ target: gateway('openai'), key: 'k', state: 'x', questions: [choiceQuestion], timeoutMs: 1000, fetch: oa.f })).toMatchObject({ who: { choice: 'nina' } })
+    expect(oa.requests[0]!.url).toBe('https://ai.acme.internal/v1/decisions')
+    expect(oa.body()).toMatchObject({ model: 'router-v2', input: 'x', questions: [{ type: 'choice', name: 'who' }] })
+
+    const gg = provider({ answers: { who: { choice: 'lia' } } })
+    await ask({ target: gateway('gemini'), key: 'g', state: 'x', questions: [choiceQuestion], timeoutMs: 1000, fetch: gg.f })
+    expect(gg.requests[0]!.url).toBe('https://ai.acme.internal/v1/decisions')
+    expect(gg.headers()).toMatchObject({ 'x-goog-api-key': 'g' })
+  })
+
+  it('with no key, goes with no credentials at all', async () => {
+    const api = provider({ answers: { who: { choice: 'lia' } } })
+    await ask({ target: gateway('typesafe'), key: '', state: 'x', questions: [choiceQuestion], timeoutMs: 1000, fetch: api.f })
+    expect(Object.keys(api.headers())).toEqual(['Content-Type'])
+  })
+
+  it('is named by its host when it fails, and in what each job says it sends', async () => {
+    setLang('en')
+    const down = (async () => {
+      throw new Error('ECONNREFUSED')
+    }) as unknown as typeof fetch
+    expect(await ask({ target: gateway('openai'), key: 'k', state: 'x', questions: [choiceQuestion], timeoutMs: 1000, fetch: down })).toEqual({ error: "ai.acme.internal didn't answer" })
+    expect(jobNotice('routing', gateway('typesafe'))).toContain('recent messages to ai.acme.internal')
+  })
+
+  it('never gets a screenshot: that stays with TypeSafe itself', async () => {
+    const api = provider({ answers: {} })
+    expect(await jevBox({ key: 'k', target: 'o botão Buscar', classifier: gateway('typesafe'), jpeg: 'AAAA', fetch: api.f })).toHaveProperty('error')
+    expect(api.requests).toHaveLength(0)
+  })
+
+  it('checks a key on its model list: a refusal or no answer stops it, a gateway with no list lets it in', async () => {
+    setLang('en')
+    const denied = (async () => new Response('', { status: 401 })) as unknown as typeof fetch
+    await expect(checkClassifierKey(gateway('typesafe'), 'bad', denied)).rejects.toThrow('ai.acme.internal refused that key.')
+    const none = (async () => new Response('', { status: 404 })) as unknown as typeof fetch
+    await expect(checkClassifierKey(gateway('typesafe'), 'k', none)).resolves.toBeUndefined()
+    const ok = provider({ data: [] })
+    await checkClassifierKey(gateway('typesafe'), 'k', ok.f)
+    expect(ok.requests[0]!.url).toBe('https://ai.acme.internal/v1/models')
+  })
+
+  it('takes an address as people paste it, and refuses one that is not an address', () => {
+    expect(gatewayUrl(' https://ai.acme.internal/v1/ ')).toBe('https://ai.acme.internal/v1')
+    expect(gatewayUrl('https://ai.acme.internal/v1/decisions')).toBe('https://ai.acme.internal/v1')
+    expect(gatewayUrl('http://10.0.0.5:8080/systemone')).toBe('http://10.0.0.5:8080')
+    for (const bad of ['ai.acme.internal', 'ftp://ai.acme.internal', 'https://user:pass@ai.acme.internal', 'https://ai.acme.internal/v1?key=x']) expect(gatewayUrl(bad)).toBeUndefined()
+  })
+
+  it('a saved row keeps its address and API: a key is never sent somewhere it was not saved for', () => {
+    const saved = [gateway('typesafe')]
+    expect(cleanClassifiers([{ ...gateway('typesafe'), baseUrl: 'https://ai.acme.internal/v1/' }], saved)).toEqual(saved)
+    expect(() => cleanClassifiers([{ ...gateway('typesafe'), baseUrl: 'https://evil.example/v1' }], saved)).toThrow('keeps its address')
+    expect(() => cleanClassifiers([{ ...gateway('typesafe'), id: 'new', baseUrl: 'nope' }], saved)).toThrow('Invalid classifier address')
+    expect(() => cleanClassifiers([{ ...gateway('typesafe'), id: 'new', format: 'xml' }], saved)).toThrow('Invalid classifier format')
+    // A vendor's row never carries an address of its own.
+    expect(cleanClassifiers([{ ...luna, baseUrl: 'https://evil.example' }], [])).toEqual([luna])
   })
 })
