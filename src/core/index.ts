@@ -1155,6 +1155,11 @@ process.parentPort.on('message', (e) => {
     const data = typeof r.email === 'string' ? db.personByEmail(r.email) : undefined
     return process.parentPort.postMessage({ type: 'account-result', id: r.id, data })
   }
+  // tucano.sh asks whether an email is in this Tucano ("Your Tucanos"): its name as the app shows it, the role and how many people.
+  if (r?.type === 'membership') {
+    const person = typeof r.email === 'string' ? db.personByEmail(r.email) : undefined
+    return process.parentPort.postMessage({ type: 'account-result', id: r.id, data: person ? { name: workspaceLabel(db.getSettings(DEFAULTS)), role: person.role, people: db.people().length } : null })
+  }
   if (r?.type === 'link-email' || r?.type === 'owner-email') {
     const owner = r.type === 'owner-email'
     // In the language of the page that shows what it says (the way back from the sign-in).
