@@ -254,6 +254,7 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
   const keyboard = useKeyboardHeight();
   const reading = useReading();
   const [channelSettings, setChannelSettings] = useState(false);
+  const quote = useRef<((text: string) => void) | null>(null);
   const [gallery, showGallery] = useState(false);
   const [favorites, showFavorites] = useState(false);
   const [summary, setSummary] = useState(false);
@@ -334,12 +335,12 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
         }
       />
       <View style={{ flex: 1, alignSelf: 'stretch' }}>
-        <MessageList key={`${conversationId}|${threadRootId ?? ''}`} conversationId={conversationId} threadRootId={threadRootId} all={all} backstage={behind.size > 0 ? { open, toggle: () => setShowBackstage(!open) } : null} />
+        <MessageList onQuote={(text) => quote.current?.(text)} key={`${conversationId}|${threadRootId ?? ''}`} conversationId={conversationId} threadRootId={threadRootId} all={all} backstage={behind.size > 0 ? { open, toggle: () => setShowBackstage(!open) } : null} />
       </View>
       {reading && <Pressable accessibilityRole="button" onPress={stopReading} style={{alignSelf:'center', padding:12}}>
         <Text style={[body(15,'semibold'),{color:T.actionText}]}>{t('Parar leitura')}</Text>
       </Pressable>}
-      <Composer key={conversationId + '|' + threadRootId} conversationId={conversationId} thread={threadRootId} />
+      <Composer quoteRef={quote} key={conversationId + '|' + threadRootId} conversationId={conversationId} thread={threadRootId} />
       {channelSettings ? <ChannelSettings id={conversationId} onDismiss={() => setChannelSettings(false)} /> : null}
       {gallery && <GalleryPanel chat={conversationId} close={() => showGallery(false)} />}
       {favorites && <FavoritesPanel chat={conversationId} close={() => showFavorites(false)} />}
@@ -367,7 +368,7 @@ function shown(messages: Message[]): Message[] {
  * the person is there. A FlatList (the window it draws stays light), its rows all drawn at first, so
  * it opens exactly at the end; earlier ones come in above without moving what's on screen.
  */
-function MessageList({ conversationId, threadRootId, all, backstage }: { conversationId: string; threadRootId: string | null; all: Message[]; backstage: { open: boolean; toggle: () => void } | null }) {
+function MessageList({ conversationId, threadRootId, all, backstage, onQuote }: { onQuote: (text: string) => void; conversationId: string; threadRootId: string | null; all: Message[]; backstage: { open: boolean; toggle: () => void } | null }) {
   const store = useStore();
   const T = useTheme();
   const list = useRef<FlatList<Message>>(null);
@@ -503,6 +504,7 @@ function MessageList({ conversationId, threadRootId, all, backstage }: { convers
           <View style={{backgroundColor:highlight===m.id?T.accentSoft:undefined}}>
             {day != null ? <DayDivider day={day} /> : null}
             <MessageRow
+              onQuote={onQuote}
               message={m}
               grouped={grouped}
               tail={tailOf}
@@ -729,7 +731,7 @@ function Hello({ agent, conversationId }: { agent: Agent; conversationId: string
 }
 
 /** One message: who, when, what, and for an agent's reply, how it's going. A long press: copy it, keep it in the wiki, report it. */
-function MessageRow({ message, grouped, tail, inThread, openThread }: { message: Message; grouped: boolean; tail: boolean; inThread: boolean; openThread: () => void }) {
+function MessageRow({ message, grouped, tail, inThread, openThread, onQuote }: { onQuote: (text: string) => void; message: Message; grouped: boolean; tail: boolean; inThread: boolean; openThread: () => void }) {
   const store = useStore();
   const T = useTheme();
   const haptic = useHapticFeedback();
@@ -786,6 +788,10 @@ function MessageRow({ message, grouped, tail, inThread, openThread }: { message:
           icon={Icons.CollectionsBookmark} onClick={() => { setMenu(false); store.toggleFavorite(message.conversationId, message.id); }} />
         {text.length > 0 ? (
           <>
+            <MenuItem title={t('Responder com citação')} icon={Icons.FormatQuote} onClick={() => {
+              setMenu(false);
+              onQuote(text);
+            }} />
             <MenuItem
               title={copy}
               icon={Icons.ContentCopy}
