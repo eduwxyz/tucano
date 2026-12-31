@@ -9378,7 +9378,7 @@
   "ui.skills.skillImport.noSkillMatching": "No skill matching",
   "ui.skills.skillImport.readFromTheSourceFileOnEach": "Read from the source file on each use. File edits apply next time.",
   "ui.skills.skillImport.scriptsRequireAnAgentWith": "Scripts require an agent with computer access (Linux or this computer).",
-  "ui.skills.skillImport.searchTheSkillsOfYourClaude": "Search the skills of your Claude Code and Codex",
+  "ui.skills.skillImport.searchTheSkillsOfYourClaude": "Search Claude Code, Codex, and global .agents skills",
   "ui.skills.skillImport.use": "Use",
   "ui.skills.skillImport.continue": "Continue",
   "ui.skills.skillImport.nSkills": "{n} skills",

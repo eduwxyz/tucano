@@ -7500,7 +7500,7 @@
   "ui.skills.skillImport.noSkillMatching": "Eşleşen beceri yok:",
   "ui.skills.skillImport.readFromTheSourceFileOnEach": "Her kullanımda kaynak dosyadan okunur. Dosyada yaptığın değişiklikler bir sonraki sefer geçerli olur.",
   "ui.skills.skillImport.scriptsRequireAnAgentWith": "Betikler, bilgisayar erişimi olan bir ajan gerektirir (Linux ya da bu bilgisayar).",
-  "ui.skills.skillImport.searchTheSkillsOfYourClaude": "Claude Code ve Codex becerilerinde ara",
+  "ui.skills.skillImport.searchTheSkillsOfYourClaude": "Claude Code, Codex ve global .agents becerilerinde ara",
   "ui.skills.skillImport.use": "Kullan",
   "ui.skills.skillImport.continue": "Devam",
   "ui.skills.skillImport.nSkills": "{n} skill",
