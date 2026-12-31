@@ -121,4 +121,15 @@ describe('a key of a device of its own', () => {
     expect(r.status === 'person' && r.person.role).toBe('owner')
     expect((await signIn({ ...base, cookie: `p_${'x'.repeat(43)}` })).status).toBe('unauthorized')
   })
+
+  it('does not resurrect a spent code when another instance makes a code concurrently', () => {
+    const path = file()
+    const maker = new PairCodes(path)
+    const spender = new PairCodes(path)
+    const { code: c1 } = maker.make(null)
+    expect(spender.spend(c1)).toEqual({ person: null })
+    const { code: c2 } = maker.make(null)
+    expect(spender.spend(c1)).toBeUndefined()
+    expect(spender.spend(c2)).toEqual({ person: null })
+  })
 })

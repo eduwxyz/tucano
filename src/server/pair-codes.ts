@@ -9,7 +9,7 @@
 // `server.js pair` runs as another process than the server, so the codes live in a file of the data
 // folder (only this user reads it), read again whenever it changed. Only each code's hash is kept.
 import { createHash, randomBytes } from 'node:crypto'
-import { chmodSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, chmodSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 
 export const CODE_MINUTES = 10
 export const MAX_CODE_MINUTES = 7 * 24 * 60
@@ -36,18 +36,46 @@ export class PairCodes {
   ) {}
 
   // Read again when another process (`server.js pair`) wrote it.
-  private load(): void {
+  private load(force = false): void {
     let m = -1
     try {
       m = statSync(this.file).mtimeMs
     } catch {}
-    if (m === this.mtime) return
+    if (!force && m === this.mtime) return
     this.mtime = m
     try {
       const s = JSON.parse(readFileSync(this.file, 'utf8')) as { codes?: unknown }
       this.codes = Array.isArray(s.codes) ? (s.codes as Saved[]).filter((c) => typeof c?.hash === 'string' && typeof c.expires === 'number') : []
     } catch {
       this.codes = []
+    }
+  }
+
+  private withLock<T>(fn: () => T): T {
+    const lockFile = `${this.file}.lock`
+    const deadline = Date.now() + 2_000
+    for (;;) {
+      try {
+        const fd = openSync(lockFile, 'wx', 0o600)
+        closeSync(fd)
+        break
+      } catch (e: unknown) {
+        const code = (e as NodeJS.ErrnoException)?.code
+        if (code !== 'EEXIST') throw e
+        try {
+          if (Date.now() - statSync(lockFile).mtimeMs > 5_000) unlinkSync(lockFile)
+        } catch {}
+        if (Date.now() >= deadline) throw new Error('PairCodes lock timeout')
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5)
+      }
+    }
+    try {
+      this.load(true)
+      return fn()
+    } finally {
+      try {
+        unlinkSync(lockFile)
+      } catch {}
     }
   }
 
@@ -62,12 +90,13 @@ export class PairCodes {
 
   // A new code for a person (null: the owner), good for `minutes`.
   make(person: string | null, minutes = CODE_MINUTES): { code: string; expiresAt: number } {
-    this.load()
-    const code = randomBytes(18).toString('base64url')
-    const expiresAt = this.now() + codeMinutes(minutes) * 60_000
-    this.codes.push({ hash: hashOf(code), expires: expiresAt, person })
-    this.save()
-    return { code, expiresAt }
+    return this.withLock(() => {
+      const code = randomBytes(18).toString('base64url')
+      const expiresAt = this.now() + codeMinutes(minutes) * 60_000
+      this.codes.push({ hash: hashOf(code), expires: expiresAt, person })
+      this.save()
+      return { code, expiresAt }
+    })
   }
 
   // Whose the code is, without spending it: undefined when it's wrong, used or late.
@@ -82,13 +111,14 @@ export class PairCodes {
   // The code, spent (once, even when it's late): whose it was, or undefined when it's wrong, used or late.
   spend(code: unknown): { person: string | null } | undefined {
     if (typeof code !== 'string' || !CODE_SHAPE.test(code)) return undefined
-    this.load()
-    const h = hashOf(code)
-    const found = this.codes.find((c) => c.hash === h)
-    if (!found) return undefined
-    this.codes = this.codes.filter((c) => c !== found)
-    this.save()
-    return found.expires > this.now() ? { person: found.person ?? null } : undefined
+    return this.withLock(() => {
+      const h = hashOf(code)
+      const found = this.codes.find((c) => c.hash === h)
+      if (!found) return undefined
+      this.codes = this.codes.filter((c) => c !== found)
+      this.save()
+      return found.expires > this.now() ? { person: found.person ?? null } : undefined
+    })
   }
 }
 
