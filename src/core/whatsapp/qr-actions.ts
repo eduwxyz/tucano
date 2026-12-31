@@ -15,7 +15,7 @@ import { keep } from './wire'
 // One thing to send: text, or a file (its text is the caption), or a poll. `quoted` answers a message.
 export interface Outgoing {
   text?: string
-  quoted?: { id: string; fromMe: boolean; text: string }
+  quoted?: { id: string; fromMe: boolean; author?: string; text: string }
   file?: { path: string; mime: string; name: string; kind: 'image' | 'audio' | 'document' | 'video' } // `path`: absolute, read by the program
   poll?: { name: string; values: string[]; selectableCount: number }
   template?: { name: string; language: string; variables: string[]; names: string[] } // a cloud number only: one of Meta's approved templates
@@ -31,7 +31,7 @@ export type SendRequest =
 export function requestOf(out: Outgoing, chat: string): SendRequest {
   const text = out.text ?? ''
   if (out.template) throw new UserError(L('core.whatsapp.qrActions.templatesOnlyExistOnNumbers'))
-  const reply = out.quoted ? { reply: { id: out.quoted.id, fromMe: out.quoted.fromMe, text: out.quoted.text } } : {}
+  const reply = out.quoted ? { reply: { id: out.quoted.id, fromMe: out.quoted.fromMe, ...(out.quoted.author ? { author: out.quoted.author } : {}), text: out.quoted.text } } : {}
   if (out.poll) {
     const options = out.poll.values.map((v) => v.trim()).filter(Boolean)
     if (!out.poll.name.trim() || options.length < 2 || options.length > POLL_OPTIONS_MAX) throw new UserError(L('core.whatsapp.qrActions.pollNeedsAQuestionAnd2To', { pollOptionsMax: POLL_OPTIONS_MAX }))
@@ -55,20 +55,27 @@ export const typedLength = (out: Outgoing): number => (out.poll ? out.poll.name.
 export interface MsgKey {
   id: string
   fromMe: boolean
+  author?: string // in a group: who wrote it, unless fromMe
 }
 
 // ---------- messages ----------
 
 // An empty emoji takes the reaction back.
 export async function react(driver: QrDriver, chat: string, key: MsgKey, emoji: string): Promise<void> {
-  await driver.use((link) => link.react({ chat, target: { id: key.id, fromMe: key.fromMe }, emoji }))
+  await driver.use((link) => link.react({ chat, target: { id: key.id, fromMe: key.fromMe, ...(key.author ? { author: key.author } : {}) }, emoji }))
 }
 
-// The blue ticks. Only what other people wrote can be marked.
+// The blue ticks. Only what other people wrote can be marked; in a group, each person's apart.
 export async function markRead(driver: QrDriver, keys: readonly (MsgKey & { chat: string })[]): Promise<void> {
-  const byChat = new Map<string, string[]>()
-  for (const k of keys) if (!k.fromMe && k.id && k.chat) byChat.set(k.chat, [...(byChat.get(k.chat) ?? []), k.id])
-  for (const [chat, ids] of byChat) await driver.use((link) => link.markRead({ chat, ids: ids.slice(0, 200) }))
+  const groups = new Map<string, { chat: string; author?: string; ids: string[] }>()
+  for (const k of keys) {
+    if (k.fromMe || !k.id || !k.chat) continue
+    const of = `${k.chat}\n${k.author ?? ''}`
+    const g = groups.get(of) ?? { chat: k.chat, ...(k.author ? { author: k.author } : {}), ids: [] }
+    g.ids.push(k.id)
+    groups.set(of, g)
+  }
+  for (const g of groups.values()) await driver.use((link) => link.markRead({ ...g, ids: g.ids.slice(0, 200) }))
 }
 
 // Only a message this number sent can be edited or taken back.

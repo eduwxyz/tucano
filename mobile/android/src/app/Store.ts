@@ -382,8 +382,11 @@ export class Store {
     const key = `${conversationId}|${thread ?? ''}`
     const value = text.trim().length > 0 ? text : null
     if ((this.drafts.get(key) ?? null) === value) return
+    const hadDraft = this.drafts.has(key)
     if (value === null) this.drafts.delete(key)
     else this.drafts.set(key, value)
+    // The inbox only needs the transition, not every keystroke.
+    if (thread == null && hadDraft !== (value !== null)) this.changed()
     void AsyncStorage.setItem(`${this.prefsKey}:drafts`, JSON.stringify(Object.fromEntries(this.drafts))).catch(() => {})
   }
 
@@ -724,6 +727,8 @@ export class Store {
   /** The latest reply in a thread, for the chip that opens it. */
   lastReply(rootId: string): Message | null { return this.index.lastReply(rootId) }
   thread(rootId: string): Message[] { return this.index.thread(rootId) }
+  /** Every reply of one piece of work (the message that set it off), wherever it is. */
+  job(id: string): Message[] { return this.index.job(id) }
   replies(rootId: string): number { return this.index.replies(rootId) }
   last(conversationId: string): Message | null { return this.index.last(conversationId) }
 

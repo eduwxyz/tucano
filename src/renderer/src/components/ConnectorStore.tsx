@@ -20,7 +20,7 @@ const light = (hex: string): boolean => {
 }
 
 // Brands without a mark in Simple Icons, or with only a wordmark: their initial, on their color.
-const OWN_COLOR: Record<string, string> = { jam: 'FF2D55', monday: '6161FF', granola: '3F6212', canva: '00C4CC', context7: '0F172A', exa: '1F40ED', keenable: '005CFF', logbrew: 'F9BC13', aave: 'B6509E', coinbase: '0052FF', zapier: 'FF4F00', composio: '1A1A1A', 'azure-devops': '0078D4', cloudwatch: 'E7157B', outlook: '0078D4', 'microsoft-365': 'D83B01' }
+const OWN_COLOR: Record<string, string> = { jam: 'FF2D55', monday: '6161FF', granola: '3F6212', canva: '00C4CC', context7: '0F172A', exa: '1F40ED', keenable: '005CFF', logbrew: 'F9BC13', monid: '0016D7', '1password': '0572EC', aave: 'B6509E', coinbase: '0052FF', zapier: 'FF4F00', composio: '1A1A1A', 'azure-devops': '0078D4', cloudwatch: 'E7157B', outlook: '0078D4', 'microsoft-365': 'D83B01' }
 
 export function CatalogLogo({ entry, size = 36 }: { entry: CatalogEntry; size?: number }): ReactNode {
   const logo = LOGOS[entry.id]
@@ -938,6 +938,21 @@ function ConnectorSetup({ entry, personal = false, onClose, onAdded }: { entry: 
   )
 }
 
+// What a step says to paste on the provider's page: this Tucano's address, exactly as it is.
+function CopyAddress({ text }: { text: string }): ReactNode {
+  const [copied, setCopied] = useState(false)
+  const copy = (): void =>
+    void navigator.clipboard.writeText(text).then(
+      () => (setCopied(true), setTimeout(() => setCopied(false), 1600)),
+      () => toast(L('ui.connectorStore.iCouldntCopy'))
+    )
+  return (
+    <button type="button" className="btn btn--sm" onClick={copy}>
+      <Icon name={copied ? 'check' : 'copy'} size={12} /> {copied ? L('ui.connectorStore.copied') : L('ui.connectorStore.copyTheAddress')}
+    </button>
+  )
+}
+
 // The person's own app, step by step: Google and Slack sign in only apps registered with them, and
 // Tucano's own isn't (Google's verification, Slack's directory). Made once, it serves all of that
 // provider's connectors. Also opened from a connector's page, to change it.
@@ -993,6 +1008,7 @@ export function OwnAppSetup({ provider, connecting = false, adding = false, onCl
                 {L('ui.connectorStore.openThePage')} <Icon name="link" size={12} />
               </button>
             )}
+            {st.copy && <CopyAddress key={st.copy} text={st.copy} />}
             <button type="button" className="btn btn--sm btn--primary" onClick={() => setAt(step + 1)}>
               {L('ui.connectorStore.doneThat')}
             </button>

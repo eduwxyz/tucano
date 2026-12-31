@@ -85,6 +85,10 @@ export class FakeLink implements Link {
   checkPhone(phone: string) {
     return this.rec('check_phone', { phone }, { exists: true, chat: `${phone}@s.whatsapp.net`, phone })
   }
+  joined: { chat: string; name?: string }[] = [] // the groups the number is in
+  groups() {
+    return this.rec('groups', {}, { groups: this.joined }).then((r) => r.groups)
+  }
   contacts() {
     return this.rec('contacts', {}, { contacts: [] as { chat: string; name: string }[] }).then((r) => r.contacts)
   }

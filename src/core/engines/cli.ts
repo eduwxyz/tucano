@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { closeSync, openSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { isWin, killTree, spawnable } from '../platform'
@@ -121,7 +122,9 @@ export async function* retryOnRefusal(first: AsyncIterable<EngineEvent>, refused
 
 // A CLI that stays open between turns, reading one JSON message per turn on stdin (Claude Code with
 // `--input-format stream-json`). A turn's events come until its parser reports the end of it (`done`
-// or `error`); a stop kills the process, since what it was doing can't be trusted to go on.
+// or `error`). A stop kills the process, unless the turn takes an interrupt (`interrupt`): then the CLI
+// is asked to stop the turn itself (Claude Code answers in about 10 ms), and stays open with its session.
+const INTERRUPT_MS = 3_000 // one that hasn't stopped by then is killed
 export class LiveCli {
   private readonly child: ChildProcess
   private lines: string[] = []
@@ -171,11 +174,23 @@ ${err.message}`
     return this.alive ? new Promise((resolve) => this.exits.push(resolve)) : Promise.resolve()
   }
 
-  async *turn(input: string, parser: Parser, signal: AbortSignal): AsyncIterable<EngineEvent> {
+  async *turn(input: string, parser: Parser, signal: AbortSignal, opts: { interrupt?: boolean } = {}): AsyncIterable<EngineEvent> {
     if (this.turning) throw new Error('a turn is already running in this process')
     this.turning = true
     this.lines = []
+    let asked = false // to stop: it ends the turn on its own
+    let giveUp: NodeJS.Timeout | undefined
     const stop = (): void => {
+      if (opts.interrupt && this.alive) {
+        asked = true
+        this.child.stdin!.write(`${JSON.stringify({ type: 'control_request', request_id: randomUUID(), request: { subtype: 'interrupt' } })}\n`)
+        giveUp = setTimeout(() => {
+          asked = false
+          this.kill()
+          this.wake?.()
+        }, INTERRUPT_MS)
+        return
+      }
       this.kill()
       this.wake?.()
     }
@@ -183,22 +198,33 @@ ${err.message}`
     try {
       if (this.alive && !signal.aborted) this.child.stdin!.write(input)
       for (;;) {
-        if (signal.aborted) return
+        if (signal.aborted && !asked) return
         const line = this.lines.shift()
         if (line !== undefined) {
           const events = parser.line(line)
+          if (asked) {
+            // What it still writes isn't the reply's any more; what it did (a page it read, the tokens) is.
+            yield* events.filter((e) => e.type === 'web' || e.type === 'progress' || e.type === 'quota')
+            for (const end of events) {
+              // Or it had just finished on its own: the session holds the whole turn.
+              if (end.type === 'done') return yield { type: 'stopped', context: end.context }
+              if (end.type === 'error') return end.stopped && (yield { type: 'stopped', ...end.stopped })
+            }
+            continue
+          }
           yield* events
           if (events.some((e) => e.type === 'done' || e.type === 'error')) return
           continue
         }
         if (!this.alive) {
-          yield* parser.end(this.code ?? null, this.stderr)
+          if (!asked) yield* parser.end(this.code ?? null, this.stderr)
           return
         }
         await new Promise<void>((resolve) => (this.wake = resolve))
         this.wake = null
       }
     } finally {
+      clearTimeout(giveUp)
       signal.removeEventListener('abort', stop)
       this.turning = false
     }

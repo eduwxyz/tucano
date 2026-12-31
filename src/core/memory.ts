@@ -469,9 +469,12 @@ export class Memories {
     const { db, engines, emit } = this.deps
     const conv = db.conversation(conversationId)
     if (!conv) return false
-    const after = db.messagesAfter(conv.id, conv.summaryUntil ?? 0).filter((m) => m.author.kind !== 'system' && m.text.trim())
+    // Asked after every reply, and what waits only grows while the model isn't signed in or fails: read as far as one
+    // part and the window after it, which settles both whether to start and what goes in.
+    const most = opts.batch ?? MAX_CHUNK
+    const after = db.firstMessagesAfter(conv.id, conv.summaryUntil ?? 0, most + WINDOW, (m) => m.author.kind !== 'system' && !!m.text.trim())
     if (!force && after.length <= MAX_AFTER) return false
-    const chunk = after.slice(0, Math.min(Math.max(0, after.length - WINDOW), opts.batch ?? MAX_CHUNK))
+    const chunk = after.slice(0, Math.min(Math.max(0, after.length - WINDOW), most))
     if (chunk.length === 0) return false
     // Made while the Tucano had one person, a summary may hold what only they could read: one that
     // ends after the Tucano got its second person isn't kept (it's made again without it).
@@ -540,6 +543,9 @@ export class Memories {
       if (this.swept.get(t.id) === t.last) return false
       const root = db.message(t.id)
       const since = root?.threadSummary?.until ?? 0
+      // Too few since its summary, whatever they say: a question and its answer in a long thread, seen again
+      // every minute for a day. Counted before the thread is opened.
+      if ((root && root.at > since ? 1 : 0) + db.repliesAfter(t.conversationId, t.id, since) < THREAD_MIN) return false
       const replies = db.recentMessages(t.conversationId, 1000, t.id)
       if (replies.some((m) => m.run?.status === 'working')) return false
       return [root, ...replies].filter((m) => m && m.at > since && m.author.kind !== 'system' && m.text.trim()).length >= THREAD_MIN

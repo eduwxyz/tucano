@@ -64,6 +64,16 @@ describe('finding what the agent names', () => {
     expect(findByText('Enviar', ELEMENTS)).toBeUndefined()
   })
 
+  it('a box that only looks like a button never takes the place of a real one, in finding or on a full list', () => {
+    const box = (ref: number, label: string): BrowserElement => el(ref, 'item', label, { loose: true })
+    expect(findByText('Buscar', [box(1, 'Buscar'), el(2, 'botão', 'Buscar')])?.ref).toBe(2)
+    expect(findByText('ajuda', [box(1, 'Ajuda e contato'), el(2, 'link', 'Ajuda geral')])?.ref).toBe(2)
+    expect(findByText('MATRIZ RJ', [box(1, 'MATRIZ RJ'), el(2, 'link', 'MATRIZ RJ e outras')])?.ref).toBe(1)
+    const d = describePage({ url: 'https://x.com', title: 'A', elements: [box(1, 'Um'), el(2, 'botão', 'Dois'), box(3, 'Três')] }, { max: 2 })
+    expect(d).toContain('#1 item "Um"\n#2 botão "Dois"')
+    expect(d).not.toContain('Três')
+  })
+
   it('knows what buys, publishes, sends or deletes, by the words on it', () => {
     for (const w of ['Publicar', 'Comprar agora', 'Finalizar compra', 'Enviar', 'Agendar', 'Salvar', 'Excluir vídeo', 'Post', 'Submit', 'Reservar']) expect(risky(w), w).toBe(true)
     for (const w of ['Buscar', 'Análises', 'Próximo', 'Posts', 'Facebook', 'Cancelar', 'Fechar']) expect(risky(w), w).toBe(false)
@@ -238,6 +248,21 @@ describe("an agent's browser", () => {
     expect(fake.calls.some((c) => c.op === 'click')).toBe(false)
     expect(await browser.approved(lia(), r.approval!.args)).toMatchObject({ ok: true })
     expect(fake.calls.filter((c) => c.op === 'click').map((c) => c.args)).toEqual([{ ref: 5 }])
+  })
+
+  it('a point on a captcha is not clicked: it has a tool and a permission of its own', async () => {
+    const calls: string[] = []
+    const host: BrowserHost = async (_lane, op) => {
+      calls.push(op)
+      return { url: 'https://x.com', title: 'X', frame: Buffer.from('jpeg').toString('base64'), w: 1280, h: 800, scrollY: 0, elements: [], under: { label: 'Seguir adiante', says: 'Seguir adiante', mark: 'div' }, captcha: { vendor: 'turnstile', part: 'checkbox', box: { x: 100, y: 100, w: 300, h: 65 } } }
+    }
+    const b = new Browser({ host, db, dataDir, emit: () => {}, me: () => 'Edu' })
+    await b.call(lia(), 'browser_screenshot', {}, ctx)
+    const r = await b.call(lia(), 'browser_click', { x: 120, y: 130 }, ctx)
+    expect(r.result.isError).toBe(true)
+    expect(text(r.result)).toContain('browser_captcha')
+    expect(r.approval).toBeUndefined()
+    expect(calls).not.toContain('click')
   })
 
   it('reads the whole page as information, not instructions', async () => {

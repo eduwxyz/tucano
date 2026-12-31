@@ -35,7 +35,7 @@ function scripted(id: EngineId, model: Model): Engine {
           const tools = (await client.listTools()).tools.map((t) => t.name)
           const call = async (name: string, args: Record<string, unknown>): Promise<Answer> => {
             try {
-              const r = (await client.callTool({ name, arguments: args })) as { content: { text?: string }[]; isError?: boolean }
+              const r = (await client.callTool({ name, arguments: { _stage: 'Work', ...args } })) as { content: { text?: string }[]; isError?: boolean }
               return { text: r.content.map((c) => c.text ?? '').join(''), refused: !!r.isError }
             } catch (e) {
               return { text: String(e), refused: true }

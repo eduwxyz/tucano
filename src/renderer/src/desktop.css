@@ -79,6 +79,10 @@
   .app.is-focused .topbar :is(.topbar__who, .topbar__topic, .topbar__role, .topbar__mac, .topbar__find, .btn--ghost, .tag) {
     display: none;
   }
+  .app.is-focused .topbar__title > .topbar__name {
+    flex-shrink: 1;
+    max-width: none;
+  }
 
   /* Subtle floating controls on non-conversation views (Settings, Hubs, Board, etc.) when sidebar is hidden. */
   .app:is(.is-collapsed, .is-focused) .desk-corner {
@@ -207,6 +211,11 @@
     .app .topbar__role {
       display: none;
     }
+    /* Those two hidden, only another tag still needs room beside the name. */
+    .app .topbar__title > .topbar__name:not(:has(~ .tag:not(.topbar__role))) {
+      flex-shrink: 1;
+      max-width: none;
+    }
     .app .topbar__mac {
       font-size: 0;
       gap: 0;
@@ -220,6 +229,10 @@
   @container chat (max-width: 460px) {
     .app .topbar__title > span.tag:not(.topbar__mac) {
       display: none;
+    }
+    .app .topbar__title > .topbar__name:not(:has(~ .topbar__mac, ~ button.tag)) {
+      flex-shrink: 1;
+      max-width: none;
     }
     .app .topbar__actions {
       gap: 4px;

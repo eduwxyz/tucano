@@ -2,7 +2,7 @@
 // which conversations an agent may use.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
-import { ALL_CHATS, DESCRIPTION_MAX, NAME_MAX, phoneChat, phoneDigits, type WhatsAppAccess, type WhatsAppChat, type WhatsAppCloudInput, type WhatsAppKind, type WhatsAppNumber } from '../../../shared/whatsapp'
+import { ALL_CHATS, DESCRIPTION_MAX, isGroupChat, NAME_MAX, phoneChat, phoneDigits, type WhatsAppAccess, type WhatsAppChat, type WhatsAppCloudInput, type WhatsAppKind, type WhatsAppNumber } from '../../../shared/whatsapp'
 import { call } from '../rpc'
 import { useStore, type Agent } from '../store'
 import { Modal } from './Modal'
@@ -220,6 +220,7 @@ export function ChatPicker({ n, agent, mode: initial = 'read', onClose, onSubmit
   }
 
   const count = picked.size
+  const search = n.kind === 'cloud' ? L('ui.whatsAppAdd.searchAContact') : L('ui.whatsAppAdd.searchAContactOrGroup')
   const emptyText = (): string => {
     if (query) return L('ui.whatsAppAdd.nothingWithThatNameTryAnother')
     if (chats && chats.length > 0) return L('ui.whatsAppAdd.everyContactHereIsAlreadyAllowed')
@@ -256,7 +257,7 @@ export function ChatPicker({ n, agent, mode: initial = 'read', onClose, onSubmit
             <button type="button" className="btn" disabled={!phoneOk} onClick={addPhone}>{L('ui.whatsAppAdd.addByPhoneNumber')}</button>
           </div>
         )}
-        <input autoFocus={n.kind !== 'cloud'} type="search" value={q} placeholder={L('ui.whatsAppAdd.searchAContact')} aria-label={L('ui.whatsAppAdd.searchAContact')} onChange={(e) => setQ(e.target.value)} />
+        <input autoFocus={n.kind !== 'cloud'} type="search" value={q} placeholder={search} aria-label={search} onChange={(e) => setQ(e.target.value)} />
 
         <div className="member-list wa-picker__list">
           {showAll && (
@@ -265,7 +266,7 @@ export function ChatPicker({ n, agent, mode: initial = 'read', onClose, onSubmit
               <ChatWho all />
               <span className="member__text grow">
                 <strong>{L('ui.whatsAppAdd.everyConversation')}</strong>
-                <span className="muted small">{L('ui.whatsAppAdd.whoeverWritesToTheNumber')}</span>
+                <span className="muted small">{n.kind === 'cloud' ? L('ui.whatsAppAdd.whoeverWritesToTheNumber') : L('ui.whatsAppAdd.whoeverWritesGroupsApart')}</span>
               </span>
               <Answered name={holderOf(ALL_CHATS)} />
             </button>
@@ -276,7 +277,7 @@ export function ChatPicker({ n, agent, mode: initial = 'read', onClose, onSubmit
               <ChatWho chat={c} />
               <span className="member__text grow">
                 <strong className="wa-chat__name">{c.name}</strong>
-                {(c.phone || c.lastAt) && <span className="muted small">{[phoneText(c.phone), c.lastAt ? ago(c.lastAt) : ''].filter(Boolean).join(' · ')}</span>}
+                {(c.phone || c.lastAt || isGroupChat(c.id)) && <span className="muted small">{[isGroupChat(c.id) ? L('ui.whatsAppParts.group') : phoneText(c.phone), c.lastAt ? ago(c.lastAt) : ''].filter(Boolean).join(' · ')}</span>}
               </span>
               <Answered name={holderOf(c.id)} />
             </button>
@@ -297,6 +298,12 @@ export function ChatPicker({ n, agent, mode: initial = 'read', onClose, onSubmit
           <p className="hint hint--warn">
             <Icon name="shield" size={13} />
             {L('ui.whatsAppAdd.withEveryConversationName', { name: agent.name })}
+          </p>
+        )}
+        {mode !== 'read' && [...picked].some(isGroupChat) && (
+          <p className="hint">
+            <Icon name="users" size={13} />
+            {L('ui.whatsAppAdd.inAGroupNameAnswersWhenCalled', { name: agent.name })}
           </p>
         )}
         {error && <p className="note note--error" role="alert">{error}</p>}

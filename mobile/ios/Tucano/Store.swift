@@ -48,6 +48,7 @@ final class Store {
                 connectors = []
                 skills = []
                 drafts.removeAll()
+                draftPresenceRevision += 1
                 openDrafts.removeAll()
                 index = MessageIndex()
                 conversations = []
@@ -136,6 +137,13 @@ final class Store {
 
     private var draftsKey: String { "drafts-\(server.id.uuidString)" }
 
+    // Invalidate inbox rows only when a main draft appears or disappears.
+    private var draftPresenceRevision = 0
+    func hasMainDraft(_ id: String) -> Bool {
+        _ = draftPresenceRevision
+        return drafts[id + "|"] != nil
+    }
+
     @ObservationIgnored private var openDrafts: [String: ChatDraft] = [:]
 
     func draft(_ conversationId: String, thread: String?) -> ChatDraft {
@@ -159,7 +167,9 @@ final class Store {
         guard !stopped && phase != .signedOut else { return }
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
         guard drafts[key] != value else { return }
+        let hadDraft = drafts[key] != nil
         drafts[key] = value
+        if thread == nil && hadDraft != (value != nil) { draftPresenceRevision += 1 }
         UserDefaults.standard.set(drafts, forKey: draftsKey)
     }
 
@@ -466,6 +476,12 @@ final class Store {
     func thread(_ rootId: String) -> [Message] {
         _ = revision
         return index.thread(rootId)
+    }
+
+    /// Every reply of one piece of work (the message that set it off), wherever it is.
+    func job(_ id: String) -> [Message] {
+        _ = revision
+        return index.job(id)
     }
 
     func replies(to rootId: String) -> Int {

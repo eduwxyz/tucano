@@ -6,8 +6,10 @@
 // and the live context again only when it changed.
 import { L, locale } from '../shared/lang'
 import { MENTION } from '../shared/mention-text'
+import { cardText } from '../shared/result'
 import { ACCESS_REQUEST, CODE_SPANS, describeSchedule, REQUEST_ACCOUNT, PROJECTS_DIR, proposalsOf, CONTINUE_IN_DM, type Agent, type AgentApp, type Conversation, type Memory, type Message, type Person, type Routine, type Settings, type Skill } from '../shared/types'
 import type { ToolDef } from './gateway'
+import { WORK_COPY } from './work-copies'
 import { describeQuestions, hasOpenSteps, isNextSteps, questionsOf } from '../shared/questions'
 import { osOf, shellCommand, systemName } from './platform'
 import { kindLabel, levelOf, policyOf, type ActionKind, type Autonomy } from '../shared/actions'
@@ -24,6 +26,12 @@ export type PromptOpts = {
   canRemember?: boolean
   hasComputer?: boolean
   computerOff?: string // it has a computer, but Docker is off right now: what the person has to do
+  lentShell?: boolean // it runs commands on the computer its person lent the server, whether or not that one is on now
+  workplace?: string // where it works, on a server (core/workplace.ts)
+  stages?: boolean // its tools ask which stage of the work each step is in (step-stage.ts)
+  noteMark?: string // what the app's own notes in a tool's answer start with (runs.ts, noteMark)
+  underWay?: string // its own work still under way here (core/under-way.ts)
+  copies?: string // the separate copies of a project it has open here (core/work-copies.ts)
   offline?: string[] // connectors it has access to that aren't connected right now
   // Connectors each person connects for themselves that give this reply no tools: `mine`, the person it is for
   // hasn't connected their account (their DM); `others`, the conversation isn't one person's alone.
@@ -50,6 +58,7 @@ export type PromptOpts = {
   docs?: { path: string; rule: string }[] // the Documentos folders it reaches (docs-tools.ts)
   docsRoutine?: boolean // this run is a routine's: the Documentos section adds the living-document advice
   connectors?: boolean // it has connector tools (Slack, Databricks…)
+  lentShow?: string // the tool that shows a file of a computer lent to this server, when it has one
   people?: Person[] // the Tucano's people; with more than one, the agent is told who they are
   waiting?: Waiting[] // what waits on a person here: approvals asked and questions not answered yet
   doneAside?: string[] // what replies in versions of a message that aren't shown really did, a line each (runs.ts, doneAside)
@@ -77,7 +86,7 @@ export const writingGuide = (me: string): string =>
 // session (Claude Code keeps the first system prompt on resume), so whatever changes on its own
 // goes in liveContext instead.
 export function systemPrompt(opts: PromptOpts): string {
-  const { agent, settings, conversation, peers, canRemember, hasComputer, computerOff, macFolder, web, pageTool, browser, browserLogins, browserProfile, apps, routines, skills, connectors, builderGuide, people } = opts
+  const { agent, settings, conversation, peers, canRemember, hasComputer, computerOff, macFolder, web, pageTool, browser, browserLogins, browserProfile, apps, routines, skills, connectors, lentShow, builderGuide, people } = opts
   const me = settings.workspaceName || L('core.context.user')
   const policy = policyOf(agent, settings, opts.forOther)
   // A closed channel and a conversation between two people say who reads them: an agent that takes everyone
@@ -145,7 +154,11 @@ export function systemPrompt(opts: PromptOpts): string {
         L('core.context.whenYouFindAWayOfDoingSomething', { me }),
       toolsLine(me, levelOf(policy), policy.guard),
       connectors && readingData(me),
-      hasComputer
+      lentShow && L('core.context.toShowFromALentComputer', { lentShow }),
+      opts.noteMark && L('core.context.noteMark', { me, mark: opts.noteMark }),
+      opts.stages && L('core.stepStage.rule', { me }),
+      (opts.lentShell || (hasComputer && agent.computerKind === 'mac')) && L('core.workCopy.rule', { me, tool: WORK_COPY.name }),
+      hasComputer || opts.lentShell
         ? L('core.context.dontSayYouDidSomethingNone')
         : L('core.context.youHaveNoShellAndNoAccess')
     ]
@@ -166,7 +179,7 @@ function docsSection(folders: { path: string; rule: string }[], routine = false)
 // What changes on its own between replies: it goes at the top of the transcript, and a kept session
 // gets it again (whole, after what it already has) only when it changed, so a new memory or a page
 // in the wiki doesn't end every agent's session. '' when there's nothing.
-export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'ownAccounts' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people' | 'waiting' | 'doneAside'>): string {
+export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'ownAccounts' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people' | 'waiting' | 'doneAside' | 'workplace' | 'underWay' | 'copies'>): string {
   const { settings, memories, offline, ownAccounts, routines, skills, builder, team, wiki, docs, docsRoutine, people, waiting, doneAside } = opts
   const me = settings.workspaceName || L('core.context.user')
   const parts = [
@@ -186,6 +199,9 @@ export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'of
     doneAside?.length && `${L('core.context.doneInAnotherVersion', { me })}\n${doneAside.map((line) => `- ${line}`).join('\n')}`,
     offline?.length &&
       L('core.context.disconnectedConnectorsYou', { offline: offline.join(', '), offlineCount: offline.length, me }),
+    opts.workplace,
+    opts.underWay,
+    opts.copies,
     ownAccounts?.mine.length &&
       L('core.context.eachPersonsAccountsMineHere', { mine: ownAccounts.mine.join(', '), me, hasAsk: !!ownAccounts.ask, requestAccount: REQUEST_ACCOUNT }),
     ownAccounts?.others.length &&
@@ -253,7 +269,7 @@ export function readingData(me: string): string {
   ].join('\n')
 }
 
-// The language of the app is the one agents answer in, unless the person writes in another.
+// Agents answer in the language the person writes in. The app's is only for when there is no telling.
 export function replyLanguage(me: string): string {
   return L('core.context.replyLanguage', { me })
 }
@@ -486,6 +502,7 @@ export function transcriptBlocks(opts: TranscriptOpts): { blocks: string[]; bloc
   const body = (m: Message): string =>
     [
       m.text.trim(),
+      m.run?.result && L('core.context.resultCardUnderIt', { card: cardText(m.run.result) }),
       ...(images?.get(m.id) ?? []).map((n) => L('core.context.attachedImageN', { n })),
       ...(files?.get(m.id) ?? []).map((n) => L('core.context.attachedFileN', { n })),
       questionsOf(m.run).some(isNextSteps) && nextStepsLine(m),

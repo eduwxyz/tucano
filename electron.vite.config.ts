@@ -1,6 +1,7 @@
 import { defineConfig } from 'electron-vite'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { controlList, nameControls } from './scripts/lib/usage-controls.mjs'
 
 // Each bundle carries the catalog messages of its own code (locales/, ids grouped by where they
 // are used): the window doesn't carry the agents' prompts, the core doesn't carry the window's
@@ -17,7 +18,7 @@ const catalogPart = (groups: string[]): Plugin => ({
 
 export default defineConfig({
   main: {
-    plugins: [catalogPart(['core', 'main', 'server', 'shared'])],
+    plugins: [catalogPart(['core', 'main', 'server', 'shared']), controlList()],
     // The usage data's write-only key (src/core/usage-telemetry.ts), from the environment the build runs
     // in. Never in the repository: a build without it sends no usage data at all.
     define: { __TUCANO_TELEMETRY_SECRET__: JSON.stringify(process.env['TUCANO_TELEMETRY_SECRET'] ?? '') },
@@ -37,7 +38,7 @@ export default defineConfig({
     }
   },
   renderer: {
-    plugins: [catalogPart(['ui', 'shared']), react()],
+    plugins: [catalogPart(['ui', 'shared']), nameControls(), react()],
     build: { minify: true }
   }
 })

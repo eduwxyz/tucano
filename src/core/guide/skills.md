@@ -23,6 +23,7 @@ Pra um agente que cuida das skills, ligue **As skills que ele propõe entram soz
 - Cada mudança fica no **Histórico** da skill, com **Voltar a esta** pra restaurar uma versão.
 - **Como está indo** mostra como as respostas que usaram a skill terminaram.
 - **Arquivar** tira de uso e guarda em **Arquivadas** (com **Reativar**). **Apagar** some de vez.
+- Pra arquivar várias de uma vez (dono ou admin, no computador ou no navegador): marque as skills na lista, ou **Selecionar todas** e desmarque as que ficam, clique em **Arquivar** e confirme.
 
 ## Quando dá errado
 - O agente não usa a skill: confira em **Quem usa** se ele está incluído e se o **Quando usar** descreve bem a situação.

@@ -6,6 +6,7 @@ import { GATEWAY_NAME } from './claude'
 import { lastLines, num, parseJson, runCli, type Parser } from './cli'
 import type { Engine, EngineEvent, Turn, TurnImage, Usage } from './types'
 import { L } from '../../shared/lang'
+import { wholeText } from '../../shared/whole-characters'
 
 // Grok Build, the `grok` CLI, on the grok.com subscription (~/.grok/auth.json),
 // not an xAI API key. Headless (`--prompt-file --output-format streaming-json`)
@@ -182,7 +183,7 @@ export function grokPrompt(turn: Pick<Turn, 'prompt' | 'images'>): { name: strin
   const blocks: Record<string, unknown>[] = []
   if (turn.prompt.trim()) blocks.push({ type: 'text', text: turn.prompt })
   for (const img of images) blocks.push(imageBlock(img))
-  return { name: 'prompt.json', body: JSON.stringify(blocks) }
+  return { name: 'prompt.json', body: JSON.stringify(blocks, wholeText) }
 }
 
 function imageBlock(img: TurnImage): Record<string, unknown> {
@@ -271,7 +272,7 @@ export function grokCleanup(dirs: GrokTurnDirs): void {
     }
 }
 
-// `grok models` prints "You are logged in with grok.com.", "You are using
+// `grok models` prints "You are logged in with grok.com." (cursor.com, with a Cursor account), "You are using
 // XAI_API_KEY." or "You are not authenticated.", then a line per model,
 // "* grok-4.7 (default)" or "- grok-4.6", listed even when signed out.
 export function parseGrokModels(out: string): string[] {
@@ -285,7 +286,7 @@ export function parseGrokModels(out: string): string[] {
 
 export function grokLogin(out: string): { loggedIn: boolean; plan: boolean } {
   if (/not signed in|not logged in|not authenticated/i.test(out)) return { loggedIn: false, plan: false }
-  const plan = /logged in with grok\.com/i.test(out)
+  const plan = /logged in with (?:grok|cursor)\.com/i.test(out)
   const models = parseGrokModels(out)
   return { loggedIn: plan || (models.length > 0 && /logged in|api[ _]key/i.test(out)), plan }
 }
