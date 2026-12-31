@@ -223,6 +223,20 @@ struct DecisionCardTests {
         #expect(!request.canRemember(viewer: admin, owner: owner))
     }
 
+    @Test("What can be allowed for good is what the server says, wherever the action runs")
+    func serverSaysAlways() throws {
+        for (connector, tool) in [("navegador", "browser_click"), ("whatsapp", "whatsapp_send"), ("laptop", "node_bash")] {
+            var request = try fixture("access", as: Approval.self)
+            request.connectorId = connector
+            request.tool = tool
+            request.args = [:]
+            request.canAlways = true
+            #expect(request.decision(approve: true, always: true)?["always"] == .bool(true))
+            request.canAlways = false
+            #expect(request.decision(approve: true, always: true)?["always"] == nil)
+        }
+    }
+
     @Test("A write grant has two choices, neither of which remembers a generic tool approval")
     func access() throws {
         var request = try fixture("access", as: Approval.self)

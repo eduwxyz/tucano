@@ -42,10 +42,10 @@ export function needsFullApp(a: Approval): boolean {
     ((a.tool === 'request_access' || a.tool === 'connect_account') && !a.connectorId)
 }
 
+// Which tools can be allowed for good is the server's to say (src/shared/always.ts): a list here
+// would hide the ones it learns to allow, like a site's captchas or a WhatsApp conversation.
 export function mayRemember(a: Approval): boolean {
-  return a.canAlways && !a.highRisk && !a.account && !a.computerOwner && !needsFullApp(a) &&
-    !['open_pr', 'request_access', 'connect_account', 'composio_remote_workbench', 'composio_remote_bash_tool', 'node_approved'].includes(a.tool.toLowerCase()) &&
-    !['navegador', 'apps', 'whatsapp'].includes(a.connectorId)
+  return a.canAlways && !a.highRisk && !a.account && !['request_access', 'connect_account'].includes(a.tool) && !needsFullApp(a)
 }
 
 export type AccessChoice = 'ask' | 'allow' | 'read' | 'refuse'

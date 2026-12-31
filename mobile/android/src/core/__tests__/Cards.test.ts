@@ -150,4 +150,12 @@ describe('approval cards', () => {
     expect(approvalParams(a.copy({ state: 'expired' }), true)).toBeNull()
     expect(approvalParams(a.copy({ tool: 'create_issue', highRisk: true }), true, null, true)).toEqual(approved)
   })
+
+  test('what can be allowed for good is what the server says, wherever the action runs', () => {
+    for (const asked of [{ connectorId: 'navegador', tool: 'browser_click' }, { connectorId: 'whatsapp', tool: 'whatsapp_send' }, { connectorId: 'laptop', tool: 'node_bash', computerOwner: 'p' }]) {
+      const each = a.copy({ ...asked, args: {}, canAlways: true })
+      expect(approvalParams(each, true, null, true)).toEqual({ id: a.id, decision: 'approved', always: true })
+      expect(approvalParams(each.copy({ canAlways: false }), true, null, true)).toEqual({ id: a.id, decision: 'approved' })
+    }
+  })
 })

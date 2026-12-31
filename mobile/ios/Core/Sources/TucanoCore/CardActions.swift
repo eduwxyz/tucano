@@ -44,10 +44,10 @@ extension Approval {
         ((isAccess || isConnection) && connectorId.isEmpty) ||
         (isAccess && !asksForWrite && (args["level"] != .string("read") || args["noReadOnly"] == .bool(true)))
     }
+    /// Which tools can be allowed for good is the server's to say (src/shared/always.ts): a list here
+    /// would hide the ones it learns to allow, like a site's captchas or a WhatsApp conversation.
     public var mayRemember: Bool {
-        canAlways && !highRisk && account == nil && computerOwner == nil && !isAccess && !isConnection && !needsFullApp &&
-        !["navegador", "apps", "whatsapp"].contains(connectorId) &&
-        !["open_pr", "composio_remote_workbench", "composio_remote_bash_tool", "node_approved"].contains(tool.lowercased())
+        canAlways && !highRisk && account == nil && !isAccess && !isConnection && !needsFullApp
     }
 
     /// A requester may approve their own action without being allowed to change the agent's rules.

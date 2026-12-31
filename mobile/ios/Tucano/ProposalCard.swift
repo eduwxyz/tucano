@@ -173,7 +173,7 @@ private struct ProposalCard: View {
         VStack(alignment: .leading, spacing: 10) {
             heading
             if let reason = proposal.reason, !reason.isEmpty {
-                Text(reason).font(.callout).foregroundStyle(Theme.text2).lineLimit(3)
+                Text(reason).font(.callout).foregroundStyle(Theme.text2).lineLimit(3).fixedSize(horizontal: false, vertical: true)
             }
             status
             if proposal.kind == .unknown || messageId.isEmpty || index < 0 {

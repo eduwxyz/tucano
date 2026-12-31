@@ -75,13 +75,13 @@ struct ApprovalCard: View {
                     AgentFace(agent: agent, size: 36)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(title).font(.headline).fixedSize(horizontal: false, vertical: true)
-                        if let by = approval.requestedBy, store.isShared {
+                        if let by = approval.requestedBy, by != store.you, store.isShared {
                             Text("a pedido de \(store.name(ofPerson: by))").font(.caption).foregroundStyle(Theme.text2)
                         }
                         if let behalf = approval.behalf { Text(behalf).font(.caption).foregroundStyle(Theme.text2) }
                     }
                 }
-                if !approval.why.isEmpty { Text(approval.why).font(.callout).foregroundStyle(Theme.text2) }
+                if !approval.why.isEmpty { Text(approval.why).font(.callout).foregroundStyle(Theme.text2).fixedSize(horizontal: false, vertical: true) }
                 if !approval.isOpen() {
                     outcome
                 } else if !store.canDecide(approval) {
