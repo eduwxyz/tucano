@@ -51,7 +51,7 @@ export const Navigation = {
     const host = u.host?.toLowerCase()
     if (host === undefined) return false
     const server = parseURI(of)?.host?.toLowerCase()
-    if (server === undefined) return false
+    if (server === undefined || server.split('.').length < 3) return false
     if (!host.endsWith(`-${server}`)) return false
     const port = host.slice(0, host.length - server.length - 1)
     return port.length >= 2 && port.length <= 5 && /^[0-9]+$/.test(port)

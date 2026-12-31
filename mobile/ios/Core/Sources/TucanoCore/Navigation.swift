@@ -24,6 +24,7 @@ public enum Navigation: Equatable, Sendable {
     /// One of the server's preview addresses: <port>-<its host>, over https.
     public static func isPreview(_ url: URL, of origin: URL) -> Bool {
         guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased(), let server = origin.host?.lowercased() else { return false }
+        guard server.split(separator: ".").count >= 3 else { return false }
         guard host.hasSuffix("-" + server) else { return false }
         let port = host.dropLast(server.count + 1)
         return (2...5).contains(port.count) && port.allSatisfy(\.isASCII) && port.allSatisfy(\.isNumber)
