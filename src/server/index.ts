@@ -423,9 +423,11 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
       if (r.status === 'owner') return authed(req, res, url, { owner: true, role: 'owner' })
       if (r.status === 'person') return authed(req, res, url, { person: r.person.id, role: r.person.role })
       if (r.status === 'blocked') return void res.writeHead(429, { ...BASE_HEADERS, 'retry-after': '600' }).end()
+      // Before "no access": a removed key is a device its person signed out too, and their email signs them in again.
+      // For someone taken out of the team, the way back says the email isn't in it.
+      if (accountNavigation(req, url)) return accounts.start(req, res, pageLang(req, url.searchParams.get('lang')), { type: 'entrar' })
       // Someone removed: their page says so (the bridge reads the 401), and nothing more.
       if (r.status === 'removed') return htmlPage(res, NO_ACCESS_PAGE, 401)
-      if (accountNavigation(req, url)) return accounts.start(req, res, pageLang(req, url.searchParams.get('lang')), { type: 'entrar' })
       res.writeHead(401, { ...BASE_HEADERS, 'content-type': 'text/plain; charset=utf-8' }).end(UNAUTHORIZED_TEXT)
     })
     .catch((e: unknown) => {
