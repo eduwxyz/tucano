@@ -42,9 +42,9 @@ describe('the app in English', () => {
     const conv = { id: 'd1', kind: 'dm' as const, name: 'a1', members: ['a1'] }
     const en = systemPrompt({ agent: lia, settings: { workspaceName: 'Edu', context: '' }, conversation: conv, peers: [] })
     expect(en).toContain('You are Lia (@lia)')
-    expect(en).toContain('- Reply in English, unless Edu writes to you in another language.')
+    expect(en).toContain('- Write in the language Edu wrote the last message in')
 
     setLang('pt')
-    expect(systemPrompt({ agent: lia, settings: { workspaceName: 'Edu', context: '' }, conversation: conv, peers: [] })).toContain('- Responda em português do Brasil')
+    expect(systemPrompt({ agent: lia, settings: { workspaceName: 'Edu', context: '' }, conversation: conv, peers: [] })).toContain('- Escreva na língua em que Edu escreveu a última mensagem')
   })
 })

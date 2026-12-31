@@ -45,6 +45,9 @@ export type EngineEvent =
   | { type: 'progress'; tokens: number; cacheRead?: number }
   // A web search or page read the CLI did on its own (not through the gateway).
   | { type: 'web'; action: 'search' | 'fetch'; detail: string }
+  // A call to the gateway made by a helper the harness opened by itself (Claude Code's subagents), by the id
+  // the call carries: what's meant for the agent waits for a call of its own.
+  | { type: 'helper'; call: string }
   | { type: 'quota'; quota: Quota } // the subscription's usage windows, when the CLI tells
   // The harness summed up the session's history to make room: its context in tokens before, when it
   // says, and after.

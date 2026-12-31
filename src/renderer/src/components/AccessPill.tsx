@@ -16,7 +16,7 @@ export interface PillOption<T extends string> {
 }
 
 // `placeholder`: what the pill says while no option is picked yet (a tool with no class).
-export function AccessPill<T extends string>({ value, options, label, onChange, disabled = false, placeholder }: { value: T | null; options: PillOption<T>[]; label: string; onChange: (v: T) => void; disabled?: boolean; placeholder?: string }): ReactNode {
+export function AccessPill<T extends string>({ value, options, label, onChange, disabled = false, placeholder, 'data-ui': of }: { value: T | null; options: PillOption<T>[]; label: string; onChange: (v: T) => void; disabled?: boolean; placeholder?: string; 'data-ui'?: string }): ReactNode {
   const [open, setOpen] = useState(false)
   const [at, setAt] = useState<CSSProperties>({})
   const root = useRef<HTMLSpanElement>(null)
@@ -48,7 +48,7 @@ export function AccessPill<T extends string>({ value, options, label, onChange, 
     setOpen(!open)
   }
   return (
-    <span className={`pill-pick ${open ? 'is-open' : ''}`} ref={root}>
+    <span className={`pill-pick ${open ? 'is-open' : ''}`} ref={root} data-ui-of={of}>
       <button type="button" className={`pill-pick__btn tone-${current.tone}`} aria-haspopup="true" aria-expanded={open} aria-label={`${label}: ${current.label}`} disabled={disabled} onClick={toggle}>
         {current.label}
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>

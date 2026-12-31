@@ -7,6 +7,8 @@ import { useDesktopLayout, type Density } from './DesktopBar'
 import { isHolidaySeason } from '../../../shared/holiday'
 import { L, LANGS, langName, locale } from '../../../shared/lang'
 import { nodeOf } from '../../../shared/node-link'
+import { lentWords } from '../lent'
+import { WORKPLACES, workplaceOf, workplaceOnGrant, type Workplace } from '../../../shared/workplace'
 import { hasMonthlyLimit, safeLimit, SUGGESTED_LIMIT } from '../../../shared/limits'
 import { instructionLengthNote } from '../../../shared/instructions'
 import { skillGroup, skillOrigin } from '../../../shared/skill-groups'
@@ -48,7 +50,7 @@ import {
   shareComputer,
   updateSettings,
   setViewMode,
-  setClassifierKey,
+  setBrowserProxy, setClassifierKey,
   browserAction,
   browserProfiles,
   setTelegramToken,
@@ -109,7 +111,7 @@ import { AgentWhatsApp } from './WhatsAppAgent'
 import { HarnessesPane } from './HarnessKeys'
 import { TracesPane } from './Traces'
 import { voiceRefusal } from '../../../shared/voice'
-import { computerOfRule, kindOfRule, toolAsks } from '../../../shared/always'
+import { captchaAsked, computerOfRule, kindOfRule, toolAsks } from '../../../shared/always'
 import { ACTION_KINDS, actionHint, actionMode, AUTONOMY_LEVELS, autonomyHint, autonomyLabel, COMPUTADOR, guardOf, kindLabel, modeLabel, shellActions, type ActionKind, type ActionMode, type ActionRules, type Autonomy, type Policy } from '../../../shared/actions'
 import { useVoice, VOICE_CHOICES, VOICE_WHERE, VoiceSetup } from './VoiceSetup'
 import { HermesImport } from './HermesImport'
@@ -659,6 +661,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   // Agents are the admins': a member sees the page, changes nothing.
   const admin = useStore(amAdmin)
   const name = draft.name || L('ui.pages.agent')
+  // What happens to the agent is asked and told by the name it has: another one can be in the field, unsaved.
+  const savedName = existing?.name ?? draft.name
 
   // Opened from Aprovações' "always allow" link: those rules open and come into view.
   const [rulesOpen, setRulesOpen] = useState(() => !!id && rulesFor === id)
@@ -686,14 +690,17 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
     return () => watch.disconnect()
   }, [isNew])
 
-  const archive = (): void =>
+  const archive = (): void => {
+    // The menu keeps this function from when it opened, and the name may have been saved since.
+    const nameNow = agentById(getState(), draft.id)?.name ?? savedName
     void confirmDialog({
-      title: L('ui.pages.archiveName', { name: draft.name }),
+      title: L('ui.pages.archiveName', { name: nameNow }),
       body: L('ui.pages.itLeavesTheSidebarAndStops'),
-      confirm: L('ui.pages.archiveName2', { name: draft.name })
+      confirm: L('ui.pages.archiveName2', { name: nameNow })
     }).then((ok) => {
       if (ok) void archiveAgent(draft.id, true)
     })
+  }
   const menuItems: MenuItem[] = [
     ...(!isNew && !archived ? [{ label: L('ui.pages.openDm'), icon: 'thread' as const, onClick: () => void openDm(draft.id) }] : []),
     ...(admin && !isNew && !archived && existing?.kind !== 'tuca' && existing?.specialty?.state !== 'studying' ? [{ label: L('ui.specialty.specialize'), icon: 'book' as const, onClick: () => setSpecOpen(true) }] : []),
@@ -796,17 +803,17 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
         <div className="archived-banner">
           <Icon name="trash" size={15} />
           <span className="grow">
-            <strong>{L('ui.pages.nameWasDeleted', { name: draft.name })}</strong> {L('ui.pages.itsMessagesRemainInConversations')}
+            <strong>{L('ui.pages.nameWasDeleted', { name: savedName })}</strong> {L('ui.pages.itsMessagesRemainInConversations')}
           </span>
         </div>
       ) : archived && (
         <div className="archived-banner">
           <Icon name="archive" size={15} />
           <span className="grow">
-            <strong>{L('ui.pages.nameIsArchived', { name: draft.name })}</strong> {L('ui.pages.itDoesntReplyDoesntRunRoutines')}
+            <strong>{L('ui.pages.nameIsArchived', { name: savedName })}</strong> {L('ui.pages.itDoesntReplyDoesntRunRoutines')}
           </span>
           {admin && existing?.kind !== 'tuca' && (
-            <button className="btn btn--sm btn--ghost" onClick={() => void confirmDeleteAgent(draft)}>
+            <button className="btn btn--sm btn--ghost" onClick={() => void confirmDeleteAgent({ handle: existing?.handle ?? draft.handle, id: draft.id, name: savedName })}>
               {L('ui.pages.deleteForGood')}
             </button>
           )}
@@ -872,8 +879,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                   )}
                 </p>
               )}
-              {/* Cursor's models carry the effort in the name (…-high, …-xhigh): no separate pick. */}
-              {engine !== 'cursor' && (
+              {/* Cursor's models carry the effort in the name (…-high, …-xhigh): no separate pick. Grok Build's don't. */}
+              {(engine !== 'cursor' || engineStatus.grokBuild) && (
                 <Row label={L('ui.pages.reasoningEffort')} sub={L('ui.pages.moreEffortMeansLongerReasoning')}>
                   <div className="segmented" role="radiogroup" aria-label={L('ui.pages.reasoningEffort')}>
                     {EFFORTS.map((ef) => (
@@ -1146,8 +1153,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                               className="link link--quiet"
                               onClick={() =>
                                 void confirmDialog({
-                                  title: L('ui.pages.deleteTheTeamsLoginsInName', { name: draft.name }),
-                                  body: L('ui.pages.onlyTheTeamsProfileIsCleared', { name: draft.name }),
+                                  title: L('ui.pages.deleteTheTeamsLoginsInName', { name: savedName }),
+                                  body: L('ui.pages.onlyTheTeamsProfileIsCleared', { name: savedName }),
                                   confirm: L('ui.pages.deleteTheTeamsLogins'),
                                   danger: true
                                 }).then((ok) => ok && browserAction(draft.id, 'clear', 'team'))
@@ -1168,8 +1175,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                           className="link link--quiet"
                           onClick={() =>
                             void confirmDialog({
-                              title: L('ui.pages.deleteTheLoginsInNameSBrowser', { name: draft.name }),
-                              body: L('ui.pages.loginsCookiesHistoryAndDownloaded', { name: draft.name }),
+                              title: L('ui.pages.deleteTheLoginsInNameSBrowser', { name: savedName }),
+                              body: L('ui.pages.loginsCookiesHistoryAndDownloaded', { name: savedName }),
                               confirm: L('ui.pages.deleteLogins'),
                               danger: true
                             }).then((ok) => ok && browserAction(draft.id, 'clear'))
@@ -1213,12 +1220,14 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
               kind={draft.computer ? (draft.computerKind ?? 'linux') : 'none'}
               onChange={(k) => patch({ computer: k !== 'none', computerKind: k === 'none' ? (draft.computerKind ?? 'linux') : k }, true)}
               grants={draft.grants}
+              where={workplaceOf(draft)}
+              onWhere={(workplace) => patch({ workplace }, true)}
               onGrant={(id, on) => {
                 const next = { ...draft.grants }
                 if (on) next[id] = 'read_write'
                 else delete next[id]
                 // An admin's page saves the agent itself (its draft keeps the change); anyone else's computer goes through the core.
-                if (admin) patch({ grants: next }, true)
+                if (admin) patch({ grants: next, ...(on ? { workplace: workplaceOnGrant(draft, connectors) } : {}) }, true)
                 else shareComputer(id, agentsWith(id, draft.id, on))
               }}
             />
@@ -1298,22 +1307,48 @@ function WhereRow({ icon, name, sub, children }: { icon: IconName; name: ReactNo
 }
 
 // "Nina trabalha no servidor e no MacBook de Ana.": where its commands run, in one line, over the rows that change it.
-export function whereSummary(o: { name: string; server: boolean; kind: ComputerChoice; runs: boolean; lent: { name: string; on: boolean }[] }): string {
+export function whereSummary(o: { name: string; server: boolean; kind: ComputerChoice; runs: boolean; lent: { name: string; on: boolean }[]; where?: Workplace }): string {
   const places: string[] = []
   if (o.runs && o.kind === 'linux') places.push(o.server ? L('ui.pages.inAnIsolatedLinuxOnTheServer') : L('ui.pages.inAnIsolatedLinuxOnThisComputer'))
   if (o.runs && o.kind === 'mac') places.push(o.server ? L('ui.pages.rightOnTheServer2') : L('ui.pages.rightOnThisComputer'))
-  for (const c of o.lent) places.push(L('ui.pages.onName', { name: c.name }) + (c.on ? '' : L('ui.pages.offRightNow')))
-  const and = L('ui.pages.and')
-  const list = places.length > 1 ? `${places.slice(0, -1).join(', ')}${and}${places[places.length - 1]}` : places[0]
-  const head = list
-    ? L('ui.pages.nameWorksList', { name: o.name, list })
+  const onLent = o.lent.map((c) => L('ui.pages.onName', { name: c.name }) + (c.on ? '' : L('ui.pages.offRightNow')))
+  const listed = (all: string[]): string => (all.length > 1 ? `${all.slice(0, -1).join(', ')}${L('ui.pages.and')}${all.at(-1)}` : (all[0] ?? ''))
+  const list = listed([...places, ...onLent])
+  // Two places to work and a choice between them (shared/workplace.ts): said as it was chosen.
+  const chosen = places.length && onLent.length ? o.where : undefined
+  const server = places[0] ?? ''
+  const there = listed(onLent)
+  const head =
+    chosen === 'computer_first' ? L('ui.pages.nameWorksLentFirst', { name: o.name, lent: there, server, many: onLent.length > 1 })
+    : chosen === 'computer_only' ? L('ui.pages.nameWorksOnlyLent', { name: o.name, lent: there })
+    : chosen === 'server' ? L('ui.pages.nameWorksServerFirst', { name: o.name, server, lent: there })
+    : list ? L('ui.pages.nameWorksList', { name: o.name, list })
     : L('ui.pages.nameRunsCommandsOnNoComputer', { name: o.name })
   const lent = o.lent.length ? L('ui.pages.onALentComputerOnlyWhenWorking') : ''
   const brain = o.server ? L('ui.pages.itsConversationsAndMemory') : ''
   return head + lent + brain
 }
 
-function ComputerCard({ agentId, name, kind, onChange, grants, onGrant }: { agentId: string; name: string; kind: ComputerChoice; onChange: (k: ComputerChoice) => void; grants: Agent['grants']; onGrant: (connectorId: string, on: boolean) => void }): ReactNode {
+// Where it works, when it has the server and a computer lent to it to pick from (shared/workplace.ts).
+const WORKPLACE = (): Record<Workplace, { label: string; hint: string }> => ({
+  computer_first: { label: L('ui.pages.workplaceComputerFirst'), hint: L('ui.pages.workplaceComputerFirstHint') },
+  computer_only: { label: L('ui.pages.workplaceComputerOnly'), hint: L('ui.pages.workplaceComputerOnlyHint') },
+  server: { label: L('ui.pages.workplaceServer'), hint: L('ui.pages.workplaceServerHint') },
+  agent: { label: L('ui.pages.workplaceAgent'), hint: L('ui.pages.workplaceAgentHint') }
+})
+
+function WorkplaceRow({ where, onChange }: { where: Workplace; onChange: (w: Workplace) => void }): ReactNode {
+  const team = useStore((s) => s.people.length > 1)
+  const admin = useStore(amAdmin)
+  const texts = WORKPLACE()
+  return (
+    <Row className="lrow--pick" label={L('ui.pages.workplace')} sub={texts[where].hint + (team ? L('ui.pages.workplaceOnATeam') : '')}>
+      <Select aria-label={L('ui.pages.workplace')} value={where} disabled={!admin} onChange={(v) => v && onChange(v as Workplace)} options={WORKPLACES.map((w) => ({ value: w, label: texts[w].label }))} />
+    </Row>
+  )
+}
+
+function ComputerCard({ agentId, name, kind, onChange, grants, onGrant, where, onWhere }: { agentId: string; name: string; kind: ComputerChoice; onChange: (k: ComputerChoice) => void; grants: Agent['grants']; onGrant: (connectorId: string, on: boolean) => void; where: Workplace; onWhere: (w: Workplace) => void }): ReactNode {
   const info = useStore((s) => computerOf(s, agentId))
   // Looking is anyone's; starting, stopping, erasing and opening its folder, the admins'.
   const admin = useStore(amAdmin)
@@ -1333,7 +1368,9 @@ function ComputerCard({ agentId, name, kind, onChange, grants, onGrant }: { agen
   const state = on ? (info && info.state !== 'off' ? info.state : 'stopped') : 'off'
   const st = COMPUTER_STATE()[state]!
   const lent = useStore(lentComputers)
-  const summary = whereSummary({ name, server, kind, runs: kind !== 'none' && !(kind === 'linux' && !isolated), lent: server ? lent.filter((c) => (grants[c.id] ?? 'none') !== 'none').map((c) => ({ name: c.name, on: c.status === 'connected' })) : [] })
+  const runs = kind !== 'none' && !(kind === 'linux' && !isolated)
+  const given = server ? lent.filter((c) => (grants[c.id] ?? 'none') !== 'none') : []
+  const summary = whereSummary({ name, server, kind, runs, lent: given.map((c) => ({ name: c.name, on: c.status === 'connected' })), where })
 
   return (
     <Section
@@ -1485,7 +1522,7 @@ function ComputerCard({ agentId, name, kind, onChange, grants, onGrant }: { agen
         </>
       )}
       </div>}
-      {server && <LentRows grants={grants} onGrant={onGrant} />}
+      {server && <LentRows grants={grants} onGrant={onGrant}>{runs && given.length > 0 && <WorkplaceRow where={where} onChange={onWhere} />}</LentRows>}
     </Section>
   )
 }
@@ -1500,7 +1537,7 @@ const lentComputers = (s: { connectors: Connector[]; people: { id: string; name:
     if (!node) return []
     const owner = node.owner ?? boss ?? ''
     return [{ ...c, owner, ownerName: s.people.find((p) => p.id === owner)?.name ?? L('ui.pages.someone'), mine: owner === s.you }]
-  }).sort((a, b) => Number(b.mine) - Number(a.mine)) // the viewer's own first
+  }).sort((a, b) => Number(b.mine) - Number(a.mine) || Number(b.status === 'connected') - Number(a.status === 'connected')) // the viewer's own first, and of those the ones connected
 }
 // The ones the viewer lent: theirs to give to agents.
 const myComputers = (s: Parameters<typeof lentComputers>[0]): Lent[] => lentComputers(s).filter((c) => c.mine)
@@ -1594,7 +1631,7 @@ function MyComputers(): ReactNode {
             <div className="row">
               <Icon name="laptop" size={15} />
               <strong className="grow">{c.name}</strong>
-              <span className={`tag ${c.status === 'connected' ? 'tag--ok' : ''}`}>{c.status === 'connected' ? L('ui.pages.connected') : L('ui.pages.offTheTucanoAppIsClosedThere')}</span>
+              <span className={`tag ${c.status === 'connected' ? 'tag--ok' : ''}`}>{lentWords(c)}</span>
             </div>
             <ComputerAgents connectorId={c.id} />
           </div>
@@ -1607,7 +1644,7 @@ function MyComputers(): ReactNode {
 // On a server, in an agent's "Onde trabalha": every computer lent to the server, connected or off. The viewer's own
 // turn on and off for this agent; someone else's only show, since only whoever lent one picks its agents
 // (core/people.ts shareComputer). With none of the viewer's lent, how to lend it.
-function LentRows({ grants, onGrant }: { grants: Agent['grants']; onGrant: (connectorId: string, on: boolean) => void }): ReactNode {
+function LentRows({ grants, onGrant, children }: { grants: Agent['grants']; onGrant: (connectorId: string, on: boolean) => void; children?: ReactNode }): ReactNode {
   const lent = useStore(lentComputers)
   const mine = lent.some((c) => c.mine)
   return (
@@ -1623,7 +1660,7 @@ function LentRows({ grants, onGrant }: { grants: Agent['grants']; onGrant: (conn
             sub={
               <>
                 {c.mine ? L('ui.pages.lentByYou') : L('ui.pages.lentByOwnername', { ownerName: c.ownerName })} ·{' '}
-                <span className={`where-row__dot ${live ? 'is-on' : ''}`} aria-hidden /> {live ? L('ui.pages.connected2') : L('ui.pages.off')}
+                <span className={`where-row__dot ${live ? 'is-on' : ''}`} aria-hidden /> {lentWords(c)}
               </>
             }
           >
@@ -1632,6 +1669,7 @@ function LentRows({ grants, onGrant }: { grants: Agent['grants']; onGrant: (conn
           </WhereRow>
         )
       })}
+      {children}
       {mine ? (
         <div className="where-foot muted small">
           <Icon name="laptop" size={13} />
@@ -2072,6 +2110,7 @@ export function approvalWhat(a: Approval): string {
   if (a.tool === CONNECT_ACCOUNT) return L('ui.pages.connectTheConnectornameAccount', { connectorName: a.connectorName })
   if (a.connectorId === COMPUTADOR) return shellActions(String(a.args['command'] ?? '')).map(kindLabel).join(', ') || L('ui.pages.runACommand')
   if (a.tool === 'open_pr') return L('ui.pages.openAPullRequest')
+  if (captchaAsked(a)) return L('ui.pages.solveTheCaptchaOf', { site: captchaAsked(a) })
   if (a.connectorId === 'navegador') return L('ui.pages.clickInTheBrowser')
   if (a.connectorId === 'apps') return L('ui.pages.clickInApp2', { app: String(a.args['app'] ?? 'app'), app2: String(a.args['app'] ?? 'an app') })
   return cap(toolWords(a.tool))
@@ -3413,13 +3452,14 @@ function ReserveModel({ draft, patch }: { draft: Agent; patch: (p: Partial<Agent
   )
 }
 
-export function ModelSelect(p: { value: string; onChange: (v: string) => void; jev?: boolean; engines?: EngineId[] }): ReactNode {
+export function ModelSelect(p: { value: string; onChange: (v: string) => void; jev?: boolean; engines?: EngineId[]; 'data-ui'?: string }): ReactNode {
   return <ModelPicker {...p} />
 }
 
 // `label` names it for a screen reader when no text sits next to it (a card's action, say).
-export function Toggle({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string }): ReactNode {
-  return <button className={`toggle ${on ? 'is-on' : ''}`} role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} />
+// `data-ui`: the name of where it is, written by the build for the usage data (scripts/lib/usage-controls.mjs).
+export function Toggle({ on, onChange, disabled, label, 'data-ui': of }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string; 'data-ui'?: string }): ReactNode {
+  return <button data-ui-of={of} className={`toggle ${on ? 'is-on' : ''}`} role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} />
 }
 
 // ---------- Settings ----------
@@ -4107,6 +4147,60 @@ export function ClassifierUsesCard(): ReactNode {
   )
 }
 
+// The agents' browsers' own proxy, for whoever rents one: tried before it is saved, and used only on the sites
+// that refuse the usual way unless they say always.
+function BrowserProxy(): ReactNode {
+  const saved = useStore((s) => s.settings.browserProxy)
+  const [address, setAddress] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null)
+  const send = (p: { address?: string | null; when?: 'blocked' | 'always' }): void => {
+    setBusy(true)
+    setSaid(null)
+    setBrowserProxy(p)
+      .then((r) => {
+        setAddress('')
+        if (r.ip) setSaid({ ok: true, text: L('ui.pages.proxy.works', { ip: r.ip, country: r.country ?? 'none' }) })
+      })
+      .catch((e: unknown) => setSaid({ ok: false, text: (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }))
+      .finally(() => setBusy(false))
+  }
+  const when = saved?.when ?? 'blocked'
+  return (
+    <>
+      <Field label={L('ui.pages.proxy.title')} hint={L('ui.pages.proxy.hint')}>
+        {saved ? (
+          <div className="row">
+            <code className="grow">{saved.label}</code>
+            <button className="btn btn--sm btn--ghost" disabled={busy} onClick={() => send({ address: null })}>
+              {L('ui.pages.proxy.remove')}
+            </button>
+          </div>
+        ) : (
+          <div className="row">
+            <input className="grow" value={address} spellCheck={false} autoComplete="off" placeholder={L('ui.pages.proxy.placeholder')} onChange={(e) => setAddress(e.target.value)} />
+            <button className="btn" disabled={busy || !address.trim()} onClick={() => send({ address })}>
+              {busy ? L('ui.pages.proxy.trying') : L('ui.pages.proxy.save')}
+            </button>
+          </div>
+        )}
+      </Field>
+      {said && <p className={said.ok ? 'hint' : 'note note--error'}>{said.text}</p>}
+      {saved && (
+        <Field label={L('ui.pages.proxy.when')}>
+          <div className="segmented segmented--wide" role="radiogroup" aria-label={L('ui.pages.proxy.when')}>
+            {(['blocked', 'always'] as const).map((w) => (
+              <button key={w} type="button" role="radio" aria-checked={when === w} className={when === w ? 'is-active' : ''} disabled={busy} onClick={() => send({ when: w })}>
+                {L(w === 'blocked' ? 'ui.pages.proxy.blocked' : 'ui.pages.proxy.always')}
+              </button>
+            ))}
+          </div>
+        </Field>
+      )}
+    </>
+  )
+}
+
 // Settings › Agents: who finds the element an agent asks to click. A card of its own, beside the
 // other things agents do, because the choice is about the browser and not about a classifier row —
 // but it writes the same `classifierJobs.browser` as Classifier Uses, so either surface shows the
@@ -4160,6 +4254,7 @@ export function BrowserClickCard(): ReactNode {
       </div>
       {chosen && <ClassifierNotice job="browser" classifier={chosen} work={work} />}
       {chosen && <ClassifierKey key={chosen.id} classifier={chosen} saved={!!settings.classifierKeys?.[chosen.id]} />}
+      <BrowserProxy />
     </Card>
   )
 }

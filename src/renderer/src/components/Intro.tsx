@@ -671,7 +671,7 @@ function ShareUsage({ on, lock, onChange }: { on: boolean; lock?: 'do_not_track'
         <input type="checkbox" checked={on} disabled={!!lock} onChange={(e) => onChange(e.target.checked)} />
         <span className="intro-share__text">
           <b>{L('ui.intro.helpImproveTucano')}</b>
-          <span>{L('ui.intro.sendsUsageNumbersHowMany')}</span>
+          <span>{L('ui.intro.sendsHowTheAppIsUsed')}</span>
         </span>
       </label>
       <p className="intro-share__more">

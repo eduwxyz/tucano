@@ -41,11 +41,13 @@ import { ChannelSettings } from './Channels';
 import { Composer } from './TalkComposer';
 import { TalkText } from './TalkText';
 import { ReplyQuestionCard } from './Decisions';
-import { ApprovalCard } from './Approvals';
+import { MessageApprovals } from './Approvals';
+import { ProposalGroup } from './Proposals';
 import { ArtifactStrip, CitedFiles } from './Artifacts';
 import { AskNotes, ReturnedLine, cameBack, shownText } from './OrgScreen';
 import { SummarySheet } from './AgentPanels';
 import { DraftCard } from './AgentEditor';
+import { ThingsCard, backstageOf, thingsAsked } from './Things';
 
 // A conversation (Chat.swift): its messages, live as the agents write, and the field to talk to
 // them. The field is in TalkComposer.tsx, the dictation in TalkDictation.ts.
@@ -258,7 +260,14 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
 
   // The thread's first message as it is now (its run goes on while the thread is open).
   const threadRoot = threadRootId != null ? store.messageById(threadRootId) : null;
-  const all = shown(threadRoot != null ? [threadRoot, ...store.thread(threadRoot.id)] : store.timeline(conversationId));
+  const everything = threadRoot != null ? [threadRoot, ...store.thread(threadRoot.id)] : store.timeline(conversationId);
+  // The work a card of things follows (Things.tsx) doesn't show again message by message, unless asked.
+  const [showBackstage, setShowBackstage] = useState(false);
+  const behind = backstageOf(store, everything);
+  const jumped = shownNow && store.focusMessage != null && behind.has(store.focusMessage);
+  useEffect(() => { if (jumped) setShowBackstage(true); }, [jumped]);
+  const open = showBackstage || jumped;
+  const all = shown(open || behind.size === 0 ? everything : everything.filter((m) => !behind.has(m.id)));
   const conversation = store.conversation(conversationId);
 
   // On screen: its notifications quiet, read on the server. (Every screen stays alive here: only
@@ -325,7 +334,7 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
         }
       />
       <View style={{ flex: 1, alignSelf: 'stretch' }}>
-        <MessageList key={`${conversationId}|${threadRootId ?? ''}`} conversationId={conversationId} threadRootId={threadRootId} all={all} />
+        <MessageList key={`${conversationId}|${threadRootId ?? ''}`} conversationId={conversationId} threadRootId={threadRootId} all={all} backstage={behind.size > 0 ? { open, toggle: () => setShowBackstage(!open) } : null} />
       </View>
       {reading && <Pressable accessibilityRole="button" onPress={stopReading} style={{alignSelf:'center', padding:12}}>
         <Text style={[body(15,'semibold'),{color:T.actionText}]}>{t('Parar leitura')}</Text>
@@ -358,7 +367,7 @@ function shown(messages: Message[]): Message[] {
  * the person is there. A FlatList (the window it draws stays light), its rows all drawn at first, so
  * it opens exactly at the end; earlier ones come in above without moving what's on screen.
  */
-function MessageList({ conversationId, threadRootId, all }: { conversationId: string; threadRootId: string | null; all: Message[] }) {
+function MessageList({ conversationId, threadRootId, all, backstage }: { conversationId: string; threadRootId: string | null; all: Message[]; backstage: { open: boolean; toggle: () => void } | null }) {
   const store = useStore();
   const T = useTheme();
   const list = useRef<FlatList<Message>>(null);
@@ -504,6 +513,11 @@ function MessageList({ conversationId, threadRootId, all }: { conversationId: st
               <View style={{ alignSelf: 'stretch', paddingHorizontal: 20, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <View style={{ flex: 1, height: 1, backgroundColor: T.border }} />
                 <Text style={[body(12), { color: T.text3 }]}>{all.length === 2 ? t('1 resposta') : tp('%lld respostas', all.length - 1)}</Text>
+                {backstage != null ? (
+                  <Pressable onPress={backstage.toggle} accessibilityRole="button" hitSlop={10}>
+                    <Text style={[body(12, 'semibold'), { color: T.actionText }]}>{backstage.open ? t('Esconder os bastidores') : t('Ver os bastidores')}</Text>
+                  </Pressable>
+                ) : null}
                 <View style={{ flex: 1, height: 1, backgroundColor: T.border }} />
               </View>
             ) : null}
@@ -826,7 +840,9 @@ function Mine({ message, text, grouped, tail, inThread, openThread }: RowProps) 
   const store = useStore();
   const T = useTheme();
   const made = store.artifactsOf(message.id);
-  return (
+  const things = thingsAsked(store, message.id);
+  const inChannel = store.conversation(message.conversationId)?.isChannel === true;
+  const said = (
     <View style={{ alignSelf: 'stretch', paddingLeft: 16 + 56, paddingRight: 16, paddingTop: grouped ? 3 : 12, flexDirection: 'row', justifyContent: 'flex-end' }}>
       <View style={{ alignItems: 'flex-end', gap: 4, flexShrink: 1 }}>
         {made.length > 0 ? <ArtifactStrip artifacts={made} /> : null}
@@ -840,8 +856,15 @@ function Mine({ message, text, grouped, tail, inThread, openThread }: RowProps) 
             style={[{ backgroundColor: T.action, paddingHorizontal: 16, paddingVertical: 12 }, BubbleShape(true, tail)]}
           />
         ) : null}
-        <ThreadChip message={message} inThread={inThread} openThread={openThread} />
+        {things.length === 0 ? <ThreadChip message={message} inThread={inThread} openThread={openThread} /> : null}
       </View>
+    </View>
+  );
+  if (things.length === 0) return said;
+  return (
+    <View style={{ alignSelf: 'stretch', gap: 10 }}>
+      {said}
+      <ThingsCard message={message} things={things} openThread={inThread || !inChannel ? undefined : openThread} />
     </View>
   );
 }
@@ -944,7 +967,9 @@ function Theirs({ message, text, grouped, tail, inThread, openThread }: RowProps
       {text.includes('`/') ? <CitedFiles message={message} /> : null}
       {run != null ? <RunFooter message={message} run={run} /> : null}
       {run != null && (run.ask != null || run.asks.length > 0) ? <AskNotes message={message} run={run} /> : null}
+      <MessageApprovals message={message} />
       {run?.agentDraft != null ? <DraftCard message={message} /> : null}
+      {run?.proposals.length ? <ProposalGroup message={message} /> : null}
       <ThreadChip message={message} inThread={inThread} openThread={openThread} />
     </View>
   );
@@ -1124,13 +1149,11 @@ function RunHeader({ run }: { run: Run }) {
 function RunFooter({ message, run }: { message: Message; run: Run }) {
   const store = useStore();
   const T = useTheme();
-  const approval = run.approvalId != null ? (store.approvals.find((a) => a.id === run.approvalId) ?? null) : null;
   return (
     <View style={{ gap: 8, alignItems: 'flex-start' }}>
       {run.isWorking ? <PillButton title={t('Parar')} icon={Icons.Stop} fill={T.chip} text={T.text} onClick={() => store.launch(() => store.stopRun(message))} /> : null}
       {/* The question it asked (ask_user), as a card: answered there, or what was answered. */}
       <ReplyQuestionCard message={message} run={run} />
-      {run.status === 'waiting_approval' && approval != null && approval.isPending ? <ApprovalCard approval={approval} /> : null}
       {['failed', 'interrupted', 'stopped', 'limit_reached'].includes(run.status) ? (
         <View style={{ gap: 6, alignItems: 'flex-start' }}>
           {run.error != null ? <Text style={[body(16), { color: T.danger }]}>{run.error}</Text> : null}

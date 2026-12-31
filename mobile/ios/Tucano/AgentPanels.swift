@@ -95,7 +95,7 @@ struct BrowserCard: View {
     }
 }
 
-/// Driving the agent's browser from its picture: tap where to click, type, scroll; give it back.
+/// Driving the agent's browser from its picture: tap where to click, drag what slides, type, scroll; give it back.
 struct BrowserScreen: View {
     let agent: Agent
     @Environment(Store.self) private var store
@@ -103,6 +103,9 @@ struct BrowserScreen: View {
     @State private var text = ""
     @State private var error: String? // shown here: the app's alert can't come over this screen
     @State private var clearing = false
+    @State private var dragging = false
+    @State private var latest: [String: JSON]? // where the finger is, while the move before it is still on its way
+    @State private var sending: Task<Void, Never>?
 
     var body: some View {
         let b = store.browsers[agent.id]
@@ -113,12 +116,28 @@ struct BrowserScreen: View {
                         let fit = Self.fit(img.size, in: g.size)
                         Image(uiImage: img).resizable().scaledToFit().frame(width: g.size.width, height: g.size.height)
                             .contentShape(Rectangle())
-                            .gesture(SpatialTapGesture().onEnded { tap in
-                                let x = (tap.location.x - fit.minX) / fit.width, y = (tap.location.y - fit.minY) / fit.height
-                                guard (0...1).contains(x), (0...1).contains(y) else { return }
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                input(["kind": .string("click"), "x": .number(x), "y": .number(y)])
-                            })
+                            // A finger that stays is a tap; one that travels presses where it landed and drags.
+                            .gesture(DragGesture(minimumDistance: 0)
+                                .onChanged { g in
+                                    guard fit.contains(g.startLocation) else { return }
+                                    if !dragging {
+                                        guard hypot(g.translation.width, g.translation.height) > 8 else { return }
+                                        dragging = true
+                                        inOrder(Self.spot("down", g.startLocation, in: fit, at: g.time))
+                                    }
+                                    move(Self.spot("move", g.location, in: fit, at: g.time))
+                                }
+                                .onEnded { g in
+                                    guard fit.contains(g.startLocation) else { return }
+                                    if dragging {
+                                        dragging = false
+                                        latest = nil
+                                        inOrder(Self.spot("up", g.location, in: fit, at: g.time))
+                                    } else {
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        inOrder(Self.spot("click", g.location, in: fit, at: g.time))
+                                    }
+                                })
                     }
                 } else {
                     ContentUnavailableView("Sem imagem da página ainda", systemImage: "safari")
@@ -163,11 +182,39 @@ struct BrowserScreen: View {
         text = ""
     }
 
-    private func input(_ i: [String: JSON]) {
-        Task {
-            do { try await store.request("browserInput", ["agentId": .string(agent.id), "input": .object(i)]); error = nil }
-            catch { self.error = String(localized: "O navegador não recebeu. \(error.localizedDescription)") }
+    private func input(_ i: [String: JSON]) { inOrder(i) }
+
+    /// One after the other: a move that overtook its press would be no drag.
+    private func inOrder(_ i: [String: JSON]) {
+        let before = sending
+        sending = Task {
+            await before?.value
+            await deliver(i)
         }
+    }
+
+    /// Only the latest place goes: on a slow network the ones in between are skipped, not queued.
+    private func move(_ i: [String: JSON]) {
+        let going = latest != nil
+        latest = i
+        guard !going else { return }
+        let before = sending
+        sending = Task {
+            await before?.value
+            guard let now = latest else { return } // let go meanwhile: the release says where
+            latest = nil
+            await deliver(now)
+        }
+    }
+
+    private func deliver(_ i: [String: JSON]) async {
+        do { try await store.request("browserInput", ["agentId": .string(agent.id), "input": .object(i)]); error = nil }
+        catch { self.error = String(localized: "O navegador não recebeu. \(error.localizedDescription)") }
+    }
+
+    static func spot(_ kind: String, _ p: CGPoint, in fit: CGRect, at: Date) -> [String: JSON] {
+        let x = min(1, max(0, (p.x - fit.minX) / max(fit.width, 1))), y = min(1, max(0, (p.y - fit.minY) / max(fit.height, 1)))
+        return ["kind": .string(kind), "x": .number(x), "y": .number(y), "at": .number((at.timeIntervalSince1970 * 1000).rounded())]
     }
 
     private func act(_ action: String, failed: String) {

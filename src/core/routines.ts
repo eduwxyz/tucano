@@ -5,13 +5,16 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { L, locale } from '../shared/lang'
 import { firstSentence } from '../shared/errors'
+import { noteText, resultNote, cardText } from '../shared/result'
 import type { CoreEvent } from '../shared/rpc'
 import { cleanTimes, dateAt, describeSchedule, isoDay, MAX_AGENT_ROUTINES, MAX_TIMES, nextRun, QUIET_DAY_MAX, QUIET_IDLE_STOP, QUIET_MAX, QUIET_MIN, routineCap, validDate, validTime, type Schedule, type Agent, type Connector, type Conversation, type Message, type Routine, type RoutineInput, type RunStatus, type Trigger } from '../shared/types'
 import type { Db } from './db'
 import { routineCut } from './access-policy'
 import { nodeOf } from '../shared/node-link'
 import { errorReason } from './connectors'
+import { eventBody } from './event-body'
 import type { ToolDef } from './gateway'
+import { serviceOf, type Headers } from './hook-checks'
 import type { RoutineEvent } from './runs'
 import { questionHeadline, questionsOf } from '../shared/questions'
 import { progressOf } from './jobs'
@@ -103,7 +106,6 @@ const MAX_SEEN = 500 // item ids remembered per connector trigger
 // A lent computer (shared/node-link.ts) is reached only by an agent working for its person; a check that
 // runs on its own, for whoever made the routine, would read it for someone else.
 const NOT_A_TRIGGER = (): string => L('core.routines.lentComputerCantBeATrigger')
-export const MAX_EVENT_CHARS = 6_000
 const MAX_QUEUED = 20 // calls from outside waiting for a routine's run to end
 
 // Learning a service name or recording a poll is bookkeeping, not a new trigger.
@@ -337,7 +339,7 @@ export class Routines {
       const gone = [...known].filter((k) => !listed.has(k))
       const keep = [...here, ...gone.slice(Math.max(0, gone.length - Math.max(0, MAX_SEEN - here.length)))]
       this.store({ ...latest, trigger: { ...latest.trigger, seen: keep, checkedAt: this.now(), error: undefined } })
-      if (next && latest.enabled) this.fire(r.id, { scheduledAt: this.now(), late: false, event: { source, title: next.title, body: next.body } }, fresh.length > 1)
+      if (next && latest.enabled) this.fire(r.id, { scheduledAt: this.now(), late: false, event: { source, title: next.title, ...eventBody(next.body) } }, fresh.length > 1)
     } catch (e) {
       const latest = current()
       if (latest?.trigger?.kind === 'poll') this.store({ ...latest, trigger: { ...latest.trigger, checkedAt: this.now(), error: e instanceof Error ? e.message : String(e) } })
@@ -347,13 +349,13 @@ export class Routines {
   }
 
   // A call to http://127.0.0.1:WEBHOOK_PORT/gatilho/<token>, from something on this Mac.
-  webhook(token: string, body: string): 'ok' | 'unknown' | 'busy' | 'paused' {
+  webhook(token: string, body: string, headers: Headers = {}): 'ok' | 'unknown' | 'busy' | 'paused' {
     if (this.deps.paused?.()) return 'paused'
     const r = this.deps.db.routines().find((x) => x.trigger?.kind === 'webhook' && x.trigger.token === token)
     if (!r || !r.enabled) return 'unknown'
     if (this.running.has(r.id)) return 'busy'
     const text = body.trim()
-    this.fire(r.id, { scheduledAt: this.now(), late: false, event: { source: L('core.routines.localCall'), title: text.split('\n')[0]!.slice(0, 120) || L('core.routines.callWithNoContent'), body: text.slice(0, MAX_EVENT_CHARS) || L('core.routines.empty') } })
+    this.fire(r.id, { scheduledAt: this.now(), late: false, event: { source: L('core.routines.localCall'), title: text.split('\n')[0]!.slice(0, 120) || L('core.routines.callWithNoContent'), ...eventBody(text || L('core.routines.empty'), serviceOf(headers) === 'github') } })
     return 'ok'
   }
 
@@ -677,10 +679,11 @@ export class Routines {
         const latest = this.deps.db.routine(id)
         if (latest) this.store({ ...latest, lastAt: this.now(), lastMessageId: reply.id })
         const title = `${agentName(this.deps.db, r.agentId)} · ${r.name}`
-        const fullText = reply.run?.status === 'done' ? reply.text.trim() : ''
+        const card = reply.run?.status === 'done' ? reply.run.result : undefined
+        const fullText = reply.run?.status === 'done' ? [reply.text.trim(), card && cardText(card)].filter(Boolean).join('\n\n') : ''
         // A person's routine tells them; the team's, only who asked to be told.
         const to = (latest ?? r).scope === 'channel' ? ((latest ?? r).watchers ?? []) : (latest ?? r).owner ? [(latest ?? r).owner!] : undefined
-        if (!to || to.length) this.deps.notify?.(title, outcome(reply), r.conversationId, fullText || undefined, to)
+        if (!to || to.length) this.deps.notify?.(title, card ? `${card.title}. ${outcome(reply)}` : outcome(reply), r.conversationId, fullText || undefined, to)
       })
       .catch((e: unknown) => console.error('[routines]', e))
       .finally(() => {
@@ -769,11 +772,8 @@ export function outcome(reply: Message): string {
     case 'stopped':
       return L('core.routines.wasInterrupted')
   }
-  const plain = reply.text
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/[#*_`>[\]]|\(https?:[^)]*\)/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
+  // Handed over as a card: what's left for the person, or what came of it.
+  const plain = reply.run?.result ? resultNote(reply.run.result) : noteText(reply.text)
   return plain.length > 140 ? `${plain.slice(0, 139)}…` : plain || L('core.routines.done')
 }
 
@@ -793,10 +793,10 @@ export function eventItems(text: string): EventItem[] {
   try {
     data = JSON.parse(text)
   } catch {
-    return [{ key: hash(text), title: L('core.routines.answerChanged'), body: text.slice(0, MAX_EVENT_CHARS), whole: true }]
+    return [{ key: hash(text), title: L('core.routines.answerChanged'), body: text, whole: true }]
   }
   const list = findList(data, 0)
-  if (!list) return [{ key: hash(text), title: L('core.routines.answerChanged'), body: text.slice(0, MAX_EVENT_CHARS), whole: true }]
+  if (!list) return [{ key: hash(text), title: L('core.routines.answerChanged'), body: text, whole: true }]
   return list.map((o) => {
     const pick = (...keys: string[]): string | undefined => keys.map((k) => o[k]).find((v): v is string | number => typeof v === 'string' || typeof v === 'number')?.toString()
     const json = JSON.stringify(o, null, 1)
@@ -804,7 +804,7 @@ export function eventItems(text: string): EventItem[] {
     const title = pick('title', 'name', 'subject', 'summary') ?? id ?? json.slice(0, 80)
     // Linear's id is already the readable one (OAB-65); a uuid isn't.
     const ref = pick('identifier', 'number', 'key') ?? (id && id.length <= 20 && !/^[0-9a-f-]+$/i.test(id) ? id : undefined)
-    return { key: id ?? hash(json), title: ref && ref !== title ? `${ref} · ${title}` : title, body: json.slice(0, MAX_EVENT_CHARS) }
+    return { key: id ?? hash(json), title: ref && ref !== title ? `${ref} · ${title}` : title, body: json }
   })
 }
 

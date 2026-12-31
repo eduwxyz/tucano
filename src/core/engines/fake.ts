@@ -78,7 +78,7 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
         reply = JSON.stringify(fakeConsolidation(turn.prompt))
       } else if (turn.system === titleSystem()) {
         // A request's title: its own words, short (the real one is a cheap model's).
-        reply = shortTitle(turn.prompt.split('\n').filter((l) => !/^(?:demore|pergunte|delegue|me ajuda a decidir)/i.test(l.trim())).join('\n'), 40)
+        reply = shortTitle(turn.prompt.replace(/^<request>\n|\n<\/request>$/g, '').split('\n').filter((l) => !/^(?:demore|pergunte|delegue|me ajuda a decidir)/i.test(l.trim())).join('\n'), 40)
       } else if (turn.system === curatorSystem()) {
         reply = JSON.stringify(fakeCuration(turn.prompt))
       } else if (turn.system === catalogSystem()) {
@@ -210,8 +210,12 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
           reply = L('core.engines.fake.iSetUpNinaBeforeSheStarts')
         } else if (/cardiologista|cardiologist/i.test(last)) {
           // A request settled in something concrete: handed over as a card, with what could come next.
+          const looked = L('core.engines.fake.drPauloMendesCardiologist')
+          yield { type: 'web', action: 'search', detail: looked }
           await callTool(turn.mcpUrl, 'deliver_result', {
             title: L('core.engines.fake.appointmentBooked'),
+            state: 'done',
+            proof: { ran: looked },
             badge: L('core.engines.fake.alreadyOnYourCalendar'),
             rows: [
               { label: L('core.engines.fake.when'), value: L('core.engines.fake.thursdayDec32pm') },
@@ -321,6 +325,12 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
       } else if (turn.mcpUrl && /^rode no computador: (.+)/i.test(last)) {
         // A command on a computer lent to this server (core/node-link.ts), for trying the line end to end.
         const r = await callTool(turn.mcpUrl, await toolNamed(turn.mcpUrl, 'node_bash'), { command: /^rode no computador: (.+)/i.exec(last)![1]! })
+        reply = textOf(r)
+      } else if (turn.mcpUrl && /^mostre do computador `([^`]+)`(?: como (.+))?/i.test(last)) {
+        // A file, or a page's picture, from a computer lent to this server (core/lent-files.ts).
+        const [, what, title] = /^mostre do computador `([^`]+)`(?: como (.+))?/i.exec(last)!
+        const page = /^https?:/.test(what!)
+        const r = await callTool(turn.mcpUrl, await toolNamed(turn.mcpUrl, page ? 'node_screenshot' : 'node_show_file'), { ...(page ? { url: what! } : { path: what! }), ...(title ? { title } : {}) })
         reply = textOf(r)
       } else if (turn.mcpUrl && /(lista|liste|mostra|quais).*tarefas/i.test(last)) {
         const r = await callTool(turn.mcpUrl, await toolNamed(turn.mcpUrl, 'list_tasks'), {})

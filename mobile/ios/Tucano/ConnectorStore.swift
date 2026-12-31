@@ -141,7 +141,7 @@ struct ConnectorStoreSheet: View {
                 .flatMap { if case .object(let o) = $0 { o["clientId"]?.plain } else { nil } }
             if has == nil { ownApp = item; return }
         }
-        if !(item.fields ?? []).isEmpty || item.warning != nil || item.runs != nil { setup = item; return }
+        if !(item.fields ?? []).isEmpty || item.warning != nil || item.note != nil || item.runs != nil { setup = item; return }
         busy = item.id
         defer { busy = nil }
         do {
@@ -201,6 +201,9 @@ struct CatalogSetupSheet: View {
         NavigationStack {
             Form {
                 Section { Text(item.about).foregroundStyle(Theme.text2) }
+                if let n = item.note {
+                    Section { Text(n).font(.callout).foregroundStyle(Theme.text2) }
+                }
                 if let w = item.warning {
                     Section { Label { Text(w) } icon: { Image(systemName: "globe") }.font(.callout) } header: { Text("Seus dados passam por terceiros") }
                 }
@@ -336,6 +339,7 @@ struct CatalogItem: Decodable, Identifiable, Hashable {
     let fields: [Field]?
     let app: String?
     let warning: String?
+    let note: String?
     let runs: String?
 }
 

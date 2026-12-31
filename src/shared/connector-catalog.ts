@@ -37,6 +37,7 @@ export interface CatalogEntry {
   note?: () => string // said before connecting: how the first use goes, when it isn't the usual
   by?: string // who makes the server that runs here, when it isn't the service itself
   readTools?: string[] // tools that only read whatever their name says (a sign-in that waits for the person)
+  offTools?: string[] // tools that start off: writes and local mounts that need a separate decision
   // Opens and lists its tools for anyone, and asks for the sign-in only on a call (LogBrew's): it signs in
   // before connecting, as Google's do, or it would look connected while every call is turned away.
   signsInFirst?: true
@@ -183,6 +184,14 @@ export const CATALOG: CatalogEntry[] = [
   // GitLab's own server (free on every tier since 19.2): the sign-in registers Tucano by itself and asks only for
   // the `mcp` scope. On gitlab.com a group owner has to allow MCP access in the top-level group's settings.
   e('gitlab', 'GitLab', 'https://gitlab.com/api/v4/mcp', 'dev', 'shared.connectorCatalog.about.gitlab'),
+  // 1Password Environments: the 1Password desktop app's MCP server, on the machine running the connector.
+  // It only sees names, never secret values; writes and local .env mounts start off until someone turns them on.
+  e('1password', '1Password Environments', '', 'dev', 'shared.connectorCatalog.about.1password', 'none', {
+    local: { command: '1password-mcp', args: [] },
+    note: () => L('shared.connectorCatalog.1passwordNeedsTheDesktopApp'),
+    readTools: ['authenticate'],
+    offTools: ['append_secrets', 'create_environment', 'rename_environment', 'create_local_env_file']
+  }),
   e('azure-devops', 'Azure DevOps', '', 'dev', 'shared.connectorCatalog.about.azure-devops', 'none', {
     local: { command: 'npx', args: ['-y', '@azure-devops/mcp', '{organization}'] },
     fields: [
@@ -272,6 +281,11 @@ export const CATALOG: CatalogEntry[] = [
   e('context7', 'Context7', 'https://mcp.context7.com/mcp', 'research', 'shared.connectorCatalog.about.context7', 'none'),
   e('huggingface', 'Hugging Face', 'https://huggingface.co/mcp', 'research', 'shared.connectorCatalog.about.huggingface', 'none'),
   e('exa', 'Exa', 'https://mcp.exa.ai/mcp', 'research', 'shared.connectorCatalog.about.exa', 'none'),
+  // A paid gateway to data endpoints (TikTok, YouTube, Reddit…): OAuth signs in to the person's Monid
+  // workspace, whose prepaid wallet pays for the queries. The warning says so before connecting.
+  e('monid', 'Monid', 'https://mcp.monid.ai/v1', 'research', 'shared.connectorCatalog.about.monid', 'oauth', {
+    warning: () => L('shared.connectorCatalog.monidIsAPaidGatewayQueries')
+  }),
   // The keyless address: /mcp serves the same tools but offers a sign-in first.
   e('keenable', 'Keenable', 'https://api.keenable.ai/mcp-public?keenable_title=tucano', 'research', 'shared.connectorCatalog.about.keenable', 'none'),
 
@@ -366,6 +380,7 @@ export interface CatalogView {
   fields?: { id: string; label: string; placeholder: string; hint?: string; secret?: boolean }[]
   app?: AppProvider // signs in with the person's own app (ownAppGuide)
   warning?: string
+  note?: string
   runs?: string // a server of the service's that runs on the Tucano's machine: its command
 }
 
@@ -379,6 +394,7 @@ export function catalogView(entries: CatalogEntry[] = CATALOG): CatalogView[] {
     ...(c.fields?.length ? { fields: c.fields.map((f) => ({ id: f.id, label: f.label(), placeholder: f.placeholder, ...(f.hint ? { hint: f.hint() } : {}), ...(f.secret ? { secret: true } : {}) })) } : {}),
     ...(c.app ? { app: c.app.provider } : {}),
     ...(c.warning ? { warning: c.warning() } : {}),
+    ...(c.note ? { note: c.note() } : {}),
     ...(c.local ? { runs: [c.local.command, ...c.local.args.filter((a) => !a.includes('{'))].join(' ') } : {})
   }))
 }
@@ -388,7 +404,7 @@ export function catalogView(entries: CatalogEntry[] = CATALOG): CatalogView[] {
 export interface OwnAppGuide {
   title: string
   lead: string
-  steps: { text: string; link?: string; linkText?: string }[] // linkText opens link, then text follows
+  steps: { text: string; link?: string; linkText?: string; copy?: string }[] // linkText opens link, then text follows; copy: what the step says to paste there
   idLabel: string
   idPlaceholder: string
   secretLabel: string
@@ -397,6 +413,19 @@ export interface OwnAppGuide {
 }
 
 const cloud = (path: string): string => `https://console.cloud.google.com/${path}`
+
+// Whether Google's sign-in can come back to this address: https on a public name, which only a client of the
+// type Web application takes. A Desktop app client takes nothing but the computer's own (127.0.0.1), and no
+// client takes an IP or a home network's name: there the person pastes where the page ended.
+export function googleReturnsTo(redirectUrl: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(redirectUrl)
+    if (protocol !== 'https:' || hostname.startsWith('[') || /^[\d.]+$/.test(hostname)) return false
+    return hostname.includes('.') && !/\.(local|localhost|localdomain|internal|intranet|lan|home|corp|test|arpa)$/i.test(hostname)
+  } catch {
+    return false
+  }
+}
 
 export function ownAppGuide(provider: AppProvider, redirectUrl: string): OwnAppGuide {
   if (provider === 'slack')
@@ -432,7 +461,7 @@ export function ownAppGuide(provider: AppProvider, redirectUrl: string): OwnAppG
       {
         link: cloud('auth/clients/create'),
         linkText: L('shared.connectorCatalog.createTheClient'),
-        text: L('shared.connectorCatalog.underApplicationTypeDesktop')
+        ...(googleReturnsTo(redirectUrl) ? { text: L('shared.connectorCatalog.underApplicationTypeWeb', { redirectUrl }), copy: redirectUrl } : { text: L('shared.connectorCatalog.underApplicationTypeDesktop') })
       },
       { text: L('shared.connectorCatalog.copyTheClientIdAndTheClient') }
     ],

@@ -122,6 +122,7 @@ describe('the board’s cards', () => {
     expect(shortTitle('Otto, publique a v0.2.35 do Tucano (desktop), com o OK do Eduardo (dado às 08:44 de 16/11)')).toBe('Publique a v0.2.35 do Tucano (desktop), com o OK do…')
     expect(shortTitle('Quero o seguinte. Hoje a gente facilita a importação de quem vem do Open Bot.')).toBe('Hoje a gente facilita a importação de quem vem do Open Bot')
     expect(shortTitle('Bom dia! Revise o PR #531')).toBe('Revise o PR #531')
+    expect(shortTitle('No projeto loja (~/dev/loja no meu computador) faltam três módulos: frete, cupons e relatório')).toBe('No projeto loja faltam três módulos: frete, cupons e…')
     expect(shortTitle('E aí?\nComo ficou o deploy do site?')).toBe('Como ficou o deploy do site?')
     expect(cleanTitle('Título: "Notas da versão."\n')).toBe('Notas da versão')
     expect(cleanTitle('Eu só gero títulos curtos para pedidos de trabalho, então não consigo')).toBe('') // a sentence, not a title

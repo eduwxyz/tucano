@@ -1,7 +1,7 @@
-// Anonymous usage data, when the person running this Tucano said yes (Settings › "Ajudar a melhorar o
+// Usage data, when the person running this Tucano said yes (Settings › "Ajudar a melhorar o
 // Tucano", or the introduction's last screen). What goes is in docs/telemetry.md: counts, durations and
 // choices from closed lists (src/shared/usage-telemetry.ts checks each event as it leaves), never what
-// anyone wrote, a name, a file, an address or who someone is. The core sends it, not the window: the
+// anyone wrote, a name they gave, a file, an address or who someone is. The core sends it, not the window: the
 // same person on the desktop and the phone is one person, and a window on someone else's server sends
 // nothing of its own.
 //
@@ -16,9 +16,12 @@ export const USAGE_BASE = 'https://dados.pro.tucano.sh/api'
 export const USAGE_CLIENT_ID = '392e8c7c-191e-4c13-bb3a-7f079f794a9c'
 export const FLUSH_EVERY_MS = 30_000
 export const QUIT_WAIT_MS = 1_000
-export const MAX_QUEUE = 500
-const MAX_HELD = 200 // events kept, unsent, while the introduction hasn't asked yet
-const PER_FLUSH = 100 // a long queue goes over a few rounds, not in one burst
+export const MAX_QUEUE = 2_000
+const MAX_HELD = 400 // events kept, unsent, while the introduction hasn't asked yet
+const PER_FLUSH = 400 // a long queue goes over a few rounds, not in one burst
+const AT_ONCE = 4 // requests under way together: each carries the time it happened, so their order doesn't matter
+export const SESSION_IDLE_MS = 30 * 60_000 // this long without doing anything, and what comes next is another visit
+const MAX_AGO = 24 * 60 * 60_000
 const REQUEST_MS = 10_000
 
 // The write-only key of that OpenPanel, put in the build (electron.vite.config.ts, from
@@ -84,6 +87,7 @@ export interface UsageStore {
 
 export interface UsageDeps {
   consent: () => Consent
+  session?: (person: string) => Record<string, unknown> // what a visit starts with: the way they came in and how the app looks to them
   store: UsageStore // the core's own notes (db meta): the install's id and what was sent today
   personId: (person: string) => string // that person's id for this, made the first time (db.telemetryId)
   forgetPeople: () => void // every person gets a new one (db.resetTelemetryIds)
@@ -96,6 +100,9 @@ export interface UsageDeps {
 
 type Queued = { name: UsageEventName; properties: UsageProps; profileId?: string; at: number }
 type Held = { name: UsageEventName; properties: UsageProps; person?: string; at: number }
+
+// What a person does, and what comes of it by itself: a reply ending doesn't keep a visit going.
+const BY_ITSELF: readonly UsageEventName[] = ['turn_completed', 'work_done', 'agent_first_reply', 'app_opened', 'engine_connected', 'error_shown']
 
 const INSTALL_KEY = 'telemetry.install'
 const DAILY_KEY = 'telemetry.daily'
@@ -114,6 +121,7 @@ export class UsageTelemetry {
   private timer: NodeJS.Timeout | undefined
   private last: Consent
   private hadPending = false
+  private sessions = new Map<string, { id: string; last: number }>() // each person's visit, while it lasts
 
   constructor(private deps: UsageDeps) {
     this.last = this.safeConsent()
@@ -152,19 +160,21 @@ export class UsageTelemetry {
 
   // Something happened. Checked against its event's list (what isn't there is dropped), then queued,
   // kept for the introduction's answer, or dropped when the answer is no. `person`: who did it (an
-  // internal id, which never leaves: their id for this goes instead).
-  track(name: UsageEventName, props: Record<string, unknown> = {}, person?: string): void {
+  // internal id, which never leaves: their id for this goes instead). `ago`: how long before now it happened, for
+  // what a window hands over a few seconds later: the order things were done in is in their times.
+  track(name: UsageEventName, props: Record<string, unknown> = {}, person?: string, ago = 0): void {
     try {
       const c = this.settle()
       if (c === 'off') return
       const checked = cleanUsageEvent(name, props)
       if (!checked) return
+      const at = this.now() - (Number.isFinite(ago) ? Math.min(Math.max(ago, 0), MAX_AGO) : 0)
       if (c === 'undecided') {
-        this.held.push({ name: checked.name, properties: checked.properties, ...(person ? { person } : {}), at: this.now() })
+        this.held.push({ name: checked.name, properties: checked.properties, ...(person ? { person } : {}), at })
         if (this.held.length > MAX_HELD) this.held.splice(0, this.held.length - MAX_HELD)
         return
       }
-      this.enqueue(checked.name, checked.properties, person, this.now())
+      this.enqueue(checked.name, checked.properties, person, at)
     } catch (e) {
       console.error('[usage]', e instanceof Error ? e.message : e)
     }
@@ -214,6 +224,7 @@ export class UsageTelemetry {
   private freshIds(): void {
     this.deps.store.set(INSTALL_KEY, randomUUID())
     this.deps.forgetPeople()
+    this.sessions.clear()
   }
 
   private installId(): string {
@@ -224,10 +235,27 @@ export class UsageTelemetry {
     return made
   }
 
+  // The visit this belongs to: the one going on, or a new one when the person had been away. A new one says how they
+  // came in. What happens by itself is told in the visit it falls in, and starts none.
+  private sessionOf(person: string, name: UsageEventName, at: number): string | undefined {
+    const going = this.sessions.get(person)
+    const live = going && at - going.last < SESSION_IDLE_MS ? going : undefined
+    if (BY_ITSELF.includes(name)) return live?.id
+    if (live) {
+      live.last = Math.max(live.last, at)
+      return live.id
+    }
+    const made = { id: randomUUID(), last: at }
+    this.sessions.set(person, made)
+    this.enqueue('session_started', cleanUsageEvent('session_started', this.deps.session?.(person) ?? {})?.properties ?? {}, person, at - 1)
+    return made.id
+  }
+
   private enqueue(name: UsageEventName, properties: UsageProps, person: string | undefined, at: number): void {
     if (!this.deps.transport) return
     const { surface, version, os } = this.deps.about
-    const full = cleanUsageEvent(name, { ...properties, install_id: this.installId(), surface, app_version: version, os, schema: USAGE_SCHEMA }, true)
+    const session = person ? this.sessionOf(person, name, at) : undefined
+    const full = cleanUsageEvent(name, { ...properties, install_id: this.installId(), surface, app_version: version, os, schema: USAGE_SCHEMA, ...(session ? { session } : {}) }, true)
     if (!full) return
     const profileId = person ? this.deps.personId(person) : undefined
     this.queue.push({ name: full.name, properties: full.properties, ...(profileId ? { profileId } : {}), at })
@@ -272,10 +300,17 @@ export class UsageTelemetry {
   }
 
   private async sendAll(batch: Queued[]): Promise<void> {
-    const failed: Queued[] = []
-    for (const e of batch) if (!(await this.post(e))) failed.push(e)
-    // Once more for those that didn't go; then they're dropped.
-    for (const e of failed) await this.post(e)
+    // Those that didn't go are tried once more; then they're dropped.
+    const round = async (events: Queued[]): Promise<Queued[]> => {
+      const failed: Queued[] = []
+      const left = [...events]
+      const one = async (): Promise<void> => {
+        for (let e = left.shift(); e; e = left.shift()) if (!(await this.post(e))) failed.push(e)
+      }
+      await Promise.all(Array.from({ length: AT_ONCE }, one))
+      return failed
+    }
+    await round(await round(batch))
   }
 
   private async post(e: Queued): Promise<boolean> {

@@ -3,9 +3,11 @@
 // Only what the Tucano really has: nothing here guesses money saved or e-mails sorted.
 import { L, locale } from '../../../../shared/lang'
 import { personScope, type Agent, type Approval, type Inbox, type Memory, type Message, type Routine, type RunStatus, type Skill } from '../../../../shared/types'
+import { stillWaits } from '../../../../shared/run-progress'
 import { nextRun } from '../../../../shared/types'
 import type { InboxDoc } from '../../../../shared/docs'
 import type { ActionKind, ActionRules } from '../../../../shared/actions'
+import { ownValue } from '../../../../shared/own-value'
 
 export const DAY = 24 * 60 * 60 * 1000
 
@@ -270,6 +272,8 @@ const doneIn = eachList<Done>(
       const failed = m.run.status === 'failed'
       if (!ok && !failed) continue
       if (ok && m.run.noNews) continue
+      // It waits for something it left running: what it did is in the reply after that.
+      if (ok && stillWaits(m.run)) continue
       // A reply that stopped to ask for an ok, or to ask a question, finished nothing: what was done is in the
       // reply after the decision or the answer.
       if (ok && (m.run.approvalId || m.run.question)) continue
@@ -514,11 +518,11 @@ export function plainTool(name: string, lang: string): string | undefined {
     .split(/[\s_\-.]+/)
     .map((w) => w.toLowerCase())
     .filter(Boolean)
-  const verb = words.map((w) => VERBS[w]).find(Boolean)
+  const verb = words.map((w) => ownValue(VERBS, w)).find(Boolean)
   if (!verb) return undefined
-  const at = words.findIndex((w) => VERBS[w])
+  const at = words.findIndex((w) => ownValue(VERBS, w))
   // English puts the thing last ("email draft" is a draft): the last one after the verb, else before it.
-  const thing = [...words.slice(at + 1)].reverse().map((w) => THINGS[w]).find(Boolean) ?? words.slice(0, at).map((w) => THINGS[w]).find(Boolean)
+  const thing = [...words.slice(at + 1)].reverse().map((w) => ownValue(THINGS, w)).find(Boolean) ?? words.slice(0, at).map((w) => ownValue(THINGS, w)).find(Boolean)
   return thing ? `${verb} ${thing}` : verb
 }
 

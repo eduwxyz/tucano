@@ -163,7 +163,7 @@ describe('the bridge script the server sends', () => {
       await new Promise((r) => setTimeout(r, 0))
       expect(page.startOver).toHaveBeenCalledTimes(1)
       expect(page.restart).not.toHaveBeenCalled() // never at once: startOver waits, longer each time
-      expect(page.postMessage).toHaveBeenCalledWith(expect.objectContaining({ id: 1, transport: expect.any(Number) }))
+      expect(page.postMessage).not.toHaveBeenCalled() // the state may still come (test/first-state.test.ts): the app goes on waiting
     }
   })
 
