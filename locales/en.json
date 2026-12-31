@@ -477,7 +477,7 @@
   "core.connectors.githubWontRenewThisSignIn": "GitHub won't renew this sign-in any more. Sign in with GitHub again on the connector's page.",
   "core.connectors.gitlabGroupAccess": "GitLab says none of your groups allow MCP access. Ask an owner of a top-level group to check MCP client access in Settings → General → Permissions and group features. If you just joined, access can take up to an hour. Then click Reconnect.",
   "core.connectors.giveTheConnectorAName": "Give the connector a name.",
-  "core.connectors.googleRefusedThisConnectors": "[Google refused this connector's sign-in. Only the person can fix it: in Connectors, click Authorize on the connector. If Google blocks the sign-in, check in Google Cloud (Google Auth Platform): their email under Audience › Test users, while the app is in testing, and a Desktop app client with “Use this client for an AI-powered agent” ticked. Don't retry before that.]",
+  "core.connectors.googleRefusedThisConnectors": "[Google refused this connector's sign-in. Only the person can fix it: in Connectors, click Authorize on the connector. If Google blocks the sign-in, check in Google Cloud (Google Auth Platform): their email under Audience › Test users, while the app is in testing, and the client, of the type Your Google app asks for in this Tucano (Web application on a server with its own https address, Desktop app on a computer), with “Use this client for an AI-powered agent” ticked. Don't retry before that.]",
   "core.connectors.iCouldntOpenThisConnectors": "I couldn't open this connector's saved sign-in: the system didn't release Tucano's key. Nothing was deleted. Restart Tucano and, if the system asks for access to the keys, allow it; if that doesn't help, authorize again.",
   "core.connectors.iCouldntOpenThisConnectors2": "I couldn't open this connector's saved credentials: the system didn't release Tucano's key. Nothing was deleted. Restart Tucano and, if the system asks for access to the keys, allow it; if that doesn't help, save the credential again.",
   "core.connectors.iCouldntRenewTheNameSign": "I couldn't renew the {name} sign-in just now: the authorization server didn't answer. Try again in a moment.",
@@ -11151,5 +11151,10 @@
   "ui.usageSetting.neverWhatYouWrite": "What you write, the names you give, your files and who you are never go. With your yes, this does:",
   "ui.usageSetting.goesThePath": "The screens and buttons you use, in order",
   "ui.usageSetting.goesTheKind": "The theme, the names of the AI models and the kind of computer (chip, memory and screen)",
-  "ui.usageSetting.goesTheWork": "How many tasks the agents do and the errors that show up"
+  "ui.usageSetting.goesTheWork": "How many tasks the agents do and the errors that show up",
+  "core.connectors.googleDoesntKnowThisAddress": "Google turned the sign-in away: your client doesn't have this Tucano's address. In Google Cloud, {web, select, true {open the client, add {url} under Authorized redirect URIs} other {create a client of the type Desktop app, save its ID and secret in Your Google app}} and try again. Google can take a few minutes to notice.",
+  "shared.connectorCatalog.underApplicationTypeWeb": ": under Application type, Web application; under Authorized redirect URIs, add {redirectUrl}; tick “Use this client for an AI-powered agent” (without it Google turns the connectors away) and click Create.",
+  "ui.connectorStore.copyTheAddress": "Copy the address",
+  "ui.connectorStore.copied": "Copied",
+  "ui.connectorStore.iCouldntCopy": "I couldn't copy. Select the address above."
 }

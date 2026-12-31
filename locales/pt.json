@@ -477,7 +477,7 @@
   "core.connectors.githubWontRenewThisSignIn": "O GitHub não renova mais essa entrada. Entre de novo com o GitHub na página do conector.",
   "core.connectors.gitlabGroupAccess": "Segundo o GitLab, nenhum dos seus grupos permite acesso ao MCP. Peça a um proprietário do grupo de nível superior que confira o acesso de clientes MCP em Configurações → Geral → Permissões e recursos do grupo. Se você acabou de entrar no grupo, o acesso pode levar até uma hora. Depois, clique em Conectar de novo.",
   "core.connectors.giveTheConnectorAName": "Dê um nome ao conector.",
-  "core.connectors.googleRefusedThisConnectors": "[O Google recusou o login deste conector. Só a pessoa resolve: em Conectores, clicar em Autorizar no conector. Se o Google barrar o login, confira no Google Cloud (Google Auth Platform): o e-mail dela em Público-alvo › Usuários de teste, enquanto o app estiver em teste, e o cliente do tipo App para computador com “Usar este cliente para um agente com IA” marcado. Não tente de novo antes disso.]",
+  "core.connectors.googleRefusedThisConnectors": "[O Google recusou o login deste conector. Só a pessoa resolve: em Conectores, clicar em Autorizar no conector. Se o Google barrar o login, confira no Google Cloud (Google Auth Platform): o e-mail dela em Público-alvo › Usuários de teste, enquanto o app estiver em teste, e o cliente, do tipo que Seu app do Google pede neste Tucano (Aplicativo da Web num servidor com endereço https próprio, App para computador num computador), com “Usar este cliente para um agente com IA” marcado. Não tente de novo antes disso.]",
   "core.connectors.iCouldntOpenThisConnectors": "Não consegui abrir o login salvo deste conector: o sistema não liberou a chave do Tucano. Nada foi apagado. Reinicie o Tucano e, se o sistema pedir acesso às chaves, permita; se não resolver, autorize de novo.",
   "core.connectors.iCouldntOpenThisConnectors2": "Não consegui abrir as credenciais salvas deste conector: o sistema não liberou a chave do Tucano. Nada foi apagado. Reinicie o Tucano e, se o sistema pedir acesso às chaves, permita; se não resolver, salve a credencial de novo.",
   "core.connectors.iCouldntRenewTheNameSign": "Não consegui renovar o login do {name} agora: o servidor de autorização não respondeu. Tente de novo daqui a pouco.",
@@ -11151,5 +11151,10 @@
   "ui.usageSetting.neverWhatYouWrite": "Nunca vai o que você escreve, os nomes que você dá, os seus arquivos ou quem você é. Com o seu sim, vai isto:",
   "ui.usageSetting.goesThePath": "As telas e os botões que você usa, em ordem",
   "ui.usageSetting.goesTheKind": "O tema, o nome dos modelos de IA e o tipo do seu computador (chip, memória e tela)",
-  "ui.usageSetting.goesTheWork": "Quantas tarefas os agentes fazem e os erros que aparecem"
+  "ui.usageSetting.goesTheWork": "Quantas tarefas os agentes fazem e os erros que aparecem",
+  "core.connectors.googleDoesntKnowThisAddress": "O Google barrou o login: o seu cliente não tem o endereço deste Tucano. No Google Cloud, {web, select, true {abra o cliente, adicione {url} em URIs de redirecionamento autorizados} other {crie um cliente do tipo App para computador, salve o ID e a chave dele em Seu app do Google}} e tente de novo. O Google pode levar alguns minutos pra reconhecer.",
+  "shared.connectorCatalog.underApplicationTypeWeb": ": em Tipo de aplicativo, Aplicativo da Web; em URIs de redirecionamento autorizados, adicione {redirectUrl}; marque “Usar este cliente para um agente com IA” (sem isso o Google recusa os conectores) e clique em Criar.",
+  "ui.connectorStore.copyTheAddress": "Copiar o endereço",
+  "ui.connectorStore.copied": "Copiado",
+  "ui.connectorStore.iCouldntCopy": "Não consegui copiar. Selecione o endereço acima."
 }

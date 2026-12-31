@@ -12412,6 +12412,7 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   font-size: 13px;
   line-height: 1.5;
   color: var(--text-2);
+  overflow-wrap: anywhere;
 }
 .steps-card__do {
   gap: 8px;

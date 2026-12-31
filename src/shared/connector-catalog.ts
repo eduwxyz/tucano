@@ -404,7 +404,7 @@ export function catalogView(entries: CatalogEntry[] = CATALOG): CatalogView[] {
 export interface OwnAppGuide {
   title: string
   lead: string
-  steps: { text: string; link?: string; linkText?: string }[] // linkText opens link, then text follows
+  steps: { text: string; link?: string; linkText?: string; copy?: string }[] // linkText opens link, then text follows; copy: what the step says to paste there
   idLabel: string
   idPlaceholder: string
   secretLabel: string
@@ -413,6 +413,19 @@ export interface OwnAppGuide {
 }
 
 const cloud = (path: string): string => `https://console.cloud.google.com/${path}`
+
+// Whether Google's sign-in can come back to this address: https on a public name, which only a client of the
+// type Web application takes. A Desktop app client takes nothing but the computer's own (127.0.0.1), and no
+// client takes an IP or a home network's name: there the person pastes where the page ended.
+export function googleReturnsTo(redirectUrl: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(redirectUrl)
+    if (protocol !== 'https:' || hostname.startsWith('[') || /^[\d.]+$/.test(hostname)) return false
+    return hostname.includes('.') && !/\.(local|localhost|localdomain|internal|intranet|lan|home|corp|test|arpa)$/i.test(hostname)
+  } catch {
+    return false
+  }
+}
 
 export function ownAppGuide(provider: AppProvider, redirectUrl: string): OwnAppGuide {
   if (provider === 'slack')
@@ -448,7 +461,7 @@ export function ownAppGuide(provider: AppProvider, redirectUrl: string): OwnAppG
       {
         link: cloud('auth/clients/create'),
         linkText: L('shared.connectorCatalog.createTheClient'),
-        text: L('shared.connectorCatalog.underApplicationTypeDesktop')
+        ...(googleReturnsTo(redirectUrl) ? { text: L('shared.connectorCatalog.underApplicationTypeWeb', { redirectUrl }), copy: redirectUrl } : { text: L('shared.connectorCatalog.underApplicationTypeDesktop') })
       },
       { text: L('shared.connectorCatalog.copyTheClientIdAndTheClient') }
     ],
