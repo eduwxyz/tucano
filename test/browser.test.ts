@@ -64,6 +64,16 @@ describe('finding what the agent names', () => {
     expect(findByText('Enviar', ELEMENTS)).toBeUndefined()
   })
 
+  it('a box that only looks like a button never takes the place of a real one, in finding or on a full list', () => {
+    const box = (ref: number, label: string): BrowserElement => el(ref, 'item', label, { loose: true })
+    expect(findByText('Buscar', [box(1, 'Buscar'), el(2, 'botão', 'Buscar')])?.ref).toBe(2)
+    expect(findByText('ajuda', [box(1, 'Ajuda e contato'), el(2, 'link', 'Ajuda geral')])?.ref).toBe(2)
+    expect(findByText('MATRIZ RJ', [box(1, 'MATRIZ RJ'), el(2, 'link', 'MATRIZ RJ e outras')])?.ref).toBe(1)
+    const d = describePage({ url: 'https://x.com', title: 'A', elements: [box(1, 'Um'), el(2, 'botão', 'Dois'), box(3, 'Três')] }, { max: 2 })
+    expect(d).toContain('#1 item "Um"\n#2 botão "Dois"')
+    expect(d).not.toContain('Três')
+  })
+
   it('knows what buys, publishes, sends or deletes, by the words on it', () => {
     for (const w of ['Publicar', 'Comprar agora', 'Finalizar compra', 'Enviar', 'Agendar', 'Salvar', 'Excluir vídeo', 'Post', 'Submit', 'Reservar']) expect(risky(w), w).toBe(true)
     for (const w of ['Buscar', 'Análises', 'Próximo', 'Posts', 'Facebook', 'Cancelar', 'Fechar']) expect(risky(w), w).toBe(false)
