@@ -1,6 +1,8 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Pelúcia": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Plush"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Pelúcia"}}}},
+    "Liso": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Flat"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "Liso"}}}},
     "%@ não tem modo de só leitura. O agente também poderá fazer alterações.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ has no read-only mode. The agent will also be able to make changes."}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "%@ não tem modo de só leitura. O agente também poderá fazer alterações."}}}},
     "%@ quer usar %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ wants to use %@"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "%@ quer usar %@"}}}},
     "%@ quer usar o %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ wants to use %@"}}, "pt-BR": {"stringUnit": {"state": "translated", "value": "%@ quer usar o %@"}}}},

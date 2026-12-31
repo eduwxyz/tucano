@@ -40,7 +40,8 @@ struct AgentEditor: View {
     @State private var handleTyped = false
     @State private var role = ""
     @State private var color = "teal"
-    @State private var avatar: JSON?
+    @State private var avatar: JSON? = Plush.defaultFace
+    @State private var avatarFinish: AvatarFinish? = .felt
     @State private var instructions = ""
     @State private var modelId = "sonnet"
     @State private var effort = "medium"
@@ -61,6 +62,7 @@ struct AgentEditor: View {
     private struct Fields: Equatable {
         var name, handle, role, color, instructions, modelId, effort, computer, limit, boss: String
         var avatar: JSON?
+        var avatarFinish: AvatarFinish?
         var web, browser: Bool
         var channels: Set<String>
         var grants: [String: String]
@@ -68,7 +70,7 @@ struct AgentEditor: View {
 
     private var fields: Fields {
         Fields(name: name, handle: handle, role: role, color: color, instructions: instructions, modelId: modelId, effort: effort, computer: computer, limit: limit, boss: boss,
-               avatar: avatar, web: web, browser: browser, channels: channels, grants: grants.filter { $0.value != "none" })
+               avatar: avatar, avatarFinish: avatarFinish, web: web, browser: browser, channels: channels, grants: grants.filter { $0.value != "none" })
     }
 
     // Keep the original swatch selectable, even when it overrides the same named preset.
@@ -191,7 +193,7 @@ struct AgentEditor: View {
             .alert("Não deu certo", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(error ?? "") }
-            .sheet(isPresented: $picking) { CharacterPicker(color: tint, selected: $avatar) }
+            .sheet(isPresented: $picking) { CharacterPicker(color: tint, selected: $avatar, finish: $avatarFinish) }
             .confirmationDialog("", isPresented: $archiving) {
                 if let a = existing {
                     Button(a.archived ? "Trazer de volta" : "Arquivar", role: a.archived ? nil : .destructive) {
@@ -210,10 +212,16 @@ struct AgentEditor: View {
     }
 
     private var preview: some View {
-        ZStack {
+        let id = Plush.avatarId(avatar)
+        let inPlush = avatarFinish == .felt && Plush.has(id ?? "tucano-face")
+        let drawn = avatar ?? (inPlush ? Plush.defaultFace : nil)
+        return ZStack {
             Circle().fill(LinearGradient(colors: [Theme.agent(color, custom: tint).opacity(0.35), Theme.agent(color, custom: tint).opacity(0.1)], startPoint: .top, endPoint: .bottom))
-            if let avatar {
-                LiveAvatar(definition: avatar, color: tint).padding(14).allowsHitTesting(false).id(Characters.id(avatar)! + color)
+            if let drawn, avatarFinish != nil || Plush.avatarId(drawn) != "tucano-face" {
+                LiveAvatar(definition: drawn, color: tint, finish: avatarFinish)
+                    .padding(inPlush ? 6 : 14)
+                    .allowsHitTesting(false)
+                    .id((Characters.id(drawn) ?? "face") + color + (avatarFinish?.rawValue ?? ""))
             } else {
                 RoundedRectangle(cornerRadius: 21, style: .continuous).fill(Theme.agent(color, custom: tint)).frame(width: 70, height: 70).overlay { HStack(spacing: 11) { eye; eye }.offset(y: -3) }
             }
@@ -261,7 +269,7 @@ struct AgentEditor: View {
             }
             return
         }
-        name = a.name; handle = a.handle; handleTyped = true; role = a.role; color = custom ?? a.color; avatar = a.avatar
+        name = a.name; handle = a.handle; handleTyped = true; role = a.role; color = custom ?? a.color; avatar = a.avatar; avatarFinish = a.avatarFinish
         instructions = a.raw["instructions"]?.plain ?? ""
         modelId = a.modelId.isEmpty ? "sonnet" : a.modelId
         effort = a.raw["effort"]?.plain ?? "medium"
@@ -288,7 +296,17 @@ struct AgentEditor: View {
             r["color"] = .string(color)
             r["customColor"] = nil
         }
-        r["avatar"] = avatar
+        let id = Plush.avatarId(avatar)
+        if avatarFinish == .felt && avatar == nil {
+            r["avatar"] = Plush.defaultFace
+            r["avatarFinish"] = .string(AvatarFinish.felt.rawValue)
+        } else if avatar == nil || (id == "tucano-face" && avatarFinish == nil) {
+            r["avatar"] = nil
+            r["avatarFinish"] = nil
+        } else {
+            r["avatar"] = avatar
+            r["avatarFinish"] = avatarFinish.map { .string($0.rawValue) }
+        }
         r["instructions"] = .string(instructions)
         r["modelId"] = .string(modelId)
         r["effort"] = .string(effort)
@@ -314,20 +332,31 @@ struct AgentEditor: View {
     }
 }
 
-/// The characters, in the agent's color: tap one to take it.
+/// The characters, in the agent's color: tap one to take it, and pick Pelúcia or Liso.
 struct CharacterPicker: View {
     let color: String
     @Binding var selected: JSON?
+    @Binding var finish: AvatarFinish?
     @Environment(\.dismiss) private var dismiss
     @State private var art = AvatarArt.shared
     private let columns = [GridItem(.adaptive(minimum: 92), spacing: 12)]
 
     var body: some View {
+        let isPlush = finish == .felt
         NavigationStack {
             ScrollView {
-                LazyVGrid(columns: columns, spacing: 12) {
-                    tile(nil)
-                    ForEach(Array(Characters.all.enumerated()), id: \.offset) { _, def in tile(def) }
+                VStack(spacing: 12) {
+                    HStack(spacing: 8) {
+                        finishTab(String(localized: "Pelúcia"), active: isPlush) { finish = .felt }
+                        finishTab(String(localized: "Liso"), active: finish == nil) { finish = nil }
+                    }
+                    .padding(4)
+                    .background(Theme.sunk, in: Capsule())
+
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        tile(isPlush ? Plush.defaultFace : nil, label: String(localized: "Rosto simples"), isDefault: true)
+                        ForEach(Array(Characters.all.enumerated()), id: \.offset) { _, def in tile(def, label: nil, isDefault: false) }
+                    }
                 }
                 .padding(16)
             }
@@ -340,20 +369,37 @@ struct CharacterPicker: View {
         .presentationDetents([.medium, .large])
     }
 
-    private func tile(_ def: JSON?) -> some View {
-        let on = Characters.id(def) == Characters.id(selected)
+    private func finishTab(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            action()
+        } label: {
+            Text(title)
+                .font(.system(size: 14, weight: active ? .bold : .semibold))
+                .foregroundStyle(active ? Theme.onInk : Theme.text2)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background(active ? Theme.ink : .clear, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? [.isSelected, .isButton] : .isButton)
+    }
+
+    private func tile(_ def: JSON?, label: String?, isDefault: Bool) -> some View {
+        let isPlush = finish == .felt
+        let on = isDefault ? (selected == nil || Characters.id(selected) == "tucano-face") : (Characters.id(def) == Characters.id(selected))
+        let tileFinish: AvatarFinish? = isDefault ? (isPlush ? .felt : nil) : finish
         return Button {
             UISelectionFeedbackGenerator().selectionChanged()
-            selected = def
+            selected = isDefault ? (isPlush ? Plush.defaultFace : nil) : def
         } label: {
             VStack(spacing: 4) {
                 Group {
-                    if let def, let img = art.image(def, color: color) { Image(uiImage: img).resizable().scaledToFit() }
+                    if let def, let img = art.image(def, color: color, finish: tileFinish) { Image(uiImage: img).resizable().scaledToFit() }
                     else if def == nil { Image(systemName: "face.smiling").font(.system(size: 34)).foregroundStyle(Theme.text3) }
                     else { ProgressView() }
                 }
                 .frame(width: 64, height: 64)
-                Text(def.map(Characters.name) ?? String(localized: "Rosto simples")).font(.caption2).foregroundStyle(Theme.text2).lineLimit(1)
+                Text(label ?? def.map(Characters.name) ?? String(localized: "Rosto simples")).font(.caption2).foregroundStyle(Theme.text2).lineLimit(1)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 10)
             .background(on ? Theme.accentSoft : Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))

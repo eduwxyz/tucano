@@ -1,6 +1,7 @@
 import { L } from './L'
 import { Answer, Decision } from './Questions'
 import { parseURI } from './URI'
+import { parseFinish, type AvatarFinish } from './Plush'
 
 // What the server's core sends, as its own page reads it (src/shared/types.ts). Read leniently:
 // a field the app doesn't know is skipped, one that's missing takes a default, so a newer server
@@ -336,6 +337,8 @@ export class Agent {
   readonly entry: boolean
   /** A drawn character (open-bot-avatar), as its page draws it. */
   readonly avatar: JSON | null
+  /** The drawn character's finish: `'felt'` (plush) or `'glass'`; null: flat. */
+  readonly avatarFinish: AvatarFinish | null
   /** Everything the server sent, kept so a save sends back the fields the app doesn't show. */
   readonly raw: Record<string, JSON>
 
@@ -360,6 +363,7 @@ export class Agent {
     this.sectorDoes = f.sectorDoes ?? null
     this.entry = f.entry ?? false
     this.avatar = f.avatar ?? null
+    this.avatarFinish = f.avatarFinish ?? null
     this.raw = f.raw ?? {}
   }
 
@@ -405,6 +409,7 @@ export class Agent {
       sectorDoes: c.str('sectorDoes'),
       entry: c.bool('entry', false),
       avatar: c.maybe('avatar', Decodable.json),
+      avatarFinish: parseFinish(c.str('avatarFinish')),
       raw: c.o,
     })
   }
@@ -1696,7 +1701,11 @@ export class Settings {
 
   static decode(json: JSON): Settings {
     const c = keyed(json)
-    return new Settings({ workspaceName: c.str('workspaceName', ''), theme: c.str('theme', 'system'), raw: c.o })
+    return new Settings({
+      workspaceName: c.str('workspaceName', ''),
+      theme: c.str('theme', 'system'),
+      raw: c.o,
+    })
   }
 
   static list: Decodable<Settings[]> = (json) => listOf(Settings)(json)

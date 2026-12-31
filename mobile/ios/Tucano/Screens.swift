@@ -232,7 +232,7 @@ struct GroupFace: View {
             if agents.count >= 2 {
                 AgentFace(agent: agents[0], size: small).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 AgentFace(agent: agents[1], size: small)
-                    .overlay(RoundedRectangle(cornerRadius: small * 0.3 + 3, style: .continuous).strokeBorder(ring, lineWidth: 3).padding(-3))
+                    .overlay { if !agents[1].inPlush { RoundedRectangle(cornerRadius: small * 0.3 + 3, style: .continuous).strokeBorder(ring, lineWidth: 3).padding(-3) } } // plush has no straight edge to cut
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             } else if let a = agents.first {
                 AgentFace(agent: a, size: size)
@@ -499,9 +499,15 @@ struct AgentScreen: View {
         let working = presence.isWorking
         let tint = Theme.agent(a.color, custom: a.customColor)
         let status = presence == .free ? a.role : [a.role, presence.line.lowercased()].filter { !$0.isEmpty }.joined(separator: " · ")
+        let asks = store.pendingApprovals.contains { $0.agentId == a.id } || store.asked.contains { $0.agentId == a.id }
         return VStack(spacing: 0) {
             Group {
-                if a.avatar != nil && a.picture == nil && a.kind != "tuca" {
+                if a.inPlush {
+                    DrawnAgent(agent: a, live: true, mood: working ? "thinking" : "idle", asks: asks, follow: true)
+                        .padding(-9)
+                        .frame(width: 100, height: 100)
+                        .overlay { if working { WorkingRing(color: tint, corner: 40, width: 3).padding(-6) } }
+                } else if a.isDrawn {
                     ZStack {
                         LinearGradient(colors: [tint.opacity(0.30), tint.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing)
                         DrawnAgent(agent: a, live: true, mood: working ? "thinking" : "idle", follow: true).padding(9)
