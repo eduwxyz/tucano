@@ -358,21 +358,22 @@ export function simpleCommands(src: string, depth = 0): string[][] {
 
 // Commands that run the one after them, with the options of theirs that take a value.
 const WRAPPERS: Record<string, string[]> = {
-  sudo: ['-u', '-g', '-C', '-D', '-h', '-p', '-r', '-t', '-U'],
+  sudo: ['-u', '--user', '-g', '--group', '-C', '--close-from', '-D', '--chdir', '-h', '--host', '-p', '--prompt', '-r', '--role', '-t', '--type', '-U', '--other-user'],
   doas: ['-u', '-C'],
-  env: ['-u', '-C', '-S'],
+  env: ['-u', '--unset', '-C', '--chdir'],
   command: [],
   builtin: [],
   exec: ['-a'],
   nohup: [],
+  setsid: [],
   time: ['-f', '-o'],
-  nice: ['-n'],
-  ionice: ['-c', '-n', '-p'],
-  xargs: ['-n', '-P', '-L', '-I', '-d', '-E', '-s', '-a'],
-  stdbuf: ['-i', '-o', '-e'],
-  timeout: ['-s', '-k']
+  nice: ['-n', '--adjustment'],
+  ionice: ['-c', '--class', '-n', '--classdata', '-p', '-P', '-u'],
+  xargs: ['-n', '--max-args', '-P', '--max-procs', '-L', '--max-lines', '-I', '-d', '--delimiter', '-E', '-s', '--max-chars', '-a', '--arg-file'],
+  stdbuf: ['-i', '--input', '-o', '--output', '-e', '--error'],
+  timeout: ['-s', '--signal', '-k', '--kill-after']
 }
-const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish'])
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'su'])
 // Folders a build makes again: wiping them isn't deleting anything of value.
 export const REGENERABLE = /(^|\/)(node_modules|dist|build|out|\.next|\.nuxt|\.cache|\.turbo|\.parcel-cache|coverage|__pycache__|\.pytest_cache|\.venv|venv|target)\/?$|^\/tmp\//
 const base = (w: string): string => w.slice(w.lastIndexOf('/') + 1)
@@ -421,7 +422,18 @@ export function commandKinds(words: string[], depth: number): ActionKind[] {
     const valued = Object.hasOwn(WRAPPERS, head) ? WRAPPERS[head]! : undefined
     if (!valued) break
     w = w.slice(1)
-    while (w[0]?.startsWith('-')) w = w.slice(valued.includes(w[0]) ? 2 : 1)
+    while (w[0]?.startsWith('-')) {
+      if (head === 'env') {
+        if (w[0].startsWith('--split-string=')) return depth < 4 ? shellActions(w[0].slice('--split-string='.length), depth + 1) : []
+        if (w[0] === '--split-string') return depth < 4 ? shellActions(w[1] ?? '', depth + 1) : []
+        if (/^-[^-]*S/.test(w[0])) {
+          const sAt = w[0].indexOf('S')
+          const s = sAt < w[0].length - 1 ? w[0].slice(sAt + 1) : (w[1] ?? '')
+          return depth < 4 ? shellActions(s, depth + 1) : []
+        }
+      }
+      w = w.slice(valued.includes(w[0]) ? 2 : 1)
+    }
     if (head === 'timeout') w = w.slice(1) // the duration
   }
   const cmd = w[0] ? base(w[0]) : ''
@@ -429,7 +441,19 @@ export function commandKinds(words: string[], depth: number): ActionKind[] {
   if (!cmd) return []
   if (SHELLS.has(cmd) || cmd === 'eval') {
     const at = cmd === 'eval' ? 0 : args.findIndex((a) => /^-[a-z]*c[a-z]*$/.test(a))
-    const script = cmd === 'eval' ? args.join(' ') : at >= 0 ? (args[at + 1] ?? '') : ''
+    let script = ''
+    if (cmd === 'eval') script = args.join(' ')
+    else if (at >= 0) {
+      let idx = at + 1
+      while (idx < args.length) {
+        const cur = args[idx]!
+        if (cur === '--') { idx++; break }
+        if (/^[-+][oO]$/.test(cur)) { idx += 2; continue }
+        if (cur.startsWith('-') || cur.startsWith('+')) { idx++; continue }
+        break
+      }
+      script = args[idx] ?? ''
+    }
     return depth < 4 ? shellActions(script, depth + 1) : []
   }
   const sub = args.find((a) => !a.startsWith('-')) ?? ''
@@ -459,8 +483,19 @@ export function commandKinds(words: string[], depth: number): ActionKind[] {
       const targets = args.filter((a) => !a.startsWith('-'))
       return targets.length && targets.every((t) => REGENERABLE.test(t)) ? [] : ['delete']
     }
-    case 'find':
-      return args.includes('-delete') ? ['delete'] : []
+    case 'find': {
+      const kinds: ActionKind[] = args.includes('-delete') ? ['delete'] : []
+      if (depth < 4) {
+        for (let i = 0; i < args.length; i++) {
+          if (args[i] !== '-exec' && args[i] !== '-execdir') continue
+          const end = args.findIndex((a, j) => j > i && (a === ';' || a === '+'))
+          const subCmd = end > i ? args.slice(i + 1, end) : args.slice(i + 1)
+          kinds.push(...commandKinds(subCmd, depth + 1))
+          i = end > i ? end : args.length
+        }
+      }
+      return [...new Set(kinds)]
+    }
     case 'npm':
     case 'pnpm':
     case 'yarn':
