@@ -1,6 +1,6 @@
 // The board's cards (src/renderer/src/board.ts): one per request, read off the messages as they are.
 import { describe, expect, it } from 'vitest'
-import { boardCards, familyOf, sameForCards, storyOf, tasksOf, titleOf, type BoardInput } from '../src/renderer/src/board'
+import { boardCards, dayStart, familyOf, sameForCards, shiftDay, storyOf, tasksOf, titleOf, type BoardInput } from '../src/renderer/src/board'
 import { cleanTitle, shortTitle, titledAlready } from '../src/shared/titles'
 import type { Agent, Delegation, Inbox, Message, Run } from '../src/shared/types'
 
@@ -87,6 +87,56 @@ describe('the board’s cards', () => {
     const tuca = reply('dm3', 'tuca', NOW - MIN, { status: 'working' }, { text: 'oi' })
     const cards = boardCards(input([old, oldDone, oldOpen, working, tuca]), NOW)
     expect(cards.map((c) => c.title)).toEqual(['Ainda aberto'])
+  })
+
+  it('a day gone by shows what came to rest in it, and what is open now', () => {
+    const HOUR = 60 * MIN
+    const today = dayStart(NOW)
+    const yesterday = shiftDay(today, -1)
+    const done = (conv: string, text: string, at: number, by = 'lia', status: Run['status'] = 'done'): Message[] => {
+      const ask = me(conv, text, at)
+      return [ask, reply(conv, by, at + MIN, { status, replyTo: ask.id, endedAt: at + 2 * MIN, ...(status === 'failed' ? { error: 'Sem rede' } : {}) }, { text: 'Pronto.' })]
+    }
+    const openAsk = me('dm5', 'Ainda aberto', yesterday + 9 * HOUR)
+    const messages = [
+      ...done('dm', 'Anteontem', yesterday - 3 * HOUR),
+      ...done('dm2', 'Ontem cedo', yesterday + 8 * HOUR),
+      ...done('dm3', 'Ontem tarde da noite', today - 5 * MIN, 'theo'),
+      ...done('dm4', 'Ontem falhou', yesterday + 10 * HOUR, 'nina', 'failed'),
+      openAsk,
+      reply('dm5', 'theo', yesterday + 9 * HOUR, { status: 'working', replyTo: openAsk.id }),
+      ...done('dm6', 'Hoje', today + 9 * HOUR)
+    ]
+    const titles = (from?: number, to?: number): string[] => boardCards(input(messages), NOW, from, to).map((c) => `${c.column}: ${c.title}`).sort()
+    expect(titles()).toEqual(['doing: Ainda aberto', 'done: Hoje'])
+    expect(titles(yesterday, today)).toEqual(['doing: Ainda aberto', 'done: Ontem cedo', 'done: Ontem tarde da noite', 'stuck: Ontem falhou'])
+    expect(titles(shiftDay(yesterday, -1), yesterday)).toEqual(['doing: Ainda aberto', 'done: Anteontem'])
+    expect(titles(shiftDay(yesterday, -2), shiftDay(yesterday, -1))).toEqual(['doing: Ainda aberto'])
+  })
+
+  it('a day is stepped by the calendar, across a month and a year', () => {
+    const at = (y: number, m: number, d: number, h = 0): number => new Date(y, m, d, h).getTime()
+    expect(shiftDay(at(2026, 10, 16), -1)).toBe(at(2026, 10, 15))
+    expect(shiftDay(at(2026, 10, 16), 1)).toBe(at(2026, 10, 17))
+    expect(shiftDay(at(2026, 11, 1), -1)).toBe(at(2026, 10, 30))
+    expect(shiftDay(at(2027, 0, 1), -1)).toBe(at(2026, 11, 31))
+    expect(shiftDay(shiftDay(at(2026, 2, 29), -1), 1)).toBe(at(2026, 2, 29))
+  })
+
+  it('a task split days ago is still one card on its day, without the record of its parts', () => {
+    const yesterday = shiftDay(dayStart(NOW), -1)
+    const at = yesterday + 10 * 60 * MIN
+    const ask = me('eng', 'Preparar o lançamento de sexta', at)
+    const ref = { id: 'd1', to: 'theo', conversationId: 'dados', rootId: 'root1' }
+    const split = reply('eng', 'lia', at + MIN, { status: 'done', replyTo: ask.id, delegations: [ref] })
+    const root = reply('dados', 'lia', at + 2 * MIN, { status: 'done', delegation: ref }, { id: 'root1', text: '@theo Números do lançamento' })
+    const part = reply('dados', 'theo', at + 3 * MIN, { status: 'done', handed: 'd1' }, { threadId: 'root1', text: 'Os números.' })
+    const together = reply('eng', 'lia', at + 9 * MIN, { status: 'done' }, { text: 'Plano pronto.' })
+    const cards = boardCards(input([ask, split, root, part, together]), NOW, yesterday, dayStart(NOW))
+    const parent = cards.find((c) => c.title === 'Preparar o lançamento de sexta')!
+    expect(parent.parts).toEqual(['d:d1'])
+    expect(cards.find((c) => c.id === 'd:d1')).toMatchObject({ parent: parent.id, agentId: 'theo', column: 'done' })
+    expect(tasksOf(cards).map((t) => t.title)).toEqual(['Preparar o lançamento de sexta'])
   })
 
   // The board isn't drawn again when only this changed (Board.tsx): the cards must come out the same.

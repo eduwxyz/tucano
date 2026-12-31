@@ -73,7 +73,17 @@ export const dayStart = (now: number): number => {
   return d.getTime()
 }
 
-export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
+// The start of the day `n` days after the one that starts at `day` (before it, when negative), by the
+// calendar: a day the clocks change isn't 24 hours long.
+export const shiftDay = (day: number, n: number): number => {
+  const d = new Date(day)
+  d.setDate(d.getDate() + n)
+  return dayStart(d.getTime())
+}
+
+// `from` and `to`: the stretch whose cards at rest (done, stuck) show. Today's by default; a day gone by
+// has an end too (the board looking back). What is still open shows whatever the stretch: it's open now.
+export function boardCards(input: BoardInput, now = Date.now(), from = dayStart(now), to = Infinity): BoardCard[] {
   const { you, agents, messages, inbox, name } = input
   // Someone else's private hand-off (an agent going on in its DM with them) is none of my work: no card for it.
   const delegations = input.delegations.filter((d) => !d.private || d.requestedBy === you)
@@ -185,16 +195,18 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
   // Who handed what: a part's parent is the card of the reply that asked for it.
   const parts = new Map<string, string[]>()
   const parentOf = new Map<string, string>()
-  for (const d of delegations) {
-    const child = `d:${d.id}`
-    const parent = cardOf.get(d.originMessageId)
-    if (!cards.has(child) || !parent || parent === child) continue
+  const hang = (child: string, parent: string | undefined): void => {
+    if (!cards.has(child) || !parent || parent === child || parentOf.has(child)) return
     parentOf.set(child, parent)
     parts.set(parent, [...(parts.get(parent) ?? []), child])
   }
+  for (const d of delegations) hang(`d:${d.id}`, cardOf.get(d.originMessageId))
+  // A part that ended days ago comes without its record (the window gets a day of them): the reply that
+  // handed it on still names it, so a day gone by shows the task as one card too.
+  const known = new Set(input.delegations.map((d) => d.id))
+  for (const [reply, card] of cardOf) for (const ref of byId.get(reply)?.run?.delegations ?? []) if (!known.has(ref.id)) hang(`d:${ref.id}`, card)
 
   const out: BoardCard[] = []
-  const start = dayStart(now)
   for (const draft of cards.values()) {
     const last = draft.replies.at(-1)
     const run = last?.run
@@ -224,7 +236,7 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
     else [column, state] = ['stuck', 'failed']
     const resting = column === 'done' || column === 'stuck'
     const endedAt = resting ? (d?.endedAt ?? run?.endedAt ?? last?.at ?? draft.at) : undefined
-    if (resting && endedAt! < start) continue
+    if (resting && (endedAt! < from || endedAt! >= to)) continue
     // A reply that said nothing and did nothing (an answer to its team's question, a hand-off alone) isn't work to show.
     if (column === 'done' && !d && draft.replies.every((r) => !r.text.trim() && !r.run?.steps.length) && !kids.length) continue
     out.push({ ...draft, column, state, ...(last ? { last } : {}), parts: kids, ...(endedAt ? { endedAt } : {}), ...(waitingOn ? { waitingOn } : {}), ...(parentOf.has(draft.id) ? { parent: parentOf.get(draft.id) } : {}) })
