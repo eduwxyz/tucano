@@ -17,6 +17,12 @@
     location.replace((l === 'en' ? '/en/' : '/') + location.search + location.hash)
   }
 })()
+// Which phone this is, before the first paint: the App Store on an iPhone, the Android app's list on Android.
+// Any other narrow window shows both.
+;(function (ua, root) {
+  if (/Android/.test(ua)) root.classList.add('on-android')
+  else if (/iPhone|iPod|iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) root.classList.add('on-ios')
+})(navigator.userAgent, document.documentElement)
 </script>
 <title>Tucano · Seu time de IA. Eles trabalham, você aprova.</title>
 <meta name="description" id="metaDesc" content="Agentes de IA que atendem seus clientes no WhatsApp, cobram quem atrasou e cuidam da rotina da empresa. Você aprova o que sai. Grátis no computador, ou na nuvem com a IA incluída.">
@@ -1143,20 +1149,26 @@ dialog.aihow .aiact .fine { margin-top: 10px; }
 </style>
 <style>
 /* Home only. Other routes inherit the first style block. */
-/* On a phone, send the download link to the visitor’s inbox. */
-.hero .actions .mobile-mail { display: none; }
+/* On a phone: the iPhone app, or the list for the Android one. */
+.hero .actions .get-app { display: none; }
 .join .hp { position: absolute; left: -10000px; width: 1px; height: 1px; }
-.hero-join .join-pitch, .mobile-mail .join-pitch { margin: 4px 0 10px; font-size: 14px; color: var(--ink-2); max-width: 520px; }
+.hero-join .join-pitch, .get-app .join-pitch { margin: 4px 0 10px; font-size: 14px; color: var(--ink-2); max-width: 520px; }
 @media (max-width: 640px) {
-  .hero .actions .mobile-mail { display: block; order: -3; flex-basis: 100%; min-width: 0; }
-  .hero .actions .mobile-mail .join-pitch { margin: 0 0 12px; font-size: 14.5px; }
-  .hero .actions .mobile-mail .join-fine { margin-top: 10px; font-size: 12.5px; }
+  .hero .actions .get-app { display: block; order: -3; flex-basis: 100%; min-width: 0; }
+  .hero .actions .get-app .join-pitch { margin: 0 0 12px; font-size: 14.5px; }
+  .hero .actions .get-app .join-fine { margin-top: 10px; font-size: 12.5px; }
   .hero .actions .dl-main, .hero .actions .also { display: none; }
   .hero .eyebrow { line-height: 1.3; }
 }
 /* The same on any phone, held sideways too (the script below marks it), where no download button is one:
-   each asks where to send the link instead. */
-html.on-phone .hero .actions .mobile-mail { display: block; order: -3; flex-basis: 100%; min-width: 0; }
+   each leads to the phone's app instead. */
+html.on-ios .get-android, html.on-android .get-ios { display: none; }
+.get-ios { text-align: center; }
+.get-app .join-pitch, .get-app .join-fine { text-wrap: balance; }
+.get-ios a { display: inline-flex; border-radius: 10px; }
+.get-ios img { display: block; width: auto; height: 56px; }
+html:not(.on-ios):not(.on-android) .get-ios { margin-bottom: 22px; }
+html.on-phone .hero .actions .get-app { display: block; order: -3; flex-basis: 100%; min-width: 0; }
 html.on-phone .hero .actions .dl-main, html.on-phone .also, html.on-phone .install .fine { display: none; }
 /* Waitlist and billing notes for the home page plans. */
 .tier .flag.soon { background: var(--ink); color: var(--cream); box-shadow: none; }
@@ -1282,9 +1294,9 @@ header .btn--beak:hover { background: #354536; }
   .hero .lead { font-size: 16px; margin-top: 18px; line-height: 1.48; }
   .hero .actions { margin-top: 21px; }
   .hero .btn--ghost { display: none; }
-  .mobile-mail .join { flex-direction: row; height: 54px; align-items: center; border-radius: 15px; gap: 3px; padding: 5px; box-shadow: 0 0 0 1px #d6cbb5; }
-  .mobile-mail .join button { padding: 0 12px; width: auto; border-radius: 11px; height: 44px; font-size: 14px; box-shadow: none; }
-  .mobile-mail .join input { padding: 0 7px; }
+  .get-app .join { flex-direction: row; height: 54px; align-items: center; border-radius: 15px; gap: 3px; padding: 5px; box-shadow: 0 0 0 1px #d6cbb5; }
+  .get-app .join button { padding: 0 12px; width: auto; border-radius: 11px; height: 44px; font-size: 14px; box-shadow: none; }
+  .get-app .join input { padding: 0 7px; }
   .sample { font-size: 14px; }
   .channel { padding: 13px 14px; }
   .dialogue { padding: 16px 14px; gap: 14px; }
@@ -1387,7 +1399,7 @@ header .btn--beak:hover { background: #FF9A3D; }
   .ghproof > span:last-child { flex-basis: 100%; }
   .hero .ghproof { justify-content: center; }
   html.on-phone .hero .actions { margin-top: 20px; }
-  html.on-phone .hero .mobile-mail { margin-top: 0; }
+  html.on-phone .hero .get-app { margin-top: 0; }
 }
 @media (max-width: 400px) { header .gh .gh-n { border-left: 0; padding-left: 0; } header .gh img { display: none; } }
 /* ---------- hero: one promise, one download, the app right under it ---------- */
@@ -1417,7 +1429,7 @@ header .btn--beak:hover { background: #FF9A3D; }
 .hero .hproof .faces { display: inline-flex; }
 .hero .hproof .faces img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--cream); }
 .hero .hproof .faces img + img { margin-left: -9px; }
-/* On a phone there's nothing to download (the email box sends the link): the cloud plan is the button,
+/* On a phone there's no computer app to download (.get-app has the phone's): the cloud plan is the button,
    full width, its note in the flow under it. */
 @media (max-width: 640px) {
   .hero .actions { margin-bottom: 0; }
@@ -1570,16 +1582,22 @@ if (/(^|\.)tucano\.sh$/.test(location.hostname)) {
         <a class="btn btn--ghost cloud" data-pro-checkout data-pro-location="hero" data-pro-period="m" href="https://buy.stripe.com/6oUeVebTCfgl5k58Zt6g805"><span lang="pt-BR">Usar na nuvem <small>R$ 99/mês</small></span><span lang="en">Use it in the cloud <small>US$19/mo</small></span></a>
         <p class="hnote"><span lang="pt-BR">Reembolso total em 7 dias<span class="sep"> · </span><a href="#precos" data-pro-where="hero_compare">Compare os planos ›</a></span><span lang="en">Full refund within 7 days<span class="sep"> · </span><a href="#precos" data-pro-where="hero_compare">Compare plans ›</a></span></p>
       </div>
-        <div class="mobile-mail">
-          <p class="join-pitch"><span lang="pt-BR">Receba o link pra instalar <b>grátis</b> no computador.</span><span lang="en">Get the link to install <b>for free</b> on your computer.</span></p>
-          <form class="join" data-send="download" data-source="mobile-link" novalidate>
-            <input type="email" name="email" autocomplete="email" inputmode="email" required aria-label="E-mail">
-            <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hp">
-            <button type="submit"><span lang="pt-BR">Me manda o link</span><span lang="en">Send me the link</span></button>
-            <div class="ts"></div>
-          </form>
-          <p class="join-msg" hidden></p>
-          <p class="join-fine"><span lang="pt-BR">Um e-mail só, com o link. Veja a <a href="/privacidade/">privacidade</a>.</span><span lang="en">One email, with the link. See the <a href="/en/privacy/">privacy policy</a>.</span></p>
+        <div class="get-app">
+          <div class="get-ios">
+            <a data-app="ios" data-app-where="hero" href="https://apps.apple.com/app/id6832032314" target="_blank" rel="noopener"><span lang="pt-BR"><img src="assets/badges/app-store-pt.svg" alt="Baixar na App Store" width="168" height="56"></span><span lang="en"><img src="assets/badges/app-store-en.svg" alt="Download on the App Store" width="168" height="56"></span></a>
+            <p class="join-fine"><span lang="pt-BR">Grátis. O app se conecta ao seu Tucano, no computador ou na nuvem.</span><span lang="en">Free. The app connects to your Tucano, on a computer or in the cloud.</span></p>
+          </div>
+          <div class="get-android">
+            <p class="join-pitch"><span lang="pt-BR"><b>O app de Android está em teste.</b> Entre na lista e a gente te chama.</span><span lang="en"><b>The Android app is in testing.</b> Join the list and we’ll let you in.</span></p>
+            <form class="join" data-list="android" data-source="hero" novalidate>
+              <input type="email" name="email" autocomplete="email" inputmode="email" required aria-label="E-mail">
+              <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hp">
+              <button type="submit"><span lang="pt-BR">Entrar na lista</span><span lang="en">Join the list</span></button>
+              <div class="ts"></div>
+            </form>
+            <p class="join-msg" hidden></p>
+            <p class="join-fine"><span lang="pt-BR">Use o e-mail da sua conta Google. Só pra falar do app. <a href="/privacidade/">Privacidade</a>.</span><span lang="en">Use your Google account’s email. Only about the app. <a href="/en/privacy/">Privacy</a>.</span></p>
+          </div>
         </div>
     </div>
   </div>
@@ -2574,27 +2592,35 @@ setLang(LANG)
   const ua = navigator.userAgent
   // Each published page has only its own language's span (build.mjs drops the other), so set whichever is there.
   const label = (a, pt, en) => a.querySelectorAll('[lang]').forEach((s) => { s.textContent = s.lang === 'en' ? en : pt })
-  // A phone can't run the desktop app: there, every download button asks where to send the link
-  // (the hero's email form) and says so, and it no longer counts as a download.
-  if (/Android|iPhone|iPod|iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) || matchMedia('(max-width: 640px)').matches) {
-    document.documentElement.classList.add('on-phone')
-    const box = document.querySelector('.mobile-mail')
+  // A phone can't run the desktop app: there, every download button leads to the phone's app (the App Store
+  // on an iPhone, the list in the hero on Android) and says so, and it no longer counts as a download.
+  const root = document.documentElement
+  const ios = root.classList.contains('on-ios'), android = root.classList.contains('on-android')
+  if (ios || android || matchMedia('(max-width: 640px)').matches) {
+    root.classList.add('on-phone')
+    const box = document.querySelector('.get-app')
     if (!box) return
     document.querySelectorAll('a.btn[data-dl]:not(.dl-main), a.btn[href="#instalar"]').forEach((a) => {
       // Keep the label short next to the wordmark.
       const short = !!a.closest('header')
+      const from = short ? 'header' : a.closest('section')?.id || a.closest('section')?.className.split(' ')[0] || 'page'
       a.removeAttribute('data-dl')
-      a.href = '#top'
-      if (short) {
-        label(a, 'Receber link', 'Get link')
-      } else {
-        label(a, 'Receber o link por e-mail', 'Get the link by email')
+      if (ios) {
+        a.href = 'https://apps.apple.com/app/id6832032314'
+        a.target = '_blank'
+        a.rel = 'noopener'
+        label(a, short ? 'Baixar app' : 'Baixar o app do iPhone', short ? 'Get the app' : 'Get the iPhone app')
+        a.addEventListener('click', () => window.posthog?.capture?.('app_store_clicked', { app: 'ios', location: from }))
+        return
       }
+      a.href = '#top'
+      if (android) label(a, short ? 'App Android' : 'Entrar na lista do Android', short ? 'Android app' : 'Join the Android list')
+      else label(a, short ? 'Baixar app' : 'Baixar o app do celular', short ? 'Get the app' : 'Get the phone app')
       a.addEventListener('click', (e) => {
         e.preventDefault()
         box.scrollIntoView({ behavior: 'smooth', block: 'center' })
-        box.querySelector('input[type=email]')?.focus({ preventScroll: true })
-        window.posthog?.capture?.('mobile_link_opened', { from: short ? 'header' : a.closest('section')?.id || a.closest('section')?.className.split(' ')[0] || 'page' })
+        if (android) box.querySelector('input[type=email]')?.focus({ preventScroll: true })
+        window.posthog?.capture?.('phone_app_opened', { from })
       })
     })
     return
@@ -2833,28 +2859,28 @@ setLang(LANG)
       button.disabled = true
       try {
         const p = new URLSearchParams(location.search)
-        // data-send="download": the phone's hero, where the answer is an email with the download link.
-        const download = form.dataset.send === 'download'
+        // data-list="android": the phone's hero, the list for the Android app, kept in a table of its own.
+        const android = form.dataset.list === 'android'
         const source = [form.dataset.source, p.get('ref') || p.get('utm_source')].filter(Boolean).join(':') || 'home'
         // On a local preview there's no worker: it only pretends to send, like the company form.
         if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) await new Promise((r) => setTimeout(r, 600))
         else {
           const token = await humanToken(form)
-          const r = await fetch('/api/lista', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, consent: true, lang: document.documentElement.lang === 'en' ? 'en' : 'pt', source, ...(download ? { send: 'download' } : {}), website: form.website?.value || '', turnstile: token }) })
+          const r = await fetch('/api/lista', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, consent: true, lang: document.documentElement.lang === 'en' ? 'en' : 'pt', source, ...(android ? { list: 'android' } : {}), website: form.website?.value || '', turnstile: token }) })
           const out = await r.json().catch(() => ({}))
           if (!r.ok) throw new Error(out.error || '')
         }
         form.hidden = true
         form.parentElement.querySelectorAll('.join-pitch, .join-fine').forEach((e) => (e.hidden = true))
         const whereLoc = form.closest('.hero') ? 'hero' : 'section'
-        if (download) window.posthog?.capture?.('mobile_link_requested', { device: deviceKind(), lang: document.documentElement.lang })
+        if (android) window.posthog?.capture?.('android_list_joined', { device: deviceKind(), lang: document.documentElement.lang })
         else window.posthog?.capture?.('pro_waitlist_joined', { where: whereLoc, location: whereLoc, plan: form.dataset.source || 'pro', device: deviceKind(), lang: document.documentElement.lang })
-        show('ok', download
-          ? T('Enviado. Abra esse e-mail no computador e baixe por lá.', 'Sent. Open that email on your computer and download it there.')
+        show('ok', android
+          ? T('Pronto, você está na lista do Android. A gente te chama por e-mail.', "Done, you're on the Android list. We'll email you.")
           : T('Pronto, você está na lista. A gente te chama por e-mail.', "Done, you're on the list. We'll email you."))
       } catch (err) {
         const whereLoc = form.closest('.hero') ? 'hero' : 'section'
-        window.posthog?.capture?.('pro_waitlist_failed', { where: whereLoc, location: whereLoc, device: deviceKind(), reason: (err.message || 'unknown').slice(0, 120) })
+        window.posthog?.capture?.(form.dataset.list === 'android' ? 'android_list_failed' : 'pro_waitlist_failed', { where: whereLoc, location: whereLoc, device: deviceKind(), reason: (err.message || 'unknown').slice(0, 120) })
         show('no', err.message || T('Não deu pra salvar agora. Tente de novo em um minuto.', "Couldn't save it right now. Try again in a minute."))
         window.turnstile?.reset()
       } finally {
