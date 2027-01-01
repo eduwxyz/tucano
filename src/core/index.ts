@@ -3501,12 +3501,35 @@ const api: Handlers = {
     return people.pageFor(ctx.person, [root, ...db.recentMessages(root.conversationId, 100_000, rootId)]).map(briefSteps)
   },
 
-  sendMessage: ({ conversationId, text, images, files, threadId, mode, steerTo }, ctx) => {
+  sendMessage: ({ conversationId, text, images, files, threadId, mode, steerTo, clientMessageId }, ctx) => {
     reach(ctx, conversationId)
     if (db.conversationOwner(conversationId)?.archived) throw new Error(L('core.index.thisGroupIsSetAsideBring'))
     // `mode` 'steer': written in a running reply's own pill, for that reply (`steerTo`), not a prompt.
-    bg(runner.send(conversationId, text, images, threadId, ctx.person.id, { ...(files?.length ? { files } : {}), ...(mode === 'steer' ? { mode } : {}), ...(steerTo ? { steerTo } : {}) }), 'sendMessage')
+    if (clientMessageId === undefined || mode === 'steer') {
+      if (clientMessageId !== undefined) validateClientMessageId(clientMessageId)
+      bg(runner.send(conversationId, text, images, threadId, ctx.person.id, { ...(files?.length ? { files } : {}), ...(mode === 'steer' ? { mode } : {}), ...(steerTo ? { steerTo } : {}) }), 'sendMessage')
+      usageAction(ctx.person.id, 'message', placeOf(conversationId, threadId), [...(images ?? []), ...(files ?? [])])
+      return
+    }
+    const key = validateClientMessageId(clientMessageId)
+    if (!text.trim() && !(images?.length) && !(files?.length)) return
+    const claimed = db.claimClientMessageId(conversationId, ctx.person.id, key, randomUUID())
+    if (claimed.deduplicated) return { messageId: claimed.messageId, deduplicated: true }
+    const runPromise = runner.send(conversationId, text, images, threadId, ctx.person.id, {
+      id: claimed.messageId,
+      ...(files?.length ? { files } : {}),
+      ...(steerTo ? { steerTo } : {})
+    })
+    bg(
+      runPromise.finally(() => {
+        if (!db.message(claimed.messageId)) {
+          db.releaseClientMessageId(conversationId, ctx.person.id, key, claimed.messageId)
+        }
+      }),
+      'sendMessage'
+    )
     usageAction(ctx.person.id, 'message', placeOf(conversationId, threadId), [...(images ?? []), ...(files ?? [])])
+    return { messageId: claimed.messageId, deduplicated: false }
   },
 
   typing: ({ conversationId, threadId, opened }, ctx) => {
@@ -5539,6 +5562,14 @@ function installer(command: string): { opened: boolean; command: string; needsNo
   const term = terminalCommand(command, osOf(), onPath)
   if (term) spawn(term.bin, term.args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref()
   return { opened: !!term, command }
+}
+
+const CLIENT_MESSAGE_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/
+function validateClientMessageId(id: string): string {
+  if (typeof id !== 'string' || !CLIENT_MESSAGE_ID_RE.test(id)) {
+    throw new Error('clientMessageId inválido: use 1 a 128 caracteres em [A-Za-z0-9._:-]')
+  }
+  return id
 }
 
 // What a call leaves running in the background: a failure there is logged, never a crash (an

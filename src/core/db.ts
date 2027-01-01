@@ -1126,6 +1126,14 @@ export function freshSchema(): Shape {
     for (const sql of MIGRATIONS) mem.exec(sql)
     // Additive indexes are installed by the schema reconciliation pass on new and existing files.
     mem.exec(`
+      CREATE TABLE IF NOT EXISTS message_idempotency (
+        conversation_id TEXT NOT NULL,
+        person_id TEXT NOT NULL,
+        client_message_id TEXT NOT NULL,
+        message_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (conversation_id, person_id, client_message_id)
+      );
       CREATE INDEX IF NOT EXISTS messages_recent_threads ON messages (conversation_id, at DESC, thread_id) WHERE thread_id IS NOT NULL;
       CREATE INDEX IF NOT EXISTS messages_routine_asks ON messages (author_id) WHERE author_kind = 'routine';
       CREATE INDEX IF NOT EXISTS approvals_report_time ON approvals (created_at);
@@ -1342,6 +1350,7 @@ export class Db {
       target.tx(() => {
         target.db.exec(`
           DELETE FROM messages;
+          DELETE FROM message_idempotency;
           DELETE FROM message_versions;
           DELETE FROM memories;
           DELETE FROM approvals;
@@ -2026,6 +2035,7 @@ export class Db {
 
   // Its messages and members go with it (foreign keys).
   deleteConversation(id: string): void {
+    this.db.prepare('DELETE FROM message_idempotency WHERE conversation_id = ?').run(id)
     this.db.prepare('DELETE FROM conversations WHERE id = ?').run(id)
     this.db.prepare('DELETE FROM tuca_leaves WHERE conversation_id = ?').run(id) // what was allowed only there
     this.removeMiniAppsIn(id) // the apps made there (their pages are files: removeMiniAppsIn in mini-apps.ts)
@@ -2665,6 +2675,27 @@ export class Db {
         m.stop?.job ?? null,
         m.sendMode ?? null
       )
+  }
+
+  // Atomically reserves a client-supplied idempotency key for a message in a conversation/person scope.
+  claimClientMessageId(conversationId: string, personId: string, clientMessageId: string, messageId: string): { messageId: string; deduplicated: boolean } {
+    return this.tx(() => {
+      const inserted = this.db
+        .prepare('INSERT OR IGNORE INTO message_idempotency (conversation_id, person_id, client_message_id, message_id, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(conversationId, personId, clientMessageId, messageId, Date.now())
+      if (Number(inserted.changes) > 0) return { messageId, deduplicated: false }
+      const row = this.db
+        .prepare('SELECT message_id FROM message_idempotency WHERE conversation_id = ? AND person_id = ? AND client_message_id = ?')
+        .get(conversationId, personId, clientMessageId) as Row | undefined
+      return { messageId: row ? str(row['message_id']) : messageId, deduplicated: true }
+    })
+  }
+
+  // Releases a reserved idempotency key only if it still points to `messageId` (used for rollback when no message was persisted).
+  releaseClientMessageId(conversationId: string, personId: string, clientMessageId: string, messageId: string): void {
+    this.db
+      .prepare('DELETE FROM message_idempotency WHERE conversation_id = ? AND person_id = ? AND client_message_id = ? AND message_id = ?')
+      .run(conversationId, personId, clientMessageId, messageId)
   }
 
   // My prompts that were still waiting their turn when the app closed, oldest first (runs.ts, `resumeQueued`).
