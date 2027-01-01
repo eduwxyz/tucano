@@ -13,6 +13,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createServer, type Server } from 'node:https'
 import { homedir } from 'node:os'
 import { extname, join, normalize, resolve, sep } from 'node:path'
+import { DEFAULT_SSE_GRACE_MS, EventReplayBuffer, formatSseEvent, isReplayableEvent, messageJson, parseResumeCursor } from '../server/event-stream'
 import { ARTIFACT_CSP, BASE_HEADERS, decodedPath, Doors } from '../server/guard'
 import { deviceLabel, PairCodes } from '../server/pair-codes'
 import { pairingLink } from '../shared/servers'
@@ -34,7 +35,19 @@ export interface HomeCore {
   dataDir(): string
 }
 
-type Stream = { person: string; res: ServerResponse; port: { post(data: unknown): void; close(): void } }
+type MutablePort = {
+  port: { post(data: unknown): void; close(): void }
+  device: string
+  setSink: (fn: (msg: unknown) => void) => void
+  setOnClose: (fn: () => void) => void
+  closed: boolean
+}
+
+type RetainedPort = {
+  mp: MutablePort
+  timer: ReturnType<typeof setTimeout>
+  graceExpired: boolean
+}
 
 const PERSON_KEY = /^p_[\w-]{43}$/
 const MAX_UPLOAD = 1024 * 1024 * 1024
@@ -65,12 +78,17 @@ const TYPES: Record<string, string> = {
   '.csv': 'text/csv; charset=utf-8'
 }
 
+type Stream = { person: string; res: ServerResponse; port: { post(data: unknown): void; close(): void } }
+
 export class HomeLink {
   private server?: Server
   private streams = new Map<string, Stream>()
+  private retained = new Map<string, RetainedPort>()
+  private replay = new EventReplayBuffer()
   private doors = new Doors()
   private codes: PairCodes
   private origin = ''
+  private readonly graceMs: number
   port = 0
 
   constructor(
@@ -79,10 +97,13 @@ export class HomeLink {
       codesFile: string
       core: () => HomeCore | undefined
       sentDir?: string // where a phone's file for a message lands: ~/Enviados, as on a server
+      resumeGraceMs?: number // how long the last client's port stays buffered offline (default 5 min)
       onChange?: () => void // a phone connected, left, or paired
     }
   ) {
     this.codes = new PairCodes(o.codesFile)
+    const g = o.resumeGraceMs
+    this.graceMs = g !== undefined && Number.isFinite(g) && g >= 0 ? g : DEFAULT_SSE_GRACE_MS
   }
 
   get running(): boolean {
@@ -118,9 +139,41 @@ export class HomeLink {
     throw new Error('no free port')
   }
 
+  private dropRetained(principal: string, mode: 'reuse' | 'revoke' | 'expire'): RetainedPort | undefined {
+    const held = this.retained.get(principal)
+    if (!held) return undefined
+    this.retained.delete(principal)
+    clearTimeout(held.timer)
+    if (mode === 'revoke') {
+      held.mp.setOnClose(() => {})
+      held.mp.port.close()
+      this.replay.invalidate(principal)
+    } else if (mode === 'expire') {
+      held.graceExpired = true
+      held.mp.setOnClose(() => {})
+      held.mp.port.close()
+      this.replay.expire(principal)
+    }
+    return held
+  }
+
+  private activeCountFor(personId: string): number {
+    let count = 0
+    for (const s of this.streams.values()) if (s.person === personId) count++
+    return count
+  }
+
   async stop(): Promise<void> {
+    for (const [principal, held] of [...this.retained]) {
+      this.retained.delete(principal)
+      clearTimeout(held.timer)
+      held.graceExpired = true
+      held.mp.setOnClose(() => {})
+      held.mp.port.close()
+    }
     for (const s of this.streams.values()) s.res.end()
     this.streams.clear()
+    this.replay = new EventReplayBuffer()
     const server = this.server
     this.server = undefined
     if (server) await new Promise<void>((done) => server.close(() => done()).closeAllConnections())
@@ -137,9 +190,19 @@ export class HomeLink {
     return { link: pairingLink({ origin: this.origin, code, fp: this.o.tls.fingerprint }), expiresAt }
   }
 
-  // Something the core tells the phones (a notification): to each one on the line.
+  // Something the core tells the phones (a notification): to each one on the line, and buffered for offline resume.
   deliver(msg: unknown): void {
-    for (const s of this.streams.values()) if (!s.res.writableEnded) s.res.write(`data: ${JSON.stringify(msg)}\n\n`)
+    const text = messageJson(msg)
+    const replayable = isReplayableEvent(msg)
+    for (const s of this.streams.values()) {
+      if (s.res.writableEnded) continue
+      const principal = `person:${s.person}`
+      const cursor = replayable ? this.replay.record(principal, msg) : undefined
+      s.res.write(formatSseEvent(text, cursor))
+    }
+    if (replayable) {
+      for (const principal of this.retained.keys()) this.replay.record(principal, msg)
+    }
   }
 
   private handle(req: IncomingMessage, res: ServerResponse): void {
@@ -194,26 +257,104 @@ export class HomeLink {
   private signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Person, core: HomeCore, key: string): void {
     if (url.pathname === '/events') {
       const id = randomUUID()
+      const principal = `person:${who.id}`
+      const device = createHash('sha256').update(key).digest('base64url')
+      const resumeCursor = parseResumeCursor(url.searchParams.get('since'), req.headers['last-event-id'])
+      let clientClosed = false
+      let detached = false
       res.writeHead(200, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
       res.write(`event: hello\ndata: ${id}\n\n`)
-      // Disconnected from the computer (the core closed the port): the phone loses the line now,
-      // and its next request finds its key gone.
-      const device = createHash('sha256').update(key).digest('base64url')
-      const port = core.open(who.id, (msg) => void (!res.writableEnded && res.write(`data: ${JSON.stringify(msg)}\n\n`)), {
-        device,
-        onClose: () => {
-          if (this.streams.delete(id)) this.o.onChange?.()
-          if (!res.writableEnded) res.end()
+      const held = this.dropRetained(principal, 'reuse')
+      const reuseHeld = held && !held.mp.closed && held.mp.device === device ? held.mp : undefined
+      if (resumeCursor !== undefined) {
+        const replayResult = this.replay.resume(principal, resumeCursor)
+        if (replayResult.ok) {
+          res.write(`event: resumed\ndata: ${JSON.stringify({ since: resumeCursor, cursor: replayResult.cursor, count: replayResult.events.length })}\n\n`)
+          for (const e of replayResult.events) res.write(formatSseEvent(e.json, e.cursor))
+        } else {
+          res.write(`event: reset\ndata: ${JSON.stringify({ reason: replayResult.reason, cursor: replayResult.cursor })}\n\n`)
         }
-      })
-      this.streams.set(id, { person: who.id, res, port })
+      }
+      const liveSink = (msg: unknown): void => {
+        if (res.writableEnded) return
+        const text = messageJson(msg)
+        if (isReplayableEvent(msg)) {
+          const cursor = this.replay.record(principal, msg)
+          res.write(formatSseEvent(text, cursor))
+        } else {
+          res.write(formatSseEvent(text))
+        }
+      }
+      const liveOnClose = (): void => {
+        if (detached) return
+        detached = true
+        if (!clientClosed) this.replay.invalidate(principal)
+        if (this.streams.delete(id)) this.o.onChange?.()
+        if (!res.writableEnded) res.end()
+      }
+      let mp: MutablePort
+      if (reuseHeld) {
+        mp = reuseHeld
+        mp.setSink(liveSink)
+        mp.setOnClose(liveOnClose)
+      } else {
+        if (held && !held.mp.closed) {
+          held.mp.setOnClose(() => {})
+          held.mp.port.close()
+        }
+        let sink = liveSink
+        let onClose = liveOnClose
+        const created: MutablePort = {
+          device,
+          closed: false,
+          setSink: (fn) => (sink = fn),
+          setOnClose: (fn) => (onClose = fn),
+          port: core.open(who.id, (msg) => sink(msg), {
+            device,
+            onClose: () => {
+              if (created.closed) return
+              created.closed = true
+              onClose()
+            }
+          })
+        }
+        mp = created
+      }
+      this.streams.set(id, { person: who.id, res, port: mp.port })
       // A beat the phone hears: it tells a dead line from a quiet one.
       const beat = setInterval(() => !res.writableEnded && res.write('event: ping\ndata: \n\n'), 25_000)
       req.on('close', () => {
+        clientClosed = true
         clearInterval(beat)
-        this.streams.delete(id)
-        port.close()
+        if (!detached) {
+          detached = true
+          this.streams.delete(id)
+        }
         this.o.onChange?.()
+        if (mp.closed) return
+        if (this.activeCountFor(who.id) === 0) {
+          if (this.graceMs > 0) {
+            mp.setSink((msg) => void this.replay.record(principal, msg))
+            mp.setOnClose(() => {
+              const cur = this.retained.get(principal)
+              if (!cur || cur.mp !== mp) return
+              this.retained.delete(principal)
+              clearTimeout(cur.timer)
+              if (!cur.graceExpired) this.replay.invalidate(principal)
+            })
+            const timer = setTimeout(() => void this.dropRetained(principal, 'expire'), this.graceMs)
+            timer.unref?.()
+            this.retained.set(principal, { mp, timer, graceExpired: false })
+          } else {
+            mp.closed = true
+            mp.setOnClose(() => {})
+            mp.port.close()
+            this.replay.expire(principal)
+          }
+        } else {
+          mp.setOnClose(() => {})
+          mp.port.close()
+        }
       })
       this.o.onChange?.()
       return
