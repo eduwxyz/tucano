@@ -3,7 +3,7 @@ import type { CoreEvent, Method, Params, Request, Result, Wire } from '../../sha
 import type { UpdateState } from '../../shared/types'
 import type { OmarchyState } from '../../shared/omarchy'
 import type { WorkspaceList, WorkspaceParts } from '../../shared/workspaces'
-import type { DesktopPlaces, Place } from '../../shared/servers'
+import type { DesktopPlaces, Lending, LendingAnswer, LendingAsk, Place } from '../../shared/servers'
 
 // Seu iPhone: on, where the phone finds this computer, and how many are on the line now.
 export type NotifyState = 'on' | 'ask' | 'blocked' | 'insecure' | 'unsupported'
@@ -52,8 +52,15 @@ declare global {
         list: () => Promise<DesktopPlaces | null>
         onChanged: (cb: () => void) => () => void // returns the unsubscribe
         go: (place: Place) => void
-        own: (on: boolean) => void
+        own: (on: boolean, name?: string) => void // name: what the workspace is called, for the app's lists
         os: string // the desktop's process.platform: 'darwin' keeps room for the window's buttons
+      }
+      // A server's page in the desktop app: this computer, lent to it from here. Giving it more opens the app's own
+      // dialog (src/main/lending.ts); the answer says whether it was done.
+      lending?: {
+        get: () => Promise<Lending | null>
+        onChanged: (cb: () => void) => () => void // returns the unsubscribe
+        ask: (ask: LendingAsk) => Promise<LendingAnswer>
       }
       onCoreDown?: (cb: () => void) => void // desktop only: a browser reloads on its own
       // desktop, on a Mac: a mouse whose side buttons play the page swipe (Logi Options+) arrives
@@ -85,7 +92,7 @@ declare global {
       }
       servers?: {
         // desktop only: Tucanos on servers, shown in this window over the app; open: the one on screen
-        list: () => Promise<{ id: string; name: string; origin: string; open: boolean; node: boolean; own?: boolean }[]>
+        list: () => Promise<{ id: string; name: string; label?: string; origin: string; open: boolean; node: boolean; own?: boolean }[]> // name: its address; label: what its people call it
         pair: (link: string) => Promise<'paired' | 'cancelled' | 'invalid' | 'unsafe' | 'used' | 'unreachable'>
         open: (id: string) => void
         local: () => void // back to this computer's Tucano

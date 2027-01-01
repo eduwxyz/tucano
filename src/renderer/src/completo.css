@@ -1354,6 +1354,11 @@ button.agent-hero__face {
   border-radius: 16px;
   font-size: 21px;
 }
+.acct__here {
+  flex: none;
+  display: grid;
+  color: var(--accent);
+}
 .acct__pencil {
   position: absolute;
   right: 8px;
@@ -1367,7 +1372,11 @@ button.agent-hero__face {
   color: var(--text-3);
   cursor: pointer;
 }
-.acct__place:not(.is-here, :hover, :focus-within) .acct__pencil {
+.acct__place:not(:hover, :has(:focus-visible)) .acct__pencil {
+  opacity: 0;
+}
+/* The pencil takes the check's place while the line is pointed at. */
+.acct__place:is(:hover, :has(:focus-visible)):has(.acct__pencil) .acct__here {
   opacity: 0;
 }
 .acct__pencil:hover {

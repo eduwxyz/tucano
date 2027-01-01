@@ -8,9 +8,13 @@ Thanks to [@pedrojaques99](https://github.com/pedrojaques99), who designed and b
 
 ## Turning it on
 
-1. In the desktop app, connect the server in **Settings › Computer** (with the link it gives you), if you haven't yet.
-2. Under the server, turn on **Let this server use this computer**. With no folder lent yet, the app asks for one right away: pick your projects' folder. More folders, and the apps it lends, are in **What this computer lends**.
-3. Click **Pick the agents**, right under the switch: the server comes on screen at your computer's page (**Settings › Computer**, e.g. "MacBook Pro de Eduardo"). Turn on each agent that will use it.
+1. In the desktop app, open the server's Tucano (the name at the foot of the sidebar lists it; the first time, **Settings › Computer › Add a Tucano on a server**, with the link it gives you).
+2. In its **Settings › Computer**, under **This computer**, click **Lend**. The app asks you to confirm.
+3. On the same page, turn on each agent that will use it, and pick the folders they open and save files in.
+
+To take it back, **Stop using this computer**, on the same page. The server's page only asks: lending, its internet and each folder are confirmed in a dialog of the app's own, which names the server by its address. The folders are your computer's: every server it is lent to reaches them.
+
+The same is in the app's own **Settings › Computer**, on the server's page, with the apps it lends and what the server ran there (**Folders, apps and history**).
 
 You can also give it to one agent from its page (**Tools › Computer › Your computer**). You pick the agents for your own computer even if you aren't an admin of the server: an agent reaches it only when it works for you.
 
@@ -22,7 +26,7 @@ The computer is available while the app is open. If you quit the app, the comput
 
 Many sites refuse an address that belongs to a data center, which is where a server (or Tucano Pro) lives. Measured on 2026-12-28 with 24 sites, 15 stopped the agents' browser on a Pro server; through a home connection, 12 of those opened.
 
-**Use this computer's internet**, a second switch under the server in **Settings › Computer**, lets the server's agents open sites through your computer. It works on its own: you don't have to lend the computer for it.
+**Open sites through this internet**, a switch of its own on the server's page in the app's **Settings › Computer**, lets the server's agents open sites through your computer. It works on its own: you don't have to lend the computer for it.
 
 - **When it is used.** For every site, while the app is open. What a home connection doesn't open goes out through the server: the server's own pages (`localhost`, its network) and addresses on other ports.
 - **Where the page lives.** The browser, its sign-ins and its cookies stay on the server. Your computer passes bytes along, and can't read them: the encryption is between the browser and the site.

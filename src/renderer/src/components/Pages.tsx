@@ -57,6 +57,7 @@ import {
   MAX_AGENT_ROUTINES,
   routineCap,
   archiveAgent,
+  SETTINGS_SUB,
   setTab,
   saveSkill,
   skillApplies,
@@ -1333,7 +1334,8 @@ export function whereSummary(o: { name: string; server: boolean; kind: ComputerC
   const places: string[] = []
   if (o.runs && o.kind === 'linux') places.push(o.server ? L('ui.pages.inAnIsolatedLinuxOnTheServer') : L('ui.pages.inAnIsolatedLinuxOnThisComputer'))
   if (o.runs && o.kind === 'mac') places.push(o.server ? L('ui.pages.rightOnTheServer2') : L('ui.pages.rightOnThisComputer'))
-  const onLent = o.lent.map((c) => L('ui.pages.onName', { name: c.name }) + (c.on ? '' : L('ui.pages.offRightNow')))
+  // The same computer twice (from before it was set up again) is said once, as the one that is on.
+  const onLent = o.lent.filter((c, i) => !o.lent.some((x, j) => x.name === c.name && (x.on === c.on ? j < i : x.on))).map((c) => L('ui.pages.onName', { name: c.name }) + (c.on ? '' : L('ui.pages.offRightNow')))
   const listed = (all: string[]): string => (all.length > 1 ? `${all.slice(0, -1).join(', ')}${L('ui.pages.and')}${all.at(-1)}` : (all[0] ?? ''))
   const list = listed([...places, ...onLent])
   // Two places to work and a choice between them (shared/workplace.ts): said as it was chosen.
@@ -1575,7 +1577,8 @@ const agentsWith = (connectorId: string, agentId: string, on: boolean): string[]
 // How to lend a computer, where the person is: in the desktop app, one click to its Settings › Servers;
 // in a browser, what to open on the computer.
 function LendHint(): ReactNode {
-  const open = typeof window === 'undefined' ? undefined : window.tucano?.openLending
+  const app = typeof window === 'undefined' ? undefined : window.tucano
+  const open = app?.lending ? () => (setTab('settings', 'computador'), setTab(SETTINGS_SUB, ''), navigate({ kind: 'settings' })) : app?.openLending
   return (
     <div className="computer">
       <span className="muted small grow">
@@ -1669,9 +1672,11 @@ export function MyComputers(): ReactNode {
 function LentRows({ grants, onGrant, children }: { grants: Agent['grants']; onGrant: (connectorId: string, on: boolean) => void; children?: ReactNode }): ReactNode {
   const lent = useStore(lentComputers)
   const mine = lent.some((c) => c.mine)
+  // One that is off and this agent never had says nothing here: Settings › Computer has them all.
+  const shown = lent.filter((c) => c.status === 'connected' || (grants[c.id] ?? 'none') !== 'none')
   return (
     <>
-      {lent.map((c) => {
+      {shown.map((c) => {
         const has = (grants[c.id] ?? 'none') !== 'none'
         const live = c.status === 'connected'
         return (

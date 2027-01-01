@@ -4,7 +4,7 @@
 Cada workspace tem seus agentes, conversas, conectores e credenciais, memórias, rotinas, skills e wiki. Um não vê o conteúdo do outro.
 
 ## Trocar e ver os outros
-Clique na sua conta, no pé da barra lateral. O menu lista os workspaces e diz o que há de novo nos outros: as aprovações e as mensagens novas (só quantas, nada do conteúdo). As rotinas de todos continuam rodando enquanto outro está na tela. Uma notificação de outro workspace, clicada, troca pra ele.
+Clique no nome, no pé da barra lateral. Embaixo de **Trocar para** está a mesma lista em qualquer workspace, cada um com onde ele fica (**Neste Mac**, **No servidor**) e o que há de novo: as aprovações e as mensagens novas (só quantas, nada do conteúdo). As rotinas de todos continuam rodando enquanto outro está na tela. Uma notificação de outro workspace, clicada, troca pra ele.
 
 ## Criar
 1. No menu da sua conta, **Criar workspace**.
