@@ -1728,11 +1728,25 @@ export class Runner {
 
   stop(messageId: string): void {
     const c = this.controllers.get(messageId)
-    if (!c) return
-    c.reason = 'stopped'
-    // Read now: what was under way closes as "Stopped", whatever became of it.
-    c.cut = (c.msg.run?.steps ?? []).filter((s) => s.status === 'running' && s.kind !== 'steer' && s.work !== 'think').map((s) => maskSecrets([s.what ?? s.label, s.detail].filter(Boolean).join(': ').replace(/\s+/g, ' ')).slice(0, 200))
-    c.ctl.abort()
+    if (c) {
+      c.reason = 'stopped'
+      // Read now: what was under way closes as "Stopped", whatever became of it.
+      c.cut = (c.msg.run?.steps ?? []).filter((s) => s.status === 'running' && s.kind !== 'steer' && s.work !== 'think').map((s) => maskSecrets([s.what ?? s.label, s.detail].filter(Boolean).join(': ').replace(/\s+/g, ' ')).slice(0, 200))
+      c.ctl.abort()
+      return
+    }
+    // A reply that says it works with nothing running it: still getting ready (reply() sees this before it starts), or
+    // left that way. Stop ends it all the same.
+    const msg = this.deps.db.message(messageId)
+    if (msg?.author.kind !== 'agent' || msg.run?.status !== 'working') return
+    this.update(msg, {
+      run: {
+        ...msg.run,
+        status: 'stopped',
+        endedAt: Date.now(),
+        steps: msg.run.steps.map((s) => (s.status === 'running' && s.kind !== 'steer' ? { ...s, status: 'error', label: L('core.runs.stopped2') } : s))
+      }
+    })
   }
 
   // A person is deleting these messages: what was going on for them stops first, so nothing is left working on
@@ -2842,7 +2856,21 @@ export class Runner {
     // Docker was off last time: asked again now. Still off, the agent gets no computer tools and is told
     // why, so it says so in a sentence instead of spending a call on each tool to find out.
     let computerOff = computers ? await computers.unavailable?.(agent) : undefined
-    if (this.requestWorkedOn(msg)?.state === 'cancelled') return db.message(msg.id)
+    // Stopped while that was asked. One nobody asked for isn't kept until it has something to say (hushed), so
+    // there is no row to read and nothing stopped it.
+    const kept = db.message(msg.id)
+    if (kept?.run && kept.run.status !== 'working') {
+      const mine = this.handedIn(kept)
+      if (mine) this.settle(mine, 'cancelled', kept)
+      else this.deps.workEnded?.(job)
+      return kept
+    }
+    // Its request was cancelled meanwhile: it ends here, and isn't left saying that it works. What a person writes in
+    // the thread of a request already over is none of that request (`handed` is unset), and runs.
+    if (handed && db.delegation(handed.id)?.state === 'cancelled') {
+      save({ run: { ...msg.run!, status: 'stopped', cancelled: true, endedAt: Date.now(), steps: closeThinking('error', L('core.runs.stopped2')) } })
+      return msg
+    }
     if (computerOff) computers = undefined
     // The Tuca's own computer is extra: without Docker he works without it, and doesn't bring it up.
     if (agent.kind === 'tuca') computerOff = undefined
