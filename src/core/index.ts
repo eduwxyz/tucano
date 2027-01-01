@@ -5111,7 +5111,7 @@ const api: Handlers = {
   },
   setWikiDir: async ({ dir }) => {
     if (gitSync.connected) throw new Error(L('core.index.wikisFolderIsTheGitRepositorys'))
-    if (serverMode) throw new Error(L('core.index.thisIsOnlyInTheDesktopApp'))
+    if (serverMode) throw new Error(L('core.index.onAServerTheWikiStays'))
     const next = dir?.trim() || wikiHome
     if (!existsSync(next)) throw new Error(L('core.index.thatFolderDoesntExist'))
     db.setSettings({ wikiDir: next === wikiHome ? undefined : next })

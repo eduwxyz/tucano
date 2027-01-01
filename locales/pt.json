@@ -1358,6 +1358,7 @@
   "core.index.thisAuthorizationRequest": "Esse pedido de autorização expirou. Tente de novo pelo app.",
   "core.index.thisFileNoLongerExists": "Esse arquivo não existe mais.",
   "core.index.thisGroupIsSetAsideBring": "Este grupo está guardado. Traga ele de volta pra escrever aqui.",
+  "core.index.onAServerTheWikiStays": "Num servidor, a wiki fica na pasta do próprio Tucano.",
   "core.index.thisIsOnlyInTheDesktopApp": "Isso é só no app do computador. Aqui, cole a configuração no seu harness.",
   "core.index.thisWorkspaceIsBeingDeleted": "Este workspace está sendo excluído.",
   "core.index.thoseProposalsNoLongerExist": "Essas propostas não existem mais.",

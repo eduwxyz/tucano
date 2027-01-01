@@ -1358,6 +1358,7 @@
   "core.index.thisAuthorizationRequest": "This authorization request expired. Try again from the app.",
   "core.index.thisFileNoLongerExists": "This file no longer exists.",
   "core.index.thisGroupIsSetAsideBring": "This group is set aside. Bring it back to write here.",
+  "core.index.onAServerTheWikiStays": "On a server, the wiki stays in Tucano's own folder.",
   "core.index.thisIsOnlyInTheDesktopApp": "This is only in the desktop app. Here, paste the configuration into your harness.",
   "core.index.thisWorkspaceIsBeingDeleted": "This workspace is being deleted.",
   "core.index.thoseProposalsNoLongerExist": "Those proposals no longer exist.",

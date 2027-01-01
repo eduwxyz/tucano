@@ -369,11 +369,25 @@ const WRAPPERS: Record<string, string[]> = {
   time: ['-f', '-o'],
   nice: ['-n', '--adjustment'],
   ionice: ['-c', '--class', '-n', '--classdata', '-p', '-P', '-u'],
-  xargs: ['-n', '--max-args', '-P', '--max-procs', '-L', '--max-lines', '-I', '-d', '--delimiter', '-E', '-s', '--max-chars', '-a', '--arg-file'],
+  xargs: ['-n', '--max-args', '-P', '--max-procs', '-L', '-I', '-d', '--delimiter', '-E', '-s', '--max-chars', '-a', '--arg-file'],
   stdbuf: ['-i', '--input', '-o', '--output', '-e', '--error'],
-  timeout: ['-s', '--signal', '-k', '--kill-after']
+  timeout: ['-s', '--signal', '-k', '--kill-after'],
+  flock: ['-w', '--timeout', '--wait', '-E', '--conflict-exit-code'],
+  taskset: [],
+  watch: ['-n', '--interval'],
+  busybox: []
 }
-const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'su'])
+// What comes before the command besides options: timeout's duration, flock's file, taskset's processors.
+const BEFORE: Record<string, number> = { timeout: 1, flock: 1, taskset: 1 }
+// How many words an option takes: two when its value is the next one (`-u lia`, `-nu lia`), not when it is
+// stuck to it (`-uSSH_KEY`, `-oL`) or after an equals sign.
+const optionWords = (o: string, valued: string[]): number => {
+  if (valued.includes(o)) return 2
+  if (!/^-[A-Za-z]{2,}$/.test(o)) return 1
+  const first = [...o.slice(1)].findIndex((c) => valued.includes(`-${c}`))
+  return first === o.length - 2 ? 2 : 1
+}
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'su', 'script'])
 // Folders a build makes again: wiping them isn't deleting anything of value.
 export const REGENERABLE = /(^|\/)(node_modules|dist|build|out|\.next|\.nuxt|\.cache|\.turbo|\.parcel-cache|coverage|__pycache__|\.pytest_cache|\.venv|venv|target)\/?$|^\/tmp\//
 const base = (w: string): string => w.slice(w.lastIndexOf('/') + 1)
@@ -426,21 +440,27 @@ export function commandKinds(words: string[], depth: number): ActionKind[] {
       if (head === 'env') {
         if (w[0].startsWith('--split-string=')) return depth < 4 ? shellActions(w[0].slice('--split-string='.length), depth + 1) : []
         if (w[0] === '--split-string') return depth < 4 ? shellActions(w[1] ?? '', depth + 1) : []
-        if (/^-[^-]*S/.test(w[0])) {
+        if (/^-[i0v]*S/.test(w[0])) {
           const sAt = w[0].indexOf('S')
           const s = sAt < w[0].length - 1 ? w[0].slice(sAt + 1) : (w[1] ?? '')
           return depth < 4 ? shellActions(s, depth + 1) : []
         }
       }
-      w = w.slice(valued.includes(w[0]) ? 2 : 1)
+      const o = w[0]
+      w = w.slice(optionWords(o, valued))
+      if (o === '--') break
     }
-    if (head === 'timeout') w = w.slice(1) // the duration
+    w = w.slice(BEFORE[head] ?? 0)
+    // `flock file -c 'git push'` and `watch 'git push'` hand their words to a shell.
+    if ((head === 'flock' && (w[0] === '-c' || w[0] === '--command')) || head === 'watch') return depth < 4 ? shellActions((head === 'flock' ? w.slice(1) : w).join(' '), depth + 1) : []
   }
   const cmd = w[0] ? base(w[0]) : ''
   const args = w.slice(1)
   if (!cmd) return []
   if (SHELLS.has(cmd) || cmd === 'eval') {
-    const at = cmd === 'eval' ? 0 : args.findIndex((a) => /^-[a-z]*c[a-z]*$/.test(a))
+    const named = args.find((a) => a.startsWith('--command='))
+    if (named) return depth < 4 ? shellActions(named.slice('--command='.length), depth + 1) : []
+    const at = cmd === 'eval' ? 0 : args.findIndex((a) => a === '--command' || /^-[a-z]*c[a-z]*$/.test(a))
     let script = ''
     if (cmd === 'eval') script = args.join(' ')
     else if (at >= 0) {
@@ -487,7 +507,7 @@ export function commandKinds(words: string[], depth: number): ActionKind[] {
       const kinds: ActionKind[] = args.includes('-delete') ? ['delete'] : []
       if (depth < 4) {
         for (let i = 0; i < args.length; i++) {
-          if (args[i] !== '-exec' && args[i] !== '-execdir') continue
+          if (!['-exec', '-execdir', '-ok', '-okdir'].includes(args[i]!)) continue
           const end = args.findIndex((a, j) => j > i && (a === ';' || a === '+'))
           const subCmd = end > i ? args.slice(i + 1, end) : args.slice(i + 1)
           kinds.push(...commandKinds(subCmd, depth + 1))

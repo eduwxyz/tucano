@@ -3236,7 +3236,8 @@ ${note}`,
     const unused = new Set([...(attached.length ? [] : [VIEW_IMAGE.name]), ...(filed.length ? [] : [READ_ATTACHMENT.name])]) // nothing to use them on yet
     // The app's own web tools, for an agent with Web on. On an endpoint there's no harness to search the web: the
     // search and the page read. On Antigravity the page read alone: the CLI searches by itself, and hands the model
-    // nothing that reads a page (engines/antigravity.ts).
+    // nothing that reads a page (engines/antigravity.ts). On Pi too, which has no web tools: the app's read keeps to
+    // the internet, never this computer's own network (safe-fetch.ts).
     const ownSearch = !!this.deps.gateway && !!agent.web && engineId === 'endpoint'
     const ownRead = ownSearch || (!!this.deps.gateway && agent.web !== false && (engineId === 'antigravity' || engineId === 'pi'))
     const pagesRead = new Map<string, string>() // by address: the next part of a long page comes from what this reply read

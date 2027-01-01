@@ -377,7 +377,7 @@ export function hostUrl(url: string, ports: Record<number, number>): string | { 
   }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return { error: L('core.computer.onlyHttpAndHttpsUrls') }
   const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '')
-  const isLoopback = host === 'localhost' || host.endsWith('.localhost') || host === '0.0.0.0' || host === '::' || host === '::1' || /^127\./.test(host) || /^::ffff:(?:127\.|0\.0\.0\.0|7f)/i.test(host)
+  const isLoopback = host === 'localhost' || host.endsWith('.localhost') || host === '0.0.0.0' || host === '::' || host === '::1' || (isIP(host) === 4 && host.startsWith('127.')) || /^::ffff:(?:127\.|0\.0\.0\.0|7f)/i.test(host)
   if (!isLoopback) {
     if (isIP(host) && blockedAddress(host)) return { error: L('core.computer.invalidUrlUrl', { url }) }
     return u.toString()

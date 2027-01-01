@@ -379,7 +379,15 @@ export class People {
   }
 
   private conversationOf(id: string): Pick<Conversation, 'id' | 'kind' | 'name' | 'owner' | 'people' | 'pair'> | undefined {
-    return this.db.once('conversationsMap', () => new Map(this.db.conversations().map((c) => [c.id, c]))).get(id)
+    return this.db.once(`conversation:${id}`, () => this.db.conversationOwner(id))
+  }
+
+  // Whose lent computer a connector is (one that names nobody is the owner's), read once for a list of approvals.
+  private lentBy(connectorId: string | undefined): string | undefined {
+    return connectorId ? this.lent().get(connectorId) : undefined
+  }
+  private lent(): Map<string, string | undefined> {
+    return this.db.once('lent', () => new Map(this.db.connectors().flatMap((c): [string, string | undefined][] => (nodeOf(c.url) ? [[c.id, computerOwner(this.db, c.id)]] : []))))
   }
 
   // An approval reaches who may decide it and who asked; one in a channel, everyone who reads the
@@ -389,7 +397,8 @@ export class People {
     // A call on someone's own account is theirs alone: no admin, not the agent's person, no one covering.
     if (a.account) return a.account === person.id
     if (a.requestedBy === person.id) return true
-    const computer = a.connectorId ? this.db.once('nodeOwners', () => new Map(this.db.connectors().map((c) => [c.id, c.url ? nodeOf(c.url)?.owner : undefined]))).get(a.connectorId) : undefined
+    // A command on someone's lent computer reaches them and who asked, as canDecide has it: no admin, not the agent's person.
+    const computer = this.lentBy(a.connectorId)
     if (computer) {
       if (computer === person.id) return true
       const c = this.conversationOf(a.conversationId)
@@ -638,7 +647,7 @@ export class People {
     // A call on someone's own account (a connector each person connects) is theirs alone to allow.
     if (a.account) return a.account === person.id
     // A command or a click on someone's lent computer is theirs alone to allow.
-    const computer = a.connectorId ? this.db.once('nodeOwners', () => new Map(this.db.connectors().map((c) => [c.id, c.url ? nodeOf(c.url)?.owner : undefined]))).get(a.connectorId) : undefined
+    const computer = this.lentBy(a.connectorId)
     if (computer) return computer === person.id
     // A WhatsApp message goes out as the number's owner: admins alone, whoever asked or looks after the agent.
     if (a.connectorId === 'whatsapp') return isAdmin(person)
@@ -794,7 +803,6 @@ export class People {
     }
     // The demo connector is a path on the owner's machine: the owner's to add.
     const { demoServer, ...shared } = base
-    if (base.approvals.length) this.db.once('nodeOwners', () => new Map(this.db.connectors().map((c) => [c.id, c.url ? nodeOf(c.url)?.owner : undefined])))
     return {
       ...shared,
       ...(person.role === 'owner' && demoServer ? { demoServer } : {}),
