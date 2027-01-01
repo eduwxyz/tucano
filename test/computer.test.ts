@@ -141,6 +141,20 @@ describe('lent folders', () => {
     expect(HARDENING).toContain('--pids-limit')
     for (const cap of ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETUID', 'SETGID', 'ALL']) expect(HARDENING).not.toContain(cap)
   })
+
+  it('hostUrl blocks alternate loopback, IPv4-mapped IPv6, trailing-dot, and metadata addresses', () => {
+    const ports = { 3000: 49152 }
+    expect(hostUrl('http://localhost:3000/app', ports)).toBe('http://127.0.0.1:49152/app')
+    for (const url of [
+      'http://[::1]:8080/internal',
+      'http://127.0.0.2:8080/internal',
+      'http://[::ffff:127.0.0.1]:8080/internal',
+      'http://localhost.:8080/internal',
+      'http://169.254.169.254/latest/meta-data/'
+    ]) {
+      expect(hostUrl(url, ports)).toHaveProperty('error')
+    }
+  })
 })
 
 // edit_file inside the computer, with a `docker` that runs the command right here: the whole path from

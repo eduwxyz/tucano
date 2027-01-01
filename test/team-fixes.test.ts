@@ -97,8 +97,9 @@ describe("a member's read-only pages", () => {
     // invited gets GuestWelcome) and the agent builder (admins'), the activity log, adding a skill from
     // the terminal, a skill's history, a harness's sign-in on the server's terminal (opened by an admin's Sign in), and
     // the Hermes import (the Team card shows it only to the owner: it reads the server's ~/.hermes), and
-    // Settings › Connections › Traces (the page renders it for admins only).
-    const ADMIN_SCREENS = new Set(['LoginTerminal.tsx:loginScreen', 'LoginTerminal.tsx:refreshEngines', 'ConnectorStore.tsx:ownApp', 'Harness.tsx:harnessMcps', 'Intro.tsx:testEngine', 'Intro.tsx:refreshEngines', 'Intro.tsx:harnessMcps', 'Intro.tsx:localSkills', 'People.tsx:activity', 'People.tsx:removedPeople', 'Skills.tsx:localSkills', 'Skills.tsx:skillVersions', 'HermesImport.tsx:hermesPreview', 'Traces.tsx:traces'])
+    // Settings › Connections › Traces (the page renders it for admins only). The sign-in of a service being connected
+    // opens only after an admin pressed Connect there.
+    const ADMIN_SCREENS = new Set(['Connectors.tsx:authorizeConnector', 'ConnectorStore.tsx:authorizeConnector', 'LoginTerminal.tsx:loginScreen', 'LoginTerminal.tsx:refreshEngines', 'ConnectorStore.tsx:ownApp', 'Harness.tsx:harnessMcps', 'Intro.tsx:testEngine', 'Intro.tsx:refreshEngines', 'Intro.tsx:harnessMcps', 'Intro.tsx:localSkills', 'People.tsx:activity', 'People.tsx:removedPeople', 'Skills.tsx:localSkills', 'Skills.tsx:skillVersions', 'HermesImport.tsx:hermesPreview', 'Traces.tsx:traces'])
     const found: string[] = []
     for (const file of readdirSync(join(root, 'components')).filter((f) => f.endsWith('.tsx'))) {
       const src = readFileSync(join(root, 'components', file), 'utf8')

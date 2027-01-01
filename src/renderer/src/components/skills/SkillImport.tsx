@@ -9,7 +9,7 @@ import { AgentPicker } from './SkillPeople'
 // counted as the prompt does (~4 characters per token).
 const cost = (skills: LocalSkill[]): number => Math.round(skills.reduce((n, k) => n + k.name.length + 2 + k.description.length, 0) / 4)
 
-// The skills of the user's Claude Code (and its plugins) and Codex: tick the ones to bring (a name's start finds a
+// Skills from Claude Code (and its plugins), Codex, and global .agents: tick the ones to bring (a name's start finds a
 // whole pack, "bmad-"), say who uses them, and they come together.
 export function AddFromTerminal({ onClose }: { onClose: () => void }): ReactNode {
   const skills = useStore((s) => s.skills)
