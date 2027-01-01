@@ -21,6 +21,9 @@ import './leve-team-shared.css'
 import './store.css'
 import './completo.css'
 import './work.css'
+import './panels.css'
+import './connectors.css'
+import './settings.css'
 
 paintOmarchyEarly()
 void start()

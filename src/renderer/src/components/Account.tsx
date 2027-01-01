@@ -162,11 +162,11 @@ export function AccountCard(): ReactNode {
   }
 
   const title = L('ui.account.tucanoAccount')
-  if (state === undefined && !failed) return <Card title={title} section="app-account"><p className="muted small">{L('ui.account.loading')}</p></Card>
+  if (state === undefined && !failed) return <Card title={title}><p className="muted small">{L('ui.account.loading')}</p></Card>
 
   if (!state) {
     return (
-      <Card title={title} section="app-account" lead={L('ui.account.optionalWithItYouPublish')}>
+      <Card title={title} lead={L('ui.account.optionalWithItYouPublish')}>
         {failed && <p className="field__error" role="alert">{failed}</p>}
         <div className="key-row">
           <Icon name="user" />
@@ -193,7 +193,7 @@ export function AccountCard(): ReactNode {
 
   const { account, tucanos, linked } = state
   return (
-    <Card title={title} section="app-account">
+    <Card title={title}>
       <div className="key-row">
         <Icon name="user" />
         <div className="grow">

@@ -9,6 +9,7 @@ struct ChatScreen: View {
     let conversationId: String
     var threadRootId: String? = nil // a thread: its first message on top, its replies below
     @Environment(Store.self) private var store
+    @State private var dictation = Dictation()
     @State private var channelSettings = false
     @State private var gallery = false
     @State private var favorites = false
@@ -20,10 +21,21 @@ struct ChatScreen: View {
     @State private var shown = 50 // the latest ones; earlier ones on demand
     @State private var atBottom = true // the end of the conversation is on screen
     @State private var loadingOlder = false
+    @State private var today = Date() // moves when the day turns: "Hoje" becomes "Ontem" by itself
     @State private var showBackstage = false // each request of a split work, message by message
 
     /// The thread's first message as it is now (its run goes on while the thread is open).
     private var threadRoot: Message? { threadRootId.flatMap { store.messageById($0) } }
+
+    /// Over what is already written, to be edited before it goes: nothing is sent.
+    private func insertQuote(_ text: String) {
+        let draft = store.draft(conversationId, thread: threadRootId)
+        guard !draft.busy, !dictation.listening else {
+            store.notice = String(localized: "Aguarde o campo de mensagem ficar disponível.")
+            return
+        }
+        draft.text = quoteReply(text, draft: draft.text)
+    }
 
     var body: some View {
         let all = threadRoot.map { [$0] + store.thread($0.id) } ?? store.timeline(conversationId)
@@ -35,7 +47,7 @@ struct ChatScreen: View {
                     Button("Parar leitura", systemImage: "stop.circle.fill") { ReplyReader.shared.stop() }
                         .font(.subheadline.bold()).padding(8).background(Theme.panel, in: Capsule())
                 }
-                Composer(conversationId: conversationId, thread: threadRootId, draft: store.draft(conversationId, thread: threadRootId))
+                Composer(conversationId: conversationId, thread: threadRootId, draft: store.draft(conversationId, thread: threadRootId), dictation: dictation)
             }
         }
         .navigationTitle(threadRootId == nil ? title : String(localized: "Thread"))
@@ -83,6 +95,8 @@ struct ChatScreen: View {
         let open = showBackstage || store.focusMessage.map(behind.contains) == true
         let (all, typed) = CardAnswers.shown(open ? everything : everything.filter { !behind.contains($0.id) }) { $0.author.isHuman }
         let messages = Array(all.suffix(shown))
+        let now = max(today, .now)
+        let days = DayStarts.of(messages, root: threadRootId == nil ? nil : all.first, now: now)
         let more = all.count > messages.count || (threadRootId == nil && !store.wholeHistory.contains(conversationId) && all.count >= 50)
         return ScrollViewReader { proxy in
             ScrollView {
@@ -106,9 +120,11 @@ struct ChatScreen: View {
                         Hello(agent: a, conversationId: conversationId)
                     }
                     ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
-                        let grouped = i > 0 && Self.together(messages[i - 1], m)
-                        let tail = i + 1 >= messages.count || !Self.together(m, messages[i + 1])
-                        MessageRow(message: m, shownText: typed[m.id], grouped: grouped, tail: tail, inThread: threadRootId != nil) { store.go(.thread(conversationId, m.id)) }
+                        // Under a day's line, who it is again.
+                        let grouped = i > 0 && days[m.id] == nil && Self.together(messages[i - 1], m)
+                        let tail = i + 1 >= messages.count || days[messages[i + 1].id] != nil || !Self.together(m, messages[i + 1])
+                        if let day = days[m.id] { DayDivider(day: day, now: now) }
+                        MessageRow(message: m, shownText: typed[m.id], grouped: grouped, tail: tail, inThread: threadRootId != nil, onQuote: insertQuote) { store.go(.thread(conversationId, m.id)) }
                             .equatable()
                             .background(highlight == m.id ? Theme.accentSoft : .clear)
                             .id(m.id)
@@ -147,6 +163,8 @@ struct ChatScreen: View {
             .background { if let last = all.last(where: { $0.run?.isWorking == true }) ?? all.last { FollowTail(live: store.live(last), atBottom: atBottom, proxy: proxy) } }
             .refreshable { await store.reload() }
         }
+        // Also said when the phone wakes on another day.
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in today = Date() }
         .sensoryFeedback(.success, trigger: all.last?.run?.status, condition: Self.finished)
         .sensoryFeedback(.impact(weight: .light), trigger: all.count, condition: Self.grew)
     }
@@ -227,6 +245,23 @@ struct ChatScreen: View {
     }
 }
 
+/// Over the first message of a day: "Hoje", "Ontem", "17 de dezembro". The list draws it again when the day turns.
+struct DayDivider: View {
+    let day: Date
+    let now: Date
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Rectangle().fill(Theme.border).frame(height: 1)
+            Text(When.day(day, now: now)).font(.caption).foregroundStyle(Theme.text3).fixedSize()
+            Rectangle().fill(Theme.border).frame(height: 1)
+        }
+        .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// A conversation with an agent that hasn't started: its hello, and a few things to ask it, a tap away.
 struct Hello: View {
     let agent: Agent
@@ -274,6 +309,7 @@ struct MessageRow: View, Equatable {
     var grouped = false // not the first of its group: no name over it
     var tail = true // the last of its group: the tighter corner by the speaker
     var inThread = false
+    var onQuote: (String) -> Void
     var openThread: () -> Void = {}
     @Environment(Store.self) private var store
     @Environment(\.openURL) private var openURL
@@ -325,6 +361,7 @@ struct MessageRow: View, Equatable {
             }
             if !text.isEmpty {
                 Button("Ouvir mensagem", systemImage: "speaker.wave.2") { ReplyReader.shared.read(text) }
+                Button("Responder com citação", systemImage: "quote.bubble") { onQuote(text) }
                 Button("Copiar", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
                 Button("Guardar na wiki", systemImage: "books.vertical") { Self.keep(message, store) }
             }
@@ -460,8 +497,9 @@ struct MessageRow: View, Equatable {
                 if !made.isEmpty { ArtifactStrip(artifacts: made) }
                 if text.contains("`/") { CitedFiles(message: message) }
                 if let run = message.run { RunFooter(message: message, run: run) }
+                MessageApprovals(message: message)
                 if let run = message.run, run.ask != nil || !run.asks.isEmpty { AskNotes(message: message, run: run) }
-                if let d = message.run?.agentDraft { DraftCard(message: message, draft: d) }
+                if let run = message.run, run.agentDraft != nil || !run.proposals.isEmpty { ProposalGroup(message: message, run: run) }
                 threadChip
             }
             Spacer(minLength: 28)
@@ -628,9 +666,6 @@ struct RunFooter: View {
                 pill("Parar", "stop.fill", Theme.chip, Theme.text) { Task { await store.stop(message) } }
             }
             if run.question != nil || !run.questions.isEmpty { RunQuestion(message: message, run: run) }
-            if run.status == "waiting_approval", let id = run.approvalId, let a = store.approvals.first(where: { $0.id == id }), a.isPending {
-                ApprovalCard(approval: a)
-            }
             if ["failed", "interrupted", "stopped", "limit_reached"].contains(run.status) {
                 VStack(alignment: .leading, spacing: 6) {
                     if let e = run.error { Text(e).font(.callout).foregroundStyle(Theme.danger) }
@@ -667,7 +702,7 @@ struct Composer: View {
     @Environment(Store.self) private var store
     @Bindable var draft: ChatDraft
     @State private var photos: [PhotosPickerItem] = []
-    @State private var dictation = Dictation()
+    let dictation: Dictation
     @FocusState private var focused: Bool
     @State private var pickPhotos = false
     @State private var pickFiles = false

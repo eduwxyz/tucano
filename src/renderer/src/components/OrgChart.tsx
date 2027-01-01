@@ -8,7 +8,7 @@ import { L } from '../../../shared/lang'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { bossOf, channelsOf, depthBelow, directReports, entriesOf, headsOf, orgTree, possibleBosses, reportsOf, sectorName } from '../../../shared/org'
 import { above, BOARD, boundsOf, curve, fitView, MAX_K, ME, MIN_K, pathBetween, spotsOf, tidyLayout, toBoard, under, zoomAt, type Point, type Spots, type View } from '../../../shared/org-layout'
-import { amAdmin, isTeam, navigate, openDm, openThread, makeWithTuca, saveAgent, setTab, updateSettings, useStore, workingOn, type Agent, type Conversation, type Delegation, type Message } from '../store'
+import { amAdmin, isTeam, navigate, openDm, openThread, makeWithTuca, saveAgent, updateSettings, useStore, workingOn, type Agent, type Conversation, type Delegation, type Message } from '../store'
 import { askWay, SectorPanel, SectorZones, sectorLink } from './OrgSectors'
 import { OrgAsk } from './OrgAsk'
 import { Sheet } from './Pages'
@@ -789,7 +789,7 @@ function Details({
         <button className="btn btn--sm" onClick={() => void openDm(agent.id)}>
           {L('ui.orgChart.openDm')}
         </button>
-        <button className="btn btn--sm btn--ghost" onClick={() => (setTab('agent', 'perfil'), navigate({ kind: 'agent', id: agent.id }))}>
+        <button className="btn btn--sm btn--ghost" onClick={() => navigate({ kind: 'agent', id: agent.id })}>
           {L('ui.orgChart.agentsPage')}
         </button>
       </div>

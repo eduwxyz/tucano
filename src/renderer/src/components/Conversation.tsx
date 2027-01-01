@@ -1,5 +1,7 @@
-import { useVisibleClock as useNow } from '../visible-clock'
+import { useVisibleClock as useNow, useVisibleDay } from '../visible-clock'
 import { useVirtualRows } from '../virtual-rows'
+import { dayStarts } from '../day-dividers'
+import { DayDivider } from './DayDivider'
 import { readingPosition, rememberReading } from '../session'
 import { keepDraft, keptDraft } from '../drafts'
 import { captureThoughtLine, restoreThoughtLine, type ThoughtLine } from '../thought-reading'
@@ -7,10 +9,10 @@ import { L, lang, locale } from '../../../shared/lang'
 import { overMonthlyLimit } from '../../../shared/limits'
 import { sectorName } from '../../../shared/org'
 import { actionLabel, innerActions, isRunner } from '../../../shared/composio'
-import { alwaysRules, whatsappAlways } from '../../../shared/always'
+import { alwaysRules, captchaAsked, whatsappAlways } from '../../../shared/always'
 import { ruleTool, runnerRules } from '../../../shared/classify'
-import { kindLabel, actionVerb, COMPUTADOR, shellActions, takenAway } from '../../../shared/actions'
-import { isValidElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type DragEvent, type ReactNode, type RefObject } from 'react'
+import { kindLabel, actionVerb, COMPUTADOR, shellActions, takenAway, toolActions } from '../../../shared/actions'
+import { Fragment, isValidElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type DragEvent, type ReactNode, type RefObject } from 'react'
 import { StreamingMarkdown } from './StreamingMarkdown'
 import Markdown, { type ExtraProps } from 'react-markdown'
 import { StudyScreen } from './SpecialtyParts'
@@ -84,12 +86,12 @@ import { archiveSkill, archiveThread, canEditChannel, restoreSkill,
   continueRun,
   continueJob,
   ACCESS_REQUEST,
+  serviceAsked,
   countedTokens,
   sendMessage,
   shortcut,
   toast,
   typing,
-  setTab,
   stopRun,
   summarizeNow,
   summarizeThreadNow,
@@ -122,6 +124,7 @@ import { archiveSkill, archiveThread, canEditChannel, restoreSkill,
   type Person,
   type State
 } from '../store'
+import { ownClick } from '../repeat-click'
 import { askWay } from './OrgSectors'
 import { runStep } from '../board'
 import { ReachNote } from './Reach'
@@ -136,7 +139,7 @@ import { AttachButton, AttachedList, DropOverlay, isFile, pastedFiles, touchScre
 import { AgentAvatar, Icon, type IconName, MeAvatar, ago, ownColor, duration, roughly, time, tokens, usd, useJustEnded } from './ui'
 import { WhatsAppBody, WhatsAppTitle } from './WhatsAppApproval'
 import { KeyRequestCard } from './Vault'
-import { ConnectAccountCard, isConnectRequest } from './ConnectorStore'
+import { ConnectAccountCard, isConnectRequest, ServiceRequestCard } from './ConnectorStore'
 import { historyStatus } from '../approval-history'
 import { COFRE } from '../../../shared/vault'
 import { PanelResize } from './SidebarResize'
@@ -543,13 +546,14 @@ export function GroupStart({ conversationId }: { conversationId: string }): Reac
 const MESSAGE_BATCH = 16
 const rowKey = (row: Shown): string => (row.kind === 'message' ? row.message.id : row.key)
 
-type MessageListProps = { rootId?: string; messages: Message[]; replies?: Map<string, Message[]>; older?: boolean; conversationId: string; empty?: boolean; focus?: string; focusKey?: number; lead?: ReactNode }
+type MessageListProps = { rootId?: string; messages: Message[]; replies?: Map<string, Message[]>; older?: boolean; conversationId: string; empty?: boolean; focus?: string; focusKey?: number; lead?: ReactNode; days?: boolean }
 
+// `days`: a line where the day turns (off in the setup's chat with the Tuca, which starts and ends there).
 export function MessageList(props: MessageListProps): ReactNode {
   return <ConversationRows key={props.conversationId} {...props} />
 }
 
-function ConversationRows({ rootId, messages: all, replies, older, conversationId, empty, focus, focusKey, lead }: MessageListProps): ReactNode {
+function ConversationRows({ rootId, messages: all, replies, older, conversationId, empty, focus, focusKey, lead, days = true }: MessageListProps): ReactNode {
   // An answer sent from a decisions card shows on the card, not again as a message (Decisions.asShown).
   const everything = useStore((s) => messagesIn(s, conversationId)) // a list: the store compares a Map as always equal
   const messages = useMemo(() => asShown(all, cardAnswers(everything)), [all, everything])
@@ -596,6 +600,13 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     }
     return out
   }, [shown, agents, members, movedKey])
+  // Where each day starts, over the first row of it that shows.
+  const root = useStore((s) => (rootId ? messageById(s, rootId, conversationId) : undefined))
+  const today = useVisibleDay(days) // past midnight, "Today" becomes "Yesterday" by itself
+  const opens = useMemo(
+    () => (days ? dayStarts(shown, (m) => obvious.has(m.id) || chain.hidden.has(m.id) || unsaid(m, leveRows), root) : undefined),
+    [days, shown, obvious, chain, leveRows, root, today]
+  )
   const editsChannel = useStore((s) => {
     const c = s.conversations.find((x) => x.id === conversationId)
     return !!c && canEditChannel(s, c)
@@ -794,6 +805,29 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     )
   }
 
+  // One row, by where it is in `shown`. `opensDay`: right under a day's line, so it says who it is again.
+  const row = (item: Shown, at: number, opensDay: boolean): ReactNode => {
+    if (item.kind === 'no-news') return <NoNewsLine line={item} focus={holder === item ? focus : undefined} replies={replies} />
+    if (item.kind === 'backstage') return <BackstageLine line={item} focus={holder === item ? focus : undefined} row={backstageRow} />
+    const m = item.message
+    if (obvious.has(m.id) || chain.hidden.has(m.id)) return null
+    const shelved = replies && (m.threadArchivedAt ? m : item.ask?.threadArchivedAt ? item.ask : undefined)
+    if (shelved) return <ArchivedThread root={shelved} rowId={m.id} />
+    const above = shown[at - 1]
+    const prev = above?.kind === 'message' ? above.message : undefined
+    const grouped =
+      !opensDay &&
+      !!prev &&
+      prev.author.kind === m.author.kind &&
+      (m.author.kind !== 'agent' || (prev.author.kind === 'agent' && prev.author.id === m.author.id)) &&
+      (m.author.kind !== 'person' || (prev.author.kind === 'person' && prev.author.id === m.author.id)) &&
+      m.at - prev.at < 5 * 60_000 &&
+      !m.run &&
+      m.author.kind !== 'system' &&
+      m.author.kind !== 'routine'
+    return <MessageRow message={m} grouped={grouped} replies={replies && (replies.get(m.id) ?? NO_REPLIES)} ask={item.ask} askReplies={item.ask && replies?.get(item.ask.id)} fold={m.id !== latestReply} earlier={chain.earlier.get(m.id)} />
+  }
+
   return (
     <div
       className="messages"
@@ -811,24 +845,14 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
       {lead}
       {windowed.top > 0 && <div aria-hidden="true" className="row-space" style={{ height: windowed.top }} />}
       {visible.map((item, i) => {
-        if (item.kind === 'no-news') return <NoNewsLine key={item.key} line={item} focus={holder === item ? focus : undefined} replies={replies} />
-        if (item.kind === 'backstage') return <BackstageLine key={item.key} line={item} focus={holder === item ? focus : undefined} row={backstageRow} />
-        const m = item.message
-        if (obvious.has(m.id) || chain.hidden.has(m.id)) return null
-        const shelved = replies && (m.threadArchivedAt ? m : item.ask?.threadArchivedAt ? item.ask : undefined)
-        if (shelved) return <ArchivedThread key={m.id} root={shelved} rowId={m.id} />
-        const above = shown[windowed.from + i - 1]
-        const prev = above?.kind === 'message' ? above.message : undefined
-        const grouped =
-          !!prev &&
-          prev.author.kind === m.author.kind &&
-          (m.author.kind !== 'agent' || (prev.author.kind === 'agent' && prev.author.id === m.author.id)) &&
-          (m.author.kind !== 'person' || (prev.author.kind === 'person' && prev.author.id === m.author.id)) &&
-          m.at - prev.at < 5 * 60_000 &&
-          !m.run &&
-          m.author.kind !== 'system' &&
-          m.author.kind !== 'routine'
-        return <MessageRow key={m.id} message={m} grouped={grouped} replies={replies && (replies.get(m.id) ?? NO_REPLIES)} ask={item.ask} askReplies={item.ask && replies?.get(item.ask.id)} fold={m.id !== latestReply} earlier={chain.earlier.get(m.id)} />
+        const day = opens?.get(item)
+        // Always in the same place beside its row: a line that comes or goes (older messages of that day arriving) never draws the row again.
+        return (
+          <Fragment key={rowKey(item)}>
+            {day !== undefined && <DayDivider day={day} />}
+            {row(item, windowed.from + i, day !== undefined)}
+          </Fragment>
+        )
       })}
       {windowed.bottom > 0 && <div aria-hidden="true" className="row-space" style={{ height: windowed.bottom }} />}
       {farFromBottom && (
@@ -841,6 +865,15 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     </div>
   )
 }
+
+// What came back from handed work, where it was asked, and draws nothing there: whoever asked says it. In Leve
+// the Tuca always does; elsewhere an answer that came back, while a question still shows (ReturnedLine).
+// (The word that a private hand-off ended is the agent's own fixed line: it shows.)
+const cameBack = (m: Message): boolean => {
+  const from = m.run?.delegation
+  return m.author.kind === 'agent' && !!from && !from.private && from.to === m.author.id && m.conversationId !== from.conversationId
+}
+const unsaid = (m: Message, leve: boolean): boolean => cameBack(m) && (leve || m.run?.delegation?.back === 'result')
 
 // Steps worth a card in Leve: what someone at work did, not the Tuca reading the request.
 const shownSteps = (run: Message['run']): boolean => !!run?.steps.some((st) => st.kind !== 'steer')
@@ -1031,9 +1064,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
 
   if (leve) {
     // What came back from handed work: the Tuca brings it in his own words; the card above says who did what.
-    // (The word that a private hand-off ended is the colleague's own fixed line, and all the group gets of it: it shows.)
-    const back = message.run?.delegation
-    if (message.author.kind === 'agent' && back && !back.private && back.to === message.author.id && message.conversationId !== back.conversationId) return null
+    if (unsaid(message, true)) return null
     const words = text ? (
       <div className="md lvm__text">
         {agent && message.run?.status !== 'working' ? (
@@ -1133,10 +1164,9 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
   // What came back from handed work, where it was asked: a line, not a voice. Whoever did it speaks in
   // its own channel; here only whoever I asked does.
   const from = message.run?.delegation
-  // (The word that a private hand-off ended is the agent's own fixed line: it reads as a message, with the line under it.)
   // An answer goes without a line: the request's chip already says it ended, and whoever asked speaks next.
   // A question stays, open: it is the one thing here waiting on me.
-  if (message.author.kind === 'agent' && from && !from.private && from.to === message.author.id && message.conversationId !== from.conversationId) return from.back === 'result' ? null : <ReturnedLine message={message} at={from} agent={agent} text={text} components={agentMarkdown} />
+  if (from && cameBack(message)) return unsaid(message, false) ? null : <ReturnedLine message={message} at={from} agent={agent} text={text} components={agentMarkdown} />
 
   if (folded) return <RequestRow message={message} replies={replies ?? NO_REPLIES} inThread={!!message.threadId} />
 
@@ -1291,7 +1321,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           </div>
         )}
         {message.run?.status === 'limit_reached' && agent && overMonthlyLimit(agent.used, agent.limit) && (
-          <button className="steps__ask-pill retry msg__hire" onClick={() => (setTab('agent', 'perfil'), navigate({ kind: 'agent', id: agent.id }))}>
+          <button className="steps__ask-pill retry msg__hire" onClick={() => navigate({ kind: 'agent', id: agent.id })}>
             {L('ui.conversation.raiseNameSLimit', { name: agent.name })}
           </button>
         )}
@@ -2077,7 +2107,7 @@ function DecidedApproval({ approval }: { approval: Approval }): ReactNode {
   const team = useStore(teamMode)
   // The same words as the card it opens: a call that failed never reads as a green "approved".
   const status = approvalStatus(approval, false)
-  const what = approval.connectorId === COFRE ? (typeof approval.args['name'] === 'string' ? L('ui.conversation.nomeKey', { keyName: approval.args['name'] }) : L('ui.conversation.loginForSite', { site: String(approval.args['site'] ?? '') })) : approval.tool === ACCESS_REQUEST ? L('ui.conversation.accessToConnectorname', { connectorName: approval.connectorName }) : isConnectRequest(approval) ? L('ui.conversation.connectornameAccount', { connectorName: approval.connectorName }) : approval.connectorId === COMPUTADOR ? L('ui.conversation.commandOnTheComputer') : toolWords(approval.tool)
+  const what = approval.connectorId === COFRE ? (typeof approval.args['name'] === 'string' ? L('ui.conversation.nomeKey', { keyName: approval.args['name'] }) : L('ui.conversation.loginForSite', { site: String(approval.args['site'] ?? '') })) : approval.tool === ACCESS_REQUEST ? L('ui.conversation.accessToConnectorname', { connectorName: approval.connectorName }) : isConnectRequest(approval) ? L('ui.conversation.connectornameAccount', { connectorName: approval.connectorName }) : serviceAsked(approval) ? approval.connectorName : approval.connectorId === COMPUTADOR ? L('ui.conversation.commandOnTheComputer') : toolWords(approval.tool)
   return (
     <div className={`approval-line approval-line--${status.tone === 'error' ? 'refused' : status.tone === 'muted' ? 'expired' : approval.state} ${open ? 'is-open' : ''}`}>
       <button className="approval-line__head" aria-expanded={open} title={`${approval.connectorName} · ${approval.tool}`} onClick={() => setOpen(!open)}>
@@ -2668,10 +2698,10 @@ export function MemoryNotes({ ids }: { ids: string[] }): ReactNode {
             <Icon name="book" size={13} />
             <span className="memory-chip__label">{L('ui.conversation.wantsToKeep')}:</span>
             <span className="memory-chip__text">{m.text}</span>
-            <button className="btn btn--xs btn--primary" onClick={() => decideMemory(m.id, true)}>
+            <button className="btn btn--xs btn--primary" onClick={ownClick(() => decideMemory(m.id, true))}>
               {L('ui.conversation.keep')}
             </button>
-            <button className="btn btn--xs btn--ghost" onClick={() => decideMemory(m.id, false)}>
+            <button className="btn btn--xs btn--ghost" onClick={ownClick(() => decideMemory(m.id, false))}>
               {L('ui.conversation.discard')}
             </button>
           </div>
@@ -3006,10 +3036,10 @@ function TextQuestion({ id, agentName, askedTo, question, answered, answeredBy, 
         <p>{question}</p>
         <span className="hint">{L('ui.conversation.nameSeesTheQuestionOnlyNever', { name: target.name })}</span>
         <div className="row question__actions">
-          <button className="btn btn--primary btn--sm" onClick={() => confirmQuestion(id, true)}>
+          <button className="btn btn--primary btn--sm" onClick={ownClick(() => confirmQuestion(id, true))}>
             {L('ui.conversation.goAheadAndAskName', { name: target.name })}
           </button>
-          <button className="btn btn--sm" onClick={() => confirmQuestion(id, false)}>
+          <button className="btn btn--sm" onClick={ownClick(() => confirmQuestion(id, false))}>
             {L('ui.conversation.dontAsk')}
           </button>
         </div>
@@ -3073,10 +3103,10 @@ function TeamAsk({ id, agentName, askedTo, decisions, answers, answeredInText, c
       <AskCard {...card} mode="view" badge={L('ui.conversation.whoWantsToAskName', { who, name: target.name })}>
         <p className="ask__note">{L('ui.conversation.nameSeesTheQuestionOnlyNever', { name: target.name })}</p>
         <div className="ask__foot">
-          <button className="btn btn--sm" onClick={() => confirmQuestion(id, false)}>
+          <button className="btn btn--sm" onClick={ownClick(() => confirmQuestion(id, false))}>
             {L('ui.conversation.dontAsk')}
           </button>
-          <button className="btn btn--primary btn--sm" onClick={() => confirmQuestion(id, true)}>
+          <button className="btn btn--primary btn--sm" onClick={ownClick(() => confirmQuestion(id, true))}>
             {L('ui.conversation.goAheadAndAskName', { name: target.name })}
           </button>
         </div>
@@ -3175,7 +3205,7 @@ export function RunSteps({ message, initiallyOpen = false }: { message: Message;
   const finished = views.filter((v) => v.kind === 'step' && v.status !== 'running').length
   // Nothing it did out there (a reply that only thought and answered): no line at all.
   if (!working && rows === 0) return <Thought message={message} working={false} />
-  const total = run.endedAt ? run.endedAt - message.at : run.steps.reduce((acc, st) => acc + (st.ms ?? 0), 0)
+  const total = run.endedAt ? Math.max(0, run.endedAt - (run.startedAt ?? message.at)) : run.steps.reduce((acc, st) => acc + (st.ms ?? 0), 0)
   const failed = failedRows(views)
   const current = working ? doingNow(run.steps) : undefined
   const said = working && !blocked ? lastSaid(views) : undefined
@@ -3233,7 +3263,7 @@ export function RunSteps({ message, initiallyOpen = false }: { message: Message;
                 L('ui.conversation.thinking')
               )}
             </span>
-            {!blocked && <span className="steps__elapsed">{duration(Math.max(0, now - message.at))}</span>}
+            {!blocked && <span className="steps__elapsed">{duration(Math.max(0, now - (run.startedAt ?? message.at)))}</span>}
             <button
               type="button"
               className="steps__steer-pill"
@@ -3641,6 +3671,7 @@ function approvalFace(approval: Approval): { action: string; target?: string } {
     const target = s('target')
     return { action: L('ui.conversation.click'), target: `${target ? `“${target}”` : L('ui.conversation.spotOnTheScreen')}${app ? ` ${L('ui.conversation.in')} ${app}` : ''}` }
   }
+  if (captchaAsked(approval)) return { action: L('ui.conversation.solveTheCaptchasOf'), target: captchaAsked(approval)! }
   if (approval.connectorId === 'navegador') {
     // The page it lands on is part of what's being approved: the card has no other line that says it.
     const target = s('target')
@@ -3659,6 +3690,8 @@ function approvalStatus(approval: Approval, mayDecide: boolean): { text: string;
   // A request to connect an account is neither approved nor refused: the account connected, or not for now.
   if (isConnectRequest(approval) && approval.state === 'approved') return { text: L('ui.conversation.accountConnected'), tone: 'ok' }
   if (isConnectRequest(approval) && approval.state === 'refused') return { text: L('ui.conversation.notNow'), tone: 'muted' }
+  if (serviceAsked(approval) && approval.state === 'approved') return { text: L('ui.connectorStore.connected2'), tone: 'ok' }
+  if (serviceAsked(approval) && approval.state === 'refused') return { text: L('ui.conversation.notNow'), tone: 'muted' }
   if (approval.state === 'pending') return { text: mayDecide ? L('ui.conversation.waitingForYou') : L('ui.conversation.waitingForApproval2'), tone: 'wait' }
   if (approval.state === 'refused') return { text: L('ui.conversation.refused2'), tone: 'error' }
   if (approval.state === 'expired') return { text: L('ui.conversation.expired'), tone: 'muted' }
@@ -3676,6 +3709,7 @@ export function ApprovalCard({ approval, compact }: { approval: Approval; compac
   if (approval.connectorId === COFRE) return <KeyRequestCard approval={approval} {...(compact ? { compact } : {})} />
   // A person asked to connect their own account (request_account): connected in its own card, never approved by hand.
   if (isConnectRequest(approval)) return <ConnectAccountCard approval={approval} {...(compact ? { compact } : {})} />
+  if (serviceAsked(approval)) return <ServiceRequestCard approval={approval} {...(compact ? { compact } : {})} />
   if (approval.tool === ACCESS_REQUEST && approval.state === 'pending') return <AccessRequestCard approval={approval} {...(compact ? { compact } : {})} />
   if (approval.state === 'pending' && !approval.highRisk && !approval.account) return <UseRequestCard approval={approval} {...(compact ? { compact } : {})} />
   return <CallApprovalCard approval={approval} {...(compact ? { compact } : {})} />
@@ -3688,9 +3722,10 @@ function UseRequestCard({ approval, compact }: { approval: Approval; compact?: b
   const asksFirst = !!agent?.askFirst?.includes(approval.connectorId)
   const mayDecide = useStore((s) => canDecide(s, approval))
   const team = useStore(teamMode)
+  const own = useStore((s) => !!messageById(s, approval.messageId, approval.conversationId)?.run?.own) // nothing is allowed for good from work nobody asked for
   const [asking, setAsking] = useState(false)
   const [unconfirmed, setUnconfirmed] = useState(false)
-  if (!asksFirst || !mayDecide || team) return <CallApprovalCard approval={approval} {...(compact ? { compact } : {})} />
+  if (!asksFirst || !mayDecide || team || own) return <CallApprovalCard approval={approval} {...(compact ? { compact } : {})} />
   const name = agent?.name ?? L('ui.conversation.agent')
   const decide = (how: 'approved' | 'refused', always?: boolean): void => {
     if (asking) return
@@ -3710,14 +3745,14 @@ function UseRequestCard({ approval, compact }: { approval: Approval; compact?: b
         <pre className="access-ask__run">{command}</pre>
       </Details>
       <div className="access-ask__actions ticket__foot">
-        <button className="btn btn--primary" disabled={asking} onClick={() => decide('approved')}>
+        <button className="btn btn--primary" disabled={asking} onClick={ownClick(() => decide('approved'))}>
           {L('ui.conversation.allowThisOnce')}
         </button>
-        <button className="btn btn--ghost" disabled={asking} onClick={() => decide('refused')}>
+        <button className="btn btn--ghost" disabled={asking} onClick={ownClick(() => decide('refused'))}>
           {L('ui.conversation.notNow')}
         </button>
         <span className="approval__grow" />
-        <button className="link small" disabled={asking} title={L('ui.conversation.nameUsesItWithoutAsking', { name, connector: approval.connectorName })} onClick={() => decide('approved', true)}>
+        <button className="link small" disabled={asking} title={L('ui.conversation.nameUsesItWithoutAsking', { name, connector: approval.connectorName })} onClick={ownClick(() => decide('approved', true))}>
           {L('ui.conversation.allowAlways')}
         </button>
         {unconfirmed && <span className="approval__unconfirmed">{L('ui.conversation.couldntConfirmTheDecision')}</span>}
@@ -3760,19 +3795,19 @@ function AccessRequestCard({ approval, compact }: { approval: Approval; compact?
       <div className="access-ask__actions ticket__foot">
         {rw ? (
           <>
-            <button className="btn btn--primary" disabled={asking} onClick={() => decide('approved', true)}>
+            <button className="btn btn--primary" disabled={asking} onClick={ownClick(() => decide('approved', true))}>
               {L('ui.conversation.askEachUse')}
             </button>
-            <button className="btn" disabled={asking} onClick={() => decide('approved')}>
+            <button className="btn" disabled={asking} onClick={ownClick(() => decide('approved'))}>
               {L('ui.conversation.allowAlways')}
             </button>
           </>
         ) : (
-          <button className="btn btn--primary" disabled={asking} onClick={() => decide('approved')}>
+          <button className="btn btn--primary" disabled={asking} onClick={ownClick(() => decide('approved'))}>
             {L('ui.conversation.allowReading')}
           </button>
         )}
-        <button className="btn btn--ghost" disabled={asking} onClick={() => decide('refused')}>
+        <button className="btn btn--ghost" disabled={asking} onClick={ownClick(() => decide('refused'))}>
           {L('ui.conversation.notNow')}
         </button>
         {unconfirmed && <span className="approval__unconfirmed">{L('ui.conversation.couldntConfirmTheDecision')}</span>}
@@ -3874,13 +3909,18 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
   const whatsapp = approval.connectorId === 'whatsapp'
   // It changes who answers alone on the number, which is the admins' to set (Configurações › Celular).
   const admin = useStore(amAdmin)
-  const canAlways = whatsapp ? admin && whatsappAlways(approval) : !runner && alwaysRules(approval).length > 0
+  // Work nobody asked for (Run.own): each thing it does asks, so nothing is allowed for good from here.
+  const own = useStore((s) => !!messageById(s, approval.messageId, approval.conversationId)?.run?.own)
+  const sends = whatsapp || (!command && toolActions(approval.tool).includes('send'))
+  const canAlways = own ? false : whatsapp ? admin && whatsappAlways(approval) : !runner && alwaysRules(approval).length > 0
   // The agent answers every conversation of the number: "always" lets it answer all of them alone, and says so.
   const everyChat = whatsapp && approval.args['every_chat'] === true
   const alwaysTitle = everyChat
     ? L('ui.conversation.fromNowOnTheAgentSendsOnEvery', { name: agent?.name, hasName: agent?.name != null })
     : whatsapp
     ? L('ui.conversation.fromNowOnTheAgentSendsOn', { name: agent?.name, hasName: agent?.name != null })
+    : captchaAsked(approval)
+    ? L('ui.conversation.fromNowOnItSolvesTheCaptchasOf', { name: agent?.name, hasName: agent?.name != null, site: captchaAsked(approval) })
     : command
     ? L('ui.conversation.fromNowOnTheAgentDoesItAlone', { name: agent?.name, hasName: agent?.name != null, kinds: kinds.map((k) => kindLabel(k).toLocaleLowerCase(locale())).join(', ') })
     : L('ui.conversation.allowTheAgentToUseToolwords', { name: agent?.name, hasName: agent?.name != null, toolWords: toolWords(approval.tool), connectorName: approval.connectorName })
@@ -3903,14 +3943,15 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
   const reason1st = plain && !!why && why.length <= 140 && !why.includes('\n')
   const showArgs = approval.tool !== ACCESS_REQUEST && approval.connectorId !== 'apps' && approval.connectorId !== 'navegador' && !whatsapp && !runner && !command && summary.shown.length > 0
   // The rest waits behind "Ver detalhes", except when nothing on the card says what it is done to.
-  const [open, setOpen] = useState(!decided && !command && (approval.highRisk || (showArgs && !targetMeta)))
+  const [open, setOpen] = useState(!decided && !command && (approval.highRisk || (showArgs && (own || !targetMeta))))
   const route = (team || !!approval.account) && <ApprovalRoute approval={approval} agent={agent} requester={requester} decider={decider} you={you} {...(approval.account ? { account: accountOf?.name ?? L('ui.conversation.someoneElse') } : {})} />
   // Mine to decide and asked by me: who it goes to is no news. Anything else is said on the card.
   const routeFolded = mine && !approval.account && !approval.behalf && approval.requestedBy === you
 
   return (
     <div className={`approval approval--${approval.state} ${mine ? 'ticket' : ''} ${status.tone === 'error' ? 'approval--error' : ''} ${approval.result === 'not_run' ? 'approval--not-run' : ''} ${compact ? 'approval--compact' : ''}`} data-approval={approval.id}>
-      <div className="approval__head">
+      {/* Under a message the agent came with by itself, the message right above already says whose this is. */}
+      {!(own && mine && !approval.highRisk) && <div className="approval__head">
         <span className="approval__badge">
           <Icon name="shield" size={mine ? 17 : 13} />
           {mine && agent ? L('ui.conversation.nameWaitsForYourApproval', { name: agent.name }) : status.text}
@@ -3918,10 +3959,12 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
         {agent && !mine && <span className="approval__who">{agent.name}</span>}
         <span className="approval__grow" />
         {approval.highRisk && <span className="tag tag--danger">{L('ui.conversation.highRisk')}</span>}
-      </div>
+      </div>}
       {/* The heading is what Review focuses: it's where the decision starts. */}
       <h3 className="approval__title" tabIndex={-1}>
-        {whatsapp ? (
+        {own && approval.tool === 'whatsapp_send' && typeof approval.args['chat'] === 'string' ? (
+          L('ui.conversation.messageReadyFor', { who: approval.args['chat'] })
+        ) : whatsapp ? (
           <WhatsAppTitle approval={approval} agent={agent?.name ?? L('ui.conversation.agent')} />
         ) : reason1st ? (
           why.replace(/\.$/, '')
@@ -4063,15 +4106,15 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
             autoFocus
             rows={2}
             value={reason}
-            placeholder={L('ui.conversation.whyNotTheAgentReadsItAnd', { name: agent?.name, hasName: agent?.name != null })}
+            placeholder={own ? L('ui.conversation.whatShouldChange') : L('ui.conversation.whyNotTheAgentReadsItAnd', { name: agent?.name, hasName: agent?.name != null })}
             onChange={(e) => setReason(e.target.value)}
           />
           <div className="row">
             <button type="button" className="btn btn--ghost" disabled={asking} onClick={() => setRefusing(false)}>
               {L('ui.conversation.cancel')}
             </button>
-            <button type="submit" className="btn btn--danger" disabled={asking}>
-              {asking ? L('ui.conversation.submitting') : L('ui.conversation.refuse')}
+            <button type="submit" className={`btn ${own ? 'btn--primary' : 'btn--danger'}`} disabled={asking || (own && !reason.trim())}>
+              {asking ? L('ui.conversation.submitting') : own ? L('ui.conversation.askForTheChange') : L('ui.conversation.refuse')}
             </button>
           </div>
           {unconfirmed && <span className="approval__unconfirmed">{L('ui.conversation.couldntConfirmTheDecision')}</span>}
@@ -4101,24 +4144,29 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
             </button>
           ) : (
             <>
-              <button className="btn btn--primary approval__approve" disabled={asking} onClick={() => decide('approved')}>
-                {asking ? L('ui.conversation.submitting') : L('ui.conversation.approve')}
+              <button className="btn btn--primary approval__approve" disabled={asking} onClick={ownClick(() => decide('approved'))}>
+                {asking ? L('ui.conversation.submitting') : own && sends ? L('ui.conversation.send') : L('ui.conversation.approve')}
               </button>
               <button className="btn approval__refuse-btn" disabled={asking} onClick={() => setRefusing(true)}>
-                {L('ui.conversation.refuse')}
+                {own ? L('ui.conversation.changeTheText') : L('ui.conversation.refuse')}
               </button>
-              {(canAlways || forGood) && <span className="approval__grow" />}
+              {own && (
+                <button className="btn btn--ghost" disabled={asking} onClick={ownClick(() => decide('refused'))}>
+                  {L('ui.conversation.notNow')}
+                </button>
+              )}
+              {(canAlways || (forGood && !own)) && <span className="approval__grow" />}
               {canAlways && (
-                <button className="btn approval__allow" disabled={asking} title={alwaysTitle} onClick={() => decide('approved', undefined, true)}>
+                <button className="btn approval__allow" disabled={asking} title={alwaysTitle} onClick={ownClick(() => decide('approved', undefined, true))}>
                   <span className="approval__allow-label">{everyChat ? L('ui.conversation.approveAndAlwaysSendAlone') : whatsapp ? L('ui.conversation.approveAndAlwaysSendInThis') : L('ui.conversation.approveAndAlwaysAllow')}</span>
                 </button>
               )}
-              {forGood && (
+              {forGood && !own && (
                 <button
                   className="btn approval__allow"
                   disabled={asking}
                   title={L('ui.conversation.allowTheAgentToRunForgood', { name: agent?.name, hasName: agent?.name != null, forGood: forGood.join(', '), connectorName: approval.connectorName })}
-                  onClick={() => decide('approved', undefined, true)}
+                  onClick={ownClick(() => decide('approved', undefined, true))}
                 >
                   <span className="approval__allow-label">{L('ui.conversation.approveAndAlwaysAllowForgood', { forGood: forGood.join(', ') })}</span>
                 </button>

@@ -21,6 +21,8 @@ interface Saved {
   token: string // sealed with the system's keychain
   open?: boolean // it was on screen when the app last quit: it comes back there
   node?: boolean // this computer is lent to it: its agents use this computer's terminal, files, browser and apps (core/node-link.ts)
+  label?: string // what its workspace is called there, as its page last said (own)
+  net?: boolean // its agents' browsers may go out through this computer's internet (core/net-link.ts), apart from the rest
 }
 
 // The app's bar above a server's page (the renderer's ServerBar): where to go back. A page that
@@ -33,10 +35,12 @@ const HANG_MS = 15_000
 // What the app's own page sees of a server: never its token.
 export interface ServerInfo {
   id: string
-  name: string
+  name: string // its address, as people read it
+  label?: string // what its workspace is called there: for lists, never where the person decides to trust it
   origin: string
   open: boolean // on screen now, in the app's window
   node: boolean // this computer is lent to it
+  net: boolean // its browsers may use this computer's internet
   own: boolean // its page draws the way back itself (its workspace menu): no bar over it
 }
 
@@ -44,12 +48,21 @@ export interface ServerInfo {
 // used (a one-time code already spent or past its time); unreachable (the server didn't answer)
 export type PairResult = 'paired' | 'cancelled' | 'invalid' | 'unsafe' | 'used' | 'unreachable'
 
+// A server this computer lends something to, with its key: the computer itself, its internet, or both.
+export interface LentLink {
+  serverId: string
+  origin: string
+  token: string
+  node: boolean
+  net: boolean
+}
+
 export interface ServersDeps {
   dataDir: () => string
   seal: (text: string) => string | null // null: this computer can't keep it safely
   unseal: (sealed: string) => string | null
   changed: () => void // the menus and the app's page list the servers, and which is on screen
-  lent?: (links: { serverId: string; origin: string; token: string }[]) => void // the servers this computer is lent to, with their keys, for the core
+  lent?: (links: LentLink[]) => void // the servers this computer is lent to, with their keys, for the core
   window: () => BrowserWindow | null // the app's window, where a server is shown
   showLocal: () => void // the app's window, on screen
 }
@@ -103,23 +116,33 @@ export class Servers {
   }
 
   // The servers this computer is lent to, each with its key opened from the keychain (one it can't open is left out).
-  lentLinks(): { serverId: string; origin: string; token: string }[] {
+  lentLinks(): LentLink[] {
     return this.list().flatMap((s) => {
-      if (!s.node) return []
+      if (!s.node && !s.net) return []
       const token = this.deps.unseal(s.token)
-      return token ? [{ serverId: s.id, origin: s.origin, token }] : []
+      return token ? [{ serverId: s.id, origin: s.origin, token, node: !!s.node, net: !!s.net }] : []
     })
   }
 
   // Lends this computer to a server, or stops: the core calls it, or hangs up, right away.
-  setNode(id: string, on: boolean): void {
+  setNode(id: string, on: boolean, what: 'node' | 'net' = 'node'): void {
     const list = this.list()
     if (!list.some((s) => s.id === id)) return
-    this.save(list.map((s) => (s.id === id ? { ...s, node: on || undefined } : s)))
+    this.save(list.map((s) => (s.id === id ? { ...s, [what]: on || undefined } : s)))
   }
 
   summary(): ServerInfo[] {
-    return this.list().map((s) => ({ id: s.id, name: serverName(s.origin), origin: s.origin, open: this.active === s.id, node: !!s.node, own: this.owned.has(s.id) }))
+    return this.list().map((s) => ({ id: s.id, name: serverName(s.origin), ...(s.label ? { label: s.label } : {}), origin: s.origin, open: this.active === s.id, node: !!s.node, net: !!s.net, own: this.owned.has(s.id) }))
+  }
+
+  // What a server's workspace is called, said by its page; kept, so the lists have it before the page loads.
+  called(id: string, label: string | undefined): void {
+    const list = this.list()
+    const s = list.find((x) => x.id === id)
+    if (!s || !label || s.label === label) return
+    s.label = label
+    writeFileSync(this.file(), JSON.stringify(list, null, 2), { mode: 0o600 })
+    this.deps.changed()
   }
 
   // A server's page draws the way back in its own menu (on), or stopped (its menu is gone: the

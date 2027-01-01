@@ -73,6 +73,21 @@ describe('a loop', () => {
     expect(reply().run).toMatchObject({ status: 'failed', error: 'Parei: repeti a mesma coisa, com o mesmo resultado, 5 vezes. Parecia um loop.' })
   })
 
+  it('is not the same words with another picture each time, as a captcha’s puzzles come', async () => {
+    let n = 0
+    const puzzle = (data: () => string): CallToolResult => ({ content: [{ type: 'image', data: Buffer.from(data()).toString('base64'), mimeType: 'image/jpeg' }, { type: 'text', text: 'the puzzle' }] })
+    bash = () => puzzle(() => `picture ${n++}`)
+    const r = runner(commands(Array(8).fill('look')))
+    await r.send('d1', 'resolve')
+    await r.idle()
+    expect(reply().run!.status).toBe('done')
+    expect(labels()).not.toContain('Repetiu a mesma chamada')
+    bash = () => puzzle(() => 'the same picture')
+    await r.send('d1', 'de novo')
+    await r.idle()
+    expect(reply().run!.status).toBe('failed')
+  })
+
   it('is not long work that keeps changing: the same test run again after edits goes on', async () => {
     let run = 0
     bash = (c) => textResult(c === 'swift test' ? `rodada ${++run}: ${Math.max(0, 30 - run)} testes falhando` : 'editado')

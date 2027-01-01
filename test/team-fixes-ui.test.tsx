@@ -13,7 +13,8 @@ vi.mock('../src/renderer/src/store', async (original) => {
   return { ...real, useStore: <T,>(select: (s: State) => T): T => select(fake) }
 })
 const { getState } = await import('../src/renderer/src/store')
-const { AgentPage, ConnectorDetails, Field } = await import('../src/renderer/src/components/Pages')
+const { AgentPage, Field } = await import('../src/renderer/src/components/Pages')
+const { ConnectorDetails } = await import('../src/renderer/src/components/Connectors')
 const { activityText } = await import('../src/renderer/src/components/People')
 
 const ana: Person = { id: 'ana', name: 'Ana', role: 'owner', about: '' }
@@ -34,7 +35,7 @@ const page = (tab: string, you: string): string => {
 describe("an agent's page a member only looks at", () => {
   it('shows the character recommendation for a long existing prompt without restricting the textarea', () => {
     fake = { ...fake, agents: [{ ...lia, instructions: `${'x'.repeat(32_000)} END` }] }
-    const html = page('perfil', 'ana')
+    const html = page('instrucoes', 'ana')
     expect(html).toContain('Prompt longo')
     expect(html).toContain('32.004')
     expect(html).not.toMatch(/<textarea[^>]*maxlength=/i)
@@ -42,10 +43,10 @@ describe("an agent's page a member only looks at", () => {
 
   it('has no "takes effect right away" and no "authorize in the browser"', () => {
     // Everything saves by itself now, so no one is told "no need to save" any more.
-    for (const tab of ['ferramentas', 'memoria']) expect(page(tab, 'ana')).not.toContain('Muda na hora')
-    expect(page('ferramentas', 'ana')).toContain('Autorizar no navegador')
-    for (const tab of ['ferramentas', 'memoria']) expect(page(tab, 'bia')).not.toContain('Muda na hora')
-    const tools = page('ferramentas', 'bia')
+    for (const tab of ['conectores', 'memoria']) expect(page(tab, 'ana')).not.toContain('Muda na hora')
+    expect(page('conectores', 'ana')).toContain('Autorizar no navegador')
+    for (const tab of ['conectores', 'memoria']) expect(page(tab, 'bia')).not.toContain('Muda na hora')
+    const tools = page('conectores', 'bia')
     expect(tools).not.toContain('Autorizar no navegador')
     expect(tools).toContain('Precisa autorizar') // what it is, still
   })

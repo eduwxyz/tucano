@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Agent, EngineId, Routine, Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
+import { deliveriesOf } from '../src/core/hook-checks'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine } from '../src/core/engines/types'
 import { OutsideHooks } from '../src/core/hooks-outside'
@@ -152,5 +153,12 @@ describe('Webhook routines: the same delivery twice fires the routine once', () 
     await hooks.receive(id, 'server', { headers: h, body: raw })
     await settle()
     expect(fired()).toBe(1)
+  })
+
+  it('Stripe/Standard: an unsigned x-github-delivery header cannot bypass replay deduplication', async () => {
+    const raw = Buffer.from(JSON.stringify({ id: 'evt_test_123' }))
+    expect(deliveriesOf({ 'x-github-delivery': 'attacker-1', 'webhook-id': 'msg_1' }, raw, 'standard')).toEqual(['standard:msg_1'])
+    const stripeDel = deliveriesOf({ 'x-github-delivery': 'attacker-1', 'stripe-signature': 't=1,v1=abc' }, raw, 'stripe')
+    expect(stripeDel).toEqual(['stripe:evt_test_123'])
   })
 })

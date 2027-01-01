@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { L, type Lang } from '../shared/lang'
+import type { PanelsSeen } from '../shared/panels'
 import type { SurveyView } from '../shared/rpc'
 import type { Os } from '../shared/types'
 
@@ -38,6 +39,7 @@ export interface Install {
   id: string
   firstVersion: string
   surveysDone: string[] // the surveys answered or turned down here: never shown again
+  panels?: PanelsSeen // the panels shown here (core/panels.ts)
 }
 
 const INSTALL_FILE = 'install.json'
@@ -51,14 +53,20 @@ function read(dir: string): Install | undefined {
     return {
       id: raw.id,
       firstVersion: typeof raw.firstVersion === 'string' && VERSION.test(raw.firstVersion) ? raw.firstVersion : '0.0.0',
-      surveysDone: Array.isArray(raw.surveysDone) ? raw.surveysDone.filter((s): s is string => typeof s === 'string').slice(-200) : []
+      surveysDone: Array.isArray(raw.surveysDone) ? raw.surveysDone.filter((s): s is string => typeof s === 'string').slice(-200) : [],
+      ...(raw.panels && typeof raw.panels === 'object' ? { panels: seenOf(raw.panels) } : {})
     }
   } catch {
     return undefined
   }
 }
 
-function write(dir: string, install: Install): void {
+function seenOf(raw: object): PanelsSeen {
+  const ok = (v: unknown): v is PanelsSeen[string] => typeof (v as PanelsSeen[string] | null)?.shows === 'number' && typeof (v as PanelsSeen[string]).at === 'number'
+  return Object.fromEntries(Object.entries(raw).filter(([, v]) => ok(v)))
+}
+
+export function writeInstall(dir: string, install: Install): void {
   mkdirSync(dir, { recursive: true })
   const file = join(dir, INSTALL_FILE)
   const tmp = `${file}.${process.pid}.tmp`
@@ -73,7 +81,7 @@ export function readInstall(dir: string, version: string, fresh: boolean): Insta
   if (found) return found
   const made: Install = { id: randomUUID(), firstVersion: fresh && VERSION.test(version) ? version : '0.0.0', surveysDone: [] }
   try {
-    write(dir, made)
+    writeInstall(dir, made)
   } catch (e) {
     console.error('[feedback] install:', e instanceof Error ? e.message : e)
   }
@@ -83,7 +91,7 @@ export function readInstall(dir: string, version: string, fresh: boolean): Insta
 export function markSurveyDone(dir: string, survey: string, version: string): void {
   const install = readInstall(dir, version, false)
   if (install.surveysDone.includes(survey)) return
-  write(dir, { ...install, surveysDone: [...install.surveysDone, survey].slice(-200) })
+  writeInstall(dir, { ...install, surveysDone: [...install.surveysDone, survey].slice(-200) })
 }
 
 // ---------- the client ----------

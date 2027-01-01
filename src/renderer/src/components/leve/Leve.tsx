@@ -13,6 +13,7 @@ import { Lightbox } from '../Lightbox'
 import { CoreDown, Toasts } from '../Toast'
 import { NameModal } from '../People'
 import { WhatsNew } from '../Update'
+import { Panels } from '../Panels'
 import { UsageInvite } from '../UsageSetting'
 import { MiniAppPage, MiniAppsPage } from '../MiniApp'
 import { UsagePage } from '../Usage'
@@ -59,6 +60,7 @@ export function LeveApp(): ReactNode {
       <NameModal />
       <WhatsNew />
       <UsageInvite />
+      <Panels />
       <Lightbox />
       <Toasts />
       <CoreDown />

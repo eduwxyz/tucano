@@ -141,7 +141,7 @@ export async function detectEngine(engine: EngineId, codexHome: string, clineLog
     case 'antigravity':
       return found(await detectAntigravity())
     case 'cursor':
-      return found(await detectCursor())
+      return found(await detectCursor(shellEnv))
     case 'grok':
       return found(await detectGrok())
     case 'cline':

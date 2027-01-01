@@ -481,4 +481,12 @@ for (const [path, html] of Object.entries(out)) {
   mkdirSync(new URL('.', here(`dist/${path}`)), { recursive: true })
   writeFileSync(here(`dist/${path}`), html)
 }
+// The page where the app's panels are written (src/panels-page): the app's own component, so it's built with the app's
+// tools. Without them there is no page, and that must never be how the site goes out.
+const APP = fileURLToPath(here('../'))
+if (existsSync(`${APP}vite.panels.config.ts`)) {
+  const vite = `${APP}node_modules/vite/bin/vite.js`
+  if (!existsSync(vite)) throw new Error('build.mjs: run `npm ci` in the repository first (dist/paineis is built with vite)')
+  execFileSync(process.execPath, [vite, 'build', '-c', 'vite.panels.config.ts', '--logLevel', 'warn'], { cwd: APP, stdio: 'inherit' })
+}
 console.log(`dist/: ${Object.keys(out).join(', ')}`)

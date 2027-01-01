@@ -39,6 +39,10 @@ describe.skipIf(!hasChrome())('closing an agent’s Chrome', () => {
       await idle.run('bia', 'open', { url: `${url}login` })
       await idle.run('bia', 'open', { url: `${url}page` })
       expect(idle.running('bia')).toBe(true)
+      idle.stay('bia', 60_000) // a click on it waits for approval
+      await new Promise((r) => setTimeout(r, 2000))
+      expect(idle.running('bia')).toBe(true)
+      idle.stay('bia', 0)
       for (let i = 0; i < 150 && idle.running('bia'); i++) await new Promise((r) => setTimeout(r, 200))
       expect(idle.running('bia')).toBe(false)
       // The next ask opens it again where it was: no url given, the page it left.

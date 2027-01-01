@@ -6,7 +6,7 @@ Dois jeitos de ver: **Leve** e **Completo**. Os dados são os mesmos; muda só o
 ## Escolher
 - No fim da introdução: **Como você quer ver o Tucano?** O Completo vem recomendado pra quem já tinha um programa de IA instalado ou escolheu **Programar**; o Leve, pros outros.
 - No Leve: **Ajustes › Jeito de ver › Mostrar tudo (modo Completo)**.
-- No Completo: **Configurações › Você › Aparência › Jeito de ver**.
+- No Completo: **Configurações › Geral › Jeito de ver**.
 
 ## A barra lateral do Leve
 - **Início**: o que precisa de você, o campo pra pedir ao Tuca, o que o time fez hoje e os números.
