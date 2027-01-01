@@ -3,7 +3,7 @@
 // per number. The service in index.ts owns the numbers and hands this class what it needs (the host).
 import { L } from '../../shared/lang'
 import { UserError } from '../../shared/errors'
-import { ALL_CHATS, accessFor, dayStart, judgeSend, MAX_TEXT, phoneChat, phoneDigits, windowOpen, type SendVerdict, type WhatsAppChat, type WhatsAppNumber, type WhatsAppTemplate } from '../../shared/whatsapp'
+import { ALL_CHATS, accessFor, dayStart, isGroupChat, judgeSend, MAX_TEXT, phoneChat, phoneDigits, windowOpen, type SendVerdict, type WhatsAppChat, type WhatsAppNumber, type WhatsAppTemplate } from '../../shared/whatsapp'
 import { fill, preview } from './cloud'
 import { describePlan, Extras, notConnected, type Plan, type Spec, type TemplatePick } from './extras'
 import type { WhatsAppMedia } from './media'
@@ -98,7 +98,7 @@ export class AgentTools {
       sentToday: this.h.store().sentToday(n.id, since),
       newToday: this.h.store().newToday(n.id, since),
       text,
-      chat: { ...(known?.inboundAt !== undefined ? { inboundAt: known.inboundAt } : {}), ...(until && until > now ? { pausedUntil: until } : {}), contactedToday: this.h.store().contactedToday(n.id, chatId, since) },
+      chat: { ...(known?.inboundAt !== undefined ? { inboundAt: known.inboundAt } : {}), ...(until && until > now ? { pausedUntil: until } : {}), contactedToday: this.h.store().contactedToday(n.id, chatId, since), group: isGroupChat(chatId) },
       now,
       ...(n.kind === 'cloud' ? { cloud: { template } } : {})
     })
@@ -174,7 +174,7 @@ export class AgentTools {
     const run = r.tail.then(async () => {
       still()
       // Read before the send: a conversation nobody had written in yet is a new one for the day's limit, even after they answer.
-      const first = this.h.store().chat(n.id, target.id)?.inboundAt === undefined
+      const first = !isGroupChat(target.id) && this.h.store().chat(n.id, target.id)?.inboundAt === undefined
       let id: string
       try {
         if (r.cloud && r.view.status === 'connected') id = await r.cloud.send(target.id, this.extras.outgoing(plan), still)
@@ -224,10 +224,10 @@ export class AgentTools {
     return this.h.store().numbers().filter((n) => this.h.store().access(n.id).some((a) => a.agentId === agentId))
   }
 
-  // The conversations of a number that this agent may use: its own rows, or every one when it has the "all" row.
+  // The conversations of a number that this agent may use: its own rows, and every contact's when it has the "all" row.
   private usable(n: NumberRow, agentId: string): WhatsAppChat[] {
     const rows = this.h.store().access(n.id).filter((a) => a.agentId === agentId)
-    if (rows.some((a) => a.chat === ALL_CHATS)) return this.h.store().chats(n.id)
+    if (rows.some((a) => a.chat === ALL_CHATS)) return this.h.store().chats(n.id).filter((c) => !isGroupChat(c.id) || rows.some((a) => a.chat === c.id))
     return rows.map((a) => this.h.store().chat(n.id, a.chat) ?? this.h.stub(a.chat))
   }
 
@@ -285,7 +285,7 @@ export class AgentTools {
       for (const c of chats) {
         seen.push(chatKey(n.id, c.id))
         const level = accessFor(access, agentId, c.id)?.level === 'reply' ? L('core.whatsapp.agent.canAnswer') : L('core.whatsapp.agent.readOnly')
-        const line = L('core.whatsapp.agent.nameIdIdLevel', { name: c.name, id: c.id, level, hasLastAt: !!c.lastAt, stamp: c.lastAt ? stamp(c.lastAt) : undefined })
+        const line = L('core.whatsapp.agent.nameIdIdLevel', { name: c.name, id: c.id, isGroup: isGroupChat(c.id), level, hasLastAt: !!c.lastAt, stamp: c.lastAt ? stamp(c.lastAt) : undefined })
         lines.push(n.kind === 'cloud' && !windowOpen(c.inboundAt, now) ? `${line} ${L('core.whatsapp.agent.templateOnly')}` : line)
       }
       if (!chats.length && !all) lines.push(L('core.whatsapp.agent.noConversationOpenYet'))

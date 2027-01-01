@@ -241,7 +241,7 @@ export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree;
 // For everyone who isn't an admin: who sees the folder, no buttons to change it.
 function AccessInfo({ folder, words, onClose }: { folder: DocFolder; words: AccessWords; onClose: () => void }): ReactNode {
   return (
-    <Modal title={L('ui.docs.docFolder.whoSeesName', { name: folder.name })} onClose={onClose}>
+    <Modal usage="document" title={L('ui.docs.docFolder.whoSeesName', { name: folder.name })} onClose={onClose}>
       <p className="modal__lead">{words.long(folder.id)}</p>
       {!folder.privateTo && <p className="small muted">{L('ui.docs.docFolder.whoeverRunsTucanoCanChange')}</p>}
       <footer className="modal__foot">

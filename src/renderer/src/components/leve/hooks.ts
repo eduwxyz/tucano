@@ -3,7 +3,7 @@ import { useVisibleClock } from '../../visible-clock'
 import { windowNow } from '../../../../shared/quota-window'
 import type { Approval } from '../../../../shared/types'
 import { amAdmin, canDecide, loadExecutions, teamMode, useStore } from '../../store'
-import { DAY, dayStart, doneOf, firstLine, needsOf, type AiLimit, type Done, type Need, type ServiceTrouble } from './leve-data'
+import { DAY, dayStart, doneOf, firstLine, heldUp, needsOf, notHere, type AiLimit, type Call, type Done, type Need, type ServiceTrouble } from './leve-data'
 import { isLeveService, serviceName } from './Services'
 import { callsOf, decidedForMe, waitingOn } from './team/home-data'
 
@@ -34,17 +34,18 @@ export function useDismiss(open: boolean, box: RefObject<HTMLElement | null>, cl
   }, [open, box, close, opener])
 }
 
+const NO_CALLS: Call[] = []
+
 export function useNeeds(): Need[] {
   const approvals = useStore((s) => s.approvals)
-  const messages = useStore((s) => s.messages)
+  const held = useStore((s) => heldUp(s.messages))
   const memories = useStore((s) => s.memories)
   const inbox = useStore((s) => s.inbox)
   const you = useStore((s) => s.you)
   const team = useStore(teamMode)
   const admin = useStore(amAdmin)
   const skills = useStore((s) => s.skills)
-  const conversations = useStore((s) => s.conversations)
-  const people = useStore((s) => s.people)
+  const calls = useStore((s) => (teamMode(s) ? callsOf(s) : NO_CALLS))
   const now = useNow()
   // Google or Microsoft asking to sign in again: an admin's to fix, and only they can. One that isn't answering
   // isn't the person's to fix (the team tries again by itself), so it doesn't come here.
@@ -67,7 +68,7 @@ export function useNeeds(): Need[] {
     () =>
       needsOf({
         approvals,
-        messages,
+        messages: { held },
         memories,
         you,
         team,
@@ -76,9 +77,9 @@ export function useNeeds(): Need[] {
         skills: admin ? skills : [],
         services: JSON.parse(servicesKey) as ServiceTrouble[],
         ai: JSON.parse(aiKey) as AiLimit[],
-        ...(team ? { calls: callsOf({ conversations, messages, people, you }), files: inbox.documents ?? [] } : {})
+        ...(team ? { calls, files: inbox.documents ?? [] } : {})
       }),
-    [approvals, messages, memories, you, team, inbox, now, skills, admin, servicesKey, aiKey, conversations, people]
+    [approvals, held, memories, you, team, inbox, now, skills, admin, servicesKey, aiKey, calls]
   )
 }
 
@@ -97,12 +98,32 @@ export function useWaiting(): { pending: Approval[]; decided: Approval[] } {
   )
 }
 
+// The newest replies of the run list that these screens count.
+const RUNS = 600
+const NO_RUNS: Done[] = []
+
+// The run list's rows for the last `days`, as work done. A core that answers 50 at a time (up to 0.9.0) is asked a page
+// after the other, as far as the same ones.
+async function readRuns(days: number): Promise<Done[]> {
+  const out: Done[] = []
+  let left = RUNS
+  let before: { beforeAt?: number; beforeId?: string } = {}
+  while (left > 0) {
+    const got = await loadExecutions({ days, rows: left, ...before }).catch(() => null)
+    if (!got) break
+    for (const r of got.rows) if ((r.status === 'done' && !r.noWork) || r.status === 'failed') out.push({ id: r.id, agentId: r.agentId, conversationId: r.conversationId, at: r.at, text: firstLine(r.preview), failed: r.status === 'failed', ...(r.routine ? { routine: true } : {}) })
+    left -= got.rows.length
+    if (!got.next) break
+    before = { beforeAt: got.next.at, beforeId: got.next.id }
+  }
+  return out
+}
+
 // What the team finished since `days` ago. The messages the app holds cover the recent work; an
 // admin also gets the older rows from the run list (the same the Execuções screen reads), so the
 // month is whole. A reply already among the messages is judged from the message alone.
 export function useDone(days: number): { done: Done[]; loading: boolean } {
-  const messages = useStore((s) => s.messages)
-  const agents = useStore((s) => s.agents)
+  const tuca = useStore((s) => s.agents.flatMap((a) => (a.kind === 'tuca' ? [a.id] : [])))
   const admin = useStore(amAdmin)
   const now = useNow(5 * 60_000)
   const since = now - days * DAY
@@ -110,33 +131,18 @@ export function useDone(days: number): { done: Done[]; loading: boolean } {
   useEffect(() => {
     if (!admin) return setOlder([])
     let on = true
-    void (async () => {
-      const rows: Done[] = []
-      let before: { beforeAt?: number; beforeId?: string } = {}
-      for (let page = 0; page < 12; page++) {
-        const got = await loadExecutions({ days, ...before }).catch(() => null)
-        if (!got) break
-        for (const r of got.rows) if ((r.status === 'done' && !r.noWork) || r.status === 'failed') rows.push({ id: r.id, agentId: r.agentId, conversationId: r.conversationId, at: r.at, text: firstLine(r.preview), failed: r.status === 'failed', ...(r.routine ? { routine: true } : {}) })
-        if (!got.next) break
-        before = { beforeAt: got.next.at, beforeId: got.next.id }
-      }
+    void readRuns(days).then((rows) => {
       if (on) setOlder(rows)
-    })()
+    })
     return () => {
       on = false
     }
   }, [admin, days])
+  const recent = useStore((s) => doneOf(s.messages, s.agents, since))
+  const rest = useStore((s) => notHere(older ?? NO_RUNS, s.messages))
   const done = useMemo(() => {
-    const tuca = new Set(agents.filter((a) => a.kind === 'tuca').map((a) => a.id))
-    // A colleague's study (src/core/specialty.ts) is no work done for anyone: its replies, in its thread, stay out.
-    const studies = new Set(agents.flatMap((a) => (a.specialty?.threadId ? [a.specialty.threadId] : [])))
-    const studied = new Set(studies.size ? Object.values(messages).flatMap((list) => list.filter((m) => m.threadId && studies.has(m.threadId)).map((m) => m.id)) : [])
-    const recent = doneOf(messages, agents, since).filter((d) => !studied.has(d.id))
-    // A reply the app holds was already judged above (one with no news, or one that only asked for an ok, is
-    // left out on purpose): the run list doesn't bring it back.
-    const have = new Set(Object.values(messages).flatMap((list) => list.map((m) => m.id)))
-    const extra = (older ?? []).filter((d) => !have.has(d.id) && !tuca.has(d.agentId) && d.at >= since && d.text)
+    const extra = rest.filter((d) => !tuca.includes(d.agentId) && d.at >= since && d.text)
     return [...recent, ...extra].sort((a, b) => b.at - a.at)
-  }, [messages, agents, older, since])
+  }, [recent, rest, tuca, since])
   return { done, loading: older === null }
 }

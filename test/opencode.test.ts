@@ -223,5 +223,18 @@ describe.skipIf(process.platform === 'win32')('opencode engine', () => {
     const done = events.find((e) => e.type === 'done')
     expect(done?.type === 'done' && done.text).toBe(cwd)
   })
+
+  it('leaves no half emoji in the config the CLI reads', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'oc-config-'))
+    const bin = join(dir, 'opencode')
+    writeFileSync(bin, `#!${process.execPath}\nconsole.log(JSON.stringify({ type: 'text', part: { type: 'text', text: process.env.OPENCODE_CONFIG_CONTENT } }))\n`)
+    chmodSync(bin, 0o755)
+    const system = `Whole 🎉, ${'Party 🎉'.slice(0, 7)}`
+    const events: EngineEvent[] = []
+    for await (const ev of opencodeEngine(() => bin, join(dir, 'home'), async () => ({}), () => '1.19.5').run({ model: 'opencode/x-free', effort: 'low', system, prompt: 'oi', cwd: dir, signal: new AbortController().signal })) events.push(ev)
+    const done = events.find((e) => e.type === 'done')
+    expect(done?.type === 'done' && done.text).not.toMatch(/\\ud[89a-f]/i)
+    expect(done?.type === 'done' && (JSON.parse(done.text) as { agent: { tucano: { prompt: string } } }).agent.tucano.prompt).toBe('Whole 🎉, Party ')
+  })
 })
 

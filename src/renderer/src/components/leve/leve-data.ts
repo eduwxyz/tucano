@@ -3,9 +3,11 @@
 // Only what the Tucano really has: nothing here guesses money saved or e-mails sorted.
 import { L, locale } from '../../../../shared/lang'
 import { personScope, type Agent, type Approval, type Inbox, type Memory, type Message, type Routine, type RunStatus, type Skill } from '../../../../shared/types'
+import { stillWaits } from '../../../../shared/run-progress'
 import { nextRun } from '../../../../shared/types'
 import type { InboxDoc } from '../../../../shared/docs'
 import type { ActionKind, ActionRules } from '../../../../shared/actions'
+import { ownValue } from '../../../../shared/own-value'
 
 export const DAY = 24 * 60 * 60 * 1000
 
@@ -14,6 +16,42 @@ export const dayStart = (t: number): number => {
   d.setHours(0, 0, 0, 0)
   return d.getTime()
 }
+
+// ---------- one look per change ----------
+
+// What a screen takes from the messages the app holds, conversation by conversation. A conversation is gone over again only
+// when it changed (the store never changes a list in place: a change makes a new one), and while nothing that was taken
+// changed the answer is the same array: a step of a reply somewhere costs one look at that conversation and draws nothing.
+// `work`: what one conversation gives; `key`: whatever else that depends on.
+export function eachList<T>(work: (list: Message[], key: string) => T[], same: (a: T, b: T) => boolean = Object.is): (messages: Record<string, Message[]>, key?: string) => T[] {
+  const taken = new WeakMap<Message[] | Record<string, Message[]>, { key: string; items: T[] }>()
+  let last: T[] = []
+  return (messages, key = '') => {
+    const whole = taken.get(messages)
+    if (whole?.key === key) return whole.items
+    const items = Object.values(messages).flatMap((list) => {
+      let one = taken.get(list)
+      if (one?.key !== key) taken.set(list, (one = { key, items: work(list, key) }))
+      return one.items
+    })
+    if (items.length !== last.length || items.some((x, i) => !same(x, last[i]!))) last = items
+    taken.set(messages, { key, items: last })
+    return last
+  }
+}
+
+const byAgent = (m: Message, ...status: RunStatus[]): boolean => m.author.kind === 'agent' && !!m.run && status.includes(m.run.status)
+
+// The replies at work or waiting for someone. One at work is taken as it was first seen: who, where and since when don't
+// change, and its steps, which do, aren't for whoever reads this.
+export const onIt = eachList(
+  (list) => list.filter((m) => byAgent(m, 'working', 'waiting_input', 'waiting_approval')),
+  (a, b) => a.id === b.id && a.at === b.at && a.run!.status === b.run!.status && a.run!.askedTo === b.run!.askedTo
+)
+export const waitingReplies = eachList((list) => list.filter((m) => byAgent(m, 'waiting_approval', 'waiting_input')))
+// The replies that asked the person something.
+export const questions = eachList((list) => list.filter((m) => m.author.kind === 'agent' && m.run?.question))
+export const routineRuns = eachList((list) => list.filter((m) => m.author.kind === 'routine'))
 
 // ---------- what needs me ----------
 
@@ -118,6 +156,19 @@ export function needsOf(input: {
   return [...top, ...out.sort((a, b) => b.at - a.at)]
 }
 
+// The replies needsOf looks for among all the messages: the questions, and what stopped with nothing that went well after
+// it from the same agent there. It finds the same in these alone.
+export const heldUp = eachList((list) => {
+  const out: Message[] = []
+  const well = new Set<string>()
+  for (const m of [...list].reverse()) {
+    if (m.author.kind !== 'agent' || !m.run) continue
+    if (m.run.status === 'waiting_input' || (STOPPED.includes(m.run.status) && !well.has(m.author.id))) out.push(m)
+    if (m.run.status === 'done' || m.run.status === 'working') well.add(m.author.id)
+  }
+  return out.reverse()
+})
+
 // The plain words for a reply that stopped. The technical reason stays behind "Ver".
 export function stoppedWords(status: RunStatus | undefined): string {
   if (status === 'limit_reached') return L('ui.leve.leveData.itHitTheMonthlyLimitAndStopped')
@@ -174,10 +225,30 @@ const HIMSELF = new Set(['Foi fazer ele mesmo', 'Went to do it himself'])
 export const tucaDidIt = (run: Message['run']): boolean => !!run && !run.delegations?.length && (!!run.result || !!run.routineIds?.length || run.steps.some((s) => HIMSELF.has(s.label)))
 
 // What the team finished, newest first, from the messages the app has, the Tuca's own work among it.
-export function doneOf(messages: Record<string, Message[]>, agents: Pick<Agent, 'id' | 'kind'>[], since: number): Done[] {
-  const tuca = new Set(agents.filter((a) => a.kind === 'tuca').map((a) => a.id))
-  const out: Done[] = []
-  for (const list of Object.values(messages)) {
+export function doneOf(messages: Record<string, Message[]>, agents: Pick<Agent, 'id' | 'kind' | 'specialty'>[], since: number): Done[] {
+  // A colleague's study (src/core/specialty.ts) is no work done for anyone: its replies, in its thread, stay out.
+  const key: Apart = { tuca: agents.filter((a) => a.kind === 'tuca').map((a) => a.id), studies: agents.flatMap((a) => (a.specialty?.threadId ? [a.specialty.threadId] : [])) }
+  return doneIn(messages, JSON.stringify(key))
+    .filter((d) => d.at >= since)
+    .sort((a, b) => b.at - a.at)
+}
+
+interface Apart {
+  tuca: string[]
+  studies: string[]
+}
+// A reply's line, read once: the text of one that ended is long, and stays.
+const lines = new WeakMap<Message, string>()
+function lineOf(m: Message): string {
+  let line = lines.get(m)
+  if (line === undefined) lines.set(m, (line = firstLine(m.title ? `${m.title}` : m.text)))
+  return line
+}
+
+const doneIn = eachList<Done>(
+  (list, key) => {
+    const apart = JSON.parse(key) as Apart
+    const out: Done[] = []
     // Who asked: the message the reply says it answers, else the last person or routine that spoke in the
     // conversation before the reply.
     const byId = new Map(list.map((m) => [m.id, m]))
@@ -187,7 +258,7 @@ export function doneOf(messages: Record<string, Message[]>, agents: Pick<Agent, 
     const waiting = new Map<string, { asker: Message['author'] | undefined; answeredBy?: string }>()
     for (const m of list) {
       if (m.author.kind === 'person' || m.author.kind === 'routine') last = m
-      if (m.author.kind !== 'agent' || !m.run || (tuca.has(m.author.id) && !tucaDidIt(m.run))) continue
+      if (m.author.kind !== 'agent' || !m.run || (apart.tuca.includes(m.author.id) && !tucaDidIt(m.run))) continue
       const named = m.run.replyTo ? byId.get(m.run.replyTo) : undefined
       const from = named && (named.author.kind === 'person' || named.author.kind === 'routine') ? named.author : last?.author
       const held = waiting.get(m.author.id)
@@ -197,20 +268,36 @@ export function doneOf(messages: Record<string, Message[]>, agents: Pick<Agent, 
       if (held) waiting.delete(m.author.id)
       if (m.run.approvalId || m.run.question) waiting.set(m.author.id, { asker, ...(m.run.answeredBy ? { answeredBy: m.run.answeredBy } : {}) })
       const at = m.run.endedAt ?? m.at
-      if (at < since) continue
       const ok = ENDED_OK.includes(m.run.status)
       const failed = m.run.status === 'failed'
       if (!ok && !failed) continue
       if (ok && m.run.noNews) continue
+      // It waits for something it left running: what it did is in the reply after that.
+      if (ok && stillWaits(m.run)) continue
       // A reply that stopped to ask for an ok, or to ask a question, finished nothing: what was done is in the
       // reply after the decision or the answer.
       if (ok && (m.run.approvalId || m.run.question)) continue
-      const text = firstLine(m.title ? `${m.title}` : m.text)
+      if (m.threadId && apart.studies.includes(m.threadId)) continue
+      const text = lineOf(m)
       if (!text) continue
       out.push({ id: m.id, agentId: m.author.id, conversationId: m.conversationId, at, text, failed, ...(asker?.kind === 'routine' ? { routine: true, routineId: asker.id } : {}), ...(asker?.kind === 'person' ? { by: asker.id } : {}) })
     }
-  }
-  return out.sort((a, b) => b.at - a.at)
+    return out
+  },
+  (a, b) => a.id === b.id && a.at === b.at && a.text === b.text && a.failed === b.failed && a.by === b.by && a.routineId === b.routineId
+)
+
+// The older rows that aren't among the messages. A reply the app holds was already judged by doneOf (one with no news, or
+// one that only asked for an ok, is left out on purpose): the run list doesn't bring it back.
+const ids = new WeakMap<Message[], Set<string>>()
+export function notHere(older: Done[], messages: Record<string, Message[]>): Done[] {
+  return older.filter((d) => {
+    const list = messages[d.conversationId]
+    if (!list) return true
+    let here = ids.get(list)
+    if (!here) ids.set(list, (here = new Set(list.map((m) => m.id))))
+    return !here.has(d.id)
+  })
 }
 
 // ---------- the numbers ----------
@@ -366,7 +453,7 @@ const KIND_VERBS: [ActionKind, string, string][] = [
   ['delete', 'apagar', 'deleting']
 ]
 export function rulesOf(level: 'careful' | 'normal' | 'free', guard = true, rules: ActionRules = {}): { asks: string[]; alone: string[]; never: string[] } {
-  const base = (k: ActionKind): 'ask' | 'auto' => (level === 'free' ? (k === 'pay' || k === 'delete' ? 'ask' : 'auto') : 'ask')
+  const base = (k: ActionKind): 'ask' | 'auto' => (level === 'free' ? 'auto' : 'ask')
   const mode = (k: ActionKind): 'ask' | 'auto' | 'off' => rules[k] ?? base(k)
   const or = (words: string[], and: string): string => (words.length > 1 ? `${words.slice(0, -1).join(', ')} ${and} ${words.at(-1)}` : words[0] ?? '')
   const asking = KIND_VERBS.filter(([k]) => mode(k) === 'ask')
@@ -382,6 +469,8 @@ export function rulesOf(level: 'careful' | 'normal' | 'free', guard = true, rule
   return {
     asks: [
       ...before,
+      ...(rules.browser === 'ask' ? risky : []),
+      L('ui.leve.leveData.whatYouMarkedAsHighRisk'),
       ...(guard ? [L('ui.leve.leveData.afterReadingSomethingFrom')] : [])
     ],
     alone: [L('ui.leve.leveData.everythingElseWithoutAsking')],
@@ -429,11 +518,11 @@ export function plainTool(name: string, lang: string): string | undefined {
     .split(/[\s_\-.]+/)
     .map((w) => w.toLowerCase())
     .filter(Boolean)
-  const verb = words.map((w) => VERBS[w]).find(Boolean)
+  const verb = words.map((w) => ownValue(VERBS, w)).find(Boolean)
   if (!verb) return undefined
-  const at = words.findIndex((w) => VERBS[w])
+  const at = words.findIndex((w) => ownValue(VERBS, w))
   // English puts the thing last ("email draft" is a draft): the last one after the verb, else before it.
-  const thing = [...words.slice(at + 1)].reverse().map((w) => THINGS[w]).find(Boolean) ?? words.slice(0, at).map((w) => THINGS[w]).find(Boolean)
+  const thing = [...words.slice(at + 1)].reverse().map((w) => ownValue(THINGS, w)).find(Boolean) ?? words.slice(0, at).map((w) => ownValue(THINGS, w)).find(Boolean)
   return thing ? `${verb} ${thing}` : verb
 }
 

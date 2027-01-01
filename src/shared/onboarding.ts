@@ -295,7 +295,7 @@ export const AUTONOMY_CHOICES = (): AutonomyChoice[] => [
 ]
 
 // What still asks, in one line. True to verdict(): a high-risk action (or an app action that can't be
-// placed) asks at any level, and with the outside-content guard on (the default), what goes out after
+// placed) asks at any level, and with the outside-content guard on, what goes out after
 // reading something from outside asks too.
 export function autonomyChoiceHint(level: Autonomy, guard = true): string {
   if (level === 'careful') return L('shared.onboarding.asksBeforeWritingInAnApp')

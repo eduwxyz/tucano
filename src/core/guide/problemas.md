@@ -2,7 +2,7 @@
 > Diagnóstico dos problemas comuns: agente que não responde, motor sem login, conector pedindo login ou falhando, Docker desligado, limites, rotina que não rodou, aprovação expirada, notificação que não chega.
 
 ## O agente não responde
-1. Os agentes estão pausados? O botão no topo da barra lateral mostra o ▶ (**Retomar os agentes deste workspace**): clique pra retomar.
+1. Os agentes estão pausados? Quando estão, a barra lateral avisa: clique em **Retomar**.
 2. O motor dele está pronto? **Configurações › Modelos**: **Falta entrar** pede **Entrar**; **Não instalado** pede **Instalar**. Uma conta extra que não entrou deixa o agente sem responder.
 3. Ele bateu o limite do mês? **Uso e limites** mostra "Bateu o limite". Suba o limite na página dele.
 4. Num canal, ninguém foi escolhido? Chame com @handle, ou confira se ele está no canal e se o **Papel** descreve o que faz.

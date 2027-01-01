@@ -5,6 +5,7 @@ import { L, locale } from '../../../../../shared/lang'
 import { approvalNeeded, effectiveAccess } from '../../../../../shared/doc-access'
 import type { AgentLevel, DocFolder, DocLevel, FolderAccess } from '../../../../../shared/docs'
 import { headsOf, reportsOf, sectorName } from '../../../../../shared/org'
+import { eachList } from '../leve-data'
 import { isTeam, type ActivityEntry, type Agent, type Message, type Person, type Routine } from '../../../../../shared/types'
 
 const first = (name: string): string => name.trim().split(/\s+/)[0] || name
@@ -38,11 +39,11 @@ export function askersIn(messages: Message[]): Map<string, Asker> {
   return out
 }
 
-export function askersOf(messages: Record<string, Message[]>): Map<string, Asker> {
-  const out = new Map<string, Asker>()
-  for (const one of Object.values(messages)) for (const [id, who] of askersIn(one)) out.set(id, who)
-  return out
-}
+// The same for every conversation, each reply with who asked for it.
+export const askersOf = eachList(
+  (list) => [...askersIn(list)],
+  (a, b) => a[0] === b[0] && a[1].kind === b[1].kind && a[1].id === b[1].id
+)
 
 // The line under a piece of work: "seu pedido", "pedido de Júlia", "rotina do grupo Financeiro", "rotina de Bruno".
 // `person`: a person asked (the screen writes those in blue).
@@ -273,6 +274,8 @@ export function activityWords(e: ActivityEntry, ctx: { person: (id: string) => s
       return named ? L('ui.leve.team.sharedData.changedWhoSeesTheFolderNamed', { named }) : L('ui.leve.team.sharedData.changedWhoSeesAFolder')
     case 'document.deleted':
       return named ? L('ui.leve.team.sharedData.deletedTheFileNamedForGood', { named }) : L('ui.leve.team.sharedData.deletedAFileForGood')
+    case 'message.deleted':
+      return named ? L('ui.leve.team.sharedData.deletedAMessageInNamed', { named }) : L('ui.leve.team.sharedData.deletedAMessage')
     case 'dm.deleted':
       return L('ui.leve.team.sharedData.deletedAConversation')
   }

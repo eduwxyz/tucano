@@ -71,7 +71,7 @@ export function NameModal(): ReactNode {
     setMyName(name.trim()).then(doneNaming, (e: unknown) => setError(message(e)))
   }
   return (
-    <Modal title={L('ui.people.whatShouldTheAgentsCallYou')} onClose={doneNaming}>
+    <Modal usage="name" title={L('ui.people.whatShouldTheAgentsCallYou')} onClose={doneNaming}>
       <p className="small modal__lead">{L('ui.people.itsTheNameTheAgentsUseWith')}</p>
       <label className="field">
         <span className="field__label">{L('ui.people.yourName')}</span>
@@ -644,6 +644,8 @@ export function activityText(e: ActivityEntry, s: Pick<State, 'people' | 'agents
       return named ? L('ui.people.tookTheDocumentNamedToTheir', { named, hasFolder: !!(typeof d['folder'] === 'string' && d['folder']), folder: (typeof d['folder'] === 'string' && d['folder']) ? d['folder'] : undefined }) : L('ui.people.tookADocumentToTheirPersonal')
     case 'document.folder_access':
       return named ? L('ui.people.changedWhoSeesTheFolderNamed', { named }) : L('ui.people.changedWhoSeesAFolderInDocuments')
+    case 'message.deleted':
+      return named ? L('ui.people.deletedAMessageInNamed', { named }) : L('ui.people.deletedAMessageInAClosedGroup')
     case 'dm.deleted':
       return L('ui.people.deletedAPrivateConversation')
     case 'vault_key.imported':

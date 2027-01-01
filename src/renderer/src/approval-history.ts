@@ -35,7 +35,7 @@ export interface HistoryDay {
 }
 
 const decided = (a: Approval): number => a.decidedAt ?? a.createdAt
-const midnight = (t: number): number => new Date(t).setHours(0, 0, 0, 0)
+export const midnight = (t: number): number => new Date(t).setHours(0, 0, 0, 0)
 
 // Decided approvals only (pending ones are skipped). `what` names the action in words; two
 // approvals fold together when the agent, the words, the connector, the status and the day match.

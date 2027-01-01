@@ -123,13 +123,14 @@ describe("the OpenCode Go subscription's windows", () => {
 })
 
 // A stand-in `opencode` that logs every call and answers like v2.2.0 does.
-function fakeOpencode(opts: { hang?: boolean; server?: string } = {}): { bin: string; calls: () => string[] } {
+function fakeOpencode(opts: { hang?: boolean; server?: string; config?: string } = {}): { bin: string; calls: () => string[] } {
   const dir = mkdtempSync(join(tmpdir(), 'oc2-bin-'))
   const log = join(dir, 'calls.log')
   const bin = join(dir, 'opencode')
   writeFileSync(
     bin,
     `#!/bin/sh
+${opts.config ? `printf '%s' "$OPENCODE_CONFIG_CONTENT" > "${opts.config}"` : ''}
 echo "$* | data=$XDG_DATA_HOME | claude=$OPENCODE_DISABLE_CLAUDE_CODE" >> "${log}"
 STOPPED='{"type":"error","error":{"message":"Transport: ECONNRESET"}}'
 case "$1 $2" in
@@ -246,5 +247,16 @@ describe.skipIf(process.platform === 'win32')('the OpenCode engine on V2', () =>
     expect(calls).toHaveLength(1)
     expect(calls[0]).toContain('run --print-logs --log-level ERROR --pure')
     expect(calls[0]).not.toContain('--session')
+  }, 20_000)
+
+  it('leaves no half emoji in the config its server reads', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'oc2-config-'))
+    const config = join(dir, 'config.json')
+    const oc = fakeOpencode({ config })
+    const system = `Whole 🎉, ${'Party 🎉'.slice(0, 7)}`
+    await collect(opencodeEngine(() => oc.bin, join(dir, 'app'), async () => ({}), () => '2.2.0').run({ ...turn(), system }))
+    const text = readFileSync(config, 'utf8')
+    expect(text).not.toMatch(/\\ud[89a-f]/i)
+    expect((JSON.parse(text) as { agents: { tucano: { system: string } } }).agents.tucano.system).toBe('Whole 🎉, Party ')
   }, 20_000)
 })

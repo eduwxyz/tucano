@@ -7,6 +7,7 @@ import { L, lang, locale } from '../../../shared/lang'
 import { newsPages, newsSince, shouldMarkSeen, type NewsPage } from '../../../shared/release-notes'
 import type { UpdateState } from '../../../shared/types'
 import { updateSettings, useStore, workingAgents } from '../store'
+import { useLooksDue } from './Looks'
 import { Modal } from './Modal'
 import { ago, Icon } from './ui'
 
@@ -165,6 +166,7 @@ function NewsPageView({ p, titled }: { p: NewsPage; titled: boolean }): ReactNod
 
 // After an update, once: what came in since the version I last saw (a new install saw its own).
 export function WhatsNew(): ReactNode {
+  const looks = useLooksDue() // the looks are shown first, and then what else came
   const version = useUpdate()?.version
   const seen = useStore((s) => s.settings.seenVersion)
   const news = useMemo(() => (version && seen !== version ? newsSince(changelog, version, seen) : []), [version, seen])
@@ -176,7 +178,7 @@ export function WhatsNew(): ReactNode {
   useEffect(() => {
     if (shouldMarkSeen(version, seen) && news.length === 0) updateSettings({ seenVersion: version })
   }, [version, seen, news.length])
-  const open = !!version && !closed && news.length > 0
+  const open = !!version && !closed && !looks && news.length > 0
   // ← and → turn the pages (before the page's own keys: the routines' calendar turns weeks with them).
   useEffect(() => {
     if (!open || pages.length < 2) return
@@ -197,7 +199,7 @@ export function WhatsNew(): ReactNode {
   const at = Math.min(page, pages.length - 1)
   const last = at === pages.length - 1
   return (
-    <Modal title={L('ui.update.whatsNewInTucanoVersion', { version })} onClose={close} className="whats-new">
+    <Modal usage="news" title={L('ui.update.whatsNewInTucanoVersion', { version })} onClose={close} className="whats-new">
       <div className={`whats-new__body ${pages.length > 1 ? 'whats-new__body--paged' : ''}`}>
         <NewsPageView p={pages[at]!} titled={news.length > 1} />
       </div>

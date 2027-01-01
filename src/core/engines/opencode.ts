@@ -6,6 +6,7 @@ import { lastLines, num, parseJson, runCli, type Parser } from './cli'
 import { opencodeMajor, opencodeV2Usage, runOpencodeV2 } from './opencode-v2'
 import type { Engine, EngineEvent, Turn } from './types'
 import { L } from '../../shared/lang'
+import { wholeText } from '../../shared/whole-characters'
 
 // OpenCode reads AGENTS.md, plugins, agents, commands, skills and MCP servers
 // from the user's config dir, and keeps every session in its data dir. So the
@@ -242,7 +243,7 @@ export function opencodeEngine(bin: () => string | undefined, appDir: string, sh
       }
       // PWD too: OpenCode takes its folder (where `read` may go) from it, not from the process's cwd,
       // and the app's own PWD is wherever it was opened from (`/` from the Finder).
-      const env = { ...process.env, ...(await shellEnv()), ...opencodeHome(appDir), PWD: turn.cwd, OPENCODE_CONFIG_CONTENT: JSON.stringify(opencodeConfig(turn, userOpencodeProviders())), OPENCODE_DISABLE_CLAUDE_CODE: '1', OPENCODE_DISABLE_AUTOUPDATE: '1' }
+      const env = { ...process.env, ...(await shellEnv()), ...opencodeHome(appDir), PWD: turn.cwd, OPENCODE_CONFIG_CONTENT: JSON.stringify(opencodeConfig(turn, userOpencodeProviders()), wholeText), OPENCODE_DISABLE_CLAUDE_CODE: '1', OPENCODE_DISABLE_AUTOUPDATE: '1' }
       yield* runCli({ bin: path, args: opencodeArgs(turn), stdin: turn.prompt, cwd: turn.cwd, signal: turn.signal, parser: opencodeParser(), env })
     },
     // OpenCode 2's word on the Go subscription; V1 has none.

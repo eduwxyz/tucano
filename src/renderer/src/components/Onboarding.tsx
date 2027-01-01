@@ -1,6 +1,7 @@
 // A new agent, step by step: the Tuca's builder screen (from the sidebar), where he proposes one beside
 // the chat and the person makes it at once or first sets what it can use and its first task; and the introduction's "Prefiro configurar do
 // zero" (Intro.tsx), the same form from a template, which hands the agent back to the introduction.
+import { guardOf } from '../../../shared/actions'
 import { emptyChoice, specialize, SpecialtyTopics, StudyScreen, type SpecialtyChoice } from './SpecialtyParts'
 import { call } from '../rpc'
 import { L } from '../../../shared/lang'
@@ -661,7 +662,7 @@ function MeetTuca({ conv: session, setConv, onUse, onManual, subject, onBuild, o
         <div className={`onb-tc__chat ${said ? '' : 'is-fresh'}`}>
           {conv && tuca ? (
             <UseDraft.Provider value={onUse}>
-              <MessageList messages={messages} conversationId={conv} />
+              <MessageList messages={messages} conversationId={conv} days={false} />
               {!said && (
                 <div className="onb-tc__ideas" aria-label={L('ui.onboarding.ideasToStartWith')}>
                   {(building ? SUGGESTIONS() : REQUESTS()).map((s) => (
@@ -1225,7 +1226,7 @@ function Powers(p: {
   const connectors = useStore((s) => s.connectors)
   const isolated = useStore((s) => s.isolatedComputers)
   const settingsLevel = useStore((s) => s.settings.autonomy)
-  const guard = useStore((s) => s.settings.outsideGuard ?? true)
+  const settings = useStore((s) => s.settings)
   return (
     <div className="onb__split">
       <section className="onb__main">
@@ -1316,7 +1317,7 @@ function Powers(p: {
             })}
           </div>
         )}
-        <AutonomyPick compact name={agent.name.trim() || L('ui.onboarding.agent2')} value={autonomyChosen(agent.autonomy, settingsLevel)} guard={guard} onPick={(level) => patch({ autonomy: storedAutonomy(level, settingsLevel) })} />
+        <AutonomyPick compact name={agent.name.trim() || L('ui.onboarding.agent2')} value={autonomyChosen(agent.autonomy, settingsLevel)} guard={guardOf(agent, settings)} onPick={(level) => patch({ autonomy: storedAutonomy(level, settingsLevel) })} />
         {p.error && (
           <p className="note note--error" role="alert">
             {p.error}

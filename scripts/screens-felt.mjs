@@ -1,10 +1,10 @@
-// The felt finish (shared/felt.ts) where people meet it: a team in the sidebar and in a channel, one at
-// work, the profile card, and the look picker of a new agent, with felt first.
+// The plush finish (shared/felt.ts) where people meet it: a team in the sidebar and in a channel, one at
+// work, the profile card, and the look picker of a new agent, with the plush first.
 //
 //   node scripts/screens.mjs felt
 import { close, openApp, settle, shot, until } from './screens/lib.mjs'
 
-export const title = 'Agents in felt'
+export const title = 'Agents in plush'
 export const size = '1280x860'
 
 export default async function story() {
@@ -45,8 +45,7 @@ export default async function story() {
   await win.keyboard.type('novo agente')
   await settle(win, 600)
   await win.locator('[role="option"], .search-hit, button', { hasText: /novo agente \(|formul/i }).first().click()
-  await (await until(win, '.look-sum')).scrollIntoViewIfNeeded()
-  await win.locator('*:has(> .look-sum) .text-btn').first().click()
+  await (await until(win, 'button.agent-hero__face')).click()
   await until(win, '.looks')
   await win.locator('.looks').first().scrollIntoViewIfNeeded()
   await settle(win, 1500)

@@ -107,9 +107,13 @@ const NET_ERRORS = [
 const BLOCK_WORDS = [
   '403 forbidden',
   'http error 403',
+  'erro 403', // magazineluiza.com.br, 2026-12-28
   'you don’t have authorization',
   "you don't have authorization",
   'you have been blocked',
+  "you've been blocked by", // reddit.com to a server's address, 2026-12-28
+  'you’ve been blocked by',
+  'your browsing activity has been paused', // ticketmaster.com.br, the same day
   'request blocked',
   'cf-error',
   'you are unable to access',
@@ -126,6 +130,14 @@ const CONSENT_WORDS = ['we value your privacy', 'your privacy choices', 'manage 
 // What a cookie footer on a small page says as well: a wall only when the page opens with it.
 const CONSENT_OPENERS = ['before you continue', 'we use cookies', 'this site uses cookies', 'wir verwenden cookies', 'diese website verwendet cookies', 'utilizamos cookies', 'usamos cookies']
 
+// Refusals that look like the site's own page: two of the most opened answer a server's address this way
+// (measured 2026-12-28). Mercado Livre asks for an account it asks no one at home for; YouTube shows the page and
+// not the video.
+const OWN_WALLS: { at: RegExp; says?: RegExp; why: string }[] = [
+  { at: /^https:\/\/[^/]*\bmercadoli[vb]re\.[a-z.]+\/gz\/account-verification/, why: 'account verification' },
+  { at: /^https:\/\/(?:www|m)\.youtube\.com\/(?:watch|shorts)/, says: /sign in to confirm you[’']re not a bot|confirmar que você não é um rob|confirma que no eres un bot/, why: 'confirm you’re not a bot' }
+]
+
 const found = (words: string, list: readonly string[]): string | undefined => list.find((w) => words.includes(w))
 const opens = (words: string, list: readonly string[]): string | undefined =>
   list.find((w) => {
@@ -141,6 +153,8 @@ export function readWall(signs: PageSigns | undefined, page: { url?: string; tit
   const url = page.url || ''
   if (url === 'about:blank') return undefined // the browser before its first page
   const words = (signs.words || '').toLowerCase()
+  const own = OWN_WALLS.find((w) => w.at.test(url) && (!w.says || w.says.test(words)))
+  if (own) return { kind: 'blocked', why: own.why }
   const title = (page.title || '').toLowerCase()
   const short = !signs.more // the wall is the whole page: nothing longer can be held by one
   const controls = signs.links + signs.fields + signs.buttons
@@ -160,6 +174,9 @@ export function readWall(signs: PageSigns | undefined, page: { url?: string; tit
 
   const errorPage = url.startsWith('chrome-error:')
   const load = sized ? opens(words, LOAD_WORDS) : undefined
+  // Chrome's own page for a refusal with nothing in it (instagram.com to a server's address).
+  const status = errorPage || load ? found(words, ['http error 403', 'http error 429']) : undefined
+  if (status) return { kind: 'blocked', why: status }
   if (errorPage || load) return { kind: 'failed', why: found(words, NET_ERRORS) ?? load ?? 'chrome-error' }
 
   const deniedAccess = sized && /^.{0,40}\baccess to \S{1,80} (?:was|has been) denied/.test(words) ? 'access was denied' : undefined

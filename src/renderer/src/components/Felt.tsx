@@ -1,10 +1,10 @@
-// A character in felt (felt.ts): a body of dyed fur and, on top, two patches for eyes. It moves by CSS
+// A character in plush (felt.ts): a body of dyed fur and, on top, two eyes. It moves by CSS
 // alone: working it reads, waiting on the person it calls, done it hops, and at rest it does something
-// small now and then.
+// small now and then, notices the pointer and jumps at a click.
 import type { AvatarDefinition } from 'open-bot-avatar'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { AgentHat } from './AgentHat'
-import { eyesOf, felt, FELT_SCALE, feltNow, MOMENTS } from '../felt'
+import { eyesOf, felt, FELT_SCALE, feltNow, MOMENTS, REACTIONS, type Moment } from '../felt'
 
 const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -64,30 +64,78 @@ function useGaze(host: { current: HTMLElement | null }, on: boolean): void {
   }, [on])
 }
 
-export function FeltAvatar({ definition, color, size, busy, happy, asks, still }: { definition: AvatarDefinition; color: string; size: number; busy?: boolean; happy?: boolean; asks?: boolean; still?: boolean }): ReactNode {
+// Any of them but the last one played, unless it is the only one.
+function another(list: readonly Moment[], last: Moment | undefined): Moment {
+  const rest = list.length > 1 ? list.filter((m) => m !== last) : list
+  return rest[Math.floor(Math.random() * rest.length)]!
+}
+
+// Under the pointer and at a click: on the face, or on the button it is in (a row of the sidebar).
+function useTouch(host: { current: HTMLElement | null }, on: boolean, react: () => void): boolean {
+  const [noticed, setNoticed] = useState(false)
+  useEffect(() => {
+    const el = on ? (host.current?.closest<HTMLElement>('button, a') ?? host.current) : null
+    if (!el) return
+    const enter = (e: PointerEvent): void => setNoticed(e.pointerType !== 'touch')
+    const leave = (): void => setNoticed(false)
+    el.addEventListener('pointerenter', enter)
+    el.addEventListener('pointerleave', leave)
+    el.addEventListener('click', react)
+    return () => {
+      el.removeEventListener('pointerenter', enter)
+      el.removeEventListener('pointerleave', leave)
+      el.removeEventListener('click', react)
+      setNoticed(false)
+    }
+  }, [on])
+  return noticed
+}
+
+// A new color or character on the same agent. Dragging over the colors counts once, when it stops.
+function useNewLook(name: string, look: string, celebrate: () => void): void {
+  const before = useRef({ name, look })
+  useEffect(() => {
+    const changed = before.current.name === name && before.current.look !== look
+    before.current = { name, look }
+    if (!changed) return
+    const t = setTimeout(celebrate, 200)
+    return () => clearTimeout(t)
+  }, [name, look])
+}
+
+export function FeltAvatar({ name, definition, color, size, busy, happy, asks, still }: { name: string; definition: AvatarDefinition; color: string; size: number; busy?: boolean; happy?: boolean; asks?: boolean; still?: boolean }): ReactNode {
   const host = useRef<HTMLSpanElement>(null)
   const body = useBody(definition.id, color, size)
   const state = busy ? 'working' : happy ? 'cheering' : asks ? 'asking' : 'idle'
   const rests = state === 'idle' && !still
-  const [moment, setMoment] = useState<number>()
-  const last = useRef(-1)
+  // A still one keeps to itself; a big one, still or not, answers the person.
+  const answers = state === 'idle' && (!still || size >= 40)
+  const [moment, setMoment] = useState<Moment>()
+  const current = useRef(moment)
+  current.current = moment
+  const last = useRef<Moment>(undefined)
+  const play = (list: readonly Moment[]): void => setMoment({ ...(last.current = another(list, last.current)) })
   useEffect(() => {
     if (!rests) return
-    // Never the same one twice in a row: its animation would not start again.
-    return awaitMoment(host.current!, () => setMoment((last.current = (last.current + 1 + Math.floor(Math.random() * (MOMENTS.length - 1))) % MOMENTS.length)))
+    // Never over an answer to the person.
+    return awaitMoment(host.current!, () => !current.current && play(MOMENTS))
   }, [rests])
+  const noticed = useTouch(host, answers, () => play(REACTIONS))
+  useNewLook(name, `${definition.id} ${color}`, () => answers && play([REACTIONS[0]!]))
   useEffect(() => {
-    if (moment === undefined) return
-    const t = setTimeout(() => setMoment(undefined), MOMENTS[moment]!.ms)
+    if (!moment) return
+    // The same move again starts over (a second click in the middle of a jump).
+    for (const a of host.current?.firstElementChild?.getAnimations?.() ?? []) a.currentTime = 0
+    const t = setTimeout(() => setMoment(undefined), moment.ms)
     return () => clearTimeout(t)
   }, [moment])
-  const playing = rests && moment !== undefined ? MOMENTS[moment] : undefined
+  const playing = answers || rests ? moment : undefined
   useGaze(host, size >= 64 && !still && !busy)
-  const eyes = eyesOf(definition.eyes, state === 'cheering' ? 'excited' : state === 'asking' ? 'wide' : (playing?.look ?? 'calm'), size)
+  const eyes = eyesOf(definition.eyes, state === 'cheering' ? 'excited' : state === 'asking' ? 'wide' : (playing?.look ?? (noticed ? 'noticing' : 'calm')), size)
   return (
     <span
       ref={host}
-      className={`felt is-${state} ${playing ? `is-${playing.move}` : ''} ${still && state === 'idle' ? 'is-still' : ''} ${size < 40 ? 'is-small' : ''}`}
+      className={`felt is-${state} ${playing ? `is-${playing.move}` : ''} ${noticed ? 'is-noticing' : ''} ${still && state === 'idle' ? 'is-still' : ''} ${size < 40 ? 'is-small' : ''}`}
       style={{ fontSize: size }}
       aria-hidden
     >

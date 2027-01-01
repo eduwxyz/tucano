@@ -36,7 +36,7 @@ function requestIn(m: Message, rootId: string): { id: string; to: string } | und
 // A reply that carries nothing but words: folding it hides no card, no file and no question.
 export const onlyWords = (m: Message): boolean => {
   const run = m.run
-  return !!run && run.status === 'done' && !run.result && !run.appId && !run.agentDraft && !run.feedbackDraft && !proposalsOf(run).length && !questionsOf(run).length && !run.artifactIds?.length && !run.services?.length && !run.memoryIds?.length && !run.routineIds?.length
+  return !!run && run.status === 'done' && !run.result && !run.appId && !run.agentDraft && !run.feedbackDraft && !proposalsOf(run).length && !questionsOf(run).length && !run.artifactIds?.length && !run.services?.length && !run.memoryIds?.length && !run.skillChanges?.length && !run.routineIds?.length
 }
 
 // How a step stands. `latest`: no later request goes on with the same work. The delegation is only here while it's

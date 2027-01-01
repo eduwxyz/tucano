@@ -14,7 +14,7 @@ export const ownerError = (): string => L('core.policyPeople.onlyTheTucanosOwner
 
 // What a person may change of the settings without being an admin: how the app looks to them.
 // Each person's own (kept on them, see People.settingsFor); the owner's are the settings themselves.
-export const PERSONAL_SETTINGS: readonly (keyof Settings)[] = ['theme', 'holidayDecor', 'sounds', 'stepsOpen', 'showThinking', 'channelLayout', 'folded', 'sidebarHidden', 'navOrder', 'agentOrder', 'sectorOrder', 'language', 'viewMode', 'emailReminderAt', 'seenVersion', 'onboarding', 'lastImageFolder']
+export const PERSONAL_SETTINGS: readonly (keyof Settings)[] = ['theme', 'skin', 'looksSeen', 'holidayDecor', 'sounds', 'stepsOpen', 'showThinking', 'channelLayout', 'folded', 'sidebarHidden', 'navOrder', 'agentOrder', 'sectorOrder', 'language', 'viewMode', 'reachOut', 'timeZone', 'emailReminderAt', 'seenVersion', 'onboarding', 'lastImageFolder']
 export const isPersonalSetting = (k: string): boolean => (PERSONAL_SETTINGS as readonly string[]).includes(k)
 
 export type Action =
@@ -92,7 +92,12 @@ export const NEEDS: Record<Method, Need> = {
   threadMessages: 'anyone',
   runSteps: 'anyone', // each id is checked against what the person reaches (reachMessage)
   stepOutput: 'anyone', // whoever the reply was for, and admins (the core checks)
+  stopBackground: 'anyone',
   stopRun: 'anyone',
+  editMessage: 'target', // whoever wrote it
+  showVersion: 'target', // the same
+  deleteMessage: 'target', // whoever wrote it, or may delete the conversation it is in
+  archiveThread: 'anyone',
   cancelRequest: 'anyone',
   retryRun: 'anyone',
   continueRun: 'anyone',
@@ -155,6 +160,9 @@ export const NEEDS: Record<Method, Need> = {
   sendFeedback: 'anyone', // to the people who make Tucano: what anyone here saw go wrong
   survey: 'owner', // one answer per install: the owner's
   answerSurvey: 'owner',
+  panel: 'owner',
+  panelWent: 'owner',
+  answerPanel: 'owner',
   trackUsage: 'anyone', // checked event by event; counted as the one who sent it
   updateSettings: 'target', // personal preferences, anyone; the rest, admins
   // The Cofre: each person has their own keys; the team's are checked inside (src/core/vault.ts: only an admin changes them).
@@ -253,6 +261,7 @@ export const NEEDS: Record<Method, Need> = {
   answerDecision: 'target', // who may answer the question (Runner.decidable)
   submitDecisions: 'target',
   cancelQuestion: 'target',
+  muteReach: 'target', // whoever the message was written to
   // agents, skills and the team
   setAgentModels: 'admin',
   saveAgent: 'admin',
@@ -274,6 +283,7 @@ export const NEEDS: Record<Method, Need> = {
   saveSkill: 'admin',
   localSkills: 'admin',
   linkSkill: 'admin',
+  linkSkills: 'admin',
   importSkill: 'admin',
   decideSkill: 'admin',
   restoreSkill: 'admin',
@@ -307,6 +317,7 @@ export const NEEDS: Record<Method, Need> = {
   restoreInfo: 'owner',
   // connectors, harnesses and this computer
   addConnector: 'admin',
+  updateConnector: 'admin',
   removeConnector: 'admin',
   reconnectConnector: 'admin',
   setConnectorToken: 'admin',
@@ -352,6 +363,7 @@ export const NEEDS: Record<Method, Need> = {
   cancelEngineSetup: 'admin',
   engineModels: 'anyone', // the models a harness lists: an agent's page names its model with them
   testEngine: 'admin',
+  setBrowserProxy: 'admin',
   setJevKey: 'admin',
   probeEndpoint: 'admin',
   setEndpoint: 'admin',

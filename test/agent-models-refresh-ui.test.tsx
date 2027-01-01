@@ -25,7 +25,7 @@ vi.mock('../src/renderer/src/components/Harness', () => ({
   EffortSelect: () => <select aria-label="Esforço" />,
   forgetEngineModels: () => forget()
 }))
-vi.mock('../src/renderer/src/components/ui', () => ({ AgentAvatar: () => null }))
+vi.mock('../src/renderer/src/components/ui', () => ({ AgentAvatar: () => null, Icon: () => null }))
 
 const { createRoot } = await import('react-dom/client')
 const { AgentModelsPanel } = await import('../src/renderer/src/components/AgentModelsPanel')
@@ -48,10 +48,10 @@ afterEach(async () => {
 const click = async (el: Element) => act(async () => { el.dispatchEvent(new window.Event('click', { bubbles: true })) })
 const button = () => [...document.querySelectorAll('button')].find((b) => /Refresh Models|Atualizar modelos|Refreshing|Atualizando/.test(b.textContent ?? ''))!
 
-it('puts a Refresh Models button in the bulk footer without changing the other page words', () => {
+it('puts a Refresh Models button at the top without changing the other page words', () => {
   const btn = button()
   expect(btn.textContent).toBe('Refresh Models')
-  expect(btn.closest('.agent-models__bulk-foot')).not.toBeNull()
+  expect(btn.closest('.agent-models__top')).not.toBeNull()
   expect(btn.getAttribute('aria-busy')).toBe('false')
   expect(document.body.textContent).toContain('Change each agent’s model')
 })
