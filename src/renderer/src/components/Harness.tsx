@@ -267,6 +267,13 @@ function HarnessRow({ engine, st, picked, toggle }: { engine: EngineId; st: Engi
   const ready = st.loggedIn
   const found = st.installed && !!st.route // what its setup says, picked or not
 
+  useEffect(() => {
+    if (!picked || !ready) {
+      setTesting(false)
+      setResult(null)
+    }
+  }, [picked, ready])
+
   async function test(): Promise<void> {
     setResult(null)
     try {
@@ -317,7 +324,7 @@ function HarnessRow({ engine, st, picked, toggle }: { engine: EngineId; st: Engi
             {L('ui.harness.install')}
           </button>
         )}
-        {st.installed && !st.loggedIn && !st.soon && (
+        {st.installed && !st.loggedIn && !found && !st.soon && (
           <button
             className="btn btn--sm btn--primary"
             title={L('ui.harness.opensATerminalWithLogin', { login: ENGINES[engine].login })}
@@ -352,7 +359,7 @@ function HarnessRow({ engine, st, picked, toggle }: { engine: EngineId; st: Engi
       {st.warning && <p className="hint hint--warn harness__body">{st.warning}</p>}
       {st.route === 'gateway' && picked && <p className="hint harness__body">{L('ui.harness.agentsUseThisSameGateway', { label: ENGINES[engine].label })}</p>}
       {st.soon && st.installed && <p className="hint harness__body">{L('ui.harness.yourSetupWasFoundTucanoDoesnt', { label: ENGINES[engine].label })}</p>}
-      {testing && (
+      {testing && picked && ready && (
         <div className="harness__body">
           <div className="harness__test">
             <ModelPicker value={model} onChange={setModel} engines={[engine]} />
@@ -413,6 +420,13 @@ function EndpointRow({ st, picked, toggle }: { st: EngineStatus; picked: boolean
   const [testing, setTesting] = useState(false)
   const [model, setModel] = useState('')
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null)
+
+  useEffect(() => {
+    if (!picked || !st.loggedIn) {
+      setTesting(false)
+      setResult(null)
+    }
+  }, [picked, st.loggedIn])
 
   async function probe(): Promise<void> {
     setBusy('probe')
@@ -525,7 +539,7 @@ function EndpointRow({ st, picked, toggle }: { st: EngineStatus; picked: boolean
           </div>
         </div>
       )}
-      {testing && !open && (
+      {testing && picked && st.loggedIn && !open && (
         <div className="harness__body">
           <div className="harness__test">
             <ModelPicker value={model} onChange={setModel} engines={['endpoint']} />
