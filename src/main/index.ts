@@ -1,6 +1,6 @@
 import { NotificationBatch } from './notification-batch'
 import { placement } from './window-placement'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { openSigned, verifyLocalUrl } from '../core/local-paths'
 import { localResponse, localType } from './local-file'
 import { readInstall } from '../core/feedback'
@@ -13,14 +13,15 @@ import { basename, dirname, join, normalize, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { homedir, hostname } from 'node:os'
 import { L, langOf, setLang, type Lang } from '../shared/lang'
-import { chirpOf, type BrowserOp, type Settings } from '../shared/types'
+import { chirpOf, type BrowserOp, type NodeInfo, type Settings } from '../shared/types'
 import { isHolidaySeason } from '../shared/holiday'
 import { frameMayLeave, MINI_APP_CSP, wrapMiniApp } from '../shared/mini-app-kit'
 import { appMayCheck, appMayHave, isAppPage, isOutsideLink } from '../shared/links'
 import { Browsers } from './browser'
 import { Servers } from './servers'
 import { thisDevice } from './redeem'
-import { placeOf, serverNote, type DesktopPlaces } from '../shared/servers'
+import { lendingAsk, placeLabel, placeOf, serverNote, type DesktopPlaces } from '../shared/servers'
+import { LendingDesk } from './lending'
 import { shrinkPicture } from './shrink'
 import { artifactImagePath, fileNameFor, freeName, imageBytesOf, mimeOfImage } from './image-bytes'
 import { bundleOf, moveFromAgentDesk, type Moved } from './migrate'
@@ -30,7 +31,7 @@ import { backgroundOptions } from './background-qa'
 import { homePhone } from './home-phone'
 import { readOmarchy, watchOmarchy, type OmarchyTheme } from './omarchy'
 import type { OmarchyPalette, OmarchyState } from '../shared/omarchy'
-import { suggestWorkspaceCopyName, workspaceParts, type Workspace, type WorkspaceList, type WorkspaceSummary } from '../shared/workspaces'
+import { sortWorkspaces, suggestWorkspaceCopyName, workspaceParts, type Workspace, type WorkspaceList, type WorkspaceSummary } from '../shared/workspaces'
 import { autostartEntry, autostartFile, electronPasswordStore, onPath } from '../core/platform'
 import { proxyFromPac } from '../core/network'
 
@@ -208,6 +209,8 @@ type CoreRequest =
   | { type: 'holiday'; on: boolean }
   | { type: 'busy'; busy: boolean }
   | { type: 'lang'; lang: Lang }
+  | { type: 'node'; info: NodeInfo; device?: string }
+  | { type: 'node-folder-result'; id: string; error?: string }
   | { type: 'screenshot'; id: string; url: string; width: number; height: number; fullPage: boolean }
   | { type: 'shrink'; id: string; data: string; bytes: number; side: number }
   | { type: 'icons'; id: string; paths: string[] }
@@ -389,10 +392,24 @@ function stillOpen(): void {
 
 // Things the core can't do itself: the OS keychain, the browser, notifications.
 const batches = new NotificationBatch()
+// What the default workspace's core last said this computer lends, and the folders asked of it, until it answers.
+let nodeNow: (NodeInfo & { device?: string }) | undefined
+const folderAsks = new Map<string, (error?: string) => void>()
+
 function handleCore(child: UtilityProcess, msg: CoreRequest, workspace: Workspace, runtime: Runtime): void {
   // Usage data waiting to leave (src/core/usage-telemetry.ts): quitting gives it a second.
   if (msg.type === 'usage-pending') return void (runtime.usagePending = msg.any)
   if (msg.type === 'usage-flushed') return void runtime.usageFlushed?.()
+  // What this computer lends, as it changes: the pages of the servers it is lent to show it (Settings › Computer there).
+  if (msg.type === 'node') {
+    if (!workspace.isDefault) return
+    nodeNow = { ...msg.info, ...(msg.device ? { device: msg.device } : {}) }
+    return servers.tell('server:lending', null)
+  }
+  if (msg.type === 'node-folder-result') {
+    folderAsks.get(msg.id)?.(msg.error)
+    return void folderAsks.delete(msg.id)
+  }
   if (msg.type === 'theme') {
     // Adopt the default workspace's old preference once. Other startup events
     // and stale workspace snapshots must never overwrite the app preference.
@@ -1173,16 +1190,58 @@ const servers = new Servers({
     setMenu()
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('servers')
     tellPlaces()
+    servers.tell('server:lending', null)
   },
   window: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null),
   showLocal: () => showWindow(),
   lent: (links) => lendTo(links)
 })
-// The servers this computer is lent to go to the default workspace's core, which calls them (core/node-link.ts).
-function lendTo(links = servers.lentLinks()): void {
+// The default workspace's core: the one that lends this computer.
+function lendingCore(): Runtime | undefined {
   const core = [...cores.entries()].find(([id]) => registry.list().find((w) => w.id === id)?.isDefault)?.[1]
-  if (core?.summary.status === 'ready') core.child.postMessage({ type: 'node-uplinks', name: machineName(), links })
+  return core?.summary.status === 'ready' ? core : undefined
 }
+// The servers this computer is lent to go to that core, which calls them (core/node-link.ts).
+function lendTo(links = servers.lentLinks()): void {
+  lendingCore()?.child.postMessage({ type: 'node-uplinks', name: machineName(), links })
+}
+// Lending it from the server's own page (lending.ts).
+const lending = new LendingDesk({
+  server: (id) => servers.summary().find((s) => s.id === id),
+  lentTo: () => servers.summary().filter((s) => s.node).length,
+  set: (id, on, what) => servers.setNode(id, on, what),
+  name: () => machineName(),
+  info: () => nodeNow,
+  folder: (how, path) => {
+    const core = lendingCore()
+    if (!core) return Promise.resolve(L('main.lending.stillOpening'))
+    const id = randomUUID()
+    return new Promise((done) => {
+      const late = setTimeout(() => (folderAsks.delete(id), done(L('main.lending.stillOpening'))), 10_000)
+      folderAsks.set(id, (error) => (clearTimeout(late), done(error)))
+      core.child.postMessage({ type: 'node-folder', id, how, path })
+    })
+  },
+  confirm: async (message, detail) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false
+    const { response } = await dialog.showMessageBox(mainWindow, { type: 'question', buttons: [L('main.lending.letIt'), L('main.servers.cancel')], defaultId: 0, cancelId: 1, message, detail })
+    return response === 0
+  },
+  pick: async (message) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return undefined
+    const r = await dialog.showOpenDialog(mainWindow, { title: message, message, properties: ['openDirectory'] })
+    return r.canceled ? undefined : r.filePaths[0]
+  }
+})
+ipcMain.handle('server:lending', (e) => {
+  const id = fromServer(e) ? servers.serverOf(e.sender, e.senderFrame?.url) : undefined
+  return id ? lending.state(id) : null
+})
+ipcMain.handle('server:lending-ask', (e, raw: unknown) => {
+  const id = fromServer(e) ? servers.serverOf(e.sender, e.senderFrame?.url) : undefined
+  const ask = lendingAsk(raw)
+  return id && ask ? lending.ask(id, ask) : { done: false }
+})
 // This computer's name as people see it: a Mac's from its Sharing settings ("MacBook Pro de Eduardo"), not the hostname.
 let machine = ''
 function machineName(): string {
@@ -1197,11 +1256,11 @@ function machineName(): string {
   machine ||= thisDevice(hostname(), process.platform).name.replace(/-/g, ' ')
   return machine
 }
-// What a server's page lists in its workspace menu: names and ids only, never a token or an address.
+// What a server's page lists in its workspace menu: names, ids and the servers' addresses, never a token.
 function desktopPlaces(): DesktopPlaces {
   return {
-    workspaces: workspaceList().workspaces.map((w) => ({ id: w.id, name: w.name })),
-    servers: servers.summary().map((s) => ({ id: s.id, name: s.name, open: s.open }))
+    workspaces: sortWorkspaces(workspaceList().workspaces).map((w) => ({ id: w.id, name: w.name })), // in the app's own menu's order
+    servers: servers.summary().map((s) => ({ id: s.id, name: s.label ?? s.name, ...(s.label ? { host: s.name } : {}), open: s.open }))
   }
 }
 tellPlaces = () => {
@@ -1222,10 +1281,13 @@ ipcMain.on('server:go', (e, raw: unknown) => {
   void switchWorkspace(place.id).catch(console.error)
 })
 // The page draws the way back itself (its workspace menu is on screen), or stopped: the bar goes or comes back.
-ipcMain.on('server:own', (e, on: unknown) => {
+// `name` is what its workspace is called there, for the lists here.
+ipcMain.on('server:own', (e, on: unknown, name: unknown) => {
   const frame = e.senderFrame
   const id = frame && frame === e.sender.mainFrame ? servers.serverOf(e.sender, frame.url) : undefined
-  if (id && typeof on === 'boolean') servers.own(id, on)
+  if (!id || typeof on !== 'boolean') return
+  servers.own(id, on)
+  servers.called(id, placeLabel(name))
 })
 // Settings › Servers, on the app's own page only (fromApp): the list without tokens, pairing with a
 // pasted link, opening and forgetting.

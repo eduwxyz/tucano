@@ -128,6 +128,12 @@ describe('the first folders', () => {
 })
 
 describe('adding a file', () => {
+  it('shows a text saved in the letters of Windows as it was written, and finds it by its words', async () => {
+    const csv = await docs.add(ana, { folderId: folder('Financeiro').id, name: 'clientes.csv', data: Buffer.from('Cliente;Valor\r\nSão João;10,50\r\n', 'latin1') })
+    expect(await docs.text(ana, csv.id)).toEqual({ text: 'Cliente;Valor\r\nSão João;10,50\r\n' })
+    expect(docs.search(ana, 'joão').map((d) => d.doc.id)).toEqual([csv.id])
+  })
+
   it('keeps the file on disk under the folder\'s name and finds it by a word only inside it', async () => {
     const doc = await put(ana, 'Financeiro', 'notas.md', '# Notas\n\nA zebrinha azul voltou.')
     expect(readFileSync(join(docs.root, 'Financeiro', 'notas.md'), 'utf8')).toContain('zebrinha')

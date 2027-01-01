@@ -1,0 +1,681 @@
+/* Conectores (components/Connectors.tsx): a window over the conversation, and the small ones it opens. One list,
+   the same row everywhere, and nothing colored but the brands and what needs the person. */
+.form-modal.cx-window {
+  display: flex;
+  width: min(880px, calc(100vw - 48px));
+  height: min(690px, calc(100dvh - 48px));
+  overflow: hidden;
+  border-radius: 24px;
+  background: var(--panel);
+}
+.cx {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.cx-page {
+  overflow: hidden;
+}
+.cx-page .cx {
+  width: min(940px, 100%);
+  margin: 0 auto;
+}
+
+/* ---------- the head: the name, what's connected, the way out ---------- */
+.cx-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 18px 20px 0 30px;
+}
+.cx-head h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 21px;
+  line-height: 30px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.cx-head--sub {
+  padding-left: 18px;
+}
+.cx-head--sub h1 {
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+.cx-head .icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+.cx-added {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 36px;
+  padding: 0 11px 0 7px;
+  border-radius: 18px;
+  color: var(--text-2);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: var(--transition-ui);
+}
+.cx-added:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.cx-added__logos {
+  display: inline-flex;
+}
+.cx-added__logos > * + * {
+  margin-left: -6px;
+}
+.cx-added__logos .catalog__logo {
+  box-shadow: inset 0 0 0 1px var(--border), 0 0 0 2px var(--panel);
+}
+
+/* ---------- search and kinds ---------- */
+.cx-find {
+  flex: none;
+  padding: 12px 30px 10px;
+}
+.cx-find label,
+.cx-seek {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 15px;
+  border-radius: 21px;
+  background: var(--bubble);
+  color: var(--text-3);
+}
+.cx-find label:focus-within,
+.cx-seek:focus-within {
+  box-shadow: 0 0 0 1.5px var(--border-strong);
+}
+.cx-find input,
+.cx-seek input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  outline: none;
+  font: inherit;
+  font-size: 14.5px;
+  color: var(--text);
+}
+.cx-cats,
+.cx-who,
+.cx-chips {
+  display: flex;
+  flex: none;
+  gap: 7px;
+}
+.cx-cats,
+.cx-who {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.cx-cats {
+  padding: 2px 30px 12px;
+}
+.cx-who {
+  padding: 2px 10px 12px;
+}
+.cx-chips {
+  flex-wrap: wrap;
+  padding-top: 10px;
+}
+.cx-cats button,
+.cx-who button,
+.cx-chips button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 33px;
+  padding: 0 14px;
+  border-radius: 17px;
+  background: var(--bubble);
+  font-size: 13px;
+  font-weight: 500;
+  transition: var(--transition-ui);
+}
+.cx-who button {
+  height: 36px;
+  padding-left: 7px;
+  border-radius: 18px;
+}
+.cx-who button.cx-who__all {
+  padding-left: 14px;
+}
+.cx-chips button {
+  height: 31px;
+  padding: 0 12px;
+}
+.cx :is(.cx-cats, .cx-who) button:hover,
+.cx-chips button:hover {
+  background: color-mix(in srgb, var(--text) 10%, var(--bubble));
+}
+.cx :is(.cx-cats, .cx-who) button[aria-pressed='true'],
+.cx-chips button[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--panel);
+}
+
+/* ---------- the list ---------- */
+.cx-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 20px 26px;
+  scrollbar-width: thin;
+}
+.cx-body--narrow > :not(.modal) {
+  width: min(640px, 100%);
+  margin-inline: auto;
+}
+.cx-lede {
+  margin: 0 10px 14px;
+}
+.cx-sec {
+  margin-bottom: 18px;
+}
+.cx-sec h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 10px 4px;
+  font-size: 14.5px;
+  line-height: 20px;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+}
+.cx-sec h2:empty {
+  display: none;
+}
+.cx-sec h2 button {
+  padding: 2px 4px;
+  border-radius: 6px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+.cx-sec h2 button:hover {
+  color: var(--text);
+}
+.cx-sec--own {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.cx-note {
+  margin: 0 10px 10px;
+}
+.cx-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+.cx-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 62px;
+  padding: 9px 10px;
+  border-radius: 14px;
+  transition: var(--transition-ui);
+}
+.cx-row:hover {
+  background: var(--hover);
+}
+.cx-row__hit {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+/* What's on the right keeps its own click; the rest of the row is the button under it. */
+.cx-row.is-open > :not(.cx-row__hit, .cx-pill, .pill-pick) {
+  pointer-events: none;
+}
+.cx-row > :is(.cx-pill, .pill-pick) {
+  position: relative;
+}
+.cx-row__text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.cx-row__text strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cx-row__text > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+.cx-row__text > .is-warn {
+  color: var(--warn);
+}
+.cx-row__text > .is-error {
+  color: var(--danger);
+}
+.cx-row__go {
+  display: inline-grid;
+  color: var(--text-3);
+}
+.cx-pill {
+  flex: none;
+  height: 33px;
+  padding: 0 14px;
+  border-radius: 17px;
+  background: color-mix(in srgb, var(--text) 7%, var(--panel));
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: var(--transition-ui);
+}
+.cx-pill:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 13%, var(--panel));
+}
+.cx-pill:disabled {
+  opacity: 0.6;
+}
+.cx-pill.is-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.cx .catalog__logo {
+  border-radius: 27%;
+}
+/* A brand's mark keeps its colors: the tile under it is white in every theme. */
+.catalog__logo--mark {
+  background: #fff;
+  box-shadow: inset 0 0 0 1px light-dark(rgba(var(--black-tint), 0.09), transparent);
+}
+.catalog__logo.cx-tile {
+  width: 40px;
+  height: 40px;
+  background: var(--bubble);
+  box-shadow: none;
+}
+.catalog__logo.cx-tile--plus {
+  color: var(--text-2);
+}
+.cx-none {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 46px 20px 38px;
+  text-align: center;
+}
+.cx-none .btn {
+  margin-top: 10px;
+}
+
+/* ---------- a service's page ---------- */
+.cx-one {
+  padding-inline: 10px;
+}
+.cx-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 2px 0 20px;
+}
+.cx-hero__text {
+  display: grid;
+  flex: 1;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+}
+.cx-hero h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 21px;
+  line-height: 28px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.cx-one > .note {
+  margin-bottom: 20px;
+}
+.cx-block {
+  margin-bottom: 22px;
+}
+.cx-block h3 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0 4px 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.cx-block h3 span {
+  color: var(--text-3);
+  font-weight: 450;
+}
+.cx-box {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--field);
+}
+.cx-box--pad {
+  padding: 14px 16px;
+}
+.cx-box > * + * {
+  border-top: 1px solid var(--border);
+}
+.cx-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 12px 8px 14px;
+  text-align: left;
+}
+.cx-line--more,
+.cx-line--add {
+  min-height: 44px;
+  font-size: 13.5px;
+  font-weight: 550;
+}
+.cx-line--more {
+  justify-content: center;
+  color: var(--text-2);
+}
+button.cx-line:hover {
+  background: var(--hover);
+}
+.cx-fold {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 38px;
+  border-radius: 8px;
+  text-align: left;
+}
+.cx-fold > .icon,
+.cx-more summary .icon {
+  flex: none;
+  color: var(--text-3);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.cx-fold[aria-expanded='true'] > .icon,
+.cx-more[open] summary .icon {
+  transform: rotate(90deg);
+}
+.cx-tools {
+  padding: 0 14px 10px;
+}
+.cx-more summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 4px;
+  border-radius: 8px;
+  color: var(--text-2);
+  font-size: 13.5px;
+  font-weight: 550;
+  list-style: none;
+  cursor: pointer;
+}
+.cx-more summary::-webkit-details-marker {
+  display: none;
+}
+.cx-more summary:hover {
+  color: var(--text);
+}
+.cx-more__body {
+  display: grid;
+  gap: 18px;
+  padding: 10px 4px 4px;
+}
+
+/* ---------- the small windows: who uses it, the sign-in, ready ---------- */
+.modal__card.cx-sheet {
+  width: min(430px, calc(100vw - 32px));
+  max-height: min(680px, calc(100dvh - 48px));
+  overflow: hidden;
+  padding: 22px 24px;
+  border-radius: 22px;
+}
+.modal__card.cx-sheet--wide {
+  width: min(620px, calc(100vw - 32px));
+}
+.cx-sheet .modal__head strong {
+  font-size: 18px;
+  line-height: 25px;
+  letter-spacing: -0.015em;
+}
+.cx-sheet > * {
+  flex: none;
+}
+.cx-sheet > :is(.cx-pick, .cx-crew) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.cx-seek {
+  height: 38px;
+}
+.cx-pick {
+  margin: 8px -10px 0;
+}
+.cx-pick > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 7px 10px;
+  border-radius: 14px;
+  text-align: left;
+}
+.cx-pick > button:hover {
+  background: var(--hover);
+}
+.cx-pick i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--border-strong);
+  color: transparent;
+}
+.cx-pick [aria-checked='true'] i {
+  background: var(--primary);
+  box-shadow: none;
+  color: var(--primary-text);
+}
+.cx-pick > p,
+.cx-crew > p {
+  grid-column: 1 / -1;
+  padding: 24px 10px;
+  text-align: center;
+}
+.cx-sheet__foot {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+.cx-sheet__foot .btn {
+  justify-content: center;
+  width: 100%;
+  min-height: 42px;
+  border-radius: 21px;
+}
+.cx-crew {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 4px;
+  align-content: start;
+  margin: 12px -8px 0;
+}
+.cx-crew button {
+  display: grid;
+  justify-items: center;
+  padding: 12px 6px 10px;
+  border-radius: 16px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 17px;
+  text-align: center;
+}
+.cx-crew button:hover {
+  background: var(--hover);
+}
+.cx-crew strong {
+  margin-top: 6px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 20px;
+}
+.cx-wait {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 14px 0 6px;
+  text-align: center;
+}
+.cx-wait > strong {
+  margin-top: 10px;
+  font-size: 17px;
+  line-height: 24px;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.cx-wait p {
+  max-width: 34ch;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.cx-wait__link {
+  display: flex;
+  align-items: center;
+}
+.cx-wait__link > i {
+  width: 36px;
+  height: 2px;
+  margin: 0 9px;
+  background: var(--ok);
+}
+.cx-wait__faces {
+  display: inline-flex;
+}
+.cx-wait__faces > * + * {
+  margin-left: -18px;
+}
+.cx-asks {
+  overflow: hidden;
+  margin-top: 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.cx-asks button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 9px 14px;
+  text-align: left;
+}
+.cx-asks button + button {
+  border-top: 1px solid var(--border);
+}
+.cx-asks button:hover {
+  background: var(--hover);
+}
+.cx-own__form > p:first-child {
+  margin: 0 0 14px;
+}
+
+/* On a phone's width it takes the screen, one service per line. */
+@media (max-width: 760px) {
+  .form-modal.cx-window {
+    align-self: end;
+    width: 100vw;
+    height: calc(100dvh - 28px);
+    border-radius: 22px 22px 0 0;
+  }
+  .cx-head {
+    padding: 14px 12px 0 20px;
+  }
+  .cx-head--sub {
+    padding-left: 8px;
+  }
+  .cx-find,
+  .cx-cats {
+    padding-inline: 20px;
+  }
+  .cx-body {
+    padding-inline: 10px;
+  }
+  .cx-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cx-hero {
+    flex-wrap: wrap;
+  }
+}
+
+/* ---------- in the conversation: an agent asking for a service that isn't connected yet ---------- */
+.service-ask__head {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.service-ask__head .access-ask__title {
+  margin: 0;
+}
+.service-ask__head p {
+  margin: 1px 0 0;
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 19px;
+}
+.service-ask > .access-ask__level {
+  margin: 10px 0 0;
+}
+.service-ask__change {
+  margin-top: 10px;
+}
+.service-ask .catalog__logo {
+  border-radius: 27%;
+}

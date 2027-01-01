@@ -2,6 +2,7 @@ import { createContext, Fragment, useContext, useMemo, type ReactNode } from 're
 import { Platform, ScrollView, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import type { Agent, Person } from '../core/Models';
+import { inPlush, isDrawn } from '../core/Plush';
 import { Markdown, type Block } from '../core/Markdown';
 import { alpha, body, display, Theme, useTheme, type Color } from './Theme';
 import { WorkingRing } from './Design';
@@ -39,17 +40,32 @@ function pictureOf(dataUrl: string | null | undefined): string | null {
  * An agent's face: the Tuca's toucan, its picture, its drawn character on a wash of its color, or
  * Tucano's own face (two eyes on its color). While it works, the character thinks and a ring turns.
  */
-export function AgentFace({ agent, size = 36, working = false, style }: { agent: Agent | null | undefined; size?: number; working?: boolean; style?: StyleProp<ViewStyle> }) {
+export function AgentFace({ agent, size = 36, working = false, asks = false, style }: { agent: Agent | null | undefined; size?: number; working?: boolean; asks?: boolean; style?: StyleProp<ViewStyle> }) {
   const tint = Theme.agent(agent?.color ?? 'graphite', agent?.customColor ?? null);
   const corner = size * 0.3;
   const label = agent?.name ?? t('Agente');
   const picture = useMemo(() => pictureOf(agent?.picture), [agent?.picture]);
+  if (agent != null && inPlush(agent)) {
+    const pad = size * 0.09;
+    return (
+      <View accessible accessibilityLabel={label} style={[{ width: size, height: size }, style]}>
+        <DrawnAgent
+          agent={agent}
+          live={(working || asks) && size >= 28}
+          mood={working ? 'thinking' : 'idle'}
+          asks={asks}
+          style={{ position: 'absolute', left: -pad, top: -pad, right: -pad, bottom: -pad }}
+        />
+        {working ? <WorkingRing color={tint} corner={size * 0.36} size={size + 8} style={{ position: 'absolute', left: -4, top: -4 }} /> : null}
+      </View>
+    );
+  }
   let inner: ReactNode;
   if (agent?.kind === 'tuca') {
     inner = <Image source={toucan} contentFit="cover" style={{ width: size, height: size, transform: [{ scale: 1.24 }] }} />;
   } else if (picture != null) {
     inner = <Image source={{ uri: picture }} contentFit="cover" style={{ width: size, height: size }} />;
-  } else if (agent?.avatar != null) {
+  } else if (agent != null && isDrawn(agent)) {
     inner = (
       <>
         <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundImage: gradient(alpha(tint, 0.3), alpha(tint, 0.1)) }} />
@@ -93,7 +109,8 @@ export function FaceStack({ agents, size = 26, max = 3, ring }: { agents: readon
           <View style={{ position: 'absolute', left: 1, top: 1 }}>
             <AgentFace agent={a} size={size} />
           </View>
-          <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderWidth: 2, borderColor: r, borderRadius: size * 0.3 + 1 }} />
+          {/* Plush has no straight edge to cut. */}
+          {inPlush(a) ? null : <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderWidth: 2, borderColor: r, borderRadius: size * 0.3 + 1 }} />}
         </View>
       ))}
       {agents.length > max ? (
@@ -118,7 +135,7 @@ export function GroupFace({ agents, size = 52, working = false, ring }: { agents
         <View style={{ position: 'absolute', left: 0, top: 0 }}>
           <AgentFace agent={agents[0]} size={small} />
         </View>
-        <View style={{ position: 'absolute', right: 0, bottom: 0, borderWidth: 3, borderColor: r, borderRadius: small * 0.3 + 3 }}>
+        <View style={{ position: 'absolute', right: 0, bottom: 0, borderWidth: 3, borderColor: inPlush(agents[1]) ? 'transparent' : r, borderRadius: small * 0.3 + 3 }}>
           <AgentFace agent={agents[1]} size={small} />
         </View>
       </>

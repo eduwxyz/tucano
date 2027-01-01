@@ -860,15 +860,15 @@ button.agent-hero__face {
   font-size: 14px;
 }
 /* A form's fields: a label that reads as one, and room to type. */
-:root[data-skin] :is(.modal__card, .form-modal, .settings-page, .more-box) .field {
+:root[data-skin] :is(.modal__card, .form-modal, .more-box) .field {
   gap: 7px;
 }
-:root[data-skin] :is(.modal__card, .form-modal, .settings-page) .field__label {
+:root[data-skin] :is(.modal__card, .form-modal) .field__label {
   color: var(--text);
   font-size: 13.5px;
   font-weight: 600;
 }
-:root[data-skin] :is(.modal__card, .form-modal, .settings-page) :is(.field, .modal__input) :is(input:not([type='checkbox'], [type='radio'], [type='color'], [type='time']), textarea, select, .select__trigger) {
+:root[data-skin] :is(.modal__card, .form-modal) :is(.field, .modal__input) :is(input:not([type='checkbox'], [type='radio'], [type='color'], [type='time']), textarea, select, .select__trigger) {
   min-height: 40px;
   border-radius: 12px;
   background-color: var(--field);
@@ -1003,55 +1003,7 @@ button.agent-hero__face {
   background: var(--primary);
   color: var(--primary-text);
 }
-/* A service: its name over its state, and what failed beside the way to try again. */
-.conn-head__name {
-  font-size: 22px;
-  font-weight: 720;
-  line-height: 1.2;
-  letter-spacing: -0.03em;
-}
-:root[data-skin] .connector-modal:has(.conn-head) > .modal__head > strong {
-  visibility: hidden;
-}
-:root[data-skin] .connector-modal:has(.conn-head) > .modal__head {
-  height: 0;
-  margin: 0;
-  overflow: visible;
-  z-index: 1;
-}
-:root[data-skin] .conn-head {
-  gap: 15px;
-  margin-bottom: 16px;
-  padding-right: 34px;
-}
-:root[data-skin] .conn-head .catalog__logo {
-  border-radius: 15px;
-}
-:root[data-skin] .conn-failed {
-  padding: 14px 18px;
-  border: 0;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--danger) 8%, var(--field));
-  color: var(--text-2);
-}
-.conn-failed__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 6px;
-  color: var(--text);
-  font-size: 14.5px;
-}
-:root[data-skin] .conn-access__row {
-  padding: 7px 0;
-  border: 0;
-}
-:root[data-skin] .conn-access__who {
-  gap: 12px;
-  font-size: 14.5px;
-  font-weight: 540;
-}
+
 :root[data-skin] .connector-whose {
   padding: 14px 18px;
   border: 0;
@@ -1151,48 +1103,18 @@ button.agent-hero__face {
 }
 
 /* ---------- Settings ---------- */
-/* One color for every subject's mark, the look's: eight of them side by side said nothing. In the row that goes
-   to a subject, its name is enough. */
-:root[data-skin] .settings-tile {
-  background: color-mix(in srgb, var(--accent) 13%, transparent) !important;
-  color: var(--accent);
-}
-:root[data-skin] .settings-tile--md {
-  width: 34px;
-  height: 34px;
-  border-radius: 11px;
-}
-:root[data-skin] .settings-jumps .settings-tile {
-  display: none;
-}
-:root[data-skin] .settings-jumps > a {
-  padding: 5px 12px;
-  border-radius: 99px;
-  font-size: 13px;
-}
-:root[data-skin] .settings-subject {
-  margin-top: 44px;
-}
-:root[data-skin] .settings-subject__head h2 {
-  font-size: 20px;
-  font-weight: 690;
-  letter-spacing: -0.025em;
-}
 :root[data-skin] .settings-group__head h3 {
   color: var(--text);
   font-size: 15px;
   font-weight: 640;
   letter-spacing: -0.01em;
 }
-:root[data-skin] :is(.settings-group__box, .settings-subject > .card) {
+:root[data-skin] .settings-group__box {
   padding: 8px 22px;
   border: 0;
   border-radius: 18px;
   background: var(--soft);
   box-shadow: none;
-}
-:root[data-skin] .settings-subject > .card {
-  padding: 18px 22px;
 }
 :root[data-skin] .settings-group__box > * {
   padding-top: 14px;
@@ -1217,11 +1139,6 @@ button.agent-hero__face {
 :root[data-skin] .settings-group__box :is(input:not([type='checkbox'], [type='radio'], [type='color']), select, textarea, .select__trigger) {
   border-radius: 12px;
   background-color: var(--field);
-}
-:root[data-skin] .settings-results {
-  border: 0;
-  border-radius: 18px;
-  background: var(--soft);
 }
 /* What the agents run on: one line each. */
 .agent-models__top {
@@ -1437,6 +1354,11 @@ button.agent-hero__face {
   border-radius: 16px;
   font-size: 21px;
 }
+.acct__here {
+  flex: none;
+  display: grid;
+  color: var(--accent);
+}
 .acct__pencil {
   position: absolute;
   right: 8px;
@@ -1450,7 +1372,11 @@ button.agent-hero__face {
   color: var(--text-3);
   cursor: pointer;
 }
-.acct__place:not(.is-here, :hover, :focus-within) .acct__pencil {
+.acct__place:not(:hover, :has(:focus-visible)) .acct__pencil {
+  opacity: 0;
+}
+/* The pencil takes the check's place while the line is pointed at. */
+.acct__place:is(:hover, :has(:focus-visible)):has(.acct__pencil) .acct__here {
   opacity: 0;
 }
 .acct__pencil:hover {

@@ -22,7 +22,7 @@ describe("errors in people’s words", () => {
       engine: "Claude Code",
     });
     expect(f).toEqual({
-      text: "O Claude Code saiu da sua conta. Entre de novo em Configurações › Modelos.",
+      text: "O Claude Code saiu da sua conta. Entre de novo em Configurações › Modelos de IA.",
       detail: "Invalid API key · Please run /login",
     });
     expect(
@@ -37,12 +37,16 @@ describe("errors in people’s words", () => {
       "Copilot exited without a reply (code 1).\nAuthentication token validation failed: token expired",
     ])
       expect(friendly(said, { engine: "GitHub Copilot" }).text).toBe(
-        "O GitHub Copilot saiu da sua conta. Entre de novo em Configurações › Modelos."
+        "O GitHub Copilot saiu da sua conta. Entre de novo em Configurações › Modelos de IA."
       );
     setLang("en");
     expect(
       friendly("OAuth token has expired", { engine: "Claude Code" }).text
-    ).toBe("Claude Code is signed out. Sign in again in Settings › Models.");
+    ).toBe("Claude Code is signed out. Sign in again in Settings › AI models.");
+    expect(
+      friendly("authentication failed or timed out", { engine: "Antigravity" }).text
+    ).toBe("Antigravity is signed out. Sign in again in Settings › AI models.");
+    expect(offline("authentication failed or timed out")).toBe(false);
   });
 
   it("says the plan hit its limit, with when it frees up when the CLI says", () => {
@@ -214,7 +218,7 @@ describe("errors in people’s words", () => {
   it("keeps the first sentence for a notification, and says tools as people do", () => {
     expect(
       firstSentence(
-        "O Claude Code saiu da sua conta. Entre de novo em Configurações › Modelos."
+        "O Claude Code saiu da sua conta. Entre de novo em Configurações › Modelos de IA."
       )
     ).toBe("O Claude Code saiu da sua conta.");
     expect(

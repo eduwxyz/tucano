@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Animated, AppState, BackHandler, Easing, Keyboard, Linking, Pressable, Text, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Navigation } from '../core/Navigation'
 import { ActionRulesScreen, AutonomyScreen } from '../screens/Autonomy'
 import { AdvancedScreen } from '../screens/Advanced'
 import { BrowserScreen } from '../screens/AgentPanels'
@@ -200,16 +201,10 @@ function Tabs({ switchServer }: { switchServer: () => void }) {
   const openUrl = useCallback(
     (url: string) => {
       const reach = store.reachable(url)
-      let host: string | null = null
-      let serverHost: string | null = null
-      try {
-        host = new URL(url).hostname
-        serverHost = new URL(store.server.origin).hostname
-      } catch {}
       if (reach !== null) store.page = reach
-      else if (host !== null && host === serverHost) store.page = url
+      else if (Navigation.decide(url, store.server.origin) === 'stay') store.page = url
       else if (url.startsWith('tucano-wiki:')) nav.open(Route.Wiki(decodeURIComponent(url.slice('tucano-wiki:'.length))))
-      else void Linking.openURL(url).catch(() => {})
+      else if (Navigation.decide(url, store.server.origin) === 'outside') void Linking.openURL(url).catch(() => {})
     },
     [store, nav],
   )

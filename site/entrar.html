@@ -6,7 +6,9 @@
 <!-- build.mjs publishes this page twice: as is at /entrar/, and with the data-en texts at /en/sign-in/.
      A Tucano server sends people here to sign in with their Tucano account (site/conta.js has the whole
      flow): ?para=<the server's origin>&volta=<where to go back on it>&estado=<the server's own>&nome=<its
-     name>, and for an invite &email=<address>&fixo=1. No analytics here: the address carries the email. -->
+     name>, and for an invite &email=<address>&fixo=1. Opened by itself, it is "Your Tucanos": the same
+     sign-in, then every Tucano we host that this email is in (site/tucanos.js). No analytics here: the
+     address carries the email. -->
 <title data-en="Sign in · Tucano">Entrar · Tucano</title>
 <meta name="description" content="Entre no seu Tucano com o seu e-mail. Sem senha: a gente manda um código." data-en="Sign in to your Tucano with your email. No password: we send you a code.">
 <meta name="robots" content="noindex">
@@ -44,6 +46,19 @@ button.go:disabled { opacity: .6; cursor: default; }
 .link:disabled { color: var(--ink-3); text-decoration: none; cursor: default; }
 .err { color: var(--bad); font-size: 14px; }
 .err:empty { display: none; }
+a.go { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 10px; background: var(--beak); color: #fff; font-weight: 600; text-decoration: none; }
+a.go:hover { background: var(--beak-2); }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.list:empty { display: none; }
+.tk { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: inherit; text-decoration: none; }
+a.tk:hover { border-color: var(--line-2); background: var(--paper); }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--beak); outline-offset: 2px; }
+.tk i { flex: none; width: 40px; height: 40px; border-radius: 11px; color: #fff; font: 700 17px/40px Inter, system-ui, sans-serif; text-align: center; }
+.tk div { flex: 1; min-width: 0; }
+.tk b { display: block; font-size: 15.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk span { display: block; font-size: 13px; color: var(--ink-2); }
+a.tk::after { content: ''; flex: none; width: 8px; height: 8px; margin-right: 4px; border: solid var(--ink-3); border-width: 1.8px 1.8px 0 0; transform: rotate(45deg); }
+@media (max-width: 480px) { body { padding-top: 36px; } .card { padding: 26px 20px; } }
 .fine { max-width: 440px; text-align: center; font-size: 13px; color: var(--ink-2); }
 .fine a { color: var(--ink-2); }
 </style>
@@ -102,6 +117,17 @@ button.go:disabled { opacity: .6; cursor: default; }
     <h1><span lang="pt-BR">Entrando…</span><span lang="en">Signing in…</span></h1>
     <p class="err" id="waitErr" role="alert"></p>
   </div>
+  <div class="card" id="stepMine" hidden>
+    <h1><span lang="pt-BR">Seus Tucanos</span><span lang="en">Your Tucanos</span></h1>
+    <p><span lang="pt-BR">Você entrou como</span><span lang="en">You are signed in as</span> <b id="mineWho"></b></p>
+    <ul class="list" id="mineList"></ul>
+    <p id="mineNone" hidden><span lang="pt-BR">Este e-mail ainda não está em nenhum Tucano na nuvem. Se chamaram você com outro e-mail, entre com ele.</span><span lang="en">This email isn't in any Tucano in the cloud yet. If you were invited with another email, sign in with that one.</span></p>
+    <p class="err" id="mineErr" role="alert"></p>
+    <a class="go" href="/#precos" data-en-href="/en/#precos"><span lang="pt-BR">Criar um Tucano</span><span lang="en">Create a Tucano</span></a>
+    <div class="row">
+      <button class="link" type="button" id="mineOther"><span lang="pt-BR">Usar outro e-mail</span><span lang="en">Use another email</span></button>
+    </div>
+  </div>
   <div class="card" id="stepBroken" hidden>
     <h1><span lang="pt-BR">Esse link de entrada está incompleto</span><span lang="en">This sign-in link is incomplete</span></h1>
     <p><span lang="pt-BR">Abra de novo o endereço do seu Tucano, e ele traz você aqui do jeito certo.</span><span lang="en">Open your Tucano's address again, and it brings you here the right way.</span></p>
@@ -119,7 +145,7 @@ button.go:disabled { opacity: .6; cursor: default; }
   const lang = en ? 'en' : 'pt'
   const q = new URLSearchParams(location.search)
   const $ = (id) => document.getElementById(id)
-  const show = (id) => { for (const s of ['stepEmail', 'stepCode', 'stepConfirm', 'stepWait', 'stepBroken']) $(s).hidden = s !== id }
+  const show = (id) => { for (const s of ['stepEmail', 'stepCode', 'stepConfirm', 'stepWait', 'stepMine', 'stepBroken']) $(s).hidden = s !== id }
   const originOf = (v) => {
     try {
       const u = new URL(v)
@@ -131,18 +157,25 @@ button.go:disabled { opacity: .6; cursor: default; }
   // The way back is the server's own return page, nowhere else on it.
   try { const u = new URL(q.get('volta')); if (para && u.origin === para && u.pathname === '/conta/volta' && !u.search && !u.hash) volta = u } catch {}
   const estado = (q.get('estado') || '').slice(0, 200)
-  const hosted = !!para && new URL(para).protocol === 'https:' && /^[a-z0-9-]+\.pro\.tucano\.sh$/.test(new URL(para).hostname)
+  // <port>-<name>.pro.tucano.sh is a page an agent serves, not a Tucano: it asks, like any other address.
+  const hosted = !!para && new URL(para).protocol === 'https:' && /^(?!\d+-)[a-z0-9-]+\.pro\.tucano\.sh$/.test(new URL(para).hostname)
   // The server asks for a yes when what comes back gets tied to someone already in (confirming their
   // email): they see which account it is before it's used.
   const ask = q.get('confirmar') === '1'
   const fixed = q.get('fixo') === '1' ? (q.get('email') || '').trim().toLowerCase().slice(0, 254) : ''
-  if (!para || !volta) { show('stepBroken'); $('notInTeam').hidden = true; return }
-  const host = new URL(para).host
-  const nome = (q.get('nome') || '').trim().slice(0, 60)
+  // Nobody sent the person here: they came to see their Tucanos.
+  const mine = !q.get('para') && !q.get('volta')
+  if (!mine && (!para || !volta)) { show('stepBroken'); $('notInTeam').hidden = true; return }
+  const host = mine ? 'tucano.sh' : new URL(para).host
+  const nome = mine ? 'Tucano' : (q.get('nome') || '').trim().slice(0, 60)
   $('placeName').textContent = nome || host
   if (nome) $('placeHost').textContent = host
   else $('placeHost').hidden = true
-  document.title = (en ? 'Sign in to ' : 'Entrar em ') + host + ' · Tucano'
+  document.title = mine ? (en ? 'Your Tucanos' : 'Seus Tucanos') + ' · Tucano' : (en ? 'Sign in to ' : 'Entrar em ') + host + ' · Tucano'
+  if (mine) {
+    $('emailWhy').textContent = en ? 'One email opens every Tucano you are in. We send you a code, no password.' : 'Um e-mail abre todos os Tucanos em que você está. A gente manda um código, sem senha.'
+    $('notInTeam').hidden = true
+  }
 
   const email = $('email')
   email.value = fixed || (q.get('email') || '').trim().slice(0, 254)
@@ -159,6 +192,42 @@ button.go:disabled { opacity: .6; cursor: default; }
     return { ok: r.ok, status: r.status, out }
   }
   const failed = en ? 'Something went wrong. Try again in a moment.' : 'Algo deu errado. Tente de novo em instantes.'
+
+  // Signed in with nowhere to go back to: the Tucanos this email is in. With one only, right after the
+  // code, it opens: there is nothing to pick.
+  const COLORS = ['#1F5C4D', '#C04A12', '#4C5BD4', '#8A3B63', '#2F6690', '#7A5C1E']
+  const make = (tag, text, ...kids) => {
+    const n = document.createElement(tag)
+    if (text) n.textContent = text
+    n.append(...kids)
+    return n
+  }
+  function row(name, about, href, i) {
+    const face = make('i', [...name][0].toUpperCase())
+    face.style.background = COLORS[i % COLORS.length]
+    face.setAttribute('aria-hidden', 'true')
+    const r = make(href ? 'a' : 'div', '', face, make('div', '', make('b', name), make('span', about)))
+    r.className = 'tk'
+    if (href) r.href = href
+    return make('li', '', r)
+  }
+  const ROLE = en ? { owner: 'Owner', admin: 'Admin', member: 'Member' } : { owner: 'Dono', admin: 'Admin', member: 'Membro' }
+  const crowd = (n) => (n === 1 ? (en ? 'just you' : 'só você') : en ? `${n} people` : `${n} pessoas`)
+  async function list(justIn) {
+    show('stepWait')
+    const r = await api('tucanos').catch(() => null)
+    if (r?.status === 401) { show('stepEmail'); return email.focus() }
+    const { tucanos = [], computers = [], account } = r?.ok ? r.out : {}
+    if (justIn && tucanos.length === 1 && tucanos[0].up) return location.replace(tucanos[0].origin + '/')
+    $('mineWho').textContent = account?.email || email.value.trim().toLowerCase()
+    $('mineErr').textContent = r?.ok ? '' : failed
+    $('mineNone').hidden = !r?.ok || tucanos.length > 0
+    $('mineList').replaceChildren(
+      ...tucanos.map((t, i) => row(t.name, [ROLE[t.role], t.people && crowd(t.people), !t.up && (en ? 'not answering right now' : 'sem resposta agora')].filter(Boolean).join(' · '), t.origin + '/', i)),
+      ...computers.map((c, i) => row(c.name, en ? 'On a computer: open it in the app there' : 'Num computador: abra pelo app, nele', '', tucanos.length + i)),
+    )
+    show('stepMine')
+  }
 
   // Signed in: a ticket for this server, and back to it.
   async function back() {
@@ -214,7 +283,8 @@ button.go:disabled { opacity: .6; cursor: default; }
     const r = await api('entrar', { email: email.value.trim(), code: $('code').value.trim(), lang, web: true }).catch(() => null)
     go.disabled = false
     if (!r?.ok) return void ($('codeErr').textContent = r?.out?.error || failed)
-    back()
+    if (mine) list(true)
+    else back()
   })
   $('code').addEventListener('input', (e) => {
     e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6)
@@ -222,7 +292,7 @@ button.go:disabled { opacity: .6; cursor: default; }
   })
   $('otherEmail').addEventListener('click', () => { show('stepEmail'); email.focus() })
   $('stepConfirm').addEventListener('submit', (e) => { e.preventDefault(); back() })
-  $('confirmOther').addEventListener('click', async () => { await api('sair', {}).catch(() => null); show('stepEmail'); email.focus() })
+  for (const id of ['confirmOther', 'mineOther']) $(id).addEventListener('click', async () => { await api('sair', {}).catch(() => null); show('stepEmail'); email.focus() })
   $('resend').addEventListener('click', async () => { $('codeErr').textContent = await sendCode() })
 
   // Already signed in on tucano.sh (and, for an invite, as its email): straight back to a Tucano we host, a
@@ -231,6 +301,7 @@ button.go:disabled { opacity: .6; cursor: default; }
     if (q.get('trocar') === '1') await api('sair', {}).catch(() => null)
     const me = q.get('trocar') === '1' ? null : await api('eu').catch(() => null)
     const who = me?.ok ? String(me.out.account?.email || '').toLowerCase() : ''
+    if (who && mine) return list()
     if (who && (!fixed || who === fixed)) {
       if (hosted && !ask) return back()
       $('confirmWho').textContent = who

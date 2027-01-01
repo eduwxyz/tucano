@@ -1,13 +1,17 @@
-// The Connectors page's grid: what's added, then what's ready to add, by category. One click signs
-// in through the browser (or needs no sign-in); a service that asks a few things first (its address,
-// a token) asks them in a window; anything else goes in by hand, with "Adicionar personalizado".
+// The connectors' shared parts: a service's mark, the grid the introduction shows, and adding one from the store.
+// One click signs in through the browser (or needs no sign-in); a service that asks a few things first (its address,
+// a token) asks them in a window; anything else goes in by hand (Connectors.tsx).
 // Google's and Slack's sign in with an app the person makes once, which the first Connect walks them through.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { L, locale } from '../../../shared/lang'
 import { CATALOG, catalogInput, CATEGORIES, entryOf, isBuiltin, MS365_VERSION, ownAppGuide, searchCatalog, type AppProvider, type CatalogCategory, type CatalogEntry } from '../../../shared/connector-catalog'
 import { LOGOS } from '../connector-logos'
+import { COLOR_LOGOS } from '../connector-logos-color'
 import { iconFromFile, imageFromClipboard } from '../connector-icon'
-import { CONNECT_ACCOUNT, addConnector, addGitHubConnector, setMyConnectorGitHub, agentById, authorizeConnector, connectMyAccount, decideApproval, disconnectMyAccount, isPersonal, myAccountOn, openExternal, ownApp, personName, setConnectorIcon, setMyConnectorToken, setOwnApp, sharesConnectors, toast, useStore, type Approval, type Connector } from '../store'
+import { serviceAsked } from '../../../shared/types'
+import { CONNECT_ACCOUNT, addConnector, addGitHubConnector, setMyConnectorGitHub, agentById, amAdmin, authorizeConnector, canDecide, connectMyAccount, decideApproval, disconnectMyAccount, isPersonal, myAccountOn, navigate, openExternal, ownApp, personName, reconnectConnector, setConnectorIcon, setMyConnectorToken, setOwnApp, sharesConnectors, toast, useStore, windowless, type Approval, type Connector } from '../store'
+import { ownClick } from '../repeat-click'
 import { confirmDialog } from './Dialogs'
 import { GitHubSignIn } from './GitHubSignIn'
 import { Modal } from './Modal'
@@ -22,14 +26,18 @@ const light = (hex: string): boolean => {
 // Brands without a mark in Simple Icons, or with only a wordmark: their initial, on their color.
 const OWN_COLOR: Record<string, string> = { jam: 'FF2D55', monday: '6161FF', granola: '3F6212', canva: '00C4CC', context7: '0F172A', exa: '1F40ED', keenable: '005CFF', logbrew: 'F9BC13', monid: '0016D7', '1password': '0572EC', aave: 'B6509E', coinbase: '0052FF', zapier: 'FF4F00', composio: '1A1A1A', 'azure-devops': '0078D4', cloudwatch: 'E7157B', outlook: '0078D4', 'microsoft-365': 'D83B01' }
 
+// The mark in its own colors on a white tile, the same in every theme, as a phone shows an app. A brand with no mark
+// of its own here keeps its initial on its color.
 export function CatalogLogo({ entry, size = 36 }: { entry: CatalogEntry; size?: number }): ReactNode {
+  const color = COLOR_LOGOS[entry.id]
   const logo = LOGOS[entry.id]
   const hex = logo?.hex ?? OWN_COLOR[entry.id] ?? '64748B'
-  const ink = light(hex) ? 'var(--on-light)' : 'var(--on-solid)'
+  const mark = size * 0.58
+  if (color) return <span className="catalog__logo catalog__logo--mark" style={{ width: size, height: size }} aria-hidden dangerouslySetInnerHTML={{ __html: `<svg viewBox="${color.box}" width="${mark}" height="${mark}">${color.body}</svg>` }} />
   return (
-    <span className="catalog__logo" style={{ width: size, height: size, background: `#${hex}`, color: ink }} aria-hidden>
+    <span className={`catalog__logo ${logo ? 'catalog__logo--mark' : ''}`} style={{ width: size, height: size, ...(logo ? { color: `#${hex}` } : { background: `#${hex}`, color: light(hex) ? 'var(--on-light)' : 'var(--on-solid)' }) }} aria-hidden>
       {logo ? (
-        <svg viewBox="0 0 24 24" width={size * 0.56} height={size * 0.56} fill="currentColor">
+        <svg viewBox="0 0 24 24" width={mark} height={mark} fill="currentColor">
           <path d={logo.path} />
         </svg>
       ) : (
@@ -282,7 +290,7 @@ export function ConnectorGrid({ status, onManage, query: initial = '' }: { statu
 // Adding a service from the store, wherever it's offered: straight in when it asks nothing, through a window
 // when it asks something first (an address, a token, a warning), or through the own-app steps (Google's,
 // Slack's) the first time. `dialogs` holds those windows, for the caller to render.
-function useCatalogConnect(onManage: (id: string) => void, openAdded = false): {
+export function useCatalogConnect(onManage: (id: string) => void, openAdded = false): {
   apps: Partial<Record<AppProvider, boolean>>
   busy: string | null
   error: { id: string; text: string } | null
@@ -290,6 +298,7 @@ function useCatalogConnect(onManage: (id: string) => void, openAdded = false): {
   personal: (c: CatalogEntry) => boolean
   several: boolean
   dialogs: ReactNode
+  open: boolean // whether one of those windows is up
   setAppSetup: (s: { provider: AppProvider; then?: CatalogEntry } | null) => void
 } {
   const [busy, setBusy] = useState<string | null>(null)
@@ -336,205 +345,7 @@ function useCatalogConnect(onManage: (id: string) => void, openAdded = false): {
       )}
     </>
   )
-  return { apps, busy, error, connect, personal, several, dialogs, setAppSetup }
-}
-
-const fold = (t: string): string => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
-
-// "Lia", "Lia e Ted", "4 agentes": who uses a connector, in the few words a tile has room for.
-export const whoUses = (names: string[]): string =>
-  names.length === 0 ? L('ui.connectorStore.noAgents') : names.length === 1 ? names[0]! : names.length === 2 ? L('ui.connectorStore.twoNames', { a: names[0]!, b: names[1]! }) : L('ui.connectorStore.agentsCount', { n: names.length })
-
-// "Por serviço": the connectors added, one tile each, with their state, the faces of the agents that use
-// them and what's left to do (authorize) or how many tools they bring. With people, the team's and each
-// person's in two groups, as before. A click opens the connector.
-export function ConnectedServices({ status, onManage, query, faces, onBrowse }: { status: Status; onManage: (id: string) => void; query: string; faces: (ids: string[]) => ReactNode; onBrowse: () => void }): ReactNode {
-  const connectors = useStore((s) => s.connectors)
-  const agents = useStore((s) => s.agents)
-  const split = useStore(sharesConnectors)
-  const everyone = useStore((s) => s.people.length)
-  const live = agents.filter((a) => !a.archived && a.kind !== 'tuca')
-  const usersOf = (id: string): typeof live => live.filter((a) => (a.grants[id] ?? 'none') !== 'none')
-  const words = fold(query)
-  const shown = connectors.filter((c) => !words || fold(`${c.name} ${entryOf(c)?.about() ?? ''} ${usersOf(c.id).map((a) => a.name).join(' ')}`).includes(words))
-  if (connectors.length === 0)
-    return (
-      <div className="conn-empty">
-        <p className="muted">{L('ui.connectorStore.noServicesYet')}</p>
-        <button className="btn btn--primary" onClick={onBrowse}>
-          {L('ui.connectorStore.browseMarketplace')}
-        </button>
-      </div>
-    )
-  if (shown.length === 0) return <p className="muted small">{L('ui.connectorStore.nothingMatches', { query })}</p>
-  const groups = split
-    ? [
-        { id: 'team', title: L('ui.connectorStore.teams'), note: L('ui.connectorStore.adminConnectsItTheAgents'), list: shown.filter((c) => !isPersonal(c)) },
-        { id: 'person', title: L('ui.connectorStore.eachPersons'), note: L('ui.connectorStore.eachPersonConnectsTheirOwn'), list: shown.filter(isPersonal) }
-      ]
-    : [{ id: 'all', title: '', note: '', list: shown }]
-  return (
-    <section className="catalog conn">
-      {groups.map(
-        (group) =>
-          group.list.length > 0 && (
-            <div key={group.id} className="catalog__group">
-              {group.title && (
-                <h3>
-                  {group.title} <span className="muted">{group.list.length}</span>
-                </h3>
-              )}
-              {group.note && <p className="muted small catalog__note">{group.note}</p>}
-              <div className="conn-grid">
-                {group.list.map((c) => {
-                  if (isPersonal(c)) return <PersonalCard key={c.id} c={c} everyone={everyone} onManage={onManage} />
-                  const users = usersOf(c.id)
-                  const tools = c.tools.filter((t) => t.enabled).length
-                  const fresh = c.tools.filter((t) => t.isNew).length
-                  const pending = c.status === 'needs_auth'
-                  return (
-                    <div
-                      key={c.id}
-                      className="catalog__card is-mine conn-tile"
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => onManage(c.id)}
-                      onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onManage(c.id))}
-                    >
-                      <span className="conn-tile__head">
-                        <ConnectorTile c={c} size={40} />
-                        <span className="catalog__text">
-                          <strong>{c.name}</strong>
-                          <span className={`small catalog__state ${pending ? 'conn-tile__warn' : ''}`}>
-                            <span className={`catalog__dot ${status[c.status].tone}`} />
-                            {status[c.status].label}
-                          </span>
-                        </span>
-                        <Icon name="chevron" size={14} />
-                      </span>
-                      <span className="conn-tile__foot small">
-                        <span className="conn-tile__who">
-                          {faces(users.map((a) => a.id))}
-                          <span className="conn-tile__names">{whoUses(users.map((a) => a.name))}</span>
-                        </span>
-                        {pending ? (
-                          <button
-                            className="btn btn--primary btn--sm"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              authorizeConnector(c.id)
-                            }}
-                          >
-                            {L('ui.connectorStore.authorize')}
-                          </button>
-                        ) : (
-                          <span className="muted">{fresh > 0 ? L('ui.connectorStore.freshNewTools', { fresh }) : L('ui.connectorStore.toolsCount', { n: tools })}</span>
-                        )}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
-              {group.id === 'person' && <p className="muted small catalog__foot">{L('ui.connectorStore.youSeeHowManyPeopleConnected')}</p>}
-            </div>
-          )
-      )}
-    </section>
-  )
-}
-
-// What the Marketplace shows first, with no search and no category: services most teams start with.
-const POPULAR = ['google-drive', 'gmail', 'google-calendar', 'notion', 'stripe', 'github']
-const PAGE = 12
-
-// "Marketplace": the whole store, to find a service by name or by what it's for, by category, with the
-// popular ones first. What's already added shows here too, to manage; the rest connects from its tile.
-export function ConnectorMarket({ onManage }: { onManage: (id: string) => void }): ReactNode {
-  const connectors = useStore((s) => s.connectors)
-  const [query, setQuery] = useState('')
-  const [only, setOnly] = useState<CatalogCategory | null>(null)
-  const [limit, setLimit] = useState(PAGE)
-  const { apps, busy, error, connect, personal, several, dialogs, setAppSetup } = useCatalogConnect(onManage, true)
-  const added = (e: CatalogEntry): Connector | undefined => connectors.find((c) => entryOf(c)?.id === e.id)
-  const names = new Map(CATEGORIES().map((c) => [c.id, c.name]))
-  const found = searchCatalog(query).filter((e) => !only || e.category === only)
-  const popular = query || only ? [] : POPULAR.map((id) => CATALOG.find((e) => e.id === id)).filter((e): e is CatalogEntry => !!e)
-  const rest = found.filter((e) => !popular.includes(e)).sort((a, b) => a.name.localeCompare(b.name))
-  const pick = (cat: CatalogCategory | null): void => (setOnly(cat), setLimit(PAGE))
-  const tile = (e: CatalogEntry): ReactNode => {
-    const c = added(e)
-    const open = (): void => (c ? onManage(c.id) : busy === null ? connect(e) : undefined)
-    const label = c ? (c.status === 'needs_auth' ? L('ui.connectorStore.authorize') : L('ui.connectorStore.manage')) : busy === e.id ? (personal(e) ? L('ui.connectorStore.adding') : L('ui.connectorStore.connecting')) : personal(e) ? L('ui.connectorStore.add') : L('ui.connectorStore.connect')
-    return (
-      <div key={e.id} className={`catalog__card market-tile ${c ? 'is-added' : ''}`} role="button" tabIndex={0} aria-label={e.name} onClick={open} onKeyDown={(k) => k.target === k.currentTarget && (k.key === 'Enter' || k.key === ' ') && (k.preventDefault(), open())}>
-        <span className="market-tile__head">
-          <CatalogLogo entry={e} size={38} />
-          <button
-            className={`btn btn--sm ${c?.status === 'needs_auth' ? 'btn--primary' : ''}`}
-            disabled={!c && busy !== null}
-            onClick={(k) => {
-              k.stopPropagation()
-              if (c?.status === 'needs_auth') authorizeConnector(c.id)
-              else open()
-            }}
-          >
-            {label}
-          </button>
-        </span>
-        <strong>{e.name}</strong>
-        <span className="muted small catalog__about">{error?.id === e.id ? <span className="catalog__error">{error.text}</span> : e.about()}</span>
-      </div>
-    )
-  }
-  return (
-    <section className="market">
-      <label className="market__search">
-        <Icon name="search" size={16} />
-        <input type="text" value={query} placeholder={L('ui.connectorStore.searchByServiceOrTask')} aria-label={L('ui.connectorStore.searchConnectors')} onChange={(e) => (setQuery(e.target.value), setLimit(PAGE))} />
-      </label>
-      <div className="market__cats" role="group" aria-label={L('ui.connectorStore.categories')}>
-        <button className={`chip ${only === null ? 'is-on' : ''}`} aria-pressed={only === null} onClick={() => pick(null)}>
-          {L('ui.connectorStore.all')}
-        </button>
-        {CATEGORIES().map((cat) => (
-          <button key={cat.id} className={`chip ${only === cat.id ? 'is-on' : ''}`} aria-pressed={only === cat.id} onClick={() => pick(only === cat.id ? null : cat.id)}>
-            {cat.name}
-          </button>
-        ))}
-      </div>
-      {only === 'google' &&
-        (apps.google ? (
-          <button className="btn btn--ghost btn--sm market__google" onClick={() => setAppSetup({ provider: 'google' })}>
-            {L('ui.connectorStore.yourGoogleApp')}
-          </button>
-        ) : (
-          <p className="muted small">{L('ui.connectorStore.googleAsksForAnAppOfYour')}</p>
-        ))}
-      {popular.length > 0 && (
-        <div className="market__group">
-          <h3>{L('ui.connectorStore.popular')}</h3>
-          <div className="market__grid">{popular.map(tile)}</div>
-        </div>
-      )}
-      {rest.length > 0 ? (
-        <div className="market__group">
-          <h3>
-            {query ? L('ui.connectorStore.results') : only ? names.get(only) : L('ui.connectorStore.moreServices')} <span className="muted">{L('ui.connectorStore.servicesCount', { n: rest.length })}</span>
-          </h3>
-          <div className="market__grid">{rest.slice(0, limit).map(tile)}</div>
-          {limit < rest.length && (
-            <button className="btn market__more" onClick={() => setLimit(limit + PAGE)}>
-              {L('ui.connectorStore.showMore')}
-            </button>
-          )}
-        </div>
-      ) : (
-        popular.length === 0 && <p className="muted small">{L('ui.connectorStore.nothingWithQueryHereIfThe', { query })}</p>
-      )}
-      {several && found.some((c) => c.scope === 'person') && <p className="muted small catalog__foot">{L('ui.connectorStore.mailCalendarAndDocuments')}</p>}
-      {dialogs}
-    </section>
-  )
+  return { apps, busy, error, connect, personal, several, dialogs, open: !!(setup || appSetup), setAppSetup }
 }
 
 // ---------- a connector that is each person's ----------
@@ -751,7 +562,7 @@ export function ConnectAccountCard({ approval, compact }: { approval: Approval; 
     ? mine ? L('ui.connectorStore.waitingForYou') : L('ui.connectorStore.waitingForWhose', { whose })
     : approval.state === 'approved' ? L('ui.connectorStore.accountConnected') : approval.state === 'refused' ? L('ui.connectorStore.notNow') : L('ui.connectorStore.expired')
   const later = (
-    <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={refuse}>
+    <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={ownClick(refuse)}>
       {L('ui.connectorStore.notNow')}
     </button>
   )
@@ -816,6 +627,108 @@ export function ConnectAccountCard({ approval, compact }: { approval: Approval; 
         </>
       )}
     </div>
+  )
+}
+
+// The card request_access leaves when the service isn't connected here yet (CONNECT_SERVICE): connected right there,
+// and only the agent that asked gets it. Its sign-in ends in the browser; once it is in, the card says yes by itself
+// and the agent goes on. Connected meanwhile from somewhere else, it only asks whether this agent may use it.
+export function ServiceRequestCard({ approval, compact }: { approval: Approval; compact?: boolean }): ReactNode {
+  const entry = CATALOG.find((e) => e.id === serviceAsked(approval))
+  const agent = useStore((s) => agentById(s, approval.agentId))
+  const c = useStore((s) => {
+    const all = s.connectors.filter((x) => entryOf(x)?.id === entry?.id)
+    return all.find((x) => x.status === 'connected') ?? all[0]
+  })
+  const admin = useStore(amAdmin)
+  const mayDecide = useStore((s) => canDecide(s, approval))
+  const [started, setStarted] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const ready = !!c && (isPersonal(c) || c.status === 'connected')
+  const pending = approval.state === 'pending'
+  const who = agent?.name ?? L('ui.connectorStore.agent')
+  const decide = (how: 'approved' | 'refused'): void => {
+    setAsking(true)
+    void decideApproval(approval.id, how).finally(() => setAsking(false))
+  }
+  // The person already said yes, by connecting it from this card.
+  useEffect(() => {
+    if (started && ready && pending) decide('approved')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [started, ready, pending])
+  // On a server nothing opens by itself: the sign-in page is handed over to be opened here.
+  const waiting = !!c && !ready && c.status !== 'error'
+  const handed = useRef(false)
+  useEffect(() => {
+    if (!started || handed.current || !windowless() || c?.status !== 'needs_auth') return
+    handed.current = true
+    authorizeConnector(c.id)
+  }, [started, c?.status, c?.id])
+  if (!entry) return null
+  const rw = approval.args['level'] === 'read_write'
+  const title =
+    approval.state === 'approved' ? L('ui.connectors.serviceConnected', { service: entry.name })
+    : approval.state !== 'pending' ? L('ui.connectors.serviceLeftForLater', { service: entry.name })
+    : ready ? L('ui.conversation.nameWantsToUseConnector', { name: who, connector: entry.name })
+    : started && waiting ? L('ui.connectors.finishInBrowser')
+    : L('ui.connectors.connectService', { service: entry.name })
+  const about =
+    approval.state === 'approved' ? L('ui.connectors.onlyAgentUses', { name: who })
+    : approval.state !== 'pending' ? L('ui.connectors.askAgainWhenYouWant')
+    : started && waiting ? L('ui.connectors.weGoOnFromHere')
+    : approval.why || entry.about()
+  return (
+    <div className={`access-ask service-ask ${pending && mayDecide ? 'ticket' : ''} ${compact ? 'access-ask--compact' : ''}`} data-approval={approval.id}>
+      <div className="service-ask__head">
+        <CatalogLogo entry={entry} size={42} />
+        <div>
+          <h3 className="access-ask__title" tabIndex={-1}>{title}</h3>
+          <p>{about}</p>
+        </div>
+      </div>
+      {pending && c?.status === 'error' && <p className="note note--error">{c.error ?? L('ui.connectorStore.didntConnect')}</p>}
+      {pending && mayDecide && !(started && waiting) && <p className="access-ask__level">{rw ? L('ui.conversation.toLookAndToChangeThere', { connector: entry.name }) : L('ui.conversation.onlyToLookChangesNothing')}</p>}
+      {pending && mayDecide && (
+        <div className="access-ask__actions ticket__foot">
+          {ready ? (
+            <button className="btn btn--primary" disabled={asking} onClick={ownClick(() => decide('approved'))}>
+              {L('ui.connectors.giveTo', { names: who })}
+            </button>
+          ) : !admin ? (
+            <span className="muted small">{L('ui.connectors.onlyAnAdminConnects')}</span>
+          ) : c ? (
+            <button className={`btn ${waiting && started ? '' : 'btn--primary'}`} onClick={() => (setStarted(true), c.auth === 'oauth' ? authorizeConnector(c.id) : reconnectConnector(c.id))}>
+              {waiting && started ? L('ui.connectors.openPageAgain') : c.status === 'error' ? L('ui.connectors.tryAgain') : L('ui.connectors.signIn')}
+            </button>
+          ) : (
+            <ConnectHere entry={entry} onStarted={() => setStarted(true)} />
+          )}
+          <button className="btn btn--ghost" disabled={asking} onClick={ownClick(() => decide('refused'))}>
+            {L('ui.connectorStore.notNow')}
+          </button>
+        </div>
+      )}
+      {approval.state === 'approved' && c && admin && (
+        <button className="link small service-ask__change" onClick={() => navigate({ kind: 'connectors', open: c.id })}>
+          {L('ui.connectors.change')}
+        </button>
+      )}
+    </div>
+  )
+}
+
+// Connecting a service from a message, for an admin: straight in, or through what it asks first, in a window over the
+// app and not inside the message.
+function ConnectHere({ entry, onStarted }: { entry: CatalogEntry; onStarted: () => void }): ReactNode {
+  const shop = useCatalogConnect(onStarted, true)
+  return (
+    <>
+      <button className="btn btn--primary" disabled={shop.busy !== null} onClick={ownClick(() => shop.connect(entry))}>
+        {shop.busy ? L('ui.connectorStore.connecting') : L('ui.connectorStore.connect')}
+      </button>
+      {shop.error && <span className="catalog__error small">{shop.error.text}</span>}
+      {shop.open && createPortal(shop.dialogs, document.body)}
+    </>
   )
 }
 
