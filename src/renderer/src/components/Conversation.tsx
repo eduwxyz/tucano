@@ -4147,7 +4147,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
                 {own ? L('ui.conversation.changeTheText') : L('ui.conversation.refuse')}
               </button>
               {own && (
-                <button className="btn btn--ghost" disabled={asking} onClick={() => decide('refused')}>
+                <button className="btn btn--ghost" disabled={asking} onClick={ownClick(() => decide('refused'))}>
                   {L('ui.conversation.notNow')}
                 </button>
               )}

@@ -659,6 +659,11 @@ const completo: List[] = [
     always,
     approvals({ args: { tools: [{ arguments: {}, tool_slug: 'GMAIL_SEND_EMAIL' }] }, connectorId: 'composio', tool: 'COMPOSIO_MULTI_EXECUTE_TOOL' })
   ),
+  // Beside Approve, on what an agent brings without being asked.
+  forYou('Leaving for later what nobody asked for', () => L('ui.conversation.notNow'), refused, {
+    ...approvals(),
+    messages: IDS.map((id) => ({ ...PROPOSED, id: `m-${id}`, run: { status: 'waiting_approval', steps: [], own: true, approvalId: id } }))
+  }),
   forYou('Allowing one use', () => L('ui.conversation.allowThisOnce'), approved, approvals(), asksFirst),
   forYou('Refusing one use', () => L('ui.conversation.notNow'), refused, approvals(), asksFirst),
   forYou('Allowing every use', () => L('ui.conversation.allowAlways'), always, approvals(), asksFirst),
