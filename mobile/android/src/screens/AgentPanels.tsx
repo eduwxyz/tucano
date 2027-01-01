@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKeyboardHeight } from '../ui/Scaffolds';
-import { Keyboard, Platform, Pressable, Text, View } from 'react-native';
+import { Keyboard, Platform, Pressable, Text, View, type GestureResponderEvent } from 'react-native';
 import { Image } from 'expo-image';
 import { Route, useNav, useTabShown } from '../app/Nav';
 import { Refusal, useStore } from '../app/Store';
@@ -209,18 +209,62 @@ export function BrowserScreen({ agentId }: { agentId: string }) {
     };
   }, [agentId, shown]);
 
-  const tap = (tx: number, ty: number) => {
+  // Where in the page a touch is, by where the picture lands when fit in the box.
+  const spot = (tx: number, ty: number): { x: number; y: number } | null => {
     const size = frame.size;
-    if (size == null) return;
-    // Where the picture lands when fit in the box, and where in it the tap was.
+    if (size == null) return null;
     const k = Math.min(box.width / Math.max(size.width, 1), box.height / Math.max(size.height, 1));
     const w = size.width * k;
     const h = size.height * k;
-    const x = (tx - (box.width - w) / 2) / w;
-    const y = (ty - (box.height - h) / 2) / h;
-    if (!(x >= 0 && x <= 1) || !(y >= 0 && y <= 1)) return;
-    haptics.impact();
-    input({ kind: 'click', x, y });
+    return { x: (tx - (box.width - w) / 2) / w, y: (ty - (box.height - h) / 2) / h };
+  };
+  const inside = (p: { x: number; y: number }) => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
+  const edge = (v: number) => Math.min(1, Math.max(0, v));
+
+  // A finger that stays is a tap; one that travels presses where it landed and drags. Its moves go at most every
+  // 40 ms, the latest one each time. pageX, not locationX: over the picture the latter jumps between views.
+  const finger = useRef<{ x: number; y: number; px: number; py: number; dragging: boolean; sent: number } | null>(null);
+  const at = (f: { x: number; y: number; px: number; py: number }, n: GestureResponderEvent['nativeEvent']) => spot(f.x + n.pageX - f.px, f.y + n.pageY - f.py);
+  const touch = {
+    onStartShouldSetResponder: () => true,
+    onResponderTerminationRequest: () => false,
+    onResponderGrant: (e: GestureResponderEvent) => {
+      const n = e.nativeEvent;
+      finger.current = { x: n.locationX, y: n.locationY, px: n.pageX, py: n.pageY, dragging: false, sent: 0 };
+    },
+    onResponderMove: (e: GestureResponderEvent) => {
+      const f = finger.current;
+      const n = e.nativeEvent;
+      if (f == null) return;
+      const from = spot(f.x, f.y);
+      if (from == null || !inside(from)) return;
+      if (!f.dragging) {
+        if (Math.hypot(n.pageX - f.px, n.pageY - f.py) <= 8) return;
+        f.dragging = true;
+        input({ kind: 'down', ...from, at: n.timestamp });
+      }
+      const to = at(f, n);
+      if (to == null || n.timestamp - f.sent < 40) return;
+      f.sent = n.timestamp;
+      input({ kind: 'move', x: edge(to.x), y: edge(to.y), at: n.timestamp });
+    },
+    onResponderRelease: (e: GestureResponderEvent) => {
+      const f = finger.current;
+      finger.current = null;
+      const to = f && at(f, e.nativeEvent);
+      if (f == null || to == null) return;
+      if (f.dragging) input({ kind: 'up', x: edge(to.x), y: edge(to.y), at: e.nativeEvent.timestamp });
+      else if (inside(to)) {
+        haptics.impact();
+        input({ kind: 'click', ...to });
+      }
+    },
+    onResponderTerminate: () => {
+      const f = finger.current;
+      finger.current = null;
+      const p = f?.dragging ? spot(f.x, f.y) : null;
+      if (p != null) input({ kind: 'up', x: edge(p.x), y: edge(p.y) });
+    },
   };
 
   const sendLabel = t('Enviar');
@@ -230,16 +274,15 @@ export function BrowserScreen({ agentId }: { agentId: string }) {
       <Screen title={t('Navegador de %@', agent?.name ?? '')} onBack={() => nav.back()} actions={<BarAction title={t('Devolver')} onClick={() => nav.back()} />}>
         <View style={{ flex: 1, padding: 16, paddingBottom: 16 + keyboard, gap: 12 }}>
           {frame.img != null ? (
-            <Pressable
+            <View
               onLayout={(e) => setBox({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
-              onPress={(e) => tap(e.nativeEvent.locationX, e.nativeEvent.locationY)}
-              accessible={false}
+              {...touch}
               style={{ flex: 1, alignSelf: 'stretch' }}
             >
               <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}>
                 <Image source={{ uri: frame.img }} contentFit="contain" onLoad={frame.onLoad} onError={frame.onError} style={{ flex: 1 }} />
               </View>
-            </Pressable>
+            </View>
           ) : (
             <View style={{ flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' }}>
               <Empty title={t('Sem imagem da página ainda')} icon={Icons.Explore} />

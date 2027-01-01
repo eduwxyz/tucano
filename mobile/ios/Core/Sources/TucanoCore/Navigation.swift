@@ -21,9 +21,18 @@ public enum Navigation: Equatable, Sendable {
         return a == origin
     }
 
+    /// A domain someone registers as it is (example.com, example.com.br): nothing beside it is its own, so
+    /// 5173-example.com may be anyone's. Under a domain of one's own (ana.example.com), what is beside it isn't.
+    private static func registrable(_ host: String) -> Bool {
+        let parts = host.split(separator: ".")
+        let second: Set<Substring> = ["com", "net", "org", "gov", "edu", "co", "ac", "app", "dev", "eco", "blog"]
+        return parts.count < 3 || (parts.count == 3 && parts[2].count == 2 && second.contains(parts[1]))
+    }
+
     /// One of the server's preview addresses: <port>-<its host>, over https.
     public static func isPreview(_ url: URL, of origin: URL) -> Bool {
         guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased(), let server = origin.host?.lowercased() else { return false }
+        guard !registrable(server) else { return false }
         guard host.hasSuffix("-" + server) else { return false }
         let port = host.dropLast(server.count + 1)
         return (2...5).contains(port.count) && port.allSatisfy(\.isASCII) && port.allSatisfy(\.isNumber)

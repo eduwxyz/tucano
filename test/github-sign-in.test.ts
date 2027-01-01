@@ -135,4 +135,29 @@ describe('a GitHub connector signed in by code', () => {
     expect(seen.at(-1)).toBe('Bearer github_pat_pasted')
     await connectors.closeAll()
   })
+
+  it('never reuses a consumed refresh token when secrets.getJson yields across concurrent callers', async () => {
+    const gh = fakeGitHub()
+    const connectors = manager(gh.f)
+    const id = await connectors.add({ kind: 'remote', name: 'GitHub', url: mcpUrl, auth: 'token', token: 'ghu_old' }, false, 'team', { access: 'ghu_old', refresh: 'ghr_old', expiresAt: soon() })
+    await connectors.connect(id)
+    // Reset stored tokens back to expired R1 to test concurrent githubAccess() renewal directly
+    await secrets.setJson(`connector:${id}:github`, { access: 'ghu_old', refresh: 'ghr_old', expiresAt: soon() })
+    const origGetJson = secrets.getJson.bind(secrets)
+    let first = true
+    secrets.getJson = async <T>(k: string): Promise<T | undefined> => {
+      const val = await origGetJson<T>(k)
+      if (k === `connector:${id}:github` && first) {
+        first = false
+        await new Promise((r) => setTimeout(r, 15))
+      }
+      return val
+    }
+    const gAccess = (connectors as unknown as { githubAccess(slot: string): Promise<string> }).githubAccess.bind(connectors)
+    const [a1, a2] = await Promise.all([gAccess(id), gAccess(id)])
+    expect(a1).toBe('ghu_renewed2')
+    expect(a2).toBe('ghu_renewed2')
+    expect(gh.renewals()).toBe(2)
+    await connectors.closeAll()
+  })
 })

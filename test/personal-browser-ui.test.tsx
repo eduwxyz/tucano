@@ -62,7 +62,7 @@ const as = (you: string, at: string | undefined, s: Partial<State> = {}): void =
   const me = everyone.find((p) => p.id === you)!.name
   fake = {
     ...real.getState(), ready: true, people: everyone, you, me: { name: me, initials: real.initials(me) }, agents: [ana, clara], conversations: [channel, dm, ownersDm], connectors: [], browsers: [mine, teams],
-    view: at ? { kind: 'conversation', id: at } : null, panel: null, tabs: { agent: 'ferramentas' }, computers: [], isolatedComputers: true, ...s
+    view: at ? { kind: 'conversation', id: at } : null, panel: null, tabs: { agent: 'internet' }, computers: [], isolatedComputers: true, ...s
   } as State
 }
 const render = async (node: ReactNode): Promise<void> => {

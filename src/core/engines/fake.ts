@@ -78,7 +78,7 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
         reply = JSON.stringify(fakeConsolidation(turn.prompt))
       } else if (turn.system === titleSystem()) {
         // A request's title: its own words, short (the real one is a cheap model's).
-        reply = shortTitle(turn.prompt.split('\n').filter((l) => !/^(?:demore|pergunte|delegue|me ajuda a decidir)/i.test(l.trim())).join('\n'), 40)
+        reply = shortTitle(turn.prompt.replace(/^<request>\n|\n<\/request>$/g, '').split('\n').filter((l) => !/^(?:demore|pergunte|delegue|me ajuda a decidir)/i.test(l.trim())).join('\n'), 40)
       } else if (turn.system === curatorSystem()) {
         reply = JSON.stringify(fakeCuration(turn.prompt))
       } else if (turn.system === catalogSystem()) {
@@ -375,6 +375,10 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
       } else if (turn.mcpUrl && /suba `([^`]+)` na porta (\d+)/i.test(last)) {
         const [, command, port] = /suba `([^`]+)` na porta (\d+)/i.exec(last)!
         const r = await callTool(turn.mcpUrl, 'start_service', { name: 'app', command, port: Number(port) })
+        reply = textOf(r)
+      } else if (turn.mcpUrl && /preciso do (\w+)/i.test(last)) {
+        // A service that isn't connected here yet, asked for by name: its card connects it.
+        const r = await callTool(turn.mcpUrl, 'request_access', { connector: /preciso do (\w+)/i.exec(last)![1]!, level: 'read_write', reason: 'Pra ver o que chegou hoje e deixar as respostas prontas.' })
         reply = textOf(r)
       } else if (turn.mcpUrl && /mostre `([^`]+)`/i.test(last)) {
         const r = await callTool(turn.mcpUrl, 'show_file', { path: /mostre `([^`]+)`/i.exec(last)![1]! })

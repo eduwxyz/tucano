@@ -3,7 +3,9 @@
 // menu and the channel's header open the same ones.
 import { L } from '../../../shared/lang'
 import { Fragment, useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
+import { useStillThere } from '../still-there'
 import { pairOther, personName, conversationTitle, agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openPair, openThread, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, teamMode, useStore, type Agent, type Conversation, type State, type View } from '../store'
+import { ownClick } from '../repeat-click'
 import { AgentAvatar, Icon, MeAvatar, type IconName } from './ui'
 import { searchClosed, used } from '../usage'
 import { WorkspaceManager } from './WorkspaceManager'
@@ -33,6 +35,7 @@ export function Dialogs(): ReactNode {
 // thing: “Excluir #lancamento”), false on Cancelar, Esc or a click outside. danger is for
 // what can't be undone: red button, and Cancelar holds the focus so Enter doesn't destroy.
 // typeToConfirm: what has to be typed before the confirm button works (an agent's name, for a deletion for good).
+// Given but blank, there is nothing to type and the button stays off: only leaving it out asks for nothing.
 type Ask = { title: string; body?: string; confirm: string; danger?: boolean; typeToConfirm?: string; resolve: (ok: boolean) => void }
 let asking: Ask | null = null
 const askListeners = new Set<() => void>()
@@ -60,7 +63,8 @@ function ConfirmHost(): ReactNode {
 
 function ConfirmBody({ ask }: { ask: Ask }): ReactNode {
   const [typed, setTyped] = useState('')
-  const blocked = !!ask.typeToConfirm && typed.trim().toLowerCase() !== ask.typeToConfirm.trim().toLowerCase()
+  const wanted = ask.typeToConfirm?.trim()
+  const blocked = wanted !== undefined && (!wanted || typed.trim().toLowerCase() !== wanted.toLowerCase())
   const answer = (ok: boolean): void => {
     if (asking !== ask) return
     setAsking(null)
@@ -73,18 +77,18 @@ function ConfirmBody({ ask }: { ask: Ask }): ReactNode {
           {p}
         </p>
       ))}
-      {ask.typeToConfirm && (
+      {wanted && (
         <label className="field">
-          <span className="small">{L('ui.dialogs.typeTypetoconfirmToConfirm', { typeToConfirm: ask.typeToConfirm })}</span>
+          <span className="small">{L('ui.dialogs.typeTypetoconfirmToConfirm', { typeToConfirm: wanted })}</span>
           <input autoFocus value={typed} spellCheck={false} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !blocked && answer(true)} />
         </label>
       )}
       <footer className="modal__foot">
         <span className="grow" />
-        <button className="btn btn--ghost btn--sm" autoFocus={ask.danger && !ask.typeToConfirm} onClick={() => answer(false)}>
+        <button className="btn btn--ghost btn--sm" autoFocus={ask.danger && !wanted} onClick={() => answer(false)}>
           {L('ui.dialogs.cancel')}
         </button>
-        <button className={`btn btn--sm ${ask.danger ? 'btn--danger' : 'btn--primary'}`} autoFocus={!ask.danger} disabled={blocked} onClick={() => answer(true)}>
+        <button className={`btn btn--sm ${ask.danger ? 'btn--danger' : 'btn--primary'}`} autoFocus={!ask.danger} disabled={blocked} onClick={ownClick(() => answer(true))}>
           {ask.confirm}
         </button>
       </footer>
@@ -224,7 +228,6 @@ function ChannelPeopleDialog({ conv, onClose }: { conv: Conversation; onClose: (
   const inIt = conv.people?.map((p) => p.id) ?? []
   const [everyone, setEveryone] = useState(!conv.people)
   const [picked, setPicked] = useState<string[]>(inIt.filter((p) => p !== you))
-  const [next, setNext] = useState(conv.people?.find((p) => p.id !== you)?.id ?? '')
   const [error, setError] = useState<string | null>(null)
   // What was said to its people stays theirs: a closed channel that had someone else never opens again.
   const locked = !!conv.people && conv.people.length > 1
@@ -233,6 +236,7 @@ function ChannelPeopleDialog({ conv, onClose }: { conv: Conversation; onClose: (
   // Whoever saves it stays in it: closing someone else's open channel doesn't shut them out of it.
   const save = (): void => void setChannelPeople(conv.id, everyone ? null : [you, ...picked]).then(onClose, fail)
   const rest = inIt.filter((p) => p !== you)
+  const { chosen: next, pick } = useStillThere(rest)
   const leave = (): void =>
     void leaveChannel(conv.id, keeper && rest.length ? next : undefined).then(() => {
       onClose()
@@ -275,7 +279,7 @@ function ChannelPeopleDialog({ conv, onClose }: { conv: Conversation; onClose: (
           {keeper && rest.length > 0 && (
             <label className="field">
               <span className="muted small">{L('ui.dialogs.toLeavePickWhoLooksAfter')}</span>
-              <select value={next} onChange={(e) => setNext(e.target.value)}>
+              <select value={next} onChange={(e) => pick(e.target.value)}>
                 {rest.map((p) => (
                   <option key={p} value={p}>
                     {people.find((x) => x.id === p)?.name ?? p}
@@ -427,13 +431,17 @@ function OAuthDialog({ id, url, onClose }: { id: string; url: string; onClose: (
 }
 
 // Deleting an archived agent for good, asked with its name typed in: the agents page and the archived list both ask this.
-export function confirmDeleteAgent(agent: Pick<Agent, 'id' | 'name'>): Promise<boolean> {
+// An imported agent can have no name: then its @handle, which every agent has, is shown and typed instead.
+export function confirmDeleteAgent(agent: Pick<Agent, 'handle' | 'id' | 'name'>): Promise<boolean> {
+  const handle = agent.handle.trim()
+  const called = agent.name.trim() || (handle && `@${handle}`)
+  const name = called || L('ui.pages.agent')
   return confirmDialog({
-    title: L('ui.dialogs.deleteNameForGood', { name: agent.name }),
-    body: L('ui.dialogs.messagesWrittenByNameRemain', { name: agent.name }),
-    confirm: L('ui.dialogs.deleteName', { name: agent.name }),
+    title: L('ui.dialogs.deleteNameForGood', { name }),
+    body: L('ui.dialogs.messagesWrittenByNameRemain', { name }),
+    confirm: L('ui.dialogs.deleteName', { name }),
     danger: true,
-    typeToConfirm: agent.name
+    typeToConfirm: called
   }).then((ok) => {
     if (ok) void deleteAgent(agent.id)
     return ok

@@ -8,15 +8,37 @@ Thanks to [@pedrojaques99](https://github.com/pedrojaques99), who designed and b
 
 ## Turning it on
 
-1. In the desktop app, connect the server in **Settings › Servers** (with the link it gives you), if you haven't yet.
-2. Under the server, turn on **Let this server use this computer**. With no folder lent yet, the app asks for one right away: pick your projects' folder. More folders, and the apps it lends, are in **What this computer lends**.
-3. Click **Pick the agents**, right under the switch: the server comes on screen at **Connectors**, with your computer (e.g. "MacBook Pro de Eduardo") first. Turn on each agent that will use it, or **Give all of them access**.
+1. In the desktop app, open the server's Tucano (the name at the foot of the sidebar lists it; the first time, **Settings › Computer › Add a Tucano on a server**, with the link it gives you).
+2. In its **Settings › Computer**, under **This computer**, click **Lend**. The app asks you to confirm.
+3. On the same page, turn on each agent that will use it, and pick the folders they open and save files in.
+
+To take it back, **Stop using this computer**, on the same page. The server's page only asks: lending, its internet and each folder are confirmed in a dialog of the app's own, which names the server by its address. The folders are your computer's: every server it is lent to reaches them.
+
+The same is in the app's own **Settings › Computer**, on the server's page, with the apps it lends and what the server ran there (**Folders, apps and history**).
 
 You can also give it to one agent from its page (**Tools › Computer › Your computer**). You pick the agents for your own computer even if you aren't an admin of the server: an agent reaches it only when it works for you.
 
 That's it. No port to open, no network to set up, no key to copy: the app calls the server, with the same access it already uses to open the server in its window. It works from any network (home, office, mobile) and through any router.
 
 The computer is available while the app is open. If you quit the app, the computer sleeps or the network drops, the connector shows as disconnected on the server (with when it was last seen), and what the agent does then is your choice (below). If you have another computer connected, the agent says so, and how to give it access to that one. When the computer is back, the app calls again by itself.
+
+## Only its internet
+
+Many sites refuse an address that belongs to a data center, which is where a server (or Tucano Pro) lives. Measured on 2026-12-28 with 24 sites, 15 stopped the agents' browser on a Pro server; through a home connection, 12 of those opened.
+
+**Open sites through this internet**, a switch of its own on the server's page in the app's **Settings › Computer**, lets the server's agents open sites through your computer. It works on its own: you don't have to lend the computer for it.
+
+- **When it is used.** For every site, while the app is open. What a home connection doesn't open goes out through the server: the server's own pages (`localhost`, its network) and addresses on other ports.
+- **Where the page lives.** The browser, its sign-ins and its cookies stay on the server. Your computer passes bytes along, and can't read them: the encryption is between the browser and the site.
+- **What it reaches.** Public addresses, on ports 80 and 443. Never your computer, its network (the router, a printer, another machine), Tailscale, or your router by its public address. Names are looked up on your computer and the address checked is the one connected to.
+- **For whom.** Only agents working for you, as with the rest of the computer. On a team, the team's own browser profile uses no one's internet.
+- **What the site sees.** Your address, as if you had opened it at home. What an agent does there is done from your connection.
+- **What you see.** Under the switch, how much went through and the last sites. In the agent's browser panel, **Through MacBook Pro de Eduardo**.
+- **When the app closes** or the computer sleeps, the server's own connection is used until it is back. A site an agent is signed in to may notice the change of address and ask to sign in again.
+
+It doesn't open every site: some refuse a new browser from anywhere. A proxy of your own does the same job with the computer off: **Settings › Advanced › Browser**, on any Tucano. The app tries it before saving, and uses it only on the sites that refuse, or always if you say so. A proxy that fails never falls back to the usual address.
+
+For whoever runs the server: this line is a WebSocket at `<server address>/node/net`. Caddy needs nothing; nginx needs the usual `Upgrade` and `Connection` headers for it.
 
 ## Your computer or the server's
 
@@ -61,6 +83,11 @@ What an agent makes on your computer (the simulator's screen, a chart, a PDF) sh
 - **How big.** Up to 6 MB per file. A PNG or JPEG over 4.5 MB, or over 8000 pixels on a side, is made smaller first. Anything still too big is refused with its size and the limit, and the computer stays connected.
 - **What the server checks.** It goes by the file's content, not by the name or type the computer gave: a page named `.png` opens as plain text. HTML opens isolated, like any file an agent shows. A value from the Cofre is masked in a text file; any other file holding one isn't kept.
 - **Versions.** Both the app and the server have to be up to date. With an older one on either side, these two tools don't appear and the rest works as before. On a computer already lent, they come turned on if `node_read_file` and `node_bash` are.
+
+## Long work, and a separate copy of the project
+
+- **Commands that take long.** An agent can leave a build or a long test run going on your computer and end its reply. The conversation shows what it is waiting for, with a **Stop** button, and the agent goes on by itself when the command ends. If your computer drops or the app closes meanwhile, the command keeps running, and the server looks at it again when the computer is back. After 12 hours it is stopped. In the list of what the server ran, each look shows as a command that names `tucano-background`.
+- **A copy for each piece of work.** Before changing the code of a Git project, an agent can open a separate copy of it in the node's working folder (`copies/`), on a new branch off the latest in the repository. Your own folder stays as it is, with what you hadn't committed. Tucano deletes the copy, and the branch it made, once everything in it is in the repository's main branch. A copy with anything unsaved or not merged stays, and so does one a program is still working in. Copies need Git, and on Windows, Git Bash.
 
 ## Lent folders
 

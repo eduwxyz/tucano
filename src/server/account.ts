@@ -65,6 +65,9 @@ type Purpose = { type: 'entrar' } | { type: 'vincular'; person: string } | { typ
 type Pending = { purpose: Purpose; lang: Lang; until: number; ip: string }
 const headers = { ...BASE_HEADERS, 'cache-control': 'no-store' }
 const MAX_PENDING = 5000
+// The state in a ticket that only asks whether an email is in this Tucano (site/tucanos.js). A sign-in's is random and
+// longer, so neither ticket passes for the other.
+const ASKS = 'participo'
 // Per address, so one caller can't fill every slot and keep the whole team out for 15 minutes.
 const MAX_PENDING_PER_IP = 20
 
@@ -124,6 +127,25 @@ export class Accounts {
     const url = this.prepare(req, res, lang, purpose)
     if (!url) return void res.writeHead(503, { ...headers, 'retry-after': '60', 'content-type': 'text/plain; charset=utf-8' }).end(inLang(lang, () => L('server.account.busy')))
     res.writeHead(302, { ...headers, location: url.href }).end()
+  }
+
+  // "Your Tucanos" on tucano.sh asks each Tucano whether an email is still in it, every time the list opens. Only
+  // tucano.sh can sign the question, and the answer is this Tucano's name, the person's role and how many they are.
+  async member(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const reply = (status: number, value: unknown): void => void res.writeHead(status, { ...headers, 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify(value))
+    if (req.method !== 'POST') return reply(405, { error: 'POST' })
+    let text = ''
+    for await (const chunk of req) if ((text += chunk).length > 4096) return reply(413, { error: 'too large' })
+    let ticket: unknown
+    try {
+      ticket = (JSON.parse(text) as { bilhete?: unknown } | null)?.bilhete
+    } catch {}
+    const email = typeof ticket === 'string' ? this.tickets.take(ticket, this.origin, ASKS) : undefined
+    if (!email) return reply(403, { error: 'ticket' })
+    // No answer from the core isn't a no: a no takes this Tucano out of the person's list.
+    const found = await this.ask<{ name: string; role: string; people: number } | null>({ type: 'membership', email })
+    if (found === undefined) return reply(503, { error: 'busy' })
+    reply(200, found ? { member: true, ...found } : { member: false })
   }
 
   // `person`, `device`: who is signed in on this browser already, and with which key (its hash).

@@ -57,7 +57,9 @@ const speaker =
 // `team`: more than one person talks here; what they say to each other isn't for the agents.
 export function routerPrompt(opts: { messages: Message[]; agents: Agent[]; me: string; people?: People; connectors?: Connector[]; thread?: Message; threads?: ThreadDigest[]; team?: boolean }): string {
   const { messages, agents, me, people, connectors = [], thread, threads = [], team } = opts
-  const roster = agents.map((a) => `- ${a.handle}: ${describeAgent(a, connectors)}`)
+  // Who leads whom here: work that takes more than one of them is for whoever splits it.
+  const under = (a: Agent): string => agents.filter((x) => x.reportsTo === a.id).map((x) => x.name).join(', ')
+  const roster = agents.map((a) => `- ${a.handle}: ${describeAgent(a, connectors)}${under(a) ? ` · ${L('core.router.leads', { names: under(a) })}` : ''}`)
   const name = speaker(agents, me, people)
   const recent = messages.filter((m) => said(m) && m.id !== thread?.id).slice(-ROUTER_HISTORY)
   const lines = [...(thread && said(thread) ? [thread] : []), ...recent].map((m) => `[${name(m)}] ${opensAndEnds(m.text, 800)}`)
@@ -86,6 +88,7 @@ export function routerPrompt(opts: { messages: Message[]; agents: Agent[]; me: s
           ''
         ]
       : []),
+    ...(agents.some(under) ? [L('core.router.leadsFirst'), ''] : []),
     REPLY_JSON()
   ].join('\n')
 }

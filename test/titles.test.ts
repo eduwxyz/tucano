@@ -1,6 +1,7 @@
 // A request's short title (src/core/titles.ts): made once, by the memory's model, when a reply starts on it.
 import { describe, expect, it, vi } from 'vitest'
 import { Titles } from '../src/core/titles'
+import { cleanTitle } from '../src/shared/titles'
 import type { Db } from '../src/core/db'
 import type { Engine, EngineEvent } from '../src/core/engines/types'
 import type { Message, Settings } from '../src/shared/types'
@@ -38,6 +39,20 @@ describe('request titles', () => {
     expect(emit).toHaveBeenCalledWith({ type: 'message', message: expect.objectContaining({ title: 'Notas da versão 0.2.37' }) })
     expect(await titles.title('req')).toBeUndefined()
     expect(runs).toHaveLength(1)
+    // Marked as what to name: bare, it was at times done instead of named.
+    expect(runs[0]).toMatch(/^<request>\nOtto, publique[\s\S]*\n<\/request>$/)
+  })
+
+  it('a part its asker named is called that, with no model call', async () => {
+    const part = { ...request('@bia, um pedido:\n\nEscreva o roteiro do vídeo sobre o café, com gancho, desenvolvimento e chamada, em até 45 segundos.'), run: { status: 'done', steps: [], delegation: { id: 'd', to: 'bia', conversationId: 'c', rootId: 'req', subject: 'Café amargo', piece: 'Roteiro' } } } as Message
+    const { titles, runs } = setup(part)
+    expect(await titles.title('req')).toBe('Roteiro: Café amargo')
+    expect(runs).toHaveLength(0)
+  })
+
+  it('a title that lists the things asked is one, and a sentence is not', () => {
+    expect(cleanTitle('Vídeos curtos sobre café, airfryer, dobrar camisa e rastro de avião')).toMatch(/^Vídeos curtos sobre café, airfryer, dobrar camisa e/)
+    expect(cleanTitle('Pronto: as quatro capas estão geradas, e as pesquisas e os roteiros estão abaixo')).toBe('')
   })
 
   it('a short request is its own title: no model call', async () => {
@@ -54,5 +69,12 @@ describe('request titles', () => {
     other.titles.forReply(reply({ handed: 'd1' }))
     await vi.waitFor(() => expect(other.runs).toHaveLength(1))
     expect(other.db.delegation).toHaveBeenCalledWith('d1')
+  })
+})
+
+describe('a title says the subject, not where it stands', () => {
+  it('what was the matter when it was asked goes', () => {
+    expect(cleanTitle('Filtro de modelos gratuitos (aguardando sua decisão)')).toBe('Filtro de modelos gratuitos')
+    expect(cleanTitle('(só isto)')).toBe('(só isto)')
   })
 })

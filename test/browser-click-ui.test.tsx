@@ -162,10 +162,11 @@ describe('who finds the click, on the Browser card', () => {
 
 describe('the settings page', () => {
   const pages = readFileSync(join(__dirname, '../src/renderer/src/components/Pages.tsx'), 'utf8')
+  const settingsWindow = readFileSync(join(__dirname, '../src/renderer/src/components/Settings.tsx'), 'utf8')
+  const subject = (id: string): string => settingsWindow.slice(settingsWindow.indexOf(`<Subject id="${id}"`), settingsWindow.indexOf('</Subject>', settingsWindow.indexOf(`<Subject id="${id}"`)))
 
   it('renders the card in the Browser subject, with no hint sending the choice elsewhere alone', () => {
-    const subject = pages.slice(pages.indexOf('<SectionAnchor id="agents-browser"'), pages.indexOf('</SectionAnchor>', pages.indexOf('<SectionAnchor id="agents-browser"')))
-    expect(subject).toContain('<BrowserClickCard />')
+    expect(subject('agents-browser')).toContain('<BrowserClickCard />')
     const card = pages.slice(pages.indexOf('export function BrowserClickCard'), pages.indexOf('function VoiceCard'))
     expect(card).toContain("updateSettings({ classifierJobs: next })")
     expect(card).toContain("browser: id")
@@ -173,7 +174,7 @@ describe('the settings page', () => {
   })
 
   it('keeps Classifier Uses off the same job, so the two surfaces stay one choice', () => {
-    expect(pages).toContain('<ClassifierUsesCard />')
+    expect(subject('models-classifiers')).toContain('<ClassifierUsesCard />')
     const uses = pages.slice(pages.indexOf('export function ClassifierUsesCard'), pages.indexOf('export function BrowserClickCard'))
     expect(uses).toContain("CLASSIFIER_JOBS.map((job) => {")
     expect(uses).toContain('updateSettings({ classifierJobs: next })')

@@ -8,23 +8,30 @@ import { closeSync, constants, fstatSync, mkdirSync, openSync, readFileSync, rmS
 import { join } from 'node:path'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { JEV_CLASSIFIER, type ClassifierConfig } from '../shared/classifiers'
+import { CAPTCHA_NAMES, readMoves, type CaptchaMove, type CaptchaSeen, type CaptchaVendor } from '../shared/captcha'
+import { captchaRule } from '../shared/always'
 import { L } from '../shared/lang'
 import type { CoreEvent } from '../shared/rpc'
 import { MAX_FILE_BYTES, CONTINUE_IN_DM, type Agent, type Artifact, type BrowserElement, type BrowserOp, type BrowserReply, type BrowserView } from '../shared/types'
 import { laneAgent, laneKey, laneSuffix, onSite, siteOf, TEAM_LANE } from '../shared/lane'
+import type { BrowserExit, ProxyWhen } from '../shared/exit'
+import type { BOT_CHECK_RESULTS, BOT_CHECKS } from '../shared/usage-telemetry'
 import { pageOrigin } from '../shared/vault'
 import { readWall, wallNote, windowGetsPast } from '../shared/wall'
 import { artifactKind } from './computer'
 import type { Db } from './db'
 import { downloaded, downloadsFolder, downloadsSince, listDownloads, pendingDownloads } from './downloads'
+import { inside } from './exits'
 import { textResult, type ToolDef } from './gateway'
 import { jevBox, jevElement } from './jev'
+import { PORTS } from './tunnel'
 
 export const NAVEGADOR = 'navegador' // the "connector" of browser click approvals
 export const BROWSER_CLICK = 'browser_click'
 export const BROWSER_DOWNLOADS = 'browser_downloads'
 export const BROWSER_ATTACH = 'browser_attach'
 export const LOGIN = 'browser_login'
+export const CAPTCHA = 'browser_captcha'
 // What only makes sense in the app's own chat, with the person's saved logins: not on a computer lent to a server.
 export const CHAT_ONLY_BROWSER_TOOLS = new Set([BROWSER_DOWNLOADS, BROWSER_ATTACH, LOGIN])
 
@@ -65,8 +72,12 @@ export const browserTools = (): ToolDef[] => {
       description: L('core.browser.clicksAnElementOfThePage'),
       inputSchema: {
         type: 'object',
-        properties: { target, reason: { type: 'string', description: L('core.browser.whyInOneSentenceItShowsIn') } },
-        required: ['target']
+        properties: {
+          target,
+          x: { type: 'number', description: L('core.browser.pointAcross') },
+          y: { type: 'number', description: L('core.browser.pointDown') },
+          reason: { type: 'string', description: L('core.browser.whyInOneSentenceItShowsIn') }
+        }
       }
     },
     {
@@ -101,6 +112,25 @@ export const browserTools = (): ToolDef[] => {
       inputSchema: { type: 'object', properties: { seconds: { type: 'number' } }, required: ['seconds'] }
     },
     {
+      name: CAPTCHA,
+      description: L('core.browser.dealsWithTheCaptcha'),
+      inputSchema: {
+        type: 'object',
+        properties: {
+          moves: {
+            type: 'array',
+            description: L('core.browser.captchaMoves'),
+            items: {
+              type: 'object',
+              properties: { kind: { type: 'string', enum: ['click', 'drag', 'hold'] }, x: { type: 'number' }, y: { type: 'number' }, x2: { type: 'number' }, y2: { type: 'number' }, ms: { type: 'number' }, keep: { type: 'boolean' } },
+              required: ['kind', 'x', 'y']
+            }
+          },
+          final: { type: 'boolean', description: L('core.browser.captchaFinal') }
+        }
+      }
+    },
+    {
       name: BROWSER_DOWNLOADS,
       description: L('core.browser.listsTheFilesYourBrowser'),
       inputSchema: { type: 'object', properties: {} }
@@ -128,7 +158,7 @@ export const browserTools = (): ToolDef[] => {
   ]
 }
 
-export const BROWSER_TOOL_NAMES = new Set(['browser_open', BROWSER_CLICK, 'browser_type', 'browser_key', 'browser_scroll', 'browser_back', 'browser_read', 'browser_screenshot', 'browser_wait', BROWSER_DOWNLOADS, BROWSER_ATTACH, LOGIN])
+export const BROWSER_TOOL_NAMES = new Set(['browser_open', BROWSER_CLICK, 'browser_type', 'browser_key', 'browser_scroll', 'browser_back', 'browser_read', 'browser_screenshot', 'browser_wait', CAPTCHA, BROWSER_DOWNLOADS, BROWSER_ATTACH, LOGIN])
 // The ones that only go somewhere, look or wait: a job that does nothing else isn't moving (jobs.ts).
 export const BROWSER_LOOKS: ReadonlySet<string> = new Set(['browser_open', 'browser_scroll', 'browser_back', 'browser_read', 'browser_screenshot', 'browser_wait', BROWSER_DOWNLOADS])
 
@@ -190,10 +220,15 @@ export function findByText(target: string, elements: BrowserElement[]): BrowserE
     const seen = list.filter((e) => e.inView)
     return seen.length === 1 ? seen[0] : undefined
   }
+  // What the page says is a control comes before what only looks like one.
+  const inOrder = (list: BrowserElement[]): BrowserElement | undefined => {
+    const real = list.filter((e) => !e.loose)
+    return one(real.length ? real : list)
+  }
   const exact = elements.filter((e) => norm(e.label) === t)
-  if (exact.length) return one(exact)
+  if (exact.length) return inOrder(exact)
   if (t.length < 3) return undefined
-  return one(elements.filter((e) => e.inView && norm(e.label).includes(t)))
+  return inOrder(elements.filter((e) => e.inView && norm(e.label).includes(t)))
 }
 
 const line = (e: BrowserElement): string =>
@@ -204,15 +239,20 @@ export function describePage(p: BrowserReply, opts: { all?: boolean; max?: numbe
   const els = p.elements ?? []
   const shown = opts.all ? els : els.filter((e) => e.inView)
   const max = opts.max ?? (opts.all ? 300 : 80)
+  // Over the limit, what only looks like a control goes first.
+  const real = shown.length > max ? shown.filter((e) => !e.loose).slice(0, max) : shown
+  const room = new Set(shown.length > max ? [...real, ...shown.filter((e) => e.loose).slice(0, max - real.length)] : shown)
   const rest = els.length - Math.min(shown.length, max)
   const pct = p.scrollH && p.h && p.scrollH > p.h + 50 ? Math.round((((p.scrollY ?? 0) + p.h) / p.scrollH) * 100) : undefined
   const where = pct === undefined ? '' : L('core.browser.scrolledPctOfThePage', { pct })
   // What it landed on, above the elements: a challenge or a refusal reads as a page full of nothing,
   // and an agent that isn't told so clicks it again (shared/wall.ts).
   const wall = readWall(p.signs, p)
-  const head = [`${L('core.browser.page')}: ${p.title || L('core.browser.noTitle')}`, p.url, ...(wall ? [wallNote(wall, opts.me, { headful: p.headful })] : [])]
+  // A captcha there is a tool for: what to call, in place of a wall's advice to wait or to ask.
+  const captcha = p.captcha ? [L('core.browser.captchaOnThisPage', { name: CAPTCHA_NAMES[p.captcha.vendor], tool: CAPTCHA })] : []
+  const head = [`${L('core.browser.page')}: ${p.title || L('core.browser.noTitle')}`, p.url, ...(wall && !(p.captcha && wall.kind === 'challenge') ? [wallNote(wall, opts.me, { headful: p.headful })] : []), ...captcha]
   const body = [
-    shown.length ? `${opts.all ? L('core.browser.elements') : `${L('core.browser.onScreen')}${where}`}:\n${shown.slice(0, max).map(line).join('\n')}` : L('core.browser.nothingClickableOnScreen'),
+    shown.length ? `${opts.all ? L('core.browser.elements') : `${L('core.browser.onScreen')}${where}`}:\n${shown.filter((e) => room.has(e)).map(line).join('\n')}` : L('core.browser.nothingClickableOnScreen'),
     rest > 0
       ? L('core.browser.restElementsOffScreenNavegador', { rest, hasAll: !!opts.all })
       : ''
@@ -223,6 +263,10 @@ export function describePage(p: BrowserReply, opts: { all?: boolean; max?: numbe
 const failed = (e: unknown): string => L('core.browser.browserFailedMessage', { message: e instanceof Error ? e.message : String(e) })
 
 const sameUrl = (a: string, b: string): boolean => a.split('#')[0] === b.split('#')[0]
+// What only looks, or deals with the captcha: an approved click that waits for one still stands after it.
+const LEAVES_THE_FORM = new Set([CAPTCHA, 'browser_read', 'browser_screenshot', 'browser_scroll', 'browser_wait', BROWSER_DOWNLOADS])
+// What the page's fields hold, to tell whether a form is still the one that was approved.
+const formOf = (p: BrowserReply): string => JSON.stringify((p.elements ?? []).filter((e) => e.value !== undefined || e.checked !== undefined).map((e) => [e.label, e.value, e.checked]))
 
 const labels = (): Record<string, string> => ({
   browser_open: L('core.browser.opened'),
@@ -234,6 +278,7 @@ const labels = (): Record<string, string> => ({
   browser_read: L('core.browser.readThePage'),
   browser_screenshot: L('core.browser.lookedAtTheScreen'),
   browser_wait: L('core.browser.waited'),
+  [CAPTCHA]: L('core.browser.answeredTheCaptcha'),
   [BROWSER_DOWNLOADS]: L('core.browser.checkedTheDownloads'),
   [BROWSER_ATTACH]: L('core.browser.postedInTheChat'),
   [LOGIN]: L('core.browser.filledInTheSavedLogin')
@@ -250,6 +295,7 @@ const doing = (): Record<string, string> => ({
   browser_read: L('core.browser.readingThePage'),
   browser_screenshot: L('core.browser.lookingAtTheScreen'),
   browser_wait: L('core.browser.waiting'),
+  [CAPTCHA]: L('core.browser.answeringTheCaptcha'),
   [BROWSER_DOWNLOADS]: L('core.browser.checkingTheDownloads'),
   [BROWSER_ATTACH]: L('core.browser.postingInTheChat'),
   [LOGIN]: L('core.browser.fillingInTheSavedLogin')
@@ -278,9 +324,9 @@ export function browserStep(name: string, args: Record<string, unknown>): { labe
             ? `${s('seconds')} s`
             : name === BROWSER_ATTACH
               ? s('file')
-              : name === BROWSER_DOWNLOADS || name === LOGIN
+              : name === BROWSER_DOWNLOADS || name === LOGIN || name === CAPTCHA
                 ? ''
-                : s('target')
+                : s('target') || (name === BROWSER_CLICK && args['x'] !== undefined ? L('core.browser.pointOnTheScreen') : '')
   return { label: labels()[name] ?? name, detail: detail.length > 140 ? `${detail.slice(0, 140)}…` : detail }
 }
 
@@ -290,8 +336,28 @@ export interface BrowserOutcome {
   result: CallToolResult
   artifact?: Artifact
   title?: string // of the page a picture was taken of
-  approval?: { args: Record<string, unknown>; why: string; detail: string } // a click that waits for me
+  // A click, or a site's captchas, that waits for me. granted: allowed for good before (captchaRule).
+  // shot: the screen as it was, kept only if there is a card to show it on.
+  approval?: { args: Record<string, unknown>; why: string; detail: string; granted?: boolean; shot?: () => Artifact | undefined }
   detail?: string // what it clicked or typed in, by name, for the step in the chat
+}
+
+export interface BotCheck {
+  kind: (typeof BOT_CHECKS)[number]
+  vendor: CaptchaVendor
+  result: (typeof BOT_CHECK_RESULTS)[number] // passed by itself or in a window; by ticking the box; by its puzzle; or not
+  window: boolean // drawn in a real window
+  exit: BrowserExit // the way it went out to the internet
+}
+
+// A captcha being answered, in one lane on one site.
+interface Solving {
+  site: string
+  tries: number // answers it refused
+  rounds: number // answers handed in
+  calls: number
+  size?: { w: number; h: number } // of the picture the agent has
+  until: number
 }
 
 export interface BrowserDeps {
@@ -313,6 +379,19 @@ export interface BrowserDeps {
     loginSites(agentId: string, personId?: string): string[]
     loginFor(agentId: string, origin: string, use: { conversationId?: string; messageId?: string; personId?: string }, own?: { person: string | undefined }): Promise<{ username: string; password: string } | undefined>
   }
+  // The other ways out to the internet (core/exits.ts): the person's own computer for every site while it is
+  // there, and a proxy for every one or for those that refuse the rest.
+  exits?: {
+    server: boolean // Tucano runs on a server, whose address is a data center's
+    home(lane: string): string | undefined // the computer lending its internet to whoever the lane works for, by name
+    proxy(): { when: ProxyWhen; label: string } | undefined
+    opened?(lane: string, site: string): void // a page opens through that computer: its person reads which
+  }
+  // A bot check met and what came of it, for the usage numbers: never the site.
+  onCheck?: (e: BotCheck) => void
+  // Keeps a lane's browser open though idle: a form filled in waits there for a yes. 0: no more.
+  stay?(lane: string, ms: number): void
+  wallWaitMs?: number // how long a check that passes by itself is waited for (tests shorten it)
   downloadWaitMs?: number // how long an action waits for a download under way to finish (tests shorten it)
 }
 
@@ -324,11 +403,30 @@ type Spot = { ref: number; el: BrowserElement; via: string } | { x: number; y: n
 const LOG = 14
 const LIVE_MS = 20_000 // frames stream at full speed while it works, and a little after
 const USED_MS = 60_000 // a site it is signed in to is marked as used at most this often
+const CAPTCHA_TRIES = 3 // wrong answers; then it's the person's
+const CAPTCHA_ROUNDS = 16 // and answers in all: a site that doubts the browser goes on asking after right ones, 8 and more
+const CAPTCHA_CALLS = 48
+const SOLVING_MS = 10 * 60_000 // a site met again later starts over
+const STAY_MS = 2 * 3_600_000 // a page with a click waiting for approval is kept as it is this long
+const HELD_MS = 10 * 60_000 // an approved click waits this long for its captcha
+const ALLOWED_MS = 30 * 60_000 // what one "allow" covers: this piece of work, not the site for good
+const WALL_WAIT_MS = 6000 // most checks that run by themselves are done by then
+const EXIT_MS = 7 * 86_400_000 // how long a site that needed the proxy goes straight there: sites change their minds
+const EXIT_SITES = 'browserExitSites' // the meta that keeps them, by lane and site
 const DOWNLOAD_WAIT_MS = 20_000 // a bill a click started: most are whole in a second or two
 // What an action may start a download with.
 const ACTS = new Set(['browser_open', BROWSER_CLICK, 'browser_type', 'browser_key', 'browser_back', 'browser_wait', LOGIN])
 
 const kb = (bytes: number): string => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`)
+// What a person's computer can open (tunnel.ts): a public site, on a website's ports.
+const throughHome = (url: string): boolean => {
+  try {
+    const u = new URL(url)
+    return !inside(u.hostname.replace(/^\[|\]$/g, '')) && (!u.port || PORTS.includes(Number(u.port)))
+  } catch {
+    return false
+  }
+}
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
 export class Browser {
@@ -336,6 +434,16 @@ export class Browser {
   private views = new Map<string, BrowserView>()
   private liveUntil = new Map<string, number>()
   private frames = new Map<string, { next?: string; timer?: ReturnType<typeof setTimeout> }>()
+  private solving = new Map<string, Solving>()
+  private vendorOf = new Map<string, CaptchaVendor>() // of the captcha a lane is on
+  // The last click or key a lane asked approval for with no captcha in the way, and what the form held. `yes`: it was
+  // approved, but a captcha solved before it had expired by then: it is made once that is solved again, until when.
+  private held = new Map<string, { args: string; form: string; yes?: number }>()
+  private allowed = new Map<string, { site: string; until: number }>() // the captchas this lane may answer now, once asked
+  // The last picture of the screen each lane's agent got: what a click by point is measured on. Gone once it acts.
+  private looked = new Map<string, { url: string; w: number; h: number; scrollY: number }>()
+  private waited = new Map<string, { site: string; until: number }>() // a check already waited for
+  private turned = new Map<string, number>() // a site already tried another way in a lane, and until when that stands
   private usedAt = new Map<string, number>() // when a site of a lane was last marked as used
 
   constructor(private deps: BrowserDeps) {}
@@ -399,11 +507,88 @@ export class Browser {
         title: r.title,
         ...(r.frame ? { frame: `data:image/jpeg;base64,${r.frame}` } : {}),
         ...(r.shown !== undefined ? { shown: r.shown } : {}),
+        exit: this.exitShown(lane, r.exit),
         ...(r.point ? { cursor: { ...r.point, at: Date.now() } } : {})
       },
       log
     )
     this.landed(lane, r.url)
+  }
+
+  // ---------- the way out to the internet ----------
+
+  private exitShown(lane: string, way: BrowserExit | undefined): BrowserView['exit'] {
+    if (!way || way === 'direct') return undefined
+    return { way, name: (way === 'home' ? this.deps.exits?.home(lane) : this.deps.exits?.proxy()?.label) ?? '' }
+  }
+
+  private way(lane: string): BrowserExit {
+    return this.views.get(lane)?.exit?.way ?? 'direct'
+  }
+
+  // The way every site goes unless it needs another: the person's own computer whenever it is there (they turned
+  // that on for this), and the server's address only while it isn't.
+  private usualWay(lane: string): BrowserExit {
+    if (this.deps.exits?.proxy()?.when === 'always') return 'proxy'
+    return this.deps.exits?.home(lane) !== undefined ? 'home' : 'direct'
+  }
+
+  // The way left to try from the one the lane is on: the person's computer (one that came since the page opened),
+  // then their proxy. Direct: none.
+  private otherWay(lane: string): BrowserExit {
+    const way = this.way(lane)
+    if (way === 'direct' && this.deps.exits?.home(lane) !== undefined) return 'home'
+    return way !== 'proxy' && this.deps.exits?.proxy() ? 'proxy' : 'direct'
+  }
+
+  private exitSites(): Record<string, number> {
+    try {
+      return JSON.parse(this.deps.db.meta(EXIT_SITES) || '{}') as Record<string, number>
+    } catch {
+      return {}
+    }
+  }
+
+  // Whether that site needed the proxy in this lane: it goes straight there from now on, or stops.
+  private needsExit(lane: string, site: string, needs: boolean): void {
+    const all = this.exitSites()
+    const key = `${lane} ${site}`
+    if (!site || (!needs && !(key in all))) return
+    if (needs) all[key] = Date.now() + EXIT_MS
+    else delete all[key]
+    this.deps.db.setMeta(EXIT_SITES, JSON.stringify(Object.fromEntries(Object.entries(all).filter(([, until]) => until > Date.now()).slice(-500))))
+  }
+
+  private wayTo(lane: string, url: string): BrowserExit {
+    if (!this.deps.exits) return 'direct'
+    if (this.deps.exits.proxy() && (this.exitSites()[`${lane} ${siteOf(url) ?? ''}`] ?? 0) > Date.now()) return 'proxy'
+    const way = this.usualWay(lane)
+    return way === 'home' && !throughHome(url) ? 'direct' : way
+  }
+
+  private async turn(lane: string, way: BrowserExit, url?: string): Promise<BrowserReply> {
+    const r = await this.deps.host(lane, 'exit', { way, ...(url ? { url } : {}) })
+    const exit = this.exitShown(lane, r.exit)
+    if (url && exit?.way === 'home') this.deps.exits?.opened?.(lane, siteOf(url) ?? '')
+    this.update(lane, { exit }, exit && exit.way !== this.way(lane) ? { label: L('core.browser.goingOutThrough', { name: exit.name }), detail: '' } : undefined)
+    return r
+  }
+
+  // Opens an address the way that site needs. A person's computer that can't reach it is no reason to fail.
+  private async open(lane: string, url: string): Promise<BrowserReply> {
+    const way = this.wayTo(lane, url)
+    if (way !== this.way(lane)) await this.turn(lane, way)
+    if (this.way(lane) === 'home') this.deps.exits?.opened?.(lane, siteOf(url) ?? '')
+    try {
+      return await this.deps.host(lane, 'open', { url })
+    } catch (e) {
+      if (!/ERR_(TUNNEL|PROXY)_CONNECTION/.test(String(e))) throw e
+      const now = this.way(lane)
+      if (now === 'proxy') throw new Error(L('core.browser.proxyDidntConnect', { name: this.deps.exits?.proxy()?.label ?? '' }))
+      if (now !== 'home') throw e
+      await this.turn(lane, 'direct')
+      return this.deps.host(lane, 'open', { url })
+    }
   }
 
   private live(lane: string, ms = LIVE_MS): void {
@@ -443,6 +628,8 @@ export class Browser {
   setShown(lane: string, shown: boolean): void {
     if (this.views.get(lane)?.shown === shown) return
     this.live(lane)
+    this.solving.delete(lane) // the person was on it: what is left there is a new one
+    this.held.delete(lane)
     const who = this.driver(lane)
     this.update(lane, { shown }, { label: shown ? L('core.browser.whoTookOver', { who }) : L('core.browser.whoHandedBack', { who }), detail: '' })
     if (!shown) {
@@ -497,6 +684,7 @@ export class Browser {
     const person = this.whose(lane)
     this.deps.db.removeBrowserSites({ agentId, personId: person ?? '', site })
     this.usedAt.delete(`${lane} ${site}`)
+    this.needsExit(lane, site, false)
     // A page of that site it had open is gone from the screen too.
     if (onSite(this.views.get(lane)?.url ?? '', site)) this.update(lane, { url: r.url, title: r.title, frame: undefined })
     this.deps.emit({ type: 'browser_sessions', ...(person ? { for: person } : {}) })
@@ -508,6 +696,7 @@ export class Browser {
     rmSync(this.downloads(lane), { recursive: true, force: true }) // what it downloaded goes with its history
     const person = this.views.get(lane)?.person ?? this.whose(lane)
     const had = this.views.delete(lane)
+    for (const key of Object.keys(this.exitSites())) if (key.startsWith(`${lane} `)) this.needsExit(lane, key.slice(lane.length + 1), false)
     this.liveUntil.delete(lane)
     const agentId = laneAgent(lane)
     const gone = this.deps.db.removeBrowserSites({ agentId, personId: person ?? '' })
@@ -592,9 +781,65 @@ export class Browser {
   }
 
   // After an action: the screen for the panel, and the page for the agent.
-  private async after(lane: string, r: BrowserReply, log: { label: string; detail: string }): Promise<CallToolResult> {
+  private async after(lane: string, r: BrowserReply, log: { label: string; detail: string }, asked?: string): Promise<CallToolResult> {
+    this.looked.delete(lane)
     this.seen(lane, r, log)
-    return textResult(describePage(await this.pageAfterWall(lane), { me: this.deps.me() }))
+    const refused = (p: BrowserReply): boolean => windowGetsPast(readWall(p.signs, p))
+    let page = await this.deps.host(lane, 'snapshot')
+    if (refused(page)) {
+      // On a server the address is what most sites refuse, and a home's opens them with no window at all (measured
+      // 2026-12-28 on 24 sites): the person's own computer goes first, and a window after it.
+      if (this.otherWay(lane) === 'home') page = await this.anotherWay(lane, page, asked)
+      if (refused(page)) page = await this.pageAfterWall(lane)
+      if (refused(page) && this.otherWay(lane) === 'proxy') page = await this.anotherWay(lane, page, asked)
+      if (this.way(lane) === 'proxy' && this.usualWay(lane) !== 'proxy') {
+        const none = refused(page) && !page.captcha
+        this.needsExit(lane, siteOf(asked ?? page.url) ?? '', !none)
+        if (none) await this.turn(lane, this.usualWay(lane)) // no use there: the next site doesn't go that way
+      }
+    }
+    const still = refused(page) && !page.captcha
+    return textResult([describePage(page, { me: this.deps.me() }), still ? this.exitNote(lane) : ''].filter(Boolean).join('\n\n'))
+  }
+
+  // What is left to doubt is the address the browser comes from: the page opens again through the person's own
+  // internet, or their proxy, once per site. When that is what it took, the site goes straight that way from then on.
+  private async anotherWay(lane: string, page: BrowserReply, asked?: string): Promise<BrowserReply> {
+    const site = siteOf(asked ?? page.url) ?? ''
+    const way = this.otherWay(lane)
+    const key = `${lane} ${site} ${way}`
+    const from = this.way(lane)
+    if (!site || way === 'direct' || (this.turned.get(key) ?? 0) > Date.now()) return page
+    this.turned.set(key, Date.now() + SOLVING_MS)
+    await this.turn(lane, way, asked ?? page.url)
+    if (this.way(lane) === from) return page
+    const now = await this.passing(lane, await this.deps.host(lane, 'snapshot'))
+    const was = readWall(page.signs, page)?.kind === 'blocked' ? 'blocked' : 'challenge'
+    const stuck = windowGetsPast(readWall(now.signs, now))
+    // Still stopped at home, a window is next, and says how it went.
+    if (!stuck || way === 'proxy') this.deps.onCheck?.({ kind: was, vendor: 'other', result: stuck ? 'stuck' : 'passed', window: !!now.headful, exit: way })
+    const f = await this.deps.host(lane, 'frame').catch(() => undefined)
+    if (f) this.seen(lane, f)
+    return now
+  }
+
+  // What the agent tells the person when a site refuses the address, and nothing here gets around it.
+  private exitNote(lane: string): string {
+    if (!this.deps.exits?.server) return ''
+    if (this.deps.exits.home(lane) !== undefined || this.deps.exits.proxy()) return L('core.browser.refusedThatWayToo')
+    return L('core.browser.lendYourInternet', { who: this.driver(lane) })
+  }
+
+  // Many checks run by themselves and let the page through: a few seconds here, instead of a turn of the agent's.
+  // Not one with a box or a puzzle, which waits for someone.
+  private async passing(lane: string, page: BrowserReply): Promise<BrowserReply> {
+    const end = Date.now() + (this.deps.wallWaitMs ?? WALL_WAIT_MS)
+    const running = (p: BrowserReply): boolean => !p.captcha && readWall(p.signs, p)?.kind === 'challenge'
+    while (running(page) && Date.now() < end) {
+      await sleep(400)
+      page = await this.deps.host(lane, 'snapshot').catch(() => page)
+    }
+    return page
   }
 
   // The page as the agent gets it, with the one wall a window gets past tried first: a bot check or a
@@ -603,15 +848,186 @@ export class Browser {
   // the wall with the note that says a window didn't help — instead of the looping.
   private async pageAfterWall(lane: string): Promise<BrowserReply> {
     const snap = await this.deps.host(lane, 'snapshot')
-    if (snap.headful || !windowGetsPast(readWall(snap.signs, snap))) return snap
-    const w = await this.deps.host(lane, 'headful').catch(() => undefined)
-    return w?.headful ? this.deps.host(lane, 'snapshot').catch(() => snap) : snap
+    const wall = readWall(snap.signs, snap)
+    if (!wall || !windowGetsPast(wall)) return snap
+    let page = snap
+    if (!snap.headful) {
+      const w = await this.deps.host(lane, 'headful').catch(() => undefined)
+      if (w?.headful) page = await this.deps.host(lane, 'snapshot').catch(() => snap)
+    }
+    const site = siteOf(snap.url) ?? ''
+    const before = this.waited.get(lane)
+    if (before?.site === site && before.until > Date.now()) return page
+    this.waited.set(lane, { site, until: Date.now() + SOLVING_MS })
+    page = await this.passing(lane, page)
+    const still = windowGetsPast(readWall(page.signs, page))
+    // One that shows a captcha is told once that is over (captcha below).
+    if (!page.captcha) this.deps.onCheck?.({ kind: wall.kind as 'challenge' | 'blocked', vendor: 'other', result: still ? 'stuck' : 'passed', window: !!page.headful, exit: this.way(lane) })
+    return page
+  }
+
+  // ---------- captchas ----------
+
+  // Lets this lane answer that site's captchas for this piece of work: what the person said yes to, or the
+  // agent's own level lets through (runs.ts). For good is a rule of the agent's (captchaRule), as any "always".
+  allowCaptcha(agent: Agent, site: string, opts: { profile?: string } = {}): void {
+    this.allowed.set(this.lane(agent.id, opts.profile), { site, until: Date.now() + ALLOWED_MS })
+  }
+
+  // The captcha on the page: it is waited for, its box is ticked once, and a puzzle that is left goes to the
+  // agent as a picture, if it may answer that site's. Only `moves` on that picture come back, and they land on
+  // the captcha or nowhere (chrome-captcha.ts).
+  private async captcha(id: string, agent: Agent, args: Record<string, unknown>, step: { label: string; detail: string }, ctx: Ctx): Promise<BrowserOutcome> {
+    const now = Date.now()
+    const here = siteOf(this.views.get(id)?.url ?? '') ?? ''
+    let s = this.solving.get(id)
+    if (!s || s.site !== here || s.until < now) s = undefined
+    const may = (site: string): boolean => {
+      const a = this.allowed.get(id)
+      return !!a && a.site === site && a.until > now
+    }
+    let moves: CaptchaMove[] | undefined
+    if (args['moves'] !== undefined) {
+      if (!s?.size || !may(here)) return { result: textResult(L('core.browser.captchaLookFirst', { tool: CAPTCHA }), true) }
+      if (this.spent(s)) return this.giveUp(id, s)
+      moves = readMoves(args['moves'], s.size)
+      if (!moves) return { result: textResult(L('core.browser.captchaMovesWrong', { w: s.size.w, h: s.size.h }), true) }
+    } else if (s && this.spent(s)) return this.giveUp(id, s)
+    let r = await this.deps.host(id, 'captcha', moves ? { moves, final: args['final'] === true } : { tick: true })
+    // Answered too slowly, the puzzle closes and leaves its box to tick again: that is no refusal.
+    const closed = !!moves && !!s && r.captcha?.part === 'checkbox'
+    if (closed) {
+      r = await this.deps.host(id, 'captcha', { tick: true })
+    }
+    this.seen(id, r, step)
+    const site = siteOf(r.url) ?? ''
+    if (!s || s.site !== site) this.solving.set(id, (s = { site, tries: 0, rounds: 0, calls: 0, until: now + SOLVING_MS }))
+    if (moves) {
+      s.calls++
+      if ((closed || args['final'] === true) && r.captcha) {
+        s.rounds++
+        // One that doesn't say counts as refused, except hCaptcha's, whose right answers bring a second page.
+        if (!closed && (r.captchaWrong ?? r.captcha.vendor !== 'hcaptcha')) s.tries++
+      }
+    }
+    let left = r.captcha
+    const said = (result: BotCheck['result'], vendor: CaptchaVendor): void => this.deps.onCheck?.({ kind: 'captcha', vendor, result, window: !!r.headful, exit: this.way(id) })
+    const vendor = r.captchaWas ?? (moves ? this.vendorOf.get(id) : undefined)
+    let page: BrowserReply | undefined
+    if (!left) {
+      // A page that is only the check takes the answer and thinks about it: it passed once the page behind it is here.
+      // Nor when it is still blank, on its way in.
+      const checking = (p: BrowserReply): boolean => !p.captcha && ['challenge', 'empty'].includes(readWall(p.signs, p)?.kind ?? '')
+      page = await this.deps.host(id, 'snapshot')
+      for (const end = Date.now() + (this.deps.wallWaitMs ?? WALL_WAIT_MS) * 2; vendor && checking(page) && Date.now() < end; ) {
+        await sleep(500)
+        page = await this.deps.host(id, 'snapshot').catch(() => page!)
+      }
+      if (vendor && readWall(page.signs, page)?.kind === 'challenge') return this.boxStays(id, s, vendor, site, !!r.headful)
+    }
+    if (!left) {
+      this.solving.delete(id)
+      this.vendorOf.delete(id)
+      if (vendor) said(moves ? 'solved' : 'ticked', vendor)
+      const held = this.held.get(id)
+      if (vendor && held?.yes) {
+        this.held.delete(id)
+        if (held.yes > now && held.form === formOf(page!)) {
+          const t0 = Date.now()
+          const done = await this.approvedNow(id, JSON.parse(held.args) as Record<string, unknown>)
+          const file = done.ok ? await this.downloaded(id, t0) : undefined
+          return { result: textResult([L('core.browser.captchaPassedAndClicked', { ok: done.ok }), done.text, file].filter(Boolean).join('\n'), !done.ok), detail: site }
+        }
+      }
+      return { result: textResult(`${vendor ? L('core.browser.captchaPassed') : L('core.browser.noCaptchaHere', { driver: this.driver(id) })}\n${describePage(page!, { me: this.deps.me() })}`), detail: site }
+    }
+    this.vendorOf.set(id, left.vendor)
+    if (left.part === 'checkbox' && !r.headful && !r.shown) {
+      const w = await this.boxInWindow(id)
+      if (w) {
+        this.seen(id, w.r)
+        if (!w.r.captcha) {
+          this.solving.delete(id)
+          this.vendorOf.delete(id)
+          this.deps.onCheck?.({ kind: 'captcha', vendor: left.vendor, result: w.ticked ? 'ticked' : 'passed', window: true, exit: this.way(id) })
+          // A new page: what was filled in is gone, and so is what the person had approved to press on it.
+          return { result: textResult(`${L('core.browser.captchaPassedInWindow')}\n${describePage(await this.deps.host(id, 'snapshot'), { me: this.deps.me() })}`), detail: site }
+        }
+        r = w.r
+        left = w.r.captcha
+      }
+    }
+    if (left.part === 'checkbox') return this.boxStays(id, s, left.vendor, site, !!r.headful)
+    if (!may(site)) return this.askCaptcha(agent, ctx, r, left, site)
+    if (this.spent(s)) return this.giveUp(id, s)
+    if (!r.picture) return { result: textResult(L('core.browser.iCouldntSeeTheScreen'), true) }
+    s.size = { w: r.picture.w, h: r.picture.h }
+    return {
+      result: {
+        content: [
+          { type: 'image', data: r.picture.data, mimeType: 'image/jpeg' },
+          { type: 'text', text: L('core.browser.captchaPuzzle', { name: CAPTCHA_NAMES[left.vendor], site, driver: this.driver(id), w: s.size.w, h: s.size.h, tries: CAPTCHA_TRIES - s.tries, state: r.captchaWrong ? 'wrong' : s.calls > 0 ? 'next' : 'first' }) }
+        ]
+      },
+      detail: site
+    }
+  }
+
+  // A box that wouldn't take a browser with no window: the page opens again in a real one, where many sites show no
+  // box at all, and one that shows is ticked there. Once per site, as for any wall. Nothing: there is no window to be had.
+  private async boxInWindow(id: string): Promise<{ r: BrowserReply; ticked: boolean } | undefined> {
+    const w = await this.deps.host(id, 'headful').catch(() => undefined)
+    if (!w?.headful) return undefined
+    let page = await this.deps.host(id, 'snapshot')
+    // A site shows its box only once it has looked at the browser.
+    for (const end = Date.now() + (this.deps.wallWaitMs ?? WALL_WAIT_MS); !page.captcha && Date.now() < end; ) {
+      await sleep(400)
+      page = await this.deps.host(id, 'snapshot').catch(() => page)
+    }
+    return { r: page.captcha ? await this.deps.host(id, 'captcha', { tick: true }) : await this.deps.host(id, 'frame'), ticked: !!page.captcha }
+  }
+
+  private boxStays(id: string, s: Solving, vendor: CaptchaVendor, site: string, window: boolean): BrowserOutcome {
+    s.tries++
+    this.deps.onCheck?.({ kind: 'captcha', vendor, result: 'stuck', window, exit: this.way(id) })
+    return { result: textResult(L('core.browser.captchaBoxStays', { name: CAPTCHA_NAMES[vendor], driver: this.driver(id) })), detail: site }
+  }
+
+  private spent(s: Solving): boolean {
+    return s.tries >= CAPTCHA_TRIES || s.rounds >= CAPTCHA_ROUNDS || s.calls >= CAPTCHA_CALLS
+  }
+
+  private giveUp(id: string, s: Solving): BrowserOutcome {
+    const vendor = this.vendorOf.get(id)
+    if (vendor) this.deps.onCheck?.({ kind: 'captcha', vendor, result: 'stuck', window: false, exit: this.way(id) })
+    this.vendorOf.delete(id)
+    this.needsExit(id, s.site, false)
+    return { result: textResult(L('core.browser.captchaGaveUp', { site: s.site, driver: this.driver(id) }), true), detail: s.site }
+  }
+
+  private askCaptcha(agent: Agent, ctx: Ctx, page: BrowserReply, seen: CaptchaSeen, site: string): BrowserOutcome {
+    const detail = L('core.browser.solveTheCaptchaOf', { site })
+    return {
+      result: textResult(''),
+      detail: site,
+      approval: {
+        args: { url: page.url, target: L('core.browser.captchaOfSite', { site }), captcha: site, vendor: seen.vendor },
+        why: L('core.browser.captchaWhy'),
+        detail,
+        granted: !!agent.autoApprove?.includes(captchaRule(site)),
+        shot: () => (page.frame ? this.keep(agent.id, ctx, Buffer.from(page.frame, 'base64'), L('core.browser.beforeDetail', { detail }), page.url) : undefined)
+      }
+    }
   }
 
   async call(agent: Agent, name: string, args: Record<string, unknown>, ctx: Ctx): Promise<BrowserOutcome> {
     const t0 = Date.now()
     // The profile of whoever this work is for, in their own conversation with the agent; anywhere else, the team's.
     const lane = this.lane(agent.id, ctx.profile)
+    if (!LEAVES_THE_FORM.has(name)) {
+      this.held.delete(lane)
+      this.deps.stay?.(lane, 0)
+    }
     const out = await this.act(lane, agent, name, args, ctx)
     if (!ACTS.has(name) || out.approval) return out
     const said = await this.downloaded(lane, t0)
@@ -654,21 +1070,22 @@ export class Browser {
           let url = String(args['url'] ?? '').trim()
           if (url && !/^[a-z]+:/i.test(url)) url = `https://${url}`
           if (!/^https?:\/\//i.test(url)) return { result: textResult(L('core.browser.onlyHttpAndHttpsAddresses'), true) }
-          return { result: await this.after(id, await this.deps.host(id, 'open', { url }), { ...step, detail: url }) }
+          return { result: await this.after(id, await this.open(id, url), { ...step, detail: url }, url) }
         }
         case BROWSER_CLICK: {
           const target = String(args['target'] ?? '').trim()
-          if (!target) return { result: textResult(L('core.browser.missingTheTarget'), true) }
-          const page = await this.page(id, !!this.deps.jev?.on())
-          const spot = await this.locate(target, page)
-          if ('error' in spot) return { result: textResult(spot.error, true) }
+          const point = args['x'] !== undefined && args['y'] !== undefined ? { x: Number(args['x']), y: Number(args['y']) } : undefined
+          if (!target && !point) return { result: textResult(L('core.browser.missingTheTarget'), true) }
+          const page = await this.page(id, !!target && !!this.deps.jev?.on())
+          const spot = target ? await this.locate(target, page) : { error: '' }
+          if ('error' in spot) return point ? await this.clickPoint(id, agent, ctx, args, page, point, step) : { result: textResult(spot.error, true) }
           // Judged by the page's own words only, never by how the agent named it: an element with
           // no name, or a spot found only on the screen, can't be told safe, so it asks.
           const label = 'el' in spot ? spot.el.label : ''
           const named = label || L('core.browser.targetNoNameOnThePage', { target })
           this.update(id, { doing: { label: L('core.browser.clicking'), detail: named } })
-          if (!label || risky(label)) {
-            const callArgs: Record<string, unknown> = { url: page.url, target: label, ...('x' in spot && page.w && page.h ? { x: spot.x / page.w, y: spot.y / page.h } : {}), ...('el' in spot && !label ? { ref: spot.ref } : {}) }
+          if (!label || risky(label, ('el' in spot && spot.el.says) || '')) {
+            const callArgs: Record<string, unknown> = { url: page.url, target: label, ...('el' in spot && spot.el.loose ? { loose: true } : {}), ...('x' in spot && page.w && page.h ? { x: spot.x / page.w, y: spot.y / page.h } : {}), ...('el' in spot && !label ? { ref: spot.ref } : {}) }
             return this.ask(id, agent.id, ctx, page, args, callArgs, L('core.browser.clickNamed', { named }), L('core.browser.thisClickNamedNeedsApproval', { named }))
           }
           const r = await this.deps.host(id, 'click', 'el' in spot ? { ref: spot.ref } : { x: spot.x, y: spot.y })
@@ -732,16 +1149,19 @@ export class Browser {
           }
         }
         case 'browser_screenshot': {
-          const r = await this.deps.host(id, 'frame')
+          const r = await this.deps.host(id, 'frame', { toPoint: true })
           if (!r.frame) return { result: textResult(L('core.browser.iCouldntSeeTheScreen'), true) }
           this.seen(id, r, step)
+          if (r.w && r.h) this.looked.set(id, { url: r.url, w: r.w, h: r.h, scrollY: r.scrollY ?? 0 })
           const artifact = args['show'] === true ? this.keep(agent.id, ctx, Buffer.from(r.frame, 'base64'), r.title || r.url, r.url) : undefined
           return {
-            result: { content: [{ type: 'image', data: r.frame, mimeType: 'image/jpeg' }, { type: 'text', text: L('core.browser.screenOfUrl', { url: r.url, hasArtifact: !!artifact }) }] },
+            result: { content: [{ type: 'image', data: r.frame, mimeType: 'image/jpeg' }, { type: 'text', text: [L('core.browser.screenOfUrl', { url: r.url, hasArtifact: !!artifact }), r.w && r.h ? L('core.browser.pointAtThePicture', { w: r.w, h: r.h, tool: BROWSER_CLICK }) : ''].filter(Boolean).join(' ') }] },
             artifact,
             ...(r.title ? { title: r.title } : {})
           }
         }
+        case CAPTCHA:
+          return await this.captcha(id, agent, args, step, ctx)
         case BROWSER_DOWNLOADS: {
           const folder = this.downloads(id)
           const files = listDownloads(folder).slice(0, 30)
@@ -792,6 +1212,26 @@ export class Browser {
     }
   }
 
+  // A click on a point of the last picture: for what the page shows and the list can't have (a map, a drawing, a
+  // frame). Judged by the words of the page right under it, never by the agent's: where there are none, it asks.
+  private async clickPoint(id: string, agent: Agent, ctx: Ctx, args: Record<string, unknown>, page: BrowserReply, at: { x: number; y: number }, step: { label: string; detail: string }): Promise<BrowserOutcome> {
+    const saw = this.looked.get(id)
+    if (!saw || !sameUrl(saw.url, page.url) || saw.w !== page.w || saw.h !== page.h || saw.scrollY !== (page.scrollY ?? 0)) return { result: textResult(L('core.browser.pointLookFirst', { tool: 'browser_screenshot' }), true) }
+    if (!(at.x >= 0 && at.y >= 0 && at.x < saw.w && at.y < saw.h)) return { result: textResult(L('core.browser.pointOutside', { w: saw.w, h: saw.h }), true) }
+    const box = page.captcha?.box
+    // A captcha has a tool of its own, with its own permission.
+    if (box && at.x >= box.x && at.y >= box.y && at.x <= box.x + box.w && at.y <= box.y + box.h) return { result: textResult(L('core.browser.captchaOnThisPage', { name: CAPTCHA_NAMES[page.captcha!.vendor], tool: CAPTCHA }), true) }
+    const { under } = await this.deps.host(id, 'at', at)
+    const label = under?.label ?? ''
+    const named = label || L('core.browser.pointWithNoName')
+    this.update(id, { doing: { label: L('core.browser.clicking'), detail: named } })
+    if (!under || !label || risky(label, under.says)) {
+      const callArgs = { url: page.url, target: label, x: at.x / saw.w, y: at.y / saw.h, scrollY: saw.scrollY, ...(under ? { mark: under.mark } : {}) }
+      return this.ask(id, agent.id, ctx, page, args, callArgs, L('core.browser.clickNamed', { named }), L('core.browser.thisClickNamedNeedsApproval', { named }))
+    }
+    return { result: await this.after(id, await this.deps.host(id, 'click', at), { ...step, detail: label }), detail: label }
+  }
+
   // The saved login of the page's exact origin, typed by the app into the fields the agent named by
   // number. The agent never gets the password: not in what it's told, not in the step, not on the
   // page (a field holding it reads as dots, see SECRETS in shared/page.ts).
@@ -838,6 +1278,9 @@ export class Browser {
   // An action that waits for me: the screen as it is now, kept with the request.
   private async ask(id: string, agentId: string, ctx: Ctx, page: BrowserReply, args: Record<string, unknown>, callArgs: Record<string, unknown>, detail: string, said: string): Promise<BrowserOutcome> {
     const shot = page.frame ? { frame: page.frame } : await this.deps.host(id, 'frame')
+    const as = await this.deps.host(id, 'snapshot')
+    this.deps.stay?.(id, STAY_MS)
+    if (!as.captcha) this.held.set(id, { args: JSON.stringify(callArgs), form: formOf(as) })
     const artifact = shot.frame ? this.keep(agentId, ctx, Buffer.from(shot.frame, 'base64'), L('core.browser.beforeDetail', { detail }), page.url) : undefined
     const why = typeof args['reason'] === 'string' ? args['reason'].trim() : ''
     return { result: textResult(said), artifact, approval: { args: callArgs, why: why || `${detail} ${L('core.browser.on')} ${page.title || page.url}`, detail } }
@@ -845,12 +1288,38 @@ export class Browser {
 
   // An approved click or key: only on the same page, on the element with that text (or the same spot),
   // and in the profile it was asked in (`profile`: the person's whose approval it was, when it was theirs alone).
-  async approved(agent: Agent, args: Record<string, unknown>, opts: { profile?: string } = {}): Promise<{ ok: boolean; text: string }> {
+  // `later`: not made yet, and it will be by itself once the captcha that expired meanwhile is solved.
+  async approved(agent: Agent, args: Record<string, unknown>, opts: { profile?: string } = {}): Promise<{ ok: boolean; text: string; later?: boolean }> {
+    // A site's captchas: allowed from here, and the agent goes on (it needs to see the puzzle as it is then).
+    if (typeof args['captcha'] === 'string') {
+      this.allowCaptcha(agent, args['captcha'], opts)
+      return { ok: true, text: L('core.browser.captchaAllowed', { site: args['captcha'], tool: CAPTCHA }) }
+    }
     const t0 = Date.now()
     const lane = this.lane(agent.id, opts.profile)
+    this.deps.stay?.(lane, 0)
+    const waits = await this.waitsForCaptcha(lane, args)
+    if (waits === 'yes') return { ok: true, later: true, text: L('core.browser.captchaExpiredMeanwhile', { tool: CAPTCHA }) }
+    this.held.delete(lane)
+    if (waits === 'changed') return { ok: false, text: L('core.browser.formChangedMeanwhile') }
     const done = await this.approvedNow(lane, args)
     const said = done.ok ? await this.downloaded(lane, t0) : undefined
     return said ? { ...done, text: `${done.text}\n${said}` } : done
+  }
+
+  // A solved captcha is good for some 2 minutes, and a person may take longer to approve what comes after it.
+  // Clicked like that the form is refused, and asking again would only start the same over.
+  private async waitsForCaptcha(lane: string, args: Record<string, unknown>): Promise<'yes' | 'no' | 'changed'> {
+    const held = this.held.get(lane)
+    if (held?.args !== JSON.stringify(args)) return 'no'
+    const now = await this.deps.host(lane, 'snapshot').catch(() => undefined)
+    if (!now?.captcha || !sameUrl(now.url, String(args['url'] ?? ''))) return 'no'
+    if (held.form !== formOf(now)) return 'changed' // it loaded again, or was written over: not what was approved
+    held.yes = Date.now() + HELD_MS
+    // The person let it solve this site's before: that is still the same piece of work.
+    const may = this.allowed.get(lane)
+    if (may && may.site === siteOf(now.url)) may.until = Date.now() + ALLOWED_MS
+    return 'yes'
   }
 
   private async approvedNow(lane: string, args: Record<string, unknown>): Promise<{ ok: boolean; text: string }> {
@@ -862,10 +1331,17 @@ export class Browser {
       if (!sameUrl(snap.url, url)) return { ok: false, text: L('core.browser.pageChangedSinceTheRequest', { url: snap.url }) }
       let r: BrowserReply
       const key = typeof args['key'] === 'string' ? args['key'] : undefined
-      if (typeof args['x'] === 'number' && typeof args['y'] === 'number' && snap.w && snap.h) r = await this.deps.host(lane, 'click', { x: args['x'] * snap.w, y: args['y'] * snap.h })
-      else {
+      if (typeof args['x'] === 'number' && typeof args['y'] === 'number' && snap.w && snap.h) {
+        const at = { x: args['x'] * snap.w, y: args['y'] * snap.h }
+        // What was under the point is still there, in the same place: the approval was for that.
+        if (typeof args['mark'] === 'string') {
+          const under = args['scrollY'] === (snap.scrollY ?? 0) ? (await this.deps.host(lane, 'at', at)).under : undefined
+          if (under?.mark !== args['mark'] || norm(under.label) !== norm(target)) return { ok: false, text: L('core.browser.pointMoved', { tool: 'browser_screenshot' }) }
+        }
+        r = await this.deps.host(lane, 'click', at)
+      } else {
         // An element with no name is the same one only at the same number, still with no name.
-        const same = target ? (snap.elements ?? []).filter((e) => norm(e.label) === norm(target)) : (snap.elements ?? []).filter((e) => e.ref === args['ref'] && !e.label)
+        const same = target ? (snap.elements ?? []).filter((e) => norm(e.label) === norm(target) && !!e.loose === !!args['loose']) : (snap.elements ?? []).filter((e) => e.ref === args['ref'] && !e.label && !!e.loose === !!args['loose'])
         const el = same.find((e) => e.ref === args['ref']) ?? same.find((e) => e.inView) ?? same[0]
         if (!el) return { ok: false, text: L('core.browser.refIsNoLongerOnThePageNothing', { target, hasTarget: !!target, ref: !target ? String(args['ref']) : undefined }) }
         // A key on a field: back in the field, then the key. On a button, Enter or Space is its click.
