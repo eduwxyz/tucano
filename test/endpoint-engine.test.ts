@@ -20,7 +20,7 @@ const agent = (id: string, extra: Partial<Agent> = {}): Agent => ({ id, name: id
 // An address in OpenAI's format, scripted: each call to /chat/completions gets the next answer, streamed
 // as server-sent events, and what was sent is kept.
 type Reply = { status?: number; error?: string; chunks?: object[] }
-function provider(replies: ((body: { messages: { role: string; content: unknown; tool_calls?: unknown[]; tool_call_id?: string }[]; tools?: { function: { name: string } }[]; model: string }) => Reply)[]) {
+function provider(replies: ((body: { messages: { role: string; content: unknown; tool_calls?: unknown[]; tool_call_id?: string }[]; tools?: { function: { name: string } }[]; model: string; reasoning_effort?: string }) => Reply)[]) {
   const sent: { url: string; headers: Record<string, string>; body: Parameters<(typeof replies)[number]>[0] }[] = []
   const f = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body))
@@ -188,6 +188,60 @@ describe('an agent on an endpoint, with no harness', () => {
     await r.idle()
     expect(p.sent.map((s) => s.body.model)).toEqual(['acme/model-1', 'acme/model-2'])
     expect(reply()).toMatchObject({ text: 'da reserva', run: { status: 'done' } })
+  })
+
+  it('sends the effort the agent is set to with every call, and leaves Medium to the model', async () => {
+    db.saveAgent(agent('lia', { effort: 'high' }))
+    db.saveAgent(agent('caio', { effort: 'medium' }))
+    db.createConversation({ id: 'd1', kind: 'dm', name: 'lia', members: ['lia'] })
+    db.createConversation({ id: 'd2', kind: 'dm', name: 'caio', members: ['caio'] })
+    const p = provider([() => call('no_such_tool', {}), () => words('Pronto.'), () => words('Pronto.')])
+    const r = runner(endpointEngine(async () => ({ baseUrl: 'https://x.test/v1' }), p.f))
+    await r.send('d1', 'oi')
+    await r.idle()
+    await r.send('d2', 'oi')
+    await r.idle()
+    // Lia's two calls carry it, the one after the tool too. Caio's goes as it always did.
+    expect(p.sent.slice(0, 2).map((s) => s.body.reasoning_effort)).toEqual(['high', 'high'])
+    expect(p.sent[2]!.body).not.toHaveProperty('reasoning_effort')
+  })
+
+  it('runs without the effort on a model that refuses it, and does not try it again', async () => {
+    db.saveAgent(agent('lia'))
+    db.createConversation({ id: 'd1', kind: 'dm', name: 'lia', members: ['lia'] })
+    const p = provider([() => ({ status: 400, error: 'Unrecognized request argument supplied: reasoning_effort' }), () => words('Oi!'), () => words('Oi de novo!')])
+    const r = runner(endpointEngine(async () => ({ baseUrl: 'https://x.test/v1' }), p.f))
+    await r.send('d1', 'oi')
+    await r.idle()
+    expect(reply()).toMatchObject({ text: 'Oi!', run: { status: 'done' } })
+    await r.send('d1', 'e agora?')
+    await r.idle()
+    expect(reply()).toMatchObject({ text: 'Oi de novo!', run: { status: 'done' } })
+    expect(p.sent.map((s) => s.body.reasoning_effort)).toEqual(['low', undefined, undefined])
+  })
+
+  it('asks for High on a model that stops below Extra high', async () => {
+    db.saveAgent(agent('lia', { effort: 'xhigh' }))
+    db.createConversation({ id: 'd1', kind: 'dm', name: 'lia', members: ['lia'] })
+    const p = provider([() => ({ status: 400, error: "Unsupported value: 'xhigh'" }), () => words('Oi!'), () => words('Oi de novo!')])
+    const r = runner(endpointEngine(async () => ({ baseUrl: 'https://x.test/v1' }), p.f))
+    await r.send('d1', 'oi')
+    await r.idle()
+    await r.send('d1', 'e agora?')
+    await r.idle()
+    expect(reply()).toMatchObject({ text: 'Oi de novo!', run: { status: 'done' } })
+    expect(p.sent.map((s) => s.body.reasoning_effort)).toEqual(['xhigh', 'high', 'high'])
+  })
+
+  it('says what the endpoint said when the refusal was not about the effort', async () => {
+    db.saveAgent(agent('lia'))
+    db.createConversation({ id: 'd1', kind: 'dm', name: 'lia', members: ['lia'] })
+    const p = provider([() => ({ status: 400, error: 'This model takes 8192 tokens at most' }), () => ({ status: 400, error: 'This model takes 8192 tokens at most' })])
+    const r = runner(endpointEngine(async () => ({ baseUrl: 'https://x.test/v1' }), p.f))
+    await r.send('d1', 'oi')
+    await r.idle()
+    expect(p.sent).toHaveLength(2)
+    expect(reply().run).toMatchObject({ status: 'failed', error: expect.stringContaining('8192 tokens') })
   })
 
   it('fails plainly with no endpoint set up', async () => {

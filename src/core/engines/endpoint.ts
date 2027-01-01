@@ -12,7 +12,7 @@ import { Readable } from 'node:stream'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { L } from '../../shared/lang'
-import { CONNECTOR_TIMEOUT_MAX_S } from '../../shared/types'
+import { CONNECTOR_TIMEOUT_MAX_S, type Effort } from '../../shared/types'
 import { wholeText } from '../../shared/whole-characters'
 import type { Engine, EngineEvent, Turn, Usage } from './types'
 
@@ -39,6 +39,19 @@ const SEARCH_TOOLS = 'search_tools'
 const CALL_TOOL = 'call_tool'
 type ListedTool = { name: string; description?: string; inputSchema?: unknown; _meta?: Record<string, unknown> }
 type FunctionDef = { type: 'function'; function: { name: string; description: string; parameters: unknown } }
+
+// The agent's effort goes as OpenAI's format has it (reasoning_effort, with the same four names). What
+// each model takes is known to no list here, so these are the values to try, in order: a model that
+// stops at high gets Extra high as High, and one with no reasoning runs with none, as it did before.
+// Medium, where every agent starts, isn't sent: the model runs at its own default, which for some is
+// no reasoning at all, and asking for medium would make those slower and dearer without anyone asking.
+export function effortsToTry(effort: Effort): (Effort | undefined)[] {
+  return effort === 'medium' ? [undefined] : effort === 'xhigh' ? ['xhigh', 'high', undefined] : [effort, undefined]
+}
+// How a server refuses a field or a value it doesn't take, before running anything. Each one says it
+// in its own words, so the words aren't read: the call goes again with the next value to try, which
+// costs a refused call more when the refusal was about something else.
+const REFUSED = [400, 422]
 
 // The hidden tools that best match the words asked for: a whole name wins, then words in the name,
 // then words in the description.
@@ -188,6 +201,8 @@ const textOf = (r: unknown): string => {
 }
 
 export function endpointEngine(target: () => Promise<EndpointTarget | undefined>, f: typeof fetch = fetch): Engine {
+  // What a model took in place of an effort it refused, while the app is open: later turns skip the refused calls.
+  const took = new Map<string, Effort | undefined>()
   return {
     id: 'endpoint',
     async *run(turn: Turn): AsyncIterable<EngineEvent> {
@@ -253,12 +268,23 @@ export function endpointEngine(target: () => Promise<EndpointTarget | undefined>
       ]
       const usage: Usage = { inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 }
       let cost = 0
+      const effortKey = `${url} ${turn.model} ${turn.effort}`
+      let efforts = took.has(effortKey) ? [took.get(effortKey)] : effortsToTry(turn.effort)
+      const post = (): Promise<Response> =>
+        f(url, { method: 'POST', headers, body: JSON.stringify({ model: turn.model, messages, ...(tools.length ? { tools } : {}), ...(efforts[0] ? { reasoning_effort: efforts[0] } : {}), stream: true, stream_options: { include_usage: true } }, wholeText), signal: turn.signal })
       try {
         // No cap on the calls: the model goes on until it answers in words, or the person stops it.
         for (let step = 0; ; step++) {
           let res: Response
           try {
-            res = await f(url, { method: 'POST', headers, body: JSON.stringify({ model: turn.model, messages, ...(tools.length ? { tools } : {}), stream: true, stream_options: { include_usage: true } }, wholeText), signal: turn.signal })
+            res = await post()
+            // Only the reply's first call can be refused for the effort: the ones after it carry the same.
+            while (step === 0 && efforts.length > 1 && REFUSED.includes(res.status)) {
+              await res.body?.cancel().catch(() => {})
+              efforts = efforts.slice(1)
+              res = await post()
+              if (res.ok) took.set(effortKey, efforts[0])
+            }
           } catch (e) {
             if (turn.signal.aborted) return
             yield { type: 'error', message: L('core.engines.endpoint.iCouldntReachTheEndpoint', { host: new URL(url).host, message: e instanceof Error ? e.message : String(e) }) }
