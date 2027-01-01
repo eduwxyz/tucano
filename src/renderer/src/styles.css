@@ -6305,6 +6305,21 @@ table.csv th {
 .routine-form .row {
   gap: 8px;
 }
+/* On a phone the names of a row of choices are wider than the form: they go two by two, each as tall as a finger needs. */
+@media (max-width: 760px) {
+  .routine-form .segmented {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .routine-form .segmented button {
+    min-height: 44px;
+    overflow-wrap: anywhere;
+    padding: 4px;
+    text-align: center;
+    white-space: normal;
+  }
+}
 /* "Num horário": repeats, days and times, one row each, and what it adds up to */
 .routine-when {
   display: flex;
