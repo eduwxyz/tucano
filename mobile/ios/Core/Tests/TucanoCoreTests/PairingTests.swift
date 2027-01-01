@@ -147,6 +147,12 @@ struct NavigationTests {
         #expect(Navigation.decide(URL(string: "javascript:alert(1)")!, server: server) == .refuse)
     }
 
+    @Test("has no previews beside a domain anyone may register the like of", arguments: ["ana.com", "ana.com.br", "ana.co.uk"])
+    func noPreviews(host: String) {
+        #expect(!Navigation.isPreview(URL(string: "https://5173-\(host)/")!, of: URL(string: "https://\(host)")!))
+        #expect(Navigation.isPreview(URL(string: "https://5173-tucano.\(host)/")!, of: URL(string: "https://tucano.\(host)")!))
+    }
+
     @Test("knows its previews from look-alikes")
     func previews() {
         #expect(Navigation.isPreview(URL(string: "https://5173-ana.pro.tucano.sh/")!, of: server))

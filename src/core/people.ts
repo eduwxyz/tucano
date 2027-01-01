@@ -49,7 +49,8 @@ export const dmOwner = (c: Pick<Conversation, 'kind' | 'owner'>, ownerId: string
 // The person an agent belongs to (its approvals are theirs), while they have access.
 export const agentOwner = (db: Db, agentId: string): Person | undefined => {
   const id = db.agentOwnerId(agentId)
-  return id ? db.person(id) : undefined
+  const person = id ? db.person(id) : undefined
+  return person && (!restricted(person) || db.once(`seesAgent:${person.id}:${agentId}`, () => seesAgent(db, person, agentId))) ? person : undefined
 }
 
 // Who may decide an agent's approvals: admins, the owner, the person the agent belongs to, and
@@ -381,13 +382,29 @@ export class People {
     return this.db.once(`conversation:${id}`, () => this.db.conversationOwner(id))
   }
 
+  // Whose lent computer a connector is (one that names nobody is the owner's), read once for a list of approvals.
+  private lentBy(connectorId: string | undefined): string | undefined {
+    return connectorId ? this.lent().get(connectorId) : undefined
+  }
+  private lent(): Map<string, string | undefined> {
+    return this.db.once('lent', () => new Map(this.db.connectors().flatMap((c): [string, string | undefined][] => (nodeOf(c.url) ? [[c.id, computerOwner(this.db, c.id)]] : []))))
+  }
+
   // An approval reaches who may decide it and who asked; one in a channel, everyone who reads the
   // channel too. One from a DM, or from a conversation between two people, never goes past its
   // deciders and requester.
   canSeeApproval(person: Person, a: Approval): boolean {
     // A call on someone's own account is theirs alone: no admin, not the agent's person, no one covering.
     if (a.account) return a.account === person.id
-    if (a.requestedBy === person.id || this.db.once(`deciders:${a.agentId}`, () => deciders(this.db, a.agentId)).includes(person.id)) return true
+    if (a.requestedBy === person.id) return true
+    // A command on someone's lent computer reaches them and who asked, as canDecide has it: no admin, not the agent's person.
+    const computer = this.lentBy(a.connectorId)
+    if (computer) {
+      if (computer === person.id) return true
+      const c = this.conversationOf(a.conversationId)
+      return !!c && c.kind !== 'dm' && !c.pair && this.canSeeConversation(person, c)
+    }
+    if (this.db.once(`deciders:${a.agentId}`, () => deciders(this.db, a.agentId)).includes(person.id)) return true
     const c = this.conversationOf(a.conversationId)
     return !!c && c.kind !== 'dm' && !c.pair && this.canSeeConversation(person, c)
   }
@@ -630,7 +647,7 @@ export class People {
     // A call on someone's own account (a connector each person connects) is theirs alone to allow.
     if (a.account) return a.account === person.id
     // A command or a click on someone's lent computer is theirs alone to allow.
-    const computer = computerOwner(this.db, a.connectorId)
+    const computer = this.lentBy(a.connectorId)
     if (computer) return computer === person.id
     // A WhatsApp message goes out as the number's owner: admins alone, whoever asked or looks after the agent.
     if (a.connectorId === 'whatsapp') return isAdmin(person)
