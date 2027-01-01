@@ -6,8 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, Conversation, Settings } from '../src/shared/types'
 import type { State, View } from '../src/renderer/src/store'
 
-const { window, document } = parseHTML('<!doctype html><html><body><div class="sidebar"><button id="nav">x</button></div><div class="notices"><button id="aviso">x</button></div><main><p id="texto">x</p><button id="botao" data-use="agent_talk">x</button><button id="outro" data-use="segredo">x</button><input id="campo"></main><aside class="side-panel side-panel--work"><header class="work-panel__head"><button id="fechar">x</button></header><button id="linha" data-use="code_line">x</button></aside></body></html>')
-Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Element: window.Element, Node: window.Node })
+const { window, document } = parseHTML('<!doctype html><html><body><div class="sidebar"><button id="nav">x</button></div><div class="notices"><button id="aviso">x</button></div><main><p id="texto">x</p><button id="botao" data-use="agent_talk">x</button><button id="outro" data-use="segredo">x</button><input id="campo"></main><aside class="side-panel side-panel--work"><header class="work-panel__head"><button id="fechar">x</button></header><button id="linha" data-use="code_line">x</button></aside><button id="nomeado" data-ui="Board.newTask"><b id="dentro">Contrato da Ana</b></button><div data-ui-of="Pages.AgentPage.patch_modelId"><button id="opcao" role="option" data-ui="Select.Row.onPick">x</button></div><input id="nome" data-ui="Board.name"><select id="lista" data-ui="Board.sort"></select></body></html>')
+Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Element: window.Element, Node: window.Node, screen: { width: 1440, height: 900 }, devicePixelRatio: 2 })
 const call = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('../src/renderer/src/rpc', async (original) => ({ ...(await original<typeof import('../src/renderer/src/rpc')>()), call }))
 
@@ -15,7 +15,8 @@ let state: State
 let changed = (): void => {}
 vi.mock('../src/renderer/src/store', async (original) => ({ ...(await original<typeof import('../src/renderer/src/store')>()), getState: () => state, subscribe: (f: () => void) => ((changed = f), () => {}) }))
 const real = await vi.importActual<typeof import('../src/renderer/src/store')>('../src/renderer/src/store')
-const { askedForChange, keptUsage, look, onKey, onPress, openedWindow, resetUsage, screenOf, searchClosed, sendUsage, startUsage, used } = await import('../src/renderer/src/usage')
+const { askedForChange, keptUsage, look, onChange, onKey, onPress, openedWindow, resetUsage, screenOf, searchClosed, sendUsage, startUsage, used } = await import('../src/renderer/src/usage')
+const { finishOnboarding, keptControls, onboardingStep } = await import('../src/renderer/src/usage-onboarding')
 
 const settings = (p: Partial<Settings> = {}): Settings => ({ ...real.getState().settings, telemetryOn: true, onboarding: { done: true }, ...p })
 const conv = (id: string, p: Partial<Conversation> = {}): Conversation => ({ id, kind: 'channel', name: id, members: [], ...p }) as Conversation
@@ -162,6 +163,60 @@ describe('what is pressed and closed', () => {
   })
 })
 
+describe('the path', () => {
+  const full = (p: Partial<Settings> = {}): void => void (state = { ...state, settings: settings(p) })
+  const path = (): string[] => keptUsage().map((e) => [e.name, e.props['control'] ?? e.props['window'] ?? e.props['screen'] ?? e.props['feature'], e.props['how']].filter(Boolean).join(' '))
+
+  it('is every control used, by its name in the code, in the order it happened', () => {
+    full()
+    go({ kind: 'board' })
+    press('dentro')
+    const close = openedWindow('routine')
+    press('opcao')
+    key('A', 'nome')
+    key('n', 'nome')
+    press('nomeado')
+    key('a', 'nome') // gone into again
+    onChange({ target: el('lista') })
+    press('texto') // nothing there
+    wait(1_000)
+    close(true)
+    expect(path()).toEqual(['screen_opened board', 'control_used Board.newTask press', 'window_opened routine', 'control_used Select.Row.onPick choose', 'control_used Board.name type', 'control_used Board.newTask press', 'control_used Board.name type', 'control_used Board.sort choose', 'window_closed routine'])
+    expect(of('control_used')[1]).toEqual({ control: 'Select.Row.onPick', of: 'Pages.AgentPage.patch_modelId', how: 'choose', screen: 'board', window: 'routine' })
+    expect(of('control_used')[0]).not.toHaveProperty('window')
+    const at = keptUsage().map((e) => e.at)
+    expect(new Set(at).size).toBe(at.length) // no two at once: their order is in their times
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(JSON.stringify(keptUsage())).not.toContain('Ana')
+  })
+
+  it('is handed over with how long ago each was', () => {
+    full()
+    go({ kind: 'board' })
+    wait(4_000)
+    press('nomeado')
+    wait(1_000)
+    sendUsage()
+    const { events } = (call.mock.calls[0] as unknown as [string, { events: { name: string; ago: number }[] }])[1]
+    expect(events.map((e) => [e.name, e.ago])).toEqual([['screen_opened', 5_000], ['control_used', 1_000]])
+  })
+
+  it('of the introduction waits for its answer, apart', () => {
+    full({ telemetryOn: false, onboarding: { done: false } })
+    onboardingStep('goal', 'viewed')
+    press('nomeado')
+    expect(keptUsage()).toEqual([])
+    expect(keptControls()).toEqual([{ control: 'Board.newTask', how: 'press', step: 'goal' }])
+    finishOnboarding(false, 'leve', undefined)
+    expect(keptControls()).toEqual([])
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it('knows the screen that makes an agent, however it is opened', () => {
+    expect([{ kind: 'tuca' }, { kind: 'tuca', making: true }, { kind: 'tuca', byHand: true }].map((v) => screenOf({ ...state, view: v as View }))).toEqual(['chat_tuca', 'agent_new', 'agent_new'])
+  })
+})
+
 describe('the panel beside the conversation', () => {
   const show = (panel: State['panel']): void => {
     state = { ...state, panel }
@@ -216,11 +271,13 @@ describe('what is kept and sent', () => {
 
   it('goes in one call, and a minute holds only so many', () => {
     go({ kind: 'board' })
-    for (let i = 0; i < 200; i++) used('look_try')
-    expect(keptUsage()).toHaveLength(60)
+    for (let i = 0; i < 300; i++) used('look_try')
+    expect(keptUsage()).toHaveLength(240)
     sendUsage()
     expect(call).toHaveBeenCalledTimes(1)
     expect(call.mock.calls[0]).toEqual(['trackUsage', { events: expect.any(Array) }])
+    sendUsage()
+    sendUsage()
     expect(keptUsage()).toEqual([])
     wait(61_000)
     used('look_try')

@@ -9,6 +9,7 @@ export type MiniAppDataOp = { op: 'list' } | { op: 'put'; id: string; value: unk
 export type MiniAppDataChange = { op: 'put'; id: string; value: unknown; by?: string; at: number } | { op: 'remove'; id: string; at: number }
 import type { HermesPreview } from './hermes-import'
 import type { Lang } from './lang'
+import type { PanelView } from './panels'
 import type { HookCheck, HookService, RoutineCalls, ExecutionFilter, ExecutionPage, ExecutionStep, TracesTest, TracesView, MessageHit, Specialty } from './types'
 import type { ProxyWhen } from './exit'
 import type { BackupSummary, RestorePreview, WikiChange, WikiGitSetup, WikiGitStatus, WikiGitTest, WikiHit, WikiPage, WikiImport, WikiPageInfo, WikiReview, WikiSource, WikiVersion, NodeInfo, NodeLogEntry } from './types'
@@ -422,6 +423,11 @@ export interface Api {
   survey(p: { lang?: Lang }): Promise<SurveyView | null>
   // A choice (kept the moment it's clicked), the same choice with its comment, or dismiss: "Não quero responder".
   answerSurvey(p: { survey: string; choice?: string; comment?: string; dismiss?: boolean; lang?: Lang }): Promise<void>
+  // The owner's: the panel to show now (core/panels.ts), or none. Shown, gone through or closed, it is told so; an answer
+  // goes to tucano.sh with the install's id, and an email goes alone.
+  panel(p: { lang?: Lang }): Promise<PanelView | null>
+  panelWent(p: { id: string; what: 'shown' | 'finished' | 'closed' }): void
+  answerPanel(p: { id: string; step: string; value: string[]; lang?: Lang }): Promise<void>
   // What the window saw that only it sees (the introduction's screens), for the usage data: checked against
   // the events a window may send (shared/usage-telemetry.ts) and dropped unless it's on.
   trackUsage(p: { events: UsageEventInput[] }): void
@@ -431,6 +437,7 @@ export interface Api {
 export interface UsageEventInput {
   name: string
   props?: Record<string, unknown>
+  ago?: number // how long before this call it happened, in milliseconds: a window hands over what it saw every few seconds
 }
 
 // A survey as the app shows it, already in the person's language (core/feedback.ts).

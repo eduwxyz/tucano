@@ -132,7 +132,7 @@ const modelLabel = (o: ModelOption): string => (o.hint ? `${o.label} · ${o.hint
 
 // A model to run with: the harness, then its model from the list, or another by name.
 // jev adds TypeSafe's Jev (the router). Engines limits the harnesses offered.
-export function ModelPicker({ value, onChange, engines, jev }: { value: string; onChange: (v: string) => void; engines?: EngineId[]; jev?: boolean }): ReactNode {
+export function ModelPicker({ value, onChange, engines, jev, 'data-ui': of }: { value: string; onChange: (v: string) => void; engines?: EngineId[]; jev?: boolean; 'data-ui'?: string }): ReactNode {
   const usable = useStore((s) => usableEngines(s.settings))
   const statuses = useStore((s) => s.settings.engines)
   const choices = (engines ?? usable).filter((e) => usable.includes(e))
@@ -174,9 +174,10 @@ export function ModelPicker({ value, onChange, engines, jev }: { value: string; 
       </p>
     )
   return (
-    <div className="model-picker">
+    <div className="model-picker" data-ui-of={of}>
       {!fixed && (
         <Select
+          data-ui={of}
           value={value === 'jev' ? 'jev' : engine}
           onChange={(v) => {
             setTyping(false)
@@ -191,6 +192,7 @@ export function ModelPicker({ value, onChange, engines, jev }: { value: string; 
       {value !== 'jev' && engine && (
         <>
           <Select
+            data-ui={of}
             className="grow"
             value={other ? OTHER : inList ? value : null}
             tooltip={tooltipModelName || undefined}
@@ -293,7 +295,7 @@ function HarnessRow({ engine, st, picked, toggle }: { engine: EngineId; st: Engi
         ) : found && st.route ? (
           <span className={`tag ${ROUTE()[st.route].tone}`}>{ROUTE()[st.route].label}</span>
         ) : st.installed ? (
-          <span className="tag tag--warn">{L('ui.harness.notSignedIn2')}</span>
+          <span className="tag tag--warn">{st.noModels ? L('ui.harness.noModels') : L('ui.harness.notSignedIn2')}</span>
         ) : null}
         {/* A harness that signs in to providers lists models already (OpenCode 2 its free ones, with no
             sign-in), so Entrar never shows: this adds one more, OpenCode Go or a key of the person's. */}

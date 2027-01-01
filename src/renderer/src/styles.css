@@ -1754,6 +1754,31 @@ p.group-start__title {
 .msg--grouped {
   padding-top: 1px;
 }
+/* Where the conversation turns a day: a word between two hairlines, as quiet as a thread's count of replies. */
+.day-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: var(--chat-w);
+  margin: 0 auto;
+  padding: 14px 28px 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.day-divider::before,
+.day-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+/* The first thing in the list has the list's own room over it. */
+.messages > .day-divider:first-child {
+  padding-top: 0;
+}
 .msg__body {
   min-width: 0;
 }
@@ -4726,6 +4751,9 @@ body.is-resizing webview {
   padding-top: 14px;
 }
 .side-panel--thread .msg {
+  padding-inline: 16px;
+}
+.side-panel--thread .day-divider {
   padding-inline: 16px;
 }
 .side-panel--thread .system-line {
@@ -12412,6 +12440,7 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   font-size: 13px;
   line-height: 1.5;
   color: var(--text-2);
+  overflow-wrap: anywhere;
 }
 .steps-card__do {
   gap: 8px;
@@ -22839,46 +22868,6 @@ button.agent-card__now:hover {
 }
 .intro-share__more .intro-link {
   font-size: 13px;
-}
-
-/* "Ajuda a gente a melhorar o Tucano?": a card in the corner, over nothing (UsageSetting.tsx UsageInvite). */
-.usage-invite {
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
-  z-index: 60;
-  display: grid;
-  gap: 7px;
-  width: min(372px, calc(100vw - 40px));
-  padding: 18px 20px 16px;
-  border: 1px solid var(--border-strong);
-  border-radius: 20px;
-  background: var(--field, var(--panel));
-  color: var(--text);
-  box-shadow: var(--shadow-lg);
-  animation: rise var(--dur-enter) var(--ease-out) backwards;
-}
-/* Never over the button that sends a message. */
-:has(.composer-wrap) > .usage-invite {
-  bottom: 136px;
-}
-.usage-invite > strong {
-  font-size: 15.5px;
-  font-weight: 660;
-  line-height: 1.3;
-  letter-spacing: -0.015em;
-}
-.usage-invite > p {
-  margin: 0;
-  color: var(--text-2);
-  font-size: 13.5px;
-  line-height: 1.5;
-}
-.usage-invite > div {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 6px;
 }
 
 /* Specializing an agent (SpecialtyParts.tsx): its fields, the study as it goes, what it knows. */

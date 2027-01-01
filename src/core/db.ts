@@ -72,6 +72,7 @@ import { toolKey, upgradeCall } from '../shared/tool-aliases'
 import type { Background } from './background'
 import type { WorkCopy } from './work-copies'
 import type { Job } from './jobs'
+import type { RoutineEvent } from './runs'
 import type { ReachRow } from './reach'
 import type { Change, Match, Stretch, Waiting } from './stale'
 import { isWorkplace } from '../shared/workplace'
@@ -3446,14 +3447,14 @@ export class Db {
 
   // ---------- a webhook routine's calls from outside (src/core/hooks-outside.ts) ----------
 
-  enqueueRoutineEvent(id: string, event: { source: string; title: string; body: string }, at: number, limit: number): boolean {
+  enqueueRoutineEvent(id: string, event: RoutineEvent, at: number, limit: number): boolean {
     const count = Number(this.db.prepare('SELECT COUNT(*) AS n FROM routine_inbox WHERE routine_id = ?').get(id)?.['n'])
     if (count >= limit) return false
     this.db.prepare('INSERT INTO routine_inbox (routine_id, ask_id, at, event) VALUES (?, ?, ?, ?)').run(id, randomUUID(), at, JSON.stringify(event))
     return true
   }
 
-  nextRoutineEvent(id: string): { askId: string; scheduledAt: number; event: { source: string; title: string; body: string } } | undefined {
+  nextRoutineEvent(id: string): { askId: string; scheduledAt: number; event: RoutineEvent } | undefined {
     const row = this.db.prepare('SELECT * FROM routine_inbox WHERE routine_id = ? ORDER BY seq LIMIT 1').get(id)
     if (!row) return undefined
     return { askId: String(row['ask_id']), scheduledAt: Number(row['at']), event: JSON.parse(String(row['event'])) }
@@ -3709,6 +3710,23 @@ export class Db {
   // Whether the owner has said their name (a server asks once).
   ownerNamed(): boolean {
     return (this.db.prepare("SELECT named FROM people WHERE role = 'owner'").get() as Row | undefined)?.['named'] === 1
+  }
+
+  // What decides whether a panel is for this Tucano (core/panels.ts). It stays here. `here`: on the person's computer,
+  // where each key of theirs is a phone; on a server a key may be a browser, so only the ones that take notifications.
+  panelFacts(here: boolean, now = Date.now()): { days: number; sent: number; phone: boolean; routines: boolean; failing: boolean; happy: boolean } {
+    const you = this.ownerId()
+    const n = (sql: string, ...args: string[]): number => Number((this.db.prepare(sql).get(...args) as Row)['n'] ?? 0)
+    const last = (this.db.prepare("SELECT json_extract(run, '$.status') AS status, json_extract(run, '$.endedAt') AS ended FROM messages WHERE author_kind = 'agent' AND run IS NOT NULL ORDER BY at DESC, id DESC LIMIT 4").all() as Row[]).filter((r) => r['ended'])
+    const wrong = last.filter((r) => r['status'] === 'failed').length
+    return {
+      days: Math.floor((now - (n('SELECT MIN(at) AS n FROM messages WHERE author_id = ?', you) || now)) / 86_400_000), // since the first thing they wrote
+      sent: n('SELECT COUNT(*) AS n FROM (SELECT 1 FROM messages WHERE author_id = ? LIMIT 10000)', you),
+      phone: here ? n('SELECT COUNT(*) AS n FROM person_keys WHERE person_id = ?', you) > 0 : this.pushTargets([you]).length > 0,
+      routines: n('SELECT COUNT(*) AS n FROM routines WHERE enabled = 1') > 0,
+      failing: last[0]?.['status'] === 'failed' && wrong >= 2 && now - Number(last[0]['ended']) < 86_400_000,
+      happy: last[0]?.['status'] === 'done' && now - Number(last[0]['ended']) < 5 * 60_000
+    }
   }
 
   // Who has access now; `removed`: also those whose access ended (kept for 30 days). With when each

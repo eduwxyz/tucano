@@ -1,8 +1,8 @@
 # Usage data (telemetry)
 
-Tucano can send anonymous usage numbers to the people who make it, so they can see how many people use it,
-whether they come back, where the introduction loses them, which screens and buttons they use and where they
-seem lost, which harnesses and models are used, how long
+Tucano can send how it is used to the people who make it, without saying by whom, so they can see how many people
+use it, whether they come back, the path they take (screens and buttons, in order) and where they stop or seem lost,
+which harnesses and models are used and on what kind of computer, how long
 agent turns take, and which kinds of errors show up. It is **opt-in** (except on Tucano Pro, see below),
 carries **nothing anyone wrote or named**, and can be turned off at any time.
 
@@ -24,8 +24,11 @@ app, a browser, the phone) never send usage data themselves, so:
 The exception is what only a window sees, which it hands to its core (the `trackUsage` call), never anywhere else:
 the introduction's screens, kept in memory until it ends with a yes, and how the app is moved around in
 (`src/renderer/src/usage.ts`), every 10 seconds. The core checks them against the same lists as everything else
-and accepts only `onboarding_step`, `onboarding_completed`, `screen_viewed`, `window_closed`, `feature_used`, `change_asked`
-and `lost_signal` that way. A window hands over 60 events a minute at most.
+and accepts only `onboarding_step`, `onboarding_completed`, `screen_viewed`, `window_closed`, `feature_used`, `change_asked`,
+`lost_signal`, `screen_opened`, `window_opened`, `control_used` and `display_daily` that way. Each comes with how long ago it
+happened, so its time is when it was done and not when it was handed over, and no two of a window's have the same: sorted by
+time, they are in the order they happened. (Before 0.9.3 they all took the time of the batch, and their order was lost.)
+A window hands over 240 events a minute at most.
 
 ## Where it goes
 
@@ -48,7 +51,7 @@ happened, since events are sent in batches. Events are deleted on their own afte
 OpenPanel's events table).
 
 Events are queued in memory and sent every 30 seconds, and when the app quits (it waits for them one second
-at most, never more). The queue keeps the newest 500. A request that fails is tried once more, then dropped.
+at most, never more). The queue keeps the newest 2,000. A request that fails is tried once more, then dropped.
 Nothing is ever written to disk, nothing waits on it, and a failure never reaches a person.
 
 ## Consent
@@ -59,9 +62,10 @@ One setting per Tucano, `telemetry` (the core's settings), changed by the **owne
 | Situation | Result |
 |---|---|
 | A new install | The introduction's last screen asks, with the box **checked**. Finishing saves `true` or `false`. |
-| Before that answer | Events are kept in memory (200 at most) and sent only on a yes; a no throws them away. |
+| Before that answer | Events are kept in memory (400 at most, and as many from the introduction's window) and sent only on a yes; a no throws them away. |
 | An install with it **off**, whether its owner was never asked or said no in an earlier version | **Off.** A few seconds after the app opens (never during the introduction or over another window), a card in the corner invites the owner once, with what goes and what never does: "Ligar" saves `true`; "Agora não" saves only `telemetryInvited`, which says nothing about consent, so it stays off and isn't asked again. Whoever answers in the introduction or with the switch from now on isn't invited. |
 | Introduction closed before its last screen | Nothing was asked: what was kept is thrown away, and it stays off. |
+| On since a version before 0.9.3, which sent less (below) | It stays on and sends everything below. Nobody is asked again: the version's notes and the privacy page say what is new, and that it can be turned off. |
 | `TUCANO_TELEMETRY_DEFAULT=on` (Tucano Pro), no setting | **On**, with notice in the plan's terms; the owner can turn it off. |
 | `DO_NOT_TRACK=1` or `true`, or `TUCANO_TELEMETRY=off` | **Off**, whatever is saved. Settings shows the switch off and disabled, with the reason. |
 | A saved value that isn't `true` or `false` | **Off.** |
@@ -81,17 +85,26 @@ Development and unpackaged builds send nothing, and neither do test runs with fa
   it; system events (routine runs, the daily inventory, an update) carry none.
 - Both are replaced when the data is turned back on. A person's id is deleted when they are purged; a duplicated
   workspace starts with none.
+- `session`: a random UUID per visit, only in memory. A visit ends after 30 minutes without the person doing
+  anything; a reply that ends by itself keeps none going. On what a window hands over and on what the core sees of that
+  person alike, so a click and what came of it are in the same visit.
 
 ## The events
 
 Every event carries `install_id`, `surface` (`desktop`, `server`, or `pro` on a server with
-`TUCANO_TELEMETRY_DEFAULT=on`), `app_version`, `os` (`mac`, `windows`, `linux`) and `schema` (`1`).
+`TUCANO_TELEMETRY_DEFAULT=on`), `app_version`, `os` (`mac`, `windows`, `linux`) and `schema` (below).
 
 Every property is checked as the event leaves (`cleanUsageEvent`): a value from a closed list, a whole number
 that is finite, not negative and within a bound, a version like `0.3.9`, or a yes/no. Anything else, and any
 property not listed for its event, is dropped. A model outside the app's own catalog (`sonnet`, `opus`,
 `fable`, `haiku`, `gpt-5.6-luna`, `gpt-5.6-terra`, `gpt-5.6-sol`) is sent as `custom`; a connector outside the
 catalog as `custom`.
+
+`schema` tells the data of the two apart: `1`, until 0.9.2, had only the first table; `2`, from 0.9.3, has both. Whoever adds
+something people weren't told about says it in the version's notes, in the introduction and in Settings (`ui.intro.sendsHowTheAppIsUsed`,
+`ui.usageSetting.sendsHowTheAppIsUsed`), here and in `site/privacidade.html`, before it goes out.
+
+### Since the start
 
 | Event | Sent by | When | Properties |
 |---|---|---|---|
@@ -120,6 +133,39 @@ catalog as `custom`.
 | `unclean_exit` | core | A start after a run that didn't end with a clean quit (a marker file in the data folder) | none |
 | `telemetry_disabled` | core | The data is turned off | none |
 
+### Since 0.9.3: the path, the computer and the models' names
+
+| Event | Sent by | When | Properties |
+|---|---|---|---|
+| `session_started` | core | A visit starts, with the first thing the person does in it | `client`, `mode`, `lang`, `theme`, `skin`, as in `app_opened` |
+| `screen_opened` | window → core | A person gets to a screen | `screen`, `from`, `door`, `mode`, as in `screen_viewed` (which tells the same visit to a screen on leaving it) |
+| `panel` | core | What came of a panel from tucano.sh ([panels.md](panels.md)) | `panel` (the name it was given there), `step` (the step's), `what` (shown, answered, button, finished, closed). Never the answer, which goes to tucano.sh only when someone gives one |
+| `window_opened` | window → core | A window over the app opens, or a panel or card that counts as one | `window`, `screen` |
+| `control_used` | window → core | A person uses a control: presses it, picks from it, or types in it (once each time they go into it) | `control` (its name in the code, below), `of` (for one shared by many screens, such as a switch: where it is), `how` (press, keyboard, choose, type), `screen`, `window` (the one it is in), `step` (in the introduction) |
+| `agent_first_reply` | core | A new agent answers for the first time, or fails to before it ever did | `engine`, `model`, `model_name`, `status`, `source`, as in `agent_created`, and `since_ms` (since it was made). Which agent never goes |
+| `computer_daily` | core | Once per local day | `os_version` (26.3, 11), `arch` (arm64, x64), `chip` (what it is sold as: `Apple M2 Pro`, `Intel Core i7-1260P`, or `other`), `cores`, `memory_gb` |
+| `display_daily` | window → core | Once per person per local day | `client`, `width`, `height`, `scale` (percent), `card` (`NVIDIA RTX 5060`, `Apple M2 Pro`, `software`, or `other`), `touch` |
+
+and `model_name` on `agent_created` and `turn_completed`, and `session` on every event of a person.
+
+**`control`** is where a control is and what it says, from the code: `Skills.newSkill`, `Pages.AgentPage.patch_effort`. The build
+writes it on the control (`data-ui`, by `scripts/lib/usage-controls.mjs`) from its file, its component and the id of its message in
+`locales/`, or else the call it makes. Nobody has to name a new button. What is written on the screen is never read, and the core
+sends only names on the list of that build. A name can change when its code does.
+
+**`model_name`** is the name typed or listed, less what isn't from a published model (`src/shared/usage-model.ts`). Word by word, only
+known makers, families, kinds, sizes and dates get through; from the first word that is none, the rest is a star:
+
+| Typed | Leaves as |
+|---|---|
+| `anthropic/claude-sonnet-4.5` | `anthropic/claude-sonnet-4.5` |
+| `qwen3-coder:30b` | `qwen3-coder:30b` |
+| `acme/llama-3-juridico` | `llama-3-*` |
+| `ft:gpt-4o:acme:contratos:8xYz` | `gpt-4o-*` |
+| `/Users/ana/modelos/qwen3-coder-30b.gguf` | `qwen3-coder-30b-*` |
+| `https://ia.acme.com.br/v1/gpt-4o` | `gpt-4o-*` |
+| `modelo-da-empresa` | `other` |
+
 `turn_completed` in detail: `duration_ms` is the reply's run, start to end; `first_output_ms`, from its start
 to the first text it wrote; `queue_ms`, from the person's message to the reply starting (first tries only);
 `start_ms`, from starting the harness to its first event; tokens come from the reply's receipt
@@ -134,6 +180,32 @@ monthly limit), `loop`, `stalled`, `computer`, `unexpected`.
 
 The lists of `action`, `setting`, `screen`, `door`, `window`, `feature` and `sign` are in
 `src/shared/usage-actions.ts`. A new call to the core has to say there whether it counts, or the app doesn't compile.
+
+## Reading the path, and the funnels
+
+`scripts/usage-report.mjs` makes one page of it: the funnel from the introduction to coming back, the one of making an agent
+(opened, touched, made, answered), the path of an install step by step in the words of the app's own buttons, and models, looks and
+computers. In Portuguese. It only reads:
+
+```bash
+TUCANO_USAGE_SQL='<a command that takes a ClickHouse query on stdin>' node scripts/usage-report.mjs --without <own install ids> --out funil.html
+```
+
+`screen_viewed` with `screen` `agent_new` counts the screen that makes an agent only from 0.9.3 on; before, most of it was told as `chat_tuca`.
+
+## Counting a card or a window of one's own
+
+Shown, pressed and closed come from one call. Add its name to `WINDOWS` (`usage-actions.ts`), then:
+
+```ts
+useEffect(() => {
+  const closed = openedWindow('pro_offer') // window_opened
+  return () => closed(used.current) // window_closed, with how long it stayed and whether it was used
+}, [])
+```
+
+What is pressed in it is in `control_used` by itself, with `window` `pro_offer`. A button marked
+`data-use` is also counted by its own name, in `feature_used`.
 
 ## Reading whether people get lost
 
@@ -176,8 +248,10 @@ The iPhone and Android apps tell none of this: only the desktop app and the brow
 
 ## Never sent
 
-What anyone wrote (messages, prompts, answers, instructions), any name a person gave (agents, channels,
-routines, skills, connectors, custom MCP servers, files, people, the workspace), file paths, URLs, commands,
+What anyone wrote (messages, prompts, answers, instructions, what was typed in any field), what is written on a button
+or a screen, any name a person gave (agents, channels,
+routines, skills, connectors, custom MCP servers, files, people, the workspace, the computer), the part of a model's name that isn't
+a published model's, file paths, URLs, commands,
 raw error text, emails, phone numbers, IP addresses, internal ids (agents, conversations, messages, people),
 tokens and keys. `test/usage-telemetry-core.test.ts` runs the real core against a capture server with a marker
 in an agent's name, a channel's, a routine's, a connector's, a message, a setting and a file name, and fails if any
@@ -206,6 +280,9 @@ Then run Tucano against it, on a fresh data folder:
 ```bash
 TUCANO_TELEMETRY_URL=http://127.0.0.1:4318/api TUCANO_DATA=$(mktemp -d) npm run dev
 ```
+
+`scripts/ui.mjs` (docs/ui-driver.md) takes the same variable. A capture server that appends each body to a file, one a line, gives
+`scripts/usage-report.mjs --file <that file>` a path to draw.
 
 Finish the introduction with the box checked (or turn it on in Settings), use the app, and quit it: what was
 queued is sent as it quits, and every 30 seconds before that.

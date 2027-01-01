@@ -95,7 +95,7 @@ describe('the usage data, from the real core', () => {
     await owner.call('addConnector', { input: { name: `Conector ${MARK}`, kind: 'remote', url: `http://127.0.0.1:9/${MARK}` } }).catch(() => {})
     await owner.call('createChannel', { name: '' }).catch(() => {}) // an error a person is shown
 
-    for (const name of ['app_opened', 'skin_chosen', 'agent_created', 'person_action', 'turn_completed', 'routine_run', 'connector_added', 'error_shown']) await arrive(name)
+    for (const name of ['app_opened', 'skin_chosen', 'agent_created', 'person_action', 'turn_completed', 'routine_run', 'connector_added', 'error_shown', 'session_started', 'computer_daily']) await arrive(name)
 
     for (const c of captured) {
       expect(c.body.toLowerCase()).not.toContain(MARK)
@@ -105,8 +105,11 @@ describe('the usage data, from the real core', () => {
       expect(c.body).not.toContain(db.ownerId())
       expect(c.headers['openpanel-client-id']).toBe('392e8c7c-191e-4c13-bb3a-7f079f794a9c')
       expect(c.event.type).toBe('track')
-      expect(c.event.payload.properties).toMatchObject({ surface: 'desktop', schema: 1, install_id: expect.stringMatching(/^[0-9a-f-]{36}$/) })
+      expect(c.event.payload.properties).toMatchObject({ surface: 'desktop', schema: 2, install_id: expect.stringMatching(/^[0-9a-f-]{36}$/) })
     }
+    const first = (name: string): Record<string, unknown> => captured.find((c) => c.event.payload.name === name)!.event.payload.properties
+    expect(first('session_started')).toMatchObject({ client: 'desktop', skin: 'mata' })
+    expect(first('computer_daily')).toMatchObject({ cores: expect.any(Number), memory_gb: expect.any(Number), chip: expect.any(String) })
     const made = captured.find((c) => c.event.payload.name === 'agent_created')!.event.payload.properties
     expect(made).toMatchObject({ engine: 'codex', model: 'custom', computer: 'none', source: 'manual' })
     const wrote = captured.filter((c) => c.event.payload.name === 'person_action').map((c) => c.event.payload.properties)
@@ -170,6 +173,44 @@ describe('the usage data, from the real core', () => {
     // A routine's run is the system's: no one's.
     expect(captured.find((c) => c.event.payload.name === 'routine_run')!.event.payload.profileId).toBeUndefined()
     for (const method of ['snapshot', 'people', 'inbox', 'activity']) expect(JSON.stringify(await owner.call(method, {}).catch(() => null))).not.toContain(theirs)
+  })
+
+  it('tells the whole path of making an agent, in order, and still nothing anyone wrote', async () => {
+    const bia = core.connect()
+    captured.length = 0
+    // As a window hands it over: a few seconds later, saying how long before.
+    await bia.call('trackUsage', {
+      events: [
+        { name: 'screen_opened', props: { screen: 'agent_new', from: 'chat_agent', door: 'sidebar', mode: 'completo', title: MARK }, ago: 9_000 },
+        { name: 'control_used', props: { control: 'Onboarding.MakeAgentByJob.whatWillItDo', how: 'type', screen: 'agent_new', value: MARK }, ago: 8_000 },
+        { name: 'control_used', props: { control: 'Select.trigger', of: 'Onboarding.EditableAgentCard.patch_modelId', how: 'choose', screen: 'agent_new' }, ago: 7_000 },
+        { name: 'control_used', props: { control: MARK, how: 'press', screen: 'agent_new' }, ago: 6_000 },
+        { name: 'display_daily', props: { width: 1440, height: 900, scale: 200, card: `ANGLE (Apple M2 Pro) de ${MARK}`, touch: false }, ago: 5_000 }
+      ]
+    })
+    const lia = (await owner.call<{ agents: Agent[] }>('snapshot')).agents.find((a) => a.handle === 'lia')!
+    await owner.call('saveAgent', { agent: { ...lia, id: `novo-${MARK}`, name: `Novo ${MARK}`, handle: 'novo', modelId: `codex:acme-${MARK}/gpt-5.5-${MARK}` }, channelIds: [] })
+    await owner.call('sendMessage', { conversationId: await owner.call<string>('openDm', { agentId: `novo-${MARK}` }), text: `oi ${MARK}` })
+    await arrive('agent_first_reply')
+
+    const at = (c: Captured): number => Date.parse(String(c.event.payload.properties['__timestamp']))
+    const path = [...captured].sort((a, b) => at(a) - at(b)).map((c) => c.event.payload)
+    const steps = path.filter((e) => ['screen_opened', 'control_used', 'agent_created', 'person_action', 'agent_first_reply'].includes(e.name))
+    expect(steps.map((e) => e.name)).toEqual(['screen_opened', 'control_used', 'control_used', 'control_used', 'agent_created', 'person_action', 'agent_first_reply'])
+    expect(steps[1]!.properties).toMatchObject({ control: 'Onboarding.MakeAgentByJob.whatWillItDo', how: 'type', screen: 'agent_new' })
+    expect(steps[2]!.properties).toMatchObject({ of: 'Onboarding.EditableAgentCard.patch_modelId', how: 'choose' })
+    expect(steps[3]!.properties).not.toHaveProperty('control') // no control has that name
+    expect(steps[4]!.properties).toMatchObject({ engine: 'codex', model: 'custom', model_name: 'gpt-5.5-*' })
+    expect(steps[6]!.properties).toMatchObject({ status: 'done', source: 'manual', model_name: 'gpt-5.5-*', since_ms: expect.any(Number) })
+    // One visit, from the window's clicks to the reply the core saw.
+    expect(new Set(steps.map((e) => e.properties['session'])).size).toBe(1)
+    expect(steps[0]!.properties['session']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(path.find((e) => e.name === 'display_daily')!.properties).toMatchObject({ width: 1440, height: 900, card: 'Apple M2 Pro', client: 'desktop' })
+    for (const e of path) expect(e.properties['schema']).toBe(2)
+    for (const c of captured) {
+      expect(c.body.toLowerCase()).not.toContain(MARK)
+      expect(c.body).not.toContain(lia.id)
+    }
   })
 
   it('turned off: telemetry_disabled is the last thing to arrive, and nothing after it', async () => {

@@ -171,11 +171,27 @@ async function until(tab: CaptchaTab, ms: number, still: (c: Found | undefined) 
 const PASSES_ALONE_MS = 3000 // a Turnstile often does in 1 or 2 s, and pressing it before that looks like a robot
 const TICKED_MS = 8000
 
+// A Turnstile some sites show only when it wants an answer goes away while it thinks one over. Refused, it is back in
+// some 2 s, unticked (measured 2026-12-30): away is not passed until that long has gone by, unless the page has its
+// answer or has moved on.
+const BACK_MS = 4500
+const pageOf = async (tab: CaptchaTab): Promise<string> => ((await tab.cmd('Page.getFrameTree').catch(() => ({}))) as { frameTree?: { frame: { loaderId?: string } } }).frameTree?.frame.loaderId ?? ''
+async function backAgain(tab: CaptchaTab, here: string): Promise<Found | undefined> {
+  for (const end = Date.now() + BACK_MS; Date.now() < end; await wait(250)) {
+    const c = await findCaptcha(tab).catch(() => undefined)
+    if (c) return c
+    if ((await pageOf(tab)) !== here || (await tab.run<Looked>(LOOK).catch(() => undefined))?.passed) return undefined
+  }
+  return undefined
+}
+
 // Ticks the box, once: many pass with that. Gives back what is left: nothing, the puzzle that opened, or the box still there.
 export async function tick(tab: CaptchaTab): Promise<{ was?: Found; left?: Found }> {
   const was = await findCaptcha(tab)
   if (!was) return {}
-  let c = await until(tab, PASSES_ALONE_MS, (x) => x?.vendor === 'turnstile')
+  const here = await pageOf(tab)
+  const gone = async (x: Found | undefined): Promise<Found | undefined> => x ?? (was.vendor === 'turnstile' ? await backAgain(tab, here) : undefined)
+  let c = await gone(await until(tab, PASSES_ALONE_MS, (x) => x?.vendor === 'turnstile'))
   if (c?.part === 'checkbox') {
     c = await inView(tab, c)
     // Once; a Turnstile that thought about it and came back unticked, once more (it passes then as often as not).
@@ -183,7 +199,7 @@ export async function tick(tab: CaptchaTab): Promise<{ was?: Found; left?: Found
       const at = c.frame ? checkboxAt(c.box) : { x: c.box.x + c.box.w / 2, y: c.box.y + c.box.h / 2 } // one in the page is a button, pressed in its middle
       if (!(await hits(tab, c, [at]))) break
       await tab.press(at)
-      c = await until(tab, TICKED_MS, (x) => x?.part === 'checkbox')
+      c = await gone(await until(tab, TICKED_MS, (x) => x?.part === 'checkbox'))
     }
   }
   return { was, ...(c ? { left: c } : {}) }

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Browser, browserTools, CAPTCHA, describePage, type BotCheck, type BrowserHost } from '../src/core/browser'
-import { picture, type CaptchaTab } from '../src/core/chrome-captcha'
+import { picture, tick, type CaptchaTab } from '../src/core/chrome-captcha'
 import { Db } from '../src/core/db'
 import { VirtualDisplay, xauthority } from '../src/core/display'
 import { callTool, fakeEngine } from '../src/core/engines/fake'
@@ -76,13 +76,21 @@ const said = (r: { content: unknown[] }): string => (r.content as { type: string
 const pictures = (r: { content: unknown[] }): number => (r.content as { type: string }[]).filter((c) => c.type === 'image').length
 
 // A site whose box opens a puzzle, which the click at 100,100 answers.
-function fakeSite(o: { opens?: 'puzzle' | 'nothing' | 'box' } = {}): { host: BrowserHost; ops: { op: string; args?: Record<string, unknown> }[]; state: { captcha: 'box' | 'puzzle' | 'none' } } {
+// `window`: there is a real window to be had, and what the site shows in it.
+function fakeSite(o: { opens?: 'puzzle' | 'nothing' | 'box'; window?: 'none' | 'box' | 'puzzle' } = {}): { host: BrowserHost; ops: { op: string; args?: Record<string, unknown> }[]; state: { captcha: 'box' | 'puzzle' | 'none' } } {
   const state = { captcha: 'box' as 'box' | 'puzzle' | 'none' }
   const ops: { op: string; args?: Record<string, unknown> }[] = []
+  let headful = false
   const host: BrowserHost = async (_lane, op, args) => {
     ops.push({ op, args })
     const seen = (): Partial<BrowserReply> => (state.captcha === 'none' ? {} : { captcha: { vendor: 'recaptcha', part: state.captcha === 'box' ? 'checkbox' : 'puzzle', box } })
-    const here: BrowserReply = { url: `https://www.${SITE}/entrar`, title: 'Entrar', frame: 'anBlZw==', w: 1280, h: 800, shown: false }
+    const here: BrowserReply = { url: `https://www.${SITE}/entrar`, title: 'Entrar', frame: 'anBlZw==', w: 1280, h: 800, shown: false, ...(headful ? { headful } : {}) }
+    if (op === 'headful') {
+      if (!o.window || headful) return { ...here, headful }
+      headful = true
+      state.captcha = o.window
+      return { ...here, headful }
+    }
     if (op !== 'captcha') return { ...here, ...(op === 'snapshot' ? { elements: [], ...seen() } : {}) }
     const was = state.captcha === 'none' ? {} : { captchaWas: 'recaptcha' as const }
     if (args?.['tick'] && state.captcha === 'box') state.captcha = o.opens === 'nothing' ? 'none' : o.opens === 'box' ? 'box' : 'puzzle'
@@ -137,6 +145,22 @@ describe('an agent on a captcha', () => {
     expect(done.result.isError).toBeFalsy()
     expect(site.state.captcha).toBe('none')
     expect(checks.at(-1)).toMatchObject({ result: 'solved' })
+  })
+
+  it('goes to a real window when the box won’t take a browser with none, and says the page is a new one', async () => {
+    const site = fakeSite({ opens: 'box', window: 'none' })
+    const done = await browserOf(site.host).call(lia, CAPTCHA, {}, ctx)
+    expect(said(done.result)).toContain('página nova')
+    expect(site.ops.filter((o) => o.op === 'headful')).toHaveLength(1)
+    expect(checks).toEqual([{ kind: 'captcha', vendor: 'recaptcha', result: 'passed', window: true, exit: 'direct' }])
+  })
+
+  it('says it stays when the window doesn’t help either, and goes on with a puzzle that opens there', async () => {
+    const stuck = fakeSite({ opens: 'box', window: 'box' })
+    expect(said((await browserOf(stuck.host).call(lia, CAPTCHA, {}, ctx)).result)).toContain('não passou')
+    expect(checks).toEqual([{ kind: 'captcha', vendor: 'recaptcha', result: 'stuck', window: true, exit: 'direct' }])
+    const puzzle = fakeSite({ opens: 'box', window: 'puzzle' })
+    expect((await browserOf(puzzle.host).call(lia, CAPTCHA, {}, ctx)).approval).toMatchObject({ args: { captcha: SITE } })
   })
 
   it('stops after three answers that don’t pass, and leaves it to the person', async () => {
@@ -399,4 +423,45 @@ describe('the picture of a reCAPTCHA', () => {
     expect(r.picture).toBeTruthy()
     expect(t.did.slice(0, 5)).toEqual(['changing', 'changing', 'changing', 'whole', 'picture'])
   })
+})
+
+// A login whose Turnstile goes away while it thinks, as the Olist's does: refused, it is back 2 s later.
+function turnstile(o: { back: boolean; answers?: boolean }): { tab: CaptchaTab; presses: () => number } {
+  let pressedAt = 0
+  let presses = 0
+  const away = (): boolean => !!pressedAt && Date.now() - pressedAt > 300 && !(o.back && Date.now() - pressedAt > 2000)
+  const box = (): unknown => ({ x: 10, y: 10, w: 300, h: 65, seen: !away() })
+  const tab: CaptchaTab = {
+    cmd: async (method, params) => {
+      if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'top', loaderId: 'one', url: 'https://erp.example/login' }, childFrames: [{ frame: { id: 'cf', url: 'https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0' } }] } }
+      if (method === 'DOM.getFrameOwner') return { backendNodeId: 1 }
+      if (method === 'DOM.resolveNode') return { object: { objectId: 'o' } }
+      if (method === 'Runtime.callFunctionOn') return { result: { value: String(params?.['functionDeclaration']).includes('points') ? true : box() } }
+      return {}
+    },
+    send: async () => ({ targetInfos: [] }),
+    run: async <T,>(code: string) => (code.includes('innerWidth, h: innerHeight })') && !code.includes('tokens') ? { w: 1280, h: 800 } : { passed: !!o.answers && away(), inPage: null, w: 1280, h: 800 }) as T,
+    context: async () => 1,
+    press: async () => void (presses++, (pressedAt = Date.now())),
+    drag: async () => {}
+  }
+  return { tab, presses: () => presses }
+}
+
+describe('a Turnstile that goes away while it thinks', () => {
+  it('has not passed when it comes back unticked', async () => {
+    const t = turnstile({ back: true })
+    const r = await tick(t.tab)
+    expect(r.left).toMatchObject({ vendor: 'turnstile', part: 'checkbox' })
+    expect(t.presses()).toBe(2)
+  }, 30_000)
+
+  it('has when it stays away, and at once when the page has its answer', async () => {
+    expect((await tick(turnstile({ back: false }).tab)).left).toBeUndefined()
+    const at = Date.now()
+    const r = await tick(turnstile({ back: false, answers: true }).tab)
+    expect(r).toMatchObject({ was: { vendor: 'turnstile' } })
+    expect(r.left).toBeUndefined()
+    expect(Date.now() - at).toBeLessThan(4500)
+  }, 30_000)
 })

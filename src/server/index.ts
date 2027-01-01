@@ -389,6 +389,8 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
   if (url.pathname === '/pair' && req.method === 'POST') return void pairPost(pairDoor, req, res, ip)
   const offeredCode = url.searchParams.get('code')
   if (offeredCode !== null && req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return pairLinkPage(pairDoor, req, res, ip, offeredCode)
+  // tucano.sh asking whether an email is in this Tucano: no sign-in, its signed ticket is what counts.
+  if (accountsEnabled && url.pathname === '/conta/participo') return void accounts.member(req, res).catch(() => res.destroy())
   const callback = accountsEnabled && req.method === 'GET' && url.pathname === '/conta/volta'
   const linking = accountsEnabled && req.method === 'GET' && url.pathname === '/conta/vincular'
   // Account linking requires the existing cookie, never a token in the URL.
@@ -421,9 +423,11 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
       if (r.status === 'owner') return authed(req, res, url, { owner: true, role: 'owner' })
       if (r.status === 'person') return authed(req, res, url, { person: r.person.id, role: r.person.role })
       if (r.status === 'blocked') return void res.writeHead(429, { ...BASE_HEADERS, 'retry-after': '600' }).end()
+      // Before "no access": a removed key is a device its person signed out too, and their email signs them in again.
+      // For someone taken out of the team, the way back says the email isn't in it.
+      if (accountNavigation(req, url)) return accounts.start(req, res, pageLang(req, url.searchParams.get('lang')), { type: 'entrar' })
       // Someone removed: their page says so (the bridge reads the 401), and nothing more.
       if (r.status === 'removed') return htmlPage(res, NO_ACCESS_PAGE, 401)
-      if (accountNavigation(req, url)) return accounts.start(req, res, pageLang(req, url.searchParams.get('lang')), { type: 'entrar' })
       res.writeHead(401, { ...BASE_HEADERS, 'content-type': 'text/plain; charset=utf-8' }).end(UNAUTHORIZED_TEXT)
     })
     .catch((e: unknown) => {
@@ -551,7 +555,7 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     // Gone while signing in was being checked: its close has passed, so nothing below would ever be undone.
     if (req.destroyed || res.destroyed || res.closed) return
     // Once the line is closed (the person removed, a device disconnected), a late answer goes nowhere.
-    // Compressed for a page that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
+    // Compressed for a page or a phone that takes it (src/server/event-stream.ts): the first answer is the whole workspace.
     const line = openEventStream(res, { acceptEncoding: req.headers['accept-encoding'], userAgent: req.headers['user-agent'] }, { ...BASE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' })
     const port = new Port((msg) => line.write(`data: ${messageJson(msg)}\n\n`))
     const id = randomUUID()

@@ -83,26 +83,20 @@ test('only the email is needed', async () => {
   assert.deepEqual([row.email, row.name, row.use_case, row.has_iphone, row.lang], ['bia@example.com', null, null, null, 'pt'])
 })
 
-test('"send me the link" from a phone: saved like a sign-up, then one email with the download link, in the visitor’s language', async () => {
+test('the Android app’s list: a table of its own, once per email, and nothing is mailed', async () => {
   const send = (body) => lista(new Request('https://tucano.sh/api/lista', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://tucano.sh' }, body: JSON.stringify(body) }), { ...env, RESEND_API_KEY: 're_test' })
-  const r = await send({ email: ' Ana@Example.COM ', consent: true, lang: 'pt', source: 'mobile-link', send: 'download', turnstile: 'tok' })
+  const r = await send({ email: ' Ana@Example.COM ', consent: true, lang: 'en', source: 'hero:x', list: 'android', turnstile: 'tok' })
   assert.equal(r.status, 200)
-  assert.equal(JSON.parse(calls.find((c) => c.url.includes('/waitlist')).init.body).source, 'mobile-link')
-  const m = JSON.parse(calls.find((c) => c.url.includes('resend')).init.body)
-  assert.deepEqual(m.to, ['ana@example.com'])
-  assert.match(m.subject, /baixar o Tucano/)
-  assert.match(m.text, /https:\/\/tucano\.sh\/#instalar/)
-  calls = []
-  await send({ email: 'ana@example.com', consent: true, lang: 'en', send: 'download', turnstile: 'tok' })
-  assert.match(JSON.parse(calls.find((c) => c.url.includes('resend')).init.body).text, /https:\/\/tucano\.sh\/en\/#instalar/)
-})
-
-test('a plain sign-up mails nothing, and a link that can’t be mailed says to try again', async () => {
-  await post(good)
+  const db = calls.filter((c) => c.url.includes('db.example'))
+  assert.deepEqual(db.map((c) => c.url), ['https://db.example/rest/v1/android_waitlist?on_conflict=email'])
+  const { consent_at, ...row } = JSON.parse(db[0].init.body)
+  assert.ok(consent_at)
+  assert.deepEqual(row, { email: 'ana@example.com', lang: 'en', source: 'hero:x' })
   assert.equal(calls.some((c) => c.url.includes('resend')), false)
-  const r = await post({ ...good, send: 'download' }) // this env has no RESEND_API_KEY
-  assert.equal(r.status, 502)
-  assert.match((await r.json()).error, /e-mail/)
+  // Any other name is the plans' waitlist, never a table the visitor picks.
+  calls = []
+  await send({ ...good, list: 'accounts' })
+  assert.match(calls.at(-1).url, /\/waitlist\?/)
 })
 
 test('everything but /api/lista is the static site', async () => {

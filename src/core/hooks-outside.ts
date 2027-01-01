@@ -15,9 +15,9 @@ import { randomBytes } from 'node:crypto'
 import { L } from '../shared/lang'
 import type { HookCheck, HookOutside, HookService, Routine, RoutineCall, RoutineCalls } from '../shared/types'
 import type { Db } from './db'
+import { eventBody } from './event-body'
 import { deliveriesOf, serviceOf, signatureOk, sourceOf, type Headers } from './hook-checks'
 import { newCreds, RelayLink, unregisterRelay, type RelayCall, type RelayCreds, type RelayLinkOptions } from './hook-relay'
-import { MAX_EVENT_CHARS } from './routines'
 import type { RoutineEvent } from './runs'
 import type { Secrets } from './secrets'
 
@@ -271,7 +271,7 @@ export class OutsideHooks {
       const result = this.deps.routines.fromOutside(r.id, {
         source: from ?? L('core.hooksOutside.callFromOutside'),
         title: text.split('\n')[0]!.slice(0, 120) || L('core.hooksOutside.callWithNoContent'),
-        body: text.slice(0, MAX_EVENT_CHARS) || L('core.hooksOutside.empty')
+        ...eventBody(text || L('core.hooksOutside.empty'), service === 'github')
       })
       if (result !== 'ok') {
         for (const d of deliveries) db.forgetDelivery(r.id, d)
