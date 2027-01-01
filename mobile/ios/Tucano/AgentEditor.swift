@@ -40,7 +40,8 @@ struct AgentEditor: View {
     @State private var handleTyped = false
     @State private var role = ""
     @State private var color = "teal"
-    @State private var avatar: JSON?
+    @State private var avatar: JSON? = Plush.defaultFace
+    @State private var avatarFinish: AvatarFinish? = .felt
     @State private var instructions = ""
     @State private var modelId = "sonnet"
     @State private var effort = "medium"
@@ -61,6 +62,7 @@ struct AgentEditor: View {
     private struct Fields: Equatable {
         var name, handle, role, color, instructions, modelId, effort, computer, limit, boss: String
         var avatar: JSON?
+        var avatarFinish: AvatarFinish?
         var web, browser: Bool
         var channels: Set<String>
         var grants: [String: String]
@@ -68,7 +70,7 @@ struct AgentEditor: View {
 
     private var fields: Fields {
         Fields(name: name, handle: handle, role: role, color: color, instructions: instructions, modelId: modelId, effort: effort, computer: computer, limit: limit, boss: boss,
-               avatar: avatar, web: web, browser: browser, channels: channels, grants: grants.filter { $0.value != "none" })
+               avatar: avatar, avatarFinish: avatarFinish, web: web, browser: browser, channels: channels, grants: grants.filter { $0.value != "none" })
     }
 
     // Keep the original swatch selectable, even when it overrides the same named preset.
@@ -191,7 +193,7 @@ struct AgentEditor: View {
             .alert("Não deu certo", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(error ?? "") }
-            .sheet(isPresented: $picking) { CharacterPicker(color: tint, selected: $avatar) }
+            .sheet(isPresented: $picking) { CharacterPicker(color: tint, selected: $avatar, finish: $avatarFinish) }
             .confirmationDialog("", isPresented: $archiving) {
                 if let a = existing {
                     Button(a.archived ? "Trazer de volta" : "Arquivar", role: a.archived ? nil : .destructive) {
@@ -210,10 +212,16 @@ struct AgentEditor: View {
     }
 
     private var preview: some View {
-        ZStack {
+        let id = Plush.avatarId(avatar)
+        let inPlush = avatarFinish == .felt && Plush.has(id ?? "tucano-face")
+        let drawn = avatar ?? (inPlush ? Plush.defaultFace : nil)
+        return ZStack {
             Circle().fill(LinearGradient(colors: [Theme.agent(color, custom: tint).opacity(0.35), Theme.agent(color, custom: tint).opacity(0.1)], startPoint: .top, endPoint: .bottom))
-            if let avatar {
-                LiveAvatar(definition: avatar, color: tint).padding(14).allowsHitTesting(false).id(Characters.id(avatar)! + color)
+            if let drawn, avatarFinish != nil || Plush.avatarId(drawn) != "tucano-face" {
+                LiveAvatar(definition: drawn, color: tint, finish: avatarFinish)
+                    .padding(inPlush ? 6 : 14)
+                    .allowsHitTesting(false)
+                    .id((Characters.id(drawn) ?? "face") + color + (avatarFinish?.rawValue ?? ""))
             } else {
                 RoundedRectangle(cornerRadius: 21, style: .continuous).fill(Theme.agent(color, custom: tint)).frame(width: 70, height: 70).overlay { HStack(spacing: 11) { eye; eye }.offset(y: -3) }
             }
@@ -261,7 +269,7 @@ struct AgentEditor: View {
             }
             return
         }
-        name = a.name; handle = a.handle; handleTyped = true; role = a.role; color = custom ?? a.color; avatar = a.avatar
+        name = a.name; handle = a.handle; handleTyped = true; role = a.role; color = custom ?? a.color; avatar = a.avatar; avatarFinish = a.avatarFinish
         instructions = a.raw["instructions"]?.plain ?? ""
         modelId = a.modelId.isEmpty ? "sonnet" : a.modelId
         effort = a.raw["effort"]?.plain ?? "medium"
@@ -288,7 +296,17 @@ struct AgentEditor: View {
             r["color"] = .string(color)
             r["customColor"] = nil
         }
-        r["avatar"] = avatar
+        let id = Plush.avatarId(avatar)
+        if avatarFinish == .felt && avatar == nil {
+            r["avatar"] = Plush.defaultFace
+            r["avatarFinish"] = .string(AvatarFinish.felt.rawValue)
+        } else if avatar == nil || (id == "tucano-face" && avatarFinish == nil) {
+            r["avatar"] = nil
+            r["avatarFinish"] = nil
+        } else {
+            r["avatar"] = avatar
+            r["avatarFinish"] = avatarFinish.map { .string($0.rawValue) }
+        }
         r["instructions"] = .string(instructions)
         r["modelId"] = .string(modelId)
         r["effort"] = .string(effort)
@@ -314,20 +332,31 @@ struct AgentEditor: View {
     }
 }
 
-/// The characters, in the agent's color: tap one to take it.
+/// The characters, in the agent's color: tap one to take it, and pick Pelúcia or Liso.
 struct CharacterPicker: View {
     let color: String
     @Binding var selected: JSON?
+    @Binding var finish: AvatarFinish?
     @Environment(\.dismiss) private var dismiss
     @State private var art = AvatarArt.shared
     private let columns = [GridItem(.adaptive(minimum: 92), spacing: 12)]
 
     var body: some View {
+        let isPlush = finish == .felt
         NavigationStack {
             ScrollView {
-                LazyVGrid(columns: columns, spacing: 12) {
-                    tile(nil)
-                    ForEach(Array(Characters.all.enumerated()), id: \.offset) { _, def in tile(def) }
+                VStack(spacing: 12) {
+                    HStack(spacing: 8) {
+                        finishTab(String(localized: "Pelúcia"), active: isPlush) { finish = .felt }
+                        finishTab(String(localized: "Liso"), active: finish == nil) { finish = nil }
+                    }
+                    .padding(4)
+                    .background(Theme.sunk, in: Capsule())
+
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        tile(isPlush ? Plush.defaultFace : nil, label: String(localized: "Rosto simples"), isDefault: true)
+                        ForEach(Array(Characters.all.enumerated()), id: \.offset) { _, def in tile(def, label: nil, isDefault: false) }
+                    }
                 }
                 .padding(16)
             }
@@ -340,20 +369,37 @@ struct CharacterPicker: View {
         .presentationDetents([.medium, .large])
     }
 
-    private func tile(_ def: JSON?) -> some View {
-        let on = Characters.id(def) == Characters.id(selected)
+    private func finishTab(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            action()
+        } label: {
+            Text(title)
+                .font(.system(size: 14, weight: active ? .bold : .semibold))
+                .foregroundStyle(active ? Theme.onInk : Theme.text2)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background(active ? Theme.ink : .clear, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? [.isSelected, .isButton] : .isButton)
+    }
+
+    private func tile(_ def: JSON?, label: String?, isDefault: Bool) -> some View {
+        let isPlush = finish == .felt
+        let on = isDefault ? (selected == nil || Characters.id(selected) == "tucano-face") : (Characters.id(def) == Characters.id(selected))
+        let tileFinish: AvatarFinish? = isDefault ? (isPlush ? .felt : nil) : finish
         return Button {
             UISelectionFeedbackGenerator().selectionChanged()
-            selected = def
+            selected = isDefault ? (isPlush ? Plush.defaultFace : nil) : def
         } label: {
             VStack(spacing: 4) {
                 Group {
-                    if let def, let img = art.image(def, color: color) { Image(uiImage: img).resizable().scaledToFit() }
+                    if let def, let img = art.image(def, color: color, finish: tileFinish) { Image(uiImage: img).resizable().scaledToFit() }
                     else if def == nil { Image(systemName: "face.smiling").font(.system(size: 34)).foregroundStyle(Theme.text3) }
                     else { ProgressView() }
                 }
                 .frame(width: 64, height: 64)
-                Text(def.map(Characters.name) ?? String(localized: "Rosto simples")).font(.caption2).foregroundStyle(Theme.text2).lineLimit(1)
+                Text(label ?? def.map(Characters.name) ?? String(localized: "Rosto simples")).font(.caption2).foregroundStyle(Theme.text2).lineLimit(1)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 10)
             .background(on ? Theme.accentSoft : Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -367,6 +413,7 @@ struct CharacterPicker: View {
 struct DraftCard: View {
     let message: Message
     let draft: AgentDraft
+    let replaced: Bool
     @Environment(Store.self) private var store
     @State private var open = false
     @State private var busy = false
@@ -374,7 +421,6 @@ struct DraftCard: View {
 
     var body: some View {
         let created = draft.agentId.flatMap(store.agent)
-        let replaced = store.timeline(message.conversationId).contains { $0.at > message.at && $0.run?.agentDraft != nil }
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Theme.agent(draft.color)).frame(width: 44, height: 44)
@@ -390,30 +436,48 @@ struct DraftCard: View {
             VStack(alignment: .leading, spacing: 5) {
                 Label("\(Models.label(draft.modelId)) · \(Models.efforts.first { $0.id == draft.effort }?.label ?? draft.effort)", systemImage: "sparkles")
                 Label(draft.web ? "Web ligada" : "Sem web", systemImage: "globe")
-                Label(access.isEmpty ? String(localized: "Sem conectores") : access, systemImage: "puzzlepiece.extension")
+                Label(store.proposedAccess(draft.grants), systemImage: "puzzlepiece.extension")
             }
             .font(.caption).foregroundStyle(Theme.text2)
             if let r = draft.reason, !r.isEmpty { Text(r).font(.caption).foregroundStyle(Theme.text3) }
+            if let max = draft.maxRoutines { Text("Máximo de rotinas: \(max)").font(.caption) }
+            if let rehearsal = draft.rehearsal {
+                DisclosureGroup("Ensaio (nada foi enviado)") { Text(rehearsal).font(.callout) }
+            }
             if let t = draft.task, !t.isEmpty { Text("Primeira tarefa: “\(t)”").font(.caption).foregroundStyle(Theme.text3) }
             if let error { Text(error).font(.caption).foregroundStyle(Theme.danger) }
-            if draft.state == "created" {
+            if !draft.supported {
+                FullAppDecision()
+            } else if draft.state == "created" {
                 HStack {
                     Pill(text: created.map { String(localized: "\($0.name) entrou no time") } ?? String(localized: "criado"), color: Theme.good)
                     Spacer()
                     if let created { Button("Abrir conversa") { Task { if let c = await store.dm(with: created) { store.go(.chat(c)) } } }.font(.subheadline.weight(.semibold)) }
                 }
+                if draft.auto { Text("Aplicado automaticamente").font(.caption).foregroundStyle(Theme.text2) }
+                if store.isAdmin && draft.undo?.available() == true {
+                    Button("Desfazer", systemImage: "arrow.uturn.backward") { Task { await settle(undo: true) } }.buttonStyle(.bordered)
+                }
+            } else if draft.state == "undone" {
+                Pill(text: String(localized: "Desfeito"))
             } else if draft.state == "dismissed" {
                 Pill(text: String(localized: "descartado"))
+            } else if draft.state != nil {
+                FullAppDecision()
             } else if replaced {
                 Text("Trocada por uma proposta mais nova.").font(.caption).foregroundStyle(Theme.text3)
-            } else {
+            } else if message.run?.isWorking != true {
+                if !store.isAdmin { Text("Só um admin pode criar este agente.").font(.caption).foregroundStyle(Theme.text2) }
                 HStack(spacing: 10) {
-                    Button { Task { await store.dismissDraft(message.id) } } label: { Text("Descartar").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
-                    Button { Task { await create() } } label: { Text("Criar \(draft.name)").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+                    Button { Task { await settle(undo: false) } } label: { Text("Descartar").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
+                    if store.isAdmin {
+                        Button { Task { await create() } } label: { Text("Criar \(draft.name)").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+                    }
                 }
-                .controlSize(.large).disabled(busy)
+                .controlSize(.large)
             }
         }
+        .disabled(busy || store.decidingProposals.contains(message.id))
         .padding(16)
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.accent.opacity(0.5), lineWidth: 1.5))
@@ -422,17 +486,24 @@ struct DraftCard: View {
 
     private var eye: some View { RoundedRectangle(cornerRadius: 3, style: .continuous).fill(.white).frame(width: 6, height: 10) }
 
-    private var access: String {
-        draft.grants.compactMap { id, level in
-            level == "none" ? nil : "\(store.connectors.first { $0.id == id }?.name ?? String(localized: "conector")) (\(level == "read_write" ? String(localized: "leitura e escrita") : String(localized: "leitura")))"
-        }.joined(separator: ", ")
+    private func settle(undo: Bool) async {
+        guard !busy, let run = message.run else { return }
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            if undo { try await store.changeProposal(message.id, .undoDraft, reviewed: .reply(run)) }
+            else { try await store.dismissDraft(message.id, reviewed: run) }
+        } catch { self.error = error.localizedDescription }
     }
 
     private func create() async {
+        guard !busy, store.isAdmin, let run = message.run else { return }
         busy = true
+        error = nil
         defer { busy = false }
         do {
-            guard let c = try await store.createFromDraft(message.id) else { return }
+            guard let c = try await store.createFromDraft(message.id, reviewed: run) else { return }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             if let t = draft.task, !t.isEmpty { await store.send(t, to: c) }
             store.go(.chat(c))

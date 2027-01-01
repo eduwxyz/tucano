@@ -1,4 +1,4 @@
-// A small PostgREST for the site's tests (loja.test.mjs, conta.test.mjs): eq/is filters, insert and
+// A small PostgREST for the site's tests (loja.test.mjs, conta.test.mjs, paineis.test.mjs): eq/is filters, insert and
 // upsert, patch, delete with the cascades the tests lean on, and the embeds the routes read. Mails sent
 // through Resend are kept instead of sent.
 
@@ -11,6 +11,15 @@ export function fakeSupabase() {
     loja_items: { installs: 0, owner: null, removed_at: null, approved_version: null },
     loja_versions: { status: 'pending', flags: [] },
     account_sessions: { tucano: null },
+  }
+  // The panels' views (0008_paineis.sql).
+  const views = {
+    panel_people: () => (tables.panels || []).map((p) => ({ panel_id: p.id, people: new Set((tables.panel_answers || []).filter((a) => a.panel_id === p.id).map((a) => a.install_id)).size, emails: (tables.panel_emails || []).filter((e) => e.panel_id === p.id).length })),
+    panel_results: () => {
+      const n = new Map()
+      for (const a of tables.panel_answers || []) for (const value of a.value) n.set(JSON.stringify([a.panel_id, a.step, value]), (n.get(JSON.stringify([a.panel_id, a.step, value])) || 0) + 1)
+      return [...n].map(([k, answers]) => { const [panel_id, step, value] = JSON.parse(k); return { panel_id, step, value, answers } }).sort((a, b) => b.answers - a.answers)
+    },
   }
 
   function drop(table, keep) {
@@ -32,15 +41,15 @@ export function fakeSupabase() {
       for (const i of tables.loja_items) if (i.slug === p_slug && i.approved_version && !i.removed_at) i.installs++
       return Promise.resolve(new Response(''))
     }
-    const list = (tables[table] ??= [])
+    const list = views[table]?.() ?? (tables[table] ??= [])
     const filters = [...u.searchParams].filter(([k]) => !['select', 'order', 'limit', 'on_conflict'].includes(k))
-    const match = (row) => filters.every(([k, v]) => (v.startsWith('eq.') ? String(row[k]) === decodeURIComponent(v.slice(3)) : v === 'is.null' ? row[k] == null : v === 'not.is.null' ? row[k] != null : true))
+    const match = (row) => filters.every(([k, v]) => (v.startsWith('eq.') ? String(row[k]) === decodeURIComponent(v.slice(3)) : v === 'is.null' ? row[k] == null : v === 'not.is.null' ? row[k] != null : v.startsWith('neq.') ? String(row[k]) !== v.slice(4) : true))
     const method = init.method || 'GET'
     const out = (value) => Promise.resolve(new Response(JSON.stringify(value)))
     if (method === 'POST') {
       const row = JSON.parse(init.body)
-      const key = u.searchParams.get('on_conflict')
-      const old = key && list.find((r) => r[key] === row[key])
+      const key = u.searchParams.get('on_conflict')?.split(',')
+      const old = key && list.find((r) => key.every((k) => r[k] === row[k]))
       if (old) Object.assign(old, row)
       else list.push({ id: crypto.randomUUID(), created_at: new Date().toISOString(), ...(defaults[table] || {}), ...row })
       return out([old || list[list.length - 1]])

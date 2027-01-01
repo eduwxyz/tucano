@@ -1,4 +1,5 @@
 import { configDefaults, defineConfig } from 'vitest/config'
+import { controlList } from './scripts/lib/usage-controls.mjs'
 import { ByWeight, OutdatedWeights } from './test/helpers/shards.ts'
 import { localWorkers } from './test/helpers/test-runs.ts'
 
@@ -12,6 +13,8 @@ import { localWorkers } from './test/helpers/test-runs.ts'
 // 15 s elsewhere, not vitest's 5: with a test worker per core, one test of team-stress that takes 1 s on
 // its own took 4.6 s on CI's machines, and more than 5 s on a computer with something else going on.
 export default defineConfig({
+  // The names of the window's controls, which the core's build lists (src/core/index.ts).
+  plugins: [controlList()],
   // The catalogs in locales/ (2.5 MB, in nearly every test file) as one parsed string. By default each
   // of their messages becomes JavaScript, with a source map as big, that every file reads again.
   json: { stringify: true, namedExports: false },

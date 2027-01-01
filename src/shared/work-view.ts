@@ -69,6 +69,18 @@ function joined(spans: readonly Span[]): Span[] {
   }
   return out
 }
+// One agent on several things at once: which line each stretch is drawn on, so none hides another.
+export function sideBySide(spans: readonly Span[], now: number): { rows: number; at: Map<Span, number> } {
+  const at = new Map<Span, number>()
+  const ends: number[] = [] // when the last stretch of each line ends
+  for (const s of [...spans].sort((a, b) => a.from - b.from)) {
+    const free = ends.findIndex((e) => e <= s.from)
+    const row = free < 0 ? ends.length : free
+    ends[row] = s.to ?? Math.max(now, s.from + 1)
+    at.set(s, row)
+  }
+  return { rows: Math.max(1, ends.length), at }
+}
 // How long a stage took: only while it was on, never what went by in between.
 export const spentOn = (s: Pick<WorkStage, 'spans'>, now: number): number => joined(s.spans).reduce((n, x) => n + Math.max(0, (x.to ?? now) - x.from), 0)
 

@@ -272,7 +272,7 @@ export function grokCleanup(dirs: GrokTurnDirs): void {
     }
 }
 
-// `grok models` prints "You are logged in with grok.com.", "You are using
+// `grok models` prints "You are logged in with grok.com." (cursor.com, with a Cursor account), "You are using
 // XAI_API_KEY." or "You are not authenticated.", then a line per model,
 // "* grok-4.7 (default)" or "- grok-4.6", listed even when signed out.
 export function parseGrokModels(out: string): string[] {
@@ -286,7 +286,7 @@ export function parseGrokModels(out: string): string[] {
 
 export function grokLogin(out: string): { loggedIn: boolean; plan: boolean } {
   if (/not signed in|not logged in|not authenticated/i.test(out)) return { loggedIn: false, plan: false }
-  const plan = /logged in with grok\.com/i.test(out)
+  const plan = /logged in with (?:grok|cursor)\.com/i.test(out)
   const models = parseGrokModels(out)
   return { loggedIn: plan || (models.length > 0 && /logged in|api[ _]key/i.test(out)), plan }
 }

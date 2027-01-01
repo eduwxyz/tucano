@@ -1,4 +1,4 @@
-// A one-time code (`server.js pair`, Settings › Pessoas › Conectar um celular) traded for a key of
+// A one-time code (`server.js pair`, Settings › Phone, or Computer) traded for a key of
 // this computer's own, as the phone does (src/server/pair-http.ts pairPost): the server spends the
 // code and names the device from what we say. The key then signs in like the server's token does.
 // No Electron here, so a test can trade one with a real server.

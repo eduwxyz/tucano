@@ -86,8 +86,9 @@ async function settings(t) {
   const { win } = t
   await until(win, '.sidebar')
   await win.locator('.sidebar__gear, button[aria-label="Settings"], button[aria-label="Configurações"]').first().click()
-  await until(win, '.settings-groups')
-  await win.locator('.settings-groups__bar button', { hasText: /^Models$/ }).first().click()
+  await until(win, '.set-menu')
+  await win.locator('.set-menu__pages button', { hasText: 'AI models' }).click()
+  await win.locator('.set-line', { hasText: 'Change several agents at once' }).click()
   await until(win, '.agent-models')
   await win.locator('.agent-models__bulk-foot .agent-models__refresh, .agent-models [role="status"]').first().scrollIntoViewIfNeeded()
   await settle(win, 600)

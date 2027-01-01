@@ -154,7 +154,7 @@ Tucano bir bağlayıcı parolasını ilk kez kaydettiğinde, macOS **Anahtar Zin
 
 Linux ve Windows'ta **⌘** yerine **Ctrl** kullanın. Pencereyi kapatmak Tucano'yu saatin yanındaki sistem tepsisinde çalışır halde tutar (rutinler ve tetikleyiciler devam eder); tepsi simgesinden çıkış yapın.
 
-- **Bir araç bağlayın:** **Bağlayıcılar → Ekle**, MCP sunucusunun adresini yapıştırın. OAuth sunucuları tarayıcıyı açar; diğerleri token ister. Ardından her ajanın sayfasında her bağlayıcıya erişimini ayarlayın.
+- **Bir araç bağlayın:** **Bağlayıcılar**, hizmeti bulup **Bağlan**'a basın ya da bir MCP sunucusunun adresiyle özel bir bağlayıcı oluşturun. OAuth sunucuları tarayıcıyı açar; diğerleri token ister. Ardından hangi ajanların kullanacağını seçin.
 - **Arşivlenen ajanlar** kenar çubuğundan ayrılır ve yanıt vermeyi durdurur, ancak geçmişlerini ve alındılarını korur. Geri getirmek için **Arşivlenenler** altında bulabilirsiniz.
 - **Telefonunuzdan onaylayın:** **Ayarlar → Telefon** bölümünde Telegram botunu bağlayın; onaylar ve sorular düğmeleriyle birlikte gelir.
 - Kenar çubuğundaki **Görevler (Missions)**, uygulayarak geri kalanında size rehberlik eder: ajanınızla konuşun, bir şeyi onaylayın, bir hesap bağlayın, ikinci bir ajan oluşturun, bir şeyi otopilota alın, önemli olan bir şeyi saklayın.

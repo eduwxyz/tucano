@@ -39,6 +39,20 @@ describe('request titles', () => {
     expect(emit).toHaveBeenCalledWith({ type: 'message', message: expect.objectContaining({ title: 'Notas da versão 0.2.37' }) })
     expect(await titles.title('req')).toBeUndefined()
     expect(runs).toHaveLength(1)
+    // Marked as what to name: bare, it was at times done instead of named.
+    expect(runs[0]).toMatch(/^<request>\nOtto, publique[\s\S]*\n<\/request>$/)
+  })
+
+  it('a part its asker named is called that, with no model call', async () => {
+    const part = { ...request('@bia, um pedido:\n\nEscreva o roteiro do vídeo sobre o café, com gancho, desenvolvimento e chamada, em até 45 segundos.'), run: { status: 'done', steps: [], delegation: { id: 'd', to: 'bia', conversationId: 'c', rootId: 'req', subject: 'Café amargo', piece: 'Roteiro' } } } as Message
+    const { titles, runs } = setup(part)
+    expect(await titles.title('req')).toBe('Roteiro: Café amargo')
+    expect(runs).toHaveLength(0)
+  })
+
+  it('a title that lists the things asked is one, and a sentence is not', () => {
+    expect(cleanTitle('Vídeos curtos sobre café, airfryer, dobrar camisa e rastro de avião')).toMatch(/^Vídeos curtos sobre café, airfryer, dobrar camisa e/)
+    expect(cleanTitle('Pronto: as quatro capas estão geradas, e as pesquisas e os roteiros estão abaixo')).toBe('')
   })
 
   it('a short request is its own title: no model call', async () => {

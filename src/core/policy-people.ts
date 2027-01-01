@@ -160,6 +160,9 @@ export const NEEDS: Record<Method, Need> = {
   sendFeedback: 'anyone', // to the people who make Tucano: what anyone here saw go wrong
   survey: 'owner', // one answer per install: the owner's
   answerSurvey: 'owner',
+  panel: 'owner',
+  panelWent: 'owner',
+  answerPanel: 'owner',
   trackUsage: 'anyone', // checked event by event; counted as the one who sent it
   updateSettings: 'target', // personal preferences, anyone; the rest, admins
   // The Cofre: each person has their own keys; the team's are checked inside (src/core/vault.ts: only an admin changes them).
@@ -342,6 +345,7 @@ export const NEEDS: Record<Method, Need> = {
   harnessMcps: 'admin',
   importHarnessMcp: 'admin',
   updateTool: 'admin',
+  updateTools: 'admin',
   shareComputer: 'target', // a lent computer's person, or an admin (checked in the core)
   checkTrigger: 'admin',
   refreshEngines: 'admin',
@@ -360,6 +364,7 @@ export const NEEDS: Record<Method, Need> = {
   cancelEngineSetup: 'admin',
   engineModels: 'anyone', // the models a harness lists: an agent's page names its model with them
   testEngine: 'admin',
+  setBrowserProxy: 'admin',
   setJevKey: 'admin',
   probeEndpoint: 'admin',
   setEndpoint: 'admin',

@@ -65,13 +65,16 @@ export function checkZip(data: Buffer): void {
   const tooBig = (): Error => new Error(L('core.wikiExtract.thisFileIsTooBigInsideTo'))
   let end = -1
   for (let k = data.length - 22; k >= 0 && k >= data.length - 22 - 65535; k--) if (data.readUInt32LE(k) === 0x06054b50) { end = k; break }
-  if (end < 0) return // not a zip we can read the contents of: the parser says what's wrong with it
+  // Without a list of what is inside, its size can't be known, so nothing opens it.
+  const broken = (): Error => new Error(L('core.zip.thatZipFileIsCorruptedOr'))
+  if (end < 0) throw broken()
   const entries = data.readUInt16LE(end + 10)
   let at = data.readUInt32LE(end + 16)
+  if (entries === 0) throw broken()
   if (entries === 0xffff || at === 0xffffffff || entries > MAX_ZIP_ENTRIES) throw tooBig()
   let total = 0
   for (let k = 0; k < entries; k++) {
-    if (at + 46 > data.length || data.readUInt32LE(at) !== 0x02014b50) return
+    if (at + 46 > data.length || data.readUInt32LE(at) !== 0x02014b50) throw broken()
     const size = data.readUInt32LE(at + 24)
     if (size === 0xffffffff) throw tooBig()
     total += size

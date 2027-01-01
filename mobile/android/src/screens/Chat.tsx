@@ -4,6 +4,7 @@ import { useKeyboardHeight } from '../ui/Scaffolds';
 import {
   ActivityIndicator,
   Animated,
+  AppState,
   Easing,
   FlatList,
   Keyboard,
@@ -25,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { Author, deepEqual, plain, type Agent, type Conversation, type Message, type Routine, type Run } from '../core/Models';
+import { dayOf, dayStarts } from '../core/DayStarts';
 import { Help } from '../app/Help';
 import { Route, useNav, useTabShown } from '../app/Nav';
 import { Refusal, useLive, useStore, type Store } from '../app/Store';
@@ -39,11 +41,13 @@ import { ChannelSettings } from './Channels';
 import { Composer } from './TalkComposer';
 import { TalkText } from './TalkText';
 import { ReplyQuestionCard } from './Decisions';
-import { ApprovalCard } from './Approvals';
+import { MessageApprovals } from './Approvals';
+import { ProposalGroup } from './Proposals';
 import { ArtifactStrip, CitedFiles } from './Artifacts';
 import { AskNotes, ReturnedLine, cameBack, shownText } from './OrgScreen';
 import { SummarySheet } from './AgentPanels';
 import { DraftCard } from './AgentEditor';
+import { ThingsCard, backstageOf, thingsAsked } from './Things';
 
 // A conversation (Chat.swift): its messages, live as the agents write, and the field to talk to
 // them. The field is in TalkComposer.tsx, the dictation in TalkDictation.ts.
@@ -250,13 +254,21 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
   const keyboard = useKeyboardHeight();
   const reading = useReading();
   const [channelSettings, setChannelSettings] = useState(false);
+  const quote = useRef<((text: string) => void) | null>(null);
   const [gallery, showGallery] = useState(false);
   const [favorites, showFavorites] = useState(false);
   const [summary, setSummary] = useState(false);
 
   // The thread's first message as it is now (its run goes on while the thread is open).
   const threadRoot = threadRootId != null ? store.messageById(threadRootId) : null;
-  const all = shown(threadRoot != null ? [threadRoot, ...store.thread(threadRoot.id)] : store.timeline(conversationId));
+  const everything = threadRoot != null ? [threadRoot, ...store.thread(threadRoot.id)] : store.timeline(conversationId);
+  // The work a card of things follows (Things.tsx) doesn't show again message by message, unless asked.
+  const [showBackstage, setShowBackstage] = useState(false);
+  const behind = backstageOf(store, everything);
+  const jumped = shownNow && store.focusMessage != null && behind.has(store.focusMessage);
+  useEffect(() => { if (jumped) setShowBackstage(true); }, [jumped]);
+  const open = showBackstage || jumped;
+  const all = shown(open || behind.size === 0 ? everything : everything.filter((m) => !behind.has(m.id)));
   const conversation = store.conversation(conversationId);
 
   // On screen: its notifications quiet, read on the server. (Every screen stays alive here: only
@@ -323,12 +335,12 @@ export function ChatScreen({ conversationId, threadRootId }: { conversationId: s
         }
       />
       <View style={{ flex: 1, alignSelf: 'stretch' }}>
-        <MessageList key={`${conversationId}|${threadRootId ?? ''}`} conversationId={conversationId} threadRootId={threadRootId} all={all} />
+        <MessageList onQuote={(text) => quote.current?.(text)} key={`${conversationId}|${threadRootId ?? ''}`} conversationId={conversationId} threadRootId={threadRootId} all={all} backstage={behind.size > 0 ? { open, toggle: () => setShowBackstage(!open) } : null} />
       </View>
       {reading && <Pressable accessibilityRole="button" onPress={stopReading} style={{alignSelf:'center', padding:12}}>
         <Text style={[body(15,'semibold'),{color:T.actionText}]}>{t('Parar leitura')}</Text>
       </Pressable>}
-      <Composer key={conversationId + '|' + threadRootId} conversationId={conversationId} thread={threadRootId} />
+      <Composer quoteRef={quote} key={conversationId + '|' + threadRootId} conversationId={conversationId} thread={threadRootId} />
       {channelSettings ? <ChannelSettings id={conversationId} onDismiss={() => setChannelSettings(false)} /> : null}
       {gallery && <GalleryPanel chat={conversationId} close={() => showGallery(false)} />}
       {favorites && <FavoritesPanel chat={conversationId} close={() => showFavorites(false)} />}
@@ -356,7 +368,7 @@ function shown(messages: Message[]): Message[] {
  * the person is there. A FlatList (the window it draws stays light), its rows all drawn at first, so
  * it opens exactly at the end; earlier ones come in above without moving what's on screen.
  */
-function MessageList({ conversationId, threadRootId, all }: { conversationId: string; threadRootId: string | null; all: Message[] }) {
+function MessageList({ conversationId, threadRootId, all, backstage, onQuote }: { onQuote: (text: string) => void; conversationId: string; threadRootId: string | null; all: Message[]; backstage: { open: boolean; toggle: () => void } | null }) {
   const store = useStore();
   const T = useTheme();
   const list = useRef<FlatList<Message>>(null);
@@ -375,6 +387,8 @@ function MessageList({ conversationId, threadRootId, all }: { conversationId: st
 
   // What's shown is a window (the latest 50), so this stays light.
   const messages = shownCount >= all.length ? all : all.slice(all.length - shownCount);
+  const today = useToday();
+  const days = useMemo(() => dayStarts(messages, threadRootId != null ? all[0] : null), [all, shownCount, threadRootId, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const more = all.length > messages.length || (threadRootId == null && !store.wholeHistory.has(conversationId) && all.length >= 50);
 
   const toEnd = (animated: boolean) => list.current?.scrollToEnd({ animated });
@@ -482,11 +496,15 @@ function MessageList({ conversationId, threadRootId, all }: { conversationId: st
       }}
       keyExtractor={(m) => m.id}
       renderItem={({ item: m, index: i }) => {
-        const grouped = i > 0 && together(messages[i - 1], m);
-        const tailOf = i + 1 >= messages.length || !together(m, messages[i + 1]);
+        const day = days.get(m.id);
+        // Under a day's line, who it is again.
+        const grouped = i > 0 && day == null && together(messages[i - 1], m);
+        const tailOf = i + 1 >= messages.length || days.has(messages[i + 1].id) || !together(m, messages[i + 1]);
         return (
           <View style={{backgroundColor:highlight===m.id?T.accentSoft:undefined}}>
+            {day != null ? <DayDivider day={day} /> : null}
             <MessageRow
+              onQuote={onQuote}
               message={m}
               grouped={grouped}
               tail={tailOf}
@@ -497,6 +515,11 @@ function MessageList({ conversationId, threadRootId, all }: { conversationId: st
               <View style={{ alignSelf: 'stretch', paddingHorizontal: 20, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <View style={{ flex: 1, height: 1, backgroundColor: T.border }} />
                 <Text style={[body(12), { color: T.text3 }]}>{all.length === 2 ? t('1 resposta') : tp('%lld respostas', all.length - 1)}</Text>
+                {backstage != null ? (
+                  <Pressable onPress={backstage.toggle} accessibilityRole="button" hitSlop={10}>
+                    <Text style={[body(12, 'semibold'), { color: T.actionText }]}>{backstage.open ? t('Esconder os bastidores') : t('Ver os bastidores')}</Text>
+                  </Pressable>
+                ) : null}
                 <View style={{ flex: 1, height: 1, backgroundColor: T.border }} />
               </View>
             ) : null}
@@ -544,6 +567,32 @@ function MessageList({ conversationId, threadRootId, all }: { conversationId: st
         />
       }
     />
+  );
+}
+
+/** Today, as midnight on the phone's clock; past it, or back in the app on another day, it changes by itself. */
+function useToday(): number {
+  const [today, setToday] = useState(() => dayOf(Date.now()));
+  useEffect(() => {
+    const look = () => setToday(dayOf(Date.now()));
+    const midnight = new Date(today);
+    midnight.setDate(midnight.getDate() + 1);
+    const timer = setTimeout(look, Math.max(1000, midnight.getTime() - Date.now()));
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') look(); });
+    return () => { clearTimeout(timer); sub.remove(); };
+  }, [today]);
+  return today;
+}
+
+/** Over the first message of a day: "Hoje", "Ontem", "17 de dezembro". The list draws it again when the day turns (useToday). */
+function DayDivider({ day }: { day: number }) {
+  const T = useTheme();
+  return (
+    <View accessibilityRole="header" style={{ alignSelf: 'stretch', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 4, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <View style={{ flex: 1, height: 1, backgroundColor: T.border }} />
+      <Text style={[body(12), { color: T.text3 }]}>{When.day(day)}</Text>
+      <View style={{ flex: 1, height: 1, backgroundColor: T.border }} />
+    </View>
   );
 }
 
@@ -682,7 +731,7 @@ function Hello({ agent, conversationId }: { agent: Agent; conversationId: string
 }
 
 /** One message: who, when, what, and for an agent's reply, how it's going. A long press: copy it, keep it in the wiki, report it. */
-function MessageRow({ message, grouped, tail, inThread, openThread }: { message: Message; grouped: boolean; tail: boolean; inThread: boolean; openThread: () => void }) {
+function MessageRow({ message, grouped, tail, inThread, openThread, onQuote }: { onQuote: (text: string) => void; message: Message; grouped: boolean; tail: boolean; inThread: boolean; openThread: () => void }) {
   const store = useStore();
   const T = useTheme();
   const haptic = useHapticFeedback();
@@ -739,6 +788,10 @@ function MessageRow({ message, grouped, tail, inThread, openThread }: { message:
           icon={Icons.CollectionsBookmark} onClick={() => { setMenu(false); store.toggleFavorite(message.conversationId, message.id); }} />
         {text.length > 0 ? (
           <>
+            <MenuItem title={t('Responder com citação')} icon={Icons.FormatQuote} onClick={() => {
+              setMenu(false);
+              onQuote(text);
+            }} />
             <MenuItem
               title={copy}
               icon={Icons.ContentCopy}
@@ -793,7 +846,9 @@ function Mine({ message, text, grouped, tail, inThread, openThread }: RowProps) 
   const store = useStore();
   const T = useTheme();
   const made = store.artifactsOf(message.id);
-  return (
+  const things = thingsAsked(store, message.id);
+  const inChannel = store.conversation(message.conversationId)?.isChannel === true;
+  const said = (
     <View style={{ alignSelf: 'stretch', paddingLeft: 16 + 56, paddingRight: 16, paddingTop: grouped ? 3 : 12, flexDirection: 'row', justifyContent: 'flex-end' }}>
       <View style={{ alignItems: 'flex-end', gap: 4, flexShrink: 1 }}>
         {made.length > 0 ? <ArtifactStrip artifacts={made} /> : null}
@@ -807,8 +862,15 @@ function Mine({ message, text, grouped, tail, inThread, openThread }: RowProps) 
             style={[{ backgroundColor: T.action, paddingHorizontal: 16, paddingVertical: 12 }, BubbleShape(true, tail)]}
           />
         ) : null}
-        <ThreadChip message={message} inThread={inThread} openThread={openThread} />
+        {things.length === 0 ? <ThreadChip message={message} inThread={inThread} openThread={openThread} /> : null}
       </View>
+    </View>
+  );
+  if (things.length === 0) return said;
+  return (
+    <View style={{ alignSelf: 'stretch', gap: 10 }}>
+      {said}
+      <ThingsCard message={message} things={things} openThread={inThread || !inChannel ? undefined : openThread} />
     </View>
   );
 }
@@ -911,7 +973,9 @@ function Theirs({ message, text, grouped, tail, inThread, openThread }: RowProps
       {text.includes('`/') ? <CitedFiles message={message} /> : null}
       {run != null ? <RunFooter message={message} run={run} /> : null}
       {run != null && (run.ask != null || run.asks.length > 0) ? <AskNotes message={message} run={run} /> : null}
+      <MessageApprovals message={message} />
       {run?.agentDraft != null ? <DraftCard message={message} /> : null}
+      {run?.proposals.length ? <ProposalGroup message={message} /> : null}
       <ThreadChip message={message} inThread={inThread} openThread={openThread} />
     </View>
   );
@@ -1091,13 +1155,11 @@ function RunHeader({ run }: { run: Run }) {
 function RunFooter({ message, run }: { message: Message; run: Run }) {
   const store = useStore();
   const T = useTheme();
-  const approval = run.approvalId != null ? (store.approvals.find((a) => a.id === run.approvalId) ?? null) : null;
   return (
     <View style={{ gap: 8, alignItems: 'flex-start' }}>
       {run.isWorking ? <PillButton title={t('Parar')} icon={Icons.Stop} fill={T.chip} text={T.text} onClick={() => store.launch(() => store.stopRun(message))} /> : null}
       {/* The question it asked (ask_user), as a card: answered there, or what was answered. */}
       <ReplyQuestionCard message={message} run={run} />
-      {run.status === 'waiting_approval' && approval != null && approval.isPending ? <ApprovalCard approval={approval} /> : null}
       {['failed', 'interrupted', 'stopped', 'limit_reached'].includes(run.status) ? (
         <View style={{ gap: 6, alignItems: 'flex-start' }}>
           {run.error != null ? <Text style={[body(16), { color: T.danger }]}>{run.error}</Text> : null}

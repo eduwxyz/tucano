@@ -5,16 +5,20 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { L } from '../../../shared/lang'
 import { mostFirst, parsePatch, totals, type ChangeSet, type FileChange, type FilePatch } from '../../../shared/patch'
 import { stepsSummary } from '../../../shared/step-view'
-import { lanes, spentOn, timeOf, widths, type WorkStage, type WorkView } from '../../../shared/work-view'
+import { lanes, sideBySide, spentOn, timeOf, widths, type WorkStage, type WorkView } from '../../../shared/work-view'
 import { agentById, artifactUrl, closePanel, getState, messageById, navigate, openThread, sendMessage, stepOutput, stopBackground, useStore, useWholeSteps, type WorkPlace } from '../store'
+import { askedForChange } from '../usage'
 import { useVisibleClock } from '../visible-clock'
-import { isLive, useWork, workPlace, workTitle } from '../work'
+import type { WorkSubject } from '../../../shared/work-subjects'
+import { isLive, useSubjects, useWork, workPlace, workTitle } from '../work'
+import { MessageRow } from './Conversation'
 import { DelegationActions } from './DelegationActions'
 import { Diff, lineKey } from './Diff'
-import { NoteBox, sendLabel } from './NoteBox'
+import { NoteBox, sendLabel, useNotesLeft } from './NoteBox'
 import { PictureView } from './PictureView'
 import { StepOutput } from './ResultCard'
 import { PanelResize } from './SidebarResize'
+import { pieceSays, Subjects, subjectsCount, usePieceName } from './Subjects'
 import { AgentAvatar, agentHex, duration, Icon, roughly, time } from './ui'
 import { Count, workingNow } from './WorkCard'
 
@@ -27,7 +31,7 @@ export function PanelFrame({ title, onBack, children, kind }: { title: string; o
       {!wide && <PanelResize />}
       <header className="work-panel__head">
         {onBack && (
-          <button type="button" className="btn btn--ghost btn--sm work-panel__back" onClick={onBack}>
+          <button type="button" className="btn btn--ghost btn--sm work-panel__back" data-use="work_back" onClick={onBack}>
             <Icon name="back" size={14} /> {L('ui.work.back')}
           </button>
         )}
@@ -62,6 +66,7 @@ export function WorkPanel({ job, at }: { job: string; at?: WorkPlace }): ReactNo
   const now = useVisibleClock(!!work && isLive(work))
   const [place, setPlace] = useState<WorkPlace | undefined>(at)
   const title = useStore((s) => (work ? workTitle(s, work) : ''))
+  const subjects = useSubjects(work)
   const replies = useMemo(() => [...new Set((work?.stages ?? []).flatMap((s) => s.rows.map((r) => r.messageId)))], [work])
   useWholeSteps(replies, true) // what was said on the way, and what each step brought back, stay behind until someone looks
   // Which stage is open: the one picked, or the one that says most about where the work is.
@@ -72,9 +77,13 @@ export function WorkPanel({ job, at }: { job: string; at?: WorkPlace }): ReactNo
         <p className="empty">{L('ui.work.thisWorkIsNotHere')}</p>
       </PanelFrame>
     )
-  const open = picked === undefined ? telling(work)?.id : picked
+  // Of several things asked at once, what was made is in each of them: a stage shows only when its time is pressed.
+  const several = subjects.length > 1
+  const open = picked === undefined ? (several ? undefined : telling(work)?.id) : picked
   const back = (): void => setPlace(undefined)
 
+  const subject = place?.view === 'subject' ? subjects.find((s) => s.key === place.key) : undefined
+  if (subject) return <SubjectView key={subject.key} title={subject.name || title} subject={subject} all={subjects} onBack={back} onPick={(key) => setPlace({ view: 'subject', key })} />
   if (place?.view === 'files') return <Files work={work} place={place} onBack={back} />
   if (place?.view === 'steps') return <Steps work={work} place={place} onBack={back} />
   if (place?.view === 'picture') {
@@ -90,10 +99,12 @@ export function WorkPanel({ job, at }: { job: string; at?: WorkPlace }): ReactNo
   return (
     <PanelFrame title={title} kind="stages">
       <div className="work-panel__body">
-        <p className="work-panel__when">{isLive(work) ? L('ui.work.timeSoFar', { time: took }) : work.state === 'done' ? L('ui.work.doneInTime', { time: took }) : L('ui.work.stoppedAfterTime', { time: took })}{waited >= 60_000 && ` · ${L('ui.work.waitedTimeForYou', { time: roughly(waited) })}`}</p>
+        <p className="work-panel__when">{isLive(work) ? L('ui.work.timeSoFar', { time: took }) : work.state === 'done' ? L('ui.work.doneInTime', { time: took }) : L('ui.work.stoppedAfterTime', { time: took })}{waited >= 60_000 && ` · ${L('ui.work.waitedTimeForYou', { time: roughly(waited) })}`}{several && isLive(work) && ` · ${subjectsCount(subjects)}`}</p>
+        {subjects.length > 0 && <Subjects job={job} subjects={subjects} title={title} onPick={(key) => setPlace({ view: 'subject', key })} />}
+        {subjects.length > 0 && <h3 className="work-panel__sub">{L('ui.work.howItWasDone')}</h3>}
         <Times work={work} now={now} open={open ?? undefined} onPick={(id) => setPicked(id)} />
         <ol className="stages">
-          {work.stages.map((s) => (
+          {work.stages.filter((s) => !several || s.id === open).map((s) => (
             <Stage key={s.id} stage={s} work={work} now={now} open={open === s.id} onToggle={() => setPicked(open === s.id ? null : s.id)} onOpen={setPlace} />
           ))}
         </ol>
@@ -108,6 +119,48 @@ export function WorkPanel({ job, at }: { job: string; at?: WorkPlace }): ReactNo
         ))}
       </div>
     </PanelFrame>
+  )
+}
+
+// One of several things asked at once, whole: each part of it as it was delivered, one at a time, and the next one beside.
+function SubjectView({ title, subject, all, onBack, onPick }: { title: string; subject: WorkSubject; all: readonly WorkSubject[]; onBack: () => void; onPick: (key: string) => void }): ReactNode {
+  // The part picked, or the newest one there is something to read of.
+  const [picked, setPicked] = useState<string | undefined>(undefined)
+  const piece = subject.pieces.find((p) => p.id === picked) ?? subject.pieces.findLast((p) => p.state === 'you') ?? subject.pieces.findLast((p) => p.state === 'done') ?? subject.pieces[0]!
+  const answer = useStore((s) => (piece.replyId ? messageById(s, piece.replyId) : undefined))
+  const name = usePieceName(piece)
+  const at = all.findIndex((s) => s.key === subject.key)
+  const go = (by: number): void => onPick(all[(at + by + all.length) % all.length]!.key)
+  return (
+    <PanelFrame title={title} onBack={onBack} kind="subject">
+      <div className="work-panel__body subject-view">
+        <div className="subject-view__bar">
+          <div className="segmented" role="group" aria-label={title}>
+            {subject.pieces.map((p) => (
+              <PieceTab key={p.id} name={p.name} agentId={p.agentId} live={p.state === 'now'} on={p.id === piece.id} onPick={() => setPicked(p.id)} />
+            ))}
+          </div>
+          {all.length > 1 && <span className="subject-view__next">
+            <button type="button" className="icon-btn" data-use="work_subject_next" title={L('ui.work.previousSubject')} aria-label={L('ui.work.previousSubject')} onClick={() => go(-1)}>
+              <Icon name="back" size={14} />
+            </button>
+            <small>{L('ui.work.subjectOf', { n: at + 1, all: all.length })}</small>
+            <button type="button" className="icon-btn" data-use="work_subject_next" title={L('ui.work.nextSubject')} aria-label={L('ui.work.nextSubject')} onClick={() => go(1)}>
+              <Icon name="chevron" size={14} />
+            </button>
+          </span>}
+        </div>
+        {answer && piece.state !== 'queued' ? <MessageRow key={answer.id} message={answer} grouped={false} plain /> : <p className="empty">{piece.state === 'queued' ? L('ui.work.pieceWaits', { name }) : pieceSays(piece) || L('ui.work.pieceNotYet', { name })}</p>}
+      </div>
+    </PanelFrame>
+  )
+}
+function PieceTab({ name, agentId, live, on, onPick }: { name: string; agentId: string; live: boolean; on: boolean; onPick: () => void }): ReactNode {
+  const by = useStore((s) => agentById(s, agentId)?.name ?? L('ui.conversation.agent'))
+  return (
+    <button type="button" data-use="work_piece" className={on ? 'is-active' : ''} aria-pressed={on} onClick={onPick}>
+      <span className={live ? 'shimmer' : ''}>{name || by}</span>
+    </button>
   )
 }
 
@@ -145,18 +198,20 @@ function Times({ work, now, open, onPick }: { work: WorkView; now: number; open?
   // On nothing that took any time there is no line to draw.
   if (lanes(work, now).length === 0) return null
   const busy = workingNow(work)
+  const beside = new Map(work.crew.map((id) => [id, sideBySide(work.stages.filter((s) => s.agentId === id).flatMap((s) => s.spans), until)]))
   return (
     <div className="work-times">
       {work.crew.map((id, i) => (
         <div key={id} className="work-times__row" style={{ '--ag': agents[i] ? agentHex(agents[i]!) : 'var(--text-3)' } as CSSProperties}>
           {agents[i] ? <AgentAvatar agent={agents[i]!} size={28} busy={busy.includes(id)} still={!busy.includes(id)} /> : <span />}
-          <div>
+          <div style={{ '--rows': beside.get(id)!.rows } as CSSProperties}>
             {work.stages
               .filter((s) => s.agentId === id)
               .flatMap((s) =>
                 s.spans.map((x, n) => {
                   const from = at(x.from)
-                  return <button key={`${s.id} ${n}`} type="button" title={stageTitle(s)} aria-label={stageTitle(s)} className={`${s.asks !== undefined ? 'is-you' : x.to === undefined ? 'is-live' : ''} ${open && open !== s.id ? 'is-dim' : ''}`} style={{ left: `${from}%`, width: `max(6px, calc(${at(x.to ?? until) - from}% - 2px))` }} onClick={() => onPick(s.id)} />
+                  const row = beside.get(id)!.at.get(x)!
+                  return <button key={`${s.id} ${n}`} type="button" data-use="work_lane" title={stageTitle(s)} aria-label={stageTitle(s)} className={`${s.asks !== undefined ? 'is-you' : x.to === undefined ? 'is-live' : ''} ${open && open !== s.id ? 'is-dim' : ''}`} style={{ '--row': row, left: `${from}%`, width: `max(6px, calc(${at(x.to ?? until) - from}% - 2px))` } as CSSProperties} onClick={() => onPick(s.id)} />
                 })
               )}
           </div>
@@ -194,7 +249,7 @@ function Stage({ stage: s, work, now, open, onToggle, onOpen }: { stage: WorkSta
   const files = s.changes.flatMap((c) => mostFirst(c.set.files.filter((f) => !c.set.mine || c.set.mine.includes(f.path))).map((f) => ({ ...c, file: f })))
   return (
     <li className={`stage is-${s.state} ${open ? 'is-open' : ''}`} style={{ '--ag': agent ? agentHex(agent) : 'var(--text-3)' } as CSSProperties}>
-      <button type="button" className="stage__head" aria-expanded={open} onClick={onToggle}>
+      <button type="button" className="stage__head" data-use={open ? undefined : 'work_stage'} aria-expanded={open} onClick={onToggle}>
         {agent ? <AgentAvatar agent={agent} size={32} busy={live && s.state === 'now' && !s.running} still={!live || s.state !== 'now' || !!s.running} /> : <span />}
         <span className="stage__title">
           <strong>{stageTitle(s)}</strong>
@@ -215,7 +270,7 @@ function Stage({ stage: s, work, now, open, onToggle, onOpen }: { stage: WorkSta
               {pictures.length > 0 && (
                 <div className={`stage__pictures is-${Math.min(3, pictures.length)}`}>
                   {pictures.map((a) => (
-                    <button key={a.id} type="button" title={a.title} onClick={() => onOpen({ view: 'picture', id: a.id })}>
+                    <button key={a.id} type="button" data-use="work_picture" title={a.title} onClick={() => onOpen({ view: 'picture', id: a.id })}>
                       <img src={artifactUrl(a)} alt={a.title} />
                     </button>
                   ))}
@@ -224,21 +279,21 @@ function Stage({ stage: s, work, now, open, onToggle, onOpen }: { stage: WorkSta
               {(files.length > 0 || s.rows.length > 0) && (
                 <div className="stage__made">
                   {files.slice(0, FILES_SHOWN).map(({ messageId, set, file }) => (
-                    <button key={`${set.id} ${file.path}`} type="button" title={file.path} onClick={() => onOpen({ view: 'files', messageId, set: set.id, path: file.path })}>
+                    <button key={`${set.id} ${file.path}`} type="button" data-use="work_file" title={file.path} onClick={() => onOpen({ view: 'files', messageId, set: set.id, path: file.path })}>
                       <Icon name="doc" size={16} />
                       <b>{file.path.split(/[\\/]/).pop()}</b>
                       <Count of={file} />
                     </button>
                   ))}
                   {files.length > FILES_SHOWN && (
-                    <button type="button" onClick={() => onOpen({ view: 'files', messageId: files[0]!.messageId, set: files[0]!.set.id })}>
+                    <button type="button" data-use="work_file" onClick={() => onOpen({ view: 'files', messageId: files[0]!.messageId, set: files[0]!.set.id })}>
                       <Icon name="layers" size={16} />
                       <b>{L('ui.work.nMoreFiles', { n: files.length - FILES_SHOWN })}</b>
                       <Icon name="chevron" size={14} />
                     </button>
                   )}
                   {s.rows.length > 0 && (
-                    <button type="button" onClick={() => onOpen({ view: 'steps', stage: s.id })}>
+                    <button type="button" data-use="work_steps" onClick={() => onOpen({ view: 'steps', stage: s.id })}>
                       <Icon name="terminal" size={16} />
                       <b>{L('ui.work.nSteps', { n: s.rows.length })}</b>
                       {failed > 0 && <em>{L('ui.work.nFailed', { n: failed })}</em>}
@@ -249,7 +304,7 @@ function Stage({ stage: s, work, now, open, onToggle, onOpen }: { stage: WorkSta
               )}
               {s.state === 'you' && (
                 <div className="stage__links">
-                  <button type="button" className="btn btn--primary btn--sm" onClick={() => goAnswer(s.id.slice(0, s.id.lastIndexOf(':')))}>
+                  <button type="button" className="btn btn--primary btn--sm" data-use="work_answer" onClick={() => goAnswer(s.id.slice(0, s.id.lastIndexOf(':')))}>
                     {L('ui.work.answer')}
                   </button>
                 </div>
@@ -306,6 +361,7 @@ function Files({ work, place, onBack }: { work: WorkView; place: Extract<WorkPla
   if (!set) return <PanelFrame title={L('ui.work.work')} onBack={onBack} kind="files"><p className="empty">{L('ui.work.nothingToShowOfThisFile')}</p></PanelFrame>
   const sum = totals(set.files)
   const written = notes.filter((n) => n.text.trim())
+  useNotesLeft(written.length)
   const tidy = (list: Note[]): Note[] => list.filter((n) => n.key !== writing || n.text.trim())
   const toggle = (path: string): void => setOpen((o) => new Set(o.has(path) ? [...o].filter((p) => p !== path) : [...o, path]))
   const send = async (): Promise<void> => {
@@ -315,7 +371,7 @@ function Files({ work, place, onBack }: { work: WorkView; place: Extract<WorkPla
     const text = written.length === 1 ? `${where(written[0]!)}\n\n${written[0]!.text.trim()}` : `${L('ui.work.changesInTheCode')}\n\n${written.map((n) => `- ${where(n)}\n  ${n.text.trim().replaceAll('\n', '\n  ')}`).join('\n')}`
     const sent = await sendMessage(target.conversationId, text, [], target.threadId)
     setSending(false)
-    if (sent) (setNotes([]), setWriting(null))
+    if (sent) (askedForChange('code', written.length, new Set(written.map((n) => n.path)).size), setNotes([]), setWriting(null))
   }
   return (
     <PanelFrame title={L('ui.work.nFiles', { n: set.files.length + (set.more ?? 0) })} onBack={onBack} kind="files">
@@ -331,7 +387,7 @@ function Files({ work, place, onBack }: { work: WorkView; place: Extract<WorkPla
             const cut = Math.max(f.path.lastIndexOf('/'), f.path.lastIndexOf('\\'))
             return (
               <section key={f.path} className={`file ${on ? 'is-open' : ''}`}>
-                <button type="button" className="file__head" aria-expanded={on} onClick={() => toggle(f.path)}>
+                <button type="button" className="file__head" data-use={on ? undefined : 'code_file'} aria-expanded={on} onClick={() => toggle(f.path)}>
                   <Icon name="chevron" size={14} />
                   <span>
                     <b>{f.path.slice(cut + 1)}</b>

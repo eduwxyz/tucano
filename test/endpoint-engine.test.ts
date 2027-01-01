@@ -165,7 +165,7 @@ describe('an agent on an endpoint, with no harness', () => {
     const r = runner(endpointEngine(async () => ({ baseUrl: 'https://x.test/v1', key: 'bad' }), p.f))
     await r.send('d1', 'oi')
     await r.idle()
-    expect(reply().run).toMatchObject({ status: 'failed', error: 'O endpoint recusou a chave. Confira a chave dele em Configurações › Modelos.', errorDetail: expect.stringContaining('Invalid API key') })
+    expect(reply().run).toMatchObject({ status: 'failed', error: 'O endpoint recusou a chave. Confira a chave dele em Configurações › Modelos de IA.', errorDetail: expect.stringContaining('Invalid API key') })
   })
 
   // The message is in the app's language, so the status goes in it too: that is what tells a failure that passes.

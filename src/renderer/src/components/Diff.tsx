@@ -72,7 +72,7 @@ export function Diff({ patch, onLine, under, marked }: { patch: FilePatch; onLin
             </span>
           ) : (
             <Fragment key={i}>
-              <button type="button" className={`patch__line is-${l.kind} ${marked?.(i) ? 'is-marked' : ''}`} disabled={!onLine} title={onLine ? L('ui.work.writeAboutThisLine') : undefined} onClick={() => onLine?.(i, l)}>
+              <button type="button" className={`patch__line is-${l.kind} ${marked?.(i) ? 'is-marked' : ''}`} data-use="code_line" disabled={!onLine} title={onLine ? L('ui.work.writeAboutThisLine') : undefined} onClick={() => onLine?.(i, l)}>
                 <i>{l.n ?? ''}</i>
                 <em aria-hidden>{SIGN[l.kind]}</em>
                 <code>
@@ -86,7 +86,7 @@ export function Diff({ patch, onLine, under, marked }: { patch: FilePatch; onLin
         )}
       </div>
       {patch.lines.length > lines.length && (
-        <button type="button" className="patch__more link" onClick={() => setAll(true)}>
+        <button type="button" className="patch__more link" data-use="code_more" onClick={() => setAll(true)}>
           {L('ui.work.showTheOtherNLines', { n: patch.lines.length - lines.length })}
         </button>
       )}

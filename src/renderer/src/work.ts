@@ -8,6 +8,7 @@ import { newestOf } from '../../shared/picture-versions'
 import { workView, worthFollowing, type WorkStage, type WorkView } from '../../shared/work-view'
 import { agentById, messageById, useStore, type State } from './store'
 import { firstSentence } from './plain'
+import { subjectsOf, type WorkSubject } from '../../shared/work-subjects'
 import { useVisibleClock } from './visible-clock'
 
 const NONE: Message[] = []
@@ -38,6 +39,8 @@ export const carriesWork = (s: Pick<State, 'messages'>, m: Message): boolean => 
 const askedInShort = (text: string): string => firstSentence(text.replace(/^@\S+?,\s*(um pedido|a request):\s*/i, ''), 60)
 // (A title made of the request's own opening, ", um pedido", names nothing.)
 export const partTitle = (s: State, d: Delegation): string => {
+  // Named when it was asked: "Script: Bitter coffee".
+  if (d.piece) return d.subject ? `${d.piece}: ${d.subject}` : d.piece
   const title = messageById(s, d.rootId, d.conversationId)?.title?.replace(/^,?\s*(um pedido|a request)\b[\s:]*/i, '')
   return title || askedInShort(d.text)
 }
@@ -63,6 +66,16 @@ export function useWork(job: string | undefined): WorkView | undefined {
     // A picture done again shows once, as it is now; the ones before it are its versions.
     return view && { ...view, stages: view.stages.map((x) => (x.images.length > 1 ? { ...x, images: newestOf(x.images, artifacts) } : x)) }
   }, [job, replies, delegations, titles, artifacts, pending])
+}
+
+// The things asked at once, when it was more than one: what the person follows then is each of them, not each reply.
+export function useSubjects(work: WorkView | undefined): WorkSubject[] {
+  const replies = useStore((s) => (work ? repliesOfJob(s, work.job) : NONE))
+  const refs = useMemo(() => new Set(replies.flatMap((m) => (m.run!.delegations ?? []).map((d) => d.id))), [replies])
+  const delegations = useStore((s): Delegation[] => (refs.size ? s.delegations.filter((d) => refs.has(d.id)) : []))
+  const pending = useStore((s): Approval[] => (refs.size ? s.approvals.filter((a) => a.state === 'pending') : []))
+  const live = !!work && isLive(work)
+  return useMemo(() => subjectsOf({ replies, delegations, live, waitsOnPerson: (m) => pending.some((a) => a.messageId === m.id) }), [replies, delegations, pending, live])
 }
 
 export const isLive = (w: WorkView): boolean => w.state === 'working' || w.state === 'waiting'

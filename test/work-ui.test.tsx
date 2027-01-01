@@ -82,6 +82,32 @@ describe('the card of a piece of work', () => {
   })
 })
 
+describe('several things asked at once', () => {
+  const ref = (id: string, subject: string, piece: string) => ({ id, to: 'lia', conversationId: 'dm', rootId: `r-${id}`, threadId: 'p', subject, piece })
+  const lead = reply('m1', 'theo', 0, 1, { delegations: [ref('d1', 'Café amargo', 'Pesquisa'), ref('d2', 'Gelo na airfryer', 'Pesquisa')] })
+  const did = (id: string, d: string, from: number, to: number | undefined, text = ''): Message => reply(id, 'lia', from, to, { handed: d, replyTo: undefined }, { text })
+
+  it('the card has a line for each, with its parts, and says how many are done', () => {
+    put([lead, did('m2', 'd1', 1, 2, 'Achei três fatos.'), did('m3', 'd2', 1, undefined), reply('m4', 'theo', 2, 3)], { delegations: [request('d2', 'lia', 'm1', { originConversationId: 'dm' })] })
+    const drawn = row(fake.messages['dm']!.at(-1)!)
+    expect(drawn.match(/class="subject is-/g)).toHaveLength(2)
+    expect(words(drawn)).toMatch(/Pronto: 1 de 2.*Café amargo.*Pesquisa.*Gelo na airfryer.*Pesquisa/)
+    expect(drawn).toMatch(/subject is-done[\s\S]*subject is-now/)
+    expect(drawn).not.toContain('work-bar')
+  })
+
+  it('one of them opens on what was made for it, with the others a step away', () => {
+    put([lead, did('m2', 'd1', 1, 2, 'Achei três fatos.'), did('m3', 'd2', 1, 2, 'Não achei teste nenhum.'), reply('m4', 'theo', 2, 3)])
+    const panel = html(createElement(WorkPanel, { job: 'p', at: { view: 'subject', key: 'Gelo na airfryer' } }))
+    expect(words(panel)).toMatch(/Gelo na airfryer.*Pesquisa.*2 de 2.*Não achei teste nenhum/)
+    expect(panel).not.toContain('Achei três fatos')
+    // The panel itself lists them, over each agent's time and not every reply of the way.
+    const all = html(createElement(WorkPanel, { job: 'p' }))
+    expect(all.match(/class="subject is-done/g)).toHaveLength(2)
+    expect(all).not.toContain('class="stage ')
+  })
+})
+
 describe('once it is over', () => {
   const card: Card = { title: 'A base nova está no ar', state: 'done', rows: [{ label: 'Entraram', value: '214 documentos' }, { label: 'Antiga', value: 'fica 7 dias' }], proof: { step: { messageId: 'm1', id: 'x', what: 'testar' }, before: '18 de 20 certas', now: '19 de 20 certas' }, needs: 'avisar o time' }
   it('its result has who did it, the number drawn once, and the way back into how it was done', () => {
