@@ -309,7 +309,20 @@ public struct VoiceDeepLink: Sendable, Equatable, Hashable, Codable {
                 i += 1
             }
         }
-        return String(bytes: bytes, encoding: .utf8)
+        // Apple Foundation's String(bytes:encoding:.utf8) strips a leading UTF-8 BOM (EF BB BF).
+        // Preserve leading U+FEFF sequences explicitly so decoding matches JS TextDecoder(ignoreBOM: true),
+        // letting hasForbiddenScalar reject U+FEFF on known params (agent/text/source) with 1:1 parity.
+        var leadingBOMs = 0
+        var offset = 0
+        while offset + 3 <= bytes.count,
+              bytes[offset] == 0xEF,
+              bytes[offset + 1] == 0xBB,
+              bytes[offset + 2] == 0xBF {
+            leadingBOMs += 1
+            offset += 3
+        }
+        guard let decoded = String(bytes: bytes[offset...], encoding: .utf8) else { return nil }
+        return leadingBOMs > 0 ? String(repeating: "\u{FEFF}", count: leadingBOMs) + decoded : decoded
     }
 
     private static let hexDigits: [UInt8] = Array("0123456789ABCDEF".utf8)
