@@ -1,0 +1,59 @@
+# The disposable PostgreSQL proof (docs/postgres-proof.md): two installations, each with its own
+# PostgreSQL server in Docker, prepared, checked, prepared again, restarted and removed. Its own
+# workflow, so the core tests never need Docker; it runs when the proof or its schema changes.
+# No credentials from outside: each run makes its own and throws them away.
+name: PostgreSQL proof
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: &paths
+      - 'db/migrations/**'
+      - 'src/core/postgres/**'
+      - 'scripts/postgres-proof.ts'
+      - 'test/helpers/postgres-proof.ts'
+      - 'test/postgres-*.test.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/postgres-proof.yml'
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: postgres-proof-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proof:
+    name: Two isolated installations
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      PROOF: npx -y tsx@4.23.16 scripts/postgres-proof.ts
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Prepare both installations
+        run: $PROOF prepare
+      - name: Start each installation and check isolation
+        run: $PROOF verify
+      - name: Prepare again, keeping data and identity
+        run: $PROOF prepare && $PROOF verify
+      - name: Restart both servers and check again
+        run: $PROOF restart
+      - name: Isolation, restart and fail-closed tests
+        run: npx vitest run test/postgres-migrations.test.ts test/postgres-installation.test.ts test/postgres-proof.test.ts
+        env:
+          POSTGRES_PROOF: '1'
+      - name: Remove the proof
+        if: always()
+        run: $PROOF clean
