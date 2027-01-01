@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -363,6 +363,71 @@ describe('Antigravity stream', () => {
     expect(feed(antigravityParser(), [tool, empty])).toEqual([expect.objectContaining({ type: 'done', text: '' })])
   })
 
+  it('turns a SUCCESS result with denied_actions into an error instead of an empty or truncated reply', () => {
+    const aborted = JSON.stringify({
+      event: 'result',
+      result: { status: 'SUCCESS', response: '', usage: {}, denied_actions: [{ action: 'read_file', display_name: 'ReadFile' }] }
+    })
+    const emptyEvents = feed(antigravityParser(), [aborted])
+    expect(emptyEvents).toHaveLength(1)
+    expect(emptyEvents[0]).toMatchObject({ type: 'error' })
+    expect((emptyEvents[0] as { message: string }).message).toContain('read_file')
+
+    const step = JSON.stringify({ event: 'step_update', step_update: { step_index: 1, state: 'DONE', step_type: 'agent_response', text_delta: 'Vou ver.' } })
+    const truncatedEvents = feed(antigravityParser(), [step, aborted])
+    expect(truncatedEvents.some((e) => e.type === 'done')).toBe(false)
+    expect(truncatedEvents.at(-1)).toMatchObject({ type: 'error' })
+  })
+
+  const refused = (index: number): string => JSON.stringify({ event: 'step_update', conversation_id: 'c1', step_update: { step_index: index, state: 'ERROR', step_type: 'tool', tool_name: 'read_file', tool_info: { name: 'read_file', parameters: { Path: '/work/a.md' } } } })
+  const said = (index: number, delta: string): string => JSON.stringify({ event: 'step_update', conversation_id: 'c1', step_update: { step_index: index, state: 'DONE', step_type: 'agent_response', text_delta: delta } })
+  const ended = (denied: boolean, response = ''): string => JSON.stringify({ event: 'result', conversation_id: 'c1', result: { status: 'SUCCESS', response, usage: { input_tokens: 9, output_tokens: 1 }, ...(denied ? { denied_actions: [{ action: 'read_file', display_name: 'ReadFile' }] } : {}) } })
+
+  it('keeps a reply the model wrote after a refused tool', () => {
+    const p = antigravityParser()
+    expect(feed(p, [refused(2), said(4, 'Pronto.'), ended(true, 'Pronto.')]).at(-1)).toMatchObject({ type: 'done', text: 'Pronto.' })
+    expect(p.cut()).toBeUndefined()
+  })
+
+  it.skipIf(process.platform === 'win32')('goes on in the same conversation when a permission cuts the turn short, and gives up after a few', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tucano-antigravity-cut-'))
+    const bin = join(dir, 'agy')
+    const write = (then: string[]): void => {
+      writeFileSync(join(dir, 'first'), [said(1, 'Vou ver.'), refused(2), ended(true)].join('\n') + '\n')
+      writeFileSync(join(dir, 'then'), then.join('\n') + '\n')
+      writeFileSync(join(dir, 'calls.log'), '')
+      writeFileSync(
+        bin,
+        `#!/bin/sh
+echo "$*" >> "${dir}/calls.log"
+cat >> "${dir}/calls.log"
+case "$*" in *--conversation*) cat "${dir}/then";; *) cat "${dir}/first";; esac
+`,
+        { mode: 0o755 }
+      )
+    }
+    const go = async (): Promise<EngineEvent[]> => {
+      const app = mkdtempSync(join(tmpdir(), 'tucano-antigravity-app-'))
+      const turn = { model: 'gemini-4-neon-high', effort: 'medium' as const, system: '', prompt: 'Leia o arquivo', cwd: app, signal: new AbortController().signal }
+      const events: EngineEvent[] = []
+      for await (const ev of antigravityEngine(() => bin, app).run(turn)) events.push(ev)
+      return events
+    }
+    write([said(5, 'Pronto.'), ended(false, 'Pronto.')])
+    const events = await go()
+    expect(events.filter((e) => e.type === 'error')).toEqual([])
+    expect(events.at(-1)).toMatchObject({ type: 'done', text: 'Vou ver.\n\nPronto.' })
+    const calls = readFileSync(join(dir, 'calls.log'), 'utf8')
+    expect(calls.match(/--conversation c1/g)).toHaveLength(1)
+    expect(calls.match(/Leia o arquivo/g)).toHaveLength(1) // the request isn't made twice
+    expect(calls).toContain('read_file')
+
+    write([refused(5), ended(true)])
+    const stuck = await go()
+    expect(stuck.filter((e) => e.type === 'error')).toEqual([{ type: 'error', message: expect.stringContaining('read_file') }])
+    expect(readFileSync(join(dir, 'calls.log'), 'utf8').match(/--conversation c1/g)).toHaveLength(3)
+  })
+
   it('reports an exit without a result, and says to sign in when that was it', () => {
     const quota = feed(antigravityParser(), [lines[0]!], 1, 'boom\nquota exceeded')
     expect(quota).toHaveLength(1)
@@ -466,6 +531,26 @@ describe('Antigravity config', () => {
     expect(s.permissions.deny).toContain('write_file(*)')
   })
 
+  it('denies existing host paths outside the turn home and workspace so accidental read_file calls recover', () => {
+    const base = mkdtempSync(join(tmpdir(), 'ag-tree-'))
+    const hostProject = join(base, 'host-project')
+    mkdirSync(hostProject, { recursive: true })
+    const appDir = join(base, 'app')
+    const dirs = antigravityTurnDirs(appDir, { system: 'You are Edu.', mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }, 'linux')
+    const s = JSON.parse(readFileSync(join(dirs.home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8')) as { permissions: { allow: string[]; deny: string[] } }
+    const norm = (p: string): string => realpathSync(p).replace(/\\/g, '/')
+    expect(s.permissions.deny).toContain(`read_file(${norm(hostProject)})`)
+    expect(s.permissions.deny).not.toContain(`read_file(${norm(dirs.workspace)})`)
+    expect(s.permissions.deny).not.toContain(`read_file(${norm(dirs.home)})`)
+    const brain = `${norm(dirs.home)}/.gemini/antigravity-cli/brain`
+    for (const rule of s.permissions.deny) {
+      const m = /^read_file\((.+)\)$/.exec(rule)
+      if (!m) continue
+      const denied = m[1]!
+      expect(brain === denied || brain.startsWith(`${denied}/`)).toBe(false)
+    }
+  })
+
   it('lets it read pages only when the agent has the web', () => {
     const s = antigravitySettings({ mcpUrl: undefined, web: true }) as { permissions: { allow: string[]; deny: string[] } }
     expect(s.permissions.allow).toEqual(['read_url(*)'])
@@ -485,7 +570,10 @@ describe('Antigravity config', () => {
     const dirs = antigravityTurnDirs(appDir, { system: 'You are Iris.', mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }, 'mac', real)
     expect(dirs.root.startsWith(appDir)).toBe(true)
     expect(JSON.parse(readFileSync(join(dirs.home, '.gemini', 'config', 'mcp_config.json'), 'utf8'))).toEqual({ mcpServers: { tucano: { url: 'http://127.0.0.1:1/mcp/x' } } })
-    expect(JSON.parse(readFileSync(join(dirs.home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8'))).toEqual(antigravitySettings({ mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }, dirs.home))
+    const written = JSON.parse(readFileSync(join(dirs.home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8')) as { permissions: { allow: string[]; deny: string[] } }
+    const base = antigravitySettings({ mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }, dirs.home) as { permissions: { allow: string[]; deny: string[] } }
+    expect(written.permissions.allow).toEqual(base.permissions.allow)
+    expect(written.permissions.deny).toEqual(expect.arrayContaining(base.permissions.deny))
     expect(readFileSync(join(dirs.workspace, 'GEMINI.md'), 'utf8')).toBe('You are Iris.')
     expect(readFileSync(join(dirs.home, 'Library', 'Keychains', 'login.keychain-db'), 'utf8')).toBe('secret')
     expect(readdirSync(join(dirs.home, 'Library'))).toEqual(['Keychains'])
