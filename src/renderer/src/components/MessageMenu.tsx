@@ -9,12 +9,12 @@ import { deeds, editable, onlyMine, underWay } from '../../../shared/message-ver
 import { readable } from '../../../shared/reading'
 import type { Message } from '../../../shared/types'
 import { plainText } from '../plain'
-import { answersApart, archiveThread, deleteMessage, editMessage, mentionsOnly, messageById, openThread, repliesOf, showVersion, tailIn, toast, useStore, type State } from '../store'
+import { answersApart, archiveThread, deleteMessage, editMessage, getState, mentionsOnly, messageById, openThread, repliesOf, showVersion, tailIn, toast, useStore, type State } from '../store'
 import { confirmDialog, ContextMenu, type MenuItem, type MenuState } from './Dialogs'
 import { Icon } from './ui'
 
 const repliesIn = (s: State, m: Message): Message[] => (m.threadId ? [] : repliesOf(s, m.conversationId, m.id))
-const spokenIn = (replies: Message[]): number => replies.filter((r) => r.author.kind !== 'system').length
+const spokenIn = (replies: Message[]): Message[] => replies.filter((r) => r.author.kind !== 'system')
 
 const rights = (s: State, m: Message): { edit: boolean; remove: boolean } => {
   const me = s.people.find((p) => p.id === s.you)
@@ -24,25 +24,44 @@ const rights = (s: State, m: Message): { edit: boolean; remove: boolean } => {
   return { edit: mayEditMessage(me, m) && editable(m, tailIn(s, m), conv, mentionsOnly(s)), remove: mayDeleteMessage(me, m, conv, s.people.find((p) => p.role === 'owner')?.id ?? '', answers) }
 }
 
-async function askToDelete(m: Message, replies: number): Promise<void> {
+// The replies that go with a message if it is deleted now; undefined once it is gone itself. Lines of the app go too,
+// uncounted. The menu and the question keep what they had when they opened, while replies go on coming: these are read
+// as the person picks Delete, and again as they confirm.
+const goingWith = (m: Message): Message[] | undefined => {
+  const s = getState()
+  return messageById(s, m.id, m.conversationId) && spokenIn(repliesIn(s, m))
+}
+
+async function askToDelete(m: Message): Promise<void> {
+  const told = goingWith(m)
+  if (!told) {
+    return
+  }
+  const replies = told.length
   const ok = await confirmDialog({
     title: replies ? L('ui.messageMenu.deleteTheMessageAndItsThread') : L('ui.messageMenu.deleteThisMessage'),
     body: replies ? L('ui.messageMenu.theRepliesGoToo', { replies }) : L('ui.messageMenu.itGoesForEveryone'),
     confirm: replies ? L('ui.messageMenu.deleteAll') : L('ui.messageMenu.delete'),
     danger: true
   })
-  if (ok) void deleteMessage(m.id)
+  if (!ok) {
+    return
+  }
+  // A reply the question didn't count would go with no warning: it is asked again, with that one in it. If the message
+  // itself left meanwhile, the server says so.
+  const counted = new Set(told.map((r) => r.id))
+  const isMore = goingWith(m)?.some((r) => !counted.has(r.id)) === true
+  await (isMore ? askToDelete(m) : deleteMessage(m.id))
 }
 
 // `alone`: no "reply in thread" button beside it (in a thread, or in Leve), so it takes that place.
 export function MessageMenu({ message, alone, onEdit }: { message: Message; alone: boolean; onEdit: () => void }): ReactNode {
   const { edit, remove } = useStore((s) => rights(s, message))
   const threaded = useStore((s) => repliesIn(s, message).length > 0)
-  const replies = useStore((s) => spokenIn(repliesIn(s, message)))
   const [menu, setMenu] = useState<MenuState>(null)
   const items: MenuItem[] = [
     ...(threaded ? [{ label: message.threadArchivedAt ? L('ui.messageMenu.bringTheThreadBack') : L('ui.messageMenu.archiveTheThread'), icon: 'archive' as const, onClick: () => void archiveThread(message.id, !message.threadArchivedAt) }] : []),
-    ...(remove ? [{ label: L('ui.messageMenu.deleteDots'), icon: 'trash' as const, danger: true, onClick: () => void askToDelete(message, replies) }] : [])
+    ...(remove ? [{ label: L('ui.messageMenu.deleteDots'), icon: 'trash' as const, danger: true, onClick: () => void askToDelete(message) }] : [])
   ]
   if (!edit && !items.length) return null
   return (
@@ -171,7 +190,7 @@ export function EditMessage({ message, onDone }: { message: Message; onDone: () 
 // A thread set aside, where it was: one line. A click reads it; "bring back" puts the message and its card back.
 // `root`: the message the thread hangs from; `rowId`: the row it stands for (a routine's thread hangs from its request).
 export function ArchivedThread({ root, rowId }: { root: Message; rowId: string }): ReactNode {
-  const replies = useStore((s) => spokenIn(repliesIn(s, root)))
+  const replies = useStore((s) => spokenIn(repliesIn(s, root)).length)
   const about = root.title || plainText(readable(root.text)).slice(0, 140)
   return (
     <div className="thread-shelved" data-id={rowId}>

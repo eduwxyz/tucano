@@ -12,6 +12,7 @@ import {
   openTuca,
   isTeam,
   deleteConversation,
+  getState,
   personName,
   restoreChannel,
   markRead,
@@ -301,6 +302,14 @@ function groupAgents(agents: Agent[], agentOrder?: string[], sectorOrder?: strin
   return ordered(groups, sectorOrder)
 }
 
+// The name of a channel, or of the agent of a DM, as it is now. An open menu keeps its items from when it opened, and the
+// name may have changed since: what it asks reads it again. None: it is gone, and there is nothing to ask.
+const nameNow = (c: Conversation): string | undefined => {
+  const s = getState()
+  const now = s.conversations.find((x) => x.id === c.id)
+  return now?.kind === 'dm' ? agentById(s, now.name)?.name : now?.name
+}
+
 export function Sidebar(): ReactNode {
   const desktop = useDesktopLayout()
   const skin = useSkin()
@@ -480,27 +489,30 @@ export function Sidebar(): ReactNode {
       label: L('ui.sidebar.deleteChannel'),
       icon: 'trash',
       danger: true,
-      onClick: () =>
+      onClick: () => {
+        const name = nameNow(c)
+        if (name === undefined) return
         void confirmDialog({
-          title: L('ui.sidebar.deleteName', { name: c.name }),
+          title: L('ui.sidebar.deleteName', { name }),
           body: L('ui.sidebar.itsMessagesAndTheRoutines'),
-          confirm: L('ui.sidebar.deleteName2', { name: c.name }),
+          confirm: L('ui.sidebar.deleteName2', { name }),
           danger: true
         }).then((ok) => {
           if (ok) void deleteConversation(c.id)
         })
+      }
     }
   ]
   // One menu for an agent's row: what the DM's menu had and what the agent's had.
-  const agentMenu = (agent: Agent, dm: Conversation | undefined): MenuItem[] => agent.deleted ? (dm ? dmMenu(dm, agent.name) : []) : [
+  const agentMenu = (agent: Agent, dm: Conversation | undefined): MenuItem[] => agent.deleted ? (dm ? dmMenu(dm) : []) : [
     { label: L('ui.sidebar.sendAMessage'), icon: 'send', onClick: () => void openDm(agent.id) },
     admin && !agent.archived
       ? { label: L('ui.sidebar.edit'), icon: 'edit', onClick: () => navigate({ kind: 'agent', id: agent.id }) }
       : { label: L('ui.sidebar.seeName', { name: agent.name }), icon: 'eye', onClick: () => navigate({ kind: 'agent', id: agent.id }) },
-    ...(dm ? dmMenu(dm, agent.name) : []),
-    ...(admin && !agent.archived ? agentArchive(agent.id, agent.name) : [])
+    ...(dm ? dmMenu(dm) : []),
+    ...(admin && !agent.archived ? agentArchive(agent.id) : [])
   ]
-  const dmMenu = (dm: Conversation, agentName: string): MenuItem[] => [
+  const dmMenu = (dm: Conversation): MenuItem[] => [
     { label: L('ui.sidebar.markAsRead'), icon: 'check', onClick: () => markRead(dm.id) },
     wikiItem(dm.id, dm.wikiCapture !== false),
     'separator',
@@ -508,7 +520,9 @@ export function Sidebar(): ReactNode {
       label: L('ui.sidebar.deleteTheConversation'),
       icon: 'trash',
       danger: true,
-      onClick: () =>
+      onClick: () => {
+        const agentName = nameNow(dm)
+        if (agentName === undefined) return
         void confirmDialog({
           title: L('ui.sidebar.deleteTheConversationWith', { agentName }),
           body: L('ui.sidebar.messagesAndRoutinesOfThis', { agentName }),
@@ -517,21 +531,26 @@ export function Sidebar(): ReactNode {
         }).then((ok) => {
           if (ok) void deleteConversation(dm.id)
         })
+      }
     }
   ]
-  const agentArchive = (agentId: string, agentName: string): MenuItem[] => [
+  const agentArchive = (agentId: string): MenuItem[] => [
     'separator',
     {
       label: L('ui.sidebar.archive'),
       icon: 'archive',
-      onClick: () =>
+      onClick: () => {
+        const agent = agentById(getState(), agentId)
+        // Gone since the menu opened, or archived already (one deleted for good is too).
+        if (!agent || agent.archived) return
         void confirmDialog({
-          title: L('ui.sidebar.archiveAgentname', { agentName }),
+          title: L('ui.sidebar.archiveAgentname', { agentName: agent.name }),
           body: L('ui.sidebar.itLeavesTheSidebarAndStops'),
-          confirm: L('ui.sidebar.archiveAgentname2', { agentName })
+          confirm: L('ui.sidebar.archiveAgentname2', { agentName: agent.name })
         }).then((ok) => {
           if (ok) void archiveAgent(agentId, true)
         })
+      }
     }
   ]
   // `list`: the sector it moves within, for a row that can be picked up (not an archived one).
