@@ -99,7 +99,10 @@ function ConfirmBody({ ask }: { ask: Ask }): ReactNode {
 function DialogBody(): ReactNode {
   const dialog = useStore((s) => s.dialog)
   const conv = useStore((s) => (s.dialog && 'id' in s.dialog ? s.conversations.find((c) => c.id === (s.dialog as { id: string }).id) : undefined))
-  const close = (): void => openDialog(null)
+  // Its own window only: what it saved may be answered once another one, or the same one opened again, has its place.
+  const close = (): void => {
+    if (getState().dialog === dialog) openDialog(null)
+  }
   if (dialog?.kind === 'workspaces') {
     const { edit, copy } = dialog
     if (edit) return <WorkspacePage key={edit} id={edit} onClose={close} />
@@ -111,11 +114,12 @@ function DialogBody(): ReactNode {
   if (dialog?.kind === 'archived') return <Archived onClose={close} />
   if (dialog?.kind === 'oauth') return <OAuthDialog id={dialog.id} url={dialog.url} onClose={close} />
   if (dialog?.kind === 'feedback') return <FeedbackDialog {...(dialog.image ? { image: dialog.image } : {})} {...(dialog.draft ? { draft: dialog.draft } : {})} {...(dialog.from ? { from: dialog.from } : {})} onClose={close} />
-  if (dialog?.kind === 'new-channel') return <SettingsDialog onClose={() => getState().dialog?.kind === 'new-channel' && close()} />
+  if (dialog?.kind === 'new-channel') return <SettingsDialog onClose={close} />
   if (!dialog || !conv) return null
   if (dialog.kind === 'members') return <MembersDialog id={conv.id} name={conv.name} members={conv.members} onClose={close} />
   if (dialog.kind === 'channel-people') return <ChannelPeopleDialog conv={conv} onClose={close} />
-  return <SettingsDialog conv={conv} onClose={close} />
+  // Keyed: what was typed in it doesn't go on to the window of a new channel, which is the same one without `conv`.
+  return <SettingsDialog key={conv.id} conv={conv} onClose={close} />
 }
 
 // A channel's name, topic and where its agents answer; a DM's, only where. Without `conv`, a new channel.
