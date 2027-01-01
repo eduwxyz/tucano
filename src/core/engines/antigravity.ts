@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { GATEWAY_NAME } from './claude'
 import { lastLines, num, parseJson, retryOnRefusal, runCli, type Parser } from './cli'
+import { linkAuth, type LinkOps } from './opencode'
 import type { Engine, EngineEvent, Turn, Usage } from './types'
 import { osOf } from '../platform'
 import type { Os } from '../../shared/types'
@@ -264,12 +265,13 @@ export const ANTIGRAVITY_TOKENS = [
   join('.gemini', 'antigravity-unified-session')
 ] as const
 
-function linkAntigravityTokens(fromHome: string, toHome: string): void {
+// A link that the CLI writes a refreshed login through; where Windows refuses one (no Developer
+// Mode, which is most computers), a hardlink or a copy. Without the marker there, agy finds the
+// login in the Credential Manager and still says it isn't signed in.
+export function linkAntigravityTokens(fromHome: string, toHome: string, ops?: LinkOps): void {
   for (const rel of ANTIGRAVITY_TOKENS) {
-    const src = join(fromHome, rel)
-    if (!existsSync(src)) continue
     try {
-      symlinkSync(src, join(toHome, rel))
+      linkAuth(join(fromHome, rel), join(toHome, rel), ops)
     } catch {
       // without it the CLI says it isn't signed in, and the turn shows that
     }

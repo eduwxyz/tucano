@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -7,7 +7,7 @@ import { parse as parseToml } from 'smol-toml'
 import type { Parser } from '../src/core/engines/cli'
 import { claudeArgs, claudeEnv, claudeInput, claudeParser, userProvider } from '../src/core/engines/claude'
 import { CODEX_DISABLED_FEATURES, codexArgs, codexEnv, codexParser, userCodexProvider } from '../src/core/engines/codex'
-import { ANTIGRAVITY_TOKENS, antigravityArgs, antigravityEngine, antigravityHomeEnv, antigravityInput, antigravityModel, antigravityParser, antigravityPrompt, antigravitySettings, antigravityTurnDirs, parseAntigravityModels, RULES_MAX } from '../src/core/engines/antigravity'
+import { ANTIGRAVITY_TOKENS, antigravityArgs, antigravityEngine, antigravityHomeEnv, antigravityInput, antigravityModel, antigravityParser, antigravityPrompt, antigravitySettings, antigravityTurnDirs, linkAntigravityTokens, parseAntigravityModels, RULES_MAX } from '../src/core/engines/antigravity'
 import { CURSOR_FAST_FLAGS, cursorArgs, cursorCleanup, cursorConfig, cursorEngine, cursorHollowPluginCache, cursorHomeEnv, cursorParser, cursorPluginMcps, cursorReadStartupState, cursorSaveStartupCache, cursorSessionDir, cursorSignedIn, cursorSlug, cursorWorkerSocket, cursorTurnDirs, fastFlagsRefused, imageRefused, parseCursorModels, sessionFlagsRefused } from '../src/core/engines/cursor'
 import { grokArgs, grokCleanup, grokConfig, grokEngine, grokLogin, grokParser, grokPrompt, grokTurnDirs, grokTurnEnv, parseGrokModels, userGrokHome } from '../src/core/engines/grok'
 import { CLINE_OFF, clineArgs, clineEngine, clineLead, clineLogins, clineMcp, clineModel, clineParser, clinePrompt, clineSettings, clineTurnDirs, clineTurnEnv, clineCleanup, clineLoginEnv, clineProvidersFile } from '../src/core/engines/cline'
@@ -525,6 +525,24 @@ describe('Antigravity config', () => {
     expect(existsSync(join(uDirs.home, session))).toBe(true)
     expect(readlinkSync(join(uDirs.home, unifiedSession))).toBe(join(realUnified, unifiedSession))
     expect(existsSync(join(uDirs.home, unifiedSession))).toBe(true)
+  })
+
+  it('takes the login into the turn on a Windows that refuses symlinks, by hardlink or by copy', () => {
+    const fail = (code: string) => (): void => {
+      throw Object.assign(new Error(code), { code })
+    }
+    const real = mkdtempSync(join(tmpdir(), 'ag-win-real-'))
+    mkdirSync(join(real, '.gemini', 'antigravity-cli'), { recursive: true })
+    const marker = join('.gemini', 'antigravity-unified-session')
+    writeFileSync(join(real, marker), 'session')
+    for (const link of [linkSync, fail('EXDEV')]) {
+      const home = mkdtempSync(join(tmpdir(), 'ag-win-turn-'))
+      mkdirSync(join(home, '.gemini', 'antigravity-cli'), { recursive: true })
+      linkAntigravityTokens(real, home, { symlink: fail('EPERM'), link })
+      expect(readFileSync(join(home, marker), 'utf8')).toBe('session')
+      rmSync(home, { recursive: true }) // the turn's folder goes when it ends; the person's login stays
+      expect(readFileSync(join(real, marker), 'utf8')).toBe('session')
+    }
   })
 
   it("runs another account's turn on its login file, with no keychain (or agy would take the person's own login)", () => {
