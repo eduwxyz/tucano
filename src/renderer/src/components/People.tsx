@@ -36,6 +36,7 @@ import {
   type Person,
   type State
 } from '../store'
+import { useStillThere } from '../still-there'
 import { accessSummary, covers, restricted } from '../../../shared/access'
 import { toolWords } from './Conversation'
 import { confirmDialog } from './Dialogs'
@@ -482,7 +483,7 @@ function MeCard(): ReactNode {
   const others = people.filter((p) => p.id !== me?.id && !restricted(p)) // someone restricted covers for no one (see covers)
   const left = people.some((p) => p.id !== me?.id && restricted(p))
   const covering = me?.delegateTo && covers(me, personById({ people }, me.delegateTo)) ? personById({ people }, me.delegateTo) : undefined
-  const [to, setTo] = useState(others[0]?.id ?? '')
+  const { chosen: to, pick } = useStillThere(others.map((p) => p.id))
   const [until, setUntil] = useState(dateInput(Date.now() + 7 * 86_400_000))
   useEffect(() => {
     setName(me?.name ?? '')
@@ -545,7 +546,7 @@ function MeCard(): ReactNode {
             {!covering && left && <p className="access-cover-hint small">{L('ui.people.onlyPeopleWhoCanSeeTheWhole')}</p>}
             {!covering && (
               <div className="row row--center cover-row">
-                <select value={to} aria-label={L('ui.people.who')} onChange={(e) => setTo(e.target.value)}>
+                <select value={to} aria-label={L('ui.people.who')} onChange={(e) => pick(e.target.value)}>
                   {others.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
