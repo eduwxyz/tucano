@@ -29,7 +29,7 @@ const forAll: Skill = { id: 'k1', name: 'testes', description: 'Quando testar', 
 let root: Root
 const show = async (agents: Agent[]): Promise<void> => {
   const base = getState()
-  fake = { ...base, ready: true, people: [ana], you: 'ana', agents, skills: [forAll], connectors: [], tabs: { agent: 'canais' }, settings: { ...base.settings, engines: { ...base.settings.engines, claude: { installed: true, loggedIn: true } } } }
+  fake = { ...base, ready: true, people: [ana], you: 'ana', agents, skills: [forAll], connectors: [], tabs: { agent: 'skills' }, settings: { ...base.settings, engines: { ...base.settings.engines, claude: { installed: true, loggedIn: true } } } }
   await act(async () => root.render(<AgentPage id="a1" />))
 }
 const box = (): HTMLInputElement => {

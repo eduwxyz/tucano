@@ -95,7 +95,7 @@ const settle = async (): Promise<void> => {
   })
 }
 // The page of the agent as the server has it now.
-const show = async (lia: Partial<Agent> = {}, people: Person[] = [ANA]): Promise<void> => {
+const show = async (lia: Partial<Agent> = {}, people: Person[] = [ANA], place = ''): Promise<void> => {
   state = {
     ...state,
     agents: [{ ...LIA, ...lia }, THEO],
@@ -104,7 +104,7 @@ const show = async (lia: Partial<Agent> = {}, people: Person[] = [ANA]): Promise
     dialog: null,
     people,
     ready: true,
-    tabs: { agent: 'ferramentas' },
+    tabs: { agent: place },
     you: 'ana'
   }
   await act(async () => {
@@ -152,9 +152,7 @@ const click = async (el: Element | undefined): Promise<void> => {
 }
 const field = (label: string): Element => document.querySelector(`.agent-hero input[aria-label="${label}"]`)!
 const button = (label: string): Element | undefined => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === label)
-const openMenu = async (): Promise<void> => {
-  await click(document.querySelector('.agent-hero__more')!)
-}
+const line = (name: string): Element | undefined => [...document.querySelectorAll('.set-line')].find((b) => b.querySelector('strong')?.textContent === name)
 // The last one: a question can be over the list of archived agents.
 const question = (): Element | null => [...document.querySelectorAll('[role="dialog"]')].at(-1) ?? null
 const title = (): string | null | undefined => question()?.getAttribute('aria-label')
@@ -183,8 +181,7 @@ describe('with another name in the field, not saved', () => {
     await show()
     await typeUnsaved('Rui')
     expect(saving()).toContain('Not saved')
-    await openMenu()
-    await click(button('Archive'))
+    await click(line('Archive'))
     expect(title()).toBe('Archive Lia?')
     await click(button('Archive Lia'))
     expect(asked.mock.calls).toEqual([['archiveAgent', { archived: true, id: 'a1' }]])
@@ -237,6 +234,7 @@ describe('with another name in the field, not saved', () => {
   ])('deletes $whose by the name it has', async ({ action, asks, people }) => {
     await show({}, people)
     await typeUnsaved('Rui')
+    await show({}, people, 'internet')
     await click(button(action))
     expect(title()).toBe(asks)
     expect(question()?.textContent).toContain('Lia will need to sign in')
@@ -259,12 +257,11 @@ describe("when the agent's name changes with its page open", () => {
     expect(title()).toBe('Delete Noa for good?')
   })
 
-  it('asks by the new name when it was saved with the menu open', async () => {
+  it('asks by the new name once it was saved', async () => {
     await show()
     await type(field('Name'), 'Rui')
-    await openMenu()
     await show({ name: 'Rui' })
-    await click(button('Archive'))
+    await click(line('Archive'))
     expect(title()).toBe('Archive Rui?')
   })
 

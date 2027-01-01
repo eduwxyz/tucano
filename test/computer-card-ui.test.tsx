@@ -29,7 +29,7 @@ const info = (kind: 'mac' | 'linux', state: ComputerInfo['state']): ComputerInfo
 
 let root: Root
 const render = async (agent: Agent, computer?: ComputerInfo): Promise<void> => {
-  fake = { ...getState(), ready: true, people: [ana], you: 'ana', agents: [agent], connectors: [], tabs: { agent: 'ferramentas' }, computers: computer ? [computer] : [], isolatedComputers: true }
+  fake = { ...getState(), ready: true, people: [ana], you: 'ana', agents: [agent], connectors: [], tabs: { agent: 'computador' }, computers: computer ? [computer] : [], isolatedComputers: true }
   await act(async () => root.render(<AgentPage id="a1" />))
 }
 // The section, since the page's sections became list groups (its title, a "?", then its rows).
@@ -124,7 +124,7 @@ describe('Onde trabalha on a server', () => {
   const onServer = async (agent: Agent, o: { connectors?: State['connectors']; lending?: () => void; you?: string } = {}): Promise<void> => {
     Object.assign(window, { __TUCANO_WEB__: true, tucano: { ...(o.lending ? { openLending: o.lending } : {}) } })
     Object.assign(globalThis, { location: { host: 'kobi.tucano.pro' } })
-    fake = { ...getState(), ready: true, people: [ana, bia], you: o.you ?? 'ana', agents: [agent], connectors: o.connectors ?? [], tabs: { agent: 'ferramentas' }, computers: [], isolatedComputers: false }
+    fake = { ...getState(), ready: true, people: [ana, bia], you: o.you ?? 'ana', agents: [agent], connectors: o.connectors ?? [], tabs: { agent: 'computador' }, computers: [], isolatedComputers: false }
     await act(async () => root.render(<AgentPage id="a1" />))
   }
   afterEach(() => void Object.assign(window, { __TUCANO_WEB__: undefined, tucano: undefined }))

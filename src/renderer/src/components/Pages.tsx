@@ -1,12 +1,9 @@
-import { CLASSIFIER_FORMATS, CLASSIFIER_JOBS, classifierFor, classifierJobsOf, classifierLabel, classifierList, formatLabel, formatOf, gatewayUrl, JEV_CLASSIFIER, jobAbout, jobLabel, jobNotice, keyOptional, PROVIDERS, providerSpec, vendorName, type ClassifierConfig, type ClassifierFormat, type ClassifierJob, type ClassifierProvider } from '../../../shared/classifiers'
+import { CLASSIFIER_FORMATS, CLASSIFIER_JOBS, classifierJobsOf, classifierLabel, classifierList, formatLabel, formatOf, gatewayUrl, JEV_CLASSIFIER, jobAbout, jobLabel, jobNotice, keyOptional, PROVIDERS, providerSpec, vendorName, type ClassifierConfig, type ClassifierFormat, type ClassifierJob, type ClassifierProvider } from '../../../shared/classifiers'
 import { squarePicture } from '../picture-file'
 import { ownClick } from '../repeat-click'
 import { useWorkspacePicture } from './PersonPicture'
-import { SidebarParts, WorkspaceMark } from './Workspaces'
-import { SkinPicker } from './SkinPicker'
-import { useDesktopLayout, type Density } from './DesktopBar'
-import { isHolidaySeason } from '../../../shared/holiday'
-import { L, LANGS, langName, locale } from '../../../shared/lang'
+import { WorkspaceMark } from './Workspaces'
+import { L, locale } from '../../../shared/lang'
 import { nodeOf } from '../../../shared/node-link'
 import { lentWords } from '../lent'
 import { WORKPLACES, workplaceOf, workplaceOnGrant, type Workplace } from '../../../shared/workplace'
@@ -23,10 +20,10 @@ import {
   agentById,
   harnessNoticeSeen,
   getState,
+  goBack,
   navigate,
   newAgentDraft,
   openDm,
-  refreshEngines,
   saveAgent,
   settleDraft,
   toast,
@@ -42,7 +39,6 @@ import {
   sharesConnectors,
   shareComputer,
   updateSettings,
-  setViewMode,
   setBrowserProxy,
   setClassifierKey,
   browserAction,
@@ -59,10 +55,7 @@ import {
   EFFORTS,
   ENGINES,
   MAX_AGENT_ROUTINES,
-  RUN_BUDGET_PCT,
-  AUTO_CONTINUES,
   routineCap,
-  RUN_STALL_MINUTES,
   archiveAgent,
   setTab,
   saveSkill,
@@ -91,54 +84,42 @@ import {
   restoreApply,
   restoreCancel,
   restoreInfo,
-  UNDO_HOURS,
   type BackupSummary,
   type RestorePreview
 } from '../store'
-import { ActivityPane, AdminOnly, OpenInAppButton, PeoplePane } from './People'
-import { WhatsAppPane } from './WhatsApp'
-import { UsageRow } from './UsageSetting'
+import { AdminOnly, OpenInAppButton } from './People'
 import { AgentWhatsApp } from './WhatsAppAgent'
-import { HarnessesPane } from './HarnessKeys'
-import { TracesPane } from './Traces'
 import { voiceRefusal } from '../../../shared/voice'
 import { captchaAsked, computerOfRule, kindOfRule, toolAsks } from '../../../shared/always'
 import { ACTION_KINDS, actionHint, actionMode, AUTONOMY_LEVELS, autonomyHint, autonomyLabel, COMPUTADOR, guardOf, kindLabel, modeLabel, shellActions, type ActionKind, type ActionMode, type ActionRules, type Autonomy, type Policy } from '../../../shared/actions'
 import { useVoice, VOICE_CHOICES, VOICE_WHERE, VoiceSetup } from './VoiceSetup'
 import { HermesImport } from './HermesImport'
-import { ConnectorEdit } from './ConnectorEdit'
-import { AccountPicker, AccountsCard, HarnessList, ModelPicker, onGateway, OutsideGateway, usableEngines } from './Harness'
+import { AccountPicker, ModelPicker, onGateway, OutsideGateway, usableEngines } from './Harness'
 import { AgentHero } from './AgentHero'
+import { AgentHome, AgentRoutines } from './AgentHome'
+import { modelText } from './TeamRules'
 import { AppsCard } from './Apps'
-import { AgentModelsPanel } from './AgentModelsPanel'
 import { emptyChoice, specialistIn, specialize, SpecialtyFields, SpecialtyStatus, SpecializeDialog, StudyScreen, type SpecialtyChoice } from './SpecialtyParts'
 import { connectedCount, ConnectorTile } from './ConnectorStore'
-import { GitHubSignIn } from './GitHubSignIn'
 import { directReports, possibleBosses } from '../../../shared/org'
 import { ruleTool } from '../../../shared/classify'
 import { accountLabel, ApprovalCard, QuestionCard, questionDrafts, toolWords } from './Conversation'
 import { ProposalCard } from './Tuca'
-import { confirmDeleteAgent, confirmDialog, ContextMenu, type MenuItem, type MenuState } from './Dialogs'
+import { confirmDeleteAgent, confirmDialog } from './Dialogs'
 import { Modal } from './Modal'
 import type { AvatarDefinition } from 'open-bot-avatar'
 import { FACE } from '../../../shared/felt'
-import { AgentAvatar, AVATARS, Icon, type IconName, NumberInput, SleepingToucan, time, tokens, UsageBar } from './ui'
+import { AgentAvatar, AVATARS, Icon, type IconName, NumberInput, SleepingToucan, time, tokens } from './ui'
 import { Select } from './Select'
 import { AccessPill, type PillOption, type PillTone } from './AccessPill'
-import { UpdateSettings } from './Update'
-import { openFeedback } from './Feedback'
 import { STORE_SERVICES, type StoreService } from '../../../shared/store'
 import type { NotifyState } from '../rpc'
-import { hasServers, NodeCard, ServersCard } from './Servers'
-import { HomePhoneCard } from './HomePhone'
 import { useWorkspaceList } from './Workspaces'
-import { AccountCard } from './Account'
-import { SettingsGroups, SettingsJumps, SettingsResults, SettingsSubject, SettingsSubjectTitle, glideTo } from './SettingsLayout'
-import { searchSettings, settingsGroups, settingsGroupLabel, settingsStructure, settingsTabAliases, settingsTabStructure, type SettingsPageId, type SettingsSection, type SettingsSectionId } from '../settings-structure'
+import { SettingsSubjectTitle } from './SettingsLayout'
 import { workspaceLabel } from '../../../shared/workspaces'
 import exportSkill from '../assets/tucano-export-skill.md?raw'
 import { dayLabel, daySummary, exceptionCount, groupHistory, type HistoryGroup, type HistoryStatus } from '../approval-history'
-import { ACCESS_REQUEST, CONNECT_ACCOUNT, serviceAsked, MAX_RESERVES, REACH_PER_DAY, lastFollower, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type Reserve } from '../../../shared/types'
+import { ACCESS_REQUEST, CONNECT_ACCOUNT, serviceAsked, MAX_RESERVES, lastFollower, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type Reserve } from '../../../shared/types'
 
 // Every page's head, the same on all of them: the title big, inside the content and at the same
 // place; the actions on its line, at the right; one line under it. Tabs, when a page has them,
@@ -365,13 +346,14 @@ export const LEVELS = (): PillOption<GrantLevel>[] => [
 // A section of a settings page: its title with a "?" that holds what used to be the paragraph
 // under it, then its rows in one box. `bare`: what's inside draws its own box (a text area, a list).
 export function Section({ title, help, aside, lead, bare, children }: { title: string; help?: ReactNode; aside?: ReactNode; lead?: ReactNode; bare?: boolean; children: ReactNode }): ReactNode {
+  const page = useContext(SettingsSubjectTitle)
   return (
     <section className="lgroup">
-      <div className="lgroup__head">
+      {title !== page && <div className="lgroup__head">
         <h2>{title}</h2>
         {help && <Help about={title}>{help}</Help>}
         {aside && <span className="lgroup__aside">{aside}</span>}
-      </div>
+      </div>}
       {lead && <p className="lgroup__lead">{lead}</p>}
       <div className={bare ? 'lgroup__bare' : 'lgroup__box'}>{children}</div>
     </section>
@@ -500,7 +482,35 @@ const TYPED: (keyof Agent)[] = ['name', 'handle', 'role', 'instructions']
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'blocked'
 
-export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; draft?: Agent; fromMessage?: string }): ReactNode {
+// Where an agent's page can be: its first screen, one line per thing, or what is behind one of them. Kept in the
+// store (tabs.agent), so a link can open it there.
+export type AgentPlace = 'instrucoes' | 'modelo' | 'autonomia' | 'conectores' | 'internet' | 'computador' | 'canais' | 'skills' | 'memoria' | 'rotinas'
+const AGENT_PLACES = (): Record<AgentPlace, string> => ({
+  instrucoes: L('ui.pages.instructions'),
+  modelo: L('ui.agentHome.moreOfTheModel'),
+  autonomia: L('ui.agentHome.whatItAsksFirst'),
+  conectores: L('ui.pages.connectors'),
+  internet: L('ui.pages.webAndBrowser'),
+  computador: L('ui.set.computer'),
+  canais: L('ui.agentHome.channels'),
+  skills: 'Skills',
+  memoria: L('ui.agentHome.memories'),
+  rotinas: L('ui.pages.routines')
+})
+
+// An agent there is, in a window over the conversation; `onClose` closes it.
+export function AgentWindow({ id, onClose }: { id: string; onClose: () => void }): ReactNode {
+  const name = useStore((s) => agentById(s, id)?.name ?? '')
+  // The next one opens on its first screen.
+  useEffect(() => () => setTab('agent', ''), [])
+  return (
+    <Modal usage="agent" variant="form" title={name} onClose={onClose} className="cx-window set-window set-window--agent">
+      <AgentPage id={id} onClose={onClose} />
+    </Modal>
+  )
+}
+
+export function AgentPage({ id, draft: proposed, fromMessage, onClose }: { id?: string; draft?: Agent; fromMessage?: string; onClose?: () => void }): ReactNode {
   const existing = useStore((s) => (id ? agentById(s, id) : undefined))
   const agents = useStore((s) => s.agents)
   const engines = useStore((s) => s.settings.engines)
@@ -519,6 +529,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   const globalRules = useStore((s) => s.settings.actionRules)
   const globalAutonomy = useStore((s) => s.settings.autonomy)
   const globalGuard = useStore((s) => s.settings.outsideGuard)
+  const teamModel = useStore((s) => s.settings.defaultModel)
+  const teamLimit = useStore((s) => s.settings.defaultLimit)
   const defaults = { autonomy: globalAutonomy, actionRules: globalRules, outsideGuard: globalGuard }
 
   const memberOf = (agentId: string): string[] => channels.filter((c) => c.members.includes(agentId)).map((c) => c.id)
@@ -527,7 +539,6 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [saveError, setSaveError] = useState('') // why the core refused it (a person's name, a taken @)
   const [handleTyped, setHandleTyped] = useState(false)
-  const [menu, setMenu] = useState<MenuState>(null)
   // Specializing: on a new agent, what it studies once created (null: it isn't); on one there is, the window.
   const [spec, setSpec] = useState<SpecialtyChoice | null>(null)
   const [specOpen, setSpecOpen] = useState(false)
@@ -642,9 +653,12 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   const engine: EngineId = model?.engine ?? 'claude'
   const engineStatus = engines[engine]
 
-  // A new agent shows everything at once; an existing one, a tab at a time.
-  const tab = useTab('agent', AGENT_TABS())
-  const pane = (t: string): boolean => isNew || tab === t
+  // A new agent shows everything at once; an existing one, its first screen or what is behind one of its lines.
+  const kept = useStore((s) => s.tabs['agent'])
+  const places = AGENT_PLACES()
+  const place = kept && kept in places ? (kept as AgentPlace) : undefined
+  const pane = (...of: AgentPlace[]): boolean => isNew || (!!place && of.includes(place))
+  const back = useStore((s) => s.view?.kind === 'agent' && s.view.back)
   const archived = !!existing?.archived
   // Agents are the admins': a member sees the page, changes nothing.
   const admin = useStore(amAdmin)
@@ -662,21 +676,11 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
     requestAnimationFrame(() => document.getElementById('agent-rules')?.scrollIntoView?.({ block: 'center' }))
   }, [id])
 
-  // Another tab starts at its top. Once the head (with "Salvando…") scrolls away, the tabs bar,
-  // which stays on top, says it instead.
-  const below = useRef<HTMLSpanElement>(null)
-  const [headAway, setHeadAway] = useState(false)
+  // Another screen of it starts at its top.
+  const scroller = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    below.current?.closest('.page__scroll')?.scrollTo?.({ top: 0 })
-  }, [tab])
-  useEffect(() => {
-    const el = below.current
-    const root = el?.closest('.page__scroll')
-    if (!el || !root || typeof IntersectionObserver === 'undefined') return
-    const watch = new IntersectionObserver(([e]) => setHeadAway(!!e && !e.isIntersecting && e.boundingClientRect.top < (e.rootBounds?.top ?? 0)), { root })
-    watch.observe(el)
-    return () => watch.disconnect()
-  }, [isNew])
+    if (scroller.current) scroller.current.scrollTop = 0
+  }, [place])
 
   const archive = (): void => {
     // The menu keeps this function from when it opened, and the name may have been saved since.
@@ -689,13 +693,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
       if (ok) void archiveAgent(draft.id, true)
     })
   }
-  const menuItems: MenuItem[] = [
-    ...(!isNew && !archived ? [{ label: L('ui.pages.openDm'), icon: 'thread' as const, onClick: () => void openDm(draft.id) }] : []),
-    ...(admin && !isNew && !archived && existing?.kind !== 'tuca' && existing?.specialty?.state !== 'studying' ? [{ label: L('ui.specialty.specialize'), icon: 'book' as const, onClick: () => setSpecOpen(true) }] : []),
-    ...(admin && !isNew && !archived ? [{ label: L('ui.pages.archive'), icon: 'archive' as const, onClick: archive }] : [])
-  ]
   const used = existing?.used ?? 0
-  const month = new Date().toLocaleDateString(locale(), { month: 'long' })
 
   const saveLine =
     saveError ? (
@@ -717,76 +715,81 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
     ) : null
 
   const always = draft.autoApprove ?? []
-  return (
-    <Page
-      head={
-        <AgentHero
-          agent={draft}
-          isNew={isNew}
-          edits={admin && !existing?.deleted}
-          handleError={handleError}
-          back={!isNew && !archived ? { label: L('ui.pages.chatWithName', { name: draft.name }), onClick: () => void openDm(draft.id) } : undefined}
-          badge={
-            existing?.specialty &&
-            existing.specialty.state !== 'stopped' && (
-              <span className={`spec-badge ${existing.specialty.state === 'studying' ? 'is-studying' : ''}`}>
-                {existing.specialty.state === 'studying' ? L('ui.specialty.studying') : specialistIn(existing.specialty.area)}
-              </span>
-            )
-          }
-          saying={
-            isNew
-              ? saveError && (
-                  <span className="field__error" role="alert">
-                    {saveError}
-                  </span>
-                )
-              : admin && saveLine
-          }
-          action={
-            isNew
-              ? admin && (
-                  <button className="btn btn--primary" disabled={!!problem} onClick={() => void create()}>
-                    {L('ui.pages.createAgent')}
-                  </button>
-                )
-              : !archived && (
-                  <button className="btn btn--primary" data-use="agent_talk" onClick={() => void openDm(draft.id)}>
-                    <Icon name="bubble" size={15} /> {L('ui.pages.talk')}
-                  </button>
-                )
-          }
-          onMore={
-            menuItems.length > 0
-              ? (button) => {
-                  const r = button.getBoundingClientRect()
-                  setMenu({ x: r.right - 230, y: r.bottom + 4, items: menuItems })
-                }
-              : undefined
-          }
-          onType={(field, value) => {
-            if (field === 'handle') setHandleTyped(true)
-            // A new agent's @handle follows the name until you type one yourself.
-            patch({ [field]: value, ...(field === 'name' && isNew && !handleTyped ? { handle: slug(value) } : {}) })
-          }}
-          onLeave={() => timer.current && void flush()}
-          look={
-            <>
-              <span className="field__label">{L('ui.pages.color')}</span>
-              <ColorPicker agent={draft} patch={patch} />
-              <span className="field__label">{L('ui.pages.face')}</span>
-              <LookPicker agent={draft} patch={patch} />
-            </>
-          }
-        />
+  // The "?" of each page, by its title; on a new agent, which shows them all, by each section's.
+  const helps: Partial<Record<AgentPlace, ReactNode>> = {
+    instrucoes: L('ui.pages.workspaceContextIsIncluded', { hasName: !!draft.name, name: draft.name, hasName2: !!draft.name }),
+    conectores: (
+      <>
+        <p>{L('ui.pages.setEachConnectorsAccessLevel')}</p>
+        <p>{L('ui.pages.sensitiveToolsPublishing')}</p>
+      </>
+    ),
+    autonomia: L('ui.pages.howFarNameGoesOnItsOwnAnd', { name }),
+    internet: (
+      <>
+        <p>{L('ui.pages.webSearchUsesClaudeCodes')}</p>
+        <p>{L('ui.pages.ownBrowserAChromeOfItsOwn')}</p>
+        <p>{L('ui.pages.whatItDownloadsStaysInAFolder')}</p>
+      </>
+    ),
+    skills: L('ui.pages.recipesTheAgentFollowsIt', { name, hasName: !!name })
+  }
+  const hero = (
+    <AgentHero
+      agent={draft}
+      isNew={isNew}
+      edits={admin && !existing?.deleted}
+      handleError={handleError}
+      badge={
+        existing?.specialty &&
+        existing.specialty.state !== 'stopped' && (
+          <span className={`spec-badge ${existing.specialty.state === 'studying' ? 'is-studying' : ''}`}>
+            {existing.specialty.state === 'studying' ? L('ui.specialty.studying') : specialistIn(existing.specialty.area)}
+          </span>
+        )
       }
-    >
-      {/* On the page's body, not in the head: the tabs bar, on top, would cover it. */}
-      {menu && createPortal(<ContextMenu menu={menu} onClose={() => setMenu(null)} />, document.body)}
+      saying={
+        isNew &&
+        saveError && (
+          <span className="field__error" role="alert">
+            {saveError}
+          </span>
+        )
+      }
+      action={
+        isNew
+          ? admin && (
+              <button className="btn btn--primary" disabled={!!problem} onClick={() => void create()}>
+                {L('ui.pages.createAgent')}
+              </button>
+            )
+          : !archived && (
+              <button className="cx-pill" data-use="agent_talk" onClick={() => void openDm(draft.id)}>
+                {L('ui.pages.talk')}
+              </button>
+            )
+      }
+      onType={(field, value) => {
+        if (field === 'handle') setHandleTyped(true)
+        // A new agent's @handle follows the name until you type one yourself.
+        patch({ [field]: value, ...(field === 'name' && isNew && !handleTyped ? { handle: slug(value) } : {}) })
+      }}
+      onLeave={() => timer.current && void flush()}
+      look={
+        <>
+          <span className="field__label">{L('ui.pages.color')}</span>
+          <ColorPicker agent={draft} patch={patch} />
+          <span className="field__label">{L('ui.pages.face')}</span>
+          <LookPicker agent={draft} patch={patch} />
+        </>
+      }
+    />
+  )
+  const body = (
+    <>
       {specOpen && existing && createPortal(<SpecializeDialog agent={existing} onClose={() => (setSpecOpen(false), setStudyOpen(true))} />, document.body)}
       {studyOpen && existing?.specialty && createPortal(<StudyScreen agentId={existing.id} onClose={() => setStudyOpen(false)} />, document.body)}
-      <span ref={below} aria-hidden />
-      {!isNew && <Tabs page="agent" tabs={AGENT_TABS()} aside={admin && headAway ? saveLine : undefined} />}
+      {!isNew && !place && hero}
       {existing?.deleted ? (
         <div className="archived-banner">
           <Icon name="trash" size={15} />
@@ -814,9 +817,22 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
       )}
       {!admin && <div className="admin-only--lead"><AdminOnly>{L('ui.pages.onlyAnAdminChangesTheAgents')}</AdminOnly></div>}
       <fieldset className="member-lock" disabled={!admin || !!existing?.deleted}>
+        {existing && !place && (
+          <AgentHome
+            agent={draft}
+            used={used}
+            notes={notes}
+            always={always.length}
+            team={{ level: globalAutonomy ?? 'normal', model: teamModel, limit: teamLimit }}
+            patch={patch}
+            open={(to) => setTab('agent', to)}
+            onSpecialize={admin && !archived && existing.kind !== 'tuca' ? () => (existing.specialty ? setStudyOpen(true) : setSpecOpen(true)) : undefined}
+            onArchive={admin && !archived && !existing.deleted ? archive : undefined}
+          />
+        )}
         <div className="agent-sections">
-          {pane('perfil') && (
-            <Section bare title={L('ui.pages.whatNameDoes', { name: draft.name, hasName: !!draft.name })} help={L('ui.pages.workspaceContextIsIncluded', { hasName: !!draft.name, name: draft.name, hasName2: !!draft.name })}>
+          {pane('instrucoes') && (
+            <Section bare title={isNew ? L('ui.pages.whatNameDoes', { name: draft.name, hasName: !!draft.name }) : places.instrucoes} help={helps.instrucoes}>
               <textarea
                 className="instructions"
                 rows={3}
@@ -831,7 +847,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
             </Section>
           )}
 
-          {pane('perfil') && existing?.kind !== 'tuca' && (isNew ? admin : !!existing?.specialty) && (
+          {pane('instrucoes') && existing?.kind !== 'tuca' && (isNew ? admin : !!existing?.specialty) && (
             <Section
               title={L('ui.specialty.title')}
               help={L('ui.specialty.help', { name })}
@@ -843,14 +859,21 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
             </Section>
           )}
 
-          {pane('perfil') && (
+          {pane('modelo') && (
             <Section
-              title={L('ui.pages.modelAndLimit')}
+              title={isNew ? L('ui.pages.modelAndLimit') : L('ui.pages.model')}
               help={L('ui.pages.agentRunsInClaudeCodeCodex')}
             >
-              <Row label={L('ui.pages.model')} className="lrow--wide">
-                <ModelPicker value={draft.modelId} onChange={(modelId) => patch({ modelId })} />
-              </Row>
+              {!isNew && teamModel && (
+                <Row label={L('ui.teamRules.followTheTeam')} sub={L('ui.teamRules.todayTeam', { team: modelText(teamModel) })}>
+                  <Toggle label={L('ui.teamRules.followTheTeam')} on={!!draft.followsModel} onChange={(v) => patch(v ? { modelId: teamModel, followsModel: true } : { followsModel: false }, true)} />
+                </Row>
+              )}
+              {(isNew || !teamModel || !draft.followsModel) && (
+                <Row label={L('ui.pages.model')} className="lrow--wide">
+                  <ModelPicker value={draft.modelId} onChange={(modelId) => patch({ modelId, followsModel: isNew ? undefined : false })} />
+                </Row>
+              )}
               <div className="lrow lrow--picker">
                 <AccountPicker draft={draft} patch={patch} />
               </div>
@@ -879,21 +902,10 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                   </div>
                 </Row>
               )}
-              <Row
+              {isNew && <Row
                 label={L('ui.pages.monthlyLimit')}
                 help={L('ui.pages.checkedBeforeEveryTurnAt', { name })}
-                sub={
-                  hasMonthlyLimit(draft.limit) ? (
-                    <span className="agent-usage">
-                      <UsageBar used={used} limit={draft.limit} />
-                      {L('ui.pages.usedOfLimitInMonth', { used: tokens(used), limit: tokens(draft.limit), month })}
-                    </span>
-                  ) : (
-                    <>
-                      {L('ui.pages.noLimitNameUsesWhatItNeeds', { name })} {!isNew && L('ui.pages.usedInMonth', { used: tokens(used), month })}
-                    </>
-                  )
-                }
+                sub={hasMonthlyLimit(draft.limit) ? undefined : L('ui.pages.noLimitNameUsesWhatItNeeds', { name })}
               >
                 {/* No limit unless the person sets one: a switch, and the figure only once it's on. */}
                 <span className="limit-field">
@@ -907,13 +919,13 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                     </span>
                   )}
                 </span>
-              </Row>
+              </Row>}
             </Section>
           )}
 
-          {/* What few people change, folded: it says what is in it. */}
-          {pane('perfil') && (
-            <MoreBox title={L('ui.pages.moreSettings')} sub={L('ui.pages.moreSettingsOfAnAgent')}>
+          {/* What few people change, folded on a new agent: it says what is in it. */}
+          {pane('modelo') && (
+            <Folded when={isNew} title={L('ui.pages.moreSettings')} sub={L('ui.pages.moreSettingsOfAnAgent')}>
               <Row label={L('ui.pages.maxEnabledRoutines')} sub={L('ui.pages.howManyRoutinesItCanHave')}>
                 <NumberInput aria-label={L('ui.pages.maxEnabledRoutines')} min={1} step={1} value={draft.maxRoutines ?? MAX_AGENT_ROUTINES} onChange={(n) => patch({ maxRoutines: routineCap(n) })} onBlur={() => timer.current && void flush()} className="input--short" />
               </Row>
@@ -925,7 +937,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                 <Toggle label={L('ui.pages.oneReplyAtATime')} on={draft.oneAtATime === true} onChange={(v) => patch({ oneAtATime: v ? true : undefined }, true)} />
               </Row>
               <ReserveModel draft={draft} patch={patch} />
-            </MoreBox>
+            </Folded>
           )}
 
           {pane('canais') && (
@@ -958,7 +970,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
 
           {pane('canais') && draft.kind !== 'tuca' && <ReportsTo draft={draft} patch={patch} />}
 
-          {!isNew && pane('canais') && (
+          {!isNew && pane('skills') && (
             <AgentSkills agentId={draft.id} name={draft.name}>
               <Row label={L('ui.pages.itsSkillsApplyOnTheirOwn')} sub={draft.skillsAuto ? L('ui.pages.itsSkillsApplyOnTheirOwnOn') : L('ui.pages.itsSkillsApplyOnTheirOwnOff')}>
                 <Toggle label={L('ui.pages.itsSkillsApplyOnTheirOwn')} on={!!draft.skillsAuto} onChange={(v) => patch({ skillsAuto: v || undefined }, true)} />
@@ -969,17 +981,10 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
           {/* Where it answers on WhatsApp: read and saved through admin-only calls, so only an admin sees it. */}
           {!isNew && admin && pane('canais') && existing && !existing.deleted && isTeam(existing) && <AgentWhatsApp agent={existing} />}
 
-          {pane('ferramentas') && (
+          {pane('conectores') && (
             <Section
               title={L('ui.pages.connectors')}
-              help={
-                <>
-                  <p>{L('ui.pages.setEachConnectorsAccessLevel')}</p>
-                  <p>
-                    {L('ui.pages.sensitiveToolsPublishing')}
-                  </p>
-                </>
-              }
+              help={helps.conectores}
             >
               {connectors.length === 0 && !existing?.awaits?.length && (
                 <Row label={<span className="muted">{L('ui.pages.noConnectorsYet')}</span>}>
@@ -990,7 +995,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                   )}
                 </Row>
               )}
-              {connectors.map((c) => {
+              {connectors.filter((c) => !nodeOf(c.url)).map((c) => {
                 const level = draft.grants[c.id] ?? 'none'
                 const asking = c.tools.filter((t) => t.enabled && toolAsks(t, c.id, draft, defaults)).length
                 // With people: whose account each one is. One that is each person's has no state of its own to show.
@@ -1058,15 +1063,16 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
             </Section>
           )}
 
-          {pane('ferramentas') && (
+          {pane('autonomia') && (
             <Section
-              title={L('ui.pages.autonomy')}
-              help={L('ui.pages.howFarNameGoesOnItsOwnAnd', { name })}
+              title={isNew ? L('ui.pages.autonomy') : places.autonomia}
+              help={helps.autonomia}
             >
               <AutonomyRows
                 own={{ autonomy: draft.autonomy, actionRules: draft.actionRules, outsideGuard: draft.outsideGuard }}
                 inherited={defaults}
                 readOnly={!admin}
+                level={isNew}
                 onChange={(p) => patch(p, true)}
                 finerOpen={finerOpen}
                 onFiner={setFinerOpen}
@@ -1099,16 +1105,10 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
             </Section>
           )}
 
-          {pane('ferramentas') && (
+          {pane('internet') && (
             <Section
               title={L('ui.pages.webAndBrowser')}
-              help={
-                <>
-                  <p>{L('ui.pages.webSearchUsesClaudeCodes')}</p>
-                  <p>{L('ui.pages.ownBrowserAChromeOfItsOwn')}</p>
-                  <p>{L('ui.pages.whatItDownloadsStaysInAFolder')}</p>
-                </>
-              }
+              help={helps.internet}
             >
               <Row label={L('ui.pages.webSearch')}>
                 <Toggle label={L('ui.pages.webSearch')} on={draft.web !== false} onChange={(v) => patch({ web: v }, true)} />
@@ -1190,18 +1190,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
             </Section>
           )}
 
-          {pane('ferramentas') && (
-            <Section
-              title={L('ui.pages.computerApps')}
-              help={L('ui.pages.yourAppsNotesCalendarMail')}
-            >
-              <div className="lgroup__pad">
-                <AppsCard apps={draft.apps ?? []} onChange={(apps) => patch({ apps }, true)} />
-              </div>
-            </Section>
-          )}
-
-          {!isNew && pane('ferramentas') && (
+          {!isNew && pane('computador') && (
             <ComputerCard
               agentId={draft.id}
               name={draft.name || L('ui.pages.it')}
@@ -1220,7 +1209,18 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
               }}
             />
           )}
-          {!isNew && pane('ferramentas') && draft.computer && (
+          {pane('computador') && !windowless() && (
+            <Section
+              title={L('ui.pages.computerApps')}
+              help={L('ui.pages.yourAppsNotesCalendarMail')}
+            >
+              <div className="lgroup__pad">
+                <AppsCard apps={draft.apps ?? []} onChange={(apps) => patch({ apps }, true)} />
+              </div>
+            </Section>
+          )}
+
+          {!isNew && pane('computador') && draft.computer && (
             <Section title={L('ui.pages.vaultKeys')} help={L('ui.pages.keysNameMayUseInItsCommands', { name })}>
               <div className="lgroup__pad">
                 <AgentVaultKeys agentId={draft.id} name={draft.name} />
@@ -1255,10 +1255,44 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
               </Row>
             </Section>
           )}
+          {!isNew && pane('rotinas') && <AgentRoutines agentId={draft.id} />}
         </div>
       </fieldset>
-    </Page>
+    </>
   )
+  if (isNew) return <Page head={hero}>{body}</Page>
+  // One step back: from behind a line to the agent, and from the agent to Settings when it was opened there.
+  const out = place ? () => setTab('agent', '') : back ? goBack : undefined
+  return (
+    <section className="set set--agent">
+      <div className="set-pane">
+        <header className="set-head">
+          {out && (
+            <button type="button" className="icon-btn" aria-label={L('ui.connectors.back')} title={L('ui.connectors.back')} onClick={out}>
+              <Icon name="chevronBack" size={16} />
+            </button>
+          )}
+          <h2>{place ? places[place] : back ? L('ui.pages.settings') : ''}</h2>
+          {place && helps[place] && <Help about={places[place]}>{helps[place]}</Help>}
+          <span className="grow" />
+          {admin && saveLine}
+          {onClose && (
+            <button type="button" className="icon-btn" aria-label={L('ui.modal.close')} title={L('ui.modal.close')} onClick={onClose}>
+              <Icon name="x" size={16} />
+            </button>
+          )}
+        </header>
+        <div className="set-body" ref={scroller} key={place ?? 'home'}>
+          <SettingsSubjectTitle.Provider value={place ? places[place] : null}>{body}</SettingsSubjectTitle.Provider>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+// What few people change: folded on a form that shows everything, a box like the others on a page of its own.
+function Folded({ when, title, sub, children }: { when: boolean; title: string; sub: string; children: ReactNode }): ReactNode {
+  return when ? <MoreBox title={title} sub={sub}>{children}</MoreBox> : <Section title={title}>{children}</Section>
 }
 
 const COMPUTER_STATE = (): Record<string, { label: string; tone: string }> => ({
@@ -1518,7 +1552,7 @@ function ComputerCard({ agentId, name, kind, onChange, grants, onGrant, where, o
 // On a server, the computers people lent it from the desktop app (docs/local-node.md): each is a connector of
 // its person's (an unset owner is the Tucano owner), named by who lent it; the viewer's own first.
 type Lent = Omit<Connector, 'mine'> & { owner: string; ownerName: string; mine: boolean } // `mine` here: lent by the viewer (a computer has no account of one's own)
-const lentComputers = (s: { connectors: Connector[]; people: { id: string; name: string; role: string }[]; you: string }): Lent[] => {
+export const lentComputers = (s: { connectors: Connector[]; people: { id: string; name: string; role: string }[]; you: string }): Lent[] => {
   const boss = s.people.find((p) => p.role === 'owner')?.id
   return s.connectors.flatMap((c) => {
     const node = nodeOf(c.url)
@@ -1769,58 +1803,10 @@ export const confirmNoGuardrails = (): Promise<boolean> =>
 // follows them. `readOnly`: someone who only looks at the agent.
 type Autonomous = { autonomy?: Autonomy; actionRules?: ActionRules; outsideGuard?: boolean }
 
-function AutonomyControls({ own, inherited, perAgent, readOnly, onChange }: { own: Autonomous; inherited?: Autonomous; perAgent?: boolean; readOnly?: boolean; onChange: (patch: Autonomous) => void }): ReactNode {
-  const level = own.autonomy
-  const effective: Autonomy = level ?? inherited?.autonomy ?? 'normal'
-  const guard = inherited ? guardOf(own, inherited) : guardOf(undefined, own)
-  const team = useStore(teamMode)
-  const pick = async (next: Autonomy | undefined): Promise<void> => {
-    if ((next ?? inherited?.autonomy) === 'free' && effective !== 'free') {
-      if (!(await confirmNoGuardrails())) return
-    }
-    onChange({ autonomy: next })
-  }
-  const options: (Autonomy | 'default')[] = perAgent ? ['default', ...AUTONOMY_LEVELS] : [...AUTONOMY_LEVELS]
-  const value = perAgent ? (level ?? 'default') : effective
-  // What a kind does when its own row says nothing: the level (the agent's or Settings'), then Settings' rule.
-  const base: Policy = perAgent ? { agentLevel: level, globalRules: inherited?.actionRules, globalLevel: inherited?.autonomy } : { globalLevel: own.autonomy }
-  return (
-    <div className="autonomy">
-      <div className="segmented segmented--wide" role="radiogroup" aria-label={L('ui.pages.autonomy')}>
-        {options.map((o) => (
-          <button key={o} role="radio" aria-checked={value === o} className={value === o ? 'is-active' : ''} disabled={readOnly} onClick={() => value !== o && void pick(o === 'default' ? undefined : o)}>
-            {o === 'default' ? L('ui.pages.default') : autonomyLabel(o)}
-          </button>
-        ))}
-      </div>
-      <p className="muted small">
-        {autonomyHint(effective)}
-        {effective === 'free' && team ? ` ${L('ui.pages.noGuardrailsForWhoLooksAfter')}` : ''}
-        {effective === 'free' && guard ? ` ${L('ui.pages.withTheGuardBelowEnabled')}` : ''}
-        {perAgent && !level ? ` ${L('ui.pages.defaultFollowsSettingsAgents', { autonomyLabel: autonomyLabel(effective).toLocaleLowerCase(locale()) })}` : ''}
-      </p>
-      <div className="key-row">
-        <Icon name="shield" />
-        <div className="grow">
-          <strong>{L('ui.pages.requireApprovalForIrreversible')}</strong>
-          <p className="muted small">
-            {L('ui.pages.emailAPageOrAnIssueCanCarry')}
-          </p>
-        </div>
-        <Toggle on={guard} onChange={(v) => !readOnly && onChange({ outsideGuard: v })} />
-      </div>
-      <details className="autonomy__rules">
-        <summary>{L('ui.pages.fineTuneActionByAction')}</summary>
-        <ActionRulesList rules={own.actionRules ?? {}} fallback={(k) => actionMode(k, base)} readOnly={readOnly} onChange={(actionRules) => onChange({ actionRules })} />
-      </details>
-    </div>
-  )
-}
-
 // The same choices on an agent's page, as rows: the level as a pick with what it means under its name
 // ("Padrão" follows Settings), the outside-content guard as a switch, then (children) the tools allowed
 // for good, and the rules action by action folded under a row.
-function AutonomyRows({ own, inherited, readOnly, onChange, finerOpen, onFiner, children }: { own: Autonomous; inherited: Autonomous; readOnly?: boolean; onChange: (patch: Autonomous) => void; finerOpen: boolean; onFiner: (open: boolean) => void; children?: ReactNode }): ReactNode {
+function AutonomyRows({ own, inherited, level: levels, readOnly, onChange, finerOpen, onFiner, children }: { own: Autonomous; inherited: Autonomous; level: boolean; readOnly?: boolean; onChange: (patch: Autonomous) => void; finerOpen: boolean; onFiner: (open: boolean) => void; children?: ReactNode }): ReactNode {
   const level = own.autonomy
   const effective: Autonomy = level ?? inherited.autonomy ?? 'normal'
   const guard = guardOf(own, inherited)
@@ -1836,7 +1822,7 @@ function AutonomyRows({ own, inherited, readOnly, onChange, finerOpen, onFiner, 
   const label = L('ui.pages.requireApprovalForIrreversible2')
   return (
     <>
-      <Row
+      {levels && <Row
         label={L('ui.pages.level')}
         sub={
           <>
@@ -1855,7 +1841,7 @@ function AutonomyRows({ own, inherited, readOnly, onChange, finerOpen, onFiner, 
           onChange={(v) => v && v !== (level ?? 'default') && void pick(v === 'default' ? undefined : (v as Autonomy))}
           options={[{ value: 'default', label: L('ui.pages.default') }, ...AUTONOMY_LEVELS.map((a) => ({ value: a, label: autonomyLabel(a) }))]}
         />
-      </Row>
+      </Row>}
       <Row
         label={label}
         help={L('ui.pages.emailAPageOrAnIssueCanCarry')}
@@ -1874,7 +1860,7 @@ const MODE_TONE: Record<ActionMode | 'default', PillTone> = { default: 'off', as
 
 // One row per action that matters, each with what the agent does about it. "Pelo nível" clears the row's own
 // rule: then the level decides, and where it says nothing (normal), the tool's class, as always.
-function ActionRulesList({ rules, fallback, readOnly, onChange }: { rules: ActionRules; fallback: (k: ActionKind) => ActionMode | undefined; readOnly?: boolean; onChange: (r: ActionRules) => void }): ReactNode {
+export function ActionRulesList({ rules, fallback, readOnly, onChange }: { rules: ActionRules; fallback: (k: ActionKind) => ActionMode | undefined; readOnly?: boolean; onChange: (r: ActionRules) => void }): ReactNode {
   const set = (k: ActionKind, m: ActionMode | undefined): void => {
     const next: ActionRules = { ...rules }
     if (m) next[k] = m
@@ -1914,9 +1900,9 @@ function ActionRulesList({ rules, fallback, readOnly, onChange }: { rules: Actio
   )
 }
 
-export function Card({ title, lead, action, section, children }: { title: string; lead?: string; action?: ReactNode; section?: SettingsSectionId; children: ReactNode }): ReactNode {
-  // Inside a settings subject the card is one of its groups: a small heading (left out when it only
-  // repeats the subject's name), its lead, and the rows in one box. The subject carries the anchor.
+export function Card({ title, lead, action, children }: { title: string; lead?: string; action?: ReactNode; children: ReactNode }): ReactNode {
+  // Inside Settings the card is one of its groups: a small heading (left out when it only repeats the
+  // page's name), its lead, and the rows in one box.
   const subject = useContext(SettingsSubjectTitle)
   if (subject !== null) {
     const named = title !== subject
@@ -1934,7 +1920,7 @@ export function Card({ title, lead, action, section, children }: { title: string
     )
   }
   return (
-    <div className="card" id={section ? `settings-${section}` : undefined} data-settings-section={section} tabIndex={section ? -1 : undefined}>
+    <div className="card">
       <div className="card__head">
         <div className="row row--between">
           <h2>{title}</h2>
@@ -2021,7 +2007,7 @@ export function Popover({ label, title, className = '', panelClass = '', disable
 let rulesFor: string | null = null
 export function openAgentRules(agentId: string): void {
   rulesFor = agentId
-  setTab('agent', 'ferramentas')
+  setTab('agent', 'autonomia')
   navigate({ kind: 'agent', id: agentId })
 }
 
@@ -2476,41 +2462,6 @@ function AgentSkills({ agentId, name, children }: { agentId: string; name: strin
   )
 }
 
-// ---------- tabs ----------
-
-type TabList = readonly (readonly [string, string])[]
-// The groups at the top of Settings, from settings-structure.ts: only those this person has something
-// in. A member sees only what's theirs to change; the phone (Telegram) is the owner's alone.
-export const SETTINGS_TABS = (team = false, admin = true, owner = true): TabList =>
-  settingsGroups(settingsStructure({ admin, owner, team, servers: hasServers() })).map((group) => [group, settingsGroupLabel(group)])
-const AGENT_TABS = (): TabList => [
-  ['perfil', L('ui.pages.profile')],
-  ['canais', L('ui.pages.channelsAndSkills')],
-  ['ferramentas', L('ui.pages.tools')],
-  ['memoria', L('ui.pages.memory')]
-]
-
-// The page's open tab, kept while the app is open; the first one when the kept one isn't there.
-function useTab(page: string, tabs: TabList): string {
-  const kept = useStore((s) => s.tabs[page])
-  return tabs.some(([id]) => id === kept) ? kept! : tabs[0]![0]
-}
-
-// `aside`: what shows at the bar's right end (an agent's "Salvando…" once its head scrolled away).
-function Tabs({ page, tabs, aside }: { page: string; tabs: TabList; aside?: ReactNode }): ReactNode {
-  const active = useTab(page, tabs)
-  return (
-    <div className="tabs" role="tablist">
-      {tabs.map(([id, label]) => (
-        <button key={id} role="tab" aria-selected={active === id} className={active === id ? 'is-active' : ''} onClick={() => setTab(page, id)}>
-          {label}
-        </button>
-      ))}
-      {aside && <span className="tabs__aside">{aside}</span>}
-    </div>
-  )
-}
-
 // Whom the agent answers to (src/shared/org.ts). With that set, the one above hands it work in its own
 // channel and gets the answer back; with no one answering to anyone, nothing changes.
 function ReportsTo({ draft, patch }: { draft: Agent; patch: (p: Partial<Agent>, now?: boolean) => void }): ReactNode {
@@ -2651,24 +2602,8 @@ export function Toggle({ on, onChange, disabled, label, 'data-ui': of }: { on: b
 
 // ---------- Settings ----------
 
-// Português or English: the app's, and the language agents answer in. Labeled in both, so anyone finds it.
-export function LanguagePicker({ className = '' }: { className?: string }): ReactNode {
-  const language = useStore((s) => s.settings.language)
-  return (
-    <div className={`segmented lang-picker ${className}`} role="radiogroup" aria-label="Idioma · Language">
-      {LANGS.map((l) => (
-        <button key={l} type="button" role="radio" lang={l} aria-checked={language === l} className={language === l ? 'is-active' : ''} onClick={() => language !== l && updateSettings({ language: l })}>
-          {langName(l)}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-// Issue to PR (spec §22): the token the app pushes agent/* branches and opens PRs with.
-// The team as a file, and backups of everything.
 const MAX_UPLOAD = 40_000_000 // a browser's request has a cap (64 MB) and base64 grows a third
-function TeamCard(): ReactNode {
+export function TeamCard(): ReactNode {
   const [note, setNote] = useState('')
   const [hermes, setHermes] = useState(false)
   const owner = useStore(amOwner) // Hermes reads the server's folder: the owner's
@@ -2908,7 +2843,7 @@ export function BackupCard(): ReactNode {
   )
 }
 
-function WorkspaceDangerArea(): ReactNode {
+export function WorkspaceDangerArea(): ReactNode {
   const name = useStore((s) => workspaceLabel(s.settings))
   const defaultWorkspace = useStore((s) => s.defaultWorkspace)
   const [note, setNote] = useState('')
@@ -2942,7 +2877,7 @@ function WorkspaceDangerArea(): ReactNode {
   </section>
 }
 
-function WorkspaceTelegramNotice(): ReactNode {
+export function WorkspaceTelegramNotice(): ReactNode {
   const { list, error: loadError } = useWorkspaceList()
   const workspace = list?.workspaces.find((w) => w.isDefault)
   const [busy, setBusy] = useState(false)
@@ -2965,7 +2900,7 @@ function WorkspaceTelegramNotice(): ReactNode {
 }
 
 // The phone (spec §19): a Telegram bot of the user's own, paired with a code.
-function PhoneCard({ info }: { info?: TelegramInfo }): ReactNode {
+export function PhoneCard({ info }: { info?: TelegramInfo }): ReactNode {
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -3416,7 +3351,6 @@ export function BrowserClickCard(): ReactNode {
   return (
     <Card
       title={L('ui.pages.browser')}
-      section="agents-browser"
       lead={L('ui.pages.findsTheElementAnAgentAsks')}
     >
       <div className="browser-choice">
@@ -3446,7 +3380,7 @@ export function BrowserClickCard(): ReactNode {
   )
 }
 
-function VoiceCard(): ReactNode {
+export function VoiceCard(): ReactNode {
   const voice = useStore((s) => s.settings.voice)
   const status = useVoice()
   const [error, setError] = useState('')
@@ -3469,7 +3403,7 @@ function VoiceCard(): ReactNode {
     </label>
   )
   return (
-    <Card title={L('ui.pages.dictation')} section="app-dictation" lead={`${L('ui.pages.useTheMicrophoneOrSpaceMac')} ${VOICE_WHERE()} ${L('ui.pages.reviewTextInTheFieldBefore')}`}>
+    <Card title={L('ui.pages.dictation')} lead={`${L('ui.pages.useTheMicrophoneOrSpaceMac')} ${VOICE_WHERE()} ${L('ui.pages.reviewTextInTheFieldBefore')}`}>
       {status && !status.ready && <VoiceSetup status={status} after={<>{micLabel}{advancedToggle}</>} />}
       <div className="voice-prefs">
         {status?.ready && (
@@ -3520,619 +3454,6 @@ function VoiceCard(): ReactNode {
   )
 }
 
-// One subject of the page, from settings-structure.ts: its tile and name over its cards. A part that
-// lives in another component or file is wrapped the same way, so the jump row and the search can
-// take the page to it.
-function SectionAnchor({ id, sections, children }: { id: SettingsSectionId; sections: readonly SettingsSection[]; children: ReactNode }): ReactNode {
-  const section = sections.find((s) => s.id === id)
-  return section ? <SettingsSubject section={section}>{children}</SettingsSubject> : null
-}
-
-// The search at the top right of the page: Esc clears it.
-function SettingsSearchField({ value, onChange }: { value: string; onChange: (value: string) => void }): ReactNode {
-  return (
-    <label className="settings-search">
-      <Icon name="search" size={14} />
-      <input type="search" value={value} placeholder={L('ui.pages.search')} aria-label={L('ui.pages.searchSettings')} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && onChange('')} />
-      {value && (
-        <button type="button" className="settings-search__clear" aria-label={L('ui.pages.clearTheSearch')} onClick={() => onChange('')}>
-          <Icon name="x" size={10} />
-        </button>
-      )}
-    </label>
-  )
-}
-
-export function SettingsPage(): ReactNode {
-  const settings = useStore((s) => s.settings)
-  const packaged = useStore((s) => s.packaged)
-  const platform = useStore((s) => s.platform)
-  const defaultWorkspace = useStore((s) => s.defaultWorkspace)
-  // At work, Jev and Telegram stay: the person decides, told what leaves the gateway.
-  const work = onGateway(settings)
-  const routingClassifier = classifierFor(settings, 'routing')
-  const team = useStore(teamMode)
-  const admin = useStore(amAdmin)
-  const owner = useStore(amOwner)
-  const kept = useStore((s) => s.tabs.settings)
-  const tabs = SETTINGS_TABS(team, admin, owner)
-  // The subjects this page shows, from settings-structure.ts: the groups, the jump row and the search
-  // are built from them, and every subject below is one of them.
-  const structure = settingsStructure({ admin, owner, team, servers: hasServers() })
-  // A link written for one of the old tabs (Settings › Servers) opens its group at that subject.
-  const aliased = kept && settingsTabAliases[kept] ? structure.find((s) => s.id === settingsTabAliases[kept!]) : undefined
-  const open = useTab('settings', tabs)
-  const tab = aliased ? aliased.page : open
-  const [query, setQuery] = useState('')
-  const [landing, setLanding] = useState<SettingsSectionId | null>(null)
-  const body = useRef<HTMLDivElement>(null)
-  const glide = useRef<number | null>(null)
-  useEffect(() => {
-    if (!aliased) return
-    setTab('settings', aliased.page)
-    setLanding(aliased.id)
-  }, [aliased?.id])
-  // After a search pick or an old link, the group opens at that subject.
-  useEffect(() => {
-    if (!landing) return
-    const scroller = body.current?.closest<HTMLElement>('.page__scroll')
-    if (scroller) glideTo(scroller, landing, false, glide)
-    setLanding(null)
-  }, [landing, tab])
-  const pickGroup = (group: SettingsPageId): void => {
-    setQuery('')
-    setTab('settings', group)
-    const scroller = body.current?.closest<HTMLElement>('.page__scroll')
-    if (scroller) scroller.scrollTop = 0
-  }
-  const pickHit = (section: SettingsSection): void => {
-    setQuery('')
-    setTab('settings', section.page)
-    setLanding(section.id)
-  }
-  const searching = query.trim().length > 0
-  const on = (group: SettingsPageId): boolean => !searching && tab === group
-  const [numberOpen, setNumberOpen] = useState(false)
-  return (
-    <Page title={L('ui.pages.settings')} actions={<SettingsSearchField value={query} onChange={setQuery} />}>
-      <div className="settings-page" ref={body}>
-        <div className="settings-sticky">
-          <SettingsGroups groups={tabs.map(([id]) => id as SettingsPageId)} current={searching ? null : tab} onPick={pickGroup} />
-          {!searching && <SettingsJumps key={tab} sections={settingsTabStructure(tab, structure)} />}
-        </div>
-        {searching && <SettingsResults hits={searchSettings(structure, query)} query={query} onPick={pickHit} />}
-        {windowless() && <SettingsWhere />}
-
-        {/* ---------- You ---------- */}
-        {on('geral') && admin && (
-          <SectionAnchor id="workspace-context" sections={structure}>
-            <Card title={L('ui.pages.workspace')} section="workspace-context" lead={L('ui.pages.agentsConversationsConnectors')}>
-              <div className="settings-pair">
-                {window.tucano.workspaces && (
-                  <Field label={L('ui.pages.workspaceName')}>
-                    <input value={settings.workspaceLabel ?? ''} placeholder={settings.workspaceName} maxLength={120} onChange={(e) => updateSettings({ workspaceLabel: e.target.value })} />
-                  </Field>
-                )}
-                {owner && (
-                  <Field label={L('ui.pages.whatTheAgentsCallYou')}>
-                    <input value={settings.workspaceName} onChange={(e) => updateSettings({ workspaceName: e.target.value })} />
-                  </Field>
-                )}
-              </div>
-              {windowless() && <ServerPictureRow />}
-              <div className="field">
-                <span className="field__label">Idioma · Language</span>
-                <LanguagePicker />
-                <span className="hint">{L('ui.pages.appLanguageAndTheAgentsReply')}</span>
-              </div>
-              <Field label={L('ui.pages.context')} hint={L('ui.pages.includedInEveryAgentConversation')}>
-                <textarea rows={5} value={settings.context} onChange={(e) => updateSettings({ context: e.target.value })} />
-              </Field>
-              <div className="row">
-                {/* What the person already set (the short sidebar, the tour) stays as it was. */}
-                <button className="btn btn--sm" onClick={() => updateSettings({ onboarding: { ...settings.onboarding, done: false } })}>
-                  {L('ui.pages.seeTheIntroductionAgain')}
-                </button>
-                {settings.onboarding?.checklistHidden && (
-                  <button className="btn btn--sm" onClick={() => updateSettings({ onboarding: { ...settings.onboarding, done: true, checklistHidden: false } })}>
-                    {L('ui.pages.showTheMissions')}
-                  </button>
-                )}
-                {settings.onboarding?.fresh && !settings.onboarding.showAll && (
-                  <button className="btn btn--sm" onClick={() => updateSettings({ onboarding: { ...settings.onboarding!, showAll: true } })}>
-                    {L('ui.pages.showTheWholeSidebar')}
-                  </button>
-                )}
-              </div>
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('geral') && admin && <SectionAnchor id="app-account" sections={structure}><AccountCard /></SectionAnchor>}
-        {on('geral') && (
-          <SectionAnchor id="app-appearance" sections={structure}>
-            <Card title={L('ui.pages.appearance')} section="app-appearance" lead={L('ui.pages.tucanosAppearanceForYouOnly')}>
-              <div className="key-row">
-                <Icon name="sun" />
-                <div className="grow">
-                  <strong>{L('ui.pages.theme')}</strong>
-                  <p className="muted small">{L('ui.pages.systemFollowsTheComputers')}</p>
-                </div>
-                <div className="segmented" role="radiogroup" aria-label={L('ui.pages.theme')}>
-                  {(['system', 'light', 'dark'] as const).map((t) => (
-                    <button key={t} type="button" role="radio" aria-checked={(settings.theme ?? 'system') === t} className={(settings.theme ?? 'system') === t ? 'is-active' : ''} onClick={() => updateSettings({ theme: t })}>
-                      {t === 'system' ? L('ui.pages.system') : t === 'light' ? L('ui.pages.light') : L('ui.pages.dark')}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {/* Leve has a look of its own. */}
-              {settings.viewMode !== 'leve' && <SkinPicker />}
-              {settings.viewMode !== 'leve' && <DensityRow />}
-              {/* Only while it lasts: out of season there's nothing to turn off. */}
-              {isHolidaySeason(new Date()) && (
-                <div className="key-row">
-                  <Icon name="spark" />
-                  <div className="grow">
-                    <strong>{L('ui.pages.christmasDecoration')}</strong>
-                    <p className="muted small">{L('ui.pages.hatOnTucaAndTheAgentsLights')}</p>
-                  </div>
-                  <Toggle on={settings.holidayDecor !== false} onChange={(v) => updateSettings({ holidayDecor: v })} label={L('ui.pages.christmasDecoration')} />
-                </div>
-              )}
-              <div className="key-row">
-                <Icon name="eye" />
-                <div className="grow">
-                  <strong>{L('ui.pages.howItLooks')}</strong>
-                  <p className="muted small">{L('ui.pages.simpleShowsOnlyTheDayToDay')}</p>
-                </div>
-                <div className="segmented" role="radiogroup" aria-label={L('ui.pages.howItLooks')}>
-                  {(['leve', 'completo'] as const).map((m) => (
-                    <button key={m} type="button" role="radio" aria-checked={(settings.viewMode ?? 'completo') === m} className={(settings.viewMode ?? 'completo') === m ? 'is-active' : ''} onClick={() => setViewMode(m)}>
-                      {m === 'leve' ? L('ui.pages.simple') : L('ui.pages.complete')}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {/* The Completo sidebar's parts, taken out and brought back (sidebar-top.ts): Leve has no such sidebar. */}
-              {settings.viewMode !== 'leve' && (
-                <div className="key-row sidebar-parts-row">
-                  <Icon name="panel" />
-                  <div className="grow">
-                    <strong>{L('ui.pages.inTheSidebar')}</strong>
-                    <p className="muted small">{L('ui.pages.whatShowsInTheSidebarUnticked')}</p>
-                    <SidebarParts />
-                  </div>
-                </div>
-              )}
-              {/* A Mac's desktop app only: the server's page and Linux or Windows have no Dock. */}
-              {platform === 'mac' && defaultWorkspace && !!window.tucano.workspaces && (
-                <div className="key-row">
-                  <Icon name="eye" />
-                  <div className="grow">
-                    <strong>{L('ui.pages.menuBarOnly')}</strong>
-                    <p className="muted small">{L('ui.pages.takesTucanoOutOfTheDockThe')}</p>
-                  </div>
-                  <Toggle on={!!settings.menuBarOnly} onChange={(v) => updateSettings({ menuBarOnly: v })} />
-                </div>
-              )}
-              {/* A member's language is their own; an admin's is the workspace's, in Geral. */}
-              {!admin && (
-                <div className="field">
-                  <span className="field__label">Idioma · Language</span>
-                  <LanguagePicker />
-                  <span className="hint">{L('ui.pages.yourAppLanguageAgentsReply')}</span>
-                </div>
-              )}
-              {!admin && <AdminOnly>{L('ui.pages.onlyAnAdminChangesTheModels')}</AdminOnly>}
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('geral') && (
-          <SectionAnchor id="app-notifications" sections={structure}>
-            <Card title={L('ui.pages.notifications')} section="app-notifications">
-              <div className="key-row">
-                <Icon name="volume" />
-                <div className="grow">
-                  <strong>{L('ui.pages.sounds')}</strong>
-                  <p className="muted small">{L('ui.pages.playsASoundWhenAnAgentNeeds')}</p>
-                </div>
-                <Toggle on={settings.sounds !== false} onChange={(v) => updateSettings({ sounds: v })} />
-              </div>
-              <div className="key-row">
-                <Icon name="thread" />
-                <div className="grow">
-                  <strong>{L('ui.pages.agentsWriteToYouFirst')}</strong>
-                  <p className="muted small">{L('ui.pages.aboutADeadlineYouSet', { n: REACH_PER_DAY })}</p>
-                </div>
-                <Toggle on={settings.reachOut !== false} onChange={(v) => updateSettings({ reachOut: v })} />
-              </div>
-              <NotifyTest />
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('geral') && admin && <SectionAnchor id="app-dictation" sections={structure}><VoiceCard /></SectionAnchor>}
-
-        {on('geral') && (
-          <SectionAnchor id="app-conversation" sections={structure}>
-            <Card title={L('ui.pages.conversations')} section="app-conversation">
-              <div className="key-row">
-                <Icon name="layers" />
-                <div className="grow">
-                  <strong>{L('ui.pages.showEveryStepWhileTheAgent')}</strong>
-                  <p className="muted small">{L('ui.pages.opensTheWholeListOfWhatThe')}</p>
-                </div>
-                <Toggle on={settings.stepsOpen === true} onChange={(v) => updateSettings({ stepsOpen: v })} />
-              </div>
-              <div className="key-row">
-                <Icon name="spark" />
-                <div className="grow">
-                  <strong>{L('ui.pages.showReasoning')}</strong>
-                  <p className="muted small">
-                    {L('ui.pages.showsReasoningBelowTheSteps')}
-                  </p>
-                </div>
-                <Toggle on={settings.showThinking === true} onChange={(v) => updateSettings({ showThinking: v })} />
-              </div>
-            </Card>
-            <Card title={L('ui.pages.talkToThePeopleWhoMakeTucano')}>
-              {owner && (
-                <div className="key-row">
-                  <Icon name="ask" />
-                  <div className="grow">
-                    <strong>{L('ui.pages.surveys')}</strong>
-                    <p className="muted small">{L('ui.pages.occasionallyShowsASidebar')}</p>
-                  </div>
-                  <Toggle on={settings.surveys !== false} onChange={(v) => updateSettings({ surveys: v })} label={L('ui.pages.surveys')} />
-                </div>
-              )}
-              {owner && <UsageRow />}
-              <div className="key-row">
-                <Icon name="send" />
-                <div className="grow">
-                  <strong>{L('ui.pages.sendFeedback')}</strong>
-                  <p className="muted small">{L('ui.pages.sendABugReportIdeaOrOther')}</p>
-                </div>
-                <button className="btn btn--sm" onClick={() => void openFeedback()}>
-                  {L('ui.pages.write2')}
-                </button>
-              </div>
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {/* ---------- Agents ---------- */}
-        {on('agentes') && admin && (
-          <SectionAnchor id="agents-permissions" sections={structure}>
-            <Card
-              title={L('ui.pages.autonomy')}
-              section="agents-permissions"
-              lead={L('ui.pages.setDefaultAutonomyAndApprovals')}
-            >
-              <AutonomyControls own={{ autonomy: settings.autonomy, actionRules: settings.actionRules, outsideGuard: settings.outsideGuard }} onChange={(p) => updateSettings(p)} />
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('agentes') && admin && (
-          <SectionAnchor id="agents-replies" sections={structure}>
-            <Card title={L('ui.pages.replies')} section="agents-replies">
-              <Field
-                label={L('ui.pages.concurrentRepliesPerConversation')}
-                hint={L('ui.pages.newPromptsStartSeparateReplies')}
-              >
-                <Select
-                  aria-label={L('ui.pages.concurrentRepliesPerConversation')}
-                  value={String(settings.repliesAtOnce ?? 6)}
-                  onChange={(v) => { if (v) updateSettings({ repliesAtOnce: Number(v) }) }}
-                  options={[
-                    { value: '1', label: L('ui.pages.oneAtATime') },
-                    { value: '2', label: L('ui.pages.upTo2') },
-                    { value: '3', label: L('ui.pages.upTo3') },
-                    { value: '4', label: L('ui.pages.upTo4') },
-                    { value: '6', label: L('ui.pages.upTo6AppMaximum') }
-                  ]}
-                  placeholder={L('ui.pages.pick')}
-                />
-              </Field>
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('agentes') && admin && (
-          <SectionAnchor id="agents-limits" sections={structure}>
-            <Card title={L('ui.pages.limits')} section="agents-limits">
-              <div className="grid2">
-                <Field label={L('ui.pages.monthlyLimitForNewAgents')} hint={L('ui.pages.forAgentsCreatedFromNowOn')}>
-                  <span className="limit-field">
-                    <Toggle label={L('ui.pages.capTheMonth')} on={hasMonthlyLimit(settings.defaultLimit)} onChange={(v) => updateSettings({ defaultLimit: v ? SUGGESTED_LIMIT : 0 })} />
-                    {hasMonthlyLimit(settings.defaultLimit) ? (
-                      <span className="unit-input">
-                        <NumberInput aria-label={L('ui.pages.monthlyLimitMillionsOfTokens')} min={0.1} step={0.5} value={settings.defaultLimit / 1_000_000} onChange={(n) => n > 0 && updateSettings({ defaultLimit: safeLimit(n * 1_000_000) })} />
-                        <span className="unit-input__unit" aria-hidden>
-                          {L('ui.pages.mTokens')}
-                        </span>
-                      </span>
-                    ) : (
-                      <span className="limit-field__none">{L('ui.ui.noLimit')}</span>
-                    )}
-                  </span>
-                </Field>
-                <Field label={L('ui.pages.limitPerReplyOfTheMonthly')} hint={L('ui.pages.pausesAtTheLimitWithNoMonthly')}>
-                  <NumberInput
-                    min={1}
-                    max={100}
-                    value={settings.runBudgetPct ?? RUN_BUDGET_PCT}
-                    onChange={(n) => updateSettings({ runBudgetPct: Math.min(100, Math.max(1, Math.round(n))) })}
-                  />
-                </Field>
-                <Field label={L('ui.pages.treatAsStuckAfterMinutes')} hint={L('ui.pages.noTextAppearsAndNoToolFinishes')}>
-                  <NumberInput
-                    min={5}
-                    value={settings.runStallMinutes ?? RUN_STALL_MINUTES}
-                    onChange={(n) => updateSettings({ runStallMinutes: Math.max(5, Math.round(n)) })}
-                  />
-                </Field>
-                <Field label={L('ui.pages.approvalsExpireAfter')}>
-                  <Select
-                    value={settings.approvalTtlHours ? String(settings.approvalTtlHours) : null}
-                    onChange={(v) => { if (v) updateSettings({ approvalTtlHours: Number(v) }) }}
-                    options={[
-                      { value: '1', label: L('ui.pages.n1Hour') },
-                      { value: '24', label: L('ui.pages.n24Hours') },
-                      { value: '168', label: L('ui.pages.n7Days') }
-                    ]}
-                    placeholder={L('ui.pages.pick')}
-                  />
-                </Field>
-              </div>
-              <div className="key-row">
-                <Icon name="play" />
-                <div className="grow">
-                  <strong>{L('ui.pages.keepGoingOnItsOwn')}</strong>
-                  <p className="muted small">
-                    {L('ui.pages.atTheReplyLimitProgressAllows', { autoContinues: AUTO_CONTINUES })}
-                  </p>
-                </div>
-                <Toggle on={settings.autoContinue !== false} onChange={(v) => updateSettings({ autoContinue: v })} />
-              </div>
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('agentes') && admin && (
-          <SectionAnchor id="agents-routines" sections={structure}>
-            <Card title={L('ui.pages.routines')} section="agents-routines" lead={L('ui.pages.routinesRunWhileTheAppIs')}>
-              <div className="key-row">
-                <Icon name="clock" />
-                <div className="grow">
-                  <strong>{L('ui.pages.openWhenTheComputerStarts')}</strong>
-                  <p className="muted small">{packaged ? L('ui.pages.startsTucanoSoScheduledRoutines') : L('ui.pages.onlyInTheInstalledAppRunning')}</p>
-                </div>
-                <Toggle on={!!settings.openAtLogin && packaged && defaultWorkspace} onChange={(v) => packaged && defaultWorkspace && updateSettings({ openAtLogin: v })} />
-              </div>
-              {!defaultWorkspace && <p className="muted small">{L('ui.pages.openingAtLoginIsAnAppSetting')}</p>}
-              <div className="key-row">
-                <Icon name="moon" />
-                <div className="grow">
-                  <strong>{L('ui.pages.quietHours')}</strong>
-                  <p className="muted small">{L('ui.pages.routinesAndTriggersWaitUntil')}</p>
-                  {settings.quietHours && (
-                    <div className="row row--center quiet">
-                      <span className="small">{L('ui.pages.from')}</span>
-                      <input type="time" value={settings.quietHours.from} onChange={(e) => updateSettings({ quietHours: { ...settings.quietHours!, from: e.target.value } })} />
-                      <span className="small">{L('ui.pages.to')}</span>
-                      <input type="time" value={settings.quietHours.to} onChange={(e) => updateSettings({ quietHours: { ...settings.quietHours!, to: e.target.value } })} />
-                    </div>
-                  )}
-                </div>
-                <Toggle on={!!settings.quietHours} onChange={(v) => updateSettings({ quietHours: v ? { from: '22:00', to: '07:00' } : null })} />
-              </div>
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('agentes') && admin && (
-          <SectionAnchor id="agents-tuca" sections={structure}>
-            <Card title="Tuca" section="agents-tuca" lead={L('ui.pages.whatTucaChangesInsideThe')}>
-              <div className="key-row">
-                <Icon name="spark" />
-                <div className="grow">
-                  <strong>{L('ui.pages.applyTucasChangesRightAway')}</strong>
-                  <p className="muted small">
-                    {L('ui.pages.tucasChangesApplyAfterHis', { undoHours: UNDO_HOURS })}
-                  </p>
-                </div>
-                <Toggle on={settings.tucaApplyNow !== false} onChange={(v) => updateSettings({ tucaApplyNow: v })} />
-              </div>
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('agentes') && admin && (
-          <SectionAnchor id="agents-browser" sections={structure}>
-            <BrowserClickCard />
-          </SectionAnchor>
-        )}
-
-        {/* ---------- Models ---------- */}
-        {on('modelos') && admin && <SectionAnchor id="models-agents" sections={structure}><AgentModelsPanel /></SectionAnchor>}
-
-        {on('modelos') && admin && (
-          <SectionAnchor id="models-runtimes" sections={structure}>
-            <Card
-              title="Harnesses"
-              section="models-runtimes"
-              lead={L('ui.pages.useYourEndpointWithoutInstalling')}
-              action={
-                <button className="btn btn--ghost btn--sm" onClick={refreshEngines}>
-                  {L('ui.pages.checkAgain')}
-                </button>
-              }
-            >
-              <HarnessList />
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('modelos') && admin && (
-          <SectionAnchor id="models-accounts" sections={structure}>
-            <Card
-              title={L('ui.pages.accounts')}
-              section="models-accounts"
-              lead={L('ui.pages.moreThanOneClaudeCodeCodex')}
-            >
-              <AccountsCard />
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('modelos') && admin && (
-          <SectionAnchor id="models-classifiers" sections={structure}>
-            <Card
-              title={L('ui.pages.classifiers')}
-              section="models-classifiers"
-              lead={L('ui.pages.modelsThatAnswerClosedQuestions')}
-            >
-              <ClassifiersCard />
-            </Card>
-            <Card
-              title={L('ui.pages.classifierUses')}
-              lead={L('ui.pages.whichJobEachClassifierDoes')}
-            >
-              <ClassifierUsesCard />
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('modelos') && admin && (
-          <SectionAnchor id="models-router" sections={structure}>
-            <Card title={L('ui.pages.router')} section="models-router" lead={L('ui.pages.whatReadsTheConversation')}>
-              {routingClassifier ? (
-                <div className="key-row">
-                  <Icon name="spark" />
-                  <div className="grow">
-                    <strong>{classifierLabel(routingClassifier)}</strong>
-                    <p className="muted small">
-                      {L('ui.pages.classifierPicksWhoReplies')}
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <Field label={L('ui.pages.routerModel')} hint={L('ui.pages.chooseAFastModelItRunsBefore')}>
-                  <ModelSelect value={settings.routerModel} onChange={(routerModel) => updateSettings({ routerModel })} />
-                </Field>
-              )}
-            </Card>
-            {/* One reserve for the whole team, instead of setting it agent by agent. */}
-            <Card
-              title={L('ui.pages.reserveModel')}
-              lead={L('ui.pages.whenAnAgentsModelRunsOut')}
-            >
-              <div className="key-row">
-                <Toggle
-                  label={L('ui.pages.defaultReserveModel')}
-                  on={!!settings.defaultFallbackModel}
-                  onChange={(v) => updateSettings({ defaultFallbackModel: v ? (MODELS.find((m) => m.engine !== modelInfo(settings.routerModel)?.engine && settings.engines[m.engine]?.loggedIn)?.id ?? MODELS[0]!.id) : null } as unknown as Partial<typeof settings>)}
-                />
-                <div className="grow">
-                  {settings.defaultFallbackModel ? (
-                    <ModelSelect value={settings.defaultFallbackModel} onChange={(defaultFallbackModel) => updateSettings({ defaultFallbackModel })} />
-                  ) : (
-                    <span className="muted small">{L('ui.pages.offOnlyAgentsWithAReserve')}</span>
-                  )}
-                </div>
-              </div>
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {on('modelos') && admin && (
-          <SectionAnchor id="knowledge-memory" sections={structure}>
-            <Card title={L('ui.pages.memory')} section="knowledge-memory" lead={L('ui.pages.smallModelSummarizesWhat')}>
-              <div className="grid2">
-                <Field label={L('ui.pages.memoryModel')} hint={L('ui.pages.runsEvery20MessagesInALong')}>
-                  <ModelSelect value={settings.memoryModel} onChange={(memoryModel) => updateSettings({ memoryModel })} />
-                </Field>
-                <Field label={L('ui.pages.whatItLearnsAboutYou')} hint={L('ui.pages.onlyWhatYouSaidCountsNever')}>
-                  <Select
-                    value={settings.memoryLearning ?? null}
-                    onChange={(v) => { if (v) updateSettings({ memoryLearning: v as typeof settings.memoryLearning }) }}
-                    options={[
-                      { value: 'approve', label: L('ui.pages.suggestionForYouToApprove') },
-                      { value: 'auto', label: L('ui.pages.savedOnItsOwn') },
-                      { value: 'off', label: L('ui.pages.nothingJustSummarizes') }
-                    ]}
-                    placeholder={L('ui.pages.pick')}
-                  />
-                </Field>
-              </div>
-            </Card>
-          </SectionAnchor>
-        )}
-
-        {/* ---------- Connections ---------- */}
-        {on('conexoes') && owner && (
-          <SectionAnchor id="connections-phone" sections={structure}>
-            {work && !numberOpen && <OutsideGateway what={L('ui.pages.approvalsTheAgentsQuestions')} />}
-            {!numberOpen && window.tucano.phone && <HomePhoneCard />}
-            {!numberOpen && (defaultWorkspace ? <PhoneCard info={settings.telegram} /> : <WorkspaceTelegramNotice />)}
-            {/* One number's screen takes the whole group: the owner's own phone cards step aside while it is open. */}
-            <WhatsAppPane onOpen={setNumberOpen} />
-          </SectionAnchor>
-        )}
-        {on('conexoes') && admin && hasServers() && (
-          <SectionAnchor id="connections-servers" sections={structure}>
-            <ServersCard />
-            <NodeCard />
-          </SectionAnchor>
-        )}
-        {on('conexoes') && admin && <SectionAnchor id="connections-traces" sections={structure}><TracesPane /></SectionAnchor>}
-        {on('conexoes') && <SectionAnchor id="harnesses-keys" sections={structure}><HarnessesPane /></SectionAnchor>}
-
-        {/* ---------- Workspace ---------- */}
-        {on('workspace') && team && <SectionAnchor id="workspace-people" sections={structure}><PeoplePane /></SectionAnchor>}
-        {on('workspace') && team && admin && <SectionAnchor id="workspace-activity" sections={structure}><ActivityPane /></SectionAnchor>}
-        {on('workspace') && admin && <SectionAnchor id="workspace-team" sections={structure}><TeamCard /></SectionAnchor>}
-        {on('workspace') && owner && <SectionAnchor id="workspace-backups" sections={structure}><BackupCard /></SectionAnchor>}
-        {on('workspace') && admin && (
-          <SectionAnchor id="app-updates" sections={structure}>
-            <Card title={L('ui.pages.updates')} section="app-updates">
-              <UpdateSettings />
-            </Card>
-          </SectionAnchor>
-        )}
-        {on('workspace') && owner && <SectionAnchor id="workspace-danger" sections={structure}><WorkspaceDangerArea /></SectionAnchor>}
-      </div>
-    </Page>
-  )
-}
-
-// On a server, over its settings: whose they are, and that what belongs to the person's own computer
-// (lending it to the agents) is set in the Tucano app there. In the desktop app, one click to it.
-export function SettingsWhere(): ReactNode {
-  const host = typeof location === 'undefined' ? '' : location.host
-  const open = typeof window === 'undefined' ? undefined : window.tucano?.openLending
-  return (
-    <div className="settings-where" role="note">
-      <Icon name="laptop" size={16} />
-      <span className="grow">
-        {L('ui.pages.settingsForServer')}
-        <b>{host}</b>
-        {L('ui.pages.manageLocalSettingsAndAgent')}
-      </span>
-      {open && (
-        <button className="btn btn--sm" onClick={() => open()}>
-          {L('ui.pages.openComputerSettings')}
-        </button>
-      )}
-      {!open && <OpenInAppButton />}
-    </div>
-  )
-}
-
 // Why notifications can't come here, or what to check when one was sent and didn't show.
 export function notifyHint(state: NotifyState | 'shown', mac: boolean): string | null {
   const elsewhere = L('ui.pages.orUseTheDesktopAppSettings')
@@ -4146,29 +3467,8 @@ export function notifyHint(state: NotifyState | 'shown', mac: boolean): string |
   return null
 }
 
-function NotifyTest(): ReactNode {
-  const [state, setState] = useState<NotifyState | 'shown' | null>(() => window.tucano.notifyState?.() ?? null)
-  if (!window.tucano.testNotify) return null
-  const hint = state ? notifyHint(state, /Mac/i.test(navigator.userAgent)) : null
-  const off = state === 'insecure' || state === 'unsupported'
-  return (
-    <div className="key-row">
-      <Icon name="send" />
-      <div className="grow">
-        <strong>{L('ui.pages.test')}</strong>
-        <p className="muted small">{hint ?? L('ui.pages.sendATestNotification')}</p>
-      </div>
-      {!off && (
-        <button className="btn btn--sm" onClick={() => void window.tucano.testNotify?.().then(setState, () => setState('unsupported'))}>
-          {L('ui.pages.sendOne')}
-        </button>
-      )}
-    </div>
-  )
-}
-
 // On a server: the picture at the top of everyone's sidebar, in place of the workspace's initial.
-function ServerPictureRow(): ReactNode {
+export function ServerPictureRow(): ReactNode {
   const name = useStore((s) => workspaceLabel(s.settings))
   const pic = useWorkspacePicture()
   return (
@@ -4187,39 +3487,6 @@ function ServerPictureRow(): ReactNode {
         </button>
       )}
       {pic.field}
-    </div>
-  )
-}
-
-function DensityRow(): ReactNode {
-  const layout = useDesktopLayout()
-  if (!layout) return null
-  const options: { value: Density; label: string }[] = [
-    { value: 'compact', label: L('ui.desktop.compact') },
-    { value: 'normal', label: L('ui.desktop.normal') },
-    { value: 'roomy', label: L('ui.desktop.roomy') }
-  ]
-  return (
-    <div className="key-row">
-      <Icon name="lines" />
-      <div className="grow">
-        <strong>{L('ui.desktop.density')}</strong>
-        <p className="muted small">{L('ui.desktop.densityHint')}</p>
-      </div>
-      <div className="segmented" role="radiogroup" aria-label={L('ui.desktop.density')}>
-        {options.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            role="radio"
-            aria-checked={layout.density === o.value}
-            className={layout.density === o.value ? 'is-active' : ''}
-            onClick={() => layout.resize(o.value)}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
     </div>
   )
 }

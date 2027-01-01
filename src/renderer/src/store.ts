@@ -85,13 +85,14 @@ import { restoredIds, scopeSession, readSession, writeSession } from './session'
 import { hashToView, viewToHash } from './address'
 
 import type { MiniApp } from '../../shared/types'
+import { lentPage } from './lent'
 import type { ExecutionPage, ExecutionQuery, ExecutionStep, HookCheck, HookService, Routine as RoutineRow, RoutineCalls, TracesTest, TracesView } from '../../shared/types'
 import { FELT_LOOK } from '../../shared/felt'
 export * from '../../shared/types'
 
 export type View =
   | { kind: 'conversation'; id: string; message?: string } // `message`: scroll to it and flash it
-  | { kind: 'agent'; id: string; from?: string; study?: boolean } // from: the conversation it was opened from (Leve's way back); study: in Leve, its study's page
+  | { kind: 'agent'; id: string; from?: string; study?: boolean; back?: 'settings' } // back: opened from Settings, which is where its way back goes; from: the conversation it was opened from (Leve's way back); study: in Leve, its study's page
   | { kind: 'new-agent'; draft?: Agent; fromMessage?: string } // a draft from a Tuca card, to edit before creating
   | { kind: 'tuca'; from?: View; making?: boolean; byHand?: boolean } // the Tuca's screen; closing goes back to `from`. making: opened to make an agent, so the proposal is beside the chat. byHand: opened on the templates form ("Quem vai trabalhar com você?")
   | { kind: 'approvals' }
@@ -924,8 +925,14 @@ export async function start(): Promise<void> {
     if (thread) openThread(thread, message)
   })
   window.tucano.onNavigatePage?.((page) => {
+    if (page === 'skills') return navigate({ kind: page })
     if (page === 'servers') setTab('settings', 'servidores')
-    navigate({ kind: page === 'servers' ? 'settings' : page })
+    // The app's "Pick the agents", on the server it lends this computer to: that computer, and who uses it.
+    else {
+      setTab('settings', 'computador')
+      setTab(SETTINGS_SUB, lentPage(state))
+    }
+    navigate({ kind: 'settings' })
   })
   window.tucano.onCoreDown?.(() => {
     disconnect()
@@ -1685,6 +1692,8 @@ export const closeLightbox = (): void => set((s) => ({ ...s, lightbox: null }))
 export const moveLightbox = (by: number): void =>
   set((s) => (s.lightbox ? { ...s, lightbox: { ...s.lightbox, index: (s.lightbox.index + by + s.lightbox.items.length) % s.lightbox.items.length } } : s))
 export const openDialog = (dialog: Dialog | null): void => set((s) => ({ ...s, dialog, navOpen: dialog ? false : s.navOpen }))
+// The page behind a line of Settings, under `tabs`.
+export const SETTINGS_SUB = 'settings-sub'
 export const setTab = (page: string, tab: string): void => set((s) => ({ ...s, tabs: { ...s.tabs, [page]: tab } }))
 export const computerAction = (agentId: string, action: 'start' | 'restart' | 'erase' | 'open_folder' | 'refresh'): void =>
   void fire(L('ui.store.iCouldntActOnTheAgentsComputer'), 'computerAction', { agentId, action })

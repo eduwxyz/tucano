@@ -11,7 +11,8 @@ import { SidebarResize } from './components/SidebarResize'
 import { ConversationView } from './components/Conversation'
 import { Lightbox } from './components/Lightbox'
 import { ImageMenu } from './components/ImageMenu'
-import { AgentPage, ApprovalsPage, SettingsPage } from './components/Pages'
+import { AgentPage, AgentWindow, ApprovalsPage } from './components/Pages'
+import { SettingsWindow } from './components/Settings'
 import { ConnectorsWindow } from './components/Connectors'
 import { VaultPage } from './components/Vault'
 import { UsagePage } from './components/Usage'
@@ -47,14 +48,19 @@ const SkillsPage = lazy(() => import('./components/Skills').then((m) => ({ defau
 const MemoryPage = lazy(() => import('./components/Memory').then((m) => ({ default: m.MemoryPage })))
 const DocumentsView = lazy(() => import('./components/docs/Documents').then((m) => ({ default: m.DocumentsView })))
 
+const WINDOWED: View['kind'][] = ['connectors', 'settings', 'agent']
+
 export function App(): ReactNode {
   const at = useStore((s) => s.view)
-  // Conectores opens over the screen it was called from, which stays as it was under it (its draft, its scroll).
+  // Conectores, Configurações and an agent's page open over the screen they were called from, which stays as it was
+  // under them (its draft, its scroll). Conectores closes to the window it was opened from, if it was one.
   const under = useRef<View | null>(null)
-  if (at && at.kind !== 'connectors') under.current = at
+  const before = useRef<View | null>(null)
+  if (at && !WINDOWED.includes(at.kind)) under.current = at
+  if (at && at.kind !== 'connectors') before.current = at
   const leve = useStore(isLeve)
-  const connecting = !leve && at?.kind === 'connectors'
-  const view = connecting ? (under.current ?? completoStart(getState())) : at
+  const window_ = !leve && at && WINDOWED.includes(at.kind) ? at : null
+  const view = window_ ? (under.current ?? completoStart(getState())) : at
   const home = useStore((s) => completoStart(s))
   const atHome = home.kind === view?.kind && (home.kind !== 'conversation' || (view.kind === 'conversation' && home.id === view.id))
   const theme = useStore((s) => s.settings.theme)
@@ -211,7 +217,6 @@ export function App(): ReactNode {
         <ScreenGuard screen={view}>
           <Suspense fallback={<div role="status" className="muted small">{L('ui.workspaceManager.loading')}</div>}>
             {view.kind === 'conversation' && <ConversationView key={view.id} id={view.id} />}
-            {view.kind === 'agent' && <AgentPage key={view.id} id={view.id} />}
             {view.kind === 'new-agent' && <AgentPage key={view.fromMessage ?? 'new'} draft={view.draft} fromMessage={view.fromMessage} />}
             {view.kind === 'approvals' && <ApprovalsPage />}
             {view.kind === 'vault' && <VaultPage tab={view.tab} />}
@@ -230,7 +235,6 @@ export function App(): ReactNode {
             {view.kind === 'wiki' && !tab && <WikiView />}
             {view.kind === 'org' && <OrgPage />}
             {view.kind === 'board' && <BoardPage />}
-            {view.kind === 'settings' && <SettingsPage />}
             {view.kind === 'missions' && <MissionsPage />}
             {view.kind === 'app' && <MiniAppPage key={view.id} id={view.id} />}
             {view.kind === 'apps' && <MiniAppsPage />}
@@ -241,7 +245,13 @@ export function App(): ReactNode {
             drawn after this button took its clicks, and the sidebar couldn't be brought back with the mouse. */}
         {view.kind !== 'conversation' && <DesktopCornerControls />}
       </main>
-      {connecting && <ConnectorsWindow behind={view} onClose={() => leaveFor(view)} />}
+      {window_ && (
+        <ScreenGuard screen={window_}>
+          {window_.kind === 'connectors' && <ConnectorsWindow behind={before.current ?? view} onClose={() => leaveFor(before.current ?? view)} />}
+          {window_.kind === 'settings' && <SettingsWindow onClose={() => leaveFor(view)} />}
+          {window_.kind === 'agent' && <AgentWindow key={window_.id} id={window_.id} onClose={() => leaveFor(view)} />}
+        </ScreenGuard>
+      )}
       <CoachLayer />
       <AgentCardLayer />
       <Snowfall />

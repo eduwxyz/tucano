@@ -46,7 +46,7 @@ const forMember = (c: Connector, mine?: Connector['mine']): Connector => ({ id: 
 
 let root: Root
 const show = async (node: ReactNode, s: Partial<State>): Promise<void> => {
-  fake = { ...getState(), ready: true, people: [renata, julia, marcos], you: 'renata', agents: [ana], connectors: [tasks, gmail, agenda, notes], tabs: { agent: 'ferramentas' }, computers: [], isolatedComputers: true, ...s }
+  fake = { ...getState(), ready: true, people: [renata, julia, marcos], you: 'renata', agents: [ana], connectors: [tasks, gmail, agenda, notes], tabs: { agent: 'conectores' }, computers: [], isolatedComputers: true, ...s }
   await act(async () => root.render(node))
   await act(async () => new Promise((r) => setTimeout(r, 5)))
 }

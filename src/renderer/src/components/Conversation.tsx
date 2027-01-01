@@ -91,7 +91,6 @@ import { archiveSkill, archiveThread, canEditChannel, restoreSkill,
   shortcut,
   toast,
   typing,
-  setTab,
   stopRun,
   summarizeNow,
   summarizeThreadNow,
@@ -1321,7 +1320,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           </div>
         )}
         {message.run?.status === 'limit_reached' && agent && overMonthlyLimit(agent.used, agent.limit) && (
-          <button className="steps__ask-pill retry msg__hire" onClick={() => (setTab('agent', 'perfil'), navigate({ kind: 'agent', id: agent.id }))}>
+          <button className="steps__ask-pill retry msg__hire" onClick={() => navigate({ kind: 'agent', id: agent.id })}>
             {L('ui.conversation.raiseNameSLimit', { name: agent.name })}
           </button>
         )}

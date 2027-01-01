@@ -132,6 +132,7 @@ import { connectHarness as writeHarnessConfig } from './harness-connect'
 import { CONNECTABLE_LABEL, HARNESS_KEY, MAX_HARNESS_KEYS, MAX_HARNESS_NAME, mcpEntryName, type HarnessKey, type HarnessLevel, type McpInfo } from '../shared/harness-keys'
 import { accessCard, agentStamp, appliesNow, changedSince, renameMention, routineStamp, sameAgentSet, splitChange, UNDO_MS, undoErrors } from './tuca-apply'
 import { initializeWorkspace } from './seed'
+import { followersOf, seedTeamDefaults, withFollows } from './team-defaults'
 import { SearchGate, searchMessages as searchMessagesFor } from './message-search'
 import { workspacePorts } from './ports'
 import { isTheme, workspaceLabel, workspaceParts } from '../shared/workspaces'
@@ -206,6 +207,8 @@ const DEFAULTS: Omit<Settings, 'engines'> = {
   theme: 'system',
   language: langOf(process.env['TUCANO_LOCALE'])
 }
+
+seedTeamDefaults(db, db.getSettings(DEFAULTS))
 
 // The owner is a person like any other, named after the settings' name (what the agents call them):
 // a new install fills it in, and a name changed in the settings changes theirs.
@@ -2327,7 +2330,20 @@ function readyModel(s: Settings, first?: string): string | undefined {
 }
 
 // What an agent made without anyone picking starts with: a model that runs here, and the install's limit.
-const newAgentDefaults = (): { modelId: string; limit: number } => ({ modelId: readyModel(settings()) ?? 'sonnet', limit: settings().defaultLimit })
+const newAgentDefaults = (): { modelId: string; limit: number } => {
+  const s = settings()
+  return { modelId: readyModel(s, s.defaultModel) ?? 'sonnet', limit: s.defaultLimit }
+}
+
+// Agents made here by something other than their form (the store, a team file, another app): the ones with the
+// team's own model and limit follow them, and the first team of a Tucano sets its model.
+function joining<T>(make: () => T): T {
+  const here = new Set(db.agents().map((a) => a.id))
+  const made = make()
+  seedTeamDefaults(db, settings())
+  for (const a of db.agents()) if (!here.has(a.id)) db.saveAgent(withFollows(a, undefined, settings()))
+  return made
+}
 
 // In a Tucano with people an agent's @ may not read as a person's, nor its name, as in saveAgent: what the
 // store's review and its add both go by.
@@ -2546,7 +2562,7 @@ function createDraft(ctx: Ctx, messageId: string, auto = false): { agentId: stri
   if (!d) throw new Error(L('core.index.thatProposalNoLongerExists'))
   if (d.state === 'created' && d.agentId) throw new Error(L('core.index.thatAgentWasAlreadyCreated'))
   if (d.state === 'undone') throw new Error(L('core.index.thatProposalWasUndone'))
-  const agent = { ...agentFromDraft(d, db.agents().map((a) => a.handle), settings().defaultLimit), owner: ctx.person.id }
+  const agent = withFollows({ ...agentFromDraft(d, db.agents().map((a) => a.handle), settings().defaultLimit), owner: ctx.person.id }, undefined, settings())
   db.saveAgent(agent)
   emit({ type: 'agent', agent })
   record(ctx, 'agent.created', agent.id, { name: agent.name })
@@ -2745,7 +2761,7 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
     if (p.channel && db.conversations().some((c) => c.kind === 'channel' && c.name === p.channel!.name)) throw new Error(L('core.index.theresAlreadyANameChannel', { name: p.channel.name }))
     const made: string[] = []
     for (const d of p.agents) {
-      const agent = { ...agentFromDraft(d, db.agents().map((a) => a.handle), settings().defaultLimit), owner: ctx.person.id }
+      const agent = withFollows({ ...agentFromDraft(d, db.agents().map((a) => a.handle), settings().defaultLimit), owner: ctx.person.id }, undefined, settings())
       db.saveAgent(agent)
       emit({ type: 'agent', agent })
       record(ctx, 'agent.created', agent.id, { name: agent.name })
@@ -3560,7 +3576,7 @@ const api: Handlers = {
     }))
     db.tx(() => {
       for (const agent of changed) {
-        db.saveAgent(agent)
+        db.saveAgent({ ...agent, followsModel: undefined }) // picked for it by hand: its own from now on
         record(ctx, 'agent.updated', agent.id, { name: agent.name, modelId: value })
       }
     })
@@ -3605,7 +3621,12 @@ const api: Handlers = {
     else delete clean.sectorDoes
     const linux = (a?: Agent): boolean => !!a?.computer && a.computerKind !== 'mac'
     const mac = (a?: Agent): boolean => !!a?.computer && a.computerKind === 'mac'
-    db.saveAgent(clean)
+    db.saveAgent(withFollows(clean, before, settings()))
+    // The first agent of a Tucano sets the team's model.
+    if (seedTeamDefaults(db, settings())) {
+      emit({ type: 'settings', settings: settings() })
+      for (const a of db.agents()) if (a.id !== clean.id && a.followsModel) emit({ type: 'agent', agent: a })
+    }
     if (!before && clean.kind !== 'tuca') usageAgent(clean, 'manual', ctx.person.id)
     if (before?.reportsTo !== clean.reportsTo || !!before?.entry !== !!clean.entry) refreshRestricted() // a sector's reach moves with whom it answers to, and with whether it is an entry point
     // A Linux computer starts right away when turned on (the first time downloads the system) and stops when
@@ -4128,7 +4149,7 @@ const api: Handlers = {
   exportTeam: (_, ctx) => exportTeam(db, ctx.person.id),
   importTeam: ({ text }, ctx) => {
     const had = new Set(db.agents().map((a) => a.id))
-    const r = importTeam(db, text, settings().defaultLimit, ctx.person.id)
+    const r = joining(() => importTeam(db, text, settings().defaultLimit, ctx.person.id))
     usageImported(had, ctx.person.id)
     record(ctx, 'team.imported')
     for (const a of db.agents()) emit({ type: 'agent', agent: a })
@@ -4174,7 +4195,7 @@ const api: Handlers = {
     const coming = storeItem(item)?.agents.filter((a) => !handles || storeItem(item)?.kind !== 'team' || handles.includes(a.handle)) ?? []
     const computerProblem = coming.some((a) => a.computer) ? await storeComputerProblem() : undefined
     checkStoreVersion(item, version)
-    const { ready, ...made } = addFromStore(db, { item, ...picked, by: ctx.person.id, ...newAgentDefaults(), ...guard, routinesOn: routinesOn === true, ...(computerProblem ? { computerProblem } : {}) })
+    const { ready, ...made } = joining(() => addFromStore(db, { item, ...picked, by: ctx.person.id, ...newAgentDefaults(), ...guard, routinesOn: routinesOn === true, ...(computerProblem ? { computerProblem } : {}) }))
     const added = { ...made, brought }
     for (const id of added.agents) {
       const agent = db.agent(id)!
@@ -4199,7 +4220,7 @@ const api: Handlers = {
     const zip = path ? zipFromFile(path) : zipFromBuffer(Buffer.from(data!, 'base64'))
     try {
       const s = settings()
-      const r = applyForeignTeam(db, readForeignZip(zip), { defaultLimit: s.defaultLimit, defaultModel: readyModel(s) ?? 'sonnet', works: worksWith(s) })
+      const r = joining(() => applyForeignTeam(db, readForeignZip(zip), { defaultLimit: s.defaultLimit, defaultModel: readyModel(s, s.defaultModel) ?? 'sonnet', works: worksWith(s) }))
       for (const id of r.agents) emit({ type: 'agent', agent: db.agent(id)! })
       for (const id of r.agents) usageAgent(db.agent(id)!, 'import', ctx.person.id)
       emitConversations()
@@ -4217,7 +4238,7 @@ const api: Handlers = {
   importHermes: ({ path, profiles }, ctx) => {
     record(ctx, 'team.imported')
     const s = settings()
-    const r = applyForeignTeam(db, hermesTeam(readHermes(path), profiles), { defaultLimit: s.defaultLimit, defaultModel: readyModel(s) ?? 'sonnet', works: worksWith(s), personId: ctx.person.id })
+    const r = joining(() => applyForeignTeam(db, hermesTeam(readHermes(path), profiles), { defaultLimit: s.defaultLimit, defaultModel: readyModel(s, s.defaultModel) ?? 'sonnet', works: worksWith(s), personId: ctx.person.id }))
     for (const id of r.agents) emit({ type: 'agent', agent: db.agent(id)! })
     for (const id of r.agents) usageAgent(db.agent(id)!, 'import', ctx.person.id)
     emitConversations()
@@ -4477,8 +4498,14 @@ const api: Handlers = {
     if (patch.actionRules) patch.actionRules = cleanRules(patch.actionRules)
     const now = settings()
     if (patch.autonomy && freesGuard(now, { outsideGuard: now.outsideGuard, ...patch })) (patch as { outsideGuard?: boolean | null }).outsideGuard = null // unsaid again: the level says
+    if (patch.defaultModel !== undefined && !modelInfo(patch.defaultModel)?.id) throw new Error(L('core.index.chooseAValidModel'))
     const removedClassifiers = settleClassifiers(patch)
     db.setSettings(patch)
+    if (patch.defaultModel !== undefined || patch.defaultLimit !== undefined) {
+      const moved = followersOf(db.agents().filter((a) => !a.deleted), settings())
+      db.tx(() => moved.forEach((a) => db.saveAgent(a)))
+      for (const a of moved) emit({ type: 'agent', agent: db.agent(a.id)! })
+    }
     for (const c of removedClassifiers) {
       db.setSecret(classifierSecret(c.id), undefined)
       if (c.id === JEV_CLASSIFIER.id) db.setSecret(JEV_SECRET, undefined)
