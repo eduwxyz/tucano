@@ -620,17 +620,22 @@ export class ConnectorManager {
 
   // The access, renewed once for everyone asking at the same time: a refresh token works only once.
   private async githubAccess(slot: string): Promise<string> {
+    const existing = this.githubRenewals.get(slot)
+    if (existing) return (await existing).access
     const saved = await this.deps.secrets.getJson<GitHubTokens>(key(slot, 'github'))
     if (!saved) throw new Error(L('core.connectors.pasteTheToken'))
     if (!needsRenewal(saved)) return saved.access
     let renewing = this.githubRenewals.get(slot)
     if (!renewing) {
-      renewing = renewGitHub(saved.refresh!, this.deps.githubFetch)
-        .then(async (t) => {
-          await this.deps.secrets.set(key(slot, 'token'), t.access)
-          await this.deps.secrets.setJson(key(slot, 'github'), t)
-          return t
-        })
+      renewing = (async () => {
+        const latest = await this.deps.secrets.getJson<GitHubTokens>(key(slot, 'github'))
+        if (!latest) throw new Error(L('core.connectors.pasteTheToken'))
+        if (!needsRenewal(latest)) return latest
+        const t = await renewGitHub(latest.refresh!, this.deps.githubFetch)
+        await this.deps.secrets.set(key(slot, 'token'), t.access)
+        await this.deps.secrets.setJson(key(slot, 'github'), t)
+        return t
+      })()
         .catch((e: unknown) => {
           throw e instanceof GitHubSignInEnded ? new Error(L('core.connectors.githubWontRenewThisSignIn')) : e
         })
