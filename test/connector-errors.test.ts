@@ -2,6 +2,8 @@
 // result the agent gets. Through the real pieces (a stdio MCP server, the connector manager, the gateway
 // and the runner); only the model is scripted, calling one tool like a CLI would.
 import { mkdtempSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -187,6 +189,64 @@ describe('a connector tool that fails shows why, in the step and to the agent', 
     await runner.idle()
     expect(db.approval('p1')).toMatchObject({ state: 'approved', result: 'error' })
     expect(db.approval('p1')!.outcome).toContain('stopped before it answered. It may already have done what was asked')
+  }, 20_000)
+
+  // The same over HTTP: a server that takes the call, says that an answer is coming, and cuts it when told to.
+  const cuttable = async (): Promise<{ cut: () => void; ran: () => number; close: () => Promise<unknown> }> => {
+    let ran = 0
+    let cut = (): void => {}
+    const http = createServer((q, r) => {
+      void (async () => {
+        let body = ''
+        for await (const c of q) body += c
+        const m = JSON.parse(body || '{}') as { id?: number; method?: string }
+        const say = (result: unknown): void => void r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: m.id, result }))
+        if (q.method !== 'POST') return void r.writeHead(405).end()
+        if (m.id === undefined) return void r.writeHead(202).end()
+        if (m.method === 'initialize') return say({ protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'r', version: '1' } })
+        if (m.method === 'tools/list') return say({ tools: [{ name: 'execute_sql_read_only', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } }] })
+        r.writeHead(200, { 'content-type': 'text/event-stream' })
+        r.flushHeaders()
+        cut = () => void q.socket.destroy()
+        ran++
+      })()
+    })
+    await new Promise<void>((ok) => http.listen(0, '127.0.0.1', ok))
+    await connectors.remove(connectorId)
+    connectorId = await connectors.add({ kind: 'remote', name: 'Databricks', url: `http://127.0.0.1:${(http.address() as AddressInfo).port}/`, timeoutSeconds: 30 })
+    await connectors.connect(connectorId)
+    db.saveAgent(agent())
+    return { cut: () => cut(), ran: () => ran, close: () => (http.closeAllConnections(), new Promise((ok) => http.close(ok))) }
+  }
+  const until = async (ok: () => boolean): Promise<void> => {
+    for (let i = 0; i < 1000 && !ok(); i++) await new Promise((r) => setTimeout(r, 10))
+    expect(ok()).toBe(true)
+  }
+
+  it('a remote server whose answer is cut says that it stopped, without waiting for the limit', async () => {
+    const server = await cuttable()
+    const asked = ask('select 1')
+    await until(() => server.ran() === 1)
+    server.cut()
+    const { step, result } = await asked
+    expect(step.error).toBe('The connector Databricks stopped before it answered.')
+    expect(result).toMatchObject({ isError: true, text: expect.stringContaining('stopped before it answered') })
+    expect(server.ran()).toBe(1)
+    await server.close()
+  }, 20_000)
+
+  it('a reply stopped while the call waits stays as it was when the cut comes', async () => {
+    const server = await cuttable()
+    const runner = runnerWith(sqlModel())
+    await runner.send('d1', 'rode `select 1`')
+    await until(() => server.ran() === 1)
+    const reply = (): Message => db.messages().filter((m) => m.author.kind === 'agent').at(-1)!
+    runner.stop(reply().id)
+    server.cut()
+    await runner.idle()
+    expect(reply().run!.status).toBe('stopped')
+    expect(server.ran()).toBe(1)
+    await server.close()
   }, 20_000)
 
   it("a result that doesn't match the tool's own output schema says that, not just 'failed'", async () => {
