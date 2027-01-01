@@ -421,14 +421,26 @@ export function antigravityHomeEnv(home: string, os: Os = osOf(), realHome = hom
 
 // Model ids the app kept from the Gemini CLI, and the Antigravity one each became.
 const LEGACY: Record<string, string> = {
-  'gemini-2.5-flash': 'gemini-3.8-flash-medium',
-  'gemini-2.5-flash-lite': 'gemini-3.8-flash-low',
-  'gemini-2.5-pro': 'gemini-4-argon-medium',
-  'gemini-3.8-flash': 'gemini-3.8-flash-medium',
-  'gemini-3.5-flash-lite': 'gemini-3.8-flash-low',
-  'gemini-3-flash-preview': 'gemini-3.8-flash-medium',
-  'gemini-3.1-pro-preview': 'gemini-4-argon-medium'
+  'gemini-2.5-flash': 'gemini-4-hydrogen-medium',
+  'gemini-2.5-flash-lite': 'gemini-4-hydrogen-low',
+  'gemini-2.5-pro': 'gemini-4-carbon-medium',
+  'gemini-3.8-flash': 'gemini-4-hydrogen-medium',
+  'gemini-3.5-flash-lite': 'gemini-4-hydrogen-low',
+  'gemini-3-flash-preview': 'gemini-4-hydrogen-medium',
+  'gemini-3.1-pro-preview': 'gemini-4-carbon-medium'
 }
+
+// Google took Gemini 4 Argon and Gemini 3.8 Flash out of Antigravity on 2026-11-30, and agents keep the
+// model they were given. What each one goes on with, at the same effort: Carbon is where Google sends
+// Argon's own API calls, and Hydrogen is the quick model Antigravity has now. Only for a CLI that refused
+// the model (an older one, or a key of the person's own, may still have it).
+export function antigravitySuccessor(id: string): string | undefined {
+  const m = /^gemini-(?:\d+(?:\.\d+)?-)?(argon|flash)-(low|medium|high)$/.exec(id)
+  return m ? `gemini-4-${m[1] === 'argon' ? 'carbon' : 'hydrogen'}-${m[2]}` : undefined
+}
+
+// agy 1.6.7: 'invalid model selection (--model "…" --effort ""): model … is not recognized as a known model…'
+export const antigravityModelRefused = (message: string): boolean => /invalid model selection|not recognized as a known model/i.test(message)
 
 // The id the CLI takes, from the app's "antigravity/<id>" (or an old "gemini/<id>").
 export function antigravityModel(model: string): string {
@@ -458,24 +470,28 @@ export function antigravityEngine(bin: () => string | undefined, appDir: string,
       // A key or proxy may live in the person's shell, which an app opened from Finder doesn't get.
       const env: NodeJS.ProcessEnv = { ...process.env, ...(await shellEnv()), ...antigravityHomeEnv(dirs.home) }
       try {
-        const args = antigravityArgs(antigravityModel(turn.model))
+        const model = antigravityModel(turn.model)
         // A turn cut short over a permission goes on in the same conversation, told why: the model has
         // what it did so far, and does none of it twice.
-        const run = async function* (): AsyncIterable<EngineEvent> {
+        const run = async function* (id: string): AsyncIterable<EngineEvent> {
           const parser = antigravityParser()
           let cut: ReturnType<AntigravityParser['cut']>
           for (let cuts = 0; ; cuts++) {
             const input = antigravityInput(cut ? cutShort(cut.actions) : antigravityPrompt(turn))
             const more = cut ? ['--conversation', cut.conversation] : []
             cut = undefined
-            for await (const ev of runCli({ bin: path, args: [...args, ...more], stdin: input, cwd: dirs.workspace, signal: turn.signal, parser, env })) {
+            for await (const ev of runCli({ bin: path, args: [...antigravityArgs(id), ...more], stdin: input, cwd: dirs.workspace, signal: turn.signal, parser, env })) {
               if (ev.type === 'error' && !cut && cuts < MAX_CUTS) cut = parser.cut()
               if (!cut) yield ev
             }
             if (!cut || turn.signal.aborted) return
           }
         }
-        yield* retryOnRefusal(run(), antigravityEmptyResponse, run, turn.signal)
+        const tried = (id: string): AsyncIterable<EngineEvent> => retryOnRefusal(run(id), antigravityEmptyResponse, () => run(id), turn.signal)
+        const next = antigravitySuccessor(model)
+        for await (const ev of next ? retryOnRefusal(tried(model), antigravityModelRefused, () => tried(next), turn.signal) : tried(model)) {
+          yield ev.type === 'error' && antigravityModelRefused(ev.message) ? { ...ev, message: `${L('core.engines.antigravity.antigravityHasNoModel', { model })}\n${ev.message}` } : ev
+        }
       } finally {
         // The keychain is a link: only the link goes.
         try {

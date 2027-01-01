@@ -7,7 +7,7 @@ import { parse as parseToml } from 'smol-toml'
 import type { Parser } from '../src/core/engines/cli'
 import { claudeArgs, claudeEnv, claudeInput, claudeParser, userProvider } from '../src/core/engines/claude'
 import { CODEX_DISABLED_FEATURES, codexArgs, codexEnv, codexParser, userCodexProvider } from '../src/core/engines/codex'
-import { ANTIGRAVITY_TOKENS, antigravityArgs, antigravityEngine, antigravityHomeEnv, antigravityInput, antigravityModel, antigravityParser, antigravityPrompt, antigravitySettings, antigravityTurnDirs, linkAntigravityTokens, parseAntigravityModels, RULES_MAX } from '../src/core/engines/antigravity'
+import { ANTIGRAVITY_TOKENS, antigravityArgs, antigravityEngine, antigravityHomeEnv, antigravityInput, antigravityModel, antigravityParser, antigravityPrompt, antigravitySettings, antigravitySuccessor, antigravityTurnDirs, linkAntigravityTokens, parseAntigravityModels, RULES_MAX } from '../src/core/engines/antigravity'
 import { CURSOR_FAST_FLAGS, cursorArgs, cursorCleanup, cursorConfig, cursorEngine, cursorHollowPluginCache, cursorHomeEnv, cursorParser, cursorPluginMcps, cursorReadStartupState, cursorSaveStartupCache, cursorSessionDir, cursorSignedIn, cursorSlug, cursorWorkerSocket, cursorTurnDirs, fastFlagsRefused, imageRefused, parseCursorModels, sessionFlagsRefused } from '../src/core/engines/cursor'
 import { grokArgs, grokCleanup, grokConfig, grokEngine, grokLogin, grokParser, grokPrompt, grokTurnDirs, grokTurnEnv, parseGrokModels, userGrokHome } from '../src/core/engines/grok'
 import { CLINE_OFF, clineArgs, clineEngine, clineLead, clineLogins, clineMcp, clineModel, clineParser, clinePrompt, clineSettings, clineTurnDirs, clineTurnEnv, clineCleanup, clineLoginEnv, clineProvidersFile } from '../src/core/engines/cline'
@@ -470,6 +470,33 @@ printf x >> "$calls"
     expect(readFileSync(join(dir, 'calls.log'), 'utf8')).toHaveLength(2)
   })
 
+  it('goes on with the model that came after when Antigravity no longer has the one the agent was given', async () => {
+    expect(antigravitySuccessor('gemini-4-argon-high')).toBe('gemini-4-carbon-high')
+    expect(antigravitySuccessor('gemini-3.8-flash-low')).toBe('gemini-4-hydrogen-low')
+    expect(antigravitySuccessor('gemini-4-neon-high')).toBeUndefined()
+    const dir = mkdtempSync(join(tmpdir(), 'tucano-antigravity-model-'))
+    const bin = join(dir, 'agy')
+    writeFileSync(
+      bin,
+      `#!/bin/sh
+case "$*" in
+  *hydrogen*) echo '{"event":"result","result":{"status":"SUCCESS","response":"ok","usage":{}}}';;
+  *) echo '{"event":"result","result":{"status":"ERROR","error":"invalid model selection (--model X): model X is not recognized as a known model or custom model in settings"}}';;
+esac
+`,
+      { mode: 0o755 }
+    )
+    const go = async (model: string): Promise<EngineEvent[]> => {
+      const app = mkdtempSync(join(tmpdir(), 'tucano-antigravity-app-'))
+      const events: EngineEvent[] = []
+      for await (const ev of antigravityEngine(() => bin, app).run({ model, effort: 'medium', system: '', prompt: 'Oi', cwd: app, signal: new AbortController().signal })) events.push(ev)
+      return events
+    }
+    expect(await go('antigravity/gemini-3.8-flash-high')).toEqual([expect.objectContaining({ type: 'done', text: 'ok' })])
+    // One with nothing to go on with says which model it was, with the CLI's words folded under it.
+    expect(await go('antigravity/gemini-4-neon-high')).toEqual([{ type: 'error', message: expect.stringMatching(/gemini-4-neon-high.*\ninvalid model selection/) }])
+  })
+
   it('stops right away instead of hanging 60s when Antigravity prints an interactive OAuth prompt', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'tucano-antigravity-auth-'))
     const bin = join(dir, 'agy')
@@ -694,8 +721,8 @@ describe('Antigravity config', () => {
 
   it("takes the model id alone, and an old Gemini CLI id as the Antigravity one it became", () => {
     expect(antigravityModel('antigravity/gemini-4-argon-high')).toBe('gemini-4-argon-high')
-    expect(antigravityModel('gemini/gemini-2.5-pro')).toBe('gemini-4-argon-medium')
-    expect(antigravityModel('gemini-3.8-flash')).toBe('gemini-3.8-flash-medium')
+    expect(antigravityModel('gemini/gemini-2.5-pro')).toBe('gemini-4-carbon-medium')
+    expect(antigravityModel('gemini-3.8-flash')).toBe('gemini-4-hydrogen-medium')
   })
 
   it('lists the models from agy models, and none when signed out', () => {
