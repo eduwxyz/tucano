@@ -8,6 +8,7 @@ import { opencodeParser, userOpencodeProviders } from './opencode'
 import type { EngineEvent, Turn, Usage } from './types'
 import type { CodexQuota, Effort } from '../../shared/types'
 import { L } from '../../shared/lang'
+import { wholeText } from '../../shared/whole-characters'
 import { isWin, killTree, spawnable } from '../platform'
 
 // OpenCode 2 kept the `opencode` command and OPENCODE_CONFIG_CONTENT, but changed
@@ -207,7 +208,7 @@ async function turnVariant(server: string, password: string, turn: Pick<Turn, 'm
 
 export async function* runOpencodeV2(path: string, turn: Turn, appDir: string, shellEnv: NodeJS.ProcessEnv): AsyncIterable<EngineEvent> {
   const password = randomBytes(24).toString('hex')
-  const env = { ...process.env, ...shellEnv, ...opencodeV2Env(appDir), PWD: turn.cwd, OPENCODE_SERVER_PASSWORD: password, OPENCODE_CONFIG_CONTENT: JSON.stringify(opencodeV2Config(turn, userOpencodeProviders(undefined, true))) }
+  const env = { ...process.env, ...shellEnv, ...opencodeV2Env(appDir), PWD: turn.cwd, OPENCODE_SERVER_PASSWORD: password, OPENCODE_CONFIG_CONTENT: JSON.stringify(opencodeV2Config(turn, userOpencodeProviders(undefined, true)), wholeText) }
   const session = `ses_tucano${randomUUID().replaceAll('-', '')}`
   const server = await startServer(path, env, turn.cwd)
   try {

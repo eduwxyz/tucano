@@ -1,12 +1,13 @@
 import { testDir } from './helpers/temp'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { COMPUTADOR } from '../src/shared/actions'
 import type { CoreEvent } from '../src/shared/rpc'
 import type { Agent, EngineId, Message, Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
-import { fakeEngine } from '../src/core/engines/fake'
+import { callTool, fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
-import { Gateway } from '../src/core/gateway'
+import { Gateway, textResult } from '../src/core/gateway'
 import { Runner } from '../src/core/runs'
 import { exportTeam, importTeam } from '../src/core/team'
 import { People } from '../src/core/people'
@@ -95,6 +96,24 @@ describe('work handed down the tree', () => {
     expect(boss('orion')).toBeUndefined()
     expect(boss('solo')).toBeUndefined()
     other.close()
+  })
+
+  it('takes the result card back in words to whoever asked, who does not see it drawn', async () => {
+    const r = runner()
+    const plain = claude.run
+    claude.run = (t) =>
+      t.system.includes('Você é Clara')
+        ? (async function* () {
+            yield { type: 'web' as const, action: 'search' as const, detail: 'preço do bolo' }
+            await callTool(t.mcpUrl!, 'deliver_result', { title: 'Preço do bolo', state: 'done', proof: { ran: 'preço do bolo' }, rows: [{ label: 'Valor', value: 'R$ 145' }] })
+            yield { type: 'done' as const, text: 'Achei.', usage: { inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 } }
+          })()
+        : plain(t)
+    await r.send('dm', 'delegue a clara: ache o preço')
+    await r.idle()
+    expect(by('clara').at(-1)?.run?.result).toMatchObject({ title: 'Preço do bolo' })
+    const back = codex.turns.at(-1)!
+    expect(back.prompt).toContain('Valor: R$ 145')
   })
 
   it('opens a thread in the DM of whoever does it, when they are not in the conversation, and brings the answer back to where it was asked', async () => {
@@ -1049,6 +1068,39 @@ describe('work handed down the tree', () => {
     expect(claude.turns).toHaveLength(0)
   })
 
+  it('stops a reply that is still getting ready, and the request it worked on ends with it', async () => {
+    db.saveAgent({ ...db.agent('clara')!, computer: true })
+    runner()
+    const engines: Record<EngineId, Engine> = { claude, codex, opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
+    let asked!: () => void
+    let release!: () => void
+    const asking = new Promise<void>((done) => { asked = done })
+    const gate = new Promise<void>((done) => { release = done })
+    const r = new Runner({
+      db,
+      engines,
+      settings: async () => settings,
+      emit: (e) => events.push(e),
+      workDir: testDir('ad-work-'),
+      gateway,
+      computers: { call: async () => ({ result: textResult('ok') }), unavailable: async () => (asked(), await gate, undefined) } as never
+    })
+    const at = Date.now() - 5000
+    db.saveMessage({ id: 'ready-root', conversationId: 'vendas', author: { kind: 'agent', id: 'orion' }, text: '@clara, um pedido:\n\nfaça X', at })
+    db.saveDelegation({ id: 'del-ready', from: 'orion', to: 'clara', conversationId: 'vendas', rootId: 'ready-root', originConversationId: 'dm', originMessageId: 'orig-4', requestedBy: db.ownerId(), text: 'faça X', state: 'open', createdAt: at, told: true })
+    const sent = r.send('vendas', '@clara siga com isso', [], 'ready-root')
+    await asking
+    const reply = by('clara', 'vendas').find((m) => m.threadId === 'ready-root')!
+    r.stop(reply.id)
+    expect(db.message(reply.id)?.run?.status).toBe('stopped')
+    release()
+    await sent
+    await r.idle()
+    expect(db.message(reply.id)?.run?.status).toBe('stopped')
+    expect(claude.turns.filter((t) => t.system.includes('Você é Clara'))).toHaveLength(0)
+    expect(db.delegation('del-ready')?.state).toBe('cancelled')
+  })
+
   it('resumes an interrupted reply in a cancelled delegation thread without leaving it stuck in working', async () => {
     const r = runner()
     const at = Date.now() - 60_000
@@ -1132,6 +1184,105 @@ describe('work handed on for a restricted member', () => {
     const back = claude.turns.filter((t) => t.system.includes('Você é Nico')).at(-1)!
     expect(back.prompt).toMatch(/Voltou do que você pediu/)
     for (const hidden of ['@clara', '@lia', '@orion']) expect(`${back.system}\n${back.prompt}`).not.toContain(hidden)
+  })
+})
+
+describe('approvals in delegation threads', () => {
+  function runnerWithComputer(): Runner {
+    const fake = fakeEngine('claude', { delayMs: 1 })
+    claude = counted(fake)
+    codex = counted(fakeEngine('codex', { delayMs: 1 }))
+    const engines: Record<EngineId, Engine> = { claude, codex, opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot'), dsh: fakeEngine('dsh') }
+    return new Runner({
+      db,
+      engines,
+      settings: async () => settings,
+      emit: (e) => events.push(e),
+      workDir: testDir('ad-work-'),
+      gateway,
+      computers: { call: async () => ({ result: textResult('ok') }) } as never
+    })
+  }
+
+  it.each(['done', 'failed', 'cancelled'] as const)(
+    'resumes the agent after approving a direct follow-up in a %s delegation thread',
+    async (delState) => {
+      db.saveAgent({ ...db.agent('clara')!, computer: true })
+      const r = runnerWithComputer()
+      const t0 = Date.now() - 60_000
+      db.saveMessage({ id: 'ap-root', conversationId: 'vendas', author: { kind: 'agent', id: 'orion' }, text: '@clara, um pedido:\n\nImplemente X', at: t0 })
+      db.saveDelegation({ id: 'del-ap-closed', from: 'orion', to: 'clara', conversationId: 'vendas', rootId: 'ap-root', originConversationId: 'dm', originMessageId: 'orig-ap', requestedBy: db.ownerId(), text: 'Implemente X', state: delState, createdAt: t0, endedAt: t0 + 10_000, told: true })
+      db.saveMessage({ id: 'ap-person', conversationId: 'vendas', threadId: 'ap-root', author: { kind: 'person', id: db.ownerId() }, text: '@clara abra o MR', at: t0 + 30_000 })
+      db.saveMessage({ id: 'ap-ask', conversationId: 'vendas', threadId: 'ap-root', author: { kind: 'agent', id: 'clara' }, text: 'Aguardando aprovação.', at: t0 + 31_000, run: { status: 'waiting_approval', depth: 1, replyTo: 'ap-person', approvalId: 'ap-1', steps: [] } })
+      db.createApproval({ id: 'ap-1', hash: 'h', agentId: 'clara', conversationId: 'vendas', messageId: 'ap-ask', connectorId: COMPUTADOR, connectorName: 'Computador', tool: 'bash', args: { command: 'git push' }, why: 'Push', highRisk: false, state: 'pending', createdAt: t0 + 31_000, expiresAt: Date.now() + 60_000 })
+
+      await r.decide('ap-1', 'approved')
+      await r.idle()
+
+      expect(db.approval('ap-1')).toMatchObject({ state: 'approved', result: 'done' })
+      expect(claude.turns).toHaveLength(1)
+      const replies = by('clara', 'vendas').filter((m) => m.threadId === 'ap-root')
+      expect(replies).toHaveLength(2)
+      expect(replies[1]?.run?.status).toBe('done')
+      expect(replies[1]?.run?.handed).toBeUndefined()
+      expect(db.delegation('del-ap-closed')?.state).toBe(delState)
+    }
+  )
+
+  it('resumes the agent after refusing a direct follow-up in a closed delegation thread', async () => {
+    db.saveAgent({ ...db.agent('clara')!, computer: true })
+    const r = runnerWithComputer()
+    const t0 = Date.now() - 60_000
+    db.saveMessage({ id: 'ap-ref-root', conversationId: 'vendas', author: { kind: 'agent', id: 'orion' }, text: '@clara, um pedido:\n\nImplemente X', at: t0 })
+    db.saveDelegation({ id: 'del-ap-ref', from: 'orion', to: 'clara', conversationId: 'vendas', rootId: 'ap-ref-root', originConversationId: 'dm', originMessageId: 'orig-ref', requestedBy: db.ownerId(), text: 'Implemente X', state: 'done', createdAt: t0, endedAt: t0 + 10_000, told: true })
+    db.saveMessage({ id: 'ap-ref-person', conversationId: 'vendas', threadId: 'ap-ref-root', author: { kind: 'person', id: db.ownerId() }, text: '@clara rode o script', at: t0 + 30_000 })
+    db.saveMessage({ id: 'ap-ref-ask', conversationId: 'vendas', threadId: 'ap-ref-root', author: { kind: 'agent', id: 'clara' }, text: 'Aguardando aprovação.', at: t0 + 31_000, run: { status: 'waiting_approval', depth: 1, replyTo: 'ap-ref-person', approvalId: 'ap-ref', steps: [] } })
+    db.createApproval({ id: 'ap-ref', hash: 'h', agentId: 'clara', conversationId: 'vendas', messageId: 'ap-ref-ask', connectorId: COMPUTADOR, connectorName: 'Computador', tool: 'bash', args: { command: 'rm -rf dist' }, why: 'Limpar', highRisk: false, state: 'pending', createdAt: t0 + 31_000, expiresAt: Date.now() + 60_000 })
+
+    await r.decide('ap-ref', 'refused', 'use clean em vez de rm')
+    await r.idle()
+
+    expect(db.approval('ap-ref')).toMatchObject({ state: 'refused', result: 'not_run' })
+    expect(claude.turns).toHaveLength(1)
+    expect(claude.turns[0]!.prompt).toContain('use clean em vez de rm')
+  })
+
+  it('still does not resume an approval belonging to a cancelled delegation', async () => {
+    db.saveAgent({ ...db.agent('clara')!, computer: true })
+    const r = runnerWithComputer()
+    const t0 = Date.now() - 60_000
+    db.saveMessage({ id: 'ap-can-root', conversationId: 'vendas', author: { kind: 'agent', id: 'orion' }, text: '@clara, um pedido:\n\nImplemente X', at: t0 })
+    db.saveDelegation({ id: 'del-ap-can', from: 'orion', to: 'clara', conversationId: 'vendas', rootId: 'ap-can-root', originConversationId: 'dm', originMessageId: 'orig-can', requestedBy: db.ownerId(), text: 'Implemente X', state: 'cancelled', createdAt: t0, endedAt: t0 + 20_000, told: true })
+    // Explicit run.handed belonging to the cancelled delegation: must not resume.
+    db.saveMessage({ id: 'ap-can-handed', conversationId: 'vendas', threadId: 'ap-can-root', author: { kind: 'agent', id: 'clara' }, text: 'Aguardando aprovação.', at: t0 + 10_000, run: { status: 'waiting_approval', depth: 1, handed: 'del-ap-can', approvalId: 'ap-can-1', steps: [] } })
+    db.createApproval({ id: 'ap-can-1', hash: 'h', agentId: 'clara', conversationId: 'vendas', messageId: 'ap-can-handed', connectorId: COMPUTADOR, connectorName: 'Computador', tool: 'bash', args: { command: 'ls' }, why: 'Listar', highRisk: false, state: 'pending', createdAt: t0 + 10_000, expiresAt: Date.now() + 60_000 })
+    // Reply without run.handed that started before cancellation (at <= endedAt): also belonged to the delegation.
+    db.saveMessage({ id: 'ap-can-before', conversationId: 'vendas', threadId: 'ap-can-root', author: { kind: 'agent', id: 'clara' }, text: 'Aguardando aprovação.', at: t0 + 15_000, run: { status: 'waiting_approval', depth: 1, approvalId: 'ap-can-2', steps: [] } })
+    db.createApproval({ id: 'ap-can-2', hash: 'h', agentId: 'clara', conversationId: 'vendas', messageId: 'ap-can-before', connectorId: COMPUTADOR, connectorName: 'Computador', tool: 'bash', args: { command: 'ls' }, why: 'Listar', highRisk: false, state: 'pending', createdAt: t0 + 15_000, expiresAt: Date.now() + 60_000 })
+
+    await r.decide('ap-can-1', 'approved')
+    await r.decide('ap-can-2', 'approved')
+    await r.idle()
+
+    expect(claude.turns).toHaveLength(0)
+  })
+
+  it('keeps passing handed when approving inside an open delegation thread', async () => {
+    db.saveAgent({ ...db.agent('clara')!, computer: true })
+    const r = runnerWithComputer()
+    const t0 = Date.now() - 60_000
+    db.saveMessage({ id: 'ap-open-root', conversationId: 'vendas', author: { kind: 'agent', id: 'orion' }, text: '@clara, um pedido:\n\nImplemente X', at: t0 })
+    db.saveDelegation({ id: 'del-ap-open', from: 'orion', to: 'clara', conversationId: 'vendas', rootId: 'ap-open-root', originConversationId: 'dm', originMessageId: 'orig-open', requestedBy: db.ownerId(), text: 'Implemente X', state: 'open', createdAt: t0 })
+    db.saveMessage({ id: 'ap-open-ask', conversationId: 'vendas', threadId: 'ap-open-root', author: { kind: 'agent', id: 'clara' }, text: 'Aguardando aprovação.', at: t0 + 5_000, run: { status: 'waiting_approval', depth: 1, approvalId: 'ap-open', steps: [] } })
+    db.createApproval({ id: 'ap-open', hash: 'h', agentId: 'clara', conversationId: 'vendas', messageId: 'ap-open-ask', connectorId: COMPUTADOR, connectorName: 'Computador', tool: 'bash', args: { command: 'ls' }, why: 'Listar', highRisk: false, state: 'pending', createdAt: t0 + 5_000, expiresAt: Date.now() + 60_000 })
+
+    await r.decide('ap-open', 'approved')
+    await r.idle()
+
+    const replies = by('clara', 'vendas').filter((m) => m.threadId === 'ap-open-root')
+    expect(replies).toHaveLength(2)
+    expect(replies[1]?.run?.status).toBe('done')
+    expect(replies[1]?.run?.handed).toBe('del-ap-open')
   })
 })
 

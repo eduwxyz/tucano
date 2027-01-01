@@ -22,6 +22,7 @@ const clean = (line: string): string =>
   line
     .replace(/@[\w.-]+/g, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\s*\([^()]*[~/\\][^()]*[/\\][^()]*\)/g, '') // where a project is on the computer: "(~/dev/shop)"
     .replace(/[*_`]+/g, '')
     .replace(/^\s*(?:#+|>+|[-•])\s+/, '')
     .replace(/\s+/g, ' ')
@@ -75,9 +76,14 @@ export function shortTitle(text: string, max = TITLE_MAX): string {
 export function cleanTitle(text: string): string {
   const line = text.split('\n').map((l) => l.trim()).find(Boolean) ?? ''
   const bare = line.replace(/^(?:t[ií]tulo|title)\s*:\s*/i, '').replace(/^["'“”‘’«»]+|["'“”‘’«»]+$/g, '').replace(/[.;:]+$/, '').trim()
+    // "Free models filter (waiting for your decision)": where it stood when it was asked is old news by the next minute.
+    .replace(/(?<=\S)\s*\([^()]*\)$/, '')
   // A sentence instead of a title (the model explaining or refusing: "Eu só gero títulos…") is no title:
   // the request's own words go instead.
-  if (bare.split(/\s+/).length > 8 || /^(?:eu |i |sorry|desculp|não posso|i can)/i.test(bare)) return ''
+  // (One that lists the several things asked runs longer and is still a title: "Short videos on coffee, the airfryer, shirts…".)
+  const words = bare.split(/\s+/).length
+  const lists = words <= 12 && bare.includes(',') && !/[.!?]\s/.test(bare)
+  if ((words > 8 && !lists) || /^(?:eu |i |sorry|desculp|não posso|i can)/i.test(bare)) return ''
   return bare ? capital(clip(bare)) : ''
 }
 

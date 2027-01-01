@@ -4,10 +4,12 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { GATEWAY_NAME } from './claude'
 import { lastLines, num, parseJson, retryOnRefusal, runCli, type Parser } from './cli'
+import { linkAuth, type LinkOps } from './opencode'
 import type { Engine, EngineEvent, Turn, Usage } from './types'
 import { osOf } from '../platform'
 import type { Os } from '../../shared/types'
 import { L } from '../../shared/lang'
+import { wholeText } from '../../shared/whole-characters'
 
 // Antigravity CLI (`agy`), Google's agent CLI. In print mode with stream-json in and out
 // (`--input-format stream-json --output-format stream-json`) it reads the user turn as one
@@ -78,6 +80,9 @@ function usageOf(u: Raw): Usage {
 
 export const antigravityEmptyResponse = (message: string): boolean => message === L('core.engines.antigravity.antigravityEndedWithoutA', { status: 'SUCCESS', hasStatus: true })
 
+const SIGN_IN = /sign in|authentication required|authentication failed/i
+const AUTH_PROMPT = /authentication required/i
+
 export function antigravityParser(): Parser {
   let text = ''
   let lastStep = -1 // the agent_response step the text came from
@@ -125,7 +130,12 @@ export function antigravityParser(): Parser {
         const status = String(r['status'] ?? '').toUpperCase()
         if (status !== 'SUCCESS') {
           const why = typeof r['error'] === 'string' && r['error'] ? r['error'] : ''
-          out.push({ type: 'error', message: why || L('core.engines.antigravity.antigravityEndedWithoutA', { status, hasStatus: !!status }) })
+          out.push({
+            type: 'error',
+            message: SIGN_IN.test(why)
+              ? L('core.engines.antigravity.antigravityIsntSignedInOpen')
+              : why || L('core.engines.antigravity.antigravityEndedWithoutA', { status, hasStatus: !!status })
+          })
           return out
         }
         if (!text && typeof r['response'] === 'string') text = r['response']
@@ -139,10 +149,15 @@ export function antigravityParser(): Parser {
       }
       return out
     },
+    stderr(line) {
+      // Signed out in print mode, agy prints "Authentication required..." and waits 60s for
+      // interactive OAuth instead of exiting; stop it right away with the sign-in message.
+      return AUTH_PROMPT.test(line) ? { message: L('core.engines.antigravity.antigravityIsntSignedInOpen'), waitMs: 0 } : undefined
+    },
     end(code, stderr) {
       if (finished) return []
       const detail = lastLines(stderr)
-      const signIn = /sign in|authentication required/i.test(stderr)
+      const signIn = SIGN_IN.test(stderr)
       return [
         {
           type: 'error',
@@ -163,7 +178,7 @@ export function antigravityArgs(model: string): string[] {
 }
 
 // The user turn, as the one stdin line stream-json takes. Text only: the CLI takes no images.
-export const antigravityInput = (prompt: string): string => `${JSON.stringify({ event: 'user', message: { content: prompt } })}\n`
+export const antigravityInput = (prompt: string): string => `${JSON.stringify({ event: 'user', message: { content: prompt } }, wholeText)}\n`
 
 // The CLI cuts a rules file at 24,000 bytes, and the agent can't read the rest (its file
 // reads are denied). Longer instructions go at the top of the prompt instead.
@@ -238,21 +253,25 @@ export interface AntigravityTurnDirs {
   workspace: string // the CLI's working folder
 }
 
-// Where agy keeps its login in a home it can't reach a keychain from.
+// Where agy keeps its login and unified-session marker.
 // agy up to 1.5.29 wrote `antigravity-oauth-token`; 1.5.30 switched fresh logins
-// to `antigravity-oauth-token-unified` (beside `antigravity-oauth-token-unified-session`).
+// to `antigravity-oauth-token-unified` (beside `antigravity-oauth-token-unified-session`),
+// and 1.6.x checks `.gemini/antigravity-unified-session` before loading a unified token
+// (both from the OS keyring/Keychain and from file storage).
 export const ANTIGRAVITY_TOKENS = [
   join('.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
   join('.gemini', 'antigravity-cli', 'antigravity-oauth-token-unified'),
-  join('.gemini', 'antigravity-cli', 'antigravity-oauth-token-unified-session')
+  join('.gemini', 'antigravity-cli', 'antigravity-oauth-token-unified-session'),
+  join('.gemini', 'antigravity-unified-session')
 ] as const
 
-function linkAntigravityTokens(fromHome: string, toHome: string): void {
+// A link that the CLI writes a refreshed login through; where Windows refuses one (no Developer
+// Mode, which is most computers), a hardlink or a copy. Without the marker there, agy finds the
+// login in the Credential Manager and still says it isn't signed in.
+export function linkAntigravityTokens(fromHome: string, toHome: string, ops?: LinkOps): void {
   for (const rel of ANTIGRAVITY_TOKENS) {
-    const src = join(fromHome, rel)
-    if (!existsSync(src)) continue
     try {
-      symlinkSync(src, join(toHome, rel))
+      linkAuth(join(fromHome, rel), join(toHome, rel), ops)
     } catch {
       // without it the CLI says it isn't signed in, and the turn shows that
     }
@@ -274,16 +293,18 @@ export function antigravityTurnDirs(appDir: string, turn: Pick<Turn, 'system' | 
   if (turn.account) {
     // The account's login, a file; no keychain, or agy would use the person's own login there.
     linkAntigravityTokens(turn.account, home)
-  } else if (os === 'mac') {
-    mkdirSync(join(home, 'Library'), { recursive: true })
-    try {
-      symlinkSync(join(realHome, 'Library', 'Keychains'), join(home, 'Library', 'Keychains'))
-    } catch {
-      // without it the CLI says it isn't signed in, and the turn shows that
-    }
   } else {
-    // Linux with no Secret Service (a server, a container): agy kept the person's login in a file
-    // of their home, which a turn's own home doesn't have. Checked with agy 1.5.22/1.5.30 on servers.
+    if (os === 'mac') {
+      mkdirSync(join(home, 'Library'), { recursive: true })
+      try {
+        symlinkSync(join(realHome, 'Library', 'Keychains'), join(home, 'Library', 'Keychains'))
+      } catch {
+        // without it the CLI says it isn't signed in, and the turn shows that
+      }
+    }
+    // Unified session marker (.gemini/antigravity-unified-session, required by agy 1.6.x even
+    // when the token is in the macOS Keychain or system keyring) and file-based tokens (servers,
+    // containers without Secret Service, or fallback storage). Checked with agy 1.5.22/1.5.30/1.6.3.
     linkAntigravityTokens(realHome, home)
   }
   writeFileSync(join(cli, 'settings.json'), JSON.stringify(antigravitySettings(turn, home), null, 2))

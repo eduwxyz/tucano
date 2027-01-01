@@ -44,6 +44,7 @@ import {
 } from '../store'
 import { AgentAvatar, Icon, monthlyLimitText } from './ui'
 import { instructionLengthNote } from '../../../shared/instructions'
+import { FELT_LOOK } from '../../../shared/felt'
 import { describeRoutine } from './Routines'
 import { LeveChange } from './leve/Change'
 import { LeveDraft } from './leve/Draft'
@@ -82,7 +83,7 @@ function UndoButton({ run }: { run: () => Promise<unknown> }): ReactNode {
 }
 
 export function draftAgent(d: AgentDraft): Agent {
-  return { ...newAgentDraft(), name: d.name, handle: slug(d.name), role: d.role, color: d.color, instructions: d.instructions, modelId: d.modelId, effort: d.effort, web: d.web, grants: d.grants }
+  return { ...newAgentDraft(), ...FELT_LOOK, name: d.name, handle: slug(d.name), role: d.role, color: d.color, instructions: d.instructions, modelId: d.modelId, effort: d.effort, web: d.web, grants: d.grants }
 }
 
 // In Leve the same proposal reads as "O combinado com …", without model or connector levels.
@@ -135,7 +136,7 @@ function FullProposal({ message }: { message: Message }): ReactNode {
   return (
     <div className={`draft-card ${d.state || replaced ? 'is-settled' : ''}`}>
       <div className="draft-card__head">
-        <AgentAvatar agent={{ name: d.name, color: d.color }} size={40} />
+        <AgentAvatar agent={{ name: d.name, color: d.color, ...FELT_LOOK }} size={40} />
         <div className="grow">
           <strong>{d.name}</strong>
           <span className="muted small">{d.role || L('ui.tuca.agent')}</span>
@@ -507,7 +508,7 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
           const m = modelInfo(d.modelId)
           return (
             <div key={d.name} className="team-card__agent">
-              <AgentAvatar agent={{ name: d.name, color: d.color }} size={28} />
+              <AgentAvatar agent={{ name: d.name, color: d.color, ...FELT_LOOK }} size={28} />
               <div className="grow">
                 <strong>{d.name}</strong> <span className="muted small">{d.role}</span>
                 <p className="muted small">{d.instructions.split('\n')[0]}</p>

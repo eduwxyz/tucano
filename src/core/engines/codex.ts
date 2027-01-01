@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readFileSync, readSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { parse } from 'smol-toml'
@@ -8,6 +8,20 @@ import { AppServer, CodexApp, Unsupported, type Launch } from './codex-app'
 import type { Engine, EngineEvent, Turn, TurnShape } from './types'
 import type { CodexQuota } from '../../shared/types'
 import { L } from '../../shared/lang'
+import { wholeText } from '../../shared/whole-characters'
+
+// The start of a script, or nothing when the file is a program. The native Codex is one file of
+// almost 300 MB: read whole at every reply, it stopped the app for two seconds.
+function scriptStart(file: string): string {
+  const fd = openSync(file, 'r')
+  try {
+    const buf = Buffer.alloc(4096) // asdf writes its comment right under the #! line
+    const text = buf.toString('utf8', 0, readSync(fd, buf, 0, buf.length, 0))
+    return /^\uFEFF?#!/.test(text) ? text : ''
+  } finally {
+    closeSync(fd)
+  }
+}
 
 // Codex reads AGENTS.md, skills, plugins and memories from the user's home no
 // matter which flags are passed, so Tucano runs it with a home of its
@@ -18,8 +32,7 @@ export function asdfEnv(bin?: string): NodeJS.ProcessEnv {
   // and the working directory both belong to Tucano when it checks the login.
   if (bin) {
     try {
-      const shim = readFileSync(bin, 'utf8')
-      const match = /^# asdf-plugin:\s+([\w-]+)\s+([^\s]+)/m.exec(shim)
+      const match = /^# asdf-plugin:\s+([\w-]+)\s+([^\s]+)/m.exec(scriptStart(bin))
       if (match) {
         env['ASDF_DATA_DIR'] = dirname(dirname(bin))
         const versionKey = `ASDF_${match[1]!.replaceAll('-', '_').toUpperCase()}_VERSION`
@@ -152,7 +165,7 @@ export function codexArgs(turn: Pick<Turn, 'model' | 'effort' | 'system' | 'cwd'
     '-C', turn.cwd,
     '-m', turn.model,
     '-c', `model_reasoning_effort=${JSON.stringify(turn.effort)}`,
-    '-c', `developer_instructions=${JSON.stringify(codexInstructions(turn))}`,
+    '-c', `developer_instructions=${JSON.stringify(codexInstructions(turn), wholeText)}`,
     '-c', 'skills.include_instructions=false',
     '-c', 'skills.bundled.enabled=false',
     '-c', `web_search=${turn.web ? '"live"' : '"disabled"'}`,

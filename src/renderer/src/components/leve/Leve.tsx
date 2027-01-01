@@ -13,7 +13,8 @@ import { Lightbox } from '../Lightbox'
 import { CoreDown, Toasts } from '../Toast'
 import { NameModal } from '../People'
 import { WhatsNew } from '../Update'
-import { UsageAsk } from '../UsageSetting'
+import { Panels } from '../Panels'
+import { UsageInvite } from '../UsageSetting'
 import { MiniAppPage, MiniAppsPage } from '../MiniApp'
 import { UsagePage } from '../Usage'
 import { StorePage } from '../store/Store'
@@ -58,7 +59,8 @@ export function LeveApp(): ReactNode {
       <Dialogs />
       <NameModal />
       <WhatsNew />
-      <UsageAsk />
+      <UsageInvite />
+      <Panels />
       <Lightbox />
       <Toasts />
       <CoreDown />
@@ -321,7 +323,7 @@ function RecentRequests({ on }: { on: string | undefined }): ReactNode {
 function TeamRow({ agent, on }: { agent: Agent; on: boolean }): ReactNode {
   return (
     <button className={`lv-nav lv-nav--agent ${on ? 'is-on' : ''}`} aria-current={on ? 'page' : undefined} onClick={() => chatWith(agent.id)}>
-      <AgentAvatar agent={agent} size={28} still />
+      <AgentAvatar agent={agent} size={28} />
       <span className="grow lv-nav__who">
         <b>{agent.name}</b>
         {isStudying(agent) ? <small className="lv-nav__studying">{L('ui.leve.specialist.studying')}</small> : agent.role && <small>{agent.role}</small>}

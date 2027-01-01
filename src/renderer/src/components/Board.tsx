@@ -8,15 +8,16 @@ import { L, locale } from '../../../shared/lang'
 import { CONNECT_ACCOUNT, MAX_TASK_NOTES, MAX_TASK_TITLE, type Approval, type Inbox, type Task } from '../../../shared/types'
 import { headsOf, sectorName, sectorOf } from '../../../shared/org'
 import { canContinue } from '../../../shared/run-progress'
-import { boardCards, costOf, dayStart, liveStep, stepsOf, storyOf, tasksOf, type BoardCard, type BoardTask, type CrewMember } from '../board'
+import { boardCards, costOf, dayStart, liveStep, sameForCards, stepsOf, storyOf, tasksOf, type BoardCard, type BoardTask, type CrewMember } from '../board'
 import { call } from '../rpc'
-import { answerDecision, cancelQuestion, continueRun, isTeam, loadTasks, navigate, openThread, personName, retryRun, sendMessage, stopRun, submitDecisions, toast, useStore, useWholeSteps, type Agent, type Conversation } from '../store'
+import { answerDecision, cancelQuestion, continueRun, isTeam, loadTasks, navigate, openThread, personName, retryRun, sendMessage, stopRun, submitDecisions, toast, useStore, useWholeSteps, type Agent, type Conversation, type State } from '../store'
 import { ApprovalCard, QuestionCard, ReplyText, StepsLoading } from './Conversation'
 import { ArtifactCard } from './Panel'
 import { ago, AgentAvatar, tokens as tokenWords } from './ui'
 import { DelegationActions } from './DelegationActions'
 import { DocBoardLine } from './docs/DocBoardLine'
 import { plainText } from '../plain'
+import { useVisibleClock } from '../visible-clock'
 
 type Col = 'todo' | 'doing' | 'you' | 'done'
 type Group = 'none' | 'agent' | 'sector'
@@ -59,6 +60,12 @@ function Since({ at }: { at: number }): ReactNode {
   return <>{s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`}</>
 }
 
+// "3 min ago", kept right by itself: the board may go a minute without redrawing.
+function Ago({ at }: { at: number }): ReactNode {
+  useVisibleClock(true, 5000)
+  return <>{ago(at)}</>
+}
+
 const span = (ms: number): string => {
   const m = Math.round(ms / 60_000)
   if (m < 1) return `${Math.max(1, Math.round(ms / 1000))} s`
@@ -88,9 +95,20 @@ const useInbox = (): { approvals: Map<string, Approval>; questions: Map<string, 
   return useMemo(() => ({ approvals: new Map([...all, ...inbox.approvals].map((a) => [a.id, a])), questions: new Map(inbox.questions.map((q) => [q.id, q])) }), [inbox, all])
 }
 
+// The messages the cards are drawn from. Every agent at work changes them at each step, and no card shows a step:
+// only an open one does. With none open, they stay the ones on screen until something a card shows changes.
+function useCardMessages(steps: boolean): State['messages'] {
+  const drawn = useRef<State['messages'] | null>(null)
+  return useStore((s) => {
+    if (steps || !drawn.current || !sameForCards(drawn.current, s.messages)) drawn.current = s.messages
+    return drawn.current
+  })
+}
+
 export function BoardPage(): ReactNode {
+  const [open, setOpen] = useState<string | null>(null) // a card's id, or "t:<task id>"
   const agentsAll = useStore((s) => s.agents)
-  const messages = useStore((s) => s.messages)
+  const messages = useCardMessages(!!open)
   const delegations = useStore((s) => s.delegations)
   const inboxRaw = useStore((s) => s.inbox)
   const you = useStore((s) => s.you)
@@ -127,7 +145,6 @@ export function BoardPage(): ReactNode {
   const [allStuck, setAllStuck] = useState(false)
   const [only, setOnly] = useState<string | null>(null)
   const [q, setQ] = useState('')
-  const [open, setOpen] = useState<string | null>(null) // a card's id, or "t:<task id>"
   const [focus, setFocus] = useState<string | null>(null)
   const [pop, setPop] = useState<{ x: number; y: number; kind: 'pick' | 'help'; task?: string } | null>(null)
   const [preview, setPreview] = useState<string[] | null>(null) // the to-dos' order while one is dragged
@@ -471,7 +488,7 @@ export function BoardPage(): ReactNode {
     const conv = t.conversationId ? convs.get(t.conversationId) : undefined
     return (
       <div key={t.id} data-card={`t:${t.id}`} tabIndex={0} className={`bd-card task ${focus === `t:${t.id}` ? 'focus' : ''}`} onPointerDown={(e) => onTaskDown(e, t)} onClick={() => !justDragged.current && openCard(`t:${t.id}`)} aria-label={t.title}>
-        <div className="bd-c-top"><Face agent={a} /><span className="nm">{a?.name ?? L('ui.board.noAgent')}</span><span className="time">{ago(t.createdAt)}</span></div>
+        <div className="bd-c-top"><Face agent={a} /><span className="nm">{a?.name ?? L('ui.board.noAgent')}</span><span className="time"><Ago at={t.createdAt} /></span></div>
         <div className="bd-c-title">{t.title}</div>
         <div className="bd-c-foot">{t.dueAt ? <span>{L('ui.board.by')} {new Date(t.dueAt).toLocaleDateString(locale(), { day: 'numeric', month: 'short' })}</span> : <span>{L('ui.board.you')}</span>}{conv?.kind === 'channel' && <Where conv={conv} />}</div>
         <button className="bd-go" onClick={(e) => void start(t, e.currentTarget)}>{L('ui.board.start')} <kbd>S</kbd></button>

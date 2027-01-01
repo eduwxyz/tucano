@@ -5,7 +5,7 @@
 // the messages, the requests handed on (delegations) and what waits on me (the inbox), as they are now.
 import { L } from '../../shared/lang'
 import { isTeam, type Agent, type Delegation, type Inbox, type Message, type Run } from '../../shared/types'
-import { canContinue } from '../../shared/run-progress'
+import { canContinue, stillWaits } from '../../shared/run-progress'
 import { doingNowText } from '../../shared/step-view'
 import { isNextSteps, questionsOf } from '../../shared/questions'
 import { shortTitle } from '../../shared/titles'
@@ -217,6 +217,7 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
       else if (d?.asking === last!.id) [state, waitingOn] = ['asked-up', team.get(d.from)?.name ?? '']
       else [state, waitingOn] = ['other', run.askedTo ? name(run.askedTo) : L('ui.board.answer')]
     } else if (openKids.length) state = 'parts'
+    else if (stillWaits(run)) [column, state] = ['doing', 'working']
     else if (run.status === 'done') [column, state] = ['done', 'done']
     else if (run.status === 'stopped') [column, state] = ['done', 'stopped']
     else if (run.status === 'paused' || canContinue(run)) [column, state] = ['stuck', 'paused']
@@ -242,6 +243,23 @@ function order(a: BoardCard, b: BoardCard): number {
   if (a.column === 'you' && b.column === 'you') return a.at - b.at
   if (a.column === 'done' || a.column === 'stuck') return (b.endedAt ?? 0) - (a.endedAt ?? 0)
   return b.at - a.at
+}
+
+// Of the steps a reply at work takes, a card reads only whether there are any (one that said and did nothing isn't
+// shown, above). Everything else in the message is compared as it is: whatever changes there may change a card.
+const besidesSteps = (m: Message): string => JSON.stringify({ ...m, run: { ...m.run, steps: !!m.run?.steps.length } })
+const sameOnCard = (a: Message, b: Message): boolean => a === b || (a.run?.status === 'working' && b.run?.status === 'working' && besidesSteps(a) === besidesSteps(b))
+
+// Whether two moments of the messages make the same cards: between them, replies at work only took more steps.
+export function sameForCards(a: BoardInput['messages'], b: BoardInput['messages']): boolean {
+  if (a === b) return true
+  const before = Object.keys(a)
+  const ids = Object.keys(b)
+  return ids.length === before.length && ids.every((id, i) => {
+    const was = a[id]
+    const now = b[id]!
+    return before[i] === id && (was === now || (was!.length === now.length && now.every((m, k) => sameOnCard(was![k]!, m))))
+  })
 }
 
 // The steps of a card, across its replies: what it did, in order.

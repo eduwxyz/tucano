@@ -180,7 +180,7 @@ export function SpecializeDialog({ agent, onClose }: { agent: Agent; onClose: ()
     }
   }
   return (
-    <Modal title={L('ui.specialty.specializeName', { name: agent.name })} onClose={onClose} className="spec-modal">
+    <Modal usage="specialty" title={L('ui.specialty.specializeName', { name: agent.name })} onClose={onClose} className="spec-modal">
       <p className="hint spec-lead">{L('ui.specialty.itStudiesAndKeeps', { name: agent.name })}</p>
       <SpecialtyFields value={c} onChange={setC} role={agent.role} instructions={agent.instructions} known={known} />
       {error && (

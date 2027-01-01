@@ -3,8 +3,8 @@
 // code as one more device of a WhatsApp on a phone (qr.ts, through the link program in
 // native/whatsapp: one process per number, its session in <data>/whatsapp-links/<id>.db), or is a
 // number on Meta's official Cloud API (cloud.ts: its keys sealed in the app's secrets, what arrives
-// through the webhook in cloud-hook.ts). Agents only ever see its one-to-one
-// conversations with contacts: groups are left out. This class is what the rest of the app talks
+// through the webhook in cloud-hook.ts). A number linked by QR also has
+// groups, each open to an agent only when it was given that group. This class is what the rest of the app talks
 // to. Its rule is that nothing a person types, an agent asks or WhatsApp sends ever becomes a crash:
 // bad input is a UserError with a sentence, and what arrives from outside is wrapped and logged.
 import { randomUUID } from 'node:crypto'
@@ -23,6 +23,7 @@ import {
   DESCRIPTION_MAX,
   NAME_MAX,
   oneAnswerer,
+  pausesOnHuman,
   phoneDigits,
   type WhatsAppAccess,
   type WhatsAppChat,
@@ -184,7 +185,8 @@ export class WhatsApp {
       const ms = (n?.settings.pauseOnHumanMin ?? 0) * 60_000
       if (!n || ms <= 0) return paused
       const now = Date.now()
-      for (const [chat, at] of this.store.lastHuman(id, now - ms)) if (at + ms > now) paused.set(chat, Math.min(at, now) + ms)
+      const access = this.store.access(id)
+      for (const [chat, at] of this.store.lastHuman(id, now - ms)) if (at + ms > now && pausesOnHuman(access, chat)) paused.set(chat, Math.min(at, now) + ms)
     } catch (e) {
       this.fail(e)
     }
@@ -637,7 +639,7 @@ export class WhatsApp {
     this.changed()
   }
 
-  // The conversations of a number (contacts only), for the picker: filtered by what was typed, the latest first.
+  // The conversations of a number (contacts and groups), for the picker: filtered by what was typed, the latest first.
   async chats(id: string, q?: string): Promise<WhatsAppChat[]> {
     const n = this.need(id)
     const query = typeof q === 'string' ? fold(q) : ''
@@ -675,6 +677,8 @@ export class WhatsApp {
       throw new UserError(L('core.whatsapp.index.agentNameAlreadyAnswersChat', { name, chat }))
     }
     this.store.setAccess(n.id, rows)
+    const paused = this.rt(n.id).paused // a group now answered only when called has nothing to wait for
+    for (const chat of paused.keys()) if (!pausesOnHuman(rows, chat)) paused.delete(chat)
     this.changed()
     return this.numberView(id)
   }
@@ -687,6 +691,14 @@ export class WhatsApp {
     } catch (e) {
       this.fail(e)
     }
+  }
+
+  // What was written in one conversation (chatKey) between two moments, oldest first (src/core/stale.ts).
+  between(key: string, from: number, to: number): { at: number; who: string; mine: boolean; text: string }[] {
+    const cut = key.indexOf('/')
+    const [numberId, chat] = [key.slice(0, cut), key.slice(cut + 1)]
+    const name = this.store.chat(numberId, chat)?.name ?? ''
+    return this.store.messages(numberId, chat, 60).flatMap((m) => (m.at > from && m.at <= to && !m.deleted && m.text.trim() ? [{ at: m.at, who: m.author?.name || name, mine: m.fromMe, text: m.text }] : []))
   }
 
   // ---------- earlier messages ----------

@@ -2,7 +2,7 @@
 // and the arrows go through the others.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
-import { canSaveArtifact, closeLightbox, moveLightbox, saveArtifact, saveLabel, useStore } from '../store'
+import { canSaveArtifact, closeLightbox, isLeve, moveLightbox, openPanel, saveArtifact, saveLabel, useStore } from '../store'
 import { imageMenuState, openImageMenu } from '../image-menu'
 import { Icon } from './ui'
 
@@ -14,6 +14,11 @@ export function Lightbox(): ReactNode {
   const box = useStore((s) => s.lightbox)
   const item = box?.items[box.index]
   const canSave = useStore(canSaveArtifact)
+  // One an agent made, over the conversation it is in: a change can be asked for right on it (PictureView.tsx).
+  const asks = useStore((s) => {
+    const a = item?.artifact && s.artifacts.find((x) => x.id === item.artifact!.id)
+    return !!a?.agentId && !isLeve(s) && s.view?.kind === 'conversation' && s.view.id === a.conversationId
+  })
   const [view, setView] = useState<View>(FIT)
   const stage = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null)
@@ -84,6 +89,17 @@ export function Lightbox(): ReactNode {
             <span className="small lightbox__zoom">{Math.round(view.scale * 100)}%</span>
             <button className="icon-btn" title={L('ui.lightbox.zoomIn')} aria-label={L('ui.lightbox.zoomIn2')} onClick={() => zoomBy(1.4)}>+</button>
           </>
+        )}
+        {asks && (
+          <button
+            className="btn btn--sm btn--ghost"
+            onClick={() => {
+              closeLightbox()
+              openPanel({ kind: 'picture', id: item.artifact!.id })
+            }}
+          >
+            <Icon name="pointer" size={14} /> {L('ui.lightbox.askForAChange')}
+          </button>
         )}
         {item.artifact && canSave && (
           <button className="btn btn--sm btn--ghost" title={item.artifact.name} onClick={() => saveArtifact(item.artifact!)}>
