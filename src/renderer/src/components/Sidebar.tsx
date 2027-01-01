@@ -7,6 +7,7 @@ import {
   agentById,
   archiveAgent,
   isWorking,
+  workingAgents,
   messagesIn,
   makeAgent,
   openTuca,
@@ -58,7 +59,7 @@ import { useSkin } from '../skin'
 import { useDesktopLayout } from './DesktopBar'
 import { chatDrop } from './Conversation'
 import { Glyph, hubOf, hubTab, hubTitle, openHub, useHubTabs, type HubId } from './Hubs'
-import { AgentAvatar, Icon, MeAvatar, TucaMark, useJustEnded, type IconName } from './ui'
+import { AgentAvatar, Icon, MeAvatar, TucaMark, WorkingDots, useJustEnded, type IconName } from './ui'
 import { setChannelHidden, setHidden, topLabel, useAvailable, useHidden, useHiddenChannels, useWaitingIn, type TopItem } from './sidebar-top'
 import { TourOffer } from './Coach'
 import { markStoreSeen, storeSeen } from './store/seen'
@@ -830,19 +831,6 @@ function LiveDot({ working }: { working: boolean }): ReactNode {
   return <span className={`pulse ${done ? 'is-done' : ''}`} title={working ? L('ui.sidebar.working') : undefined} />
 }
 
-// The same on an agent's row, as three dots: the agent is writing in its DM.
-function WorkingDots({ working }: { working: boolean }): ReactNode {
-  const done = useJustEnded(working, 1500)
-  if (!working && !done) return null
-  return (
-    <span className={`working-dots ${done ? 'is-done' : ''}`} title={working ? L('ui.sidebar.working') : undefined}>
-      <i />
-      <i />
-      <i />
-    </span>
-  )
-}
-
 // The agent's role, in grey after its name (cut with an ellipsis, in full on hover). With a team and
 // someone else's agent, the hover says whose it is.
 function RoleMeta({ role, owner }: { role: string; owner?: string }): ReactNode {
@@ -864,18 +852,19 @@ export function endedUnseen(s: State, conversationId: string): 'done' | 'stopped
 const AgentRow = memo(function AgentRow({ id, dm, unread, owner }: { id: string; dm?: string; unread?: number; owner?: string }): ReactNode {
   const agent = useStore((s) => agentById(s, id))
   const active = useStore((s) => (s.view?.kind === 'conversation' && !!dm && s.view.id === dm) || (s.view?.kind === 'agent' && s.view.id === id))
-  const working = useStore((s) => !!dm && isWorking(s, dm))
+  const workingHere = useStore((s) => !!dm && isWorking(s, dm))
+  const working = useStore((s) => workingAgents(s).has(id))
   const waiting = useWaitingTitle(dm)
   const waits = useStore((s) => (dm ? waitingCount(s, dm) : 0))
   const attention = !!dm && waits > 0
-  const ended = useStore((s) => (dm && unread && !working && !waits ? endedUnseen(s, dm) : undefined))
+  const ended = useStore((s) => (dm && unread && !workingHere && !waits ? endedUnseen(s, dm) : undefined))
   if (!agent) return null
   // No monthly limit, no dot: undefined share, so nothing here can read as spent.
   const pct = usedShare(agent.used, agent.limit)
   const settingsLabel = L('ui.sidebar.nameSSettings', { name: agent.name })
   return (
     <>
-      <button {...(dm && chatDrop(dm))} className={`nav-item ${active ? 'is-active' : ''} ${unread && !working ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => (dm ? navigate({ kind: 'conversation', id: dm }) : agent.archived ? navigate({ kind: 'agent', id }) : void openDm(id))}>
+      <button {...(dm && chatDrop(dm))} className={`nav-item ${active ? 'is-active' : ''} ${unread && !workingHere ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => (dm ? navigate({ kind: 'conversation', id: dm }) : agent.archived ? navigate({ kind: 'agent', id }) : void openDm(id))}>
         <AgentAvatar agent={agent} size={FACE_SIZE} busy={working} asks={attention} />
         <span className="nav-item__label">{agent.name}</span>
         {ended ? <span className="nav-item__meta nav-item__ended">{ended === 'stopped' ? L('ui.sidebar.stoppedHalfway') : L('ui.sidebar.finished')}</span> : <RoleMeta role={agent.role} owner={owner} />}
@@ -883,7 +872,7 @@ const AgentRow = memo(function AgentRow({ id, dm, unread, owner }: { id: string;
         {pct !== undefined && pct >= 0.8 && <span className={`dot ${pct >= 1 ? 'dot--danger' : 'dot--warn'}`} title={pct >= 1 ? L('ui.sidebar.hitTheMonthlyLimit') : L('ui.sidebar.over80OfTheLimitUsed')} />}
         {waits > 0 ? <WaitingPill count={waits} title={waiting} /> : <WorkingDots working={working} />}
         {/* What it is writing now counts as unread from its first word: the dots say that, and the mark comes when it ends. */}
-        {unread && !working ? (
+        {unread && !workingHere ? (
           ended && unread === 1 ? (
             <span className="nav-item__news" />
           ) : (

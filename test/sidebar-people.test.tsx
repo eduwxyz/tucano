@@ -4,7 +4,7 @@ import { parseHTML } from 'linkedom'
 import { act } from 'react'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Conversation, Person } from '../src/shared/types'
+import type { Conversation, Message, Person } from '../src/shared/types'
 import type { State } from '../src/renderer/src/store'
 
 const { window, document } = parseHTML('<!doctype html><html><body><div id="root"></div><div id="dialogs"></div></body></html>')
@@ -139,6 +139,18 @@ describe('who is in a channel (its column)', () => {
 
   it('says nothing of people to who is alone', async () => {
     expect(heads(await show(channel, { people: [ana] }, false))).toEqual(['Agentes 1'])
+  })
+
+  it('shows the agent working in the channel with its busy face and three dots; idle, neither', async () => {
+    const reply = (conversationId: string): Message => ({ id: 'm1', conversationId, author: { kind: 'agent', id: 'a1' }, text: '', at: 0, run: { status: 'working', steps: [] } })
+    const atWork = await show(channel, { messages: { geral: [reply('geral')] } })
+    expect(atWork.querySelector('.in-room__row .avatar')!.className).toContain('is-busy')
+    expect(atWork.querySelectorAll('.in-room__row .working-dots i')).toHaveLength(3)
+    const idle = await show(channel, { messages: {} })
+    expect(idle.querySelector('.in-room__row .avatar')!.className).not.toContain('is-busy')
+    expect(idle.querySelector('.in-room__row .working-dots')).toBeNull()
+    const elsewhere = await show(channel, { messages: { outro: [reply('outro')] } })
+    expect(elsewhere.querySelector('.in-room__row .working-dots')).toBeNull()
   })
 })
 

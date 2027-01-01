@@ -376,7 +376,7 @@ button.in-room__row {
 button.in-room__row:is(:hover, [aria-expanded='true']) {
   background: var(--hover);
 }
-.in-room__row :is(.avatar, .icon) {
+.in-room__row :is(.avatar, .icon, .working-dots) {
   flex: none;
 }
 .in-room__name {

@@ -4,11 +4,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
 import { seesChannel } from '../../../shared/access'
-import { canEditChannel, initials, openDialog, openPair, openPanel, teamMode, useStore, type Agent, type Conversation, type Person } from '../store'
+import { canEditChannel, initials, openDialog, openPair, openPanel, teamMode, useStore, workingAgentsIn, type Agent, type Conversation, type Person } from '../store'
 import { readSession, writeSession } from '../session'
 import { used } from '../usage'
 import { AgentCardButton } from './AgentCard'
-import { AgentAvatar, Icon, MeAvatar } from './ui'
+import { AgentAvatar, Icon, MeAvatar, WorkingDots } from './ui'
 
 // Narrower than this, the column would leave the conversation too little: it opens only when asked, each time.
 export const WHO_FITS = 1100
@@ -60,6 +60,8 @@ export function WhoColumn({ conv, agents, onClose }: { conv: Conversation; agent
   const you = useStore((s) => s.you)
   const edits = useStore((s) => canEditChannel(s, conv))
   const readers = team ? readersOf(conv, people, you) : []
+  const working = useStore((s) => workingAgentsIn(s, conv.id).join(' '))
+  const busy = new Set(working ? working.split(' ') : [])
   return (
     <aside className="in-room" aria-label={L('ui.who.title')}>
       <div className="in-room__head">
@@ -71,10 +73,11 @@ export function WhoColumn({ conv, agents, onClose }: { conv: Conversation; agent
         </button>
       </div>
       {agents.map((a) => (
-        <AgentCardButton key={a.id} agentId={a.id} className="in-room__row">
-          <AgentAvatar agent={a} size={34} />
+        <AgentCardButton key={a.id} agentId={a.id} className={`in-room__row${busy.has(a.id) ? ' is-working' : ''}`}>
+          <AgentAvatar agent={a} size={34} busy={busy.has(a.id)} />
           <span className="in-room__name">{a.name}</span>
           {a.role && <span className="in-room__role">{a.role}</span>}
+          <WorkingDots working={busy.has(a.id)} />
         </AgentCardButton>
       ))}
       {edits && (

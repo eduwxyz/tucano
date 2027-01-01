@@ -473,6 +473,9 @@ export const allWorkingIds = (s: State, conversationId: string): string[] =>
   conversationIndex(s, conversationId)
     .working.filter((m) => m.author.kind === 'agent')
     .map((m) => m.id)
+// The agents at work in one conversation, threads included.
+export const workingAgentsIn = (s: State, conversationId: string): string[] =>
+  conversationIndex(s, conversationId).working.flatMap((m) => (m.author.kind === 'agent' ? [m.author.id] : []))
 export const askerIn = (s: State, conversationId: string, threadId?: string): Message | undefined => conversationIndex(s, conversationId).waiting.findLast((m) => m.threadId === threadId)
 // The questions still open inside this conversation's threads, oldest first: from the channel, a
 // question asked in a thread is otherwise only a mark on that thread's link, pages up behind the work.

@@ -127,6 +127,17 @@ describe("an agent's row in the sidebar", () => {
     expect(row('Lia').querySelectorAll('.working-dots i')).toHaveLength(3)
   })
 
+  it('shows the same while the agent works in a channel, not only in its DM', async () => {
+    const ch = { id: 'c1', kind: 'channel', name: 'geral', members: ['a1'] } as Conversation
+    await render({ agents: [agent({})], conversations: [dm({}), ch], messages: { c1: [msg('m1', 'c1', 'a1', 'working')] } })
+    expect(row('Lia').querySelectorAll('.working-dots i')).toHaveLength(3)
+    expect(row('Lia').querySelector('.avatar')!.className).toContain('is-busy')
+    await act(async () => root.render(null))
+    await render({ agents: [agent({})], conversations: [dm({}), ch], messages: { c1: [msg('m1', 'c1', 'a1', 'done')] } })
+    expect(row('Lia').querySelector('.working-dots')).toBeNull()
+    expect(row('Lia').querySelector('.avatar')!.className).not.toContain('is-busy')
+  })
+
   it('an agent with no role shows just its name', async () => {
     await render({ agents: [agent({ role: '' })], conversations: [dm({})] })
     expect(row('Lia').querySelector('.nav-item__role')!.textContent).toBe('')
