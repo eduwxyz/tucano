@@ -286,6 +286,20 @@ describe('the side panel over the whole page', () => {
     store.goBack()
     expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x2' })
   })
+
+  it('does not carry a thread hidden under a file into another conversation', () => {
+    store.navigate({ kind: 'conversation', id: 'c8' })
+    store.openPanel(null)
+    store.openThread('x1')
+    store.openPanel({ kind: 'artifact', id: 'video' }) // covers x1 in c8
+    store.navigate({ kind: 'conversation', id: 'c9' })
+    store.navigate({ kind: 'conversation', id: 'c8' })
+    expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x1' })
+    store.navigate({ kind: 'conversation', id: 'c9' })
+    expect(store.getState().panel).toBe(null)
+    expect(store.getState().panelUnder).toBe(null)
+    expect(store.getState().openThreads.c9).toBeUndefined()
+  })
 })
 
 describe('questions asked in threads', () => {

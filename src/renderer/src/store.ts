@@ -1226,13 +1226,13 @@ const threadShown = (panel: Panel | null, under: Panel | null): string | undefin
   panel?.kind === 'thread' ? panel.id : under?.kind === 'thread' ? under.id : undefined
 
 // Remember the thread open in the conversation being left, and reopen the thread of the one entered.
-const panelsFor = (s: State, view: View | undefined): Pick<State, 'openThreads' | 'panel' | 'panelWide'> => {
+const panelsFor = (s: State, view: View | undefined): Pick<State, 'openThreads' | 'panel' | 'panelWide' | 'panelUnder'> => {
   const left = s.view?.kind === 'conversation' ? s.view.id : ''
   const thread = left ? threadShown(s.panel, s.panelUnder) : undefined
   const rest = left ? Object.fromEntries(Object.entries(s.openThreads).filter(([id]) => id !== left)) : s.openThreads
   const openThreads = thread ? { ...rest, [left]: thread } : rest
   const reopen = view?.kind === 'conversation' ? openThreads[view.id] : undefined
-  return { openThreads, panel: reopen ? { kind: 'thread', id: reopen } : null, panelWide: false }
+  return { openThreads, panel: reopen ? { kind: 'thread', id: reopen } : null, panelWide: false, panelUnder: null }
 }
 
 // Every navigation goes here: the current screen steps into the back stack, and the forward
