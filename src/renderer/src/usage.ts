@@ -46,22 +46,28 @@ export function sendUsage(): void {
 
 // ---------- where the person is ----------
 
-// The groups of Settings, and the older names a link may still open one by (settings-structure.ts).
+// The pages of Settings, and the older names a link may still open one by (settings-structure.ts), under the names
+// the numbers have had since before it was a window.
 const SETTINGS: Record<string, UsageScreen> = {
   geral: 'settings_you',
+  voce: 'settings_you',
   conta: 'settings_you',
   aparencia: 'settings_you',
   agentes: 'settings_agents',
   modelos: 'settings_models',
+  computador: 'settings_connections',
+  celular: 'settings_connections',
   conexoes: 'settings_connections',
   integracoes: 'settings_connections',
   servidores: 'settings_connections',
   harnesses: 'settings_connections',
+  avancado: 'settings_connections',
+  dados: 'settings_workspace',
   workspace: 'settings_workspace',
   pessoas: 'settings_workspace',
   atividade: 'settings_workspace'
 }
-const AGENT: Record<string, UsageScreen> = { perfil: 'agent_profile', canais: 'agent_channels', ferramentas: 'agent_tools', memoria: 'agent_memory' }
+const AGENT: Record<string, UsageScreen> = { canais: 'agent_channels', skills: 'agent_channels', conectores: 'agent_tools', autonomia: 'agent_tools', internet: 'agent_tools', computador: 'agent_tools', memoria: 'agent_memory' }
 
 export function screenOf(s: Pick<State, 'view' | 'conversations' | 'agents' | 'tabs'>): UsageScreen | undefined {
   const v = s.view
@@ -77,7 +83,7 @@ export function screenOf(s: Pick<State, 'view' | 'conversations' | 'agents' | 't
     case 'tuca':
       return v.making || v.byHand ? 'agent_new' : 'chat_tuca' // the same screen makes an agent
     case 'agent':
-      return AGENT[s.tabs['agent'] ?? 'perfil'] ?? 'agent_profile'
+      return AGENT[s.tabs['agent'] ?? ''] ?? 'agent_profile'
     case 'new-agent':
       return 'agent_new'
     case 'settings':

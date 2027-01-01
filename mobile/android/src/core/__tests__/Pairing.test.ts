@@ -145,6 +145,11 @@ describe('NavigationTests', () => {
     expect(Navigation.decide('javascript:alert(1)', server)).toBe(Navigation.Refuse)
   })
 
+  test('has no previews beside a domain anyone may register the like of', () => {
+    for (const host of ['ana.com', 'ana.com.br', 'ana.co.uk']) expect(Navigation.isPreview(`https://5173-${host}/`, `https://${host}`), host).toBe(false)
+    expect(Navigation.isPreview('https://5173-tucano.ana.com.br/', 'https://tucano.ana.com.br')).toBe(true)
+    expect(Navigation.sameOrigin('https://5173-ana.pro.tucano.sh/x.pdf', server)).toBe(false) // stays in the app, but gets no sign-in
+  })
   test('knows its previews from look-alikes', () => {
     expect(Navigation.isPreview('https://5173-ana.pro.tucano.sh/', server)).toBe(true)
     expect(Navigation.isPreview('https://5173-bruno.pro.tucano.sh/', server)).toBe(false)

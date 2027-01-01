@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Computers } from '../src/core/computer'
 import { changesKey, EDITS } from '../src/core/changes'
 import { Db } from '../src/core/db'
@@ -29,9 +29,15 @@ const system: Record<string, string> = {}
 let dir: string, db: Db, gateway: Gateway, runner: Runner, plays: Record<string, Play[]>
 const env: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'a', GIT_AUTHOR_EMAIL: 'a@b.c', GIT_COMMITTER_NAME: 'a', GIT_COMMITTER_EMAIL: 'a@b.c' }
 const git = (cwd: string, ...args: string[]): string => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim()
+// Seconds a test makes go by at once, for the server and for the agent's computer alike, and how far apart it puts their
+// clocks: the server's ahead by so many.
+let gone = 0
+let apart = 0
+const realNow = Date.now.bind(Date)
+const laterThere = (command: string): string => `date() { if [ "$1" = +%s ]; then echo $(($(command date +%s) + ${gone})); else command date "$@"; fi; }\n${command}`
 const bash = (command: string): Promise<ReturnType<typeof textResult>> =>
   new Promise((r) => {
-    const sh = shellCommand(command, env)
+    const sh = shellCommand(gone > 0 ? laterThere(command) : command, env)
     execFile(sh.file, sh.args, { cwd: dir, env: sh.env, windowsVerbatimArguments: sh.verbatim }, (e, out, err) => r(textResult(`exit code ${e ? 1 : 0}\n--- stdout ---\n${out}${err}`, !!e)))
   })
 const agent = (id: string, o: Partial<Agent> = {}): Agent => ({ id, name: id[0]!.toUpperCase() + id.slice(1), handle: id, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'auto', computer: true, computerKind: 'mac', archived: false, ...o })
@@ -56,8 +62,127 @@ const gate = (): { open: () => void; wait: Promise<void> } => {
   const wait = new Promise<void>((r) => (open = r))
   return { open, wait }
 }
+// What a test holds back, or moves, inside the runner.
+interface Insides {
+  jobs: Map<string, { createdAt: number }>
+  placeShell: (at: unknown, script: string) => Promise<string>
+  readChanges: (m: Message, edits: unknown) => Promise<void>
+}
+const insides = (): Insides => runner as unknown as Insides
+// How the scripts begin that say which repositories a reply went into, and what changed in one.
+const PLACES = '# Tucano: the projects this work went into'
+const LOOK = '# Tucano: what this work changed'
+// Each look at what changed waits to be let go, and is noted once it is over.
+interface Looks {
+  asked: { open: () => void }[]
+  over: Set<string>
+}
+const holdLooks = (): Looks => {
+  const looks: Looks = { asked: [], over: new Set() }
+  const inside = insides()
+  const shell = inside.placeShell.bind(runner)
+  const read = inside.readChanges.bind(runner)
+  inside.placeShell = async (at, script) => {
+    if (script.startsWith(LOOK)) {
+      const look = gate()
+      looks.asked.push(look)
+      await look.wait
+    }
+    return await shell(at, script)
+  }
+  inside.readChanges = async (m, edits) => {
+    await read(m, edits)
+    looks.over.add(m.id)
+  }
+  return looks
+}
+// A minute goes by, or so many seconds, before the agent's computer does what these scripts ask, or before it says so.
+const slowly = (scripts: string, when: 'to start' | 'to answer', secs = 60): void => {
+  const inside = insides()
+  const shell = inside.placeShell.bind(runner)
+  inside.placeShell = async (at, script) => {
+    const late = script.startsWith(scripts)
+    if (late && when === 'to start') {
+      gone += secs
+    }
+    const said = await shell(at, script)
+    if (late && when === 'to answer') {
+      gone += secs
+    }
+    return said
+  }
+}
+// Over once the next look at what changed is, by its own word: until() goes by the clock, which such a test moves.
+const nextLook = async (): Promise<void> => {
+  const over = gate()
+  const inside = insides()
+  const read = inside.readChanges.bind(runner)
+  inside.readChanges = async (m, edits) => {
+    await read(m, edits)
+    over.open()
+  }
+  await over.wait
+}
+const letGo = async (looks: Looks, n: number, id: string): Promise<void> => {
+  await until(() => looks.asked.length > n)
+  looks.asked[n]!.open()
+  await until(() => looks.over.has(id))
+}
+const mineOf = (id: string): string[] => (db.message(id)!.run!.changes ?? []).flatMap((c) => c.mine ?? c.files.map((f) => f.path))
+const runsIn = (at: string, command: string): Play => async (call) => {
+  await call('bash', { _stage: 'Mudar', command: `cd '${at}' && ${command}` })
+  return 'Pronto.'
+}
+// A reply and the next one in `at`, with the look at the first one's over at the moment given: whose each file is.
+const BEFORE_IT_ENDS = 'before the next one ends'
+const DURING_ITS_LOOK = 'while the next one is looked at'
+const AFTER_ITS_LOOK = 'after the next one was looked at'
+const oneAfterTheOther = async (at: string, looks: Looks, when: string, first: string, next: string, there = at): Promise<string[][]> => {
+  const n = looks.asked.length
+  plays.lia!.push(runsIn(at, first))
+  await runner.send('dm', 'primeiro')
+  await runner.idle()
+  await until(() => looks.asked.length === n + 1)
+  const one = last().id
+  plays.lia!.push(async (...a) => {
+    const said = await runsIn(there, next)(...a)
+    if (gone > 0) {
+      // The disk goes by the real clock: what was just written there is dated by the one the test moved.
+      utimesSync(join(there, 'b.txt'), Date.now() / 1000, Date.now() / 1000)
+    }
+    if (when === BEFORE_IT_ENDS) {
+      await letGo(looks, n, one)
+    }
+    return said
+  })
+  await runner.send('dm', 'depois')
+  await runner.idle()
+  await until(() => looks.asked.length === n + 2)
+  const two = last().id
+  if (when === DURING_ITS_LOOK) {
+    await letGo(looks, n, one)
+  }
+  await letGo(looks, n + 1, two)
+  if (when === AFTER_ITS_LOOK) {
+    await letGo(looks, n, one)
+  }
+  return [mineOf(one), mineOf(two)]
+}
+const seeded = (name = 'seed'): string => {
+  const at = join(dir, name)
+  mkdirSync(at)
+  git(at, 'init', '-qb', 'main')
+  writeFileSync(join(at, 'a.txt'), 'one\n')
+  writeFileSync(join(at, 'b.txt'), 'one\n')
+  git(at, 'add', '.')
+  execFileSync('git', ['commit', '-qm', 'start'], { cwd: at, env: { ...env, GIT_COMMITTER_DATE: '2020-01-01T00:00:00Z' } })
+  return at.replaceAll('\\', '/')
+}
 
 beforeEach(async () => {
+  gone = 0
+  apart = 0
+  vi.spyOn(Date, 'now').mockImplementation(() => realNow() + (gone + apart) * 1000)
   dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'follow-')))
   plays = { lia: [], rui: [] }
   db = new Db(join(dir, 'server.db'))
@@ -81,6 +206,7 @@ afterEach(async () => {
   runner.stopAll()
   await gateway.stop()
   db.close()
+  vi.restoreAllMocks()
 })
 
 describe('the stages', () => {
@@ -216,9 +342,94 @@ describe('the files', () => {
     expect(replies()[1]!.run!.changes![0]).toMatchObject({ mine: ['lia.txt'], files: [{ path: 'lia.txt' }, { path: 'rui.txt' }] })
     expect(replies('rui')[0]!.run!.changes![0]).toMatchObject({ mine: ['rui.txt'] })
   })
+
+  it.each([
+    { opens: true, where: 'the copy' },
+    { opens: false, where: 'a repository the app did not open' }
+  ])('one agent in $where, another on a file of the same path elsewhere: the one there has its own', async ({ opens }) => {
+    git(dir, 'clone', '-q', '--bare', seeded(), 'loja.git')
+    git(dir, 'clone', '-q', 'loja.git', 'loja')
+    // It writes without saying what, once the other one did.
+    const near = dir.replaceAll('\\', '/')
+    const [fix, go, other] = [`${near}/fix.sh`, `${near}/go`, `${near}/outra`]
+    writeFileSync(fix, `while [ ! -f '${go}' ]; do sleep 0.05; done\nmkdir -p src && echo lia > src/c.txt\n`)
+    const [started, looked] = [gate(), gate()]
+    plays.lia!.push(
+      async (call) => {
+        if (opens) {
+          await call('work_copy', { _stage: 'Abrir', project: join(dir, 'loja'), topic: 'dois' })
+        }
+        return await call('delegate', { request: 'escreva a sua', to: 'rui' })
+      },
+      async (call) => {
+        const at = opens ? db.workCopies()[0]!.path : `${near}/loja`
+        await call('bash', { _stage: 'Olhar', command: `cd '${at}' && ls src/c.txt` })
+        started.open()
+        return await call('bash', { _stage: 'Escrever', command: `cd '${at}' && sh '${fix}'` })
+      },
+      async () => 'Pronto.'
+    )
+    plays.rui!.push(async (call) => {
+      await started.wait
+      await call('bash', { _stage: 'Escrever', command: `mkdir -p '${other}/src' && echo rui > '${other}/src/c.txt' && touch '${go}'` })
+      // Still at work while the place of the other one is looked at.
+      await looked.wait
+      return 'Fiz a minha.'
+    })
+    await runner.send('dm', 'dividam')
+    await until(() => replies('rui').length)
+    await runner.send('dm', 'e você faz a sua')
+    try {
+      await until(() => replies()[1]?.run?.changes)
+    } finally {
+      looked.open()
+      await runner.idle()
+    }
+    expect(replies()[1]!.run!.changes![0]!.files).toMatchObject([{ path: 'src/c.txt' }])
+  })
+})
+
+describe.each([BEFORE_IT_ENDS, DURING_ITS_LOOK, AFTER_ITS_LOOK])('the files of a reply looked at late, %s', (when) => {
+  it('are what it changed in a separate copy, and none when it only read', async () => {
+    git(dir, 'clone', '-q', '--bare', seeded(), 'loja.git')
+    git(dir, 'clone', '-q', 'loja.git', 'loja')
+    plays.lia!.push(async (call) => await call('work_copy', { _stage: 'Abrir', project: join(dir, 'loja'), topic: 'azul' }))
+    const looks = holdLooks()
+    await runner.send('dm', 'abre')
+    await runner.idle()
+    await letGo(looks, 0, last().id)
+    const at = db.workCopies()[0]!.path
+    await expect(oneAfterTheOther(at, looks, when, 'cat a.txt b.txt', 'echo mais >> b.txt')).resolves.toStrictEqual([[], ['b.txt']])
+    // Something that may write, and doesn't say what.
+    await expect(oneAfterTheOther(at, looks, when, 'sh -c :', 'echo mais >> b.txt')).resolves.toStrictEqual([[], ['b.txt']])
+    await expect(oneAfterTheOther(at, looks, when, 'echo dois >> b.txt && echo novo > c.txt', 'echo mais >> b.txt')).resolves.toStrictEqual([['b.txt', 'c.txt'], ['b.txt']])
+  })
+
+  it('and in a repository the app did not open', async () => {
+    const at = seeded()
+    const looks = holdLooks()
+    await expect(oneAfterTheOther(at, looks, when, 'cat a.txt b.txt', 'echo mais >> b.txt')).resolves.toStrictEqual([[], ['b.txt']])
+    // Something that may write, and doesn't say what.
+    await expect(oneAfterTheOther(at, looks, when, 'sh -c :', 'echo mais >> b.txt')).resolves.toStrictEqual([[], ['b.txt']])
+    await expect(oneAfterTheOther(at, looks, when, 'echo dois >> b.txt && echo novo > c.txt', 'echo mais >> b.txt')).resolves.toStrictEqual([['b.txt', 'c.txt'], ['b.txt']])
+  })
 })
 
 describe('the files of a repository the app did not open', () => {
+  it('a file is not lost to one of the same name, changed meanwhile in another repository', async () => {
+    const at = seeded('loja')
+    const other = seeded('outra-loja')
+    writeFileSync(join(at, 'muda.sh'), 'echo dois >> b.txt\n')
+    utimesSync(join(at, 'muda.sh'), 1_600_000_000, 1_600_000_000)
+    await expect(oneAfterTheOther(at, holdLooks(), DURING_ITS_LOOK, 'sh muda.sh', 'echo mais >> b.txt', other)).resolves.toStrictEqual([['b.txt'], ['b.txt']])
+  })
+
+  it('one the next reply wrote over too is still of the first, however long it took to find the place', async () => {
+    const looks = holdLooks()
+    slowly(PLACES, 'to start', 5)
+    await expect(oneAfterTheOther(seeded(), looks, BEFORE_IT_ENDS, 'echo dois >> b.txt && echo novo > c.txt', 'echo mais >> b.txt')).resolves.toStrictEqual([['b.txt', 'c.txt'], ['b.txt']])
+  })
+
   const open = (): string => {
     const at = join(dir, 'loja')
     mkdirSync(at)
@@ -263,7 +474,7 @@ describe('the files of a repository the app did not open', () => {
       },
       async (call) => {
         // The first reply written down a moment before the work it is part of, as it may be.
-        const job = (runner as unknown as { jobs: Map<string, { createdAt: number }> }).jobs.get(replies()[0]!.run!.job!)!
+        const job = insides().jobs.get(replies()[0]!.run!.job!)!
         job.createdAt = replies()[0]!.at + 1
         await call('bash', { _stage: 'Corrigir', command: `cd '${loja}' && echo mais > c.txt && git add . && git commit -qm dois` })
         return 'Pronto.'
@@ -287,6 +498,33 @@ describe('the files of a repository the app did not open', () => {
     await until(() => last().run!.changes)
     expect(last().run!.changes![0]!.files.map((f) => f.path)).toEqual(['a.txt'])
     expect(Object.keys(patches(last(), last().run!.changes![0]!.id))).toEqual(['a.txt'])
+  })
+
+  it.each([
+    { when: 'the look at it waits to start', slow: [LOOK, 'to start'] },
+    { when: 'the look at it is slow to answer', slow: [LOOK, 'to answer'] },
+    { when: 'the computer has to wake up first', slow: [PLACES, 'to start'] },
+    { when: 'the computer’s clock is an hour behind', behind: 3600 },
+    { when: 'the computer’s clock is an hour ahead', behind: -3600 }
+  ] as { when: string; slow?: Parameters<typeof slowly>; behind?: number }[])('what the work changed shows, and nothing from before it, when $when', async ({ slow, behind }) => {
+    const loja = open()
+    // Theirs, half a minute before: one saved in Git, the other not.
+    const before = new Date(realNow() - 30_000)
+    writeFileSync(join(loja, 'a.txt'), 'one\ntwo\ntheirs\n')
+    writeFileSync(join(loja, 'dele.txt'), 'dois\n')
+    utimesSync(join(loja, 'a.txt'), before, before)
+    utimesSync(join(loja, 'dele.txt'), before, before)
+    execFileSync('git', ['commit', '-qm', 'theirs', 'a.txt'], { cwd: loja, env: { ...env, GIT_COMMITTER_DATE: before.toISOString() } })
+    plays.lia!.push(runsIn(loja, 'echo tres >> a.txt'))
+    apart = behind ?? 0
+    if (slow !== undefined) {
+      slowly(...slow)
+    }
+    const over = nextLook()
+    await runner.send('dm', 'muda')
+    await runner.idle()
+    await over
+    expect(last().run!.changes?.map((c) => c.files.map((f) => [f.path, f.adds, f.dels]))).toStrictEqual([[['a.txt', 1, 0]]])
   })
   it('what an approved command changed shows too, though the reply was over', async () => {
     const loja = open()

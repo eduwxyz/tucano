@@ -4,7 +4,7 @@
 Um time só existe num Tucano num servidor (o seu ou o Cloud), ligado pra todos. O do computador é de uma pessoa só.
 
 ## Convidar
-**Convidar pessoas**, no pé da barra: nome, o que faz e papel; sai a mensagem pronta. O link vale uma vez, por 7 dias; enquanto isso, **Configurações › Workspace › Pessoas** tem **Gerar outro link** e **Cancelar convite**. Quem convidou é avisado.
+**Convidar pessoas**, no pé da barra: nome, o que faz e papel; sai a mensagem pronta. O link vale uma vez, por 7 dias; enquanto isso, **Configurações › Pessoas** tem **Gerar outro link** e **Cancelar convite**. Quem convidou é avisado.
 
 ## Papéis
 - **Dono**: tudo, inclusive mudar admins.
@@ -37,7 +37,7 @@ Em **Pessoas**: escolha alguém e até quando; a pessoa responde e aprova por vo
 **Só pra mim** avisa só você. **Do canal** é do time, só admin cria e não avisa ninguém; quem quiser liga **Me avise**.
 
 ## Atividade
-Em **Configurações › Atividade** (dono e admins): quem entrou, saiu, aprovou e mudou o quê. Nunca o conteúdo das DMs.
+Em **Configurações › Pessoas** › **Quem mudou o quê** (dono e admins): quem entrou, saiu e aprovou. Nunca o conteúdo das DMs.
 
 ## Remover alguém
 O acesso acaba na hora. As DMs e a memória dela ficam 30 dias (voltam se ela voltar) e são apagadas; o dono pode apagar antes. Agentes e rotinas do canal dela passam pro dono; as contas e os perfis dela somem na hora.

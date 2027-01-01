@@ -4,7 +4,7 @@ import { ACTION_KINDS, COMPUTADOR, kindLabel, policyOf, shellActions, toolAction
 import { neverAllowedForGood, runnerRules } from './classify'
 import { isRunner } from './composio'
 import { L } from './lang'
-import { ACCESS_REQUEST, CONNECT_ACCOUNT, type Agent, type Approval, type ConnectorTool, type Settings } from './types'
+import { ACCESS_REQUEST, CONNECT_ACCOUNT, CONNECT_SERVICE, type Agent, type Approval, type ConnectorTool, type Settings } from './types'
 import { COFRE } from './vault'
 
 type Asked = Pick<Approval, 'connectorId' | 'tool' | 'args' | 'highRisk' | 'account'>
@@ -29,7 +29,7 @@ export const computerOfRule = (connectorId: string): string | undefined => (conn
 
 // What asks each time by design: the browser and the apps (each click is its own), a key, an access, an account.
 const EACH_TIME_IN = new Set(['navegador', 'apps', COFRE, 'github', 'whatsapp']) // WhatsApp's is the number's: whatsappAlways
-const EACH_TIME = new Set([ACCESS_REQUEST, CONNECT_ACCOUNT, 'open_pr'])
+const EACH_TIME = new Set([ACCESS_REQUEST, CONNECT_ACCOUNT, CONNECT_SERVICE, 'open_pr'])
 
 // The rules "always allow" saves on the agent; none when this can't be allowed for good.
 export function alwaysRules(a: Asked, runner = isRunner(a.tool)): string[] {

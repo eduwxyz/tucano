@@ -384,8 +384,8 @@ function FoundRow({ title, detail, children }: { title: string; detail: string; 
   const T = useTheme();
   return (
     <View accessible style={{ alignSelf: 'stretch', minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-      {/* Compose gives the icon 22 wide and no more: a face stack stays inside it, under nothing. */}
-      <View style={{ width: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>{children}</View>
+      {/* The icons line up in 22; the team's faces take what they need. */}
+      <View style={{ minWidth: 22, alignItems: 'center', justifyContent: 'center' }}>{children}</View>
       <View style={{ flex: 1, gap: 1 }}>
         <Text numberOfLines={1} ellipsizeMode="tail" style={[body(15, 'bold'), { color: T.text }]}>{title}</Text>
         <Text numberOfLines={2} ellipsizeMode="tail" style={[body(13), { color: T.text3 }]}>{detail}</Text>

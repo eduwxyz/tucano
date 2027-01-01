@@ -39,10 +39,23 @@ function parallel(id: EngineId): Engine {
   }
 }
 
+// Neither of the two parallel commands finishes before the other has started, however late
+// its call arrives (each goes over its own MCP connection, slow on a busy machine).
+let waiting: (() => void)[] = []
+function bothStarted(): Promise<void> {
+  return new Promise((ok) => {
+    waiting.push(ok)
+    if (waiting.length < 2) return
+    for (const go of waiting) go()
+    waiting = []
+  })
+}
+
 // The first command takes longer than the second, so they overlap and end apart.
 const computers = {
   call: async (_a: unknown, _name: string, args: Record<string, unknown>) => {
     const command = String(args['command'])
+    if (command !== 'echo ok') await bothStarted()
     await new Promise((ok) => setTimeout(ok, command.startsWith('git') ? 80 : 20))
     return { result: textResult(formatExec({ code: 0, stdout: 'one\ntwo', stderr: '' }, 10)) }
   }
@@ -61,6 +74,7 @@ async function run(engine: EngineId, modelId: string): Promise<Step[]> {
 beforeAll(() => setLang('en'))
 afterAll(() => setLang('pt'))
 beforeEach(async () => {
+  waiting = []
   db = new Db(join(mkdtempSync(join(tmpdir(), 'pt-db-')), 'test.db'))
   events = []
   settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready, dsh: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'en' }
