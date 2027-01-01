@@ -8,6 +8,7 @@ import { CATALOG, catalogInput, CATEGORIES, entryOf, isBuiltin, MS365_VERSION, o
 import { LOGOS } from '../connector-logos'
 import { iconFromFile, imageFromClipboard } from '../connector-icon'
 import { CONNECT_ACCOUNT, addConnector, addGitHubConnector, setMyConnectorGitHub, agentById, authorizeConnector, connectMyAccount, decideApproval, disconnectMyAccount, isPersonal, myAccountOn, openExternal, ownApp, personName, setConnectorIcon, setMyConnectorToken, setOwnApp, sharesConnectors, toast, useStore, type Approval, type Connector } from '../store'
+import { ownClick } from '../repeat-click'
 import { confirmDialog } from './Dialogs'
 import { GitHubSignIn } from './GitHubSignIn'
 import { Modal } from './Modal'
@@ -751,7 +752,7 @@ export function ConnectAccountCard({ approval, compact }: { approval: Approval; 
     ? mine ? L('ui.connectorStore.waitingForYou') : L('ui.connectorStore.waitingForWhose', { whose })
     : approval.state === 'approved' ? L('ui.connectorStore.accountConnected') : approval.state === 'refused' ? L('ui.connectorStore.notNow') : L('ui.connectorStore.expired')
   const later = (
-    <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={refuse}>
+    <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={ownClick(refuse)}>
       {L('ui.connectorStore.notNow')}
     </button>
   )

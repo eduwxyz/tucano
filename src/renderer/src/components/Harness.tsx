@@ -40,6 +40,7 @@ import {
   type HarnessMcp,
   type Settings
 } from '../store'
+import { ownClick } from '../repeat-click'
 import { Icon } from './ui'
 import { primaryAccountOf } from '../../../shared/primary-login'
 import { EngineProblem } from './EngineProblem'
@@ -751,7 +752,7 @@ export function AccountsCard(): ReactNode {
                   {L('ui.harness.rename')}
                 </button>
                 {removing === a.id ? (
-                  <button className="btn btn--sm btn--danger" onClick={() => void removeAccount(a.id).then(() => setRemoving(null))}>
+                  <button className="btn btn--sm btn--danger" onClick={ownClick(() => void removeAccount(a.id).then(() => setRemoving(null)))}>
                     {L('ui.harness.removeIt')}
                   </button>
                 ) : (

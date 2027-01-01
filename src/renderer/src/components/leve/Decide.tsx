@@ -13,6 +13,7 @@ import { amAdmin, browserAction, browserOf, browserProfiles, browserWhose, decid
 import type { Approval, ApprovalSource, Message, Person } from '../../../../shared/types'
 import { requesterDecides } from '../../../../shared/actions'
 import { ownValue } from '../../../../shared/own-value'
+import { ownClick } from '../../repeat-click'
 import { toolWords } from '../Conversation'
 import { BrowserCard } from '../Panel'
 import { message as errorText } from '../Invite'
@@ -274,10 +275,10 @@ export function Decide({ id }: { id: string }): ReactNode {
               </button>
             )}
             {askThem}
-            <button className="lv-btn lv-btn--tall" disabled={busy} onClick={() => decide('refused')}>
+            <button className="lv-btn lv-btn--tall" disabled={busy} onClick={ownClick(() => decide('refused'))}>
               {no}
             </button>
-            <button className="lv-btn lv-btn--go lv-btn--tall lv-btn--yes" disabled={busy} onClick={() => decide('approved')}>
+            <button className="lv-btn lv-btn--go lv-btn--tall lv-btn--yes" disabled={busy} onClick={ownClick(() => decide('approved'))}>
               {yes}
             </button>
           </div>
@@ -320,7 +321,7 @@ export function Decide({ id }: { id: string }): ReactNode {
           </p>
         )}
         <div className="lv-decide__actions">
-          <button className="lv-btn lv-btn--go lv-btn--tall lv-btn--yes" disabled={busy} onClick={() => decide('approved')}>
+          <button className="lv-btn lv-btn--go lv-btn--tall lv-btn--yes" disabled={busy} onClick={ownClick(() => decide('approved'))}>
             {yes}
           </button>
           {askThem}
@@ -329,7 +330,7 @@ export function Decide({ id }: { id: string }): ReactNode {
               {L('ui.leve.decide.illDoItMyself')}
             </button>
           )}
-          <button className="lv-btn lv-btn--tall lv-btn--no" disabled={busy} onClick={() => decide('refused')}>
+          <button className="lv-btn lv-btn--tall lv-btn--no" disabled={busy} onClick={ownClick(() => decide('refused'))}>
             {no}
           </button>
         </div>
