@@ -1,0 +1,418 @@
+{
+  "scenarios": [
+    {
+      "name": "enqueue_valid_with_agent",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "Resumo da semana", "clientMessageId": "v-001", "nowMs": 1000 }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-001", "serverId": "srv-a", "conversationId": null, "agentId": "nina", "text": "Resumo da semana", "status": "pending", "attempts": 0, "nextAttemptAtMs": 1000, "deduplicated": false }
+      ]
+    },
+    {
+      "name": "enqueue_valid_with_conversation",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "conversationId": "conv-42", "text": "Oi time", "clientMessageId": "v_002:a.b-c", "nowMs": 1000 }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v_002:a.b-c", "serverId": "srv-a", "conversationId": "conv-42", "agentId": null, "text": "Oi time", "status": "pending", "attempts": 0, "nextAttemptAtMs": 1000, "deduplicated": false }
+      ]
+    },
+    {
+      "name": "enqueue_trims_text_and_preserves_client_id",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "  Mandar e-mail às 18h  ", "clientMessageId": "v-trim-1", "nowMs": 2000 }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-trim-1", "serverId": "srv-a", "conversationId": null, "agentId": "nina", "text": "Mandar e-mail às 18h", "status": "pending", "attempts": 0, "nextAttemptAtMs": 2000, "deduplicated": false }
+      ]
+    },
+    {
+      "name": "enqueue_reject_empty_client_id",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "oi", "clientMessageId": "", "nowMs": 1000, "expectError": "invalid_client_message_id" }
+      ],
+      "expectItems": []
+    },
+    {
+      "name": "enqueue_reject_overlong_client_id_129",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "oi", "clientMessageId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "nowMs": 1000, "expectError": "invalid_client_message_id" }
+      ],
+      "expectItems": []
+    },
+    {
+      "name": "enqueue_accepts_max_length_client_id_128",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "oi", "clientMessageId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "nowMs": 1000 }
+      ],
+      "expectItems": [
+        { "clientMessageId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "serverId": "srv-a", "status": "pending", "attempts": 0 }
+      ]
+    },
+    {
+      "name": "enqueue_reject_client_id_with_space",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "oi", "clientMessageId": "bad id", "nowMs": 1000, "expectError": "invalid_client_message_id" }
+      ],
+      "expectItems": []
+    },
+    {
+      "name": "enqueue_reject_client_id_with_slash",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "oi", "clientMessageId": "bad/id", "nowMs": 1000, "expectError": "invalid_client_message_id" }
+      ],
+      "expectItems": []
+    },
+    {
+      "name": "enqueue_reject_client_id_with_newline",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "oi", "clientMessageId": "bad\nid", "nowMs": 1000, "expectError": "invalid_client_message_id" }
+      ],
+      "expectItems": []
+    },
+    {
+      "name": "enqueue_reject_empty_text",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "   ", "clientMessageId": "v-empty-txt", "nowMs": 1000, "expectError": "empty_text" }
+      ],
+      "expectItems": []
+    },
+    {
+      "name": "enqueue_reject_empty_server_id",
+      "steps": [
+        { "op": "enqueue", "serverId": " ", "agentId": "nina", "text": "oi", "clientMessageId": "v-empty-srv", "nowMs": 1000, "expectError": "empty_server_id" }
+      ],
+      "expectItems": []
+    },
+    {
+      "name": "enqueue_reject_missing_target",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "text": "oi", "clientMessageId": "v-no-target", "nowMs": 1000, "expectError": "missing_target" }
+      ],
+      "expectItems": []
+    },
+    {
+      "name": "enqueue_duplicate_active_is_idempotent",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "primeiro", "clientMessageId": "v-dup", "nowMs": 1000 },
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "segundo diferente", "clientMessageId": "v-dup", "nowMs": 2000 }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-dup", "serverId": "srv-a", "text": "primeiro", "status": "pending", "attempts": 0, "nextAttemptAtMs": 1000 }
+      ]
+    },
+    {
+      "name": "enqueue_duplicate_delivered_never_requeues",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "oi", "clientMessageId": "v-dup-del", "nowMs": 1000 },
+        { "op": "markSending", "clientMessageId": "v-dup-del", "nowMs": 1000 },
+        { "op": "markDelivered", "clientMessageId": "v-dup-del", "serverMessageId": "msg-9", "deduplicated": false, "nowMs": 1200 },
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "oi", "clientMessageId": "v-dup-del", "nowMs": 2000 }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-dup-del", "status": "delivered", "serverMessageId": "msg-9", "attempts": 1 }
+      ]
+    },
+    {
+      "name": "retry_transient_exponential_backoff_1s_2s_4s_8s",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "4g instável", "clientMessageId": "v-4g", "nowMs": 0 },
+        { "op": "markSending", "clientMessageId": "v-4g", "nowMs": 0 },
+        { "op": "markFailed", "clientMessageId": "v-4g", "kind": "transient", "error": "timeout", "nowMs": 100 },
+        { "op": "markSending", "clientMessageId": "v-4g", "nowMs": 1100 },
+        { "op": "markFailed", "clientMessageId": "v-4g", "kind": "transient", "error": "503", "nowMs": 1200 },
+        { "op": "markSending", "clientMessageId": "v-4g", "nowMs": 3200 },
+        { "op": "markFailed", "clientMessageId": "v-4g", "kind": "transient", "error": "429", "nowMs": 3300 },
+        { "op": "markSending", "clientMessageId": "v-4g", "nowMs": 7300 },
+        { "op": "markFailed", "clientMessageId": "v-4g", "kind": "transient", "error": "reset", "nowMs": 7400 }
+      ],
+      "expectDue": [
+        { "serverId": "srv-a", "nowMs": 15399, "ids": [] },
+        { "serverId": "srv-a", "nowMs": 15400, "ids": ["v-4g"] }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-4g", "status": "pending", "attempts": 4, "nextAttemptAtMs": 15400, "lastError": "reset" }
+      ]
+    },
+    {
+      "name": "retry_backoff_capped_at_max_backoff_ms",
+      "config": { "maxItems": 50, "maxAttempts": 10, "baseBackoffMs": 1000, "maxBackoffMs": 5000, "itemTtlMs": 86400000 },
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "cap", "clientMessageId": "v-cap", "nowMs": 0 },
+        { "op": "markSending", "clientMessageId": "v-cap", "nowMs": 0 },
+        { "op": "markFailed", "clientMessageId": "v-cap", "kind": "transient", "error": "e1", "nowMs": 0 },
+        { "op": "markSending", "clientMessageId": "v-cap", "nowMs": 1000 },
+        { "op": "markFailed", "clientMessageId": "v-cap", "kind": "transient", "error": "e2", "nowMs": 1000 },
+        { "op": "markSending", "clientMessageId": "v-cap", "nowMs": 3000 },
+        { "op": "markFailed", "clientMessageId": "v-cap", "kind": "transient", "error": "e3", "nowMs": 3000 },
+        { "op": "markSending", "clientMessageId": "v-cap", "nowMs": 7000 },
+        { "op": "markFailed", "clientMessageId": "v-cap", "kind": "transient", "error": "e4", "nowMs": 7000 }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-cap", "status": "pending", "attempts": 4, "nextAttemptAtMs": 12000 }
+      ]
+    },
+    {
+      "name": "retry_exhausts_max_attempts_marks_failed",
+      "config": { "maxItems": 50, "maxAttempts": 2, "baseBackoffMs": 1000, "maxBackoffMs": 30000, "itemTtlMs": 86400000 },
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "exhaust", "clientMessageId": "v-ex", "nowMs": 0 },
+        { "op": "markSending", "clientMessageId": "v-ex", "nowMs": 0 },
+        { "op": "markFailed", "clientMessageId": "v-ex", "kind": "transient", "error": "e1", "nowMs": 0 },
+        { "op": "markSending", "clientMessageId": "v-ex", "nowMs": 1000 },
+        { "op": "markFailed", "clientMessageId": "v-ex", "kind": "transient", "error": "e2", "nowMs": 1000 }
+      ],
+      "expectDue": [
+        { "serverId": "srv-a", "nowMs": 999999, "ids": [] }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-ex", "status": "failed", "attempts": 2, "lastError": "e2" }
+      ]
+    },
+    {
+      "name": "delivered_deduplicated_sets_flag_and_exits_due",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "idempotente", "clientMessageId": "v-dedup", "nowMs": 0 },
+        { "op": "markSending", "clientMessageId": "v-dedup", "nowMs": 0 },
+        { "op": "markDelivered", "clientMessageId": "v-dedup", "serverMessageId": "srv-msg-42", "deduplicated": true, "nowMs": 500 }
+      ],
+      "expectDue": [
+        { "serverId": "srv-a", "nowMs": 1000, "ids": [] }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-dedup", "status": "delivered", "serverMessageId": "srv-msg-42", "deduplicated": true, "lastError": null }
+      ]
+    },
+    {
+      "name": "permanent_http_400_fails_immediately",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "bad", "clientMessageId": "v-400", "nowMs": 0 },
+        { "op": "markSending", "clientMessageId": "v-400", "nowMs": 0 },
+        { "op": "markFailedHttp", "clientMessageId": "v-400", "httpStatus": 400, "error": "bad_request", "nowMs": 100 }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-400", "status": "failed", "attempts": 1, "lastError": "bad_request" }
+      ]
+    },
+    {
+      "name": "permanent_http_401_fails_immediately",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "auth", "clientMessageId": "v-401", "nowMs": 0 },
+        { "op": "markSending", "clientMessageId": "v-401", "nowMs": 0 },
+        { "op": "markFailedHttp", "clientMessageId": "v-401", "httpStatus": 401, "error": "unauthorized", "nowMs": 100 }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-401", "status": "failed", "attempts": 1, "lastError": "unauthorized" }
+      ]
+    },
+    {
+      "name": "permanent_http_403_fails_immediately",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "forbid", "clientMessageId": "v-403", "nowMs": 0 },
+        { "op": "markSending", "clientMessageId": "v-403", "nowMs": 0 },
+        { "op": "markFailedHttp", "clientMessageId": "v-403", "httpStatus": 403, "error": "forbidden", "nowMs": 100 }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-403", "status": "failed", "attempts": 1, "lastError": "forbidden" }
+      ]
+    },
+    {
+      "name": "permanent_http_404_fails_immediately",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "missing", "clientMessageId": "v-404", "nowMs": 0 },
+        { "op": "markSending", "clientMessageId": "v-404", "nowMs": 0 },
+        { "op": "markFailedHttp", "clientMessageId": "v-404", "httpStatus": 404, "error": "not_found", "nowMs": 100 }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-404", "status": "failed", "attempts": 1, "lastError": "not_found" }
+      ]
+    },
+    {
+      "name": "permanent_error_code_archived_fails_immediately",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "arquivado", "clientMessageId": "v-arch", "nowMs": 0 },
+        { "op": "markSending", "clientMessageId": "v-arch", "nowMs": 0 },
+        { "op": "markFailedHttp", "clientMessageId": "v-arch", "errorCode": "archived", "error": "agent archived", "nowMs": 100 }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-arch", "status": "failed", "attempts": 1, "lastError": "agent archived" }
+      ]
+    },
+    {
+      "name": "transient_http_429_and_503_retry",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "rate", "clientMessageId": "v-429", "nowMs": 0 },
+        { "op": "markSending", "clientMessageId": "v-429", "nowMs": 0 },
+        { "op": "markFailedHttp", "clientMessageId": "v-429", "httpStatus": 429, "error": "rate_limit", "nowMs": 100 }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-429", "status": "pending", "attempts": 1, "nextAttemptAtMs": 1100, "lastError": "rate_limit" }
+      ]
+    },
+    {
+      "name": "cancel_pending_prevents_future_retry",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "cancelar", "clientMessageId": "v-can", "nowMs": 0 },
+        { "op": "cancel", "clientMessageId": "v-can", "nowMs": 500 },
+        { "op": "markSending", "clientMessageId": "v-can", "nowMs": 600, "expectError": "invalid_transition" }
+      ],
+      "expectDue": [
+        { "serverId": "srv-a", "nowMs": 999999, "ids": [] }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-can", "status": "cancelled" }
+      ]
+    },
+    {
+      "name": "revise_cancels_old_and_creates_new_client_id",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "rascunho", "clientMessageId": "v-old", "nowMs": 1000 },
+        { "op": "revise", "clientMessageId": "v-old", "newText": "texto revisado", "newClientMessageId": "v-new", "nowMs": 2000 }
+      ],
+      "expectDue": [
+        { "serverId": "srv-a", "nowMs": 2000, "ids": ["v-new"] }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-old", "text": "rascunho", "status": "cancelled" },
+        { "clientMessageId": "v-new", "text": "texto revisado", "status": "pending", "attempts": 0, "agentId": "nina" }
+      ]
+    },
+    {
+      "name": "revise_rejects_reusing_same_client_id",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "rascunho", "clientMessageId": "v-same", "nowMs": 1000 },
+        { "op": "revise", "clientMessageId": "v-same", "newText": "outro", "newClientMessageId": "v-same", "nowMs": 2000, "expectError": "same_client_message_id" }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-same", "text": "rascunho", "status": "pending" }
+      ]
+    },
+    {
+      "name": "prune_expires_items_after_24h_ttl",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "velho", "clientMessageId": "v-old-ttl", "nowMs": 0 },
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "novo", "clientMessageId": "v-new-ttl", "nowMs": 1000 },
+        { "op": "prune", "nowMs": 86400000 }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-new-ttl", "status": "pending" }
+      ]
+    },
+    {
+      "name": "max_items_recycles_oldest_terminal_first",
+      "config": { "maxItems": 2, "maxAttempts": 5, "baseBackoffMs": 1000, "maxBackoffMs": 30000, "itemTtlMs": 86400000 },
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "t1", "clientMessageId": "v-t1", "nowMs": 100 },
+        { "op": "markSending", "clientMessageId": "v-t1", "nowMs": 100 },
+        { "op": "markDelivered", "clientMessageId": "v-t1", "serverMessageId": "m1", "deduplicated": false, "nowMs": 150 },
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "p1", "clientMessageId": "v-p1", "nowMs": 200 },
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "p2", "clientMessageId": "v-p2", "nowMs": 300 }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-p1", "status": "pending" },
+        { "clientMessageId": "v-p2", "status": "pending" }
+      ]
+    },
+    {
+      "name": "max_items_rejects_when_full_of_pending",
+      "config": { "maxItems": 2, "maxAttempts": 5, "baseBackoffMs": 1000, "maxBackoffMs": 30000, "itemTtlMs": 86400000 },
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "p1", "clientMessageId": "v-p1", "nowMs": 100 },
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "p2", "clientMessageId": "v-p2", "nowMs": 200 },
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "p3", "clientMessageId": "v-p3", "nowMs": 300, "expectError": "queue_full" }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-p1", "status": "pending" },
+        { "clientMessageId": "v-p2", "status": "pending" }
+      ]
+    },
+    {
+      "name": "server_isolation_due_items",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "A", "clientMessageId": "v-a", "nowMs": 100 },
+        { "op": "enqueue", "serverId": "srv-b", "agentId": "lia", "text": "B", "clientMessageId": "v-b", "nowMs": 100 }
+      ],
+      "expectDue": [
+        { "serverId": "srv-a", "nowMs": 100, "ids": ["v-a"] },
+        { "serverId": "srv-b", "nowMs": 100, "ids": ["v-b"] }
+      ]
+    },
+    {
+      "name": "sse_cursor_validates_format_and_ignores_rewind",
+      "steps": [
+        { "op": "recordCursor", "serverId": "srv-a", "accountKey": "owner", "eventId": "bad-id", "nowMs": 100, "expectBool": false },
+        { "op": "recordCursor", "serverId": "srv-a", "accountKey": "owner", "eventId": "abcdef01234:1", "nowMs": 100, "expectBool": false },
+        { "op": "recordCursor", "serverId": "srv-a", "accountKey": "owner", "eventId": "abcdef012345:-1", "nowMs": 100, "expectBool": false },
+        { "op": "recordCursor", "serverId": "srv-a", "accountKey": "owner", "eventId": "ABCDEF012345:10", "nowMs": 100, "expectBool": true },
+        { "op": "recordCursor", "serverId": "srv-a", "accountKey": "owner", "eventId": "abcdef012345:9", "nowMs": 200, "expectBool": false },
+        { "op": "recordCursor", "serverId": "srv-a", "accountKey": "owner", "eventId": "abcdef012345:10", "nowMs": 250, "expectBool": false },
+        { "op": "recordCursor", "serverId": "srv-a", "accountKey": "owner", "eventId": "abcdef012345:11", "nowMs": 300, "expectBool": true }
+      ],
+      "expectCursors": [
+        { "serverId": "srv-a", "accountKey": "owner", "eventId": "abcdef012345:11" }
+      ]
+    },
+    {
+      "name": "sse_cursor_accepts_new_epoch_even_with_lower_seq",
+      "steps": [
+        { "op": "recordCursor", "serverId": "srv-a", "accountKey": "owner", "eventId": "111111111111:500", "nowMs": 100, "expectBool": true },
+        { "op": "recordCursor", "serverId": "srv-a", "accountKey": "owner", "eventId": "222222222222:0", "nowMs": 200, "expectBool": true }
+      ],
+      "expectCursors": [
+        { "serverId": "srv-a", "accountKey": "owner", "eventId": "222222222222:0" }
+      ]
+    },
+    {
+      "name": "sse_cursor_isolation_reset_clear_account_and_server",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "keep?", "clientMessageId": "v-sa", "nowMs": 100 },
+        { "op": "enqueue", "serverId": "srv-b", "agentId": "lia", "text": "stay", "clientMessageId": "v-sb", "nowMs": 100 },
+        { "op": "recordCursor", "serverId": "srv-a", "accountKey": "owner", "eventId": "aaaaaaaaaaaa:1", "nowMs": 100, "expectBool": true },
+        { "op": "recordCursor", "serverId": "srv-a", "accountKey": "person:bob", "eventId": "aaaaaaaaaaaa:2", "nowMs": 100, "expectBool": true },
+        { "op": "recordCursor", "serverId": "srv-b", "accountKey": "owner", "eventId": "bbbbbbbbbbbb:3", "nowMs": 100, "expectBool": true },
+        { "op": "handleSseReset", "serverId": "srv-a", "accountKey": "person:bob", "nowMs": 200 },
+        { "op": "clearServer", "serverId": "srv-a" }
+      ],
+      "expectCursors": [
+        { "serverId": "srv-a", "accountKey": "owner", "eventId": null },
+        { "serverId": "srv-a", "accountKey": "person:bob", "eventId": null },
+        { "serverId": "srv-b", "accountKey": "owner", "eventId": "bbbbbbbbbbbb:3" }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-sb", "serverId": "srv-b", "status": "pending" }
+      ]
+    },
+    {
+      "name": "compact_removes_delivered_and_cancelled_keeps_pending_and_failed",
+      "steps": [
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "del", "clientMessageId": "v-c-del", "nowMs": 100 },
+        { "op": "markSending", "clientMessageId": "v-c-del", "nowMs": 100 },
+        { "op": "markDelivered", "clientMessageId": "v-c-del", "serverMessageId": "m-c", "deduplicated": false, "nowMs": 120 },
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "can", "clientMessageId": "v-c-can", "nowMs": 200 },
+        { "op": "cancel", "clientMessageId": "v-c-can", "nowMs": 220 },
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "fail", "clientMessageId": "v-c-fail", "nowMs": 300 },
+        { "op": "markSending", "clientMessageId": "v-c-fail", "nowMs": 300 },
+        { "op": "markFailed", "clientMessageId": "v-c-fail", "kind": "permanent", "error": "400", "nowMs": 320 },
+        { "op": "enqueue", "serverId": "srv-a", "agentId": "nina", "text": "pend", "clientMessageId": "v-c-pend", "nowMs": 400 },
+        { "op": "compact" }
+      ],
+      "expectItems": [
+        { "clientMessageId": "v-c-fail", "status": "failed" },
+        { "clientMessageId": "v-c-pend", "status": "pending" }
+      ]
+    },
+    {
+      "name": "clear_account_clears_only_target_account_with_trimmed_scope",
+      "steps": [
+        { "op": "recordCursor", "serverId": "srv-a", "accountKey": "owner", "eventId": "111111111111:1", "nowMs": 100, "expectBool": true },
+        { "op": "recordCursor", "serverId": "srv-a", "accountKey": "person:bob", "eventId": "111111111111:2", "nowMs": 100, "expectBool": true },
+        { "op": "clearAccount", "serverId": "  srv-a  ", "accountKey": "  person:bob  " }
+      ],
+      "expectCursors": [
+        { "serverId": "srv-a", "accountKey": "owner", "eventId": "111111111111:1" },
+        { "serverId": "  srv-a  ", "accountKey": "  person:bob  ", "eventId": null }
+      ]
+    }
+  ]
+}
