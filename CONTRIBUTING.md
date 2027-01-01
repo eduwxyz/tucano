@@ -30,7 +30,7 @@ Handy environment variables:
 | `TUCANO_SEED=0` | With fake engines, start empty instead of with the sample team |
 | `TUCANO_LOCALE=en-US` | The system language a new install starts in |
 
-To try connectors without any account, add the demo server in **Connectors → Add → Local → "Fill in with the demo server"** (`scripts/demo-mcp-server.mjs`, a local task list).
+To try connectors without any account, add the demo server in **Connectors → Custom connector → Create → Local → "Fill in with the demo server"** (`scripts/demo-mcp-server.mjs`, a local task list).
 
 ## Checks
 

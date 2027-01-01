@@ -13,9 +13,12 @@ import { amAdmin, browserAction, browserOf, browserProfiles, browserWhose, decid
 import type { Approval, ApprovalSource, Message, Person } from '../../../../shared/types'
 import { requesterDecides } from '../../../../shared/actions'
 import { ownValue } from '../../../../shared/own-value'
+import { ownClick } from '../../repeat-click'
 import { toolWords } from '../Conversation'
 import { BrowserCard } from '../Panel'
 import { message as errorText } from '../Invite'
+import { ServiceRequestCard } from '../ConnectorStore'
+import { serviceAsked } from '../../../../shared/types'
 import { asksAccount, asksKey, leveApp, leveArgs, leveWhat, noWayBack, verbOf } from './what'
 import { ConnectPage } from './Connect'
 import { KeyRequestCard } from '../Vault'
@@ -159,6 +162,12 @@ export function Decide({ id }: { id: string }): ReactNode {
   const [done, setDone] = useState<Approval | null>(null)
   // The person's own account on a service, asked for by a colleague: linked on its page, never allowed with a yes.
   if (approval && asksAccount(approval)) return <ConnectPage approval={approval} />
+  if (approval && serviceAsked(approval))
+    return (
+      <div className="lv-page lv-narrow">
+        <ServiceRequestCard approval={approval} />
+      </div>
+    )
   if (done) return <Done approval={done} name={name} />
   if (!approval || approval.state !== 'pending')
     return (
@@ -274,10 +283,10 @@ export function Decide({ id }: { id: string }): ReactNode {
               </button>
             )}
             {askThem}
-            <button className="lv-btn lv-btn--tall" disabled={busy} onClick={() => decide('refused')}>
+            <button className="lv-btn lv-btn--tall" disabled={busy} onClick={ownClick(() => decide('refused'))}>
               {no}
             </button>
-            <button className="lv-btn lv-btn--go lv-btn--tall lv-btn--yes" disabled={busy} onClick={() => decide('approved')}>
+            <button className="lv-btn lv-btn--go lv-btn--tall lv-btn--yes" disabled={busy} onClick={ownClick(() => decide('approved'))}>
               {yes}
             </button>
           </div>
@@ -320,7 +329,7 @@ export function Decide({ id }: { id: string }): ReactNode {
           </p>
         )}
         <div className="lv-decide__actions">
-          <button className="lv-btn lv-btn--go lv-btn--tall lv-btn--yes" disabled={busy} onClick={() => decide('approved')}>
+          <button className="lv-btn lv-btn--go lv-btn--tall lv-btn--yes" disabled={busy} onClick={ownClick(() => decide('approved'))}>
             {yes}
           </button>
           {askThem}
@@ -329,7 +338,7 @@ export function Decide({ id }: { id: string }): ReactNode {
               {L('ui.leve.decide.illDoItMyself')}
             </button>
           )}
-          <button className="lv-btn lv-btn--tall lv-btn--no" disabled={busy} onClick={() => decide('refused')}>
+          <button className="lv-btn lv-btn--tall lv-btn--no" disabled={busy} onClick={ownClick(() => decide('refused'))}>
             {no}
           </button>
         </div>

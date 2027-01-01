@@ -34,6 +34,7 @@ import {
   useStore,
   watchRoutine
 } from '../../../store'
+import { useStillThere } from '../../../still-there'
 import { AgentAvatar, Icon } from '../../ui'
 import { Composer, MessageList, MessageRow } from '../../Conversation'
 import { message as errorText } from '../../Invite'
@@ -42,7 +43,7 @@ import { Toggle } from '../../Pages'
 import { Back } from '../Leve'
 import { Choice, Pick, PersonFace, Sheet, firstName, othersOf, personLine } from './bits'
 import { NewGroup } from './Talks'
-import { groupPeople, longestIn } from './talk-data'
+import { groupPeople } from './talk-data'
 
 type SheetKind = 'settings' | 'people' | 'leave' | 'pass' | 'group' | null
 
@@ -58,8 +59,6 @@ export function GroupTalk({ id, focus }: { id: string; focus?: string }): ReactN
   const calledOnly = useStore(mentionsOnly) // with more than one person, a colleague acts only when @'d
   const count = useStore((s) => (s.messages[id] ?? []).length)
   useEffect(() => markRead(id), [id, count])
-  // The replies on the side belong to the conversation that opened them.
-  useEffect(() => () => openPanel(null), [id])
   if (!conv)
     return (
       <div className="lv-page lv-narrow">
@@ -543,7 +542,7 @@ function LeaveGroup({ conv, onClose, pass }: { conv: Conversation; onClose: () =
   const state = useStore((s) => s)
   const keeper = keepsChannel(state, conv)
   const others = (conv.people ?? []).filter((p) => p.id !== state.you)
-  const [to, setTo] = useState(longestIn(conv, state.you) ?? '')
+  const { chosen: to, pick } = useStillThere(others.map((p) => p.id))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const name = channelTitle(conv)
@@ -613,7 +612,7 @@ function LeaveGroup({ conv, onClose, pass }: { conv: Conversation; onClose: () =
         {others.map((p, i) => {
           const person = state.people.find((x) => x.id === p.id)
           return (
-            <button key={p.id} type="button" role="radio" aria-checked={to === p.id} className={`lvt-choice lvt-choice--person ${to === p.id ? 'is-on' : ''}`} onClick={() => setTo(p.id)}>
+            <button key={p.id} type="button" role="radio" aria-checked={to === p.id} className={`lvt-choice lvt-choice--person ${to === p.id ? 'is-on' : ''}`} onClick={() => pick(p.id)}>
               <span className="lvt-choice__dot" aria-hidden>
                 <span />
               </span>

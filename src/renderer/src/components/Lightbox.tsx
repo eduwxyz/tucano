@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
 import { canSaveArtifact, closeLightbox, isLeve, moveLightbox, openPanel, saveArtifact, saveLabel, useStore } from '../store'
 import { imageMenuState, openImageMenu } from '../image-menu'
+import { Picture } from './Picture'
 import { Icon } from './ui'
 
 const MAX = 8
@@ -137,22 +138,29 @@ export function Lightbox(): ReactNode {
         {item.video ? (
           <video src={item.url} controls autoPlay />
         ) : (
-          <img
-            src={item.url}
-            alt={item.title}
-            draggable={false}
-            // Right-click here: the two ways out of the app. (In a reply there is a third, the prompt.)
-            onContextMenu={(e) => {
-              e.preventDefault()
-              openImageMenu({ url: item.url, title: item.title, surface: 'gallery' }, { x: e.clientX, y: e.clientY })
-            }}
-            style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
-            onDoubleClick={(e) => {
-              if (view.scale > 1) return setView(FIT)
-              const img = e.currentTarget
-              zoomBy(Math.max(1.5, img.naturalWidth / img.clientWidth), { x: e.clientX, y: e.clientY })
-            }}
-          />
+          <Picture title={item.title} url={item.url}>
+            {({ attempt, frame, img }) => (
+              <img
+                key={attempt}
+                {...frame}
+                {...img}
+                tabIndex={-1}
+                alt={item.title}
+                draggable={false}
+                // Right-click here: the two ways out of the app. (In a reply there is a third, the prompt.)
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  openImageMenu({ url: item.url, title: item.title, surface: 'gallery' }, { x: e.clientX, y: e.clientY })
+                }}
+                style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
+                onDoubleClick={(e) => {
+                  if (view.scale > 1) return setView(FIT)
+                  const shown = e.currentTarget
+                  zoomBy(Math.max(1.5, shown.naturalWidth / shown.clientWidth), { x: e.clientX, y: e.clientY })
+                }}
+              />
+            )}
+          </Picture>
         )}
       </div>
       {many && (

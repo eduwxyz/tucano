@@ -13,6 +13,7 @@ import { useSkin } from '../skin'
 import { carriesWork, isLive, useFollowed } from '../work'
 import { WorkScene } from './Landscape'
 import { ArtifactCard, ArtifactGallery, showImages } from './Panel'
+import { Picture } from './Picture'
 import { Icon } from './ui'
 import { Crew, HowItWasDone } from './WorkCard'
 
@@ -189,7 +190,7 @@ function ProofPictures({ proof }: { proof: ResultProof }): ReactNode {
   if (!before)
     return (
       <div className="rcard__proof">
-        <Picture of={now} />
+        <ProofPicture of={now} />
       </div>
     )
   return (
@@ -197,27 +198,41 @@ function ProofPictures({ proof }: { proof: ResultProof }): ReactNode {
       {([[L('shared.result.before'), before], [L('shared.result.after'), now]] as const).map(([label, a]) => (
         <figure key={a.id}>
           <figcaption>{label}</figcaption>
-          <Picture of={a} />
+          <ProofPicture of={a} />
         </figure>
       ))}
     </div>
   )
 }
 
-function Picture({ of: a }: { of: Artifact }): ReactNode {
+function ProofPicture({ of: a }: { of: Artifact }): ReactNode {
   const [wide, setWide] = useState(false)
   return (
-    <button
-      className="rcard__picture"
-      title={a.title}
-      onClick={() => showImages(a)}
-      onContextMenu={(e) => {
-        e.preventDefault()
-        openImageMenu({ url: artifactUrl(a), title: a.title, surface: 'reply', conversationId: a.conversationId }, { x: e.clientX, y: e.clientY })
-      }}
-    >
-      <img src={artifactUrl(a)} alt={a.title} className={wide ? 'is-wide' : undefined} onLoad={(e) => setWide(e.currentTarget.naturalWidth > e.currentTarget.naturalHeight)} />
-    </button>
+    <Picture title={a.title} url={artifactUrl(a)}>
+      {({ attempt, frame, img }) => (
+        <button
+          {...frame}
+          className="rcard__picture"
+          title={a.title}
+          onClick={() => showImages(a)}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            openImageMenu({ url: artifactUrl(a), title: a.title, surface: 'reply', conversationId: a.conversationId }, { x: e.clientX, y: e.clientY })
+          }}
+        >
+          <img
+            key={attempt}
+            {...img}
+            alt={a.title}
+            className={wide ? 'is-wide' : undefined}
+            onLoad={(e) => {
+              setWide(e.currentTarget.naturalWidth > e.currentTarget.naturalHeight)
+              img.onLoad()
+            }}
+          />
+        </button>
+      )}
+    </Picture>
   )
 }
 

@@ -24,6 +24,7 @@ const RULES: Partial<Record<keyof Settings, { kind: Kind; max: number; nullable?
   wikiEdits: { kind: ['approve', 'auto'], max: 20, nullable: true },
   wikiReview: { kind: ['weekly', 'off'], max: 20, nullable: true },
   wikiDir: { kind: 'string', max: 4_096, nullable: true },
+  defaultModel: { kind: 'string', max: 200 },
   defaultLimit: { kind: 'number', max: 30 },
   approvalTtlHours: { kind: 'number', max: 30 },
   questionDeadlineHours: { kind: 'number', max: 30, nullable: true },

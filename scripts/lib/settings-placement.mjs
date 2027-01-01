@@ -2,14 +2,14 @@ import { readFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 // A settings control's home is declared once, in settings-structure.ts: the section it belongs to,
-// the keys that section owns, and the tab whose strip lists it. This checks that declaration against
+// the keys that section owns, and the page that lists it. This checks that declaration against
 // what the page renders, so a control cannot be written in a card that claims another section, a
 // section cannot lose its card without a word, and two sections cannot own the same key. It reads
 // literal text, so a control built at runtime still needs the review the docs describe.
 export function inspectSettingsPlacement(workspace) {
   const root = resolve(workspace)
   const structurePath = join(root, 'src/renderer/src/settings-structure.ts')
-  const pagePath = join(root, 'src/renderer/src/components/Pages.tsx')
+  const pagePath = join(root, 'src/renderer/src/components/Settings.tsx')
   const typesPath = join(root, 'src/shared/types.ts')
   for (const file of [structurePath, pagePath, typesPath]) {
     if (!existsSync(file)) throw new Error(`Missing ${file}`)
@@ -38,10 +38,9 @@ export function inspectSettingsPlacement(workspace) {
     tabs.set(match[1], match[2].trim() === '' ? [] : [...match[2].matchAll(/'([a-z0-9-]+)'/g)].map(item => item[1]))
   }
 
-  // What the page draws: a card's own `section` and the anchors a part of the page carries.
+  // What the window draws: each subject in a <Subject> of its own.
   const drawn = new Map()
-  for (const match of page.matchAll(/section="([a-z0-9-]+)"/g)) drawn.set(match[1], (drawn.get(match[1]) ?? 0) + 1)
-  for (const match of page.matchAll(/<SectionAnchor id="([a-z0-9-]+)"/g)) drawn.set(match[1], (drawn.get(match[1]) ?? 0) + 1)
+  for (const match of page.matchAll(/<Subject id="([a-z0-9-]+)"/g)) drawn.set(match[1], (drawn.get(match[1]) ?? 0) + 1)
 
   const owners = new Map()
   const declared = new Set()
@@ -63,7 +62,7 @@ export function inspectSettingsPlacement(workspace) {
   }
   for (const section of sections) {
     if (!listed.has(section.id)) failures.push(`Section has no tab in tabSections: ${section.id}`)
-    if (!drawn.has(section.id)) failures.push(`Section declares no rendered card: ${section.id}`)
+    if (!drawn.has(section.id)) failures.push(`Section is never drawn: ${section.id}`)
   }
   for (const id of drawn.keys()) {
     if (!declared.has(id)) failures.push(`${id} is rendered without a declared home: missing`)

@@ -111,6 +111,8 @@ describe('a new version in Leve', () => {
     as([renata], { settings: { ...real.getState().settings, viewMode: 'leve', seenVersion: '0.3.1' } as Settings })
     await render(<LeveApp />)
     await update({ version: '0.3.2', status: 'idle' })
+    // The history of versions comes in a file of its own.
+    for (let i = 0; i < 250 && !document.querySelector('.whats-new'); i++) await act(async () => void (await new Promise((r) => setTimeout(r, 20))))
     expect(document.querySelector('.whats-new')!.textContent).toContain('Novidades do Tucano 0.3.2')
   })
 })

@@ -11,8 +11,10 @@ import { createPortal } from 'react-dom'
 import Markdown from 'react-markdown'
 import { safeUrl } from '../links'
 import remarkGfm from 'remark-gfm'
+import { ownClick } from '../repeat-click'
 import { call } from '../rpc'
 import { agentById, amAdmin, navigate, openExternal, personName, setTab, updateSettings, useStore, type State, type View, type WikiChange, type WikiFinding, type WikiGitStatus, type WikiGitTest, type WikiHit, type WikiImport, type WikiPage, type WikiPageInfo, type WikiReview, type WikiSource, type WikiVersion } from '../store'
+import { isPageBehind } from '../window-over'
 import { Sheet, Toggle } from './Pages'
 import { AdminOnly } from './People'
 import { confirmDialog } from './Dialogs'
@@ -144,7 +146,7 @@ export function WikiHeritage({ held, notice }: { held: { title: string; at: numb
                 <button className="text-btn" onClick={() => navigate({ kind: 'wiki', title: h.title })}>
                   {h.title}
                 </button>
-                <button className="btn btn--ghost btn--sm" disabled={busy === h.title} onClick={() => release(h.title)}>
+                <button className="btn btn--ghost btn--sm" disabled={busy === h.title} onClick={ownClick(() => release(h.title))}>
                   {L('ui.wiki.releaseToTheTeam')}
                 </button>
               </li>
@@ -156,11 +158,47 @@ export function WikiHeritage({ held, notice }: { held: { title: string; at: numb
   )
 }
 
-function useWikiData(): WikiData | null {
-  const rev = useStore((s) => s.wikiRev)
-  const [data, setData] = useState<WikiData | null>(null)
-  useEffect(() => void call('wiki').then((d) => setData(d as WikiData)), [rev])
-  return data
+// Why a reading didn't come. A lost answer has words of its own in the app, but they are about sending a message.
+const whyNot = (e: Error): string => (e.message === L('ui.rpc.noConfirmation') ? L('ui.wiki.serverDidntAnswer') : e.message)
+
+interface Reading {
+  failed: string // why the last one didn't come
+  asking: boolean // again, by "Try again"
+  again: () => void
+}
+
+// What a screen reads, once more at each `rev`. When that one doesn't come, what was there before stays.
+function useRead<T>(read: () => Promise<T>, rev: number): Reading & { value: T | undefined; set: (v: T) => void } {
+  const [value, set] = useState<T | undefined>(undefined)
+  const [failed, setFailed] = useState('')
+  const [asking, setAsking] = useState(false)
+  const [tries, setTries] = useState(0)
+  const turns = useRef({ asked: 0, heard: 0 })
+  useEffect(() => {
+    const turn = ++turns.current.asked
+    // An answer that comes after a newer one is out of date. One that comes before it is still the newest there is.
+    const hear = (why: string): boolean => {
+      if (turn < turns.current.heard) return false
+      turns.current.heard = turn
+      setFailed(why)
+      setAsking(false)
+      return true
+    }
+    read().then((v) => void (hear('') && set(v)), (e: Error) => void hear(whyNot(e)))
+  }, [rev, tries])
+  return { value, set, failed, asking, again: () => (setAsking(true), setTries((n) => n + 1)) }
+}
+
+function NotRead({ failed, asking, again }: Reading): ReactNode {
+  if (!failed) return null
+  return (
+    <div className="wk-lost" role="alert">
+      <p>{failed}</p>
+      <button className="btn btn--sm" aria-busy={asking} onClick={() => !asking && again()}>
+        {asking && <span className="wk-spin" />} {L('ui.wiki.tryAgain')}
+      </button>
+    </div>
+  )
 }
 
 // ---------- links ----------
@@ -194,14 +232,18 @@ let peekRev = -1
 function peek(title: string, rev: number): Promise<WikiPage | null> {
   if (rev !== peekRev) (peeks.clear(), (peekRev = rev))
   let p = peeks.get(title)
-  if (!p) peeks.set(title, (p = call('wikiPage', { title })))
+  if (!p) {
+    peeks.set(title, (p = call('wikiPage', { title })))
+    // Not kept when it didn't come: the next time the pointer rests there, it's asked again.
+    p.catch(() => peeks.delete(title))
+  }
   return p
 }
 
 function Peek({ title, rect }: { title: string; rect: DOMRect }): ReactNode {
   const rev = useStore((s) => s.wikiRev)
   const [page, setPage] = useState<WikiPage | null | undefined>(undefined)
-  useEffect(() => void peek(title, rev).then(setPage), [title, rev])
+  useEffect(() => void peek(title, rev).then(setPage, () => {}), [title, rev])
   if (page === undefined) return null
   const below = rect.top < 220
   const style = { left: Math.min(Math.max(12, rect.left + rect.width / 2 - 160), window.innerWidth - 332), ...(below ? { top: rect.bottom + 8 } : { bottom: window.innerHeight - rect.top + 8 }) }
@@ -834,8 +876,8 @@ export function WikiView(): ReactNode {
 const SEARCH_KEY = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K'
 
 function WikiShell({ view }: { view: WikiViewState }): ReactNode {
-  const data = useWikiData()
   const rev = useStore((s) => s.wikiRev)
+  const { value: data = null, ...asked } = useRead(async () => (await call('wiki')) as WikiData, rev)
   const admin = useStore(amAdmin)
   const [searching, setSearching] = useState(false)
   const [settings, setSettings] = useState(false)
@@ -844,8 +886,8 @@ function WikiShell({ view }: { view: WikiViewState }): ReactNode {
   const [only, setOnly] = useState<string | null>(null)
   const [pending, setPending] = useState<WikiChange[]>([])
   const [reading, setReading] = useState<WikiSource[]>([])
-  useEffect(() => void Promise.all([call('wikiChanges', { state: 'pending' }), call('wikiChanges', { state: 'conflict' })]).then(([a, b]) => setPending([...a, ...b].filter((c) => c.by !== 'review'))), [rev])
-  useEffect(() => void call('wikiSources').then((l) => setReading(l.filter((s) => s.status === 'reading'))), [rev])
+  useEffect(() => void Promise.all([call('wikiChanges', { state: 'pending' }), call('wikiChanges', { state: 'conflict' })]).then(([a, b]) => setPending([...a, ...b].filter((c) => c.by !== 'review')), () => {}), [rev])
+  useEffect(() => void call('wikiSources').then((l) => setReading(l.filter((s) => s.status === 'reading')), () => {}), [rev])
   const panel = !!(view.title || view.source || view.tab)
   // The panel over the whole map, to read a long page; it stays wide from page to page until it's shrunk or closed.
   const [wide, setWide] = useState(false)
@@ -885,6 +927,7 @@ function WikiShell({ view }: { view: WikiViewState }): ReactNode {
       const typing = (e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]')
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') return void (e.preventDefault(), setSearching(true))
       if (typing || e.metaKey || e.ctrlKey || e.altKey || searching || settings) return
+      if (e.key !== 'Escape' && isPageBehind()) return
       if (e.key === '/') setSearching(true)
       else if (e.key.toLowerCase() === 'n') navigate({ kind: 'wiki', edit: true, title: '' })
       else if (e.key.toLowerCase() === 'e' && view.title) navigate({ kind: 'wiki', title: view.title, edit: true })
@@ -910,6 +953,8 @@ function WikiShell({ view }: { view: WikiViewState }): ReactNode {
   }
 
   const count = data?.pages.length ?? 0
+  // Until the wiki comes, how many sources there are isn't known: it isn't none.
+  const sources = !data ? L('ui.wiki.sources') : data.sources === 1 ? L('ui.wiki.n1Source') : L('ui.wiki.sourcesSources', { sources: data.sources })
   const links = data?.graph.edges.length ?? 0
   const touched = useMemo(() => new Set(pending.flatMap((c) => c.ops.map((o) => o.page))), [pending])
   const kinds = useMemo(() => {
@@ -994,7 +1039,13 @@ function WikiShell({ view }: { view: WikiViewState }): ReactNode {
       )}
 
       {data && <WikiHeritage held={data.held ?? []} notice={!!data.heritage} />}
+      {(data || panel) && <NotRead {...asked} />}
       <div className="wk-stage" {...drop}>
+        {!data && !panel && asked.failed && (
+          <div className="wk-empty">
+            <NotRead {...asked} />
+          </div>
+        )}
         {data && count === 0 && !panel ? <WikiEmpty onImport={startImport} /> : data && <WikiCanvas graph={data.graph} selected={view.title} pending={touched} only={only} panel={panel} />}
         {panel && content && (
           <aside className={`wk-panel ${wide ? 'is-wide' : ''}`} key={JSON.stringify([view.title, view.tab, view.source])}>
@@ -1027,7 +1078,7 @@ function WikiShell({ view }: { view: WikiViewState }): ReactNode {
 
       <footer className="cal-foot wk-foot">
         <button className="text-btn" onClick={() => navigate({ kind: 'wiki', tab: 'sources' })}>
-          <Icon name="book" size={13} /> {data?.sources === 1 ? L('ui.wiki.n1Source') : L('ui.wiki.sourcesSources', { sources: data?.sources ?? 0 })}
+          <Icon name="book" size={13} /> {sources}
         </button>
         {admin && (
           <>
@@ -1683,17 +1734,17 @@ export function ChangeCard({ change, compact, bare }: { change: WikiChange; comp
           {change.state === 'conflict' && (
             <>
               <small className="muted">{L('ui.wiki.thisPageHasChangedRegenerate')}</small>
-              <button className="btn btn--primary btn--sm" onClick={() => act(call('wikiRedoChange', { id: change.id }))}>
+              <button className="btn btn--primary btn--sm" onClick={ownClick(() => act(call('wikiRedoChange', { id: change.id })))}>
                 {L('ui.wiki.regenerateChange')}
               </button>
             </>
           )}
           {change.state === 'pending' && (
-            <button className="btn btn--primary btn--sm" onClick={() => act(call('wikiApplyChange', { id: change.id }))}>
+            <button className="btn btn--primary btn--sm" onClick={ownClick(() => act(call('wikiApplyChange', { id: change.id })))}>
               <Icon name="check" size={13} /> {L('ui.wiki.approve')}
             </button>
           )}
-          <button className="btn btn--ghost btn--sm" onClick={() => act(call('wikiRefuseChange', { id: change.id }))}>
+          <button className="btn btn--ghost btn--sm" onClick={ownClick(() => act(call('wikiRefuseChange', { id: change.id })))}>
             {L('ui.wiki.reject')}
           </button>
         </div>
@@ -1726,14 +1777,13 @@ function PaneHead({ icon, title, lede, children }: { icon: IconName; title: stri
 
 function WikiPending(): ReactNode {
   const rev = useStore((s) => s.wikiRev)
-  const [list, setList] = useState<WikiChange[] | null>(null)
+  const { value: list, ...reading } = useRead(async () => (await Promise.all([call('wikiChanges', { state: 'pending' }), call('wikiChanges', { state: 'conflict' })])).flat().filter((c) => c.by !== 'review'), rev)
   const [recent, setRecent] = useState<WikiChange[]>([])
   const [showRecent, setShowRecent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  useEffect(() => void Promise.all([call('wikiChanges', { state: 'pending' }), call('wikiChanges', { state: 'conflict' })]).then(([a, b]) => setList([...a, ...b].filter((c) => c.by !== 'review'))), [rev])
-  useEffect(() => void call('wikiChanges', {}).then((all) => setRecent(all.filter((c) => c.state !== 'pending' && c.state !== 'conflict' && c.by !== 'review').slice(0, 12))), [rev])
-  if (!list) return null
+  useEffect(() => void call('wikiChanges', {}).then((all) => setRecent(all.filter((c) => c.state !== 'pending' && c.state !== 'conflict' && c.by !== 'review').slice(0, 12)), () => {}), [rev])
+  if (!list) return <NotRead {...reading} />
   return (
     <div className="wk-pane">
       <PaneHead icon="hand" title={L('ui.wiki.waitingForYou')} lede={L('ui.wiki.reviewProposedEditsToExisting')}>
@@ -1743,6 +1793,7 @@ function WikiPending(): ReactNode {
           </button>
         )}
       </PaneHead>
+      <NotRead {...reading} />
       {error && <p className="field__error">{error}</p>}
       {list.length === 0 ? (
         <div className="wk-calm">
@@ -1782,9 +1833,8 @@ const FINDING_ORDER: WikiFinding['kind'][] = ['git', 'contradiction', 'stale', '
 
 function WikiReviewPane(): ReactNode {
   const rev = useStore((s) => s.wikiRev)
-  const [r, setR] = useState<WikiReview | null>(null)
-  useEffect(() => void call('wikiReview').then(setR), [rev])
-  if (!r) return null
+  const { value: r, set: setR, ...reading } = useRead<WikiReview>(() => call('wikiReview'), rev)
+  if (!r) return <NotRead {...reading} />
   const sorted = [...r.findings].sort((a, b) => FINDING_ORDER.indexOf(a.kind) - FINDING_ORDER.indexOf(b.kind))
   const md = (t: string): ReactNode => (
     <Markdown urlTransform={safeUrl} components={{ ...mdLinks(), p: (p) => <span>{p.children}</span> }}>{wikiLinks(t)}</Markdown>
@@ -1806,6 +1856,7 @@ function WikiReviewPane(): ReactNode {
           {r.running ? <span className="wk-spin" /> : <Icon name="spark" size={13} />} {r.running ? L('ui.wiki.reviewing') : L('ui.wiki.reviewNow')}
         </button>
       </PaneHead>
+      <NotRead {...reading} />
       {r.error && <p className="field__error">{L('ui.wiki.lastReviewCouldntReadThe', { error: r.error })}</p>}
       {!r.at && !r.running && sorted.length === 0 && (
         <div className="wk-checks">
@@ -1999,12 +2050,12 @@ function AddSources({ errors: dropped }: { errors: string[] }): ReactNode {
 
 function WikiSources({ errors }: { errors: string[] }): ReactNode {
   const rev = useStore((s) => s.wikiRev)
-  const [list, setList] = useState<WikiSource[] | null>(null)
-  useEffect(() => void call('wikiSources').then(setList), [rev])
+  const { value: list, ...reading } = useRead(() => call('wikiSources'), rev)
   return (
     <div className="wk-pane">
       <PaneHead icon="book" title={L('ui.wiki.sources')} lede={L('ui.wiki.curatorUsesTheseSourcesTo')} />
       <AddSources errors={errors} />
+      <NotRead {...reading} />
       {list && list.length > 0 && (
         <div className="wk-sources">
           {list.map((s) => (
@@ -2037,20 +2088,21 @@ function download(file: { name: string; data: string } | null): void {
 
 function WikiSourceView({ id }: { id: string }): ReactNode {
   const rev = useStore((s) => s.wikiRev)
-  const [src, setSrc] = useState<(WikiSource & { text: string }) | null | undefined>(undefined)
+  const { value: src, ...reading } = useRead<(WikiSource & { text: string }) | null>(() => call('wikiSource', { id }), rev)
   // Admins of a team may delete a source for good (the pages made from it stay); one person alone sees it as always.
   const canRemove = useStore((s) => amAdmin(s) && s.people.length > 1)
   const [removing, setRemoving] = useState(false)
-  useEffect(() => void call('wikiSource', { id }).then(setSrc), [id, rev])
-  if (src === undefined) return null
+  if (src === undefined) return <NotRead {...reading} />
   if (!src)
     return (
       <div className="wk-read">
+        <NotRead {...reading} />
         <p className="muted">{L('ui.wiki.thisSourceNoLongerExists')}</p>
       </div>
     )
   return (
     <div className="wk-read">
+      <NotRead {...reading} />
       <button className="text-btn wk-back" onClick={() => navigate({ kind: 'wiki', tab: 'sources' })}>
         ← {L('ui.wiki.sources')}
       </button>
@@ -2086,7 +2138,7 @@ function WikiSourceView({ id }: { id: string }): ReactNode {
         )}
         {canRemove &&
           (removing ? (
-            <button className="btn btn--sm btn--danger" onClick={() => void call('wikiRemoveSource', { id: src.id }).then(() => navigate({ kind: 'wiki', tab: 'sources' }))}>
+            <button className="btn btn--sm btn--danger" onClick={ownClick(() => void call('wikiRemoveSource', { id: src.id }).then(() => navigate({ kind: 'wiki', tab: 'sources' })))}>
               {L('ui.wiki.deletePermanentlyKeepPages')}
             </button>
           ) : (
@@ -2187,22 +2239,52 @@ function sourcesIn(body: string): { file: string; label: string }[] {
   return [...out].map(([file, label]) => ({ file, label }))
 }
 
+// Hidden, it leaves the page with what it asked: an answer on its way doesn't open it again.
+function WikiHistory({ page }: { page: WikiPage }): ReactNode {
+  const rev = useStore((s) => s.wikiRev)
+  const who = useWho()
+  const { value: history = [], ...reading } = useRead(() => call('wikiHistory', { title: page.title }), rev)
+  const [error, setError] = useState('')
+  return (
+    <section className="wk-page__more">
+      <h5>{L('ui.wiki.history')}</h5>
+      <NotRead {...reading} />
+      {error && <p className="field__error">{error}</p>}
+      <ol className="wk-history">
+        {history.map((v) => (
+          <li key={v.id}>
+            <Who by={v.by} size={18} />
+            <span>
+              <b>{who(v.by)}</b> {v.action === 'create' ? L('ui.wiki.wrote') : v.action === 'delete' ? L('ui.wiki.deleted') : L('ui.wiki.changed')}
+              <small>
+                {when(v.at)}
+                {v.reason ? ` · ${v.reason}` : ''}
+              </small>
+            </span>
+            {v.after !== null && v.after !== page.body && (
+              <button className="text-btn" onClick={() => void call('wikiRestore', { id: v.id }).then(() => setError(''), (e: Error) => setError(e.message))}>
+                {L('ui.wiki.restore')}
+              </button>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
 function WikiPageView({ title, data }: { title: string; data: WikiData | null }): ReactNode {
   const rev = useStore((s) => s.wikiRev)
   const who = useWho()
-  const [page, setPage] = useState<WikiPage | null | undefined>(undefined)
-  const [history, setHistory] = useState<WikiVersion[] | null>(null)
+  const { value: page, ...reading } = useRead(() => call('wikiPage', { title }), rev)
+  const [history, setHistory] = useState(false)
   const [sources, setSources] = useState<WikiSource[]>([])
-  const [error, setError] = useState('')
-  useEffect(() => void call('wikiPage', { title }).then(setPage), [title, rev])
-  useEffect(() => void call('wikiSources').then(setSources), [rev])
-  useEffect(() => {
-    if (history) void call('wikiHistory', { title }).then(setHistory)
-  }, [rev])
-  if (page === undefined) return null
+  useEffect(() => void call('wikiSources').then(setSources, () => {}), [rev])
+  if (page === undefined) return <NotRead {...reading} />
   if (page === null)
     return (
       <div className="wk-read">
+        <NotRead {...reading} />
         <h1 className="wk-read__title">{title}</h1>
         <p className="muted">{L('ui.wiki.thisPageDoesntExistYet')}</p>
         <button className="btn btn--primary" onClick={() => navigate({ kind: 'wiki', title, edit: true })}>
@@ -2223,6 +2305,7 @@ function WikiPageView({ title, data }: { title: string; data: WikiData | null })
   const kindOf = (t: string): string => data?.pages.find((p) => p.title === t)?.kind ?? ''
   return (
     <article className="wk-page" style={{ ['--k' as string]: kindColor(page.kind) }}>
+      <NotRead {...reading} />
       <div className="wk-page__kicker">
         <KindPill kind={page.kind} />
         <span className="wk-page__meta">
@@ -2267,37 +2350,13 @@ function WikiPageView({ title, data }: { title: string; data: WikiData | null })
           })}
         </section>
       )}
-      {history && (
-        <section className="wk-page__more">
-          <h5>{L('ui.wiki.history')}</h5>
-          {error && <p className="field__error">{error}</p>}
-          <ol className="wk-history">
-            {history.map((v) => (
-              <li key={v.id}>
-                <Who by={v.by} size={18} />
-                <span>
-                  <b>{who(v.by)}</b> {v.action === 'create' ? L('ui.wiki.wrote') : v.action === 'delete' ? L('ui.wiki.deleted') : L('ui.wiki.changed')}
-                  <small>
-                    {when(v.at)}
-                    {v.reason ? ` · ${v.reason}` : ''}
-                  </small>
-                </span>
-                {v.after !== null && v.after !== page.body && (
-                  <button className="text-btn" onClick={() => void call('wikiRestore', { id: v.id }).then(() => setError(''), (e: Error) => setError(e.message))}>
-                    {L('ui.wiki.restore')}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
+      {history && <WikiHistory page={page} />}
 
       <footer className="wk-page__tools">
         <button className="btn btn--primary btn--sm" title={L('ui.wiki.editE')} onClick={() => navigate({ kind: 'wiki', title: page.title, edit: true })}>
           <Icon name="edit" size={13} /> {L('ui.wiki.edit')}
         </button>
-        <button className="btn btn--ghost btn--sm" onClick={() => (history ? setHistory(null) : void call('wikiHistory', { title: page.title }).then(setHistory))}>
+        <button className="btn btn--ghost btn--sm" onClick={() => setHistory(!history)}>
           <Icon name="clock" size={13} /> {history ? L('ui.wiki.hideHistory') : L('ui.wiki.history')}
         </button>
         <span className="grow" />
@@ -2314,27 +2373,35 @@ function WikiPageView({ title, data }: { title: string; data: WikiData | null })
 function WikiEditor({ title }: { title?: string }): ReactNode {
   const schemaMode = title === undefined
   const [page, setPage] = useState<WikiPage | null>(null)
-  const [loaded, setLoaded] = useState(false)
+  const [loaded, setLoaded] = useState(title === '')
   const [name, setName] = useState(title ?? '')
   const [kind, setKind] = useState('')
   const [body, setBody] = useState('')
   const [kinds, setKinds] = useState<string[]>(DEFAULT_KINDS())
   const [error, setError] = useState('')
+  const { value: there, ...reading } = useRead(async () => (schemaMode ? { schema: await call('wikiSchema') } : { page: title ? await call('wikiPage', { title }) : null }), 0)
+  // Once: whatever comes later doesn't go over what the person is writing.
   useEffect(() => {
-    if (schemaMode) {
-      void call('wikiSchema').then((t) => (setBody(t), setLoaded(true)))
-      return
-    }
-    void call('wiki').then((w) => setKinds([...new Set([...DEFAULT_KINDS(), ...w.kinds])]))
-    if (!title) return setLoaded(true)
-    void call('wikiPage', { title }).then((p) => {
-      setPage(p)
-      if (p) (setName(p.title), setKind(p.kind), setBody(p.body.replace(/^\s*\n/, '')))
-      else setBody('')
-      setLoaded(true)
-    })
-  }, [])
-  if (!loaded) return null
+    if (!there || loaded) return
+    const p = there.page
+    if (p) (setPage(p), setName(p.title), setKind(p.kind), setBody(p.body.replace(/^\s*\n/, '')))
+    else setBody(there.schema ?? '')
+    setLoaded(true)
+  }, [there])
+  // Only offered: without the wiki's own kinds, the usual ones are here.
+  const askKinds = (): void => void (!schemaMode && call('wiki').then((w) => setKinds([...new Set([...DEFAULT_KINDS(), ...w.kinds])]), () => {}))
+  useEffect(askKinds, [])
+  // Nothing to write on, and no "Save": what is there now wasn't read, and would be written over.
+  if (!loaded)
+    return reading.failed ? (
+      <Sheet
+        fill
+        title={title ?? L('ui.wiki.wikiSchema')}
+        back={{ label: L('ui.wiki.back'), onClick: () => navigate(title ? { kind: 'wiki', title } : { kind: 'wiki' }) }}
+      >
+        <NotRead {...reading} again={() => (reading.again(), askKinds())} />
+      </Sheet>
+    ) : null
   const save = (): void => {
     setError('')
     if (schemaMode) return void call('wikiSaveSchema', { text: body }).then(() => navigate({ kind: 'wiki' }))

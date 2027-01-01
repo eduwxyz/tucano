@@ -18,7 +18,7 @@ A aba **Sessões** lista onde o navegador de cada agente está logado: num time,
 O agente pede no chat, num card com o nome da chave (ou o site) e o motivo. Qualquer pessoa da conversa cola ali: vai direto pro Cofre, sem passar pela conversa nem pelo agente, que continua sozinho. Colada, fica entre as suas (só um admin marca **Salvar no time**). Se a chave já existe, o card oferece **Liberar**: a do time, só um admin.
 
 ## Quem pode usar
-Uma chave nova não vale pra nenhum agente. Na própria chave (Editar) ou na página do agente (**Ferramentas › Chaves do Cofre**), marque quem pode usar. Com uma chave que não é dele, o agente não roda o comando e fica sabendo quais tem.
+Uma chave nova não vale pra nenhum agente. Na própria chave (Editar) ou na página do agente (**Computador › Chaves do Cofre**), marque quem pode usar. Com uma chave que não é dele, o agente não roda o comando e fica sabendo quais tem.
 
 ## Pedir aprovação a cada uso
 Ligado numa chave, todo comando que a usa espera alguém aprovar, com o comando inteiro à vista. Bom pra chaves de dinheiro ou produção. Uma chave assim não entra num serviço.
