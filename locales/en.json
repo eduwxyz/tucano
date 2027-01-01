@@ -957,6 +957,7 @@
   "core.engines.antigravity.antigravityCliIsntInstalled": "Antigravity CLI isn't installed. See Settings.",
   "core.engines.antigravity.antigravityEndedWithoutA": "Antigravity ended without a reply ({hasStatus, select, true {{status}} other {?}}).",
   "core.engines.antigravity.antigravityExitedWithout": "Antigravity exited without a reply (code {hasCode, select, true {{code}} other {?}}).",
+  "core.engines.antigravity.antigravityHasNoModel": "Antigravity doesn't offer the model {model} to your account any more. Choose another one in the agent's settings.",
   "core.engines.antigravity.antigravityIsntSignedInOpen": "Antigravity isn't signed in. Open a terminal, run agy and sign in with your Google account.",
   "core.engines.antigravity.antigravityStoppedOnDenied": "Antigravity stopped because a tool permission was denied ({actions}).",
   "core.engines.antigravity.noteFromTucanoAttachedImages": "\n\n(Note from Tucano: attached images reach you by name only, as [attached image: name], because Antigravity CLI doesn't take images with the message. To see one, call the view_image tool with that name before answering about it.)",
