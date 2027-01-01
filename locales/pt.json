@@ -10873,6 +10873,7 @@
   "ui.wiki.saving": "Guardando…",
   "ui.wiki.searchAPersonAProjectADecision": "Buscar uma pessoa, um projeto, uma decisão…",
   "ui.wiki.searchSearchkey": "Buscar ({searchKey})",
+  "ui.wiki.serverDidntAnswer": "O servidor não respondeu, então não deu pra ler.",
   "ui.wiki.setUp": "Configurar…",
   "ui.wiki.sharedKnowledgeLinkedTogether": "Tudo o que você sabe, num lugar só",
   "ui.wiki.showAll": "Ver tudo",

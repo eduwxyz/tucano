@@ -11247,6 +11247,13 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 .wk-zoom button + button { border-left: 1px solid var(--border); }
 .wk-zoom button:hover { background: var(--hover); color: var(--text); }
 
+/* What the server didn't send, and the way to ask again. */
+.wk-lost { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
+.wk-lost p { margin: 0; color: var(--danger); font-size: 13.5px; }
+.sheet > .wk-lost { margin: -4px 32px 12px; }
+.wk-panel > .wk-lost { margin: 60px 36px 0; }
+.wk-pane > .wk-lost { margin: 0; }
+.wk-empty .wk-lost { flex-direction: column; gap: 14px; margin: 0; }
 .wk-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 0 28px; text-align: center; }
 .wk-empty > * { max-width: 540px; }
 .wk-empty__art { width: 360px; max-width: 100%; overflow: visible; margin-bottom: 6px; }
