@@ -3,13 +3,14 @@ import { hasMonthlyLimit } from '../../../shared/limits'
 import { examples, type AvatarDefinition } from 'open-bot-avatar'
 import { mountAvatar, type AvatarOptions, type MountedAvatar } from 'open-bot-avatar/dom'
 import { useEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from 'react'
-import type { Agent, AgentColor } from '../store'
+import { useStore, type Agent, type AgentColor } from '../store'
 import type { AvatarFinish } from '../../../shared/types'
 import gallery from '../assets/bot-avatars.json'
 import { FACE } from '../../../shared/felt'
 import { CHEER_MS, hasFelt } from '../felt'
 import { AgentHat } from './AgentHat'
 import { FeltAvatar } from './Felt'
+import { Tuco } from './Tuco'
 
 const PATHS: Record<string, ReactNode> = {
   hash: <path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" />,
@@ -220,10 +221,15 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }): Re
 export const SNOW_EVENT = 'tucano:snow'
 const letItSnow = (): void => void window.dispatchEvent(new Event(SNOW_EVENT))
 
+// Whether this person put Tuco in the toucan's place (Settings > Appearance).
+const useTuco = (): boolean => useStore((s) => !!s.settings.tucoMascot)
+
 // The Tuca wears the app's own toucan: he belongs to the app, not to the team.
 // busy: his lower beak goes while he works; happy: one squint when he's done.
 // The hat shows only at Christmas (styles.css, :root[data-holiday]).
-export function TucaMark({ size = 32, busy, happy }: { size?: number; busy?: boolean; happy?: boolean }): ReactNode {
+// asks: he is waiting on the person (only Tuco shows it).
+export function TucaMark({ size = 32, busy, happy, asks }: { size?: number; busy?: boolean; happy?: boolean; asks?: boolean }): ReactNode {
+  if (useTuco()) return <Tuco size={size} busy={busy} happy={happy} asks={asks} onHat={letItSnow} />
   return (
     <svg className={`avatar avatar--tuca ${busy ? 'is-busy' : ''} ${happy ? 'is-happy' : ''}`} width={size} height={size} viewBox="0 0 100 100" aria-label="Tuca">
       <defs>
@@ -269,6 +275,7 @@ export function useJustEnded(on: boolean, ms: number): boolean {
 
 // The toucan asleep: an empty page with nothing waiting. The z's drift up.
 export function SleepingToucan({ size = 120 }: { size?: number }): ReactNode {
+  if (useTuco()) return <Tuco size={size} asleep />
   return (
     <svg className="sleeping-toucan" width={size} height={size} viewBox="0 0 200 200" aria-hidden>
       <g className="tuca__hat">
@@ -346,11 +353,12 @@ function DrawnAvatar({ definition, color, finish, size, busy, happy, still }: { 
 
 // busy: the face's eyes read, left to right, while the agent works, and a drawn avatar takes its working state.
 // Otherwise they blink now and then. Right after the work ends, a happy look. A picture wins over a drawn
-// avatar, and both over the face. asks: it is waiting on the person (only the plush shows it).
+// avatar, and both over the face. asks: it is waiting on the person (only the plush and Tuco show it).
 export function AgentAvatar({ agent, size = 32, busy, still, asks }: { agent: Pick<Agent, 'name' | 'color'> & Partial<Pick<Agent, 'kind' | 'customColor' | 'picture' | 'avatar' | 'avatarFinish'>>; size?: number; busy?: boolean; still?: boolean; asks?: boolean }): ReactNode {
   const inFelt = !agent.picture && agent.avatarFinish === 'felt' && !!agent.avatar && hasFelt(agent.avatar.id)
-  const happy = useJustEnded(!!busy, inFelt ? CHEER_MS : 600)
-  if (agent.kind === 'tuca') return <TucaMark size={size} busy={busy} happy={happy} />
+  const tuco = useTuco() && agent.kind === 'tuca' // he takes his time to say it's done, as the plush does
+  const happy = useJustEnded(!!busy, inFelt || tuco ? CHEER_MS : 600)
+  if (agent.kind === 'tuca') return <TucaMark size={size} busy={busy} happy={happy} asks={asks} />
   // The default face without a finish is the plain square below, as it always was.
   if (!agent.picture && agent.avatar && (agent.avatarFinish || agent.avatar.id !== FACE.id))
     return (

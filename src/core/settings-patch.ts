@@ -30,6 +30,7 @@ const RULES: Partial<Record<keyof Settings, { kind: Kind; max: number; nullable?
   theme: { kind: ['system', 'light', 'dark'], max: 20 },
   skin: { kind: SKINS, max: 20, nullable: true },
   holidayDecor: { kind: 'boolean', max: 10, nullable: true },
+  tucoMascot: { kind: 'boolean', max: 10, nullable: true },
   language: { kind: [...LANGS, PSEUDO], max: 10 },
   viewMode: { kind: ['leve', 'completo'], max: 20, nullable: true },
   openAtLogin: { kind: 'boolean', max: 10, nullable: true },

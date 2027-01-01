@@ -15,12 +15,14 @@ import { homedir, hostname } from 'node:os'
 import { L, langOf, setLang, type Lang } from '../shared/lang'
 import { chirpOf, type BrowserOp, type Settings } from '../shared/types'
 import { isHolidaySeason } from '../shared/holiday'
+import { appIconFile } from '../shared/mascot'
 import { frameMayLeave, MINI_APP_CSP, wrapMiniApp } from '../shared/mini-app-kit'
 import { appMayCheck, appMayHave, isAppPage, isOutsideLink } from '../shared/links'
 import { Browsers } from './browser'
 import { Servers } from './servers'
 import { thisDevice } from './redeem'
 import { placeOf, serverNote, type DesktopPlaces } from '../shared/servers'
+import { launchersOf, setLauncherIcon } from './launcher-icon'
 import { shrinkPicture } from './shrink'
 import { artifactImagePath, fileNameFor, freeName, imageBytesOf, mimeOfImage } from './image-bytes'
 import { bundleOf, moveFromAgentDesk, type Moved } from './migrate'
@@ -206,6 +208,7 @@ type CoreRequest =
   | { type: 'login_item'; open: boolean }
   | { type: 'dock'; hide: boolean }
   | { type: 'holiday'; on: boolean }
+  | { type: 'mascot'; tuco: boolean }
   | { type: 'busy'; busy: boolean }
   | { type: 'lang'; lang: Lang }
   | { type: 'screenshot'; id: string; url: string; width: number; height: number; fullPage: boolean }
@@ -341,24 +344,29 @@ function setDock(hide: boolean): void {
   if (hide) app.dock.hide()
   else void app.dock.show()
 }
-// Christmas (shared/holiday.ts): the Dock's toucan wears the hat while the season lasts and the
-// default workspace's switch is on. Checked again every hour, so it comes off on January 7th.
-let holidayWanted = false
-let holidayIcon = false
-let holidayTimer: ReturnType<typeof setInterval> | undefined
-function setHolidayIcon(on: boolean): void {
-  if (process.platform !== 'darwin' || !app.dock) return
-  holidayWanted = on
+// The app's icon while it runs. Christmas (shared/holiday.ts): the Dock's toucan wears the hat while the
+// season lasts and the default workspace's switch is on. Checked again every hour, so it comes off on
+// January 7th. The same workspace says whether the toucan is Tuco, on every system.
+const iconWants = { holiday: false, tuco: false }
+let appIcon = appIconFile(false, false)
+let iconTimer: ReturnType<typeof setInterval> | undefined
+function setAppIcon(wants: Partial<typeof iconWants>): void {
+  const mac = process.platform === 'darwin'
+  Object.assign(iconWants, wants)
   const apply = (): void => {
-    const wear = holidayWanted && isHolidaySeason(new Date())
-    if (wear === holidayIcon) return
-    const image = nativeImage.createFromPath(resource(wear ? 'icon-natal.png' : 'icon.png'))
+    const file = appIconFile(iconWants.tuco, mac && iconWants.holiday && isHolidaySeason(new Date()))
+    if (file === appIcon) return
+    const image = nativeImage.createFromPath(resource(file))
     if (image.isEmpty()) return
-    app.dock?.setIcon(image)
-    holidayIcon = wear
+    if (mac) app.dock?.setIcon(image)
+    else for (const win of BrowserWindow.getAllWindows()) win.setIcon(image)
+    appIcon = file
   }
   apply()
-  holidayTimer ??= setInterval(apply, 60 * 60 * 1000)
+  if (mac) iconTimer ??= setInterval(apply, 60 * 60 * 1000)
+  // The launcher has the name of the app's command (package.json, executableName).
+  if (process.platform === 'linux' && wants.tuco !== undefined && app.isPackaged && !launch.qa)
+    setLauncherIcon(launchersOf(basename(process.execPath)), resource(appIconFile(wants.tuco, false)), join(dataDir(), 'launcher-icon.png'), process.env['APPIMAGE'] ?? process.execPath, wants.tuco)
 }
 // The tray's Show in Dock: the setting is the default workspace's, so its core keeps it and says
 // so back (a 'dock' message), the way the switch in Settings does.
@@ -475,7 +483,9 @@ function handleCore(child: UtilityProcess, msg: CoreRequest, workspace: Workspac
   } else if (msg.type === 'dock') {
     if (workspace.isDefault) setDock(msg.hide)
   } else if (msg.type === 'holiday') {
-    if (workspace.isDefault) setHolidayIcon(msg.on)
+    if (workspace.isDefault) setAppIcon({ holiday: msg.on })
+  } else if (msg.type === 'mascot') {
+    if (workspace.isDefault) setAppIcon({ tuco: msg.tuco })
   } else if (msg.type === 'busy') {
     runtime.busy = msg.busy
     syncBusy()
@@ -1075,7 +1085,7 @@ function createWindow(): BrowserWindow {
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     // Off a Mac the menu lives in the window: hidden until Alt, so the app looks the same.
     autoHideMenuBar: process.platform !== 'darwin',
-    ...(process.platform === 'linux' ? { icon: resource('icon.png') } : {}),
+    ...(process.platform === 'linux' || iconWants.tuco ? { icon: resource(appIcon) } : {}),
     trafficLightPosition: { x: 16, y: 18 },
     backgroundColor: windowBackground(),
     webPreferences: {

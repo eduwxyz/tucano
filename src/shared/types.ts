@@ -841,6 +841,7 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark'
   skin?: Skin // the look Completo wears: its colors and the landscape over the sidebar (src/shared/skins.ts). Unset: DEFAULT_SKIN
   holidayDecor?: boolean // Christmas: the hat, the snow and red for orange, Dec 1 to Jan 6 (shared/holiday.ts); unset: on
+  tucoMascot?: boolean // Tuco in the toucan's place: the app's mark, asleep on an empty page, and the app's icon; unset: off
   language: Lang // the app's, and the language agents answer in
   emailReminderAt?: number
   viewMode?: 'leve' | 'completo' // how the app shows itself to this person: Leve (simple, no technical parts) or Completo (everything). Unset: Completo

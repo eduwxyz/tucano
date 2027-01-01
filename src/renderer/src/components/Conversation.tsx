@@ -1187,7 +1187,8 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
             </span>
           ) : agent ? (
             <AgentCardButton agentId={agent.id} className="msg__face" tabIndex={-1} label={L('ui.conversation.nameSProfile', { name: agent.name })}>
-              <AgentAvatar agent={agent} size={34} busy={message.run?.status === 'working'} />
+              {/* Only the Tuca calls from here (Tuco does it): the plush does it from its row in the sidebar. */}
+              <AgentAvatar agent={agent} size={34} busy={message.run?.status === 'working'} asks={agent.kind === 'tuca' && (message.run?.status === 'waiting_input' || message.run?.status === 'waiting_approval')} />
             </AgentCardButton>
           ) : (
             <PersonAvatar id={message.author.kind === 'person' ? message.author.id : undefined} initials={ghost ? 'A' : other ? initials(other) : me.initials} size={34} />
