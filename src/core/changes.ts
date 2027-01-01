@@ -365,6 +365,11 @@ export function touchedBy(m: Worked, read: Read, now: number, asked = now, other
     // A step sure to have written the file: it didn't fail, and what it says fits no other file changed there better.
     const surelyWrote = (s: Ran, { path }: FileChange): boolean =>
       text(s).includes(nameOf(path)) && may(s) && s.status !== 'error' && written(s).some((to) => fits(to, path) && there(to, s) && !read.files.some((f) => f.path.length > path.length && fits(to, f.path)))
+    // A step that may be at this file, and not at one of the same name in another copy.
+    const atIt = (s: Ran, { path }: FileChange): boolean => {
+      const named = written(s).filter((to) => nameOf(to) === nameOf(path))
+      return (named.length > 0 ? named : [path]).some((to) => there(to, s))
+    }
     const during = (f: FileChange, since = asked): Ran[] =>
       ran.filter(
         (s) =>
@@ -377,7 +382,7 @@ export function touchedBy(m: Worked, read: Read, now: number, asked = now, other
     return {
       names,
       worksOn: (f) => said.includes(nameOf(f.path)) || wrote.some((s) => mayHaveWritten(s, f.path)),
-      nearerThan: (named, f) => (named ? during(f).some((s) => surelyWrote(s, f)) : names(f) && during(f).some(may)),
+      nearerThan: (named, f) => (named ? during(f).some((s) => surelyWrote(s, f)) : names(f) && during(f).some((s) => may(s) && atIt(s, f))),
       during,
       took: (f) => names(f) && /\b(rm|del|unlink|mv)\b/.test(all)
     }

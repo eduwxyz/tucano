@@ -307,6 +307,22 @@ describe('whose a file is when the place is slow to tell', () => {
     expect(toldLate(ranStep('bash', 'npx vitest run src/b.txt', 95_000, { ms: 10_000 }), [], shownAt(100_000, fixed))).toStrictEqual([])
   })
 
+  // Two copies of a project, side by side, have files of the same names.
+  it.each([
+    'cd copies/loja-x-2 && echo a > src/b.txt',
+    'echo a > copies/loja-x-2/src/b.txt',
+    'cd /w/copies/loja-x-2 && python3 fix.py src/b.txt',
+    'cd copies/loja-x-2 && cat src/b.txt && npm run build'
+  ])('of who never named it, beside one at work in the copy next to it: %s', (command) => {
+    const generated = ranStep('bash', 'cd copies/loja-x && npm run codegen', 99_900)
+    expect(touchedBy(generated, LATE, 103_000, 100_000, [ranStep('bash', command, 99_900)], [], 100_000, '/w/copies/loja-x')).toStrictEqual(FILE)
+  })
+
+  it.each(['cd copies/loja-x && echo a > src/b.txt', 'echo a >> copies/loja-x/src/b.txt', 'cd copies/loja-x && python3 fix.py src/b.txt'])('not of who never named it, beside one that wrote it in the same copy: %s', (command) => {
+    const generated = ranStep('bash', 'cd copies/loja-x && npm run codegen', 99_900)
+    expect(touchedBy(generated, LATE, 103_000, 100_000, [ranStep('bash', command, 99_900)], [], 100_000, '/w/copies/loja-x')).toStrictEqual([])
+  })
+
   it('of one that sent there what its tests printed', () => {
     expect(toldLate(ranStep('bash', 'npx eslint . > src/b.txt', 99_900), [ranStep('write_file', 'src/b.txt', 101_000)])).toStrictEqual(FILE)
   })
