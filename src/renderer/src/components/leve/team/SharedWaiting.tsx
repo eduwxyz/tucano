@@ -4,6 +4,7 @@
 import { useState, type ReactNode } from 'react'
 import { L } from '../../../../../shared/lang'
 import type { InboxDoc } from '../../../../../shared/docs'
+import { ownClick } from '../../../repeat-click'
 import { call } from '../../../rpc'
 import { navigate, personName, toast, useStore } from '../../../store'
 import { message as errorText } from '../../Invite'
@@ -83,7 +84,7 @@ function WaitingDoc({ item }: { item: InboxDoc }): ReactNode {
           </div>
         ) : (
           <div className="lvt-wait__acts">
-            <button className="lv-btn lv-btn--go" disabled={busy} onClick={() => decide(true)}>
+            <button className="lv-btn lv-btn--go" disabled={busy} onClick={ownClick(() => decide(true))}>
               {busy ? L('ui.leve.team.sharedWaiting.approving') : L('ui.leve.team.sharedWaiting.approve')}
             </button>
             <button className="lv-btn" disabled={busy} onClick={() => setAsking(true)}>

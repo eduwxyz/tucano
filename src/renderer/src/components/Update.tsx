@@ -2,7 +2,6 @@
 // Settings, and what's new once it's running. The main process looks and downloads (src/main/updates.ts).
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import Markdown from 'react-markdown'
-import changelog from '../../../../CHANGELOG.md?raw'
 import { L, lang, locale } from '../../../shared/lang'
 import { newsPages, newsSince, shouldMarkSeen, type NewsPage } from '../../../shared/release-notes'
 import type { UpdateState } from '../../../shared/types'
@@ -93,38 +92,32 @@ export function status(u: UpdateState): string {
   }
 }
 
-export function UpdateSettings(): ReactNode {
+// What to do about the version there is, at the end of its line in Settings.
+export function UpdateActions(): ReactNode {
   const u = useUpdate()
   const working = useWorking()
   if (!u) return null
   const busy = u.status === 'checking' || u.status === 'downloading'
   return (
-    <div className="field">
-      <span className="hint">
-        {L('ui.update.youreOnVersionVersion', { version: u.version })}
-        {status(u)}
-        {u.status === 'ready' && working > 0 && ` ${workingNote(working)}`}
-      </span>
-      <div className="row">
-        {u.status === 'ready' ? (
-          <button className={`btn btn--sm ${working > 0 ? '' : 'btn--primary'}`} onClick={() => window.tucano.installUpdate()}>
-            {working > 0 ? L('ui.update.restartAnyway') : L('ui.update.restartAndUpdate')}
-          </button>
-        ) : (
-          <button className="btn btn--sm" disabled={u.status === 'off' || busy} onClick={() => window.tucano.checkUpdates()}>
-            {L('ui.update.checkForUpdates')}
-          </button>
-        )}
-        {u.status === 'error' && u.errorKind === 'other' && (
-          <a className="btn btn--sm btn--primary" href={`${RELEASES}/latest`} target="_blank" rel="noreferrer">
-            {L('ui.update.downloadFromReleases')}
-          </a>
-        )}
-        <a className="link" href={notes(u.status === 'ready' ? u.next : u.version)} target="_blank" rel="noreferrer">
-          {L('ui.update.releaseNotes')}
+    <>
+      <a className="link" href={notes(u.status === 'ready' ? u.next : u.version)} target="_blank" rel="noreferrer">
+        {L('ui.update.releaseNotes')}
+      </a>
+      {u.status === 'error' && u.errorKind === 'other' && (
+        <a className="btn btn--sm btn--primary" href={`${RELEASES}/latest`} target="_blank" rel="noreferrer">
+          {L('ui.update.downloadFromReleases')}
         </a>
-      </div>
-    </div>
+      )}
+      {u.status === 'ready' ? (
+        <button className={`btn btn--sm ${working > 0 ? '' : 'btn--primary'}`} onClick={() => window.tucano.installUpdate()}>
+          {working > 0 ? L('ui.update.restartAnyway') : L('ui.update.restartAndUpdate')}
+        </button>
+      ) : (
+        <button type="button" className="cx-pill" disabled={u.status === 'off' || busy} onClick={() => window.tucano.checkUpdates()}>
+          {L('ui.update.checkForUpdates')}
+        </button>
+      )}
+    </>
   )
 }
 
@@ -164,20 +157,34 @@ function NewsPageView({ p, titled }: { p: NewsPage; titled: boolean }): ReactNod
   )
 }
 
+// The history of versions is a tenth of the page's script, and only the first opening after an update
+// reads it, so it comes in a file of its own, asked for then.
+const readChangelog = (): Promise<string> => import('../../../../CHANGELOG.md?raw').then((m) => m.default)
+
 // After an update, once: what came in since the version I last saw (a new install saw its own).
 export function WhatsNew(): ReactNode {
   const looks = useLooksDue() // the looks are shown first, and then what else came
   const version = useUpdate()?.version
   const seen = useStore((s) => s.settings.seenVersion)
-  const news = useMemo(() => (version && seen !== version ? newsSince(changelog, version, seen) : []), [version, seen])
+  // Never for an older one: another app of the workspace on a newer version would write its own back, and
+  // the two would trade it forever.
+  const due = shouldMarkSeen(version, seen)
+  const [changelog, setChangelog] = useState<string>()
+  useEffect(() => {
+    if (!due || changelog !== undefined) return
+    let gone = false
+    // One that doesn't come leaves the version unseen: its news show on the next opening.
+    readChangelog().then((text) => !gone && setChangelog(text), () => {})
+    return () => void (gone = true)
+  }, [due, changelog])
+  const news = useMemo(() => (due && version && changelog !== undefined ? newsSince(changelog, version, seen) : []), [due, version, seen, changelog])
   const pages = useMemo(() => newsPages(news, lang() === 'pt'), [news])
   const [page, setPage] = useState(0)
   const [closed, setClosed] = useState(false)
-  // A newer version with nothing written: seen, quietly. Never an older one: another app of the
-  // workspace on a newer version would write its own back, and the two would trade it forever.
+  // A newer version with nothing written: seen, quietly.
   useEffect(() => {
-    if (shouldMarkSeen(version, seen) && news.length === 0) updateSettings({ seenVersion: version })
-  }, [version, seen, news.length])
+    if (due && changelog !== undefined && news.length === 0) updateSettings({ seenVersion: version })
+  }, [due, changelog, version, news.length])
   const open = !!version && !closed && !looks && news.length > 0
   // ← and → turn the pages (before the page's own keys: the routines' calendar turns weeks with them).
   useEffect(() => {

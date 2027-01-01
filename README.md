@@ -155,7 +155,7 @@ The first time Tucano saves a connector password, macOS asks whether it may use 
 
 On Linux and Windows, use **Ctrl** instead of **⌘**. Closing the window keeps Tucano running in the tray, by the clock (routines and triggers go on); quit it from the tray icon.
 
-- **Connect a tool:** **Connectors → Add**, paste the MCP server's address. OAuth servers open the browser; the others ask for a token. Then, on each agent's page, set its access to each connector.
+- **Connect a tool:** **Connectors**, find the service and press **Connect**, or make a **Custom connector** with an MCP server's address. OAuth servers open the browser; the others ask for a token. Then pick which agents use it.
 - **Archived agents** leave the sidebar and stop answering, but keep their history and receipts. Find them under **Archived** to bring them back.
 - **Approve from your phone:** connect the Telegram bot in **Settings → Phone**; approvals and questions arrive with their buttons.
 - **Missions**, in the sidebar, walk you through the rest by doing it: talk to your agent, approve something, connect an account, build a second agent, put something on autopilot, keep something that matters.

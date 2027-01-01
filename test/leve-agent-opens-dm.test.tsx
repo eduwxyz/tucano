@@ -6,7 +6,7 @@ import { act } from 'react'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, Conversation, Settings } from '../src/shared/types'
-import type { State } from '../src/renderer/src/store'
+import type { Panel, State } from '../src/renderer/src/store'
 import { setLang } from '../src/shared/lang'
 
 const { window, document } = parseHTML('<!doctype html><html><body><div id="root"></div></body></html>')
@@ -17,9 +17,12 @@ vi.mock('open-bot-avatar/dom', () => ({ mountAvatar: () => new Proxy({}, { get: 
 
 let fake: State
 const navigate = vi.fn()
+const openPanel = vi.fn((p: Panel | null) => {
+  if (p === null) fake = { ...fake, panel: null }
+})
 vi.mock('../src/renderer/src/store', async (original) => {
   const real = await original<typeof import('../src/renderer/src/store')>()
-  return { ...real, useStore: <T,>(select: (s: State) => T): T => select(fake), navigate: (v: unknown) => navigate(v) }
+  return { ...real, useStore: <T,>(select: (s: State) => T): T => select(fake), navigate: (v: unknown) => navigate(v), openPanel: (p: Panel | null) => openPanel(p) }
 })
 let refuse = false
 const call = vi.fn(async (method: string, p?: { agentId?: string }): Promise<unknown> => {
@@ -33,6 +36,7 @@ const { createRoot } = await import('react-dom/client')
 const { TeamPage } = await import('../src/renderer/src/components/leve/team/Team')
 const { LeveConversation } = await import('../src/renderer/src/components/leve/Chat')
 const { Colleague } = await import('../src/renderer/src/components/leve/Colleague')
+const { GroupTalk } = await import('../src/renderer/src/components/leve/team/Group')
 
 const agent = (id: string, name: string): Agent => ({ id, name, handle: id, role: 'Atendimento', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 0, used: 0, grants: {}, memory: 'auto', computer: false, archived: false }) as Agent
 const ana = agent('a1', 'Ana')
@@ -44,6 +48,7 @@ beforeEach(() => {
   setLang('pt')
   refuse = false
   navigate.mockClear()
+  openPanel.mockClear()
   call.mockClear()
   fake = { ...real.getState(), ready: true, agents: [ana], conversations: [dm, channel], messages: {}, approvals: [], routines: [], memories: [], skills: [], toasts: [], settings: { ...real.getState().settings, viewMode: 'leve' } as Settings }
   root = createRoot(document.getElementById('root')!)
@@ -106,5 +111,18 @@ describe("a colleague's page opened from the conversation", () => {
     expect(() => button('Conversa')).toThrow()
     await click(button('Início'))
     expect(navigate).toHaveBeenCalledWith({ kind: 'home' })
+  })
+})
+
+describe('a group in Leve', () => {
+  it('keeps the thread navigation reopened when switching to another group', async () => {
+    const group = (id: string, name: string): Conversation => ({ id, kind: 'channel', name, members: ['a1'], threads: true })
+    fake = { ...fake, conversations: [group('g1', 'Time'), group('g2', 'Outro')], view: { kind: 'conversation', id: 'g2' }, panel: null, messages: {} }
+    await draw(<GroupTalk key="g2" id="g2" />)
+    expect(document.querySelector('.lvt-group-page')).not.toBeNull()
+    fake = { ...fake, view: { kind: 'conversation', id: 'g1' }, panel: { kind: 'thread', id: 'x1' }, openThreads: { g1: 'x1' } }
+    await draw(<GroupTalk key="g1" id="g1" />)
+    expect(openPanel).not.toHaveBeenCalledWith(null)
+    expect(fake.panel).toEqual({ kind: 'thread', id: 'x1' })
   })
 })

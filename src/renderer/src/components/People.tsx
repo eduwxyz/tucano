@@ -36,6 +36,7 @@ import {
   type Person,
   type State
 } from '../store'
+import { useStillThere } from '../still-there'
 import { accessSummary, covers, restricted } from '../../../shared/access'
 import { toolWords } from './Conversation'
 import { confirmDialog } from './Dialogs'
@@ -140,7 +141,6 @@ export function PeoplePane(): ReactNode {
   return (
     <>
       <MeCard />
-      {windowless() && <PhoneCard />}
 
       <Card
         title={L('ui.people.peopleInThisTucano', { hasTeam: !!team, team })}
@@ -338,13 +338,14 @@ export function Qr({ text }: { text: string }): ReactNode {
   return <div className="device-qr" role="img" aria-label={L('ui.people.connectionQrCode')} dangerouslySetInnerHTML={{ __html: q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }) }} />
 }
 
-// On a server: the Tucano app on a phone signs in as me with a one-time code (src/server/pair-codes.ts).
-// Each phone gets a key of its own; removing someone ends all of theirs.
-function PhoneCard(): ReactNode {
+// A one-time link that signs another device in as me (src/server/pair-codes.ts), and the time it has left. Each device
+// gets a key of its own; removing someone ends all of theirs. `used`: one came in with it.
+export function usePairCode(): { code: PairCode | null; left: number; used: boolean; error: string; make: () => Promise<void>; drop: () => void } {
   const me = useStore(youPerson)
   const [code, setCode] = useState<PairCode | null>(null)
   const [now, setNow] = useState(Date.now())
   const [error, setError] = useState('')
+  const [used, setUsed] = useState(false)
   const devices = me?.devices ?? 0
   const [before, setBefore] = useState(devices)
   useEffect(() => {
@@ -354,17 +355,24 @@ function PhoneCard(): ReactNode {
   }, [code])
   // A new device of mine arrived (the people event counts keys): the code was used.
   useEffect(() => {
-    if (code && devices > before) setCode(null)
+    if (code && devices > before) (setCode(null), setUsed(true))
   }, [devices])
-  const make = (): void => {
+  const make = (): Promise<void> => {
     setError('')
+    setUsed(false)
     setBefore(devices)
-    void fetch('./pair/new', { method: 'POST' })
+    return fetch('./pair/new', { method: 'POST' })
       .then((r) => (r.ok ? (r.json() as Promise<PairCode>) : Promise.reject(new Error(String(r.status)))))
       .then((c) => (setCode(c), setNow(Date.now())))
       .catch(() => setError(L('ui.people.iCouldntMakeTheCodeTryAgain')))
   }
-  const left = code ? Math.max(0, Math.ceil((code.expiresAt - now) / 1000)) : 0
+  return { code, left: code ? Math.max(0, Math.ceil((code.expiresAt - now) / 1000)) : 0, used, error, make, drop: () => setCode(null) }
+}
+
+// On a server: the Tucano app on a phone signs in as me. Another computer has its own page (Computers.tsx Elsewhere).
+export function PairPhoneCard(): ReactNode {
+  const devices = useStore(youPerson)?.devices ?? 0
+  const { code, left, error, make, drop } = usePairCode()
   const copy = (text: string): void =>
     void navigator.clipboard.writeText(text).then(
       () => toast(L('ui.people.copied')),
@@ -376,7 +384,7 @@ function PhoneCard(): ReactNode {
       lead={L('ui.people.useTucanoOnAnIphoneWithYour')}
       action={
         !code ? (
-          <button className="btn btn--primary btn--sm" onClick={make}>
+          <button className="btn btn--primary btn--sm" onClick={() => void make()}>
             <Icon name="plus" size={14} /> {L('ui.people.makeACode')}
           </button>
         ) : undefined
@@ -386,7 +394,7 @@ function PhoneCard(): ReactNode {
         (left === 0 ? (
           <div className="row">
             <span className="small grow">{L('ui.people.thisCodeHasExpired')}</span>
-            <button className="btn btn--sm btn--primary" onClick={make}>
+            <button className="btn btn--sm btn--primary" onClick={() => void make()}>
               {L('ui.people.makeAnother')}
             </button>
           </div>
@@ -405,10 +413,7 @@ function PhoneCard(): ReactNode {
                 <button className="btn btn--sm btn--ghost" onClick={() => copy(code.link)}>
                   <Icon name="copy" size={13} /> {L('ui.people.copyTheAppLink')}
                 </button>
-                <button className="btn btn--sm btn--ghost" onClick={() => copy(code.browser)}>
-                  <Icon name="globe" size={13} /> {L('ui.people.copyTheBrowserLink')}
-                </button>
-                <button className="btn btn--sm btn--ghost" onClick={() => setCode(null)}>
+                <button className="btn btn--sm btn--ghost" onClick={drop}>
                   {L('ui.people.cancel')}
                 </button>
               </div>
@@ -478,7 +483,7 @@ function MeCard(): ReactNode {
   const others = people.filter((p) => p.id !== me?.id && !restricted(p)) // someone restricted covers for no one (see covers)
   const left = people.some((p) => p.id !== me?.id && restricted(p))
   const covering = me?.delegateTo && covers(me, personById({ people }, me.delegateTo)) ? personById({ people }, me.delegateTo) : undefined
-  const [to, setTo] = useState(others[0]?.id ?? '')
+  const { chosen: to, pick } = useStillThere(others.map((p) => p.id))
   const [until, setUntil] = useState(dateInput(Date.now() + 7 * 86_400_000))
   useEffect(() => {
     setName(me?.name ?? '')
@@ -541,7 +546,7 @@ function MeCard(): ReactNode {
             {!covering && left && <p className="access-cover-hint small">{L('ui.people.onlyPeopleWhoCanSeeTheWhole')}</p>}
             {!covering && (
               <div className="row row--center cover-row">
-                <select value={to} aria-label={L('ui.people.who')} onChange={(e) => setTo(e.target.value)}>
+                <select value={to} aria-label={L('ui.people.who')} onChange={(e) => pick(e.target.value)}>
                   {others.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}

@@ -82,21 +82,23 @@ import { laneSuffix, TEAM_LANE } from '../../shared/lane'
 import { requesterDecides } from '../../shared/actions'
 import { call, callWithTimeout, connect, disconnect } from './rpc'
 import { restoredIds, scopeSession, readSession, writeSession } from './session'
+import { keepDraft, scopeDrafts } from './drafts'
 import { hashToView, viewToHash } from './address'
 
 import type { MiniApp } from '../../shared/types'
+import { lentPage } from './lent'
 import type { ExecutionPage, ExecutionQuery, ExecutionStep, HookCheck, HookService, Routine as RoutineRow, RoutineCalls, TracesTest, TracesView } from '../../shared/types'
 import { FELT_LOOK } from '../../shared/felt'
 export * from '../../shared/types'
 
 export type View =
   | { kind: 'conversation'; id: string; message?: string } // `message`: scroll to it and flash it
-  | { kind: 'agent'; id: string; from?: string; study?: boolean } // from: the conversation it was opened from (Leve's way back); study: in Leve, its study's page
+  | { kind: 'agent'; id: string; from?: string; study?: boolean; back?: 'settings' } // back: opened from Settings, which is where its way back goes; from: the conversation it was opened from (Leve's way back); study: in Leve, its study's page
   | { kind: 'new-agent'; draft?: Agent; fromMessage?: string } // a draft from a Tuca card, to edit before creating
   | { kind: 'tuca'; from?: View; making?: boolean; byHand?: boolean } // the Tuca's screen; closing goes back to `from`. making: opened to make an agent, so the proposal is beside the chat. byHand: opened on the templates form ("Quem vai trabalhar com você?")
   | { kind: 'approvals' }
   | { kind: 'usage'; executions?: { agentId?: string; days?: number } } // `executions`: go to that list, filtered
-  | { kind: 'connectors'; mine?: boolean } // mine: in Leve, the reader's own accounts (Ajustes › Suas contas)
+  | { kind: 'connectors'; mine?: boolean; open?: string } // open: a connector's id, to land on its page; mine: in Leve, the reader's own accounts (Ajustes › Suas contas)
   | { kind: 'vault'; tab?: 'keys' | 'logins' | 'sessions' | 'log' } // the Cofre (components/Vault.tsx); in Leve, Logins guardados, and Onde você entrou for 'sessions'
   | { kind: 'memory' }
   | { kind: 'wiki'; title?: string; edit?: boolean; tab?: 'pages' | 'pending' | 'sources' | 'review'; source?: string } // the wiki's home (a tab), a page (being edited), or a source
@@ -131,6 +133,7 @@ export interface State {
   node: NodeInfo | null // this computer's lines to the servers it's lent to (Settings › Servers), as they change
   ready: boolean
   threadSeen: Record<string, number> // thread root id → when I last had it open (what came after is new)
+  openThreads: Record<string, string> // conversation id → the thread open in it, to reopen when it's back
   navOpen: boolean // on a phone, the sidebar slid in over the view
   view: View | null
   recents: string[]
@@ -224,6 +227,7 @@ let state: State = {
   node: null,
   ready: false,
   threadSeen: loadSeen(),
+  openThreads: {},
   wikiRev: 0,
   whatsappRev: 0,
   docsRev: 0,
@@ -844,12 +848,14 @@ function apply(e: CoreEvent): void {
       case 'routine':
         return { ...s, routines: upsert(s.routines, e.routine) }
       case 'conversation_removed': {
+        keepDraft(e.id, '')
         thoughts.clear(messagesIn(s, e.id).map((message) => message.id))
         const left = s.conversations.filter((c) => c.id !== e.id)
         const here = s.view?.kind === 'conversation' && s.view.id === e.id
         const first = left.find((c) => c.kind === 'channel') ?? left[0]
         const { [e.id]: _gone, ...messages } = s.messages
         const { [e.id]: _from, ...history } = s.history
+        const { [e.id]: _thread, ...openThreads } = s.openThreads
         // Never walk back (or forward) into a conversation that no longer exists.
         const notGone = (v: View): boolean => !(v.kind === 'conversation' && v.id === e.id)
         return {
@@ -858,22 +864,29 @@ function apply(e: CoreEvent): void {
           miniApps: s.miniApps.filter((a) => a.conversationId !== e.id),
           messages,
           history,
+          openThreads,
           navBack: s.navBack.filter(notGone),
           navForward: s.navForward.filter(notGone),
           view: here ? (first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' }) : s.view,
           panel: here ? null : s.panel,
+          panelUnder: here ? null : s.panelUnder,
           panelWide: here ? false : s.panelWide
         }
       }
       case 'messages_removed': {
+        for (const id of e.ids) keepDraft(id, '') // a deleted message's thread takes its draft along
         thoughts.clear(e.ids)
         const gone = new Set(e.ids)
         // Its thread closes with it, and the files that went leave the lists.
         const open = s.panel?.kind === 'thread' && gone.has(s.panel.id)
+        const underGone = s.panelUnder?.kind === 'thread' && gone.has(s.panelUnder.id)
+        const threadsGone = Object.values(s.openThreads).some((root) => gone.has(root))
         return {
           ...s,
           messages: { ...s.messages, [e.conversationId]: messagesIn(s, e.conversationId).filter((m) => !gone.has(m.id)) },
           artifacts: s.artifacts.filter((a) => !e.artifacts.includes(a.id)),
+          ...(threadsGone ? { openThreads: Object.fromEntries(Object.entries(s.openThreads).filter(([, root]) => !gone.has(root))) } : {}),
+          ...(underGone ? { panelUnder: null } : {}),
           ...(open ? { panel: null, panelWide: false } : {})
         }
       }
@@ -924,8 +937,14 @@ export async function start(): Promise<void> {
     if (thread) openThread(thread, message)
   })
   window.tucano.onNavigatePage?.((page) => {
+    if (page === 'skills') return navigate({ kind: page })
     if (page === 'servers') setTab('settings', 'servidores')
-    navigate({ kind: page === 'servers' ? 'settings' : page })
+    // The app's "Pick the agents", on the server it lends this computer to: that computer, and who uses it.
+    else {
+      setTab('settings', 'computador')
+      setTab(SETTINGS_SUB, lentPage(state))
+    }
+    navigate({ kind: 'settings' })
   })
   window.tucano.onCoreDown?.(() => {
     disconnect()
@@ -961,7 +980,9 @@ export async function start(): Promise<void> {
   await connect(apply)
   const snap = await call('snapshot')
   setStore((snap.storeCatalog ?? []).map(fromData))
-  scopeSession(workspace ? await workspace : undefined, snap.you)
+  const selected = workspace ? await workspace : undefined
+  scopeSession(selected, snap.you)
+  scopeDrafts(selected, snap.you)
   const resume = !web && !state.view && stillThere(hashToView(readSession('route')), snap)
   let route = ''
   let thread = readSession('thread')
@@ -1215,6 +1236,28 @@ const NAV_STEPS = 50 // how far back the history goes
 // back lands on the conversation itself, not on some old message.
 const cleanView = (v: View): View => (v.kind === 'conversation' ? { kind: 'conversation', id: v.id } : v)
 
+// The thread a panel shows, directly or under the file or service covering it.
+const threadShown = (panel: Panel | null, under: Panel | null): string | undefined =>
+  panel?.kind === 'thread' ? panel.id : under?.kind === 'thread' ? under.id : undefined
+
+// The map with one conversation's thread remembered, or the same map when nothing changes.
+const withOpenThread = (openThreads: Record<string, string>, id: string, thread: string | undefined): Record<string, string> => {
+  if (!id || openThreads[id] === thread) return openThreads
+  const next = { ...openThreads }
+  if (thread) next[id] = thread
+  else delete next[id]
+  return next
+}
+
+// Remember the thread open in the conversation being left, and reopen the thread of the one entered.
+const panelsFor = (s: State, view: View | undefined): Pick<State, 'openThreads' | 'panel' | 'panelWide' | 'panelUnder'> => {
+  const left = s.view?.kind === 'conversation' ? s.view.id : ''
+  const thread = left ? threadShown(s.panel, s.panelUnder) : undefined
+  const openThreads = withOpenThread(s.openThreads, left, thread)
+  const reopen = view?.kind === 'conversation' ? openThreads[view.id] : undefined
+  return { openThreads, panel: reopen ? { kind: 'thread', id: reopen } : null, panelWide: false, panelUnder: null }
+}
+
 // Every navigation goes here: the current screen steps into the back stack, and the forward
 // stack (a branch we went back from) clears — the same screen again keeps both, like Slack.
 // The Tuca builder is an overlay, not a step: opening it leaves the history alone, closing it
@@ -1233,7 +1276,7 @@ export const navigate = (view: View): void =>
       navOpen: false,
       navBack: push ? [...s.navBack, cleanView(push)].slice(-NAV_STEPS) : s.navBack,
       navForward: opening || returning || same ? s.navForward : [],
-      ...(same ? {} : { panel: null, panelWide: false }),
+      ...(same ? {} : panelsFor(s, view)),
       conversations:
         view.kind === 'conversation' ? s.conversations.map((c) => (c.id === view.id ? { ...c, unread: 0 } : c)) : s.conversations
     }
@@ -1244,7 +1287,7 @@ export const navigate = (view: View): void =>
 export const goBack = (): void =>
   set((s) => {
     // On the Tuca's screen, back closes it: to where it was opened from, which was never a step.
-    if (s.view?.kind === 'tuca' && s.view.from) return { ...s, view: s.view.from, navOpen: false, panel: null, panelWide: false }
+    if (s.view?.kind === 'tuca' && s.view.from) return { ...s, view: s.view.from, navOpen: false, ...panelsFor(s, s.view.from) }
     const prev = s.navBack.at(-1)
     if (!prev || !s.view) return s
     return {
@@ -1253,12 +1296,15 @@ export const goBack = (): void =>
       navBack: s.navBack.slice(0, -1),
       navForward: [...s.navForward, cleanView(s.view)].slice(-NAV_STEPS),
       navOpen: false,
-      panel: null,
-      panelWide: false,
+      ...panelsFor(s, prev),
       conversations:
         prev.kind === 'conversation' ? s.conversations.map((c) => (c.id === prev.id ? { ...c, unread: 0 } : c)) : s.conversations
     }
   })
+
+// Out of a window that is a screen of its own (Conectores), to the one under it: a step back when that is where it
+// was opened from, so closing it leaves no extra step in the history.
+export const leaveFor = (view: View): void => (sameView(state.navBack.at(-1) ?? null, cleanView(view)) ? goBack() : navigate(view))
 
 // The → button: forward again, this one going onto the back stack.
 export const goForward = (): void =>
@@ -1271,8 +1317,7 @@ export const goForward = (): void =>
       navForward: s.navForward.slice(0, -1),
       navBack: [...s.navBack, cleanView(s.view)].slice(-NAV_STEPS),
       navOpen: false,
-      panel: null,
-      panelWide: false,
+      ...panelsFor(s, next),
       conversations:
         next.kind === 'conversation' ? s.conversations.map((c) => (c.id === next.id ? { ...c, unread: 0 } : c)) : s.conversations
     }
@@ -1431,6 +1476,9 @@ export function setGrant(agentId: string, connectorId: string, level: GrantLevel
 
 export const updateTool = (connectorId: string, name: string, patch: Partial<Pick<ConnectorTool, 'cls' | 'enabled' | 'highRisk'>>): void =>
   void fire(L('ui.store.iCouldntSaveTheTool'), 'updateTool', { connectorId, name, patch })
+
+export const updateTools = (connectorId: string, names: string[], patch: Partial<Pick<ConnectorTool, 'enabled' | 'highRisk'>>): void =>
+  void fire(L('ui.store.iCouldntSaveTheTool'), 'updateTools', { connectorId, names, patch })
 
 export const addConnector = (input: ConnectorInput): Promise<string> => call('addConnector', { input })
 // On Composio: each app's sign-in link (Gmail, the calendar…), or that it's linked already.
@@ -1646,12 +1694,17 @@ export const openLocal = (messageId: string, path: string, how: 'open' | 'reveal
 // A file, a service or a browser opened from a thread takes the thread's place beside the conversation;
 // what it covered is kept, so closing it goes back there instead of closing everything.
 export const openPanel = (panel: Panel | null): void =>
-  set((s) => ({
-    ...s,
-    panel,
-    panelWide: panel ? s.panelWide : false,
-    panelUnder: panel && panel.kind !== 'thread' ? (s.panel?.kind === 'thread' ? s.panel : s.panel && s.panelUnder) : null
-  }))
+  set((s) => {
+    const panelUnder = panel && panel.kind !== 'thread' ? (s.panel?.kind === 'thread' ? s.panel : s.panel && s.panelUnder) : null
+    const here = s.view?.kind === 'conversation' ? s.view.id : ''
+    return {
+      ...s,
+      panel,
+      panelWide: panel ? s.panelWide : false,
+      panelUnder,
+      openThreads: withOpenThread(s.openThreads, here, threadShown(panel, panelUnder))
+    }
+  })
 // The panel's close: back to the thread under it, if there is one.
 export const closePanel = (): void => {
   const under = getState().panelUnder
@@ -1678,6 +1731,8 @@ export const closeLightbox = (): void => set((s) => ({ ...s, lightbox: null }))
 export const moveLightbox = (by: number): void =>
   set((s) => (s.lightbox ? { ...s, lightbox: { ...s.lightbox, index: (s.lightbox.index + by + s.lightbox.items.length) % s.lightbox.items.length } } : s))
 export const openDialog = (dialog: Dialog | null): void => set((s) => ({ ...s, dialog, navOpen: dialog ? false : s.navOpen }))
+// The page behind a line of Settings, under `tabs`.
+export const SETTINGS_SUB = 'settings-sub'
 export const setTab = (page: string, tab: string): void => set((s) => ({ ...s, tabs: { ...s.tabs, [page]: tab } }))
 export const computerAction = (agentId: string, action: 'start' | 'restart' | 'erase' | 'open_folder' | 'refresh'): void =>
   void fire(L('ui.store.iCouldntActOnTheAgentsComputer'), 'computerAction', { agentId, action })

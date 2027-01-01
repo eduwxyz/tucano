@@ -376,7 +376,7 @@ function realish(p: string, depth = 0): string {
 }
 // What runs later if written: git's own folder (hooks, config), a shell profile, direnv. A command could,
 // but a command is judged as one; a file write is only a write.
-const RUNS_LATER = new Set(['.git', '.husky', '.envrc', '.zshrc', '.zprofile', '.zshenv', '.bashrc', '.bash_profile', '.profile', 'LaunchAgents', 'LaunchDaemons'])
+const RUNS_LATER = new Set(['.git', '.husky', '.envrc', '.zshrc', '.zprofile', '.zshenv', '.bashrc', '.bash_profile', '.profile', 'launchagents', 'launchdaemons'])
 
 export function nodePath(raw: string, o: { cwd: string; folders: string[]; dataDir?: string; home?: string }, write: boolean): { path: string } | { error: string } {
   const asked = raw.trim()
@@ -389,7 +389,7 @@ export function nodePath(raw: string, o: { cwd: string; folders: string[]; dataD
   if (!root) return { error: L('core.nodeServer.outsideTheFoldersLentOnThis', { lent }) }
   if (path.split(sep).some((part) => NEVER.has(part))) return { error: L('core.nodeServer.thatFolderHoldsKeysAndCredentials') }
   if (o.dataDir && root !== realish(o.cwd) && inside(path, realish(o.dataDir))) return { error: L('core.nodeServer.thatsTucanosOwnDataTheNode') }
-  if (write && relative(root, path).split(sep).some((part) => RUNS_LATER.has(part))) return { error: L('core.nodeServer.thatRunsLaterOnItsOwnGit') }
+  if (write && relative(root, path).split(sep).some((part) => RUNS_LATER.has(part.toLowerCase()))) return { error: L('core.nodeServer.thatRunsLaterOnItsOwnGit') }
   return { path }
 }
 

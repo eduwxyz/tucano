@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path'
 import { L, locale } from '../shared/lang'
 import { cookieOfSite, onSite, siteOrigins } from '../shared/lane'
 import { chromeKeyringFlags, chromeProfileLink, findChrome, isWin, sweepChromeProfileLinks, userAgentPlatform } from './platform'
-import { fillRefused, FILL, HIDE_SECRETS, POINT, PICK, SNAPSHOT, TEXT } from '../shared/page'
+import { AT, fillRefused, FILL, HIDE_SECRETS, POINT, PICK, SNAPSHOT, TEXT } from '../shared/page'
 import { MAX_FILE_BYTES, type BrowserInput, type BrowserOp, type BrowserReply } from '../shared/types'
 import { land, partialFolder, refuse } from './downloads'
 import { answer, findCaptcha, picture, tick } from './chrome-captcha'
@@ -26,7 +26,8 @@ export const CHROME = findChrome()
 
 // The languages a page is asked in, as Chrome lists them for someone who speaks this one.
 const tongues = (): string => [...new Set([locale(), locale().split('-')[0]!, 'en-US', 'en'])].join(',')
-// Every agent's window sits in the same place of a server's screen, so all but one are covered. Chrome puts a covered
+// Every agent's window sits in the same place of a server's screen, so all but one are covered, and on a Mac one is
+// behind what the person has open. Chrome puts a covered
 // window to sleep: its page is told it is hidden, and each move of the mouse on it took 5 s (measured 2026-12-29).
 const COVERED = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling']
 const W = 1280
@@ -45,7 +46,7 @@ const DRAG_GAP_MS = 60 // the longest pause kept between two moves of a drag fro
 const IDLE_MS = 2000 // and one every 2 s otherwise: an animated page left open costs little
 // Where a window for a wall is sent, and where it comes back to when I take it over. macOS does not
 // honour the far corner: Chrome opened there lands at 0,30, and moved there it stops with 40 px still on
-// the screen (measured 2026-11-22). Windows keeps it out of sight.
+// the screen (measured 2026-11-22), behind whatever is open. Windows keeps it out of sight.
 const OFF_SCREEN = -24000
 const IN_VIEW = 60
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
@@ -101,6 +102,21 @@ const KEYS: Record<string, { key: string; code: string; vk: number; text?: strin
   end: { key: 'End', code: 'End', vk: 35 }
 }
 
+// A Chrome's own window takes the focus from whatever the person is doing on a Mac: it came to the front for 2.2 s.
+// Started with none, and one made behind the others, it never did (0 ms, measured 2026-12-30).
+const QUIET = ['--no-startup-window', ...COVERED]
+
+// A cookie a site keeps only until the browser closes, as many logins are (Keycloak's, for one). Chrome starts again
+// under a lane for reasons of the app's (a window opened or put away, one closed for idling), which is no goodbye of
+// the person's: these go from the old one to the new, in memory, and are never written anywhere.
+interface Cookie { name: string; value: string; domain: string; path: string; secure: boolean; httpOnly: boolean; session: boolean; sameSite?: string; priority?: string; sourceScheme?: string; sourcePort?: number; partitionKey?: unknown }
+// With no leading dot it is of that host alone, which is said by its address and not by a domain.
+const cookieAgain = ({ session: _, domain, ...c }: Cookie): Record<string, unknown> => ({
+  ...Object.fromEntries((['name', 'value', 'path', 'secure', 'httpOnly', 'sameSite', 'priority', 'sourceScheme', 'sourcePort', 'partitionKey'] as const).flatMap((k) => (c[k] === undefined ? [] : [[k, c[k]]]))),
+  url: `${c.secure ? 'https' : 'http'}://${domain.replace(/^\./, '')}${c.path}`,
+  ...(domain.startsWith('.') ? { domain } : {})
+})
+
 type Pending = { resolve: (v: Record<string, unknown>) => void; reject: (e: Error) => void }
 // A new frame of the screen; says whether the app wants frames at full speed now.
 // The first argument, here and all through this file, is a lane: one profile of one agent (shared/lane.ts).
@@ -150,7 +166,8 @@ class Tab {
     return this.proc.stdio[3] as Writable
   }
 
-  async connect(): Promise<void> {
+  // `behind`: Chrome was started with no window, and its first is made behind the others, on this page.
+  async connect(behind?: string): Promise<void> {
     this.starting = true
     const output = this.proc.stdio[4] as Readable
     let buffered = ''
@@ -172,7 +189,7 @@ class Tab {
       await this.send('Target.setDiscoverTargets', { discover: true })
       const { targetInfos } = (await this.send('Target.getTargets')) as { targetInfos: { targetId: string; type: string; url: string }[] }
       const page = targetInfos.find((t) => t.type === 'page')
-      await this.follow(page ? page.targetId : ((await this.send('Target.createTarget', { url: 'about:blank' })) as { targetId: string }).targetId)
+      await this.follow(page ? page.targetId : ((await this.send('Target.createTarget', behind === undefined ? { url: 'about:blank' } : { url: behind, newWindow: true, background: true, width: W, height: H })) as { targetId: string }).targetId)
     } finally {
       this.starting = false
     }
@@ -390,6 +407,7 @@ export class ChromeBrowsers {
   private gated = new Set<string>() // the lanes whose Chrome is started behind the exits' proxy
   private relaunching = new Map<string, Promise<BrowserReply>>() // one switch to a window at a time, shared
   private procs = new Map<ChildProcess, string | undefined>() // every Chrome started and its temporary junction, if any
+  private kept = new Map<string, Cookie[]>() // what a lane's sites keep until the browser closes, while its Chrome starts again
   private quits = 0 // a switch to a window under way when the app quits opens nothing more
 
   constructor(
@@ -405,11 +423,9 @@ export class ChromeBrowsers {
     private idleMs?: number,
     // Where each lane's downloads land (core/downloads.ts); without it, nothing downloads.
     private downloads?: (agentId: string) => string,
-    // Whether a wall may open a real window by itself. Not on a Mac for now: Chrome started this way
-    // comes to the front and takes the focus from what the person is doing (measured 2026-11-22, about
-    // 8 s across a run), and macOS won't keep the window off the screen either. There the wall's note
-    // stands: wait, use another source, or ask the person to take the browser over.
-    private wallWindows = process.platform !== 'darwin',
+    // Whether a wall may open a real window by itself. Where not, the wall's note stands: wait, use another
+    // source, or ask the person to take the browser over.
+    private wallWindows = true,
     // The screen a server's windows are drawn on (display.ts), where there is one.
     private display = new VirtualDisplay(W, H),
     // The other ways out to the internet, where there may be one (exits.ts): a Chrome is started behind that
@@ -443,7 +459,7 @@ export class ChromeBrowsers {
       if (/^https?:/.test(t.url)) this.resumeAt.set(agentId, t.url)
       // Until it's gone, a new one for this agent waits: started on the same profile, it would
       // take it over from the one still writing its cookies, and the login would be lost.
-      const done = this.shutDown(t)
+      const done = this.shutDown(t, agentId)
         .catch(() => {})
         .finally(() => this.closing.get(agentId) === done && this.closing.delete(agentId))
       this.closing.set(agentId, done)
@@ -459,6 +475,7 @@ export class ChromeBrowsers {
     }
     this.display.quit()
     this.tabs.clear()
+    this.kept.clear()
   }
 
   private release(proc: ChildProcess): void {
@@ -493,6 +510,12 @@ export class ChromeBrowsers {
     const screen = headed && this.windowless ? await this.display.env() : undefined
     if (headed && this.windowless && !screen) throw new Error(L('core.chrome.chromeClosedRightAfterOpening'))
     const gate = this.gated.has(agentId) ? await this.exits?.for(agentId) : undefined
+    const quiet = offscreen && process.platform === 'darwin'
+    const first = url && /^https?:/.test(url) ? url : undefined
+    // Opened only once what comes before it is in place: the proxy's password, the cookies of the Chrome before.
+    const cookies = this.kept.get(agentId) ?? []
+    const later = !!first && (!!gate || cookies.length > 0)
+    const start = first && !later ? first : 'about:blank'
     const link = chromeProfileLink(profile)
     const args = [
       `--user-data-dir=${link ?? profile}`,
@@ -510,10 +533,10 @@ export class ChromeBrowsers {
       // Cloudflare, idealo's 403 and google all cleared exactly as in the middle of the screen), but
       // it stays out of my way. Taking the lane over opens it in front of me instead, at a fixed place:
       // left to itself Chrome would reopen where the last window of this profile was, off the screen.
-      ...(screen ? ['--new-window', '--window-position=0,0', '--ozone-platform=x11', '--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...COVERED] : headed ? ['--new-window', `--window-position=${offscreen ? `${OFF_SCREEN},${OFF_SCREEN}` : `${IN_VIEW},${IN_VIEW}`}`] : ['--headless=new', '--mute-audio']),
+      ...(screen ? ['--new-window', '--window-position=0,0', '--ozone-platform=x11', '--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...COVERED] : headed ? ['--new-window', `--window-position=${offscreen ? `${OFF_SCREEN},${OFF_SCREEN}` : `${IN_VIEW},${IN_VIEW}`}`, ...(quiet ? QUIET : [])] : ['--headless=new', '--mute-audio']),
       // Behind the proxy, nothing but it: a page's calls (WebRTC) would show the address it is there not to use.
       ...(gate ? [`--proxy-server=${gate.url}`, '--webrtc-ip-handling-policy=disable_non_proxied_udp', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] : []),
-      !gate && url && /^https?:/.test(url) ? url : 'about:blank'
+      ...(quiet ? [] : [start])
     ]
     let proc: ChildProcess
     try {
@@ -538,11 +561,17 @@ export class ChromeBrowsers {
       timer = setTimeout(() => reject(new Error(L('core.chrome.chromeDidntOpenIn90S'))), OPEN_TIMEOUT_MS)
     })
     try {
-      await Promise.race([tab.connect(), failed])
+      await Promise.race([tab.connect(quiet ? start : undefined), failed])
       if (gate) await Promise.race([tab.signIn(gate.username, gate.password), failed])
       await this.watchDownloads(tab, downloads)
-      if (gate && url && /^https?:/.test(url)) await tab.cmd('Page.navigate', { url })
+      // One at a time: a cookie Chrome won't take back is no reason to lose the others.
+      await Promise.all(cookies.map((c) => tab.send('Storage.setCookies', { cookies: [cookieAgain(c)] }).catch(() => {})))
+      this.kept.delete(agentId)
       if (offscreen && !screen) await this.placeWindow(tab, OFF_SCREEN) // the flag alone doesn't hold on macOS
+      if (later) {
+        await tab.cmd('Page.navigate', { url: first })
+        if (!/^https?:/.test(tab.url)) tab.url = first // told a moment later, and a lane handed back right away goes on from here
+      }
     } catch (e) {
       if (proc.pid) proc.kill()
       else this.release(proc) // a failed spawn never emits exit
@@ -608,8 +637,14 @@ export class ChromeBrowsers {
 
   // Asked to close, Chrome writes its cookies first. Killed, it loses what the last 30 s or so
   // held: a login just made wouldn't be there when this profile opens again.
-  private async shutDown(t: Tab): Promise<void> {
+  // `agentId`: the lane goes on in another Chrome, with what its sites keep only until this one closes.
+  private async shutDown(t: Tab, agentId?: string): Promise<void> {
     t.closedAll = undefined // this is the app closing it, not the person handing it back
+    if (agentId) {
+      const all = Promise.race([t.send('Storage.getCookies') as unknown as Promise<{ cookies: Cookie[] }>, wait(2000)])
+      const cookies = (await all.catch(() => undefined))?.cookies.filter((c) => c.session)
+      if (cookies?.length) this.kept.set(agentId, cookies)
+    }
     await Promise.race([t.send('Browser.close').catch(() => {}), wait(2000)])
     // Usually under a second; a loaded machine (a server, CI) can take several to write them.
     await exited(t.proc, 15_000)
@@ -663,7 +698,7 @@ export class ChromeBrowsers {
     const t = this.tabs.get(agentId)
     if (t?.headed) this.tabs.delete(agentId)
     this.wallHeaded.delete(agentId) // back to a headless lane: a wall can ask for a window again
-    const p = (t?.headed ? this.shutDown(t) : Promise.resolve())
+    const p = (t?.headed ? this.shutDown(t, agentId) : Promise.resolve())
       .then(() => this.begin(agentId, url))
       .then(async (tab) => {
         await this.settle(tab)
@@ -706,7 +741,7 @@ export class ChromeBrowsers {
       if (this.quits !== quits) throw new Error(L('core.chrome.appQuit'))
       return this.launch(agentId, headed, url, headed)
     }
-    const p = this.shutDown(t)
+    const p = this.shutDown(t, agentId)
       .then(() => open(true))
       .then(async (tab) => {
         await this.settle(tab)
@@ -754,7 +789,7 @@ export class ChromeBrowsers {
         if (url) await this.settle(tab)
         return tab
       }
-      const p = this.shutDown(t)
+      const p = this.shutDown(t, agentId)
         .then(() => open(t.headed))
         .catch((e: unknown) => {
           if (t.headed) this.wallHeaded.delete(agentId)
@@ -804,6 +839,7 @@ export class ChromeBrowsers {
       this.exits?.forget(agentId)
       const t = this.tabs.get(agentId)
       this.tabs.delete(agentId)
+      this.kept.delete(agentId)
       if (t && op === 'close') await this.shutDown(t)
       else if (t) {
         t.close()
@@ -862,7 +898,7 @@ export class ChromeBrowsers {
       const url = current?.url
       if (current) {
         this.tabs.delete(agentId)
-        await this.shutDown(current)
+        await this.shutDown(current, agentId)
       }
       const tab = await this.launch(agentId, true, url)
       this.onShown(agentId, true)
@@ -870,7 +906,12 @@ export class ChromeBrowsers {
     }
     if (op === 'hide') {
       const t = this.tabs.get(agentId)
-      if (t?.headed) this.handBack(agentId, t.url)
+      // One sites needed goes on as it is, out of sight again: started over with no window, it would meet the same wall.
+      if (t?.headed && this.wallHeaded.has(agentId)) {
+        t.offscreen = true
+        await this.placeWindow(t, OFF_SCREEN)
+        this.onShown(agentId, false)
+      } else if (t?.headed) this.handBack(agentId, t.url)
       return { url: t?.url ?? '', title: '', shown: false }
     }
 
@@ -921,6 +962,8 @@ export class ChromeBrowsers {
         await this.settle(tab)
         return here(true, at)
       }
+      case 'at':
+        return { ...(await here(false)), under: (await tab.run<BrowserReply['under'] | null>(AT(Number(args['x']) || 0, Number(args['y']) || 0))) ?? undefined }
       case 'type': {
         const ref = Number(args['ref'])
         const text = String(args['text'] ?? '')
@@ -980,8 +1023,12 @@ export class ChromeBrowsers {
       }
       case 'text':
         return { ...(await here(false)), text: await tab.run<string>(TEXT).catch(() => '') }
-      case 'frame':
-        return here(true)
+      case 'frame': {
+        if (args['toPoint'] !== true) return here(true)
+        // One pixel of the picture is one of the page, whatever the screen: what the agent points at is there.
+        const { dpr, ...size } = await tab.run<{ w: number; h: number; scrollY: number; dpr: number }>('({ w: innerWidth, h: innerHeight, scrollY: Math.round(scrollY), dpr: devicePixelRatio })')
+        return { ...(await here(false)), ...size, frame: await this.frame(tab, dpr === 1 ? undefined : { ...size, scale: 1 / dpr }) }
+      }
     }
     throw new Error(L('core.chrome.unknownOperationOp', { op }))
   }
@@ -1012,7 +1059,7 @@ export class ChromeBrowsers {
       this.tabs.delete(agentId)
       if (/^https?:/.test(url)) this.resumeAt.set(agentId, url)
       // As when it closes for idling: until it's gone, a new one for this lane waits.
-      const done = this.shutDown(tab)
+      const done = this.shutDown(tab, agentId)
         .catch(() => {})
         .finally(() => this.closing.get(agentId) === done && this.closing.delete(agentId))
       this.closing.set(agentId, done)
@@ -1115,9 +1162,10 @@ export class ChromeBrowsers {
   }
 
   // Never waits more than 5 s: a page that can't be painted gives no frame, not a stuck agent.
-  private async frame(tab: Tab): Promise<string | undefined> {
+  private async frame(tab: Tab, view?: { w: number; h: number; scale: number }): Promise<string | undefined> {
     await tab.run(HIDE_SECRETS).catch(() => {}) // a saved password shown ("show password") goes back to dots first
-    const r = (await Promise.race([tab.cmd('Page.captureScreenshot', { format: 'jpeg', quality: 70 }).catch(() => null), wait(5000).then(() => null)])) as { data?: string } | null
+    const from = view ? await tab.run<{ x: number; y: number }>('({ x: scrollX, y: scrollY })') : undefined
+    const r = (await Promise.race([tab.cmd('Page.captureScreenshot', { format: 'jpeg', quality: 70, ...(view ? { clip: { ...from, width: view.w, height: view.h, scale: view.scale } } : {}) }).catch(() => null), wait(5000).then(() => null)])) as { data?: string } | null
     return r?.data
   }
 }

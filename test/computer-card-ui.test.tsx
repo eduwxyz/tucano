@@ -29,7 +29,7 @@ const info = (kind: 'mac' | 'linux', state: ComputerInfo['state']): ComputerInfo
 
 let root: Root
 const render = async (agent: Agent, computer?: ComputerInfo): Promise<void> => {
-  fake = { ...getState(), ready: true, people: [ana], you: 'ana', agents: [agent], connectors: [], tabs: { agent: 'ferramentas' }, computers: computer ? [computer] : [], isolatedComputers: true }
+  fake = { ...getState(), ready: true, people: [ana], you: 'ana', agents: [agent], connectors: [], tabs: { agent: 'computador' }, computers: computer ? [computer] : [], isolatedComputers: true }
   await act(async () => root.render(<AgentPage id="a1" />))
 }
 // The section, since the page's sections became list groups (its title, a "?", then its rows).
@@ -124,7 +124,7 @@ describe('Onde trabalha on a server', () => {
   const onServer = async (agent: Agent, o: { connectors?: State['connectors']; lending?: () => void; you?: string } = {}): Promise<void> => {
     Object.assign(window, { __TUCANO_WEB__: true, tucano: { ...(o.lending ? { openLending: o.lending } : {}) } })
     Object.assign(globalThis, { location: { host: 'kobi.tucano.pro' } })
-    fake = { ...getState(), ready: true, people: [ana, bia], you: o.you ?? 'ana', agents: [agent], connectors: o.connectors ?? [], tabs: { agent: 'ferramentas' }, computers: [], isolatedComputers: false }
+    fake = { ...getState(), ready: true, people: [ana, bia], you: o.you ?? 'ana', agents: [agent], connectors: o.connectors ?? [], tabs: { agent: 'computador' }, computers: [], isolatedComputers: false }
     await act(async () => root.render(<AgentPage id="a1" />))
   }
   afterEach(() => void Object.assign(window, { __TUCANO_WEB__: undefined, tucano: undefined }))
@@ -156,15 +156,15 @@ describe('Onde trabalha on a server', () => {
   it('no computer lent: how to lend it, and in the desktop app the button that goes there', async () => {
     const lending = vi.fn()
     await onServer(lia({ computer: false }), { lending })
-    expect(text()).toContain('Deixar este servidor usar este computador')
+    expect(text()).toContain('em Configurações › Computador')
     await click('Emprestar este computador')
     expect(lending).toHaveBeenCalled()
   })
 
   it('in a browser: the words, and one click opens this server in the Tucano app', async () => {
     await onServer(lia({ computer: false }))
-    expect(text()).toContain('Deixar este servidor usar este computador')
-    expect(text()).toContain('abra este servidor no app do Tucano nele')
+    expect(text()).toContain('em Configurações › Computador')
+    expect(text()).toContain('abra este Tucano no app dele')
     expect(text()).not.toContain('Emprestar este computador')
     const link = 'tucano://connect?url=https%3A%2F%2Fana.example.com&code=abcdefghijklmnop'
     const fetched = vi.fn(async () => new Response(JSON.stringify({ code: 'abcdefghijklmnop', link, browser: '', expiresAt: Date.now() + 60_000 })))
@@ -184,7 +184,7 @@ describe('Onde trabalha on a server', () => {
     expect(text()).toContain('MacBook Air de Anaemprestado por você ·  conectado')
     expect(toggle('Usa o MacBook Air de Ana').getAttribute('aria-checked')).toBe('false')
     expect(text()).toContain('Pra ele usar outro computador, empreste ele no app do Tucano de lá.')
-    expect(text()).not.toContain('Deixar este servidor usar este computador')
+    expect(text()).not.toContain('em Configurações › Computador')
     await flip('Usa o MacBook Air de Ana')
     expect(saveAgent).toHaveBeenCalledWith(expect.objectContaining({ id: 'a1', grants: { mac1: 'read_write' } }), [])
   })
@@ -238,18 +238,20 @@ describe('Onde trabalha on a server', () => {
     expect(toggle('Usa o iMac de Bia').hasAttribute('disabled')).toBe(true)
     expect(lead()).toContain('Lia trabalha no iMac de Bia (não conectado agora).')
     // None of the viewer's own is lent: how to lend it, still.
-    expect(text()).toContain('Deixar este servidor usar este computador')
+    expect(text()).toContain('em Configurações › Computador')
   })
 })
 
-// Connectors, on a server: the viewer's lent computer comes first, with every agent on or off, or all at once.
+// Connectors, on a server: the viewer's lent computer has a page of its own, with every agent on or off, or all at once.
 describe('Connectors on a server', () => {
   const node = { id: 'mac1', name: 'MacBook Air de Ana', kind: 'remote', url: 'tucano-node://dev1', auth: 'none', status: 'connected', tools: [] } as unknown as State['connectors'][number]
   const page = async (agents: Agent[], connectors: State['connectors'] = [node]): Promise<string> => {
     Object.assign(window, { __TUCANO_WEB__: true, tucano: {} })
     fake = { ...getState(), ready: true, people: [ana], you: 'ana', agents, connectors, tabs: {}, computers: [] }
-    const { ConnectorsPage } = await import('../src/renderer/src/components/Pages')
+    const { ConnectorsPage } = await import('../src/renderer/src/components/Connectors')
     await act(async () => root.render(<ConnectorsPage />))
+    const own = document.querySelector('[aria-label="Ver Seu computador"]')
+    if (own) await act(async () => void own.dispatchEvent(new window.Event('click', { bubbles: true })))
     return document.querySelector('.my-computers')?.textContent ?? ''
   }
   const press = async (name: string): Promise<void> => {
@@ -278,11 +280,11 @@ describe('Connectors on a server', () => {
   })
 
   it('nothing lent: how to lend it, there and not on a desktop', async () => {
-    expect(await page([lia({})], [])).toContain('abra este servidor no app do Tucano nele')
+    expect(await page([lia({})], [])).toContain('abra este Tucano no app dele')
     Object.assign(window, { __TUCANO_WEB__: undefined })
     await act(async () => root.render(<div />))
-    const { ConnectorsPage } = await import('../src/renderer/src/components/Pages')
+    const { ConnectorsPage } = await import('../src/renderer/src/components/Connectors')
     await act(async () => root.render(<ConnectorsPage />))
-    expect(document.querySelector('.my-computers')).toBeNull()
+    expect(document.querySelector('[aria-label="Ver Seu computador"]')).toBeNull()
   })
 })

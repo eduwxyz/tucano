@@ -19,7 +19,7 @@ export function agentNow(agent: Pick<Agent, 'id' | 'archived' | 'used' | 'limit'
   const working = own.findLast((m) => m.run?.status === 'working')
   if (working) {
     const step = working.run!.steps.findLast((st) => st.status === 'running')
-    return { kind: 'working', conversationId: working.conversationId, doing: step?.label, since: working.at }
+    return { kind: 'working', conversationId: working.conversationId, doing: step?.label, since: working.run?.startedAt ?? working.at }
   }
   const waiting = own.findLast((m) => m.run?.status === 'waiting_input' || m.run?.status === 'waiting_approval')
   if (waiting) {

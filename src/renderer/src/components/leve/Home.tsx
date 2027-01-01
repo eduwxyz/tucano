@@ -7,6 +7,7 @@ import { L, locale } from '../../../../shared/lang'
 import { isTeam, type Agent, type Approval } from '../../../../shared/types'
 import { parseActor } from '../../../../shared/docs'
 import { agentNow, type AgentNow } from '../../agent-card'
+import { ownClick } from '../../repeat-click'
 import { amAdmin, authorizeConnector, canDecide, canInvite, channelTitle, chatWith, decideApproval, decideMemory, decideSkill, ensureTuca, navigate, personById, personName, sendMessage, teamMode, toast, useStore } from '../../store'
 import { resetsIn } from '../../../../shared/quota-window'
 import { asksAccount, asksKey, leveArgs, leveWhat, noWayBack, verbOf } from './what'
@@ -305,7 +306,7 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
           <button className="lv-btn lv-btn--go" onClick={see}>
             {L('ui.leve.home.seeAndConnect')}
           </button>
-          <button className="lv-btn" disabled={busy} onClick={() => decide('refused')}>
+          <button className="lv-btn" disabled={busy} onClick={ownClick(() => decide('refused'))}>
             {L('ui.leve.home.notNow')}
           </button>
         </>
@@ -328,7 +329,7 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
           <button className="lv-btn lv-btn--go" onClick={see}>
             {L('ui.leve.home.seeAndDecide')}
           </button>
-          <button className="lv-btn" disabled={busy} onClick={() => decide('refused')}>
+          <button className="lv-btn" disabled={busy} onClick={ownClick(() => decide('refused'))}>
             {verb ? L('ui.leve.home.dontVerb', { verb }) : L('ui.leve.home.no')}
           </button>
         </>
@@ -336,7 +337,7 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
     } else
       actions = (
         <>
-          <button className="lv-btn lv-btn--go" disabled={busy} onClick={() => decide('approved')}>
+          <button className="lv-btn lv-btn--go" disabled={busy} onClick={ownClick(() => decide('approved'))}>
             {verb ? L('ui.leve.home.goAhead', { verb }) : L('ui.leve.home.goAhead2')}
           </button>
           <button className="lv-btn" onClick={see}>
@@ -410,10 +411,10 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
     title = need.agentId ? L('ui.leve.home.nameNoticed', { name }) : L('ui.leve.home.iLearnedThisAboutYou')
     actions = (
       <>
-        <button className="lv-btn lv-btn--go" onClick={() => decideMemory(memory.id, true)}>
+        <button className="lv-btn lv-btn--go" onClick={ownClick(() => decideMemory(memory.id, true))}>
           {L('ui.leve.home.keep')}
         </button>
-        <button className="lv-btn" onClick={() => decideMemory(memory.id, false)}>
+        <button className="lv-btn" onClick={ownClick(() => decideMemory(memory.id, false))}>
           {L('ui.leve.home.noNeed')}
         </button>
       </>
@@ -424,10 +425,10 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
     text = `${skill.name.replace(/-/g, ' ')}: ${skill.description}`
     actions = (
       <>
-        <button className="lv-btn lv-btn--go" onClick={() => decideSkill(skill.id, true)}>
+        <button className="lv-btn lv-btn--go" onClick={ownClick(() => decideSkill(skill.id, true))}>
           {L('ui.leve.home.keepItForNextTime')}
         </button>
-        <button className="lv-btn" onClick={() => decideSkill(skill.id, false)}>
+        <button className="lv-btn" onClick={ownClick(() => decideSkill(skill.id, false))}>
           {L('ui.leve.home.noNeed')}
         </button>
       </>

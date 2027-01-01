@@ -151,7 +151,8 @@ describe('an access approved in one conversation does not let a change from anot
   it('the pass of an access approved in one thread does not release a write asked for in another thread of the same channel', async () => {
     db.createConversation({ id: 'c3', kind: 'channel', name: 'fios', members: ['a1'], threads: true })
     const r = runner((turn, tools) => {
-      if (turn.prompt.includes('quero acesso') && tools.includes('request_access') && !turn.prompt.includes('liberou')) return { tool: 'request_access', args: { connector: 'Tarefas', level: 'read_write', reason: 'pra mexer nas tarefas' } }
+      // The tool stays on offer with nothing left to ask for (a service not here yet may be asked for by name).
+      if (turn.prompt.includes('quero acesso') && !tools.includes('tarefas__create_task') && !turn.prompt.includes('liberou')) return { tool: 'request_access', args: { connector: 'Tarefas', level: 'read_write', reason: 'pra mexer nas tarefas' } }
       if (turn.prompt.includes('cria')) return { tool: 'tarefas__create_task', args: { title: 'de outra thread' } }
       return null
     })

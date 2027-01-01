@@ -28,7 +28,7 @@ const lia: Agent = { id: 'a1', name: 'Lia', handle: 'lia', role: 'Engenharia', c
 const room = (id: string, p: Partial<Conversation> = {}): Conversation => ({ id, kind: 'channel', name: id, members: [], ...p }) as Conversation
 
 let root: Root
-const show = async (node: React.ReactNode, s: Partial<State> = {}, tab = 'perfil'): Promise<void> => {
+const show = async (node: React.ReactNode, s: Partial<State> = {}, tab = ''): Promise<void> => {
   const base = getState()
   fake = { ...base, ready: true, people: [ana, bia], you: 'ana', agents: [lia], connectors: [], conversations: [], tabs: { agent: tab }, ...s } as State
   await act(async () => root.render(node))
@@ -50,7 +50,7 @@ it('says who it is, with a way to talk to it', async () => {
   await show(<AgentPage id="a1" />)
   expect([field('Nome').value, field('Papel').value, field('@handle').value]).toEqual(['Lia', 'Engenharia', 'lia'])
   expect(document.querySelector('.agent-hero h1')!.textContent).toBe('Lia')
-  await click([...document.querySelectorAll('.agent-hero .btn')].find((b) => b.textContent!.includes('Conversar'))!)
+  await click([...document.querySelectorAll('.agent-hero button')].find((b) => b.textContent!.includes('Conversar'))!)
   expect(openDm).toHaveBeenCalledWith('a1')
 })
 
