@@ -72,6 +72,7 @@ import { toolKey, upgradeCall } from '../shared/tool-aliases'
 import type { Background } from './background'
 import type { WorkCopy } from './work-copies'
 import type { Job } from './jobs'
+import type { RoutineEvent } from './runs'
 import type { ReachRow } from './reach'
 import type { Change, Match, Stretch, Waiting } from './stale'
 import { isWorkplace } from '../shared/workplace'
@@ -2314,6 +2315,11 @@ export class Db {
     return (this.db.prepare("SELECT * FROM messages WHERE author_kind = 'agent' AND at >= ? AND run IS NOT NULL AND json_extract(run, '$.job') = ? ORDER BY at").all(since - 60_000, job) as Row[]).map((r) => this.toMessage(r))
   }
 
+  // Every agent's replies written down since then that say this anywhere in what they ran, in any work.
+  repliesSaying(text: string, since: number): Message[] {
+    return (this.db.prepare("SELECT * FROM messages WHERE author_kind = 'agent' AND at >= ? AND run IS NOT NULL AND instr(lower(run), lower(?)) > 0 ORDER BY at").all(since, JSON.stringify(text).slice(1, -1)) as Row[]).map((r) => this.toMessage(r))
+  }
+
   // A thread's summary, on its first message; leave `until` out to keep it (a hand edit).
   setThreadSummary(rootId: string, text: string, until?: number): void {
     const kept = until ?? this.message(rootId)?.threadSummary?.until ?? 0
@@ -3446,14 +3452,14 @@ export class Db {
 
   // ---------- a webhook routine's calls from outside (src/core/hooks-outside.ts) ----------
 
-  enqueueRoutineEvent(id: string, event: { source: string; title: string; body: string }, at: number, limit: number): boolean {
+  enqueueRoutineEvent(id: string, event: RoutineEvent, at: number, limit: number): boolean {
     const count = Number(this.db.prepare('SELECT COUNT(*) AS n FROM routine_inbox WHERE routine_id = ?').get(id)?.['n'])
     if (count >= limit) return false
     this.db.prepare('INSERT INTO routine_inbox (routine_id, ask_id, at, event) VALUES (?, ?, ?, ?)').run(id, randomUUID(), at, JSON.stringify(event))
     return true
   }
 
-  nextRoutineEvent(id: string): { askId: string; scheduledAt: number; event: { source: string; title: string; body: string } } | undefined {
+  nextRoutineEvent(id: string): { askId: string; scheduledAt: number; event: RoutineEvent } | undefined {
     const row = this.db.prepare('SELECT * FROM routine_inbox WHERE routine_id = ? ORDER BY seq LIMIT 1').get(id)
     if (!row) return undefined
     return { askId: String(row['ask_id']), scheduledAt: Number(row['at']), event: JSON.parse(String(row['event'])) }

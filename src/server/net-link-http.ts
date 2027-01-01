@@ -85,6 +85,7 @@ export class NetLinePort extends EventEmitter {
       if (op === 8) return this.close()
       if (op === 9) this.write(10, body)
       else if (op <= 2) {
+        if ((op === 0) !== (this.parts.length > 0) || this.parts.length >= 1024) return this.end()
         this.parts.push(body)
         this.size += n
         if (!whole) continue

@@ -2,6 +2,7 @@ import { L } from '../../../../shared/lang'
 import { type ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import { safeUrl } from '../../links'
+import { ownClick } from '../../repeat-click'
 import remarkGfm from 'remark-gfm'
 import { agentById, decideSkill, useStore, type Skill } from '../../store'
 import { RECOMMENDED_SKILL_BODY_LENGTH, skillLengthNote } from '../../../../shared/skills'
@@ -39,10 +40,10 @@ export function Proposal({ proposal: p }: { proposal: Skill }): ReactNode {
         </>
       )}
       <div className="proposal__acts">
-        <button className="btn btn--sm btn--primary" onClick={() => decideSkill(p.id, true)}>
+        <button className="btn btn--sm btn--primary" onClick={ownClick(() => decideSkill(p.id, true))}>
           {L('ui.skills.skillProposal.approve')}
         </button>
-        <button className="btn btn--sm btn--ghost" onClick={() => decideSkill(p.id, false)}>
+        <button className="btn btn--sm btn--ghost" onClick={ownClick(() => decideSkill(p.id, false))}>
           {L('ui.skills.skillProposal.refuse')}
         </button>
       </div>

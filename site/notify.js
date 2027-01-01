@@ -5,6 +5,7 @@
 //   npx wrangler secret put LEADS_TO         who gets the emails
 //   npx wrangler secret put PHONE_HOOK       the IRM integration's URL
 // Leads already have their own record. Stripe alerts track each channel until it accepts.
+import { addPlace } from './tucanos.js'
 
 export async function email(env, { to, subject, text, replyTo, uid }) {
   const dest = to || env.LEADS_TO
@@ -195,6 +196,8 @@ export class StripeAlert {
           const w = welcomeMail({ name: p.name, url: res.url, pairLink: res.pairLink, lang: p.lang, plan: p.plan, ai: p.ai, signIn: res.signIn, email: res.email })
           welcomed = await email(this.env, { to: p.email, subject: w.subject, text: w.text, replyTo: this.env.LEADS_TO || 'contato@tucano.sh', uid: `${entry.note.uid}-welcome` })
         }
+        // Bought: it shows in "Your Tucanos" from the owner's first sign-in on.
+        if (res.signIn === 'email') await addPlace(this.env, res.email, res.url)
         entry.provisioned = { ok: true, url: res.url, slug: res.slug, welcomed }
         entry.note = {
           ...entry.note,

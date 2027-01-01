@@ -258,6 +258,17 @@ describe('the MCP door', () => {
     expect(save.channelIds).toEqual(['c1'])
   })
 
+  it('sets the reserve model, shows it, and takes it away', async () => {
+    const t = fakeTucano()
+    const saved = (): Agent => (t.calls.filter((c) => c.method === 'saveAgent').at(-1)!.params as { agent: Agent }).agent
+    await t.tool('update_agent', { agent: '@lia', reserve_model: 'gpt-5.6-luna' })
+    expect(saved().fallbackModelId).toBe('gpt-5.6-luna')
+    await t.tool('update_agent', { agent: '@lia', reserve_model: '' })
+    expect(saved().fallbackModelId).toBeUndefined()
+    await t.tool('create_agent', { name: 'Bia', instructions: 'x', reserve_model: 'gpt-5.6-luna' })
+    expect(saved()).toMatchObject({ name: 'Bia', fallbackModelId: 'gpt-5.6-luna' })
+  })
+
   it('never loosens an approval from outside the app', async () => {
     const t = fakeTucano()
     const loose = await t.tool('set_connector_tool', { connector: 'linear', tool: 'list_issues', ask_approval: false })

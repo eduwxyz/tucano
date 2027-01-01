@@ -8,6 +8,7 @@ import { CATALOG, catalogInput, CATEGORIES, entryOf, isBuiltin, MS365_VERSION, o
 import { LOGOS } from '../connector-logos'
 import { iconFromFile, imageFromClipboard } from '../connector-icon'
 import { CONNECT_ACCOUNT, addConnector, addGitHubConnector, setMyConnectorGitHub, agentById, authorizeConnector, connectMyAccount, decideApproval, disconnectMyAccount, isPersonal, myAccountOn, openExternal, ownApp, personName, setConnectorIcon, setMyConnectorToken, setOwnApp, sharesConnectors, toast, useStore, type Approval, type Connector } from '../store'
+import { ownClick } from '../repeat-click'
 import { confirmDialog } from './Dialogs'
 import { GitHubSignIn } from './GitHubSignIn'
 import { Modal } from './Modal'
@@ -751,7 +752,7 @@ export function ConnectAccountCard({ approval, compact }: { approval: Approval; 
     ? mine ? L('ui.connectorStore.waitingForYou') : L('ui.connectorStore.waitingForWhose', { whose })
     : approval.state === 'approved' ? L('ui.connectorStore.accountConnected') : approval.state === 'refused' ? L('ui.connectorStore.notNow') : L('ui.connectorStore.expired')
   const later = (
-    <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={refuse}>
+    <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={ownClick(refuse)}>
       {L('ui.connectorStore.notNow')}
     </button>
   )
@@ -938,6 +939,21 @@ function ConnectorSetup({ entry, personal = false, onClose, onAdded }: { entry: 
   )
 }
 
+// What a step says to paste on the provider's page: this Tucano's address, exactly as it is.
+function CopyAddress({ text }: { text: string }): ReactNode {
+  const [copied, setCopied] = useState(false)
+  const copy = (): void =>
+    void navigator.clipboard.writeText(text).then(
+      () => (setCopied(true), setTimeout(() => setCopied(false), 1600)),
+      () => toast(L('ui.connectorStore.iCouldntCopy'))
+    )
+  return (
+    <button type="button" className="btn btn--sm" onClick={copy}>
+      <Icon name={copied ? 'check' : 'copy'} size={12} /> {copied ? L('ui.connectorStore.copied') : L('ui.connectorStore.copyTheAddress')}
+    </button>
+  )
+}
+
 // The person's own app, step by step: Google and Slack sign in only apps registered with them, and
 // Tucano's own isn't (Google's verification, Slack's directory). Made once, it serves all of that
 // provider's connectors. Also opened from a connector's page, to change it.
@@ -993,6 +1009,7 @@ export function OwnAppSetup({ provider, connecting = false, adding = false, onCl
                 {L('ui.connectorStore.openThePage')} <Icon name="link" size={12} />
               </button>
             )}
+            {st.copy && <CopyAddress key={st.copy} text={st.copy} />}
             <button type="button" className="btn btn--sm btn--primary" onClick={() => setAt(step + 1)}>
               {L('ui.connectorStore.doneThat')}
             </button>

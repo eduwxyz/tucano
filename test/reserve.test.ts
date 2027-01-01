@@ -4,10 +4,12 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Agent, EngineId, Message, Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
+import { antigravityParser } from '../src/core/engines/antigravity'
 import { outOfQuota } from '../src/core/engines/cli'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, EngineEvent, Turn } from '../src/core/engines/types'
 import { Runner } from '../src/core/runs'
+import { modelOut } from '../src/shared/errors'
 
 const ready = { installed: true, loggedIn: true }
 const agent = (extra: Partial<Agent> = {}): Agent => ({ id: 'a1', name: 'lia', handle: 'lia', role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'auto', computer: false, archived: false, ...extra })
@@ -125,12 +127,82 @@ describe('the reserve model', () => {
     }
   })
 
+  // A login that fell, or a service that's down: with a reserve, nobody waits for someone to notice.
+  it.each([
+    ['its login is gone', 'Failed to authenticate: OAuth session expired and could not be refreshed', 'saiu da conta'],
+    ['its login is gone, said as text too', 'Not logged in · Please run /login', 'saiu da conta', 'Not logged in · Please run /login'],
+    ['its service is down', 'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}', 'não está funcionando agora']
+  ])('takes the reply when %s', async (_why, error, step, said = '') => {
+    const claude = failing(error, said)
+    const r = runner(claude)
+    await r.send('d1', 'oi')
+    await r.idle()
+    expect(reply().run).toMatchObject({ status: 'done', receipt: { model: 'gpt-5.6-luna' } })
+    expect(reply().text).not.toContain('logged in')
+    expect(reply().run?.steps.find((s) => s.label === 'Foi pro modelo reserva')?.detail).toContain(step)
+    expect(claude.turns).toHaveLength(1)
+    expect(codex.turns).toHaveLength(1)
+  })
+
+  it('takes the reply of a model that isn’t signed in or installed, without trying it', async () => {
+    for (const claude of [{ installed: true, loggedIn: false }, { installed: false, loggedIn: false }]) {
+      db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-db-')), 'test.db'))
+      db.saveAgent(agent({ fallbackModelId: 'gpt-5.6-luna' }))
+      db.createConversation({ id: 'd1', kind: 'dm', name: 'a1', members: ['a1'] })
+      settings = { ...settings, engines: { ...settings.engines, claude } }
+      const engine = failing('never')
+      const r = runner(engine)
+      await r.send('d1', 'oi')
+      await r.idle()
+      expect(reply().run).toMatchObject({ status: 'done', receipt: { model: 'gpt-5.6-luna' } })
+      expect(engine.turns).toHaveLength(0)
+    }
+  })
+
+  it('isn’t used when it’s this computer that has no internet: the other model wouldn’t answer either', async () => {
+    const r = runner(failing('getaddrinfo ENOTFOUND api.anthropic.com'))
+    await r.send('d1', 'oi')
+    await r.idle()
+    expect(reply().run?.status).toBe('failed')
+    expect(codex.turns).toHaveLength(0)
+  })
+
+  it('isn’t used once the reply already did something, whatever failed after', async () => {
+    const acting: Engine = { id: 'claude', run: () => (async function* (): AsyncIterable<EngineEvent> {
+      yield { type: 'web', action: 'search', detail: 'padaria' }
+      yield { type: 'error', message: 'Not logged in · Please run /login' }
+    })() }
+    const r = runner(acting)
+    await r.send('d1', 'oi')
+    await r.idle()
+    expect(reply().run?.status).toBe('failed')
+    expect(codex.turns).toHaveLength(0)
+  })
+
   it('isn’t used once the reply already said something of its own', async () => {
     const r = runner(failing('rate limit', 'Vou abrir o arquivo e'))
     await r.send('d1', 'oi')
     await r.idle()
     expect(reply().run?.status).toBe('failed')
     expect(codex.turns).toHaveLength(0)
+  })
+})
+
+describe('a model that is out', () => {
+  it('knows why, in the words each CLI uses', () => {
+    const antigravity = antigravityParser().line(JSON.stringify({ event: 'result', result: { status: 'ERROR', error: 'authentication failed or timed out' } }))[0] as { message: string }
+    for (const [m, why] of [
+      ['usage limit reached', 'quota'],
+      [antigravity.message, 'signed_out'],
+      ['Failed to authenticate: OAuth session expired and could not be refreshed', 'signed_out'],
+      ['O Codex saiu sem resposta (código 1).\nYour access token could not be refreshed. Please log out and sign in again.', 'signed_out'],
+      ['OAuth refresh failed for anthropic: 400 {"type":"error","error":{"type":"invalid_grant","message":"Refresh token expired"}}', 'signed_out'],
+      ['API Error: 503 Service Unavailable', 'down'],
+      ['Claude Code exited without a reply (code 1).', undefined],
+      ['getaddrinfo ENOTFOUND api.anthropic.com', undefined],
+      ['prompt is too long: 210000 tokens > 200000 maximum', undefined]
+    ] as const)
+      expect(modelOut(m), m).toBe(why)
   })
 })
 

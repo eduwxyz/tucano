@@ -24,6 +24,12 @@ describe('what an agent’s card says it is doing', () => {
     ]
     expect(agentNow(agent, messages)).toEqual({ kind: 'working', conversationId: 'c2', doing: 'Rodando os testes', since: 2 })
   })
+  it('uses run.startedAt for since on a retried working reply', () => {
+    const messages = [
+      msg('2', 'lia', 2, { status: 'working', startedAt: 500, steps: [{ id: 's1', label: 'Pensando', status: 'running' }] }, 'c2')
+    ]
+    expect(agentNow(agent, messages)).toEqual({ kind: 'working', conversationId: 'c2', doing: 'Pensando', since: 500 })
+  })
   it('says it waits on me, for an answer or an approval', () => {
     expect(agentNow(agent, [msg('1', 'lia', 1, { status: 'waiting_input' })])).toEqual({ kind: 'waiting', conversationId: 'c1', on: 'input' })
     expect(agentNow(agent, [msg('1', 'lia', 1, { status: 'waiting_approval' })])).toEqual({ kind: 'waiting', conversationId: 'c1', on: 'approval' })

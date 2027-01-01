@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path'
 import { L, locale } from '../shared/lang'
 import { cookieOfSite, onSite, siteOrigins } from '../shared/lane'
 import { chromeKeyringFlags, chromeProfileLink, findChrome, isWin, sweepChromeProfileLinks, userAgentPlatform } from './platform'
-import { fillRefused, FILL, HIDE_SECRETS, POINT, PICK, SNAPSHOT, TEXT } from '../shared/page'
+import { AT, fillRefused, FILL, HIDE_SECRETS, POINT, PICK, SNAPSHOT, TEXT } from '../shared/page'
 import { MAX_FILE_BYTES, type BrowserInput, type BrowserOp, type BrowserReply } from '../shared/types'
 import { land, partialFolder, refuse } from './downloads'
 import { answer, findCaptcha, picture, tick } from './chrome-captcha'
@@ -962,6 +962,8 @@ export class ChromeBrowsers {
         await this.settle(tab)
         return here(true, at)
       }
+      case 'at':
+        return { ...(await here(false)), under: (await tab.run<BrowserReply['under'] | null>(AT(Number(args['x']) || 0, Number(args['y']) || 0))) ?? undefined }
       case 'type': {
         const ref = Number(args['ref'])
         const text = String(args['text'] ?? '')
@@ -1021,8 +1023,12 @@ export class ChromeBrowsers {
       }
       case 'text':
         return { ...(await here(false)), text: await tab.run<string>(TEXT).catch(() => '') }
-      case 'frame':
-        return here(true)
+      case 'frame': {
+        if (args['toPoint'] !== true) return here(true)
+        // One pixel of the picture is one of the page, whatever the screen: what the agent points at is there.
+        const { dpr, ...size } = await tab.run<{ w: number; h: number; scrollY: number; dpr: number }>('({ w: innerWidth, h: innerHeight, scrollY: Math.round(scrollY), dpr: devicePixelRatio })')
+        return { ...(await here(false)), ...size, frame: await this.frame(tab, dpr === 1 ? undefined : { ...size, scale: 1 / dpr }) }
+      }
     }
     throw new Error(L('core.chrome.unknownOperationOp', { op }))
   }
@@ -1156,9 +1162,10 @@ export class ChromeBrowsers {
   }
 
   // Never waits more than 5 s: a page that can't be painted gives no frame, not a stuck agent.
-  private async frame(tab: Tab): Promise<string | undefined> {
+  private async frame(tab: Tab, view?: { w: number; h: number; scale: number }): Promise<string | undefined> {
     await tab.run(HIDE_SECRETS).catch(() => {}) // a saved password shown ("show password") goes back to dots first
-    const r = (await Promise.race([tab.cmd('Page.captureScreenshot', { format: 'jpeg', quality: 70 }).catch(() => null), wait(5000).then(() => null)])) as { data?: string } | null
+    const from = view ? await tab.run<{ x: number; y: number }>('({ x: scrollX, y: scrollY })') : undefined
+    const r = (await Promise.race([tab.cmd('Page.captureScreenshot', { format: 'jpeg', quality: 70, ...(view ? { clip: { ...from, width: view.w, height: view.h, scale: view.scale } } : {}) }).catch(() => null), wait(5000).then(() => null)])) as { data?: string } | null
     return r?.data
   }
 }

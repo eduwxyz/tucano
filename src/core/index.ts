@@ -1155,6 +1155,11 @@ process.parentPort.on('message', (e) => {
     const data = typeof r.email === 'string' ? db.personByEmail(r.email) : undefined
     return process.parentPort.postMessage({ type: 'account-result', id: r.id, data })
   }
+  // tucano.sh asks whether an email is in this Tucano ("Your Tucanos"): its name as the app shows it, the role and how many people.
+  if (r?.type === 'membership') {
+    const person = typeof r.email === 'string' ? db.personByEmail(r.email) : undefined
+    return process.parentPort.postMessage({ type: 'account-result', id: r.id, data: person ? { name: workspaceLabel(db.getSettings(DEFAULTS)), role: person.role, people: db.people().length } : null })
+  }
   if (r?.type === 'link-email' || r?.type === 'owner-email') {
     const owner = r.type === 'owner-email'
     // In the language of the page that shows what it says (the way back from the sign-in).
@@ -1171,9 +1176,9 @@ process.parentPort.on('message', (e) => {
   if (r?.type === 'access') {
     const who = typeof r.person === 'string' ? db.person(r.person) : undefined
     const a = typeof r.artifact === 'string' ? db.artifacts().find((x) => x.id === r.artifact) : undefined
-    const svc = typeof r.port === 'number' ? db.agents().flatMap((x) => computers.info(x).services).find((x) => x.url && Number(new URL(x.url).port) === r.port) : undefined
+    const svc = typeof r.port === 'number' ? db.agents().flatMap((x) => computers.info(x).services.map((s) => ({ agentId: x.id, ...s }))).find((x) => x.url && Number(new URL(x.url).port) === r.port) : undefined
     const app = typeof r.app === 'string' ? db.miniAppOfVersion(r.app) : undefined
-    const ok = !!who && (a ? people.canSeeFrom(who, a.conversationId) : svc ? people.canSeeFrom(who, svc.conversationId) : app ? people.miniAppVisible(who, app) : false)
+    const ok = !!who && (a ? people.canSeeFrom(who, a.conversationId) && people.artifactVisible(who, a) : svc ? !people.agentHidden(who, svc.agentId) && people.canSeeFrom(who, svc.conversationId) : app ? people.miniAppVisible(who, app) : false)
     return process.parentPort.postMessage({ type: 'access-result', id: r.id, ok })
   }
   // A file of Documentos for a server's page or the desktop's window: where it is, when this person may see it
@@ -2148,7 +2153,7 @@ const hooks = createServer((req, res) => {
   })
   req.on('end', () => {
     if (tooBig) return void res.writeHead(413).end(L('core.index.tooBigMax64Kb'))
-    const r = routines.webhook(m[1]!, body)
+    const r = routines.webhook(m[1]!, body, cleanHeaders(req.headers))
     res
       .writeHead(r === 'ok' ? 202 : r === 'busy' || r === 'paused' ? 409 : 404)
       .end(
@@ -3179,7 +3184,7 @@ const wikiSourcesFor = (ctx: Ctx, limit = 100): WikiSource[] =>
 // The team's log (owners and admins read it): who did what, never what a DM said.
 // Done by a harness over MCP: the key's name goes with it (the Activity shows it, the inbox counts it).
 // Who asks the Cofre (src/core/vault.ts): with no team (one person on a desktop) there are only the team's keys.
-const asker = (ctx: Ctx): { id: string; admin: boolean; team: boolean } => ({ id: ctx.person.id, admin: isAdmin(ctx.person), team: serverMode || db.people().length > 1 })
+const asker = (ctx: Ctx): { id: string; admin: boolean; owner: boolean; team: boolean } => ({ id: ctx.person.id, admin: isAdmin(ctx.person), owner: ctx.person.role === 'owner', team: serverMode || db.people().length > 1 })
 // The card of request_account a person connects their account from names its request: theirs, still waiting, and for
 // that connector. Anything else is refused before an account is connected in its name.
 function connectRequest(ctx: Ctx, connectorId: string, approval: string | undefined): void {
@@ -4692,9 +4697,17 @@ const api: Handlers = {
   // keys stay out of the activity log, which the admins read.
   vaultKeys: (_, ctx) => vault.list(ctx.person),
   vaultUses: (_, ctx) => {
-    const mine = new Set([...vault.list(ctx.person), ...vault.logins(ctx.person)].map((k) => k.id))
-    const team = new Set([...db.vaultKeys(), ...db.vaultLogins()].filter((k) => k.owner).map((k) => k.id)) // anyone's own: never someone else's to see
-    return db.vaultUses().filter((u) => mine.has(u.keyId) || (isAdmin(ctx.person) && !team.has(u.keyId)))
+    const own = new Set([...vault.list(ctx.person), ...vault.logins(ctx.person)].filter((k) => k.owner === ctx.person.id).map((k) => k.id))
+    const personal = new Set([...db.vaultKeys(), ...db.vaultLogins()].filter((k) => k.owner).map((k) => k.id))
+    return db.vaultUses().filter((u) => {
+      if (!(own.has(u.keyId) || (isAdmin(ctx.person) && !personal.has(u.keyId)))) return false
+      if (people.agentHidden(ctx.person, u.agentId)) return false
+      if (u.conversationId) {
+        if (!people.canSeeConversation(ctx.person, db.conversationOwner(u.conversationId))) return false
+        if (!people.visibleAt(ctx.person, { conversationId: u.conversationId, at: u.at })) return false
+      }
+      return true
+    })
   },
   saveVaultKey: async ({ key }, ctx) => {
     const saved = await vault.save(asker(ctx), key)
@@ -5059,7 +5072,10 @@ const api: Handlers = {
     emit({ type: 'wiki' })
   },
   wikiDismissFinding: ({ id }) => wiki.dismissFinding(id),
-  wikiImport: ({ dir }, ctx) => wiki.importVault(dir, nameOf(ctx)),
+  wikiImport: ({ dir }, ctx) => {
+    if (serverMode) throw new Error(L('core.index.sendTheVaultAsAZipFile'))
+    return wiki.importVault(dir, nameOf(ctx))
+  },
   // On a server: a vault zipped on the person's computer and sent up. Only from the uploads folder
   // the server writes to; unpacked apart, copied in as any vault, then both go.
   wikiImportZip: ({ path }, ctx) => {
@@ -5095,6 +5111,7 @@ const api: Handlers = {
   },
   setWikiDir: async ({ dir }) => {
     if (gitSync.connected) throw new Error(L('core.index.wikisFolderIsTheGitRepositorys'))
+    if (serverMode) throw new Error(L('core.index.onAServerTheWikiStays'))
     const next = dir?.trim() || wikiHome
     if (!existsSync(next)) throw new Error(L('core.index.thatFolderDoesntExist'))
     db.setSettings({ wikiDir: next === wikiHome ? undefined : next })
