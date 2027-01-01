@@ -5,10 +5,11 @@
 // The cards are read off the conversations (../board.ts); only the to-dos are kept for the board.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
 import { L, locale } from '../../../shared/lang'
-import { CONNECT_ACCOUNT, MAX_TASK_NOTES, MAX_TASK_TITLE, type Approval, type Inbox, type Task } from '../../../shared/types'
+import { CONNECT_ACCOUNT, serviceAsked, MAX_TASK_NOTES, MAX_TASK_TITLE, type Approval, type Inbox, type Task } from '../../../shared/types'
 import { headsOf, sectorName, sectorOf } from '../../../shared/org'
 import { canContinue } from '../../../shared/run-progress'
 import { boardCards, costOf, dayStart, liveStep, sameForCards, stepsOf, storyOf, tasksOf, type BoardCard, type BoardTask, type CrewMember } from '../board'
+import { isRepeat, ownClick } from '../repeat-click'
 import { call } from '../rpc'
 import { answerDecision, cancelQuestion, continueRun, isTeam, loadTasks, navigate, openThread, personName, retryRun, sendMessage, stopRun, submitDecisions, toast, useStore, useWholeSteps, type Agent, type Conversation, type State } from '../store'
 import { ApprovalCard, QuestionCard, ReplyText, StepsLoading } from './Conversation'
@@ -433,7 +434,7 @@ export function BoardPage(): ReactNode {
       if (!c?.last) return
       if (e.key.toLowerCase() === 'a' && c.state === 'approval') {
         const a = inbox.approvals.get(c.last.run?.approvalId ?? '')
-        if (a && a.tool !== CONNECT_ACCOUNT) decide(a.id, 'approved') // an account is connected in its card, never approved
+        if (a && a.tool !== CONNECT_ACCOUNT && !serviceAsked(a)) decide(a.id, 'approved') // an account or a service is connected in its card, never approved
       } else if (/^[1-4]$/.test(e.key) && c.state === 'question') {
         const one = single(inbox.questions.get(c.last.id))
         if (one?.options?.[+e.key - 1]) answerOne(c.last.id, +e.key - 1)
@@ -491,7 +492,7 @@ export function BoardPage(): ReactNode {
         <div className="bd-c-top"><Face agent={a} /><span className="nm">{a?.name ?? L('ui.board.noAgent')}</span><span className="time"><Ago at={t.createdAt} /></span></div>
         <div className="bd-c-title">{t.title}</div>
         <div className="bd-c-foot">{t.dueAt ? <span>{L('ui.board.by')} {new Date(t.dueAt).toLocaleDateString(locale(), { day: 'numeric', month: 'short' })}</span> : <span>{L('ui.board.you')}</span>}{conv?.kind === 'channel' && <Where conv={conv} />}</div>
-        <button className="bd-go" onClick={(e) => void start(t, e.currentTarget)}>{L('ui.board.start')} <kbd>S</kbd></button>
+        <button className="bd-go" onClick={(e) => (isRepeat(e) ? e.stopPropagation() : void start(t, e.currentTarget))}>{L('ui.board.start')} <kbd>S</kbd></button>
       </div>
     )
   }
@@ -594,7 +595,7 @@ export function BoardPage(): ReactNode {
                   <span className="bd-stuck-msg"><b>{a?.name}</b> {paused ? L('ui.board.pausedOn') : L('ui.board.stoppedOn')} “{c.title}” {c.last?.run?.error && <em>· {firstLine(c.last.run.error)}</em>}</span>
                   <span className="bd-grow" />
                   <button className="bd-btn quiet sm" onClick={() => openCard(c.id)}>{L('ui.board.see')}</button>
-                  {c.last && (paused || canContinue(c.last.run!) ? <button className="bd-btn ink sm" onClick={() => continueRun(c.last!.id)}>{L('ui.board.continue')}</button> : RETRYABLE.has(c.last.run!.status) && <button className="bd-btn ink sm" onClick={() => retryRun(c.last!.id)}>{L('ui.board.tryAgain')}</button>)}
+                  {c.last && (paused || canContinue(c.last.run!) ? <button className="bd-btn ink sm" onClick={ownClick(() => continueRun(c.last!.id))}>{L('ui.board.continue')}</button> : RETRYABLE.has(c.last.run!.status) && <button className="bd-btn ink sm" onClick={ownClick(() => retryRun(c.last!.id))}>{L('ui.board.tryAgain')}</button>)}
                 </div>
               )
             })}
@@ -843,21 +844,21 @@ function CardView({ c, ctx, focus, fresh, onOpen, onDecide, onCancel }: { c: Boa
         <div className="bd-c-title">{c.title}</div>
         <div className="bd-ask"><b>{asker?.name}:</b> {text}</div>
         <div className="bd-acts" onClick={stop}>
-          {approval?.tool === CONNECT_ACCOUNT ? (
-            // Asked to connect my own account: done in its card, which the task opens.
+          {approval && (approval.tool === CONNECT_ACCOUNT || serviceAsked(approval)) ? (
+            // Asked to connect my own account, or a service: done in its card, which the task opens.
             <>
-              <button className="bd-btn go sm" onClick={onOpen}>{L('ui.board.connectMyAccount')}</button>
-              <button className="bd-btn quiet sm" onClick={() => onDecide(approval.id, 'refused')}>{L('ui.board.notNow')}</button>
+              <button className="bd-btn go sm" onClick={onOpen}>{serviceAsked(approval) ? L('ui.connectors.connectService', { service: approval.connectorName }) : L('ui.board.connectMyAccount')}</button>
+              <button className="bd-btn quiet sm" onClick={ownClick(() => onDecide(approval.id, 'refused'))}>{L('ui.board.notNow')}</button>
             </>
           ) : approval ? (
             <>
-              <button className="bd-btn go sm" onClick={() => onDecide(approval.id, 'approved')}>{L('ui.board.approve')}</button>
-              <button className="bd-btn quiet sm" onClick={() => onDecide(approval.id, 'refused')}>{L('ui.board.refuse')}</button>
+              <button className="bd-btn go sm" onClick={ownClick(() => onDecide(approval.id, 'approved'))}>{L('ui.board.approve')}</button>
+              <button className="bd-btn quiet sm" onClick={ownClick(() => onDecide(approval.id, 'refused'))}>{L('ui.board.refuse')}</button>
             </>
           ) : (
             <>
               <button className="bd-btn ink sm" onClick={onOpen}>{L('ui.board.answer2')}</button>
-              {question?.decisions?.length ? <button className="bd-btn quiet sm" onClick={() => onCancel(question.id)}>{L('ui.board.cancel')}</button> : null}
+              {question?.decisions?.length ? <button className="bd-btn quiet sm" onClick={ownClick(() => onCancel(question.id))}>{L('ui.board.cancel')}</button> : null}
             </>
           )}
           {parts > 0 && <span className="bd-of">{L('ui.board.askedOfNameReadyOfPartsDone', { name: a?.name ?? '', ready, parts })}</span>}

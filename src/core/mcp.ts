@@ -15,7 +15,7 @@ import { L } from '../shared/lang'
 import { cardText } from '../shared/result'
 import { levelAllows, type HarnessKey, type HarnessLevel } from '../shared/harness-keys'
 import type { Method, Params, Result, Snapshot } from '../shared/rpc'
-import { channelName, MAX_AGENT_ROUTINES, QUIET_DAY_MAX, QUIET_IDLE_STOP, QUIET_MAX, QUIET_MIN, type Agent, type AgentColor, type Conversation, type Effort, type Message, type Routine, type RoutineInput, type Schedule } from '../shared/types'
+import { channelName, MAX_AGENT_ROUTINES, modelInfo, QUIET_DAY_MAX, QUIET_IDLE_STOP, QUIET_MAX, QUIET_MIN, reservesOf, type Agent, type AgentColor, type Conversation, type Effort, type Message, type Routine, type RoutineInput, type Schedule } from '../shared/types'
 import { FELT_LOOK } from '../shared/felt'
 
 export interface McpCaller {
@@ -119,6 +119,12 @@ const str = (a: Args, k: string, max = 20_000): string | undefined => {
   const s = (v as string).trim()
   if (s.length > max) fail(`"${k}" is too long (${max} characters at most).`)
   return s
+}
+// The reserve model asked for: undefined when nothing was said of it, '' to take it away.
+const reserveArg = (a: Args): string | undefined => {
+  const id = str(a, 'reserve_model', 200)
+  if (id && !modelInfo(id)) fail(`No model "${id}". get_state lists them.`)
+  return id
 }
 const need = (a: Args, k: string, max?: number): string => str(a, k, max) || fail(`"${k}" is required.`)
 const bool = (a: Args, k: string): boolean | undefined => {
@@ -407,6 +413,7 @@ export class McpDoor {
       role: a.role,
       instructions: a.instructions,
       model: a.modelId,
+      ...(reservesOf(a).length ? { reserve_models: reservesOf(a).map((r) => r.modelId) } : {}), // in the order they're tried
       effort: a.effort,
       archived: a.archived,
       channels: channels(snap).filter((c) => c.members.includes(a.id)).map((c) => `#${c.name}`),
@@ -663,6 +670,7 @@ export class McpDoor {
             role: s('What it does, in a line: "Revisa contratos".'),
             instructions: s('How it works: its system prompt, in Markdown.'),
             model: s('A model id from get_state\'s "models" (default: default_model).'),
+            reserve_model: s('A model id that takes the reply when the main one can\'t: out of quota, signed out or down.'),
             effort: s('low, medium, high or xhigh (default medium).', { enum: EFFORTS }),
             color: s('Its color.', { enum: COLORS }),
             channels: { type: 'array', items: { type: 'string' }, description: 'Channels it joins ("#name" or id).' },
@@ -691,6 +699,7 @@ export class McpDoor {
                 ...FELT_LOOK,
                 instructions: need(a, 'instructions', 50_000),
                 modelId: str(a, 'model', 100) || defaults.modelId,
+                ...(reserveArg(a) ? { fallbackModelId: reserveArg(a) } : {}),
                 effort: effort && EFFORTS.includes(effort) ? effort : 'medium',
                 limit: defaults.limit,
                 maxRoutines: MAX_AGENT_ROUTINES,
@@ -720,6 +729,7 @@ export class McpDoor {
             role: s('New role line.'),
             instructions: s('New instructions (the whole text: it replaces the old).'),
             model: s('A model id from get_state\'s "models".'),
+            reserve_model: s('A model id that takes the reply when the main one can\'t (out of quota, signed out or down); "" for none.'),
             effort: s('low, medium, high or xhigh.', { enum: EFFORTS }),
             color: s('Its color.', { enum: COLORS }),
             channels: { type: 'array', items: { type: 'string' }, description: 'All the channels it should be in ("#name" or id).' },
@@ -745,6 +755,15 @@ export class McpDoor {
           if (boss !== undefined) {
             if (boss) agent.reportsTo = findAgent(snap, boss).id
             else delete agent.reportsTo
+          }
+          const reserve = reserveArg(a)
+          if (reserve !== undefined && reserve !== (was.fallbackModelId ?? '')) {
+            delete agent.fallbackAccountId // it was an account of the other one's harness
+            if (reserve) agent.fallbackModelId = reserve
+            else {
+              delete agent.fallbackModelId
+              delete agent.moreReserves
+            }
           }
           const wanted = list(a, 'channels')
           const channelIds = wanted ? wanted.map((c) => findChannel(snap, c).id) : channelsOf(snap, was.id)

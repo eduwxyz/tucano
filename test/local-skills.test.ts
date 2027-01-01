@@ -62,6 +62,21 @@ describe('local skills', () => {
     expect(found.find((k) => k.name === 'grill-me')?.source).toBe(join(home, '.claude/skills/grill-me/SKILL.md'))
   })
 
+  it('finds global Agent Skills and only lists symlinked skills once', () => {
+    put(join(home, '.agents/skills/shared/SKILL.md'), '---\nname: shared\n---\nShared recipe.')
+    symlinkSync(join(home, '.agents/skills/shared'), join(home, '.claude/skills/shared'))
+    symlinkSync(join(home, '.agents/skills/shared'), join(home, '.codex/skills/shared'))
+    put(join(home, '.agents/skills/codex-link/SKILL.md'), '---\nname: codex-link\n---\nCodex recipe.')
+    symlinkSync(join(home, '.agents/skills/codex-link'), join(home, '.codex/skills/codex-link'))
+    put(join(home, '.agents/skills/only-global/SKILL.md'), '---\nname: only-global\n---\nGlobal recipe.')
+
+    const found = findLocalSkills(home)
+    expect(found.filter((k) => k.name === 'shared')).toHaveLength(1)
+    expect(found.find((k) => k.name === 'shared')).toMatchObject({ origin: 'Claude Code', source: join(home, '.claude/skills/shared/SKILL.md') })
+    expect(found.find((k) => k.name === 'codex-link')).toMatchObject({ origin: 'Codex', source: join(home, '.codex/skills/codex-link/SKILL.md') })
+    expect(found.find((k) => k.name === 'only-global')).toMatchObject({ origin: '.agents', source: join(home, '.agents/skills/only-global/SKILL.md') })
+  })
+
   it('reads a linked file only inside the skill folder, following links', () => {
     const source = join(home, '.claude/skills/video/SKILL.md')
     expect(readLinked(source)).toBe('# Vídeos\nLeia estilo.md antes.')

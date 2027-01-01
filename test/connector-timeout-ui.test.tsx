@@ -11,7 +11,7 @@ vi.mock('../src/renderer/src/store', async (original) => {
   return { ...real, useStore: <T,>(select: (s: State) => T): T => select(fake) }
 })
 const { getState } = await import('../src/renderer/src/store')
-const { AddConnector, ConnectorDetails } = await import('../src/renderer/src/components/Pages')
+const { AddConnector, ConnectorDetails } = await import('../src/renderer/src/components/Connectors')
 
 const ana: Person = { id: 'ana', name: 'Ana', role: 'owner', about: '' }
 const customLocal: Connector = { id: 'c1', name: 'Xcode', kind: 'stdio', command: 'xcrun', args: ['mcpbridge'], envKeys: [], auth: 'none', tools: [], status: 'connected' }

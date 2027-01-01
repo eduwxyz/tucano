@@ -127,7 +127,11 @@ export class NodeLinks {
         port.close()
         return undefined
       }
-      void this.deps.remove(idle.id)
+      await this.deps.remove(idle.id)
+      if (gone() || !db.person(owner)) {
+        port.close()
+        return undefined
+      }
     }
     const id = found?.id ?? randomUUID()
     if (!found || found.name !== name || found.url !== url) db.saveConnector({ id, name, kind: 'remote', url, auth: 'none' })

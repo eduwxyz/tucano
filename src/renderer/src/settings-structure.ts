@@ -5,83 +5,113 @@ export interface SettingsAccess {
   admin: boolean
   owner: boolean
   team: boolean
-  servers: boolean
+  servers: boolean // the desktop app, which can open and serve Tucanos on a server
+  web: boolean // a server's own page: this person's computer may be lent to it
 }
 
 type Scope = 'personal' | 'workspace' | 'computer' | 'mixed'
-// The five groups at the top of the page. Their ids are the page's tab ids: `geral` is "You".
-type PageId = 'geral' | 'agentes' | 'modelos' | 'conexoes' | 'workspace'
+// The pages of the window, in the menu on the left.
+type PageId = 'geral' | 'voce' | 'agentes' | 'modelos' | 'computador' | 'celular' | 'pessoas' | 'dados' | 'avancado'
 type Section = {
   id: string
   page: PageId
+  // Where it is: on the page itself, or behind one of its lines, on a page of its own under that name.
+  sub?: string
   label: string
-  // The tile by the subject's name: an icon from ui.tsx on one of the app's agent colours.
-  icon: string
-  color: string
   keys: readonly (keyof Settings)[]
   scope: Scope
   visible: boolean
 }
 
-// Every subject of the page, once: the group it sits in, its name and tile, the settings keys it
-// owns, its scope and who sees it. A card declares the subject it holds, so moving a control means
-// moving its keys with it. Labels are read again after locale changes.
-export function settingsStructure({ admin, owner, team, servers }: SettingsAccess) {
+// Every subject of the window, once: the page it sits in, its name, the settings keys it owns, its scope and who
+// sees it. Settings.tsx draws each in a <Subject>, so moving a control means moving its keys with it. Labels are
+// read again after locale changes.
+export function settingsStructure({ admin, owner, team, servers, web }: SettingsAccess) {
   return [
-    { id: 'workspace-context', page: 'geral', label: L('ui.settingsStructure.general'), icon: 'gear', color: 'var(--c-graphite)', keys: ['workspaceLabel', 'workspaceName', 'context', 'onboarding'], scope: 'workspace', visible: admin },
-    { id: 'app-account', page: 'geral', label: L('ui.settingsStructure.tucanoAccount'), icon: 'user', color: 'var(--c-indigo)', keys: [], scope: 'personal', visible: admin },
-    { id: 'app-appearance', page: 'geral', label: L('ui.settingsStructure.appearance'), icon: 'sun', color: 'var(--c-amber)', keys: ['theme', 'skin', 'holidayDecor', 'language', 'viewMode', 'menuBarOnly', 'sidebarHidden'], scope: 'mixed', visible: true },
-    { id: 'app-notifications', page: 'geral', label: L('ui.settingsStructure.notifications'), icon: 'bell', color: 'var(--c-rose)', keys: ['sounds', 'reachOut'], scope: 'personal', visible: true },
-    { id: 'app-dictation', page: 'geral', label: L('ui.settingsStructure.dictation'), icon: 'mic', color: 'var(--c-sky)', keys: ['voice'], scope: 'mixed', visible: admin },
-    { id: 'app-conversation', page: 'geral', label: L('ui.settingsStructure.conversations'), icon: 'thread', color: 'var(--c-indigo)', keys: ['stepsOpen', 'showThinking'], scope: 'personal', visible: true },
-    { id: 'agents-permissions', page: 'agentes', label: L('ui.settingsStructure.autonomy'), icon: 'shield', color: 'var(--accent)', keys: ['autonomy', 'actionRules', 'outsideGuard'], scope: 'workspace', visible: admin },
-    { id: 'agents-replies', page: 'agentes', label: L('ui.settingsStructure.replies'), icon: 'send', color: 'var(--c-sky)', keys: ['repliesAtOnce'], scope: 'workspace', visible: admin },
-    { id: 'agents-limits', page: 'agentes', label: L('ui.settingsStructure.limits'), icon: 'gauge', color: 'var(--c-amber)', keys: ['defaultLimit', 'runBudgetPct', 'runStallMinutes', 'approvalTtlHours', 'autoContinue'], scope: 'workspace', visible: admin },
-    { id: 'agents-routines', page: 'agentes', label: L('ui.settingsStructure.routines'), icon: 'clock', color: 'var(--c-violet)', keys: ['openAtLogin', 'quietHours'], scope: 'mixed', visible: admin },
-    { id: 'agents-tuca', page: 'agentes', label: L('ui.settingsStructure.tuca'), icon: 'spark', color: 'var(--accent)', keys: ['tucaApplyNow'], scope: 'workspace', visible: admin },
-    { id: 'agents-browser', page: 'agentes', label: L('ui.settingsStructure.browser'), icon: 'globe', color: 'var(--c-teal)', keys: ['browserProxy', 'browserJev'], scope: 'workspace', visible: admin },
-    { id: 'models-agents', page: 'modelos', label: L('ui.settingsStructure.agentModels'), icon: 'layers', color: 'var(--c-indigo)', keys: [], scope: 'workspace', visible: admin },
-    { id: 'models-runtimes', page: 'modelos', label: L('ui.settingsStructure.harnesses'), icon: 'terminal', color: 'var(--c-graphite)', keys: ['harnesses', 'endpoint'], scope: 'mixed', visible: admin },
-    { id: 'models-accounts', page: 'modelos', label: L('ui.settingsStructure.accounts'), icon: 'key', color: 'var(--c-green)', keys: ['accounts'], scope: 'mixed', visible: admin },
-    { id: 'models-classifiers', page: 'modelos', label: L('ui.settingsStructure.classifiers'), icon: 'spark', color: 'var(--c-sky)', keys: ['classifiers', 'classifierJobs', 'classifierKeys', 'jevKey'], scope: 'workspace', visible: admin },
-    { id: 'models-router', page: 'modelos', label: L('ui.settingsStructure.router'), icon: 'route', color: 'var(--c-teal)', keys: ['routerModel'], scope: 'workspace', visible: admin },
-    { id: 'knowledge-memory', page: 'modelos', label: L('ui.settingsStructure.memory'), icon: 'book', color: 'var(--c-violet)', keys: ['memoryModel', 'memoryLearning'], scope: 'workspace', visible: admin },
-    { id: 'connections-phone', page: 'conexoes', label: L('ui.settingsStructure.phoneAndTelegram'), icon: 'phone', color: 'var(--c-green)', keys: ['telegram'], scope: 'mixed', visible: owner },
-    { id: 'connections-servers', page: 'conexoes', label: L('ui.settingsStructure.servers'), icon: 'server', color: 'var(--c-graphite)', keys: ['paused', 'node'], scope: 'computer', visible: admin && servers },
-    { id: 'connections-traces', page: 'conexoes', label: 'Traces', icon: 'report', color: 'var(--c-violet)', keys: [], scope: 'workspace', visible: admin },
-    { id: 'harnesses-keys', page: 'conexoes', label: L('ui.settingsStructure.mcpAccess'), icon: 'plug', color: 'var(--c-indigo)', keys: [], scope: 'workspace', visible: true },
-    { id: 'workspace-people', page: 'workspace', label: L('ui.settingsStructure.people'), icon: 'users', color: 'var(--c-sky)', keys: [], scope: 'mixed', visible: team },
-    { id: 'workspace-activity', page: 'workspace', label: L('ui.settingsStructure.activity'), icon: 'report', color: 'var(--c-graphite)', keys: [], scope: 'workspace', visible: team && admin },
-    { id: 'workspace-team', page: 'workspace', label: L('ui.settingsStructure.moveTheTeam'), icon: 'folder', color: 'var(--c-teal)', keys: [], scope: 'workspace', visible: admin },
-    { id: 'workspace-backups', page: 'workspace', label: L('ui.settingsStructure.backups'), icon: 'archive', color: 'var(--c-teal)', keys: [], scope: 'workspace', visible: owner },
-    { id: 'app-updates', page: 'workspace', label: L('ui.settingsStructure.updates'), icon: 'down', color: 'var(--c-green)', keys: [], scope: 'computer', visible: admin },
-    { id: 'workspace-danger', page: 'workspace', label: L('ui.settingsStructure.dataAndDeletion'), icon: 'trash', color: 'var(--danger)', keys: [], scope: 'workspace', visible: owner }
+    { id: 'app-appearance', page: 'geral', label: L('ui.settingsStructure.appearance'), keys: ['theme', 'holidayDecor', 'language', 'viewMode'], scope: 'mixed', visible: true },
+    { id: 'app-skin', page: 'geral', sub: 'skin', label: L('ui.set.colorAndLandscape'), keys: ['skin'], scope: 'personal', visible: true },
+    { id: 'app-sidebar', page: 'geral', sub: 'sidebar', label: L('ui.settingsStructure.inTheSidebar'), keys: ['sidebarHidden'], scope: 'personal', visible: true },
+    { id: 'app-notifications', page: 'geral', label: L('ui.settingsStructure.notifications'), keys: ['sounds', 'reachOut'], scope: 'personal', visible: true },
+    { id: 'app-conversation', page: 'geral', label: L('ui.settingsStructure.conversations'), keys: ['stepsOpen', 'showThinking'], scope: 'personal', visible: true },
+    { id: 'app-dictation', page: 'geral', sub: 'voice', label: L('ui.settingsStructure.dictation'), keys: ['voice'], scope: 'mixed', visible: admin },
+    { id: 'workspace-name', page: 'geral', label: L('ui.settingsStructure.workspace'), keys: ['workspaceLabel', 'workspacePicture'], scope: 'workspace', visible: admin },
+    { id: 'app-feedback', page: 'geral', label: L('ui.settingsStructure.sendFeedback'), keys: ['surveys', 'telemetry'], scope: 'mixed', visible: true },
+    { id: 'app-updates', page: 'geral', label: L('ui.settingsStructure.updates'), keys: [], scope: 'computer', visible: admin },
+    { id: 'you-name', page: 'voce', label: L('ui.settingsStructure.whatTheAgentsCallYou'), keys: ['workspaceName'], scope: 'workspace', visible: owner },
+    { id: 'you-context', page: 'voce', sub: 'context', label: L('ui.set.whatTheyNeedToKnow'), keys: ['context'], scope: 'workspace', visible: admin },
+    { id: 'app-account', page: 'voce', label: L('ui.settingsStructure.tucanoAccount'), keys: [], scope: 'personal', visible: admin },
+    { id: 'agents-permissions', page: 'agentes', label: L('ui.settingsStructure.autonomy'), keys: ['autonomy', 'outsideGuard'], scope: 'workspace', visible: admin },
+    { id: 'agents-rules', page: 'agentes', sub: 'rules', label: L('ui.set.rulesByAction'), keys: ['actionRules'], scope: 'workspace', visible: admin },
+    { id: 'agents-limits', page: 'agentes', label: L('ui.settingsStructure.limits'), keys: ['defaultLimit', 'repliesAtOnce', 'autoContinue'], scope: 'workspace', visible: admin },
+    { id: 'agents-routines', page: 'agentes', label: L('ui.settingsStructure.routines'), keys: ['quietHours'], scope: 'workspace', visible: admin },
+    { id: 'agents-tuca', page: 'agentes', label: L('ui.settingsStructure.tuca'), keys: ['tucaApplyNow'], scope: 'workspace', visible: admin },
+    { id: 'models-ready', page: 'modelos', label: L('ui.set.connectedAis'), keys: [], scope: 'workspace', visible: admin },
+    { id: 'models-runtimes', page: 'modelos', sub: 'harnesses', label: L('ui.set.yourAis'), keys: ['harnesses', 'endpoint'], scope: 'mixed', visible: admin },
+    { id: 'models-accounts', page: 'modelos', sub: 'accounts', label: L('ui.settingsStructure.accounts'), keys: ['accounts'], scope: 'mixed', visible: admin },
+    { id: 'models-team', page: 'modelos', label: L('ui.teamRules.teamModel'), keys: ['defaultModel', 'defaultFallbackModel'], scope: 'workspace', visible: admin },
+    { id: 'models-agents', page: 'modelos', sub: 'each', label: L('ui.settingsStructure.agentModels'), keys: [], scope: 'workspace', visible: admin },
+    { id: 'computer-lent', page: 'computador', label: L('ui.set.yourComputer'), keys: [], scope: 'personal', visible: web },
+    { id: 'computer-elsewhere', page: 'computador', sub: 'elsewhere', label: L('ui.computers.elsewhere'), keys: [], scope: 'personal', visible: web },
+    { id: 'connections-servers', page: 'computador', label: L('ui.settingsStructure.servers'), keys: ['paused', 'node'], scope: 'computer', visible: admin && servers },
+    { id: 'servers-enter', page: 'computador', sub: 'enter', label: L('ui.computers.enter'), keys: [], scope: 'computer', visible: admin && servers },
+    { id: 'servers-lent', page: 'computador', sub: 'lent', label: L('ui.servers.whatThisComputerLends'), keys: [], scope: 'computer', visible: admin && servers },
+    { id: 'computer-start', page: 'computador', label: L('ui.settingsStructure.openWhenTheComputerStarts'), keys: ['openAtLogin', 'menuBarOnly'], scope: 'computer', visible: admin && !web },
+    { id: 'phone-app', page: 'celular', sub: 'iphone', label: L('ui.set.onTheIphone'), keys: [], scope: 'personal', visible: web || owner },
+    { id: 'connections-phone', page: 'celular', sub: 'telegram', label: 'Telegram', keys: ['telegram'], scope: 'mixed', visible: owner },
+    { id: 'connections-whatsapp', page: 'celular', sub: 'whatsapp', label: 'WhatsApp', keys: [], scope: 'workspace', visible: owner },
+    { id: 'workspace-people', page: 'pessoas', label: L('ui.settingsStructure.people'), keys: [], scope: 'mixed', visible: team },
+    { id: 'workspace-activity', page: 'pessoas', sub: 'activity', label: L('ui.settingsStructure.activity'), keys: [], scope: 'workspace', visible: team && admin },
+    { id: 'workspace-backups', page: 'dados', sub: 'backup', label: L('ui.set.fullCopy'), keys: [], scope: 'workspace', visible: owner },
+    { id: 'workspace-team', page: 'dados', sub: 'team', label: L('ui.settingsStructure.moveTheTeam'), keys: [], scope: 'workspace', visible: admin },
+    { id: 'workspace-danger', page: 'dados', sub: 'danger', label: L('ui.settingsStructure.dataAndDeletion'), keys: [], scope: 'workspace', visible: owner },
+    { id: 'models-router', page: 'avancado', label: L('ui.settingsStructure.router'), keys: ['routerModel'], scope: 'workspace', visible: admin },
+    { id: 'knowledge-memory', page: 'avancado', label: L('ui.settingsStructure.memory'), keys: ['memoryModel', 'memoryLearning'], scope: 'workspace', visible: admin },
+    { id: 'agents-brakes', page: 'avancado', label: L('ui.set.brakes'), keys: ['runBudgetPct', 'runStallMinutes', 'approvalTtlHours'], scope: 'workspace', visible: admin },
+    { id: 'agents-browser', page: 'avancado', sub: 'browser', label: L('ui.settingsStructure.browser'), keys: ['browserProxy', 'browserJev'], scope: 'workspace', visible: admin },
+    { id: 'models-classifiers', page: 'avancado', sub: 'classifiers', label: L('ui.settingsStructure.classifiers'), keys: ['classifiers', 'classifierJobs', 'classifierKeys', 'jevKey'], scope: 'workspace', visible: admin },
+    { id: 'harnesses-keys', page: 'avancado', sub: 'mcp', label: L('ui.settingsStructure.mcpAccess'), keys: [], scope: 'workspace', visible: true },
+    { id: 'connections-traces', page: 'avancado', sub: 'traces', label: 'Traces', keys: [], scope: 'workspace', visible: admin },
+    { id: 'app-intro', page: 'avancado', label: L('ui.settingsStructure.seeTheIntroductionAgain'), keys: ['onboarding'], scope: 'workspace', visible: admin }
   ] as const satisfies readonly Section[]
 }
 
 export type SettingsSection = ReturnType<typeof settingsStructure>[number]
 export type SettingsSectionId = SettingsSection['id']
 export type SettingsPageId = SettingsSection['page']
+export const subOf = (section: SettingsSection): string | undefined => ('sub' in section ? section.sub : undefined)
 
-// The groups in the order they sit at the top of the page, with their subjects in reading order:
-// what most people change first, what can't be undone last.
+// The pages in the menu's order, with their subjects in reading order.
 const tabSections: Readonly<Record<string, readonly SettingsSectionId[]>> = {
-  geral: ['workspace-context', 'app-account', 'app-appearance', 'app-notifications', 'app-dictation', 'app-conversation'],
-  agentes: ['agents-permissions', 'agents-replies', 'agents-limits', 'agents-routines', 'agents-tuca', 'agents-browser'],
-  modelos: ['models-agents', 'models-runtimes', 'models-accounts', 'models-classifiers', 'models-router', 'knowledge-memory'],
-  conexoes: ['connections-phone', 'connections-servers', 'connections-traces', 'harnesses-keys'],
-  workspace: ['workspace-people', 'workspace-activity', 'workspace-team', 'workspace-backups', 'app-updates', 'workspace-danger']
+  geral: ['app-appearance', 'app-skin', 'app-sidebar', 'app-notifications', 'app-conversation', 'app-dictation', 'workspace-name', 'app-feedback', 'app-updates'],
+  voce: ['you-name', 'you-context', 'app-account'],
+  agentes: ['agents-permissions', 'agents-rules', 'agents-limits', 'agents-routines', 'agents-tuca'],
+  modelos: ['models-ready', 'models-runtimes', 'models-accounts', 'models-team', 'models-agents'],
+  computador: ['computer-lent', 'computer-elsewhere', 'connections-servers', 'servers-enter', 'servers-lent', 'computer-start'],
+  celular: ['phone-app', 'connections-phone', 'connections-whatsapp'],
+  pessoas: ['workspace-people', 'workspace-activity'],
+  dados: ['workspace-backups', 'workspace-team', 'workspace-danger'],
+  avancado: ['models-router', 'knowledge-memory', 'agents-brakes', 'agents-browser', 'models-classifiers', 'harnesses-keys', 'connections-traces', 'app-intro']
 }
 
 export const settingsGroupLabel = (page: SettingsPageId): string =>
-  ({ geral: L('ui.settingsStructure.you'), agentes: L('ui.settingsStructure.agents'), modelos: L('ui.settingsStructure.models'), conexoes: L('ui.settingsStructure.connections'), workspace: L('ui.settingsStructure.workspace') })[page]
+  ({
+    geral: L('ui.settingsStructure.general'),
+    voce: L('ui.settingsStructure.you'),
+    agentes: L('ui.set.teamRules'),
+    modelos: L('ui.set.aiModels'),
+    computador: L('ui.set.computer'),
+    celular: L('ui.settingsStructure.phone'),
+    pessoas: L('ui.settingsStructure.people'),
+    dados: L('ui.set.yourData'),
+    avancado: L('ui.pages.advanced')
+  })[page]
 
-// The groups this person has something in, in order: a member never sees an empty Agents group.
+// The pages this person has something in, in order: a member never sees an empty one.
 export function settingsGroups(sections: readonly SettingsSection[]): readonly SettingsPageId[] {
   return (Object.keys(tabSections) as SettingsPageId[]).filter((page) => settingsTabStructure(page, sections).some((section) => section.visible))
 }
 
-// The subjects of one group, in its reading order, each one still owned — label, keys and access —
+// The subjects of one page, in its reading order, each one still owned — label, keys and access —
 // by the structure above.
 export function settingsTabStructure(tab: string, sections: readonly SettingsSection[]): readonly SettingsSection[] {
   return (tabSections[tab] ?? [])
@@ -89,47 +119,64 @@ export function settingsTabStructure(tab: string, sections: readonly SettingsSec
     .filter((section): section is SettingsSection => section !== undefined)
 }
 
-// Where the page's tabs used to be: a link written for one (Settings › Servers, from the sidebar or
-// a hint) still lands on its subject, now inside its group.
+// Names a link may open the window by: a subject's own, wherever it is now.
 export const settingsTabAliases: Readonly<Record<string, SettingsSectionId>> = {
   integracoes: 'connections-phone',
+  conexoes: 'connections-phone',
+  whatsapp: 'connections-whatsapp',
   servidores: 'connections-servers',
   harnesses: 'harnesses-keys',
-  pessoas: 'workspace-people',
+  workspace: 'workspace-team',
   atividade: 'workspace-activity',
   conta: 'app-account',
-  aparencia: 'app-appearance'
+  aparencia: 'app-skin'
 }
 
 // What the search finds besides a subject's name: the controls in it, as a person would call them.
 function settingsTerms(): Readonly<Record<SettingsSectionId, readonly string[]>> {
   return {
-    'workspace-context': [L('ui.settingsStructure.workspaceName'), L('ui.settingsStructure.whatTheAgentsCallYou'), L('ui.settingsStructure.language'), L('ui.settingsStructure.context'), L('ui.settingsStructure.seeTheIntroductionAgain'), L('ui.settingsStructure.showTheMissions'), L('ui.settingsStructure.showTheWholeSidebar')],
-    'app-appearance': [L('ui.settingsStructure.lightOrDarkTheme'), L('ui.desktop.density'), L('ui.settingsStructure.christmasDecoration'), L('ui.settingsStructure.language'), L('ui.settingsStructure.howItLooksSimpleOrComplete'), L('ui.settingsStructure.simpleMode'), L('ui.settingsStructure.menuBar'), 'Dock', L('ui.settingsStructure.inTheSidebar'), L('ui.settingsStructure.takeOutOfTheSidebar'), L('ui.settingsStructure.hiddenItems')],
+    'app-appearance': [L('ui.settingsStructure.lightOrDarkTheme'), L('ui.desktop.density'), L('ui.settingsStructure.christmasDecoration'), L('ui.settingsStructure.language'), L('ui.settingsStructure.howItLooksSimpleOrComplete'), L('ui.settingsStructure.simpleMode')],
+    'app-skin': [L('ui.skins.title')],
+    'app-sidebar': [L('ui.settingsStructure.takeOutOfTheSidebar'), L('ui.settingsStructure.hiddenItems')],
+    'app-conversation': [L('ui.settingsStructure.showTheAgentsSteps'), L('ui.settingsStructure.showReasoning'), L('ui.settingsStructure.reasoning')],
+    'workspace-name': [L('ui.settingsStructure.workspaceName'), L('ui.pages.workspacePicture')],
+    'app-feedback': [L('ui.settingsStructure.surveys'), L('ui.settingsStructure.helpImproveTucano'), L('ui.settingsStructure.usageData')],
+    'you-name': [L('ui.pages.name')],
+    'you-context': [L('ui.settingsStructure.context')],
+    'agents-permissions': [L('ui.settingsStructure.approvals'), L('ui.settingsStructure.carefulNormalOrNoLocks'), L('ui.settingsStructure.askFirstAfterReadingSomething')],
+    'agents-rules': [L('ui.settingsStructure.adjustActionByAction')],
+    'agents-limits': [L('ui.settingsStructure.limitPerAgent'), L('ui.settingsStructure.tokensPerMonth'), L('ui.settingsStructure.concurrentRepliesPerConversation'), L('ui.settingsStructure.parallel'), L('ui.settingsStructure.queue'), L('ui.settingsStructure.oneAtATime'), L('ui.settingsStructure.atOnce'), L('ui.settingsStructure.keepGoingOnItsOwn')],
+    'agents-routines': [L('ui.settingsStructure.quietHours')],
+    'models-ready': ['Claude Code', 'Codex', 'OpenCode', 'Antigravity', 'Cursor', 'Grok'],
+    'models-runtimes': [L('ui.settingsStructure.endpoint'), 'OpenRouter', 'Ollama'],
+    'models-team': [L('ui.pages.reserveModel')],
+    'computer-lent': [L('ui.settingsStructure.lendThisComputer')],
+    'computer-elsewhere': [L('ui.computers.linkToSignIn')],
+    'servers-enter': [L('ui.computers.pasteTheLink')],
+    'servers-lent': [L('ui.servers.foldersItLends'), L('ui.servers.appsItLends')],
+    'computer-start': [L('ui.settingsStructure.menuBar'), 'Dock'],
+    'agents-brakes': [L('ui.settingsStructure.limitPerReply'), L('ui.settingsStructure.treatAsStuck'), L('ui.settingsStructure.approvalsExpire')],
+    'app-intro': [L('ui.settingsStructure.showTheMissions'), L('ui.settingsStructure.showTheWholeSidebar')],
     'app-account': [L('ui.settingsStructure.signIn2'), L('ui.settingsStructure.signOut'), L('ui.settingsStructure.email'), L('ui.settingsStructure.yourTucanos'), L('ui.settingsStructure.store'), L('ui.settingsStructure.publish')],
     'app-notifications': [L('ui.settingsStructure.agentsWriteToYouFirst'), L('ui.settingsStructure.reminders'), L('ui.settingsStructure.sounds'), L('ui.settingsStructure.testANotification')],
     'app-dictation': [L('ui.settingsStructure.dictationModel'), L('ui.settingsStructure.microphone'), L('ui.settingsStructure.detectTheLanguage'), 'whisper'],
-    'app-conversation': [L('ui.settingsStructure.showTheAgentsSteps'), L('ui.settingsStructure.showReasoning'), L('ui.settingsStructure.reasoning'), L('ui.settingsStructure.surveys'), L('ui.settingsStructure.sendFeedback'), L('ui.settingsStructure.helpImproveTucano'), L('ui.settingsStructure.usageData')],
-    'agents-permissions': [L('ui.settingsStructure.approvals'), L('ui.settingsStructure.carefulNormalOrNoLocks'), L('ui.settingsStructure.adjustActionByAction'), L('ui.settingsStructure.askFirstAfterReadingSomething')],
-    'agents-replies': [L('ui.settingsStructure.concurrentRepliesPerConversation'), L('ui.settingsStructure.parallel'), L('ui.settingsStructure.queue'), L('ui.settingsStructure.oneAtATime'), L('ui.settingsStructure.atOnce')],
-    'agents-limits': [L('ui.settingsStructure.limitPerAgent'), L('ui.settingsStructure.limitPerReply'), L('ui.settingsStructure.tokensPerMonth'), L('ui.settingsStructure.treatAsStuck'), L('ui.settingsStructure.approvalsExpire'), L('ui.settingsStructure.keepGoingOnItsOwn')],
-    'agents-routines': [L('ui.settingsStructure.openWhenTheComputerStarts'), L('ui.settingsStructure.quietHours')],
     'agents-tuca': [L('ui.settingsStructure.applyTucasChangesRightAway'), L('ui.settingsStructure.undo')],
     'agents-browser': [L('ui.settingsStructure.agentsBrowser'), 'Jev', 'TypeSafe', L('ui.settingsStructure.proxy')],
     'models-agents': [L('ui.settingsStructure.eachAgentsModel'), L('ui.settingsStructure.changeModelsForSeveralAgents')],
-    'models-runtimes': ['Claude Code', 'Codex', 'OpenCode', 'Antigravity', L('ui.settingsStructure.endpoint')],
     'models-accounts': [L('ui.settingsStructure.signIn'), L('ui.settingsStructure.workAndPersonalAccount')],
     'models-classifiers': [L('ui.settingsStructure.classifierUses'), 'Jev', 'TypeSafe', 'OpenRouter', 'OpenAI', 'Luna', 'Google', 'Gemini', L('ui.settingsStructure.classifierKey')],
     'models-router': [L('ui.settingsStructure.routerModel'), L('ui.settingsStructure.whoRepliesInChannels')],
     'knowledge-memory': [L('ui.settingsStructure.memoryModel'), L('ui.settingsStructure.whatItLearnsAboutYou')],
-    'connections-phone': ['Telegram', L('ui.settingsStructure.phone'), 'iPhone', 'WhatsApp', L('ui.settingsStructure.whatsappNumbers')],
+    'phone-app': ['iPhone', 'QR code'],
+    'connections-phone': [L('ui.settingsStructure.approvals')],
+    'connections-whatsapp': [L('ui.settingsStructure.whatsappNumbers')],
     'connections-servers': [L('ui.settingsStructure.server'), L('ui.settingsStructure.lendThisComputer'), L('ui.settingsStructure.apps')],
     'connections-traces': ['OpenTelemetry', 'OTLP', 'Langfuse', 'Grafana', 'Honeycomb', 'Datadog', L('ui.settingsStructure.observability'), L('ui.settingsStructure.latency')],
     'harnesses-keys': ['MCP', L('ui.settingsStructure.accessKey'), 'Cursor', 'Claude Code', 'Codex'],
     'workspace-people': [L('ui.settingsStructure.invite'), L('ui.settingsStructure.roles'), L('ui.settingsStructure.whoCoversForYou')],
     'workspace-activity': [L('ui.settingsStructure.log'), L('ui.settingsStructure.whoChangedWhat')],
     'workspace-team': [L('ui.settingsStructure.exportTheTeam'), L('ui.settingsStructure.importATeam'), 'Hermes', 'OpenBot', 'Grok Bot'],
-    'workspace-backups': [L('ui.settingsStructure.backup'), L('ui.settingsStructure.restore')],
+    'workspace-backups': [L('ui.settingsStructure.backups'), L('ui.settingsStructure.restore')],
     'app-updates': [L('ui.settingsStructure.version'), L('ui.settingsStructure.releaseNotes'), L('ui.settingsStructure.checkForUpdates')],
     'workspace-danger': [L('ui.settingsStructure.deleteTheWorkspace'), L('ui.settingsStructure.dangerArea')]
   }

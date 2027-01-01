@@ -3,7 +3,7 @@
 
 ## O agente não responde
 1. Os agentes estão pausados? Quando estão, a barra lateral avisa: clique em **Retomar**.
-2. O motor dele está pronto? **Configurações › Modelos**: **Falta entrar** pede **Entrar**; **Não instalado** pede **Instalar**. Uma conta extra que não entrou deixa o agente sem responder.
+2. O motor dele está pronto? **Configurações › Modelos de IA**: **Falta entrar** pede **Entrar**; **Não instalado** pede **Instalar**. Uma conta extra que não entrou deixa o agente sem responder.
 3. Ele bateu o limite do mês? **Uso e limites** mostra "Bateu o limite". Suba o limite na página dele.
 4. Num canal, ninguém foi escolhido? Chame com @handle, ou confira se ele está no canal e se o **Papel** descreve o que faz.
 5. Arquivado? Agentes arquivados não respondem. **Arquivados** › **Reativar**.
@@ -14,7 +14,7 @@
 - **Parei este trabalho**: **Continuar**, ou diga o que mudar.
 - Pausou no teto da resposta: **Continuar**, ou suba o **Limite por resposta**.
 - Cortada por loop ou por ficar travada: reformule o pedido em partes menores.
-- A assinatura acabou (Claude, ChatGPT…): ela tenta de novo sozinha; ou dê ao agente um **Modelo reserva**.
+- A assinatura acabou ou o login caiu: com um **Modelo reserva**, a resposta segue nele. Sem ele, só a do limite tenta de novo sozinha.
 
 ## Conector
 - **precisa autorizar**: **Autorizar no navegador** na página do conector.
@@ -34,14 +34,14 @@
 - Ficou esperando aprovação: decida em **Aprovações**.
 
 ## Aprovação
-- Expirou: nada aconteceu; peça de novo. O prazo: **Configurações › Agentes** › **Limites** › **Expiração de aprovações**.
+- Expirou: nada aconteceu; peça de novo. O prazo: **Configurações › Avançado** › **Expiração de aprovações**.
 - Aprovou e não viu o resultado: ele vem numa nova mensagem.
 
 ## Notificação que não chega
-- **Configurações › Geral › Notificações** › **Mandar uma**. No Mac, o Tucano só aparece em Ajustes do Sistema › Notificações depois da primeira.
+- **Configurações › Geral** › **Testar uma notificação**. No Mac, o Tucano só aparece em Ajustes do Sistema › Notificações depois da primeira.
 - No Mac: Ajustes do Sistema › Notificações › Tucano permitido, e nenhum modo Foco ligado.
 - A conversa aberta na tela não avisa.
-- Servidor: avisa pelo app do computador conectado a ele (**Configurações › Servidores**); o navegador, só por HTTPS. Veja **servidor**.
+- Servidor: avisa pelo app do computador conectado a ele (**Configurações › Computador**); o navegador, só por HTTPS. Veja **servidor**.
 - 80% do limite do mês: só uma linha na conversa, sem notificação.
 
 ## Microfone (ditado)

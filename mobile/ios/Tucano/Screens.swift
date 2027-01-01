@@ -169,6 +169,9 @@ struct ChatsScreen: View {
                             .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.actionText).lineLimit(1)
                             .contentTransition(.opacity)
                     } else {
+                        if store.hasMainDraft(c.id) {
+                            Text("Rascunho").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.actionText).lineLimit(1)
+                        }
                         preview(last, author).font(.system(size: 15)).foregroundStyle(c.unread > 0 ? Theme.text : Theme.text2).lineLimit(1)
                     }
                     Spacer(minLength: 0)
@@ -229,7 +232,7 @@ struct GroupFace: View {
             if agents.count >= 2 {
                 AgentFace(agent: agents[0], size: small).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 AgentFace(agent: agents[1], size: small)
-                    .overlay(RoundedRectangle(cornerRadius: small * 0.3 + 3, style: .continuous).strokeBorder(ring, lineWidth: 3).padding(-3))
+                    .overlay { if !agents[1].inPlush { RoundedRectangle(cornerRadius: small * 0.3 + 3, style: .continuous).strokeBorder(ring, lineWidth: 3).padding(-3) } } // plush has no straight edge to cut
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             } else if let a = agents.first {
                 AgentFace(agent: a, size: size)
@@ -496,9 +499,15 @@ struct AgentScreen: View {
         let working = presence.isWorking
         let tint = Theme.agent(a.color, custom: a.customColor)
         let status = presence == .free ? a.role : [a.role, presence.line.lowercased()].filter { !$0.isEmpty }.joined(separator: " · ")
+        let asks = store.pendingApprovals.contains { $0.agentId == a.id } || store.asked.contains { $0.agentId == a.id }
         return VStack(spacing: 0) {
             Group {
-                if a.avatar != nil && a.picture == nil && a.kind != "tuca" {
+                if a.inPlush {
+                    DrawnAgent(agent: a, live: true, mood: working ? "thinking" : "idle", asks: asks, follow: true)
+                        .padding(-9)
+                        .frame(width: 100, height: 100)
+                        .overlay { if working { WorkingRing(color: tint, corner: 40, width: 3).padding(-6) } }
+                } else if a.isDrawn {
                     ZStack {
                         LinearGradient(colors: [tint.opacity(0.30), tint.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing)
                         DrawnAgent(agent: a, live: true, mood: working ? "thinking" : "idle", follow: true).padding(9)
@@ -804,23 +813,29 @@ struct ApprovalsScreen: View {
     var body: some View {
         List {
             ForEach(store.approvals.sorted { $0.createdAt > $1.createdAt }) { a in
-                HStack(spacing: 12) {
-                    AgentFace(agent: store.agent(a.agentId), size: 30)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(a.toolWords) · \(a.connectorName)").font(.subheadline.weight(.medium)).lineLimit(1)
-                        Text(a.outcome ?? a.why).font(.caption).foregroundStyle(Theme.text3).lineLimit(2)
-                    }
-                    Spacer()
-                    Pill(text: label(a.state), color: a.state == "approved" ? Theme.good : a.state == "pending" ? Theme.accent : Theme.text2)
+                if a.isPending {
+                    ApprovalCard(approval: a).listRowBackground(Theme.panel)
+                } else {
+                    history(a)
                 }
-                .listRowBackground(Theme.panel)
             }
         }
         .scrollContentBackground(.hidden).background(Theme.bg)
         .navigationTitle("Aprovações")
     }
 
-    private func label(_ s: String) -> String { ["approved": String(localized: "aprovada"), "refused": String(localized: "recusada"), "pending": String(localized: "esperando"), "expired": String(localized: "venceu")][s] ?? s }
+    private func history(_ a: Approval) -> some View {
+        HStack(spacing: 12) {
+            AgentFace(agent: store.agent(a.agentId), size: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(a.toolWords) · \(a.connectorName)").font(.subheadline.weight(.medium)).lineLimit(1)
+                Text(a.outcome ?? a.why).font(.caption).foregroundStyle(Theme.text3).lineLimit(2)
+            }
+            Spacer()
+            ApprovalStatus(approval: a)
+        }
+        .listRowBackground(Theme.panel)
+    }
 }
 
 /// Where a tap goes, inside a tab.

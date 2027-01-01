@@ -14,7 +14,8 @@ try {
   await win.locator('.sidebar').waitFor()
   const open = async () => {
     await win.getByRole('button', { name: 'Configurações', exact: true }).click()
-    await win.getByRole('tab', { name: 'Modelos', exact: true }).click()
+    await win.locator('.set-menu__pages button', { hasText: 'Modelos de IA' }).click()
+    await win.locator('.set-line', { hasText: 'Trocar de vários agentes' }).click()
     await win.locator('.agent-models').waitFor()
   }
   await open()

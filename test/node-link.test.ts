@@ -248,5 +248,28 @@ describe('what only its person reaches', () => {
     expect(routines.schedule(lia, ch, { name: 'Da Maria', request: 'olhe a pasta X', time: '10:00', replaces: r.id }, 'maria').error).toBeFalsy()
     expect(routines.cancel(lia, r.id, () => true, 'maria').error).toBeFalsy()
   })
+
+  it('awaits idle computer eviction before saving a new computer past MAX_COMPUTERS', async () => {
+    for (let i = 0; i < MAX_COMPUTERS; i++) {
+      db.saveConnector({ id: `old-${i}`, name: `PC ${i}`, kind: 'remote', url: `tucano-node://dev-${i}`, auth: 'none' })
+      db.sawNode(`old-${i}`)
+    }
+    let removed = false
+    const links = new NodeLinks({
+      db,
+      attach: async () => {},
+      connected: () => false,
+      remove: async (id) => {
+        await new Promise((r) => setTimeout(r, 15))
+        db.removeConnector(id)
+        removed = true
+      }
+    })
+    const port = { postMessage: () => {}, on: () => {}, close: () => {} }
+    const id = await links.attach(port, { device: 'dev-new', name: 'New PC' })
+    expect(id).toBeTruthy()
+    expect(removed).toBe(true)
+    expect(db.connectors().filter((c) => c.url?.startsWith('tucano-node://')).length).toBe(MAX_COMPUTERS)
+  })
 })
 

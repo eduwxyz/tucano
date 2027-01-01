@@ -6,9 +6,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CoreEvent } from '../src/shared/rpc'
-import type { Agent, GrantLevel, Message, Settings } from '../src/shared/types'
+import type { Agent, Connector, GrantLevel, Message, Settings } from '../src/shared/types'
+import { CATALOG } from '../src/shared/connector-catalog'
 import { ConnectorManager } from '../src/core/connectors'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
@@ -467,6 +468,65 @@ describe('always allow and asking for access', () => {
     expect(db.agent('a1')!.grants[connectorId]).toBe('read')
     expect(seen.turns.at(-1)!.prompt).toContain('Edu liberou o seu acesso ao Tarefas (ler)')
     expect(seen.tools.at(-1)).toContain('tarefas__list_tasks')
+  })
+
+  describe('a service that is not connected here yet', () => {
+    const askGmail = (level = 'read'): ReturnType<typeof runner> =>
+      runner((turn) => (turn.prompt.includes('conectou') || seen.results.length ? null : { tool: 'request_access', args: { connector: 'gmail', level, reason: 'pra ver o que chegou' } }))
+    // Gmail as it would be once connected from the card: the demo server under Gmail's address and tools.
+    const connectGmail = (status: Connector['status']): void => {
+      db.saveConnector({ id: 'gm', name: 'Gmail', kind: 'remote', url: CATALOG.find((e) => e.id === 'gmail')!.url, auth: 'oauth' })
+      const list = ConnectorManager.prototype.list
+      vi.spyOn(connectors, 'list').mockImplementation(() => list.call(connectors).map((c) => (c.id === 'gm' ? { ...c, status } : c)))
+    }
+
+    it('is asked for by name, with a card of its own; the yes only counts once it is connected, and gives it to that agent alone', async () => {
+      db.saveAgent({ ...agent('none'), id: 'a2', name: 'Nina', handle: 'nina' })
+      const r = askGmail()
+      await r.send('d1', 'o que chegou no meu e-mail?')
+      await r.idle()
+      const [ap] = db.approvals()
+      expect(ap).toMatchObject({ tool: 'connect_service', connectorId: 'service:gmail', connectorName: 'Gmail', args: { service: 'gmail', level: 'read' }, why: 'pra ver o que chegou', state: 'pending' })
+      expect(textOf(seen.results[0])).toContain('conecta o Gmail')
+
+      await r.decide(ap!.id, 'approved')
+      expect(db.approval(ap!.id)!.state).toBe('pending') // nothing is connected yet
+      connectGmail('needs_auth')
+      await r.decide(ap!.id, 'approved')
+      expect(db.approval(ap!.id)!.state).toBe('pending') // its sign-in isn't finished
+
+      connectGmail('connected')
+      await r.decide(ap!.id, 'approved')
+      await r.idle()
+      expect(db.approval(ap!.id)).toMatchObject({ state: 'approved' })
+      expect(db.agent('a1')!.grants['gm']).toBe('read')
+      expect(db.agent('a2')!.grants['gm']).toBeUndefined()
+      expect(seen.turns.at(-1)!.prompt).toContain('conectou o Gmail e liberou pra você (ler)')
+    })
+
+    it('left for later, the agent goes on without it', async () => {
+      const r = askGmail()
+      await r.send('d1', 'o que chegou no meu e-mail?')
+      await r.idle()
+      await r.decide(db.approvals()[0]!.id, 'refused')
+      await r.idle()
+      expect(seen.turns.at(-1)!.prompt).toContain('não conectou o Gmail por enquanto')
+    })
+
+    it('one that is here already is asked for as itself, and a name of nothing is refused', async () => {
+      connectGmail('connected')
+      let asked = 'gmail'
+      const r = runner(() => (seen.results.length ? null : { tool: 'request_access', args: { connector: asked, level: 'read', reason: 'x' } }))
+      await r.send('d1', 'lê meu e-mail')
+      await r.idle()
+      expect(textOf(seen.results[0])).toContain('conectado aqui com o nome Gmail')
+      seen.results.length = 0
+      asked = 'Sistema da padaria'
+      await r.send('d1', 'e agora?')
+      await r.idle()
+      expect(textOf(seen.results[0])).toContain('Esse conector não existe')
+      expect(db.approvals()).toHaveLength(0)
+    })
   })
 
   // PostHog's MCP is one `exec`, classed write: a read access there was approved and gave the agent nothing.
