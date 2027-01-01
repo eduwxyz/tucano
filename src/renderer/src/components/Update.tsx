@@ -93,38 +93,32 @@ export function status(u: UpdateState): string {
   }
 }
 
-export function UpdateSettings(): ReactNode {
+// What to do about the version there is, at the end of its line in Settings.
+export function UpdateActions(): ReactNode {
   const u = useUpdate()
   const working = useWorking()
   if (!u) return null
   const busy = u.status === 'checking' || u.status === 'downloading'
   return (
-    <div className="field">
-      <span className="hint">
-        {L('ui.update.youreOnVersionVersion', { version: u.version })}
-        {status(u)}
-        {u.status === 'ready' && working > 0 && ` ${workingNote(working)}`}
-      </span>
-      <div className="row">
-        {u.status === 'ready' ? (
-          <button className={`btn btn--sm ${working > 0 ? '' : 'btn--primary'}`} onClick={() => window.tucano.installUpdate()}>
-            {working > 0 ? L('ui.update.restartAnyway') : L('ui.update.restartAndUpdate')}
-          </button>
-        ) : (
-          <button className="btn btn--sm" disabled={u.status === 'off' || busy} onClick={() => window.tucano.checkUpdates()}>
-            {L('ui.update.checkForUpdates')}
-          </button>
-        )}
-        {u.status === 'error' && u.errorKind === 'other' && (
-          <a className="btn btn--sm btn--primary" href={`${RELEASES}/latest`} target="_blank" rel="noreferrer">
-            {L('ui.update.downloadFromReleases')}
-          </a>
-        )}
-        <a className="link" href={notes(u.status === 'ready' ? u.next : u.version)} target="_blank" rel="noreferrer">
-          {L('ui.update.releaseNotes')}
+    <>
+      <a className="link" href={notes(u.status === 'ready' ? u.next : u.version)} target="_blank" rel="noreferrer">
+        {L('ui.update.releaseNotes')}
+      </a>
+      {u.status === 'error' && u.errorKind === 'other' && (
+        <a className="btn btn--sm btn--primary" href={`${RELEASES}/latest`} target="_blank" rel="noreferrer">
+          {L('ui.update.downloadFromReleases')}
         </a>
-      </div>
-    </div>
+      )}
+      {u.status === 'ready' ? (
+        <button className={`btn btn--sm ${working > 0 ? '' : 'btn--primary'}`} onClick={() => window.tucano.installUpdate()}>
+          {working > 0 ? L('ui.update.restartAnyway') : L('ui.update.restartAndUpdate')}
+        </button>
+      ) : (
+        <button type="button" className="cx-pill" disabled={u.status === 'off' || busy} onClick={() => window.tucano.checkUpdates()}>
+          {L('ui.update.checkForUpdates')}
+        </button>
+      )}
+    </>
   )
 }
 

@@ -140,7 +140,6 @@ export function PeoplePane(): ReactNode {
   return (
     <>
       <MeCard />
-      {windowless() && <PhoneCard />}
 
       <Card
         title={L('ui.people.peopleInThisTucano', { hasTeam: !!team, team })}
@@ -340,7 +339,7 @@ export function Qr({ text }: { text: string }): ReactNode {
 
 // On a server: the Tucano app on a phone signs in as me with a one-time code (src/server/pair-codes.ts).
 // Each phone gets a key of its own; removing someone ends all of theirs.
-function PhoneCard(): ReactNode {
+export function PairPhoneCard(): ReactNode {
   const me = useStore(youPerson)
   const [code, setCode] = useState<PairCode | null>(null)
   const [now, setNow] = useState(Date.now())

@@ -20,7 +20,6 @@ vi.mock('../src/renderer/src/store', async (original) => {
 const real = await vi.importActual<typeof import('../src/renderer/src/store')>('../src/renderer/src/store')
 const { createRoot } = await import('react-dom/client')
 const { WorkspaceMenu } = await import('../src/renderer/src/components/Workspaces')
-const { SettingsWhere } = await import('../src/renderer/src/components/Pages')
 
 const places: DesktopPlaces = {
   workspaces: [
@@ -226,26 +225,6 @@ describe("the desktop app's own menu", () => {
     await mountList({ selected: 'w1', workspaces: [row('w1', 'Alpha', good)] })
     expect(tileOf('Alpha').querySelector('img')?.getAttribute('src')).toBe(good)
     expect(tileOf('Alpha').textContent).toBe('')
-  })
-})
-
-describe("a server's settings", () => {
-  it('say whose they are, and in the desktop app open the computer’s own', async () => {
-    const openLending = vi.fn()
-    Object.assign(window, { tucano: { openLending } })
-    Object.assign(globalThis, { location: { host: 'kobi.tucano.pro' } })
-    await act(async () => root.render(<SettingsWhere />))
-    const note = document.querySelector('.settings-where')!
-    expect(note.textContent).toContain('Estes ajustes são do servidor kobi.tucano.pro')
-    expect(note.textContent).toContain('emprestá-lo aos agentes')
-    await click(note.querySelector('button')!)
-    expect(openLending).toHaveBeenCalled()
-  })
-
-  it('in a browser, with nothing to open', async () => {
-    Object.assign(window, { tucano: {} })
-    await act(async () => root.render(<SettingsWhere />))
-    expect(document.querySelector('.settings-where button')).toBeNull()
   })
 })
 

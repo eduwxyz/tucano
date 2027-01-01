@@ -8,7 +8,7 @@ Obrigado ao [@pedrojaques99](https://github.com/pedrojaques99), que desenhou e c
 
 ## Como ligar
 
-1. No app de desktop, conecte o servidor em **Configurações › Servidores** (com o link que ele dá), se ainda não conectou.
+1. No app de desktop, conecte o servidor em **Configurações › Computador** (com o link que ele dá), se ainda não conectou.
 2. Embaixo do servidor, ligue **Deixar este servidor usar este computador**. Sem nenhuma pasta emprestada, o app já pede uma: escolha a pasta dos seus projetos. Outras pastas, e os apps que ele empresta, ficam em **O que este computador empresta**.
 3. Clique em **Escolher os agentes**, logo embaixo da chave: o servidor abre em **Conectores**, com o seu computador (ex.: "MacBook Pro de Eduardo") no topo. Ligue cada agente que vai usá-lo, ou **Dar acesso a todos**.
 
@@ -22,7 +22,7 @@ O computador fica disponível enquanto o app estiver aberto. Se você fechar o a
 
 Muitos sites recusam um endereço de datacenter, que é onde fica um servidor (ou o Tucano Pro). Medido em 28/12/2026 com 24 sites, 15 pararam o navegador dos agentes num servidor do Pro; por uma internet de casa, 12 desses abriram.
 
-**Usar a internet deste computador**, a segunda chave embaixo do servidor em **Configurações › Servidores**, deixa os agentes do servidor abrirem os sites pelo seu computador. Ela funciona sozinha: não precisa emprestar o computador.
+**Usar a internet deste computador**, a segunda chave embaixo do servidor em **Configurações › Computador**, deixa os agentes do servidor abrirem os sites pelo seu computador. Ela funciona sozinha: não precisa emprestar o computador.
 
 - **Quando é usada.** Em todos os sites, enquanto o app estiver aberto. O que uma internet de casa não abre sai pelo servidor: as páginas do próprio servidor (`localhost`, a rede dele) e endereços em outras portas.
 - **Onde a página fica.** O navegador, os logins e os cookies ficam no servidor. O seu computador só repassa os bytes e não consegue lê-los: a criptografia é entre o navegador e o site.
@@ -32,7 +32,7 @@ Muitos sites recusam um endereço de datacenter, que é onde fica um servidor (o
 - **O que você vê.** Embaixo da chave, quanto passou e os últimos sites. No painel do navegador do agente, **Pela internet de MacBook Pro de Eduardo**.
 - **Se o app fechar** ou o computador dormir, vale a conexão do servidor até ele voltar. Um site em que o agente está logado pode notar a troca de endereço e pedir o login de novo.
 
-Nem todo site abre: alguns recusam um navegador novo de qualquer lugar. Um proxy seu faz o mesmo papel com o computador desligado: **Configurações › Agentes › Navegador**, em qualquer Tucano. O app testa antes de salvar, e usa só nos sites que recusarem, ou sempre, se você quiser. Um proxy que falha nunca volta pro endereço de sempre.
+Nem todo site abre: alguns recusam um navegador novo de qualquer lugar. Um proxy seu faz o mesmo papel com o computador desligado: **Configurações › Avançado › Navegador**, em qualquer Tucano. O app testa antes de salvar, e usa só nos sites que recusarem, ou sempre, se você quiser. Um proxy que falha nunca volta pro endereço de sempre.
 
 Pra quem cuida do servidor: essa linha é um WebSocket em `<endereço do servidor>/node/net`. O Caddy não precisa de nada; o nginx precisa dos cabeçalhos `Upgrade` e `Connection` de sempre.
 

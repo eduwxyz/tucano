@@ -108,6 +108,10 @@ export interface Agent {
   accountId?: string // one of settings.accounts, for its harness; unset: the harness's own login
   effort: Effort
   limit: number // tokens per month
+  // It goes by the team's model (settings.defaultModel) and limit (settings.defaultLimit), which are written on it all
+  // the same: changing the team's changes it too (src/core/team-defaults.ts). Unset: a choice of its own.
+  followsModel?: boolean
+  followsLimit?: boolean
   maxRoutines?: number // routines on at once; unset: MAX_AGENT_ROUTINES
   used: number // tokens used this month, computed from receipts
   grants: Record<string, GrantLevel>
@@ -832,7 +836,8 @@ export interface Settings {
   wikiEdits?: 'approve' | 'auto' // changing a page that exists: waits for me (the default) or goes in
   wikiReview?: 'weekly' | 'off' // reviews the wiki on its own once a week; by hand only otherwise (the default)
   wikiDir?: string // where the wiki's folder is (an Obsidian vault, say); inside the app's data when unset
-  defaultLimit: number
+  defaultModel?: string // the team's model: every agent's, unless its page picks its own (src/core/team-defaults.ts)
+  defaultLimit: number // the team's monthly limit, per agent, unless its page sets its own
   approvalTtlHours: number
   questionDeadlineHours?: number // a question to someone else, unanswered this long: the requester is told (default 4)
   actionRules?: ActionRules // for every agent: which actions ask me first, which it does alone, which never (src/shared/actions.ts)

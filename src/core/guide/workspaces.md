@@ -24,14 +24,14 @@ Nunca vêm: mensagens, memórias, resumos, aprovações, histórico de uso, arqu
 
 ## Editar
 O **lápis** ao lado de um workspace, no menu da sua conta, abre a janela dele, esteja ele na tela ou não:
-- **Nome**: clique nele e digite. Também fica em **Configurações › Geral**, em **Nome do workspace**; **Como os agentes te chamam** é o seu nome, separado.
+- **Nome**: clique nele e digite. Também fica em **Configurações › Geral**, em **Nome do workspace**; **Como os agentes te chamam**, em **Você**, é o seu nome, separado.
 - **Imagem**: clique nela para escolher, colar ou usar um link, ou arraste uma para a janela.
 - **Pausar o time**, **Duplicar** (o mesmo formulário de criar, com tudo marcado) e **Excluir**.
 
 Com mais de um, o menu tem **Pausar todos os workspaces**. No modo Leve, tudo isso fica em **Gerenciar workspaces**.
 
 ## Excluir
-Em **Configurações › Geral** › **Área de perigo** › **Excluir workspace e todos os dados** (ou **Excluir**, na janela dele). Apaga agentes, conversas, memórias, credenciais, rotinas e os backups locais dele. Copie um backup pra fora antes. Pastas de projetos e outros workspaces ficam. Se outro workspace usa a wiki dele, a pasta da wiki não é apagada: passa pro outro.
+Em **Configurações › Seus dados** › **Dados e exclusão** › **Excluir workspace e todos os dados** (ou **Excluir**, na janela dele). Apaga agentes, conversas, memórias, credenciais, rotinas e os backups locais dele. Copie um backup pra fora antes. Pastas de projetos e outros workspaces ficam. Se outro workspace usa a wiki dele, a pasta da wiki não é apagada: passa pro outro.
 
 ## O workspace padrão
 É a pasta de dados que já existia. Não pode ser excluído. O Telegram e **Abrir ao ligar o computador** ficam nele.
