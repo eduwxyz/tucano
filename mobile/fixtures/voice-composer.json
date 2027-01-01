@@ -1,0 +1,558 @@
+{
+  "roster": [
+    { "id": "ana", "name": "Ana", "handle": "ana", "color": "sky", "archived": false, "entry": false },
+    { "id": "agata", "name": "Ágata", "handle": "agata", "color": "rose", "archived": false, "entry": false },
+    { "id": "bruno", "name": "Bruno", "handle": "bruno", "color": "indigo", "archived": false, "entry": false },
+    { "id": "nina", "name": "Nina", "handle": "nina", "color": "amber", "archived": false, "entry": true },
+    { "id": "tuca", "name": "Tuca", "handle": "tuca", "color": "teal", "archived": false, "entry": false, "kind": "tuca" },
+    { "id": "lia", "name": "Lia", "handle": "lia", "color": "violet", "archived": false, "entry": false },
+    { "id": "old", "name": "Arquivado", "handle": "old", "color": "graphite", "archived": true, "entry": true },
+    { "id": "caio-a", "name": "Caio", "handle": "caio-a", "color": "green", "archived": false, "entry": false },
+    { "id": "caio-b", "name": "caio", "handle": "caio-b", "color": "graphite", "archived": false, "entry": false }
+  ],
+  "machineCases": [
+    {
+      "id": "full_happy_path",
+      "pinnedIds": ["lia"],
+      "recentAgentIds": ["bruno"],
+      "events": [
+        { "type": "startListening" },
+        { "type": "updateTranscript", "raw": "Nina, escreve o post de sexta", "cleanedText": "Escreve o post de sexta", "suggestedAgentId": "nina", "isFinal": false },
+        { "type": "updateTranscript", "raw": "Nina, escreve o post de sexta cedo", "cleanedText": "Escreve o post de sexta cedo", "suggestedAgentId": "nina", "isFinal": true },
+        { "type": "confirmSend", "clientMessageId": "msg-1" },
+        { "type": "sendSucceeded" }
+      ],
+      "expected": {
+        "phase": "sent",
+        "rawTranscript": "Nina, escreve o post de sexta cedo",
+        "text": "Escreve o post de sexta cedo",
+        "selectedAgentId": "nina",
+        "suggestedAgentId": "nina",
+        "manualOverride": false,
+        "audioLevel": 0,
+        "speaking": false,
+        "draftSaved": false,
+        "pendingClientMessageId": "msg-1",
+        "errorMessage": null,
+        "canSend": false
+      }
+    },
+    {
+      "id": "offline_queue_path",
+      "pinnedIds": [],
+      "recentAgentIds": [],
+      "events": [
+        { "type": "startListening", "initialAgentId": "nina" },
+        { "type": "updateTranscript", "raw": "Lembra da reunião às 15h", "isFinal": true },
+        { "type": "confirmSend", "clientMessageId": "msg-offline-1" },
+        { "type": "sendQueuedOffline" }
+      ],
+      "expected": {
+        "phase": "queuedOffline",
+        "text": "Lembra da reunião às 15h",
+        "selectedAgentId": "nina",
+        "manualOverride": true,
+        "draftSaved": false,
+        "pendingClientMessageId": "msg-offline-1",
+        "errorMessage": null,
+        "canSend": false
+      }
+    },
+    {
+      "id": "send_failed_retry_succeeded",
+      "pinnedIds": [],
+      "recentAgentIds": [],
+      "events": [
+        { "type": "startListening", "initialAgentId": "lia", "initialText": "Resumo da semana" },
+        { "type": "confirmSend", "clientMessageId": "msg-fail-1" },
+        { "type": "sendFailed", "message": "Sem conexão" },
+        { "type": "editText", "text": "Resumo da semana com métricas" },
+        { "type": "confirmSend", "clientMessageId": "msg-retry-2" },
+        { "type": "sendSucceeded" }
+      ],
+      "expected": {
+        "phase": "sent",
+        "text": "Resumo da semana com métricas",
+        "selectedAgentId": "lia",
+        "manualOverride": true,
+        "pendingClientMessageId": "msg-retry-2",
+        "errorMessage": null,
+        "canSend": false
+      }
+    },
+    {
+      "id": "send_failed_preserves_review_and_error",
+      "pinnedIds": [],
+      "recentAgentIds": [],
+      "events": [
+        { "type": "startListening", "initialAgentId": "lia", "initialText": "Enviar pauta" },
+        { "type": "confirmSend", "clientMessageId": "msg-fail-2" },
+        { "type": "sendFailed", "message": "Servidor indisponível" }
+      ],
+      "expected": {
+        "phase": "review",
+        "text": "Enviar pauta",
+        "selectedAgentId": "lia",
+        "errorMessage": "Servidor indisponível",
+        "canSend": true
+      }
+    },
+    {
+      "id": "human_in_the_loop_final_never_sends",
+      "pinnedIds": ["nina"],
+      "recentAgentIds": [],
+      "events": [
+        { "type": "startListening" },
+        { "type": "updateAudioLevel", "level": 0.65, "speaking": true },
+        { "type": "updateTranscript", "raw": "Publicar comunicado agora", "suggestedAgentId": "bruno", "isFinal": true }
+      ],
+      "expected": {
+        "phase": "review",
+        "text": "Publicar comunicado agora",
+        "selectedAgentId": "bruno",
+        "suggestedAgentId": "bruno",
+        "manualOverride": false,
+        "audioLevel": 0,
+        "speaking": false,
+        "canSend": true
+      }
+    },
+    {
+      "id": "double_tap_blocked_while_sending",
+      "pinnedIds": [],
+      "recentAgentIds": [],
+      "events": [
+        { "type": "startListening", "initialAgentId": "nina", "initialText": "Mandar resumo" },
+        { "type": "confirmSend", "clientMessageId": "first-id" },
+        { "type": "confirmSend", "clientMessageId": "second-id" }
+      ],
+      "expected": {
+        "phase": "sending",
+        "pendingClientMessageId": "first-id",
+        "canSend": false
+      }
+    },
+    {
+      "id": "double_tap_blocked_after_sent",
+      "pinnedIds": [],
+      "recentAgentIds": [],
+      "events": [
+        { "type": "startListening", "initialAgentId": "nina", "initialText": "Feito" },
+        { "type": "confirmSend", "clientMessageId": "once" },
+        { "type": "sendSucceeded" },
+        { "type": "confirmSend", "clientMessageId": "twice" }
+      ],
+      "expected": {
+        "phase": "sent",
+        "pendingClientMessageId": "once",
+        "canSend": false
+      }
+    },
+    {
+      "id": "empty_text_blocks_send",
+      "pinnedIds": ["nina"],
+      "recentAgentIds": [],
+      "events": [
+        { "type": "startListening", "initialText": "   \n\t " },
+        { "type": "confirmSend", "clientMessageId": "should-ignore" }
+      ],
+      "expected": {
+        "phase": "listening",
+        "selectedAgentId": "nina",
+        "pendingClientMessageId": null,
+        "canSend": false
+      }
+    },
+    {
+      "id": "empty_roster_blocks_send",
+      "useEmptyRoster": true,
+      "pinnedIds": [],
+      "recentAgentIds": [],
+      "events": [
+        { "type": "startListening", "initialText": "Oi" },
+        { "type": "confirmSend", "clientMessageId": "should-ignore" }
+      ],
+      "expected": {
+        "phase": "listening",
+        "selectedAgentId": null,
+        "pendingClientMessageId": null,
+        "canSend": false
+      }
+    },
+    {
+      "id": "manual_override_survives_suggestions",
+      "pinnedIds": [],
+      "recentAgentIds": [],
+      "events": [
+        { "type": "startListening" },
+        { "type": "updateTranscript", "raw": "Bruno, verifica o build", "cleanedText": "Verifica o build", "suggestedAgentId": "bruno", "isFinal": false },
+        { "type": "openRecipientPicker" },
+        { "type": "selectRecipient", "agentId": "lia" },
+        { "type": "startListening", "initialText": "Verifica o build" },
+        { "type": "updateTranscript", "raw": "Bruno, verifica o build e os testes", "cleanedText": "Verifica o build e os testes", "suggestedAgentId": "bruno", "isFinal": true }
+      ],
+      "expected": {
+        "phase": "review",
+        "text": "Verifica o build e os testes",
+        "selectedAgentId": "lia",
+        "suggestedAgentId": "bruno",
+        "manualOverride": true,
+        "canSend": true
+      }
+    },
+    {
+      "id": "initial_agent_sets_manual_override",
+      "pinnedIds": [],
+      "recentAgentIds": [],
+      "events": [
+        { "type": "startListening", "initialAgentId": "ana" },
+        { "type": "updateTranscript", "raw": "Nina, faz o banner", "cleanedText": "Faz o banner", "suggestedAgentId": "nina", "isFinal": false }
+      ],
+      "expected": {
+        "phase": "listening",
+        "selectedAgentId": "ana",
+        "suggestedAgentId": "nina",
+        "manualOverride": true,
+        "canSend": true
+      }
+    },
+    {
+      "id": "picker_open_close_restores_listening",
+      "pinnedIds": ["nina"],
+      "recentAgentIds": [],
+      "events": [
+        { "type": "startListening" },
+        { "type": "openRecipientPicker" },
+        { "type": "closeRecipientPicker" }
+      ],
+      "expected": {
+        "phase": "listening",
+        "selectedAgentId": "nina",
+        "manualOverride": false,
+        "canSend": false
+      }
+    },
+    {
+      "id": "picker_select_with_text_returns_review",
+      "pinnedIds": [],
+      "recentAgentIds": [],
+      "events": [
+        { "type": "startListening", "initialText": "Revisar texto" },
+        { "type": "openRecipientPicker" },
+        { "type": "selectRecipient", "agentId": "bruno" }
+      ],
+      "expected": {
+        "phase": "review",
+        "text": "Revisar texto",
+        "selectedAgentId": "bruno",
+        "manualOverride": true,
+        "canSend": true
+      }
+    },
+    {
+      "id": "picker_select_empty_returns_listening",
+      "pinnedIds": [],
+      "recentAgentIds": [],
+      "events": [
+        { "type": "startListening" },
+        { "type": "openRecipientPicker" },
+        { "type": "selectRecipient", "agentId": "bruno" }
+      ],
+      "expected": {
+        "phase": "listening",
+        "text": "",
+        "selectedAgentId": "bruno",
+        "manualOverride": true,
+        "canSend": false
+      }
+    },
+    {
+      "id": "edit_text_pauses_listening_to_review",
+      "pinnedIds": ["lia"],
+      "recentAgentIds": [],
+      "events": [
+        { "type": "startListening" },
+        { "type": "updateAudioLevel", "level": 0.8, "speaking": true },
+        { "type": "editText", "text": "Texto ajustado manualmente" }
+      ],
+      "expected": {
+        "phase": "review",
+        "text": "Texto ajustado manualmente",
+        "selectedAgentId": "lia",
+        "audioLevel": 0,
+        "speaking": false,
+        "canSend": true
+      }
+    },
+    {
+      "id": "cancel_with_text_saves_draft",
+      "pinnedIds": ["nina"],
+      "recentAgentIds": [],
+      "events": [
+        { "type": "startListening" },
+        { "type": "updateTranscript", "raw": "Ideia para o lançamento", "isFinal": false },
+        { "type": "cancel" }
+      ],
+      "expected": {
+        "phase": "cancelled",
+        "text": "Ideia para o lançamento",
+        "draftSaved": true,
+        "audioLevel": 0,
+        "speaking": false,
+        "canSend": false
+      }
+    },
+    {
+      "id": "cancel_empty_discards_draft",
+      "pinnedIds": ["nina"],
+      "recentAgentIds": [],
+      "events": [
+        { "type": "startListening", "initialText": "   " },
+        { "type": "cancel" }
+      ],
+      "expected": {
+        "phase": "cancelled",
+        "draftSaved": false,
+        "canSend": false
+      }
+    },
+    {
+      "id": "audio_level_clamped_high_and_low",
+      "pinnedIds": ["nina"],
+      "recentAgentIds": [],
+      "events": [
+        { "type": "startListening" },
+        { "type": "updateAudioLevel", "level": 1.8, "speaking": true }
+      ],
+      "expected": {
+        "phase": "listening",
+        "audioLevel": 1.0,
+        "speaking": true,
+        "canSend": false
+      }
+    },
+    {
+      "id": "archived_agent_ignored_on_select",
+      "pinnedIds": ["nina"],
+      "recentAgentIds": [],
+      "events": [
+        { "type": "startListening", "initialText": "Pedido" },
+        { "type": "openRecipientPicker" },
+        { "type": "selectRecipient", "agentId": "old" }
+      ],
+      "expected": {
+        "phase": "recipientPicker",
+        "selectedAgentId": "nina",
+        "manualOverride": false,
+        "canSend": false
+      }
+    },
+    {
+      "id": "reset_restores_idle_state",
+      "pinnedIds": ["nina"],
+      "recentAgentIds": [],
+      "events": [
+        { "type": "startListening", "initialAgentId": "lia", "initialText": "Algo" },
+        { "type": "reset" }
+      ],
+      "expected": {
+        "phase": "idle",
+        "text": "",
+        "rawTranscript": "",
+        "selectedAgentId": null,
+        "manualOverride": false,
+        "draftSaved": false,
+        "errorMessage": null,
+        "canSend": false
+      }
+    }
+  ],
+  "rankingCases": [
+    {
+      "id": "ranking_full_priority_and_filter",
+      "pinnedIds": ["lia", "old", "ana"],
+      "recentAgentIds": ["bruno", "lia"],
+      "selectedAgentId": "bruno",
+      "expectedOrder": ["lia", "ana", "bruno", "nina", "tuca", "agata", "caio-a", "caio-b"],
+      "expectedPinned": ["lia", "ana"],
+      "expectedSelected": "bruno"
+    },
+    {
+      "id": "ranking_archived_selected_not_marked",
+      "pinnedIds": [],
+      "recentAgentIds": ["old", "tuca"],
+      "selectedAgentId": "old",
+      "expectedOrder": ["tuca", "nina", "agata", "ana", "bruno", "caio-a", "caio-b", "lia"],
+      "expectedPinned": [],
+      "expectedSelected": null
+    }
+  ],
+  "paletteCases": [
+    {
+      "id": "palette_sky_light",
+      "colorName": "sky",
+      "customColor": null,
+      "isDark": false,
+      "oled": false,
+      "expected": { "accentHex": "#3b9eea", "surfaceHex": "#deedf6", "buttonFillHex": "#3b9eea", "onAccentHex": "#1d1a16", "accentContrastRatio": 5.996117 }
+    },
+    {
+      "id": "palette_indigo_light_wcag_adjusted",
+      "colorName": "indigo",
+      "customColor": null,
+      "isDark": false,
+      "oled": false,
+      "expected": { "accentHex": "#5b6cf0", "surfaceHex": "#e3e4f7", "buttonFillHex": "#5869e9", "onAccentHex": "#ffffff", "accentContrastRatio": 4.553132 }
+    },
+    {
+      "id": "palette_violet_dark_wcag_adjusted",
+      "colorName": "violet",
+      "customColor": null,
+      "isDark": true,
+      "oled": false,
+      "expected": { "accentHex": "#8b5cf6", "surfaceHex": "#372a4d", "buttonFillHex": "#8558ec", "onAccentHex": "#ffffff", "accentContrastRatio": 4.560831 }
+    },
+    {
+      "id": "palette_rose_light",
+      "colorName": "rose",
+      "customColor": null,
+      "isDark": false,
+      "oled": false,
+      "expected": { "accentHex": "#e5557a", "surfaceHex": "#fbe0e3", "buttonFillHex": "#e5557a", "onAccentHex": "#1d1a16", "accentContrastRatio": 4.879582 }
+    },
+    {
+      "id": "palette_amber_light",
+      "colorName": "amber",
+      "customColor": null,
+      "isDark": false,
+      "oled": false,
+      "expected": { "accentHex": "#e3a008", "surfaceHex": "#faedd0", "buttonFillHex": "#e3a008", "onAccentHex": "#1d1a16", "accentContrastRatio": 7.674248 }
+    },
+    {
+      "id": "palette_green_dark_oled",
+      "colorName": "green",
+      "customColor": null,
+      "isDark": true,
+      "oled": true,
+      "expected": { "accentHex": "#22a35a", "surfaceHex": "#000000", "buttonFillHex": "#22a35a", "onAccentHex": "#1d1a16", "accentContrastRatio": 5.327342 }
+    },
+    {
+      "id": "palette_custom_yellow_hex",
+      "colorName": "graphite",
+      "customColor": "#FDE047",
+      "isDark": false,
+      "oled": false,
+      "expected": { "accentHex": "#fde047", "surfaceHex": "#fff8db", "buttonFillHex": "#fde047", "onAccentHex": "#1d1a16", "accentContrastRatio": 13.147878 }
+    },
+    {
+      "id": "palette_invalid_custom_falls_back_to_named_oled",
+      "colorName": "amber",
+      "customColor": "not-a-hex",
+      "isDark": true,
+      "oled": true,
+      "expected": { "accentHex": "#e3a008", "surfaceHex": "#000000", "buttonFillHex": "#e3a008", "onAccentHex": "#1d1a16", "accentContrastRatio": 7.674248 }
+    },
+    {
+      "id": "palette_unknown_name_uses_graphite_fallback",
+      "colorName": "unknown",
+      "customColor": null,
+      "isDark": false,
+      "oled": false,
+      "expected": { "accentHex": "#5d6470", "surfaceHex": "#e3e3e2", "buttonFillHex": "#5d6470", "onAccentHex": "#ffffff", "accentContrastRatio": 5.962064 }
+    }
+  ],
+  "sanitizerCases": [
+    {
+      "id": "sanitize_openai_sk_key",
+      "input": "Falha ao autenticar com sk-proj1234567890ABCDEF",
+      "maxLength": 120,
+      "expected": "Falha ao autenticar com [•••]"
+    },
+    {
+      "id": "sanitize_github_ghp_token",
+      "input": "GitHub ghp_0123456789abcdef0123456789 expirado",
+      "maxLength": 120,
+      "expected": "GitHub [•••] expirado"
+    },
+    {
+      "id": "sanitize_tucano_person_key",
+      "input": "Chave p_0123456789abcdef0123456789abcdef0123456789a inválida",
+      "maxLength": 120,
+      "expected": "Chave [•••] inválida"
+    },
+    {
+      "id": "sanitize_bearer_jwt",
+      "input": "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature123456",
+      "maxLength": 120,
+      "expected": "Authorization: [•••]"
+    },
+    {
+      "id": "sanitize_standalone_jwt",
+      "input": "Recebido eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature123456 ok",
+      "maxLength": 120,
+      "expected": "Recebido [•••] ok"
+    },
+    {
+      "id": "sanitize_cookie_and_query_code",
+      "input": "tucano=abc123456789 e https://x.com/?code=Qm8x_one-time-code-01",
+      "maxLength": 120,
+      "expected": "tucano=[•••] e https://x.com/?code=[•••]"
+    },
+    {
+      "id": "sanitize_bidi_and_newlines",
+      "input": "Linha 1\r\n\u202e\u2066Linha\t2   final\u200f\ufeff",
+      "maxLength": 120,
+      "expected": "Linha 1 Linha 2 final"
+    },
+    {
+      "id": "sanitize_truncate_120_unicode_scalars",
+      "input": "Resumo 🚀 café com texto bastante longo para ultrapassar exatamente o limite de cento e vinte caracteres Unicode na tela bloqueada agora mesmo",
+      "maxLength": 120,
+      "expected": "Resumo 🚀 café com texto bastante longo para ultrapassar exatamente o limite de cento e vinte caracteres Unicode na tela…"
+    },
+    {
+      "id": "sanitize_stripe_sk_live_key",
+      "input": "Stripe sk_live_51H2xAbCdEfGhIjKlMnOpQr inválido",
+      "maxLength": 120,
+      "expected": "Stripe [•••] inválido"
+    },
+    {
+      "id": "sanitize_compound_access_refresh_token",
+      "input": "access_token=xyz123456789 e refresh_token: abcdefgh123456",
+      "maxLength": 120,
+      "expected": "access_token=[•••] e refresh_token: [•••]"
+    }
+  ],
+  "activityCases": [
+    {
+      "id": "activity_lifecycle_high_risk",
+      "agentId": "nina",
+      "agentName": "Nina",
+      "queuedSummary": "Escrever post\nde sexta",
+      "queuedAtMs": 1000,
+      "workingSummary": "Preparando rascunho",
+      "workingAtMs": 2000,
+      "approvalCount": 2,
+      "highRisk": true,
+      "approvalAtMs": 3000,
+      "expectedAllowsOneTapOnApproval": false,
+      "replyPreview": "Pronto! Veja token=secretvalue123 no link",
+      "replyAtMs": 4000,
+      "expectedPreview": "Pronto! Veja token=[•••] no link"
+    },
+    {
+      "id": "activity_low_risk_and_failure",
+      "agentId": "bruno",
+      "agentName": "Bruno",
+      "queuedSummary": "Conferir agenda",
+      "queuedAtMs": 5000,
+      "approvalCount": 1,
+      "highRisk": false,
+      "approvalAtMs": 6000,
+      "expectedAllowsOneTapOnApproval": true,
+      "failReason": "Falhou com sk-1234567890abcdef",
+      "failAtMs": 7000,
+      "expectedFailSummary": "Falhou com [•••]"
+    }
+  ]
+}
