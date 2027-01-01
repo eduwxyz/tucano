@@ -957,6 +957,7 @@
   "core.engines.antigravity.antigravityCliIsntInstalled": "O Antigravity CLI não está instalado. Veja em Configurações.",
   "core.engines.antigravity.antigravityEndedWithoutA": "O Antigravity terminou sem resposta ({hasStatus, select, true {{status}} other {?}}).",
   "core.engines.antigravity.antigravityExitedWithout": "O Antigravity saiu sem resposta (código {hasCode, select, true {{code}} other {?}}).",
+  "core.engines.antigravity.antigravityHasNoModel": "O Antigravity não oferece mais o modelo {model} na sua conta. Escolha outro na configuração do agente.",
   "core.engines.antigravity.antigravityIsntSignedInOpen": "O Antigravity não está logado. Abra o terminal, rode agy e entre com sua conta Google.",
   "core.engines.antigravity.antigravityStoppedOnDenied": "O Antigravity parou porque uma permissão de ferramenta foi negada ({actions}).",
   "core.engines.antigravity.noteFromTucanoAttachedImages": "\n\n(Aviso do Tucano: as imagens anexadas chegam a você só pelo nome, como [imagem anexada: nome], porque o Antigravity CLI não recebe imagens junto da mensagem. Pra ver uma, chame a ferramenta view_image com esse nome antes de responder sobre ela.)",
