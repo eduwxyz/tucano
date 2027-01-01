@@ -18,6 +18,8 @@ import { asksAccount, asksKey, leveService, leveWhat, noWayBack, ownService, ver
 import { ownClick } from '../../repeat-click'
 import { agentById, browserProfiles, canDecide, decideApproval, forgetMemory, isPersonal, navigate, personName, removeRoutine, repliesOf, sharesConnectors, stopRun, teamMode, undoProposal, useStore, type State } from '../../store'
 import { LeveConnect } from './Connect'
+import { ServiceRequestCard } from '../ConnectorStore'
+import { serviceAsked } from '../../../../shared/types'
 import { firstName } from './team/bits'
 import { keeperOf } from './team/home-data'
 import { AgentAvatar, Icon } from '../ui'
@@ -315,6 +317,7 @@ const capital = (t: string): string => t.charAt(0).toLocaleUpperCase(locale()) +
 export function LeveApproval({ approval, agent }: { approval: Approval; agent?: Agent }): ReactNode {
   // A request to link the person's own account: linked on its own card, never allowed with a yes.
   if (asksAccount(approval)) return <LeveConnect approval={approval} agent={agent} />
+  if (serviceAsked(approval)) return <ServiceRequestCard approval={approval} />
   return <LeveOk approval={approval} agent={agent} />
 }
 

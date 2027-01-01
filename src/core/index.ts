@@ -18,7 +18,7 @@ import { validateWorkspacePicture } from '../shared/workspace-picture'
 import { errorFor, errorKind, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
-import { ACCOUNT_ENGINES, ENGINE_IDS, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, type Account, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
+import { ACCOUNT_ENGINES, ENGINE_IDS, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, serviceAsked, usable, type Account, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, personHandles, routineDetail, stripInvisible, type Purged, type ServerView } from './people'
 import { restricted } from '../shared/access'
 import { mayDeleteMessage, mayEditMessage } from '../shared/message-rights'
@@ -4602,6 +4602,7 @@ const api: Handlers = {
     return id
   },
   updateTool: ({ connectorId, name, patch }, ctx) => (record(ctx, 'connector.updated', connectorId, { tool: name, ...patch }), connectors.updateTool(connectorId, name, patch)),
+  updateTools: ({ connectorId, names, patch }, ctx) => (record(ctx, 'connector.updated', connectorId, { tools: names.length, ...patch }), connectors.updateTools(connectorId, names, patch)),
   // A lent computer, for exactly the agents its person (or an admin) picks: people.ts says who may.
   shareComputer: ({ connectorId, agentIds }, ctx) => {
     for (const agent of shareComputerFor(db, ctx.person, connectorId, agentIds)) emit({ type: 'agent', agent })
@@ -4622,6 +4623,9 @@ const api: Handlers = {
     if (a.connectorId === COFRE && decision === 'approved') throw new UserError(L('core.index.pasteTheKeyInTheCardOrGive'))
     // Asked to connect their account: saying yes connects nothing. The card connects it, and that settles the request.
     if (a.tool === CONNECT_ACCOUNT && decision === 'approved') throw new UserError(L('core.index.connectYourAccountInTheCard'))
+    // Nor does a service: its card connects it, then says yes.
+    const service = serviceAsked(a)
+    if (service && decision === 'approved' && !runner.serviceReady(service)) throw new UserError(L('core.index.connectTheServiceInTheCard', { name: a.connectorName }))
     bg(runner.decide(id, decision, reason?.trim() || undefined, always && keeps, ctx.person.id, askEach === true), 'decideApproval')
     usageAction(ctx.person.id, 'approval', a.conversationId ? placeOf(a.conversationId) : 'other')
   },

@@ -85,6 +85,7 @@ import { archiveSkill, archiveThread, canEditChannel, restoreSkill,
   continueRun,
   continueJob,
   ACCESS_REQUEST,
+  serviceAsked,
   countedTokens,
   sendMessage,
   shortcut,
@@ -138,7 +139,7 @@ import { AttachButton, AttachedList, DropOverlay, isFile, pastedFiles, touchScre
 import { AgentAvatar, Icon, type IconName, MeAvatar, ago, ownColor, duration, roughly, time, tokens, usd, useJustEnded } from './ui'
 import { WhatsAppBody, WhatsAppTitle } from './WhatsAppApproval'
 import { KeyRequestCard } from './Vault'
-import { ConnectAccountCard, isConnectRequest } from './ConnectorStore'
+import { ConnectAccountCard, isConnectRequest, ServiceRequestCard } from './ConnectorStore'
 import { historyStatus } from '../approval-history'
 import { COFRE } from '../../../shared/vault'
 import { PanelResize } from './SidebarResize'
@@ -2106,7 +2107,7 @@ function DecidedApproval({ approval }: { approval: Approval }): ReactNode {
   const team = useStore(teamMode)
   // The same words as the card it opens: a call that failed never reads as a green "approved".
   const status = approvalStatus(approval, false)
-  const what = approval.connectorId === COFRE ? (typeof approval.args['name'] === 'string' ? L('ui.conversation.nomeKey', { keyName: approval.args['name'] }) : L('ui.conversation.loginForSite', { site: String(approval.args['site'] ?? '') })) : approval.tool === ACCESS_REQUEST ? L('ui.conversation.accessToConnectorname', { connectorName: approval.connectorName }) : isConnectRequest(approval) ? L('ui.conversation.connectornameAccount', { connectorName: approval.connectorName }) : approval.connectorId === COMPUTADOR ? L('ui.conversation.commandOnTheComputer') : toolWords(approval.tool)
+  const what = approval.connectorId === COFRE ? (typeof approval.args['name'] === 'string' ? L('ui.conversation.nomeKey', { keyName: approval.args['name'] }) : L('ui.conversation.loginForSite', { site: String(approval.args['site'] ?? '') })) : approval.tool === ACCESS_REQUEST ? L('ui.conversation.accessToConnectorname', { connectorName: approval.connectorName }) : isConnectRequest(approval) ? L('ui.conversation.connectornameAccount', { connectorName: approval.connectorName }) : serviceAsked(approval) ? approval.connectorName : approval.connectorId === COMPUTADOR ? L('ui.conversation.commandOnTheComputer') : toolWords(approval.tool)
   return (
     <div className={`approval-line approval-line--${status.tone === 'error' ? 'refused' : status.tone === 'muted' ? 'expired' : approval.state} ${open ? 'is-open' : ''}`}>
       <button className="approval-line__head" aria-expanded={open} title={`${approval.connectorName} · ${approval.tool}`} onClick={() => setOpen(!open)}>
@@ -3689,6 +3690,8 @@ function approvalStatus(approval: Approval, mayDecide: boolean): { text: string;
   // A request to connect an account is neither approved nor refused: the account connected, or not for now.
   if (isConnectRequest(approval) && approval.state === 'approved') return { text: L('ui.conversation.accountConnected'), tone: 'ok' }
   if (isConnectRequest(approval) && approval.state === 'refused') return { text: L('ui.conversation.notNow'), tone: 'muted' }
+  if (serviceAsked(approval) && approval.state === 'approved') return { text: L('ui.connectorStore.connected2'), tone: 'ok' }
+  if (serviceAsked(approval) && approval.state === 'refused') return { text: L('ui.conversation.notNow'), tone: 'muted' }
   if (approval.state === 'pending') return { text: mayDecide ? L('ui.conversation.waitingForYou') : L('ui.conversation.waitingForApproval2'), tone: 'wait' }
   if (approval.state === 'refused') return { text: L('ui.conversation.refused2'), tone: 'error' }
   if (approval.state === 'expired') return { text: L('ui.conversation.expired'), tone: 'muted' }
@@ -3706,6 +3709,7 @@ export function ApprovalCard({ approval, compact }: { approval: Approval; compac
   if (approval.connectorId === COFRE) return <KeyRequestCard approval={approval} {...(compact ? { compact } : {})} />
   // A person asked to connect their own account (request_account): connected in its own card, never approved by hand.
   if (isConnectRequest(approval)) return <ConnectAccountCard approval={approval} {...(compact ? { compact } : {})} />
+  if (serviceAsked(approval)) return <ServiceRequestCard approval={approval} {...(compact ? { compact } : {})} />
   if (approval.tool === ACCESS_REQUEST && approval.state === 'pending') return <AccessRequestCard approval={approval} {...(compact ? { compact } : {})} />
   if (approval.state === 'pending' && !approval.highRisk && !approval.account) return <UseRequestCard approval={approval} {...(compact ? { compact } : {})} />
   return <CallApprovalCard approval={approval} {...(compact ? { compact } : {})} />
