@@ -15,7 +15,8 @@ Object.assign(window, { tucano: {} })
 Object.assign(globalThis, { ResizeObserver: class { observe(): void {} unobserve(): void {} disconnect(): void {} } })
 
 let fake: State
-const { sent } = vi.hoisted(() => ({ sent: [] as unknown[][] }))
+const { sent, clear } = vi.hoisted(() => ({ sent: [] as unknown[][], clear: vi.fn(async (_id: string) => false) }))
+vi.mock('../src/renderer/src/components/Dialogs', async (original) => ({ ...(await original<object>()), confirmClearHistory: clear }))
 vi.mock('../src/renderer/src/store', async (original) => {
   const real = await original<typeof import('../src/renderer/src/store')>()
   return {
@@ -23,11 +24,11 @@ vi.mock('../src/renderer/src/store', async (original) => {
     useStore: <T,>(select: (s: State) => T): T => select(fake),
     getState: () => fake,
     voiceStatus: vi.fn(() => new Promise(() => {})),
-    sendMessage: (...args: unknown[]): void => void sent.push(args)
+    sendMessage: vi.fn(async (...args: unknown[]) => { sent.push(args); return true })
   }
 })
 const { createRoot } = await import('react-dom/client')
-const { Composer } = await import('../src/renderer/src/components/Conversation')
+const { Composer, setComposerDraft } = await import('../src/renderer/src/components/Conversation')
 const base = (await vi.importActual<typeof import('../src/renderer/src/store')>('../src/renderer/src/store')).getState()
 const channel = { id: 'c1', kind: 'channel', name: 'geral', members: [] } as unknown as Conversation
 
@@ -117,5 +118,90 @@ describe('the keys that send from the message field', () => {
     await type('então')
     expect(await press({ key: 'Enter' })).toBe(true)
     expect(modeOf()).toBeUndefined()
+  })
+})
+
+describe('starting over in the composer', () => {
+  beforeEach(() => { clear.mockClear() })
+  const render = async (threadId?: string, plain = false): Promise<void> => act(async () => {
+    root.render(<Composer key={threadId ?? 'main'} conversationId="c1" threadId={threadId} members={[]} placeholder="Message" plain={plain} />)
+  })
+  const menu = (): Element | null => document.querySelector('.mention-menu [role="option"]')
+  const type = async (text: string, key = 'c1'): Promise<void> => {
+    await focusField()
+    await act(async () => setComposerDraft(key, text))
+  }
+
+  it('keeps the thread draft when the server rejects delivery', async () => {
+    const { sendMessage } = await import('../src/renderer/src/store')
+    vi.mocked(sendMessage).mockResolvedValueOnce(false)
+    await render('stale')
+    await type('keep draft', 'stale')
+    await press({ key: 'Enter' })
+    expect(sendMessage).toHaveBeenCalledWith('c1', 'keep draft', [], 'stale', [])
+    expect(document.querySelector('textarea')!.value).toBe('keep draft')
+  })
+
+  it('completes a highlighted prefix without sending or confirming', async () => {
+    await render()
+    await type('/n')
+    await press({ key: 'Enter' })
+    expect(sent).toEqual([])
+    expect(clear).not.toHaveBeenCalled()
+    expect(document.querySelector('textarea')!.value).toBe('/new')
+  })
+
+  it('offers clearing to the closed channel keeper alone', async () => {
+    const closed = { ...channel, people: [{ id: 'ana', since: 0 }], createdBy: 'someone' }
+    fake = { ...fake, conversations: [closed] }
+    await render()
+    await type('/n')
+    expect(menu()).toBeNull()
+    fake = { ...fake, conversations: [{ ...closed, createdBy: 'ana' }], people: fake.people.map((p) => ({ ...p, role: 'member' as const })) }
+    await render()
+    await type('/ne')
+    expect(menu()).not.toBeNull()
+  })
+
+  it.each([false, true])('offers one command, confirms only the exact text and keeps a cancelled draft (plain=%s)', async (plain) => {
+    await render(undefined, plain)
+    await type('/n')
+    expect(menu()?.textContent).toContain('/new')
+    await press({ key: 'Escape' })
+    expect(menu()).toBeNull()
+    for (const text of ['/new later', '/new ', ' /new', '/NEW', '/next']) {
+      await type(text)
+      await press({ key: 'Enter' })
+      expect(sent.at(-1)?.[1]).toBe(text)
+    }
+    expect(clear).not.toHaveBeenCalled()
+    await type('/new')
+    await press({ key: 'Enter' })
+    expect(clear).toHaveBeenCalledWith('c1')
+    expect(sent).toHaveLength(5)
+    expect(document.querySelector('textarea')!.value).toBe('/new')
+  })
+
+  it('does not offer the command to a member in a channel or in a thread, but does in their DM', async () => {
+    fake = { ...fake, people: fake.people.map((p) => ({ ...p, role: 'member' as const })) }
+    await render()
+    await type('/new')
+    expect(menu()).toBeNull()
+    await press({ key: 'Enter' })
+    expect(sent.at(-1)?.[1]).toBe('/new')
+    fake = { ...fake, conversations: [{ ...channel, kind: 'dm', owner: 'ana' }] }
+    await render('thread')
+    await type('/new', 'thread')
+    expect(menu()).toBeNull()
+    await press({ key: 'Enter' })
+    expect(clear).not.toHaveBeenCalled()
+    await render()
+    await type('/')
+    await act(async () => { menu()!.dispatchEvent(new window.Event('click', { bubbles: true })) })
+    expect(document.querySelector('textarea')!.value).toBe('/new')
+    clear.mockResolvedValueOnce(true)
+    await press({ key: 'Enter' })
+    expect(clear).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('textarea')!.value).toBe('')
   })
 })

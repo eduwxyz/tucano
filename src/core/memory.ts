@@ -487,6 +487,7 @@ export class Memories {
 
     const cwd = join(this.deps.workDir, '_memory')
     mkdirSync(cwd, { recursive: true })
+    if (db.conversation(conv.id)?.clearedAt !== conv.clearedAt) return false
     const learners = this.learners(conv, chunk)
     const prompt = consolidationPrompt({
       summary: conv.summary,
@@ -577,6 +578,7 @@ export class Memories {
     const cwd = join(this.deps.workDir, '_memory')
     mkdirSync(cwd, { recursive: true })
     const where = db.conversationOwner(root.conversationId) ?? { kind: 'channel' as const }
+    if (!db.message(rootId)) return false
     const learners = this.learners(where, stretch)
     const prompt = consolidationPrompt({
       summary: root.threadSummary?.text,

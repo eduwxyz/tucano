@@ -200,6 +200,7 @@ export interface Conversation {
   topic?: string
   members: string[] // agent ids
   summary?: string // what the conversation covered before its recent messages
+  clearedAt?: number // Only newer messages in threads opened after this time are visible.
   summaryUntil?: number // `at` of the last message the summary covers
   summaryAt?: number
   unread?: number

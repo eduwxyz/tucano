@@ -176,8 +176,10 @@ describe('the files', () => {
     expect(patches(first, EDITS)['notas.md']).not.toContain('abcdefghijklmnop') // a key never gets to a screen
     await runner.send('dm', 'olha')
     await runner.idle()
-    await new Promise((r) => setTimeout(r, 400))
-    expect(last().run!.changes).toBeUndefined()
+    // idle() finishes before Git reports the files. Keep the next edit out of this read.
+    const readId = last().id
+    await until(() => !runner['following'].has(readId))
+    expect(db.message(readId)!.run!.changes).toBeUndefined()
     await runner.send('dm', 'mais')
     await runner.idle()
     await until(() => last().run!.changes)

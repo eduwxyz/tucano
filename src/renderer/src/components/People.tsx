@@ -633,6 +633,8 @@ export function activityText(e: ActivityEntry, s: Pick<State, 'people' | 'agents
       return L('ui.people.importedATeam')
     case 'wiki.source_removed':
       return typeof d['title'] === 'string' ? L('ui.people.deletedTheSourceTitleFrom', { title: d['title'] }) : d['private'] ? L('ui.people.deletedAWikiSourceThatCame') : L('ui.people.deletedAWikiSource')
+    case 'conversation.cleared':
+      return L('ui.people.clearedConversationHistory')
     case 'channel.deleted':
       return named ? L('ui.people.deletedTheNamedChannel', { named }) : d['closed'] ? L('ui.people.deletedAClosedGroup') : L('ui.people.deletedAChannel')
     case 'channel.created':

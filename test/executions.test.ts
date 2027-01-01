@@ -34,6 +34,15 @@ beforeEach(() => {
   db.createConversation({ id: 'c1', kind: 'channel', name: 'geral', members: ['lia', 'theo'] })
 })
 
+it('keeps costs but hides the preview and steps of a cleared reply', () => {
+  reply('old', 1, 'done', 1000, { blocked: 'private reason', steps: [{ id: 's', label: 'secret', status: 'done' }] })
+  expect(executionSteps(db, 'old')).toHaveLength(1)
+  db.clearConversation('c1', NOW)
+  expect.soft(executions(db, anyone, { days: 7 }, NOW).rows).toMatchObject([{ id: 'old', preview: '', tokens: 110 }])
+  expect(executions(db, anyone, { days: 7 }, NOW).rows[0]?.blocked).toBeUndefined()
+  expect(executionSteps(db, 'old')).toBeUndefined()
+})
+
 describe('the tools of a week', () => {
   const tools = (canRead: CanRead = anyone) => report(db, NOW, weekStart(NOW), canRead).tools
 

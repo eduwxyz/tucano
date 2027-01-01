@@ -390,6 +390,20 @@ describe('writing first', () => {
     expect([firsts().length, keys().length]).toEqual([0, 0])
   })
 
+  it.each(['settings', 'selection'])('does not pass cleared items to the next model after waiting for %s', async (stage) => {
+    question('ana', now - 2 * DAY, 'obsolete question')
+    if (stage === 'selection') pick = () => {
+      db.clearConversation('dm-ana', now)
+      return first
+    }
+    const pending = reach().look(me)
+    if (stage === 'settings') db.clearConversation('dm-ana', now)
+    await pending
+    expect(asked).toHaveLength(stage === 'settings' ? 0 : 1)
+    expect(wrote).toHaveLength(0)
+    expect(firsts()).toEqual([])
+  })
+
   it('holds back what was answered, or interrupted, while it was being written', async () => {
     const q = question('pedro', now - 2 * DAY, 'Qual é o CNPJ certo?')
     during = () => db.saveQuestion({ ...q, state: 'answered' })

@@ -115,11 +115,20 @@ function plans(db: Db): { late: string; rest: string; waiting: string; inThread:
   return { late: late!, rest: rest!, waiting: waiting!, inThread: inThread! }
 }
 function boundedPlans(db: Db): void {
-  const p = plans(db)
-  expect(p.late).toMatch(/^SEARCH messages USING INDEX messages_said_late \(conversation_id=\? AND <expr>>\?\)/)
-  expect(p.rest).toBe('SEARCH messages USING INDEX messages_by_conversation (conversation_id=? AND at>?)')
-  expect(p.waiting).toMatch(/^SEARCH messages USING INDEX messages_waiting \(conversation_id=\?\)/)
-  expect(p.inThread).toMatch(/^SEARCH messages USING INDEX messages_waiting \(conversation_id=\?\)/)
+  const all = plans(db)
+  // The visibility checks look up the conversation and root by id. Neither may scan a table.
+  for (const plan of Object.values(all)) {
+    expect(plan).not.toMatch(/\bSCAN\b/)
+    expect(plan).toContain('SEARCH c USING INDEX sqlite_autoindex_conversations_1 (id=?)')
+    expect(plan).toContain('SEARCH r USING INDEX sqlite_autoindex_messages_1 (id=?)')
+  }
+  expect(all.rest).not.toContain('TEMP B-TREE')
+  const messagePlan = (plan: string): string => plan.split(' | ').find((step) => step.startsWith('SEARCH m ')) ?? ''
+  const p = { late: messagePlan(all.late), rest: messagePlan(all.rest), waiting: all.waiting, inThread: all.inThread }
+  expect(p.late).toMatch(/^SEARCH m USING INDEX messages_said_late \(conversation_id=\? AND <expr>>\?\)/)
+  expect(p.rest).toBe('SEARCH m USING INDEX messages_by_conversation (conversation_id=? AND at>?)')
+  expect(p.waiting).toMatch(/^SEARCH q USING INDEX messages_waiting \(conversation_id=\?\)/)
+  expect(p.inThread).toMatch(/^SEARCH q USING INDEX messages_waiting \(conversation_id=\?\)/)
 }
 
 describe('what was said since a moment, and the question that waits', () => {

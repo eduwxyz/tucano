@@ -36,6 +36,7 @@ import {
 } from '../../../store'
 import { AgentAvatar, Icon } from '../../ui'
 import { Composer, MessageList, MessageRow } from '../../Conversation'
+import { ClearHistoryButton } from '../../Dialogs'
 import { message as errorText } from '../../Invite'
 import { scheduleWords } from '../../routines-view'
 import { Toggle } from '../../Pages'
@@ -249,6 +250,7 @@ function GroupSide({ conv, people, members, mayEdit, keeper, open }: { conv: Con
             {L('ui.leve.team.group.groupSettings')}
           </button>
         )}
+        <ClearHistoryButton id={conv.id} className="lv-btn lvt-wide" />
         {conv.people && !keeper && (
           <button className="lv-btn lv-btn--quiet lvt-wide lvt-leave" onClick={() => open('leave')}>
             {L('ui.leve.team.group.leaveTheGroup')}
@@ -442,6 +444,7 @@ function GroupSettings({ conv, onClose, onLeave }: { conv: Conversation; onClose
         <span className="lvt-sheet__hint">{L('ui.leve.team.group.eitherWayAnyoneCanReplyTo')}</span>
       </div>
       )}
+      <ClearHistoryButton id={conv.id} className="lv-btn lvt-wide" />
       {conv.people && (
         <div className="lvt-sheet__row">
           <span>{L('ui.leve.team.group.toLeaveFirstPickWhoLooks')}</span>

@@ -13,6 +13,7 @@ vi.mock('../src/renderer/src/store', () => ({
   agentById: (_s: unknown, id: string) => (id === 'lia' ? lia : undefined),
   // A member who didn't make the channel.
   canEditChannel: () => false,
+  canClearHistory: (_s: unknown, id: string) => id === 'dm-lia',
   // More than one person: a group's agents act only when @'d (src/renderer/src/store.ts).
   mentionsOnly: (s: { people?: unknown[] }) => (s.people?.length ?? 0) > 1,
   openDialog: vi.fn(),
@@ -43,6 +44,7 @@ const open = async (id: string): Promise<string> => {
 it("shows a DM's choice of where its agent answers, to someone who isn't an admin", async () => {
   const html = await open('dm-lia')
   expect(html).toContain('Conversa com Lia')
+  expect(html).toContain('Limpar histórico')
   expect(html).toContain('Onde os agentes respondem')
   expect(html.match(/role="radio"/g)?.length).toBe(2)
 })
@@ -50,6 +52,7 @@ it("shows a DM's choice of where its agent answers, to someone who isn't an admi
 it("still keeps a channel's choice to its maker and the admins", async () => {
   const html = await open('ch')
   expect(html).toContain('Configurações de #geral')
+  expect(html).not.toContain('Limpar histórico')
   expect(html).not.toContain('Onde os agentes respondem')
 })
 

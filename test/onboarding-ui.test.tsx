@@ -619,11 +619,11 @@ describe('taking items out of the top of the sidebar', () => {
   it('takes a channel out from its "•••", lists it in the settings, and brings it back while something waits in it', async () => {
     const dados = { id: 'ch2', kind: 'channel', name: 'dados', members: ['a1'] } as State['conversations'][number]
     const channels = (): string[] => [...document.querySelectorAll('.channel-row .nav-item__label')].map((x) => x.textContent ?? '')
-    fake = state({ agents: [lia], conversations: [geral, dados], settings: { onboarding: settled, sidebarHidden: ['board'] } })
+    fake = state({ people: [{ id: 'ana', name: 'Ana', role: 'owner', about: '' }], agents: [lia], conversations: [geral, dados], settings: { onboarding: settled, sidebarHidden: ['board'] } })
     await render(<Sidebar />)
     const rowOf = (name: string): Element => [...document.querySelectorAll('.channel-row')].find((r) => r.querySelector('.nav-item__label')?.textContent === name)!
     await click(rowOf('dados').querySelector('.channel-row__more')!)
-    expect([...document.querySelectorAll('.menu [role="menuitem"]')].map((x) => x.textContent)).toEqual(['Abrir', 'Tirar da barra'])
+    expect([...document.querySelectorAll('.menu [role="menuitem"]')].map((x) => x.textContent)).toEqual(['Abrir', 'Tirar da barra', 'Limpar histórico'])
     await click(/^Tirar da barra$/)
     // Kept beside the top items taken out, by id.
     expect(store.updateSettings).toHaveBeenCalledWith({ sidebarHidden: ['board', 'channel:ch2'] })

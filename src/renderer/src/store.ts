@@ -1,3 +1,4 @@
+import { mayClearHistory } from '../../shared/message-rights'
 import { answersInThread, tailOf } from '../../shared/message-versions'
 import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from '../../shared/vault'
 // Renderer state. Everything except the current view comes from the core and
@@ -541,11 +542,13 @@ const loadingOlder = new Map<string, Promise<void>>()
 export function loadOlder(conversationId: string, through?: string): Promise<void> {
   const busy = loadingOlder.get(conversationId)
   if (busy) return through ? busy.then(() => loadOlder(conversationId, through)) : busy
+  const clearedAt = state.conversations.find((c) => c.id === conversationId)?.clearedAt
   const before = state.history[conversationId]
   if (!before) return Promise.resolve()
   const p = call('olderMessages', { conversationId, before, ...(through ? { through } : {}) })
     .then(({ messages, since }) =>
       set((s) => {
+        if (clearedAt !== s.conversations.find((c) => c.id === conversationId)?.clearedAt) return s
         const { [conversationId]: _was, ...history } = s.history
         return { ...s, messages: { ...s.messages, [conversationId]: mergeMessages(messagesIn(s, conversationId), messages) }, history: since ? { ...history, [conversationId]: since } : history }
       })
@@ -566,7 +569,8 @@ export async function loadTasks(): Promise<void> {
 export async function loadThread(rootId: string): Promise<void> {
   const list = await call('threadMessages', { rootId }).catch((): Message[] => [])
   const id = list[0]?.conversationId
-  if (id) set((s) => ({ ...s, messages: { ...s.messages, [id]: mergeMessages(messagesIn(s, id), list) } }))
+  if (id && list[0]!.at > (state.conversations.find((c) => c.id === id)?.clearedAt ?? -Infinity))
+    set((s) => ({ ...s, messages: { ...s.messages, [id]: mergeMessages(messagesIn(s, id), list) } }))
 }
 
 // A finished reply arrives with its steps in brief (labels only). The whole steps, when a list of them opens.
@@ -807,7 +811,12 @@ function apply(e: CoreEvent): void {
         return { ...s, agents: s.agents.filter((a) => a.id !== e.id), navBack: s.navBack.filter(notGone), navForward: s.navForward.filter(notGone) }
       }
       case 'conversation': {
-        return { ...s, conversations: upsert(s.conversations, e.conversation) }
+        const { id, clearedAt } = e.conversation
+        const conversations = upsert(s.conversations, e.conversation)
+        if (clearedAt === undefined || clearedAt === s.conversations.find((c) => c.id === id)?.clearedAt) return { ...s, conversations }
+        const { [id]: _before, ...history } = s.history
+        const { [id]: _old, ...messages } = s.messages
+        return { ...s, conversations, messages, history }
       }
       case 'store_catalog':
         setStore(e.items.map(fromData))
@@ -1497,6 +1506,13 @@ export const setTopic = (id: string, topic: string): Promise<void> => call('setT
 // Where a conversation's answers go: each in the thread of what it answers, or in the conversation.
 export const setThreads = (conversationId: string, on: boolean): Promise<void> => call('setThreads', { conversationId, on })
 export const setChannelMembers = (id: string, agentIds: string[]): Promise<void> => call('setChannelMembers', { id, agentIds })
+export function canClearHistory(s: Pick<State, 'people' | 'you' | 'conversations'>, id: string): boolean {
+  const c = s.conversations.find((x) => x.id === id)
+  const me = youPerson(s)
+  if (!c || !me || (c.people && !c.people.some((p) => p.id === me.id))) return false
+  return mayClearHistory(me, c, s.people.find((p) => p.role === 'owner')?.id ?? '')
+}
+
 export const deleteConversation = (id: string): Promise<void> => call('deleteConversation', { id })
 // A conversation just left (or set aside) may still be on screen for a moment: nothing to mark then.
 export const markRead = (id: string): void => { void call('markRead', { conversationId: id }).catch(() => undefined) }

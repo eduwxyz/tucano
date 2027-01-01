@@ -614,6 +614,7 @@ const RETRY_NOTE = (): string =>
   L('core.runs.whenAskingYouToTryAgainThe')
 type Control = {
   ctl: AbortController
+  sources?: Reach['sources'] // only the proactive turn, not ordinary replies in its conversation
   msg: Message
   reason?: 'stopped' | 'limit' | 'budget' | 'loop' | 'errors' | 'stall' | 'computer' | 'sleeping'
   cut?: string[] // the calls under way when the person stopped it, in words
@@ -876,6 +877,7 @@ export class Runner {
     // Threads are one level deep: replying to a reply goes in its thread. A root that isn't
     // in this conversation (or is gone) doesn't make one: the message goes to the conversation.
     const root = threadId ? db.message(threadId) : undefined
+    if (threadId && !root) this.checkThread(conversationId, threadId)
     const thread = root?.conversationId === conv.id ? (root.threadId ?? root.id) : undefined
     // A question an agent left waiting is answered by my next message in its thread. What I
     // write outside threads stays outside: it only answers a question that is outside too.
@@ -1386,6 +1388,11 @@ export class Runner {
       command
     )
     if ('error' in b) return failed ?? textResult(b.error, true)
+    // The shell may only have acknowledged the start after the conversation was cleared.
+    if (this.deps.db.wasCleared(b.messageId)) {
+      await this.backgrounds.stop(b.id)
+      return textResult(L('core.runs.historyCleared'), true)
+    }
     // The reply is still here to read it: what ends right away is its answer.
     const over = o.replying && (await this.backgrounds.settled(b.id, this.deps.backgroundGraceMs ?? BACKGROUND_GRACE_MS))
     if (over && over.state !== 'stopped' && over.state !== 'lost') {
@@ -1583,7 +1590,8 @@ export class Runner {
   // In the agent's words, where the work was: a card of what could go, which holds nothing up and may be left there.
   private askAboutCopies(left: { copy: WorkCopy; only: NonNullable<PutAway['only']> }[]): void {
     const { db, emit } = this.deps
-    const { agentId, conversationId, threadId } = left[0]!.copy
+    const { agentId, conversationId, threadId: original } = left[0]!.copy
+    const threadId = original && db.wasCleared(original) ? undefined : original
     const agent = db.agent(agentId)
     const person = db.person(left[0]!.copy.person ?? db.ownerId())
     if (!agent || agent.archived || !person || !db.conversation(conversationId) || this.deps.mayAsk?.(person) === false) return
@@ -1724,6 +1732,45 @@ export class Runner {
     const all = [...ids].flatMap((id) => db.message(id) ?? [])
     if (!conv || conv.kind === 'dm') return all
     return all.filter((m) => [...this.readying.values()].some((p) => p.prompt === m.id) || mentioned(m.text, this.members(conv)).some((a) => a.id === agentId))
+  }
+
+  // The RPC acknowledges dispatch before send finishes. Reject a stale draft before that acknowledgement.
+  checkThread(conversationId: string, threadId: string): void {
+    const { db } = this.deps
+    if (db.messageConversation(threadId) === conversationId && db.wasCleared(threadId)) throw new Error(L('core.runs.clearedThread'))
+  }
+
+  clearConversation(id: string, by: Person): void {
+    const { db, emit } = this.deps
+    const reason = L('core.runs.historyCleared')
+    this.convWaiting.delete(id)
+    for (const b of db.openBackground()) {
+      if (b.conversationId !== id) continue
+      if (b.state === 'running') void this.backgrounds.stop(b.id)
+      else this.backgroundTold(b.id)
+      const job = this.jobOf(b.job)
+      if (job?.conversationId === id) this.endJob(job)
+    }
+    for (const [key, line] of this.parked) {
+      if (line[0]?.conv.id !== id) continue
+      this.parked.delete(key)
+      for (const p of line) p.done.forEach((done) => done(undefined))
+    }
+    for (const c of this.controllers.values()) {
+      if (c.msg.conversationId !== id && !c.sources?.some((s) => s.conversationId === id || s.waiting?.some((w) => w.conversationId === id))) continue
+      c.flush?.()
+      this.stop(c.msg.id)
+    }
+    for (const d of db.openDelegations()) {
+      if ((d.conversationId === id || d.originConversationId === id) && db.delegation(d.id)?.state === 'open') this.cancelDelegation(d, by, reason)
+    }
+    this.forgetSessions({ conversationId: id })
+    for (const a of db.pendingApprovalsIn(id)) this.closeDelegationApproval(a, reason)
+    const ids = db.clearConversation(id)
+    // Paired clients already understand these events. The rows and their files are still kept.
+    emit({ type: 'messages_removed', conversationId: id, ids, artifacts: [] })
+    emit({ type: 'conversation', conversation: db.conversation(id)! })
+    emit({ type: 'inbox' })
   }
 
   stop(messageId: string): void {
@@ -2088,6 +2135,7 @@ export class Runner {
     }
     try {
       const settings = await this.deps.settings()
+      if (db.messageDeleted(note)) return
       const { messages, threads } = contextWindow(db, note, 20)
       const input = {
         messages,
@@ -2488,6 +2536,8 @@ export class Runner {
   private async reply(agent: Agent, conv: Conversation, opts: ReplyOpts, traced: { reply?: ReplyTrace | undefined; turn?: TurnStats }): Promise<Message | undefined> {
     const { db, emit, engines } = this.deps
     let settings = await this.deps.settings()
+    // A queued lane can outlive the history that started it.
+    if (db.conversation(conv.id)?.clearedAt !== conv.clearedAt) return undefined
     const handedId = opts.handed ?? opts.existing?.run?.handed
     if (handedId && db.delegation(handedId)?.state === 'cancelled') return undefined
     // The message it was about to answer was edited while it waited its turn (what it says now has a reply of its
@@ -2887,7 +2937,7 @@ export class Runner {
 
     // The same, while this one got ready: from here on it can be stopped.
     if (db.messageDeleted(msg)) return void traced.reply?.end({ status: 'stopped' })
-    const control: Control = { ctl: new AbortController(), msg }
+    const control: Control = { ctl: new AbortController(), msg, sources: opts.bring?.reach.sources }
     control.flush = () => flush() // a steer's row goes in after the words streamed so far
     this.controllers.set(msg.id, control)
     this.arrived(agent.id, replyTo)
@@ -4987,6 +5037,11 @@ ${note}`,
     try {
       for (;;) {
         try {
+          // The destination may have been cleared before registration, or a source while preparing this attempt.
+          if (opts.bring && (control.reason || db.conversation(conv.id)?.clearedAt !== conv.clearedAt || !opts.bring.may())) {
+            halt('stopped')
+            break
+          }
           stats.runAt ??= Date.now()
           if (plan?.compact) stats.compacted = true
           const events = engines[engineId].run({
@@ -5132,7 +5187,7 @@ ${note}`,
         this.compactLater(sessionKey, plan.id, engines[engineId])
       }
       this.controllers.delete(msg.id)
-      this.steerLeftovers(control, msg)
+      if (!db.wasCleared(msg.id)) this.steerLeftovers(control, msg)
     }
 
     const endedAt = Date.now()
@@ -5145,6 +5200,10 @@ ${note}`,
         ? { model: modelId, ms, inputTokens: progress.tokens, cacheReadTokens: progress.cacheRead, outputTokens: 0 } // partial: what the stream reported before it ended
         : undefined
     if (receipt) db.addReceipt({ ...receipt, messageId: msg.id, agentId: agent.id, engine: engineId, at: Date.now(), work })
+    if (db.wasCleared(msg.id)) {
+      save({ run: { ...msg.run!, endedAt, receipt, status: 'stopped', steps: closeThinking('error', L('core.runs.stopped')) } })
+      return msg
+    }
     const usedNow = db.usedThisMonth(agent.id)
     // Only an agent with a ceiling has a share of it to warn about.
     if (Number.isFinite(ceiling) && used < ceiling * USAGE_ALERT && usedNow >= ceiling * USAGE_ALERT && usedNow < ceiling) {

@@ -21,7 +21,7 @@ import { limitError, paramsError } from '../shared/rpc-shapes'
 import { ACCOUNT_ENGINES, ENGINE_IDS, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, type Account, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, personHandles, routineDetail, stripInvisible, type Purged, type ServerView } from './people'
 import { restricted } from '../shared/access'
-import { mayDeleteMessage, mayEditMessage } from '../shared/message-rights'
+import { mayClearHistory, mayDeleteMessage, mayEditMessage } from '../shared/message-rights'
 import { answersInThread, editable, onlyMine, tailOf, underWay } from '../shared/message-versions'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor, seesAgent } from './access-policy'
 import { adminError, admit, admitComputer, can, isAdmin, must, ownerError } from './policy-people'
@@ -2436,8 +2436,8 @@ function nameTucaConversation(m: Message): void {
   if (first?.id !== m.id) return
   const own = shortTitle(m.text)
   const next = !c.title ? m.title || own : c.title === own && m.title ? m.title : undefined
-  if (!next || next === c.title) return
-  db.setConversationTitle(c.id, next)
+  if (!next || next === c.title || db.manualTitle(c.id)) return
+  db.setConversationTitle(c.id, next, false)
   hub.emit({ type: 'conversation', conversation: db.conversation(c.id)! })
 }
 
@@ -3452,6 +3452,7 @@ const api: Handlers = {
   sendMessage: ({ conversationId, text, images, files, threadId, mode, steerTo }, ctx) => {
     reach(ctx, conversationId)
     if (db.conversationOwner(conversationId)?.archived) throw new Error(L('core.index.thisGroupIsSetAsideBring'))
+    if (threadId) runner.checkThread(conversationId, threadId)
     // `mode` 'steer': written in a running reply's own pill, for that reply (`steerTo`), not a prompt.
     bg(runner.send(conversationId, text, images, threadId, ctx.person.id, { ...(files?.length ? { files } : {}), ...(mode === 'steer' ? { mode } : {}), ...(steerTo ? { steerTo } : {}) }), 'sendMessage')
     usageAction(ctx.person.id, 'message', placeOf(conversationId, threadId), [...(images ?? []), ...(files ?? [])])
@@ -3822,6 +3823,18 @@ const api: Handlers = {
     if (found) toMain({ type: 'open_local', path: found.path, how: how === 'open' && (found.kind === 'folder' || found.kind === 'pdf') ? 'open' : 'reveal' })
   },
 
+  clearConversation: ({ id }, ctx) => {
+    reach(ctx, id)
+    const c = db.conversation(id)
+    if (!c) return
+    if (!mayClearHistory(ctx.person, c, db.ownerId())) {
+      if (c.pair) throw new Error(L('core.index.conversationBetweenTwoPeople'))
+      throw new Error(L(c.people ? 'core.index.onlyKeeperCanClear' : 'core.index.onlyAnAdminCanDoThat'))
+    }
+    runner.clearConversation(id, ctx.person)
+    record(ctx, 'conversation.cleared', id)
+  },
+
   deleteConversation: ({ id }, ctx) => {
     const c = db.conversation(id)
     if (!c) return
@@ -3860,7 +3873,8 @@ const api: Handlers = {
     const c = db.conversation(id)
     if (!c || c.kind !== 'dm' || db.agent(c.name)?.kind !== 'tuca' || dmOwner(c, db.ownerId()) !== ctx.person.id) throw new Error(L('core.index.onlyYourConversationsWith'))
     const first = db.firstRequest(id)
-    db.setConversationTitle(id, cleanTaskText(title, 80) || (first ? first.title || shortTitle(first.text) : ''))
+    const manual = cleanTaskText(title, 80)
+    db.setConversationTitle(id, manual || (first ? first.title || shortTitle(first.text) : ''), !!manual)
     emitConversations([id])
   },
   createFromDraft: ({ messageId }, ctx) => {

@@ -11,6 +11,7 @@ import { constants, copyFileSync, existsSync, mkdirSync, renameSync, rmSync } fr
 import { ALL_PARTS, GENERAL_SETTINGS, WORKSPACE_PARTS, type WorkspaceParts } from '../shared/workspaces'
 import { dirname, join } from 'node:path'
 import { foldText } from '../shared/fold-text'
+import { shortTitle } from '../shared/titles'
 import {
   AVATAR_FINISHES,
   CACHE_READ_WEIGHT,
@@ -970,6 +971,7 @@ const RESERVES_NO_ACCOUNT = "CASE WHEN json_valid(more_reserves) THEN (SELECT js
 const NO_NODE_DEVICE = "UPDATE settings SET value = json_remove(value, '$.device') WHERE key = 'node' AND json_valid(value);"
 
 const COLUMNS: [string, string, string][] = [
+  ['conversations', 'cleared_at', 'INTEGER'],
   // The line a mini-app shows of itself on cards and the Home ("4 pra fazer"), set by its page.
   ['mini_apps', 'summary', 'TEXT'],
   // A person's own picture, beside their initials: a small square image as a data URL (setMyPicture).
@@ -1037,6 +1039,7 @@ const COLUMNS: [string, string, string][] = [
   ['agents', 'workplace', 'TEXT'],
   // What a conversation with the Tuca is about, in a few words: the person has several, one per request.
   ['conversations', 'title', 'TEXT'],
+  ['conversations', 'title_manual', 'INTEGER'],
   // What became of an approved call: 'done', 'error' or 'not_run' (src/shared/types.ts).
   ['approvals', 'result', 'TEXT'],
   // What the agent checked before asking, and where it got that from (JSON), shown on the approval (src/core/result-card.ts).
@@ -1252,11 +1255,21 @@ export class Db {
       // The one thing the migrations make at random: the owner's id. Two databases never share it.
       this.db.exec('UPDATE people SET id = lower(hex(randomblob(16)))')
       this.created = true
-      return
+    } else {
+      try { this.migrate(file) }
+      catch (error) { this.db.close(); throw error }
+      if (template && this.created) this.leaveTemplate(template)
     }
-    try { this.migrate(file) }
-    catch (error) { this.db.close(); throw error }
-    if (template && this.created) this.leaveTemplate(template)
+    // Filter before ordering and paging. A reply belongs to its root even if it arrived after a clear.
+    // Keep the view local to this connection: backups and usage still read the complete tables.
+    // Look up the cut by primary key so the time index skips old rows. The lower bound for an
+    // untouched conversation is below every SQLite integer timestamp.
+    this.db.exec(`CREATE TEMP VIEW visible_messages AS
+      SELECT m.rowid AS rowid, m.* FROM conversations c INDEXED BY sqlite_autoindex_conversations_1 JOIN main.messages m ON m.conversation_id = c.id
+      WHERE m.at > coalesce(c.cleared_at, -1e99)
+        AND (c.cleared_at IS NULL OR m.thread_id IS NULL OR EXISTS (
+          SELECT 1 FROM main.messages r WHERE r.id = m.thread_id AND r.conversation_id = c.id AND r.at > c.cleared_at
+        ))`)
   }
 
   // Whole or not at all: other test files are looking for it. One that can't be left (Windows refuses to
@@ -1798,7 +1811,7 @@ export class Db {
   conversations(personId = this.ownerId()): Conversation[] {
     const rows = this.db
       .prepare(
-        `SELECT c.*, COALESCE(u.n, 0) AS unread, (SELECT MAX(at) FROM messages x WHERE x.conversation_id = c.id) AS last_at FROM conversations c
+        `SELECT c.*, COALESCE(u.n, 0) AS unread, (SELECT MAX(at) FROM visible_messages x WHERE x.conversation_id = c.id) AS last_at FROM conversations c
          LEFT JOIN (SELECT m.conversation_id AS id, COUNT(*) AS n FROM unread x JOIN messages m ON m.id = x.message_id WHERE x.person_id = ? GROUP BY m.conversation_id) u ON u.id = c.id
          ORDER BY c.created_at`
       )
@@ -1825,6 +1838,7 @@ export class Db {
       topic: r['topic'] ? str(r['topic']) : undefined,
       members,
       summary: r['summary'] ? str(r['summary']) : undefined,
+      ...(r['cleared_at'] != null ? { clearedAt: Number(r['cleared_at']) } : {}),
       summaryUntil: r['summary_until'] ? Number(r['summary_until']) : undefined,
       summaryAt: r['summary_at'] ? Number(r['summary_at']) : undefined,
       ...(r['wiki_capture'] === 0 ? { wikiCapture: false } : {}),
@@ -1848,7 +1862,7 @@ export class Db {
   // `until` is the `at` of the last message the summary covers; leave it out to keep it (a hand edit).
   setSummary(conversationId: string, summary: string, until?: number): void {
     if (until === undefined) this.db.prepare('UPDATE conversations SET summary = ?, summary_at = ? WHERE id = ?').run(summary, Date.now(), conversationId)
-    else this.db.prepare('UPDATE conversations SET summary = ?, summary_until = ?, summary_at = ? WHERE id = ?').run(summary, until, Date.now(), conversationId)
+    else this.db.prepare('UPDATE conversations SET summary = ?, summary_until = max(?, coalesce(cleared_at, 0)), summary_at = ? WHERE id = ?').run(summary, until, Date.now(), conversationId)
   }
 
   // Just that one: it's read several times a turn, and the full list grows with every DM.
@@ -1856,7 +1870,7 @@ export class Db {
     const r = this.db
       .prepare(
         `SELECT c.*, (SELECT COUNT(*) FROM unread x JOIN messages m ON m.id = x.message_id WHERE x.person_id = ? AND m.conversation_id = c.id) AS unread,
-           (SELECT MAX(at) FROM messages x WHERE x.conversation_id = c.id) AS last_at
+           (SELECT MAX(at) FROM visible_messages x WHERE x.conversation_id = c.id) AS last_at
          FROM conversations c WHERE c.id = ?`
       )
       .get(personId, id) as Row | undefined
@@ -1977,13 +1991,22 @@ export class Db {
   }
 
   // What a conversation with the Tuca is about; '' takes it away.
-  setConversationTitle(id: string, title: string): void {
-    this.db.prepare('UPDATE conversations SET title = ? WHERE id = ?').run(title.trim() || null, id)
+  setConversationTitle(id: string, title: string, manual = true): void {
+    this.db.prepare('UPDATE conversations SET title = ?, title_manual = ? WHERE id = ?').run(title.trim() || null, Number(manual && !!title.trim()), id)
+  }
+
+  manualTitle(id: string): boolean {
+    const row = this.db.prepare('SELECT title, title_manual FROM conversations WHERE id = ?').get(id)
+    if (!row?.['title']) return false
+    if (row['title_manual'] != null) return !!row['title_manual']
+    // Older databases only kept the title itself. Check both forms of the automatic suggestion.
+    const first = this.firstRequest(id)
+    return !first || (row['title'] !== first.title && row['title'] !== shortTitle(first.text))
   }
 
   // The first thing a person wrote in a conversation, outside any thread: what a conversation with the Tuca is named after.
   firstRequest(conversationId: string): Message | undefined {
-    const r = this.db.prepare("SELECT id FROM messages WHERE conversation_id = ? AND author_kind = 'person' AND thread_id IS NULL ORDER BY at, rowid LIMIT 1").get(conversationId) as Row | undefined
+    const r = this.db.prepare("SELECT id FROM visible_messages WHERE conversation_id = ? AND author_kind = 'person' AND thread_id IS NULL ORDER BY at, rowid LIMIT 1").get(conversationId) as Row | undefined
     return r ? this.message(str(r['id'])) : undefined
   }
 
@@ -2015,6 +2038,30 @@ export class Db {
     this.tx(() => {
       this.db.prepare('DELETE FROM members WHERE conversation_id = ?').run(id)
       for (const a of new Set(agentIds)) this.db.prepare('INSERT INTO members (conversation_id, agent_id) VALUES (?, ?)').run(id, a)
+    })
+  }
+
+  clearConversation(id: string, at = Date.now()): string[] {
+    return this.tx(() => {
+      const removed = this.db.prepare('SELECT id FROM visible_messages WHERE conversation_id = ?').all(id).map((r) => str(r['id']))
+      // Equal timestamps belong to the cleared side. A clock change must not reveal an older cut.
+      at = Math.max(at, this.conversation(id)?.clearedAt ?? 0, this.lastMessageAt(id))
+      this.db.prepare(`UPDATE conversations SET cleared_at = ?, summary = NULL, summary_until = ?, summary_at = NULL,
+        title = CASE WHEN ? THEN title END WHERE id = ?`).run(at, at, Number(this.manualTitle(id)), id)
+      this.db.prepare('UPDATE messages SET thread_summary = NULL WHERE conversation_id = ? AND thread_summary IS NOT NULL').run(id)
+      this.db.prepare('DELETE FROM unread WHERE message_id IN (SELECT id FROM messages WHERE conversation_id = ?)').run(id)
+      this.db.prepare("UPDATE questions SET state = 'closed' WHERE conversation_id = ? AND state = 'open'").run(id)
+      // A match goes with either source. Keep notes from other conversations.
+      this.db.prepare('DELETE FROM waiting WHERE conversation_id = ?').run(id)
+      this.db.prepare('DELETE FROM changes WHERE conversation_id = ?').run(id)
+      this.db.prepare('DELETE FROM stale_read WHERE conversation_id = ?').run(id)
+      this.db.prepare("UPDATE messages SET send_mode = NULL WHERE conversation_id = ? AND send_mode = 'queue'").run(id)
+      // A reply waiting for approval has no live controller to record its stop. Retire retries too.
+      const pending = this.db.prepare(`SELECT id, run FROM messages WHERE conversation_id = ? AND run IS NOT NULL
+        AND (json_extract(run, '$.status') IN ('working', 'waiting_approval') OR json_extract(run, '$.retryAt') IS NOT NULL)`).all(id)
+      const finish = this.db.prepare('UPDATE messages SET run = ? WHERE id = ?')
+      for (const row of pending) finish.run(str(atRest(row, at)['run']), str(row['id']))
+      return removed
     })
   }
 
@@ -2287,10 +2334,13 @@ export class Db {
 
   // The latest question waiting for me, however much was said after it. `threadId`: in that thread; null: outside threads.
   waitingQuestion(conversationId: string, threadId: string | null): Message | undefined {
-    // The + keeps SQLite on messages_waiting (the few that wait) instead of opening every message there.
+    // Start with the few waiting questions, even when the view also offers a range by time.
     const where = threadId === null ? '+thread_id IS NULL' : '+thread_id = ?'
     const args = threadId === null ? [conversationId] : [conversationId, threadId]
-    const row = this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND ${where} AND ${WAITS_ANSWER} ORDER BY +at DESC, rowid DESC LIMIT 1`).get(...args) as Row | undefined
+    const row = this.db.prepare(`SELECT * FROM messages AS q
+      WHERE conversation_id = ? AND ${where} AND ${WAITS_ANSWER}
+        AND EXISTS (SELECT 1 FROM visible_messages v WHERE v.id = q.id)
+      ORDER BY +at DESC, rowid DESC LIMIT 1`).get(...args) as Row | undefined
     return row ? this.toMessage(row) : undefined
   }
 
@@ -2299,13 +2349,13 @@ export class Db {
   recentMessages(conversationId: string, limit: number, threadId?: string | null, before?: number): Message[] {
     const where = (threadId === undefined ? '' : threadId === null ? ' AND thread_id IS NULL' : ' AND thread_id = ?') + (before === undefined ? '' : ' AND at < ?')
     const args = [conversationId, ...(typeof threadId === 'string' ? [threadId] : []), ...(before === undefined ? [] : [before]), limit]
-    const rows = this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ?${where} ORDER BY at DESC LIMIT ?`).all(...args) as Row[]
+    const rows = this.db.prepare(`SELECT * FROM visible_messages WHERE conversation_id = ?${where} ORDER BY at DESC LIMIT ?`).all(...args) as Row[]
     return rows.reverse().map((r) => this.toMessage(r))
   }
 
   // When a person last wrote in a conversation, or in one of its threads (the message it hangs from counts).
   lastWordOfPerson(conversationId: string, threadId?: string): number {
-    const r = this.db.prepare(`SELECT MAX(at) AS at FROM messages WHERE conversation_id = ? AND author_kind = 'person'${threadId ? ' AND (thread_id = ? OR id = ?)' : ''}`).get(...[conversationId, ...(threadId ? [threadId, threadId] : [])]) as { at: number | null }
+    const r = this.db.prepare(`SELECT MAX(at) AS at FROM visible_messages WHERE conversation_id = ? AND author_kind = 'person'${threadId ? ' AND (thread_id = ? OR id = ?)' : ''}`).get(...[conversationId, ...(threadId ? [threadId, threadId] : [])]) as { at: number | null }
     return r.at ?? 0
   }
 
@@ -2318,17 +2368,17 @@ export class Db {
   // A thread's summary, on its first message; leave `until` out to keep it (a hand edit).
   setThreadSummary(rootId: string, text: string, until?: number): void {
     const kept = until ?? this.message(rootId)?.threadSummary?.until ?? 0
-    this.db.prepare('UPDATE messages SET thread_summary = ? WHERE id = ?').run(JSON.stringify({ text, until: kept, at: Date.now() } satisfies ThreadSummary), rootId)
+    this.db.prepare('UPDATE messages SET thread_summary = ? WHERE id IN (SELECT id FROM visible_messages WHERE id = ?)').run(JSON.stringify({ text, until: kept, at: Date.now() } satisfies ThreadSummary), rootId)
   }
 
   // The messages of a conversation that carry a thread's summary.
   summarizedThreads(conversationId: string): string[] {
-    return (this.db.prepare('SELECT id FROM messages WHERE conversation_id = ? AND thread_summary IS NOT NULL').all(conversationId) as Row[]).map((r) => str(r['id']))
+    return (this.db.prepare('SELECT id FROM visible_messages WHERE conversation_id = ? AND thread_summary IS NOT NULL').all(conversationId) as Row[]).map((r) => str(r['id']))
   }
 
   // The messages that started a thread with replies in it.
   threadRoots(conversationId: string): Set<string> {
-    const rows = this.db.prepare('SELECT DISTINCT thread_id FROM messages WHERE conversation_id = ? AND thread_id IS NOT NULL').all(conversationId) as Row[]
+    const rows = this.db.prepare('SELECT DISTINCT thread_id FROM visible_messages WHERE conversation_id = ? AND thread_id IS NOT NULL').all(conversationId) as Row[]
     return new Set(rows.map((r) => str(r['thread_id'])))
   }
 
@@ -2341,7 +2391,8 @@ export class Db {
         `SELECT r.id, r.conversation_id, t.last, COALESCE(json_extract(r.thread_summary, '$.until'), 0) AS until
          FROM (SELECT thread_id, MAX(at) AS last FROM messages WHERE thread_id IS NOT NULL AND at > ? AND author_kind != 'system' GROUP BY thread_id) t
          CROSS JOIN messages r ON r.id = t.thread_id
-         WHERE r.thread_id IS NULL AND t.last < ? AND t.last > until ORDER BY t.last`
+         WHERE r.thread_id IS NULL AND t.last < ? AND t.last > until
+           AND EXISTS (SELECT 1 FROM visible_messages v WHERE v.id = r.id) ORDER BY t.last`
       )
       .all(since, before) as Row[]
     return rows.map((r) => ({ id: str(r['id']), conversationId: str(r['conversation_id']), last: Number(r['last']) }))
@@ -2349,31 +2400,31 @@ export class Db {
 
   // How many replies a thread got after `at`, the system's notes left out. What they say and their steps aren't read.
   repliesAfter(conversationId: string, threadId: string, at: number): number {
-    return Number(this.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE conversation_id = ? AND thread_id = ? AND at > ? AND author_kind != 'system'").get(conversationId, threadId, at)?.['n'] ?? 0)
+    return Number(this.db.prepare("SELECT COUNT(*) AS n FROM visible_messages WHERE conversation_id = ? AND thread_id = ? AND at > ? AND author_kind != 'system'").get(conversationId, threadId, at)?.['n'] ?? 0)
   }
 
   // The agents' replies, newest first (what ran: src/core/mcp.ts's list_runs). `agentId`: only its; `since`: after then.
   recentReplies(f: { agentId?: string; since?: number; limit: number }): Message[] {
     const where = ["author_kind = 'agent'", 'run IS NOT NULL', ...(f.agentId ? ['author_id = ?'] : []), ...(f.since !== undefined ? ['at > ?'] : [])]
     const args = [...(f.agentId ? [f.agentId] : []), ...(f.since !== undefined ? [f.since] : []), Math.min(Math.max(1, Math.floor(f.limit)), 500)]
-    return (this.db.prepare(`SELECT * FROM messages WHERE ${where.join(' AND ')} ORDER BY at DESC LIMIT ?`).all(...args) as Row[]).map((r) => this.toMessage(r))
+    return (this.db.prepare(`SELECT * FROM visible_messages WHERE ${where.join(' AND ')} ORDER BY at DESC LIMIT ?`).all(...args) as Row[]).map((r) => this.toMessage(r))
   }
 
   // Oldest first.
   messagesAfter(conversationId: string, at: number): Message[] {
-    return (this.db.prepare('SELECT * FROM messages WHERE conversation_id = ? AND at > ? ORDER BY at').all(conversationId, at) as Row[]).map((r) => this.toMessage(r))
+    return (this.db.prepare('SELECT * FROM visible_messages WHERE conversation_id = ? AND at > ? ORDER BY at').all(conversationId, at) as Row[]).map((r) => this.toMessage(r))
   }
 
   // When the `n`th newest message there was written; undefined with fewer.
   nthNewestAt(conversationId: string, n: number): number | undefined {
-    const r = this.db.prepare('SELECT at FROM messages WHERE conversation_id = ? ORDER BY at DESC LIMIT 1 OFFSET ?').get(conversationId, n - 1) as { at: number } | undefined
+    const r = this.db.prepare('SELECT at FROM visible_messages WHERE conversation_id = ? ORDER BY at DESC LIMIT 1 OFFSET ?').get(conversationId, n - 1) as { at: number } | undefined
     return r && Number(r.at)
   }
 
   // The first `n` of those that count, oldest first. What comes after them isn't read.
   firstMessagesAfter(conversationId: string, at: number, n: number, counts: (m: Message) => boolean): Message[] {
     const found: Message[] = []
-    for (const r of this.db.prepare('SELECT * FROM messages WHERE conversation_id = ? AND at > ? ORDER BY at').iterate(conversationId, at)) {
+    for (const r of this.db.prepare('SELECT * FROM visible_messages WHERE conversation_id = ? AND at > ? ORDER BY at').iterate(conversationId, at)) {
       const m = this.toMessage(r as Row)
       if (counts(m) && found.push(m) >= n) break
     }
@@ -2386,8 +2437,8 @@ export class Db {
     // Asked after every reply, so only the conversation's end is opened, however long it is: what was written since a
     // little before `at`, and from earlier only what was said late (messages_said_late, which the + keeps SQLite on).
     const from = at - LATE_MS
-    const late = this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND ${SAID_LATE} AND ${SAID} > ? AND +at <= ? ORDER BY +at, rowid`).all(conversationId, at, from) as Row[]
-    const rest = this.db.prepare(`SELECT * FROM messages WHERE conversation_id = ? AND at > ? AND ${SAID} > ? ORDER BY at, rowid`).all(conversationId, from, at) as Row[]
+    const late = this.db.prepare(`SELECT * FROM visible_messages WHERE conversation_id = ? AND ${SAID_LATE} AND ${SAID} > ? AND +at <= ? ORDER BY +at, rowid`).all(conversationId, at, from) as Row[]
+    const rest = this.db.prepare(`SELECT * FROM visible_messages WHERE conversation_id = ? AND at > ? AND ${SAID} > ? ORDER BY at, rowid`).all(conversationId, from, at) as Row[]
     return [...late, ...rest].map((r) => this.toMessage(r))
   }
 
@@ -2398,8 +2449,8 @@ export class Db {
   openingMessages(n: number, of?: string[]): { messages: Message[]; since: Record<string, number> } {
     // Two bounded index walks per conversation. The extra timeline row tells us whether
     // to offer another page. Count recent replies before deduplicating their thread ids.
-    const latest = this.db.prepare('SELECT id, at FROM messages WHERE conversation_id = ? AND thread_id IS NULL ORDER BY at DESC LIMIT ?')
-    const threads = this.db.prepare('SELECT thread_id FROM messages WHERE conversation_id = ? AND thread_id IS NOT NULL ORDER BY at DESC LIMIT ?')
+    const latest = this.db.prepare('SELECT id, at FROM visible_messages WHERE conversation_id = ? AND thread_id IS NULL ORDER BY at DESC LIMIT ?')
+    const threads = this.db.prepare('SELECT thread_id FROM visible_messages WHERE conversation_id = ? AND thread_id IS NOT NULL ORDER BY at DESC LIMIT ?')
     const roots = new Set<string>()
     const cut: [string, number][] = []
     const wanted = of && new Set(of)
@@ -2412,23 +2463,23 @@ export class Db {
       if (extra && at !== undefined) {
         // Older pages start strictly before this time. Keep the entire millisecond together.
         if (extra.at === at) {
-          const tied = this.db.prepare('SELECT id FROM messages WHERE conversation_id = ? AND thread_id IS NULL AND at = ?').all(id, at)
+          const tied = this.db.prepare('SELECT id FROM visible_messages WHERE conversation_id = ? AND thread_id IS NULL AND at = ?').all(id, at)
           for (const row of tied) roots.add(str(row['id']))
         }
-        if (extra.at < at || this.db.prepare('SELECT 1 FROM messages WHERE conversation_id = ? AND thread_id IS NULL AND at < ? LIMIT 1').get(id, at)) cut.push([id, at])
+        if (extra.at < at || this.db.prepare('SELECT 1 FROM visible_messages WHERE conversation_id = ? AND thread_id IS NULL AND at < ? LIMIT 1').get(id, at)) cut.push([id, at])
       }
       for (const r of threads.all(id, n)) roots.add(str(r['thread_id']))
     }
     // The + keeps SQLite on the index of the routines' requests: by conversation it would walk every message there.
     const rows = this.db
       .prepare(
-        `WITH asks AS MATERIALIZED (SELECT a.id, a.conversation_id, a.at, x.agent_id FROM messages a LEFT JOIN routines x ON x.id = a.author_id WHERE a.author_kind = 'routine' AND +a.conversation_id IN (SELECT value FROM json_each(?))),
+        `WITH asks AS MATERIALIZED (SELECT a.id, a.conversation_id, a.at, x.agent_id FROM visible_messages a LEFT JOIN routines x ON x.id = a.author_id WHERE a.author_kind = 'routine' AND +a.conversation_id IN (SELECT value FROM json_each(?))),
          roots(id) AS (
            SELECT value FROM json_each(?)
            UNION ALL SELECT id FROM asks
-           UNION ALL SELECT (SELECT r.id FROM messages r WHERE r.conversation_id = asks.conversation_id AND r.author_kind = 'agent' AND r.at > asks.at AND (asks.agent_id IS NULL OR r.author_id = asks.agent_id) ORDER BY r.at LIMIT 1) FROM asks
+           UNION ALL SELECT (SELECT r.id FROM visible_messages r WHERE r.conversation_id = asks.conversation_id AND r.author_kind = 'agent' AND r.at > asks.at AND (asks.agent_id IS NULL OR r.author_id = asks.agent_id) ORDER BY r.at LIMIT 1) FROM asks
          )
-         SELECT * FROM messages WHERE id IN (SELECT id FROM roots) OR thread_id IN (SELECT id FROM roots) ORDER BY at, rowid`
+         SELECT * FROM visible_messages WHERE id IN (SELECT id FROM roots) OR thread_id IN (SELECT id FROM roots) ORDER BY at, rowid`
       )
       .all(JSON.stringify(ids), JSON.stringify([...roots])) as Row[]
     return { messages: rows.map((r) => this.toMessage(r)), since: Object.fromEntries(cut) }
@@ -2444,7 +2495,7 @@ export class Db {
     const rows = this.db
       .prepare(
         `SELECT m.* FROM (
-           SELECT rowid AS r, at FROM messages WHERE conversation_id IN (SELECT value FROM json_each(?)) AND at > ? ORDER BY at DESC LIMIT ?
+           SELECT rowid AS r, at FROM visible_messages WHERE conversation_id IN (SELECT value FROM json_each(?)) AND at > ? ORDER BY at DESC LIMIT ?
          ) AS recent CROSS JOIN messages m ON m.rowid = recent.r
          WHERE tucano_fold(m.text) LIKE ? ESCAPE '\\' ORDER BY recent.at DESC LIMIT ?`
       )
@@ -2457,16 +2508,16 @@ export class Db {
   messagesBefore(conversationId: string, before: number, n: number, from?: number): { messages: Message[]; since: number } {
     const page = (
       from === undefined
-        ? this.db.prepare('SELECT id, at FROM messages WHERE conversation_id = ? AND thread_id IS NULL AND at < ? ORDER BY at DESC LIMIT ?').all(conversationId, before, n)
-        : this.db.prepare('SELECT id, at FROM messages WHERE conversation_id = ? AND thread_id IS NULL AND at < ? AND at >= ? ORDER BY at DESC').all(conversationId, before, from)
+        ? this.db.prepare('SELECT id, at FROM visible_messages WHERE conversation_id = ? AND thread_id IS NULL AND at < ? ORDER BY at DESC LIMIT ?').all(conversationId, before, n)
+        : this.db.prepare('SELECT id, at FROM visible_messages WHERE conversation_id = ? AND thread_id IS NULL AND at < ? AND at >= ? ORDER BY at DESC').all(conversationId, before, from)
     ) as Row[]
     const oldest = page.length ? Number(page.at(-1)!['at']) : Math.min(before, from ?? before)
-    const more = !!this.db.prepare('SELECT 1 FROM messages WHERE conversation_id = ? AND thread_id IS NULL AND at < ? LIMIT 1').get(conversationId, oldest)
+    const more = !!this.db.prepare('SELECT 1 FROM visible_messages WHERE conversation_id = ? AND thread_id IS NULL AND at < ? LIMIT 1').get(conversationId, oldest)
     const since = more ? oldest : 0
     if (!page.length) return { messages: [], since }
     const ids = JSON.stringify(page.map((r) => str(r['id'])))
     const rows = this.db
-      .prepare('SELECT * FROM messages WHERE conversation_id = ? AND (id IN (SELECT value FROM json_each(?)) OR thread_id IN (SELECT value FROM json_each(?))) ORDER BY at')
+      .prepare('SELECT * FROM visible_messages WHERE conversation_id = ? AND (id IN (SELECT value FROM json_each(?)) OR thread_id IN (SELECT value FROM json_each(?))) ORDER BY at')
       .all(conversationId, ids, ids) as Row[]
     return { messages: rows.map((r) => this.toMessage(r)), since }
   }
@@ -2490,6 +2541,12 @@ export class Db {
   }
 
   message(id: string): Message | undefined {
+    const r = this.db.prepare('SELECT * FROM visible_messages WHERE id = ?').get(id) as Row | undefined
+    return r && this.toMessage(r)
+  }
+
+  // Usage and receipts account for work even after it leaves the conversation.
+  storedMessage(id: string): Message | undefined {
     const r = this.db.prepare('SELECT * FROM messages WHERE id = ?').get(id) as Row | undefined
     return r && this.toMessage(r)
   }
@@ -2504,8 +2561,13 @@ export class Db {
   // thread: neither comes back.
   private readonly deletedMessages = new Set<string>()
 
+  wasCleared(id: string): boolean {
+    return !!this.db.prepare('SELECT 1 FROM messages WHERE id = ? AND NOT EXISTS (SELECT 1 FROM visible_messages WHERE id = ?)').get(id, id)
+  }
+
   messageDeleted(m: { id: string; threadId?: string }): boolean {
-    return this.deletedMessages.has(m.id) || (!!m.threadId && this.deletedMessages.has(m.threadId))
+    return this.deletedMessages.has(m.id) || (!!m.threadId && this.deletedMessages.has(m.threadId)) ||
+      this.wasCleared(m.id) || (!!m.threadId && this.wasCleared(m.threadId))
   }
 
   // These messages and what only made sense on them, for good: their unread marks and step outputs (foreign
@@ -2552,7 +2614,7 @@ export class Db {
     const these = JSON.stringify(tail)
     const all = (sql: string, ...args: string[]): Row[] => this.db.prepare(sql).all(...args) as Row[]
     return this.tx(() => {
-      const row = this.db.prepare('SELECT * FROM messages WHERE id = ?').get(id) as Row | undefined
+      const row = this.db.prepare('SELECT * FROM visible_messages WHERE id = ?').get(id) as Row | undefined
       if (!row) throw new Error(`no message ${id}`)
       const kept = 'n' in to ? (this.db.prepare('SELECT body FROM message_versions WHERE message_id = ? AND n = ?').get(id, to.n) as Row | undefined) : undefined
       if ('n' in to && !kept) throw new Error(`no version ${to.n} of ${id}`)
@@ -2560,7 +2622,7 @@ export class Db {
       const of = Number(row['versions'] ?? 1)
       const conversationId = str(row['conversation_id'])
       const root = row['thread_id'] ? (this.db.prepare('SELECT id, thread_summary FROM messages WHERE id = ?').get(str(row['thread_id'])) as Row | undefined) : undefined
-      const conv = this.db.prepare('SELECT summary, summary_until, summary_at FROM conversations WHERE id = ?').get(conversationId) as Row
+      const conv = this.db.prepare('SELECT summary, summary_until, summary_at, cleared_at FROM conversations WHERE id = ?').get(conversationId) as Row
       const body: VersionBody = {
         own: Object.fromEntries(OWN_TO_VERSION.map((c) => [c, row[c] ?? null])),
         messages: all(`SELECT * FROM messages WHERE id ${among} ORDER BY at, rowid`, these).map((m) => atRest(m, at)),
@@ -2598,9 +2660,9 @@ export class Db {
       // goes further than what still holds here; with none, one is made from what is here now (Memories.startOver).
       const until = Number(conv['summary_until'] ?? 0)
       const covered = until >= Number(row['at'])
-      const was = other && Number(other.summary['summary_until'] ?? 0) > (covered ? 0 : until) ? other.summary : undefined
+      const was = other && Number(other.summary['summary_until'] ?? 0) > (covered ? Number(conv['cleared_at'] ?? 0) : until) ? other.summary : undefined
       if (covered || was) {
-        this.db.prepare('UPDATE conversations SET summary = ?, summary_until = ?, summary_at = ? WHERE id = ?').run(...['summary', 'summary_until', 'summary_at'].map((k) => (was?.[k] ?? null) as SQLInputValue), conversationId)
+        this.db.prepare('UPDATE conversations SET summary = ?, summary_until = ?, summary_at = ? WHERE id = ?').run(...['summary', 'summary_until', 'summary_at'].map((k) => (was?.[k] ?? (k === 'summary_until' ? conv['cleared_at'] : null)) as SQLInputValue), conversationId)
       }
       if (root) {
         const ends = (v: unknown): number => (v ? (JSON.parse(str(v)) as ThreadSummary).until : 0)
@@ -2634,7 +2696,17 @@ export class Db {
   }
 
   saveMessage(m: Message): void {
-    if (this.messageDeleted(m)) return
+    // A stopped reply can still finish its receipt in storage. Only a physical deletion prevents a write.
+    if (this.deletedMessages.has(m.id) || (m.threadId && this.deletedMessages.has(m.threadId))) return
+    // New messages must also be visible to event listeners when the clock moves back.
+    // An old reply finishing its receipt keeps its original timestamp.
+    const cut = this.db.prepare('SELECT cleared_at FROM conversations WHERE id = ?').get(m.conversationId)?.['cleared_at']
+    if (cut != null && !this.messageConversation(m.id)) {
+      // Editing follows timestamp order, including while the clock catches up with the cut.
+      m.at = Math.max(m.at, Number(cut) + 1, this.lastMessageAt(m.conversationId) + 1)
+    }
+    // The timeline and wiki use the finish time. Keep it on the same clock as the reply, without changing its receipt.
+    if (cut != null && m.at > Number(cut) && m.run?.endedAt != null && m.run.endedAt < m.at) m.run.endedAt = m.at
     this.db
       .prepare(
         `INSERT INTO messages (id, conversation_id, author_kind, author_id, text, at, run, routine, thread_id, via, stop_job, send_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2660,20 +2732,20 @@ export class Db {
   // Only 'queue': an older build marked a message handed into a running reply 'steer', and that reply
   // answered it already.
   queuedMessages(): Message[] {
-    return (this.db.prepare(`SELECT * FROM messages WHERE send_mode = 'queue' ORDER BY at`).all() as Row[]).map((r) => this.toMessage(r))
+    return (this.db.prepare(`SELECT * FROM visible_messages WHERE send_mode = 'queue' ORDER BY at`).all() as Row[]).map((r) => this.toMessage(r))
   }
 
   // Replies that failed on something that passes, whose time to try again has come (src/core/runs.ts).
   // Found through messages_retry: every minute, without reading every message.
   retriesDue(now: number): Message[] {
-    const rows = this.db.prepare("SELECT * FROM messages WHERE run IS NOT NULL AND json_extract(run, '$.status') = 'failed' AND json_extract(run, '$.retryAt') <= ? ORDER BY at").all(now) as Row[]
+    const rows = this.db.prepare("SELECT * FROM visible_messages WHERE run IS NOT NULL AND json_extract(run, '$.status') = 'failed' AND json_extract(run, '$.retryAt') <= ? ORDER BY at").all(now) as Row[]
     return rows.map((r) => this.toMessage(r))
   }
 
   // The next-steps cards an agent still has open in one place: a conversation's main line, or one thread.
   openStepsOf(agentId: string, conversationId: string, threadId: string | undefined): Message[] {
     const rows = this.db
-      .prepare(`SELECT * FROM messages WHERE conversation_id = ? AND thread_id IS ? AND author_kind = 'agent' AND author_id = ? AND run IS NOT NULL AND json_extract(run, '$.status') = 'done' AND json_extract(run, '$.stepsOpen') = 1 ORDER BY at`)
+      .prepare(`SELECT * FROM visible_messages WHERE conversation_id = ? AND thread_id IS ? AND author_kind = 'agent' AND author_id = ? AND run IS NOT NULL AND json_extract(run, '$.status') = 'done' AND json_extract(run, '$.stepsOpen') = 1 ORDER BY at`)
       .all(conversationId, threadId ?? null, agentId) as Row[]
     return rows.map((r) => this.toMessage(r))
   }
@@ -2683,7 +2755,7 @@ export class Db {
   messagesWithRun(statuses: Run['status'][]): Message[] {
     if (!statuses.length) return []
     const rows = this.db
-      .prepare(`SELECT * FROM messages WHERE run IS NOT NULL AND json_extract(run, '$.status') IN (${statuses.map(() => '?').join(', ')}) ORDER BY at`)
+      .prepare(`SELECT * FROM visible_messages WHERE run IS NOT NULL AND json_extract(run, '$.status') IN (${statuses.map(() => '?').join(', ')}) ORDER BY at`)
       .all(...statuses) as Row[]
     return rows.map((r) => this.toMessage(r))
   }
@@ -4182,19 +4254,19 @@ export class Db {
 
   // What a person wrote since a time, everywhere, newest first: their own words, not what a harness sent as them.
   wroteSince(personId: string, since: number, limit: number): Message[] {
-    return (this.db.prepare("SELECT * FROM messages WHERE author_id = ? AND author_kind = 'person' AND at >= ? AND via IS NULL ORDER BY at DESC LIMIT ?").all(personId, since, limit) as Row[]).map((r) => this.toMessage(r))
+    return (this.db.prepare("SELECT * FROM visible_messages WHERE author_id = ? AND author_kind = 'person' AND at >= ? AND via IS NULL ORDER BY at DESC LIMIT ?").all(personId, since, limit) as Row[]).map((r) => this.toMessage(r))
   }
 
   // The first agent that answered a message, wherever the answer went (its thread, or the conversation).
   answeredBy(m: Message): string | undefined {
-    const r = this.db.prepare("SELECT author_id FROM messages WHERE conversation_id = ? AND at >= ? AND author_kind = 'agent' AND json_extract(run, '$.replyTo') = ? ORDER BY at LIMIT 1").get(m.conversationId, m.at, m.id) as Row | undefined
+    const r = this.db.prepare("SELECT author_id FROM visible_messages WHERE conversation_id = ? AND at >= ? AND author_kind = 'agent' AND json_extract(run, '$.replyTo') = ? ORDER BY at LIMIT 1").get(m.conversationId, m.at, m.id) as Row | undefined
     return r && str(r['author_id'])
   }
 
   // How a routine's last runs ended, newest first.
   routineReplies(routineId: string, limit: number): Message[] {
-    const asks = this.db.prepare("SELECT id, conversation_id, at FROM messages WHERE author_kind = 'routine' AND author_id = ? ORDER BY at DESC LIMIT ?").all(routineId, limit) as Row[]
-    const reply = this.db.prepare("SELECT * FROM messages WHERE conversation_id = ? AND at >= ? AND author_kind = 'agent' AND json_extract(run, '$.routineAsk') = ? ORDER BY at LIMIT 1")
+    const asks = this.db.prepare("SELECT id, conversation_id, at FROM visible_messages WHERE author_kind = 'routine' AND author_id = ? ORDER BY at DESC LIMIT ?").all(routineId, limit) as Row[]
+    const reply = this.db.prepare("SELECT * FROM visible_messages WHERE conversation_id = ? AND at >= ? AND author_kind = 'agent' AND json_extract(run, '$.routineAsk') = ? ORDER BY at LIMIT 1")
     return asks.flatMap((a) => {
       const r = reply.get(str(a['conversation_id']), Number(a['at']), str(a['id'])) as Row | undefined
       return r ? [this.toMessage(r)] : []
@@ -4210,7 +4282,7 @@ export class Db {
       .prepare(
         `SELECT t.conversation_id, t.stretch, t.last, COALESCE(r.until, 0) AS until FROM (
            SELECT m.conversation_id, CASE WHEN m.thread_id IS NOT NULL THEN m.thread_id WHEN c.threads THEN m.id ELSE '' END AS stretch, MAX(m.at) AS last
-           FROM conversations c CROSS JOIN messages m ON m.conversation_id = c.id
+           FROM conversations c CROSS JOIN visible_messages m ON m.conversation_id = c.id
            WHERE COALESCE(c.archived, 0) = 0 AND m.at > ? AND m.author_kind <> 'system' GROUP BY 1, 2
          ) t LEFT JOIN stale_read r ON r.conversation_id = t.conversation_id AND r.stretch = t.stretch
          WHERE t.last < ? AND t.last > COALESCE(r.until, 0) ORDER BY t.last`

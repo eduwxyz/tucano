@@ -107,6 +107,34 @@ afterEach(async () => {
 })
 
 describe('a command left running', () => {
+  it('clears only this conversation’s commands and their pending callbacks', async () => {
+    const go = join(dir, 'release')
+    const wait = `while [ ! -f '${go}' ]; do sleep 0.1; done`
+    db.createConversation({ id: 'other', kind: 'channel', name: 'other', members: ['a1'] })
+    plays.lia = [long(wait, 'hidden-command'), long(wait, 'other-command'), async () => 'ok']
+    try {
+      await runner.send('dm', 'start')
+      await runner.idle()
+      await runner.send('other', '@lia start')
+      await runner.idle()
+      const old = db.openBackground().find((b) => b.conversationId === 'dm')!
+      db.saveBackground({ ...old, id: 'ended', state: 'done', output: 'hidden-output' })
+      expect(db.openBackground()).toHaveLength(3)
+      runner.clearConversation('dm', db.owner())
+      expect.soft(db.background(old.id)?.state).toBe('stopped')
+      expect.soft(db.job(old.job!)?.state).toBe('done')
+      await until(() => !existsSync(old.dir))
+      expect.soft(db.openBackground().map((b) => b.conversationId)).toEqual(['other'])
+      await runner.send('dm', 'fresh')
+      await runner.idle()
+      const t = turns.at(-1)!
+      expect([t.system, t.prompt, ...(t.blocks ?? [])].join(' ')).not.toContain('hidden-command')
+    } finally {
+      for (const b of db.openBackground()) await runner.stopBackground(b.id)
+      writeFileSync(go, '')
+    }
+  })
+
   it('stays under a reply that tries again by itself, and still calls the agent back', async () => {
     const go = join(dir, 'go')
     plays['lia'] = [long(`while [ ! -f '${go}' ]; do sleep 0.1; done; echo 12 passaram`), async () => 'Continuo esperando os testes.', async () => 'Passaram.']
@@ -393,6 +421,21 @@ describe('a separate copy of a project', () => {
     const then = Date.now() / 1000 - 6 * 86_400
     for (const f of [join(own, 'index'), join(own, 'logs', 'HEAD'), ...files.map((x) => join(at(), x))]) utimesSync(f, then, then)
   }
+
+  it('asks in the conversation when the copy’s thread was cleared', async () => {
+    plays.lia = [opens]
+    db.saveMessage({ id: 'root', conversationId: 'dm', author: { kind: 'system' }, text: 'old', at: 1 })
+    await runner.send('dm', 'start', [], 'root')
+    await runner.idle()
+    expect(db.workCopies()[0]?.threadId).toBe('root')
+    runner.clearConversation('dm', db.owner())
+    writeFileSync(join(at(), 'b.txt'), 'b')
+    left('b.txt')
+    await runner.putCopiesAway()
+    expect(replies()).toHaveLength(1)
+    expect(replies()[0]?.threadId).toBeUndefined()
+    expect(replies()[0]?.run?.stepsOpen).toBe(true)
+  })
 
   it('left for days, asks once in the conversation, and goes when it is ticked', async () => {
     const me = db.person(db.ownerId())!

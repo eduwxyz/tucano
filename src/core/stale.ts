@@ -196,7 +196,8 @@ export class Stale {
       const lines: Line[] = []
       let chars = 0
       const from = fresh[0]?.at ?? 0
-      let heard = from - HOUR // a contact's words come before the reply they woke
+      // A contact's words can precede the reply they woke, but never reach back across a clear.
+      let heard = Math.max(from - HOUR, c.clearedAt ?? 0)
       // The last few already read, for the new ones to make sense: nothing is noted from them again.
       for (const m of all.filter((x) => x.at <= stretch.until && x.author.kind !== 'system' && x.text.trim() && !inConfidence(x.text)).slice(-3))
         lines.push({ n: ++n, message: m, who: m.author.kind === 'agent' ? `${agents.get(m.author.id) ?? ''} · ${L('core.stale.agent')}` : m.author.kind === 'person' ? (names.get(m.author.id) ?? '') : L('core.stale.routine'), text: snip(m.text, 400), at: m.at, notes: false, tells: false })
@@ -250,12 +251,16 @@ export class Stale {
     ]
       .filter(Boolean)
       .join('\n\n')
+    // A clear invalidates the whole prompt, including notes from other stretches. Leave the rest unread.
+    const cleared = (): boolean => batch.some(({ conversation: c }) => db.conversation(c.id)?.clearedAt !== c.clearedAt) || known.some((w) => db.wasCleared(w.messageId))
     const settings = await this.deps.settings()
+    if (cleared()) return true
     // Before asking: what fails counts too, so a day never costs more than its reads.
     const reads = this.reads(person, now)
     db.setMeta(readsKey(person), JSON.stringify({ day: reads.day, n: reads.n + 1, last: now }))
     const first = batch[0]!.lines[0]!.message.id
     const text = await this.deps.ask({ settings, models: this.models(settings, batch.map((b) => b.conversation)), system: L('core.stale.read'), prompt, messageId: first, now })
+    if (cleared()) return true
     const got = text === undefined ? undefined : parseRead(text)
     if (!got) return false
     const lines = new Map(batch.flatMap((b) => b.lines.map((l) => [l.n, { ...l, read: b }] as const)))
@@ -331,8 +336,11 @@ export class Stale {
       [`# ${L('core.stale.whoIsWaiting')}`, ...waiting.map((w, i) => `[w${i + 1}] ${w.who}: ${w.wants}${w.told ? ` (${L('core.stale.wasTold', { told: w.told })})` : ''}`)].join('\n'),
       L('core.reach.answerWithJson')
     ].join('\n\n')
+    const cleared = (): boolean => [...valid, ...waiting].some((x) => db.wasCleared(x.messageId))
     const settings = await this.deps.settings()
+    if (cleared()) return true
     const text = await this.deps.ask({ settings, models: this.models(settings, []), system: L('core.stale.match'), prompt, messageId: valid[0]!.messageId, now })
+    if (cleared()) return true
     const pairs = text === undefined ? undefined : parseMatch(text)
     if (!pairs) return false
     db.tx(() => {
@@ -367,7 +375,9 @@ export class Stale {
 
   // Brought to the person, or found to be nothing: this change isn't raised about them again.
   settle(found: Found, state: 'sent' | 'closed'): void {
-    for (const { match } of found.waiting) this.deps.db.saveMatch({ ...match, state, at: this.now() })
+    const { db } = this.deps
+    if (!db.change(found.change.id)) return
+    for (const { match } of found.waiting) if (db.waiting(match.waitingId)) db.saveMatch({ ...match, state, at: this.now() })
   }
 
   // They were written to: nothing else is raised about what they were waiting for.

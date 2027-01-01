@@ -3,12 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Agent, Author, EngineId, Message, Settings } from '../src/shared/types'
+import { asSaid, type Agent, type Author, type EngineId, type Message, type Settings } from '../src/shared/types'
 import { Db, MIGRATIONS } from '../src/core/db'
 import { callTool, fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
 import { Gateway } from '../src/core/gateway'
-import { consolidationPrompt, MAX_AFTER, Memories, memorySystem } from '../src/core/memory'
+import { consolidationPrompt, contextWindow, MAX_AFTER, Memories, memorySystem } from '../src/core/memory'
 import { chimeSystem, handoffSystem, routerSystem } from '../src/core/router'
 import { Runner } from '../src/core/runs'
 
@@ -515,4 +515,226 @@ describe('memory keeps what was said in threads', () => {
     expect(prompt).toContain('[Edu · numa thread] ZEBRA é o cupom')
     expect(consolidationPrompt({ messages: [{ ...root, threadId: undefined }], me: 'Edu', agents: [], memories: [], forgotten: [] })).toContain('[Edu] RAIZ')
   })
+})
+
+describe('clearing a conversation', () => {
+  const me = (): Author => ({ kind: 'person', id: db.ownerId() })
+
+  it('rejects a reply to a cleared thread without posting the draft elsewhere', async () => {
+    const root = put('d1', me(), 'old')
+    db.clearConversation('d1')
+    await expect(runner().send('d1', 'draft', [], root.id)).rejects.toThrow(/limp|cleared/i)
+    expect(db.messages().map((m) => m.id)).toEqual([root.id])
+  })
+
+  it('keeps a finished answer after its question in the DM and the wiki when the clock trails the cut', async () => {
+    const cut = Date.now() + 120_000
+    db.clearConversation('d1', cut)
+    const r = runner({ reply: () => 'The order is ready.' })
+    await r.send('d1', 'Is my order ready?')
+    await r.idle()
+    const [question, answer] = db.recentMessages('d1', 10)
+    expect(question?.author.kind).toBe('person')
+    expect(answer?.run?.status).toBe('done')
+    expect.soft(asSaid([question!, answer!]).map((m) => m.id)).toEqual([question!.id, answer!.id])
+    expect.soft(db.messagesSaidAfter('d1', question!.at).map((m) => m.id)).toEqual([answer!.id])
+    expect(answer!.run!.receipt!.ms).toBeLessThan(120_000)
+  })
+
+  it('keeps the router and new writes visible when the clock moves back', async () => {
+    const at = Date.now() + 60_000
+    db.saveMessage({ id: 'ahead', conversationId: 'c1', author: me(), text: 'old', at })
+    const r = runner()
+    r.clearConversation('c1', db.owner())
+    await r.send('c1', 'qual a média de retenção da semana?')
+    await r.idle()
+    const visible = db.recentMessages('c1', 20)
+    expect(visible.map((m) => m.author.kind).sort()).toEqual(['agent', 'person', 'system'])
+    expect(visible.every((m) => m.at > at)).toBe(true)
+    const old = db.storedMessage('ahead')!
+    db.saveMessage(old)
+    expect(db.message(old.id)).toBeUndefined()
+    expect(db.storedMessage(old.id)?.at).toBe(at)
+  })
+
+  it('preserves an ambiguous legacy title when the original request is gone', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'history-')), 'titles.db')
+    const old = new Db(file)
+    for (const id of ['automatic', 'manual']) {
+      old.createConversation({ id, kind: 'dm', name: 'tuca', members: [] })
+      old.saveMessage({ id, conversationId: id, author: me(), text: 'Original request', at: 1 })
+      old.setConversationTitle(id, 'Original request', id === 'manual')
+      old.saveMessage({ id: id + '-next', conversationId: id, author: me(), text: 'Different request', at: 2 })
+      old.deleteMessages([id])
+    }
+    old.close()
+    const raw = new DatabaseSync(file)
+    raw.exec('ALTER TABLE conversations DROP COLUMN title_manual')
+    raw.close()
+    const migrated = new Db(file)
+    for (const id of ['automatic', 'manual']) {
+      migrated.clearConversation(id)
+      // With no origin flag or first request both titles look exactly alike.
+      expect(migrated.conversation(id)?.title).toBe('Original request')
+    }
+    migrated.close()
+  })
+
+  it('migrates existing rows without hiding anything until the first cut', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'history-')), 'old.db')
+    const raw = new DatabaseSync(file)
+    for (const sql of MIGRATIONS) raw.exec(sql)
+    raw.exec(`PRAGMA user_version = ${MIGRATIONS.length};
+      INSERT INTO conversations (id, kind, name, created_at) VALUES ('c', 'channel', 'general', 1);
+      INSERT INTO messages (id, conversation_id, author_kind, text, at) VALUES ('old', 'c', 'person', 'visible', 2)`)
+    raw.close()
+    const migrated = new Db(file)
+    expect(migrated.conversation('c')?.clearedAt).toBeUndefined()
+    expect(migrated.openingMessages(1).messages[0]?.text).toBe('visible')
+    migrated.clearConversation('c', 2)
+    migrated.close()
+    const reopened = new Db(file)
+    expect(reopened.conversation('c')?.clearedAt).toBe(2)
+    expect(reopened.messages()).toHaveLength(1)
+    expect(reopened.openingMessages(1).messages).toEqual([])
+    reopened.close()
+  })
+
+  it('cuts at the root, even for late replies, paging, search, reach and the quiet sweep', () => {
+    const old = put('c1', me(), 'hidden')
+    db.addReceipt({ messageId: old.id, agentId: 'a1', engine: 'claude', model: 'sonnet', inputTokens: 3, cacheReadTokens: 0, outputTokens: 2, ms: 4, apiCostUsd: 0.1, at: old.at })
+    db.saveMemory({ id: 'kept', scope: 'a1', text: 'preference', state: 'active', origin: 'agent', messageIds: [old.id], createdAt: old.at, confirmedAt: old.at })
+    db.saveRoutine({ id: 'daily', name: 'Daily', agentId: 'a1', conversationId: 'c1', prompt: 'report', schedule: { days: [1], time: '09:00' }, enabled: true, createdAt: old.at })
+    db.setSummary('c1', 'old summary', old.at)
+    db.setThreadSummary(old.id, 'hidden thread', old.at)
+    const other = put('s1', me(), 'unrelated')
+    db.clearConversation('c1', old.at)
+    const late = put('c1', me(), 'hidden late', old.id)
+    const fresh = put('c1', me(), 'fresh')
+    put('c1', me(), 'fresh answer', fresh.id)
+    expect(db.message(old.id)).toBeUndefined()
+    expect(db.message(late.id)).toBeUndefined()
+    expect(db.storedMessage(late.id)?.text).toBe('hidden late')
+    expect(db.firstRequest('c1')?.id).toBe(fresh.id)
+    expect(db.messages().find((m) => m.id === old.id)?.threadSummary).toBeUndefined()
+    expect(db.messages().some((m) => m.id === old.id)).toBe(true)
+    expect(db.conversation('c1')).toMatchObject({ summaryUntil: old.at, members: ['a1', 'a2'] })
+    expect(db.conversation('c1')?.summary).toBeFalsy()
+    expect(db.openingMessages(1, ['c1']).since).toEqual({})
+    expect(db.messagesBefore('c1', fresh.at, 10)).toEqual({ messages: [], since: 0 })
+    for (const list of [db.openingMessages(10).messages, db.recentMessages('c1', 10), db.messagesAfter('c1', 0),
+      db.messagesSaidAfter('c1', 0), db.firstMessagesAfter('c1', 0, 10, () => true), db.wroteSince(db.ownerId(), 0, 20)]) {
+      expect(list.map((m) => m.text)).toContain('fresh')
+      expect(list.map((m) => m.text).join()).not.toContain('hidden')
+    }
+    expect(db.searchMessages('hidden', ['c1'], 20)).toEqual([])
+    expect(db.quietThreads(clock, 0).map((t) => t.id)).toEqual([fresh.id])
+    db.clearConversation('c1', clock)
+    expect(db.recentMessages('c1', 20)).toEqual([])
+    expect(db.message(other.id)?.text).toBe('unrelated')
+    expect(db.receiptsSince(0)).toMatchObject([{ messageId: old.id, apiCostUsd: 0.1 }])
+    expect(db.memory('kept')?.text).toBe('preference')
+    expect(db.routines()).toMatchObject([{ id: 'daily', enabled: true }])
+  })
+
+  it('cannot restore a pre-cut summary by switching a version', () => {
+    const old = put('c1', me(), 'first')
+    db.setSummary('c1', 'discarded', old.at)
+    db.swapVersion(old.id, [], [], { text: 'second' }, clock++)
+    db.clearConversation('c1', clock++)
+    expect(() => db.swapVersion(old.id, [], [], { n: 1 }, clock++)).toThrow()
+    expect(db.conversation('c1')?.summary).toBeFalsy()
+    const fresh = put('c1', me(), 'new')
+    db.setSummary('c1', 'new summary', fresh.at)
+    db.swapVersion(fresh.id, [], [], { text: 'update' }, clock++)
+    expect(db.conversation('c1')?.summaryUntil).toBe(db.conversation('c1')?.clearedAt)
+  })
+
+  it.each(['conversation', 'thread'])('discards a %s consolidation already in flight', async (scope) => {
+    const old = put('c1', me(), 'obsolete')
+    for (let i = 0; i < MAX_AFTER + 10; i++) put('c1', me(), 'obsolete', scope === 'thread' ? old.id : undefined)
+    let cut = false
+    runner({ memory: true, onTurn: async () => {
+      cut = true
+      db.clearConversation('c1', clock++)
+    } })
+    if (scope === 'thread') await memory.consolidateThread(old.id, 'now')
+    else await memory.consolidate('c1', true)
+    expect(cut).toBe(true)
+    expect(db.conversation('c1')?.summary).toBeFalsy()
+    expect(db.messages().find((m) => m.id === old.id)?.threadSummary).toBeUndefined()
+    expect(db.conversation('c1')?.summaryUntil).toBe(clock - 1)
+  })
+
+  it('does not start a stale consolidation while waiting for settings', async () => {
+    for (let i = 0; i < MAX_AFTER + 10; i++) put('c1', me(), 'obsolete')
+    runner({ memory: true })
+    const pending = memory.consolidate('c1', true)
+    db.clearConversation('c1', clock++)
+    await pending
+    expect(turns).toEqual([])
+  })
+
+  it('keeps the first prompt, router and thread tools free of old words and summaries', async () => {
+    const old = put('c1', me(), 'OBSOLETE text')
+    put('c1', me(), 'OBSOLETE reply', old.id)
+    db.setSummary('c1', 'OBSOLETE summary', old.at)
+    db.setThreadSummary(old.id, 'OBSOLETE thread')
+    db.clearConversation('c1', clock++)
+    const adjacent = put('c1', me(), 'new neighbor')
+    const fresh = put('c1', me(), 'already visible')
+    const window = contextWindow(db, { ...fresh, id: 'next', threadId: fresh.id, at: clock }, 20)
+    expect(window.before?.map((m) => m.id)).toEqual([adjacent.id])
+    expect(window.threads.map((t) => t.id)).toEqual([adjacent.id])
+    const results: string[] = []
+    const r = runner({ memory: true, onTurn: async (t) => {
+      if (!t.mcpUrl) return
+      results.push(JSON.stringify(await callTool(t.mcpUrl, 'search_threads', { query: 'obsolete' })))
+      results.push(JSON.stringify(await callTool(t.mcpUrl, 'read_thread', { id: old.id })))
+    } })
+    await r.send('c1', '@lia start again', [], fresh.id)
+    await r.idle()
+    expect(agentTurns()[0]?.prompt).toContain('already visible')
+    expect(results.length).toBeGreaterThanOrEqual(2)
+    expect(results[1]).toContain('Não achei essa thread')
+    expect([...turns.flatMap((t) => [t.system, t.prompt]), ...results].join()).not.toContain('OBSOLETE')
+  })
+})
+
+it('clearing stops live work, drops the queue and closes only outstanding decisions', async () => {
+  const by = db.owner()
+  const msg = put('d1', { kind: 'agent', id: 'a1' }, 'before')
+  db.recordActivity(msg, null)
+  expect(db.conversation('d1')?.unread).toBe(1)
+  db.saveQuestion({ id: msg.id, conversationId: 'd1', agentId: 'a1', text: 'pending?', askedTo: by.id, requestedBy: by.id, state: 'open', createdAt: 1, deadlineAt: 2 })
+  for (const id of ['pending', 'refused'] as const) db.createApproval({ id, hash: id, agentId: 'a1', conversationId: 'd1', messageId: msg.id,
+    connectorId: 'none', connectorName: 'test', tool: 'test', args: {}, why: '', highRisk: false, state: id, createdAt: 1, expiresAt: 2 })
+  const waiting = put('d1', { kind: 'agent', id: 'a1' }, 'approval')
+  db.saveMessage({ ...waiting, run: { status: 'waiting_approval', steps: [] } })
+  const root = put('c1', { kind: 'agent', id: 'a1' }, 'request')
+  db.saveDelegation({ id: 'work', from: 'a1', to: 'a2', conversationId: 'c1', rootId: root.id, originConversationId: 'd1',
+    originMessageId: msg.id, requestedBy: by.id, text: 'request', state: 'open', createdAt: 1 })
+  settings.repliesAtOnce = 1
+  let started!: () => void
+  let finish!: () => void
+  const running = new Promise<void>((resolve) => { started = resolve })
+  const release = new Promise<void>((resolve) => { finish = resolve })
+  const r = runner({ onTurn: async () => { started(); await release } })
+  await r.send('d1', 'working')
+  await running
+  await r.send('d1', 'queued')
+  expect(db.queuedMessages()).toHaveLength(1)
+  try { r.clearConversation('d1', by) } finally { finish() }
+  await r.idle()
+  expect(db.queuedMessages()).toEqual([])
+  expect(db.recentMessages('d1', 20)).toEqual([])
+  expect(db.conversation('d1')?.unread).toBe(0)
+  expect(db.approval('pending')?.state).toBe('expired')
+  expect(db.approval('refused')?.state).toBe('refused')
+  expect(db.question(msg.id)?.state).toBe('closed')
+  expect(db.delegation('work')?.state).toBe('cancelled')
+  expect(agentTurns()).toHaveLength(1)
+  expect(agentTurns()[0]?.signal.aborted).toBe(true)
+  expect(db.storedMessage(waiting.id)?.run?.status).toBe('stopped')
+  expect(db.messages().filter((m) => m.conversationId === 'd1' && m.run).map((m) => m.run?.status)).toEqual(['stopped', 'stopped'])
 })

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync, mkdtempSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -31,12 +31,13 @@ const until = async (f: () => boolean, ms = 15_000): Promise<void> => {
 }
 
 describe('a command left running', () => {
-  it('starts at once, runs where a plain command would, and comes back with its output and how it ended', async () => {
+  it('returns before the command finishes, runs where a plain command would, and reports its output and exit code', async () => {
     const s = setup()
-    const t0 = Date.now()
-    const b = await s.bg.start({ ...at, command: 'sleep 1; pwd; echo "it\'s $CHAVE"; exit 3' }, (c) => s.run(c, { CHAVE: 'aqui' }))
-    expect(Date.now() - t0).toBeLessThan(900)
+    // Only the caller can release the command. Bound the wait if start ever waits for exit.
+    const b = await s.bg.start({ ...at, command: 'while [ ! -f release ]; do (( SECONDS < 10 )) || exit 124; sleep 0.05; done; pwd; echo "it\'s $CHAVE"; exit 3' }, (c) => s.run(c, { CHAVE: 'aqui' }))
     expect(b).toMatchObject({ state: 'running', what: 'os testes' })
+    expect(s.ended).toHaveLength(0)
+    writeFileSync(join(s.cwd, 'release'), '')
     await until(() => s.ended.length > 0)
     expect(s.ended[0]).toMatchObject({ state: 'failed', code: 3 })
     expect(s.ended[0]!.output).toContain(basename(s.cwd))

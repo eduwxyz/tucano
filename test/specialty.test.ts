@@ -58,6 +58,20 @@ beforeEach(() => {
 })
 
 describe('studying to be a specialist', () => {
+  it('opens a visible root for the next topic after clearing its DM', async () => {
+    const sp = specializer()
+    const old = sp.start('a1', { area: 'Sales', topics: ['Pricing'], sources: [], by: db.ownerId() })
+    await until(() => db.agent('a1')!.specialty!.state === 'done')
+    db.clearConversation('dm-a1', now)
+    sp.add('a1', 'Distribution', db.ownerId())
+    await until(() => db.agent('a1')!.specialty!.state === 'done')
+    const next = db.agent('a1')!.specialty!
+    expect(next.threadId).not.toBe(old.threadId)
+    expect(db.message(next.threadId!)?.conversationId).toBe('dm-a1')
+    expect(asked.at(-1)?.threadId).toBe(next.threadId)
+    expect(db.message('r' + asked.length)?.threadId).toBe(next.threadId)
+  })
+
   it('studies each topic in a thread of the DM, keeps each as a skill of its own, and the business last', async () => {
     const sp = specializer()
     const s = sp.start('a1', { area: 'distribuição pro Tucano', topics: ['O mapa dos canais', 'Lançamentos'], sources: ['https://lennysnewsletter.com/p/x'], by: db.ownerId() })

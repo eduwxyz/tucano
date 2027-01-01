@@ -270,6 +270,23 @@ describe('a message edited', () => {
     expect((await said(two)).filter((x) => x.author.kind === 'agent').map((x) => x.author)).toEqual([{ kind: 'agent', id: nina.id }])
   })
 
+  it('can edit the latest request while the clock is behind the cut', async () => {
+    const other = (await snap()).agents.find((a) => a.handle === 'nina')!
+    const id = await ana.call<string>('openDm', { agentId: other.id })
+    const { m } = await ask(id, 'before the cut')
+    const db = new DatabaseSync(join(core.dataDir, 'tucano.db'))
+    const ahead = Date.now() + 120_000
+    db.prepare('UPDATE messages SET at = ? WHERE id = ?').run(ahead, m.id)
+    db.close()
+    await ana.call('clearConversation', { id })
+    const first = await ask(id, 'first request')
+    const last = await ask(id, 'second request')
+    await edit(last.m, 'corrected request')
+    expect((await get(last.m.id))?.version).toEqual({ n: 2, of: 2 })
+    expect([first.m, first.reply, last.m, last.reply].map((x) => x.at)).toEqual([1, 2, 3, 4].map((n) => ahead + n))
+    expect(await fails(ana.call('editMessage', { messageId: first.m.id, text: 'too late' }))).not.toBe('')
+  })
+
   it('deleted, goes with every version of it', async () => {
     const { m, reply } = await ask(dm, 'apague tudo: abacateiro')
     await edit(m, 'apague tudo: limoeiro')

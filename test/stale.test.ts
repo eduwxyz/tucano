@@ -12,7 +12,7 @@ import type { Engine, Turn } from '../src/core/engines/types'
 import { Gateway } from '../src/core/gateway'
 import { askOnce, Reach } from '../src/core/reach'
 import { Runner } from '../src/core/runs'
-import { parseMatch, parseRead, Stale, strength } from '../src/core/stale'
+import { parseMatch, parseRead, Stale, type StaleDeps, strength } from '../src/core/stale'
 import { setLang } from '../src/shared/lang'
 import type { CoreEvent } from '../src/shared/rpc'
 import { ENGINE_IDS, type Agent, type EngineId, type Message, type Person, type Run, type Settings } from '../src/shared/types'
@@ -68,7 +68,7 @@ const engine: Engine = {
 const settings = { workspaceName: 'Marina', context: '', defaultLimit: 1000, theme: 'system', routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'off', approvalTtlHours: 24, language: 'pt', engines: Object.fromEntries(ENGINE_IDS.map((e) => [e, { installed: true, loggedIn: e === 'claude' }])) } as unknown as Settings
 const schema = { type: 'object', properties: { to: { type: 'string' }, text: { type: 'string' } } }
 
-function boot(): void {
+function boot({ beforeStart, chat }: { beforeStart?: () => void; chat?: StaleDeps['chat'] } = {}): void {
   const engines = { ...Object.fromEntries(ENGINE_IDS.map((e) => [e, fakeEngine(e)])), claude: engine } as Record<EngineId, Engine>
   const workDir = testDir('stale-w-')
   runner = new Runner({
@@ -78,6 +78,10 @@ function boot(): void {
     emit: (e) => void events.push(e),
     workDir,
     gateway,
+    ...(beforeStart ? { computers: {
+      unavailable: async () => { beforeStart(); return 'offline' },
+      call: async () => { throw new Error('offline') }
+    } } : {}),
     connectors: {
       list: () => [{ id: 'mail', name: 'Gmail', kind: 'remote', url: 'https://mail.example/mcp', auth: 'none', status: 'connected', tools: db.tools('mail') }],
       call: async (_id, name, args) => (sent.push({ name, args }), { content: [{ type: 'text', text: name === 'get_stock' ? 'preta 38: 4 pares' : 'enviado' }] })
@@ -85,7 +89,7 @@ function boot(): void {
     ownDone: (w) => w.length === 1 && stale.told(w[0]!.id)
   })
   const on = (): boolean => true
-  stale = new Stale({ db, settings: async () => settings, ask: (o) => askOnce({ db, engines, workDir }, o), blocked: () => false, busy: (id) => runner.quietSince(id) === undefined, on })
+  stale = new Stale({ db, chat, settings: async () => settings, ask: (o) => askOnce({ db, engines, workDir }, o), blocked: () => false, busy: (id) => runner.quietSince(id) === undefined, on })
   reach = new Reach({
     db,
     engines,
@@ -182,6 +186,128 @@ afterEach(async () => {
 })
 
 describe('what is noted, and when a model is asked', () => {
+  it('only offers visible stretches after a clear, including when an old thread gets a late reply', async () => {
+    await stale.sweep()
+    go(at(11, 10, 5))
+    const root = say('dm-bia', 'obsolete request from yesterday')
+    db.clearConversation('dm-bia')
+    go(at(11, 10, 6))
+    say('dm-bia', 'obsolete reply to the old request', 'bia', {}, { threadId: root.id })
+    const fresh = say('dm-bia', 'new request for today')
+    go(at(11, 11))
+    expect.soft(db.quietStretches(Date.now(), 0)).toEqual([{ conversationId: 'dm-bia', stretch: '', last: fresh.at, until: 0 }])
+    await stale.sweep()
+    expect(reads).toHaveLength(1)
+    expect(reads[0]!.prompt).toContain(fresh.text)
+    expect(reads[0]!.prompt).not.toContain('obsolete')
+    expect(db.quietStretches(Date.now(), 0)).toEqual([])
+  })
+
+  it.each(['dm-bia', 'dm-davi'])('does not bring back a saved match after clearing its source in %s', async (id) => {
+    await untilFound({ where: 'dm-davi' })
+    const [found] = stale.found(me, Date.now())
+    expect(found).toBeDefined()
+    db.clearConversation(id)
+    expect(stale.found(me, Date.now())).toEqual([])
+    expect(!!db.waiting(found!.waiting[0]!.waiting.id)).toBe(id !== 'dm-bia')
+    expect(!!db.change(found!.change.id)).toBe(id !== 'dm-davi')
+    stale.settle(found!, 'closed') // a late result cannot recreate the pair
+    expect(db.matches(me.id, 'closed')).toEqual([])
+    expect(await comes()).toBeUndefined()
+    expect(turns).toHaveLength(0)
+    expect(firsts()).toEqual([])
+  })
+
+  it('drops a pending read if its conversation is cleared while loading settings', async () => {
+    await stale.sweep()
+    go(at(11, 10, 5))
+    say('dm-bia', 'obsolete request from yesterday')
+    go(at(11, 11))
+    const ask = vi.fn(async () => '{}')
+    const reader = new Stale({
+      db, ask, on: () => true, busy: () => false, blocked: () => false,
+      settings: async () => { db.clearConversation('dm-bia'); return settings }
+    })
+    await reader.sweep()
+    expect(ask).not.toHaveBeenCalled()
+  })
+
+  it('does not revive a cleared note when an unrelated conversation is read', async () => {
+    await untilFound()
+    const w = db.openWaiting(me.id, 0)[0]!
+    go(at(14, 13))
+    say('dm-davi', 'another customer bought shoes')
+    go(at(14, 13, 30))
+    readAnswer = (t) => {
+      db.clearConversation('dm-bia')
+      return { settled: [{ id: 'w1', from: lineOf(t, 'another customer') }] }
+    }
+    await stale.sweep()
+    expect(db.waiting(w.id)).toBeUndefined()
+    expect(db.quietStretches(Date.now(), 0).some((x) => x.conversationId === 'dm-davi')).toBe(true)
+  })
+
+  it.each(['dm-davi', 'dm-tuca'])('does not start a proactive turn after clearing %s just before registration', async (id) => {
+    await untilFound({ where: 'dm-davi' })
+    db.saveAgent({ ...db.agent('tuca')!, computer: true })
+    const clear = vi.fn(() => runner.clearConversation(id, me))
+    boot({ beforeStart: clear })
+    agentDoes = async () => 'The order is ready.'
+    const message = await comes()
+    expect(clear).toHaveBeenCalledOnce()
+    expect.soft(turns).toHaveLength(0)
+    expect(message).toBeUndefined()
+    expect(firsts()).toEqual([])
+  })
+
+  it.each(['dm-davi', 'dm-bia'])('aborts a proactive turn using %s but leaves an ordinary reply alone', async (id) => {
+    await untilFound({ where: 'dm-davi' })
+    const stopped: boolean[] = []
+    agentDoes = async (_, turn) => {
+      runner.clearConversation(id, me)
+      stopped.push(turn.signal.aborted) // before the model finishes, not when the draft is discarded
+      return 'The order is ready.'
+    }
+    expect(await comes()).toBeUndefined()
+    expect(turns[0]!.prompt).toContain(NEWS)
+    expect.soft(stopped).toEqual([true])
+    await runner.send('dm-tuca', 'What time is it?')
+    await runner.idle()
+    expect(turns).toHaveLength(2)
+    expect(stopped[1]).toBe(false)
+    expect(db.recentMessages('dm-tuca', 1)[0]?.run?.status).toBe('done')
+  })
+
+  it('withdraws a draft when one of two waiting conversations is cleared as the agent writes', async () => {
+    await untilFound({ where: 'dm-davi' })
+    const { waiting, match } = stale.found(me, Date.now())[0]!.waiting[0]!
+    db.createConversation({ id: 'shop', kind: 'channel', name: 'shop', members: ['bia'] })
+    const other = say('shop', 'Another customer wants the same size', me, undefined, { at: waiting.at })
+    db.saveWaiting({ ...waiting, id: 'second', conversationId: 'shop', messageId: other.id, said: other.text, who: 'Alice' })
+    db.saveMatch({ ...match, waitingId: 'second' })
+    expect(stale.found(me, Date.now())[0]!.waiting).toHaveLength(2)
+    agentDoes = async () => {
+      db.clearConversation('shop')
+      return 'Carla and Alice can order now.'
+    }
+    expect(await comes()).toBeUndefined()
+    expect(turns).toHaveLength(1)
+    expect(stale.found(me, Date.now())[0]?.waiting.map((x) => x.waiting.who)).toEqual(['Carla'])
+  })
+
+  it('skips a comparison cleared while loading settings', async () => {
+    await untilFound({ where: 'dm-davi' })
+    const { change } = stale.found(me, Date.now())[0]!
+    db.saveChange({ ...change, id: 'again' })
+    const ask = vi.fn(async () => '{}')
+    const reader = new Stale({
+      db, ask, on: () => true, busy: () => false, blocked: () => false,
+      settings: async () => { db.clearConversation('dm-bia'); return settings }
+    })
+    await reader.sweep()
+    expect(ask).not.toHaveBeenCalled()
+  })
+
   it('notes who is waiting and what changed, and compares the two only once both are there', async () => {
     await untilFound()
     expect(reads).toHaveLength(2)
@@ -227,6 +353,32 @@ describe('what is noted, and when a model is asked', () => {
     expect(reads[0]!.prompt).toContain('bom dia')
     expect(reads[0]!.prompt).not.toContain('Carla')
   })
+  it('only reads and notes WhatsApp requests strictly after the clear', async () => {
+    const cut = at(11, 10, 10)
+    const contact = ['obsolete order', 'obsolete at cutoff', 'fresh order'].map((text, i) => ({
+      at: cut + i - 1, who: 'Carla', mine: false, text
+    }))
+    boot({ chat: (key, from, to) => contact.filter((w) => key === 'shop/carla' && w.at > from && w.at <= to) })
+    await stale.sweep()
+    const outside = { outside: true, outsideChats: ['shop/carla'] }
+    go(cut - 1)
+    say('dm-bia', 'I answered the first request.', 'bia', outside)
+    go(cut)
+    runner.clearConversation('dm-bia', me)
+    go(cut + MIN)
+    say('dm-bia', 'I answered the second request.', 'bia', outside)
+    readAnswer = (t) => ({
+      waiting: contact.filter((w) => lineOf(t, w.text)).map((w) => ({ ...CARLA, wants: w.text, from: lineOf(t, w.text) })),
+      changed: [], settled: []
+    })
+    go(cut + 20 * MIN)
+    await stale.sweep()
+    expect(reads).toHaveLength(1)
+    expect.soft(reads[0]!.prompt).not.toContain('obsolete')
+    expect(reads[0]!.prompt).toContain('fresh order')
+    expect(db.openWaiting(me.id, 0).map((w) => w.said)).toEqual(['fresh order'])
+  })
+
   it("takes no one from outside's word for a change, whatever the model says", async () => {
     await stale.sweep()
     go(at(11, 10, 1))

@@ -19,8 +19,9 @@ const durationOf = (r: Outcome): number | undefined => r.ms ?? (r.endedAt === un
 
 // Only the rows on the page read their whole reply.
 const toRow = (db: Db, r: Outcome): ExecutionRow => {
-  const m = db.message(r.id)!
+  const m = db.storedMessage(r.id)!
   const { receipt, steps } = m.run!
+  const hidden = db.wasCleared(m.id)
   // Work another agent handed it: in the request's thread (or carried on a reply that goes on with it).
   const handed = m.run!.handed ? db.delegation(m.run!.handed) : m.threadId ? db.delegationAt(m.threadId) : undefined
   const askedBy = handed && !handed.private && handed.to === r.agentId ? handed.from : undefined
@@ -28,7 +29,7 @@ const toRow = (db: Db, r: Outcome): ExecutionRow => {
     id: r.id,
     conversationId: r.conversationId,
     agentId: r.agentId,
-    preview: firstLine(m.text.slice(0, 400)).slice(0, PREVIEW_MAX),
+    preview: hidden ? '' : firstLine(m.text.slice(0, 400)).slice(0, PREVIEW_MAX),
     status: r.status,
     at: r.at,
     tools: steps.filter((s) => s.tool).length,
@@ -38,7 +39,7 @@ const toRow = (db: Db, r: Outcome): ExecutionRow => {
     ...(m.run!.routineAsk ? { routine: true as const } : {}),
     ...(m.run!.approvalId || m.run!.question || m.run!.noNews ? { noWork: true as const } : {}),
     ...(askedBy ? { askedBy } : {}),
-    ...(m.run!.blocked ? { blocked: m.run!.blocked } : {})
+    ...(!hidden && m.run!.blocked ? { blocked: m.run!.blocked } : {})
   }
 }
 
