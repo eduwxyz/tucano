@@ -96,6 +96,7 @@ function ConfirmBody({ ask }: { ask: Ask }): ReactNode {
 
 function DialogBody(): ReactNode {
   const dialog = useStore((s) => s.dialog)
+  const dialogAsks = useStore((s) => s.dialogAsks)
   const conv = useStore((s) => (s.dialog && 'id' in s.dialog ? s.conversations.find((c) => c.id === (s.dialog as { id: string }).id) : undefined))
   const close = (): void => openDialog(null)
   if (dialog?.kind === 'workspaces') {
@@ -105,7 +106,8 @@ function DialogBody(): ReactNode {
     return <WorkspaceManager onClose={copy ? () => openDialog({ kind: 'workspaces', edit: copy }) : close} create={dialog.create} copy={copy} />
   }
   if (dialog?.kind === 'shortcuts') return <Shortcuts onClose={close} />
-  if (dialog?.kind === 'search') return <Search key={dialog.conversationId} conversationId={dialog.conversationId} onClose={close} />
+  // Each time it is asked for, it starts over, also in the same conversation: its limit may have been taken off.
+  if (dialog?.kind === 'search') return <Search key={dialogAsks} conversationId={dialog.conversationId} onClose={close} />
   if (dialog?.kind === 'archived') return <Archived onClose={close} />
   if (dialog?.kind === 'oauth') return <OAuthDialog id={dialog.id} url={dialog.url} onClose={close} />
   if (dialog?.kind === 'feedback') return <FeedbackDialog {...(dialog.image ? { image: dialog.image } : {})} {...(dialog.draft ? { draft: dialog.draft } : {})} {...(dialog.from ? { from: dialog.from } : {})} onClose={close} />

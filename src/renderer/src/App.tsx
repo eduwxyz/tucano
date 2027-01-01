@@ -111,7 +111,10 @@ export function App(): ReactNode {
       const s = getState()
       const channel = /^[1-9]$/.test(e.key) && document.querySelectorAll<HTMLButtonElement>('.channel-row .nav-item')[Number(e.key) - 1]
       if (e.code === 'Slash' && !e.shiftKey && !isLeve(s)) openDialog(s.dialog?.kind === 'shortcuts' ? null : { kind: 'shortcuts' })
-      else if (e.key.toLowerCase() === 'f' && !e.shiftKey && s.view?.kind === 'conversation' && !s.dialog) openDialog({ kind: 'search', conversationId: s.view.id })
+      else if (e.key.toLowerCase() === 'f' && !e.shiftKey && s.view?.kind === 'conversation' && (!s.dialog || s.dialog.kind === 'search') && !document.querySelector('[aria-modal="true"]')) {
+        // Over the search too, whose list offers it, and over no other window. Held down, it would start over again and again, without what was typed.
+        if (!e.repeat) openDialog({ kind: 'search', conversationId: s.view.id })
+      }
       else if (e.key === 'k') openDialog(s.dialog?.kind === 'search' ? null : { kind: 'search' })
       else if (e.key === 'n' && !e.shiftKey && !isLeve(s)) openDialog({ kind: 'new-channel' })
       else if (e.key === ',') navigate({ kind: 'settings' })
