@@ -1519,6 +1519,7 @@ button.agent-hero__face {
   position: relative;
   flex: none;
   display: grid;
+  grid-template: 100% / 100%;
   place-items: center;
   width: 84px;
   height: 84px;

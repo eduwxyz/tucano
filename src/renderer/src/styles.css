@@ -700,6 +700,8 @@ h3 {
   background: var(--text);
   color: var(--panel);
   display: grid;
+  /* The one cell is the box itself: an `auto` one grows with a tall picture, which then sticks out. */
+  grid-template: 100% / 100%;
   place-items: center;
   font-weight: 700;
   font-size: 13px;
@@ -747,7 +749,7 @@ h3 {
 .workspace-manager__row .workspace-manager__delete:hover { background: var(--danger-soft); }
 .workspace-manager__row .workspace-manager__delete:disabled { color: var(--text-3); background: transparent; cursor: not-allowed; }
 /* The workspace's own picture: one 40 px target before the name, with the edit glyph on the tile. */
-.workspace-manager__pic { position: relative; flex: 0 0 40px; box-sizing: border-box; width: 40px; height: 40px; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--hover); color: var(--text-3); display: grid; place-items: center; overflow: hidden; cursor: pointer; }
+.workspace-manager__pic { position: relative; flex: 0 0 40px; box-sizing: border-box; width: 40px; height: 40px; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--hover); color: var(--text-3); display: grid; grid-template: 100% / 100%; place-items: center; overflow: hidden; cursor: pointer; }
 .workspace-manager__pic img { width: 100%; height: 100%; object-fit: cover; }
 .workspace-manager__pic-empty { display: grid; place-items: center; }
 .workspace-manager__pic-edit { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: #0009; color: #fff; opacity: 0; transition: opacity var(--duration-quick) var(--ease-out); pointer-events: none; }
@@ -17549,6 +17551,7 @@ button.agent-card__now:hover {
   height: 18px;
   border-radius: 5px;
   display: grid;
+  grid-template: 100% / 100%;
   place-items: center;
   font-size: 10px;
   font-weight: 700;
