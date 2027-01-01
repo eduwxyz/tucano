@@ -74,7 +74,7 @@ describe('local skills', () => {
     expect(found.filter((k) => k.name === 'shared')).toHaveLength(1)
     expect(found.find((k) => k.name === 'shared')).toMatchObject({ origin: 'Claude Code', source: join(home, '.claude/skills/shared/SKILL.md') })
     expect(found.find((k) => k.name === 'codex-link')).toMatchObject({ origin: 'Codex', source: join(home, '.codex/skills/codex-link/SKILL.md') })
-    expect(found.find((k) => k.name === 'only-global')).toMatchObject({ origin: 'Global Agents Skills', source: join(home, '.agents/skills/only-global/SKILL.md') })
+    expect(found.find((k) => k.name === 'only-global')).toMatchObject({ origin: '.agents', source: join(home, '.agents/skills/only-global/SKILL.md') })
   })
 
   it('reads a linked file only inside the skill folder, following links', () => {

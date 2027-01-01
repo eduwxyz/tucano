@@ -9506,7 +9506,7 @@
   "ui.skills.skillImport.noSkillMatching": "Nenhuma skill com",
   "ui.skills.skillImport.readFromTheSourceFileOnEach": "Lida direto do arquivo: o que você mudar nela vale na próxima vez.",
   "ui.skills.skillImport.scriptsRequireAnAgentWith": "Tem scripts: só roda com um agente que tenha computador (Linux ou este computador).",
-  "ui.skills.skillImport.searchTheSkillsOfYourClaude": "Buscar skills do Claude Code, Codex e da pasta global .agents",
+  "ui.skills.skillImport.searchTheSkillsOfYourClaude": "Buscar nas skills do Claude Code, do Codex e da pasta .agents",
   "ui.skills.skillImport.use": "Usar",
   "ui.skills.skillImport.continue": "Continuar",
   "ui.skills.skillImport.nSkills": "{n} skills",

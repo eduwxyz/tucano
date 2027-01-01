@@ -142,7 +142,7 @@ function pluginSkills(claude: string): LocalSkill[] {
 export function findLocalSkills(home = homedir()): LocalSkill[] {
   const claude = process.env['CLAUDE_CONFIG_DIR'] || join(home, '.claude')
   const codex = process.env['CODEX_HOME'] || join(home, '.codex')
-  const found = [...inDirs(join(claude, 'skills'), 'Claude Code'), ...pluginSkills(claude), ...inDirs(join(codex, 'skills'), 'Codex'), ...inDirs(join(home, '.agents', 'skills'), 'Global Agents Skills')]
+  const found = [...inDirs(join(claude, 'skills'), 'Claude Code'), ...pluginSkills(claude), ...inDirs(join(codex, 'skills'), 'Codex'), ...inDirs(join(home, '.agents', 'skills'), '.agents')]
   const seen = new Set<string>()
   return found.filter((skill) => {
     let source = skill.source
