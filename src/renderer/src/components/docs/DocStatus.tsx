@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import type { Doc, DocsTree } from '../../../../shared/docs'
+import { ownClick } from '../../repeat-click'
 import { call } from '../../rpc'
 import { toast } from '../../store'
 import { message } from '../Invite'
@@ -110,7 +111,7 @@ export function DecideRow({ doc, lead, extra, bare }: { doc: Doc; lead?: ReactNo
             </button>
           )}
           {!asking && (
-            <button className="btn btn--sm btn--primary" disabled={busy} onClick={approve}>
+            <button className="btn btn--sm btn--primary" disabled={busy} onClick={ownClick(approve)}>
               <Icon name="check" size={13} /> {busy ? L('ui.docs.docStatus.approving') : L('ui.docs.docStatus.approve')}
             </button>
           )}

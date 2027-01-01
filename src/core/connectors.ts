@@ -15,7 +15,7 @@ import type { OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } fr
 import { L } from '../shared/lang'
 import { causeText, friendly, netProblem, netText, type Friendly } from '../shared/errors'
 import type { CoreEvent } from '../shared/rpc'
-import { CATALOG, entryOf, isBuiltin, ownAppOf, signsInFirst, type AppProvider, type CatalogEntry } from '../shared/connector-catalog'
+import { CATALOG, entryOf, googleReturnsTo, isBuiltin, ownAppOf, signsInFirst, type AppProvider, type CatalogEntry } from '../shared/connector-catalog'
 import { checkDeviceCode, deviceCode, GitHubSignInEnded, installedSomewhere, needsRenewal, renewGitHub, type GitHubTokens } from './github-sign-in'
 import { builtinLaunch, forgetBuiltin, handBuiltinTo, newCacheKey } from './builtin-servers'
 import {
@@ -340,10 +340,13 @@ const CLIENT_ID: Record<AppProvider, { re: RegExp; pt: string; en: string }> = {
 // belongs to the client that got it — across restarts, instead of signing in again.
 // Only an http loopback address loses its port; anything else must match whole.
 // Whether an authorization page turns its redirect address away: an error page that names it ("Invalid redirect
-// URI.", redirect_uri_mismatch) instead of the sign-in. No answer, or any other, isn't a no.
+// URI.") instead of the sign-in. Google sends the browser on to its error page instead, with the reason in base64
+// (redirect_uri_mismatch, and others for a private IP or name). No answer, or any other, isn't a no.
 export async function refusesRedirect(page: string): Promise<boolean> {
   try {
     const r = await fetch(page, { redirect: 'manual', signal: AbortSignal.timeout(8_000) })
+    const why = r.status >= 300 && r.status < 400 ? new URL(r.headers.get('location') ?? '', page).searchParams.get('authError') : undefined
+    if (why) return /redirect_uri|private IP/i.test(Buffer.from(why, 'base64').toString())
     if (r.status < 400 || r.status >= 500) return false
     return /redirect/i.test((await r.text()).slice(0, 4_000))
   } catch {
@@ -1382,19 +1385,38 @@ export class ConnectorManager {
       await this.connectSlot(slot).catch(() => {})
       if (this.live.get(slot)?.client) return mine()
     }
+    // The person's own client may have changed since (another type, the address added): the server's own is asked again.
+    const google = !!known && this.appOf(known.url)?.provider === 'google'
+    if (google) this.loopbackOnly.delete(slot)
     await this.connectSlot(slot, true).catch(() => {})
-    // A provider that takes only a loopback address back (Canva's) answers the server's own with an error page:
-    // the sign-in starts again with the loopback one, and the person pastes where the page ended.
+    // A provider that takes only a loopback address back (Canva's, a Google client of the type Desktop app) answers
+    // the server's own with an error page: the sign-in starts again with the loopback one, and the person pastes
+    // where the page ended.
     const page = this.authUrls.get(slot)
     const local = this.deps.localCallbackUrl?.()
     if (page && local && !this.loopbackOnly.has(slot) && new URL(page).searchParams.get('redirect_uri') !== local && (await refusesRedirect(page))) {
-      this.oauthStates.delete(new URL(page).searchParams.get('state') ?? '')
-      this.authUrls.delete(slot)
+      this.dropSignIn(slot, page)
       this.loopbackOnly.add(slot)
       await this.connectSlot(slot, true).catch(() => {})
+      // A client that takes neither: a Web application without this Tucano's address. Its page would only be
+      // Google's error, so the person hears what to add instead.
+      const again = google ? this.authUrls.get(slot) : undefined
+      if (again && (await refusesRedirect(again))) {
+        this.dropSignIn(slot, again)
+        const url = this.deps.oauthCallbackUrl()
+        const message = L('core.connectors.googleDoesntKnowThisAddress', { web: googleReturnsTo(url), url })
+        this.setStatus(slot, 'needs_auth', message)
+        throw new Error(message)
+      }
     }
     if (!this.authUrls.has(slot) && this.live.get(slot)?.client) return mine() // a server that asked for no sign-in after all
     return this.authUrls.get(slot)
+  }
+
+  // An authorization page nobody will open: what was started with it ends there.
+  private dropSignIn(slot: string, page: string): void {
+    this.oauthStates.delete(new URL(page).searchParams.get('state') ?? '')
+    this.authUrls.delete(slot)
   }
 
   private async renewable(slot: string): Promise<boolean> {
@@ -1496,7 +1518,7 @@ export class ConnectorManager {
   private oauthProvider(slot: string, transport: () => StreamableHTTPClientTransport, interactive: boolean, own?: CatalogEntry['app'], renewal?: Renewal): OAuthClientProvider {
     const { secrets } = this.deps
     const local = this.deps.localCallbackUrl?.()
-    const redirectUrl = own ? this.redirectFor(own.provider) : local && this.loopbackOnly.has(slot) ? local : this.deps.oauthCallbackUrl()
+    const redirectUrl = local && this.loopbackOnly.has(slot) && own?.provider !== 'slack' ? local : own ? this.redirectFor(own.provider) : this.deps.oauthCallbackUrl()
     // Signing in again (someone clicked Authorize) goes on past a saved value the system's key won't open:
     // the new sign-in takes its place. In the background it stops the attempt, and the value stays.
     const read = async <T>(k: string): Promise<T | undefined> => {

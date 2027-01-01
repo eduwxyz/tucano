@@ -1,5 +1,6 @@
 import { CLASSIFIER_FORMATS, CLASSIFIER_JOBS, classifierFor, classifierJobsOf, classifierLabel, classifierList, formatLabel, formatOf, gatewayUrl, JEV_CLASSIFIER, jobAbout, jobLabel, jobNotice, keyOptional, PROVIDERS, providerSpec, vendorName, type ClassifierConfig, type ClassifierFormat, type ClassifierJob, type ClassifierProvider } from '../../../shared/classifiers'
 import { squarePicture } from '../picture-file'
+import { ownClick } from '../repeat-click'
 import { useWorkspacePicture } from './PersonPicture'
 import { SidebarParts, WorkspaceMark } from './Workspaces'
 import { SkinPicker } from './SkinPicker'
@@ -1506,7 +1507,7 @@ function ComputerCard({ agentId, name, kind, onChange, grants, onGrant, where, o
             </button>
             {confirmErase ? (
               <>
-                <button className="btn btn--sm btn--danger" onClick={() => (computerAction(agentId, 'erase'), setConfirmErase(false))}>
+                <button className="btn btn--sm btn--danger" onClick={ownClick(() => (computerAction(agentId, 'erase'), setConfirmErase(false)))}>
                   {L('ui.pages.eraseEverythingIncludingWork')}
                 </button>
                 <button className="btn btn--sm btn--ghost" onClick={() => setConfirmErase(false)}>
