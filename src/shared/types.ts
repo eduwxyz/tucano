@@ -936,6 +936,7 @@ export type BrowserOp =
   | 'open'
   | 'snapshot'
   | 'click'
+  | 'at' // what a click at { x, y } would land on
   | 'type'
   | 'fill'
   | 'key'
@@ -970,6 +971,15 @@ export interface BrowserElement {
   focused?: boolean // where a key goes now
   multiline?: boolean // a text area or an editable block: Enter there often sends (a comment, a message)
   submits?: string // a field in a form: the label of the button that sends it (what Enter does)
+  loose?: boolean // nothing in the page says it is a control: a plain box the cursor turns into a hand over
+  says?: string // of a loose one whose label is cut: all its words
+}
+
+// What a click at a point of the screen would land on (shared/page.ts, AT). No label: the page doesn't say.
+export interface BrowserUnder {
+  label: string
+  says: string // every word that may tell what it does
+  mark: string // which element, and where: the same one again later
 }
 
 export interface BrowserReply {
@@ -981,6 +991,7 @@ export interface BrowserReply {
   scrollY?: number
   scrollH?: number
   elements?: BrowserElement[]
+  under?: BrowserUnder // for the 'at' op
   text?: string
   shown?: boolean // the window is open for me
   headful?: boolean // drawn in a real window because this site only lets a real browser through (not a takeover)

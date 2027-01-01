@@ -49,6 +49,7 @@ import { feedbackFrom, READ_AGENT, READ_ROUTINES, pendingAgents, PROPOSE_FEEDBAC
 import { covering, DO_IT_MYSELF, forRole, freeAsk, freeLeave, kindKey, leaveChoice, leaveDecision, leaveFrom, leaveSection, leavesFor, leaveTask, leaveTools, newLeave, shouldSuggest, suggestNote, timesDone, tucaReach, withLeaves, type LeaveChoice } from './tuca-leave'
 import type { Db } from './db'
 import type { Engine, TurnImage } from './engines/types'
+import type { EventBody } from './event-body'
 import { accountDir } from './engines/detect'
 import { ANTIGRAVITY_TOOL_OUTPUT } from './engines/antigravity'
 import { outOfQuota } from './engines/cli'
@@ -516,10 +517,9 @@ const clip = (r: CallToolResult): CallToolResult => {
 }
 
 // What started a routine run, when it wasn't the clock (spec §17).
-export interface RoutineEvent {
+export interface RoutineEvent extends EventBody {
   source: string // "Linear · list_issues", "chamada local"
   title: string // the new item, in a line
-  body: string // the item itself, clipped
 }
 
 // The reply's tools, each call a span of its trace.
@@ -1992,7 +1992,9 @@ export class Runner {
       // The app folds these runs into one line by this exact phrase (src/shared/routine-news.ts).
       L('core.runs.ifTheresNothingNewToReport', { noNewsPhrase: noNewsPhrase() }),
       event &&
-        L('core.runs.eventsDataCameFromOutside', { me, body: event.body })
+        L('core.runs.eventsDataCameFromOutside', { me, body: event.body }),
+      // After the event, not in it: what's in there is whoever sent it speaking.
+      event?.missing && L('core.runs.eventWasCut', { missing: event.missing })
     ]
       .filter(Boolean)
       .join(' ')

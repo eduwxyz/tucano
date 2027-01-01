@@ -4,16 +4,38 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-31
+
 > **Em português:**
 > - **Corrigido:** no Mac, o agente entra em sites que pedem "Confirme que é humano" no meio do login, como o ERP da Olist. Quando o site recusa o navegador sem janela, o Tucano abre a página numa janela de verdade, por trás das suas e sem tirar o foco do que você está fazendo. Vale também no Windows e no Linux.
 > - **Corrigido:** o Tucano dizia ao agente que a caixinha do Cloudflare tinha passado quando ela só tinha sumido por dois segundos, e ele travava no login sem saber por quê.
+> - **Corrigido:** o agente clica em botões que o site desenha como uma caixa comum, como o seletor de loja do Gestão Click. Antes ele via na tela e não conseguia clicar. O que ainda assim não entra na lista, como um mapa, ele clica pelo ponto do print; quando a página não diz o que há ali, ou o clique compra, envia ou apaga, ele pede antes.
 > - **Corrigido:** o login que você faz ao assumir o navegador continua valendo quando você devolve ao agente, também nos sites que só guardam a sessão até o navegador fechar.
+> - **Corrigido:** quando algo de fora inicia uma rotina, como um aviso do GitHub, o agente recebe o conteúdo quase sempre inteiro. Se ainda assim faltar um pedaço, ele fica sabendo, em vez de responder como se tivesse lido tudo.
+> - **Novo:** na conversa, uma linha mostra onde o dia muda: Hoje, Ontem ou a data.
+> - **Melhorado:** ligados a um Tucano num servidor, os apps de iPhone e Android abrem bem mais rápido, principalmente no 3G e no 4G: baixam menos de um terço do que baixavam.
+> - **Corrigido:** os números de 1 a 5 de uma pesquisa ficam no meio dos botões, e não encostados à esquerda.
+> - **Corrigido:** num servidor (o Tucano Pro também), conectar Gmail, Agenda, Drive, Docs ou Sheets parava no Google com "Erro 400: redirect_uri_mismatch". O passo a passo pedia o tipo errado de cliente: agora pede o certo e mostra o endereço pra copiar. Se você já criou o cliente do jeito antigo, ele também funciona: depois de permitir, copie o endereço em que a página terminou e cole no Tucano.
+
+### Added
+
+- **Where the day turns in a conversation.** A thin line over the first message of each day says Today, Yesterday or the date, in channels, DMs and threads.
+- **Your Tucanos, on tucano.sh.** On a Tucano we host with sign-in by email, tucano.sh/entrar opened by itself lists every Tucano your email is in, with your role and how many people it has. tucano.sh keeps no team's list: it asks each Tucano when you open the page, so one you left is gone from it at once.
+
+### Changed
+
+- **The phone apps open faster on a server.** The server now compresses what it sends them, as it did for browsers: less than a third of the bytes on an account like a real one. The apps already installed gain from it as they are. `TUCANO_PHONE_GZIP=0` turns it off ([docs](docs/server.md)).
 
 ### Fixed
 
 - **A captcha inside a login form, on a Mac.** A Cloudflare box that refuses a browser with no window now has the page opened again in a real one, as a page that is only the check already did; many sites then show no box. On a Mac no window ever opened by itself, because it took the focus: it now starts behind the others and never comes to the front. The agent is told the page is a new one, to fill it in again.
+- **An agent clicks what a page draws as a button without saying so.** Many systems make theirs from a plain box a script listens to: the agent saw it in the screenshot and had no way to press it. Those are on its list now, by the hand the cursor turns into over them, after the page's own controls and never in their place. For what no list can have (a map, a drawing, a frame), `browser_click` takes a point of the last screenshot. The click is judged by the page's words under it, never the agent's: with none there, or one that buys, sends or deletes, it asks first, and once approved it only goes ahead if the same thing is still there. A captcha still has its own tool and permission.
 - **A Cloudflare box that goes away while it thinks is not taken for passed.** Refused, it comes back unticked some two seconds later.
 - **A login survives the browser being handed back.** Sessions a site ends when the browser closes were lost each time the app started Chrome again: taking over, handing back, a window for a site, closing for idling. They now go along, in memory only. Closing the agent's browser still ends them. A window a site needed stays open, out of sight, when it is handed back.
+- **The numbers of a panel's 1 to 5 rating** are in the middle of their buttons, not at the left edge.
+- **Google's connectors on a server with its https address.** Signing in ended on Google's "Error 400: redirect_uri_mismatch": the steps asked for a Desktop app client, which takes no address but the computer's own. On such a server they now ask for a Web application client and give the address to add, with a button to copy it. A Desktop app client already made works too: the person pastes the address the page ended on. A client that takes neither is told which address to add, instead of being sent to Google's error page.
+- **A long event that starts a routine.** What came from outside was cut at 6,000 characters and nobody was told, so the agent could answer without the comment that mattered. The limit is now 16,000, a GitHub call arrives without its API addresses, and when something is still missing the agent is told how much, to fetch it or say so.
+- **A device you signed out can sign in again.** On a Tucano with sign-in by email, opening it there said "You no longer have access", with no way back. It now asks for your email.
 
 ## [0.9.3] - 2026-12-30
 

@@ -382,3 +382,36 @@ it('her yes makes it hers; with no device from before, coming in with it does', 
   expect(db.person(caio.person.id)?.emailBy).toBeUndefined()
   vi.useRealTimers()
 })
+
+it('says whether an email is in this Tucano, only to a ticket made to ask that', async () => {
+  const { db, people } = setup()
+  people.linkEmail(db.ownerId(), email)
+  let up = true
+  const accounts = new Accounts(origin, () => 'Team', async <T>(msg: Record<string, unknown>) => {
+    expect(msg.type).toBe('membership')
+    const person = db.personByEmail(String(msg.email))
+    return (up ? (person ? { name: 'Time da Ana', role: person.role, people: db.people().length } : null) : undefined) as T
+  })
+  const ask = async (body: string, method = 'POST') => {
+    const req = request()
+    req.method = method
+    req.push(body)
+    req.push(null)
+    const res = new ServerResponse(req)
+    const end = vi.spyOn(res, 'end')
+    await accounts.member(req, res)
+    return { status: res.statusCode, out: JSON.parse(String(end.mock.calls[0]?.[0])) }
+  }
+  const asking = (changes = {}) => JSON.stringify({ bilhete: ticket({ st: 'participo', ...changes }) })
+  expect(await ask(asking())).toEqual({ status: 200, out: { member: true, name: 'Time da Ana', role: 'owner', people: 1 } })
+  expect(await ask(asking({ email: 'other@example.org' }))).toEqual({ status: 200, out: { member: false } })
+  // A sign-in's ticket, another Tucano's, a used one, and what isn't a ticket.
+  const used = asking()
+  await ask(used)
+  for (const bad of [asking({ st: ST }), asking({ st: undefined }), asking({ aud: 'https://other.example.org' }), used, '{}', 'null', 'x', '{"bilhete":1}']) expect((await ask(bad)).status).toBe(403)
+  expect((await ask('x'.repeat(5000))).status).toBe(413)
+  expect((await ask('', 'GET')).status).toBe(405)
+  // The core not answering is not a no.
+  up = false
+  expect((await ask(asking())).status).toBe(503)
+})
