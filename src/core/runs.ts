@@ -82,7 +82,7 @@ import type { Requester } from '../shared/doc-access'
 import { canContinue, isWorkless, workedOn } from '../shared/run-progress'
 import { deeds } from '../shared/message-versions'
 import { countAsk, jobTurn, MAX_CHIMES, newJob, resumeJob, stopNote, withoutGoal, type Job } from './jobs'
-import { OUT_OF_QUOTA, passes } from '../shared/errors'
+import { modelOut, OUT_OF_QUOTA, passes, type ModelOut } from '../shared/errors'
 import { APP_GUIDE, CREATE_APP, EDIT_APP_DATA, editMiniAppData, makeMiniApp, MINI_APP_GUIDE, MINI_APP_TOOL_NAMES, READ_APP, readMiniApp, UPDATE_APP } from './mini-apps'
 
 // How long the use an access was approved for may still go without its own card (Runner.passOnce).
@@ -662,6 +662,10 @@ const stepList = (steps: Step[]): string =>
 // A reply whose card the person answers with a click: a question, an approval, next steps, what could come next.
 const answeredByClick = (run: Run | undefined): boolean =>
   run?.status === 'waiting_input' || run?.status === 'waiting_approval' || hasOpenSteps(run) || !!run?.result?.actions?.length
+
+// Why a reply left one model or account for another, for its step.
+const goingOn = (why: ModelOut, from: string, to: string): string =>
+  why === 'quota' ? L('core.runs.fromIsOutOfQuotaForNowGoing', { from, to }) : why === 'signed_out' ? L('core.runs.fromIsSignedOutGoing', { from, to }) : L('core.runs.fromIsntWorkingGoing', { from, to })
 
 export class Runner {
   // `solo`: the agent of a reply that goes one at a time (Agent.oneAtATime), held back while another of its replies runs.
@@ -2160,12 +2164,13 @@ export class Runner {
         const account = login.account && this.deps.dataDir ? accountDir(this.deps.dataDir, login.account.id) : undefined
         r = await during({ operation: 'router', sessionId: trigger, conversationId: conv.id }, () => route({ ...input, engine: engines[model.engine], model: model.id, cwd, account }))
         if (r.usage) db.addReceipt({ ...r.usage, model: model.id, ms: r.ms, messageId: note.id, agentId: 'router', engine: model.engine, at: Date.now() })
-        if (!('error' in r) || !outOfQuota(r.error)) break
-        this.spent.mark(model.engine, login.id, Date.now())
+        const out = 'error' in r ? modelOut(r.error) : undefined
+        if (out === 'quota') this.spent.mark(model.engine, login.id, Date.now())
+        else if (out !== 'signed_out') break
       }
       const label = ENGINES[model.engine].label
       if (!r) return await onReserve(noLoginLeft(logins, { engine: model.engine, label, spent: this.spent, now: Date.now() }))
-      if ('error' in r && outOfQuota(r.error)) return await onReserve(tried.size > 1 ? noLoginLeft(logins, { engine: model.engine, label, spent: this.spent, now: Date.now() }) : friendly(r.error, { engine: label, doing: L('core.runs.pickingWhoAnswers2') }).text)
+      if ('error' in r && modelOut(r.error)) return await onReserve(tried.size > 1 && outOfQuota(r.error) ? noLoginLeft(logins, { engine: model.engine, label, spent: this.spent, now: Date.now() }) : friendly(r.error, { engine: label, doing: L('core.runs.pickingWhoAnswers2') }).text)
       // In the words an agent's failure uses (the plan's limit, a login, the network), not the CLI's own.
       if ('error' in r) return fail(friendly(r.error, { engine: ENGINES[model.engine].label, doing: L('core.runs.pickingWhoAnswers2') }).text)
       this.routed(conv, note, r.agents, trigger, r.reason, parallel, rev)
@@ -2623,6 +2628,25 @@ export class Runner {
     // than one login starts on its primary (the usual login unless another was picked), and the others follow in
     // order when it runs out (shared/primary-login).
     let account = agent.accountId ? settings.accounts?.find((a) => a.id === agent.accountId && a.engine === engineId) : undefined
+    // The reply goes to a reserve: from here on it is that model's, and the step says from which and why.
+    const moveTo = (reserve: NonNullable<ReturnType<Runner['reserveFor']>>, why: ModelOut): Step => {
+      const from = `${engineLabel}${account ? ` (${account.name})` : ''}`
+      onReserve = true
+      reservesTried.add(reserve.at)
+      modelId = reserve.id
+      modelName = reserve.model.id
+      engineId = reserve.model.engine
+      replyTrace?.movedTo(engineId, modelName)
+      stats.engine = engineId
+      stats.model = modelId
+      engineLabel = `${ENGINES[engineId].label} · ${reserve.model.label}`
+      account = reserve.account
+      const to = `${engineLabel}${account ? ` (${account.name})` : ''}`
+      return { id: randomUUID(), label: L('core.runs.movedToTheReserveModel'), detail: goingOn(why, from, to), status: 'done', work: 'look' }
+    }
+    const startOn = (...to: Parameters<typeof moveTo>): void => {
+      msg.run = { ...msg.run!, steps: [moveTo(...to), ...msg.run!.steps] }
+    }
     const chain = !agent.accountId && hasAccounts(settings, engineId) ? loginsInOrder(settings, engineId) : undefined
     const tried = new Set<string>()
     let loginsOut = false // every login of the harness ran out on this reply: it failed on the plan, in words of its own
@@ -2630,22 +2654,8 @@ export class Runner {
       const first = nextLogin(chain, { engine: engineId, spent: this.spent, now: Date.now(), tried })
       // Every login of the harness is out for now: the reply starts on the reserve, as it would have moved there.
       const reserve = first ? undefined : this.reserveFor(agent, settings, { modelId, account: undefined }, reservesTried)
-      if (reserve) {
-        const from = engineLabel
-        onReserve = true
-        reservesTried.add(reserve.at)
-        modelId = reserve.id
-        modelName = reserve.model.id
-        engineId = reserve.model.engine
-        replyTrace?.movedTo(engineId, modelName)
-        stats.engine = engineId
-        stats.model = modelId
-        engineLabel = `${ENGINES[engineId].label} · ${reserve.model.label}`
-        account = reserve.account
-        const to = `${engineLabel}${account ? ` (${account.name})` : ''}`
-        const moved: Step = { id: randomUUID(), label: L('core.runs.movedToTheReserveModel'), detail: L('core.runs.fromIsOutOfQuotaForNowGoing', { from, to }), status: 'done', work: 'look' }
-        msg.run = { ...msg.run!, steps: [moved, ...msg.run!.steps] }
-      } else if (!first) {
+      if (reserve) startOn(reserve, chain.some((login) => login.ready) ? 'quota' : 'signed_out')
+      else if (!first) {
         save({
           run: {
             status: 'failed',
@@ -2663,6 +2673,11 @@ export class Runner {
         tried.add(first.id)
         account = first.account
       }
+    }
+    // Not signed in, or not installed: it would fail before starting, so a reserve takes it when there is one.
+    if (account ? !account.loggedIn : !settings.engines[engineId].installed || !settings.engines[engineId].loggedIn) {
+      const reserve = this.reserveFor(agent, settings, { modelId, account }, reservesTried)
+      if (reserve) startOn(reserve, settings.engines[engineId].installed ? 'signed_out' : 'down')
     }
     if (account && !account.loggedIn) {
       save({
@@ -5095,12 +5110,18 @@ ${note}`,
           thrown = e
         }
         // The login in use ran out before it did anything: the same reply goes on to the next login of the harness, each once.
-        const outNow = !result && error && !control.reason && !acted && !questions && !approval && (!msg.text.trim() || outOfQuota(msg.text)) && outOfQuota(error)
-        if (outNow && chain && !onReserve) {
-          // It sits out until its plan resets, when its windows say when; otherwise a while (SPENT_MS).
-          const now = Date.now()
-          const back = freesUpAt(planWindowsOf(await this.deps.settings(), engineId, account?.id ?? USUAL_LOGIN), now)
-          this.spent.mark(engineId, account?.id ?? USUAL_LOGIN, now, back ? Math.max(SPENT_MS, back - now) : SPENT_MS)
+        // What the CLI wrote of its own failure as text doesn't count as something said.
+        const ownWords = !msg.text.trim() || outOfQuota(msg.text) || (msg.text.length < 400 && !!modelOut(msg.text))
+        const out = !result && error && !control.reason && !acted && !questions && !approval && ownWords ? modelOut(error) : undefined
+        const outNow = out === 'quota'
+        if ((outNow || out === 'signed_out') && chain && !onReserve) {
+          // It sits out until its plan resets, when its windows say when; otherwise a while (SPENT_MS). One that is
+          // signed out doesn't: the next reply finds it signed in again, or learns so as fast as this one.
+          if (outNow) {
+            const now = Date.now()
+            const back = freesUpAt(planWindowsOf(await this.deps.settings(), engineId, account?.id ?? USUAL_LOGIN), now)
+            this.spent.mark(engineId, account?.id ?? USUAL_LOGIN, now, back ? Math.max(SPENT_MS, back - now) : SPENT_MS)
+          }
           const next = nextLogin(chain, { engine: engineId, spent: this.spent, now: Date.now(), tried })
           if (next) {
             tried.add(next.id)
@@ -5112,42 +5133,31 @@ ${note}`,
             input = whole
             account = next.account
             const to = `${engineLabel}${account ? ` (${account.name})` : ''}`
-            addSteps({ id: randomUUID(), label: L('core.runs.switchedAccount'), detail: L('core.runs.fromIsOutOfQuotaForNowGoing', { from, to }), status: 'done' })
+            addSteps({ id: randomUUID(), label: L('core.runs.switchedAccount'), detail: goingOn(out, from, to), status: 'done' })
             error = null
             thrown = undefined
             progress = { tokens: 0, cacheRead: 0 }
             continue
           }
         }
-        // The model's subscription is out before it did anything: the same reply goes to the next reserve, each one once.
-        // After a tool call it doesn't, since that would run the call again; the next reply starts on the main model.
-        const reserve = !result && error && !control.reason && !acted && !questions && !approval && (!msg.text.trim() || outOfQuota(msg.text)) && outOfQuota(error) ? this.reserveFor(agent, settings, { modelId, account }, reservesTried) : undefined
-        if (!reserve) {
+        // The model is out (its subscription, its login, the service) before it did anything: the same reply goes to the
+        // next reserve, each one once. After a tool call it doesn't, since that would run the call again; the next reply
+        // starts on the main model.
+        const reserve = out ? this.reserveFor(agent, settings, { modelId, account }, reservesTried) : undefined
+        if (!out || !reserve) {
           if (outNow && chain && !onReserve) {
             error = L('core.runs.iCouldntReply') + noLoginLeft(chain, { engine: engineId, label: ENGINES[engineId].label, spent: this.spent, now: Date.now() }) + '.'
             loginsOut = true
           }
           break
         }
-        const from = `${engineLabel}${account ? ` (${account.name})` : ''}`
         flush()
         msg.text = '' // the CLI's own "you've hit your limit", when it wrote it as text
         // The reserve starts from the whole conversation: the session stays with the main model.
         if (plan) lost = plan // only the main model's: a reserve has none, and one set aside earlier stays so
         plan = undefined
         input = whole
-        onReserve = true
-        reservesTried.add(reserve.at)
-        modelId = reserve.id
-        modelName = reserve.model.id
-        engineId = reserve.model.engine
-        replyTrace?.movedTo(engineId, modelName)
-        stats.engine = engineId
-        stats.model = modelId
-        engineLabel = `${ENGINES[engineId].label} · ${reserve.model.label}`
-        account = reserve.account
-        const to = `${engineLabel}${account ? ` (${account.name})` : ''}`
-        addSteps({ id: randomUUID(), label: L('core.runs.movedToTheReserveModel'), detail: L('core.runs.fromIsOutOfQuotaForNowGoing', { from, to }), status: 'done', work: 'look' })
+        addSteps(moveTo(reserve, out))
         error = null
         thrown = undefined
         progress = { tokens: 0, cacheRead: 0 }
