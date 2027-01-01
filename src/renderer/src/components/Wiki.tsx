@@ -14,6 +14,7 @@ import remarkGfm from 'remark-gfm'
 import { ownClick } from '../repeat-click'
 import { call } from '../rpc'
 import { agentById, amAdmin, navigate, openExternal, personName, setTab, updateSettings, useStore, type State, type View, type WikiChange, type WikiFinding, type WikiGitStatus, type WikiGitTest, type WikiHit, type WikiImport, type WikiPage, type WikiPageInfo, type WikiReview, type WikiSource, type WikiVersion } from '../store'
+import { isPageBehind } from '../window-over'
 import { Sheet, Toggle } from './Pages'
 import { AdminOnly } from './People'
 import { confirmDialog } from './Dialogs'
@@ -886,6 +887,7 @@ function WikiShell({ view }: { view: WikiViewState }): ReactNode {
       const typing = (e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]')
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') return void (e.preventDefault(), setSearching(true))
       if (typing || e.metaKey || e.ctrlKey || e.altKey || searching || settings) return
+      if (e.key !== 'Escape' && isPageBehind()) return
       if (e.key === '/') setSearching(true)
       else if (e.key.toLowerCase() === 'n') navigate({ kind: 'wiki', edit: true, title: '' })
       else if (e.key.toLowerCase() === 'e' && view.title) navigate({ kind: 'wiki', title: view.title, edit: true })

@@ -5,6 +5,7 @@
 import { L, locale } from '../../../shared/lang'
 import { nodeOf } from '../../../shared/node-link'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { isPageBehind } from '../window-over'
 import {
   agentById,
   checkTrigger,
@@ -189,10 +190,12 @@ export function RoutinesPage(): ReactNode {
   }
 
   // ← → change the week, T comes back to this one (in the week), N creates, Esc closes.
+  // Behind something else only Esc is heard.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const typing = (e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]')
       if (draft || typing || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.key !== 'Escape' && isPageBehind()) return
       const inWeek = view === 'week'
       if (inWeek && e.key === 'ArrowLeft') setWeek((w) => shiftWeek(w, -1))
       else if (inWeek && e.key === 'ArrowRight') setWeek((w) => shiftWeek(w, 1))
