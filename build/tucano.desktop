@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Tucano
+Comment=A team of AI agents on your computer
+Exec=tucano %U
+Icon=tucano
+Terminal=false
+Categories=Utility;
+MimeType=x-scheme-handler/tucano;
+StartupWMClass=Tucano
