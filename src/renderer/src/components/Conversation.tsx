@@ -632,6 +632,8 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     if (saved && !rootId && older && !restored.current) void loadOlder(conversationId, saved.id)
   }, [saved, rootId, conversationId, older])
   const [farFromBottom, setFarFromBottom] = useState(false)
+  const [fresh, setFresh] = useState(0)
+  const arrival = useRef(messages.at(-1)?.id)
   const [loading, setLoading] = useState(false)
   const before = useRef<{ height: number; top: number; row?: HTMLElement; y?: number } | null>(null) // the list as it was, while older messages come
   // In a DM, whose it is (for the empty state).
@@ -705,6 +707,14 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     const el = ref.current
     if (el && stick.current) el.scrollTop = el.scrollHeight
   }, [last, messages.length])
+  // What arrived below while the reader is above the end: the button back down says how much.
+  useLayoutEffect(() => {
+    const was = arrival.current
+    arrival.current = last?.id
+    if (!was || !last || was === last.id || stick.current) return
+    const at = messages.findLastIndex((m) => m.id === was)
+    if (at >= 0) setFresh((n) => n + messages.length - at - 1)
+  }, [last?.id, messages.length])
   useEffect(() => {
     const el = ref.current
     if (!el) return
@@ -837,6 +847,7 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
         const el = e.currentTarget
         const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
         stick.current = fromBottom < 60
+        if (stick.current) setFresh(0)
         setFarFromBottom(fromBottom > el.clientHeight / 2)
         windowed.track(el)
         more(el)
@@ -858,8 +869,17 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
       {windowed.bottom > 0 && <div aria-hidden="true" className="row-space" style={{ height: windowed.bottom }} />}
       {farFromBottom && (
         <div className="messages__jump">
-          <button className="messages__jump-btn" title={L('ui.conversation.goToTheEnd')} aria-label={L('ui.conversation.goToTheEndOfTheConversation')} onClick={() => ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: windowed.bottom || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })}>
+          <button
+            className="messages__jump-btn"
+            title={fresh > 0 ? `${L('ui.conversation.freshNew', { fresh })} · ${L('ui.conversation.goToTheEnd')}` : L('ui.conversation.goToTheEnd')}
+            aria-label={fresh > 0 ? `${L('ui.conversation.freshNew', { fresh })} · ${L('ui.conversation.goToTheEndOfTheConversation')}` : L('ui.conversation.goToTheEndOfTheConversation')}
+            onClick={() => {
+              setFresh(0)
+              ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: windowed.bottom || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+            }}
+          >
             <Icon name="down" size={15} />
+            {fresh > 0 && <span className="messages__jump-count">{fresh}</span>}
           </button>
         </div>
       )}

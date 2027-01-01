@@ -1635,6 +1635,7 @@ h3 {
   justify-content: center;
 }
 .messages__jump-btn {
+  position: relative;
   width: 32px;
   height: 32px;
   display: grid;
@@ -1650,6 +1651,21 @@ h3 {
 }
 .messages__jump-btn:hover {
   color: var(--text);
+}
+.messages__jump-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
 }
 .messages--empty {
   display: grid;

@@ -59,8 +59,6 @@ export function GroupTalk({ id, focus }: { id: string; focus?: string }): ReactN
   const calledOnly = useStore(mentionsOnly) // with more than one person, a colleague acts only when @'d
   const count = useStore((s) => (s.messages[id] ?? []).length)
   useEffect(() => markRead(id), [id, count])
-  // The replies on the side belong to the conversation that opened them.
-  useEffect(() => () => openPanel(null), [id])
   if (!conv)
     return (
       <div className="lv-page lv-narrow">
