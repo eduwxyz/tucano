@@ -96,7 +96,7 @@ export type View =
   | { kind: 'tuca'; from?: View; making?: boolean; byHand?: boolean } // the Tuca's screen; closing goes back to `from`. making: opened to make an agent, so the proposal is beside the chat. byHand: opened on the templates form ("Quem vai trabalhar com você?")
   | { kind: 'approvals' }
   | { kind: 'usage'; executions?: { agentId?: string; days?: number } } // `executions`: go to that list, filtered
-  | { kind: 'connectors'; mine?: boolean } // mine: in Leve, the reader's own accounts (Ajustes › Suas contas)
+  | { kind: 'connectors'; mine?: boolean; open?: string } // open: a connector's id, to land on its page; mine: in Leve, the reader's own accounts (Ajustes › Suas contas)
   | { kind: 'vault'; tab?: 'keys' | 'logins' | 'sessions' | 'log' } // the Cofre (components/Vault.tsx); in Leve, Logins guardados, and Onde você entrou for 'sessions'
   | { kind: 'memory' }
   | { kind: 'wiki'; title?: string; edit?: boolean; tab?: 'pages' | 'pending' | 'sources' | 'review'; source?: string } // the wiki's home (a tab), a page (being edited), or a source
@@ -1260,6 +1260,10 @@ export const goBack = (): void =>
     }
   })
 
+// Out of a window that is a screen of its own (Conectores), to the one under it: a step back when that is where it
+// was opened from, so closing it leaves no extra step in the history.
+export const leaveFor = (view: View): void => (sameView(state.navBack.at(-1) ?? null, cleanView(view)) ? goBack() : navigate(view))
+
 // The → button: forward again, this one going onto the back stack.
 export const goForward = (): void =>
   set((s) => {
@@ -1431,6 +1435,9 @@ export function setGrant(agentId: string, connectorId: string, level: GrantLevel
 
 export const updateTool = (connectorId: string, name: string, patch: Partial<Pick<ConnectorTool, 'cls' | 'enabled' | 'highRisk'>>): void =>
   void fire(L('ui.store.iCouldntSaveTheTool'), 'updateTool', { connectorId, name, patch })
+
+export const updateTools = (connectorId: string, names: string[], patch: Partial<Pick<ConnectorTool, 'enabled' | 'highRisk'>>): void =>
+  void fire(L('ui.store.iCouldntSaveTheTool'), 'updateTools', { connectorId, names, patch })
 
 export const addConnector = (input: ConnectorInput): Promise<string> => call('addConnector', { input })
 // On Composio: each app's sign-in link (Gmail, the calendar…), or that it's linked already.

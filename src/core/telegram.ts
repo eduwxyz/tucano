@@ -5,7 +5,7 @@
 import { randomInt, timingSafeEqual } from 'node:crypto'
 import { L } from '../shared/lang'
 import { offline, UserError } from '../shared/errors'
-import { CONNECT_ACCOUNT, type Approval, type Message, type TelegramInfo } from '../shared/types'
+import { CONNECT_ACCOUNT, CONNECT_SERVICE, type Approval, type Message, type TelegramInfo } from '../shared/types'
 import type { Secrets } from './secrets'
 import { questionsAsText, questionsOf } from '../shared/questions'
 import { COFRE } from '../shared/vault'
@@ -232,7 +232,7 @@ export class Telegram {
       return
     }
     // An account asked for (request_account) is connected in the app's card: a yes here would connect nothing.
-    if (approve && ap.tool === CONNECT_ACCOUNT) {
+    if (approve && (ap.tool === CONNECT_ACCOUNT || ap.tool === CONNECT_SERVICE)) {
       await this.api('answerCallbackQuery', { callback_query_id: q.id, text: L('core.telegram.connectTheAccountInTheCard') })
       return
     }
@@ -258,9 +258,9 @@ export class Telegram {
       )
       return
     }
-    if (ap.tool === CONNECT_ACCOUNT) {
+    if (ap.tool === CONNECT_ACCOUNT || ap.tool === CONNECT_SERVICE) {
       await this.send(
-        `${L('core.telegram.agentnameAsksYouToConnect', { agentName, connectorName: ap.connectorName })}${ap.why ? `\n\n${ap.why}` : ''}\n\n${L('core.telegram.connectItInTheCardInTheConversation')}`,
+        `${ap.tool === CONNECT_SERVICE ? L('core.runs.nameAsksToConnectService', { name: agentName, service: ap.connectorName }) : L('core.telegram.agentnameAsksYouToConnect', { agentName, connectorName: ap.connectorName })}${ap.why ? `\n\n${ap.why}` : ''}\n\n${L('core.telegram.connectItInTheCardInTheConversation')}`,
         { reply_markup: { inline_keyboard: [[{ text: L('core.telegram.notNow'), callback_data: `ap:${ap.id}:no` }]] } }
       )
       return

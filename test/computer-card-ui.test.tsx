@@ -242,14 +242,16 @@ describe('Onde trabalha on a server', () => {
   })
 })
 
-// Connectors, on a server: the viewer's lent computer comes first, with every agent on or off, or all at once.
+// Connectors, on a server: the viewer's lent computer has a page of its own, with every agent on or off, or all at once.
 describe('Connectors on a server', () => {
   const node = { id: 'mac1', name: 'MacBook Air de Ana', kind: 'remote', url: 'tucano-node://dev1', auth: 'none', status: 'connected', tools: [] } as unknown as State['connectors'][number]
   const page = async (agents: Agent[], connectors: State['connectors'] = [node]): Promise<string> => {
     Object.assign(window, { __TUCANO_WEB__: true, tucano: {} })
     fake = { ...getState(), ready: true, people: [ana], you: 'ana', agents, connectors, tabs: {}, computers: [] }
-    const { ConnectorsPage } = await import('../src/renderer/src/components/Pages')
+    const { ConnectorsPage } = await import('../src/renderer/src/components/Connectors')
     await act(async () => root.render(<ConnectorsPage />))
+    const own = document.querySelector('[aria-label="Ver Seu computador"]')
+    if (own) await act(async () => void own.dispatchEvent(new window.Event('click', { bubbles: true })))
     return document.querySelector('.my-computers')?.textContent ?? ''
   }
   const press = async (name: string): Promise<void> => {
@@ -281,8 +283,8 @@ describe('Connectors on a server', () => {
     expect(await page([lia({})], [])).toContain('abra este servidor no app do Tucano nele')
     Object.assign(window, { __TUCANO_WEB__: undefined })
     await act(async () => root.render(<div />))
-    const { ConnectorsPage } = await import('../src/renderer/src/components/Pages')
+    const { ConnectorsPage } = await import('../src/renderer/src/components/Connectors')
     await act(async () => root.render(<ConnectorsPage />))
-    expect(document.querySelector('.my-computers')).toBeNull()
+    expect(document.querySelector('[aria-label="Ver Seu computador"]')).toBeNull()
   })
 })

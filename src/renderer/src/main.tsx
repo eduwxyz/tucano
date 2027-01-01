@@ -22,6 +22,7 @@ import './store.css'
 import './completo.css'
 import './work.css'
 import './panels.css'
+import './connectors.css'
 
 paintOmarchyEarly()
 void start()

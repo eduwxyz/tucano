@@ -13,7 +13,8 @@ vi.mock('../src/renderer/src/store', async (original) => {
   return { ...real, useStore: <T,>(select: (s: State) => T): T => select(fake) }
 })
 const { getState } = await import('../src/renderer/src/store')
-const { AgentPage, ConnectorDetails, Field } = await import('../src/renderer/src/components/Pages')
+const { AgentPage, Field } = await import('../src/renderer/src/components/Pages')
+const { ConnectorDetails } = await import('../src/renderer/src/components/Connectors')
 const { activityText } = await import('../src/renderer/src/components/People')
 
 const ana: Person = { id: 'ana', name: 'Ana', role: 'owner', about: '' }

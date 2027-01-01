@@ -17,6 +17,8 @@ import { ownClick } from '../../repeat-click'
 import { toolWords } from '../Conversation'
 import { BrowserCard } from '../Panel'
 import { message as errorText } from '../Invite'
+import { ServiceRequestCard } from '../ConnectorStore'
+import { serviceAsked } from '../../../../shared/types'
 import { asksAccount, asksKey, leveApp, leveArgs, leveWhat, noWayBack, verbOf } from './what'
 import { ConnectPage } from './Connect'
 import { KeyRequestCard } from '../Vault'
@@ -160,6 +162,12 @@ export function Decide({ id }: { id: string }): ReactNode {
   const [done, setDone] = useState<Approval | null>(null)
   // The person's own account on a service, asked for by a colleague: linked on its page, never allowed with a yes.
   if (approval && asksAccount(approval)) return <ConnectPage approval={approval} />
+  if (approval && serviceAsked(approval))
+    return (
+      <div className="lv-page lv-narrow">
+        <ServiceRequestCard approval={approval} />
+      </div>
+    )
   if (done) return <Done approval={done} name={name} />
   if (!approval || approval.state !== 'pending')
     return (

@@ -911,6 +911,14 @@ export class ConnectorManager {
     this.emitConnector(connectorId)
   }
 
+  // Several tools, one change: the windows hear about the connector once.
+  updateTools(connectorId: string, names: string[], patch: Partial<Pick<ConnectorTool, 'enabled' | 'highRisk'>>): void {
+    this.deps.db.tx(() => {
+      for (const name of names) this.deps.db.updateTool(connectorId, name, patch)
+    })
+    this.emitConnector(connectorId)
+  }
+
   // A person's own account on a remote server connects too, so they see how it is; their own process
   // (a built-in server) only starts when they use it.
   connectAll(): void {

@@ -20,7 +20,6 @@ import { DocInboxSections } from './docs/DocInbox'
 import { AgentVaultKeys, AgentVaultLogins } from './Vault'
 import { COFRE } from '../../../shared/vault'
 import {
-  isLeve,
   agentById,
   harnessNoticeSeen,
   getState,
@@ -38,20 +37,14 @@ import {
   lendFolder,
   openExternal,
   stopService,
-  addConnector,
   authorizeConnector,
-  reconnectConnector,
-  setConnectorGitHub, setConnectorToken,
-  setConnectorScope,
-  setConnectorTimeout,
   isPersonal,
   sharesConnectors,
-  removeConnector,
-  updateTool,
   shareComputer,
   updateSettings,
   setViewMode,
-  setBrowserProxy, setClassifierKey,
+  setBrowserProxy,
+  setClassifierKey,
   browserAction,
   browserProfiles,
   setTelegramToken,
@@ -71,7 +64,6 @@ import {
   routineCap,
   RUN_STALL_MINUTES,
   archiveAgent,
-  setGrant,
   setTab,
   saveSkill,
   skillApplies,
@@ -81,12 +73,10 @@ import {
   type AgentColor,
   type Message,
   type Connector,
-  type ConnectorAuth,
   type EngineId,
   type GrantLevel,
   type MemoryMode,
   type Skill,
-  type ToolClass,
   isTeam,
   reachable,
   voiceDownload,
@@ -117,18 +107,15 @@ import { ACTION_KINDS, actionHint, actionMode, AUTONOMY_LEVELS, autonomyHint, au
 import { useVoice, VOICE_CHOICES, VOICE_WHERE, VoiceSetup } from './VoiceSetup'
 import { HermesImport } from './HermesImport'
 import { ConnectorEdit } from './ConnectorEdit'
-import { AccountPicker, AccountsCard, HarnessList, HarnessMcps, ModelPicker, onGateway, OutsideGateway, usableEngines } from './Harness'
+import { AccountPicker, AccountsCard, HarnessList, ModelPicker, onGateway, OutsideGateway, usableEngines } from './Harness'
 import { AgentHero } from './AgentHero'
 import { AppsCard } from './Apps'
 import { AgentModelsPanel } from './AgentModelsPanel'
 import { emptyChoice, specialistIn, specialize, SpecialtyFields, SpecialtyStatus, SpecializeDialog, StudyScreen, type SpecialtyChoice } from './SpecialtyParts'
-import { connectedCount, ConnectedServices, ConnectorIconPicker, ConnectorMarket, ConnectorTile, MemberConnectors, MyAccount, OwnAppSetup, ThirdPartyWarning } from './ConnectorStore'
-import { entryOf, GITHUB_APP, isBuiltin, MS365_VERSION } from '../../../shared/connector-catalog'
+import { connectedCount, ConnectorTile } from './ConnectorStore'
 import { GitHubSignIn } from './GitHubSignIn'
-import { CONNECTOR_TIMEOUT_DEFAULT_S, CONNECTOR_TIMEOUT_MAX_S, CONNECTOR_TIMEOUT_MIN_S } from '../../../shared/types'
 import { directReports, possibleBosses } from '../../../shared/org'
 import { ruleTool } from '../../../shared/classify'
-import { perCallTool } from '../../../shared/composio'
 import { accountLabel, ApprovalCard, QuestionCard, questionDrafts, toolWords } from './Conversation'
 import { ProposalCard } from './Tuca'
 import { confirmDeleteAgent, confirmDialog, ContextMenu, type MenuItem, type MenuState } from './Dialogs'
@@ -151,7 +138,7 @@ import { searchSettings, settingsGroups, settingsGroupLabel, settingsStructure, 
 import { workspaceLabel } from '../../../shared/workspaces'
 import exportSkill from '../assets/tucano-export-skill.md?raw'
 import { dayLabel, daySummary, exceptionCount, groupHistory, type HistoryGroup, type HistoryStatus } from '../approval-history'
-import { ACCESS_REQUEST, CONNECT_ACCOUNT, MAX_RESERVES, REACH_PER_DAY, lastFollower, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type ConnectorScope, type Reserve } from '../../../shared/types'
+import { ACCESS_REQUEST, CONNECT_ACCOUNT, serviceAsked, MAX_RESERVES, REACH_PER_DAY, lastFollower, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type Reserve } from '../../../shared/types'
 
 // Every page's head, the same on all of them: the title big, inside the content and at the same
 // place; the actions on its line, at the right; one line under it. Tabs, when a page has them,
@@ -369,7 +356,7 @@ const MEMORY_MODES = (): { value: MemoryMode; label: string; hint: string }[] =>
   { value: 'approve', label: L('ui.pages.asksForApproval'), hint: L('ui.pages.eachNewMemoryWaitsForYou') },
   { value: 'read', label: L('ui.pages.readOnly'), hint: L('ui.pages.usesMemoriesButDoesntKeep') }
 ]
-const LEVELS = (): PillOption<GrantLevel>[] => [
+export const LEVELS = (): PillOption<GrantLevel>[] => [
   { value: 'none', label: L('ui.pages.noAccess'), hint: L('ui.pages.levelNoneHint'), tone: 'off' },
   { value: 'read', label: L('ui.pages.read'), hint: L('ui.pages.levelReadHint'), tone: 'read' },
   { value: 'read_write', label: L('ui.pages.readAndWrite'), hint: L('ui.pages.levelWriteHint'), tone: 'write' }
@@ -1616,7 +1603,7 @@ export function ComputerAgents({ connectorId }: { connectorId: string }): ReactN
 }
 
 // Connectors, on a server: the viewer's lent computers first, with the agents that use each, or how to lend one.
-function MyComputers(): ReactNode {
+export function MyComputers(): ReactNode {
   const mine = useStore(myComputers)
   if (!windowless()) return null
   return (
@@ -2109,6 +2096,7 @@ export function approvalWhat(a: Approval): string {
   if (a.connectorId === COFRE) return typeof a.args['name'] === 'string' ? L('ui.pages.keyNome', { keyName: a.args['name'] }) : L('ui.pages.siteLogin')
   if (a.tool === ACCESS_REQUEST) return L('ui.pages.askForAccess')
   if (a.tool === CONNECT_ACCOUNT) return L('ui.pages.connectTheConnectornameAccount', { connectorName: a.connectorName })
+  if (serviceAsked(a)) return L('ui.connectors.connectService', { service: a.connectorName })
   if (a.connectorId === COMPUTADOR) return shellActions(String(a.args['command'] ?? '')).map(kindLabel).join(', ') || L('ui.pages.runACommand')
   if (a.tool === 'open_pr') return L('ui.pages.openAPullRequest')
   if (captchaAsked(a)) return L('ui.pages.solveTheCaptchaOf', { site: captchaAsked(a) })
@@ -2367,808 +2355,6 @@ export function InboxPage(): ReactNode {
       )}
       <ApprovalHistory approvals={approvals} />
     </Page>
-  )
-}
-
-// ---------- Connectors ----------
-
-const CLASS_ORDER: ToolClass[] = ['read', 'write', 'sensitive']
-const CLASS_TONE: Record<ToolClass, PillTone> = { read: 'read', write: 'write', sensitive: 'ask' }
-const CLASS_HINT = (): Record<ToolClass, string> => ({ read: L('ui.pages.classReadHint'), write: L('ui.pages.classWriteHint'), sensitive: L('ui.pages.classSensitiveHint') })
-const CLASS_LABEL = (): Record<ToolClass, string> => ({ read: L('ui.pages.read2'), write: L('ui.pages.write'), sensitive: L('ui.pages.sensitive') })
-
-export const STATUS = (): Record<Connector['status'], { label: string; tone: string }> => ({
-  connected: { label: L('ui.pages.connected2'), tone: 'tag--ok' },
-  connecting: { label: L('ui.pages.connecting'), tone: '' },
-  needs_auth: { label: L('ui.pages.needsAuthorization2'), tone: 'tag--warn' },
-  error: { label: L('ui.pages.didntConnect'), tone: 'tag--danger' },
-  disconnected: { label: L('ui.pages.disconnected'), tone: 'tag--warn' }
-})
-
-// A server that comes inside Tucano has no command of its own to show: its name and version.
-const address = (c: Connector): string =>
-  c.kind === 'remote' ? (c.url ?? '') : isBuiltin(c.command) ? [`ms-365-mcp-server ${MS365_VERSION}`, ...(c.args ?? [])].join(' ') : [c.command, ...(c.args ?? [])].join(' ')
-
-// Parses an optional custom timeout input (in seconds); blank means the 120 s default.
-function parseTimeoutInput(raw: string): number | null {
-  const s = raw.trim()
-  if (!s) return null
-  if (!/^\d+$/.test(s))
-    throw new Error(
-      L('ui.pages.timeoutMustBeAWholeNumber', { connectorTimeoutMinS: CONNECTOR_TIMEOUT_MIN_S, connectorTimeoutMaxS: CONNECTOR_TIMEOUT_MAX_S })
-    )
-  const n = Number(s)
-  if (n < CONNECTOR_TIMEOUT_MIN_S || n > CONNECTOR_TIMEOUT_MAX_S)
-    throw new Error(
-      L('ui.pages.timeoutMustBeAWholeNumber', { connectorTimeoutMinS: CONNECTOR_TIMEOUT_MIN_S, connectorTimeoutMaxS: CONNECTOR_TIMEOUT_MAX_S })
-    )
-  return n
-}
-
-// Per-call timeout on a custom connector, editable without removing and re-adding it.
-function ConnectorTimeout({ c }: { c: Connector }): ReactNode {
-  const inputId = useId()
-  const current = c.timeoutSeconds !== undefined ? String(c.timeoutSeconds) : ''
-  const [value, setValue] = useState(current)
-  const [busy, setBusy] = useState(false)
-  const [saved, setSaved] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    setValue(c.timeoutSeconds !== undefined ? String(c.timeoutSeconds) : '')
-    setError(null)
-    setSaved(false)
-  }, [c.id, c.timeoutSeconds])
-  const dirty = value.trim() !== current
-  const apply = async (next: number | null): Promise<void> => {
-    setBusy(true)
-    setError(null)
-    setSaved(false)
-    try {
-      await setConnectorTimeout(c.id, next)
-      setValue(next !== null ? String(next) : '')
-      setSaved(true)
-    } catch (e) {
-      setError(e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '').replace(/^Error: /, '') : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-  const submit = (): void => {
-    try {
-      const parsed = parseTimeoutInput(value)
-      void apply(parsed)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    }
-  }
-  return (
-    <form
-      className="connector-timeout"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (!busy && dirty) submit()
-      }}
-    >
-      <label className="small" htmlFor={inputId}>
-        <strong>{L('ui.pages.callTimeoutS')}</strong>
-      </label>
-      <div className="row connector-timeout__row">
-        <input
-          id={inputId}
-          className="connector-timeout__input"
-          type="number"
-          min={CONNECTOR_TIMEOUT_MIN_S}
-          max={CONNECTOR_TIMEOUT_MAX_S}
-          step={1}
-          inputMode="numeric"
-          value={value}
-          placeholder={String(CONNECTOR_TIMEOUT_DEFAULT_S)}
-          onChange={(e) => (setValue(e.target.value), setError(null), setSaved(false))}
-        />
-        <button type="submit" className="btn btn--sm" disabled={busy || !dirty}>
-          {L('ui.pages.save')}
-        </button>
-        {c.timeoutSeconds !== undefined && (
-          <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => void apply(null)}>
-            {L('ui.pages.useDefault')}
-          </button>
-        )}
-        {saved && <span className="saved">{L('ui.pages.saved')}</span>}
-      </div>
-      <p className="muted small">
-        {L('ui.pages.defaultConnectortimeoutdefaults', { connectorTimeoutDefaultS: CONNECTOR_TIMEOUT_DEFAULT_S, connectorTimeoutMinS: CONNECTOR_TIMEOUT_MIN_S, connectorTimeoutMaxS: CONNECTOR_TIMEOUT_MAX_S })}
-      </p>
-      {error && <p className="note note--error">{error}</p>}
-    </form>
-  )
-}
-
-// The token of a connector, set or replaced without removing it (which would lose the agents' access).
-// A GitHub one can also sign in again by code, with Tucano's app.
-function ConnectorToken({ id, github = false }: { id: string; github?: boolean }): ReactNode {
-  const [pasting, setPasting] = useState(false)
-  const [token, setToken] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const save = (): void => {
-    setBusy(true)
-    setError(null)
-    setConnectorToken(id, token)
-      .then(() => setToken(''))
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
-      .finally(() => setBusy(false))
-  }
-  const field = (
-    <div className="row">
-      <input className="grow" type="password" value={token} placeholder={L('ui.pages.tokenOrOpReplacesTheCurrent')} onChange={(e) => setToken(e.target.value)} />
-      <button className="btn btn--sm" disabled={busy || !token.trim()} onClick={save}>
-        {L('ui.pages.saveToken')}
-      </button>
-      {error && <span className="note note--error">{error}</span>}
-    </div>
-  )
-  if (!github) return field
-  // Signed in by code (or by a token): signing in again and choosing the repositories on GitHub side by side, the token behind a link.
-  return (
-    <div className="gh-sign-in__stack">
-      <div className="row gh-sign-in__actions">
-        <GitHubSignIn secondary label={L('ui.pages.signInWithGithubAgain')} finish={(attempt) => setConnectorGitHub(id, attempt)} />
-        <button type="button" className="btn btn--sm" onClick={() => openExternal(GITHUB_APP.install)}>
-          {L('ui.pages.chooseRepositories')}
-        </button>
-        {!pasting && (
-          <button type="button" className="link small" onClick={() => setPasting(true)}>
-            {L('ui.pages.useAToken')}
-          </button>
-        )}
-      </div>
-      {pasting && field}
-    </div>
-  )
-}
-
-export function ConnectorsPage(): ReactNode {
-  const connectors = useStore((s) => s.connectors)
-  const [openId, setOpenId] = useState<string | null>(null)
-  const [adding, setAdding] = useState(false)
-  const [importing, setImporting] = useState(false)
-  const [agentId, setAgentId] = useState<string | null>(null)
-  const [query, setQuery] = useState('')
-  const kept = useStore((s) => s.tabs['connectors'])
-  const open = connectors.find((c) => c.id === openId)
-  const admin = useStore(amAdmin)
-  const personal = connectors.some(isPersonal)
-
-  // Three ways into the same connectors: what's added (by service), who uses what (by agent), and the whole
-  // store to add more (Marketplace). With nothing added yet, the Marketplace is where the page starts.
-  const tab = kept === 'services' || kept === 'agents' || kept === 'market' ? kept : connectors.length || windowless() ? 'services' : 'market'
-  // Kept once chosen, so connecting the first service from the Marketplace doesn't move the page under the person.
-  useEffect(() => {
-    if (admin && kept !== tab) setTab('connectors', tab)
-  }, [admin, kept, tab])
-
-  // Connectors are the admins': a member sees which the agents have, and how they are. The ones that are
-  // each person's are theirs to connect too: "Minhas", on top, then the team's to read.
-  if (!admin)
-    return (
-      <Page
-        title={L('ui.pages.connectors')}
-        subtitle={
-          personal
-            ? L('ui.pages.servicesTheAgentsWorkWith')
-            : L('ui.pages.servicesTheTeamsAgentsWork')
-        }
-      >
-        <MyComputers />
-        {personal ? (
-          <MemberConnectors status={STATUS()} />
-        ) : connectors.length === 0 ? (
-          <p className="muted">{L('ui.pages.noConnectorsYet')}</p>
-        ) : (
-          <div className="table">
-            {connectors.map((c) => (
-              <div key={c.id} className="table__row">
-                <ConnectorTile c={c} size={20} />
-                <span className="grow">
-                  <strong>{c.name}</strong> <span className="muted small">· {L('ui.pages.toolscountTools2', { toolsCount: c.tools.filter((t) => t.enabled).length })}</span>
-                </span>
-                <span className={`tag ${STATUS()[c.status].tone}`}>{STATUS()[c.status].label}</span>
-              </div>
-            ))}
-          </div>
-        )}
-        <AdminOnly>{L('ui.pages.onlyAnAdminAddsAuthorizes')}</AdminOnly>
-      </Page>
-    )
-
-  const go = (t: string): void => (setTab('connectors', t), setQuery(''))
-  const market = tab === 'market'
-  return (
-    <Page
-      title={L('ui.pages.connectors')}
-      subtitle={market ? L('ui.pages.findNewServicesForYourTeam') : L('ui.pages.manageTheServicesYourAgentsUse')}
-      actions={
-        market ? (
-          <div className="row conn-actions">
-            <button className="btn" onClick={() => setImporting(true)}>
-              <Icon name="down" size={14} /> {L('ui.pages.importMcp')}
-            </button>
-            {!adding && (
-              <button className="btn" onClick={() => setAdding(true)}>
-                <Icon name="plus" size={14} /> {L('ui.pages.addCustom')}
-              </button>
-            )}
-          </div>
-        ) : (
-          <button className="btn btn--primary" onClick={() => go('market')}>
-            <Icon name="plus" size={14} /> {L('ui.pages.connect')}
-          </button>
-        )
-      }
-    >
-      <div className="tabs conn-tabs" role="tablist">
-        {(
-          [
-            ['services', L('ui.pages.byService')],
-            ['agents', L('ui.pages.byAgent')],
-            ['market', L('ui.pages.marketplace')]
-          ] as const
-        ).map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'is-active' : ''} onClick={() => go(id)}>
-            {label}
-          </button>
-        ))}
-        {!market && (
-          <label className="tabs__aside catalog__search conn-search">
-            <Icon name="search" size={14} />
-            <input type="text" value={query} placeholder={L('ui.pages.search')} aria-label={L('ui.pages.search')} onChange={(e) => setQuery(e.target.value)} />
-          </label>
-        )}
-      </div>
-      {adding && (
-        <AddConnector
-          onDone={(id) => {
-            setAdding(false)
-            if (id) setOpenId(id)
-          }}
-        />
-      )}
-      {tab === 'services' && (
-        <>
-          <MyComputers />
-          <ConnectedServices status={STATUS()} onManage={setOpenId} query={query} faces={(ids) => <AgentFaces ids={ids} />} onBrowse={() => go('market')} />
-        </>
-      )}
-      {tab === 'agents' && <AgentsAccess query={query} onOpen={setAgentId} onBrowse={() => go('market')} />}
-      {market && <ConnectorMarket onManage={setOpenId} />}
-      {importing && (
-        <Modal usage="connector_import" title={L('ui.pages.importMcp')} onClose={() => setImporting(false)} className="connector-modal">
-          <HarnessMcps onAdded={(id) => (setImporting(false), setOpenId(id))} />
-        </Modal>
-      )}
-      {open && <ConnectorDetails c={open} onClose={() => setOpenId(null)} />}
-      {agentId && <AgentAccessModal agentId={agentId} onOpen={(id) => (setAgentId(null), setOpenId(id))} onClose={() => setAgentId(null)} />}
-    </Page>
-  )
-}
-
-// The agents that can use something, as faces in a row: four at most, then "+n".
-function AgentFaces({ ids, max = 4 }: { ids: string[]; max?: number }): ReactNode {
-  const agents = useStore((s) => s.agents)
-  const shown = ids.map((id) => agents.find((a) => a.id === id)).filter((a): a is Agent => !!a)
-  if (!shown.length) return null
-  return (
-    <span className="conn-faces">
-      {shown.slice(0, max).map((a) => (
-        <span key={a.id} title={a.name}>
-          <AgentAvatar agent={a} size={22} still />
-        </span>
-      ))}
-      {shown.length > max && <span className="conn-faces__more">+{shown.length - max}</span>}
-    </span>
-  )
-}
-
-const liveAgents = (agents: Agent[]): Agent[] => agents.filter((a) => !a.archived && a.kind !== 'tuca')
-// The connectors an agent's access is set on here: a lent computer is chosen where the agent works, not here.
-const accessConnectors = (connectors: Connector[]): Connector[] => connectors.filter((c) => !nodeOf(c.url))
-
-// "Por agente": one tile per agent, with the services it can use. A click opens its access to each one.
-function AgentsAccess({ query, onOpen, onBrowse }: { query: string; onOpen: (id: string) => void; onBrowse: () => void }): ReactNode {
-  const agents = useStore((s) => liveAgents(s.agents))
-  const connectors = useStore((s) => accessConnectors(s.connectors))
-  const words = query.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
-  const usesOf = (a: Agent): Connector[] => connectors.filter((c) => (a.grants[c.id] ?? 'none') !== 'none')
-  const shown = agents.filter((a) => !words || `${a.name} ${a.role} ${usesOf(a).map((c) => c.name).join(' ')}`.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().includes(words))
-  if (!agents.length) return <p className="muted">{L('ui.pages.noAgentsYet')}</p>
-  if (!connectors.length)
-    return (
-      <div className="conn-empty">
-        <p className="muted">{L('ui.connectorStore.noServicesYet')}</p>
-        <button className="btn btn--primary" onClick={onBrowse}>
-          {L('ui.connectorStore.browseMarketplace')}
-        </button>
-      </div>
-    )
-  if (!shown.length) return <p className="muted small">{L('ui.connectorStore.nothingMatches', { query })}</p>
-  return (
-    <div className="conn-grid">
-      {shown.map((a) => {
-        const uses = usesOf(a)
-        return (
-          <div key={a.id} className="catalog__card is-mine conn-tile" role="button" tabIndex={0} onClick={() => onOpen(a.id)} onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onOpen(a.id))}>
-            <span className="conn-tile__head">
-              <AgentAvatar agent={a} size={40} still />
-              <span className="catalog__text">
-                <strong>{a.name}</strong>
-                <span className="small muted catalog__state">{L('ui.connectorStore.servicesCount', { n: uses.length })}</span>
-              </span>
-              <Icon name="chevron" size={14} />
-            </span>
-            <span className="conn-tile__foot small">
-              <span className="conn-faces">
-                {uses.slice(0, 5).map((c) => (
-                  <span key={c.id} title={c.name}>
-                    <ConnectorTile c={c} size={22} />
-                  </span>
-                ))}
-                {uses.length > 5 && <span className="conn-faces__more">+{uses.length - 5}</span>}
-                {!uses.length && <span className="muted">{L('ui.pages.noAccessYet')}</span>}
-              </span>
-              <span className="muted">{L('ui.connectorStore.manage')}</span>
-            </span>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
-// One agent's access to every connector, changed in place: no access, read, or read and write.
-function AccessLevel({ agent, c }: { agent: Agent; c: Connector }): ReactNode {
-  return <AccessPill value={agent.grants[c.id] ?? 'none'} options={LEVELS()} label={`${agent.name} · ${c.name}`} onChange={(v) => setGrant(agent.id, c.id, v)} />
-}
-
-function AgentAccessModal({ agentId, onOpen, onClose }: { agentId: string; onOpen: (connectorId: string) => void; onClose: () => void }): ReactNode {
-  const agent = useStore((s) => s.agents.find((a) => a.id === agentId))
-  const connectors = useStore((s) => accessConnectors(s.connectors))
-  if (!agent) return null
-  return (
-    <Modal usage="agent_connectors" title={agent.name} onClose={onClose} className="connector-modal">
-      <div className="connector-modal__body">
-        <p className="muted small">{L('ui.pages.whatNameCanUseInEachService', { name: agent.name })}</p>
-        <div className="conn-access">
-          {connectors.map((c) => (
-            <div key={c.id} className="conn-access__row">
-              <button className="conn-access__who" onClick={() => onOpen(c.id)}>
-                <ConnectorTile c={c} size={24} />
-                <span className="truncate">{c.name}</span>
-                {c.status === 'needs_auth' && <span className="tag tag--warn">{STATUS().needs_auth.label}</span>}
-              </button>
-              <AccessLevel agent={agent} c={c} />
-            </div>
-          ))}
-        </div>
-      </div>
-    </Modal>
-  )
-}
-
-// A connector's state, who uses it and its tools, in a window over the page.
-export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => void }): ReactNode {
-  const users = useStore((s) => s.agents.filter((a) => (a.grants[c.id] ?? 'none') !== 'none'))
-  const agents = useStore((s) => liveAgents(s.agents))
-  const entry = entryOf(c)
-  const own = entry?.app // signs in with the person's own app: it can be changed here
-  const [changing, setChanging] = useState(false)
-  // With people: whose its account is. One that is each person's has no team account, so nothing of the
-  // connector's own state (always disconnected), sign-in or token shows: only the reader's own account.
-  const shared = useStore(sharesConnectors)
-  const personal = isPersonal(c)
-  const node = !!nodeOf(c.url)
-  // Three tabs over one connector: who uses it, its tools, and how it's set up. All three stay in the
-  // window (the hidden ones only hidden), so what's typed in one isn't lost by looking at another.
-  const [tab, setTab] = useState<'agents' | 'tools' | 'settings'>('agents')
-  const on = c.tools.filter((t) => t.enabled).length
-  // What failed has the way to try again right beside it. In Leve this window keeps its own shape.
-  const leve = useStore(isLeve)
-  const retryBeside = !leve && !personal && !!c.error && c.status === 'error' && !c.setupRequired
-  const needsSignIn = !personal && !c.setupRequired && (c.status === 'needs_auth' || (c.status === 'error' && c.auth === 'oauth'))
-  return (
-    <Modal usage="connector" title={c.name} onClose={onClose} className="connector-modal">
-      <div className="connector-modal__body">
-        <div className="conn-head">
-          <ConnectorTile c={c} size={leve ? 42 : 52} />
-          <span className="conn-head__text">
-            {!leve && <strong className="conn-head__name">{c.name}</strong>}
-            {personal ? (
-              <span className="tag tag--agent">{L('ui.pages.eachPersons')}</span>
-            ) : (
-              <span className="catalog__state small">
-                <span className={`catalog__dot ${STATUS()[c.status].tone}`} />
-                {STATUS()[c.status].label}
-              </span>
-            )}
-            <span className="muted small">
-              {c.kind === 'stdio' ? L('ui.pages.localServer') : L('ui.pages.onlineServer')} · {L('ui.connectorStore.toolsCount', { n: on })}
-            </span>
-          </span>
-          {needsSignIn && (
-            // An OAuth renewal that failed "for a passing reason" leaves it in error, where Reconnect never opens the browser.
-            <button className="btn btn--primary btn--sm" onClick={() => authorizeConnector(c.id)}>
-              {L('ui.pages.authorizeInTheBrowser')}
-            </button>
-          )}
-        </div>
-        {!personal && c.error && (
-          <div className={`note note--error ${leve ? '' : 'conn-failed'}`}>
-            {retryBeside && (
-              <div className="conn-failed__head">
-                <strong>{L('ui.pages.couldntConnect')}</strong>
-                <button className="btn btn--sm" onClick={() => reconnectConnector(c.id)}>
-                  {L('ui.pages.reconnect')}
-                </button>
-              </div>
-            )}
-            {c.error}
-            {leve && c.status === 'error' && !c.setupRequired && ` ${L('ui.pages.clickReconnectIfItKeepsHappening')}`}
-            {c.errorDetail && c.errorDetail !== c.error && (
-              <details className="engine-problem__more note__more">
-                <summary>{L('ui.pages.seeDetails')}</summary>
-                <pre>{c.errorDetail}</pre>
-              </details>
-            )}
-          </div>
-        )}
-        <div className="tabs conn-modal__tabs" role="tablist">
-          {(
-            [
-              ['agents', L('ui.pages.agentsTab'), node ? '' : `${users.length}`],
-              ['tools', L('ui.pages.toolsTab'), `${c.tools.length}`],
-              ['settings', L('ui.pages.settingsTab'), '']
-            ] as const
-          ).map(([id, label, n]) => (
-            <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'is-active' : ''} onClick={() => setTab(id)}>
-              {label}
-              {n && <span className="tabs__n">{n}</span>}
-            </button>
-          ))}
-        </div>
-        <div className="conn-modal__pane" hidden={tab !== 'agents'}>
-          {shared && !node && <ConnectorWhose c={c} />}
-          {node ? (
-            <ComputerAgents connectorId={c.id} />
-          ) : agents.length ? (
-            <div className="conn-access">
-              <p className="muted small">{users.length ? L('ui.pages.chooseWhatEachAgentCanDo') : L('ui.pages.noAgentUsesItYetGiveAccess')}</p>
-              {agents.map((a) => (
-                <div key={a.id} className="conn-access__row">
-                  <span className="conn-access__who">
-                    <AgentAvatar agent={a} size={26} still />
-                    <span className="truncate">{a.name}</span>
-                  </span>
-                  <AccessLevel agent={a} c={c} />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="muted small">{L('ui.pages.noAgentUsesItYetGiveAccess')}</p>
-          )}
-        </div>
-        <div className="conn-modal__pane" hidden={tab !== 'tools'}>
-          {c.tools.length > 0 && (
-            <div className="tools__head small muted">
-              <span>{L('ui.pages.tool')}</span>
-              <span>{L('ui.pages.class')}</span>
-              <span>{L('ui.pages.highRisk')}</span>
-              <span>{L('ui.pages.on')}</span>
-            </div>
-          )}
-          {c.tools.map((t) => {
-            // A runner (Composio's) has no class of its own: each call counts as what it runs.
-            const runner = perCallTool(c.url, t.name)
-            return (
-              <div key={t.name} className={`tools__row ${t.enabled ? '' : 'is-off'}`} title={t.description}>
-                <code>
-                  {t.name}
-                  {t.isNew && <span className="tag tag--warn tools__new">{L('ui.pages.new')}</span>}
-                </code>
-                {runner ? (
-                  <span className="small muted" title={L('ui.pages.readsRunRightAwayWritesNeed')}>
-                    {L('ui.pages.perCall')}
-                  </span>
-                ) : (
-                  <AccessPill
-                    value={t.cls ?? null}
-                    label={t.name}
-                    onChange={(v) => updateTool(c.id, t.name, { cls: v })}
-                    // The server's floor (a node's command or file write): the classes under it aren't offered.
-                    options={CLASS_ORDER.slice(t.floor ? CLASS_ORDER.indexOf(t.floor) : 0).map((k) => ({ value: k, label: CLASS_LABEL()[k], tone: CLASS_TONE[k], hint: CLASS_HINT()[k] }))}
-                    placeholder={L('ui.pages.pickAClass')}
-                  />
-                )}
-                <input
-                  type="checkbox"
-                  // Marked by the computer's owner (a node): it stays on.
-                  disabled={t.lockedHighRisk || (t.cls !== 'sensitive' && !runner)}
-                  checked={t.lockedHighRisk || (t.highRisk && (t.cls === 'sensitive' || runner))}
-                  title={t.lockedHighRisk ? L('ui.pages.computersOwnerMarkedItHigh') : undefined}
-                  onChange={(e) => updateTool(c.id, t.name, { highRisk: e.target.checked })}
-                />
-                <Toggle on={t.enabled} onChange={(v) => updateTool(c.id, t.name, { enabled: v })} />
-              </div>
-            )
-          })}
-          <p className="hint">{L('ui.pages.newToolsTheServerPublishes')}</p>
-          {personal && (
-            <p className="hint">
-              {L('ui.pages.classesAndWhatIsOnHoldFor')}
-            </p>
-          )}
-        </div>
-        <div className="conn-modal__pane conn-modal__settings" hidden={tab !== 'settings'}>
-          <div className="conn-modal__how">
-            <strong className="small">{L('ui.pages.pictureTitle')}</strong>
-            <ConnectorIconPicker c={c} />
-          </div>
-          {!personal && c.kind === 'remote' && c.auth === 'token' && <ConnectorToken id={c.id} github={entryOf(c)?.id === 'github'} />}
-          {!entry && !node && <ConnectorTimeout c={c} />}
-          {own && (
-            <div>
-              <button className="btn btn--sm" onClick={() => setChanging(true)}>
-                {own.provider === 'google' ? L('ui.pages.yourGoogleApp') : L('ui.pages.yourSlackApp')}
-              </button>
-            </div>
-          )}
-          {!entry && !node ? (
-            <ConnectorEdit c={c} address={address(c)} />
-          ) : (
-            <div className="conn-modal__how">
-              <strong className="small">{L('ui.pages.howItRuns')}</strong>
-              <span className="mono small conn-modal__address">{address(c)}</span>
-              {c.kind === 'stdio' && <span className="muted small">{L('ui.pages.localConnectorRunsAProcess')}</span>}
-            </div>
-          )}
-          {entry?.warning && <ThirdPartyWarning text={entry.warning()} />}
-        </div>
-      </div>
-      <div className="conn-modal__foot">
-        <button
-          className="btn btn--ghost btn--sm conn-modal__remove"
-          onClick={() =>
-            void confirmDialog({
-              title: L('ui.pages.removeName', { name: c.name }),
-              body: L('ui.pages.agentsLoseAccessToItsTools'),
-              confirm: L('ui.pages.removeName2', { name: c.name })
-            }).then((ok) => ok && (removeConnector(c.id), onClose()))
-          }
-        >
-          {L('ui.pages.remove')}
-        </button>
-        {/* Failed, the way to try again is beside what failed. */}
-        {!personal && c.status !== 'connecting' && !retryBeside && (
-          <button className="btn btn--sm" onClick={() => reconnectConnector(c.id)}>
-            {c.status === 'connected' ? L('ui.pages.refreshTools') : L('ui.pages.reconnect')}
-          </button>
-        )}
-      </div>
-      {changing && own && <OwnAppSetup provider={own.provider} onClose={() => setChanging(false)} />}
-    </Modal>
-  )
-}
-
-// Whose a connector's account is, on its page: the team's (one account, an admin connects it) or each person's.
-// An admin picks, and the core says why when it can't be each person's (a command with its own variables).
-// On one that is each person's: who connected theirs (never the account), and the reader's own account.
-function ConnectorWhose({ c }: { c: Connector }): ReactNode {
-  const people = useStore((s) => s.people)
-  const personal = isPersonal(c)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const pick = (scope: ConnectorScope): void => {
-    if (busy || scope === (personal ? 'person' : 'team')) return
-    setBusy(true)
-    setError(null)
-    setConnectorScope(c.id, scope)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '').replace(/^Error: /, '') : String(e)))
-      .finally(() => setBusy(false))
-  }
-  const names = (list: string[]): string => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} ${L('ui.pages.and2')} ${list.at(-1)}`)
-  const done = people.filter((p) => c.people?.includes(p.id))
-  const missing = people.filter((p) => !c.people?.includes(p.id))
-  return (
-    <div className="connector-whose">
-      <div className="row row--between connector-whose__head">
-        <strong>{L('ui.pages.whoseAccountItIs')}</strong>
-        <div className="segmented segmented--quiet" role="radiogroup" aria-label={L('ui.pages.whoseAccountItIs')}>
-          <button role="radio" aria-checked={!personal} disabled={busy} className={personal ? '' : 'is-active'} onClick={() => pick('team')}>
-            {L('ui.pages.teams2')}
-          </button>
-          <button role="radio" aria-checked={personal} disabled={busy} className={personal ? 'is-active' : ''} onClick={() => pick('person')}>
-            {L('ui.pages.eachPersons2')}
-          </button>
-        </div>
-      </div>
-      <p className="muted small">
-        {personal
-          ? L('ui.pages.eachPersonConnectsTheirOwn')
-          : L('ui.pages.oneAccountTheAgentsUseThe')}
-      </p>
-      {error && <p className="note note--error">{error}</p>}
-      {personal && (
-        <>
-          <p className="muted small">
-            {L('ui.pages.inChannelsTheAgentsUseOnly')}
-          </p>
-          <div className="connector-whose__block">
-            <div className="row row--between">
-              <strong>{L('ui.pages.whoConnectedTheirs')}</strong>
-              <span className="muted small">{L('ui.pages.donecountOfPeoplecount', { doneCount: done.length, peopleCount: people.length })}</span>
-            </div>
-            {done.length > 0 && (
-              <div className="connector-whose__people">
-                {done.map((p) => (
-                  <span key={p.id} className="tag">
-                    {p.name}
-                  </span>
-                ))}
-              </div>
-            )}
-            {/* Who is missing is named only while they are few: a long list of who did nothing says little. */}
-            <p className="muted small">
-              {done.length === 0
-                ? `${L('ui.pages.noOneConnectedYet')} `
-                : missing.length > 5
-                  ? `${L('ui.pages.missingcountPeopleStillTo', { missingCount: missing.length })} `
-                  : missing.length > 0 && `${L('ui.pages.stillToConnect', { missingCount: missing.length })} ${names(missing.map((p) => p.name))}. `}
-              {L('ui.pages.agentAsksEachOneToConnect')}
-              {done.length > 0 && ` ${L('ui.pages.youSeeWhoConnectedNeverThe')}`}
-            </p>
-          </div>
-          <div className="connector-whose__block">
-            <strong>{L('ui.pages.myAccount')}</strong>
-            <MyAccount c={c} />
-          </div>
-        </>
-      )}
-    </div>
-  )
-}
-
-// "a b 'c d'" -> ["a", "b", "c d"]
-const splitArgs = (line: string): string[] => [...line.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]!)
-
-export function AddConnector({ onDone }: { onDone: (id?: string) => void }): ReactNode {
-  const demo = useStore((s) => s.demoServer)
-  const [kind, setKind] = useState<'remote' | 'stdio'>('remote')
-  const [name, setName] = useState('')
-  const [url, setUrl] = useState('')
-  const [auth, setAuth] = useState<ConnectorAuth>('oauth')
-  const [token, setToken] = useState('')
-  const [command, setCommand] = useState('')
-  const [args, setArgs] = useState('')
-  const [env, setEnv] = useState('')
-  const [timeoutSecs, setTimeoutSecs] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-
-  const submit = async (): Promise<void> => {
-    setBusy(true)
-    setError(null)
-    try {
-      const timeoutSeconds = parseTimeoutInput(timeoutSecs)
-      const envMap = Object.fromEntries(
-        env
-          .split('\n')
-          .map((l) => l.trim())
-          .filter((l) => l.includes('='))
-          .map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()])
-      )
-      const id = await addConnector(
-        kind === 'remote'
-          ? { kind, name, url, auth, token: auth === 'token' ? token : undefined, ...(timeoutSeconds !== null ? { timeoutSeconds } : {}) }
-          : { kind, name, command, args: splitArgs(args), env: envMap, ...(timeoutSeconds !== null ? { timeoutSeconds } : {}) }
-      )
-      onDone(id)
-    } catch (e) {
-      setError(e instanceof Error ? e.message.replace(/^Error: /, '') : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Card title={L('ui.pages.newConnector')} lead={L('ui.pages.credentialsAreEncryptedIn')}>
-      <div className="segmented segmented--wide" role="radiogroup" aria-label={L('ui.pages.type')}>
-        <button role="radio" aria-checked={kind === 'remote'} className={kind === 'remote' ? 'is-active' : ''} onClick={() => setKind('remote')}>
-          {L('ui.pages.remoteUrl')}
-        </button>
-        <button role="radio" aria-checked={kind === 'stdio'} className={kind === 'stdio' ? 'is-active' : ''} onClick={() => setKind('stdio')}>
-          {L('ui.pages.localCommand')}
-        </button>
-      </div>
-      <Field label={L('ui.pages.name')}>
-        <input value={name} placeholder={kind === 'remote' ? L('ui.pages.eGLinear') : L('ui.pages.eGPostgres')} onChange={(e) => setName(e.target.value)} />
-      </Field>
-      {kind === 'remote' ? (
-        <>
-          <Field label={L('ui.pages.mcpServerUrl')}>
-            <input value={url} placeholder="https://mcp.linear.app/mcp" onChange={(e) => setUrl(e.target.value)} />
-          </Field>
-          <Field label={L('ui.pages.authentication')}>
-            <Select
-              value={auth ?? null}
-              onChange={(v) => { if (v) setAuth(v as ConnectorAuth) }}
-              options={[
-                { value: 'oauth', label: L('ui.pages.oauthOpensTheBrowserToAuthorize') },
-                { value: 'token', label: L('ui.pages.tokenAuthorizationBearerHeader') },
-                { value: 'none', label: L('ui.pages.none2') }
-              ]}
-              placeholder={L('ui.pages.pickAnAuthentication')}
-            />
-          </Field>
-          {auth === 'token' && (
-            <Field label="Token" hint={L('ui.pages.orA1passwordReferenceOpVault')}>
-              <input type="password" value={token} onChange={(e) => setToken(e.target.value)} />
-            </Field>
-          )}
-        </>
-      ) : (
-        <>
-          <p className="warn-box">
-            <Icon name="terminal" size={14} /> {L('ui.pages.itWillRunAProcessOnYourComputer')}
-          </p>
-          <div className="grid2">
-            <Field label={L('ui.pages.command')}>
-              <input value={command} placeholder="npx" onChange={(e) => setCommand(e.target.value)} />
-            </Field>
-            <Field label={L('ui.pages.arguments')}>
-              <input value={args} placeholder="-y @modelcontextprotocol/server-postgres postgres://…" onChange={(e) => setArgs(e.target.value)} />
-            </Field>
-          </div>
-          <Field label={L('ui.pages.environmentVariables')} hint={L('ui.pages.onePerLineNameValueValues')}>
-            <textarea rows={2} value={env} onChange={(e) => setEnv(e.target.value)} />
-          </Field>
-        </>
-      )}
-      <Field
-        label={L('ui.pages.callTimeoutSeconds')}
-        hint={L('ui.pages.optionalDefaultConnectortimeoutdefaults', { connectorTimeoutDefaultS: CONNECTOR_TIMEOUT_DEFAULT_S, connectorTimeoutMinS: CONNECTOR_TIMEOUT_MIN_S, connectorTimeoutMaxS: CONNECTOR_TIMEOUT_MAX_S })}
-      >
-        <input
-          type="number"
-          min={CONNECTOR_TIMEOUT_MIN_S}
-          max={CONNECTOR_TIMEOUT_MAX_S}
-          step={1}
-          inputMode="numeric"
-          value={timeoutSecs}
-          placeholder={String(CONNECTOR_TIMEOUT_DEFAULT_S)}
-          onChange={(e) => setTimeoutSecs(e.target.value)}
-        />
-      </Field>
-      {kind === 'stdio' && demo && (
-        <button
-          className="link small"
-          onClick={() => {
-            setName(L('ui.pages.tasksDemo'))
-            setCommand(demo.command)
-            setArgs(demo.args.map((a) => (a.includes(' ') ? `"${a}"` : a)).join(' '))
-          }}
-        >
-          {L('ui.pages.fillInWithTheDemoServerA')}
-        </button>
-      )}
-      {error && <p className="note note--error">{error}</p>}
-      <div className="row connector__actions">
-        <span className="grow" />
-        <button className="btn btn--ghost" onClick={() => onDone()}>
-          {L('ui.pages.cancel')}
-        </button>
-        <button className="btn btn--primary" disabled={busy || !name.trim()} onClick={() => void submit()}>
-          {busy ? L('ui.pages.connecting2') : L('ui.pages.connect')}
-        </button>
-      </div>
-    </Card>
   )
 }
 

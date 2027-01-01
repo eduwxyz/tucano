@@ -1316,6 +1316,12 @@ export const ACCESS_REQUEST = 'request_access'
 export const REQUEST_ACCOUNT = 'request_account'
 export const CONNECT_ACCOUNT = 'connect_account'
 
+// An agent asking for a service of the store that isn't connected here yet (request_access, by its name): an approval
+// with no connector behind it, `args.service` being the store's id. Its card connects the service right there; the yes
+// only counts once it is connected, and gives the agent its access to it.
+export const CONNECT_SERVICE = 'connect_service'
+export const serviceAsked = (a: Pick<Approval, 'tool' | 'args'>): string | undefined => (a.tool === CONNECT_SERVICE && typeof a.args['service'] === 'string' ? a.args['service'] : undefined)
+
 // The tool an agent carries on with in its DM with whoever asked, from a conversation other people read, when
 // what was asked needs that person's own account. It leaves a private request (Delegation.private).
 export const CONTINUE_IN_DM = 'continue_in_dm'
