@@ -13,7 +13,7 @@ import { safeUrl } from '../links'
 import remarkGfm from 'remark-gfm'
 import { ownClick } from '../repeat-click'
 import { call } from '../rpc'
-import { agentById, amAdmin, navigate, openExternal, personName, setTab, updateSettings, useStore, type State, type View, type WikiChange, type WikiFinding, type WikiGitStatus, type WikiGitTest, type WikiHit, type WikiImport, type WikiPage, type WikiPageInfo, type WikiReview, type WikiSource, type WikiVersion } from '../store'
+import { agentById, amAdmin, getState, navigate, openExternal, personName, setTab, subscribe, updateSettings, useStore, type State, type View, type WikiChange, type WikiFinding, type WikiGitStatus, type WikiGitTest, type WikiHit, type WikiImport, type WikiPage, type WikiPageInfo, type WikiReview, type WikiSource, type WikiVersion } from '../store'
 import { Sheet, Toggle } from './Pages'
 import { AdminOnly } from './People'
 import { confirmDialog } from './Dialogs'
@@ -2335,13 +2335,33 @@ function WikiEditor({ title }: { title?: string }): ReactNode {
       setLoaded(true)
     })
   }, [])
+  // Back can restore the very same view before React paints the trip away.
+  const visit = useRef(0)
+  useLayoutEffect(() => {
+    let view = getState().view
+    const leave = (): void => { visit.current++ }
+    const stop = subscribe(() => {
+      const next = getState().view
+      if (view !== next) leave()
+      view = next
+    })
+    window.addEventListener('tucano:reloading', leave)
+    return () => {
+      leave()
+      stop()
+      window.removeEventListener('tucano:reloading', leave)
+    }
+  }, [])
   if (!loaded) return null
   const save = (): void => {
     setError('')
-    if (schemaMode) return void call('wikiSaveSchema', { text: body }).then(() => navigate({ kind: 'wiki' }))
-    void call('wikiSave', { title: name, body, kind: kind || DEFAULT_KINDS()[2]!, ...(page ? { expectedHash: page.hash, rename: page.title } : {}) }).then(
-      (p) => navigate({ kind: 'wiki', title: p.title }),
-      (e: Error) => setError(e.message)
+    const here = visit.current
+    const saved = schemaMode
+      ? call('wikiSaveSchema', { text: body })
+      : call('wikiSave', { title: name, body, kind: kind || DEFAULT_KINDS()[2]!, ...(page ? { expectedHash: page.hash, rename: page.title } : {}) })
+    void saved.then(
+      (p) => { if (here === visit.current) navigate(p ? { kind: 'wiki', title: p.title } : { kind: 'wiki' }) },
+      (e: Error) => { if (here === visit.current) setError(e.message) }
     )
   }
   const back = (): void => navigate(schemaMode || !page ? { kind: 'wiki' } : { kind: 'wiki', title: page.title })
