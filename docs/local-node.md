@@ -10,7 +10,7 @@ Thanks to [@pedrojaques99](https://github.com/pedrojaques99), who designed and b
 
 1. In the desktop app, connect the server in **Settings › Computer** (with the link it gives you), if you haven't yet.
 2. Under the server, turn on **Let this server use this computer**. With no folder lent yet, the app asks for one right away: pick your projects' folder. More folders, and the apps it lends, are in **What this computer lends**.
-3. Click **Pick the agents**, right under the switch: the server comes on screen at **Connectors**, with your computer (e.g. "MacBook Pro de Eduardo") first. Turn on each agent that will use it, or **Give all of them access**.
+3. Click **Pick the agents**, right under the switch: the server comes on screen at your computer's page (**Settings › Computer**, e.g. "MacBook Pro de Eduardo"). Turn on each agent that will use it.
 
 You can also give it to one agent from its page (**Tools › Computer › Your computer**). You pick the agents for your own computer even if you aren't an admin of the server: an agent reaches it only when it works for you.
 

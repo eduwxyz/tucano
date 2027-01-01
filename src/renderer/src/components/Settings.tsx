@@ -10,7 +10,7 @@ import { classifierFor, classifierLabel } from '../../../shared/classifiers'
 import { isHolidaySeason } from '../../../shared/holiday'
 import { DEFAULT_SKIN } from '../../../shared/skins'
 import { AUTO_CONTINUES, MODELS, modelInfo, REACH_PER_DAY, RUN_BUDGET_PCT, RUN_STALL_MINUTES, UNDO_HOURS, type Settings } from '../../../shared/types'
-import { amAdmin, amOwner, ENGINES, getState, navigate, refreshEngines, removeConnector, setTab, setViewMode, shareComputer, teamMode, updateSettings, useStore, windowless, youPerson } from '../store'
+import { amAdmin, amOwner, ENGINES, getState, navigate, refreshEngines, removeConnector, SETTINGS_SUB, setTab, setViewMode, shareComputer, teamMode, updateSettings, useStore, windowless, youPerson } from '../store'
 import { searchSettings, settingsGroupLabel, settingsGroups, settingsStructure, settingsTabAliases, subOf, type SettingsPageId, type SettingsSection, type SettingsSectionId } from '../settings-structure'
 import { AccountCard } from './Account'
 import { AgentModelsPanel } from './AgentModelsPanel'
@@ -19,7 +19,7 @@ import { openFeedback } from './Feedback'
 import { AccountsCard, HarnessList, ModelPicker, onGateway, OutsideGateway, usableEngines } from './Harness'
 import { HarnessesPane } from './HarnessKeys'
 import { HomePhoneCard } from './HomePhone'
-import { lentWords } from '../lent'
+import { lentWords, PC } from '../lent'
 import { confirmDialog } from './Dialogs'
 import { Block, Line, Pick } from './Lines'
 import { Modal } from './Modal'
@@ -41,9 +41,8 @@ const ICON: Record<SettingsPageId, IconName> = { geral: 'gear', voce: 'user', ag
 // The pages behind a line that belong to no subject of their own.
 const LISTS = { 'ex-level': 'level', 'ex-model': 'model', 'ex-limit': 'limit' } as const
 // The page behind a line stays while the window is up, and when an agent opened from it goes back.
-const SUB = 'settings-sub'
+const SUB = SETTINGS_SUB
 const FOUND_MS = 1800
-const PC = 'pc:' // …and one computer's, by its connector
 
 export function SettingsWindow({ onClose }: { onClose: () => void }): ReactNode {
   return (

@@ -44,7 +44,7 @@ declare global {
       pathOf?: (file: File) => string // a dropped or picked file's path on this computer (desktop only)
       upload?: (file: File, purpose?: 'message') => Promise<string> // a file sent to the server, and where it landed there (server only)
       onNavigate: (cb: (conversationId: string, threadId?: string, messageId?: string) => void) => void
-      onNavigatePage?: (cb: (page: 'skills' | 'servers' | 'connectors') => void) => void // desktop; on a server's page in the app, Connectors (where its lent computer gets its agents)
+      onNavigatePage?: (cb: (page: 'skills' | 'servers' | 'connectors') => void) => void // desktop; on a server's page in the app, 'connectors' is the computer lent to it, and the agents that use it
       openLending?: () => void // a server's page in the desktop app: this computer's Tucano, on Settings › Servers
       // A server's page in the desktop app: this computer's workspaces and the servers, for its own
       // workspace menu; going to one; and whether that menu is drawn (own), so the app's bar goes away.
@@ -92,7 +92,7 @@ declare global {
         forget: (id: string) => Promise<boolean>
         setNode: (id: string, on: boolean) => void // lends this computer to that server, or stops
         setNet?: (id: string, on: boolean) => void // lets that server's browsers use this computer's internet, or stops
-        openAgents?: (id: string) => void // that server on screen, at Connectors: the agents that use this computer
+        openAgents?: (id: string) => void // that server on screen, at this computer's page: the agents that use it
         onChanged: (cb: () => void) => () => void // returns the unsubscribe
       }
     }

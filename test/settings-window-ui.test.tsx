@@ -35,6 +35,7 @@ const store = await import('../src/renderer/src/store')
 const real = await vi.importActual<typeof import('../src/renderer/src/store')>('../src/renderer/src/store')
 const { createRoot } = await import('react-dom/client')
 const { SettingsView } = await import('../src/renderer/src/components/Settings')
+const { lentPage } = await import('../src/renderer/src/lent')
 const { outOf } = await import('../src/renderer/src/components/TeamRules')
 
 const ana: Person = { id: 'ana', name: 'Ana', role: 'owner', about: '' }
@@ -102,6 +103,25 @@ describe('the window', () => {
     expect(title()).toBe('Cor e paisagem')
     await show({ tabs: { settings: 'whatsapp' } })
     expect(title()).toBe('WhatsApp')
+  })
+})
+
+// The app's "Pick the agents" (Settings › Computer, under the server): it used to land on the connectors' shop.
+describe('the computer to pick agents for', () => {
+  const pc = (id: string, status: 'connected' | 'off', owner = 'ana') => ({ id, name: 'MacBook', url: `tucano-node://${id}?owner=${owner}`, status }) as unknown as State['connectors'][number]
+  const at = (connectors: State['connectors']): string => lentPage({ connectors, people: [ana, bia], you: 'ana' })
+
+  it('is mine that is connected, whatever old ones have its name', async () => {
+    const connectors = [pc('old', 'off'), pc('now', 'connected'), pc('hers', 'connected', 'bia')]
+    expect(at(connectors)).toBe('pc:now')
+    await show({ connectors, tabs: { settings: 'computador', [real.SETTINGS_SUB]: at(connectors) } })
+    expect(title()).toBe('MacBook')
+    expect(all('.set-body .set-line strong').map((e) => e.textContent)).toEqual(expect.arrayContaining(['Nina', 'Theo']))
+  })
+
+  it('is the list when none, or more than one, is', () => {
+    expect(at([pc('old', 'off')])).toBe('')
+    expect(at([pc('a', 'connected'), pc('b', 'connected')])).toBe('')
   })
 })
 
