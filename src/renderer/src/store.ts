@@ -866,6 +866,7 @@ function apply(e: CoreEvent): void {
           navForward: s.navForward.filter(notGone),
           view: here ? (first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' }) : s.view,
           panel: here ? null : s.panel,
+          panelUnder: here ? null : s.panelUnder,
           panelWide: here ? false : s.panelWide
         }
       }
@@ -874,12 +875,14 @@ function apply(e: CoreEvent): void {
         const gone = new Set(e.ids)
         // Its thread closes with it, and the files that went leave the lists.
         const open = s.panel?.kind === 'thread' && gone.has(s.panel.id)
+        const underGone = s.panelUnder?.kind === 'thread' && gone.has(s.panelUnder.id)
         const threadsGone = Object.values(s.openThreads).some((root) => gone.has(root))
         return {
           ...s,
           messages: { ...s.messages, [e.conversationId]: messagesIn(s, e.conversationId).filter((m) => !gone.has(m.id)) },
           artifacts: s.artifacts.filter((a) => !e.artifacts.includes(a.id)),
           ...(threadsGone ? { openThreads: Object.fromEntries(Object.entries(s.openThreads).filter(([, root]) => !gone.has(root))) } : {}),
+          ...(underGone ? { panelUnder: null } : {}),
           ...(open ? { panel: null, panelWide: false } : {})
         }
       }

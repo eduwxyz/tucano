@@ -300,6 +300,32 @@ describe('the side panel over the whole page', () => {
     expect(store.getState().panelUnder).toBe(null)
     expect(store.getState().openThreads.c9).toBeUndefined()
   })
+
+  it('drops a thread deleted under a covering file instead of saving it again', () => {
+    store.navigate({ kind: 'conversation', id: 'c10' })
+    store.openPanel(null)
+    store.openThread('x10')
+    store.openPanel({ kind: 'artifact', id: 'video' })
+    emit({ type: 'messages_removed', conversationId: 'c10', ids: ['x10'], artifacts: [] })
+    expect(store.getState().panelUnder).toBe(null)
+    store.navigate({ kind: 'conversation', id: 'c11' })
+    store.navigate({ kind: 'conversation', id: 'c10' })
+    expect(store.getState().panel).toBe(null)
+    expect(store.getState().openThreads.c10).toBeUndefined()
+  })
+
+  it('drops the covered thread when its conversation is removed', () => {
+    store.navigate({ kind: 'conversation', id: 'c20' })
+    store.openPanel(null)
+    store.openThread('x20')
+    store.openPanel({ kind: 'artifact', id: 'video' })
+    emit({ type: 'conversation_removed', id: 'c20' })
+    expect(store.getState().panelUnder).toBe(null)
+    store.navigate({ kind: 'conversation', id: 'c21' })
+    store.navigate({ kind: 'conversation', id: 'c2' })
+    expect(store.getState().panel).toBe(null)
+    expect(store.getState().openThreads.c2).toBeUndefined()
+  })
 })
 
 describe('questions asked in threads', () => {

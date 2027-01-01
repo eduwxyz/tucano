@@ -109,6 +109,7 @@ it('counts new messages below, clears on click and at the end, and still follows
   expect(list().scrollTop).toBe(500)
   const button = document.querySelector<HTMLElement>('.messages__jump-btn')!
   expect(button.title).toBe('2 new · Go to the end')
+  expect(button.getAttribute('aria-label')).toBe('2 new · Go to the end of the conversation')
   await act(async () => { button.dispatchEvent(new window.Event('click', { bubbles: true })) })
   await settle()
   expect(badge()).toBe(null)

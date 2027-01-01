@@ -846,7 +846,7 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
           <button
             className="messages__jump-btn"
             title={fresh > 0 ? `${L('ui.conversation.freshNew', { fresh })} · ${L('ui.conversation.goToTheEnd')}` : L('ui.conversation.goToTheEnd')}
-            aria-label={fresh > 0 ? L('ui.conversation.freshNew', { fresh }) : L('ui.conversation.goToTheEndOfTheConversation')}
+            aria-label={fresh > 0 ? `${L('ui.conversation.freshNew', { fresh })} · ${L('ui.conversation.goToTheEndOfTheConversation')}` : L('ui.conversation.goToTheEndOfTheConversation')}
             onClick={() => {
               setFresh(0)
               ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: windowed.bottom || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
