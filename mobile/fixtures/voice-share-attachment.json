@@ -1,0 +1,159 @@
+{
+  "version": 1,
+  "urlCases": [
+    { "name": "valid-https-url", "input": "https://example.com/docs?q=1", "expectedUrl": "https://example.com/docs?q=1" },
+    { "name": "valid-http-uppercase-scheme", "input": "HTTP://example.org/a", "expectedUrl": "HTTP://example.org/a" },
+    { "name": "reject-empty-url", "input": "   ", "expectedError": "emptyPayload" },
+    { "name": "reject-javascript-scheme", "input": "javascript:alert(1)", "expectedError": "unsupportedScheme" },
+    { "name": "reject-data-scheme", "input": "data:text/html,<script>alert(1)</script>", "expectedError": "unsupportedScheme" },
+    { "name": "reject-file-scheme", "input": "file:///etc/passwd", "expectedError": "unsupportedScheme" },
+    { "name": "reject-vbscript-scheme", "input": "vbscript:msgbox(1)", "expectedError": "unsupportedScheme" },
+    { "name": "reject-blob-scheme", "input": "blob:https://example.com/123", "expectedError": "unsupportedScheme" },
+    { "name": "reject-ftp-scheme", "input": "ftp://example.com/file", "expectedError": "unsupportedScheme" },
+    { "name": "reject-userinfo-user-pass", "input": "https://user:pass@example.com/", "expectedError": "userinfoNotAllowed" },
+    { "name": "reject-userinfo-user-only", "input": "https://user@example.com/", "expectedError": "userinfoNotAllowed" },
+    { "name": "reject-missing-host", "input": "https:///only-path", "expectedError": "invalidUrl" },
+    { "name": "reject-raw-control-char", "input": "https://example.com/\npath", "expectedError": "forbiddenCharacters" },
+    { "name": "reject-raw-bidi-override", "input": "https://example.com/\u202eexe", "expectedError": "forbiddenCharacters" },
+    { "name": "reject-raw-utf8-bom", "input": "\ufeffhttps://example.com/", "expectedError": "forbiddenCharacters" },
+    { "name": "reject-percent-encoded-bom-lower", "input": "https://example.com/%ef%bb%bfpage", "expectedError": "forbiddenCharacters" },
+    { "name": "reject-percent-encoded-bom-upper", "input": "%EF%BB%BFhttps://example.com/", "expectedError": "forbiddenCharacters" },
+    { "name": "reject-percent-encoded-bidi", "input": "https://example.com/%E2%80%AEfile", "expectedError": "forbiddenCharacters" },
+    { "name": "reject-percent-encoded-nul", "input": "https://example.com/%00x", "expectedError": "forbiddenCharacters" }
+  ],
+  "urlByteCases": [
+    {
+      "name": "reject-leading-utf8-bom-bytes-in-url",
+      "bytes": [239, 187, 191, 104, 116, 116, 112, 115, 58, 47, 47, 101, 120, 97, 109, 112, 108, 101, 46, 99, 111, 109, 47],
+      "expectedError": "forbiddenCharacters"
+    },
+    {
+      "name": "reject-invalid-utf8-sequence-in-url",
+      "bytes": [104, 116, 116, 112, 115, 58, 47, 47, 255, 254],
+      "expectedError": "forbiddenCharacters"
+    }
+  ],
+  "textCases": [
+    { "name": "valid-text-with-newline-and-tab", "input": "  Olá\nMundo\t!  ", "expectedText": "Olá\nMundo\t!", "expectedTruncated": false },
+    { "name": "reject-empty-text", "input": "   \n\t  ", "expectedError": "emptyPayload" },
+    { "name": "reject-nul-in-text", "input": "oi\u0000tchau", "expectedError": "forbiddenCharacters" },
+    { "name": "reject-control-in-text", "input": "oi\u0007bell", "expectedError": "forbiddenCharacters" },
+    { "name": "reject-bidi-in-text", "input": "oi\u2066override\u2069", "expectedError": "forbiddenCharacters" },
+    { "name": "reject-bom-in-text", "input": "\ufeffnota", "expectedError": "forbiddenCharacters" }
+  ],
+  "fileCases": [
+    {
+      "name": "valid-pdf",
+      "mimeType": "application/pdf",
+      "filename": "Relatório Q4.pdf",
+      "byteSize": 2048,
+      "expectedKind": "pdf",
+      "expectedMime": "application/pdf",
+      "expectedFilename": "Relatório Q4.pdf"
+    },
+    {
+      "name": "valid-image-with-mime-charset-param",
+      "mimeType": "IMAGE/PNG; charset=utf-8",
+      "filename": "../../evil/path/foto.png",
+      "byteSize": 4096,
+      "expectedKind": "image",
+      "expectedMime": "image/png",
+      "expectedFilename": "foto.png"
+    },
+    {
+      "name": "valid-markdown-fallback-filename-on-traversal-dotdot",
+      "mimeType": "text/markdown",
+      "filename": "..",
+      "byteSize": 100,
+      "expectedKind": "text",
+      "expectedMime": "text/markdown",
+      "expectedFilename": "nota.md"
+    },
+    {
+      "name": "valid-heic-sanitizes-windows-backslash-and-bidi",
+      "mimeType": "image/heic",
+      "filename": "C:\\Users\\a\\\u202efoto:1?.heic",
+      "byteSize": 512,
+      "expectedKind": "image",
+      "expectedMime": "image/heic",
+      "expectedFilename": "foto-1-.heic"
+    },
+    {
+      "name": "valid-pdf-fallback-on-dot-space-dotdot",
+      "mimeType": "application/pdf",
+      "filename": ". ..",
+      "byteSize": 512,
+      "expectedKind": "pdf",
+      "expectedMime": "application/pdf",
+      "expectedFilename": "documento.pdf"
+    },
+    {
+      "name": "valid-pdf-fallback-on-dir-dot-space-dotdot",
+      "mimeType": "application/pdf",
+      "filename": "dir/. ..",
+      "byteSize": 512,
+      "expectedKind": "pdf",
+      "expectedMime": "application/pdf",
+      "expectedFilename": "documento.pdf"
+    },
+    {
+      "name": "reject-unsupported-mime",
+      "mimeType": "application/x-msdownload",
+      "filename": "app.exe",
+      "byteSize": 1024,
+      "expectedError": "unsupportedMime"
+    },
+    {
+      "name": "reject-file-too-large",
+      "mimeType": "application/pdf",
+      "filename": "big.pdf",
+      "byteSize": 10485761,
+      "expectedError": "fileTooLarge"
+    },
+    {
+      "name": "reject-zero-byte-file",
+      "mimeType": "application/pdf",
+      "filename": "empty.pdf",
+      "byteSize": 0,
+      "expectedError": "emptyPayload"
+    }
+  ],
+  "promptHintCases": [
+    {
+      "name": "pt-br-url",
+      "attachment": { "kind": "url", "url": "https://tucano.sh" },
+      "locale": "pt-BR",
+      "expected": "Sobre este link: https://tucano.sh"
+    },
+    {
+      "name": "en-url",
+      "attachment": { "kind": "url", "url": "https://tucano.sh" },
+      "locale": "en-US",
+      "expected": "About this link: https://tucano.sh"
+    },
+    {
+      "name": "pt-br-pdf",
+      "attachment": { "kind": "pdf", "filename": "fatura.pdf", "mimeType": "application/pdf", "byteSize": 120 },
+      "locale": "pt-BR",
+      "expected": "Sobre o PDF fatura.pdf:"
+    },
+    {
+      "name": "en-pdf",
+      "attachment": { "kind": "pdf", "filename": "invoice.pdf", "mimeType": "application/pdf", "byteSize": 120 },
+      "locale": "en",
+      "expected": "About the PDF invoice.pdf:"
+    },
+    {
+      "name": "pt-br-image",
+      "attachment": { "kind": "image", "filename": "print.png", "mimeType": "image/png", "byteSize": 120 },
+      "locale": "pt-BR",
+      "expected": "Sobre esta imagem (print.png):"
+    },
+    {
+      "name": "en-image",
+      "attachment": { "kind": "image", "filename": "shot.png", "mimeType": "image/png", "byteSize": 120 },
+      "locale": "en-US",
+      "expected": "About this image (shot.png):"
+    }
+  ]
+}

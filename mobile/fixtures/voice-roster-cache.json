@@ -1,0 +1,209 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "initial-merge-sorts-by-recency-entry-tuca-name-id",
+      "initial": {
+        "serverId": "srv-1",
+        "accountKey": "acc-1",
+        "updatedAtMs": 0,
+        "entries": [],
+        "pinnedAgentIds": [],
+        "recentDmAt": {}
+      },
+      "remoteEntries": [
+        { "id": "b", "name": "Beta", "handle": "beta", "role": "Dev", "color": "sky", "archived": false },
+        { "id": "a2", "name": "Ágata", "handle": "agata2", "role": "Ops", "color": "amber", "archived": false },
+        { "id": "a1", "name": "Agata", "handle": "agata1", "role": "Ops", "color": "teal", "archived": false },
+        { "id": "tuca", "name": "Tuca", "handle": "tuca", "role": "Builder", "color": "indigo", "kind": "tuca", "archived": false },
+        { "id": "ent", "name": "Zed Entry", "handle": "zed", "role": "Lead", "color": "rose", "entry": true, "archived": false },
+        { "id": "rec", "name": "Recent", "handle": "recent", "role": "Sales", "color": "green", "archived": false, "dmConversationId": "dm-rec", "lastActivityAt": 9000 }
+      ],
+      "remoteDefaultAgentId": null,
+      "generatedAtMs": 10000,
+      "nowMs": 10000,
+      "expectedIds": ["rec", "ent", "tuca", "a1", "a2", "b"],
+      "expectedDefaultAgentId": "rec",
+      "expectedUpdatedAtMs": 10000,
+      "expectedPinned": [],
+      "expectedRecentDmAt": { "rec": 9000 }
+    },
+    {
+      "name": "merge-preserves-active-pins-and-drops-deleted-pins",
+      "initial": {
+        "serverId": "srv-1",
+        "accountKey": "acc-1",
+        "updatedAtMs": 5000,
+        "entries": [
+          { "id": "a", "name": "Alpha", "handle": "alpha", "role": "R", "color": "sky", "archived": false },
+          { "id": "gone", "name": "Gone", "handle": "gone", "role": "R", "color": "rose", "archived": false }
+        ],
+        "defaultAgentId": "a",
+        "pinnedAgentIds": ["gone", "b", "a"],
+        "recentDmAt": { "a": 8000, "gone": 9999 }
+      },
+      "remoteEntries": [
+        { "id": "a", "name": "Alpha", "handle": "alpha", "role": "R", "color": "sky", "archived": false, "lastActivityAt": 4000 },
+        { "id": "b", "name": "Beta", "handle": "beta", "role": "R", "color": "green", "archived": false, "lastActivityAt": 1000 }
+      ],
+      "remoteDefaultAgentId": null,
+      "generatedAtMs": 20000,
+      "nowMs": 20000,
+      "expectedIds": ["b", "a"],
+      "expectedDefaultAgentId": "b",
+      "expectedUpdatedAtMs": 20000,
+      "expectedPinned": ["b", "a"],
+      "expectedRecentDmAt": { "a": 8000, "b": 1000 }
+    },
+    {
+      "name": "merge-excludes-archived-and-drops-archived-pin",
+      "initial": {
+        "serverId": "srv-1",
+        "accountKey": "acc-1",
+        "updatedAtMs": 1000,
+        "entries": [],
+        "pinnedAgentIds": ["arch-1", "live-1"],
+        "recentDmAt": { "arch-1": 5000 }
+      },
+      "remoteEntries": [
+        { "id": "arch-1", "name": "Archived", "handle": "arch", "role": "R", "color": "graphite", "archived": true, "lastActivityAt": 9999 },
+        { "id": "live-1", "name": "Live", "handle": "live", "role": "R", "color": "sky", "archived": false }
+      ],
+      "remoteDefaultAgentId": "arch-1",
+      "generatedAtMs": 3000,
+      "nowMs": 3000,
+      "expectedIds": ["live-1"],
+      "expectedDefaultAgentId": "live-1",
+      "expectedUpdatedAtMs": 3000,
+      "expectedPinned": ["live-1"],
+      "expectedRecentDmAt": {}
+    },
+    {
+      "name": "merge-keeps-valid-remote-default-agent-id",
+      "initial": {
+        "serverId": "srv-1",
+        "accountKey": "acc-1",
+        "updatedAtMs": 0,
+        "entries": [],
+        "pinnedAgentIds": [],
+        "recentDmAt": {}
+      },
+      "remoteEntries": [
+        { "id": "a", "name": "Alpha", "handle": "alpha", "role": "R", "color": "sky", "archived": false, "lastActivityAt": 5000 },
+        { "id": "b", "name": "Beta", "handle": "beta", "role": "R", "color": "violet", "archived": false, "lastActivityAt": 1000 }
+      ],
+      "remoteDefaultAgentId": "b",
+      "generatedAtMs": 6000,
+      "nowMs": 6000,
+      "expectedIds": ["a", "b"],
+      "expectedDefaultAgentId": "b",
+      "expectedUpdatedAtMs": 6000,
+      "expectedPinned": [],
+      "expectedRecentDmAt": { "a": 5000, "b": 1000 }
+    },
+    {
+      "name": "merge-deduplicates-remote-entries-by-id-keeping-newest-activity",
+      "initial": {
+        "serverId": "srv-1",
+        "accountKey": "acc-1",
+        "updatedAtMs": 0,
+        "entries": [],
+        "pinnedAgentIds": [],
+        "recentDmAt": {}
+      },
+      "remoteEntries": [
+        { "id": "x", "name": "Old Name", "handle": "old", "role": "R", "color": "sky", "archived": false, "lastActivityAt": 1000 },
+        { "id": "x", "name": "New Name", "handle": "new", "role": "Lead", "color": "violet", "archived": false, "lastActivityAt": 4000 }
+      ],
+      "remoteDefaultAgentId": null,
+      "generatedAtMs": 5000,
+      "nowMs": 5000,
+      "expectedIds": ["x"],
+      "expectedDefaultAgentId": "x",
+      "expectedUpdatedAtMs": 5000,
+      "expectedPinned": [],
+      "expectedRecentDmAt": { "x": 4000 }
+    },
+    {
+      "name": "merge-idempotent-empty-remote-clears-stale-entries",
+      "initial": {
+        "serverId": "srv-1",
+        "accountKey": "acc-1",
+        "updatedAtMs": 1000,
+        "entries": [
+          { "id": "old", "name": "Old", "handle": "old", "role": "R", "color": "sky", "archived": false }
+        ],
+        "defaultAgentId": "old",
+        "pinnedAgentIds": ["old"],
+        "recentDmAt": { "old": 900 }
+      },
+      "remoteEntries": [],
+      "remoteDefaultAgentId": "old",
+      "generatedAtMs": 2000,
+      "nowMs": 2000,
+      "expectedIds": [],
+      "expectedDefaultAgentId": null,
+      "expectedUpdatedAtMs": 2000,
+      "expectedPinned": [],
+      "expectedRecentDmAt": {}
+    }
+  ],
+  "freshnessCases": [
+    { "name": "never-updated-is-expired", "updatedAtMs": 0, "nowMs": 1000, "expected": "expired" },
+    { "name": "negative-updated-is-expired", "updatedAtMs": -5, "nowMs": 1000, "expected": "expired" },
+    { "name": "just-updated-is-fresh", "updatedAtMs": 10000, "nowMs": 10000, "expected": "fresh" },
+    { "name": "slight-future-clock-skew-is-fresh", "updatedAtMs": 20000, "nowMs": 15000, "expected": "fresh" },
+    { "name": "just-under-fresh-ttl-is-fresh", "updatedAtMs": 10000, "nowMs": 309999, "expected": "fresh" },
+    { "name": "at-fresh-ttl-is-stale", "updatedAtMs": 10000, "nowMs": 310000, "expected": "stale" },
+    { "name": "just-under-stale-ttl-is-stale", "updatedAtMs": 10000, "nowMs": 86409999, "expected": "stale" },
+    { "name": "at-stale-ttl-is-expired", "updatedAtMs": 10000, "nowMs": 86410000, "expected": "expired" }
+  ],
+  "contextualStringCases": [
+    {
+      "name": "deduplicates-folded-excludes-archived-and-appends-fixed-names",
+      "entries": [
+        { "id": "a1", "name": "João Silva", "handle": "@joaosilva", "role": "Dev", "color": "sky", "sectorName": "Engenharia", "archived": false },
+        { "id": "a2", "name": "Lívia", "handle": "livia", "role": "PM", "color": "rose", "sectorName": "engenharia", "archived": false },
+        { "id": "a3", "name": "Joao", "handle": "joao", "role": "Dup", "color": "teal", "archived": false },
+        { "id": "a4", "name": "Arquivo", "handle": "arquivo", "role": "Old", "color": "graphite", "sectorName": "Legado", "archived": true }
+      ],
+      "extraAliases": {
+        "a1": ["Jota", "JOÃO"],
+        "a4": ["IgnoredAlias"]
+      },
+      "maxCount": 100,
+      "expected": ["João Silva", "Lívia", "Joao", "joaosilva", "Jota", "Engenharia", "Tucano", "Tuca"]
+    },
+    {
+      "name": "skips-first-names-shorter-than-3-scalars-and-respects-maxCount",
+      "entries": [
+        { "id": "a1", "name": "Al Mendes", "handle": "almendes", "role": "Ops", "color": "amber", "archived": false }
+      ],
+      "extraAliases": {},
+      "maxCount": 2,
+      "expected": ["Al Mendes", "almendes"]
+    }
+  ],
+  "lenientDecodeCases": [
+    {
+      "name": "partial-state-with-unknown-future-fields",
+      "json": "{\"serverId\":\"srv-z\",\"accountKey\":\"acc-z\",\"futureFlag\":true,\"entries\":[{\"id\":\"e1\",\"name\":\"Nia\",\"unknown\":123,\"avatarFinish\":\"fluffy\"}]}",
+      "expectedServerId": "srv-z",
+      "expectedAccountKey": "acc-z",
+      "expectedVersion": 1,
+      "expectedUpdatedAtMs": 0,
+      "expectedEntryCount": 1,
+      "expectedFirstAvatarFinish": "felt"
+    },
+    {
+      "name": "minimal-empty-object-uses-safe-defaults",
+      "json": "{}",
+      "expectedServerId": "",
+      "expectedAccountKey": "",
+      "expectedVersion": 1,
+      "expectedUpdatedAtMs": 0,
+      "expectedEntryCount": 0,
+      "expectedFirstAvatarFinish": null
+    }
+  ]
+}
