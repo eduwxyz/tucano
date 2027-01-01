@@ -374,7 +374,7 @@ describe('a site that refuses the server', () => {
   })
 
   it('tells the agent how the person can lend theirs, only on a server and only when there is none', async () => {
-    expect(await site({ lets: ['home'] }).open()).toMatch(/Usar a internet deste computador|Use this computer’s internet/)
+    expect(await site({ lets: ['home'] }).open()).toMatch(/Abrir sites por esta internet|Open sites through this internet/)
     expect(await site({ lets: ['home'], server: false }).open()).not.toMatch(/internet deste computador|this computer’s internet/)
     const s = site({ lets: ['home'] })
     await s.open()

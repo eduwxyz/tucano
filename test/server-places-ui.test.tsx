@@ -20,7 +20,6 @@ vi.mock('../src/renderer/src/store', async (original) => {
 const real = await vi.importActual<typeof import('../src/renderer/src/store')>('../src/renderer/src/store')
 const { createRoot } = await import('react-dom/client')
 const { WorkspaceMenu } = await import('../src/renderer/src/components/Workspaces')
-const { SettingsWhere } = await import('../src/renderer/src/components/Pages')
 
 const places: DesktopPlaces = {
   workspaces: [
@@ -92,7 +91,7 @@ describe("a server's page in the desktop app", () => {
 
   it('tells the app it draws the way back once it has the places, and stops when the menu goes', async () => {
     await onServer()
-    expect(desk.own).toHaveBeenCalledWith(true)
+    expect(desk.own).toHaveBeenCalledWith(true, 'Kobi') // and what it is called, for the app's lists
     await act(async () => root.render(<div />))
     expect(desk.own).toHaveBeenLastCalledWith(false)
   })
@@ -159,7 +158,8 @@ describe("the desktop app's own menu", () => {
     expect(logo.textContent).toBe('')
     const button = logo.parentElement!
     const name = button.querySelector('.workspace__name')!
-    expect([...button.children].indexOf(logo)).toBeLessThan([...button.children].indexOf(name))
+    const order = [...button.querySelectorAll('*')]
+    expect(order.indexOf(logo)).toBeLessThan(order.indexOf(name))
 
     await act(async () => root.render(<div />))
     const plain = await withHeader()
@@ -188,7 +188,7 @@ describe("the desktop app's own menu", () => {
     Object.assign(window, { tucano: { workspaces: { list: async () => list, subscribe: () => () => {} }, servers } })
     await act(async () => root.render(<WorkspaceMenu />))
     await settle()
-    expect(document.querySelector('.workspace__where')).toBeNull()
+    expect(document.querySelector('.workspace__where')!.textContent).toBe('Neste Mac')
     await click(document.querySelector('.workspace-picker__button')!)
     expect(labels().slice(0, 2)).toEqual(['Neste computador', 'Servidores'])
   })
@@ -226,26 +226,6 @@ describe("the desktop app's own menu", () => {
     await mountList({ selected: 'w1', workspaces: [row('w1', 'Alpha', good)] })
     expect(tileOf('Alpha').querySelector('img')?.getAttribute('src')).toBe(good)
     expect(tileOf('Alpha').textContent).toBe('')
-  })
-})
-
-describe("a server's settings", () => {
-  it('say whose they are, and in the desktop app open the computer’s own', async () => {
-    const openLending = vi.fn()
-    Object.assign(window, { tucano: { openLending } })
-    Object.assign(globalThis, { location: { host: 'kobi.tucano.pro' } })
-    await act(async () => root.render(<SettingsWhere />))
-    const note = document.querySelector('.settings-where')!
-    expect(note.textContent).toContain('Estes ajustes são do servidor kobi.tucano.pro')
-    expect(note.textContent).toContain('emprestá-lo aos agentes')
-    await click(note.querySelector('button')!)
-    expect(openLending).toHaveBeenCalled()
-  })
-
-  it('in a browser, with nothing to open', async () => {
-    Object.assign(window, { tucano: {} })
-    await act(async () => root.render(<SettingsWhere />))
-    expect(document.querySelector('.settings-where button')).toBeNull()
   })
 })
 

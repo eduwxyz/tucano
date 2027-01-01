@@ -25,7 +25,7 @@ const ana: Person = { id: 'ana', name: 'Ana', role: 'owner', about: '' }
 const lia: Agent = { id: 'a1', name: 'Lia', handle: 'lia', role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'auto', computer: false, archived: false, owner: 'ana' }
 
 let root: Root
-const show = async (node: React.ReactNode, agents = [lia], tab = 'ferramentas'): Promise<void> => {
+const show = async (node: React.ReactNode, agents = [lia], tab = 'internet'): Promise<void> => {
   const base = getState()
   fake = { ...base, ready: true, people: [ana], you: 'ana', agents, connectors: [], tabs: { agent: tab }, settings: { ...base.settings, engines: { ...base.settings.engines, claude: { installed: true, loggedIn: true } } } }
   await act(async () => root.render(node))
@@ -35,7 +35,7 @@ const flip = async (label: string): Promise<void> => {
   const sw = document.querySelector(`[role="switch"][aria-label="${label}"]`)!
   await act(async () => void sw.dispatchEvent(new window.Event('click', { bubbles: true })))
 }
-const head = (): string => document.querySelector('.agent-hero')?.textContent ?? ''
+const head = (): string => document.querySelector('.set-head')?.textContent ?? ''
 
 beforeEach(() => (root = createRoot(document.getElementById('root')!)))
 afterEach(async () => {
@@ -65,7 +65,7 @@ describe("an agent's page saves by itself", () => {
   })
 
   it('what is typed waits for a pause, then goes in one save', async () => {
-    await show(<AgentPage id="a1" />, [lia], 'perfil')
+    await show(<AgentPage id="a1" />, [lia], '')
     const role = document.querySelector('input[placeholder="Ex.: Engenharia"]')!
     // Typing, as the field's handler gets it, with the field focused (that's what makes the page wait).
     const props = Object.entries(role).find(([k]) => k.startsWith('__reactProps'))![1] as { onChange: (e: unknown) => void }

@@ -1,5 +1,5 @@
-// Settings › Servers, lending this computer: on, what's left sits right under the switch (a folder, asked for at
-// once when there's none, and the agents, picked on the server in one click).
+// Settings › Computer on the desktop app: one server's page, where this computer is lent to it. On, the agents are one
+// click away on the server; the folders are asked for at once when there are none; its internet is a switch of its own.
 import { parseHTML } from 'linkedom'
 import { act } from 'react'
 import type { Root } from 'react-dom/client'
@@ -24,23 +24,26 @@ vi.mock('../src/renderer/src/rpc', () => ({ call: (m: string, p?: { path?: strin
 vi.mock('../src/renderer/src/components/Dialogs', async (original) => ({ ...(await original<object>()), confirmDialog: vi.fn(async () => true) }))
 const { getState } = await import('../src/renderer/src/store')
 const { createRoot } = await import('react-dom/client')
-const { ServersCard } = await import('../src/renderer/src/components/Servers')
+await import('../src/renderer/src/components/Servers')
+const { EnterServer, ServerPage, ServersList } = await import('../src/renderer/src/components/Computers')
 
 let root: Root
-const api = { list: vi.fn(), pair: vi.fn(), open: vi.fn(), local: vi.fn(), forget: vi.fn(), setNode: vi.fn(), openAgents: vi.fn(), onChanged: () => () => {} }
-const render = async (o: { node: boolean; state?: 'connected' | 'connecting'; folders?: string[]; pick?: string | null }): Promise<string> => {
-  info = { apps: [], folders: o.folders ?? [], links: o.state ? [{ serverId: 's1', origin: 'https://ana.example.com', state: o.state }] : [] }
-  api.list.mockResolvedValue([{ id: 's1', name: 'ana.example.com', origin: 'https://ana.example.com', open: false, node: o.node }])
+const ORIGIN = 'https://ana.example.com'
+const api = { list: vi.fn(), pair: vi.fn(), open: vi.fn(), local: vi.fn(), forget: vi.fn(), setNode: vi.fn(), setNet: vi.fn(), openAgents: vi.fn(), onChanged: () => () => {} }
+const open = vi.fn()
+const settle = (): Promise<void> => act(async () => new Promise((r) => setTimeout(r, 5)))
+const line = (name: string): Element | undefined => [...document.querySelectorAll('.set-line')].find((l) => l.querySelector('strong')?.textContent === name)
+const render = async (o: { node?: boolean; net?: boolean; label?: string; state?: 'connected' | 'connecting'; folders?: string[]; nets?: NodeInfo['nets']; pick?: string | null }, what: 'page' | 'list' = 'page'): Promise<void> => {
+  info = { apps: [], folders: o.folders ?? [], links: o.state ? [{ serverId: 's1', origin: ORIGIN, state: o.state }] : [], ...(o.nets ? { nets: o.nets } : {}) }
+  api.list.mockResolvedValue([{ id: 's1', name: 'ana.example.com', ...(o.label ? { label: o.label } : {}), origin: ORIGIN, open: false, node: !!o.node, net: !!o.net }])
   Object.assign(window, { tucano: { servers: api, pickFolder: vi.fn(async () => o.pick ?? null) } })
   fake = { ...getState(), ready: true, defaultWorkspace: true, node: info }
-  await act(async () => root.render(<ServersCard />))
-  await act(async () => new Promise((r) => setTimeout(r, 5)))
-  return document.querySelector('.server-lend')?.textContent ?? ''
+  await act(async () => root.render(what === 'page' ? <ServerPage key={String(o.net)} id="s1" open={open} onGone={() => {}} /> : <ServersList open={open} />))
+  await settle()
 }
-const press = async (name: string): Promise<void> => {
-  const b = [...document.querySelectorAll('.server-lend button')].find((x) => x.textContent === name || x.getAttribute('aria-label') === name)!
-  await act(async () => void b.dispatchEvent(new window.Event('click', { bubbles: true })))
-  await act(async () => new Promise((r) => setTimeout(r, 5)))
+const press = async (el: Element | null | undefined): Promise<void> => {
+  await act(async () => void el!.dispatchEvent(new window.Event('click', { bubbles: true })))
+  await settle()
 }
 
 beforeEach(() => (root = createRoot(document.getElementById('root')!)))
@@ -49,59 +52,70 @@ afterEach(async () => {
   vi.clearAllMocks()
 })
 
+describe('the servers on the list', () => {
+  it("go by what their people call them, with the address under it, and lead to the server's page", async () => {
+    await render({ label: 'Costa Lima', node: true }, 'list')
+    expect(line('Costa Lima')!.textContent).toContain('ana.example.com · usa este computador')
+    await press(line('Costa Lima'))
+    expect(open).toHaveBeenCalledWith('srv:s1')
+  })
+
+  it('one never opened yet goes by its address', async () => {
+    await render({}, 'list')
+    expect(line('ana.example.com')).toBeDefined()
+  })
+})
+
 describe('lending this computer to a server', () => {
+  const SWITCH = 'Os agentes de lá usam este computador'
+
   it('turned on with no folder lent: asks for the first one right away', async () => {
-    await render({ node: false, pick: '/Users/ana/dev/loja' })
-    await press('Deixar ana.example.com usar este computador')
+    await render({ pick: '/Users/ana/dev/loja' })
+    await press(line(SWITCH)!.querySelector('[role="switch"]'))
     expect(api.setNode).toHaveBeenCalledWith('s1', true)
     expect(call).toHaveBeenCalledWith('addNodeFolder', { path: '/Users/ana/dev/loja' })
   })
 
-  it('on: the folders and the agents right under the switch, the agents one click away on the server', async () => {
-    const t = await render({ node: true, state: 'connected', folders: ['/Users/ana/dev/loja'] })
-    expect(t).toContain('Pastas: ~/dev/loja')
-    expect(t).toContain('Escolha, no servidor, os agentes que usam este computador')
-    await press('Escolher os agentes')
+  it('on: how the line is, the folders, and the agents one click away on the server', async () => {
+    await render({ node: true, state: 'connected', folders: ['/Users/ana/dev/loja'] })
+    expect(line(SWITCH)!.textContent).toContain('conectado agora')
+    expect(line('Pastas, programas e histórico')!.textContent).toContain('~/dev/loja')
+    await press(line('Quem usa')!.querySelector('button'))
     expect(api.openAgents).toHaveBeenCalledWith('s1')
-  })
-
-  it('on with no folder: says so, with the button to lend one', async () => {
-    const t = await render({ node: true, state: 'connected', pick: '/Users/ana/docs' })
-    expect(t).toContain('Nenhuma pasta ainda')
-    await press('Emprestar uma pasta')
-    expect(call).toHaveBeenCalledWith('addNodeFolder', { path: '/Users/ana/docs' })
-  })
-
-  it('its internet is a switch of its own: asked once, then how the line is and which sites went through', async () => {
-    const setNet = vi.fn()
-    const net = async (on: boolean, nets: NodeInfo['nets'] = []): Promise<string> => {
-      info = { apps: [], folders: [], links: [], nets }
-      api.list.mockResolvedValue([{ id: 's1', name: 'ana.example.com', origin: 'https://ana.example.com', open: false, node: false, net: on }])
-      Object.assign(window, { tucano: { servers: { ...api, setNet } } })
-      fake = { ...getState(), ready: true, defaultWorkspace: true, node: info }
-      await act(async () => root.render(<ServersCard key={String(on)} />))
-      await act(async () => new Promise((r) => setTimeout(r, 5)))
-      return document.querySelectorAll('.server-lend')[1]?.textContent ?? ''
-    }
-    expect(await net(false)).toContain('Só nos seus pedidos')
-    await press('Usar a internet deste computador')
-    expect(setNet).toHaveBeenCalledWith('s1', true)
-    expect(api.setNode).not.toHaveBeenCalled()
-    const at = 1
-    const on = await net(true, [{ status: { serverId: 's1', origin: 'https://ana.example.com', state: 'connected' }, bytes: 5_300_000, pages: ['reddit.com', 'olx.com.br'], sites: [{ host: 'alb.reddit.com', at, ok: true }, { host: 'www.reddit.com', at, ok: true }, { host: 'www.olx.com.br', at, ok: true }] }])
-    expect(on).toContain('Ligado')
-    expect(on).toContain('5.3 MB desde que o app abriu. Últimos sites: reddit.com, olx.com.br')
   })
 
   it('not connected yet: the agents wait for the line', async () => {
     await render({ node: true, state: 'connecting', folders: ['/Users/ana/dev/loja'] })
-    const b = [...document.querySelectorAll('.server-lend button')].find((x) => x.textContent === 'Escolher os agentes')!
-    expect(b.hasAttribute('disabled')).toBe(true)
+    expect(line('Quem usa')!.querySelector('button')!.hasAttribute('disabled')).toBe(true)
   })
 
-  it('off: nothing more than the switch', async () => {
-    const t = await render({ node: false })
-    expect(t).not.toContain('Escolher os agentes')
-    expect(t).not.toContain('Nenhuma pasta ainda')
+  it('off: nothing of what it would use shows', async () => {
+    await render({})
+    expect(line('Quem usa')).toBeUndefined()
+    expect(line('Pastas, programas e histórico')).toBeUndefined()
   })
+
+  it('its internet is a switch of its own, and says which sites went through', async () => {
+    const at = 1
+    await render({})
+    const net = 'Abrir sites por esta internet'
+    await press(line(net)!.querySelector('[role="switch"]'))
+    expect(api.setNet).toHaveBeenCalledWith('s1', true)
+    expect(api.setNode).not.toHaveBeenCalled()
+    await render({ net: true, nets: [{ status: { serverId: 's1', origin: ORIGIN, state: 'connected' }, bytes: 5_300_000, pages: ['reddit.com', 'olx.com.br'], sites: [{ host: 'www.reddit.com', at, ok: true }] }] })
+    expect(line(net)!.textContent).toContain('5.3 MB desde que o app abriu. Últimos sites: reddit.com, olx.com.br')
+  })
+})
+
+it('a link that no longer works says why, and stays to be changed', async () => {
+  Object.assign(window, { tucano: { servers: { ...api, pair: vi.fn(async () => 'used') } } })
+  const done = vi.fn()
+  await act(async () => root.render(<EnterServer onDone={done} />))
+  const input = document.querySelector('.set-link input')!
+  const props = Object.entries(input).find(([k]) => k.startsWith('__reactProps'))![1] as { onChange: (e: unknown) => void }
+  await act(async () => props.onChange({ target: { value: 'https://ana.example.com/?code=abcdefghijklmnop' } }))
+  await act(async () => void document.querySelector('form')!.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
+  await settle()
+  expect(document.querySelector('.note--error')!.textContent).toBeTruthy()
+  expect(done).not.toHaveBeenCalled()
 })

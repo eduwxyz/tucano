@@ -102,6 +102,14 @@ describe('HomeLink', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it('opens for the owner alone: a member’s key gets nothing', async () => {
+    const port = await link.start(47350, '127.0.0.1')
+    const key = (await core.deviceKey('x'))!
+    expect((await call(port, '/nothing', { cookie: key })).status).not.toBe(401)
+    core.auth = async () => ({ id: 'bia', name: 'Bia', role: 'member' }) as Person
+    for (const path of ['/events', '/rpc', '/artifact/a/b.html']) expect((await call(port, path, { cookie: key })).status).toBe(401)
+  })
+
   it('pairs the phone once with a code, over the pinned certificate', async () => {
     const port = await link.start(47350, '127.0.0.1')
     const { link: qr } = link.makeCode()

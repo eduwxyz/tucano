@@ -162,11 +162,11 @@ describe("a gateway of the person's own", () => {
 
 describe('the settings page', () => {
   const pages = readFileSync(join(__dirname, '../src/renderer/src/components/Pages.tsx'), 'utf8')
+  const settingsWindow = readFileSync(join(__dirname, '../src/renderer/src/components/Settings.tsx'), 'utf8')
+  const subject = (id: string): string => settingsWindow.slice(settingsWindow.indexOf(`<Subject id="${id}"`), settingsWindow.indexOf('</Subject>', settingsWindow.indexOf(`<Subject id="${id}"`)))
 
   it('renders the uses inside the Classifiers subject, through one loop', () => {
-    const at = pages.indexOf('<SectionAnchor id="models-classifiers"')
-    expect(at).toBeGreaterThan(-1)
-    expect(pages.slice(at, pages.indexOf('</SectionAnchor>', at))).toContain('<ClassifierUsesCard />')
+    expect(subject('models-classifiers')).toContain('<ClassifierUsesCard />')
     const body = pages.slice(pages.indexOf('export function ClassifierUsesCard'), pages.indexOf('export function BrowserClickCard'))
     expect(body).toContain('CLASSIFIER_JOBS.map((job) =>')
     expect(body).not.toContain('<Toggle')

@@ -201,6 +201,7 @@
 }
 .panel-card__rating button {
   height: 52px;
+  text-align: center;
   border-radius: 14px;
   background: var(--bubble);
   color: var(--text);

@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import { L } from '../../../../../shared/lang'
 import type { Person } from '../../../../../shared/types'
+import { ownClick } from '../../../repeat-click'
 import { removePerson, toast, useStore } from '../../../store'
 import { Icon } from '../../ui'
 import { message as errorText } from '../../Invite'
@@ -49,7 +50,8 @@ export function RemoveSheet({ person, onClose, onDone }: { person: Person; onClo
         <button type="button" className="lv-btn lv-btn--tall" onClick={onClose}>
           {L('ui.leve.team.peopleRemove.cancel')}
         </button>
-        <button type="button" className="lv-btn lv-btn--tall lvt-pbad" disabled={busy} onClick={remove}>
+        {/* The sheet opens over the button pressed: the second click of a double click there may land on this one. */}
+        <button type="button" className="lv-btn lv-btn--tall lvt-pbad" disabled={busy} onClick={ownClick(remove)}>
           {L('ui.leve.team.peopleRemove.removeName', { name })}
         </button>
       </div>

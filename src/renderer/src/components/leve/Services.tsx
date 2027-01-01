@@ -11,7 +11,7 @@ import { addConnector, amAdmin, amOwner, authorizeConnector, connectMyAccount, g
 import { isTeam, type ConnectorScope } from '../../../../shared/types'
 import { CatalogLogo, ConnectorTile, useMyAccount, usesToken } from '../ConnectorStore'
 import { confirmDialog } from '../Dialogs'
-import { ConnectorsPage } from '../Pages'
+import { ConnectorsPage } from '../Connectors'
 import { Icon } from '../ui'
 import { Back, PageHead } from './Leve'
 import { Choice, PersonFace, firstName } from './team/bits'

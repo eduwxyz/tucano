@@ -1,7 +1,7 @@
 # Autonomia
 > Quanto cada agente faz sozinho: os níveis, o que ainda pede em Sem travas, a proteção contra texto de fora.
 
-Escolha na página do agente, em **Autonomia**, ou pra todos em **Configurações › Agentes** › **Autonomia**. O que está na página do agente vale mais. Ler e investigar nunca pede.
+Escolha pra todos em **Configurações › Regras do time** (Settings › Team rules), ou só pra um na página dele, em **Até onde vai sozinho**, que vale mais. Embaixo da regra do time aparece quem está fora dela. Ler e investigar nunca pede.
 
 ## Os níveis
 - **Cuidadoso**: pede antes de qualquer coisa que mude algo.

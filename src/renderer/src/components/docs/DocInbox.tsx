@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import type { InboxDoc, InboxDocDate } from '../../../../shared/docs'
+import { ownClick } from '../../repeat-click'
 import { call } from '../../rpc'
 import { navigate, toast } from '../../store'
 import { message } from '../Invite'
@@ -93,13 +94,13 @@ function DateCard({ item }: { item: InboxDocDate }): ReactNode {
         </div>
       </div>
       <div className="dc-decide__acts dc-ib__acts">
-        <button className="btn btn--sm btn--primary" disabled={busy !== null} onClick={remind}>
+        <button className="btn btn--sm btn--primary" disabled={busy !== null} onClick={ownClick(remind)}>
           {busy === 'remind' ? L('ui.docs.docInbox.creating') : L('ui.docs.docInbox.createReminder')}
         </button>
         <button className="btn btn--sm" onClick={open}>
           {L('ui.docs.docInbox.open')}
         </button>
-        <button className="btn btn--sm btn--ghost" disabled={busy !== null} onClick={dismiss}>
+        <button className="btn btn--sm btn--ghost" disabled={busy !== null} onClick={ownClick(dismiss)}>
           {L('ui.docs.docInbox.ignore')}
         </button>
       </div>

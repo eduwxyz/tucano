@@ -36,9 +36,21 @@ function makeClock(ms: number) {
 }
 
 const clocks = new Map<number, ReturnType<typeof makeClock>>()
-export function useVisibleClock(on: boolean, ms = 1000): number {
+function useClock(on: boolean, ms: number, read: (now: number) => number): number {
   let clock = clocks.get(ms)
   if (!clock) clocks.set(ms, (clock = makeClock(ms)))
   const subscribe = useCallback((l: () => void) => (on ? clock.subscribe(l) : () => {}), [on, clock])
-  return useSyncExternalStore(subscribe, clock.read, clock.read)
+  const value = (): number => read(clock.read())
+  return useSyncExternalStore(subscribe, value, value)
+}
+
+const same = (now: number): number => now
+export function useVisibleClock(on: boolean, ms = 1000): number {
+  return useClock(on, ms, same)
+}
+
+// Midnight of today, where the person is: draws again only when the day turns.
+const midnight = (now: number): number => new Date(now).setHours(0, 0, 0, 0)
+export function useVisibleDay(on: boolean): number {
+  return useClock(on, 60_000, midnight)
 }

@@ -29,6 +29,14 @@ function allLent(s: Parameters<typeof lentComputersOf>[0]): LentComputer[] {
   })
 }
 
+// One computer's page in Settings › Computer, by its connector (Settings.tsx), and the one to open for "Pick the
+// agents" in the app: the viewer's that is connected. With none or several, '': the list of them.
+export const PC = 'pc:'
+export function lentPage(s: Parameters<typeof lentComputersOf>[0]): string {
+  const on = allLent(s).filter((c) => c.mine && c.on)
+  return on.length === 1 ? `${PC}${on[0]!.id}` : ''
+}
+
 // What an agent is missing of the computers it may use: the ones not connected (`off`), and the viewer's own that are
 // connected without it having access (`instead`): most likely the same computer, from a newer connection. One whose
 // person has another of the same name on, that the agent already uses, isn't missed.

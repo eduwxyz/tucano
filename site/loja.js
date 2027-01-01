@@ -198,7 +198,7 @@ async function publish(request, env) {
   // A version still waiting is replaced by the new one: the review sees only the latest.
   await update(env, `loja_versions?item=eq.${target.id}&status=eq.pending`, { status: 'withdrawn' })
   const version = await insert(env, 'loja_versions', { item: target.id, version: (last?.version || 0) + 1, data: item, lang, category, flags })
-  await update(env, `loja_items?id=eq.${target.id}`, { updated_at: new Date().toISOString(), removed_at: null, ...(asked !== undefined ? { official: asked } : {}) })
+  await update(env, `loja_items?id=eq.${target.id}`, { updated_at: new Date().toISOString(), ...(asked !== undefined ? { official: asked } : {}) })
   const slug = b?.slug || (await rows(env, `loja_items?id=eq.${target.id}&select=slug`))[0].slug
   if (env.LEADS_TO) await send(env, { to: env.LEADS_TO, subject: `Loja: ${official ? '[OFICIAL] ' : ''}${item.title} (v${version.version}) espera revisão`, text: `${me.name || me.email} mandou "${item.title}" (${kind}, ${lang}).\n\nAvisos da conferência:\n${flags.map((f) => '- ' + f.text).join('\n') || '- nenhum'}\n\nA fila: https://tucano.sh/api/loja/painel` })
   return json(200, { slug, version: version.version, status: 'pending', flags })
@@ -213,7 +213,7 @@ async function withdraw(request, env) {
   const item = (await rows(env, `loja_items?slug=eq.${b.slug}&select=id,owner`))?.[0]
   if (!item || (item.owner !== me.id && !me.admin)) return json(404, { error: 'not yours' })
   await update(env, `loja_versions?item=eq.${item.id}&status=eq.pending`, { status: 'withdrawn' })
-  await update(env, `loja_items?id=eq.${item.id}`, { removed_at: new Date().toISOString() })
+  await update(env, `loja_items?id=eq.${item.id}`, { approved_version: null, removed_at: new Date().toISOString() })
   if (typeof caches !== 'undefined') await caches.default.delete(new Request('https://tucano.sh/api/loja/catalogo'))
   return json(200, { ok: true })
 }
