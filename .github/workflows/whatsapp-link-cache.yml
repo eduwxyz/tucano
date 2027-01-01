@@ -1,0 +1,39 @@
+# Builds the WhatsApp link program (native/whatsapp, Go) once, on main, and keeps it for the Linux and
+# Windows installers (linux.yml, windows.yml): a minute of each Windows build and half of one of each
+# Linux build went to a program that rarely changes. Pure Go, so this one Linux machine builds it for
+# all of them, byte for byte what each would build.
+# Only main can write what a release reads: a pull request's cache stays with that pull request.
+# It runs on every push so the cache is never a week without use, when GitHub deletes it.
+name: WhatsApp link cache
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: key
+        run: echo "key=$(node scripts/whatsapp-link.mjs key)" >> "$GITHUB_OUTPUT"
+      - id: link
+        uses: actions/cache@v5
+        with:
+          path: build/whatsapp
+          key: whatsapp-link-${{ steps.key.outputs.key }}
+          enableCrossOsArchive: true
+      - if: steps.link.outputs.cache-hit != 'true'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: native/whatsapp/go.mod
+          cache: false
+      - if: steps.link.outputs.cache-hit != 'true'
+        run: |
+          node scripts/whatsapp-link.mjs linux x64
+          node scripts/whatsapp-link.mjs linux arm64
+          node scripts/whatsapp-link.mjs win x64
