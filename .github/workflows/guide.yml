@@ -41,11 +41,19 @@ jobs:
       TUCANO_QUICK_TESTS: ${{ github.event_name == 'pull_request' && '1' || '' }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - id: node
+        uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
+          package-manager-cache: false
+      # The node_modules that ci.yml keeps: the same key.
+      - id: modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package.json', 'package-lock.json', 'vendor/**') }}
+      - if: steps.modules.outputs.cache-hit != 'true'
+        run: npm ci
       - run: >-
           npx vitest run
           test/guide.test.ts
