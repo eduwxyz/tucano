@@ -162,7 +162,7 @@ const status = (codes: string): string =>
 const AUTH = new RegExp(
   `${status(
     "401"
-  )}|\\b401 Unauthorized|authentication_error|invalid[ _-]?(x-)?api[ _-]?key|run \`?\\/login|not (logged|signed) in|log ?in again|oauth token has expired|token (has )?expired|invalid authentication credentials|no authentication information|authentication token validation failed|\\bunauthorized\\b`,
+  )}|\\b401 Unauthorized|authentication_error|invalid[ _-]?(x-)?api[ _-]?key|run \`?\\/login|not (logged|signed) in|log ?in again|oauth (token|session) (has )?expired|failed to authenticate|not authenticated|login required|sign in again|\\binvalid_grant\\b|token (has )?expired|invalid authentication credentials|no authentication information|authentication token validation failed|authentication (failed|required)|\\bunauthorized\\b`,
   "i"
 );
 // The plan ran out. The engines share it: a reserve model takes over on the same words.
@@ -190,6 +190,14 @@ const BUSY = /SQLITE_BUSY|database is locked/i;
 export const passes = (e: unknown): boolean => {
   const raw = message(e);
   return !AUTH.test(raw) && (OUT_OF_QUOTA.test(raw) || OFFLINE.test(raw) || SLOW.test(raw) || DOWN.test(raw) || BUSY.test(raw));
+};
+// A model that can't take a reply at all, whatever is asked of it: its plan ran out, its login went, or the
+// service behind it is down. Then a reserve takes the reply (src/core/runs.ts). Not the network: that is this
+// computer's, and no other model would answer either.
+export type ModelOut = "quota" | "signed_out" | "down";
+export const modelOut = (e: unknown): ModelOut | undefined => {
+  const raw = message(e);
+  return OUT_OF_QUOTA.test(raw) ? "quota" : AUTH.test(raw) ? "signed_out" : DOWN.test(raw) ? "down" : undefined;
 };
 // When the plan frees up again, as the CLI said it: "resets 5pm", "will reset at 3pm",
 // "try again in 6.5s". Up to the end of the sentence; "try again later" says no time.
@@ -349,8 +357,10 @@ export function errorKind(e: unknown): ErrorCode {
 }
 
 // No internet (or the other side didn't answer), as opposed to a refusal or a bug.
-export const offline = (e: unknown): boolean =>
-  OFFLINE.test(message(e)) || SLOW.test(message(e));
+export const offline = (e: unknown): boolean => {
+  const raw = message(e);
+  return !AUTH.test(raw) && (OFFLINE.test(raw) || SLOW.test(raw));
+};
 
 // The first sentence, for a notification: "O Claude Code saiu da sua conta."
 export function firstSentence(text: string): string {

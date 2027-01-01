@@ -39,7 +39,7 @@ let root: Root
 beforeEach(() => {
   saved.length = 0
   const base = getState()
-  fake = { ...base, ready: true, people: [ana], you: 'ana', agents: [lia], connectors: [], tabs: {}, settings: { ...base.settings, accounts: [work], engines: { ...base.settings.engines, claude: ready, codex: ready } } }
+  fake = { ...base, ready: true, people: [ana], you: 'ana', agents: [lia], connectors: [], tabs: { agent: 'modelo' }, settings: { ...base.settings, accounts: [work], engines: { ...base.settings.engines, claude: ready, codex: ready } } }
   root = createRoot(document.getElementById('root')!)
 })
 afterEach(async () => {

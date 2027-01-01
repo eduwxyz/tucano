@@ -1,6 +1,7 @@
 // Publishing is the only part of the Loja that asks for the Tucano account (Account.tsx). The window
 // never sees a session token.
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
+import { ownClick } from '../../repeat-click'
 import { L } from '../../../../shared/lang'
 import { fromData, type StoreAccount, type StorePublication } from '../../../../shared/store-data'
 import { call } from '../../rpc'
@@ -211,7 +212,7 @@ export function MineShelf({ items, error, reload }: { items: StorePublication[] 
                   <>
                     <p>{L('ui.store.community.confirm')}</p>
                     <button className="btn" disabled={busy} onClick={() => setConfirm('')}>{L('ui.store.review.cancel')}</button>
-                    <button className="btn btn--danger" disabled={busy} onClick={() => void withdraw(item.slug)}>{L('ui.store.community.withdraw')}</button>
+                    <button className="btn btn--danger" disabled={busy} onClick={ownClick(() => void withdraw(item.slug))}>{L('ui.store.community.withdraw')}</button>
                   </>
                 ) : (
                   <>

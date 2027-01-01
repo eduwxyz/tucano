@@ -155,7 +155,7 @@ Na primeira vez que o Tucano guardar uma senha de conector, o macOS pergunta se 
 
 No Linux e no Windows, use **Ctrl** no lugar do **⌘**. Fechar a janela deixa o Tucano rodando na bandeja do sistema, perto do relógio (rotinas e gatilhos continuam); pra encerrar, use o ícone da bandeja.
 
-- **Conectar uma ferramenta:** **Conectores → Adicionar**, cole o endereço do servidor MCP. Os com OAuth abrem o navegador; os outros pedem um token. Depois, na página de cada agente, escolha o acesso dele a cada conector.
+- **Conectar uma ferramenta:** **Conectores**, ache o serviço e aperte **Conectar**, ou crie um **Conector personalizado** com o endereço de um servidor MCP. Os com OAuth abrem o navegador; os outros pedem um token. Depois, marque quais agentes vão usar.
 - **Agentes arquivados** saem da barra lateral e param de responder, mas o histórico e os recibos ficam. Eles aparecem em **Arquivados**, pra reativar.
 - **Aprovar pelo celular:** conecte o bot do Telegram em **Configurações → Celular**; aprovações e perguntas chegam com os botões.
 - **Missões**, na barra lateral, levam você pelo resto fazendo: falar com o seu agente, aprovar algo, conectar uma conta, montar um segundo agente, deixar algo no automático, guardar algo que importa.

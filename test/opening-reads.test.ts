@@ -149,7 +149,8 @@ describe('what an opening holds', () => {
         return n
       })
     }
-    expect(asked(8)).toEqual(asked(1))
+    // From 2: by then each conversation has had an approval of each kind, and is read once however many follow.
+    expect(asked(16)).toEqual(asked(2))
   })
 })
 

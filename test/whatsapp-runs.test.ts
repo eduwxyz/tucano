@@ -176,6 +176,22 @@ describe('a message that would go alone, after something from outside', () => {
   })
 })
 
+describe('work nobody asked for (src/core/stale.ts)', () => {
+  it('waits for a person even where the agent answers every conversation alone', async () => {
+    db.saveAgent(vendas({ autonomy: 'free', outsideGuard: false }))
+    const out = await runner([['whatsapp_read', { number: numberId, chat: ANA }], send(ANA, 'chegou no 38')]).bring({ agent: db.agent('ag')!, conversationId: 'dm', person: db.owner(), task: 'chegou', reach: { sources: [] }, may: () => true })
+    expect(out.state).toBe('said')
+    expect(sent()).toEqual([])
+    expect(db.approvals()[0]).toMatchObject({ connectorId: 'whatsapp', tool: 'whatsapp_send', state: 'pending', args: { chat_id: ANA } })
+  })
+  it('reads what the contact wrote between two moments, and who wrote it', () => {
+    const [m] = wa.between(chatKey(numberId, ANA), 0, Date.now() + 1_000)
+    expect(m).toMatchObject({ who: 'Ana', mine: false })
+    expect(wa.between(chatKey(numberId, ANA), m!.at, Date.now() + 1_000)).toEqual([])
+    expect(wa.between('nada', 0, Date.now())).toEqual([])
+  })
+})
+
 describe('the agent\'s own rules for sending', () => {
   it('"never" refuses the message and asks nothing', async () => {
     db.saveAgent(vendas({ actionRules: { send: 'off' } }))

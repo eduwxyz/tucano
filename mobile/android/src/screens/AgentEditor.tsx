@@ -5,6 +5,8 @@ import { Route } from '../app/Nav';
 import { Refusal, useStore } from '../app/Store';
 import { at, deepEqual, obj, plain, randomUUID, type Agent, type JSON, type Message } from '../core/Models';
 import { Org } from '../core/Org';
+import { replacedCards } from '../core/Cards';
+import { DEFAULT_FACE, avatarIdOf, hasPlush, type AvatarFinish } from '../core/Plush';
 import { avatars } from '../generated/avatar';
 import { AvatarArt, LiveAvatar } from '../ui/Avatars';
 import { Icon, Icons, Pill, SoftButton, type IconName } from '../ui/Design';
@@ -84,7 +86,7 @@ export function agentSlug(s: string): string {
 /** Everything the form changes, to compare with how it opened. */
 type AgentFields = {
   name: string; handle: string; role: string; color: string; instructions: string; modelId: string;
-  effort: string; computer: string; limit: string; avatar: JSON | null; web: boolean; browser: boolean;
+  effort: string; computer: string; limit: string; avatar: JSON | null; avatarFinish: AvatarFinish | null; web: boolean; browser: boolean;
   channels: Set<string>; grants: Record<string, string>; boss: string;
 };
 
@@ -116,7 +118,8 @@ export function AgentEditor({ existing, onDismiss, created = () => {} }: { exist
   const colors = custom ? [custom, ...Models.colors] : Models.colors;
   const [color, setColor] = useState('teal');
   const tint = color === custom ? color : Theme.hex(color);
-  const [avatar, setAvatar] = useState<JSON | null>(null);
+  const [avatar, setAvatar] = useState<JSON | null>(existing == null ? DEFAULT_FACE : null);
+  const [avatarFinish, setAvatarFinish] = useState<AvatarFinish | null>(existing == null ? 'felt' : null);
   const [instructions, setInstructions] = useState('');
   const [modelId, setModelId] = useState('sonnet');
   const [effort, setEffort] = useState('medium');
@@ -133,7 +136,7 @@ export function AgentEditor({ existing, onDismiss, created = () => {} }: { exist
   const [archiving, setArchiving] = useState(false);
   const [start, setStart] = useState<AgentFields | null>(null); // as it opened, to know what changed
 
-  const fields = (): AgentFields => ({ name, handle, role, color, instructions, modelId, effort, computer, limit, avatar, web, browser, channels, grants: withoutNone(grants), boss });
+  const fields = (): AgentFields => ({ name, handle, role, color, instructions, modelId, effort, computer, limit, avatar, avatarFinish, web, browser, channels, grants: withoutNone(grants), boss });
   const now = useRef(fields());
   now.current = fields();
 
@@ -168,6 +171,7 @@ export function AgentEditor({ existing, onDismiss, created = () => {} }: { exist
       role: a.role,
       color: custom ?? a.color,
       avatar: a.avatar,
+      avatarFinish: a.avatarFinish,
       instructions: plain(at(a.raw, 'instructions')) ?? '',
       modelId: a.modelId.length === 0 ? 'sonnet' : a.modelId,
       effort: plain(at(a.raw, 'effort')) ?? 'medium',
@@ -179,7 +183,7 @@ export function AgentEditor({ existing, onDismiss, created = () => {} }: { exist
       grants: g,
       boss: a.reportsTo ?? '',
     };
-    setName(f.name); setHandle(f.handle); setHandleTyped(true); setRole(f.role); setColor(f.color); setAvatar(f.avatar);
+    setName(f.name); setHandle(f.handle); setHandleTyped(true); setRole(f.role); setColor(f.color); setAvatar(f.avatar); setAvatarFinish(f.avatarFinish);
     setInstructions(f.instructions);
     setModelId(f.modelId);
     setEffort(f.effort);
@@ -223,8 +227,18 @@ export function AgentEditor({ existing, onDismiss, created = () => {} }: { exist
           r.color = color;
           delete r.customColor;
         }
-        if (avatar == null) delete r.avatar;
-        else r.avatar = avatar;
+        const avatarId = avatarIdOf(avatar);
+        if (avatarFinish === 'felt' && avatar == null) {
+          r.avatar = DEFAULT_FACE;
+          r.avatarFinish = 'felt';
+        } else if (avatar == null || (avatarId === 'tucano-face' && avatarFinish == null)) {
+          delete r.avatar;
+          delete r.avatarFinish;
+        } else {
+          r.avatar = avatar;
+          if (avatarFinish == null) delete r.avatarFinish;
+          else r.avatarFinish = avatarFinish;
+        }
         r.instructions = instructions;
         r.modelId = modelId;
         r.effort = effort;
@@ -275,7 +289,7 @@ export function AgentEditor({ existing, onDismiss, created = () => {} }: { exist
         <FormColumn>
           {/* How it looks: the character (tap to pick) and its color. */}
           <View style={{ alignSelf: 'stretch', alignItems: 'center', gap: 10 }}>
-            <AgentPreview avatar={avatar} tint={tint} onClick={() => setPicking(true)} />
+            <AgentPreview avatar={avatar} finish={avatarFinish} tint={tint} onClick={() => setPicking(true)} />
             <Text style={[body(12), { color: T.text3 }]}>{t('Toque pra escolher o personagem')}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ alignSelf: 'stretch', flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 10, flexGrow: 1, justifyContent: 'center' }}>
               {colors.map((c) => {
@@ -380,7 +394,16 @@ export function AgentEditor({ existing, onDismiss, created = () => {} }: { exist
       </FormSheet>
       {/* Here, not at the bottom of a long form: a save that didn't go through has to be seen. */}
       {error != null ? <Notice title={t('Não deu certo')} message={error} onDismiss={() => setError(null)} /> : null}
-      {picking ? <CharacterPicker color={tint} selected={avatar} onSelect={setAvatar} onDismiss={() => setPicking(false)} /> : null}
+      {picking ? (
+        <CharacterPicker
+          color={tint}
+          selected={avatar}
+          finish={avatarFinish}
+          onFinish={setAvatarFinish}
+          onSelect={setAvatar}
+          onDismiss={() => setPicking(false)}
+        />
+      ) : null}
       {archiving && existing != null ? (
         <Confirm
           title={existing.archived ? t('Trazer de volta pro time') : t('Arquivar %@', existing.name)}
@@ -415,9 +438,12 @@ function shownLimit(tokens: number): string {
 }
 
 /** The character as it'll look, alive, on a wash of its color; a brush to pick another. */
-function AgentPreview({ avatar, tint, onClick }: { avatar: JSON | null; tint: Color; onClick: () => void }) {
+function AgentPreview({ avatar, finish, tint, onClick }: { avatar: JSON | null; finish: AvatarFinish | null; tint: Color; onClick: () => void }) {
   const T = useTheme();
   const label = t('Toque pra escolher o personagem');
+  const id = avatarIdOf(avatar);
+  const inPlush = finish === 'felt' && hasPlush(id ?? 'tucano-face');
+  const drawn = avatar ?? (inPlush ? DEFAULT_FACE : null);
   return (
     <View style={{ width: 130, height: 130 }}>
       <View
@@ -426,8 +452,14 @@ function AgentPreview({ avatar, tint, onClick }: { avatar: JSON | null; tint: Co
           backgroundImage: `linear-gradient(to bottom, ${alpha(tint, 0.35)}, ${alpha(tint, 0.1)})`,
         }}
       >
-        {avatar != null ? (
-          <LiveAvatar key={(Characters.id(avatar) ?? 'null') + tint} definition={avatar} color={tint} style={{ position: 'absolute', left: 14, top: 14, right: 14, bottom: 14 }} />
+        {drawn != null && (finish != null || avatarIdOf(drawn) !== 'tucano-face') ? (
+          <LiveAvatar
+            key={(Characters.id(drawn) ?? 'null') + tint + (finish ?? '')}
+            definition={drawn}
+            color={tint}
+            finish={finish}
+            style={{ position: 'absolute', left: inPlush ? 6 : 14, top: inPlush ? 6 : 14, right: inPlush ? 6 : 14, bottom: inPlush ? 6 : 14 }}
+          />
         ) : (
           <SimpleFace tint={tint} side={70} corner={21} />
         )}
@@ -464,7 +496,22 @@ function SimpleFace({ tint, side, corner }: { tint: Color; side: number; corner:
 }
 
 /** The characters, in the agent's color: tap one to take it. (CharacterPicker) */
-export function CharacterPicker({ color, selected, onSelect, onDismiss }: { color: string; selected: JSON | null; onSelect: (def: JSON | null) => void; onDismiss: () => void }) {
+export function CharacterPicker({
+  color,
+  selected,
+  finish = null,
+  onFinish,
+  onSelect,
+  onDismiss,
+}: {
+  color: string;
+  selected: JSON | null;
+  finish?: AvatarFinish | null;
+  onFinish?: (f: AvatarFinish | null) => void;
+  onSelect: (def: JSON | null) => void;
+  onDismiss: () => void;
+}) {
+  const T = useTheme();
   const haptics = rememberHaptics();
   const { width } = useWindowDimensions();
   const [all] = useState(() => Characters.all());
@@ -473,41 +520,82 @@ export function CharacterPicker({ color, selected, onSelect, onDismiss }: { colo
   const columns = Math.max(1, Math.floor((inner + 12) / (92 + 12)));
   // Rounded down: cells that fill the row exactly can wrap the last one to the next line on pixel rounding.
   const cell = Math.floor((inner - (columns - 1) * 12) / columns) - 0.5;
+  const isPlush = finish === 'felt';
+  const defaultSelected = selected == null || Characters.id(selected) === 'tucano-face';
   return (
     <Sheet onDismiss={onDismiss} title={t('Personagem')} cancel={null} confirm={t('Pronto')} onConfirm={onDismiss}>
-      <ScrollView contentContainerStyle={{ padding: 16, flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-        <View style={{ width: cell }}>
-          <CharacterTile def={null} color={color} selected={selected} onClick={() => { haptics.selection(); onSelect(null); }} />
-        </View>
-        {all.map((def, i) => (
-          <View key={Characters.id(def) ?? String(i)} style={{ width: cell }}>
-            <CharacterTile def={def} color={color} selected={selected} onClick={() => { haptics.selection(); onSelect(def); }} />
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+        {onFinish != null ? (
+          <View style={{ flexDirection: 'row', gap: 8, backgroundColor: T.sunk, padding: 4, borderRadius: 999 }}>
+            {([['felt', t('Pelúcia')], [null, t('Liso')]] as [AvatarFinish | null, string][]).map(([val, label]) => {
+              const active = (val === 'felt' && isPlush) || (val == null && finish == null);
+              return (
+                <Pressable
+                  key={label}
+                  onPress={() => { haptics.selection(); onFinish(val); }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active, checked: active }}
+                  style={{
+                    flex: 1,
+                    minHeight: 36,
+                    borderRadius: 999,
+                    backgroundColor: active ? T.ink : 'transparent',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Text style={[body(14, active ? 'bold' : 'semibold'), { color: active ? T.onInk : T.text2 }]}>{label}</Text>
+                </Pressable>
+              );
+            })}
           </View>
-        ))}
+        ) : null}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+          <View style={{ width: cell }}>
+            <CharacterTile
+              def={isPlush ? DEFAULT_FACE : null}
+              label={t('Rosto simples')}
+              color={color}
+              finish={isPlush ? 'felt' : null}
+              on={defaultSelected}
+              onClick={() => { haptics.selection(); onSelect(isPlush ? DEFAULT_FACE : null); }}
+            />
+          </View>
+          {all.map((def, i) => (
+            <View key={Characters.id(def) ?? String(i)} style={{ width: cell }}>
+              <CharacterTile
+                def={def}
+                color={color}
+                finish={finish}
+                on={Characters.id(def) === Characters.id(selected)}
+                onClick={() => { haptics.selection(); onSelect(def); }}
+              />
+            </View>
+          ))}
+        </View>
       </ScrollView>
     </Sheet>
   );
 }
 
 /** The still picture of a character, redrawn once it comes in (AvatarArt draws it off screen). */
-function useArt(def: JSON | null, color: string): string | null {
+function useArt(def: JSON | null, color: string, finish: AvatarFinish | null): string | null {
   const [, redraw] = useState(0);
-  const img = def != null ? AvatarArt.image(def, color) : null;
+  const img = def != null ? AvatarArt.image(def, color, finish) : null;
   useEffect(() => {
     if (def == null || img != null) return;
     const timer = setInterval(() => {
-      if (AvatarArt.image(def, color) != null) { clearInterval(timer); redraw((n) => n + 1); }
+      if (AvatarArt.image(def, color, finish) != null) { clearInterval(timer); redraw((n) => n + 1); }
     }, 200);
     return () => clearInterval(timer);
-  }, [def, color, img]);
+  }, [def, color, finish, img]);
   return img;
 }
 
-function CharacterTile({ def, color, selected, onClick }: { def: JSON | null; color: string; selected: JSON | null; onClick: () => void }) {
+function CharacterTile({ def, label, color, finish, on, onClick }: { def: JSON | null; label?: string; color: string; finish: AvatarFinish | null; on: boolean; onClick: () => void }) {
   const T = useTheme();
-  const on = Characters.id(def) === Characters.id(selected);
-  const name = def != null ? Characters.name(def) : t('Rosto simples');
-  const img = useArt(def, color);
+  const name = label ?? (def != null ? Characters.name(def) : t('Rosto simples'));
+  const img = useArt(def, color, finish);
   return (
     <Pressable
       onPress={onClick}
@@ -543,13 +631,27 @@ export function DraftCard({ message }: { message: Message }) {
   const draft = message.run?.agentDraft ?? null;
   if (draft == null) return null;
   const created = draft.agentId != null ? store.agent(draft.agentId) : null;
-  const replaced = store.timeline(message.conversationId).some((m) => m.at > message.at && m.run?.agentDraft != null);
+  const replaced = replacedCards(message, store.messages.values()).has('draft');
+  const locked = busy || message.run?.isWorking || store.isDeciding('proposal:' + message.id);
+  const settle = (undo: boolean) => {
+    if (locked) return;
+    setError(null);
+    store.launch(async () => {
+      try {
+        await store.settleDraft(message.id, undo);
+      } catch (e) {
+        setError(e instanceof Refusal ? e.why : String(e));
+      }
+    });
+  };
   const access = Object.entries(draft.grants)
     .filter(([, level]) => level !== 'none')
     .map(([id, level]) => `${store.connectors.find((c) => c.id === id)?.name ?? t('conector')} (${level === 'read_write' ? t('leitura e escrita') : t('leitura')})`)
     .join(', ');
 
   const create = () => {
+    if (locked) return;
+    setError(null);
     setBusy(true);
     store.launch(async () => {
       try {
@@ -589,10 +691,17 @@ export function DraftCard({ message }: { message: Message }) {
         <DraftLine icon={Icons.Language} text={draft.web ? t('Web ligada') : t('Sem web')} />
         <DraftLine icon={Icons.Extension} text={access.length === 0 ? t('Sem conectores') : access} />
       </View>
+      {draft.maxRoutines != null && <Text style={[body(14), { color: T.text2 }]}>{t('Rotinas simultâneas: %lld', draft.maxRoutines)}</Text>}
+      {!!draft.rehearsal && <Text style={[body(14), { color: T.text2 }]}>{draft.rehearsal}</Text>}
       {reason != null && reason.length > 0 ? <Text style={[body(12), { color: T.text3 }]}>{reason}</Text> : null}
       {task != null && task.length > 0 ? <Text style={[body(12), { color: T.text3 }]}>{t('Primeira tarefa: “%@”', task)}</Text> : null}
       {error != null ? <Text style={[body(12), { color: T.danger }]}>{error}</Text> : null}
-      {draft.state === 'created' ? (
+      {draft.state === 'created' && draft.auto && <Text style={[body(14), { color: T.good }]}>{t('Aplicado automaticamente')}</Text>}
+      {draft.supported && draft.state === 'created' && store.isAdmin && draft.undoUntil > Date.now() &&
+        <SoftButton title={t('Desfazer')} enabled={!locked} onClick={() => settle(true)} />}
+      {!draft.supported || !message.id ? (
+        <SoftButton title={t('Abrir no Tucano completo')} onClick={() => { store.page = store.server.origin; }} />
+      ) : draft.state === 'created' ? (
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <View style={{ flex: 1, alignItems: 'flex-start' }}>
             <Pill text={created != null ? t('%@ entrou no time', created.name) : t('criado')} color={T.good} />
@@ -609,12 +718,15 @@ export function DraftCard({ message }: { message: Message }) {
         </View>
       ) : draft.state === 'dismissed' ? (
         <View style={{ flexDirection: 'row' }}><Pill text={t('descartado')} /></View>
+      ) : draft.state === 'undone' ? (
+        <Text style={[body(14), { color: T.text2 }]}>{t('Desfeito')}</Text>
       ) : replaced ? (
         <Text style={[body(12), { color: T.text3 }]}>{t('Trocada por uma proposta mais nova.')}</Text>
       ) : (
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <SoftButton title={t('Descartar')} style={{ flex: 1 }} enabled={!busy} onClick={() => store.launch(() => store.dismissDraft(message.id))} />
-          <SoftButton title={t('Criar %@', draft.name)} style={{ flex: 1 }} color={T.action} text="#ffffff" enabled={!busy} onClick={create} />
+          <SoftButton title={t('Descartar')} style={{ flex: 1 }} enabled={!locked} onClick={() => settle(false)} />
+          {store.isAdmin ? <SoftButton title={t('Criar %@', draft.name)} style={{ flex: 1 }} color={T.action} text="#ffffff" enabled={!locked} onClick={create} />
+            : <Text style={[body(14), { flex: 1, color: T.text2 }]}>{t('Só um admin pode criar agentes.')}</Text>}
         </View>
       )}
     </View>

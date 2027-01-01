@@ -6,22 +6,28 @@
 // say. Only what takes two agents' conversations to say comes from the Tuca himself, so nothing told to one
 // agent comes out of another's mouth.
 //
+// Something that changed and whom it answers (src/core/stale.ts) comes in here too, by the same hours and limits.
+// It was weighed there, so no model picks it; and the agent gets a turn of its own to check and to have the message
+// ready (Runner.bring), where it may look at anything it has and whatever leaves waits for a yes.
+//
 // What keeps it from becoming noise is here, not in a prompt: the hours, REACH_PER_DAY for the whole team,
 // one message per subject ever, never on top of someone writing, only where that person alone reads, only
-// about items this file found (a page or an email can't make one), and no tools for whoever writes it.
+// about items this file found (a page or an email can't make one), and no tools for whoever writes it (but a
+// change's, whose turn only reads until the person says yes).
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { L, locale } from '../shared/lang'
 import { firstSentence } from '../shared/errors'
 import type { CoreEvent } from '../shared/rpc'
-import { ENGINES, modelInfo, REACH_IGNORED_STOP, REACH_PER_DAY, usable, type Agent, type Conversation, type EngineId, type Message, type Model, type Person, type ReachSource, type Settings } from '../shared/types'
+import { ENGINES, modelInfo, REACH_IGNORED_STOP, REACH_PER_DAY, usable, type Agent, type Conversation, type EngineId, type Message, type Model, type Person, type Reach as ReachInfo, type ReachSource, type Settings } from '../shared/types'
 import { agentsFor } from './access-policy'
 import { clock, replyLanguage, snip } from './context'
 import type { Db } from './db'
 import { addDays, dayStart, dueDays, inConfidence, wallClock } from './due'
 import type { Engine, Usage } from './engines/types'
 import { dmOwner, People } from './people'
+import type { Found } from './stale'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -67,7 +73,13 @@ export interface ReachDeps {
   tuca: (person: Person) => { agent: Agent; conversationId: string } | undefined // his conversation with them
   zone?: (person: Person) => string | null | undefined // where they are, when it isn't where this runs; null: not known, so no hour is right
   now?: () => number
+  // What changed and whom it answers, and the turn of the agent that brings it. Without them, agents don't.
+  changes?: { found: (person: Person, now: number) => Found[]; settle: (found: Found, state: 'sent' | 'closed') => void; mute: (waiting: string[], on: boolean) => void }
+  bring?: (o: { agent: Agent; conversationId: string; threadId?: string; person: Person; task: string; reach: ReachInfo; may: () => boolean }) => Promise<Brought>
+  dm?: (agentId: string, personId: string) => string
 }
+// 'quiet': it looked, and there is nothing to say; 'put-off': it couldn't, or they started writing: another time.
+export type Brought = { state: 'said'; message: Message } | { state: 'quiet' | 'put-off' }
 
 // Something that could be brought up: who has the subject, where, and what it goes on.
 export interface Item {
@@ -78,6 +90,7 @@ export interface Item {
   source: ReachSource
   since: number // what was said from here on may have settled it
   day?: number // a deadline's, by their clock
+  found?: Found // a change's
 }
 
 const FAILED = new Set(['failed', 'limit_reached'])
@@ -129,6 +142,17 @@ export class Reach {
       this.idleUntil.set(person.id, now + IDLE_CHECK_MS)
       return undefined
     }
+    // A change was weighed already: it goes, unless the last one today was one too and something else waits its turn.
+    const change = items.find((i) => i.found)
+    const others = items.filter((i) => !i.found)
+    if (change) {
+      const last = rows.filter((r) => r.messageId && day(r.at) >= day(now)).sort((a, b) => b.at - a.at)[0]
+      if (!others.length || !last?.key.startsWith('change:')) {
+        db.setMeta(lookKey(person), String(now))
+        return this.bring(person, change)
+      }
+      items.splice(0, items.length, ...others)
+    }
     // The same items, and nothing said since it was last decided that none is worth it: the answer stands.
     const seen = (left: Item[]): string => [day(now), new Date(this.wall(person, now)).getHours() < 14 ? 'am' : 'pm', db.wroteSince(person.id, now - SAID_WITHIN_MS, 1)[0]?.id, ...left.map((i) => i.key)].join('|')
     if (db.meta(seenKey(person)) === seen(items)) {
@@ -162,7 +186,7 @@ export class Reach {
     const rows = db.reaches(person.id)
     const settled = new Set(rows.filter((r) => r.state !== 'held').map((r) => r.key))
     const muted = new Set(rows.filter((r) => r.state === 'muted').map((r) => subject(r.key)))
-    const all = [...this.questions(person, now), ...this.routines(person, now), ...this.deadlines(person, now)]
+    const all = [...this.changes(person, now), ...this.questions(person, now), ...this.routines(person, now), ...this.deadlines(person, now)]
     const weekend = [0, 6].includes(new Date(this.wall(person, now)).getDay())
     return all.filter((i) => !settled.has(i.key) && !muted.has(subject(i.key)) && (!weekend || i.source.kind === 'deadline') && !(i.conversationId && this.deps.busy(i.conversationId)))
   }
@@ -181,6 +205,41 @@ export class Reach {
     const { db } = this.deps
     const a = agentId ? db.agent(agentId) : undefined
     return a && !a.archived && !a.deleted && a.proactive !== false && a.specialty?.state !== 'studying' && agentsFor(db, person, [a]).length ? a : undefined
+  }
+
+  // What changed and whom it answers. The agent they left without an answer brings it, where that was, or in its DM
+  // when others read there. Told to another agent alone, it isn't this one's to know: the Tuca brings it.
+  private changes(person: Person, now: number): Item[] {
+    const { db } = this.deps
+    if (!this.deps.bring) return []
+    return (this.deps.changes?.found(person, now) ?? []).flatMap((found): Item[] => {
+      const { change, waiting } = found
+      const told = db.conversation(change.conversationId)
+      const agent = this.writer(person, found.agentId)
+      if (found.agentId && !agent && !db.agent(found.agentId)?.archived) return []
+      const elsewhere = told?.kind === 'dm' && told.name !== agent?.id
+      const first = waiting[0]!.waiting
+      const same = waiting.every((w) => w.waiting.conversationId === first.conversationId)
+      const from = agent && !elsewhere ? { agent, conversationId: same && this.theirs(person, first.conversationId) ? first.conversationId : this.deps.dm?.(agent.id, person.id) } : undefined
+      const m = db.message(first.messageId)
+      const threadId = from?.conversationId === first.conversationId && waiting.length === 1 ? (m?.threadId ?? (db.conversation(first.conversationId)?.threads ? m?.id : undefined)) : undefined
+      return [
+        {
+          key: `change:${change.id}:${found.agentId ?? ''}`,
+          ...(from?.conversationId ? { agent: from.agent, conversationId: from.conversationId, ...(threadId ? { threadId } : {}) } : {}),
+          since: change.at,
+          found,
+          source: {
+            kind: 'change',
+            at: change.at,
+            text: change.said,
+            conversationId: change.conversationId,
+            messageId: change.messageId,
+            waiting: waiting.map(({ waiting: w }) => ({ id: w.id, who: w.who, at: w.at, text: w.said, conversationId: w.conversationId, messageId: w.messageId }))
+          }
+        }
+      ]
+    })
   }
 
   private questions(person: Person, now: number): Item[] {
@@ -308,7 +367,7 @@ export class Reach {
     const at = this.now()
     // Nothing to say after all. Or an address in it: it has no tools and nothing to link to, so it came from
     // something it read, and isn't sent.
-    if (!said || said.replace(/[^\p{L}]/gu, '').toUpperCase().startsWith(NOTHING) || /\bhttps?:|\bwww\./i.test(said)) {
+    if (saysNothing(said) || /\bhttps?:|\bwww\./i.test(said)) {
       for (const i of items) db.saveReach(person.id, { key: i.key, state: 'closed', at })
       return undefined
     }
@@ -356,6 +415,31 @@ export class Reach {
       .join('\n\n')
   }
 
+  // A change: the agent's own turn, unseen until it has something to show.
+  private async bring(person: Person, item: Item): Promise<Message | undefined> {
+    const { db, changes } = this.deps
+    const found = item.found!
+    const from = item.agent && item.conversationId ? { agent: item.agent, conversationId: item.conversationId } : this.deps.tuca(person)
+    if (!from) return undefined
+    const time = (at: number): string => clock(this.wall(person, at))
+    const task = L('core.stale.bring', {
+      me: called(person),
+      nothing: NOTHING,
+      change: `${found.change.what}\n  ${L('core.stale.said', { at: time(found.change.at), text: found.change.said })}`,
+      people: found.waiting
+        .map(({ waiting: w, match }) => [`- ${w.who}: ${w.wants}`, `  ${L('core.stale.said', { at: time(w.at), text: w.said })}`, w.told && `  ${L('core.stale.wasTold', { told: w.told })}`, `  ${match.verdict === 'yes' ? L('core.stale.fits') : L('core.stale.checkFirst', { missing: match.missing })}`].filter(Boolean).join('\n'))
+        .join('\n')
+    })
+    // Not items(): the conversation is busy now with this very turn.
+    const still = (): boolean => this.changes(person, this.now()).some((i) => i.key === item.key)
+    const out = await this.deps.bring!({ ...from, ...(item.agent && item.threadId ? { threadId: item.threadId } : {}), person, task, reach: { sources: [item.source] }, may: () => this.mayWrite(person, this.now()) && still() })
+    if (out.state === 'put-off') return undefined
+    const at = this.now()
+    changes!.settle(found, out.state === 'said' ? 'sent' : 'closed')
+    db.saveReach(person.id, out.state === 'said' ? { key: item.key, state: 'sent', at, conversationId: out.message.conversationId, messageId: out.message.id } : { key: item.key, state: 'closed', at })
+    return out.state === 'said' ? out.message : undefined
+  }
+
   // ---------- what the person does about it ----------
 
   // "Não me avise disso", and taking it back. Only on a message written to them.
@@ -364,6 +448,7 @@ export class Reach {
     const m = db.message(messageId)
     if (!m?.run?.reach || m.run.by !== person.id) return undefined
     for (const r of db.reaches(person.id)) if (r.messageId === messageId) db.saveReach(person.id, { ...r, state: on ? 'muted' : 'sent' })
+    this.deps.changes?.mute(m.run.reach.sources.flatMap((s) => (s.waiting ?? []).map((w) => w.id)), on)
     const { muted: _, ...reach } = m.run.reach
     const next: Message = { ...m, run: { ...m.run, reach: { ...reach, ...(on ? { muted: true as const } : {}) } } }
     db.saveMessage(next)
@@ -406,28 +491,31 @@ export class Reach {
 
   // ---------- the model ----------
 
-  // One answer with no tools, from the first of these models that can run here. Undefined: none could, or it failed.
-  private async ask(settings: Settings, models: (string | undefined)[], system: string, prompt: string, about: Item, now: number): Promise<string | undefined> {
-    const { db, engines, workDir } = this.deps
-    const model = models.map((id) => (id ? usable(modelInfo(id)) : undefined)).find((m): m is Model => !!m && !!settings.engines[m.engine]?.installed && !!settings.engines[m.engine]?.loggedIn)
-    if (!model) return undefined
-    const cwd = join(workDir, '_reach')
-    mkdirSync(cwd, { recursive: true })
-    const started = Date.now()
-    let text = ''
-    let usage: Usage | undefined
-    let error: string | undefined
-    for await (const ev of engines[model.engine].run({ model: model.id, effort: 'low', system, prompt, cwd, signal: AbortSignal.timeout(90_000) })) {
-      if (ev.type === 'text') text += ev.delta
-      else if (ev.type === 'done') {
-        text = ev.text || text
-        usage = ev.usage
-      } else if (ev.type === 'error') error = ev.message
-    }
-    if (usage) db.addReceipt({ ...usage, model: model.id, ms: Date.now() - started, messageId: about.source.messageId ?? about.key, agentId: 'reach', engine: model.engine, at: now })
-    if (error) console.warn(`[reach] ${ENGINES[model.engine].label}: ${snip(error, 200)}`)
-    return error ? undefined : text
+  private ask(settings: Settings, models: (string | undefined)[], system: string, prompt: string, about: Item, now: number): Promise<string | undefined> {
+    return askOnce(this.deps, { settings, models, system, prompt, messageId: about.source.messageId ?? about.key, now })
   }
+}
+
+// One answer with no tools, from the first of these models that can run here. Undefined: none could, or it failed.
+export async function askOnce({ db, engines, workDir }: Pick<ReachDeps, 'db' | 'engines' | 'workDir'>, o: { settings: Settings; models: (string | undefined)[]; system: string; prompt: string; messageId: string; now: number; timeoutMs?: number }): Promise<string | undefined> {
+  const model = o.models.map((id) => (id ? usable(modelInfo(id)) : undefined)).find((m): m is Model => !!m && !!o.settings.engines[m.engine]?.installed && !!o.settings.engines[m.engine]?.loggedIn)
+  if (!model) return undefined
+  const cwd = join(workDir, '_reach')
+  mkdirSync(cwd, { recursive: true })
+  const started = Date.now()
+  let text = ''
+  let usage: Usage | undefined
+  let error: string | undefined
+  for await (const ev of engines[model.engine].run({ model: model.id, effort: 'low', system: o.system, prompt: o.prompt, cwd, signal: AbortSignal.timeout(o.timeoutMs ?? 90_000) })) {
+    if (ev.type === 'text') text += ev.delta
+    else if (ev.type === 'done') {
+      text = ev.text || text
+      usage = ev.usage
+    } else if (ev.type === 'error') error = ev.message
+  }
+  if (usage) db.addReceipt({ ...usage, model: model.id, ms: Date.now() - started, messageId: o.messageId, agentId: 'reach', engine: model.engine, at: o.now })
+  if (error) console.warn(`[reach] ${ENGINES[model.engine].label}: ${snip(error, 200)}`)
+  return error ? undefined : text
 }
 
 const called = (person: Person): string => person.name || L('core.context.user')
@@ -436,6 +524,9 @@ const seenKey = (person: Person): string => `reach.seen:${person.id}`
 
 // What asking not to hear of it covers: a question or a day, that one; a routine, all its failures.
 const subject = (key: string): string => (key.startsWith('routine:') ? key.split(':').slice(0, 2).join(':') : key)
+
+// Nothing to say, as an agent says it.
+export const saysNothing = (text: string): boolean => !text.trim() || text.replace(/[^\p{L}]/gu, '').toUpperCase().startsWith(NOTHING)
 
 // An item as a model reads it: the app's own words around what was really said.
 function describe(i: Item, time: (at: number) => string): string {

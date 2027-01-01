@@ -42,29 +42,47 @@ afterEach(async () => {
 })
 
 const limitField = (): HTMLInputElement | null => document.querySelector('input[aria-label="Limite mensal (milhões de tokens)"]')
+const line = (): Element => [...document.querySelectorAll('.set-line')].find((l) => l.querySelector('strong')?.textContent === 'Limite mensal')!
+const pick = async (name: string): Promise<void> => {
+  const option = [...line().querySelectorAll('[role="radio"]')].find((o) => o.querySelector('strong')!.textContent === name)!
+  await act(async () => void option.dispatchEvent(new window.Event('click', { bubbles: true })))
+  await wait(10)
+}
 
 describe("an agent's monthly limit", () => {
-  it('with none, says so and shows no figure', async () => {
-    await show(<AgentPage id="a1" />, [lia], 'perfil')
+  it('following the team with none, says so and shows no figure', async () => {
+    await show(<AgentPage id="a1" />, [{ ...lia, followsLimit: true }], '')
     expect(limitField()).toBeNull()
-    expect(document.querySelector('[role="switch"][aria-label="Pôr limite no mês"]')!.getAttribute('aria-checked')).toBe('false')
-    expect(document.body.textContent).toContain('Sem limite: Lia usa o quanto precisar.')
+    expect(line().textContent).toContain('Segue o time')
+    expect(line().querySelector('.pill-pick__btn')!.textContent).toBe('Sem limite')
   })
 
-  it('the switch puts a limit on, starting at 2 million, and the figure shows', async () => {
-    await show(<AgentPage id="a1" />, [lia], 'perfil')
-    await flip('Pôr limite no mês')
-    await wait(10)
+  it('a figure picked is its own', async () => {
+    await show(<AgentPage id="a1" />, [{ ...lia, followsLimit: true }], '')
+    await pick('5 mi de tokens')
+    expect(saveAgent).toHaveBeenCalledWith(expect.objectContaining({ id: 'a1', limit: 5_000_000, followsLimit: false }), [])
+    expect(line().textContent).toContain('Só de Lia')
+  })
+
+  it('another amount starts at 2 million, typed on the line', async () => {
+    await show(<AgentPage id="a1" />, [{ ...lia, followsLimit: true }], '')
+    await pick('Outro valor…')
     expect(saveAgent).toHaveBeenCalledWith(expect.objectContaining({ id: 'a1', limit: 2_000_000 }), [])
     expect(limitField()!.value).toBe('2')
   })
 
-  it('turning it off takes the limit away', async () => {
-    await show(<AgentPage id="a1" />, [{ ...lia, limit: 5_000_000 }], 'perfil')
-    expect(limitField()!.value).toBe('5')
-    await flip('Pôr limite no mês')
-    await wait(10)
-    expect(saveAgent).toHaveBeenCalledWith(expect.objectContaining({ id: 'a1', limit: 0 }), [])
+  it('going back to the team takes the team’s', async () => {
+    await show(<AgentPage id="a1" />, [{ ...lia, limit: 5_000_000 }], '')
+    expect(line().textContent).toContain('Só de Lia')
+    await pick('Seguir o time')
+    expect(saveAgent).toHaveBeenCalledWith(expect.objectContaining({ id: 'a1', limit: 0, followsLimit: true }), [])
+  })
+
+  it('on a new agent, the switch puts one on, starting at 2 million', async () => {
+    await show(<AgentPage draft={{ ...lia, id: 'new1', name: 'Bia', handle: 'bia' }} />, [lia], '')
     expect(limitField()).toBeNull()
+    expect(document.body.textContent).toContain('Sem limite: Bia usa o quanto precisar.')
+    await flip('Pôr limite no mês')
+    expect(limitField()!.value).toBe('2')
   })
 })

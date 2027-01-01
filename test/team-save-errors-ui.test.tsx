@@ -49,7 +49,7 @@ afterAll(() => process.off('unhandledRejection', onCrash))
 let root: Root
 beforeEach(() => {
   const base = getState()
-  fake = { ...base, ready: true, people: [ana, bia], you: 'ana', agents: [lia], connectors: [], tabs: {}, settings: { ...base.settings, engines: { ...base.settings.engines, claude: ready } } }
+  fake = { ...base, ready: true, people: [ana, bia], you: 'ana', agents: [lia], connectors: [], tabs: { agent: 'modelo' }, settings: { ...base.settings, engines: { ...base.settings.engines, claude: ready } } }
   root = createRoot(document.getElementById('root')!)
 })
 afterEach(async () => {

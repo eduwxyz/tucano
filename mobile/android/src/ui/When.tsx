@@ -41,6 +41,15 @@ export const When = {
     return L10n.isEnglish ? `${month} ${day}` : `${day} de ${month}`;
   },
 
+  /** A day's name: "Hoje", "Ontem", "17 de dezembro" (with its year only when it isn't this one). */
+  day(ms: number): string {
+    const d = dayOf(new Date(ms));
+    if (d >= dayOf(new Date())) return t('Hoje'); // (a server's clock a little ahead is still today)
+    if (d === dayOf(shifted(-1))) return t('Ontem');
+    const year = new Date(ms).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' as const };
+    return fmt(ms, { day: 'numeric', month: 'long', ...year }, () => new Date(ms).toDateString());
+  },
+
   ahead(ms: number): string {
     const d = dayOf(new Date(ms));
     if (d === dayOf(new Date())) return t('hoje, %@', time(ms));

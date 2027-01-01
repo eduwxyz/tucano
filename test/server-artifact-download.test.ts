@@ -24,9 +24,9 @@ let allowed: Set<string>
 let served = true // whether the route said the address was its own
 
 // The raw path goes out as written: fetch would tidy `..` away before the server ever saw it.
-const get = (path: string): Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: Buffer }> =>
+const get = (path: string, method = 'GET'): Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: Buffer }> =>
   new Promise((resolve, reject) => {
-    const req = request(`${base}${path}`, { path }, (res) => {
+    const req = request(`${base}${path}`, { path, method }, (res) => {
       const parts: Buffer[] = []
       res.on('data', (c: Buffer) => parts.push(c))
       res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(parts) }))
@@ -85,6 +85,14 @@ describe('an artifact, downloaded from a server', () => {
     expect(r.headers['content-type']).toBe('image/png')
     expect(r.headers['content-security-policy']).toBe(ARTIFACT_CSP)
     expect(r.headers['content-disposition']).toBeUndefined()
+  })
+
+  // How the page asks whether a picture that the network lost is there (src/renderer/src/lost-pictures.ts).
+  it('says whether it is there without sending it, to who asks only that', async () => {
+    const there = await get(`/artifact/${ID}/${encodeURIComponent(ACCENTED)}`, 'HEAD')
+    expect([there.status, there.headers['content-type'], there.body.length]).toEqual([200, 'image/png', 0])
+    expect((await get(`/artifact/${ID}/none.png`, 'HEAD')).status).toBe(404)
+    expect((await get(`/artifact/${OTHER}/secret.txt`, 'HEAD')).status).toBe(404)
   })
 
   it('is not found for someone who may not see it, download or not', async () => {

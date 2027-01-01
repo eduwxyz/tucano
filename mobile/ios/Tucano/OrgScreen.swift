@@ -874,7 +874,7 @@ struct AskNotes: View {
                 chip(asked: true, ref)
                 // The approval its work waits on, decided right here (Tucano 0.2.34 keeps it on the request).
                 if let id = store.asks.first(where: { $0.id == ref.id && $0.isOpen })?.approval,
-                   let a = store.approvals.first(where: { $0.id == id && $0.isPending }) {
+                   let a = store.approvals.first(where: { $0.id == id && $0.isOpen() && !$0.belongs(to: message) }) {
                     ApprovalCard(approval: a)
                 }
             }
@@ -943,7 +943,7 @@ struct AskNotes: View {
     /// Its work stopped on an approval that is still mine to give.
     private func waitsOnMe(_ ask: Ask) -> Bool {
         guard ask.isOpen, let id = ask.approval else { return false }
-        return store.approvals.contains { $0.id == id && $0.isPending }
+        return store.approvals.contains { $0.id == id && store.canDecide($0) }
     }
 
     static func state(_ ask: Ask, waiting: Bool = false) -> (String, Color) {

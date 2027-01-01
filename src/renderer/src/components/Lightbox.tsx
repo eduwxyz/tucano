@@ -2,8 +2,9 @@
 // and the arrows go through the others.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
-import { canSaveArtifact, closeLightbox, moveLightbox, saveArtifact, saveLabel, useStore } from '../store'
+import { canSaveArtifact, closeLightbox, isLeve, moveLightbox, openPanel, saveArtifact, saveLabel, useStore } from '../store'
 import { imageMenuState, openImageMenu } from '../image-menu'
+import { Picture } from './Picture'
 import { Icon } from './ui'
 
 const MAX = 8
@@ -14,6 +15,11 @@ export function Lightbox(): ReactNode {
   const box = useStore((s) => s.lightbox)
   const item = box?.items[box.index]
   const canSave = useStore(canSaveArtifact)
+  // One an agent made, over the conversation it is in: a change can be asked for right on it (PictureView.tsx).
+  const asks = useStore((s) => {
+    const a = item?.artifact && s.artifacts.find((x) => x.id === item.artifact!.id)
+    return !!a?.agentId && !isLeve(s) && s.view?.kind === 'conversation' && s.view.id === a.conversationId
+  })
   const [view, setView] = useState<View>(FIT)
   const stage = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null)
@@ -85,6 +91,17 @@ export function Lightbox(): ReactNode {
             <button className="icon-btn" title={L('ui.lightbox.zoomIn')} aria-label={L('ui.lightbox.zoomIn2')} onClick={() => zoomBy(1.4)}>+</button>
           </>
         )}
+        {asks && (
+          <button
+            className="btn btn--sm btn--ghost"
+            onClick={() => {
+              closeLightbox()
+              openPanel({ kind: 'picture', id: item.artifact!.id })
+            }}
+          >
+            <Icon name="pointer" size={14} /> {L('ui.lightbox.askForAChange')}
+          </button>
+        )}
         {item.artifact && canSave && (
           <button className="btn btn--sm btn--ghost" title={item.artifact.name} onClick={() => saveArtifact(item.artifact!)}>
             <Icon name="down" size={14} /> {saveLabel()}
@@ -121,22 +138,29 @@ export function Lightbox(): ReactNode {
         {item.video ? (
           <video src={item.url} controls autoPlay />
         ) : (
-          <img
-            src={item.url}
-            alt={item.title}
-            draggable={false}
-            // Right-click here: the two ways out of the app. (In a reply there is a third, the prompt.)
-            onContextMenu={(e) => {
-              e.preventDefault()
-              openImageMenu({ url: item.url, title: item.title, surface: 'gallery' }, { x: e.clientX, y: e.clientY })
-            }}
-            style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
-            onDoubleClick={(e) => {
-              if (view.scale > 1) return setView(FIT)
-              const img = e.currentTarget
-              zoomBy(Math.max(1.5, img.naturalWidth / img.clientWidth), { x: e.clientX, y: e.clientY })
-            }}
-          />
+          <Picture title={item.title} url={item.url}>
+            {({ attempt, frame, img }) => (
+              <img
+                key={attempt}
+                {...frame}
+                {...img}
+                tabIndex={-1}
+                alt={item.title}
+                draggable={false}
+                // Right-click here: the two ways out of the app. (In a reply there is a third, the prompt.)
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  openImageMenu({ url: item.url, title: item.title, surface: 'gallery' }, { x: e.clientX, y: e.clientY })
+                }}
+                style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
+                onDoubleClick={(e) => {
+                  if (view.scale > 1) return setView(FIT)
+                  const shown = e.currentTarget
+                  zoomBy(Math.max(1.5, shown.naturalWidth / shown.clientWidth), { x: e.clientX, y: e.clientY })
+                }}
+              />
+            )}
+          </Picture>
         )}
       </div>
       {many && (

@@ -15,6 +15,8 @@ class Group {
 export class MessageIndex {
   private readonly conversations = new Map<string, Group>()
   private readonly threads = new Map<string, Group>()
+  /** The replies of each piece of work, wherever they are. */
+  private readonly jobs = new Map<string, Set<string>>()
   private readonly active = new Set<string>()
 
   constructor(private readonly byId = new Map<string, Message>()) {
@@ -32,6 +34,11 @@ export class MessageIndex {
       if (!thread) this.threads.set(m.threadId, thread = new Group())
       thread.append(m)
     }
+    if (m.run?.job) {
+      let job = this.jobs.get(m.run.job)
+      if (!job) this.jobs.set(m.run.job, job = new Set())
+      job.add(m.id)
+    }
     if (m.run?.isWorking) this.active.add(m.id)
   }
 
@@ -40,9 +47,10 @@ export class MessageIndex {
     this.byId.set(m.id, m)
     if (!old) { this.append(m); return }
     // A correction can move a reply or change which message is newest.
-    if (old.conversationId !== m.conversationId || old.threadId !== m.threadId || old.at !== m.at) {
+    if (old.conversationId !== m.conversationId || old.threadId !== m.threadId || old.at !== m.at || (old.run?.job ?? null) !== (m.run?.job ?? null)) {
       this.conversations.clear()
       this.threads.clear()
+      this.jobs.clear()
       this.active.clear()
       for (const item of this.byId.values()) this.append(item)
     } else if (m.run?.isWorking) this.active.add(m.id)
@@ -56,6 +64,7 @@ export class MessageIndex {
     if (!had) return
     this.conversations.clear()
     this.threads.clear()
+    this.jobs.clear()
     this.active.clear()
     for (const item of this.byId.values()) this.append(item)
   }
@@ -80,6 +89,11 @@ export class MessageIndex {
 
   timeline(id: string, flat: boolean): Message[] { return this.ordered(this.conversations.get(id), flat) }
   thread(root: string): Message[] { return this.ordered(this.threads.get(root), true) }
+
+  /** Every reply of one piece of work, oldest first: the lead's where it was asked, and each colleague's. */
+  job(id: string): Message[] {
+    return Array.from(this.jobs.get(id) ?? [], (x) => this.byId.get(x)).filter((m): m is Message => m != null).sort((a, b) => a.at - b.at)
+  }
 
   get working(): Message[] {
     return Array.from(this.active, (id) => this.byId.get(id)!).sort((a, b) => b.at - a.at)

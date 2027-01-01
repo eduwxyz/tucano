@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
 import type { Message } from '../../../shared/types'
 import { allWorkingIds, messagesIn, stopRun, useStore } from '../store'
-import { Icon, duration } from './ui'
+import { Icon, roughly } from './ui'
 
 // What the drawer keeps about one conversation while the app is open: whether it is open, and the
 // replies that ended here. Those stay as rows, marked with how they ended, until someone takes them
@@ -52,7 +52,15 @@ export function WorkDrawer({
   const ids = useStore((s) => allWorkingIds(s, conversationId))
   const messages = useStore((s) => messagesIn(s, conversationId))
   const remember = drawerFor(conversationId)
-  const running = messages.filter((m) => ids.includes(m.id))
+  // What a colleague does on a request is on the card of the work it is part of, not a reply of its own here.
+  // A person asked for one thing: however many replies it takes, going back and forth with colleagues, it is one row.
+  const delegations = useStore((s) => s.delegations)
+  const at = messages.filter((m) => ids.includes(m.id))
+  const out = new Set(delegations.filter((d) => d.state === 'open' && !d.private && d.originConversationId === conversationId).map((d) => d.originMessageId))
+  const jobOf = (m: Message): string => m.run?.job ?? m.id
+  const live = new Set([...at, ...messages.filter((m) => out.has(m.id))].map(jobOf))
+  const latest = (list: Message[]): Message[] => [...new Map(list.filter((m) => !m.run?.handed && !m.run?.delegation).map((m) => [jobOf(m), m])).values()]
+  const running = latest(messages.filter((m) => m.author.kind === 'agent' && !!m.run && live.has(jobOf(m))))
   const busy = running.length > 1
   const [open, setOpen] = useState<boolean>(remember.open ?? busy)
   const [ended, setEnded] = useState<string[]>(remember.done)
@@ -85,9 +93,8 @@ export function WorkDrawer({
   }
   // What it says about a reply: the prompt it answers, not its own words.
   const asked = (m: Message): string => {
-    const from = m.run?.replyTo ?? m.run?.routineAsk
-    const mine = from ? messages.find((x) => x.id === from) : undefined
-    return oneLine(mine?.text ?? m.run?.work ?? '', 90) || L('ui.workDrawer.reply')
+    const mine = messages.find((x) => x.id === (m.run?.job ?? m.run?.replyTo)) ?? messages.find((x) => x.id === (m.run?.replyTo ?? m.run?.routineAsk))
+    return oneLine(mine?.title || mine?.text || m.run?.work || '', 90) || L('ui.workDrawer.reply')
   }
   const paint = (next: boolean): void => {
     remember.open = next
@@ -115,7 +122,8 @@ export function WorkDrawer({
     if (over.length) keep([...remember.done, ...over])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [working])
-  const finished = ended.map((id) => messages.find((m) => m.id === id)).filter((m): m is Message => !!m?.run && ENDED.includes(m.run.status))
+  const finished = latest(ended.map((id) => messages.find((m) => m.id === id)).filter((m): m is Message => !!m?.run && !live.has(jobOf(m)) && ENDED.includes(m.run.status)))
+  const since = (m: Message): number => Math.min(...messages.filter((x) => !!x.run && jobOf(x) === jobOf(m)).map((x) => x.at))
   if (!running.length && !finished.length) return null
   const counts = [
     running.length > 0 ? L('ui.workDrawer.runningcountReplying', { runningCount: running.length }) : '',
@@ -141,7 +149,7 @@ export function WorkDrawer({
                 <span className="work-row__dot" aria-hidden />
                 <span className="work-row__text">{asked(m)}</span>
               </button>
-              <span className="work-row__meta">{duration(Math.max(0, now - m.at))}</span>
+              <span className="work-row__meta">{roughly(Math.max(1000, now - since(m)))}</span>
               <button type="button"
                 className="icon-btn icon-btn--sm work-row__thread-btn"
                 title={into(m)}
@@ -150,16 +158,18 @@ export function WorkDrawer({
               >
                 <Icon name="thread" size={12} />
               </button>
-              <button type="button"
-                className={`icon-btn icon-btn--sm work-row__stop ${armed === `stop:${m.id}` ? 'is-armed' : ''}`}
-                title={armed === `stop:${m.id}` ? L('ui.workDrawer.clickAgainToStop') : L('ui.workDrawer.stopThisReply')}
-                aria-label={L('ui.workDrawer.stopThisReply')}
-                onClick={() => arm(`stop:${m.id}`, () => stopRun(m.id))}
-                onBlur={disarm}
-                onMouseLeave={disarm}
-              >
-                <Icon name="x" size={12} />
-              </button>
+              {ids.includes(m.id) && (
+                <button type="button"
+                  className={`icon-btn icon-btn--sm work-row__stop ${armed === `stop:${m.id}` ? 'is-armed' : ''}`}
+                  title={armed === `stop:${m.id}` ? L('ui.workDrawer.clickAgainToStop') : L('ui.workDrawer.stopThisReply')}
+                  aria-label={L('ui.workDrawer.stopThisReply')}
+                  onClick={() => arm(`stop:${m.id}`, () => stopRun(m.id))}
+                  onBlur={disarm}
+                  onMouseLeave={disarm}
+                >
+                  <Icon name="x" size={12} />
+                </button>
+              )}
             </div>
           ))}
           {finished.length > 0 && (
@@ -188,7 +198,7 @@ export function WorkDrawer({
                       className={`icon-btn icon-btn--sm work-row__remove ${armed === `remove:${m.id}` ? 'is-armed' : ''}`}
                       title={armed === `remove:${m.id}` ? L('ui.workDrawer.clickAgainToRemove') : L('ui.workDrawer.removeFromTheList')}
                       aria-label={L('ui.workDrawer.removeFromTheList')}
-                      onClick={() => arm(`remove:${m.id}`, () => keep(remember.done.filter((x) => x !== m.id)))}
+                      onClick={() => arm(`remove:${m.id}`, () => keep(remember.done.filter((x) => { const y = messages.find((o) => o.id === x); return y ? jobOf(y) !== jobOf(m) : x !== m.id })))}
                       onBlur={disarm}
                       onMouseLeave={disarm}
                     >
