@@ -1198,10 +1198,10 @@ function WikiSearch({ pages, onClose }: { pages: WikiPageInfo[]; onClose: () => 
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') onClose()
+              if (e.key === 'Escape' && !e.nativeEvent.isComposing) onClose()
               else if (e.key === 'ArrowDown') (e.preventDefault(), setAt((a) => Math.min(a + 1, rows.length)))
               else if (e.key === 'ArrowUp') (e.preventDefault(), setAt((a) => Math.max(a - 1, 0)))
-              else if (e.key === 'Enter') open(rows[at]?.title)
+              else if (e.key === 'Enter' && !e.nativeEvent.isComposing) open(rows[at]?.title)
             }}
           />
           <kbd>esc</kbd>
@@ -1250,7 +1250,7 @@ function WikiSettingsDialog({ data, onClose, onImport }: { data: WikiData | null
   const pick = (window.tucano as unknown as { pickFolder?: () => Promise<string | null> }).pickFolder
   const move = (to: string | null): void => void call('setWikiDir', { dir: to }).then((d) => (setDir(d), setError('')), (e: Error) => setError(e.message))
   useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => void (e.key === 'Escape' && onClose())
+    const onKey = (e: KeyboardEvent): void => void (e.key === 'Escape' && !e.isComposing && onClose())
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })

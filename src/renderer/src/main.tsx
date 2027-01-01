@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { ReactNode } from 'react'
 import { App } from './App'
+import { hearEscOnce } from './held-esc'
 import { ServerBar } from './components/Servers'
 import { start, useStore } from './store'
 import { paintOmarchyEarly } from './omarchy'
@@ -24,6 +25,7 @@ import './work.css'
 import './panels.css'
 
 paintOmarchyEarly()
+hearEscOnce()
 void start()
 
 // Switching the language draws everything again, in the new one.

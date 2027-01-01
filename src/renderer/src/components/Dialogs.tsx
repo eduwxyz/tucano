@@ -78,7 +78,7 @@ function ConfirmBody({ ask }: { ask: Ask }): ReactNode {
       {wanted && (
         <label className="field">
           <span className="small">{L('ui.dialogs.typeTypetoconfirmToConfirm', { typeToConfirm: wanted })}</span>
-          <input autoFocus value={typed} spellCheck={false} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !blocked && answer(true)} />
+          <input autoFocus value={typed} spellCheck={false} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && !blocked && answer(true)} />
         </label>
       )}
       <footer className="modal__foot">
@@ -143,7 +143,7 @@ function SettingsDialog({ conv, onClose }: { conv?: Conversation; onClose: () =>
         ])
     done.then(onClose, (e: unknown) => setError(message(e)))
   }
-  const enter = (e: KeyEvent): void => void (e.key === 'Enter' && save())
+  const enter = (e: KeyEvent): void => void (e.key === 'Enter' && !e.nativeEvent.isComposing && save())
   const choices = [
     { on: false, label: L('ui.dialogs.inTheConversationLikeAChat'), about: L('ui.dialogs.answersComeRightBelowThe') },
     { on: true, label: L('ui.dialogs.inThreadsOnePerMessage'), about: L('ui.dialogs.eachMessageOpensAThreadOn') }
