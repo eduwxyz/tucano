@@ -3,7 +3,9 @@
 // menu and the channel's header open the same ones.
 import { L } from '../../../shared/lang'
 import { Fragment, useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
+import { useStillThere } from '../still-there'
 import { pairOther, personName, conversationTitle, agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openPair, openThread, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, teamMode, useStore, type Agent, type Conversation, type State, type View } from '../store'
+import { ownClick } from '../repeat-click'
 import { AgentAvatar, Icon, MeAvatar, type IconName } from './ui'
 import { searchClosed, used } from '../usage'
 import { WorkspaceManager } from './WorkspaceManager'
@@ -86,7 +88,7 @@ function ConfirmBody({ ask }: { ask: Ask }): ReactNode {
         <button className="btn btn--ghost btn--sm" autoFocus={ask.danger && !wanted} onClick={() => answer(false)}>
           {L('ui.dialogs.cancel')}
         </button>
-        <button className={`btn btn--sm ${ask.danger ? 'btn--danger' : 'btn--primary'}`} autoFocus={!ask.danger} disabled={blocked} onClick={() => answer(true)}>
+        <button className={`btn btn--sm ${ask.danger ? 'btn--danger' : 'btn--primary'}`} autoFocus={!ask.danger} disabled={blocked} onClick={ownClick(() => answer(true))}>
           {ask.confirm}
         </button>
       </footer>
@@ -226,7 +228,6 @@ function ChannelPeopleDialog({ conv, onClose }: { conv: Conversation; onClose: (
   const inIt = conv.people?.map((p) => p.id) ?? []
   const [everyone, setEveryone] = useState(!conv.people)
   const [picked, setPicked] = useState<string[]>(inIt.filter((p) => p !== you))
-  const [next, setNext] = useState(conv.people?.find((p) => p.id !== you)?.id ?? '')
   const [error, setError] = useState<string | null>(null)
   // What was said to its people stays theirs: a closed channel that had someone else never opens again.
   const locked = !!conv.people && conv.people.length > 1
@@ -235,6 +236,7 @@ function ChannelPeopleDialog({ conv, onClose }: { conv: Conversation; onClose: (
   // Whoever saves it stays in it: closing someone else's open channel doesn't shut them out of it.
   const save = (): void => void setChannelPeople(conv.id, everyone ? null : [you, ...picked]).then(onClose, fail)
   const rest = inIt.filter((p) => p !== you)
+  const { chosen: next, pick } = useStillThere(rest)
   const leave = (): void =>
     void leaveChannel(conv.id, keeper && rest.length ? next : undefined).then(() => {
       onClose()
@@ -277,7 +279,7 @@ function ChannelPeopleDialog({ conv, onClose }: { conv: Conversation; onClose: (
           {keeper && rest.length > 0 && (
             <label className="field">
               <span className="muted small">{L('ui.dialogs.toLeavePickWhoLooksAfter')}</span>
-              <select value={next} onChange={(e) => setNext(e.target.value)}>
+              <select value={next} onChange={(e) => pick(e.target.value)}>
                 {rest.map((p) => (
                   <option key={p} value={p}>
                     {people.find((x) => x.id === p)?.name ?? p}

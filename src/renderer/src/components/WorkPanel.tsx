@@ -7,6 +7,7 @@ import { mostFirst, parsePatch, totals, type ChangeSet, type FileChange, type Fi
 import { stepsSummary } from '../../../shared/step-view'
 import { lanes, sideBySide, spentOn, timeOf, widths, type WorkStage, type WorkView } from '../../../shared/work-view'
 import { agentById, artifactUrl, closePanel, getState, messageById, navigate, openThread, sendMessage, stepOutput, stopBackground, useStore, useWholeSteps, type WorkPlace } from '../store'
+import { closeBeside } from '../keep-keyboard'
 import { askedForChange } from '../usage'
 import { useVisibleClock } from '../visible-clock'
 import type { WorkSubject } from '../../../shared/work-subjects'
@@ -36,7 +37,7 @@ export function PanelFrame({ title, onBack, children, kind }: { title: string; o
           </button>
         )}
         <h2>{title}</h2>
-        <button type="button" className="icon-btn" title={under ? L('ui.panel.backToTheThread') : L('ui.panel.close')} aria-label={under ? L('ui.panel.backToTheThread') : L('ui.panel.close')} onClick={closePanel}>
+        <button type="button" className="icon-btn" title={under ? L('ui.panel.backToTheThread') : L('ui.panel.close')} aria-label={under ? L('ui.panel.backToTheThread') : L('ui.panel.close')} onClick={(e) => closeBeside(closePanel, e)}>
           <Icon name="x" size={15} />
         </button>
       </header>

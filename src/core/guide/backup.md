@@ -1,10 +1,10 @@
 # Time, importação e backups
 > Exportar e importar o time num arquivo .md, trazer agentes do OpenBot, do Grok Bot ou do Hermes, e os backups do banco.
 
-Fica em **Configurações › Geral** (Settings › General).
+Fica em **Configurações › Seus dados** (Settings › Your data).
 
 ## O time num arquivo
-No card **Time** (Team):
+Em **Levar o time** (Move the team):
 - **Exportar time**: baixa um .md com os agentes, as skills, os canais e as rotinas, sem credenciais nem conversas. Serve pra guardar ou levar pra outro computador. O Tuca não vai junto: cada instalação tem o seu.
 - **Importar time…**: lê um .md exportado. Entra só o que ainda não existe aqui; as rotinas entram desligadas. No fim aparece um resumo do que entrou e do que ficou de fora.
 

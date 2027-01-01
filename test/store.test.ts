@@ -249,16 +249,82 @@ describe('the side panel over the whole page', () => {
     expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x1' })
     store.closePanel() // the thread's own close: now nothing
     expect(store.getState().panel).toBe(null)
-    // Opened with no thread under it, or after leaving the conversation, it just closes.
+    // Opened with no thread under it, it just closes.
     store.openPanel({ kind: 'artifact', id: 'video' })
     store.closePanel()
     expect(store.getState().panel).toBe(null)
+    // Back in the conversation, the thread that was open is back, under the file, which closes to it.
     store.openThread('x1')
     store.navigate({ kind: 'routines' })
     store.navigate({ kind: 'conversation', id: 'c2' })
+    expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x1' })
     store.openPanel({ kind: 'artifact', id: 'video' })
     store.closePanel()
+    expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x1' })
+  })
+
+  it('remembers the thread open in each conversation when leaving it and coming back', () => {
+    store.navigate({ kind: 'conversation', id: 'c2' })
+    store.openPanel(null) // start with none remembered
+    store.openThread('x1')
+    store.navigate({ kind: 'conversation', id: 'c1' })
     expect(store.getState().panel).toBe(null)
+    store.navigate({ kind: 'conversation', id: 'c2' })
+    expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x1' })
+    // Leaving for another screen and coming back reopens it too.
+    store.navigate({ kind: 'routines' })
+    store.navigate({ kind: 'conversation', id: 'c2' })
+    expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x1' })
+    // Closed by the person, it stays closed when they come back.
+    store.openPanel(null)
+    store.navigate({ kind: 'conversation', id: 'c1' })
+    store.navigate({ kind: 'conversation', id: 'c2' })
+    expect(store.getState().panel).toBe(null)
+    // Back and forward carry the thread as well.
+    store.openThread('x2')
+    store.navigate({ kind: 'conversation', id: 'c1' })
+    store.goBack()
+    expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x2' })
+  })
+
+  it('does not carry a thread hidden under a file into another conversation', () => {
+    store.navigate({ kind: 'conversation', id: 'c8' })
+    store.openPanel(null)
+    store.openThread('x1')
+    store.openPanel({ kind: 'artifact', id: 'video' }) // covers x1 in c8
+    store.navigate({ kind: 'conversation', id: 'c9' })
+    store.navigate({ kind: 'conversation', id: 'c8' })
+    expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x1' })
+    store.navigate({ kind: 'conversation', id: 'c9' })
+    expect(store.getState().panel).toBe(null)
+    expect(store.getState().panelUnder).toBe(null)
+    expect(store.getState().openThreads.c9).toBeUndefined()
+  })
+
+  it('drops a thread deleted under a covering file instead of saving it again', () => {
+    store.navigate({ kind: 'conversation', id: 'c10' })
+    store.openPanel(null)
+    store.openThread('x10')
+    store.openPanel({ kind: 'artifact', id: 'video' })
+    emit({ type: 'messages_removed', conversationId: 'c10', ids: ['x10'], artifacts: [] })
+    expect(store.getState().panelUnder).toBe(null)
+    store.navigate({ kind: 'conversation', id: 'c11' })
+    store.navigate({ kind: 'conversation', id: 'c10' })
+    expect(store.getState().panel).toBe(null)
+    expect(store.getState().openThreads.c10).toBeUndefined()
+  })
+
+  it('drops the covered thread when its conversation is removed', () => {
+    store.navigate({ kind: 'conversation', id: 'c20' })
+    store.openPanel(null)
+    store.openThread('x20')
+    store.openPanel({ kind: 'artifact', id: 'video' })
+    emit({ type: 'conversation_removed', id: 'c20' })
+    expect(store.getState().panelUnder).toBe(null)
+    store.navigate({ kind: 'conversation', id: 'c21' })
+    store.navigate({ kind: 'conversation', id: 'c2' })
+    expect(store.getState().panel).toBe(null)
+    expect(store.getState().openThreads.c2).toBeUndefined()
   })
 })
 

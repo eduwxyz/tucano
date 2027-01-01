@@ -1,8 +1,8 @@
-// The skills already on this Mac: the user's Claude Code skills (~/.claude/skills),
-// the skills of the Claude Code plugins they turned on, and their Codex skills
-// (~/.codex/skills). The app reads them, never runs them: the user links one to
-// agents, and an agent reads it with read_skill, straight from the file, so an
-// edit in Claude Code counts from the next read.
+// The skills already on this computer: the user's Claude Code skills (~/.claude/skills),
+// the skills of the Claude Code plugins they turned on, Codex skills (~/.codex/skills),
+// and shared Agent Skills (~/.agents/skills). The app reads them, never runs them: the
+// user links one to agents, and an agent reads it with read_skill, straight from the file,
+// so an edit in its source counts from the next read.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, type Dirent } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, join, relative, sep } from 'node:path'
@@ -142,7 +142,19 @@ function pluginSkills(claude: string): LocalSkill[] {
 export function findLocalSkills(home = homedir()): LocalSkill[] {
   const claude = process.env['CLAUDE_CONFIG_DIR'] || join(home, '.claude')
   const codex = process.env['CODEX_HOME'] || join(home, '.codex')
-  return [...inDirs(join(claude, 'skills'), 'Claude Code'), ...pluginSkills(claude), ...inDirs(join(codex, 'skills'), 'Codex')]
+  const found = [...inDirs(join(claude, 'skills'), 'Claude Code'), ...pluginSkills(claude), ...inDirs(join(codex, 'skills'), 'Codex'), ...inDirs(join(home, '.agents', 'skills'), '.agents')]
+  const seen = new Set<string>()
+  return found.filter((skill) => {
+    let source = skill.source
+    try {
+      source = realpathSync(source)
+    } catch {
+      // A skill can disappear between discovery and resolving its path.
+    }
+    if (seen.has(source)) return false
+    seen.add(source)
+    return true
+  })
 }
 
 // A linked skill's recipe, or one of its files; never a file outside its folder.

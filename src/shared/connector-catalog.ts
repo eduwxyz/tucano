@@ -362,6 +362,18 @@ export function searchCatalog(query: string, entries: CatalogEntry[] = CATALOG):
   return entries.filter((c) => words.every((w) => text(c).includes(w)))
 }
 
+// A service by the name someone calls it ("gmail", "Google Agenda"'s English name, its id): an exact one first, else the
+// only one whose name has every word of it. Undefined when none does, or when it could be several.
+export function serviceNamed(name: string, entries: CatalogEntry[] = CATALOG): CatalogEntry | undefined {
+  const plainName = (t: string): string => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  const asked = plainName(name)
+  if (!asked) return undefined
+  const exact = entries.find((e) => plainName(e.name) === asked || plainName(e.id) === asked)
+  if (exact) return exact
+  const close = entries.filter((e) => asked.split(' ').every((w) => plainName(e.name).split(' ').includes(w)))
+  return close.length === 1 ? close[0] : undefined
+}
+
 // Whose app a connector signs in with, and what it asks for, by its address; undefined for any other server.
 export const ownAppOf = (url: string | undefined): CatalogEntry['app'] => CATALOG.find((c) => c.app && sameServer(url, c.url))?.app
 export const signsInFirst = (url: string | undefined): boolean => CATALOG.some((c) => c.signsInFirst && sameServer(url, c.url))

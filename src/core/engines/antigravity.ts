@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join, sep } from 'node:path'
 import { GATEWAY_NAME } from './claude'
 import { lastLines, num, parseJson, retryOnRefusal, runCli, type Parser } from './cli'
+import { linkAuth, type LinkOps } from './opencode'
 import type { Engine, EngineEvent, Turn, Usage } from './types'
 import { osOf } from '../platform'
 import type { Os } from '../../shared/types'
@@ -79,19 +80,34 @@ function usageOf(u: Raw): Usage {
 
 export const antigravityEmptyResponse = (message: string): boolean => message === L('core.engines.antigravity.antigravityEndedWithoutA', { status: 'SUCCESS', hasStatus: true })
 
-export function antigravityParser(): Parser {
+const SIGN_IN = /sign in|authentication required|authentication failed/i
+const AUTH_PROMPT = /authentication required/i
+// The CLI's words under ours: what the app knows a signed-out harness by (shared/errors), in any language.
+const signedOut = (): string => `${L('core.engines.antigravity.antigravityIsntSignedInOpen')}\nauthentication required`
+
+export interface AntigravityParser extends Parser {
+  // The turn the CLI cut short over a permission nobody can give, to go on with (see antigravityEngine).
+  // Asking takes it: the parser is then ready for the same conversation's next run.
+  cut(): { conversation: string; actions: string[] } | undefined
+}
+
+export function antigravityParser(): AntigravityParser {
   let text = ''
   let lastStep = -1 // the agent_response step the text came from
   let sent = 0 // tokens of the model calls so far, for the running total
   let cached = 0
   let finished = false
   let acted = false // a tool ran: the turn may have done things, so an empty answer is not run again
+  let conversation = ''
+  let refusedAt = -1 // the last tool step that was refused or failed
+  let short: { conversation: string; actions: string[] } | undefined
 
   return {
     line(line) {
       const ev = parseJson(line)
       if (!ev) return []
       const out: EngineEvent[] = []
+      if (typeof ev['conversation_id'] === 'string' && ev['conversation_id']) conversation = ev['conversation_id']
       if (ev['event'] === 'step_update') {
         const step = obj(ev['step_update'])
         const index = num(step['step_index'])
@@ -110,6 +126,8 @@ export function antigravityParser(): Parser {
             cached += u.cacheReadTokens
             out.push({ type: 'progress', tokens: sent, cacheRead: cached })
           }
+        } else if (step['step_type'] === 'tool' && step['state'] === 'ERROR') {
+          refusedAt = index
         } else if (step['step_type'] === 'tool' && step['state'] === 'DONE') {
           acted = true
           // A web search or page read shows once it ran: a denied one ends in ERROR.
@@ -126,7 +144,25 @@ export function antigravityParser(): Parser {
         const status = String(r['status'] ?? '').toUpperCase()
         if (status !== 'SUCCESS') {
           const why = typeof r['error'] === 'string' && r['error'] ? r['error'] : ''
-          out.push({ type: 'error', message: why || L('core.engines.antigravity.antigravityEndedWithoutA', { status, hasStatus: !!status }) })
+          out.push({
+            type: 'error',
+            message: SIGN_IN.test(why)
+              ? signedOut()
+              : why || L('core.engines.antigravity.antigravityEndedWithoutA', { status, hasStatus: !!status })
+          })
+          return out
+        }
+        // In headless mode (agy 1.5.30 through 1.6.7), a tool that no rule allows or denies would ask the person, so
+        // the CLI refuses it and ends the turn right there, with status SUCCESS, no response and denied_actions.
+        // That is no reply, unless the model went on and wrote one after it.
+        const denied = (Array.isArray(r['denied_actions']) ? r['denied_actions'] : [])
+          .map(obj)
+          .map((d) => d['action'] || d['display_name'])
+          .filter((a): a is string => typeof a === 'string' && !!a)
+        if (denied.length && !(refusedAt >= 0 && lastStep > refusedAt)) {
+          const actions = [...new Set(denied)]
+          if (conversation) short = { conversation, actions }
+          out.push({ type: 'error', message: L('core.engines.antigravity.antigravityStoppedOnDenied', { actions: actions.join(', ') }) })
           return out
         }
         if (!text && typeof r['response'] === 'string') text = r['response']
@@ -140,15 +176,26 @@ export function antigravityParser(): Parser {
       }
       return out
     },
+    cut() {
+      const was = short
+      short = undefined
+      if (was) finished = false
+      return was
+    },
+    stderr(line) {
+      // Signed out in print mode, agy prints "Authentication required..." and waits 60s for
+      // interactive OAuth instead of exiting; stop it right away with the sign-in message.
+      return AUTH_PROMPT.test(line) ? { message: signedOut(), waitMs: 0 } : undefined
+    },
     end(code, stderr) {
       if (finished) return []
       const detail = lastLines(stderr)
-      const signIn = /sign in|authentication required/i.test(stderr)
+      const signIn = SIGN_IN.test(stderr)
       return [
         {
           type: 'error',
           message: signIn
-            ? L('core.engines.antigravity.antigravityIsntSignedInOpen')
+            ? signedOut()
             : L('core.engines.antigravity.antigravityExitedWithout', { code, hasCode: code != null }) + (detail ? `\n${detail}` : '')
         }
       ]
@@ -186,6 +233,10 @@ const imagesByTool = (): string =>
 const imagesLeftOut = (): string =>
   L('core.engines.antigravity.noteFromTucanoTheImagesAttached')
 
+// What the model hears when its turn was cut short over a permission, and how many times in one turn.
+const cutShort = (actions: string[]): string => L('core.engines.antigravity.noteFromTucanoCutShort', { actions: actions.join(', ') })
+const MAX_CUTS = 3
+
 // What a turn may do: the gateway's tools, run without asking (the gateway decides), and
 // the CLI's page reads only with the web (where it has them: see above). Deny wins over
 // allow in Antigravity.
@@ -200,10 +251,61 @@ const imagesLeftOut = (): string =>
 // the login in it is, with the turn home's CLI config and Keychains symlink. Checked with agy 1.5.29.
 const permPath = (p: string): string => p.replace(/\\/g, '/')
 
-export function antigravitySettings(turn: Pick<Turn, 'mcpUrl' | 'web'>, home?: string): Record<string, unknown> {
+// Where an agent's own computer keeps its files (/work, src/core/computer.ts), and where models
+// guess a project is: not on this computer, as a rule, so they aren't among its folders below.
+const ELSEWHERE = ['/work', '/workspace']
+
+// Existing siblings along the ancestor chain from the turn's home up to the filesystem root,
+// excluding the turn's workspace and symlinks that resolve to an ancestor of the turn's home
+// (such as /var -> /private/var on macOS). Because agy matches read_file(<path>) by literal
+// prefix and deny beats allow, explicit deny rules on outside paths turn accidental built-in
+// read_file calls into normal tool errors so the model can recover instead of hitting headless
+// Ask and aborting the turn. A path that doesn't exist matches none of them: there the turn is cut,
+// and goes on again (antigravityEngine). Allowing what isn't denied instead would let in whatever is
+// created meanwhile, or named in another case on a disk that ignores it. Checked with agy 1.5.30 to 1.6.7.
+export function outsideTurnPaths(home: string): string[] {
+  let realHome: string
+  try {
+    realHome = realpathSync(home)
+  } catch {
+    return []
+  }
+  const turnRoot = dirname(realHome)
+  const paths = ELSEWHERE.filter((p) => !existsSync(p))
+  let cur = realHome
+  for (;;) {
+    const parent = dirname(cur)
+    if (parent === cur) break
+    const keep = basename(cur)
+    let entries: string[]
+    try {
+      entries = readdirSync(parent).sort()
+    } catch {
+      entries = []
+    }
+    for (const name of entries) {
+      if (name === keep) continue
+      if (parent === turnRoot && name === 'workspace') continue
+      const full = join(parent, name)
+      try {
+        const target = realpathSync(full)
+        const prefix = target.endsWith(sep) ? target : target + sep
+        if (realHome === target || realHome.startsWith(prefix)) continue
+      } catch {
+        // Broken symlink or unreadable entry: still safe to deny by its path.
+      }
+      paths.push(full)
+    }
+    cur = parent
+  }
+  return paths
+}
+
+export function antigravitySettings(turn: Pick<Turn, 'mcpUrl' | 'web'>, home?: string, extraReadDeny: readonly string[] = []): Record<string, unknown> {
   const tokenDenies = home ? ANTIGRAVITY_TOKENS.map((rel) => `read_file(${permPath(join(home, rel))})`) : []
   const readable = home ? [join(home, '.gemini', 'antigravity', 'brain'), join(home, '.gemini', 'antigravity-cli', 'brain'), join(home, '.gemini', 'antigravity-cli', 'mcp')].map(permPath) : []
   const config = home ? permPath(join(home, '.gemini', 'config')) : undefined
+  const own = home ? permPath(join(home, '.gemini', 'antigravity-cli', 'settings.json')) : undefined // it names the folders beside the turn's
   const library = home ? permPath(join(home, 'Library')) : undefined
   return {
     agentMode: '',
@@ -218,7 +320,9 @@ export function antigravitySettings(turn: Pick<Turn, 'mcpUrl' | 'web'>, home?: s
       deny: [
         'command(*)',
         'unsandboxed(*)',
-        ...(home ? [...tokenDenies, `read_file(${config})`, `read_file(${library})`] : ['read_file(*)']),
+        ...(home
+          ? [...tokenDenies, `read_file(${config})`, `read_file(${library})`, `read_file(${own})`, ...extraReadDeny.map((p) => `read_file(${permPath(p)})`)]
+          : ['read_file(*)']),
         'write_file(*)',
         'execute_url(*)',
         ...(turn.web ? [] : ['read_url(*)'])
@@ -239,21 +343,25 @@ export interface AntigravityTurnDirs {
   workspace: string // the CLI's working folder
 }
 
-// Where agy keeps its login in a home it can't reach a keychain from.
+// Where agy keeps its login and unified-session marker.
 // agy up to 1.5.29 wrote `antigravity-oauth-token`; 1.5.30 switched fresh logins
-// to `antigravity-oauth-token-unified` (beside `antigravity-oauth-token-unified-session`).
+// to `antigravity-oauth-token-unified` (beside `antigravity-oauth-token-unified-session`),
+// and 1.6.x checks `.gemini/antigravity-unified-session` before loading a unified token
+// (both from the OS keyring/Keychain and from file storage).
 export const ANTIGRAVITY_TOKENS = [
   join('.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
   join('.gemini', 'antigravity-cli', 'antigravity-oauth-token-unified'),
-  join('.gemini', 'antigravity-cli', 'antigravity-oauth-token-unified-session')
+  join('.gemini', 'antigravity-cli', 'antigravity-oauth-token-unified-session'),
+  join('.gemini', 'antigravity-unified-session')
 ] as const
 
-function linkAntigravityTokens(fromHome: string, toHome: string): void {
+// A link that the CLI writes a refreshed login through; where Windows refuses one (no Developer
+// Mode, which is most computers), a hardlink or a copy. Without the marker there, agy finds the
+// login in the Credential Manager and still says it isn't signed in.
+export function linkAntigravityTokens(fromHome: string, toHome: string, ops?: LinkOps): void {
   for (const rel of ANTIGRAVITY_TOKENS) {
-    const src = join(fromHome, rel)
-    if (!existsSync(src)) continue
     try {
-      symlinkSync(src, join(toHome, rel))
+      linkAuth(join(fromHome, rel), join(toHome, rel), ops)
     } catch {
       // without it the CLI says it isn't signed in, and the turn shows that
     }
@@ -275,19 +383,21 @@ export function antigravityTurnDirs(appDir: string, turn: Pick<Turn, 'system' | 
   if (turn.account) {
     // The account's login, a file; no keychain, or agy would use the person's own login there.
     linkAntigravityTokens(turn.account, home)
-  } else if (os === 'mac') {
-    mkdirSync(join(home, 'Library'), { recursive: true })
-    try {
-      symlinkSync(join(realHome, 'Library', 'Keychains'), join(home, 'Library', 'Keychains'))
-    } catch {
-      // without it the CLI says it isn't signed in, and the turn shows that
-    }
   } else {
-    // Linux with no Secret Service (a server, a container): agy kept the person's login in a file
-    // of their home, which a turn's own home doesn't have. Checked with agy 1.5.22/1.5.30 on servers.
+    if (os === 'mac') {
+      mkdirSync(join(home, 'Library'), { recursive: true })
+      try {
+        symlinkSync(join(realHome, 'Library', 'Keychains'), join(home, 'Library', 'Keychains'))
+      } catch {
+        // without it the CLI says it isn't signed in, and the turn shows that
+      }
+    }
+    // Unified session marker (.gemini/antigravity-unified-session, required by agy 1.6.x even
+    // when the token is in the macOS Keychain or system keyring) and file-based tokens (servers,
+    // containers without Secret Service, or fallback storage). Checked with agy 1.5.22/1.5.30/1.6.3.
     linkAntigravityTokens(realHome, home)
   }
-  writeFileSync(join(cli, 'settings.json'), JSON.stringify(antigravitySettings(turn, home), null, 2))
+  writeFileSync(join(cli, 'settings.json'), JSON.stringify(antigravitySettings(turn, home, outsideTurnPaths(home)), null, 2))
   writeFileSync(join(config, 'mcp_config.json'), JSON.stringify({ mcpServers: turn.mcpUrl ? { [GATEWAY_NAME]: { url: turn.mcpUrl } } : {} }, null, 2))
   if (turn.system && Buffer.byteLength(turn.system, 'utf8') <= RULES_MAX) writeFileSync(join(workspace, 'GEMINI.md'), turn.system)
   return { root, home, workspace }
@@ -313,14 +423,26 @@ export function antigravityHomeEnv(home: string, os: Os = osOf(), realHome = hom
 
 // Model ids the app kept from the Gemini CLI, and the Antigravity one each became.
 const LEGACY: Record<string, string> = {
-  'gemini-2.5-flash': 'gemini-3.8-flash-medium',
-  'gemini-2.5-flash-lite': 'gemini-3.8-flash-low',
-  'gemini-2.5-pro': 'gemini-4-argon-medium',
-  'gemini-3.8-flash': 'gemini-3.8-flash-medium',
-  'gemini-3.5-flash-lite': 'gemini-3.8-flash-low',
-  'gemini-3-flash-preview': 'gemini-3.8-flash-medium',
-  'gemini-3.1-pro-preview': 'gemini-4-argon-medium'
+  'gemini-2.5-flash': 'gemini-4-hydrogen-medium',
+  'gemini-2.5-flash-lite': 'gemini-4-hydrogen-low',
+  'gemini-2.5-pro': 'gemini-4-carbon-medium',
+  'gemini-3.8-flash': 'gemini-4-hydrogen-medium',
+  'gemini-3.5-flash-lite': 'gemini-4-hydrogen-low',
+  'gemini-3-flash-preview': 'gemini-4-hydrogen-medium',
+  'gemini-3.1-pro-preview': 'gemini-4-carbon-medium'
 }
+
+// Google took Gemini 4 Argon and Gemini 3.8 Flash out of Antigravity on 2026-11-30, and agents keep the
+// model they were given. What each one goes on with, at the same effort: Carbon is where Google sends
+// Argon's own API calls, and Hydrogen is the quick model Antigravity has now. Only for a CLI that refused
+// the model (an older one, or a key of the person's own, may still have it).
+export function antigravitySuccessor(id: string): string | undefined {
+  const m = /^gemini-(?:\d+(?:\.\d+)?-)?(argon|flash)-(low|medium|high)$/.exec(id)
+  return m ? `gemini-4-${m[1] === 'argon' ? 'carbon' : 'hydrogen'}-${m[2]}` : undefined
+}
+
+// agy 1.6.7: 'invalid model selection (--model "…" --effort ""): model … is not recognized as a known model…'
+export const antigravityModelRefused = (message: string): boolean => /invalid model selection|not recognized as a known model/i.test(message)
 
 // The id the CLI takes, from the app's "antigravity/<id>" (or an old "gemini/<id>").
 export function antigravityModel(model: string): string {
@@ -350,9 +472,28 @@ export function antigravityEngine(bin: () => string | undefined, appDir: string,
       // A key or proxy may live in the person's shell, which an app opened from Finder doesn't get.
       const env: NodeJS.ProcessEnv = { ...process.env, ...(await shellEnv()), ...antigravityHomeEnv(dirs.home) }
       try {
-        const run = (): AsyncIterable<EngineEvent> =>
-          runCli({ bin: path, args: antigravityArgs(antigravityModel(turn.model)), stdin: antigravityInput(antigravityPrompt(turn)), cwd: dirs.workspace, signal: turn.signal, parser: antigravityParser(), env })
-        yield* retryOnRefusal(run(), antigravityEmptyResponse, run, turn.signal)
+        const model = antigravityModel(turn.model)
+        // A turn cut short over a permission goes on in the same conversation, told why: the model has
+        // what it did so far, and does none of it twice.
+        const run = async function* (id: string): AsyncIterable<EngineEvent> {
+          const parser = antigravityParser()
+          let cut: ReturnType<AntigravityParser['cut']>
+          for (let cuts = 0; ; cuts++) {
+            const input = antigravityInput(cut ? cutShort(cut.actions) : antigravityPrompt(turn))
+            const more = cut ? ['--conversation', cut.conversation] : []
+            cut = undefined
+            for await (const ev of runCli({ bin: path, args: [...antigravityArgs(id), ...more], stdin: input, cwd: dirs.workspace, signal: turn.signal, parser, env })) {
+              if (ev.type === 'error' && !cut && cuts < MAX_CUTS) cut = parser.cut()
+              if (!cut) yield ev
+            }
+            if (!cut || turn.signal.aborted) return
+          }
+        }
+        const tried = (id: string): AsyncIterable<EngineEvent> => retryOnRefusal(run(id), antigravityEmptyResponse, () => run(id), turn.signal)
+        const next = antigravitySuccessor(model)
+        for await (const ev of next ? retryOnRefusal(tried(model), antigravityModelRefused, () => tried(next), turn.signal) : tried(model)) {
+          yield ev.type === 'error' && antigravityModelRefused(ev.message) ? { ...ev, message: `${L('core.engines.antigravity.antigravityHasNoModel', { model })}\n${ev.message}` } : ev
+        }
       } finally {
         // The keychain is a link: only the link goes.
         try {

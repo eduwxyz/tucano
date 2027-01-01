@@ -11,6 +11,7 @@ import { keyNameError, loginOrigin, parseEnv, type EnvLine, type KeyRequestAnswe
 import type { Approval, BrowserSession, BrowserSessions } from '../../../shared/types'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isLeve, agentById, amAdmin, answerKeyRequest, browserSessions, browserSignOut, canDecide, decideApproval, importVaultKeys, isTeam, navigate, personById, personName, removeVaultKey, removeVaultLogin, saveVaultKey, saveVaultLogin, setVaultKeyAgent, setVaultLoginAgent, teamMode, useStore, vaultKeys, vaultLogins, vaultUses, type Agent } from '../store'
+import { ownClick } from '../repeat-click'
 import { confirmDialog } from './Dialogs'
 import { Modal } from './Modal'
 import { Field, Page, Toggle } from './Pages'
@@ -792,7 +793,7 @@ export function KeyRequestCard({ approval, compact }: { approval: Approval; comp
                 <span className="grow small">
                   {k.owner ? L('ui.vault.youAlreadyHaveOneInTheVault') : L('ui.vault.teamItemIsAlreadyInTheVault')} <span className="muted">({k.label})</span>
                 </span>
-                <button className="btn btn--sm" disabled={busy} onClick={() => send({ existing: k.id })}>
+                <button className="btn btn--sm" disabled={busy} onClick={ownClick(() => send({ existing: k.id }))}>
                   {L('ui.vault.giveItToWho', { who })}
                 </button>
               </div>
@@ -827,7 +828,7 @@ export function KeyRequestCard({ approval, compact }: { approval: Approval; comp
                 {L('ui.vault.saveInTheVaultAndAssign')}
               </button>
               {mayRefuse && (
-                <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => decideApproval(approval.id, 'refused')}>
+                <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={ownClick(() => decideApproval(approval.id, 'refused'))}>
                   {L('ui.vault.refuse')}
                 </button>
               )}
