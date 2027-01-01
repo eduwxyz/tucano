@@ -15,6 +15,7 @@ struct Home: View {
     @State private var problem: Problem?
     @State private var inviting: Pairing? // an invite: a name first, then in
     @State private var pending: Pairing? // a link that came from outside: asked about first
+    @State private var widgetTab: Int?
     @State private var arrived: URL? // a link from outside while a cover was up: read once it's closed
     @State private var busy = false // a code being traded at the server
 
@@ -29,7 +30,7 @@ struct Home: View {
         Group {
             if let s = active, let token = servers.token(for: s), !picking {
                 // A new key for the same Tucano (connected again) starts it over, with the new key.
-                RootView(server: s, token: token) { picking = true }.id("\(s.id.uuidString)|\(s.origin)|\(token)")
+                RootView(server: s, token: token, widgetTab: $widgetTab) { picking = true }.id("\(s.id.uuidString)|\(s.origin)|\(token)")
             } else if servers.list.isEmpty {
                 Welcome(scan: { scanning = true }, paste: paste)
             } else {
@@ -201,6 +202,10 @@ struct Home: View {
             return
         }
         problem = nil
+        if let target = ["today", "chats", "team"].firstIndex(where: { url.absoluteString == "tucano://widget/" + $0 }) {
+            widgetTab = target
+            return
+        }
         guard let p = Pairing.parse(url.absoluteString) else {
             problem = Problem(title: String(localized: "Esse não é um link de conexão do Tucano"), text: Help.whereToConnect)
             return

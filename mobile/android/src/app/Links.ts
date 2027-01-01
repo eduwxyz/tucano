@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react';
 export type Appearance = 'system' | 'light' | 'dark' | 'oled';
 
 const listeners = new Set<() => void>();
+let widgetTab: number | null = null;
 let arrived: string | null = null;
 let appearance: Appearance = 'system';
 
@@ -74,6 +75,12 @@ const APPEARANCE = 'appearance';
 
 function take(url: string): void {
   if (__DEV__ && debugFromLink(url)) return;
+  const target = ['today', 'chats', 'team'].findIndex(key => url === 'tucano://widget/' + key);
+  if (target >= 0) {
+    widgetTab = target;
+    changed();
+    return;
+  }
   Links.arrived = url;
 }
 
@@ -112,4 +119,13 @@ export function useArrived(): string | null {
 /** This phone's look, re-rendering when it changes (Compose's read of Links.appearance). */
 export function useAppearance(): Appearance {
   return useSyncExternalStore(Links.subscribe, () => appearance);
+}
+
+export function useWidgetTab() {
+  return useSyncExternalStore(Links.subscribe, () => widgetTab);
+}
+
+export function consumeWidgetTab() {
+  widgetTab = null;
+  changed();
 }
