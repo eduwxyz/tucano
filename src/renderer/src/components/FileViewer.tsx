@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { csvSeparator } from '../../../shared/csv'
 import { L } from '../../../shared/lang'
 import type { DocKind } from '../../../shared/docs'
 import { safeUrl } from '../links'
@@ -126,7 +127,7 @@ export function parseCsv(text: string, sep = ','): string[][] {
 }
 
 function CsvTable({ text, tab }: { text: string; tab: boolean }): ReactNode {
-  const [head = [], ...rows] = parseCsv(text, tab ? '\t' : ',')
+  const [head = [], ...rows] = parseCsv(text, tab ? '\t' : csvSeparator(text))
   return (
     <table className="csv">
       <thead>

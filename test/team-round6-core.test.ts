@@ -82,6 +82,13 @@ describe('A. the heritage reaches no member through any message path', () => {
     expect(await ana.call('artifactText', { id: ART })).toBe('ANTIGA: o plano todo')
   })
 
+  it('a file saved in the letters of Windows, as older programs do, is read as it was written', async () => {
+    const path = join(core.dataDir, 'artifacts', ART, 'plano.md')
+    writeFileSync(path, Buffer.from('ANTIGA: a revisão', 'latin1'))
+    expect(await ana.call('artifactText', { id: ART })).toBe('ANTIGA: a revisão')
+    writeFileSync(path, 'ANTIGA: o plano todo')
+  })
+
   it('every call that takes a message id refuses Bia one from before', async () => {
     for (const m of old) {
       for (const [method, params] of [

@@ -4,9 +4,11 @@
 // nothing leaves the computer except the fetch of the link itself.
 import type { CellValue } from 'exceljs'
 import { extname } from 'node:path'
+import { csvSeparator } from '../shared/csv'
 import { L, locale } from '../shared/lang'
 import { MAX_WIKI_FILE } from '../shared/rpc-shapes'
 import { safeFetch } from './safe-fetch'
+import { writtenText } from './written-text'
 import { zipFromBuffer } from './zip'
 
 export const MAX_FILE = MAX_WIKI_FILE
@@ -34,7 +36,7 @@ function table(rows: string[][], max = 400): string {
 
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = []
-  const sep = (text.split('\n')[0]!.match(/;/g)?.length ?? 0) > (text.split('\n')[0]!.match(/,/g)?.length ?? 0) ? ';' : ','
+  const sep = csvSeparator(text)
   let row: string[] = []
   let cur = ''
   let quoted = false
@@ -162,8 +164,8 @@ export async function extractFile(name: string, data: Buffer): Promise<string> {
     })
     return clip(parts.join('\n\n'))
   }
-  if (ext === '.csv') return clip(table(parseCsv(data.toString('utf8'))))
-  if (TEXT.has(ext) || !ext) return clip(data.toString('utf8'))
+  if (ext === '.csv') return clip(table(parseCsv(writtenText(data))))
+  if (TEXT.has(ext) || !ext) return clip(writtenText(data))
   throw new Error(L('core.wikiExtract.iCantReadExtFilesYetPdfWord', { ext }))
 }
 
